@@ -51,6 +51,8 @@ public class Controller : MqlApi {
  public Snapshot snapshot=new Snapshot();
  public void select(int index){selectedIndex=index;snapshotLoaded=true;loadError="";}
  public void render(){renderCount++;}
+ public bool reviewSaveAllowed=true;
+ public bool flushReview(){return reviewSaveAllowed;}
  public void applyFilter(long fromPreviousId){
 ''' + apply_filter + '\n}\n}\n'
 
@@ -71,7 +73,9 @@ class AlertHistoryFilterTests(unittest.TestCase):
             bodies += 'public ' + signature + '{\n' + body + '\n}\n'
         fixture_source = r'''
 using System;
+public class Registry { public void clear() {} }
 public class PageFixture {
+ public Registry objects=new Registry();
  public int firstIndex=0,pageSize=10,total=864;
  public bool visible=true,rowsVisible=true,pageInputRefresh=false;
  public string prefix="List-",pageError="",input="";
@@ -246,6 +250,10 @@ public class CheckSelection {
   controller.allMarkers=new Marker[0];controller.loadError="database failed";
   controller.applyFilter(0);
   Check(controller.loadError=="database failed","preserve DB error");
+  controller.selectedIndex=7;controller.alertIds=new long[]{77};controller.reviewSaveAllowed=false;
+  controller.applyFilter(0);
+  Check(controller.selectedIndex==7 && controller.alertIds.Length==1 && controller.alertIds[0]==77,
+    "failed review save preserves selection and results");
   return "OK";
  }
 }

@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_MARKERS_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_MARKERS_MQH
 
+#include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 
@@ -42,6 +43,7 @@ public:
      * 一覧ラベル・引出線・DBのENTRY縦線を削除し、通常ラベルのツールチップを戻す。
      */
     void clear() {
+        this.objects.clear();
         for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
             if (ObjectFind(this.chartId, this.tooltipOverrides[i].objectName) >= 0
                     && ObjectGetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP)
@@ -103,16 +105,23 @@ public:
      * @param fromExistingTextPrefix 重複を避ける通常ラベルの接頭辞。空は重複検査なし。
      * @param fromKnownTime 表示してよい判定時刻の上限。0は制限なし。
      * @param fromEntryLinesEnabled 保存済みENTRYの縦線を表示する場合true。
+     * @param fromReuseObjects 履歴専用画面で既存の目印を再利用する場合true。
      */
     void draw(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
             const string fromExistingTextPrefix = "", const datetime fromKnownTime = 0,
-            const bool fromEntryLinesEnabled = false) {
-        this.clear();
+            const bool fromEntryLinesEnabled = false, const bool fromReuseObjects = false) {
+        bool reuseObjects = fromReuseObjects && fromExistingTextPrefix == "" && !fromEntryLinesEnabled;
+        if (!reuseObjects) {
+            this.clear();
+        }
+
+        this.objects.begin(this.chartId);
         this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled);
 
         int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
         int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         if (chartWidth <= 20 || chartHeight <= 40) {
+            this.objects.finish();
             return;
         }
 
@@ -174,7 +183,7 @@ public:
 
             this.reserve(textX, textY, width, height);
             string name = this.prefix + "Marker-" + IntegerToString(fromMarkers[i].alertId);
-            if (!ObjectCreate(this.chartId, name, OBJ_LABEL, 0, 0, 0)) {
+            if (!this.objects.ensure(name, OBJ_LABEL)) {
                 continue;
             }
             ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
@@ -194,9 +203,14 @@ public:
                 this.drawLink(fromMarkers[i], textX + width / 2, textY + height / 2);
             }
         }
+
+        this.objects.finish();
     }
 
 private:
+    /** 目印と引出線の所有一覧。 */
+    DrawChartObjectRegistry objects;
+
     /** 表示先チャート。 */
     long chartId;
 
@@ -446,8 +460,9 @@ private:
         }
 
         string name = this.prefix + "MarkerLink-" + IntegerToString(fromMarker.alertId);
-        if (!ObjectCreate(this.chartId, name, OBJ_TREND, 0,
-                fromMarker.barTime, fromMarker.price, displayTime, displayPrice)) {
+        if (!this.objects.ensure(name, OBJ_TREND)
+                || !ObjectMove(this.chartId, name, 0, fromMarker.barTime, fromMarker.price)
+                || !ObjectMove(this.chartId, name, 1, displayTime, displayPrice)) {
             return;
         }
 

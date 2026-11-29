@@ -61,6 +61,78 @@ public:
     }
 
     /**
+     * 同じ通貨・M5の全保存期間からRun候補を新しいID順に取得する。
+     * 期間・ENTRY等の画面フィルターは適用せず、空Runや他通貨のRunを含めない。
+     */
+    bool selectRuns(const string fromSymbol, ZigZagElliotAlertHistoryRun &fromRuns[], string &fromError) {
+        ArrayFree(fromRuns);
+        fromError = "";
+        if (!this.isOpen(fromError)) {
+            return false;
+        }
+
+        if (fromSymbol == "") {
+            fromError = "Run一覧の通貨が指定されていません。";
+            return false;
+        }
+
+        int request = this.prepare(this.getRunListSql(), fromError);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        if (!DatabaseBind(request, 0, fromSymbol)) {
+            this.databaseError("bind run list", fromError);
+            DatabaseFinalize(request);
+            return false;
+        }
+
+        bool success = true;
+        bool hasRow = false;
+        while (true) {
+            if (!this.readNext(request, hasRow, fromError)) {
+                success = false;
+                break;
+            }
+            if (!hasRow) {
+                break;
+            }
+
+            ZigZagElliotAlertHistoryRun item;
+            if (!this.readLongValue(request, 0, item.id)
+                    || !this.readTextValue(request, 1, item.startedAtText)
+                    || !this.readTextValue(request, 2, item.sourceMode)
+                    || !this.readTextValue(request, 3, item.strategyVersion)
+                    || !this.readTimeValue(request, 4, item.firstBarTime)
+                    || !this.readTimeValue(request, 5, item.lastBarTime)
+                    || !this.readLongValue(request, 6, item.alertCount)
+                    || !this.readLongValue(request, 7, item.entryCount)
+                    || item.id <= 0 || item.firstBarTime <= 0 || item.lastBarTime < item.firstBarTime
+                    || item.alertCount <= 0 || item.entryCount < 0 || item.entryCount > item.alertCount) {
+                fromError = "Run一覧の保存値が不正です。";
+                success = false;
+                break;
+            }
+
+            int count = ArraySize(fromRuns);
+            if (ArrayResize(fromRuns, count + 1) != count + 1) {
+                fromError = "Run一覧のメモリを確保できません。";
+                success = false;
+                break;
+            }
+
+            fromRuns[count] = item;
+        }
+
+        DatabaseFinalize(request);
+        if (!success) {
+            ArrayFree(fromRuns);
+        }
+
+        return success;
+    }
+
+    /**
      * 同じ条件に一致する一つのRunのアラートIDをバー時刻順で取得する。
      * 開始は含み終了は含まない。日時0は無制限、Run0は最新の一致Run。
      */
@@ -373,6 +445,20 @@ private:
 
     /** 内部DB診断用ロガー。 */
     Logger logger;
+
+    /**
+     * 保存された同銘柄M5アラートだけでRun件数と保存範囲を集計する。
+     */
+    string getRunListSql() {
+        string sql = "SELECT r.id,r.started_at_text,r.source_mode,r.strategy_version,";
+        sql += "MIN(a.current_bar_time),MAX(a.current_bar_time),COUNT(*),";
+        sql += "SUM(CASE WHEN a.is_entry=1 THEN 1 ELSE 0 END) ";
+        sql += "FROM zigzag_elliot_alerts a JOIN zigzag_elliot_alert_runs r ON r.id=a.run_id ";
+        sql += "WHERE a.symbol_name=? AND a.time_frame=5 AND a.is_alert=1 ";
+        sql += "GROUP BY r.id ORDER BY r.id DESC";
+
+        return sql;
+    }
 
     /**
      * 一覧のラベル用保存値を検証する。採用文字が欠損した補正を元分析で代用しない。

@@ -3,6 +3,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\DrawHistoryPanelStack.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertHistory.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertList.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
@@ -13,6 +14,7 @@
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryFilter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryJudgment.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryNavigation.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryReview.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotHistoryEma200.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -35,8 +37,14 @@ public:
         this.panelReopen = true;
         this.controlsExpanded = true;
         this.scopeExpanded = false;
+        this.runListExpanded = false;
+        this.runListPage = 0;
+        this.runListDrawnFirst = 0;
+        this.runListDrawnCount = 0;
+        this.runListError = "";
         this.conditionsExpanded = false;
         this.judgmentDetails = false;
+        this.reviewDetails = false;
         this.openFilterAction = "";
         this.jumpByDate = true;
         this.jumpDateText = "";
@@ -68,6 +76,7 @@ public:
      */
     int initialize(const ZigZagElliotAlertHistoryConfig &fromConfig) {
         this.config = fromConfig;
+        this.review.configure(this.config.databaseFileName, this.config.useCommonFolder);
         this.filter.reset(this.config.entryOnly);
         this.chartId = ChartID();
         this.symbolName = ChartSymbol(this.chartId);
@@ -104,6 +113,7 @@ public:
 
         // オブジェクト名の63文字制限内に収め、重複起動時は既存の接頭辞を所有しない。
         this.prefix = "ZzeHistory-" + IntegerToString((long)GetMicrosecondCount()) + "-";
+        this.panelStack.initialize(this.chartId, this.prefix);
         ObjectSetInteger(this.chartId, "ZzeHistoryOwner", OBJPROP_HIDDEN, true);
         ObjectSetString(this.chartId, "ZzeHistoryOwner", OBJPROP_TEXT, "");
 
@@ -159,14 +169,41 @@ public:
     void onChartEvent(const int fromEventId, const string fromObjectName,
             const long fromKeyCode = 0, const double fromMouseY = 0) {
         if (fromEventId == CHARTEVENT_OBJECT_ENDEDIT) {
+            this.panelStack.endEdit();
             this.captureJumpInputs();
             this.captureScopeInputs();
+            this.flushReview();
+            this.needsRedraw = true;
             return;
+        }
+
+        // 保存に失敗した下書きは、アラート選択やタブ切替で失わない。
+        if ((fromEventId == CHARTEVENT_OBJECT_CLICK
+                    && fromObjectName != this.prefix + "Ui-Conditions-Review-Note"
+                    && fromObjectName != this.prefix + "Ui-Conditions-Review-Revert")
+                || (fromEventId == CHARTEVENT_KEYDOWN && fromKeyCode == 27)) {
+            if (!this.flushReview()) {
+                this.render();
+                return;
+            }
         }
 
         if (fromEventId == CHARTEVENT_CHART_CHANGE) {
             this.closeFilterOptions();
             this.needsRedraw = true;
+            return;
+        }
+
+        if (fromEventId == CHARTEVENT_OBJECT_CLICK) {
+            this.panelStack.onClick(fromObjectName);
+            this.needsRedraw = true;
+        }
+
+        if (fromEventId == CHARTEVENT_KEYDOWN && fromKeyCode == 27 && this.runListExpanded) {
+            this.runListExpanded = false;
+            this.scopeExpanded = true;
+            this.panelStack.activate(2);
+            this.render();
             return;
         }
 
@@ -280,6 +317,7 @@ public:
                     this.renderPanel();
                 }
 
+                this.applyPanelOrder();
                 ChartRedraw(this.chartId);
                 return;
             }
@@ -304,10 +342,19 @@ public:
 
         ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
         string action = StringSubstr(fromObjectName, StringLen(this.prefix + "Ui-"));
+        if (this.handleRunList(action)) {
+            this.render();
+            return;
+        }
+
         if (action == "AlertList" && this.alertList != NULL) {
             this.scopeExpanded = false;
+            this.runListExpanded = false;
             this.conditionsExpanded = false;
             this.alertList.toggle(this.selectedIndex);
+            if (this.alertList.isVisible()) {
+                this.panelStack.activate(5);
+            }
             this.render();
             return;
         }
@@ -317,8 +364,14 @@ public:
             return;
         }
 
-        if (action == "Conditions-Settings" || action == "Conditions-Judgment") {
+        if (this.handleReview(action)) {
+            this.render();
+            return;
+        }
+
+        if (action == "Conditions-Settings" || action == "Conditions-Judgment" || action == "Conditions-Review") {
             this.judgmentDetails = action == "Conditions-Judgment";
+            this.reviewDetails = action == "Conditions-Review";
             this.render();
             return;
         }
@@ -333,6 +386,10 @@ public:
                 }
 
                 this.conditionsExpanded = !this.conditionsExpanded;
+                if (this.conditionsExpanded) {
+                    this.panelStack.activate(3);
+                }
+                this.runListExpanded = false;
                 this.controlsExpanded = true;
                 this.scopeExpanded = false;
                 if (this.alertList != NULL) {
@@ -354,6 +411,10 @@ public:
             }
 
             this.scopeExpanded = !this.scopeExpanded;
+            if (this.scopeExpanded) {
+                this.panelStack.activate(2);
+            }
+            this.runListExpanded = false;
             this.conditionsExpanded = false;
             this.controlsExpanded = true;
             this.render();
@@ -449,6 +510,10 @@ public:
      * タイマー、DB接続、所有オブジェクトを解放する。
      */
     void destroy() {
+        if (!this.flushReview()) {
+            this.logger.error(__FUNCTION__, this.review.error);
+        }
+
         if (this.alertList != NULL) {
             this.alertList.close();
             delete this.alertList;
@@ -493,6 +558,9 @@ public:
     }
 
 private:
+    /** 履歴パネルのクリック順と表示順の共通管理。 */
+    DrawHistoryPanelStack panelStack;
+
     /** 再計算曲線と保存値を分離して表示するEMA描画。 */
     ZigZagElliotHistoryEma200 *ema200;
 
@@ -508,11 +576,35 @@ private:
     /** Run・期間の編集欄を開く場合true。 */
     bool scopeExpanded;
 
+    /** Run候補の選択欄を開く場合true。 */
+    bool runListExpanded;
+
+    /** Run候補のページ。0が先頭、1ページ5件。 */
+    int runListPage;
+
+    /** 直前に描画したRun行の先頭位置。 */
+    int runListDrawnFirst;
+
+    /** 直前に描画したRun行数。再描画で残る行は再利用する。 */
+    int runListDrawnCount;
+
+    /** Run候補読取のエラー。表示中のアラートの状態とは分離する。 */
+    string runListError;
+
+    /** 同じ通貨・M5の保存Run候補。 */
+    ZigZagElliotAlertHistoryRun runChoices[];
+
     /** 保存Run条件パネルを開いている場合true。 */
     bool conditionsExpanded;
 
     /** 保存情報パネルで判定詳細を表示する場合true。 */
     bool judgmentDetails;
+
+    /** 保存情報パネルで確認・メモを表示する場合true。 */
+    bool reviewDetails;
+
+    /** 選択アラートの確認・メモ編集状態。 */
+    ZigZagElliotAlertHistoryReview review;
 
     /** 適用前のRun入力。0は条件に一致する最新Run。 */
     string scopeRunText;
@@ -635,6 +727,14 @@ private:
      * 一覧を再読込する。同じIDが残っている場合は選択を維持する。
      */
     void reload() {
+        if (!this.flushReview()) {
+            this.render();
+            return;
+        }
+
+        this.runListExpanded = false;
+        ArrayFree(this.runChoices);
+        this.panelStack.invalidate();
         this.navigationMessage = "";
         long previousId = 0;
         if (this.selectedIndex >= 0 && this.selectedIndex < ArraySize(this.alertIds)) {
@@ -686,6 +786,11 @@ private:
      * 同じ条件の一覧をラベル・件数・前後移動へ反映し、残るAlert IDの選択を維持する。
      */
     void applyFilter(const long fromPreviousId) {
+        if (!this.flushReview()) {
+            this.render();
+            return;
+        }
+
         this.navigationMessage = "";
         if (this.alertList != NULL) {
             this.alertList.focus(0);
@@ -741,6 +846,13 @@ private:
             return;
         }
 
+        if (!this.flushReview()) {
+            this.render();
+            return;
+        }
+
+        this.panelStack.invalidate();
+
         this.navigationMessage = "";
         this.drawer.clear();
         this.snapshot.clear();
@@ -773,6 +885,7 @@ private:
         }
 
         this.snapshotLoaded = true;
+        this.loadReview();
         if (this.snapshot.correctionStatus == "UNRECORDED"
                 || this.snapshot.correctionStatus == "INCOMPLETE") {
             this.view = ALERT_HISTORY_ORIGINAL;
@@ -908,7 +1021,7 @@ private:
 
         this.drawControls();
         if (this.markerDrawer != NULL) {
-            this.markerDrawer.draw(this.markers);
+            this.markerDrawer.draw(this.markers, "", 0, false, true);
         }
 
         this.renderEma200();
@@ -923,8 +1036,10 @@ private:
         }
 
         this.drawConditions();
+        this.drawRunList();
 
         this.drawFilterOptions();
+        this.applyPanelOrder();
         ChartRedraw(this.chartId);
     }
 
@@ -988,8 +1103,17 @@ private:
             this.elliotPanel.updateSaved(data);
         }
 
-        this.elliotPanel.requestBringToFront();
         this.elliotPanel.endDrawBatch();
+    }
+
+    /**
+     * パネルの前後関係を反映する。失敗時は次の描画で再試行する。
+     */
+    void applyPanelOrder() {
+        if (!this.panelStack.apply()) {
+            this.logger.error(__FUNCTION__, "panel stacking update failed");
+            this.needsRedraw = true;
+        }
     }
 
     /**
@@ -1056,6 +1180,156 @@ private:
     }
 
     /**
+     * Run候補の選択は入力欄へ反映するだけとし、適用まで現在の検索を変更しない。
+     */
+    bool handleRunList(const string fromAction) {
+        if (fromAction == "RunListOpen") {
+            this.panelStack.activate(4);
+            this.captureScopeInputs();
+            this.scopeExpanded = false;
+            this.conditionsExpanded = false;
+            this.runListExpanded = true;
+            this.runListPage = 0;
+            if (this.alertList != NULL) {
+                this.alertList.close();
+            }
+
+            this.reader.selectRuns(this.symbolName, this.runChoices, this.runListError);
+
+            return true;
+        }
+
+        if (StringFind(fromAction, "RunList-") != 0) {
+            return false;
+        }
+
+        if (!this.runListExpanded) {
+            return true;
+        }
+
+        int pageCount = (int)MathMax(1, (ArraySize(this.runChoices) + 4) / 5);
+        if (fromAction == "RunList-Close") {
+            this.runListExpanded = false;
+            this.scopeExpanded = true;
+            this.panelStack.activate(2);
+        } else if (fromAction == "RunList-Refresh") {
+            this.reader.selectRuns(this.symbolName, this.runChoices, this.runListError);
+            this.runListPage = 0;
+        } else if (fromAction == "RunList-First") {
+            this.runListPage = 0;
+        } else if (fromAction == "RunList-Previous") {
+            this.runListPage = (int)MathMax(0, this.runListPage - 1);
+        } else if (fromAction == "RunList-Next") {
+            this.runListPage = (int)MathMin(pageCount - 1, this.runListPage + 1);
+        } else if (fromAction == "RunList-Last") {
+            this.runListPage = pageCount - 1;
+        } else {
+            for (int i = this.runListPage * 5; i < MathMin(ArraySize(this.runChoices), this.runListPage * 5 + 5); i++) {
+                if (StringFind(fromAction, "RunList-Row-" + IntegerToString(i) + "-") == 0) {
+                    this.scopeRunText = IntegerToString(this.runChoices[i].id);
+                    this.runListExpanded = false;
+                    this.scopeExpanded = true;
+                    this.panelStack.activate(2);
+                    this.navigationMessage = "Run " + this.scopeRunText + "を入力しました。期間を確認し「適用」で切り替えます。";
+                    break;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 全期間のRun候補を5件ずつ表示する。画面の期間・ENTRY絞り込みとは独立する。
+     */
+    void drawRunList() {
+        if (!this.runListExpanded || this.getControlsHeight() <= 70 || this.getScopeWidth() < 320) {
+            ObjectsDeleteAll(this.chartId, this.prefix + "Ui-RunList-");
+            this.runListDrawnCount = 0;
+            return;
+        }
+
+        int panelX = 10 + this.getControlsWidth() + 10;
+        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int panelWidth = (int)MathMin(660, chartWidth - panelX - 10);
+        int panelTop = this.getControlsTop() + this.getControlsHeight() - 414;
+        int contentX = panelX + 12;
+        int contentWidth = panelWidth - 24;
+        int total = ArraySize(this.runChoices);
+        int pageCount = (int)MathMax(1, (total + 4) / 5);
+        this.runListPage = (int)MathMin(this.runListPage, pageCount - 1);
+        this.controlsBackground("RunList-Background", panelX, panelTop, panelWidth, 414);
+        this.label("RunList-Title", this.symbolName + " M5 / Run " + IntegerToString(total) + "件",
+            contentX, panelTop + 11, clrWhite, contentWidth - 120);
+        this.button("RunList-Refresh", "更新", panelX + panelWidth - 114, panelTop + 6, 48, true, false);
+        this.button("RunList-Close", "戻る", panelX + panelWidth - 60, panelTop + 6, 48, true, false);
+        string message = "全保存期間 / 選択後に「適用」で切替";
+        color messageColor = clrSilver;
+        if (this.runListError != "") {
+            message = this.runListError;
+            messageColor = clrOrangeRed;
+        } else if (total == 0) {
+            message = "この通貨・M5の保存アラートがあるRunはありません。";
+        }
+
+        this.label("RunList-Message", message, contentX, panelTop + 40, messageColor, contentWidth);
+        // ページ変更で残った行だけを削除する。入力欄や選択アラートは変更しない。
+        int first = this.runListPage * 5;
+        int end = (int)MathMin(total, first + 5);
+        for (int i = this.runListDrawnFirst; i < this.runListDrawnFirst + this.runListDrawnCount; i++) {
+            if (i < first || i >= end) {
+                ObjectsDeleteAll(this.chartId, this.prefix + "Ui-RunList-Row-" + IntegerToString(i) + "-");
+            }
+        }
+
+        this.runListDrawnFirst = first;
+        this.runListDrawnCount = end - first;
+        for (int i = first; i < MathMin(total, first + 5); i++) {
+            ZigZagElliotAlertHistoryRun item = this.runChoices[i];
+            int top = panelTop + 66 + (i - first) * 60;
+            string row = "RunList-Row-" + IntegerToString(i) + "-";
+            string started = item.startedAtText;
+            string mode = item.sourceMode;
+            string version = item.strategyVersion;
+            if (started == "") {
+                started = "未記録";
+            }
+            if (mode == "") {
+                mode = "未記録";
+            }
+            if (version == "") {
+                version = "未記録";
+            }
+
+            this.button(row + "Select", "Run " + IntegerToString(item.id), contentX, top, 90, true,
+                this.scopeRunText == IntegerToString(item.id));
+            this.label(row + "Started", "実行 " + started + " / " + mode,
+                contentX + 96, top + 5, clrSilver, contentWidth - 96);
+            string period = "保存(SRV) " + TimeToString(item.firstBarTime, TIME_DATE)
+                + "〜" + TimeToString(item.lastBarTime, TIME_DATE)
+                + " / Alert " + IntegerToString(item.alertCount) + " / ENTRY " + IntegerToString(item.entryCount);
+            this.label(row + "Period", period, contentX, top + 27, clrSilver, contentWidth);
+            ObjectSetString(this.chartId, this.prefix + "Ui-" + row + "Period", OBJPROP_TOOLTIP,
+                "同銘柄M5の保存アラート範囲(SRV)\n" + TimeToString(item.firstBarTime, TIME_DATE | TIME_SECONDS)
+                + "〜" + TimeToString(item.lastBarTime, TIME_DATE | TIME_SECONDS)
+                + "\nAlert " + IntegerToString(item.alertCount) + " / ENTRY " + IntegerToString(item.entryCount));
+            this.label(row + "Version", "条件版 " + version, contentX, top + 43, clrSilver, contentWidth);
+        }
+
+        int footerTop = panelTop + 378;
+        this.button("RunList-First", "先頭", contentX, footerTop, 44, this.runListPage > 0, false);
+        this.button("RunList-Previous", "前", contentX + 50, footerTop, 44, this.runListPage > 0, false);
+        string page = IntegerToString(this.runListPage + 1) + "/" + IntegerToString(pageCount);
+        if (total == 0) {
+            page = "0/0";
+        }
+
+        this.label("RunList-Page", page, contentX + 100, footerTop + 5, clrSilver, 72);
+        this.button("RunList-Next", "次", contentX + 178, footerTop, 44, this.runListPage + 1 < pageCount, false);
+        this.button("RunList-Last", "最後", contentX + 228, footerTop, 44, this.runListPage + 1 < pageCount, false);
+    }
+
+    /**
      * Run・期間の編集欄を操作パネルの右隣に下端を揃えて表示する。
      */
     void drawScopeControls() {
@@ -1067,7 +1341,8 @@ private:
         int inputWidth = (int)MathMax(1, contentWidth - 134);
         int applyX = contentX + contentWidth - 48;
         this.controlsBackground("ScopeBackground", panelX, panelTop, panelWidth, 128);
-        this.label("ScopeTitle", "Run・期間（サーバー日付）", contentX, panelTop + 11, clrSilver, contentWidth - 54);
+        this.label("ScopeTitle", "Run・期間", contentX, panelTop + 11, clrSilver, contentWidth - 124);
+        this.button("RunListOpen", "Run一覧", applyX - 76, panelTop + 6, 70, true, false);
         this.button("ScopeClose", "閉じる", applyX, panelTop + 6, 48, true, false);
         this.label("ScopeRunLabel", "Run ID", contentX, panelTop + 40, clrSilver, 80);
         this.jumpInput("ScopeRunInput", this.scopeRunText, contentX + 80, panelTop + 35, inputWidth,
@@ -1082,9 +1357,142 @@ private:
     }
 
     /**
+     * メモ入力中の文字を再描画・非表示前に保持する。
+     */
+    void captureReviewInput() {
+        string name = this.prefix + "Ui-Conditions-Review-Note";
+        if (this.review.ready && ObjectFind(this.chartId, name) >= 0) {
+            this.review.note = ObjectGetString(this.chartId, name, OBJPROP_TEXT);
+        }
+    }
+
+    /**
+     * 遷移前に下書きを保存する。失敗時は現在の選択と編集値を保持する。
+     */
+    bool flushReview() {
+        this.captureReviewInput();
+        string previousError = this.review.error;
+        if (!this.review.save()) {
+            this.navigationMessage = this.review.error;
+            return false;
+        }
+
+        if (previousError != "" && this.navigationMessage == previousError && this.review.error == "") {
+            this.navigationMessage = "";
+        }
+
+        return true;
+    }
+
+    /**
+     * 選択アラートの保存メモを読み込み、前の入力欄を再利用しない。
+     */
+    void loadReview() {
+        ObjectDelete(this.chartId, this.prefix + "Ui-Conditions-Review-Note");
+        this.review.load(this.snapshot.run.runUid, this.snapshot.alert.id);
+    }
+
+    /**
+     * 確認状態を即時保存し、指定状態の次のアラートへ移動する。
+     */
+    bool handleReview(const string fromAction) {
+        if (StringFind(fromAction, "Conditions-Review-") != 0) {
+            return false;
+        }
+
+        if (!this.snapshotLoaded) {
+            return true;
+        }
+
+        if (fromAction == "Conditions-Review-Revert") {
+            this.loadReview();
+            this.navigationMessage = this.review.error;
+            return true;
+        }
+
+        if (!this.review.ready || fromAction == "Conditions-Review-Note") {
+            return true;
+        }
+
+        if (fromAction == "Conditions-Review-Unseen") {
+            this.review.status = 0;
+        } else if (fromAction == "Conditions-Review-Done") {
+            this.review.status = 1;
+        } else if (fromAction == "Conditions-Review-Flag") {
+            this.review.status = 2;
+        }
+
+        if (!this.flushReview()) {
+            return true;
+        }
+
+        if (fromAction == "Conditions-Review-NextUnseen" || fromAction == "Conditions-Review-NextFlag") {
+            int state = 0;
+            if (fromAction == "Conditions-Review-NextFlag") {
+                state = 2;
+            }
+
+            int index = this.review.next(this.alertIds, this.selectedIndex, state);
+            if (index >= 0) {
+                this.select(index);
+            } else if (this.review.error != "") {
+                this.navigationMessage = this.review.error;
+            } else {
+                this.navigationMessage = "現在の絞り込み結果内に、指定状態の他のアラートはありません。";
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 確認状態と一行メモを保存情報パネル内へ描画する。
+     */
+    void drawReview(const int fromX, const int fromTop, const int fromWidth) {
+        string status = "未確認";
+        if (this.review.status == 1) {
+            status = "確認済み";
+        } else if (this.review.status == 2) {
+            status = "要確認";
+        }
+        if (!this.review.ready) {
+            status = "取得不可";
+        }
+
+        this.label("Conditions-Review-State", "確認状態：" + status, fromX, fromTop + 114, clrSilver, fromWidth);
+        this.button("Conditions-Review-Unseen", "未確認", fromX, fromTop + 138, 84,
+            this.review.ready, this.review.ready && this.review.status == 0);
+        this.button("Conditions-Review-Done", "確認済み", fromX + 90, fromTop + 138, 84,
+            this.review.ready, this.review.ready && this.review.status == 1);
+        this.button("Conditions-Review-Flag", "要確認", fromX + 180, fromTop + 138, 84,
+            this.review.ready, this.review.ready && this.review.status == 2);
+        this.label("Conditions-Review-Hint", "メモ（1行・500文字まで）", fromX, fromTop + 178, clrSilver, fromWidth);
+        this.jumpInput("Conditions-Review-Note", this.review.note, fromX, fromTop + 198, fromWidth,
+            "入力確定・アラート移動前に自動保存。保存失敗時は下書きを残します。");
+        ObjectSetInteger(this.chartId, this.prefix + "Ui-Conditions-Review-Note", OBJPROP_READONLY, !this.review.ready);
+        this.button("Conditions-Review-Save", "保存", fromX, fromTop + 232, 72, this.review.ready, false);
+        this.button("Conditions-Review-Revert", "保存値に戻す", fromX + 78, fromTop + 232, 132, true, false);
+        this.button("Conditions-Review-NextUnseen", "次の未確認", fromX, fromTop + 266, 126, this.review.ready, false);
+        this.button("Conditions-Review-NextFlag", "次の要確認", fromX + 132, fromTop + 266, 126, this.review.ready, false);
+        string message = "保存値と一致 / 状態変更・入力確定時に自動保存";
+        color messageColor = clrSilver;
+        if (this.review.isDirty()) {
+            message = "未保存（編集中） / 入力確定時に自動保存";
+            messageColor = clrOrange;
+        }
+        if (this.review.error != "") {
+            message = this.review.error;
+            messageColor = clrOrangeRed;
+        }
+
+        this.label("Conditions-Review-Message", message, fromX, fromTop + 303, messageColor, fromWidth);
+    }
+
+    /**
      * 選択Runの条件と採用分析の判定詳細を右隣に表示する。
      */
     void drawConditions() {
+        this.captureReviewInput();
         if (!this.conditionsExpanded || !this.snapshotLoaded
                 || this.getControlsHeight() <= 70 || this.getScopeWidth() < 320) {
             ObjectsDeleteAll(this.chartId, this.prefix + "Ui-Conditions-");
@@ -1107,9 +1515,11 @@ private:
             contentX, panelTop + 11, clrWhite, contentWidth - 54);
         this.button("Conditions-Close", "閉じる", panelX + panelWidth - 60, panelTop + 6, 48, true, false);
         this.button("Conditions-Settings", "保存条件", contentX, panelTop + 35, 100, true,
-            !this.judgmentDetails);
+            !this.judgmentDetails && !this.reviewDetails);
         this.button("Conditions-Judgment", "判定詳細", contentX + 106, panelTop + 35, 100, true,
             this.judgmentDetails);
+        this.button("Conditions-Review", "確認・メモ", contentX + 212, panelTop + 35, 84, true,
+            this.reviewDetails);
 
         string program = this.snapshot.run.programName;
         if (program == "") {
@@ -1128,6 +1538,18 @@ private:
             contentX, panelTop + 69, clrSilver, contentWidth);
         this.label("Conditions-Version", "条件版：" + strategy,
             contentX, panelTop + 90, clrSilver, contentWidth);
+        if (this.reviewDetails) {
+            for (int i = 0; i < 14; i++) {
+                ObjectDelete(this.chartId, this.prefix + "Ui-Conditions-Row" + IntegerToString(i));
+            }
+
+            this.drawReview(contentX, panelTop, contentWidth);
+            this.label("Conditions-Note", "別ファイルに自動保存。終了時の保存失敗はログに記録。",
+                contentX, panelTop + panelHeight - 23, clrDarkGray, contentWidth);
+            return;
+        }
+
+        ObjectsDeleteAll(this.chartId, this.prefix + "Ui-Conditions-Review-");
         string text = ZigZagElliotAlertHistoryConditions::formatM5(this.snapshot.run.inputText);
         string note = "Run保存値のみ。未記録は推定しません。";
         if (this.judgmentDetails) {
@@ -1198,14 +1620,14 @@ private:
             contentX + 162, panelTop + 40, foreground, contentWidth - 248);
         bool conditionsEnabled = this.snapshotLoaded && this.getScopeWidth() >= 320
             && ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0) >= 464;
-        this.button("ToggleConditions", "条件・判定", contentX + contentWidth - 80,
+        this.button("ToggleConditions", "保存情報", contentX + contentWidth - 80,
             panelTop + 35, 80, conditionsEnabled, this.conditionsExpanded && panelHeight > 70);
         ObjectSetString(this.chartId, this.prefix + "Ui-ToggleConditions", OBJPROP_TOOLTIP,
-            "選択アラートの保存条件・判定詳細を右側に表示。未記録の合否は推定しません。\n"
+            "選択アラートの保存条件・判定詳細・確認メモを右側に表示。\n"
             "右側に320px以上の空き幅と、チャート高さ464px以上が必要です。");
         if (!scopeVisible) {
             string scopeObjects[] = {"ScopeRunLabel", "ScopeRunInput", "ScopeStartLabel", "ScopeStartInput",
-                "ScopeEndLabel", "ScopeEndInput", "ApplyScope", "ScopeBackground", "ScopeTitle", "ScopeClose"};
+                "ScopeEndLabel", "ScopeEndInput", "ApplyScope", "ScopeBackground", "ScopeTitle", "ScopeClose", "RunListOpen"};
             for (int i = 0; i < ArraySize(scopeObjects); i++) {
                 ObjectDelete(this.chartId, this.prefix + "Ui-" + scopeObjects[i]);
             }

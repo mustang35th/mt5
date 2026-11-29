@@ -103,6 +103,36 @@ struct ZigZagElliotAlertHistoryMarker {
 };
 
 /**
+ * 同じ通貨・時間足の保存アラートから集計したRun選択用の概要。
+ * 保存範囲はアラート発生足の最小・最大時刻で、テスター指定期間とは区別する。
+ */
+struct ZigZagElliotAlertHistoryRun {
+    /** 保存Run ID。 */
+    long id;
+
+    /** 保存された実行開始日時文字列。現在の時差で再変換しない。 */
+    string startedAtText;
+
+    /** 保存元モード。LIVE・TESTER等。 */
+    string sourceMode;
+
+    /** 保存時の条件バージョン。 */
+    string strategyVersion;
+
+    /** 最初の保存アラート発生足（サーバー時刻）。 */
+    datetime firstBarTime;
+
+    /** 最後の保存アラート発生足（サーバー時刻）。 */
+    datetime lastBarTime;
+
+    /** 同じ通貨・時間足のAlert件数。 */
+    long alertCount;
+
+    /** 同じ通貨・時間足のENTRY成立件数。 */
+    long entryCount;
+};
+
+/**
  * 一つのアラートに保存された元分析と補正分析を保持する。
  * 現在の相場から再分析した値は保持しない。
  */

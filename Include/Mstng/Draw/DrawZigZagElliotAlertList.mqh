@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_LIST_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_LIST_MQH
 
+#include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 
 /**
@@ -40,6 +41,7 @@ public:
      */
     void close() {
         this.visible = false;
+        this.objects.clear();
         ObjectsDeleteAll(this.chartId, this.prefix);
     }
 
@@ -156,9 +158,8 @@ public:
             count = 0;
         }
 
-        // 入力欄は残してカーソルと入力途中の文字を保持し、表とボタンだけを手前へ再作成する。
-        ObjectsDeleteAll(this.chartId, this.prefix, -1, OBJ_BUTTON);
-        ObjectsDeleteAll(this.chartId, this.prefix, -1, OBJ_LABEL);
+        // 残る行と入力欄を再利用し、描画順と入力中のカーソルを維持する。
+        this.objects.begin(this.chartId);
         int height = 104 + count * 26;
         int top = (int)MathMax(12, chartHeight - height - 12);
         if (aboveControls) {
@@ -236,6 +237,7 @@ public:
         if (!this.rowsVisible) {
             ObjectDelete(this.chartId, this.prefix + "PageInput");
             this.pageInputRefresh = true;
+            this.objects.finish();
             return;
         }
 
@@ -252,9 +254,13 @@ public:
             this.rowsVisible && this.firstIndex + this.pageSize < this.total);
         this.box("Last", "最後", left + width - 60, footer, 48, 25, C'55,55,55', 210,
             this.rowsVisible && this.firstIndex + this.pageSize < this.total);
+        this.objects.finish();
     }
 
 private:
+    /** 入力欄以外の描画要素を再利用する所有一覧。 */
+    DrawChartObjectRegistry objects;
+
     /** 描画対象チャート。 */
     long chartId;
 
@@ -372,7 +378,9 @@ private:
             const int fromWidth, const int fromHeight, const color fromColor,
             const long fromZOrder, const bool fromEnabled) {
         string name = this.prefix + fromName;
-        ObjectCreate(this.chartId, name, OBJ_BUTTON, 0, 0, 0);
+        if (!this.objects.ensure(name, OBJ_BUTTON)) {
+            return;
+        }
         ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);
         ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY);
         ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, fromWidth);
@@ -400,7 +408,9 @@ private:
     void text(const string fromName, const string fromText, const int fromX,
             const int fromY, const color fromColor) {
         string name = this.prefix + fromName;
-        ObjectCreate(this.chartId, name, OBJ_LABEL, 0, 0, 0);
+        if (!this.objects.ensure(name, OBJ_LABEL)) {
+            return;
+        }
         ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);
         ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY);
         ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, fromColor);
