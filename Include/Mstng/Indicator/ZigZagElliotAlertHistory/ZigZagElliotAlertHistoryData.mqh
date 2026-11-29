@@ -117,6 +117,9 @@ public:
     /** 通貨強弱の保存状態。取得済み・未記録・取得不可・フィルターOFF。 */
     string strengthState;
 
+    /** 追加の判定フラグの保存状態。取得済み・未記録・保存値不正。 */
+    string judgmentState;
+
     /** 補正メタデータ。 */
     ZigZagElliotAlertCorrectionEntity correction;
 
@@ -158,6 +161,7 @@ public:
         ZeroMemory(this.alert);
         ZeroMemory(this.run);
         this.strengthState = "未記録";
+        this.judgmentState = "未記録";
         ZeroMemory(this.correction);
         this.correctionStatus = "UNRECORDED";
         this.correctionReason = "";

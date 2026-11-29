@@ -7,9 +7,11 @@
 #include <Mstng\Draw\DrawZigZagElliotAlertList.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConditions.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryFilter.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryJudgment.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryNavigation.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotHistoryEma200.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -33,6 +35,8 @@ public:
         this.panelReopen = true;
         this.controlsExpanded = true;
         this.scopeExpanded = false;
+        this.conditionsExpanded = false;
+        this.judgmentDetails = false;
         this.openFilterAction = "";
         this.jumpByDate = true;
         this.jumpDateText = "";
@@ -166,6 +170,12 @@ public:
             return;
         }
 
+        if (fromEventId == CHARTEVENT_KEYDOWN && fromKeyCode == 27 && this.conditionsExpanded) {
+            this.conditionsExpanded = false;
+            this.render();
+            return;
+        }
+
         if (fromEventId == CHARTEVENT_KEYDOWN && fromKeyCode == 27
                 && this.alertList != NULL && this.alertList.isVisible()) {
             this.alertList.close();
@@ -296,6 +306,7 @@ public:
         string action = StringSubstr(fromObjectName, StringLen(this.prefix + "Ui-"));
         if (action == "AlertList" && this.alertList != NULL) {
             this.scopeExpanded = false;
+            this.conditionsExpanded = false;
             this.alertList.toggle(this.selectedIndex);
             this.render();
             return;
@@ -303,6 +314,33 @@ public:
 
         if (action == "JumpDateInput" || action == "JumpIdInput"
                 || action == "ScopeRunInput" || action == "ScopeStartInput" || action == "ScopeEndInput") {
+            return;
+        }
+
+        if (action == "Conditions-Settings" || action == "Conditions-Judgment") {
+            this.judgmentDetails = action == "Conditions-Judgment";
+            this.render();
+            return;
+        }
+
+        if (action == "ToggleConditions" || action == "Conditions-Close") {
+            if (action == "Conditions-Close") {
+                this.conditionsExpanded = false;
+            } else {
+                if (!this.snapshotLoaded || this.getScopeWidth() < 320
+                        || ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0) < 464) {
+                    return;
+                }
+
+                this.conditionsExpanded = !this.conditionsExpanded;
+                this.controlsExpanded = true;
+                this.scopeExpanded = false;
+                if (this.alertList != NULL) {
+                    this.alertList.close();
+                }
+            }
+
+            this.render();
             return;
         }
 
@@ -316,6 +354,7 @@ public:
             }
 
             this.scopeExpanded = !this.scopeExpanded;
+            this.conditionsExpanded = false;
             this.controlsExpanded = true;
             this.render();
             return;
@@ -468,6 +507,12 @@ private:
 
     /** Run・期間の編集欄を開く場合true。 */
     bool scopeExpanded;
+
+    /** 保存Run条件パネルを開いている場合true。 */
+    bool conditionsExpanded;
+
+    /** 保存情報パネルで判定詳細を表示する場合true。 */
+    bool judgmentDetails;
 
     /** 適用前のRun入力。0は条件に一致する最新Run。 */
     string scopeRunText;
@@ -877,6 +922,8 @@ private:
             this.drawScopeControls();
         }
 
+        this.drawConditions();
+
         this.drawFilterOptions();
         ChartRedraw(this.chartId);
     }
@@ -1035,6 +1082,76 @@ private:
     }
 
     /**
+     * 選択Runの条件と採用分析の判定詳細を右隣に表示する。
+     */
+    void drawConditions() {
+        if (!this.conditionsExpanded || !this.snapshotLoaded
+                || this.getControlsHeight() <= 70 || this.getScopeWidth() < 320) {
+            ObjectsDeleteAll(this.chartId, this.prefix + "Ui-Conditions-");
+            return;
+        }
+
+        int panelX = 10 + this.getControlsWidth() + 10;
+        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int panelWidth = (int)MathMin(520, chartWidth - panelX - 10);
+        int panelHeight = 360;
+        if (this.judgmentDetails) {
+            panelHeight = 430;
+        }
+        int panelTop = this.getControlsTop() + this.getControlsHeight() - panelHeight;
+        int contentX = panelX + 12;
+        int contentWidth = panelWidth - 24;
+        this.controlsBackground("Conditions-Background", panelX, panelTop, panelWidth, panelHeight);
+        this.label("Conditions-Title", "保存情報 / Run " + IntegerToString(this.snapshot.run.id)
+            + " / Alert " + IntegerToString(this.snapshot.alert.id),
+            contentX, panelTop + 11, clrWhite, contentWidth - 54);
+        this.button("Conditions-Close", "閉じる", panelX + panelWidth - 60, panelTop + 6, 48, true, false);
+        this.button("Conditions-Settings", "保存条件", contentX, panelTop + 35, 100, true,
+            !this.judgmentDetails);
+        this.button("Conditions-Judgment", "判定詳細", contentX + 106, panelTop + 35, 100, true,
+            this.judgmentDetails);
+
+        string program = this.snapshot.run.programName;
+        if (program == "") {
+            program = "未記録";
+        }
+        string version = this.snapshot.run.programVersion;
+        if (version == "") {
+            version = "未記録";
+        }
+        string strategy = this.snapshot.run.strategyVersion;
+        if (strategy == "") {
+            strategy = "未記録";
+        }
+
+        this.label("Conditions-Program", "M5 / " + program + " / 版 " + version,
+            contentX, panelTop + 69, clrSilver, contentWidth);
+        this.label("Conditions-Version", "条件版：" + strategy,
+            contentX, panelTop + 90, clrSilver, contentWidth);
+        string text = ZigZagElliotAlertHistoryConditions::formatM5(this.snapshot.run.inputText);
+        string note = "Run保存値のみ。未記録は推定しません。";
+        if (this.judgmentDetails) {
+            text = ZigZagElliotAlertHistoryJudgment::format(this.snapshot);
+            note = "合否は保存記録のみ。数値は採用分析の値です。";
+        }
+
+        string lines[];
+        StringSplit(text, '\n', lines);
+        for (int i = 0; i < ArraySize(lines); i++) {
+            this.label("Conditions-Row" + IntegerToString(i), lines[i],
+                contentX, panelTop + 111 + i * 20, clrSilver, contentWidth);
+        }
+
+        // 判定詳細から条件へ切り替えたとき、余った行を残さない。
+        for (int i = ArraySize(lines); i < 14; i++) {
+            ObjectDelete(this.chartId, this.prefix + "Ui-Conditions-Row" + IntegerToString(i));
+        }
+
+        this.label("Conditions-Note", note,
+            contentX, panelTop + panelHeight - 23, clrDarkGray, contentWidth);
+    }
+
+    /**
      * 前後移動・表示モード・選択状態を左下へ配置し、折り畳み時は操作の要約を残す。
      */
     void drawControls() {
@@ -1078,7 +1195,14 @@ private:
             this.selectedIndex >= 0 && this.selectedIndex + 1 < total, false);
         this.label("Count", IntegerToString(this.selectedIndex + 1) + " / "
             + IntegerToString(total) + "件 / 全" + IntegerToString(ArraySize(this.allMarkers)),
-            contentX + 162, panelTop + 40, foreground, contentWidth - 162);
+            contentX + 162, panelTop + 40, foreground, contentWidth - 248);
+        bool conditionsEnabled = this.snapshotLoaded && this.getScopeWidth() >= 320
+            && ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0) >= 464;
+        this.button("ToggleConditions", "条件・判定", contentX + contentWidth - 80,
+            panelTop + 35, 80, conditionsEnabled, this.conditionsExpanded && panelHeight > 70);
+        ObjectSetString(this.chartId, this.prefix + "Ui-ToggleConditions", OBJPROP_TOOLTIP,
+            "選択アラートの保存条件・判定詳細を右側に表示。未記録の合否は推定しません。\n"
+            "右側に320px以上の空き幅と、チャート高さ464px以上が必要です。");
         if (!scopeVisible) {
             string scopeObjects[] = {"ScopeRunLabel", "ScopeRunInput", "ScopeStartLabel", "ScopeStartInput",
                 "ScopeEndLabel", "ScopeEndInput", "ApplyScope", "ScopeBackground", "ScopeTitle", "ScopeClose"};

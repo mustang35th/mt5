@@ -1209,6 +1209,10 @@ private:
             return false;
         }
 
+        if (!this.loadJudgment(fromSnapshot, fromError)) {
+            return false;
+        }
+
         if (!this.loadAnalysis(fromAlertId, false, fromSnapshot.originalTimeFrames, fromSnapshot.originalPoints,
                 fromSnapshot.originalReason, fromError)) {
             return false;
@@ -1334,6 +1338,64 @@ private:
      */
     string getAlertColumns() {
         return "id,run_id,server_time,server_time_text,jst_time,jst_time_text,current_bar_time,current_bar_time_text,signal_reference_point_time,signal_reference_point_time_text,symbol_name,time_frame,time_frame_text,side,is_alert,is_entry,entry_result,signal_count,entry_count,is_entry_evaluated,current_elliot_label,reference_price,is_stop_loss_available,stop_loss,risk_pips,spread_pips,alert_title,alert_text,wave_summary_text";
+    }
+
+    /**
+     * 判定詳細の任意列を同じ読取トランザクションで取得する。
+     * 旧DBの列不足や不正値は状態に残し、波動表示を妨げない。
+     */
+    bool loadJudgment(ZigZagElliotAlertHistorySnapshot &fromSnapshot, string &fromError) {
+        fromSnapshot.judgmentState = "未記録";
+        string fields = "is_judge,is_entry_count_match,is_entry_wave,close_ema200_diff_pips,"
+            + "max_close_ema200_diff_pips,is_ema200_distance_within";
+        string columns = "";
+        if (!this.tableColumns("zigzag_elliot_alerts", columns, fromError)) {
+            return false;
+        }
+
+        string names[];
+        int count = StringSplit(fields, ',', names);
+        for (int i = 0; i < count; i++) {
+            if (StringFind(columns, "," + names[i] + ",") < 0) {
+                return true;
+            }
+        }
+
+        int request = this.prepareIdQuery("SELECT " + fields + " FROM zigzag_elliot_alerts WHERE id=?",
+            fromSnapshot.alert.id, fromError);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool hasRow = false;
+        bool success = this.readNext(request, hasRow, fromError);
+        if (success && hasRow) {
+            this.readJudgment(request, fromSnapshot);
+        }
+
+        DatabaseFinalize(request);
+
+        return success;
+    }
+
+    /**
+     * 任意列を全件検証した場合だけ反映し、未読の0を不合格として表示しない。
+     */
+    void readJudgment(const int fromRequest, ZigZagElliotAlertHistorySnapshot &fromSnapshot) {
+        ZigZagElliotAlertEntity value = fromSnapshot.alert;
+        fromSnapshot.judgmentState = "保存値不正";
+        if (!this.readIntValue(fromRequest, 0, value.isJudge, true)
+                || !this.readIntValue(fromRequest, 1, value.isEntryCountMatch, true)
+                || !this.readIntValue(fromRequest, 2, value.isEntryWave, true)
+                || !this.readDoubleValue(fromRequest, 3, value.closeEma200DiffPips)
+                || !this.readDoubleValue(fromRequest, 4, value.maxCloseEma200DiffPips)
+                || !this.readIntValue(fromRequest, 5, value.isEma200DistanceWithin, true)
+                || value.closeEma200DiffPips < 0 || value.maxCloseEma200DiffPips < 0) {
+            return;
+        }
+
+        fromSnapshot.alert = value;
+        fromSnapshot.judgmentState = "取得済み";
     }
 
     /**
