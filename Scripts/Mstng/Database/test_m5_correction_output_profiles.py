@@ -20,7 +20,8 @@ def validator(relative, name, arguments):
 
 
 def analysis(current, correction, buy, corrected):
-    count = {CONSTANTS['PERIOD_H1']: 5, CONSTANTS['PERIOD_M15']: 6}.get(current, 7)
+    count = {CONSTANTS['PERIOD_H1']: 5, CONSTANTS['PERIOD_M15']: 6,
+             CONSTANTS['PERIOD_M1']: 8}.get(current, 7)
     frames = {}
     for timeframe in FRAMES[:count]:
         direction = buy if corrected or timeframe != correction else not buy
@@ -87,6 +88,44 @@ class CorrectionOutputProfileTests(unittest.TestCase):
         def mutate(original, selected):
             selected.tradeTimeInfo.serverTime += 1
         self.assertEqual((False, False), self.outputs(5, CONSTANTS['PERIOD_D1'], True, mutate))
+
+    def test_m1_snapshot_accepts_single_upper_correction(self):
+        for correction in FRAMES:
+            for buy in (False, True):
+                with self.subTest(correction=correction, buy=buy):
+                    original = analysis(1, correction, buy, False)
+                    selected = analysis(1, correction, buy, True)
+                    result = Record(isAlert=True, isBuy=buy, currentElliotLabel='3')
+                    expected = correction in [CONSTANTS[name] for name in
+                        ('PERIOD_D1', 'PERIOD_H4', 'PERIOD_H1', 'PERIOD_M15')]
+                    self.assertEqual(expected, self.snapshot(
+                        original, selected, result, correction, 'entry'))
+
+    def test_m1_d1_snapshot_rejects_other_opposing_leg(self):
+        for other in ('PERIOD_H4', 'PERIOD_H1', 'PERIOD_M15', 'PERIOD_M5', 'PERIOD_M1'):
+            for buy in (False, True):
+                original = analysis(1, CONSTANTS['PERIOD_D1'], buy, False)
+                selected = analysis(1, CONSTANTS['PERIOD_D1'], buy, True)
+                for item in (original, selected):
+                    frame = item.getElliot(CONSTANTS[other])
+                    frame.isBuy = not buy
+                    frame.buySellLabel = 'SELL' if buy else 'BUY'
+                result = Record(isAlert=True, isBuy=buy, currentElliotLabel='3')
+                self.assertFalse(self.snapshot(original, selected, result,
+                    CONSTANTS['PERIOD_D1'], 'entry'))
+
+    def test_persistence_accepts_m1_d1_profile(self):
+        body = method(source('Database/Service/ZigZagElliotAlertPersistenceService.mqh'),
+                      'isCorrectionSnapshotValid')
+        start = body.index('bool isCorrectionTimeFrameValid')
+        end = body.index('if (fromCorrection.correctionStatus != "APPLIED"', start)
+        check = translate_check(body[start:end] + 'return isCorrectionTimeFrameValid;',
+                                'fromAlert, fromCorrection')
+        for correction in FRAMES:
+            expected = correction in [CONSTANTS[name] for name in
+                ('PERIOD_D1', 'PERIOD_H4', 'PERIOD_H1', 'PERIOD_M15')]
+            self.assertEqual(expected, check(Record(timeFrame=1),
+                Record(correctionTimeFrame=correction)))
 
 
 if __name__ == '__main__':

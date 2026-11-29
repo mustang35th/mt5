@@ -664,7 +664,8 @@ private:
         bool isCorrectionTimeFrameValid = (fromAlert.timeFrame == PERIOD_M5 || fromAlert.timeFrame == PERIOD_M1)
             && (fromCorrection.correctionTimeFrame == PERIOD_H4 || fromCorrection.correctionTimeFrame == PERIOD_H1
                 || fromCorrection.correctionTimeFrame == PERIOD_M15);
-        if (fromAlert.timeFrame == PERIOD_M5 && fromCorrection.correctionTimeFrame == PERIOD_D1) {
+        if ((fromAlert.timeFrame == PERIOD_M5 || fromAlert.timeFrame == PERIOD_M1)
+                && fromCorrection.correctionTimeFrame == PERIOD_D1) {
             isCorrectionTimeFrameValid = true;
         }
         if (fromAlert.timeFrame == PERIOD_H1 || fromAlert.timeFrame == PERIOD_M15) {

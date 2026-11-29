@@ -364,6 +364,21 @@ protected:
     }
 
     /**
+     * 時間足固有のGMMA条件を評価する。標準は現在足のトレンド・クロスを確認する。
+     */
+    virtual Mtf3In3JudgeStep evaluateGmmaJudgeStep() {
+        if (!this.expertAdvisorOscillator.isGmmaTrend_2(this.elliotCurrent, this.isBuy)) {
+            return MTF3IN3_JUDGE_GMMA_TREND;
+        }
+
+        if (!this.expertAdvisorOscillator.isGmmaCross_2(this.elliotCurrent, this.isBuy)) {
+            return MTF3IN3_JUDGE_GMMA_CROSS;
+        }
+
+        return MTF3IN3_JUDGE_PASSED;
+    }
+
+    /**
      * 時間足固有のEMA200方向条件を判定する。
      *
      * @return 時間足固有のEMA200方向条件を満たす場合true。
@@ -614,12 +629,9 @@ private:
             return MTF3IN3_JUDGE_WAVE;
         }
 
-        if (!this.expertAdvisorOscillator.isGmmaTrend_2(this.elliotCurrent, this.isBuy)) {
-            return MTF3IN3_JUDGE_GMMA_TREND;
-        }
-
-        if (!this.expertAdvisorOscillator.isGmmaCross_2(this.elliotCurrent, this.isBuy)) {
-            return MTF3IN3_JUDGE_GMMA_CROSS;
+        Mtf3In3JudgeStep gmmaStep = this.evaluateGmmaJudgeStep();
+        if (gmmaStep != MTF3IN3_JUDGE_PASSED) {
+            return gmmaStep;
         }
 
         if (!this.isTimeFrameEma200ConditionMatched()) {

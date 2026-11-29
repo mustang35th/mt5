@@ -1,0 +1,149 @@
+"""Execute M1 production gates with data/GMMA API stubs, not a native backtest."""
+import re
+import unittest
+
+from test_mtf3in3_factory_config import DIRECTORY, ROOT, code_only, method, run_csharp, syntax
+
+
+class M1IndicatorPolicyTests(unittest.TestCase):
+    def test_gmma_boundaries_correction_scope_and_ema_direction(self):
+        source = (DIRECTORY / 'ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
+        base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
+        decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
+
+        def wrap(text, name, signature):
+            body = syntax(method(text.replace('Mtf3In3JudgeStep', 'int'), name))
+            body = re.sub(r'\b(Elliot|ElliotAll)\s*\*', r'\1 ', body)
+            body = body.replace('ENUM_TIMEFRAMES timeFrames[]', 'int[] timeFrames')
+            body = body.replace('ENUM_TIMEFRAMES', 'int').replace('Mtf3In3JudgeStep', 'int')
+            body = body.replace('Mtf3In3HigherTimeFrameDecision decision;',
+                                'Mtf3In3HigherTimeFrameDecision decision=new Mtf3In3HigherTimeFrameDecision();')
+            body = body.replace('MarketContext m5Context(', 'MarketContext m5Context=new MarketContext(')
+            body = body.replace('m5Context, m5Trend, m5Cross, ema30, ema60, 1)',
+                                'm5Context, ref m5Trend, ref m5Cross, ref ema30, ref ema60, 1)')
+            return 'public ' + signature + '{\n' + body + '\n}\n'
+
+        fixture = r'''
+using System;
+using System.Collections.Generic;
+public class Api {
+ public const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,PERIOD_H4=16388,PERIOD_D1=16408;
+ public const int MTF3IN3_JUDGE_GMMA_TREND=7,MTF3IN3_JUDGE_GMMA_CROSS=8,MTF3IN3_JUDGE_PASSED=11;
+ public const string __FUNCTION__="GMMA";
+ public static int ArraySize<T>(T[] values){return values.Length;}
+ public static string StringFormat(string format,params object[] values){return String.Join("|",values);}
+}
+public class MarketContext {public int timeFrame;public string symbolName;
+ public MarketContext(string symbol,int frame){symbolName=symbol;timeFrame=frame;}}
+public class Ema {public MarketContext marketContext;public bool isBuy=true,isSell=false;
+ public string label="BUY";public string getBuySellLabel(){return label;}}
+public class Oscillator {public MarketContext marketContext;public bool isBuy=true;
+ public int gmmaTrendCount=2,gmmaCrossCount=2;public Ema ema200;}
+public class Elliot {public MarketContext marketContext;public Oscillator oscillator;public bool isBuy=true;public string buySellLabel="BUY";
+ public Elliot(int frame){marketContext=new MarketContext("USDJPY",frame);oscillator=new Oscillator{marketContext=marketContext,ema200=new Ema{marketContext=marketContext}};}
+ public void Side(bool side){isBuy=oscillator.isBuy=side;buySellLabel=side?"BUY":"SELL";}}
+public class ElliotAll : Api {public bool isAnalysisSucceeded=true;public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
+ public Dictionary<int,Elliot> frames=new Dictionary<int,Elliot>();public Elliot elliotCurrent;
+ public ElliotAll(){foreach(int frame in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1})frames[frame]=new Elliot(frame);elliotCurrent=frames[PERIOD_M1];}
+ public Elliot getElliot(int frame){return frames.ContainsKey(frame)?frames[frame]:null;}}
+public class Gmma {public int trend=2,cross=2,lastShift=-1,lastFrame=0;public bool available=true;
+ public bool getAnalysisValues(MarketContext context,ref int fromTrend,ref int fromCross,ref double ema30,ref double ema60,int shift){
+  lastShift=shift;lastFrame=context.timeFrame;fromTrend=trend;fromCross=cross;return available;}}
+public class Logger {public List<string> lines=new List<string>();public void info(string scope,string text){lines.Add(text);}}
+public class Mtf3In3HigherTimeFrameDecision : Api {
+'''
+        for name, signature in (
+                ('isDirectionStateValid', 'bool isDirectionStateValid(Elliot fromElliot,int fromTimeFrame)'),
+                ('isEma200StateValid', 'bool isEma200StateValid(Elliot fromElliot,int fromTimeFrame)'),
+                ('isEma200DirectionMatched', 'bool isEma200DirectionMatched(Elliot fromElliot,int fromTimeFrame,bool fromIsBuy)')):
+            fixture += wrap(decision, name, signature)
+        fixture += r'''
+}
+public class Legacy : Api {
+'''+wrap(base, 'isD1DirectionCorrectionAllowed', 'virtual bool isD1DirectionCorrectionAllowed()')+r'''
+}
+public class Strategy : Legacy {
+ public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
+ public ElliotAll elliotAll=new ElliotAll();public bool isBuy=true;
+ public Gmma confirmedM5Gmma=new Gmma();public Logger logger=new Logger();public string lastGmmaState="";
+ public ElliotAll getSourceElliotAll(){return elliotAll;}
+'''
+        for name, signature in (
+                ('isD1DirectionCorrectionAllowed', 'override bool isD1DirectionCorrectionAllowed()'),
+                ('isCurrencyStrengthDirectionOnly', 'bool isCurrencyStrengthDirectionOnly()'),
+                ('isTimeFrameEma200ConditionMatched', 'bool isTimeFrameEma200ConditionMatched()'),
+                ('evaluateGmmaJudgeStep', 'int evaluateGmmaJudgeStep()'),
+                ('isGmmaCountMatched', 'bool isGmmaCountMatched(int fromCount)'),
+                ('recordGmmaState', 'int recordGmmaState(string fromReason,int fromStep,int fromM5Trend,int fromM5Cross,int fromM1Trend,int fromM1Cross)')):
+            fixture += wrap(source, name, signature)
+        fixture += wrap(base, 'resolveDirectionCorrectionTimeFrame',
+                        'bool resolveDirectionCorrectionTimeFrame(ElliotAll fromOriginal,ref int fromCorrectionTimeFrame)')
+        fixture += r'''
+ static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
+ public static string Run(){
+  foreach(bool side in new[]{true,false}){
+   foreach(int position in new[]{0,1,2,3}){
+    foreach(int count in new[]{-3,-2,-1,0,1,2,3}){
+     var strategy=new Strategy();strategy.isBuy=side;int pass=side?2:-2;
+     strategy.confirmedM5Gmma.trend=strategy.confirmedM5Gmma.cross=pass;
+     var m1=strategy.elliotAll.elliotCurrent.oscillator;m1.gmmaTrendCount=m1.gmmaCrossCount=pass;
+     if(position==0)strategy.confirmedM5Gmma.trend=count;
+     if(position==1)strategy.confirmedM5Gmma.cross=count;
+     if(position==2)m1.gmmaTrendCount=count;
+     if(position==3)m1.gmmaCrossCount=count;
+     bool expected=side?count>=2:count<=-2;int step=strategy.evaluateGmmaJudgeStep();
+     Check((step==MTF3IN3_JUDGE_PASSED)==expected,"GMMA threshold "+side+"/"+position+"/"+count);
+     string[] reasons={"M5_GMMA_TREND_WAIT","M5_GMMA_CROSS_WAIT","M1_GMMA_TREND_WAIT","M1_GMMA_CROSS_WAIT"};
+     Check(strategy.lastGmmaState.Contains(expected?"GMMA_PASSED":reasons[position]),"wait reason");
+     Check(strategy.confirmedM5Gmma.lastShift==1 && strategy.confirmedM5Gmma.lastFrame==PERIOD_M5,"closed M5 only");
+     strategy.evaluateGmmaJudgeStep();Check(strategy.logger.lines.Count==1,"deduplicate same state");
+    }
+   }
+  }
+  var current=new Strategy();current.confirmedM5Gmma.available=false;
+  Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED && current.lastGmmaState.Contains("M5_GMMA_UNAVAILABLE"),"failed CopyBuffer blocks");
+  current.confirmedM5Gmma.available=true;current.elliotAll.isAnalysisSucceeded=false;
+  Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED,"failed analysis blocks");
+  current=new Strategy();Check(current.isTimeFrameEma200ConditionMatched(),"BUY H1");
+  current.isBuy=false;Check(!current.isTimeFrameEma200ConditionMatched(),"opposite H1");
+  var ema=current.elliotAll.getElliot(PERIOD_H1).oscillator.ema200;ema.isBuy=false;ema.isSell=true;ema.label="SELL";
+  Check(current.isTimeFrameEma200ConditionMatched(),"SELL H1");
+  ema.isSell=false;ema.label="NONE";Check(!current.isTimeFrameEma200ConditionMatched(),"NONE blocks");
+  current.elliotAll.frames.Remove(PERIOD_H1);Check(!current.isTimeFrameEma200ConditionMatched(),"missing H1 blocks");
+  Check(current.isCurrencyStrengthDirectionOnly() && !new Legacy().isD1DirectionCorrectionAllowed(),"normal-only policy");
+  foreach(bool side in new[]{true,false}){
+   foreach(int frame in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5}){
+    current=new Strategy();foreach(var elliot in current.elliotAll.frames.Values)elliot.Side(side);
+    current.elliotAll.getElliot(frame).Side(!side);int correction=-1;
+    bool allowed=current.resolveDirectionCorrectionTimeFrame(current.elliotAll,ref correction);
+    Check(allowed==(frame!=PERIOD_M5),"single correction "+frame);
+    if(allowed)Check(correction==frame,"selected correction");
+   }
+  }
+  current=new Strategy();current.elliotAll.getElliot(PERIOD_D1).Side(false);current.elliotAll.getElliot(PERIOD_H4).Side(false);
+  int rejected=-1;Check(!current.resolveDirectionCorrectionTimeFrame(current.elliotAll,ref rejected) && rejected==PERIOD_CURRENT,"two mismatches rejected");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture, '[Strategy]::Run()'))
+
+    def test_shift_override_and_normal_run_metadata(self):
+        gmma = (ROOT / 'Include/Mstng/Oscillator/Gmma.mqh').read_text(encoding='utf-8-sig')
+        body = method(gmma, 'getAnalysisValues')
+        self.assertIn('if (fromShift >= 0)', body)
+        self.assertIn('shift = fromShift;', body)
+        self.assertIn('CopyBuffer(this.ema30Handle, 0, shift,', body)
+        self.assertIn('CopyBuffer(this.ema60Handle, 0, shift,', body)
+        self.assertIn('const int fromShift = -1', gmma)
+        normal = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        self.assertRegex(normal, r'const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode\s*=\s*M1_CURRENCY_STRENGTH_GAP_OFF')
+        controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        for value in ('MTF3IN3_M1_M5_BASE_H1_EMA_GMMA_M5_M1_V40', 'm1Ema200DirectionPolicy=H1_ONLY',
+                      'm1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY', 'm1M5GmmaShift=1',
+                      'D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED'):
+            self.assertIn(value, controller)
+
+
+if __name__ == '__main__':
+    unittest.main()

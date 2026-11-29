@@ -4,7 +4,8 @@
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5.mqh>
 
 /**
- * 通常版ZigZagElliotのM5でEMA200方向と第3波FEを条件外にする。
+ * 通常版ZigZagElliotのM5でH1 EMA200方向一致を要求し、第3波FEは条件外にする。
+ * EMA200方向は基底クラスのH1限定判定を使用する。
  * 分析値は変更せず、表示・保存には実測値を引き続き使用する。
  */
 class ExpertAdvisorMtf3In3M5Indicator : public ExpertAdvisorMtf3In3M5 {
@@ -22,15 +23,6 @@ public:
     }
 
 protected:
-    /**
-     * EMA200方向をENTRY条件に使用しない。
-     *
-     * @return 常にtrue。
-     */
-    virtual bool isTimeFrameEma200ConditionMatched() override {
-        return true;
-    }
-
     /**
      * 第3波FEの上限・取得可否をENTRY条件に使用しない。
      * 波動・方向・GMMA等の共通条件は基底クラスで判定する。

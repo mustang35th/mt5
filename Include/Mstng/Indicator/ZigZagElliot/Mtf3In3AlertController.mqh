@@ -21,6 +21,7 @@
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
@@ -131,6 +132,9 @@ public:
             Mtf3In3M5Policy::apply(strategyConfig, true, this.config.m5CurrencyStrengthMinimumRankDifference);
             this.expertAdvisorMtf3In3 = new ExpertAdvisorMtf3In3M5Indicator(
                 this.marketContext, strategyConfig.isDrawArrow);
+        } else if (this.marketContext.timeFrame == PERIOD_M1) {
+            this.expertAdvisorMtf3In3 = new ExpertAdvisorMtf3In3M1Indicator(
+                this.marketContext, strategyConfig.isDrawArrow, strategyConfig.m1DirectionCorrectionEnabled);
         } else {
             this.expertAdvisorMtf3In3 = ExpertAdvisorMtf3In3Factory::create(
                 this.marketContext, strategyConfig);
@@ -624,7 +628,7 @@ private:
         this.databaseRun.strategy = "MTF_3in3";
         this.databaseRun.strategyVersion = "MTF3IN3_V6";
         if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.databaseRun.strategyVersion = "MTF3IN3_M1_ODD_WAVES_V39";
+            this.databaseRun.strategyVersion = "MTF3IN3_M1_M5_BASE_H1_EMA_GMMA_M5_M1_V40";
             if (this.config.m1DirectionCorrectionEnabled) {
                 this.databaseRun.strategyVersion += "_CORRECTED";
             }
@@ -644,7 +648,7 @@ private:
                 this.databaseRun.strategyVersion = "MTF3IN3_M5_MN1_W1_AND_V21";
             }
             if (this.config.m5D1ToM5EntryPolicyEnabled) {
-                this.databaseRun.strategyVersion = "MTF3IN3_M5_D1_CORRECTION_NO_EMA_FE_WAVES135_V33";
+                this.databaseRun.strategyVersion = "MTF3IN3_M5_D1_CORRECTION_EMA_H1_NO_FE_WAVES135_V34";
             }
         }
         if (this.marketContext.timeFrame == PERIOD_M15) {
@@ -710,9 +714,11 @@ private:
             + (string)this.config.h1DirectionCorrectionEnabled;
         if (this.marketContext.timeFrame == PERIOD_M1) {
             inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
-            inputText += "|m1Ema200DirectionPolicy=NONE";
+            inputText += "|m1Ema200DirectionPolicy=H1_ONLY";
             inputText += "|m1Ema200DistancePolicy=NONE";
-            inputText += "|m1CurrencyStrengthCondition=BOTH_DIRECTION_AND_MINIMUM_GAP_1";
+            inputText += "|m1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY";
+            inputText += "|m1GmmaCondition=M5_CONFIRMED_AND_M1_TREND_CROSS_2";
+            inputText += "|m1M5GmmaShift=1";
             inputText += "|m1CurrencyStrengthGapDirectionMode="
                 + IntegerToString((int)this.config.m1CurrencyStrengthGapDirectionMode);
             if (this.config.isLongMediumGapDirectionEnabled(PERIOD_M1)) {
@@ -722,7 +728,7 @@ private:
             inputText += "|m1DirectionCorrectionEnabled="
                 + (string)this.config.m1DirectionCorrectionEnabled;
             if (this.config.m1DirectionCorrectionEnabled) {
-                inputText += "|m1DirectionCorrectionCondition=H4_OR_H1_OR_M15_ONE_WITH_D1_M5_REQUIRED";
+                inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED";
             }
         }
 
@@ -739,7 +745,7 @@ private:
                 + (string)this.config.m5D1ToM5EntryPolicyEnabled;
             if (this.config.m5D1ToM5EntryPolicyEnabled) {
                 inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
-                inputText += "|m5Ema200ConfirmationMode=NONE";
+                inputText += "|m5Ema200ConfirmationMode=H1_ONLY";
                 inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
                 inputText += "|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";
                 inputText += "|m5LongMediumStrengthCondition=DIRECTION_ONLY";

@@ -110,7 +110,7 @@ public:
     /**
      * 直近の判定で方向を補正した時間足を取得する。
      *
-     * @return 補正分析採用時はH4・H1・M15、それ以外はPERIOD_CURRENT。
+     * @return 補正分析採用時はH4・H1・M15（通常版専用ではD1も含む）、それ以外はPERIOD_CURRENT。
      */
     virtual ENUM_TIMEFRAMES getCorrectionTimeFrame() override {
         if (this.correctedElliotAll != NULL && this.elliotAll == this.correctedElliotAll) {
@@ -121,6 +121,13 @@ public:
     }
 
 protected:
+    /**
+     * D1の片足補正を許可するか返す。通常版専用クラスだけが有効にする。
+     */
+    virtual bool isD1DirectionCorrectionAllowed() {
+        return false;
+    }
+
     /**
      * 共通の診断状態を初期化し、前回の補正分析を解放する。
      */
@@ -318,11 +325,12 @@ private:
     bool correctionPreparationPending;
 
     /**
-     * D1・M5・M1の元方向一致を確認し、逆方向1足だけを補正対象として返す。
+     * M5・M1の元方向一致を確認し、逆方向1足だけを補正対象として返す。
+     * 標準ではD1も元方向一致を要求し、通常版専用クラスだけがD1補正を許可する。
      *
      * @param fromOriginal 補正前のM1分析。
      * @param fromCorrectionTimeFrame 全足一致・拒否時はPERIOD_CURRENT。
-     * @return 全方向が有効で、H4・H1・M15の逆方向が1足以下の場合true。
+     * @return 全方向が有効で、許可された補正対象の逆方向が1足以下の場合true。
      */
     bool resolveDirectionCorrectionTimeFrame(
         ElliotAll *fromOriginal,
@@ -353,7 +361,8 @@ private:
             }
 
             if (elliot.isBuy != originalCurrent.isBuy) {
-                if (timeFrames[i] == PERIOD_D1 || timeFrames[i] == PERIOD_M5) {
+                if (timeFrames[i] == PERIOD_M5
+                        || (timeFrames[i] == PERIOD_D1 && !this.isD1DirectionCorrectionAllowed())) {
                     return false;
                 }
 

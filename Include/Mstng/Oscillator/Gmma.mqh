@@ -494,6 +494,7 @@ public:
      * @param fromCrossCount プラス方向は正、マイナス方向は負のクロス継続件数。
      * @param fromEma30Value プロファイルの参照shiftに対応するEMA30値。
      * @param fromEma60Value プロファイルの参照shiftに対応するEMA60値。
+     * @param fromShift 明示した参照shift。-1は既存プロファイルの参照shiftを使用する。
      * @return 全項目を取得できた場合true。失敗時は出力をすべて0にする。
      */
     bool getAnalysisValues(
@@ -501,7 +502,8 @@ public:
         int &fromTrendCount,
         int &fromCrossCount,
         double &fromEma30Value,
-        double &fromEma60Value
+        double &fromEma60Value,
+        const int fromShift = -1
     ) {
         this.initializeMarketContext(fromMarketContext);
         fromTrendCount = 0;
@@ -518,6 +520,10 @@ public:
         int trendLookback = ZigZagElliotAnalysisProfile::getGmmaTrendLookback();
         int crossLookback = ZigZagElliotAnalysisProfile::getGmmaCrossLookback();
         int shift = ZigZagElliotAnalysisProfile::getGmmaShift();
+        if (fromShift >= 0) {
+            shift = fromShift;
+        }
+
         int bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
         if (bars <= shift + 2) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d", bars));
