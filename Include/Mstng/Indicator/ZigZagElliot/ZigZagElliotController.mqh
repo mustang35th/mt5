@@ -27,6 +27,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
@@ -138,6 +139,8 @@ public:
             this.config.applyH1EntryPolicy();
         }
         this.timerMode = !Util::isStrategyTester();
+        this.testerProgress.reset(!this.timerMode, GetTickCount64(),
+            this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
         this.timerSeconds = 30;
         this.timerInitialized = false;
         this.lastExecuteTickCount = 0;
@@ -484,6 +487,7 @@ public:
             isAnalysisDataReady = this.isAnalysisDataReady();
 
             if (!isAnalysisDataReady) {
+                this.logTesterProgress("価格履歴待ち");
                 this.chartController.endProcessingTimeUpdateBatch();
 
                 // 表示バッファが未計算の間は処理済みとして返さない。
@@ -649,6 +653,9 @@ public:
     }
 
 private:
+    /** テスター専用の進捗出力と保存成功件数。 */
+    ZigZagElliotTesterProgress testerProgress;
+
     /** 市場コンテキスト。 */
     MarketContext marketContext;
 
@@ -828,6 +835,7 @@ private:
             return false;
         }
 
+        this.alertController.setTesterProgress(GetPointer(this.testerProgress));
         this.chartController = new ElliotChartController();
 
         if (this.chartController == NULL
@@ -1161,6 +1169,37 @@ private:
         if (this.chartController != NULL) {
             this.chartController.recordProcessingTime(0, elapsedMicroseconds, fromSucceeded, fromState);
         }
+
+        string reason = fromState;
+        if (fromSucceeded) {
+            reason = "";
+        }
+
+        this.logTesterProgress(reason);
+    }
+
+    /**
+     * 既存イベントの終了状態をINFOへ出力する。待機状態は表示だけで判定を変更しない。
+     */
+    void logTesterProgress(string fromReason) {
+        if (this.timerMode) {
+            return;
+        }
+
+        bool warmingUp = this.historyReadiness.isWarmingUp();
+        if (!warmingUp && fromReason == "" && this.config.currencyStrengthEnabled
+                && this.config.currencyStrengthEntryFilterEnabled && this.currencyStrengthController != NULL) {
+            CurrencyStrengthExecutionInfo executionInfo = this.currencyStrengthController.getExecutionInfo();
+            if (!executionInfo.isExactM5Bar()) {
+                fromReason = "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
+            }
+        }
+
+        string message = this.testerProgress.update(GetTickCount64(), TimeCurrent(),
+            this.lastProcessedBarTime, warmingUp, fromReason, this.historyReadiness.getProgressDetails());
+        if (message != "") {
+            this.logger.info(__FUNCTION__, message);
+        }
     }
 
     /**
@@ -1186,6 +1225,7 @@ private:
         }
 
         if (!this.timerMode && this.lastProcessedBarTime == analysisStartBarTime) {
+            this.logTesterProgress("");
             return;
         }
 

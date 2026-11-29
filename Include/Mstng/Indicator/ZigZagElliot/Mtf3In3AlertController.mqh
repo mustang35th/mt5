@@ -27,6 +27,7 @@
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\TextHashUtil.mqh>
@@ -56,6 +57,7 @@ public:
      * 保持リソースを初期化する。
      */
     Mtf3In3AlertController() {
+        this.testerProgress = NULL;
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
         this.alertCsvEnabled = true;
@@ -149,6 +151,11 @@ public:
 
         return true;
     }
+
+    /**
+     * 呼び出し元が所有するテスター進捗へ保存成功を通知する。
+     */
+    void setTesterProgress(ZigZagElliotTesterProgress *fromProgress) { this.testerProgress = fromProgress; }
 
     /**
      * MTF_3in3アラートを分析し、必要に応じて検証CSVを出力する。
@@ -282,6 +289,11 @@ public:
                         snapshot.correctedPoints
                     );
 
+                if (isSaved && this.testerProgress != NULL
+                        && !this.testerProgress.recordSavedAlert(snapshot.alert.id, snapshot.alert.isEntry == 1)) {
+                    this.logger.error(__FUNCTION__, "tester progress saved alert counter allocation failed");
+                }
+
                 if (!isSaved) {
                     this.logger.error(
                         __FUNCTION__,
@@ -327,6 +339,7 @@ public:
      * シグナル回数とMTF_3in3固定描画オブジェクトを解放する。
      */
     void destroy() {
+        this.testerProgress = NULL;
         this.releaseDatabase();
         this.checkedSignalKeys.Clear();
         DrawZigZagElliotEntryLines::clear();
@@ -356,6 +369,9 @@ public:
     }
 
 private:
+    /** 呼び出し元が所有する進捗。保存判定には使用しない。 */
+    ZigZagElliotTesterProgress *testerProgress;
+
     /** 市場コンテキスト。 */
     MarketContext marketContext;
 

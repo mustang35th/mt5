@@ -57,6 +57,8 @@ public:
         this.initialized = false;
         this.timerMode = true;
         this.lastAnalysisWarmUpProgress = -1;
+        this.warmUpDetails = "必要本数を確認中";
+        this.unsynchronizedTimeFrame = PERIOD_CURRENT;
         ArrayResize(this.analysisTimeFrames, 0);
         ArrayResize(this.seriesWarmUpRequested, 0);
         ArrayResize(this.seriesWarmUpRequestBarTimes, 0);
@@ -85,6 +87,17 @@ public:
     }
 
     /**
+     * 既存の準備確認で取得した不足情報を返す。追加の履歴取得は行わない。
+     */
+    string getProgressDetails() const {
+        if (this.unsynchronizedTimeFrame != PERIOD_CURRENT) {
+            return "価格系列の同期待ち=" + TimeUtil::convertTimeFrameToString(this.unsynchronizedTimeFrame);
+        }
+
+        return this.warmUpDetails;
+    }
+
+    /**
      * 分析対象の価格系列が準備済みか判定する。
      *
      * 未同期の時間足だけ価格系列の取得を再要求し、次回実行へ持ち越す。
@@ -100,6 +113,7 @@ public:
         int total = ArraySize(this.analysisTimeFrames);
         bool isTesterWarmUp = this.isWarmingUp();
         bool isSynchronized = true;
+        this.unsynchronizedTimeFrame = PERIOD_CURRENT;
         datetime currentBarTime = 0;
 
         if (isTesterWarmUp) {
@@ -121,6 +135,9 @@ public:
             }
 
             bool shouldLogNotReady = isTesterWarmUp || isSynchronized;
+            if (isSynchronized) {
+                this.unsynchronizedTimeFrame = timeFrame;
+            }
             isSynchronized = false;
 
             if (isTesterWarmUp && this.seriesWarmUpRequested[i]
@@ -165,6 +182,12 @@ public:
     }
 
 private:
+    /** 直近の必要本数確認で得た進捗の要約。 */
+    string warmUpDetails;
+
+    /** 最初に見つかった未同期の時間足。未同期なしはPERIOD_CURRENT。 */
+    ENUM_TIMEFRAMES unsynchronizedTimeFrame;
+
     enum AnalysisWarmUpBarCount {
         /** MN1のEMA60現在値と前値を取得するための必要本数。 */
         monthlyAnalysisWarmUpBars = 61,
@@ -299,6 +322,10 @@ private:
                     insufficientDetails += barDetails;
                 }
             }
+
+            this.warmUpDetails = StringFormat("履歴準備率=%d%% | 最低達成足=%s %d/%d | 不足=%s",
+                overallProgress, TimeUtil::convertTimeFrameToString(bottleneckTimeFrame),
+                bottleneckAvailableBars, bottleneckRequiredBars, insufficientDetails);
 
             if (isReady) {
                 fromLogger.info(

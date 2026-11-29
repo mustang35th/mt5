@@ -1,0 +1,117 @@
+"""Run production progress logic with deterministic wall-clock/DB-save fixtures.
+
+MQL syntax and the array/formatting APIs are adapted to C#. This does not
+execute MT5 events or claim to verify terminal journal buffering.
+"""
+import unittest
+
+from test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp
+
+DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
+API = r'''
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
+public class MqlApi {
+ public static string StringFormat(string format,params object[] values) {
+  int index=0;
+  return Regex.Replace(format,@"%I64u|%02d|%d", match=>{
+   object value=values[index++];
+   if(match.Value=="%02d") return Convert.ToInt32(value).ToString("D2");
+   return Convert.ToString(value,CultureInfo.InvariantCulture);
+  });
+ }
+}
+public class TimeUtil {
+ public static string formatYyyymmddhhmiss(long value) {
+  return new DateTime(1970,1,1).AddSeconds(value).ToString("yyyy/MM/dd HH:mm:ss");
+ }
+}
+public class CArrayLong {
+ public static bool failAdd;
+ List<long> values=new List<long>();
+ public void Clear(){values.Clear();}
+ public int SearchLinear(long value){return values.IndexOf(value);}
+ public bool Add(long value){if(failAdd)return false;values.Add(value);return true;}
+ public int Total(){return values.Count;}
+}
+'''
+
+
+class TesterProgressTests(unittest.TestCase):
+    def test_clock_boundaries_phases_and_saved_counts(self):
+        production = class_fixture(
+            (DIRECTORY / 'ZigZagElliotTesterProgress.mqh').read_text(encoding='utf-8-sig'),
+            'ZigZagElliotTesterProgress')
+        production = production.replace('CArrayLong savedIds;', 'CArrayLong savedIds = new CArrayLong();')
+        fixture = API + production + r'''
+public class Test {
+ static int count;
+ static void Check(bool value,string message){count++;if(!value)throw new Exception(message);}
+ public static string Run(){
+  ZigZagElliotTesterProgress progress=new ZigZagElliotTesterProgress();
+  Check(progress.update(0,10,0,true,"","準備率=19%")=="","disabled default");
+  progress.reset(true,1000,1000,true);
+  string text=progress.update(1000,100,0,true,"","準備率=19%");
+  Check(text.Contains("[進捗] 履歴準備中")&&text.Contains("準備率=19%"),"initial warmup");
+  Check(text.Contains("最終処理済=未取得")&&text.Contains("保存Alert=0"),"no invented completion");
+  Check(progress.update(60999,999,0,true,"","準備率=99%")=="","simulated time and percentage do not bypass interval");
+  text=progress.update(61000,999,0,true,"","準備率=99%");
+  Check(text.Contains("実経過=0:01:00"),"exact sixty-second boundary");
+  text=progress.update(61001,999,999,false,"","");
+  Check(text.Contains("保存開始前の分析"),"warmup finished before save start");
+  text=progress.update(61002,1000,1000,false,"","");
+  Check(text.Contains("検証期間")&&!text.Contains("保存開始前"),"save-start equality");
+  Check(progress.recordSavedAlert(11,true),"save entry");
+  Check(progress.recordSavedAlert(11,true),"duplicate entry");
+  Check(progress.recordSavedAlert(13,false),"save nonentry");
+  Check(progress.recordSavedAlert(12,true),"out-of-order distinct ID");
+  Check(progress.recordSavedAlert(0,true)&&progress.recordSavedAlert(-1,true),"invalid ID ignored");
+  Check(progress.update(61003,1300,1300,false,"","")=="","count changes do not flood log");
+  text=progress.update(61004,1300,1000,false,"分析再試行","");
+  Check(text.Contains("データ待ち: 分析再試行")&&text.Contains("保存Alert=3 | 保存ENTRY=2"),"waiting transition and distinct counts");
+  Check(progress.update(121003,1500,1000,false,"分析再試行","")=="","waiting interval");
+  Check(progress.update(121004,1500,1000,false,"分析再試行","")!="","waiting heartbeat");
+  Check(progress.update(121005,1500,1500,false,"","").Contains("検証期間"),"recovery logged immediately");
+  CArrayLong.failAdd=true;
+  Check(!progress.recordSavedAlert(14,true),"allocation failure visible");
+  CArrayLong.failAdd=false;
+  text=progress.update(181005,1600,1600,false,"","");
+  Check(text.Contains("保存Alert=3 | 保存ENTRY=2"),"failed allocation not counted");
+  progress.reset(true,0,0,false);
+  progress.recordSavedAlert(1,true);
+  text=progress.update(3600000,100,100,false,"","");
+  Check(text.Contains("検証期間")&&text.Contains("DB保存=OFF")&&!text.Contains("保存Alert="),"DB off distinct from zero");
+  Check(text.Contains("実経過=1:00:00"),"elapsed hours");
+  progress.reset(true,0,0,true);
+  text=progress.update(0,100,100,false,"","");
+  Check(text.Contains("保存開始=制限なし")&&text.Contains("保存Alert=0 | 保存ENTRY=0"),"reset counts and unrestricted save start");
+  progress.reset(false,0,0,true);
+  progress.recordSavedAlert(2,true);
+  Check(progress.update(100000,100,100,false,"","")=="","normal chart stays silent");
+  return "PASS "+count+" progress assertions";
+ }
+}
+'''
+        self.assertRegex(run_csharp(fixture, '[Test]::Run()\n'), r'PASS \d+ progress assertions')
+
+    def test_events_and_successful_save_are_wired_without_changing_decisions(self):
+        controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        alert = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        calculate = method(controller, 'onCalculate')
+        self.assertIn('this.logTesterProgress("価格履歴待ち");', calculate)
+        self.assertIn('this.logTesterProgress(reason);', method(controller, 'recordUpdateProcessingTime'))
+        self.assertIn('this.alertController.setTesterProgress(GetPointer(this.testerProgress));', method(controller, 'createControllers'))
+        report = method(controller, 'logTesterProgress')
+        self.assertRegex(report, r'if\s*\(this.timerMode\)\s*\{\s*return;')
+        self.assertIn('GetTickCount64()', report)
+        self.assertNotIn('Database', report)
+        execute = method(alert.replace('M1EntryBackgroundResult execute(', 'bool execute('), 'execute')
+        self.assertRegex(execute, r'if \(isSaved && this.testerProgress != NULL\s*&& !this.testerProgress.recordSavedAlert')
+        self.assertIn('this.testerProgress = NULL;', method(alert, 'destroy'))
+        self.assertNotRegex((ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig'), r'input[^;]*testerProgress')
+
+
+if __name__ == '__main__':
+    unittest.main()

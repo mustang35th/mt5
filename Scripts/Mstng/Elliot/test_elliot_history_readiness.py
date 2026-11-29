@@ -288,7 +288,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         end = block_end(masked, gate.end() - 1)
         waiting = masked[gate.end():end]
         self.assertIn("isAnalysisDataReady = this.isAnalysisDataReady();", waiting)
-        self.assertRegex(waiting, r"if\s*\(!isAnalysisDataReady\)\s*\{\s*this\.chartController\.endProcessingTimeUpdateBatch\(\);\s*return 0;")
+        self.assertRegex(waiting, r"if\s*\(!isAnalysisDataReady\)\s*\{\s*this\.logTesterProgress\([^;]+\);\s*this\.chartController\.endProcessingTimeUpdateBatch\(\);\s*return 0;")
         self.assertLess(end, masked.index("this.chartController.updateOnCalculate("))
         self.assertLess(masked.index("this.chartController.updateOnCalculate("), masked.index("this.execute(isAnalysisDataReady)"))
 
@@ -296,7 +296,8 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         body = method(self.controller, "execute")
         masked = code_only(body)
         readiness = masked.index("if (!fromAnalysisDataReady && !this.isAnalysisDataReady())")
-        analysis = re.search(r"if\s*\(!this\.analysisController\.analyze\([^{}]+\)\)\s*\{", masked)
+        self.assertIn("bool analysisSucceeded = this.analysisController.analyze(executionInfo, this.timerSeconds);", masked)
+        analysis = re.search(r"if\s*\(!analysisSucceeded\)\s*\{", masked)
         self.assertIsNotNone(analysis)
         self.assertLess(readiness, analysis.start())
         end = block_end(masked, analysis.end() - 1)
