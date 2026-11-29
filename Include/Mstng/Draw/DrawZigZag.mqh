@@ -7,6 +7,7 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Draw\DrawBase.mqh>
+#include <Mstng\Draw\ZigZagLineStyle.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**
@@ -48,8 +49,8 @@ public:
 
         if (elliot != NULL) {
             // 現在足の詳細線を描画した後、メイン波の開始点間を太線で重ねる。
-            this.draw(elliot, false, 1);
-            this.drawElliotWaveStartLines(elliot, 2);
+            this.draw(elliot, false, ZigZagLineStyle::detailWidth(false));
+            this.drawElliotWaveStartLines(elliot, ZigZagLineStyle::mainWidth());
         }
 
         // 上位足を最後に作成し、ZigZagラインの最前列へ描画する。
@@ -57,7 +58,7 @@ public:
             Elliot *elliotHigher = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame, 1);
 
             if (elliotHigher != NULL) {
-                this.draw(elliotHigher, true, 3, true);
+                this.draw(elliotHigher, true, ZigZagLineStyle::detailWidth(true), true);
             }
         }
     }
@@ -270,15 +271,7 @@ private:
      * @return Elliott波動の先頭の場合true。
      */
     bool isElliotWaveStart(ZigZagPoint &fromZigZagPoint) {
-        if (fromZigZagPoint.elliotIndex == Constant::DELETE_FLG) {
-            return false;
-        }
-
-        if (fromZigZagPoint.subElliotIndex == 0 || fromZigZagPoint.subElliotIndex == 1) {
-            return true;
-        }
-
-        return false;
+        return ZigZagLineStyle::isMainStart(fromZigZagPoint.elliotIndex, fromZigZagPoint.subElliotIndex);
     }
 
     /**
@@ -289,19 +282,7 @@ private:
      * @return 描画色。
      */
     color getLineColor(bool isBuy, bool isUpper) {
-        if (isBuy) {
-            if (isUpper) {
-                return clrBlue;
-            }
-
-            return clrDodgerBlue;
-        }
-
-        if (isUpper) {
-            return clrRed;
-        }
-
-        return clrMagenta;
+        return ZigZagLineStyle::lineColor(isBuy, isUpper);
     }
 
 };

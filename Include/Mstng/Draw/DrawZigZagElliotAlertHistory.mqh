@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_HISTORY_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_HISTORY_MQH
 
+#include <Mstng\Draw\ZigZagLineStyle.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -232,19 +233,7 @@ private:
      * 通常版と同じく区間の価格上下と上位足の区別から線色を返す。
      */
     color segmentColor(const bool fromIsUptrend, const bool fromIsHigher) {
-        if (fromIsUptrend) {
-            if (fromIsHigher) {
-                return clrBlue;
-            }
-
-            return clrDodgerBlue;
-        }
-
-        if (fromIsHigher) {
-            return clrRed;
-        }
-
-        return clrMagenta;
+        return ZigZagLineStyle::lineColor(fromIsUptrend, fromIsHigher);
     }
 
     /**
@@ -577,7 +566,7 @@ private:
     }
 
     /**
-     * 現在M5と指定された上位足の最新Waveを描画する。
+     * 現在M5から上位足の順に最新Waveを描画し、上位足の線を手前に重ねる。
      */
     void drawAnalysis(
         ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[],
@@ -590,7 +579,7 @@ private:
         const datetime fromEventTime
     ) {
         int timeFrames[] = { PERIOD_M5, PERIOD_M15, PERIOD_H1, PERIOD_H4 };
-        for (int i = fromHigherCount; i >= 0; i--) {
+        for (int i = 0; i <= fromHigherCount; i++) {
             int rowIndex = this.findTimeFrame(fromTimeFrames, timeFrames[i]);
             if (rowIndex < 0) {
                 continue;
@@ -658,14 +647,8 @@ private:
             + "\nWave状態 " + state
             + "\nServer " + this.timeText(fromPoint.barTime)
             + "\n価格 " + this.priceText(fromPoint.rate);
-        string fibo = "—";
-        if (fromPoint.isFibonacciAvailable == 1) {
-            fibo = DoubleToString(fromPoint.fibonacciPercent, 1) + "%";
-        }
-        string expansion = "—";
-        if (fromPoint.isFibonacciExpansionAvailable == 1) {
-            expansion = DoubleToString(fromPoint.fibonacciExpansionPercent, 1) + "%";
-        }
+        string fibo = this.fiboPercentText(fromPoint.isFibonacciAvailable, fromPoint.fibonacciPercent);
+        string expansion = this.fiboPercentText(fromPoint.isFibonacciExpansionAvailable, fromPoint.fibonacciExpansionPercent);
         string originalLabel = "—";
         if (fromPoint.isOriginalElliotAvailable == 1 && fromPoint.orgElliotLabel != "") {
             originalLabel = fromPoint.orgElliotLabel;
@@ -680,6 +663,34 @@ private:
         }
 
         return text;
+    }
+
+    /**
+     * 保存されたF/FEを表示する。未保存・不正値を0%として補完しない。
+     */
+    string fiboPercentText(const int fromAvailable, const double fromPercent) {
+        if (fromAvailable != 1 || !MathIsValidNumber(fromPercent) || fromPercent == EMPTY_VALUE) {
+            return "—";
+        }
+
+        return DoubleToString(fromPercent, 1) + "%";
+    }
+
+    /**
+     * 最新ポイントの2段目に表示する保存F/FEとWave確定状態。
+     */
+    string latestPointDetails(ZigZagElliotAlertTimeFrameEntity &fromTimeFrame,
+            ZigZagElliotAlertPointEntity &fromPoint) {
+        string state = "状態不明";
+        if (fromTimeFrame.isWaveConfirmed == 1) {
+            state = "確定";
+        } else if (fromTimeFrame.isWaveConfirmed == 0) {
+            state = "未確定";
+        }
+
+        return "F " + this.fiboPercentText(fromPoint.isFibonacciAvailable, fromPoint.fibonacciPercent)
+            + " / FE " + this.fiboPercentText(fromPoint.isFibonacciExpansionAvailable, fromPoint.fibonacciExpansionPercent)
+            + " / " + state;
     }
 
     /**
@@ -702,7 +713,7 @@ private:
         }
         string key = "W" + mode + IntegerToString(fromTimeFrame.timeFrame);
         int lineStyle = STYLE_SOLID;
-        int lineWidth = 2;
+        int lineWidth = ZigZagLineStyle::detailWidth(fromHigherIndex > 0);
         if (fromComparison && !fromCorrected) {
             lineStyle = STYLE_DASH;
             lineWidth = 1;
@@ -747,6 +758,72 @@ private:
                 labelColor, fromModeLabel
             );
         }
+
+        if (fromTimeFrame.timeFrame == PERIOD_M5) {
+            int mainWidth = ZigZagLineStyle::mainWidth();
+            if (fromComparison && !fromCorrected) {
+                mainWidth = 1;
+            }
+
+            this.drawMainWave(fromTimeFrame, fromPoints, key, lineStyle, mainWidth, fromModeLabel);
+        }
+    }
+
+    /**
+     * M5の主波開始点同士を結び、最後の開始点から最新点までを進行中の主波として描く。
+     * 欠損・不正な点を跨いだ推測線は描かない。
+     */
+    void drawMainWave(ZigZagElliotAlertTimeFrameEntity &fromTimeFrame,
+            ZigZagElliotAlertPointEntity &fromPoints[], const string fromKey,
+            const int fromStyle, const int fromWidth, const string fromModeLabel) {
+        int startIndex = -1;
+        for (int i = 1; i < fromTimeFrame.pointCount; i++) {
+            int previousIndex = this.findValidPoint(fromPoints, fromTimeFrame.timeFrame, i - 1);
+            int pointIndex = this.findValidPoint(fromPoints, fromTimeFrame.timeFrame, i);
+            if (previousIndex < 0 || pointIndex < 0) {
+                startIndex = -1;
+                continue;
+            }
+
+            if (!ZigZagLineStyle::isMainStart(fromPoints[pointIndex].elliotIndex,
+                    fromPoints[pointIndex].subElliotIndex)) {
+                continue;
+            }
+
+            if (startIndex >= 0) {
+                this.drawSegment(fromKey + "M" + IntegerToString(i), fromTimeFrame,
+                    fromPoints[startIndex], fromPoints[previousIndex],
+                    this.segmentColor(fromPoints[startIndex].rate < fromPoints[previousIndex].rate, false),
+                    fromStyle, fromWidth, fromModeLabel + " / 主波");
+            }
+
+            startIndex = previousIndex;
+        }
+
+        int latestIndex = this.findValidPoint(fromPoints, fromTimeFrame.timeFrame, fromTimeFrame.pointCount - 1);
+        if (startIndex < 0 || latestIndex < 0) {
+            return;
+        }
+
+        if (fromPoints[startIndex].barTime != fromPoints[latestIndex].barTime
+                || fromPoints[startIndex].rate != fromPoints[latestIndex].rate) {
+            this.drawSegment(fromKey + "MEnd", fromTimeFrame, fromPoints[startIndex], fromPoints[latestIndex],
+                this.segmentColor(fromPoints[startIndex].rate < fromPoints[latestIndex].rate, false),
+                fromStyle, fromWidth, fromModeLabel + " / 主波");
+        }
+    }
+
+    /**
+     * 保存順序に対応する有効な点だけを返す。
+     */
+    int findValidPoint(ZigZagElliotAlertPointEntity &fromPoints[], const int fromTimeFrame,
+            const int fromOrder) {
+        int index = this.findPoint(fromPoints, fromTimeFrame, fromOrder);
+        if (index < 0 || fromPoints[index].barTime <= 0 || !this.isPriceValid(fromPoints[index].rate)) {
+            return -1;
+        }
+
+        return index;
     }
 
     /**
@@ -782,7 +859,8 @@ private:
     }
 
     /**
-     * 時刻を動かさず、番号だけ上位足・前後別の上下レーンへ配置する。
+     * 時刻を動かさず、番号を上位足・前後別の上下レーンへ配置する。
+     * 最新点はF/FE・確定状態を2段目へ追加し、表示間隔を広げる。
      */
     void drawPointLabel(
         const string fromKey,
@@ -809,32 +887,51 @@ private:
         }
 
         int fontSize = 12 + fromHigherIndex * 2;
+        int lineGap = fontSize + 8;
+        int topLimit = 115 + fontSize;
+        bool showDetails = fromPoint.pointOrder == fromTimeFrame.pointCount - 1
+            && chartHeight >= topLimit + lineGap + fontSize + 24;
         int lane = 0;
         if (fromComparison && !fromCorrected) {
             lane = 1;
         }
         int offset = 15 + fromHigherIndex * 48 + lane * 24;
+        int edgeOffset = (fromHigherCount - fromHigherIndex) * 42 + lane * 20;
+        int bottomLimit = chartHeight - 24;
+        if (showDetails) {
+            offset = 15 + fromHigherIndex * 96 + lane * 48;
+            edgeOffset = (fromHigherCount - fromHigherIndex) * 84 + lane * 42;
+            bottomLimit -= lineGap;
+        }
+
         if (fromPoint.isPeak == 1) {
             pointY -= offset;
+            if (showDetails) {
+                pointY -= lineGap;
+            }
         } else {
             pointY += offset;
         }
-        int edgeOffset = (fromHigherCount - fromHigherIndex) * 42 + lane * 20;
-        int topLimit = 115 + fontSize;
+
         if (pointY < topLimit) {
-            pointY = topLimit + edgeOffset;
+            pointY = (int)MathMin(topLimit + edgeOffset, bottomLimit);
         }
-        if (pointY > chartHeight - 24) {
-            pointY = chartHeight - 24 - edgeOffset;
+        if (pointY > bottomLimit) {
+            pointY = (int)MathMax(topLimit, bottomLimit - edgeOffset);
         }
-        if (pointY < topLimit || pointY > chartHeight - 10) {
+        if (pointY < topLimit || pointY > bottomLimit) {
             return;
         }
 
+        string tooltip = this.pointTooltip(fromTimeFrame, fromPoint, fromModeLabel);
         this.drawLabel(
             fromKey, fromLabel, pointX, pointY, fontSize, fromColor,
-            this.pointTooltip(fromTimeFrame, fromPoint, fromModeLabel), ANCHOR_CENTER
+            tooltip, ANCHOR_CENTER
         );
+        if (showDetails) {
+            this.drawLabel(fromKey + "Details", this.latestPointDetails(fromTimeFrame, fromPoint),
+                pointX, pointY + lineGap, 10, fromColor, tooltip, ANCHOR_CENTER);
+        }
     }
 
     /**
