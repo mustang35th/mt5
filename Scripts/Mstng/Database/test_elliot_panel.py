@@ -326,6 +326,38 @@ def run_panel_csharp(source, script):
 
 
 class ElliotPanelViewTests(unittest.TestCase):
+    def test_saved_details_can_use_space_beside_controls(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1920;Height=890;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        ElliotPanelData saved=Data("USDJPY",true);
+        saved.frames[6].extraCount=8;
+        for(int i=0;i<8;i++) { saved.frames[6].extraLabels[i]="Count"+i;saved.frames[6].extraValues[i]="+1"; }
+        panel.setBottomReservedHeight(454);
+        panel.showSaved(saved);
+        Check(!Objects.ContainsKey("Panel-DetailTitle") && Number("Panel-Background",OBJPROP_XDISTANCE)==12,"default shared placement stays above reserved controls");
+        panel.setDetailFallbackLeft(392);panel.draw();
+        Check(Objects.ContainsKey("Panel-DetailTitle") && Objects.ContainsKey("Panel-ExtraValue7"),"fallback displays details, strength and all extras");
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==392 && Number("Panel-Background",OBJPROP_XSIZE)==960,"right placement keeps ten pixel control gap and full panel width");
+        Check(panel.containsPoint(400,20) && !panel.containsPoint(20,20),"hit bounds follow right placement");
+        Check(Number("Panel-ExtraValue7",OBJPROP_YDISTANCE)<Number("Panel-Hint",OBJPROP_YDISTANCE),"last extra remains above hint");
+        panel.setExpanded(false);
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==12 && !Objects.ContainsKey("Panel-DetailTitle"),"fold returns table to upper left");
+        panel.setExpanded(true);panel.setBottomReservedHeight(82);panel.draw();
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==12 && Objects.ContainsKey("Panel-DetailTitle"),"collapsed controls allow details at upper left");
+        panel.setBottomReservedHeight(454);Width=1000;panel.draw();
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==12 && !Objects.ContainsKey("Panel-DetailTitle"),"insufficient side width retains original layout");
+        Width=1920;panel.draw();
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==392 && Objects.ContainsKey("Panel-DetailTitle"),"resize restores right details");
+        panel.setDetailFallbackLeft(0);panel.draw();
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==12,"disabling fallback restores legacy placement");
+        return "PASS "+checks+" side detail assertions";
+    }
+}
+'''
+        self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ side detail assertions")
+
     def layout_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
                 + API + panel_layout_fixture())

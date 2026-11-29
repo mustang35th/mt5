@@ -56,6 +56,72 @@ public class Controller : MqlApi {
 
 
 class AlertHistoryFilterTests(unittest.TestCase):
+    def test_list_page_navigation_validates_input_and_only_rows_select_alerts(self):
+        source = (ROOT / 'Include/Mstng/Draw/DrawZigZagElliotAlertList.mqh').read_text(encoding='utf-8-sig')
+        bodies = ''
+        for signature, name in (
+                ('int getPageCount()', 'getPageCount'),
+                ('int parsePage(string fromText)', 'parsePage'),
+                ('void moveToPage(int fromPage)', 'moveToPage'),
+                ('void close()', 'close'),
+                ('bool onObjectClick(string fromName, ref int fromIndex)', 'onObjectClick')):
+            body = syntax(method(source, name))
+            body = body.replace('StringTrimLeft(fromText);', 'fromText=fromText.TrimStart();')
+            body = body.replace('StringTrimRight(fromText);', 'fromText=fromText.TrimEnd();')
+            bodies += 'public ' + signature + '{\n' + body + '\n}\n'
+        fixture_source = r'''
+using System;
+public class PageFixture {
+ public int firstIndex=0,pageSize=10,total=864;
+ public bool visible=true,rowsVisible=true,pageInputRefresh=false;
+ public string prefix="List-",pageError="",input="";
+ public long chartId=0;
+ const int OBJPROP_TEXT=1;
+ static int StringLen(string value){return value.Length;}
+ static int StringGetCharacter(string value,int index){return value[index];}
+ static int StringFind(string value,string part){return value.IndexOf(part,StringComparison.Ordinal);}
+ static string StringSubstr(string value,int start){return value.Substring(start);}
+ static string IntegerToString(int value){return value.ToString();}
+ static int MathMin(int left,int right){return Math.Min(left,right);}
+ string ObjectGetString(long chart,string name,int property){return input;}
+ void ObjectsDeleteAll(long chart,string name){}
+''' + bodies + r'''
+ static void Check(bool value,string message){if(!value)throw new Exception(message);}
+ public static string Run(){
+  var list=new PageFixture();int selected=99;
+  Check(list.getPageCount()==87,"partial last page");
+  list.onObjectClick("List-Last",ref selected);
+  Check(list.firstIndex==860 && selected==-1 && list.visible,"last page keeps selection");
+  list.onObjectClick("List-Next",ref selected);
+  Check(list.firstIndex==860,"last next disabled");
+  list.onObjectClick("List-First",ref selected);
+  list.onObjectClick("List-Previous",ref selected);
+  Check(list.firstIndex==0 && selected==-1,"first previous disabled");
+  list.input=" 12 ";list.onObjectClick("List-Go",ref selected);
+  Check(list.firstIndex==110 && selected==-1 && list.pageError=="","direct page");
+  foreach(string value in new[]{"","0","88","-1","+1","1.5","1e1","12x","999999999999999999999999"}){
+   list.input=value;list.onObjectClick("List-Go",ref selected);
+   Check(list.firstIndex==110 && selected==-1 && list.pageError!="","invalid keeps page: "+value);
+  }
+  list.onObjectClick("List-Next",ref selected);
+  Check(list.firstIndex==120 && list.pageError=="" && list.pageInputRefresh,"valid navigation clears error");
+  list.onObjectClick("List-Row-123-2",ref selected);
+  Check(selected==123 && !list.visible,"row alone selects and closes");
+  list.visible=true;list.total=0;list.firstIndex=0;
+  list.onObjectClick("List-Go",ref selected);list.onObjectClick("List-Last",ref selected);
+  Check(list.getPageCount()==0 && list.firstIndex==0 && selected==-1,"empty navigation disabled");
+  list.total=864;list.pageSize=3;list.onObjectClick("List-Last",ref selected);
+  Check(list.getPageCount()==288 && list.firstIndex==861,"small page size");
+  list.rowsVisible=false;list.onObjectClick("List-First",ref selected);
+  Check(list.firstIndex==861 && selected==-1,"hidden rows cannot navigate");
+  list.total=int.MaxValue;list.pageSize=1;
+  Check(list.parsePage("2147483647")==int.MaxValue && list.parsePage("2147483648")==0,"overflow rejected");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture_source, '[PageFixture]::Run()'))
+
     def test_direct_selection_and_option_labels_do_not_cycle(self):
         tests = r'''
 public class CheckOptions {

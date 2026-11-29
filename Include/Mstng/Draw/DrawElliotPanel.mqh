@@ -47,6 +47,7 @@ public:
         this.panelTop = 0;
         this.topOffset = 12;
         this.bottomReservedHeight = 0;
+        this.detailFallbackLeft = 0;
         this.panelWidth = 0;
         this.panelHeight = 0;
         this.drawingSucceeded = true;
@@ -151,6 +152,12 @@ public:
      * 下部の別パネルと重ならないよう、利用する高さを制限する。0は制限なし。
      */
     void setBottomReservedHeight(const int fromHeight) { this.bottomReservedHeight = MathMax(0, fromHeight); }
+
+    /**
+     * 詳細が縦に収まらない場合の右側配置の左端。0は代替配置を使用しない。
+     * 右側で詳細全体が収まる場合だけ下部の予約領域を避けて全高を使う。
+     */
+    void setDetailFallbackLeft(const int fromLeft) { this.detailFallbackLeft = MathMax(0, fromLeft); }
 
     /**
      * 選択された保存時刻を返す。現在表示中は0。
@@ -280,6 +287,19 @@ public:
         }
 
         layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded);
+        if (this.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
+            ElliotPanelLayout sideLayout;
+            if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
+                sideLayout.calculate(data.rowCount, true, extraCount, true);
+                if (sideLayout.showDetails) {
+                    layout = sideLayout;
+                }
+            }
+        }
+
+        this.panelLeft = layout.panelLeft;
+        this.panelTop = layout.panelTop;
+        this.panelWidth = layout.panelWidth;
         this.panelHeight = layout.panelHeight;
         if (!this.prepareObjects(data, layout.rowCount, layout.showTable)) {
             this.panelWidth = this.previousPanelWidth;
@@ -403,6 +423,9 @@ public:
     }
 
 private:
+    /** 詳細欄を表示できない場合に試す右側配置の左端。0は無効。 */
+    int detailFallbackLeft;
+
     /** チャート下部で他の操作欄に確保する高さ。 */
     int bottomReservedHeight;
 

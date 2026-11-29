@@ -19,12 +19,21 @@ public:
         this.pageSize = 10;
         this.total = 0;
         this.rowsVisible = false;
+        this.pageInputRefresh = true;
+        this.pageError = "";
     }
 
     /**
      * 一覧を開いているか返す。
      */
     bool isVisible() { return this.visible; }
+
+    /**
+     * 入力欄へのクリックでは再描画せず、編集開始をそのまま処理する。
+     */
+    bool isPageInput(const string fromName) {
+        return this.visible && fromName == this.prefix + "PageInput";
+    }
 
     /**
      * 一覧を閉じ、所有する描画だけを消す。
@@ -51,6 +60,8 @@ public:
      * 選択移動・絞り込み変更後のページ位置を合わせる。
      */
     void focus(const int fromSelectedIndex) {
+        this.pageInputRefresh = true;
+        this.pageError = "";
         this.firstIndex = 0;
         if (fromSelectedIndex >= 0) {
             this.firstIndex = fromSelectedIndex / this.pageSize * this.pageSize;
@@ -59,7 +70,7 @@ public:
 
     /**
      * 一覧内の操作を処理する。行選択時だけ一覧内の位置を返す。
-     * @param fromIndex 選択位置。前後ページ・閉じる操作では-1。
+     * @param fromIndex 選択位置。ページ移動・閉じる操作では-1。
      * @return 所有するオブジェクトへのクリックならtrue。
      */
     bool onObjectClick(const string fromName, int &fromIndex) {
@@ -71,10 +82,22 @@ public:
         string action = StringSubstr(fromName, StringLen(this.prefix));
         if (action == "Close") {
             this.close();
+        } else if (action == "First" && this.rowsVisible && this.firstIndex > 0) {
+            this.moveToPage(1);
+        } else if (action == "Last" && this.rowsVisible && this.firstIndex + this.pageSize < this.total) {
+            this.moveToPage(this.getPageCount());
         } else if (action == "Previous" && this.rowsVisible && this.firstIndex > 0) {
-            this.firstIndex = MathMax(0, this.firstIndex - this.pageSize);
+            this.moveToPage(this.firstIndex / this.pageSize);
         } else if (action == "Next" && this.rowsVisible && this.firstIndex + this.pageSize < this.total) {
-            this.firstIndex += this.pageSize;
+            this.moveToPage(this.firstIndex / this.pageSize + 2);
+        } else if (action == "Go" && this.rowsVisible && this.total > 0) {
+            string pageText = ObjectGetString(this.chartId, this.prefix + "PageInput", OBJPROP_TEXT);
+            int page = this.parsePage(pageText);
+            if (page == 0) {
+                this.pageError = "ページ番号は1〜" + IntegerToString(this.getPageCount()) + "の整数で入力してください。";
+            } else {
+                this.moveToPage(page);
+            }
         } else if (this.rowsVisible && StringFind(action, "Row-") == 0) {
             for (int i = this.firstIndex; i < MathMin(this.total, this.firstIndex + this.pageSize); i++) {
                 if (StringFind(action, "Row-" + IntegerToString(i) + "-") == 0) {
@@ -110,6 +133,9 @@ public:
         }
 
         int width = (int)MathMin(660, MathMax(200, availableWidth));
+        int previousPageSize = this.pageSize;
+        int previousFirstIndex = this.firstIndex;
+        int previousTotal = this.total;
         this.pageSize = (int)MathMin(10, MathMax(1, (availableHeight - 104) / 26));
         this.total = ArraySize(fromMarkers);
         this.firstIndex = this.firstIndex / this.pageSize * this.pageSize;
@@ -119,14 +145,20 @@ public:
         }
 
         this.firstIndex = MathMin(this.firstIndex, lastPage);
+        if (this.pageSize != previousPageSize || this.firstIndex != previousFirstIndex || this.total != previousTotal) {
+            this.pageInputRefresh = true;
+            this.pageError = "";
+        }
+
         int count = (int)MathMin(this.pageSize, this.total - this.firstIndex);
         this.rowsVisible = availableWidth >= 536 && availableHeight >= 130;
         if (!this.rowsVisible) {
             count = 0;
         }
 
-        // 共通表が後から再作成されても、この一時一覧を手前に置く。
-        ObjectsDeleteAll(this.chartId, this.prefix);
+        // 入力欄は残してカーソルと入力途中の文字を保持し、表とボタンだけを手前へ再作成する。
+        ObjectsDeleteAll(this.chartId, this.prefix, -1, OBJ_BUTTON);
+        ObjectsDeleteAll(this.chartId, this.prefix, -1, OBJ_LABEL);
         int height = 104 + count * 26;
         int top = (int)MathMax(12, chartHeight - height - 12);
         if (aboveControls) {
@@ -136,6 +168,11 @@ public:
         this.box("Background", "", left, top, width, height, C'25,31,41', 200, false);
         this.text("Title", "アラート一覧 / 絞り込み結果 " + IntegerToString(this.total) + "件",
             left + 12, top + 10, clrWhite);
+        if (this.pageError != "") {
+            ObjectSetString(this.chartId, this.prefix + "Title", OBJPROP_TEXT, this.pageError);
+            ObjectSetString(this.chartId, this.prefix + "Title", OBJPROP_TOOLTIP, this.pageError);
+            ObjectSetInteger(this.chartId, this.prefix + "Title", OBJPROP_COLOR, clrOrange);
+        }
         this.box("Close", "閉じる", left + width - 72, top + 6, 60, 25, C'55,55,55', 210, true);
 
         int contentWidth = width - 24;
@@ -196,17 +233,25 @@ public:
         }
 
         int footer = top + height - 32;
-        this.box("Previous", "前ページ", left + 12, footer, 80, 25, C'55,55,55', 210,
-            this.rowsVisible && this.firstIndex > 0);
-        this.box("Next", "次ページ", left + 98, footer, 80, 25, C'55,55,55', 210,
-            this.rowsVisible && this.firstIndex + this.pageSize < this.total);
-        string range = "0件";
-        if (count > 0) {
-            range = IntegerToString(this.firstIndex + 1) + "〜" + IntegerToString(this.firstIndex + count)
-                + " / " + IntegerToString(this.total) + "件";
+        if (!this.rowsVisible) {
+            ObjectDelete(this.chartId, this.prefix + "PageInput");
+            this.pageInputRefresh = true;
+            return;
         }
 
-        this.text("Range", range, left + 192, footer + 5, clrSilver);
+        this.box("First", "先頭", left + 12, footer, 48, 25, C'55,55,55', 210,
+            this.rowsVisible && this.firstIndex > 0);
+        this.box("Previous", "前", left + 66, footer, 42, 25, C'55,55,55', 210,
+            this.rowsVisible && this.firstIndex > 0);
+        this.drawPageInput(left + 114, footer);
+        this.text("PageCount", "/ " + IntegerToString(this.getPageCount()) + "ページ",
+            left + 180, footer + 5, clrSilver);
+        this.box("Go", "移動", left + width - 162, footer, 48, 25, C'55,55,55', 210,
+            this.total > 0);
+        this.box("Next", "次", left + width - 108, footer, 42, 25, C'55,55,55', 210,
+            this.rowsVisible && this.firstIndex + this.pageSize < this.total);
+        this.box("Last", "最後", left + width - 60, footer, 48, 25, C'55,55,55', 210,
+            this.rowsVisible && this.firstIndex + this.pageSize < this.total);
     }
 
 private:
@@ -230,6 +275,95 @@ private:
 
     /** 行とページ移動を表示できる大きさか。 */
     bool rowsVisible;
+
+    /** ページ移動・件数や行数の変更後に入力欄を現在ページへ合わせる場合true。 */
+    bool pageInputRefresh;
+
+    /** 不正なページ指定の理由。選択アラートと表示ページは維持する。 */
+    string pageError;
+
+    /**
+     * 現在の一ページの行数に応じた総ページ数を返す。0件は0ページ。
+     */
+    int getPageCount() {
+        if (this.total <= 0) {
+            return 0;
+        }
+
+        return (this.total - 1) / this.pageSize + 1;
+    }
+
+    /**
+     * ページ番号を検証する。空欄・小数・符号・範囲外は0を返す。
+     */
+    int parsePage(string fromText) {
+        StringTrimLeft(fromText);
+        StringTrimRight(fromText);
+        int pageCount = this.getPageCount();
+        int page = 0;
+        for (int i = 0; i < StringLen(fromText); i++) {
+            int digit = StringGetCharacter(fromText, i) - '0';
+            if (digit < 0 || digit > 9 || page > pageCount / 10
+                    || (page == pageCount / 10 && digit > pageCount % 10)) {
+                return 0;
+            }
+
+            page = page * 10 + digit;
+        }
+
+        return page;
+    }
+
+    /**
+     * 一覧だけを指定ページへ移動する。選択アラートや詳細は変更しない。
+     */
+    void moveToPage(const int fromPage) {
+        if (fromPage < 1 || fromPage > this.getPageCount()) {
+            return;
+        }
+
+        this.firstIndex = (fromPage - 1) * this.pageSize;
+        this.pageInputRefresh = true;
+        this.pageError = "";
+    }
+
+    /**
+     * ページ入力を配置する。再描画だけでは入力文字やカーソルを変更しない。
+     */
+    void drawPageInput(const int fromX, const int fromY) {
+        string name = this.prefix + "PageInput";
+        if (ObjectFind(this.chartId, name) < 0) {
+            ObjectCreate(this.chartId, name, OBJ_EDIT, 0, 0, 0);
+            this.pageInputRefresh = true;
+        }
+
+        if (this.pageInputRefresh) {
+            int page = 0;
+            if (this.total > 0) {
+                page = this.firstIndex / this.pageSize + 1;
+            }
+
+            ObjectSetString(this.chartId, name, OBJPROP_TEXT, IntegerToString(page));
+            this.pageInputRefresh = false;
+        }
+
+        ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+        ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);
+        ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY);
+        ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, 60);
+        ObjectSetInteger(this.chartId, name, OBJPROP_YSIZE, 25);
+        ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, clrWhite);
+        ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, C'35,35,35');
+        ObjectSetInteger(this.chartId, name, OBJPROP_BORDER_COLOR, clrSlateGray);
+        ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, 9);
+        ObjectSetInteger(this.chartId, name, OBJPROP_ALIGN, ALIGN_RIGHT);
+        ObjectSetInteger(this.chartId, name, OBJPROP_READONLY, this.total == 0);
+        ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
+        ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, 230);
+        ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic");
+        ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, "ページ番号を入力し、移動ボタンで表示します。");
+    }
 
     /**
      * 背景とクリック対象のボタンを描く。文字のない行もクリック対象になる。
