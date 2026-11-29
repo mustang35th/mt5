@@ -8,6 +8,7 @@
 #include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotHistoryEma200.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -24,6 +25,7 @@ public:
         this.drawer = NULL;
         this.markerDrawer = NULL;
         this.elliotPanel = NULL;
+        this.ema200 = NULL;
         this.panelReopen = true;
         this.comparisonOriginal = false;
         this.selectedIndex = -1;
@@ -99,6 +101,16 @@ public:
         this.originalAutoScroll = (bool)ChartGetInteger(this.chartId, CHART_AUTOSCROLL);
         this.autoScrollCaptured = true;
 
+        PlotIndexSetInteger(0, PLOT_DRAW_TYPE, DRAW_NONE);
+        if (this.config.showEma200) {
+            this.ema200 = new ZigZagElliotHistoryEma200();
+            if (this.ema200 == NULL || !this.ema200.initialize(this.chartId,
+                    this.prefix + "Ema-", this.symbolName, this.config.ema200TimeFrame)) {
+                this.logger.error(__FUNCTION__, "履歴EMA200の初期化に失敗しました。");
+                return INIT_FAILED;
+            }
+        }
+
         if (!EventSetTimer(1)) {
             this.logger.error(__FUNCTION__, "履歴表示タイマーを開始できません。");
             return INIT_FAILED;
@@ -128,6 +140,7 @@ public:
                     this.select(this.selectedIndex + 1);
                 } else if (action == ELLIOT_PANEL_ACTION_ALTERNATE && this.view == ALERT_HISTORY_COMPARISON) {
                     this.comparisonOriginal = !this.comparisonOriginal;
+                    this.renderEma200();
                     this.renderPanel();
                 }
 
@@ -191,6 +204,27 @@ public:
         if (this.needsRedraw) {
             this.render();
         }
+
+        if (this.ema200 != NULL) {
+            if (!this.ema200.update()) {
+                ChartRedraw(this.chartId);
+            }
+        }
+    }
+
+    /**
+     * 価格履歴の更新を参考EMA曲線だけに通知する。
+     */
+    void onCalculate(const bool fromReset) {
+        if (this.ema200 == NULL) {
+            return;
+        }
+
+        if (fromReset) {
+            this.ema200.reset();
+        }
+
+        this.ema200.update();
     }
 
     /**
@@ -199,6 +233,10 @@ public:
     void destroy() {
         EventKillTimer();
         this.reader.close();
+        if (this.ema200 != NULL) {
+            delete this.ema200;
+            this.ema200 = NULL;
+        }
         if (this.elliotPanel != NULL) {
             delete this.elliotPanel;
             this.elliotPanel = NULL;
@@ -230,6 +268,9 @@ public:
     }
 
 private:
+    /** 再計算曲線と保存値を分離して表示するEMA描画。 */
+    ZigZagElliotHistoryEma200 *ema200;
+
     /** 通常版と共有する保存分析パネル。 */
     DrawElliotPanel *elliotPanel;
 
@@ -546,8 +587,27 @@ private:
             this.markerDrawer.draw(this.markers);
         }
 
+        this.renderEma200();
         this.renderPanel();
         ChartRedraw(this.chartId);
+    }
+
+    /**
+     * パネルと同じ分析を選び、EMA200保存値の表示を更新する。
+     */
+    void renderEma200() {
+        if (this.ema200 == NULL) {
+            return;
+        }
+
+        if (!this.snapshotLoaded) {
+            this.ema200.clearSaved();
+            return;
+        }
+
+        bool original = this.view == ALERT_HISTORY_ORIGINAL
+            || (this.view == ALERT_HISTORY_COMPARISON && this.comparisonOriginal);
+        this.ema200.drawSaved(this.snapshot, original);
     }
 
     /**

@@ -7,6 +7,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartTextBounds.mqh>
+#include <Mstng\Indicator\Ema200Style.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
 /**
@@ -1069,24 +1070,7 @@ private:
      * @return ライン色
      */
     color getLineColor(ENUM_TIMEFRAMES timeFrameValue) {
-        switch (timeFrameValue) {
-            case PERIOD_W1:
-                return clrSilver;
-            case PERIOD_D1:
-                return clrRed;
-            case PERIOD_H4:
-                return clrOrange;
-            case PERIOD_H1:
-                return clrDodgerBlue;
-            case PERIOD_M15:
-                return clrLimeGreen;
-            case PERIOD_M5:
-                return clrMagenta;
-            case PERIOD_M1:
-                return clrAqua;
-        }
-
-        return clrGray;
+        return Ema200Style::getLineColor(timeFrameValue);
     }
 
     /**

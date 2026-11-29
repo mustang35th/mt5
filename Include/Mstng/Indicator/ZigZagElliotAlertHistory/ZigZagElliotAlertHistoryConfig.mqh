@@ -10,6 +10,15 @@ enum ZigZagElliotAlertHistoryHigherCount {
 };
 
 /**
+ * 履歴チャートへ重ねるEMA200の時間足。
+ */
+enum ZigZagElliotAlertHistoryEmaTimeFrame {
+    ALERT_HISTORY_EMA_H1 = PERIOD_H1, // H1
+    ALERT_HISTORY_EMA_M15 = PERIOD_M15, // M15
+    ALERT_HISTORY_EMA_M5 = PERIOD_M5 // M5
+};
+
+/**
  * 保存済みM5アラートの検索条件と表示設定を保持する。
  */
 class ZigZagElliotAlertHistoryConfig {
@@ -41,6 +50,12 @@ public:
     /** 保存された各時間足の情報表を表示する場合true。 */
     bool showTable;
 
+    /** EMA200曲線と選択アラートの保存値を表示する場合true。 */
+    bool showEma200;
+
+    /** 表示するEMA200の時間足。 */
+    ENUM_TIMEFRAMES ema200TimeFrame;
+
     /**
      * 既定の検索条件を初期化する。
      */
@@ -54,6 +69,8 @@ public:
         this.higherCount = 3;
         this.showPrices = true;
         this.showTable = true;
+        this.showEma200 = true;
+        this.ema200TimeFrame = PERIOD_H1;
     }
 
     /**
@@ -69,6 +86,12 @@ public:
         fromStartTime = 0;
         fromEndTime = 0;
         fromError = "";
+
+        if (this.ema200TimeFrame != PERIOD_H1 && this.ema200TimeFrame != PERIOD_M15
+                && this.ema200TimeFrame != PERIOD_M5) {
+            fromError = "EMA200の表示時間足はH1・M15・M5から選択してください。";
+            return false;
+        }
 
         if (this.databaseFileName == "" || this.runId < 0
                 || this.startDate < 0 || this.endDate < 0

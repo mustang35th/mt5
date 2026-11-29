@@ -5,10 +5,11 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.06"
+#property version   "1.07"
 #property indicator_chart_window
-#property indicator_buffers 0
-#property indicator_plots   0
+#property indicator_buffers 1
+#property indicator_plots   1
+#property indicator_type1   DRAW_NONE
 
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryController.mqh>
@@ -40,6 +41,11 @@ input(name="判定時価格・SL候補・FEを表示") bool alertShowPrices = tr
 /** 各時間足の保存情報表の表示。 */
 input(name="時間足の情報表を表示") bool alertShowTable = true;
 
+/** EMA200曲線と保存値の表示。 */
+input(name="EMA200線を表示") bool alertShowEma200 = true;
+/** EMA200曲線と保存値に使用する時間足。 */
+input(name="EMA200表示時間足") ZigZagElliotAlertHistoryEmaTimeFrame alertEma200TimeFrame = ALERT_HISTORY_EMA_H1;
+
 /** 履歴表示の制御。 */
 ZigZagElliotAlertHistoryController *gHistoryController = NULL;
 
@@ -57,6 +63,8 @@ int OnInit() {
     config.higherCount = (int)alertHigherCount;
     config.showPrices = alertShowPrices;
     config.showTable = alertShowTable;
+    config.showEma200 = alertShowEma200;
+    config.ema200TimeFrame = (ENUM_TIMEFRAMES)alertEma200TimeFrame;
     gHistoryController = new ZigZagElliotAlertHistoryController();
     if (gHistoryController == NULL) {
         return INIT_FAILED;
@@ -86,6 +94,10 @@ int OnCalculate(const int ratesTotal, const int previousCalculated,
         const datetime &time[], const double &open[], const double &high[],
         const double &low[], const double &close[], const long &tickVolume[],
         const long &volume[], const int &spread[]) {
+    if (gHistoryController != NULL) {
+        gHistoryController.onCalculate(previousCalculated == 0);
+    }
+
     return ratesTotal;
 }
 
