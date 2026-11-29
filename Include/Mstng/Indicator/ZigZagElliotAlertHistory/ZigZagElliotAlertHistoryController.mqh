@@ -8,6 +8,7 @@
 #include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryFilter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotHistoryEma200.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -27,6 +28,8 @@ public:
         this.elliotPanel = NULL;
         this.ema200 = NULL;
         this.panelReopen = true;
+        this.controlsExpanded = true;
+        this.openFilterAction = "";
         this.comparisonOriginal = false;
         this.selectedIndex = -1;
         this.resolvedRunId = 0;
@@ -53,6 +56,7 @@ public:
      */
     int initialize(const ZigZagElliotAlertHistoryConfig &fromConfig) {
         this.config = fromConfig;
+        this.filter.reset(this.config.entryOnly);
         this.chartId = ChartID();
         this.symbolName = ChartSymbol(this.chartId);
 
@@ -125,10 +129,67 @@ public:
     /**
      * ボタンクリックと表示領域の変更を処理する。
      */
-    void onChartEvent(const int fromEventId, const string fromObjectName) {
+    void onChartEvent(const int fromEventId, const string fromObjectName,
+            const long fromKeyCode = 0, const double fromMouseY = 0) {
         if (fromEventId == CHARTEVENT_CHART_CHANGE) {
+            this.closeFilterOptions();
             this.needsRedraw = true;
             return;
+        }
+
+        if (fromEventId == CHARTEVENT_CLICK
+                || (fromEventId == CHARTEVENT_KEYDOWN && fromKeyCode == 27)) {
+            if (fromEventId == CHARTEVENT_CLICK
+                    && this.containsFilterOptions((int)fromKeyCode, (int)fromMouseY)) {
+                return;
+            }
+
+            if (this.openFilterAction != "") {
+                this.closeFilterOptions();
+                this.render();
+            }
+
+            return;
+        }
+
+        if (fromEventId == CHARTEVENT_OBJECT_CLICK) {
+            string action = "";
+            if (StringFind(fromObjectName, this.prefix + "Ui-") == 0) {
+                action = StringSubstr(fromObjectName, StringLen(this.prefix + "Ui-"));
+            }
+
+            if (this.filter.getOptionCount(action) > 0) {
+                ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
+                string previousAction = this.openFilterAction;
+                this.closeFilterOptions();
+                if (previousAction != action) {
+                    this.openFilterAction = action;
+                }
+
+                this.render();
+                return;
+            }
+
+            int optionCount = this.filter.getOptionCount(this.openFilterAction);
+            for (int i = 0; i < optionCount; i++) {
+                if (fromObjectName == this.prefix + "Ui-Option-" + IntegerToString(i)) {
+                    long previousId = 0;
+                    if (this.selectedIndex >= 0 && this.selectedIndex < ArraySize(this.alertIds)) {
+                        previousId = this.alertIds[this.selectedIndex];
+                    }
+
+                    this.filter.selectOption(this.openFilterAction, i);
+                    this.closeFilterOptions();
+                    this.applyFilter(previousId);
+                    return;
+                }
+            }
+
+            if (this.openFilterAction != "") {
+                this.closeFilterOptions();
+                this.needsRedraw = true;
+                ChartRedraw(this.chartId);
+            }
         }
 
         if (fromEventId == CHARTEVENT_OBJECT_CLICK && this.elliotPanel != NULL) {
@@ -168,6 +229,22 @@ public:
 
         ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
         string action = StringSubstr(fromObjectName, StringLen(this.prefix + "Ui-"));
+        if (action == "ToggleControls") {
+            this.controlsExpanded = !this.controlsExpanded;
+            this.render();
+            return;
+        }
+
+        if (action == "FilterClear" && this.filter.change(action)) {
+            long previousId = 0;
+            if (this.selectedIndex >= 0 && this.selectedIndex < ArraySize(this.alertIds)) {
+                previousId = this.alertIds[this.selectedIndex];
+            }
+
+            this.applyFilter(previousId);
+            return;
+        }
+
         if (action == "Previous" && this.selectedIndex > 0) {
             this.select(this.selectedIndex - 1);
         } else if (action == "Next" && this.selectedIndex + 1 < ArraySize(this.alertIds)) {
@@ -264,6 +341,7 @@ public:
         }
         ArrayFree(this.alertIds);
         ArrayFree(this.markers);
+        ArrayFree(this.allMarkers);
         this.snapshot.clear();
     }
 
@@ -276,6 +354,12 @@ private:
 
     /** 選択・操作で閉じたパネルを再表示する場合true。 */
     bool panelReopen;
+
+    /** 左下の操作欄を展開する場合true。再読込や前後移動では維持する。 */
+    bool controlsExpanded;
+
+    /** 上方向に開いている絞り込み選択欄。空文字は閉じた状態。 */
+    string openFilterAction;
 
     /** 前後比較中の表で補正前を表示する場合true。 */
     bool comparisonOriginal;
@@ -292,11 +376,17 @@ private:
     /** 保存波動の描画。 */
     DrawZigZagElliotAlertHistory *drawer;
 
-    /** 全件の保存ラベル描画。 */
+    /** 絞り込み後の保存ラベル描画。 */
     DrawZigZagElliotAlertMarkers *markerDrawer;
 
     /** 選択一覧と同じ順序の保存ラベル。 */
     ZigZagElliotAlertHistoryMarker markers[];
+
+    /** 同じRun・期間内の全件。ボタン操作ではDB一覧を再取得しない。 */
+    ZigZagElliotAlertHistoryMarker allMarkers[];
+
+    /** チャート内で選択した絞り込み条件。 */
+    ZigZagElliotAlertHistoryFilter filter;
 
     /** 操作ログ。 */
     Logger logger;
@@ -379,30 +469,79 @@ private:
         this.resolvedRunId = 0;
         ArrayFree(this.alertIds);
         ArrayFree(this.markers);
+        ArrayFree(this.allMarkers);
         this.drawer.clear();
         this.markerDrawer.clear();
 
         if (!this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, this.loadError)
                 || !this.reader.selectMarkers(this.symbolName, this.config.runId,
                     this.startTime, this.endTime, this.config.entryOnly,
-                    this.resolvedRunId, this.alertIds, this.markers, this.loadError)) {
+                    this.resolvedRunId, this.alertIds, this.allMarkers, this.loadError)) {
+            ArrayFree(this.alertIds);
+            ArrayFree(this.allMarkers);
             this.logger.error(__FUNCTION__, this.loadError);
             this.render();
             return;
         }
 
-        if (ArraySize(this.alertIds) == 0) {
-            this.loadError = "指定した通貨・Run・期間に一致するM5アラートがありません。";
-            this.render();
-            return;
+        // 最新Runの解決は従来の入力条件を維持し、解決したRun内ではENTRYを切替可能にする。
+        if (this.config.entryOnly && this.resolvedRunId > 0) {
+            long runId = this.resolvedRunId;
+            if (!this.reader.selectMarkers(this.symbolName, runId,
+                    this.startTime, this.endTime, false,
+                    this.resolvedRunId, this.alertIds, this.allMarkers, this.loadError)) {
+                ArrayFree(this.alertIds);
+                ArrayFree(this.allMarkers);
+                this.logger.error(__FUNCTION__, this.loadError);
+                this.render();
+                return;
+            }
         }
 
+        this.applyFilter(previousId);
+    }
+
+    /**
+     * 同じ条件の一覧をラベル・件数・前後移動へ反映し、残るAlert IDの選択を維持する。
+     */
+    void applyFilter(const long fromPreviousId) {
+        int sourceCount = ArraySize(this.allMarkers);
+        ArrayResize(this.alertIds, sourceCount);
+        ArrayResize(this.markers, sourceCount);
+        int count = 0;
         int initialIndex = 0;
-        for (int i = 0; i < ArraySize(this.alertIds); i++) {
-            if (this.alertIds[i] == previousId) {
-                initialIndex = i;
-                break;
+        for (int i = 0; i < sourceCount; i++) {
+            if (!this.filter.matches(this.allMarkers[i].side, this.allMarkers[i].isEntry,
+                    this.allMarkers[i].waves[6].wave, this.allMarkers[i].correctionStatus)) {
+                continue;
             }
+
+            this.alertIds[count] = this.allMarkers[i].alertId;
+            this.markers[count] = this.allMarkers[i];
+            if (this.alertIds[count] == fromPreviousId) {
+                initialIndex = count;
+            }
+            count++;
+        }
+
+        ArrayResize(this.alertIds, count);
+        ArrayResize(this.markers, count);
+        this.panelReopen = true;
+        if (count == 0) {
+            this.selectedIndex = -1;
+            this.snapshot.clear();
+            this.snapshotLoaded = false;
+            this.historyPending = false;
+            this.historyMessage = "";
+            this.view = ALERT_HISTORY_SELECTED;
+            if (sourceCount > 0) {
+                this.loadError = "絞り込み条件に一致するアラートはありません。";
+            } else if (this.loadError == "") {
+                this.loadError = "指定した通貨・Run・期間に一致するM5アラートがありません。";
+            }
+
+            this.render();
+            return;
         }
 
         this.select(initialIndex);
@@ -570,14 +709,8 @@ private:
         }
 
         if (this.snapshotLoaded) {
-            int panelTop = 8;
-            int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
-            if (chartWidth < 1100) {
-                panelTop = 204;
-            }
-
             this.drawer.draw(this.snapshot, this.view, this.config.higherCount,
-                this.config.showPrices, false, panelTop, false, !this.config.showTable);
+                this.config.showPrices, false, 8, false, !this.config.showTable);
         } else {
             this.drawer.clear();
         }
@@ -589,6 +722,7 @@ private:
 
         this.renderEma200();
         this.renderPanel();
+        this.drawFilterOptions();
         ChartRedraw(this.chartId);
     }
 
@@ -618,13 +752,9 @@ private:
             return;
         }
 
-        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
-        int panelTop = 12;
-        if (chartWidth < 1368) {
-            panelTop = 204;
-        }
-
-        this.elliotPanel.setTopOffset(panelTop);
+        int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        this.elliotPanel.setTopOffset(12);
+        this.elliotPanel.setBottomReservedHeight(chartHeight - this.getControlsTop());
         ElliotPanelData data;
         data.symbolName = this.symbolName;
         data.title = "保存アラート / " + this.symbolName;
@@ -660,14 +790,37 @@ private:
     }
 
     /**
-     * 前後移動・表示モード・選択状態を画面右上へ配置する。
+     * 操作欄の高さを返す。小さなチャートでは表の最小高さも確保する。
+     */
+    int getControlsHeight() {
+        int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        if (this.controlsExpanded && chartHeight >= 400) {
+            return 282;
+        }
+
+        return 70;
+    }
+
+    /**
+     * メインチャート下端から余白を取り、操作欄の上端を求める。
+     */
+    int getControlsTop() {
+        int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+
+        return (int)MathMax(8, chartHeight - this.getControlsHeight() - 12);
+    }
+
+    /**
+     * 前後移動・表示モード・選択状態を左下へ配置し、折り畳み時は操作の要約を残す。
      */
     void drawControls() {
-        color foreground = (color)ChartGetInteger(this.chartId, CHART_COLOR_FOREGROUND);
-        color background = (color)ChartGetInteger(this.chartId, CHART_COLOR_BACKGROUND);
+        color foreground = clrSilver;
+        color background = C'25,31,41';
         int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
         int panelWidth = (int)MathMin(372, MathMax(24, chartWidth - 20));
-        int panelX = (int)MathMax(10, chartWidth - panelWidth - 10);
+        int panelX = 10;
+        int panelTop = this.getControlsTop();
+        int panelHeight = this.getControlsHeight();
         int contentX = panelX + 12;
         int contentWidth = panelWidth - 24;
         int selectedWidth = (int)(contentWidth * 126.0 / 348.0);
@@ -680,60 +833,93 @@ private:
         }
         ObjectSetInteger(this.chartId, panelName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
         ObjectSetInteger(this.chartId, panelName, OBJPROP_XDISTANCE, panelX);
-        ObjectSetInteger(this.chartId, panelName, OBJPROP_YDISTANCE, 8);
+        ObjectSetInteger(this.chartId, panelName, OBJPROP_YDISTANCE, panelTop);
         ObjectSetInteger(this.chartId, panelName, OBJPROP_XSIZE, panelWidth);
-        ObjectSetInteger(this.chartId, panelName, OBJPROP_YSIZE, 186);
+        ObjectSetInteger(this.chartId, panelName, OBJPROP_YSIZE, panelHeight);
         ObjectSetInteger(this.chartId, panelName, OBJPROP_BGCOLOR, background);
         ObjectSetInteger(this.chartId, panelName, OBJPROP_BORDER_TYPE, BORDER_FLAT);
-        ObjectSetInteger(this.chartId, panelName, OBJPROP_COLOR, background);
+        ObjectSetInteger(this.chartId, panelName, OBJPROP_COLOR, clrSlateGray);
+        ObjectSetInteger(this.chartId, panelName, OBJPROP_BACK, false);
         ObjectSetInteger(this.chartId, panelName, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(this.chartId, panelName, OBJPROP_HIDDEN, true);
+        ObjectSetInteger(this.chartId, panelName, OBJPROP_ZORDER, 10);
         ObjectSetString(this.chartId, panelName, OBJPROP_TOOLTIP, "\n");
 
+        string toggleText = "操作 ▲";
+        if (panelHeight == 282) {
+            toggleText = "操作 ▼";
+        }
+
+        this.button("ToggleControls", toggleText, contentX, panelTop + 6, 84, true, false);
+        ObjectSetString(this.chartId, this.prefix + "Ui-ToggleControls", OBJPROP_TOOLTIP,
+            "操作欄を展開・折り畳み。チャートの高さが400px未満の場合は自動で折り畳みます。");
         int total = ArraySize(this.alertIds);
-        this.button("Previous", "← 前", contentX, 14, 72, this.selectedIndex > 0, false);
-        this.button("Next", "次 →", contentX + 78, 14, 72,
+        this.button("Previous", "← 前", contentX, panelTop + 38, 72, this.selectedIndex > 0, false);
+        this.button("Next", "次 →", contentX + 78, panelTop + 38, 72,
             this.selectedIndex >= 0 && this.selectedIndex + 1 < total, false);
         this.label("Count", IntegerToString(this.selectedIndex + 1) + " / "
-            + IntegerToString(total) + "件", contentX + 162, 19, foreground, contentWidth - 162);
-        this.button("Refresh", "再読込", contentX, 46, 75, true, false);
-        this.button("Locate", "発生位置へ", contentX + 81, 46, 105, this.snapshotLoaded, false);
+            + IntegerToString(total) + "件 / 全" + IntegerToString(ArraySize(this.allMarkers)),
+            contentX + 162, panelTop + 43, foreground, contentWidth - 162);
+        if (panelHeight == 70) {
+            string details[] = {"Refresh", "Locate", "FilterClear", "Selected", "Original", "Comparison",
+                "FilterSide", "FilterEntry", "FilterWave", "FilterCorrection", "Run", "Selection", "Correction", "Status"};
+            for (int i = 0; i < ArraySize(details); i++) {
+                ObjectDelete(this.chartId, this.prefix + "Ui-" + details[i]);
+            }
+
+            return;
+        }
+
+        this.button("Refresh", "再読込", contentX, panelTop + 70, 75, true, false);
+        this.button("Locate", "発生位置へ", contentX + 81, panelTop + 70, 105, this.snapshotLoaded, false);
+        this.button("FilterClear", "絞込解除", contentX + 192, panelTop + 70,
+            (int)MathMax(1, contentWidth - 192), true, false);
 
         bool canCompare = this.snapshotLoaded && this.snapshot.correctionStatus == "APPLIED";
         bool canSelect = canCompare
             || (this.snapshotLoaded && this.snapshot.correctionStatus == "NONE");
-        this.button("Selected", "採用分析", contentX, 78, selectedWidth, canSelect,
+        this.button("Selected", "採用分析", contentX, panelTop + 102, selectedWidth, canSelect,
             this.view == ALERT_HISTORY_SELECTED);
         string originalLabel = "補正前";
         if (!canCompare) {
             originalLabel = "元分析";
         }
-        this.button("Original", originalLabel, contentX + selectedWidth + 6, 78, originalWidth,
+        this.button("Original", originalLabel, contentX + selectedWidth + 6, panelTop + 102, originalWidth,
             this.snapshotLoaded && this.snapshot.originalAvailable,
             this.view == ALERT_HISTORY_ORIGINAL);
-        this.button("Comparison", "前後比較", comparisonX, 78,
+        this.button("Comparison", "前後比較", comparisonX, panelTop + 102,
             (int)MathMax(1, contentX + contentWidth - comparisonX), canCompare,
             this.view == ALERT_HISTORY_COMPARISON);
+
+        int filterWidth = (int)MathMax(1, (contentWidth - 6) / 2);
+        this.filterButton("FilterSide", contentX, panelTop + 134, filterWidth,
+            "クリックして方向を選択。保存されたアラート方向。");
+        this.filterButton("FilterEntry", contentX + filterWidth + 6, panelTop + 134, filterWidth,
+            "クリックしてENTRYを選択。保存された最終ENTRY判定。");
+        this.filterButton("FilterWave", contentX, panelTop + 166, filterWidth,
+            "クリックして主波を選択。採用M5主波を使用。");
+        this.filterButton("FilterCorrection", contentX + filterWidth + 6, panelTop + 166, filterWidth,
+            "クリックして補正を選択。未記録・不完全は不明。");
 
         string runText = this.symbolName + " M5 | Run " + IntegerToString(this.resolvedRunId);
         if (this.snapshotLoaded) {
             runText += " | " + this.snapshot.run.sourceMode;
         }
-        this.label("Run", runText, contentX, 110, foreground, contentWidth);
-        string selectedText = "指定期間の最初のアラートから日時順に表示";
+        this.label("Run", runText, contentX, panelTop + 198, foreground, contentWidth);
+        string selectedText = "選択アラートなし";
         if (this.selectedIndex >= 0) {
             selectedText = "Alert " + IntegerToString(this.alertIds[this.selectedIndex]);
         }
         if (this.snapshotLoaded) {
             selectedText += " | Server " + TimeToString(this.snapshot.alert.currentBarTime, TIME_DATE | TIME_SECONDS);
         }
-        this.label("Selection", selectedText, contentX, 130, foreground, contentWidth);
+        this.label("Selection", selectedText, contentX, panelTop + 218, foreground, contentWidth);
         string correctionText = "";
         if (this.snapshotLoaded) {
             correctionText = this.snapshot.alert.side + " | ENTRY: "
                 + this.snapshot.alert.entryResult + " | " + this.correctionLabel();
         }
-        this.label("Correction", correctionText, contentX, 150, foreground, contentWidth);
+        this.label("Correction", correctionText, contentX, panelTop + 238, foreground, contentWidth);
 
         string status = this.historyMessage;
         color statusColor = foreground;
@@ -766,7 +952,74 @@ private:
             statusColor = clrOrange;
         }
 
-        this.label("Status", status, contentX, 170, statusColor, contentWidth);
+        this.label("Status", status, contentX, panelTop + 258, statusColor, contentWidth);
+    }
+
+    /**
+     * 現在の選択値と上方向へ開く印を表示する。
+     */
+    void filterButton(const string fromAction, const int fromX, const int fromY,
+            const int fromWidth, const string fromHint) {
+        this.button(fromAction, this.filter.getLabel(fromAction) + " ▲", fromX, fromY, fromWidth,
+            true, this.filter.isActive(fromAction) || this.openFilterAction == fromAction);
+        ObjectSetString(this.chartId, this.prefix + "Ui-" + fromAction, OBJPROP_TOOLTIP, fromHint);
+    }
+
+    /**
+     * 開いている選択欄を閉じる。検索条件は変更しない。
+     */
+    void closeFilterOptions() {
+        this.openFilterAction = "";
+        ObjectsDeleteAll(this.chartId, this.prefix + "Ui-Option-");
+    }
+
+    /**
+     * オブジェクトとチャートへ重複通知されるクリックを、選択欄の内外で区別する。
+     */
+    bool containsFilterOptions(const int fromX, const int fromY) {
+        int count = this.filter.getOptionCount(this.openFilterAction);
+        if (count == 0) {
+            return false;
+        }
+
+        string anchor = this.prefix + "Ui-" + this.openFilterAction;
+        int left = (int)ObjectGetInteger(this.chartId, anchor, OBJPROP_XDISTANCE);
+        int top = (int)ObjectGetInteger(this.chartId, anchor, OBJPROP_YDISTANCE);
+        int width = (int)ObjectGetInteger(this.chartId, anchor, OBJPROP_XSIZE);
+        int menuTop = (int)MathMax(8, top - count * 25 - 4);
+
+        return fromX >= left && fromX < left + width && fromY >= menuTop && fromY < top + 25;
+    }
+
+    /**
+     * 選択肢を元ボタンの上へ並べ、情報表や既存ボタンより手前でクリックを受ける。
+     */
+    void drawFilterOptions() {
+        ObjectsDeleteAll(this.chartId, this.prefix + "Ui-Option-");
+        int count = this.filter.getOptionCount(this.openFilterAction);
+        if (count == 0) {
+            return;
+        }
+
+        if (this.getControlsHeight() == 70) {
+            this.openFilterAction = "";
+            return;
+        }
+
+        string anchor = this.prefix + "Ui-" + this.openFilterAction;
+        if (ObjectFind(this.chartId, anchor) < 0) {
+            return;
+        }
+
+        int left = (int)ObjectGetInteger(this.chartId, anchor, OBJPROP_XDISTANCE);
+        int top = (int)ObjectGetInteger(this.chartId, anchor, OBJPROP_YDISTANCE);
+        int width = (int)ObjectGetInteger(this.chartId, anchor, OBJPROP_XSIZE);
+        int menuTop = (int)MathMax(8, top - count * 25 - 4);
+        int selectedOption = this.filter.getSelectedIndex(this.openFilterAction);
+        for (int i = 0; i < count; i++) {
+            this.button("Option-" + IntegerToString(i), this.filter.getLabel(this.openFilterAction, i),
+                left, menuTop + i * 25, width, true, selectedOption == i, 100);
+        }
     }
 
     /**
@@ -797,7 +1050,7 @@ private:
      */
     void button(const string fromName, const string fromText,
             const int fromX, const int fromY, const int fromWidth,
-            const bool fromEnabled, const bool fromSelected) {
+            const bool fromEnabled, const bool fromSelected, const long fromZOrder = 20) {
         string name = this.prefix + "Ui-" + fromName;
         if (ObjectFind(this.chartId, name) < 0) {
             ObjectCreate(this.chartId, name, OBJ_BUTTON, 0, 0, 0);
@@ -822,7 +1075,7 @@ private:
         ObjectSetInteger(this.chartId, name, OBJPROP_STATE, false);
         ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
         ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, 20);
+        ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, fromZOrder);
         ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic");
         ObjectSetString(this.chartId, name, OBJPROP_TEXT, fromText);
         ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, fromText);
@@ -854,6 +1107,11 @@ private:
             if (displayText != fromText) {
                 displayText += "…";
             }
+        }
+
+        // 空文字はMT5の既定文字「Label」が表示されるため、空白で非表示にする。
+        if (displayText == "") {
+            displayText = " ";
         }
 
         ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);

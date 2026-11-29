@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.07"
+#property version   "1.11"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -29,7 +29,7 @@ input(name="Run ID（0=条件に一致する最新Run）") long alertRunId = 0;
 input(name="表示開始日（サーバー日付、0=制限なし）") datetime alertStartDate = 0;
 /** 終了日。当日を含み、時刻部分は使用しない。 */
 input(name="表示終了日（当日を含む、0=制限なし）") datetime alertEndDate = 0;
-/** ENTRY成立だけを表示する場合true。 */
+/** 初期表示と最新Runの選択をENTRY成立だけにする場合true。チャートで解除可能。 */
 input(name="ENTRY成立のみ表示") bool alertEntryOnly = false;
 
 input group "03. チャート表示"
@@ -116,6 +116,6 @@ void OnTimer() {
 void OnChartEvent(const int fromId, const long &fromLongParameter,
         const double &fromDoubleParameter, const string &fromStringParameter) {
     if (gHistoryController != NULL) {
-        gHistoryController.onChartEvent(fromId, fromStringParameter);
+        gHistoryController.onChartEvent(fromId, fromStringParameter, fromLongParameter, fromDoubleParameter);
     }
 }

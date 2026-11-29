@@ -46,6 +46,7 @@ public:
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
+        this.bottomReservedHeight = 0;
         this.panelWidth = 0;
         this.panelHeight = 0;
         this.drawingSucceeded = true;
@@ -145,6 +146,11 @@ public:
      * 呼び出し元の操作欄と重ならない上端を指定する。描画は次回更新時に行う。
      */
     void setTopOffset(const int fromTop) { this.topOffset = MathMax(12, fromTop); }
+
+    /**
+     * 下部の別パネルと重ならないよう、利用する高さを制限する。0は制限なし。
+     */
+    void setBottomReservedHeight(const int fromHeight) { this.bottomReservedHeight = MathMax(0, fromHeight); }
 
     /**
      * 選択された保存時刻を返す。現在表示中は0。
@@ -256,7 +262,8 @@ public:
         int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         ElliotPanelLayout layout;
-        bool sizeAvailable = layout.setChartSize(chartWidth, chartHeight, this.topOffset);
+        bool sizeAvailable = layout.setChartSize(chartWidth,
+            chartHeight - this.bottomReservedHeight, this.topOffset);
         this.panelLeft = layout.panelLeft;
         this.panelTop = layout.panelTop;
         this.panelWidth = layout.panelWidth;
@@ -396,6 +403,9 @@ public:
     }
 
 private:
+    /** チャート下部で他の操作欄に確保する高さ。 */
+    int bottomReservedHeight;
+
     /** 他の操作欄を避ける上端位置。標準は12px。 */
     int topOffset;
 
