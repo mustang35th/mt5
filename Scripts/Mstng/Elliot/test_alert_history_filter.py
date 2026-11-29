@@ -28,6 +28,7 @@ public class Marker {
  }
 }
 public class Snapshot {public bool cleared;public void clear(){cleared=true;}}
+public class AlertList {public void focus(int index){}}
 '''
 
 
@@ -40,12 +41,13 @@ def fixture():
         'applyFilter'))
     return API + production + r'''
 public class Controller : MqlApi {
+ public AlertList alertList=null;
  public ZigZagElliotAlertHistoryFilter filter=new ZigZagElliotAlertHistoryFilter();
  public Marker[] allMarkers=new Marker[0],markers=new Marker[0];
  public long[] alertIds=new long[0];
  public int selectedIndex=-1,view=2,renderCount;
  public bool panelReopen,snapshotLoaded=true,historyPending=true;
- public string historyMessage="old",loadError="";
+ public string historyMessage="old",loadError="",navigationMessage="";
  public Snapshot snapshot=new Snapshot();
  public void select(int index){selectedIndex=index;snapshotLoaded=true;loadError="";}
  public void render(){renderCount++;}

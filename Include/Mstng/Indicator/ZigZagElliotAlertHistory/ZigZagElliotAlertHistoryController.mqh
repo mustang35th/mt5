@@ -4,11 +4,13 @@
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertHistory.mqh>
+#include <Mstng\Draw\DrawZigZagElliotAlertList.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryFilter.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryNavigation.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotHistoryEma200.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -25,11 +27,16 @@ public:
         this.chartId = 0;
         this.drawer = NULL;
         this.markerDrawer = NULL;
+        this.alertList = NULL;
         this.elliotPanel = NULL;
         this.ema200 = NULL;
         this.panelReopen = true;
         this.controlsExpanded = true;
+        this.scopeExpanded = false;
         this.openFilterAction = "";
+        this.jumpDateText = "";
+        this.jumpIdText = "";
+        this.navigationMessage = "";
         this.comparisonOriginal = false;
         this.selectedIndex = -1;
         this.resolvedRunId = 0;
@@ -70,6 +77,16 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
+        this.scopeRunText = IntegerToString(this.config.runId);
+        this.scopeStartText = "";
+        this.scopeEndText = "";
+        if (this.config.startDate > 0) {
+            this.scopeStartText = TimeToString(this.config.startDate, TIME_DATE);
+        }
+        if (this.config.endDate > 0) {
+            this.scopeEndText = TimeToString(this.config.endDate, TIME_DATE);
+        }
+
         if (ObjectFind(this.chartId, "ZzeHistoryOwner") >= 0) {
             this.logger.error(__FUNCTION__, "同じチャートには履歴表示を一つだけ追加してください。");
             return INIT_FAILED;
@@ -92,6 +109,11 @@ public:
 
         this.markerDrawer = new DrawZigZagElliotAlertMarkers(this.chartId, this.prefix);
         if (this.markerDrawer == NULL) {
+            return INIT_FAILED;
+        }
+
+        this.alertList = new DrawZigZagElliotAlertList(this.chartId, this.prefix + "List-");
+        if (this.alertList == NULL) {
             return INIT_FAILED;
         }
 
@@ -131,10 +153,36 @@ public:
      */
     void onChartEvent(const int fromEventId, const string fromObjectName,
             const long fromKeyCode = 0, const double fromMouseY = 0) {
+        if (fromEventId == CHARTEVENT_OBJECT_ENDEDIT) {
+            this.captureJumpInputs();
+            this.captureScopeInputs();
+            return;
+        }
+
         if (fromEventId == CHARTEVENT_CHART_CHANGE) {
             this.closeFilterOptions();
             this.needsRedraw = true;
             return;
+        }
+
+        if (fromEventId == CHARTEVENT_KEYDOWN && fromKeyCode == 27
+                && this.alertList != NULL && this.alertList.isVisible()) {
+            this.alertList.close();
+            this.render();
+            return;
+        }
+
+        if (fromEventId == CHARTEVENT_OBJECT_CLICK && this.alertList != NULL) {
+            int listIndex = -1;
+            if (this.alertList.onObjectClick(fromObjectName, listIndex)) {
+                if (listIndex >= 0) {
+                    this.select(listIndex);
+                } else {
+                    this.render();
+                }
+
+                return;
+            }
         }
 
         if (fromEventId == CHARTEVENT_CLICK
@@ -159,6 +207,10 @@ public:
             }
 
             if (this.filter.getOptionCount(action) > 0) {
+                if (this.alertList != NULL) {
+                    this.alertList.close();
+                }
+
                 ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
                 string previousAction = this.openFilterAction;
                 this.closeFilterOptions();
@@ -229,6 +281,34 @@ public:
 
         ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
         string action = StringSubstr(fromObjectName, StringLen(this.prefix + "Ui-"));
+        if (action == "AlertList" && this.alertList != NULL) {
+            this.alertList.toggle(this.selectedIndex);
+            this.render();
+            return;
+        }
+
+        if (action == "JumpDateInput" || action == "JumpIdInput"
+                || action == "ScopeRunInput" || action == "ScopeStartInput" || action == "ScopeEndInput") {
+            return;
+        }
+
+        if (action == "ToggleScope") {
+            this.scopeExpanded = !this.scopeExpanded;
+            this.controlsExpanded = true;
+            this.render();
+            return;
+        }
+
+        if (action == "ApplyScope") {
+            this.applyScope();
+            return;
+        }
+
+        if (action == "JumpDate" || action == "JumpId") {
+            this.jumpToAlert(action == "JumpDate");
+            return;
+        }
+
         if (action == "ToggleControls") {
             this.controlsExpanded = !this.controlsExpanded;
             this.render();
@@ -308,6 +388,12 @@ public:
      * タイマー、DB接続、所有オブジェクトを解放する。
      */
     void destroy() {
+        if (this.alertList != NULL) {
+            this.alertList.close();
+            delete this.alertList;
+            this.alertList = NULL;
+        }
+
         EventKillTimer();
         this.reader.close();
         if (this.ema200 != NULL) {
@@ -358,8 +444,29 @@ private:
     /** 左下の操作欄を展開する場合true。再読込や前後移動では維持する。 */
     bool controlsExpanded;
 
+    /** Run・期間の編集欄を開く場合true。 */
+    bool scopeExpanded;
+
+    /** 適用前のRun入力。0は条件に一致する最新Run。 */
+    string scopeRunText;
+
+    /** 適用前の開始日入力。空欄は制限なし。 */
+    string scopeStartText;
+
+    /** 適用前の終了日入力。当日を含む。空欄は制限なし。 */
+    string scopeEndText;
+
     /** 上方向に開いている絞り込み選択欄。空文字は閉じた状態。 */
     string openFilterAction;
+
+    /** 日時移動欄の入力。再描画と折り畳みで維持する。 */
+    string jumpDateText;
+
+    /** Alert ID移動欄の入力。再描画と折り畳みで維持する。 */
+    string jumpIdText;
+
+    /** 移動できない理由。選択中の詳細とは別に保持する。 */
+    string navigationMessage;
 
     /** 前後比較中の表で補正前を表示する場合true。 */
     bool comparisonOriginal;
@@ -378,6 +485,9 @@ private:
 
     /** 絞り込み後の保存ラベル描画。 */
     DrawZigZagElliotAlertMarkers *markerDrawer;
+
+    /** 絞り込み結果をページ単位で選択する一時一覧。 */
+    DrawZigZagElliotAlertList *alertList;
 
     /** 選択一覧と同じ順序の保存ラベル。 */
     ZigZagElliotAlertHistoryMarker markers[];
@@ -455,6 +565,7 @@ private:
      * 一覧を再読込する。同じIDが残っている場合は選択を維持する。
      */
     void reload() {
+        this.navigationMessage = "";
         long previousId = 0;
         if (this.selectedIndex >= 0 && this.selectedIndex < ArraySize(this.alertIds)) {
             previousId = this.alertIds[this.selectedIndex];
@@ -505,6 +616,11 @@ private:
      * 同じ条件の一覧をラベル・件数・前後移動へ反映し、残るAlert IDの選択を維持する。
      */
     void applyFilter(const long fromPreviousId) {
+        this.navigationMessage = "";
+        if (this.alertList != NULL) {
+            this.alertList.focus(0);
+        }
+
         int sourceCount = ArraySize(this.allMarkers);
         ArrayResize(this.alertIds, sourceCount);
         ArrayResize(this.markers, sourceCount);
@@ -555,6 +671,7 @@ private:
             return;
         }
 
+        this.navigationMessage = "";
         this.drawer.clear();
         this.snapshot.clear();
         this.snapshotLoaded = false;
@@ -562,6 +679,10 @@ private:
         this.historyMessage = "";
         this.loadError = "";
         this.selectedIndex = fromIndex;
+        if (this.alertList != NULL) {
+            this.alertList.focus(fromIndex);
+        }
+
         this.view = ALERT_HISTORY_SELECTED;
         this.comparisonOriginal = false;
         this.panelReopen = true;
@@ -722,6 +843,11 @@ private:
 
         this.renderEma200();
         this.renderPanel();
+        if (this.alertList != NULL) {
+            this.alertList.draw(this.markers, this.selectedIndex,
+                10 + this.getControlsWidth(), this.getControlsTop());
+        }
+
         this.drawFilterOptions();
         ChartRedraw(this.chartId);
     }
@@ -790,12 +916,25 @@ private:
     }
 
     /**
+     * 操作欄と隣接する一覧の配置に共通で使う幅を返す。
+     */
+    int getControlsWidth() {
+        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+
+        return (int)MathMin(372, MathMax(24, chartWidth - 20));
+    }
+
+    /**
      * 操作欄の高さを返す。小さなチャートでは表の最小高さも確保する。
      */
     int getControlsHeight() {
         int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        if (this.controlsExpanded && chartHeight >= 400) {
-            return 282;
+        if (this.controlsExpanded && chartHeight >= 464) {
+            if (this.scopeExpanded && chartHeight >= 560) {
+                return 442;
+            }
+
+            return 346;
         }
 
         return 70;
@@ -814,10 +953,11 @@ private:
      * 前後移動・表示モード・選択状態を左下へ配置し、折り畳み時は操作の要約を残す。
      */
     void drawControls() {
+        this.captureJumpInputs();
+        this.captureScopeInputs();
         color foreground = clrSilver;
         color background = C'25,31,41';
-        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
-        int panelWidth = (int)MathMin(372, MathMax(24, chartWidth - 20));
+        int panelWidth = this.getControlsWidth();
         int panelX = 10;
         int panelTop = this.getControlsTop();
         int panelHeight = this.getControlsHeight();
@@ -846,13 +986,24 @@ private:
         ObjectSetString(this.chartId, panelName, OBJPROP_TOOLTIP, "\n");
 
         string toggleText = "操作 ▲";
-        if (panelHeight == 282) {
+        if (panelHeight > 70) {
             toggleText = "操作 ▼";
         }
 
         this.button("ToggleControls", toggleText, contentX, panelTop + 6, 84, true, false);
+        bool listVisible = this.alertList != NULL && this.alertList.isVisible();
+        this.button("AlertList", "アラート一覧", contentX + 90, panelTop + 6, 112, true, listVisible);
+        bool scopeVisible = panelHeight == 442;
+        string scopeText = "Run・期間 ▲";
+        if (scopeVisible) {
+            scopeText = "Run・期間 ▼";
+        }
+        this.button("ToggleScope", scopeText, contentX + 208, panelTop + 6,
+            (int)MathMax(1, contentWidth - 208), true, scopeVisible);
+        ObjectSetString(this.chartId, this.prefix + "Ui-ToggleScope", OBJPROP_TOOLTIP,
+            "Run・期間の入力欄を開閉。表示にはチャートの高さ560px以上が必要です。");
         ObjectSetString(this.chartId, this.prefix + "Ui-ToggleControls", OBJPROP_TOOLTIP,
-            "操作欄を展開・折り畳み。チャートの高さが400px未満の場合は自動で折り畳みます。");
+            "操作欄を展開・折り畳み。チャートの高さが464px未満の場合は自動で折り畳みます。");
         int total = ArraySize(this.alertIds);
         this.button("Previous", "← 前", contentX, panelTop + 38, 72, this.selectedIndex > 0, false);
         this.button("Next", "次 →", contentX + 78, panelTop + 38, 72,
@@ -860,9 +1011,18 @@ private:
         this.label("Count", IntegerToString(this.selectedIndex + 1) + " / "
             + IntegerToString(total) + "件 / 全" + IntegerToString(ArraySize(this.allMarkers)),
             contentX + 162, panelTop + 43, foreground, contentWidth - 162);
+        if (!scopeVisible) {
+            string scopeObjects[] = {"ScopeRunLabel", "ScopeRunInput", "ScopeStartLabel", "ScopeStartInput",
+                "ScopeEndLabel", "ScopeEndInput", "ApplyScope"};
+            for (int i = 0; i < ArraySize(scopeObjects); i++) {
+                ObjectDelete(this.chartId, this.prefix + "Ui-" + scopeObjects[i]);
+            }
+        }
+
         if (panelHeight == 70) {
             string details[] = {"Refresh", "Locate", "FilterClear", "Selected", "Original", "Comparison",
-                "FilterSide", "FilterEntry", "FilterWave", "FilterCorrection", "Run", "Selection", "Correction", "Status"};
+                "FilterSide", "FilterEntry", "FilterWave", "FilterCorrection", "Run", "Selection", "Correction", "Status",
+                "JumpDateLabel", "JumpDateInput", "JumpDate", "JumpIdLabel", "JumpIdInput", "JumpId"};
             for (int i = 0; i < ArraySize(details); i++) {
                 ObjectDelete(this.chartId, this.prefix + "Ui-" + details[i]);
             }
@@ -901,11 +1061,48 @@ private:
         this.filterButton("FilterCorrection", contentX + filterWidth + 6, panelTop + 166, filterWidth,
             "クリックして補正を選択。未記録・不完全は不明。");
 
+        int inputWidth = (int)MathMax(1, contentWidth - 134);
+        int jumpX = contentX + contentWidth - 48;
+        this.label("JumpDateLabel", "日時(SRV)", contentX, panelTop + 203, foreground, 80);
+        this.jumpInput("JumpDateInput", this.jumpDateText, contentX + 80, panelTop + 198, inputWidth,
+            "サーバー時刻：YYYY.MM.DD HH:MM または YYYY.MM.DD HH:MM:SS。日付だけでも可。");
+        this.button("JumpDate", "移動", jumpX, panelTop + 198, 48, true, false);
+        this.label("JumpIdLabel", "Alert ID", contentX, panelTop + 235, foreground, 80);
+        this.jumpInput("JumpIdInput", this.jumpIdText, contentX + 80, panelTop + 230, inputWidth,
+            "現在の通貨・Run・期間内のAlert ID。絞り込み条件は維持します。");
+        this.button("JumpId", "移動", jumpX, panelTop + 230, 48, true, false);
+
+        int scopeHeight = 0;
+        if (scopeVisible) {
+            scopeHeight = 96;
+            this.label("ScopeRunLabel", "Run ID", contentX, panelTop + 267, foreground, 80);
+            this.jumpInput("ScopeRunInput", this.scopeRunText, contentX + 80, panelTop + 262, inputWidth,
+                "0は条件に一致する最新Run。正の整数はそのRunだけを検索。適用で期間と一緒に反映。");
+            this.button("ApplyScope", "適用", jumpX, panelTop + 262, 48, true, false);
+            this.label("ScopeStartLabel", "開始日(SRV)", contentX, panelTop + 299, foreground, 80);
+            this.jumpInput("ScopeStartInput", this.scopeStartText, contentX + 80, panelTop + 294,
+                contentWidth - 80, "YYYY.MM.DD。空欄・0は制限なし。開始日を含みます。");
+            this.label("ScopeEndLabel", "終了日(SRV)", contentX, panelTop + 331, foreground, 80);
+            this.jumpInput("ScopeEndInput", this.scopeEndText, contentX + 80, panelTop + 326,
+                contentWidth - 80, "YYYY.MM.DD。空欄・0は制限なし。終了日を含みます。");
+        }
+
         string runText = this.symbolName + " M5 | Run " + IntegerToString(this.resolvedRunId);
         if (this.snapshotLoaded) {
             runText += " | " + this.snapshot.run.sourceMode;
         }
-        this.label("Run", runText, contentX, panelTop + 198, foreground, contentWidth);
+        this.label("Run", runText, contentX, panelTop + 262 + scopeHeight, foreground, contentWidth);
+        string startText = "制限なし";
+        string endText = "制限なし";
+        if (this.startTime > 0) {
+            startText = TimeToString(this.startTime, TIME_DATE);
+        }
+        if (this.endTime > 0) {
+            endText = TimeToString(this.endTime - 86400, TIME_DATE);
+        }
+        string periodText = "適用中: Run " + IntegerToString(this.config.runId)
+            + "（0=最新） | 開始: " + startText + " | 終了: " + endText;
+        ObjectSetString(this.chartId, this.prefix + "Ui-Run", OBJPROP_TOOLTIP, runText + "\n" + periodText);
         string selectedText = "選択アラートなし";
         if (this.selectedIndex >= 0) {
             selectedText = "Alert " + IntegerToString(this.alertIds[this.selectedIndex]);
@@ -913,13 +1110,13 @@ private:
         if (this.snapshotLoaded) {
             selectedText += " | Server " + TimeToString(this.snapshot.alert.currentBarTime, TIME_DATE | TIME_SECONDS);
         }
-        this.label("Selection", selectedText, contentX, panelTop + 218, foreground, contentWidth);
+        this.label("Selection", selectedText, contentX, panelTop + 282 + scopeHeight, foreground, contentWidth);
         string correctionText = "";
         if (this.snapshotLoaded) {
             correctionText = this.snapshot.alert.side + " | ENTRY: "
                 + this.snapshot.alert.entryResult + " | " + this.correctionLabel();
         }
-        this.label("Correction", correctionText, contentX, panelTop + 238, foreground, contentWidth);
+        this.label("Correction", correctionText, contentX, panelTop + 302 + scopeHeight, foreground, contentWidth);
 
         string status = this.historyMessage;
         color statusColor = foreground;
@@ -952,7 +1149,141 @@ private:
             statusColor = clrOrange;
         }
 
-        this.label("Status", status, contentX, panelTop + 258, statusColor, contentWidth);
+        if (this.navigationMessage != "") {
+            status = this.navigationMessage;
+            statusColor = clrOrange;
+        }
+
+        this.label("Status", status, contentX, panelTop + 322 + scopeHeight, statusColor, contentWidth);
+    }
+
+    /**
+     * 適用前の入力を保持する。編集中の文字で検索条件を変更しない。
+     */
+    void captureScopeInputs() {
+        if (ObjectFind(this.chartId, this.prefix + "Ui-ScopeRunInput") >= 0) {
+            this.scopeRunText = ObjectGetString(this.chartId, this.prefix + "Ui-ScopeRunInput", OBJPROP_TEXT);
+        }
+        if (ObjectFind(this.chartId, this.prefix + "Ui-ScopeStartInput") >= 0) {
+            this.scopeStartText = ObjectGetString(this.chartId, this.prefix + "Ui-ScopeStartInput", OBJPROP_TEXT);
+        }
+        if (ObjectFind(this.chartId, this.prefix + "Ui-ScopeEndInput") >= 0) {
+            this.scopeEndText = ObjectGetString(this.chartId, this.prefix + "Ui-ScopeEndInput", OBJPROP_TEXT);
+        }
+    }
+
+    /**
+     * 検証済みのRun・期間だけを反映し、絞り込みを維持して再読込する。
+     * 入力不正では現在の検索条件と選択を維持する。
+     */
+    void applyScope() {
+        this.captureScopeInputs();
+        ZigZagElliotAlertHistoryConfig nextConfig = this.config;
+        datetime nextStartTime = 0;
+        datetime nextEndTime = 0;
+        if (!ZigZagElliotAlertHistoryNavigation::parseScope(this.scopeRunText, this.scopeStartText,
+                this.scopeEndText, nextConfig.runId, nextConfig.startDate, nextConfig.endDate, this.navigationMessage)
+                || !nextConfig.getPeriod(nextStartTime, nextEndTime, this.navigationMessage)) {
+            this.render();
+            return;
+        }
+
+        this.config = nextConfig;
+        this.startTime = nextStartTime;
+        this.endTime = nextEndTime;
+        this.closeFilterOptions();
+        if (this.alertList != NULL) {
+            this.alertList.close();
+        }
+
+        this.reload();
+    }
+
+    /**
+     * 編集中の文字を取得する。欄がない折り畳み中は保存した入力を維持する。
+     */
+    void captureJumpInputs() {
+        if (ObjectFind(this.chartId, this.prefix + "Ui-JumpDateInput") >= 0) {
+            this.jumpDateText = ObjectGetString(this.chartId, this.prefix + "Ui-JumpDateInput", OBJPROP_TEXT);
+        }
+
+        if (ObjectFind(this.chartId, this.prefix + "Ui-JumpIdInput") >= 0) {
+            this.jumpIdText = ObjectGetString(this.chartId, this.prefix + "Ui-JumpIdInput", OBJPROP_TEXT);
+        }
+    }
+
+    /**
+     * 現在の一覧から移動先を探す。入力不正・対象外では現在の選択を変更しない。
+     */
+    void jumpToAlert(const bool fromDate) {
+        this.captureJumpInputs();
+        this.navigationMessage = "";
+        int index = -1;
+        if (fromDate) {
+            datetime targetTime = ZigZagElliotAlertHistoryNavigation::parseTime(this.jumpDateText);
+            if (targetTime == 0) {
+                this.navigationMessage = "日時は YYYY.MM.DD HH:MM（サーバー時刻）で入力してください。";
+            } else {
+                index = ZigZagElliotAlertHistoryNavigation::findTime(this.markers, targetTime);
+                if (index < 0) {
+                    if (ZigZagElliotAlertHistoryNavigation::findTime(this.allMarkers, targetTime) >= 0) {
+                        this.navigationMessage = "指定日時以降のアラートは絞り込み対象外です。";
+                    } else {
+                        this.navigationMessage = "現在の通貨・Run・期間に指定日時以降のアラートはありません。";
+                    }
+                }
+            }
+        } else {
+            long targetId = ZigZagElliotAlertHistoryNavigation::parseId(this.jumpIdText);
+            if (targetId == 0) {
+                this.navigationMessage = "Alert IDは正の整数で入力してください。";
+            } else {
+                index = ZigZagElliotAlertHistoryNavigation::findId(this.markers, targetId);
+                if (index < 0) {
+                    if (ZigZagElliotAlertHistoryNavigation::findId(this.allMarkers, targetId) >= 0) {
+                        this.navigationMessage = "指定Alert IDは絞り込み対象外です。条件を確認してください。";
+                    } else {
+                        this.navigationMessage = "指定Alert IDは現在の通貨・Run・期間にありません。";
+                    }
+                }
+            }
+        }
+
+        if (index >= 0) {
+            this.select(index);
+            return;
+        }
+
+        this.render();
+    }
+
+    /**
+     * 入力欄を配置する。文字の設定は作成時だけ行い、入力中のカーソルを保つ。
+     */
+    void jumpInput(const string fromName, const string fromText, const int fromX,
+            const int fromY, const int fromWidth, const string fromHint) {
+        string name = this.prefix + "Ui-" + fromName;
+        if (ObjectFind(this.chartId, name) < 0) {
+            ObjectCreate(this.chartId, name, OBJ_EDIT, 0, 0, 0);
+            ObjectSetString(this.chartId, name, OBJPROP_TEXT, fromText);
+        }
+
+        ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+        ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX);
+        ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY);
+        ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, fromWidth);
+        ObjectSetInteger(this.chartId, name, OBJPROP_YSIZE, 25);
+        ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, clrWhite);
+        ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, C'35,35,35');
+        ObjectSetInteger(this.chartId, name, OBJPROP_BORDER_COLOR, clrDimGray);
+        ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, 9);
+        ObjectSetInteger(this.chartId, name, OBJPROP_ALIGN, ALIGN_LEFT);
+        ObjectSetInteger(this.chartId, name, OBJPROP_READONLY, false);
+        ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
+        ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
+        ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, 20);
+        ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic");
+        ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, fromHint);
     }
 
     /**
