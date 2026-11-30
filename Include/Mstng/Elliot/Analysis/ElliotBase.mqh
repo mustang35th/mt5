@@ -11,6 +11,7 @@
 #include <Mstng\Elliot\WaveUtil.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagPointUtil.mqh>
+#include <Mstng\Elliot\ZigZagPriceData.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Oscillator\Oscillator.mqh>
 #include <Mstng\Util\StringUtil.mqh>
@@ -143,11 +144,15 @@ public:
     void setMarketContext(MarketContext &fromMarketContext) {
         this.zigZagPointList.Clear();
         this.waveList.Clear();
+        this.priceData.clear();
 
         this.initializeMarketContext(fromMarketContext);
     }
 
 protected:
+    /** この時間足の波動分析だけで共有する価格系列。分析用オブジェクト終了時に解放する。 */
+    ZigZagPriceData priceData;
+
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
     
@@ -654,7 +659,7 @@ protected:
         );
                 
         // ZigZagを更新する。
-        bool updateResult = zigZag.update(fromMaxBars);
+        bool updateResult = zigZag.update(fromMaxBars, GetPointer(this.priceData));
     
         if (!updateResult) {
             // ZigZagの更新に失敗した場合は解析できないため終了する。

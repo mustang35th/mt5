@@ -8,6 +8,7 @@
 #property version   "1.17" // バージョンを更新
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\ZigZagPriceData.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 
 /**
@@ -99,9 +100,10 @@ public:
      * 対象市場の高値・安値からZigZagを計算する。
      *
      * @param fromRatesTotal 取得および計算の対象とする最大バー数
+     * @param fromPriceData 今回の波動分析に共有する価格系列。NULLは従来の個別取得。
      * @return 実際に計算したバー数。価格データを取得できない場合は0
      */
-    int calculate(int fromRatesTotal) {
+    int calculate(int fromRatesTotal, ZigZagPriceData *fromPriceData = NULL) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
         if (fromRatesTotal <= 0
@@ -133,13 +135,26 @@ public:
         double high[];
         double low[];
         
-        ResetLastError();
-        int copiedHigh = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, high);
-        int highError = GetLastError();
+        int copiedHigh = 0;
+        int copiedLow = 0;
+        int highError = 0;
+        int lowError = 0;
+        if (fromPriceData != NULL) {
+            ResetLastError();
+            int loaded = fromPriceData.load(this.marketContext, ratesTotal);
+            highError = GetLastError();
+            lowError = highError;
+            copiedHigh = fromPriceData.copyPrices(true, 0, loaded, high);
+            copiedLow = fromPriceData.copyPrices(false, 0, loaded, low);
+        } else {
+            ResetLastError();
+            copiedHigh = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, high);
+            highError = GetLastError();
 
-        ResetLastError();
-        int copiedLow = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, low);
-        int lowError = GetLastError();
+            ResetLastError();
+            copiedLow = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, low);
+            lowError = GetLastError();
+        }
 
         // 本数が異なると古い側の開始位置がずれるため、高値と安値を組み合わせない。
         if (copiedHigh <= 0 || copiedLow <= 0 || copiedHigh != copiedLow) {

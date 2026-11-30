@@ -79,6 +79,7 @@ public:
      */
     void setMarketContext(MarketContext &fromMarketContext) {
         this.clearPoints();
+        this.priceData = NULL;
 
         this.marketContext = fromMarketContext;
         this.logger.setMarketContext(this.marketContext);
@@ -91,6 +92,10 @@ public:
      * @return 補完不要または追加成功の場合true。価格データ取得などに失敗した場合false。
      */
     bool addPoint(bool isBuy) {
+        if (this.priceData != NULL && !this.priceData.isCurrent()) {
+            return false;
+        }
+
         ZigZagPoint *zigZagPoint0 = this.zigZagPointList.At(0);
 
         if (zigZagPoint0 == NULL) {
@@ -147,10 +152,13 @@ public:
      * ZigZagLogicを計算し、検出ポイントを更新する。
      *
      * @param fromMaxBars 処理対象とする最大バー数
+     * @param fromPriceData 今回の波動分析が所有する共有系列。addPoint完了まで有効であること。
      * @return 正常に更新できた場合true
      */
-    bool update(int fromMaxBars) {
+    bool update(int fromMaxBars, ZigZagPriceData *fromPriceData = NULL) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
+
+        this.priceData = fromPriceData;
 
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
 
@@ -160,7 +168,7 @@ public:
 
         ZigZagLogic zigZagLogic(this.marketContext, this.depth, this.deviation, this.backstep);
         datetime calculationBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-        int ratesTotal = zigZagLogic.calculate(fromMaxBars);
+        int ratesTotal = zigZagLogic.calculate(fromMaxBars, this.priceData);
 
         if (isDebugOutputEnabled) {
             this.logger.debug(__FUNCTION__, StringFormat("ratesTotal = %d", ratesTotal));
@@ -184,7 +192,13 @@ public:
         }
 
         ResetLastError();
-        int copiedTimes = CopyTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, barTimes);
+        int copiedTimes = 0;
+        if (this.priceData != NULL) {
+            copiedTimes = this.priceData.copyTimes(ratesTotal, barTimes);
+        } else {
+            copiedTimes = CopyTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0, ratesTotal, barTimes);
+        }
+
         int copyTimeError = GetLastError();
 
         if (copiedTimes != ratesTotal) {
@@ -246,7 +260,8 @@ public:
             }
         }
 
-        if (iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0) != calculationBarTime) {
+        if (iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0) != calculationBarTime
+                || (this.priceData != NULL && !this.priceData.isCurrent())) {
             this.clearPoints();
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
@@ -267,6 +282,9 @@ public:
     }
 
 private:
+    /** 今回の分析中だけ借用する価格系列。所有・解放は呼出側が行う。 */
+    ZigZagPriceData *priceData;
+
     /** ロガー。 */
     Logger logger;
 
@@ -324,7 +342,13 @@ private:
         ArraySetAsSeries(highs, true);
 
         ResetLastError();
-        int copied = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, start, count, highs);
+        int copied = 0;
+        if (this.priceData != NULL) {
+            copied = this.priceData.copyPrices(true, start, count, highs);
+        } else {
+            copied = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, start, count, highs);
+        }
+
         if (copied != count) {
             this.logger.error(__FUNCTION__, StringFormat(
                 "Failed to copy high data. requested=%d copied=%d error=%d", count, copied, GetLastError()));
@@ -345,9 +369,8 @@ private:
         }
     
         zigZagPoint.rate = high;
-        zigZagPoint.setBarIndexAndTime(this.marketContext, position);
 
-        return true;
+        return this.setPointTime(zigZagPoint, position);
     }
 
     /**
@@ -373,7 +396,13 @@ private:
         ArraySetAsSeries(lows, true);
 
         ResetLastError();
-        int copied = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, start, count, lows);
+        int copied = 0;
+        if (this.priceData != NULL) {
+            copied = this.priceData.copyPrices(false, start, count, lows);
+        } else {
+            copied = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, start, count, lows);
+        }
+
         if (copied != count) {
             this.logger.error(__FUNCTION__, StringFormat(
                 "Failed to copy low data. requested=%d copied=%d error=%d", count, copied, GetLastError()));
@@ -394,7 +423,30 @@ private:
         }
     
         zigZagPoint.rate = low;
-        zigZagPoint.setBarIndexAndTime(this.marketContext, position);
+
+        return this.setPointTime(zigZagPoint, position);
+    }
+
+    /**
+     * 補完ポイントの時刻を価格と同じ系列から設定する。
+     */
+    bool setPointTime(ZigZagPoint &fromPoint, int fromPosition) {
+        if (this.priceData == NULL) {
+            fromPoint.setBarIndexAndTime(this.marketContext, fromPosition);
+
+            return true;
+        }
+
+        if (!this.priceData.hasRange(fromPosition, 1) || !this.priceData.isCurrent()) {
+            return false;
+        }
+
+        fromPoint.barIndex = fromPosition;
+        fromPoint.barTime = this.priceData.getTime(fromPosition);
+        fromPoint.barTimeNext = fromPoint.barTime + PeriodSeconds(this.marketContext.timeFrame);
+        if (fromPosition > 0) {
+            fromPoint.barTimeNext = this.priceData.getTime(fromPosition - 1);
+        }
 
         return true;
     }

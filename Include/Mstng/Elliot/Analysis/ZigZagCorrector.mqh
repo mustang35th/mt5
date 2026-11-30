@@ -8,6 +8,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
+#include <Mstng\Elliot\ZigZagPriceData.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 
 /**
@@ -57,6 +58,7 @@ public:
      */
     void setMarketContext(MarketContext &fromMarketContext) {
         this.orgZigZagPointList.Clear();
+        this.priceData = NULL;
 
         this.initializeMarketContext(fromMarketContext);
     }
@@ -69,10 +71,19 @@ public:
      *
      * @param elliotHigher 上位足Elliott分析結果
      * @param fromZigZagPointList 補正対象の下位足ポイント列
+     * @param fromPriceData 同じ波動分析の取得済み系列。範囲外は従来の個別取得。
      * @return 必要な価格系列を取得して補正できた場合true。
      */
-    bool correct(Elliot &elliotHigher, CArrayObj &fromZigZagPointList) {
+    bool correct(Elliot &elliotHigher, CArrayObj &fromZigZagPointList, ZigZagPriceData *fromPriceData = NULL) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
+
+        this.priceData = fromPriceData;
+        if (this.priceData != NULL
+                && (!this.priceData.matches(this.marketContext) || !this.priceData.isCurrent())) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
 
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         
@@ -125,12 +136,21 @@ public:
             
         }
         
+        if (this.priceData != NULL && !this.priceData.isCurrent()) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
         return true;
     }
 
 private:
+    /** correctの同期実行中だけ借用する価格系列。解放は所有元が行う。 */
+    ZigZagPriceData *priceData;
+
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
 
@@ -267,8 +287,11 @@ private:
         double prices[];
         ArraySetAsSeries(prices, true);
         int copiedCount = 0;
+        bool useSharedPrices = this.priceData != NULL && this.priceData.hasRange(rightIndex, requiredCount);
 
-        if (zigZagPoint.isPeak) {
+        if (useSharedPrices) {
+            copiedCount = this.priceData.copyPrices(zigZagPoint.isPeak, rightIndex, requiredCount, prices);
+        } else if (zigZagPoint.isPeak) {
             copiedCount = CopyHigh(this.marketContext.symbolName, this.marketContext.timeFrame, rightIndex, requiredCount, prices);
         } else {
             copiedCount = CopyLow(this.marketContext.symbolName, this.marketContext.timeFrame, rightIndex, requiredCount, prices);
@@ -309,7 +332,17 @@ private:
         }
         
         zigZagPoint.rate = rateNew;
-        zigZagPoint.setBarIndexAndTime(this.marketContext, position);
+        if (useSharedPrices) {
+            zigZagPoint.barIndex = position;
+            zigZagPoint.barTime = this.priceData.getTime(position);
+            zigZagPoint.barTimeNext = zigZagPoint.barTime + PeriodSeconds(this.marketContext.timeFrame);
+            if (position > 0) {
+                zigZagPoint.barTimeNext = this.priceData.getTime(position - 1);
+            }
+        } else {
+            zigZagPoint.setBarIndexAndTime(this.marketContext, position);
+        }
+
         zigZagPoint.isCorrect = true;
         
         if (isDebugOutputEnabled) {

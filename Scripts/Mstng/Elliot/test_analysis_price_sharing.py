@@ -1,0 +1,163 @@
+"""Execute extracted MQL logic with series APIs substituted; no live MT5 benchmark."""
+from pathlib import Path
+import re
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Database'))
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+def wrap(path, name, signature):
+    body = method((ROOT / path).read_text(encoding='utf-8-sig'), name)
+    body = body.replace('NULL', 'null').replace('::', '.').replace('__FUNCTION__', '"test"')
+    body = body.replace('datetime ', 'long ').replace('ZigZagPoint *', 'ZigZagPoint ')
+    body = re.sub(r'(double|long) (\w+)\[\];', r'\1[] \2=new \1[0];', body)
+    body = re.sub(r'ArrayResize\(([^,]+),', r'ArrayResize(ref \1,', body)
+    body = body.replace('ArrayFree(this.rates)', 'ArrayFree(ref this.rates)')
+    for array in ('high', 'low', 'highs', 'lows', 'prices', 'this.rates'):
+        body = body.replace(', ' + array + ')', ', ref ' + array + ')')
+    body = body.replace('                synchronized\n', '                ref synchronized\n')
+    return 'public ' + signature + '{\n' + body + '\n}\n'
+
+
+class AnalysisPriceSharingTests(unittest.TestCase):
+    def test_shared_series_matches_legacy_and_expires_between_analyses(self):
+        price = 'Include/Mstng/Elliot/ZigZagPriceData.mqh'
+        logic = 'Include/Mstng/Elliot/ZigZagLogic.mqh'
+        zigzag = 'Include/Mstng/Elliot/ZigZag.mqh'
+        corrector = 'Include/Mstng/Elliot/Analysis/ZigZagCorrector.mqh'
+        source = r'''
+using System;
+using System.Collections.Generic;
+public struct MarketContext {public string symbolName;public int timeFrame;}
+public struct MqlRates {public long time;public double high,low;}
+public class Logger {public bool isDebugOutputEnabled(){return false;}public void error(string name,string message){}public void debug(string name,string message){}}
+public class LogUtil {public static void printMethodStart(Logger log,string name){}public static void printMethodEnd(Logger log,string name,bool success){}}
+public class Api {
+ public const int SERIES_SYNCHRONIZED=1,Extremum=0,Peak=1,Bottom=-1;
+ public static MqlRates[] live;public static int rateCalls,highCalls,lowCalls,timeCalls,partial,extraBars;public static bool fail,rollover,synchronized=true,failResize;
+ public static HashSet<object> series=new HashSet<object>();
+ public static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public static void Reset(int count){
+  live=new MqlRates[count];rateCalls=highCalls=lowCalls=timeCalls=partial=extraBars=0;fail=rollover=failResize=false;synchronized=true;
+  for(int i=0;i<count;i++){live[i].time=1000000-i*60-(i>=10?172800:0);live[i].high=100+Math.Sin(i)*10;live[i].low=live[i].high-3;}
+ }
+ public static int Bars(string symbol,int frame){return live.Length+extraBars;}
+ public static long iTime(string symbol,int frame,int shift){timeCalls++;return shift<live.Length?live[shift].time:0;}
+ public static int iBarShift(string symbol,int frame,long time){for(int i=0;i<live.Length;i++)if(live[i].time<=time)return i;return -1;}
+ public static int PeriodSeconds(int frame){return frame*60;}
+ public static bool SeriesInfoInteger(string symbol,int frame,int key){return synchronized;}
+ public static bool SeriesInfoInteger(string symbol,int frame,int key,ref long value){value=synchronized?1:0;return true;}
+ public static void ResetLastError(){}public static int GetLastError(){return 0;}
+ public static string StringFormat(string format,params object[] values){return format;}
+ public static int MathMin(int first,int second){return Math.Min(first,second);}
+ public static int ArraySize<T>(T[] values){return values.Length;}
+ public static bool ArrayGetAsSeries<T>(T[] values){return series.Contains(values);}
+ public static bool ArraySetAsSeries<T>(T[] values,bool asSeries){if(asSeries)series.Add(values);else series.Remove(values);return true;}
+ public static int ArrayResize<T>(ref T[] values,int count){
+  if(failResize)return -1;bool flag=series.Remove(values);Array.Resize(ref values,count);if(flag)series.Add(values);return count;
+ }
+ public static void ArrayFree<T>(ref T[] values){series.Remove(values);values=new T[0];}
+ public static void ArrayInitialize<T>(T[] values,T value){for(int i=0;i<values.Length;i++)values[i]=value;}
+ public static int CopyRates(string symbol,int frame,int start,int count,ref MqlRates[] values){
+  rateCalls++;if(fail)return -1;int size=Math.Min(count,live.Length-start);if(partial>0)size=Math.Min(size,partial);
+  ArrayResize(ref values,size);Array.Copy(live,start,values,0,size);if(rollover)live[0].time+=60;return size;
+ }
+ static int CopyPrices(bool high,int start,int count,ref double[] values){
+  if(fail)return -1;int size=Math.Min(count,live.Length-start);if(partial>0)size=Math.Min(size,partial);ArrayResize(ref values,size);
+  for(int i=0;i<size;i++){int target=ArrayGetAsSeries(values)?i:size-1-i;values[target]=high?live[start+i].high:live[start+i].low;}return size;
+ }
+ public static int CopyHigh(string symbol,int frame,int start,int count,ref double[] values){highCalls++;return CopyPrices(true,start,count,ref values);}
+ public static int CopyLow(string symbol,int frame,int start,int count,ref double[] values){lowCalls++;return CopyPrices(false,start,count,ref values);}
+}
+public class ZigZagPriceData : Api {
+ MqlRates[] rates=new MqlRates[0];MarketContext marketContext;int loadedCount,availableBars;
+'''
+        for name, signature in [
+            ('clear', 'void clear()'), ('load', 'int load(MarketContext fromMarketContext,int fromCount)'),
+            ('matches', 'bool matches(MarketContext fromMarketContext)'), ('isCurrent', 'bool isCurrent()'),
+            ('hasRange', 'bool hasRange(int fromStart,int fromCount)'),
+            ('copyPrices', 'int copyPrices(bool fromIsHigh,int fromStart,int fromCount,ref double[] fromPrices)'),
+            ('copyTimes', 'int copyTimes(int fromCount,ref long[] fromTimes)'), ('getTime', 'long getTime(int fromShift)')]:
+            source += wrap(price, name, signature)
+        source += r'''}
+public class ZigZagLogic : Api {
+ public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();
+ int depth=12,deviation=5,backstep=3;double pointSize=0.001;
+ public double[] zigZagBuffer=new double[0];public int[] searchModeBuffer=new int[0];double[] highMapBuffer=new double[0],lowMapBuffer=new double[0];
+'''
+        source += wrap(logic, 'calculate', 'int calculate(int fromRatesTotal,ZigZagPriceData fromPriceData=null)')
+        source += wrap(logic, 'getHighestIndex', 'int getHighestIndex(double[] array,int fromDepth,int start)')
+        source += wrap(logic, 'getLowestIndex', 'int getLowestIndex(double[] array,int fromDepth,int start)')
+        source += r'''}
+public class ZigZagPoint : Api {
+ public double rate;public bool isPeak,isCorrect;public int barIndex;public long barTime,barTimeNext;
+ public void setBarIndexAndTime(MarketContext context,int position){barIndex=position;barTime=iTime(context.symbolName,context.timeFrame,position);barTimeNext=position>0?iTime(context.symbolName,context.timeFrame,position-1):barTime+PeriodSeconds(context.timeFrame);}
+ public override string ToString(){return "point";}public string toString(){return "point";}
+}
+public class ZigZag : Api {
+ public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();public ZigZagPriceData priceData;
+'''
+        source += wrap(zigzag, 'getZigZagHigh', 'bool getZigZagHigh(int start,int end,ZigZagPoint zigZagPoint)')
+        source += wrap(zigzag, 'getZigZagLow', 'bool getZigZagLow(int start,int end,ZigZagPoint zigZagPoint)')
+        source += wrap(zigzag, 'setPointTime', 'bool setPointTime(ZigZagPoint fromPoint,int fromPosition)')
+        source += r'''}
+public class PointList {public ZigZagPoint point;public ZigZagPoint At(int index){return point;}}
+public class Corrector : Api {
+ public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();public ZigZagPriceData priceData;
+ public PointList orgZigZagPointList=new PointList();public int targetIndex;
+ int getCorrectIndex(ZigZagPoint point,int left,int right){return targetIndex;}
+'''
+        source += wrap(corrector, 'correctPoint', 'bool correctPoint(ZigZagPoint zigZagPointHigher)')
+        source += r'''}
+public class Fixture : Api {
+ static MarketContext Context(){return new MarketContext{symbolName="USDJPY",timeFrame=1};}
+ static void Same(ZigZagPoint first,ZigZagPoint second){Check(first.rate==second.rate && first.barIndex==second.barIndex && first.barTime==second.barTime && first.barTimeNext==second.barTimeNext,"point price/index/time parity");}
+ public static string Run(){
+  var random=new Random(7281);
+  for(int run=0;run<100;run++){
+   Reset(30+run);for(int i=0;i<live.Length;i++){live[i].high=100+random.Next(0,10);live[i].low=live[i].high-random.Next(0,5);}
+   var shared=new ZigZagPriceData();var oldLogic=new ZigZagLogic();var newLogic=new ZigZagLogic();
+   int expected=oldLogic.calculate(1000),actual=newLogic.calculate(1000,shared);Check(expected==actual && actual==live.Length,"history clamp parity");
+   for(int i=0;i<actual;i++)Check(oldLogic.zigZagBuffer[i]==newLogic.zigZagBuffer[i] && oldLogic.searchModeBuffer[i]==newLogic.searchModeBuffer[i],"ZigZag price and mode parity including ties");
+   Check(rateCalls==1 && highCalls==1 && lowCalls==1,"shared calculation uses one rates request");
+   long[] times=new long[0];ArraySetAsSeries(times,true);Check(shared.copyTimes(actual,ref times)==actual && times[10]==live[10].time,"series times include weekend gap");
+   ArraySetAsSeries(times,false);shared.copyTimes(actual,ref times);Check(times[0]==live[actual-1].time,"chronological time order");
+   foreach(bool high in new[]{true,false})foreach(int start in new[]{0,1,9}){
+    var oldPoint=new ZigZagPoint();var newPoint=new ZigZagPoint();var oldZig=new ZigZag();var newZig=new ZigZag{priceData=shared};
+    bool oldOk=high?oldZig.getZigZagHigh(start,20,oldPoint):oldZig.getZigZagLow(start,20,oldPoint);
+    int copies=highCalls+lowCalls,reads=timeCalls;
+    bool newOk=high?newZig.getZigZagHigh(start,20,newPoint):newZig.getZigZagLow(start,20,newPoint);
+    Check(oldOk && newOk && highCalls+lowCalls==copies && timeCalls==reads+1,"addition reuses cached prices and time; freshness check only");Same(oldPoint,newPoint);
+    var higher=new ZigZagPoint{barTime=live[20].time,barTimeNext=live[start].time};
+    var oldCorrect=new Corrector();oldCorrect.orgZigZagPointList.point=new ZigZagPoint{isPeak=high};
+    var newCorrect=new Corrector{priceData=shared};newCorrect.orgZigZagPointList.point=new ZigZagPoint{isPeak=high};
+    Check(oldCorrect.correctPoint(higher),"legacy correction");copies=highCalls+lowCalls;reads=timeCalls;
+    Check(newCorrect.correctPoint(higher) && copies==highCalls+lowCalls && reads==timeCalls,"correction reuses both prices and times");Same(oldCorrect.orgZigZagPointList.point,newCorrect.orgZigZagPointList.point);
+   }
+  }
+  Reset(30);var cache=new ZigZagPriceData();Check(cache.load(Context(),20)==20,"load bounded range");
+  var fallback=new Corrector{priceData=cache};fallback.orgZigZagPointList.point=new ZigZagPoint{isPeak=true};
+  Check(fallback.correctPoint(new ZigZagPoint{barTime=live[25].time,barTimeNext=live[20].time}) && highCalls==1,"out-of-cache correction retains legacy fetch");
+  Check(!cache.matches(new MarketContext{symbolName="GBPJPY",timeFrame=1}) && !cache.matches(new MarketContext{symbolName="USDJPY",timeFrame=5}),"symbol and timeframe isolation");
+  var oldHigh=live[0].high;live[0].high+=100;double[] values=new double[0];ArraySetAsSeries(values,true);cache.copyPrices(true,0,1,ref values);Check(values[0]==oldHigh,"same-analysis immutable snapshot");
+  Check(cache.load(Context(),20)==20,"new analysis reloads");cache.copyPrices(true,0,1,ref values);Check(values[0]==live[0].high && rateCalls==2,"next analysis sees fresh tick");
+  Check(!cache.hasRange(-1,1) && !cache.hasRange(0,0) && !cache.hasRange(1,int.MaxValue) && cache.getTime(20)==0,"invalid ranges and overflow");
+  extraBars=1;Check(!cache.isCurrent(),"history size change rejected");extraBars=0;live[0].time+=60;Check(!cache.isCurrent(),"new bar invalidates");
+  rollover=true;Check(cache.load(Context(),20)==0 && !cache.hasRange(0,1),"rollover during copy clears previous data");
+  rollover=false;fail=true;Check(cache.load(Context(),20)==0 && !cache.isCurrent(),"failed reload clears prior data");
+  fail=false;partial=15;Check(cache.load(Context(),20)==15,"positive partial rates retained");
+  var oldPartial=new ZigZagLogic();var newPartial=new ZigZagLogic();Check(oldPartial.calculate(20)==newPartial.calculate(20,cache),"partial history parity");
+  live[4].time=live[3].time;Check(cache.load(Context(),20)==0,"duplicate/nonmonotonic times rejected");
+  Reset(30);cache.load(Context(),20);failResize=true;Check(cache.copyPrices(true,0,2,ref values)==-1,"allocation failure is not stale success");failResize=false;
+  cache.clear();Check(!cache.isCurrent() && !cache.hasRange(0,1),"explicit reset");Reset(0);Check(cache.load(Context(),20)==0,"empty history");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()
