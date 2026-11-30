@@ -82,6 +82,9 @@ public:
         this.requestedFontSize = 10;
         this.measuredFontSize = 0;
         this.previousRowCount = 0;
+        this.rowTargetBarTime = 0;
+        this.rowLayoutKey = "";
+        this.rowDrawFailed = false;
         this.mouseMoveOwned = false;
         this.detailView = false;
         this.targetMode = ZIGZAG_MONITOR_TARGET_GMO;
@@ -146,12 +149,14 @@ public:
      * @param fromLastEvaluationTime 最後に判定・データ確認を試みたサーバー時刻。
      * @param fromProgress 共通の対象M1に対する進捗と確認処理の状況。
      * @param fromTargetMode コントローラーが監視している通貨ペア範囲。
+     * @param fromForceRows 全可視行を更新する場合true。通常の巡回では変更行だけ更新する。
      * @return 描画オブジェクトを変更した場合true。
      */
     bool update(CArrayObj &fromStates, const bool fromMonitoring, const bool fromAutoOpen,
             const int fromOpenCount, const int fromMaxOpenCharts, const datetime fromLastEvaluationTime,
             const ZigZagElliotMonitorProgress &fromProgress,
-            const ENUM_ZIGZAG_MONITOR_TARGET fromTargetMode = ZIGZAG_MONITOR_TARGET_GMO) {
+            const ENUM_ZIGZAG_MONITOR_TARGET fromTargetMode = ZIGZAG_MONITOR_TARGET_GMO,
+            const bool fromForceRows = true) {
         if (!this.initialized) {
             return false;
         }
@@ -212,10 +217,7 @@ public:
         this.drawColumnHeaders();
         this.removeHiddenChartButtons(fromStates, indexes);
 
-        for (int i = 0; i < this.visibleRowCount; i++) {
-            ZigZagElliotMonitorSymbolState *state = fromStates.At(indexes[i]);
-            this.drawRow(i, state, fromProgress);
-        }
+        this.drawChangedRows(fromStates, indexes, fromProgress, fromForceRows);
 
         for (int i = this.visibleRowCount; i < this.previousRowCount; i++) {
             this.removeRow(i);
@@ -492,6 +494,11 @@ public:
         }
 
         ArrayResize(this.objects, 0);
+        ArrayResize(this.rowSymbols, 0);
+        ArrayResize(this.rowActive, 0);
+        this.rowTargetBarTime = 0;
+        this.rowLayoutKey = "";
+        this.rowDrawFailed = false;
         this.previousRowCount = 0;
         this.initialized = false;
         this.objectPrefix = "";
@@ -545,6 +552,21 @@ private:
 
     /** 前回描画した行数。 */
     int previousRowCount;
+
+    /** 各可視行へ最後に描画した通貨名。並べ替えによる移動を検出する。 */
+    string rowSymbols[];
+
+    /** 各可視行へ最後に描画した確認中状態。 */
+    bool rowActive[];
+
+    /** 最後に行へ反映した対象M1時刻。 */
+    datetime rowTargetBarTime;
+
+    /** 最後に行へ反映した位置・幅・文字サイズ・表示モード。 */
+    string rowLayoutKey;
+
+    /** 現在描画中の行でオブジェクト作成・プロパティ反映に失敗した場合true。 */
+    bool rowDrawFailed;
 
     /** 現在のチャート幅に合わせた文字サイズ。 */
     int bodyFontSize;
@@ -1002,6 +1024,46 @@ private:
         }
 
         return text;
+    }
+
+    /**
+     * 値変更・行移動・確認中の切替があった可視行だけ描画する。
+     * 新しいM1・レイアウト変更時は全行を更新し、失敗行は次回再試行する。
+     */
+    void drawChangedRows(CArrayObj &fromStates, int &fromIndexes[],
+            const ZigZagElliotMonitorProgress &fromProgress, const bool fromForceRows) {
+        string layoutKey = StringFormat("%d|%d|%d|%d|%d|%d", this.panelLeft, this.panelWidth,
+            this.rowsTop, this.rowHeight, this.bodyFontSize, (int)this.detailView);
+        bool forceRows = fromForceRows || this.rowTargetBarTime != fromProgress.targetBarTime
+            || this.rowLayoutKey != layoutKey;
+        int previousCount = ArraySize(this.rowSymbols);
+        bool cacheReady = ArrayResize(this.rowSymbols, this.visibleRowCount) == this.visibleRowCount
+            && ArrayResize(this.rowActive, this.visibleRowCount) == this.visibleRowCount;
+        for (int i = 0; i < this.visibleRowCount; i++) {
+            ZigZagElliotMonitorSymbolState *state = fromStates.At(fromIndexes[i]);
+            if (state == NULL) {
+                continue;
+            }
+
+            bool active = fromProgress.activeSymbol != ""
+                && (fromProgress.activeSymbol == state.canonicalSymbolName
+                    || fromProgress.activeSymbol == state.symbolName);
+            if (!forceRows && cacheReady && i < previousCount && !state.displayDirty
+                    && this.rowSymbols[i] == state.canonicalSymbolName && this.rowActive[i] == active) {
+                continue;
+            }
+
+            this.rowDrawFailed = false;
+            this.drawRow(i, state, fromProgress);
+            state.displayDirty = this.rowDrawFailed;
+            if (cacheReady) {
+                this.rowSymbols[i] = state.canonicalSymbolName;
+                this.rowActive[i] = active;
+            }
+        }
+
+        this.rowTargetBarTime = fromProgress.targetBarTime;
+        this.rowLayoutKey = layoutKey;
     }
 
     /**
@@ -2016,6 +2078,7 @@ private:
         if (objectIndex < 0) {
             objectIndex = ArraySize(this.objects);
             if (ArrayResize(this.objects, objectIndex + 1) != objectIndex + 1) {
+                this.rowDrawFailed = true;
                 return -1;
             }
 
@@ -2024,6 +2087,7 @@ private:
 
         this.objects[objectIndex].reset();
         if (!ObjectCreate(this.chartId, objectName, fromType, 0, 0, 0)) {
+            this.rowDrawFailed = true;
             return -1;
         }
 
@@ -2078,6 +2142,8 @@ private:
         if (ObjectSetInteger(this.chartId, fromObjectName, fromProperty, fromValue)) {
             fromPrevious = fromValue;
             this.changed = true;
+        } else {
+            this.rowDrawFailed = true;
         }
     }
 
@@ -2093,6 +2159,8 @@ private:
         if (ObjectSetString(this.chartId, fromObjectName, fromProperty, fromValue)) {
             fromPrevious = fromValue;
             this.changed = true;
+        } else {
+            this.rowDrawFailed = true;
         }
     }
 
@@ -2169,6 +2237,8 @@ private:
         if (ObjectDelete(this.chartId, fromObjectName)) {
             this.objects[objectIndex].created = false;
             this.changed = true;
+        } else {
+            this.rowDrawFailed = true;
         }
     }
 };

@@ -53,6 +53,9 @@ public:
     /** 条件判定と分離したチャート表示状態。 */
     string chartStatus;
 
+    /** 表示内容が変化し、可視行へ反映する必要がある場合true。 */
+    bool displayDirty;
+
     /** 入力の整合確認を通過した判定だけを数える所有インスタンス。 */
     SignalCount *signalCount;
 
@@ -93,6 +96,7 @@ public:
         this.lastEntryTime = 0;
         this.lastEntryIsBuy = false;
         this.chartStatus = "—";
+        this.displayDirty = true;
         this.signalCount = NULL;
         this.strengthProvider = NULL;
         this.oscillatorHandlePool = NULL;
@@ -155,6 +159,7 @@ public:
      * 現在足を再確認できる状態へ戻し、シグナル回数と直近成立の記録は維持する。
      */
     void resetForMonitoring() {
+        this.displayDirty = true;
         this.baselineReady = false;
         this.lastProcessedBarTime = 0;
         this.evaluationBarTime = 0;

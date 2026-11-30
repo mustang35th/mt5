@@ -32,7 +32,7 @@ public class ZigZagElliotMonitorResult {
 public class ZigZagElliotMonitorSymbolState {
  public string symbolName="USDJPY",canonicalSymbolName="USDJPY",chartStatus;
  public Context marketContext=new Context();public ulong nextRetryTick,cost=10;
- public bool baselineReady,lastEntryIsBuy,skip,heavy,complete=true;public int id,status;
+ public bool baselineReady,lastEntryIsBuy,skip,heavy,displayDirty,complete=true;public int id,status;
  public long lastEntryTime;public ZigZagElliotMonitorResult result;
 }
 public class States : List<ZigZagElliotMonitorSymbolState> {
@@ -70,7 +70,7 @@ public class Controller : Api {
  public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
  public ZigZagElliotMonitorProgress progress=new ZigZagElliotMonitorProgress();
  public Config config=new Config();public Selector targetSelector=new Selector();public Charts chartManager=new Charts();
- public void updateView(bool ignored=true){updates++;}
+ public void updateView(bool ignored=true,bool forceRows=true){updates++;}
  public void processNext(){
 ''' + body + r'''
  }

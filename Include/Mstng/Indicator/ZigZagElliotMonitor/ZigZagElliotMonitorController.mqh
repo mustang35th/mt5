@@ -120,6 +120,7 @@ public:
                 this.progress.lastSymbol = state.canonicalSymbolName;
                 this.progress.lastDurationMs = result.durationMs;
                 state.result = result;
+                state.displayDirty = true;
                 this.lastEvaluationTime = result.evaluatedAtSrv;
                 if (result.completed) {
                     state.baselineReady = true;
@@ -130,7 +131,7 @@ public:
                     state.lastEntryIsBuy = result.isBuy;
 
                     // チャート起動の前に確認中を解除し、確定した判定と処理時間を表示する。
-                    this.updateView(false);
+                    this.updateView(false, false);
                     bool isGmo = this.targetSelector.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
                     ZigZagElliotMonitorNotification::notify(this.config.entryNotificationMode,
                         state.canonicalSymbolName, isGmo, result);
@@ -140,6 +141,8 @@ public:
                     } else {
                         state.chartStatus = this.chartManager.openEntry(state.symbolName, result);
                     }
+
+                    state.displayDirty = true;
                 }
 
                 changed = true;
@@ -151,7 +154,7 @@ public:
 
         int openCount = this.chartManager.getOpenCount();
         if (changed || openCount != this.lastOpenCount) {
-            this.updateView();
+            this.updateView(true, false);
         }
 
         this.executing = false;
@@ -163,8 +166,9 @@ public:
      */
     virtual void onEvaluationStarted(ZigZagElliotMonitorSymbolState &fromState) {
         fromState.lastAttemptBarTime = ZigZagElliotMonitorProgress::getCurrentBarTime();
+        fromState.displayDirty = true;
         this.progress.activeSymbol = fromState.canonicalSymbolName;
-        this.updateView(false);
+        this.updateView(false, false);
     }
 
     /**
@@ -485,8 +489,9 @@ private:
      * 表示に変更がある場合だけまとめて再描画する。
      *
      * @param fromRefreshOpenCount 確認開始・完了の中間表示では保持済み枚数を使用する。
+     * @param fromForceRows 操作・レイアウト変更時は全可視行を更新する。
      */
-    void updateView(const bool fromRefreshOpenCount = true) {
+    void updateView(const bool fromRefreshOpenCount = true, const bool fromForceRows = true) {
         if (this.selectedStates == NULL) {
             return;
         }
@@ -498,7 +503,7 @@ private:
 
         if (this.view.update(*this.selectedStates, this.monitoring, this.autoOpen,
                 this.lastOpenCount, this.config.maxOpenCharts, this.lastEvaluationTime, this.progress,
-                this.config.targetMode)) {
+                this.config.targetMode, fromForceRows)) {
             ChartRedraw(this.chartId);
         }
     }
