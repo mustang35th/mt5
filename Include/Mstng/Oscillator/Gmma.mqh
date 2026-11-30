@@ -546,6 +546,51 @@ public:
         ArraySetAsSeries(ema30Buffer, true);
         ArraySetAsSeries(ema60Buffer, true);
 
+        GmmaConfirmedBarCache *confirmedCache = NULL;
+        GmmaConfirmedBarCacheKey cacheKey;
+        if (this.gmmaHandlePool != NULL && this.marketContext.timeFrame == PERIOD_M5 && shift == 1) {
+            confirmedCache = this.gmmaHandlePool.getConfirmedM5Cache();
+            cacheKey.symbolName = this.marketContext.symbolName;
+            cacheKey.barTime = iTime(this.marketContext.symbolName, PERIOD_M5, 1);
+            cacheKey.requestedBars = barsToCopy;
+            cacheKey.historyBars = bars;
+            cacheKey.trendLookback = trendLookback;
+            cacheKey.crossLookback = crossLookback;
+            cacheKey.ema30Handle = this.ema30Handle;
+            cacheKey.ema60Handle = this.ema60Handle;
+            cacheKey.ema30Calculated = BarsCalculated(this.ema30Handle);
+            cacheKey.ema60Calculated = BarsCalculated(this.ema60Handle);
+            int probeCount = confirmedCache.getProbeCount(cacheKey);
+            if (probeCount > 0) {
+                ResetLastError();
+                int probe30 = CopyBuffer(this.ema30Handle, 0, shift, probeCount, ema30Buffer);
+                int probe60 = CopyBuffer(this.ema60Handle, 0, shift, probeCount, ema60Buffer);
+                if (probe30 != probeCount || probe60 != probeCount) {
+                    confirmedCache.invalidate();
+                    this.logger.error(__FUNCTION__, StringFormat(
+                        "CopyBuffer confirmed GMMA error. copied30=%d copied60=%d code=%d",
+                        probe30, probe60, GetLastError()));
+
+                    return false;
+                }
+
+                if (cacheKey.barTime != iTime(this.marketContext.symbolName, PERIOD_M5, 1)) {
+                    confirmedCache.invalidate();
+
+                    return false;
+                }
+
+                if (confirmedCache.read(ema30Buffer, ema60Buffer, fromTrendCount, fromCrossCount)) {
+                    fromEma30Value = ema30Buffer[0];
+                    fromEma60Value = ema60Buffer[0];
+
+                    return true;
+                }
+            }
+
+            confirmedCache.invalidate();
+        }
+
         ResetLastError();
         int copied30 = CopyBuffer(this.ema30Handle, 0, shift, barsToCopy, ema30Buffer);
         int copied60 = CopyBuffer(this.ema60Handle, 0, shift, barsToCopy, ema60Buffer);
@@ -579,6 +624,16 @@ public:
 
         int trendCount = this.calculateTrendCount(ema30Buffer, ema60Buffer, trendMaxCheck);
         int crossCount = this.calculateCrossCount(ema30Buffer, ema60Buffer, crossMaxCheck);
+
+        if (confirmedCache != NULL) {
+            if (cacheKey.barTime != iTime(this.marketContext.symbolName, PERIOD_M5, 1)) {
+                return false;
+            }
+
+            if (copied30 == barsToCopy && copied60 == barsToCopy) {
+                confirmedCache.save(cacheKey, ema30Buffer, ema60Buffer, trendCount, crossCount);
+            }
+        }
 
         fromTrendCount = trendCount;
         fromCrossCount = crossCount;

@@ -60,6 +60,33 @@ public:
     }
 
     /**
+     * 他接続のコミットで変わる更新番号を取得する。同じ接続の値同士でのみ比較する。
+     * 取得失敗時は0を返し、利用側はキャッシュを使わず通常読込へ戻す。
+     */
+    long getDataVersion() {
+        if (this.database == NULL || !this.database.isOpen()) {
+            return 0;
+        }
+
+        string error = "";
+        int request = this.prepare("PRAGMA data_version", error);
+        if (request == INVALID_HANDLE) {
+            return 0;
+        }
+
+        long version = 0;
+        bool hasRow = false;
+        if (!this.readNext(request, hasRow, error) || !hasRow
+                || !this.readLongValue(request, 0, version)) {
+            version = 0;
+        }
+
+        DatabaseFinalize(request);
+
+        return version;
+    }
+
+    /**
      * 指定Runを優先し、同じ分析設定の過去Runで欠損時刻を補った半開区間を取得する。
      * Run0は表示範囲によらず既知時刻までに記録がある最新Runを選ぶ。
      * 同一バーの重複、形式不整合、2000件超過は一部表示せずエラーにする。

@@ -11,6 +11,7 @@
 #define MSTNG_GMMA_HANDLE_POOL_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Oscillator\GmmaConfirmedBarCache.mqh>
 #include <Mstng\Oscillator\HandlePoolBase.mqh>
 
 /**
@@ -252,9 +253,17 @@ public:
     }
 
     /**
-     * 全ハンドルを解放する。
+     * 共有プールが所有するM5確定足の結果キャッシュを取得する。
+     */
+    GmmaConfirmedBarCache *getConfirmedM5Cache() {
+        return GetPointer(this.confirmedM5Cache);
+    }
+
+    /**
+     * 全ハンドルと確定足の保存結果を解放する。
      */
     void releaseAll() {
+        this.confirmedM5Cache.invalidate();
         for (int i = 0; i < TIMEFRAME_SIZE; i++) {
             this.releaseHandle(this.ema30Handles[i]);
             this.releaseHandle(this.ema60Handles[i]);
@@ -279,6 +288,9 @@ protected:
         }
 
         ENUM_TIMEFRAMES timeFrame = this.timeframes[index];
+        if (timeFrame == PERIOD_M5) {
+            this.confirmedM5Cache.invalidate();
+        }
 
         int createdEma30Handle = iMA(
             this.marketContext.symbolName,
@@ -326,6 +338,9 @@ protected:
     }
     
 private:
+    /** M5確定足のGMMA結果。ハンドルと同じ寿命で保持する。 */
+    GmmaConfirmedBarCache confirmedM5Cache;
+
     /** 30期間EMA周期。 */
     int ema30Period;
 

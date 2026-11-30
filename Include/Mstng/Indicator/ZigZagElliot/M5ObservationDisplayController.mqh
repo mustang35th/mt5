@@ -32,6 +32,9 @@ public:
         this.lastChartBarTime = 0;
         this.lastAttemptTick = 0;
         this.lastCheckTick = 0;
+        this.observationDataVersion = 0;
+        this.lastObservationFullRefreshTick = 0;
+        this.lastStrengthFullRefreshTick = 0;
         this.status = "M5観測：読込待ち";
     }
 
@@ -78,7 +81,8 @@ public:
     }
 
     /**
-     * 表示変更時と定期更新時に読込範囲を確認する。最大2000本、再取得は15秒ごと。
+     * 表示変更時と15秒ごとに更新を確認する。最大2000本、未変更なら保存観測を再利用する。
+     * 観測・通貨強弱とも60秒ごとに全範囲を再照合し、過去分の修正も反映する。
      * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
      */
     void update(const bool fromViewChanged = false) {
@@ -147,8 +151,18 @@ public:
         this.loadedEnd = endTime;
         string error = "";
         if (!this.connected) {
+            this.observationDataVersion = 0;
             this.connected = this.reader.open(this.config.m5ObservationDisplayFileName,
                 this.config.m5ObservationDisplayUseCommonFolder, error);
+        }
+
+        // 読込前の番号を保存する。読込中のコミットは次回確認で再取得対象になる。
+        long dataVersion = this.reader.getDataVersion();
+        bool invalidated = rangeChanged || sourceChanged || clockRewound || barChanged;
+        if (this.canReuseObservations(nowTick, dataVersion, invalidated)) {
+            this.updateStrength(startTime, endTime, knownTime, false);
+            this.redraw();
+            return;
         }
 
         M5ObservationHistoryRecord saved[];
@@ -193,7 +207,10 @@ public:
             }
         }
 
-        this.updateStrength(startTime, endTime, knownTime);
+        this.observationDataVersion = dataVersion;
+        this.lastObservationFullRefreshTick = nowTick;
+        this.updateStrength(startTime, endTime, knownTime,
+            rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester());
 
         this.status = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.resolvedRunId)
             + " / " + IntegerToString(matched) + "件（補完" + IntegerToString(supplemented)
@@ -322,14 +339,36 @@ private:
     /** 可視範囲を最後に確認した単調時計。 */
     ulong lastCheckTick;
 
+    /** 同じ読取接続で正常取得した保存観測の更新番号。0は再利用不可。 */
+    long observationDataVersion;
+
+    /** 保存観測を全範囲取得した単調時計。 */
+    ulong lastObservationFullRefreshTick;
+
+    /** 通貨強弱を全範囲取得した単調時計。 */
+    ulong lastStrengthFullRefreshTick;
+
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 同じ表示範囲・接続・更新番号の観測だけを、全範囲再照合まで再利用する。
+     */
+    bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
+            const bool fromInvalidated) {
+        return !Util::isStrategyTester() && !fromInvalidated && this.connected
+            && fromDataVersion > 0 && fromDataVersion == this.observationDataVersion
+            && this.lastObservationFullRefreshTick > 0
+            && fromNowTick >= this.lastObservationFullRefreshTick
+            && fromNowTick - this.lastObservationFullRefreshTick < 60000;
+    }
 
     /**
      * 通貨強弱の表示範囲と直前M5をまとめて読み、観測時刻へ厳密に対応付ける。
      * 失敗時は古いキャッシュを表示せず、波動とは独立した取得状態を残す。
      */
-    void updateStrength(const datetime fromStart, const datetime fromEnd, const datetime fromKnownTime) {
+    void updateStrength(const datetime fromStart, const datetime fromEnd, const datetime fromKnownTime,
+            const bool fromForce) {
         M5ObservationHistoryStrength strength;
         strength.clear();
         strength.enabled = this.config.currencyStrengthEnabled;
@@ -365,9 +404,18 @@ private:
             } else if (targetTime >= startTime) {
                 datetime changedStart = startTime;
                 bool changed = false;
-                // 遅延保存や同一M5の更新も反映するため、表示範囲を毎回読み直す。
-                loaded = this.strengthProvider.refresh(startTime, targetTime, true, changedStart, changed);
+                ulong nowTick = GetTickCount64();
+                bool fullRefresh = fromForce || Util::isStrategyTester()
+                    || this.lastStrengthFullRefreshTick == 0
+                    || nowTick - this.lastStrengthFullRefreshTick >= 60000;
+                // 通常は末尾を再取得し、過去分の遅延保存・修正は定期全範囲読込で反映する。
+                loaded = this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed);
+                if (loaded && fullRefresh) {
+                    this.lastStrengthFullRefreshTick = nowTick;
+                }
+
                 if (!loaded) {
+                    this.lastStrengthFullRefreshTick = 0;
                     strength.status = this.strengthProvider.getStatusText();
                     int retainedSuffix = StringFind(strength.status, "（前回履歴を保持）");
                     if (retainedSuffix >= 0) {
@@ -474,6 +522,7 @@ private:
      * 口座・サーバー変更や時刻巻戻りで、以前の通貨強弱履歴を破棄する。
      */
     void clearStrengthProvider() {
+        this.lastStrengthFullRefreshTick = 0;
         if (this.strengthProvider != NULL) {
             delete this.strengthProvider;
             this.strengthProvider = NULL;
@@ -557,6 +606,7 @@ private:
      * 失敗・準備待ちを記録なしと混同せず、古い保存値と選択パネルを消す。
      */
     void clearDisplay(const string fromStatus) {
+        this.observationDataVersion = 0;
         bool changed = this.status != fromStatus || ArraySize(this.records) > 0;
         ArrayFree(this.records);
         this.status = fromStatus;
