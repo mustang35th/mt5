@@ -1,0 +1,132 @@
+"""Exercise production reset/controller lifecycles with owned-resource substitutes."""
+from pathlib import Path
+import re
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Database'))
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+class AnalysisReuseTests(unittest.TestCase):
+    def test_reuse_resets_results_settings_and_owned_children_after_failure(self):
+        elliot = (ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh').read_text(encoding='utf-8-sig')
+        controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
+
+        def wrap(source, name, signature):
+            body = method(source, name).replace('NULL', 'null').replace('::', '.')
+            body = re.sub(r'\bTimeFrameInfo\s*\*', 'TimeFrameInfo ', body)
+            body = re.sub(r'delete (this\.\w+);', r'\1.Dispose();', body)
+            for kind in ('TodayRate', 'LossCut'):
+                body = re.sub(kind + r' (\w+);', kind + r' \1=new ' + kind + '();', body)
+            return 'public ' + signature + '{\n' + body + '\n}\n'
+
+        fixture = r'''
+using System;
+using System.Collections.Generic;
+public class Resource {
+ public bool disposed;public virtual void Dispose(){if(disposed)throw new Exception("double release");disposed=true;}
+}
+public class Context {public string symbolName;public int timeFrame=1;public Context(string name){symbolName=name;}}
+public class Logger {public void error(string scope,string message){}}
+public class Pool : Resource {}
+public class Csv {public int closes;public void close(){closes++;}}
+public class Value {public int value;public void clear(){value=0;}}
+public class ExecutionInfo {public int value;public void reset(){value=0;}}
+public class TodayRate {public Context marketContext;public double bid,ask,spread;public string bidLabel="",askLabel="";public void setMarketContext(Context context){marketContext=context;}}
+public class LossCut {public Context marketContext;public double lc0,lc5,lc10,lc15,rate,diff,diffJpy;public bool isBuy;public void setMarketContext(Context context){marketContext=context;}}
+public class Elliot : Resource {}
+public class OwnedList {
+ public List<Elliot> items=new List<Elliot>(16);public int Total(){return items.Count;}
+ public void Clear(){foreach(var item in items)item.Dispose();items.Clear();}
+}
+public class TimeFrameInfo {public bool isElliotTarget;}
+public class FrameList {
+ public TimeFrameInfo[] items=new TimeFrameInfo[8];public FrameList(){for(int i=0;i<8;i++)items[i]=new TimeFrameInfo();}
+ public int Total(){return items.Length;}public TimeFrameInfo At(int index){return items[index];}
+}
+public class TimeFrameInfoAll : Resource {public FrameList timeFrameInfoList=new FrameList();}
+public class ElliotAll : Resource {
+ public const int PERIOD_CURRENT=0;public static int created;
+ public Context marketContext;public OwnedList elliotList=new OwnedList();public Elliot elliotCurrent,h1W1ConfirmationElliot;
+ public TimeFrameInfoAll timeFrameInfoAll=new TimeFrameInfoAll();public bool isAnalysisSucceeded,isTimer,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled;
+ public int execTime,timerSeconds,startTimeFrame,analysisStartTimeFrame;public string mailTitile="";
+ public Value tradeTimeInfo=new Value(),trendAlignDecision=new Value(),higherStochasticMainOrderDecision=new Value();
+ public TodayRate todayRate=new TodayRate();public LossCut lossCut=new LossCut();
+ public ExecutionInfo currencyStrengthExecutionInfo=new ExecutionInfo();public Pool oscillatorHandlePool;
+ public static bool failNext;public string snapshot;
+ public ElliotAll(Context context){created++;marketContext=context;todayRate.setMarketContext(context);lossCut.setMarketContext(context);}
+ public void setAnalysisStartTimeFrame(int value){analysisStartTimeFrame=value;}
+ public void setOscillatorHandlePool(Pool pool){oscillatorHandlePool=pool;}
+ public void setCurrencyStrengthExecutionInfo(ExecutionInfo info){currencyStrengthExecutionInfo.value=info.value;}
+ public void analyze(){
+  Check(!isAnalysisSucceeded && elliotCurrent==null && elliotList.Total()==0 && h1W1ConfirmationElliot==null,"no previous waves or success");
+  Check(execTime==0 && mailTitile=="" && tradeTimeInfo.value==0 && trendAlignDecision.value==0 && higherStochasticMainOrderDecision.value==0,"derived state reset");
+  Check(todayRate.bid==0 && todayRate.ask==0 && todayRate.spread==0 && todayRate.bidLabel=="" && todayRate.askLabel=="","price reset");
+  Check(lossCut.lc0==0 && lossCut.lc5==0 && lossCut.lc10==0 && lossCut.lc15==0 && lossCut.rate==0 && lossCut.diff==0 && lossCut.diffJpy==0 && !lossCut.isBuy,"loss-cut reset");
+  Check(todayRate.marketContext==marketContext && lossCut.marketContext==marketContext,"context retained");
+  foreach(var frame in timeFrameInfoAll.timeFrameInfoList.items)Check(!frame.isElliotTarget,"old target flags cleared");
+  Check(oscillatorHandlePool!=null && !oscillatorHandlePool.disposed,"borrowed pool alive");
+  snapshot=marketContext.symbolName+"|"+analysisStartTimeFrame+"|"+currencyStrengthExecutionInfo.value+"|"+timerSeconds+"|"+isTimer+"|"+isSendMail+"|"+isMailValidationFileEnabled+"|"+isH1DisplayWaveEntryLimitEnabled+"|"+isCurrencyStrengthEntryFilterEnabled;
+  elliotCurrent=new Elliot();elliotList.items.Add(elliotCurrent);h1W1ConfirmationElliot=new Elliot();
+  execTime=99;mailTitile="previous";tradeTimeInfo.value=trendAlignDecision.value=higherStochasticMainOrderDecision.value=9;
+  todayRate.bid=todayRate.ask=todayRate.spread=9;todayRate.bidLabel=todayRate.askLabel="previous";
+  lossCut.lc0=lossCut.lc5=lossCut.lc10=lossCut.lc15=lossCut.rate=lossCut.diff=lossCut.diffJpy=9;lossCut.isBuy=true;
+  foreach(var frame in timeFrameInfoAll.timeFrameInfoList.items)frame.isElliotTarget=true;
+  isAnalysisSucceeded=!failNext;
+ }
+ public override void Dispose(){elliotList.Clear();setH1W1ConfirmationElliot(null);timeFrameInfoAll.Dispose();base.Dispose();}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+'''
+        fixture += wrap(elliot, 'resetForAnalysis', 'void resetForAnalysis()')
+        fixture += wrap(elliot, 'setH1W1ConfirmationElliot', 'void setH1W1ConfirmationElliot(Elliot fromElliotW1)')
+        fixture += r'''
+}
+public class Controller {
+ const string __FUNCTION__="analyze";public Context marketContext=new Context("CHFJPY");Logger logger=new Logger();
+ public Pool oscillatorHandlePool=new Pool();public ElliotAll elliotAll;public Csv elliotAllFile=new Csv();
+ public bool fileInitialized,timerMode=true,mailValidationFileEnabled,h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled;
+ public int analysisStartTimeFrame=49153;
+'''
+        fixture += wrap(controller, 'analyze', 'bool analyze(ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
+        fixture += wrap(controller, 'destroy', 'void destroy()')
+        fixture += r'''
+}
+public class Fixture {
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public static string Run(){
+  var reused=new Controller();var info=new ExecutionInfo{value=1};
+  Check(reused.analyze(info,15),"initial successful analysis");
+  var root=reused.elliotAll;var frames=root.timeFrameInfoAll;var frameArray=frames.timeFrameInfoList.items;
+  var list=root.elliotList;var backing=list.items;int capacity=backing.Capacity;var pool=reused.oscillatorHandlePool;
+  for(int i=0;i<6;i++){
+   var previousChild=root.elliotCurrent;var previousW1=root.h1W1ConfirmationElliot;
+   info.value=100+i;reused.timerMode=i%2==0;reused.mailValidationFileEnabled=i%2!=0;
+   reused.h1DisplayWaveEntryLimitEnabled=i%3==0;reused.currencyStrengthEntryFilterEnabled=i%3!=0;
+   reused.analysisStartTimeFrame=i%2==0?49153:16408;ElliotAll.failNext=i==2;
+   int allocations=ElliotAll.created;bool success=reused.analyze(info,5+i);
+   Check(success==!ElliotAll.failNext,"success/failure result not retained");
+   Check(ElliotAll.created==allocations && reused.elliotAll==root,"root object reused");
+   Check(root.timeFrameInfoAll==frames && frames.timeFrameInfoList.items==frameArray,"eight frame metadata objects reused");
+   Check(root.elliotList==list && list.items==backing && backing.Capacity==capacity,"list capacity retained");
+   Check(previousChild.disposed && previousW1.disposed,"owned prior results released exactly once");
+   Check(root.oscillatorHandlePool==pool && !pool.disposed,"shared indicator pool retained");
+   var fresh=new Controller{timerMode=reused.timerMode,mailValidationFileEnabled=reused.mailValidationFileEnabled,
+    h1DisplayWaveEntryLimitEnabled=reused.h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled=reused.currencyStrengthEntryFilterEnabled,
+    analysisStartTimeFrame=reused.analysisStartTimeFrame};
+   Check(fresh.analyze(info,5+i)==success && fresh.elliotAll.snapshot==root.snapshot,"fresh and reused execution settings identical");fresh.destroy();
+  }
+  ElliotAll.failNext=false;reused.fileInitialized=true;reused.destroy();reused.destroy();
+  Check(root.disposed && frames.disposed && pool.disposed && reused.elliotAll==null && reused.oscillatorHandlePool==null,"destroy owns resources once");
+  Check(reused.elliotAllFile.closes==1,"CSV closed once");
+  reused.marketContext=new Context("USDJPY");reused.oscillatorHandlePool=new Pool();
+  Check(reused.analyze(info,15) && reused.elliotAll!=root && reused.elliotAll.marketContext.symbolName=="USDJPY","reinitialization starts with new context");
+  reused.destroy();return "PASS analysis reuse lifecycle";
+ }
+}
+'''
+        self.assertIn('PASS analysis reuse lifecycle', run_csharp(fixture, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

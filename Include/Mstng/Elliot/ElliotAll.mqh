@@ -185,6 +185,51 @@ public:
     }
     
     /**
+     * 同じ市場で次の通常分析を始める前に、前回結果と実行設定を初期化する。
+     * 時間足管理と一覧の配列領域を再利用し、所有する波動結果は毎回破棄する。
+     * 呼出側は、実行設定・共有ハンドル・通貨強弱を再設定してからanalyzeを呼ぶ。
+     */
+    void resetForAnalysis() {
+        this.isAnalysisSucceeded = false;
+        this.elliotCurrent = NULL;
+        this.elliotList.Clear();
+        this.setH1W1ConfirmationElliot(NULL);
+
+        this.execTime = 0;
+        this.mailTitile = "";
+        this.tradeTimeInfo.clear();
+        this.trendAlignDecision.clear();
+        this.higherStochasticMainOrderDecision.clear();
+
+        TodayRate emptyTodayRate;
+        this.todayRate = emptyTodayRate;
+        this.todayRate.setMarketContext(this.marketContext);
+        LossCut emptyLossCut;
+        this.lossCut = emptyLossCut;
+        this.lossCut.setMarketContext(this.marketContext);
+
+        this.timerSeconds = 0;
+        this.isTimer = false;
+        this.isSendMail = false;
+        this.isMailValidationFileEnabled = false;
+        this.isH1DisplayWaveEntryLimitEnabled = false;
+        this.isCurrencyStrengthEntryFilterEnabled = false;
+        this.currencyStrengthExecutionInfo.reset();
+        this.oscillatorHandlePool = NULL;
+        this.startTimeFrame = PERIOD_CURRENT;
+        this.analysisStartTimeFrame = PERIOD_CURRENT;
+
+        if (this.timeFrameInfoAll != NULL) {
+            for (int i = 0; i < this.timeFrameInfoAll.timeFrameInfoList.Total(); i++) {
+                TimeFrameInfo *timeFrameInfo = this.timeFrameInfoAll.timeFrameInfoList.At(i);
+                if (timeFrameInfo != NULL) {
+                    timeFrameInfo.isElliotTarget = false;
+                }
+            }
+        }
+    }
+
+    /**
      * 対象となる全時間足のElliott分析と付随情報の更新を実行する。
      *
      * 取引時間、当日レート、時間足別Elliott、トレンド一致、上位足

@@ -105,7 +105,7 @@ public:
     }
 
     /**
-     * 全時間足のElliott分析結果を作成する。
+     * 統合分析と時間足管理の領域を再利用し、全時間足のElliott分析結果を更新する。
      *
      * @param fromExecutionInfo 通貨強弱実行情報
      * @param fromTimerSeconds 分析実行間隔秒
@@ -115,12 +115,11 @@ public:
         CurrencyStrengthExecutionInfo &fromExecutionInfo,
         int fromTimerSeconds
     ) {
-        if (this.elliotAll != NULL) {
-            delete this.elliotAll;
-            this.elliotAll = NULL;
+        if (this.elliotAll == NULL) {
+            this.elliotAll = new ElliotAll(this.marketContext);
+        } else {
+            this.elliotAll.resetForAnalysis();
         }
-
-        this.elliotAll = new ElliotAll(this.marketContext);
 
         if (this.elliotAll == NULL) {
             this.logger.error(
