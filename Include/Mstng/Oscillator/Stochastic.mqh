@@ -154,6 +154,7 @@ public:
 
     /**
      * 市場コンテキストを使用してストキャスティクスのクロス継続数を取得する。
+     * 16本・32本・上限の順に読み、反対方向を確認できた段階で確定する。
      *
      * @param fromMarketContext 取得対象の市場コンテキスト。
      * @param start 取得開始シフト。
@@ -171,22 +172,27 @@ public:
 
         count = 0;
         int len = ZigZagElliotAnalysisProfile::getStochasticLookback();
+        if (start < 0 || len <= 0) {
+            return false;
+        }
 
         if (!this.ensureInitialized(this.marketContext)) {
             this.logger.error(__FUNCTION__, "failed to initialize stochastic handle");
+
             return false;
         }
 
         int bars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
         if (bars <= start) {
             this.logger.error(__FUNCTION__, StringFormat("not enough bars. bars=%d start=%d", bars, start));
+
             return false;
         }
 
-        int barsToCopy = len + start + 1;
-        if (barsToCopy > bars) barsToCopy = bars - start;
+        int barsToCopy = (int)MathMin(len + 1, bars - start);
         if (barsToCopy <= 0) {
             this.logger.error(__FUNCTION__, StringFormat("barsToCopy <= 0. barsToCopy=%d", barsToCopy));
+
             return false;
         }
 
@@ -195,37 +201,48 @@ public:
         ArraySetAsSeries(mainBuffer, true);
         ArraySetAsSeries(signalBuffer, true);
 
-        ResetLastError();
-        int copiedMain = CopyBuffer(this.handle, 0, start, barsToCopy, mainBuffer);
-        int copiedSignal = CopyBuffer(this.handle, 1, start, barsToCopy, signalBuffer);
-        if (copiedMain <= 0 || copiedSignal <= 0) {
-            this.logger.error(__FUNCTION__, StringFormat("symbol = %s period = %s start = %d", this.marketContext.symbolName, this.marketContext.timeFrameLabel, start));
-            this.logger.error(__FUNCTION__, StringFormat("CopyBuffer error. copiedMain=%d copiedSignal=%d code=%d", copiedMain, copiedSignal, GetLastError()));
-            return false;
-        }
+        int copyBars = (int)MathMin(16, barsToCopy);
+        while (true) {
+            // 拡張時も同じ開始シフトから全範囲を読み直し、異なる時点の配列を継ぎ足さない。
+            ResetLastError();
+            int copiedMain = CopyBuffer(this.handle, 0, start, copyBars, mainBuffer);
+            int copiedSignal = CopyBuffer(this.handle, 1, start, copyBars, signalBuffer);
+            if (copiedMain != copyBars || copiedSignal != copyBars) {
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "CopyBuffer error. requested=%d copiedMain=%d copiedSignal=%d code=%d",
+                    copyBars, copiedMain, copiedSignal, GetLastError()));
 
-        int maxCheck = len;
-        if (copiedMain < maxCheck) maxCheck = copiedMain;
-        if (copiedSignal < maxCheck) maxCheck = copiedSignal;
-        if (maxCheck <= 0) {
-            this.logger.error(__FUNCTION__, StringFormat("maxCheck <= 0. maxCheck=%d", maxCheck));
-            return false;
-        }
+                return false;
+            }
 
-        this.main0 = mainBuffer[0];
-        this.signal0 = signalBuffer[0];
+            int maxCheck = (int)MathMin(len, copyBars);
+            bool isPlus0 = this.isPlus(mainBuffer[0], signalBuffer[0]);
+            int crossCount = 1;
+            for (int i = 1; i < maxCheck; i++) {
+                if (this.isPlus(mainBuffer[i], signalBuffer[i]) != isPlus0) {
+                    break;
+                }
 
-        bool isPlus0 = this.isPlus(this.main0, this.signal0);
-        count = 1;
-        for (int i = 1; i < maxCheck; i++) {
-            if (this.isPlus(mainBuffer[i], signalBuffer[i]) == isPlus0) {
-                count++;
-            } else {
+                crossCount++;
+            }
+
+            if (crossCount < maxCheck || maxCheck >= len || copyBars >= barsToCopy) {
+                if (!isPlus0) {
+                    crossCount = -crossCount;
+                }
+
+                this.main0 = mainBuffer[0];
+                this.signal0 = signalBuffer[0];
+                count = crossCount;
                 break;
             }
-        }
 
-        if (!isPlus0) count = 0 - count;
+            if (copyBars < 32) {
+                copyBars = (int)MathMin(32, barsToCopy);
+            } else {
+                copyBars = barsToCopy;
+            }
+        }
 
         if (debugOutputEnabled) {
             this.logger.debug(__FUNCTION__, StringFormat("count=%s elapsed=%d ms", StringUtil::addSign(count), GetTickCount() - startCount));
