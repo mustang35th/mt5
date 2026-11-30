@@ -74,7 +74,7 @@ struct ZigZagElliotMonitorDirectionSnapshot {
      * @param fromOriginal 補正前の分析。NULL・未完了・対象不正の場合は未分析のまま保持する。
      * @param fromAdopted 戦略が採用した分析。NULLの場合も元方向は保存する。
      * @param fromTargetM1BarTime 今回の確認対象M1開始サーバー時刻。
-     * @param fromCorrectionTimeFrame 採用分析で明示的に補正したH4・H1・M15。
+     * @param fromCorrectionTimeFrame 採用分析で明示的に補正したD1・H4・H1・M15。
      */
     void capture(ElliotAll *fromOriginal, ElliotAll *fromAdopted,
             const datetime fromTargetM1BarTime, const ENUM_TIMEFRAMES fromCorrectionTimeFrame) {
@@ -116,7 +116,8 @@ struct ZigZagElliotMonitorDirectionSnapshot {
             }
 
             bool corrected = timeFrame == fromCorrectionTimeFrame
-                && (timeFrame == PERIOD_H4 || timeFrame == PERIOD_H1 || timeFrame == PERIOD_M15);
+                && (timeFrame == PERIOD_D1 || timeFrame == PERIOD_H4
+                    || timeFrame == PERIOD_H1 || timeFrame == PERIOD_M15);
             if (corrected) {
                 if (!originalM1Valid
                         || !decision.isCorrectedDirectionStateValid(adopted, original, timeFrame, originalM1.isBuy)) {

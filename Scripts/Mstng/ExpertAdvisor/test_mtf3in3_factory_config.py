@@ -141,7 +141,8 @@ public class MonitorCaller : MqlApi {
     public ExpertAdvisorMTF_3in3 Run(MarketContext fromMarketContext,ExpertAdvisorMtf3In3Config input) {
         this.config.entryConfig=input;
 '''
-    source += configuration_block(monitor) + "\n} }\n"
+    opening = re.search(r"ExpertAdvisorMTF_3in3\s*\*\s*createStrategy\([^)]*\)\s*\{", monitor).end() - 1
+    source += syntax(monitor[opening + 1:block_end(code_only(monitor), opening)]) + "\n} }\n"
     return source
 
 
@@ -252,8 +253,13 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
                 } else {
                     Check(normal.Run(context,input).Signature()==ExpertAdvisorMtf3In3Factory.create(context,expected).Signature(),"normal caller keeps factory outside dedicated M5 policy");
                 }
-                expected=Config(mask);expected.isDrawArrow=false;expected.m1M5AndM1WavePolicyEnabled=true;
-                Check(monitor.Run(context,input).Signature()==ExpertAdvisorMtf3In3Factory.create(context,expected).Signature(),"monitor caller disables arrows and enables M1 policy");
+                if(frame==PERIOD_M1) {
+                    CheckArgs(monitor.Run(context,input),"ExpertAdvisorMtf3In3M1Indicator",context,false,input.m1DirectionCorrectionEnabled);
+                    input.isDrawArrow=false;
+                    var monitored=monitor.Run(context,input);
+                    var displayed=normal.Run(context,input);
+                    Check(monitored.GetType()==displayed.GetType(),"monitor and normal M1 share the current strategy class");
+                }
             }
             MarketContext h1=new MarketContext(PERIOD_H1);
             CheckArgs(list.Run(h1,Config(mask)),"ExpertAdvisorMtf3In3H1",h1,false,false,false,true);

@@ -51,12 +51,18 @@ struct ZigZagElliotMonitorEntryDetails {
     }
 
     /**
-     * 元分析前に、両期間の順位方向、長中期増減、中短期増減の順で確認する。
+     * 元分析前に、対象M5時刻の有効な両期間の順位方向だけを確認する。
      * 順位方向が一致すれば候補方向は一意になる。
      */
     bool checkStrength(const CurrencyStrengthExecutionInfo &fromInfo) {
         this.reason = "";
         this.longMediumPullback = false;
+        if (!fromInfo.isExactM5Bar()) {
+            this.reason = "対象M5の通貨順位が未取得・不正";
+
+            return false;
+        }
+
         bool isBuy = fromInfo.getLongMediumRankDifference() > 0;
         if (!fromInfo.isDirectionAligned(isBuy)) {
             if (fromInfo.getLongMediumRankDifference() == 0) {
@@ -65,25 +71,6 @@ struct ZigZagElliotMonitorEntryDetails {
                 this.reason = "中短期順位差0";
             } else {
                 this.reason = "強弱の方向不一致";
-            }
-
-            return false;
-        }
-
-        if (!fromInfo.isLongMediumGapDirectionMatched(isBuy, true)) {
-            this.reason = "長中期増減が逆";
-            if (fromInfo.longMediumGapDirection.direction == 0) {
-                this.reason = "長中期増減不明";
-            }
-
-            return false;
-        }
-
-        this.longMediumPullback = fromInfo.isM1LongMediumPullbackApplied(isBuy);
-        if (!fromInfo.mediumShortGapDirection.isMatched(isBuy)) {
-            this.reason = "中短期増減が逆";
-            if (fromInfo.mediumShortGapDirection.direction == 0) {
-                this.reason = "中短期増減不明";
             }
 
             return false;
@@ -202,9 +189,11 @@ private:
             case MTF3IN3_JUDGE_WAVE:
                 return "M5/M1波動未達";
             case MTF3IN3_JUDGE_GMMA_TREND:
-                return "GMMAトレンド未達";
+                return "M5/M1 GMMAトレンド未達";
             case MTF3IN3_JUDGE_GMMA_CROSS:
-                return "GMMAクロス未達";
+                return "M5/M1 GMMAクロス未達";
+            case MTF3IN3_JUDGE_EMA200:
+                return "H1 EMA200方向未達・取得不可";
             case MTF3IN3_JUDGE_NOT_EVALUATED:
                 return "M1判定未実行";
             default:

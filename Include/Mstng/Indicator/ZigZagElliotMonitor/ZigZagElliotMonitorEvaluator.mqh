@@ -3,8 +3,7 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
@@ -34,7 +33,7 @@ public:
                 || !fromConfig.entryConfig.currencyStrengthEnabled
                 || !fromConfig.entryConfig.currencyStrengthEntryFilterEnabled
                 || fromConfig.entryConfig.m1CurrencyStrengthGapDirectionMode
-                    != M1_CURRENCY_STRENGTH_GAP_BOTH) {
+                    != M1_CURRENCY_STRENGTH_GAP_OFF) {
             return false;
         }
 
@@ -122,10 +121,10 @@ public:
 
         CurrencyStrengthExecutionInfo executionInfo;
         bool strengthReady = fromState.strengthProvider.load(fromState.targetM5BarTime, executionInfo);
-        // 増減履歴が待機中でも、今回取得できた現在順位は表示へ渡す。
+        // 増減履歴は参考表示だけに使い、現在順位の取得状態で判定を進める。
         fromResult.strength.capture(executionInfo, fromState.targetM5BarTime);
         if (!strengthReady) {
-            fromResult.message = "同じM5時刻の通貨順位・増減履歴の取得待ち";
+            fromResult.message = "同じM5時刻の通貨順位の取得待ち";
             fromResult.shortMessage = "順位待ち";
             if (executionInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
                 fromResult.status = ZIGZAG_MONITOR_ERROR;
@@ -147,7 +146,7 @@ public:
         if (!fromResult.details.checkStrength(executionInfo)) {
             fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
             fromResult.completed = true;
-            fromResult.message = "通貨強弱・両期間増減の条件未達";
+            fromResult.message = "通貨強弱・両期間の方向一致が未達";
             fromResult.shortMessage = "強弱未達";
 
             return this.finish(fromState, fromResult);
@@ -445,26 +444,8 @@ private:
      * 通常版と同じM1専用クラスを、描画・メール経路なしで生成する。
      */
     ExpertAdvisorMTF_3in3 *createStrategy(MarketContext &fromMarketContext) {
-        ExpertAdvisorMtf3In3Config strategyConfig;
-        strategyConfig.isDrawArrow = false;
-        strategyConfig.h1W1ConfirmationMode = this.config.entryConfig.h1W1ConfirmationMode;
-        strategyConfig.h1DirectionAlignmentMode = this.config.entryConfig.h1DirectionAlignmentMode;
-        strategyConfig.h1Ema200ConfirmationMode = this.config.entryConfig.h1Ema200ConfirmationMode;
-        strategyConfig.h1DirectionCorrectionEnabled = this.config.entryConfig.h1DirectionCorrectionEnabled;
-        strategyConfig.m15H4MaxFibonacciExpansionPercent = this.config.entryConfig.m15H4MaxFibonacciExpansionPercent;
-        strategyConfig.m15H1MaxFibonacciExpansionPercent = this.config.entryConfig.m15H1MaxFibonacciExpansionPercent;
-        strategyConfig.h1Mn1AndW1Ema200Required = this.config.entryConfig.h1Mn1AndW1Ema200Required;
-        strategyConfig.h1H4WaveRestrictionEnabled = this.config.entryConfig.h1H4WaveRestrictionEnabled;
-        strategyConfig.m5Mn1AndW1Ema200Required = this.config.entryConfig.m5Mn1AndW1Ema200Required;
-        strategyConfig.m5D1ToM5EntryPolicyEnabled = this.config.entryConfig.m5D1ToM5EntryPolicyEnabled;
-        strategyConfig.m5CurrencyStrengthMinimumRankDifference = this.config.entryConfig.m5CurrencyStrengthMinimumRankDifference;
-        strategyConfig.m15CurrencyEma200DistanceEnabled = this.config.entryConfig.m15CurrencyEma200DistanceEnabled;
-        strategyConfig.m15LongMediumCurrencyStrengthEnabled = this.config.entryConfig.m15LongMediumCurrencyStrengthEnabled;
-        strategyConfig.m1M5AndM1WavePolicyEnabled = true;
-        strategyConfig.m1DirectionCorrectionEnabled = this.config.entryConfig.m1DirectionCorrectionEnabled;
-
-        return ExpertAdvisorMtf3In3Factory::create(
-            fromMarketContext, strategyConfig);
+        return new ExpertAdvisorMtf3In3M1Indicator(fromMarketContext, false,
+            this.config.entryConfig.m1DirectionCorrectionEnabled);
     }
 
     /**

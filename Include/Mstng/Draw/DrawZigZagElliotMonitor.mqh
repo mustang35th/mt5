@@ -950,9 +950,9 @@ private:
                     } else if (i == 6) {
                         tooltip = "M1の最新ZigZagポイントが追加途中かを確認します。";
                     } else if (i == 9) {
-                        tooltip = "M1 GMMAトレンドカウント。BUYは＋2以上、SELLは−2以下。";
+                        tooltip = "表示値はM1のトレンド。判定はM5確定足とM1の両方でBUY＋2以上、SELL−2以下。色は両足の判定結果です。";
                     } else if (i == 10) {
-                        tooltip = "M1 GMMAクロスカウント。BUYは＋2以上、SELLは−2以下。";
+                        tooltip = "表示値はM1のクロス。判定はM5確定足とM1の両方でBUY＋2以上、SELL−2以下。色は両足の判定結果です。";
                     }
                 } else if (i == 2 || i >= 9) {
                     tooltip += "：補正前の元分析の売買方向です。BUYは水色、SELLはピンクです。"
@@ -1172,11 +1172,11 @@ private:
         this.drawEntryValue(fromRowPrefix, 9, fromTop, fromFresh,
             fromResult.details.gmmaTrendEvaluated(), fromResult.details.gmmaTrendMatched(),
             this.formatRankGap(fromResult.details.gmmaTrendCount),
-            "M1 GMMAトレンド（BUYは＋2以上、SELLは−2以下）", fromTooltip);
+            "M1 GMMAトレンド参考値。判定はM5確定足・M1ともBUY＋2以上、SELL−2以下。色は両足の判定結果。", fromTooltip);
         this.drawEntryValue(fromRowPrefix, 10, fromTop, fromFresh,
             fromResult.details.gmmaCrossEvaluated(), fromResult.details.gmmaCrossMatched(),
             this.formatRankGap(fromResult.details.gmmaCrossCount),
-            "M1 GMMAクロス（BUYは＋2以上、SELLは−2以下）", fromTooltip);
+            "M1 GMMAクロス参考値。判定はM5確定足・M1ともBUY＋2以上、SELL−2以下。色は両足の判定結果。", fromTooltip);
 
         string zigZagText = "追加中";
         if (fromResult.details.zigZagMatched()) {
@@ -1733,6 +1733,7 @@ private:
         }
 
         text += "\n増減方向：" + directionText + "（横ばいは直近方向を引き継ぎ）";
+        text += "\n増減は参考表示です。エントリーは両期間の現在順位の方向一致だけで判定します。";
         if (ranksAvailable && !fromStrength.hasGapChange(fromLongMedium)
                 && fromStrength.getDirection(fromLongMedium) != 0) {
             text += "\n増減の根拠：" + this.formatServerTime(gapInfo.directionChangedAt) + " SRV";

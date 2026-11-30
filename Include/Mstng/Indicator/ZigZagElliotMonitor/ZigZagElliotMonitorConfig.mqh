@@ -60,7 +60,7 @@ public:
         this.entryConfig.m1DirectionCorrectionEnabled = true;
         this.entryConfig.currencyStrengthEnabled = true;
         this.entryConfig.currencyStrengthEntryFilterEnabled = true;
-        this.entryConfig.m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_BOTH;
+        this.entryConfig.m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF;
         this.entryConfig.currencyStrengthRankVisible = false;
         this.entryConfig.currencyStrengthGapMailEnabled = false;
         this.entryConfig.mtf3In3AlertCsvEnabled = false;
