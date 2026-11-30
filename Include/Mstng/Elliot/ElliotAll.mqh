@@ -137,6 +137,7 @@ public:
      * デストラクタ。
      */
     ~ElliotAll() {
+        this.reusableElliotList.Clear();
         delete this.timeFrameInfoAll;
 
         if (this.h1W1ConfirmationElliot != NULL) {
@@ -161,6 +162,7 @@ public:
      */
     void setMarketContext(MarketContext &fromMarketContext) {
         this.elliotList.Clear();
+        this.reusableElliotList.Clear();
         this.elliotCurrent = NULL;
 
         if (this.h1W1ConfirmationElliot != NULL) {
@@ -186,13 +188,13 @@ public:
     
     /**
      * 同じ市場で次の通常分析を始める前に、前回結果と実行設定を初期化する。
-     * 時間足管理と一覧の配列領域を再利用し、所有する波動結果は毎回破棄する。
+     * 時間足管理・時間足別Elliot・一覧の配列領域を再利用し、波動結果は毎回破棄する。
      * 呼出側は、実行設定・共有ハンドル・通貨強弱を再設定してからanalyzeを呼ぶ。
      */
     void resetForAnalysis() {
         this.isAnalysisSucceeded = false;
         this.elliotCurrent = NULL;
-        this.elliotList.Clear();
+        this.recycleElliots();
         this.setH1W1ConfirmationElliot(NULL);
 
         this.execTime = 0;
@@ -784,6 +786,9 @@ public:
     
     
 private:
+    /** 結果を初期化して次回の通常分析に再利用する時間足別Elliot。最大8個を所有する。 */
+    CArrayObj reusableElliotList;
+
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
     
@@ -933,7 +938,40 @@ private:
     }
     
     /**
-     * 分析対象時間足ごとのElliotを上位足から順に生成する。
+     * 分析済み一覧から所有権を移し、結果を初期化した外側のElliotだけを保持する。
+     */
+    void recycleElliots() {
+        while (this.elliotList.Total() > 0) {
+            Elliot *elliot = this.elliotList.Detach(this.elliotList.Total() - 1);
+            if (elliot == NULL) {
+                continue;
+            }
+
+            elliot.resetForAnalysis();
+            if (this.reusableElliotList.Total() >= 8 || !this.reusableElliotList.Add(elliot)) {
+                delete elliot;
+            }
+        }
+    }
+
+    /**
+     * 同じ銘柄・時間足の未使用オブジェクトを取り出し、なければ新規作成する。
+     * 戻り値の所有権は呼出側へ移る。再利用候補は登録時に初期化済み。
+     */
+    Elliot *acquireElliot(MarketContext &fromMarketContext) {
+        for (int i = 0; i < this.reusableElliotList.Total(); i++) {
+            Elliot *elliot = this.reusableElliotList.At(i);
+            if (elliot != NULL && elliot.marketContext.symbolName == fromMarketContext.symbolName
+                    && elliot.marketContext.timeFrame == fromMarketContext.timeFrame) {
+                return this.reusableElliotList.Detach(i);
+            }
+        }
+
+        return new Elliot(fromMarketContext);
+    }
+
+    /**
+     * 分析対象時間足ごとのElliotを上位足から順に取得して分析する。
      *
      * 全対象時間足を生成できた場合にisAnalysisSucceededをtrueへ設定し、
      * 現在時間足に対応するelliotCurrentを保持する。
@@ -972,7 +1010,11 @@ private:
                     break;
                 }
                 
-                this.elliotList.Insert(elliot, 0);
+                if (!this.elliotList.Insert(elliot, 0)) {
+                    delete elliot;
+                    break;
+                }
+
                 countElliot++;
             }
         }
@@ -987,7 +1029,7 @@ private:
     }
     
     /**
-     * 指定時間足のElliotを生成し、直上位足と連携して分析する。
+     * 指定時間足のElliotを再利用または生成し、今回の直上位足と連携して分析する。
      *
      * @param fromTimeFrame 分析対象時間足
      * @return 生成したElliot。分析失敗時NULL。成功時の所有権は呼び出し側へ移る
@@ -1001,7 +1043,10 @@ private:
         
         MarketContext elliotMarketContext = this.marketContext;
         elliotMarketContext.setTimeFrame(fromTimeFrame);
-        Elliot *elliot = new Elliot(elliotMarketContext);
+        Elliot *elliot = this.acquireElliot(elliotMarketContext);
+        if (elliot == NULL) {
+            return NULL;
+        }
         
         Elliot *elliotUppaer = NULL;
         

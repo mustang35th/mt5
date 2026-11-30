@@ -16,7 +16,7 @@ class AnalysisReuseTests(unittest.TestCase):
         def wrap(source, name, signature):
             body = method(source, name).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bTimeFrameInfo\s*\*', 'TimeFrameInfo ', body)
-            body = re.sub(r'delete (this\.\w+);', r'\1.Dispose();', body)
+            body = re.sub(r'delete ([\w.]+);', r'\1.Dispose();', body)
             for kind in ('TodayRate', 'LossCut'):
                 body = re.sub(kind + r' (\w+);', kind + r' \1=new ' + kind + '();', body)
             return 'public ' + signature + '{\n' + body + '\n}\n'
@@ -35,9 +35,11 @@ public class Value {public int value;public void clear(){value=0;}}
 public class ExecutionInfo {public int value;public void reset(){value=0;}}
 public class TodayRate {public Context marketContext;public double bid,ask,spread;public string bidLabel="",askLabel="";public void setMarketContext(Context context){marketContext=context;}}
 public class LossCut {public Context marketContext;public double lc0,lc5,lc10,lc15,rate,diff,diffJpy;public bool isBuy;public void setMarketContext(Context context){marketContext=context;}}
-public class Elliot : Resource {}
+public class Elliot : Resource {public int resets;public void resetForAnalysis(){resets++;}}
 public class OwnedList {
  public List<Elliot> items=new List<Elliot>(16);public int Total(){return items.Count;}
+ public Elliot Detach(int index){var value=items[index];items.RemoveAt(index);return value;}
+ public bool Add(Elliot value){items.Add(value);return true;}
  public void Clear(){foreach(var item in items)item.Dispose();items.Clear();}
 }
 public class TimeFrameInfo {public bool isElliotTarget;}
@@ -48,7 +50,7 @@ public class FrameList {
 public class TimeFrameInfoAll : Resource {public FrameList timeFrameInfoList=new FrameList();}
 public class ElliotAll : Resource {
  public const int PERIOD_CURRENT=0;public static int created;
- public Context marketContext;public OwnedList elliotList=new OwnedList();public Elliot elliotCurrent,h1W1ConfirmationElliot;
+ public Context marketContext;public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Elliot elliotCurrent,h1W1ConfirmationElliot;
  public TimeFrameInfoAll timeFrameInfoAll=new TimeFrameInfoAll();public bool isAnalysisSucceeded,isTimer,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled;
  public int execTime,timerSeconds,startTimeFrame,analysisStartTimeFrame;public string mailTitile="";
  public Value tradeTimeInfo=new Value(),trendAlignDecision=new Value(),higherStochasticMainOrderDecision=new Value();
@@ -75,10 +77,11 @@ public class ElliotAll : Resource {
   foreach(var frame in timeFrameInfoAll.timeFrameInfoList.items)frame.isElliotTarget=true;
   isAnalysisSucceeded=!failNext;
  }
- public override void Dispose(){elliotList.Clear();setH1W1ConfirmationElliot(null);timeFrameInfoAll.Dispose();base.Dispose();}
+ public override void Dispose(){elliotList.Clear();reusableElliotList.Clear();setH1W1ConfirmationElliot(null);timeFrameInfoAll.Dispose();base.Dispose();}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 '''
         fixture += wrap(elliot, 'resetForAnalysis', 'void resetForAnalysis()')
+        fixture += wrap(elliot, 'recycleElliots', 'void recycleElliots()').replace('Elliot *', 'Elliot ')
         fixture += wrap(elliot, 'setH1W1ConfirmationElliot', 'void setH1W1ConfirmationElliot(Elliot fromElliotW1)')
         fixture += r'''
 }
@@ -109,7 +112,7 @@ public class Fixture {
    Check(ElliotAll.created==allocations && reused.elliotAll==root,"root object reused");
    Check(root.timeFrameInfoAll==frames && frames.timeFrameInfoList.items==frameArray,"eight frame metadata objects reused");
    Check(root.elliotList==list && list.items==backing && backing.Capacity==capacity,"list capacity retained");
-   Check(previousChild.disposed && previousW1.disposed,"owned prior results released exactly once");
+   Check(!previousChild.disposed && previousChild.resets==1 && previousW1.disposed,"frame shell reset and retained; W1 result released");
    Check(root.oscillatorHandlePool==pool && !pool.disposed,"shared indicator pool retained");
    var fresh=new Controller{timerMode=reused.timerMode,mailValidationFileEnabled=reused.mailValidationFileEnabled,
     h1DisplayWaveEntryLimitEnabled=reused.h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled=reused.currencyStrengthEntryFilterEnabled,

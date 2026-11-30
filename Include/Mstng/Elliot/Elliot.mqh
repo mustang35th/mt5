@@ -117,6 +117,16 @@ public:
     }
 
     /**
+     * 同じ時間足で再利用するため、波動・価格・指標値と借用ハンドル参照を解除する。
+     * Wave・ポイントは破棄し、それらの一覧の配列領域と外側のElliotを保持する。
+     */
+    void resetForAnalysis() {
+        this.oscillator.ema200.setEma200HandlePool(NULL);
+        MarketContext context = this.marketContext;
+        this.setMarketContext(context);
+    }
+
+    /**
      * 対象時間足のElliott波動分析を実行する。
      *
      * OHLC、Oscillator、Wave、フィボナッチエクスパンション、
