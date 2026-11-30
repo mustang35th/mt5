@@ -36,6 +36,7 @@ public:
      * @param fromQueryMode 順位の検索方法。
      * @param fromRefreshSeconds ライブ実行中の同一M5バー再検索間隔秒。
      * @param fromVoteWeightMode 参照する票重み付け方式。
+     * @param fromShareCurrencyRanks 完全一致の全8通貨順位を通貨ペア間で共有する場合true。
      */
     CurrencyStrengthExecutionInfoProvider(
         const string fromBaseFileName,
@@ -45,12 +46,15 @@ public:
         const CurrencyStrengthRankQueryMode fromQueryMode,
         const int fromRefreshSeconds = 15,
         const CurrencyStrengthVoteWeightMode fromVoteWeightMode =
-            CURRENCY_STRENGTH_VOTE_WEIGHT_UNIFORM
+            CURRENCY_STRENGTH_VOTE_WEIGHT_UNIFORM,
+        const bool fromShareCurrencyRanks = false
     ) {
         this.databaseProfile = fromDatabaseProfile;
         this.queryMode = fromQueryMode;
         this.refreshSeconds = fromRefreshSeconds;
         this.voteWeightMode = fromVoteWeightMode;
+        this.shareCurrencyRanks = fromShareCurrencyRanks;
+        this.cachedSymbolName = "";
 
         if (this.refreshSeconds < 0) {
             this.refreshSeconds = 0;
@@ -167,9 +171,8 @@ public:
             fromInfo.calculationVersion
         );
 
-        if (this.canUseCache(cacheKey, runtimeTester)) {
-            fromInfo = this.cachedInfo;
-
+        if (this.canUseCache(cacheKey, runtimeTester)
+                && this.copyCachedPair(fromMarketContext.symbolName, baseCurrency, quoteCurrency, fromInfo)) {
             return fromInfo.status;
         }
 
@@ -215,6 +218,7 @@ public:
         }
 
         this.cachedInfo = fromInfo;
+        this.cachedSymbolName = fromMarketContext.symbolName;
         this.cachedKey = cacheKey;
         this.lastQueryTickCount = GetTickCount64();
         this.cacheReady = true;
@@ -235,6 +239,7 @@ public:
         this.cachedKey = "";
         this.lastQueryTickCount = 0;
         this.cachedInfo.reset();
+        this.cachedSymbolName = "";
     }
 
 private:
@@ -252,6 +257,12 @@ private:
 
     /** ライブ実行中の同一M5バー再検索間隔秒。 */
     int refreshSeconds;
+
+    /** 完全な全通貨順位を異なる通貨ペアへ展開する場合true。 */
+    bool shareCurrencyRanks;
+
+    /** 最後にDBを検索した銘柄。未取得・不完全結果はこの銘柄だけで再利用する。 */
+    string cachedSymbolName;
 
     /** キャッシュが利用可能な場合true。 */
     bool cacheReady;
@@ -676,8 +687,62 @@ private:
 
         ulong refreshMilliseconds = (ulong)this.refreshSeconds * 1000;
 
-        return GetTickCount64() - this.lastQueryTickCount
-            < refreshMilliseconds;
+        ulong nowTick = GetTickCount64();
+
+        return nowTick >= this.lastQueryTickCount
+            && nowTick - this.lastQueryTickCount < refreshMilliseconds;
+    }
+
+    /**
+     * 正常な全8通貨順位から要求ペアの順位を値コピーする。
+     * LIVE優先時のTESTER結果は、他ペアでLIVEが存在する可能性があるため共有しない。
+     *
+     * @return 同一銘柄の結果または安全に展開できる全通貨順位がある場合true。
+     */
+    bool copyCachedPair(const string fromSymbolName, const string fromBaseCurrency,
+            const string fromQuoteCurrency, CurrencyStrengthExecutionInfo &fromInfo) {
+        if (this.cachedSymbolName == fromSymbolName) {
+            fromInfo = this.cachedInfo;
+
+            return true;
+        }
+
+        if (!this.shareCurrencyRanks || this.queryMode != CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT
+                || !this.cachedInfo.isExactM5Bar() || !this.cachedInfo.hasAllCurrencyRanks()
+                || fromBaseCurrency == fromQuoteCurrency
+                || (this.databaseProfile == CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER
+                    && this.cachedInfo.sourceMode != "LIVE")) {
+            return false;
+        }
+
+        int baseIndex = -1;
+        int quoteIndex = -1;
+        for (int i = 0; i < this.cachedInfo.currencyRankCount; i++) {
+            if (this.cachedInfo.currencyRankInfos[i].currencyName == fromBaseCurrency) {
+                baseIndex = i;
+            }
+            if (this.cachedInfo.currencyRankInfos[i].currencyName == fromQuoteCurrency) {
+                quoteIndex = i;
+            }
+        }
+
+        if (baseIndex < 0 || quoteIndex < 0) {
+            return false;
+        }
+
+        fromInfo = this.cachedInfo;
+        fromInfo.pairRankInfo.baseCurrency = fromBaseCurrency;
+        fromInfo.pairRankInfo.baseLongMediumTermAverageRank =
+            this.cachedInfo.currencyRankInfos[baseIndex].longMediumTermAverageRank;
+        fromInfo.pairRankInfo.baseMediumShortTermAverageRank =
+            this.cachedInfo.currencyRankInfos[baseIndex].mediumShortTermAverageRank;
+        fromInfo.pairRankInfo.quoteCurrency = fromQuoteCurrency;
+        fromInfo.pairRankInfo.quoteLongMediumTermAverageRank =
+            this.cachedInfo.currencyRankInfos[quoteIndex].longMediumTermAverageRank;
+        fromInfo.pairRankInfo.quoteMediumShortTermAverageRank =
+            this.cachedInfo.currencyRankInfos[quoteIndex].mediumShortTermAverageRank;
+
+        return true;
     }
 
     /**
@@ -699,9 +764,14 @@ private:
         const long fromSourceLogin,
         const string fromCalculationVersion
     ) const {
+        string symbolKey = fromSymbolName;
+        if (this.shareCurrencyRanks) {
+            symbolKey = "";
+        }
+
         return StringFormat(
             "%s|%I64d|%d|%d|%d|%s|%I64d|%s",
-            fromSymbolName,
+            symbolKey,
             (long)fromTargetM5BarTime,
             (int)fromRuntimeTester,
             (int)this.databaseProfile,

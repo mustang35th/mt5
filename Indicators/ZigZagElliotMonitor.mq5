@@ -6,7 +6,7 @@
 // 複数通貨ペアのM1エントリーを監視し、新規成立を通知する。自動表示がONならそのペアのチャートを開く。
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link "https://www.mql5.com"
-#property version "1.30"
+#property version "1.32"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots 1
@@ -110,7 +110,7 @@ int OnInit() {
 }
 
 /**
- * タイマーで1通貨ずつ確認する。チャートのティック頻度には依存しない。
+ * タイマーで時間制限付きの巡回を行う。チャートのティック頻度には依存しない。
  */
 void OnTimer() {
     if (monitorController != NULL) {

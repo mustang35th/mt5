@@ -18,6 +18,7 @@ public:
      */
     ZigZagElliotMonitorStrengthProvider() {
         this.executionProvider = NULL;
+        this.ownsExecutionProvider = false;
         this.gapProvider = NULL;
     }
 
@@ -31,9 +32,11 @@ public:
     /**
      * 実際のシンボルの通貨属性と、通常版のDB設定を保持する。
      *
+     * @param fromSharedProvider 評価器から借用する現在順位取得先。省略時は自分で所有する。
      * @return 必要な取得先を作成できた場合true。
      */
-    bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig) {
+    bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig,
+            CurrencyStrengthExecutionInfoProvider *fromSharedProvider = NULL) {
         this.close();
         this.marketContext = fromMarketContext;
         string baseCurrency = SymbolInfoString(fromMarketContext.symbolName, SYMBOL_CURRENCY_BASE);
@@ -43,15 +46,20 @@ public:
             return false;
         }
 
-        this.executionProvider = new CurrencyStrengthExecutionInfoProvider(
-            fromConfig.currencyStrengthDatabaseFileName,
-            fromConfig.currencyStrengthDatabaseSplitByYear,
-            fromConfig.currencyStrengthDatabaseUseCommonFolder,
-            fromConfig.currencyStrengthDatabaseProfile,
-            CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT,
-            fromConfig.currencyStrengthRefreshSeconds,
-            fromConfig.currencyStrengthVoteWeightMode
-        );
+        this.executionProvider = fromSharedProvider;
+        this.ownsExecutionProvider = fromSharedProvider == NULL;
+        if (this.ownsExecutionProvider) {
+            this.executionProvider = new CurrencyStrengthExecutionInfoProvider(
+                fromConfig.currencyStrengthDatabaseFileName,
+                fromConfig.currencyStrengthDatabaseSplitByYear,
+                fromConfig.currencyStrengthDatabaseUseCommonFolder,
+                fromConfig.currencyStrengthDatabaseProfile,
+                CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT,
+                fromConfig.currencyStrengthRefreshSeconds,
+                fromConfig.currencyStrengthVoteWeightMode
+            );
+        }
+
         this.gapProvider = new CurrencyStrengthRankGapDirectionProvider(
             fromConfig.currencyStrengthDatabaseFileName,
             fromConfig.currencyStrengthDatabaseSplitByYear,
@@ -116,18 +124,23 @@ public:
             this.gapProvider = NULL;
         }
 
-        if (this.executionProvider != NULL) {
+        if (this.executionProvider != NULL && this.ownsExecutionProvider) {
             delete this.executionProvider;
-            this.executionProvider = NULL;
         }
+
+        this.executionProvider = NULL;
+        this.ownsExecutionProvider = false;
     }
 
 private:
     /** 通貨属性の参照と現在順位取得に使う市場コンテキスト。 */
     MarketContext marketContext;
 
-    /** 現在順位の読み取り専用取得先。 */
+    /** 現在順位の読み取り専用取得先。共有時は評価器からの借用。 */
     CurrencyStrengthExecutionInfoProvider *executionProvider;
+
+    /** 現在順位の取得先を自分で作成・所有する場合true。 */
+    bool ownsExecutionProvider;
 
     /** 両期間で共用する増減履歴の読み取り先。 */
     CurrencyStrengthRankGapDirectionProvider *gapProvider;

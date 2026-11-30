@@ -1,0 +1,130 @@
+"""Execute the production Monitor loop with a fake clock and evaluator."""
+import unittest
+
+from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+
+MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
+
+
+class MonitorTimeBudgetTests(unittest.TestCase):
+    def test_production_loop_budget_fairness_and_notifications(self):
+        body = syntax(method((MONITOR / 'ZigZagElliotMonitorController.mqh').read_text(
+            encoding='utf-8-sig'), 'processNext'))
+        body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
+        body = body.replace('evaluate(*state,', 'evaluate(state,')
+        body = body.replace('ZigZagElliotMonitorResult result;',
+                            'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Api {
+ public const int ZIGZAG_MONITOR_ENTRY=2,ZIGZAG_MONITOR_TARGET_GMO=1;
+ public static ulong now;
+ public static ulong GetTickCount64(){return now;}
+ public static object GetPointer(object value){return value;}
+}
+public class Context {public void setSymbolName(string name){}}
+public class ZigZagElliotMonitorResult {
+ public bool analysisAttempted,completed,isBuy;public int status;
+ public long evaluatedAtSrv;public double durationMs;
+ public void reset(){analysisAttempted=completed=isBuy=false;status=0;}
+}
+public class ZigZagElliotMonitorSymbolState {
+ public string symbolName="USDJPY",canonicalSymbolName="USDJPY",chartStatus;
+ public Context marketContext=new Context();public ulong nextRetryTick,cost=10;
+ public bool baselineReady,lastEntryIsBuy,skip,heavy,complete=true;public int id,status;
+ public long lastEntryTime;public ZigZagElliotMonitorResult result;
+}
+public class States : List<ZigZagElliotMonitorSymbolState> {
+ public int Total(){return Count;}
+ public ZigZagElliotMonitorSymbolState At(int index){return this[index];}
+}
+public class ZigZagElliotMonitorProgress {
+ public long targetBarTime=1;public string activeSymbol,lastSymbol;public double lastDurationMs;
+ public static long getCurrentBarTime(){return 1;}
+}
+public class PriceHistorySymbolResolver {public static string resolve(string name){return name;}}
+public class Config {public int entryNotificationMode;}
+public class Selector {public bool isSelected(string name,int mode){return true;}}
+public class Charts {
+ public int opens;public int getOpenCount(){return opens;}
+ public string openEntry(string name,ZigZagElliotMonitorResult result){opens++;return "opened";}
+}
+public class ZigZagElliotMonitorNotification {
+ public static int calls;public static void notify(int mode,string name,bool gmo,ZigZagElliotMonitorResult result){calls++;}
+}
+public class Evaluator : Api {
+ public List<int> visits=new List<int>();public int heavyCalls;
+ public bool evaluate(ZigZagElliotMonitorSymbolState state,ZigZagElliotMonitorResult result,object observer){
+  visits.Add(state.id);now+=state.cost;
+  if(state.skip)return false;
+  result.analysisAttempted=state.heavy;result.completed=state.complete;
+  result.status=state.status;result.isBuy=true;result.evaluatedAtSrv=123;
+  if(state.heavy)heavyCalls++;
+  return true;
+ }
+}
+public class Controller : Api {
+ public bool initialized=true,executing,monitoring=true,autoOpen=true;
+ public int nextIndex,lastOpenCount,updates;public long lastEvaluationTime;
+ public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
+ public ZigZagElliotMonitorProgress progress=new ZigZagElliotMonitorProgress();
+ public Config config=new Config();public Selector targetSelector=new Selector();public Charts chartManager=new Charts();
+ public void updateView(bool ignored=true){updates++;}
+ public void processNext(){
+''' + body + r'''
+ }
+}
+public class Fixture : Api {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static Controller Make(int count,ulong cost=10){
+  now=0;ZigZagElliotMonitorNotification.calls=0;var controller=new Controller();
+  for(int i=0;i<count;i++)controller.selectedStates.Add(new ZigZagElliotMonitorSymbolState{id=i,cost=cost});
+  return controller;
+ }
+ public static string Run(){
+  var controller=Make(28);
+  controller.processNext();
+  Check(controller.evaluator.visits.Count==15 && controller.nextIndex==15,"exact budget boundary");
+  controller.processNext();
+  Check(controller.evaluator.visits[15]==15 && controller.evaluator.visits[27]==27 && controller.nextIndex==2,"resume and wrap fairly");
+  controller=Make(28,0);controller.nextIndex=7;controller.processNext();
+  Check(controller.evaluator.visits.Count==28 && controller.nextIndex==7,"at most one round with zero cost");
+  controller=Make(4,80);controller.selectedStates[0].skip=true;controller.processNext();
+  Check(controller.evaluator.visits.Count==2 && controller.nextIndex==2,"skips also consume budget and advance cursor");
+  controller=Make(3,200);controller.processNext();
+  Check(controller.evaluator.visits.Count==1 && controller.nextIndex==1 && !controller.executing,"slow operation finishes without starting next");
+  foreach(bool completed in new[]{false,true}) foreach(int status in new[]{0,1,2,3}){
+   controller=Make(4,0);controller.selectedStates[1].heavy=true;
+   controller.selectedStates[1].complete=completed;controller.selectedStates[1].status=status;
+   controller.selectedStates[2].heavy=true;controller.processNext();
+   Check(controller.evaluator.visits.Count==2 && controller.evaluator.heavyCalls==1 && controller.nextIndex==2,"stop after heavy even waiting/error");
+   Check(controller.selectedStates[1].baselineReady==completed,"completion preserved");
+   Check(controller.chartManager.opens==(status==2?1:0) && ZigZagElliotMonitorNotification.calls==(status==2?1:0),"entry notification/open exactly once");
+   controller.processNext();Check(controller.evaluator.visits[2]==2 && controller.evaluator.heavyCalls==2,"resume after heavy");
+  }
+  controller=Make(3,0);foreach(var state in controller.selectedStates)state.skip=true;
+  controller.processNext();Check(controller.evaluator.visits.Count==3 && controller.updates==0,"all skipped no repeated pass or redraw");
+  controller=Make(2,0);controller.selectedStates[0]=null;controller.processNext();
+  Check(controller.evaluator.visits.Count==1 && controller.nextIndex==0,"null state safe");
+  controller=Make(0);controller.processNext();Check(!controller.executing,"empty safe");
+  controller=Make(2);controller.monitoring=false;controller.processNext();Check(controller.evaluator.visits.Count==0,"monitor paused");
+  controller.monitoring=true;controller.executing=true;controller.processNext();Check(controller.evaluator.visits.Count==0,"reentry blocked");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+    def test_analysis_flag_lifetime(self):
+        evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        evaluate = method(evaluator, 'evaluate')
+        self.assertRegex(evaluate, r'fromResult.analysisAttempted = true;\s*this.evaluateAnalysis\(')
+        self.assertNotIn('analysisAttempted = false', method(evaluator, 'evaluateAnalysis'))
+        self.assertNotIn('fromResult.reset()', method(evaluator, 'evaluateAnalysis'))
+        reset = method((MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig'), 'reset')
+        self.assertIn('this.analysisAttempted = false;', reset)
+
+
+if __name__ == '__main__':
+    unittest.main()

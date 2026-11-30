@@ -75,7 +75,8 @@ public:
     }
 
     /**
-     * 1回のイベントでは最大1通貨を分析し、重い分析の連続実行を避ける。
+     * 150msを目安に軽い判定を巡回し、波動分析は1イベントにつき最大1通貨にする。
+     * 実行中の評価は中断せず、処理した次の通貨から次回を再開する。
      */
     void processNext() {
         if (!this.initialized || this.executing || this.selectedStates == NULL) {
@@ -83,11 +84,19 @@ public:
         }
 
         this.executing = true;
+        ulong startedTick = GetTickCount64();
+        const ulong evaluationBudgetMs = 150;
         bool changed = this.progress.targetBarTime != ZigZagElliotMonitorProgress::getCurrentBarTime();
         int total = this.selectedStates.Total();
         if (this.monitoring && total > 0) {
+            int startIndex = this.nextIndex;
             for (int i = 0; i < total; i++) {
-                int index = (this.nextIndex + i) % total;
+                if (i > 0 && GetTickCount64() - startedTick >= evaluationBudgetMs) {
+                    break;
+                }
+
+                int index = (startIndex + i) % total;
+                this.nextIndex = (index + 1) % total;
                 ZigZagElliotMonitorSymbolState *state = this.selectedStates.At(index);
                 if (state == NULL) {
                     continue;
@@ -133,9 +142,10 @@ public:
                     }
                 }
 
-                this.nextIndex = (index + 1) % total;
                 changed = true;
-                break;
+                if (result.analysisAttempted) {
+                    break;
+                }
             }
         }
 

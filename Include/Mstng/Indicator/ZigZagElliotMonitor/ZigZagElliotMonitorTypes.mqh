@@ -26,6 +26,9 @@ struct ZigZagElliotMonitorResult {
     /** 今回のM1足で再試行を終えてよい場合true。 */
     bool completed;
 
+    /** 成否にかかわらず今回の評価で波動分析を開始した場合true。巡回制御用。 */
+    bool analysisAttempted;
+
     /** エントリー成立方向。 */
     bool isBuy;
 
@@ -68,6 +71,7 @@ struct ZigZagElliotMonitorResult {
     void reset() {
         this.status = ZIGZAG_MONITOR_WAITING;
         this.completed = false;
+        this.analysisAttempted = false;
         this.isBuy = false;
         this.signalTime = 0;
         this.barTime = 0;

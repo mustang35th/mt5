@@ -20,6 +20,7 @@ public:
     ZigZagElliotMonitorEvaluator() {
         this.initialized = false;
         this.evaluationStartedMicros = 0;
+        this.sharedStrengthProvider = NULL;
     }
 
     /**
@@ -38,6 +39,20 @@ public:
         }
 
         this.config = fromConfig;
+        this.sharedStrengthProvider = new CurrencyStrengthExecutionInfoProvider(
+            fromConfig.entryConfig.currencyStrengthDatabaseFileName,
+            fromConfig.entryConfig.currencyStrengthDatabaseSplitByYear,
+            fromConfig.entryConfig.currencyStrengthDatabaseUseCommonFolder,
+            fromConfig.entryConfig.currencyStrengthDatabaseProfile,
+            CURRENCY_STRENGTH_RANK_QUERY_MODE_EXACT,
+            fromConfig.entryConfig.currencyStrengthRefreshSeconds,
+            fromConfig.entryConfig.currencyStrengthVoteWeightMode,
+            true
+        );
+        if (this.sharedStrengthProvider == NULL) {
+            return false;
+        }
+
         this.initialized = true;
 
         return true;
@@ -182,17 +197,22 @@ public:
             return this.finish(fromState, fromResult);
         }
 
+        fromResult.analysisAttempted = true;
         this.evaluateAnalysis(fromState, executionInfo, quote, fromResult);
 
         return this.finish(fromState, fromResult);
     }
 
     /**
-     * 評価の受付を停止する。通貨資源はStateが所有する。
+     * 評価の受付を停止して共有順位取得先を解放する。借用するStateの解放後に呼び出す。
      */
     void destroy() {
         this.initialized = false;
         this.evaluationStartedMicros = 0;
+        if (this.sharedStrengthProvider != NULL) {
+            delete this.sharedStrengthProvider;
+            this.sharedStrengthProvider = NULL;
+        }
     }
 
 private:
@@ -204,6 +224,9 @@ private:
 
     /** 通常版M1条件と監視の再確認間隔。 */
     ZigZagElliotMonitorConfig config;
+
+    /** Monitor内の通貨間で現在順位を共有する所有インスタンス。 */
+    CurrencyStrengthExecutionInfoProvider *sharedStrengthProvider;
 
     /**
      * 今回の結果を値で確定し、完了したM1だけ処理済みにする。
@@ -257,7 +280,8 @@ private:
             return false;
         }
 
-        if (!fromState.strengthProvider.initialize(fromState.marketContext, this.config.entryConfig)) {
+        if (!fromState.strengthProvider.initialize(fromState.marketContext, this.config.entryConfig,
+                this.sharedStrengthProvider)) {
             delete fromState.strengthProvider;
             fromState.strengthProvider = NULL;
 
