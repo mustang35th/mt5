@@ -29,7 +29,7 @@
  *
  * Elliotの解析結果に基づき、ZigZag、Elliottラベル、補助線、
  * レート情報、背景色などをまとめて描画する。
- * 再描画時はPREFIXに紐づく既存オブジェクトを削除してから描画する。
+ * 再描画時は保持中のZigZag線を差分更新し、その他のPREFIX描画を再作成する。
  * 時計・銘柄名・当日高安の情報ラベルは専用の固定接頭辞で再利用する。
  */
 class Draw {
@@ -110,7 +110,7 @@ public:
     /**
      * すべての描画を実行する。
      *
-     * 既存描画を削除し、各描画モジュールを順に呼び出して再描画する。
+     * ZigZag線を保持してその他の既存描画を削除し、描画モジュールを順に更新する。
      *
      * @param fromElliotAll Elliot解析結果
      * @param fromIsElliotInfoVisible エリオット情報表示有無
@@ -131,7 +131,7 @@ public:
         
         this.elliotAll = fromElliotAll;
         
-        // 当プロジェクトのオブジェクト接頭辞に該当するもののみ削除して再描画する。
+        // ZigZag線は専用の固定接頭辞で保持し、一時描画だけ一括削除する。
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.invalidateBidAskLabels();
         
@@ -154,9 +154,7 @@ public:
         }
         
         
-        DrawZigZag drawZigZag;
-        
-        drawZigZag.draw(this.elliotAll);
+        this.zigZagDraw.draw(this.elliotAll);
         
         
         DrawElliot drawElliot(
@@ -494,6 +492,13 @@ public:
         return true;
     }
 
+    /**
+     * 再初期化・終了時に保持中のZigZag線を解放する。
+     */
+    void clearZigZagLines() {
+        this.zigZagDraw.clear();
+    }
+
 private:
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
@@ -503,6 +508,9 @@ private:
 
     /** 同じ価格区間のラウンドナンバー線を保持する描画インスタンス。 */
     DrawRoundLines *roundLinesDraw;
+
+    /** ZigZag線の反映値を描画間で保持する。 */
+    DrawZigZag zigZagDraw;
 
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;

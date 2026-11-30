@@ -1050,6 +1050,7 @@ private:
         DatabaseAlertDisplayController::cleanupOrphanedObjects(false);
         DrawZigZagElliotEntryLines::clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
+        ObjectsDeleteAll(0, DrawZigZagLineCache::getPrefix(), 0, -1);
         ObjectsDeleteAll(
             0,
             Constant::PREFIX_FIXED + "ZigZagElliotRound",

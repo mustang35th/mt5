@@ -1,0 +1,108 @@
+"""Execute production line-cache methods with counted chart APIs and failures."""
+import re
+import unittest
+
+from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+
+PATH = ROOT / 'Include/Mstng/Draw/DrawZigZagLineCache.mqh'
+
+
+class ZigZagLineCacheTests(unittest.TestCase):
+    def test_delta_updates_order_failures_and_cleanup(self):
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Constant {public const string PREFIX_FIXED="FixedMstng";}
+public struct DrawZigZagLineValue {
+ public string name;public long timeFrom,timeTo;public double priceFrom,priceTo;
+ public int lineColor,width;public bool valid;
+}
+public class Line {public long first,last;public double start,end;public Dictionary<int,long> props=new Dictionary<int,long>();}
+public class Api {
+ public const int OBJ_TREND=1,OBJPROP_COLOR=1,OBJPROP_STYLE=2,OBJPROP_WIDTH=3,OBJPROP_BACK=4,OBJPROP_RAY_RIGHT=5,STYLE_SOLID=0;
+ public static Dictionary<string,Line> chart=new Dictionary<string,Line>();public static List<string> order=new List<string>();
+ public static int creates,deletes,moves,sets,finds,bulk;public static ulong now=1;
+ public static bool failCreate,failMove,failSet,failDelete,failResize;
+ public static int ArraySize<T>(T[] values){return values.Length;}
+ public static int ArrayResize<T>(ref T[] values,int count,int reserve=0){if(failResize){failResize=false;return -1;}Array.Resize(ref values,count);return count;}
+ public static ulong GetTickCount64(){return now;}
+ public static int ObjectsDeleteAll(int id,string prefix,int window,int type){
+  bulk++;var names=new List<string>(order);foreach(string name in names)if(name.StartsWith(prefix)){chart.Remove(name);order.Remove(name);}return 0;
+ }
+ public static int ObjectFind(int id,string name){finds++;return chart.ContainsKey(name)?0:-1;}
+ public static bool ObjectDelete(int id,string name){deletes++;if(failDelete){failDelete=false;return false;}order.Remove(name);return chart.Remove(name);}
+ public static bool ObjectCreate(int id,string name,int type,int window,long first,double start,long last,double end){
+  creates++;if(failCreate){failCreate=false;return false;}
+  if(!chart.ContainsKey(name))order.Add(name);chart[name]=new Line{first=first,start=start,last=last,end=end};return true;
+ }
+ public static bool ObjectMove(int id,string name,int index,long time,double price){
+  moves++;if(failMove){failMove=false;return false;}if(!chart.ContainsKey(name))return false;
+  if(index==0){chart[name].first=time;chart[name].start=price;}else{chart[name].last=time;chart[name].end=price;}return true;
+ }
+ public static bool ObjectSetInteger(int id,string name,int property,object value){
+  sets++;if(failSet){failSet=false;return false;}if(!chart.ContainsKey(name))return false;
+  chart[name].props[property]=Convert.ToInt64(value);return true;
+ }
+ public static void ResetCounts(){creates=deletes=moves=sets=finds=bulk=0;}
+ public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+}
+public class Cache : Api {
+ public DrawZigZagLineValue[] requested=new DrawZigZagLineValue[0],applied=new DrawZigZagLineValue[0];
+ public bool requestFailed,initialized;public ulong lastVerifyTick;
+'''
+        text = PATH.read_text(encoding='utf-8-sig')
+        for name, signature in (
+            ('getPrefix', 'static string getPrefix()'),
+            ('begin', 'void begin()'),
+            ('add', 'void add(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth)'),
+            ('apply', 'bool apply()'),
+            ('clear', 'void clear()'),
+            ('create', 'bool create(DrawZigZagLineValue fromLine)'),
+            ('update', 'bool update(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
+        ):
+            body = syntax(method(text, name))
+            body = re.sub(r'ArrayResize\((this\.\w+),', r'ArrayResize(ref \1,', body)
+            source += 'public ' + signature + '{' + body + '}\n'
+        source += r'''
+}
+public class Fixture : Api {
+ static string Name(string value){return Cache.getPrefix()+value;}
+ static bool Draw(Cache cache,string[] names,double end=2,int color=10,int width=1){
+  cache.begin();foreach(string name in names)cache.add(name,100,1,200,end,color,width);return cache.apply();
+ }
+ static void Ordered(string[] names){Check(order.Count==names.Length,"object count");for(int i=0;i<names.Length;i++)Check(order[i]==Name(names[i]),"layer order");}
+ public static string Run(){
+  var cache=new Cache();string[] initial={"detail","main","upper"};
+  Check(Draw(cache,initial),"initial");Ordered(initial);
+  Check(chart[Name("detail")].props[OBJPROP_BACK]==1 && chart[Name("detail")].props[OBJPROP_RAY_RIGHT]==0 && chart[Name("detail")].props[OBJPROP_STYLE]==STYLE_SOLID,"legacy style preserved");
+  ResetCounts();Check(Draw(cache,initial),"unchanged");Check(creates+deletes+moves+sets+finds+bulk==0,"unchanged performs no chart API calls");
+  ResetCounts();Check(Draw(cache,initial,3),"endpoint");Check(moves==3 && creates+deletes+sets+finds==0,"only changed endpoints moved");
+  Check(chart[Name("detail")].first==100 && chart[Name("detail")].start==1 && chart[Name("detail")].last==200 && chart[Name("detail")].end==3,"endpoint values match full drawing");
+  ResetCounts();Check(Draw(cache,initial,3,11,2),"style");Check(sets==6 && creates+deletes+moves+finds==0,"only colors and widths updated");
+  Check(chart[Name("main")].props[OBJPROP_COLOR]==11 && chart[Name("main")].props[OBJPROP_WIDTH]==2,"updated style values");
+  string[] inserted={"detail","detail2","main","upper"};ResetCounts();Check(Draw(cache,inserted,3,11,2),"insert");
+  Check(creates==3 && deletes==2,"retain unchanged prefix, rebuild affected layer suffix");Ordered(inserted);
+  ResetCounts();Check(Draw(cache,new[]{"detail","detail2","main"},3,11,2),"remove upper");Check(deletes==1 && creates==0,"remove unused tail only");
+  Check(Draw(cache,initial),"restore topology");
+  ResetCounts();failMove=true;Check(!Draw(cache,initial,4),"move failure");Check(Draw(cache,initial,4),"move failure recovers");Ordered(initial);
+  failSet=true;Check(!Draw(cache,initial,4,12),"property failure");Check(Draw(cache,initial,4,12),"property recovery");
+  failDelete=true;Check(!Draw(cache,new[]{"different","main","upper"}),"delete failure");Check(Draw(cache,initial,4,12),"partial deletion recovery");Ordered(initial);
+  failCreate=true;Check(!Draw(cache,new[]{"other","main","upper"}),"create failure");Check(Draw(cache,new[]{"other","main","upper"}),"create recovery");
+  cache.begin();failResize=true;cache.add("ignored",100,1,200,2,10,1);ResetCounts();Check(!cache.apply() && deletes+creates==0,"request allocation failure preserves old lines");
+  Check(Draw(cache,initial),"prepare missing object");chart.Remove(Name("main"));order.Remove(Name("main"));
+  ResetCounts();now+=1000;Check(Draw(cache,initial) && finds==0,"no per-line existence probe during ordinary update");
+  now+=60000;Check(Draw(cache,initial),"periodic recovery");Ordered(initial);
+  chart.Remove(Name("detail"));order.Remove(Name("detail"));now=1;Check(Draw(cache,initial),"clock rollback verifies existence");Ordered(initial);
+  Check(Draw(cache,new string[0]) && order.Count==0,"no waves removes old lines");
+  Check(Draw(cache,initial),"restore");ObjectCreate(0,"OtherIndicator",1,0,1,1,2,2);
+  cache.clear();Check(chart.Count==1 && chart.ContainsKey("OtherIndicator"),"cleanup touches only dedicated prefix");
+  cache.clear();Check(Draw(cache,initial),"reinitialize");cache.clear();
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

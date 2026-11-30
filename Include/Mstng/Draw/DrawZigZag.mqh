@@ -7,6 +7,7 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Draw\DrawBase.mqh>
+#include <Mstng\Draw\DrawZigZagLineCache.mqh>
 #include <Mstng\Draw\ZigZagLineStyle.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
@@ -35,6 +36,14 @@ public:
      * デストラクタ。
      */
     ~DrawZigZag() {
+        this.lines.clear();
+    }
+
+    /**
+     * 保持中の線と反映値を解放する。
+     */
+    void clear() {
+        this.lines.clear();
     }
 
     /**
@@ -44,6 +53,7 @@ public:
      */
     void draw(ElliotAll &fromElliotAll) {
         this.initializeMarketContext(fromElliotAll.marketContext);
+        this.lines.begin();
 
         Elliot *elliot = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame);
 
@@ -53,7 +63,7 @@ public:
             this.drawElliotWaveStartLines(elliot, ZigZagLineStyle::mainWidth());
         }
 
-        // 上位足を最後に作成し、ZigZagラインの最前列へ描画する。
+        // 上位足を最後に登録し、線の構成が変わっても従来の重なり順を維持する。
         if (fromElliotAll.marketContext.timeFrame < PERIOD_MN1) {
             Elliot *elliotHigher = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame, 1);
 
@@ -61,9 +71,16 @@ public:
                 this.draw(elliotHigher, true, ZigZagLineStyle::detailWidth(true), true);
             }
         }
+
+        if (!this.lines.apply()) {
+            this.logger.error(__FUNCTION__, "ZigZag line update failed. Retry on next draw.");
+        }
     }
 
 private:
+    /** 描画順と線の反映値を保持する所有キャッシュ。 */
+    DrawZigZagLineCache lines;
+
     /**
      * ZigZagポイント間を結ぶラインを描画する。
      *
@@ -136,16 +153,14 @@ private:
                     datetimeTo = this.getDatetime(elliot.marketContext.timeFrame, datetimeTo, rateTo, isBuy, false);
                 }
 
-                DrawUtil::setTrendLine(
+                this.lines.add(
                     objectName,
                     datetimeFrom,
                     rateFrom,
                     datetimeTo,
                     rateTo,
                     lineColor,
-                    STYLE_SOLID,
-                    lineSize,
-                    false
+                    lineSize
                 );
             }
         }
@@ -249,16 +264,14 @@ private:
         bool isBuy = this.isBuy(fromStartPoint.rate, fromEndPoint.rate);
         color lineColor = this.getLineColor(isBuy, false);
 
-        DrawUtil::setTrendLine(
+        this.lines.add(
             objectName,
             fromStartPoint.barTime,
             fromStartPoint.rate,
             fromEndPoint.barTime,
             fromEndPoint.rate,
             lineColor,
-            STYLE_SOLID,
-            fromLineSize,
-            false
+            fromLineSize
         );
     }
 
