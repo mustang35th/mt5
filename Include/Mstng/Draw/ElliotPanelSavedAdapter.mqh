@@ -50,6 +50,25 @@ public:
     }
 
     /**
+     * M5保存観測のMN1からH1までの5行を残す。観測時刻・通貨強弱は元のM5記録を保持する。
+     * H1欠損時にM5や現在の分析で補完しない。
+     */
+    static void keepH1(ElliotPanelData &fromData) {
+        fromData.title = "MN1～H1波動［M5保存］";
+        if (fromData.rowCount == 7 && fromData.frames[4].timeFrame == PERIOD_H1) {
+            fromData.rowCount = 5;
+            if (!fromData.frames[4].row.hasData) {
+                fromData.status = "このM5保存観測のH1情報は未記録です。";
+            }
+
+            return;
+        }
+
+        fromData.rowCount = 0;
+        fromData.status = "このH1時間内のM5保存観測はありません。";
+    }
+
+    /**
      * 実際の取得元Runと過去Run補完の区別を、詳細とホバーで共通表示する。
      */
     static string sourceText(const M5ObservationHistoryRecord &fromRecord) {

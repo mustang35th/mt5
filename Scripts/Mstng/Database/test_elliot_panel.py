@@ -1169,6 +1169,8 @@ public class SavedPanelStub : MqlApi {
     public bool showSaved(ElliotPanelData data) { shows++;shown=Clone(data);return true; }
 }
 public class SavedPanelFixture : MqlApi {
+    static int currentPeriod=PERIOD_M5;
+    static int ChartPeriod(long chart) { return currentPeriod; }
     long chartId=0,selectedTime,hoverTime=1795499700;
     string prefix="Markers-";
     int markerCount=3,checks;
@@ -1228,6 +1230,24 @@ public class SavedPanelFixture : MqlApi {
         Check(!savedPanelData.canPrevious && !savedPanelData.canNext,"no drawn records disables both navigation directions without replacing snapshot");
         record.id=0;showRecord(records,1,3);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
+        currentPeriod=PERIOD_H1;record.id=1;markerCount=1;markerIndexes=new int[]{2};
+        record.frames[4].pointFibonacciPercent=61.8;record.frames[4].hasPointFibonacciPercent=true;
+        record.frames[4].pointFibonacciExpansionPercent=138.2;record.frames[4].hasPointFibonacciExpansionPercent=true;
+        record.frames[6].pointFibonacciPercent=22;record.frames[6].pointFibonacciExpansionPercent=33;
+        showRecord(records,1,3);
+        Check(panel.shown.rowCount==5,"H1 chart shows five stored frames from MN1 through H1");
+        int[] expectedFrames={PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1};
+        for(int i=0;i<5;i++) {
+            Check(panel.shown.frames[i].timeFrame==expectedFrames[i],"saved higher frames retain descending order");
+            Check(panel.shown.frames[i].pointTime==record.frames[i].pointTime,"each higher frame retains its own saved point time");
+        }
+        Check(panel.shown.frames[4].row.pointFibonacciPercent==61.8 && panel.shown.frames[4].row.pointFibonacciExpansionPercent==138.2,"H1 F and FE never use M5 values");
+        Check(panel.shown.savedTime==record.barTime && panel.shown.frames[4].pointTime==record.frames[4].pointTime,"M5 observation time and H1 wave point time remain distinct");
+        Check(panel.shown.canPrevious && panel.shown.canNext,"H1 navigation includes hidden intermediate M5 records");
+        record.frames[4].hasData=false;showRecord(records,1,3);
+        Check(panel.shown.rowCount==5 && panel.shown.frames[0].row.hasData && !panel.shown.frames[4].row.hasData && panel.shown.status.Contains("H1情報は未記録"),"missing H1 keeps higher frames and never falls back to M5");
+        record.id=0;showRecord(records,1,3);
+        Check(panel.shown.rowCount==0 && panel.shown.status.Contains("H1時間内"),"empty hour has explicit missing status");
         return "PASS "+checks+" saved panel adapter assertions";
     }
 '''
@@ -1236,7 +1256,7 @@ public class SavedPanelFixture : MqlApi {
         ))
         source += methods + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
-            "build", "sourceText",
+            "build", "sourceText", "keepH1",
             "fillPanelStrength", "fillPanelStrengthPeriod", "strengthTitle", "strengthStatusText",
             "fillTableRow", "frameName", "timeText",
         )) + "}\n"

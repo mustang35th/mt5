@@ -274,7 +274,8 @@ public:
         }
 
         if (this.config.m5ObservationDisplayEnabled
-                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5)) {
+                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5
+                    || this.marketContext.timeFrame == PERIOD_H1)) {
             this.m5ObservationDisplayController = new M5ObservationDisplayController();
             if (this.m5ObservationDisplayController == NULL
                     || !this.m5ObservationDisplayController.initialize(this.marketContext, this.config)) {
@@ -725,7 +726,7 @@ private:
     /** 通常版の保存済みアラート表示。M5で有効時だけ保持する。 */
     DatabaseAlertDisplayController *databaseAlertDisplayController;
 
-    /** 通常版M1・M5の保存済みM5観測表示。有効時だけ保持する。 */
+    /** 通常版M1・M5・H1の保存済みM5観測表示。有効時だけ保持する。 */
     M5ObservationDisplayController *m5ObservationDisplayController;
 
     /** 現在値と保存値を切り替える、単一のエリオットパネル。 */

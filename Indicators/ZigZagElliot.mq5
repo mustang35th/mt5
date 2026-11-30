@@ -159,7 +159,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.12"
+#property version   "3.13"
 #property indicator_chart_window
 
 #property indicator_buffers 7
@@ -325,7 +325,7 @@ input group "08. 通貨強弱の順位差帯"
 /** 長中期・中短期の順位差の前足比をメインチャート下部に表示する。 */
 input(name="順位差の増減帯を表示（長中期・中短期）") bool currencyStrengthRankDeltaBandVisible = true;
 
-input group "09. M5観測の保存波動（M1／M5）"
+input group "09. M5観測の保存波動（M1／M5／H1）"
 
 /** M5観測の目印・ツールチップ・クリック詳細を表示する場合true。 */
 input(name="M5観測の保存波動を表示") bool m5ObservationDisplayEnabled = true;

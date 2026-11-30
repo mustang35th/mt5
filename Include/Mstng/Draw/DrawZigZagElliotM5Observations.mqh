@@ -123,9 +123,16 @@ public:
 
         int selectedIndex = -1;
         for (int i = 0; i < recordCount; i++) {
-            if (this.drawMarker(fromRecords[i], i, width, height)
-                    && fromRecords[i].barTime == this.selectedTime) {
+            if (fromRecords[i].barTime == this.selectedTime) {
                 selectedIndex = i;
+            }
+
+            int markerIndex = i;
+            if (ChartPeriod(this.chartId) == PERIOD_H1) {
+                markerIndex = hourRepresentativeIndex(fromRecords, i);
+            }
+            if (markerIndex >= 0) {
+                this.drawMarker(fromRecords[markerIndex], markerIndex, width, height);
             }
         }
 
@@ -141,6 +148,9 @@ public:
                 if (selectedIndex >= 0) {
                     ElliotPanelSavedAdapter::build(fromRecords[selectedIndex], ChartSymbol(this.chartId),
                         fromDigits, this.savedPanelData);
+                    if (ChartPeriod(this.chartId) == PERIOD_H1) {
+                        ElliotPanelSavedAdapter::keepH1(this.savedPanelData);
+                    }
                 }
 
                 this.savedPanelData.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
@@ -360,8 +370,16 @@ private:
 
         int nearestIndex = -1;
         int count = MathMin(this.markerCount, ArraySize(this.markerIndexes));
+        bool hourly = ChartPeriod(this.chartId) == PERIOD_H1;
+        if (hourly) {
+            count = ArraySize(fromRecords);
+        }
+
         for (int i = 0; i < count; i++) {
-            int recordIndex = this.markerIndexes[i];
+            int recordIndex = i;
+            if (!hourly) {
+                recordIndex = this.markerIndexes[i];
+            }
             if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {
                 continue;
             }
@@ -405,7 +423,45 @@ private:
     }
 
     /**
-     * 保存されたM5開始時刻の足を探し、安値の下へ目印を配置する。
+     * H1枠の先頭で最後に取得した保存観測を選ぶ。残りの枠からは描画しない。
+     * 全枠未収録なら先頭を「?」に使い、途中の観測は前後操作用に保持する。
+     */
+    static int hourRepresentativeIndex(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex) {
+        if (fromIndex < 0 || fromIndex >= ArraySize(fromRecords)) {
+            return -1;
+        }
+
+        datetime hour = fromRecords[fromIndex].barTime / 3600 * 3600;
+        if (fromIndex > 0 && fromRecords[fromIndex - 1].barTime / 3600 * 3600 == hour) {
+            return -1;
+        }
+
+        int selected = fromIndex;
+        datetime selectedTime = 0;
+        for (int i = fromIndex; i < ArraySize(fromRecords); i++) {
+            if (fromRecords[i].barTime / 3600 * 3600 != hour) {
+                break;
+            }
+            if (fromRecords[i].id <= 0) {
+                continue;
+            }
+
+            datetime captureTime = fromRecords[i].captureTime;
+            if (captureTime <= 0) {
+                captureTime = fromRecords[i].barTime;
+            }
+            if (fromRecords[selected].id <= 0 || captureTime > selectedTime
+                    || (captureTime == selectedTime && fromRecords[i].id > fromRecords[selected].id)) {
+                selected = i;
+                selectedTime = captureTime;
+            }
+        }
+
+        return selected;
+    }
+
+    /**
+     * 保存されたM5開始時刻の足を探し、安値の下へ目印を配置する。H1では所属する足を使う。
      * 保存値の価格や波動にはチャートの現在値を混ぜない。
      */
     bool drawMarker(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
@@ -416,7 +472,14 @@ private:
 
         string symbol = ChartSymbol(this.chartId);
         ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
-        int shift = iBarShift(symbol, period, fromRecord.barTime, true);
+        datetime markerTime = fromRecord.barTime;
+        int frameIndex = 6;
+        if (period == PERIOD_H1) {
+            markerTime = markerTime / 3600 * 3600;
+            frameIndex = 4;
+        }
+
+        int shift = iBarShift(symbol, period, markerTime, true);
         if (shift < 0) {
             return false;
         }
@@ -424,7 +487,7 @@ private:
         double low = iLow(symbol, period, shift);
         int positionX = 0;
         int positionY = 0;
-        if (low <= 0.0 || !ChartTimePriceToXY(this.chartId, 0, fromRecord.barTime, low,
+        if (low <= 0.0 || !ChartTimePriceToXY(this.chartId, 0, markerTime, low,
                 positionX, positionY) || positionX < 5 || positionX >= fromWidth - 6) {
             return false;
         }
@@ -440,9 +503,11 @@ private:
                 text = "○";
             }
 
-            markerColor = waveColor(fromRecord.frames[6]);
+            markerColor = waveColor(fromRecord.frames[frameIndex]);
         }
-        if (fromRecord.barTime == this.selectedTime) {
+        if (fromRecord.barTime == this.selectedTime
+                || (period == PERIOD_H1 && this.selectedTime > 0
+                    && this.selectedTime / 3600 * 3600 == markerTime)) {
             markerColor = clrGold;
         }
 
@@ -505,6 +570,9 @@ private:
         this.drawingSucceeded = true;
         this.drawBackground(left, top, panelWidth, panelHeight, "HoverBackground", 30);
         string title = "M5保存波動 / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
+        if (ChartPeriod(this.chartId) == PERIOD_H1) {
+            title = "MN1～H1波動［M5保存］ / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
+        }
         this.drawLabel("HoverTitle", shorten(title, textLimit), left + 10, top + 8,
             9, clrWhiteSmoke, title, 31);
         string stamp = "SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.barTime);
@@ -518,6 +586,9 @@ private:
             string explanation = "7足表示にはチャートを広げてください";
             if (fromRecord.id <= 0) {
                 explanation = "このM5時刻の記録はありません";
+                if (ChartPeriod(this.chartId) == PERIOD_H1) {
+                    explanation = "このH1時間内のM5保存観測はありません";
+                }
             }
 
             this.drawLabel("HoverMessage", shorten(explanation, textLimit), left + 10, top + 50,
@@ -526,11 +597,17 @@ private:
             string capture = "取得 SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.captureTime);
             this.drawLabel("HoverCapture", shorten(capture, textLimit), left + 10, top + 46,
                 8, clrSilver, "\n", 31);
-            for (int i = 0; i < 7; i++) {
+            int firstFrame = 0;
+            int frameEnd = 7;
+            if (ChartPeriod(this.chartId) == PERIOD_H1) {
+                frameEnd = 5;
+            }
+
+            for (int i = firstFrame; i < frameEnd; i++) {
                 string text = ElliotPanelSavedAdapter::frameName(i) + "  "
                     + waveText(fromRecord.frames[i], textLimit - 6);
                 this.drawLabel("HoverFrame" + IntegerToString(i), text,
-                    left + 10, top + 66 + i * 18, 9, waveColor(fromRecord.frames[i]), "\n", 31);
+                    left + 10, top + 66 + (i - firstFrame) * 18, 9, waveColor(fromRecord.frames[i]), "\n", 31);
             }
 
             if (panelHeight >= 310) {
@@ -568,6 +645,9 @@ private:
             const int fromDigits) {
         ElliotPanelSavedAdapter::build(fromRecords[fromIndex], ChartSymbol(this.chartId),
             fromDigits, this.savedPanelData);
+        if (ChartPeriod(this.chartId) == PERIOD_H1) {
+            ElliotPanelSavedAdapter::keepH1(this.savedPanelData);
+        }
 
         this.updatePanelNavigation(fromRecords);
         this.selectedTime = fromRecords[fromIndex].barTime;

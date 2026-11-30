@@ -802,6 +802,9 @@ public class PanelNavigationStub {
     public long getSavedTime() { return savedTime; }
 }
 public class NavigationFixture {
+    const int PERIOD_H1=16385;
+    long chartId=0;
+    static int ChartPeriod(long chart) { return 5; }
     const long Bar=1795500000;
     string prefix="Fixture-";
     int markerCount,checks,showCalls,shownDigits;

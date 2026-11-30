@@ -52,7 +52,8 @@ public:
      * 参照設定を保持する。DBが未作成でも通常の分析を停止させない。
      */
     bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig) {
-        if ((fromMarketContext.timeFrame != PERIOD_M1 && fromMarketContext.timeFrame != PERIOD_M5)
+        if ((fromMarketContext.timeFrame != PERIOD_M1 && fromMarketContext.timeFrame != PERIOD_M5
+                    && fromMarketContext.timeFrame != PERIOD_H1)
                 || fromConfig.m5ObservationDisplayFileName == "" || fromConfig.m5ObservationDisplayRunId < 0) {
             return false;
         }
@@ -163,9 +164,9 @@ public:
 
         this.resolvedRunId = selectedRunId;
         datetime barTimes[];
-        int count = CopyTime(this.marketContext.symbolName, PERIOD_M5, startTime, endTime - 1, barTimes);
+        int count = this.copyDisplayBarTimes(startTime, endTime, knownTime, barTimes);
         if (count <= 0 || count > 2000 || ArrayResize(this.records, count) != count) {
-            this.clearDisplay("M5観測：M5チャート履歴の準備待ち");
+            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
             // コピー準備後は次のイベントで再読込できるようにする。
             this.loadedStart = 0;
             this.loadedEnd = 0;
@@ -199,6 +200,9 @@ public:
             + "件） ●対象Run・○過去Run・?記録なし";
         if (this.resolvedRunId <= 0) {
             this.status = "M5観測：銘柄・サーバー・モードが一致する記録なし";
+        }
+        if (this.marketContext.timeFrame == PERIOD_H1) {
+            this.status += " / H1内の最後の保存観測を表示";
         }
         if (limited) {
             this.status += "（表示範囲の新しいM5時刻2000枠まで）";
@@ -477,7 +481,40 @@ private:
     }
 
     /**
+     * H1ではH1価格系列からM5枠を作る。始値テストでも下位足を参照しない。
+     * 記録なしの枠も保持するが、既知時刻より後の枠は作らない。
+     */
+    int copyDisplayBarTimes(const datetime fromStart, const datetime fromEnd,
+            const datetime fromKnownTime, datetime &fromTimes[]) {
+        if (this.marketContext.timeFrame != PERIOD_H1) {
+            return CopyTime(this.marketContext.symbolName, PERIOD_M5, fromStart, fromEnd - 1, fromTimes);
+        }
+
+        datetime hours[];
+        int count = CopyTime(this.marketContext.symbolName, PERIOD_H1, fromStart, fromEnd - 1, hours);
+        if (count <= 0 || count > 166 || ArrayResize(fromTimes, count * 12) != count * 12) {
+            return -1;
+        }
+
+        int size = 0;
+        for (int i = 0; i < count; i++) {
+            for (int j = 0; j < 12; j++) {
+                datetime barTime = hours[i] + j * 300;
+                if (barTime < fromEnd && barTime <= fromKnownTime) {
+                    fromTimes[size] = barTime;
+                    size++;
+                }
+            }
+        }
+
+        ArrayResize(fromTimes, size);
+
+        return size;
+    }
+
+    /**
      * 可視チャート足の時刻をM5枠へ対応付け、最大2000枠に制限する。
+     * H1は1時間を分断せず最大166時間（1992枠）に制限する。
      */
     bool getVisibleRange(datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
         int total = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
@@ -497,6 +534,17 @@ private:
 
         fromStart = (datetime)(((long)oldest / 300) * 300);
         fromEnd = (datetime)(((long)newest / 300) * 300 + 300);
+        if (this.marketContext.timeFrame == PERIOD_H1) {
+            fromStart = oldest;
+            fromEnd = newest + 3600;
+            fromLimited = fromEnd - fromStart > 166 * 3600;
+            if (fromLimited) {
+                fromStart = fromEnd - 166 * 3600;
+            }
+
+            return fromEnd > fromStart;
+        }
+
         fromLimited = fromEnd - fromStart > 2000 * 300;
         if (fromLimited) {
             fromStart = fromEnd - 2000 * 300;
