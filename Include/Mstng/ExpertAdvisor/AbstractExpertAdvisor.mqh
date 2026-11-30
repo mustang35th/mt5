@@ -142,6 +142,20 @@ public:
     }
 
     /**
+     * 同じ市場で再利用するため、分析への借用参照と今回の判定結果を破棄する。
+     * 市場設定と判定補助クラスは保持し、元分析や仮の回数管理が解放される前に呼び出す。
+     */
+    virtual void resetForAnalysis() {
+        this.resetAnalysisReferences();
+        this.elliottWaveInfoList.Clear();
+        this.resetStrategySpecificAnalysisOutcome();
+        if (this.expertAdvisorEma200 != NULL) {
+            delete this.expertAdvisorEma200;
+            this.expertAdvisorEma200 = NULL;
+        }
+    }
+
+    /**
      * Elliott分析結果からアラートおよびエントリーを判定する。
      *
      * @param fromElliotAll 全時間足のElliott分析結果。

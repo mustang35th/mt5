@@ -22,6 +22,14 @@ public:
         this.lastGmmaState = "";
     }
 
+    /**
+     * 再利用時に前回結果とGMMAログ状態を初期化し、新規生成時と同じ状態へ戻す。
+     */
+    virtual void resetForAnalysis() override {
+        AbstractExpertAdvisor::resetForAnalysis();
+        this.lastGmmaState = "";
+    }
+
 protected:
     /**
      * M5の元方向一致を維持し、D1も逆方向1足の補正対象に含める。

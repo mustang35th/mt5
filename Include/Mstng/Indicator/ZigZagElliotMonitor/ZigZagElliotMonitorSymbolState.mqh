@@ -2,6 +2,8 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_SYMBOL_STATE_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorStrengthProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -60,6 +62,12 @@ public:
     /** 必要になった通貨だけに作成する分析ハンドル。 */
     OscillatorHandlePool *oscillatorHandlePool;
 
+    /** 同じ通貨で再利用する元分析。評価終了後は波動結果を保持しない。 */
+    ElliotAll *analysis;
+
+    /** 同じ通貨で再利用するM1判定。補正結果と借用参照は評価終了時に解除する。 */
+    ExpertAdvisorMTF_3in3 *strategy;
+
     /**
      * 通貨ごとの状態を準備する。履歴とハンドルは最初の評価時に作成する。
      *
@@ -88,6 +96,8 @@ public:
         this.signalCount = NULL;
         this.strengthProvider = NULL;
         this.oscillatorHandlePool = NULL;
+        this.analysis = NULL;
+        this.strategy = NULL;
     }
 
     /**
@@ -107,6 +117,16 @@ public:
      * シグナル回数・直近成立・表示結果は保持し、次の対象参加時に資源を再作成する。
      */
     void releaseAnalysisResources() {
+        if (this.strategy != NULL) {
+            delete this.strategy;
+            this.strategy = NULL;
+        }
+
+        if (this.analysis != NULL) {
+            delete this.analysis;
+            this.analysis = NULL;
+        }
+
         if (this.strengthProvider != NULL) {
             delete this.strengthProvider;
             this.strengthProvider = NULL;
@@ -115,6 +135,19 @@ public:
         if (this.oscillatorHandlePool != NULL) {
             delete this.oscillatorHandlePool;
             this.oscillatorHandlePool = NULL;
+        }
+    }
+
+    /**
+     * 再利用する外側のオブジェクトを保持し、補正分析・元波動・借用参照を順に解除する。
+     */
+    void clearAnalysisResults() {
+        if (this.strategy != NULL) {
+            this.strategy.resetForAnalysis();
+        }
+
+        if (this.analysis != NULL) {
+            this.analysis.resetForAnalysis();
         }
     }
 

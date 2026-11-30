@@ -473,25 +473,28 @@ private:
     }
 
     /**
-     * 元分析と補正分析を評価中だけ保持し、対象足が変わっていない結果だけ採用する。
+     * 通貨ごとの元分析・判定オブジェクトを再利用し、同じ足の結果だけ採用する。
+     * 結果の値コピー後は補正分析・波動結果と借用参照を破棄する。
      */
     void evaluateAnalysis(ZigZagElliotMonitorSymbolState &fromState,
             CurrencyStrengthExecutionInfo &fromExecutionInfo, const MqlTick &fromQuote,
             ZigZagElliotMonitorResult &fromResult) {
-        ElliotAll *original = new ElliotAll(fromState.marketContext);
-        ExpertAdvisorMTF_3in3 *strategy = this.createStrategy(fromState.marketContext);
+        if (fromState.analysis == NULL) {
+            fromState.analysis = new ElliotAll(fromState.marketContext);
+        }
+
+        if (fromState.strategy == NULL) {
+            fromState.strategy = this.createStrategy(fromState.marketContext);
+        }
+
+        ElliotAll *original = fromState.analysis;
+        ExpertAdvisorMTF_3in3 *strategy = fromState.strategy;
         if (original == NULL || strategy == NULL) {
-            if (strategy != NULL) {
-                delete strategy;
-            }
-
-            if (original != NULL) {
-                delete original;
-            }
-
+            fromState.clearAnalysisResults();
             fromResult.status = ZIGZAG_MONITOR_ERROR;
             fromResult.message = "M1判定の作成に失敗しました";
             fromResult.shortMessage = "分析エラー";
+
             return;
         }
 
@@ -555,11 +558,14 @@ private:
                     }
                 }
             }
+
+            // ローカルの仮回数管理がスコープを抜ける前に借用参照を解除する。
+            fromState.clearAnalysisResults();
+
+            return;
         }
 
-        // 補正分析を先に解放し、元分析と借用ハンドルの寿命を守る。
-        delete strategy;
-        delete original;
+        fromState.clearAnalysisResults();
     }
 
     /**
