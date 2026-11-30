@@ -99,16 +99,15 @@ public:
     }
 
     /**
-     * 完全取得できた計算結果だけ保存する。トレンドは途切れた比較の前後2本を含める。
+     * 計算が確定し、判定に必要な値を取得できた結果だけ保存する。
+     * 段階取得にも対応し、トレンドは途切れた比較の前後2本を含める。
      */
     void save(const GmmaConfirmedBarCacheKey &fromKey, const double &fromEma30[],
             const double &fromEma60[], const int fromTrendCount, const int fromCrossCount) {
         this.invalidate();
         if (fromKey.barTime <= 0 || fromKey.requestedBars < 2
                 || fromKey.ema30Calculated < fromKey.requestedBars + 1
-                || fromKey.ema60Calculated < fromKey.requestedBars + 1
-                || ArraySize(fromEma30) != fromKey.requestedBars
-                || ArraySize(fromEma60) != fromKey.requestedBars) {
+                || fromKey.ema60Calculated < fromKey.requestedBars + 1) {
             return;
         }
 
@@ -118,6 +117,7 @@ public:
         int crossRequired = (int)MathMin(crossLimit, MathAbs(fromCrossCount) + 1);
         int count = (int)MathMax(trendRequired, crossRequired);
         if (count < 2 || count > fromKey.requestedBars
+                || ArraySize(fromEma30) < count || ArraySize(fromEma60) < count
                 || ArrayResize(this.ema30Values, count) != count
                 || ArrayResize(this.ema60Values, count) != count) {
             this.invalidate();

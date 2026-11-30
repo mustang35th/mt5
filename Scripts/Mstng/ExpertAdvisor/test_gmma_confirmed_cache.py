@@ -34,7 +34,7 @@ public class Api {
  public const int PERIOD_M5=5,PERIOD_M1=1;public const double EMPTY_VALUE=double.MaxValue;
  public const string __FUNCTION__="test";
  public const ENUM_GMMA_TREND GMMA_TREND_NON=ENUM_GMMA_TREND.GMMA_TREND_NON,GMMA_TREND_BUY=ENUM_GMMA_TREND.GMMA_TREND_BUY,GMMA_TREND_SELL=ENUM_GMMA_TREND.GMMA_TREND_SELL;
- public static double[] data30,data60;public static int history=2000,calculated=2000,handle30=30,failHandle=-1,partial=0,copies,volume;
+ public static double[] data30,data60;public static int history=2000,calculated=2000,handle30=30,failHandle=-1,failAbove,partial=0,copies,volume;
  public static long barTime=3600;public static bool crossBar;
  public static double MathMin(double a,double b){return Math.Min(a,b);}public static double MathMax(double a,double b){return Math.Max(a,b);}
  public static int MathAbs(int value){return Math.Abs(value);}public static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}
@@ -47,7 +47,7 @@ public class Api {
  public static void ResetLastError(){}public static int GetLastError(){return 4807;}
  public static string StringFormat(string format,params object[] values){return format;}
  public static int CopyBuffer(int handle,int index,int shift,int count,ref double[] output){
-  copies++;volume+=count;if(handle==failHandle)return -1;
+  copies++;volume+=count;if(handle==failHandle || (failAbove>0 && count>failAbove))return -1;
   var input=handle==handle30?data30:data60;int copied=count;if(partial>0)copied=Math.Min(partial,copied);
   output=new double[copied];Array.Copy(input,shift,output,0,copied);
   if(crossBar){barTime+=300;crossBar=false;}return copied;
@@ -56,8 +56,9 @@ public class Api {
 public class Logger {public void error(string scope,string text){}}
 public class MarketContext {public string symbolName="CHFJPY";public int timeFrame=5;}
 public class ZigZagElliotAnalysisProfile {
- public static int limit=1000;
- public static int getGmmaTrendLookback(){return limit;}public static int getGmmaCrossLookback(){return limit;}public static int getGmmaShift(){return 0;}
+ public static int limit=1000,trendLimit,crossLimit;
+ public static int getGmmaTrendLookback(){return trendLimit>0?trendLimit:limit;}
+ public static int getGmmaCrossLookback(){return crossLimit>0?crossLimit:limit;}public static int getGmmaShift(){return 0;}
 }
 public struct GmmaConfirmedBarCacheKey {
  public string symbolName;public long barTime;
@@ -98,44 +99,83 @@ public class Fixture : Api {
   if(!ok)Check(trend==0&&cross==0&&first==0&&second==0,"failure output cleared");
   return ok+"|"+trend+"|"+cross+"|"+first+"|"+second;
  }
+ // Independent full-range acquisition, using the unchanged production count functions.
+ static string ReadFull(Gmma reader,int shift=1){
+  int trendLimit=ZigZagElliotAnalysisProfile.getGmmaTrendLookback(),crossLimit=ZigZagElliotAnalysisProfile.getGmmaCrossLookback();
+  int count=Math.Min(Math.Max(trendLimit,crossLimit)+1,history-shift);
+  double[] first=new double[count],second=new double[count];Array.Copy(data30,shift,first,0,count);Array.Copy(data60,shift,second,0,count);
+  int trend=reader.calculateTrendCount(first,second,Math.Min(trendLimit,count-1));
+  int cross=reader.calculateCrossCount(first,second,Math.Min(crossLimit,count-1));
+  return true+"|"+trend+"|"+cross+"|"+first[0]+"|"+second[0];
+ }
  static void ShortRuns(){
   data30=new double[1100];data60=new double[1100];for(int i=0;i<1100;i++){data30[i]=5;data60[i]=6;}
   data30[1]=3;data60[1]=2;data30[2]=2;data60[2]=1;data30[3]=4;data60[3]=5;
  }
  public static string Run(){
   ShortRuns();var pool=new GmmaHandlePool();var cached=new Gmma{gmmaHandlePool=pool};var plain=new Gmma();
-  string baseline=Read(plain);Check(Read(cached)==baseline,"initial same result");volume=0;
+  string baseline=ReadFull(plain);volume=0;Check(Read(cached)==baseline && volume==64,"initial short run uses 32 values per EMA");volume=0;
   cached=new Gmma{gmmaHandlePool=pool};Check(Read(cached)==baseline && volume==6,"shared cache survives reader lifetime; only 3 values per EMA");
   data30[0]=999;volume=0;Check(Read(cached)==baseline && volume==6,"forming bar excluded");
-  data30[3]=1.5;data60[3]=0.5;Check(Read(cached)==Read(plain),"history revision at stop boundary extends count");
-  barTime+=300;volume=0;Read(cached);Check(volume==2002,"new confirmed bar invalidates");
-  history++;volume=0;Read(cached);Check(volume==2002,"history extension invalidates");
-  calculated++;volume=0;Read(cached);Check(volume==2002,"indicator recalculation count invalidates");
-  cached.ema30Handle=31;handle30=31;volume=0;Read(cached);Check(volume==2002,"new handle invalidates");
-  plain.ema30Handle=31;pool.cache.invalidate();volume=0;Read(cached);Check(volume==2002,"pool release invalidates even if handle id reused");
-  cached.marketContext.symbolName="USDJPY";volume=0;Read(cached);Check(volume==2002,"symbol invalidates");
+  data30[3]=1.5;data60[3]=0.5;Check(Read(cached)==ReadFull(plain),"history revision at stop boundary extends count");
+  barTime+=300;volume=0;Read(cached);Check(volume==64,"new confirmed bar invalidates");
+  history++;volume=0;Read(cached);Check(volume==64,"history extension invalidates");
+  calculated++;volume=0;Read(cached);Check(volume==64,"indicator recalculation count invalidates");
+  cached.ema30Handle=31;handle30=31;volume=0;Read(cached);Check(volume==64,"new handle invalidates");
+  plain.ema30Handle=31;pool.cache.invalidate();volume=0;Read(cached);Check(volume==64,"pool release invalidates even if handle id reused");
+  cached.marketContext.symbolName="USDJPY";volume=0;Read(cached);Check(volume==64,"symbol invalidates");
   failHandle=60;Check(Read(cached).StartsWith("False|"),"failed probe refuses stale result");failHandle=-1;
-  volume=0;Check(Read(cached)==Read(plain) && volume==4004,"failed probe requires full recovery");
-  pool.cache.invalidate();partial=3;Read(cached);volume=0;Read(cached);Check(volume==2002,"partial full read cannot be cached");partial=0;
+  volume=0;Check(Read(cached)==ReadFull(plain) && volume==64,"failed probe requires recalculation");
+  pool.cache.invalidate();partial=3;Check(Read(cached).StartsWith("False|"),"partial stage cannot finalize count");
+  volume=0;Check(Read(cached).StartsWith("False|") && volume==64,"partial stage cannot be cached");partial=0;
   Read(cached);crossBar=true;Check(Read(cached).StartsWith("False|"),"bar switch during probe refuses mixed result");
-  cached.marketContext.timeFrame=1;volume=0;Read(cached);Read(cached);Check(volume==4004,"M1 remains uncached");
-  cached.marketContext.timeFrame=5;volume=0;Read(cached,0);Read(cached,0);Check(volume==4004,"forming M5 remains uncached");
+  cached.marketContext.timeFrame=1;volume=0;Read(cached);Read(cached);Check(volume==128,"M1 uses staged reads without cache");
+  cached.marketContext.timeFrame=5;volume=0;Read(cached,0);Read(cached,0);Check(volume==128,"forming M5 uses staged reads without cache");
   var random=new Random(42);
   foreach(int limit in new[]{2,7,1000}){
    ZigZagElliotAnalysisProfile.limit=limit;
    for(int trial=0;trial<100;trial++){
     for(int i=0;i<data30.Length;i++){data30[i]=random.Next(-5,6);data60[i]=random.Next(-5,6);}
-    pool.cache.invalidate();Check(Read(cached)==Read(plain),"random initial result");
-    Check(Read(cached)==Read(plain),"random reused result");
+    pool.cache.invalidate();Check(Read(cached)==ReadFull(plain),"random initial result");
+    Check(Read(cached)==ReadFull(plain),"random reused result");
     int changed=1+random.Next(limit+1);data30[changed]+=10;data60[changed]-=10;
-    Check(Read(cached)==Read(plain),"random historical correction");
+    Check(Read(cached)==ReadFull(plain),"random historical correction");
    }
    foreach(int direction in new[]{-1,0,1}){
     for(int i=0;i<data30.Length;i++){data30[i]=-direction*i;data60[i]=data30[i]-direction;}
-    pool.cache.invalidate();Check(Read(cached)==Read(plain),"maximum BUY/SELL run");
-    Check(Read(cached)==Read(plain),"maximum run cache boundary");
+    pool.cache.invalidate();Check(Read(cached)==ReadFull(plain),"maximum BUY/SELL/flat run");
+    Check(Read(cached)==ReadFull(plain),"maximum run cache boundary");
    }
   }
+  ZigZagElliotAnalysisProfile.limit=1000;
+  foreach(int length in new[]{1,29,30,31,32,33,125,126,127,128,129,509,510,511,512,513,999,1000}){
+   foreach(int side in new[]{-1,1}){
+    for(int i=0;i<data30.Length;i++){
+     data30[i]=-side*i;data60[i]=data30[i]-side;
+     if(i>length){data30[i]=side*i;data60[i]=data30[i]+side;}
+    }
+    foreach(int shift in new[]{0,1}){
+     pool.cache.invalidate();copies=0;
+     Check(Read(cached,shift)==ReadFull(plain,shift),"stage boundary "+length+"/"+shift);
+     int firstCopies=copies;
+     Check(Read(cached,shift)==ReadFull(plain,shift),"stage boundary repeat "+length);
+     Check(firstCopies>=2 && firstCopies<=8,"at most four stage pairs");
+    }
+   }
+  }
+  // One measure can terminate early while the other still needs more history.
+  foreach(int trendLimit in new[]{7,1000})foreach(int crossLimit in new[]{7,1000}){
+   ZigZagElliotAnalysisProfile.trendLimit=trendLimit;ZigZagElliotAnalysisProfile.crossLimit=crossLimit;
+   for(int i=0;i<data30.Length;i++){data30[i]=-i;data60[i]=-i-1;}
+   pool.cache.invalidate();Check(Read(cached)==ReadFull(plain),"independent trend/cross limits");
+  }
+  ZigZagElliotAnalysisProfile.trendLimit=ZigZagElliotAnalysisProfile.crossLimit=0;
+  foreach(int size in new[]{4,15,32,33,130,514}){
+   history=size;pool.cache.invalidate();Check(Read(cached)==ReadFull(plain),"available history cap");
+  }
+  history=2000;pool.cache.invalidate();failAbove=32;copies=0;
+  Check(Read(cached).StartsWith("False|") && copies==4,"second-stage failure must not return the first-stage count");
+  failAbove=0;volume=0;Check(Read(cached)==ReadFull(plain) && volume==3346,"long run expands through all stages after recovery");
   return "PASS cached GMMA matches full calculation";
  }
 }

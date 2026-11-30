@@ -591,48 +591,48 @@ public:
             confirmedCache.invalidate();
         }
 
-        ResetLastError();
-        int copied30 = CopyBuffer(this.ema30Handle, 0, shift, barsToCopy, ema30Buffer);
-        int copied60 = CopyBuffer(this.ema60Handle, 0, shift, barsToCopy, ema60Buffer);
-        if (copied30 <= 1 || copied60 <= 1) {
-            this.logger.error(__FUNCTION__, StringFormat("CopyBuffer error. copied30=%d copied60=%d code=%d", copied30, copied60, GetLastError()));
+        int copyBars = (int)MathMin(32, barsToCopy);
+        int trendCount = 0;
+        int crossCount = 0;
+        while (true) {
+            // 範囲拡張時も最新側から読み直し、別時点の配列を継ぎ足さない。
+            ResetLastError();
+            int copied30 = CopyBuffer(this.ema30Handle, 0, shift, copyBars, ema30Buffer);
+            int copied60 = CopyBuffer(this.ema60Handle, 0, shift, copyBars, ema60Buffer);
+            if (copied30 != copyBars || copied60 != copyBars) {
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "CopyBuffer error. requested=%d copied30=%d copied60=%d code=%d",
+                    copyBars, copied30, copied60, GetLastError()));
 
-            return false;
+                return false;
+            }
+
+            int trendMaxCheck = (int)MathMin(trendLookback, copyBars - 1);
+            int crossMaxCheck = (int)MathMin(crossLookback, copyBars - 1);
+            if (trendMaxCheck <= 0 || crossMaxCheck <= 0) {
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "maxCheck <= 0. trendMaxCheck=%d crossMaxCheck=%d", trendMaxCheck, crossMaxCheck));
+
+                return false;
+            }
+
+            trendCount = this.calculateTrendCount(ema30Buffer, ema60Buffer, trendMaxCheck);
+            crossCount = this.calculateCrossCount(ema30Buffer, ema60Buffer, crossMaxCheck);
+            bool trendComplete = MathAbs(trendCount) < trendMaxCheck || trendMaxCheck >= trendLookback;
+            bool crossComplete = MathAbs(crossCount) < crossMaxCheck || crossMaxCheck >= crossLookback;
+            if ((trendComplete && crossComplete) || copyBars >= barsToCopy) {
+                break;
+            }
+
+            copyBars = (int)MathMin(barsToCopy, copyBars * 4);
         }
-
-        int availableCheckCount = copied30 - 1;
-        if (copied60 - 1 < availableCheckCount) {
-            availableCheckCount = copied60 - 1;
-        }
-
-        int trendMaxCheck = trendLookback;
-        if (trendMaxCheck > availableCheckCount) {
-            trendMaxCheck = availableCheckCount;
-        }
-
-        int crossMaxCheck = crossLookback;
-        if (crossMaxCheck > availableCheckCount) {
-            crossMaxCheck = availableCheckCount;
-        }
-
-        if (trendMaxCheck <= 0 || crossMaxCheck <= 0) {
-            this.logger.error(__FUNCTION__, StringFormat(
-                "maxCheck <= 0. trendMaxCheck=%d crossMaxCheck=%d", trendMaxCheck, crossMaxCheck));
-
-            return false;
-        }
-
-        int trendCount = this.calculateTrendCount(ema30Buffer, ema60Buffer, trendMaxCheck);
-        int crossCount = this.calculateCrossCount(ema30Buffer, ema60Buffer, crossMaxCheck);
 
         if (confirmedCache != NULL) {
             if (cacheKey.barTime != iTime(this.marketContext.symbolName, PERIOD_M5, 1)) {
                 return false;
             }
 
-            if (copied30 == barsToCopy && copied60 == barsToCopy) {
-                confirmedCache.save(cacheKey, ema30Buffer, ema60Buffer, trendCount, crossCount);
-            }
+            confirmedCache.save(cacheKey, ema30Buffer, ema60Buffer, trendCount, crossCount);
         }
 
         fromTrendCount = trendCount;
