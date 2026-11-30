@@ -24,6 +24,7 @@
 #include <Mstng\Indicator\Ema200Indicator.mqh>
 #include <Mstng\Indicator\GmmaIndicator.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -212,7 +213,8 @@ public:
             const ulong fullUpdateIntervalMilliseconds = 60000;
             ulong currentTick = GetTickCount64();
             bool forceTimeAxisUpdate = this.timeAxisFullUpdatePending
-                || currentTick - this.lastTimeAxisFullUpdateTick >= fullUpdateIntervalMilliseconds;
+                || AuxiliaryUpdateSchedule::isDue(currentTick, this.lastTimeAxisFullUpdateTick,
+                    fullUpdateIntervalMilliseconds, ChartID(), 3, Util::isStrategyTester());
 
             ulong startMicroseconds = GetMicrosecondCount();
             this.japanTimeAxisView.updateTimeAxis(forceTimeAxisUpdate);

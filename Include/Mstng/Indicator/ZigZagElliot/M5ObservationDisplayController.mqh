@@ -6,6 +6,7 @@
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDeltaHistoryProvider.mqh>
@@ -81,7 +82,8 @@ public:
     }
 
     /**
-     * 表示変更時と15秒ごとに更新を確認する。最大2000本、未変更なら保存観測を再利用する。
+     * 表示変更時とチャートごとに分散した15秒周期で更新を確認する。
+     * 最大2000本、未変更なら保存観測を再利用する。
      * 観測・通貨強弱とも60秒ごとに全範囲を再照合し、過去分の修正も反映する。
      * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
      */
@@ -95,7 +97,8 @@ public:
         datetime knownTime = TimeCurrent();
         bool clockRewound = this.lastKnownTime > knownTime;
         bool barChanged = this.lastChartBarTime != chartBarTime;
-        if (!fromViewChanged && !barChanged && !clockRewound && this.lastCheckTick > 0
+        if (!fromViewChanged && (!barChanged || !Util::isStrategyTester())
+                && !clockRewound && this.lastCheckTick > 0
                 && nowTick - this.lastCheckTick < 1000) {
             return;
         }
@@ -124,8 +127,11 @@ public:
             this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
         }
 
-        bool refresh = rangeChanged || sourceChanged || clockRewound || this.lastAttemptTick == 0
-            || nowTick - this.lastAttemptTick >= 15000 || (Util::isStrategyTester() && barChanged);
+        bool tester = Util::isStrategyTester();
+        bool refresh = (rangeChanged && (fromViewChanged || tester))
+            || sourceChanged || clockRewound || this.lastAttemptTick == 0
+            || AuxiliaryUpdateSchedule::isDue(nowTick, this.lastAttemptTick, 15000, ChartID(), 1, tester)
+            || (tester && barChanged);
         if (!refresh) {
             if (fromViewChanged) {
                 this.redraw();

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_auxiliary_update_schedule import schedule_class
 
 
 DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayController.mqh'
@@ -134,9 +135,27 @@ public class Fixture {
   lastStrengthFullRefreshTick=1000;Util.tester=true;Check(forceStrength(16000,false),"tester full strength read");
   return "PASS refresh lifecycle";
  }
+ public string RunScheduling(){
+  Util.tester=false;update();Check(reader.reads==1,"initial immediate read");
+  now=2000;bar+=60;rangeStart+=300;update();
+  Check(reader.reads==1,"automatic bar/range update waits for chart frame");
+  now=3000;update(true);Check(reader.reads==2,"explicit chart range change immediate");
+  reader.version++;ulong due=now;
+  while(!AuxiliaryUpdateSchedule.isDue(due,lastAttemptTick,15000,ChartID(),1,false))due++;
+  now=due-1;update();Check(reader.reads==2,"no read before allocated frame");
+  now=due+1000;update();Check(reader.reads==3,"next timer checks changed DB");
+  update();Check(reader.reads==3,"same-tick OnCalculate does not repeat");
+  now+=1000;login++;update();Check(reader.reads==4,"source change bypasses regular frame");
+  now+=1000;known-=300;update();Check(reader.reads==5,"clock rewind bypasses regular frame");
+  Util.tester=true;now+=1000;bar+=60;update();Check(reader.reads==6,"tester bar change immediate");
+  return "PASS display scheduling";
+ }
 }
 '''
-        self.assertIn('PASS refresh lifecycle', run_csharp(fixture, '(New-Object Fixture).Run()'))
+        fixture += schedule_class()
+        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling()')
+        self.assertIn('PASS refresh lifecycle', result)
+        self.assertIn('PASS display scheduling', result)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,54 @@
+"""Run production auxiliary scheduling with a monotonic-clock substitute."""
+import re
+import unittest
+
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+def schedule_class():
+    path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AuxiliaryUpdateSchedule.mqh'
+    body = re.sub(r'\bconst\s+', '', method(path.read_text(encoding='utf-8-sig'), 'isDue'))
+    return ('public class AuxiliaryUpdateSchedule { public static bool isDue('
+            'ulong fromNowTick,ulong fromLastTick,ulong fromInterval,long fromChartId,'
+            'int fromTaskIndex,bool fromTester){' + body + '} }\n')
+
+
+class AuxiliaryScheduleTests(unittest.TestCase):
+    def test_distribution_boundaries_late_events_and_tester_compatibility(self):
+        fixture = 'using System;using System.Collections.Generic;\n' + schedule_class() + r'''
+public class Fixture {
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public static string Run(){
+  foreach(ulong interval in new ulong[]{10000,15000,60000}){
+   var slots=new HashSet<ulong>();
+   for(long chart=100000;chart<100018;chart++){
+    ulong last=1000,next=last;
+    while(!AuxiliaryUpdateSchedule.isDue(next,last,interval,chart,1,false))next++;
+    Check(next>last && next-last<=interval,"next frame within one interval");
+    slots.Add(next/1000);
+    Check(!AuxiliaryUpdateSchedule.isDue(next-1,last,interval,chart,1,false),"not early");
+    Check(!AuxiliaryUpdateSchedule.isDue(next,next,interval,chart,1,false),"OnCalculate/OnTimer cannot duplicate");
+    Check(!AuxiliaryUpdateSchedule.isDue(next+interval-1,next,interval,chart,1,false),"fixed interval after aligned frame");
+    Check(AuxiliaryUpdateSchedule.isDue(next+interval,next,interval,chart,1,false),"next fixed frame");
+    ulong late=next+interval*5+432;
+    Check(AuxiliaryUpdateSchedule.isDue(late,next,interval,chart,1,false),"late events execute once");
+    Check(!AuxiliaryUpdateSchedule.isDue(late,late,interval,chart,1,false),"no catch-up burst");
+   }
+   Check(slots.Count>=8,"18 adjacent chart IDs distributed across seconds");
+   for(int task=1;task<=3;task++){
+    Check(!AuxiliaryUpdateSchedule.isDue(interval+999,1000,interval,1,task,true),"tester not early");
+    Check(AuxiliaryUpdateSchedule.isDue(interval+1000,1000,interval,1,task,true),"tester original elapsed interval");
+   }
+  }
+  Check(AuxiliaryUpdateSchedule.isDue(1000,0,15000,1,1,false),"first display immediate");
+  Check(AuxiliaryUpdateSchedule.isDue(999,1000,15000,1,1,false),"clock reset recovers");
+  Check(!AuxiliaryUpdateSchedule.isDue(1000,0,0,1,1,false),"invalid interval rejected");
+  return "PASS auxiliary schedule";
+ }
+}
+'''
+        self.assertIn('PASS auxiliary schedule', run_csharp(fixture, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -18,6 +18,7 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
@@ -453,8 +454,9 @@ public:
             return;
         }
 
-        if (revision != this.rankDeltaBandHistory.getRevision() || this.lastRankDeltaBandCheck == 0
-                || GetTickCount64() - this.lastRankDeltaBandCheck >= 10000) {
+        if (revision != this.rankDeltaBandHistory.getRevision()
+                || AuxiliaryUpdateSchedule::isDue(GetTickCount64(), this.lastRankDeltaBandCheck,
+                    10000, ChartID(), 2, Util::isStrategyTester())) {
             this.drawRankDeltaBand();
         }
     }
@@ -541,7 +543,9 @@ public:
         this.chartController.beginProcessingTimeUpdateBatch();
         ulong auxiliaryStartMicroseconds = GetMicrosecondCount();
         this.chartController.updateOnTimer(this.timerMode);
-        if (this.rankDeltaRibbon != NULL && timerEntryTick - this.lastRankDeltaBandCheck >= 10000) {
+        if (this.rankDeltaRibbon != NULL
+                && AuxiliaryUpdateSchedule::isDue(timerEntryTick, this.lastRankDeltaBandCheck,
+                    10000, ChartID(), 2, Util::isStrategyTester())) {
             this.drawRankDeltaBand();
         }
 
