@@ -10,10 +10,11 @@ class M1IndicatorPolicyTests(unittest.TestCase):
         source = (DIRECTORY / 'ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
         base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
         decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
+        gmma = (ROOT / 'Include/Mstng/Oscillator/Gmma.mqh').read_text(encoding='utf-8-sig')
 
         def wrap(text, name, signature):
             body = syntax(method(text.replace('Mtf3In3JudgeStep', 'int'), name))
-            body = re.sub(r'\b(Elliot|ElliotAll)\s*\*', r'\1 ', body)
+            body = re.sub(r'\b(Elliot|ElliotAll|OscillatorHandlePool)\s*\*', r'\1 ', body)
             body = body.replace('ENUM_TIMEFRAMES timeFrames[]', 'int[] timeFrames')
             body = body.replace('ENUM_TIMEFRAMES', 'int').replace('Mtf3In3JudgeStep', 'int')
             body = body.replace('Mtf3In3HigherTimeFrameDecision decision;',
@@ -21,6 +22,11 @@ class M1IndicatorPolicyTests(unittest.TestCase):
             body = body.replace('MarketContext m5Context(', 'MarketContext m5Context=new MarketContext(')
             body = body.replace('m5Context, m5Trend, m5Cross, ema30, ema60, 1)',
                                 'm5Context, ref m5Trend, ref m5Cross, ref ema30, ref ema60, 1)')
+            # MQL local destructors run at scope exit, including early return.
+            if 'Gmma confirmedM5Gmma(' in body:
+                body = body.replace('Gmma confirmedM5Gmma(m5Context, pool.getGmmaHandlePool());',
+                                    'using (Gmma confirmedM5Gmma=new Gmma(m5Context, pool.getGmmaHandlePool())) {')
+                body += '\n}'
             return 'public ' + signature + '{\n' + body + '\n}\n'
 
         fixture = r'''
@@ -43,12 +49,24 @@ public class Elliot {public MarketContext marketContext;public Oscillator oscill
  public Elliot(int frame){marketContext=new MarketContext("USDJPY",frame);oscillator=new Oscillator{marketContext=marketContext,ema200=new Ema{marketContext=marketContext}};}
  public void Side(bool side){isBuy=oscillator.isBuy=side;buySellLabel=side?"BUY":"SELL";}}
 public class ElliotAll : Api {public bool isAnalysisSucceeded=true;public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
+ public OscillatorHandlePool pool=new OscillatorHandlePool();public OscillatorHandlePool getOscillatorHandlePool(){return pool;}
  public Dictionary<int,Elliot> frames=new Dictionary<int,Elliot>();public Elliot elliotCurrent;
  public ElliotAll(){foreach(int frame in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1})frames[frame]=new Elliot(frame);elliotCurrent=frames[PERIOD_M1];}
  public Elliot getElliot(int frame){return frames.ContainsKey(frame)?frames[frame]:null;}}
-public class Gmma {public int trend=2,cross=2,lastShift=-1,lastFrame=0;public bool available=true;
+public class GmmaHandlePool {public int trend=2,cross=2,lastShift=-1,lastFrame=0;public bool available=true,alive=true;}
+public class OscillatorHandlePool {public GmmaHandlePool gmma=new GmmaHandlePool();public GmmaHandlePool getGmmaHandlePool(){return gmma;}}
+public class Gmma : IDisposable {
+ const int INVALID_HANDLE=-1;int ema30Handle=30,ema60Handle=60;GmmaHandlePool gmmaHandlePool;
+ public static int disposals,releases;
+ public Gmma(MarketContext context,GmmaHandlePool pool){gmmaHandlePool=pool;}
+ void IndicatorRelease(int handle){releases++;gmmaHandlePool.alive=false;}
  public bool getAnalysisValues(MarketContext context,ref int fromTrend,ref int fromCross,ref double ema30,ref double ema60,int shift){
-  lastShift=shift;lastFrame=context.timeFrame;fromTrend=trend;fromCross=cross;return available;}}
+  var pool=gmmaHandlePool;pool.lastShift=shift;pool.lastFrame=context.timeFrame;
+  fromTrend=pool.trend;fromCross=pool.cross;return pool.available && pool.alive;}
+'''
+        fixture += wrap(gmma, 'releaseHandles', 'void releaseHandles()')
+        fixture += 'public void Dispose(){disposals++;' + syntax(method(gmma, '~Gmma')) + '}\n}\n'
+        fixture += r'''
 public class Logger {public List<string> lines=new List<string>();public void info(string scope,string text){lines.Add(text);}}
 public class Mtf3In3HigherTimeFrameDecision : Api {
 '''
@@ -65,7 +83,8 @@ public class Legacy : Api {
 public class Strategy : Legacy {
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
  public ElliotAll elliotAll=new ElliotAll();public bool isBuy=true;
- public Gmma confirmedM5Gmma=new Gmma();public Logger logger=new Logger();public string lastGmmaState="";
+ public GmmaHandlePool confirmedM5Gmma {get{return elliotAll.pool.gmma;}}
+ public Logger logger=new Logger();public string lastGmmaState="";
  public ElliotAll getSourceElliotAll(){return elliotAll;}
 '''
         for name, signature in (
@@ -104,6 +123,16 @@ public class Strategy : Legacy {
   Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED && current.lastGmmaState.Contains("M5_GMMA_UNAVAILABLE"),"failed CopyBuffer blocks");
   current.confirmedM5Gmma.available=true;current.elliotAll.isAnalysisSucceeded=false;
   Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED,"failed analysis blocks");
+  // Monitor creates/discards strategies while retaining the symbol's pool.
+  var shared=new ElliotAll();int before=Gmma.disposals;
+  for(int i=0;i<3;i++){
+   current=new Strategy();current.elliotAll=shared;
+   Check(current.evaluateGmmaJudgeStep()==MTF3IN3_JUDGE_PASSED,"next Monitor evaluation can reuse M5 handles");
+   Check(shared.pool.gmma.alive && Gmma.releases==0,"borrower must not release shared handles");
+  }
+  Check(Gmma.disposals==before+3,"local reader destroyed after every evaluation");
+  current=new Strategy();current.elliotAll.pool=null;
+  Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED && current.lastGmmaState.Contains("M5_GMMA_UNAVAILABLE"),"missing pool blocks without private handles");
   current=new Strategy();Check(current.isTimeFrameEma200ConditionMatched(),"BUY H1");
   current.isBuy=false;Check(!current.isTimeFrameEma200ConditionMatched(),"opposite H1");
   var ema=current.elliotAll.getElliot(PERIOD_H1).oscillator.ema200;ema.isBuy=false;ema.isSell=true;ema.label="SELL";

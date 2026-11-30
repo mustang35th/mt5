@@ -3,6 +3,7 @@
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1.mqh>
 #include <Mstng\Oscillator\Gmma.mqh>
+#include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
 /**
  * 通常版M1でM5型の方向・通貨強弱条件と、M5確定足・M1のGMMAを確認する。
@@ -76,10 +77,18 @@ protected:
 
         m1Trend = m1.oscillator.gmmaTrendCount;
         m1Cross = m1.oscillator.gmmaCrossCount;
+        OscillatorHandlePool *pool = sourceAnalysis.getOscillatorHandlePool();
+        if (pool == NULL) {
+            return this.recordGmmaState("M5_GMMA_UNAVAILABLE", MTF3IN3_JUDGE_GMMA_TREND,
+                m5Trend, m5Cross, m1Trend, m1Cross);
+        }
+
+        // 元分析のハンドルを借用し、判定終了時も共有プールの所有権を維持する。
         MarketContext m5Context(this.marketContext.symbolName, PERIOD_M5);
+        Gmma confirmedM5Gmma(m5Context, pool.getGmmaHandlePool());
         double ema30 = 0.0;
         double ema60 = 0.0;
-        if (!this.confirmedM5Gmma.getAnalysisValues(m5Context, m5Trend, m5Cross, ema30, ema60, 1)) {
+        if (!confirmedM5Gmma.getAnalysisValues(m5Context, m5Trend, m5Cross, ema30, ema60, 1)) {
             return this.recordGmmaState("M5_GMMA_UNAVAILABLE", MTF3IN3_JUDGE_GMMA_TREND,
                 m5Trend, m5Cross, m1Trend, m1Cross);
         }
@@ -104,9 +113,6 @@ protected:
     }
 
 private:
-    /** M5確定足を読むGMMA。ハンドルは本インスタンスで再利用し、破棄時に解放する。 */
-    Gmma confirmedM5Gmma;
-
     /** 同一方向・理由の連続ログを抑制するための直近状態。 */
     string lastGmmaState;
 

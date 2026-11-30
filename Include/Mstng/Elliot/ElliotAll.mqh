@@ -677,6 +677,15 @@ public:
     }
 
     /**
+     * 全時間足分析で共有するOscillatorハンドルプールを取得する。
+     *
+     * @return 呼び出し元が所有するプールへの非所有参照。未設定の場合はNULL。
+     */
+    OscillatorHandlePool *getOscillatorHandlePool() {
+        return this.oscillatorHandlePool;
+    }
+
+    /**
      * H1エントリーのW1確認専用Elliotを設定する。
      *
      * 既存値を解放し、渡されたポインタの所有権を引き受ける。
