@@ -1,0 +1,116 @@
+"""Run production layout/header gating with recorded drawing calls."""
+import re
+import unittest
+
+from test_mtf3in3_factory_config import ROOT, method, run_csharp
+
+DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
+
+
+class MonitorHeaderUpdateTests(unittest.TestCase):
+    def test_layout_header_invalidation_and_failure_retry(self):
+        source = DRAW.read_text(encoding='utf-8-sig')
+        fields = source[source.index('private:', source.index('class DrawZigZagElliotMonitor')):source.index('    bool enableMouseMove()')]
+        int_fields = re.findall(r'^    int (\w+);', fields, re.M)
+        methods = ''
+        for name, signature in {
+            'prepareLayout': 'void prepareLayout(int fromStateCount)',
+            'prepareDetailColumns': 'void prepareDetailColumns(int fromLeft, int fromTextWidth)',
+            'drawPanelHeader': 'void drawPanelHeader(int fromStateCount, bool fromMonitoring, bool fromAutoOpen)',
+            'handleViewClick': 'bool handleViewClick(string fromObjectName)',
+        }.items():
+            body = method(source, name).replace('::', '.')
+            body = re.sub(r"C'\d+,\d+,\d+'", '0', body)
+            body = re.sub(r'\bcolor\b', 'int', body)
+            body = re.sub(r'int (\w+)\[\d+\] =', r'int[] \1 =', body)
+            body = re.sub(r'\(int\)(this\.detailView|fromMonitoring|fromAutoOpen|this\.sortOrder\.isAscending\(\)|this\.sortOrder\.isEntryPriority\(\))', r'Convert.ToInt32(\1)', body)
+            methods += 'public ' + signature + '{' + body + '}\n'
+        fixture = r'''
+using System;
+using System.Collections.Generic;
+public class SortOrder {
+ public int column;public bool ascending,priority;
+ public int getColumnIndex(){return column;}public bool isAscending(){return ascending;}
+ public bool isEntryPriority(){return priority;}
+}
+public class ZigZagElliotMonitorTarget { public static string getLabel(int target){return "Target"+target;} }
+public class View {
+ public const int CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2,TERMINAL_SCREEN_DPI=3,OBJPROP_STATE=4,clrWhiteSmoke=5;
+ public int chartWidth=1400,chartHeight=1000,dpi=96,targetMode;
+ public long chartId;public bool initialized=true,detailView,rowDrawFailed,failHeader;
+ public string layoutInputKey="",headerKey="",objectPrefix="Test:",titlePrefix="";
+ public SortOrder sortOrder=new SortOrder();
+ public int[] columnWidth=new int[14],columnLeft=new int[14];
+ public int headerDraws;public List<string> drawn=new List<string>();
+ public Dictionary<string,string> texts=new Dictionary<string,string>();
+ static int ArraySize<T>(T[] values){return values.Length;}
+ long ChartGetInteger(long id,int property,int window){return property==CHART_WIDTH_IN_PIXELS?chartWidth:chartHeight;}
+ long TerminalInfoInteger(int property){return dpi;}
+ static int MathMax(int a,int b){return Math.Max(a,b);}static int MathMin(int a,int b){return Math.Min(a,b);}
+ static string StringFormat(string format,params object[] args){return format+String.Join("|",args);}
+ static string IntegerToString(int value){return value.ToString();}
+ void ObjectSetInteger(long chart,string name,int property,bool value){}
+ void removeObject(string name){}
+ void drawRectangle(string name,params object[] args){drawn.Add(name);}
+ void drawLabel(string name,int left,int top,int width,int size,int color,string text,string tooltip){drawn.Add(name);texts[name]=text;}
+ void drawButton(string name,int left,int top,int width,string text,int color,string tooltip){drawn.Add(name);texts[name]=text;}
+ void drawColumnHeaders(){headerDraws++;if(failHeader)rowDrawFailed=true;}
+''' + '\n'.join('public int ' + name + ';' for name in int_fields) + methods + r'''
+}
+public class Fixture {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static void Header(View view,int count,bool monitoring=true,bool autoOpen=true){view.drawPanelHeader(count,monitoring,autoOpen);}
+ public static string Run(){
+  var view=new View();view.requestedFontSize=10;view.prepareLayout(28);Header(view,28);
+  Check(view.headerDraws==1 && view.drawn.Count==6,"initial panel title buttons headers");
+  string key=view.layoutInputKey;int width=view.columnWidth[0];view.columnWidth[0]=-999;
+  view.prepareLayout(28);Check(view.columnWidth[0]==-999 && view.layoutInputKey==key,"same layout skips calculation");view.columnWidth[0]=width;
+  Header(view,28);Check(view.headerDraws==1 && view.drawn.Count==6,"same settings skip all header work");
+  Header(view,28,false);Check(view.headerDraws==2 && view.texts["MonitorButton"].EndsWith("OFF"),"monitor toggle");
+  Header(view,28,false,false);Check(view.headerDraws==3 && view.texts["AutoButton"].EndsWith("OFF"),"auto toggle");
+  view.sortOrder.priority=true;Header(view,28,false,false);Check(view.headerDraws==4 && view.texts["EntryPriorityButton"].EndsWith("ON"),"priority toggle");
+  view.sortOrder.column=3;Header(view,28,false,false);Check(view.headerDraws==5,"sort column");
+  view.sortOrder.ascending=true;Header(view,28,false,false);Check(view.headerDraws==6,"sort direction");
+  view.targetMode=2;Header(view,28,false,false);Check(view.headerDraws==7 && view.texts["Title"].Contains("Target2"),"target change same count");
+  foreach(int cause in new[]{0,1,2,3,4,5}){
+   key=view.layoutInputKey;int count=28;
+   if(cause==0)view.chartWidth=600;
+   if(cause==1)view.chartHeight=500;
+   if(cause==2)count=18;
+   if(cause==3)view.requestedFontSize=7;
+   if(cause==4)view.detailView=true;
+   if(cause==5)view.dpi=144;
+   view.columnWidth[0]=-999;view.prepareLayout(count);
+   Check(view.layoutInputKey!=key && view.columnWidth[0]>=0 && view.headerKey=="","layout invalidation "+cause);
+   int draws=view.headerDraws;Header(view,count);Header(view,count);Check(view.headerDraws==draws+1,"redraw once "+cause);
+  }
+  view.headerKey="";view.failHeader=true;view.rowDrawFailed=false;int before=view.headerDraws;
+  Header(view,28);Check(view.headerKey=="" && view.rowDrawFailed,"header failure not cached");
+  Header(view,28);Check(view.headerDraws==before+2,"header failure retries");
+  view.failHeader=false;Header(view,28);Check(view.headerKey!="" && view.rowDrawFailed,"successful retry preserves prior failure");
+  before=view.headerDraws;Header(view,28);Check(view.headerDraws==before,"recovered header reused");
+  view.handleViewClick("Test:ViewButton");view.handleViewClick("Test:ViewButton");
+  Check(view.headerKey=="","double mode toggle invalidates removed headers even if final mode unchanged");
+  view.prepareLayout(28);Header(view,28);Check(view.headerDraws==before+1,"double toggle refreshes");
+  view.chartWidth=0;view.prepareLayout(28);Header(view,28);
+  Check(view.layoutInputKey=="" && view.headerKey=="","invalid chart size not cached");
+  view.chartWidth=1400;view.prepareLayout(28);Header(view,28);Check(view.headerKey!="","chart size recovery");
+  foreach(int count in new[]{0,10,28})foreach(int chartWidth in new[]{1,400,750,1400}){
+   view.chartWidth=chartWidth;view.chartHeight=900;view.prepareLayout(count);
+   var fresh=new View();fresh.chartWidth=chartWidth;fresh.chartHeight=900;fresh.dpi=view.dpi;
+   fresh.requestedFontSize=view.requestedFontSize;fresh.detailView=view.detailView;fresh.prepareLayout(count);
+   Check(view.visibleRowCount==fresh.visibleRowCount && view.panelHeight==fresh.panelHeight,"same geometry as fresh layout");
+   for(int i=0;i<(view.detailView?11:14);i++)Check(view.columnWidth[i]==fresh.columnWidth[i] && view.columnLeft[i]==fresh.columnLeft[i],"same visible columns as fresh layout");
+  }
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
+        # Both initialization and destruction reset the two cache keys.
+        self.assertIn('this.layoutInputKey = "";', method(source, 'destroy'))
+        self.assertIn('this.headerKey = "";', method(source, 'destroy'))
+
+
+if __name__ == '__main__':
+    unittest.main()

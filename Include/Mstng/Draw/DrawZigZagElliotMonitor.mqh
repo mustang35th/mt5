@@ -84,6 +84,8 @@ public:
         this.previousRowCount = 0;
         this.rowTargetBarTime = 0;
         this.rowLayoutKey = "";
+        this.layoutInputKey = "";
+        this.headerKey = "";
         this.rowDrawFailed = false;
         this.mouseMoveOwned = false;
         this.detailView = false;
@@ -169,51 +171,7 @@ public:
         int gmoCount = 0;
         int stateCount = this.prepareIndexes(fromStates, indexes, confirmedCount, entryCount, gmoCount, fromProgress);
         this.prepareLayout(stateCount);
-        this.drawRectangle("Panel", this.panelLeft, this.panelTop, this.panelWidth,
-            this.panelHeight, C'12,15,20', C'65,74,88');
-
-        string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
-            + StringFormat(" / 対象%d / M1", stateCount);
-
-        string monitorText = "監視：OFF";
-        color monitorColor = C'70,75,83';
-        if (fromMonitoring) {
-            monitorText = "監視：ON";
-            monitorColor = C'22,91,81';
-        }
-
-        string autoText = "自動表示：OFF";
-        color autoColor = C'70,75,83';
-        if (fromAutoOpen) {
-            autoText = "自動表示：ON";
-            autoColor = C'42,75,116';
-        }
-
-        string entryPriorityText = "ENTRY優先：OFF";
-        color entryPriorityColor = C'70,75,83';
-        if (this.sortOrder.isEntryPriority()) {
-            entryPriorityText = "ENTRY優先：ON";
-            entryPriorityColor = C'42,75,116';
-        }
-
-        this.drawLabel("Title", this.contentLeft, this.panelTop + 11, this.titleWidth,
-            this.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
-        string viewText = "監視一覧";
-        if (this.detailView) {
-            viewText = "判定内訳";
-        }
-
-        this.drawButton("ViewButton", this.viewButtonLeft, this.buttonTop, this.buttonWidth,
-            viewText, C'42,75,116', "監視一覧と判定内訳を切り替えます。");
-        this.drawButton("MonitorButton", this.monitorButtonLeft, this.buttonTop, this.buttonWidth,
-            monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
-        this.drawButton("AutoButton", this.autoButtonLeft, this.buttonTop, this.buttonWidth,
-            autoText, autoColor, "新規成立時のチャート自動表示を切り替えます。");
-        this.drawButton("EntryPriorityButton", this.entryPriorityButtonLeft, this.buttonTop, this.buttonWidth,
-            entryPriorityText, entryPriorityColor,
-            "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
-                + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
-        this.drawColumnHeaders();
+        this.drawPanelHeader(stateCount, fromMonitoring, fromAutoOpen);
         this.removeHiddenChartButtons(fromStates, indexes);
 
         this.drawChangedRows(fromStates, indexes, fromProgress, fromForceRows);
@@ -445,6 +403,7 @@ public:
 
         ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
         this.detailView = !this.detailView;
+        this.headerKey = "";
         if (this.detailView) {
             for (int i = 11; i < 14; i++) {
                 this.removeObject(this.objectPrefix + "Header" + IntegerToString(i));
@@ -498,6 +457,8 @@ public:
         ArrayResize(this.rowActive, 0);
         this.rowTargetBarTime = 0;
         this.rowLayoutKey = "";
+        this.layoutInputKey = "";
+        this.headerKey = "";
         this.rowDrawFailed = false;
         this.previousRowCount = 0;
         this.initialized = false;
@@ -565,7 +526,13 @@ private:
     /** 最後に行へ反映した位置・幅・文字サイズ・表示モード・DPI。 */
     string rowLayoutKey;
 
-    /** 現在描画中の行で作成・設定反映・文字計測に失敗した場合true。 */
+    /** 計算済みレイアウトの画面サイズ・対象数・文字サイズ・表示モード・DPI。 */
+    string layoutInputKey;
+
+    /** 最後に正常反映した見出しの配置・表示設定。 */
+    string headerKey;
+
+    /** 現在描画中の行・見出しで作成・設定反映・文字計測に失敗した場合true。 */
     bool rowDrawFailed;
 
     /** 現在のチャート幅に合わせた文字サイズ。 */
@@ -718,6 +685,19 @@ private:
     void prepareLayout(const int fromStateCount) {
         int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        string key = StringFormat("%d|%d|%d|%d|%d|%d", chartWidth, chartHeight,
+            fromStateCount, this.requestedFontSize, (int)this.detailView,
+            (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI));
+        if (this.layoutInputKey == key) {
+            return;
+        }
+
+        this.headerKey = "";
+        this.layoutInputKey = "";
+        if (chartWidth > 0 && chartHeight > 0) {
+            this.layoutInputKey = key;
+        }
+
         chartWidth = (int)MathMax(1, chartWidth);
         chartHeight = (int)MathMax(1, chartHeight);
         this.panelLeft = (int)MathMin(10, chartWidth / 20);
@@ -919,6 +899,76 @@ private:
         }
 
         return "大きい順";
+    }
+
+    /**
+     * 配置・表示設定が変わった場合だけ背景・タイトル・操作ボタン・列見出しを更新する。
+     * 計測・描画に失敗した場合はキーを確定せず、次回に再試行する。
+     */
+    void drawPanelHeader(const int fromStateCount, const bool fromMonitoring, const bool fromAutoOpen) {
+        string key = this.layoutInputKey + StringFormat("|%d|%d|%d|%d|%d|%d",
+            (int)this.targetMode, (int)fromMonitoring, (int)fromAutoOpen,
+            this.sortOrder.getColumnIndex(), (int)this.sortOrder.isAscending(),
+            (int)this.sortOrder.isEntryPriority());
+        if (this.headerKey == key) {
+            return;
+        }
+
+        bool previousFailure = this.rowDrawFailed;
+        this.rowDrawFailed = false;
+        this.drawRectangle("Panel", this.panelLeft, this.panelTop, this.panelWidth,
+            this.panelHeight, C'12,15,20', C'65,74,88');
+
+        string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
+            + StringFormat(" / 対象%d / M1", fromStateCount);
+
+        string monitorText = "監視：OFF";
+        color monitorColor = C'70,75,83';
+        if (fromMonitoring) {
+            monitorText = "監視：ON";
+            monitorColor = C'22,91,81';
+        }
+
+        string autoText = "自動表示：OFF";
+        color autoColor = C'70,75,83';
+        if (fromAutoOpen) {
+            autoText = "自動表示：ON";
+            autoColor = C'42,75,116';
+        }
+
+        string entryPriorityText = "ENTRY優先：OFF";
+        color entryPriorityColor = C'70,75,83';
+        if (this.sortOrder.isEntryPriority()) {
+            entryPriorityText = "ENTRY優先：ON";
+            entryPriorityColor = C'42,75,116';
+        }
+
+        this.drawLabel("Title", this.contentLeft, this.panelTop + 11, this.titleWidth,
+            this.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
+        string viewText = "監視一覧";
+        if (this.detailView) {
+            viewText = "判定内訳";
+        }
+
+        this.drawButton("ViewButton", this.viewButtonLeft, this.buttonTop, this.buttonWidth,
+            viewText, C'42,75,116', "監視一覧と判定内訳を切り替えます。");
+        this.drawButton("MonitorButton", this.monitorButtonLeft, this.buttonTop, this.buttonWidth,
+            monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
+        this.drawButton("AutoButton", this.autoButtonLeft, this.buttonTop, this.buttonWidth,
+            autoText, autoColor, "新規成立時のチャート自動表示を切り替えます。");
+        this.drawButton("EntryPriorityButton", this.entryPriorityButtonLeft, this.buttonTop, this.buttonWidth,
+            entryPriorityText, entryPriorityColor,
+            "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
+                + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
+        this.drawColumnHeaders();
+
+        if (!this.rowDrawFailed && this.layoutInputKey != "") {
+            this.headerKey = key;
+        } else {
+            this.headerKey = "";
+        }
+
+        this.rowDrawFailed = previousFailure || this.rowDrawFailed;
     }
 
     /**
