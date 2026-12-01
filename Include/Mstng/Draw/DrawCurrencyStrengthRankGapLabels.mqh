@@ -177,9 +177,11 @@ public:
 
         int newest = MathMax(0, firstVisible - visibleBars - 1);
         int oldest = MathMin(count - 2, firstVisible + 1);
+        this.candidateStorageReady = true;
         CurrencyStrengthRankGapLinePoint linePoints[];
         if (!this.prepareLinePoints(fromSubWindow, fromGap, fromBarTime,
-                newest, MathMin(count - 1, oldest + 1), offset, linePoints)) {
+                newest, MathMin(count - 1, oldest + 1), offset, linePoints)
+                || !this.prepareSegmentIndex(linePoints)) {
             this.lastViewKey = "";
 
             return false;
@@ -340,7 +342,7 @@ public:
             used++;
         }
 
-        succeeded = this.trimItems(used) && succeeded;
+        succeeded = this.trimItems(used) && succeeded && this.candidateStorageReady;
         this.lastViewKey = "";
         if (succeeded) {
             this.lastViewKey = viewKey;
@@ -353,6 +355,11 @@ public:
      * このインスタンスが所有するラベルだけを削除する。
      */
     void clear() {
+        ArrayFree(this.segmentIndexes);
+        ArrayFree(this.segmentLefts);
+        ArrayFree(this.segmentRights);
+        this.segmentCount = 0;
+        this.segmentOrderValid = false;
         ResetLastError();
         int removedCount = ObjectsDeleteAll(this.chartId, this.prefix, -1, OBJ_LABEL);
         if (GetLastError() == 0) {
@@ -366,6 +373,24 @@ public:
     }
 
 private:
+    /** 今回の配置で参照する有効線分の元配列位置。 */
+    int segmentIndexes[];
+
+    /** 有効線分の左端。通常は新しい足から古い足へ非増加順。 */
+    int segmentLefts[];
+
+    /** 有効線分の右端。 */
+    int segmentRights[];
+
+    /** 有効線分の件数。 */
+    int segmentCount;
+
+    /** 左右端がともに非増加順で二分探索できる場合true。 */
+    bool segmentOrderValid;
+
+    /** 候補配列の確保に失敗した配置は次回再試行する。 */
+    bool candidateStorageReady;
+
     /** 描画対象のチャート。 */
     long chartId;
 
@@ -476,7 +501,100 @@ private:
     }
 
     /**
-     * 文字幅にかかる全線分を横方向で切り取り、その範囲の上下端を求める。
+     * 欠損を跨がない有効線分の横範囲を、配置開始時に一度だけ索引化する。
+     */
+    bool prepareSegmentIndex(const CurrencyStrengthRankGapLinePoint &fromPoints[]) {
+        this.segmentCount = 0;
+        this.segmentOrderValid = true;
+        int capacity = MathMax(0, ArraySize(fromPoints) - 1);
+        if (ArrayResize(this.segmentIndexes, capacity) != capacity
+                || ArrayResize(this.segmentLefts, capacity) != capacity
+                || ArrayResize(this.segmentRights, capacity) != capacity) {
+            return false;
+        }
+
+        for (int i = 0; i < capacity; i++) {
+            if (!fromPoints[i].valid || !fromPoints[i + 1].valid
+                    || fromPoints[i].time <= fromPoints[i + 1].time) {
+                continue;
+            }
+
+            int left = MathMin(fromPoints[i].left, fromPoints[i + 1].left);
+            int right = MathMax(fromPoints[i].left, fromPoints[i + 1].left);
+            int index = this.segmentCount;
+            if (index > 0 && (left > this.segmentLefts[index - 1] || right > this.segmentRights[index - 1])) {
+                this.segmentOrderValid = false;
+            }
+
+            this.segmentIndexes[index] = i;
+            this.segmentLefts[index] = left;
+            this.segmentRights[index] = right;
+            this.segmentCount++;
+        }
+
+        return true;
+    }
+
+    /**
+     * 文字幅と接する線分も含めた索引範囲を求める。座標順が不規則なら全範囲を返す。
+     */
+    void getSegmentRange(const int fromLeft, const int fromRight, int &toStart, int &toEnd) {
+        toStart = 0;
+        toEnd = this.segmentCount;
+        if (!this.segmentOrderValid) {
+            return;
+        }
+
+        int left = 0;
+        int right = this.segmentCount;
+        while (left < right) {
+            int middle = left + (right - left) / 2;
+            if (this.segmentLefts[middle] > fromRight) {
+                left = middle + 1;
+            } else {
+                right = middle;
+            }
+        }
+
+        toStart = left;
+        right = this.segmentCount;
+        while (left < right) {
+            int middle = left + (right - left) / 2;
+            if (this.segmentRights[middle] >= fromLeft) {
+                left = middle + 1;
+            } else {
+                right = middle;
+            }
+        }
+
+        toEnd = left;
+    }
+
+    /**
+     * 横方向に3pxの余白を含めて重なる配置済み文字を、元の順序で一度だけ集める。
+     * @return 候補件数。配列確保失敗時は-1。
+     */
+    int collectLabelCandidates(const int fromLeft, const int fromWidth, const int fromUsed, int &toIndexes[]) {
+        if (ArrayResize(toIndexes, fromUsed) != fromUsed) {
+            this.candidateStorageReady = false;
+
+            return -1;
+        }
+
+        int count = 0;
+        for (int i = 0; i < fromUsed; i++) {
+            if (fromLeft < this.items[i].left + this.items[i].width + 3
+                    && fromLeft + fromWidth + 3 > this.items[i].left) {
+                toIndexes[count] = i;
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /**
+     * 文字幅にかかる線分だけを横方向で切り取り、その範囲の上下端を求める。
      * 欠損を跨いで接続せず、折り返し・同じ横座標の頂点も含める。
      */
     void findLineBounds(const CurrencyStrengthRankGapLinePoint &fromPoints[],
@@ -484,10 +602,14 @@ private:
             int &toTop, int &toBottom) {
         double top = fromPointY;
         double bottom = fromPointY;
-        for (int i = 0; i < ArraySize(fromPoints) - 1; i++) {
+        int start = 0;
+        int end = 0;
+        this.getSegmentRange(fromLeft, fromRight, start, end);
+        for (int i = start; i < end; i++) {
+            int index = this.segmentIndexes[i];
             double segmentTop = 0.0;
             double segmentBottom = 0.0;
-            if (!this.getSegmentBounds(fromPoints[i], fromPoints[i + 1], fromLeft, fromRight,
+            if (!this.getSegmentBounds(fromPoints[index], fromPoints[index + 1], fromLeft, fromRight,
                     segmentTop, segmentBottom)) {
                 continue;
             }
@@ -590,6 +712,12 @@ private:
             top = MathMin(maximumTop, MathMin(fromLineTop, fromZeroY) - lineGap - fromLabelHeight);
         }
 
+        int labelIndexes[];
+        int labelCount = this.collectLabelCandidates(fromLeft, fromLabelWidth, fromUsed, labelIndexes);
+        if (labelCount < 0) {
+            return false;
+        }
+
         while (top >= minimumTop && top <= maximumTop) {
             int nextTop = top;
             for (int i = 0; i < ArraySize(this.obstacles); i++) {
@@ -604,15 +732,16 @@ private:
                 }
             }
 
-            for (int i = 0; i < fromUsed; i++) {
-                if (!this.overlapsLabel(fromLeft, top, fromLabelWidth, fromLabelHeight, this.items[i])) {
+            for (int i = 0; i < labelCount; i++) {
+                int index = labelIndexes[i];
+                if (!this.overlapsLabel(fromLeft, top, fromLabelWidth, fromLabelHeight, this.items[index])) {
                     continue;
                 }
 
                 if (fromAbove) {
-                    nextTop = MathMin(nextTop, this.items[i].top - 3 - fromLabelHeight);
+                    nextTop = MathMin(nextTop, this.items[index].top - 3 - fromLabelHeight);
                 } else {
-                    nextTop = MathMax(nextTop, this.items[i].top + this.items[i].height + 3);
+                    nextTop = MathMax(nextTop, this.items[index].top + this.items[index].height + 3);
                 }
             }
 
@@ -676,12 +805,18 @@ private:
                 tops[4 + j * 2] = centerTop + distance;
             }
 
+            int labelIndexes[];
+            int labelCount = this.collectLabelCandidates(left, fromLabelWidth, fromUsed, labelIndexes);
+            if (labelCount < 0) {
+                return false;
+            }
+
             int bestDistance = fromHeight + 1;
             for (int j = 0; j < ArraySize(tops); j++) {
                 int top = MathMax(minimumTop, MathMin(maximumTop, tops[j]));
                 int distance = MathAbs(top - centerTop);
                 if (distance >= bestDistance || !this.isTopFree(fromPoints, left, top,
-                        fromLabelWidth, fromLabelHeight, lineGap, fromUsed)) {
+                        fromLabelWidth, fromLabelHeight, lineGap, labelIndexes, labelCount)) {
                     continue;
                 }
 
@@ -703,23 +838,27 @@ private:
      */
     bool isTopFree(const CurrencyStrengthRankGapLinePoint &fromPoints[], const int fromLeft,
             const int fromTop, const int fromWidth, const int fromHeight,
-            const int fromLineGap, const int fromUsed) {
+            const int fromLineGap, const int &fromLabelIndexes[], const int fromLabelCount) {
         for (int i = 0; i < ArraySize(this.obstacles); i++) {
             if (this.overlapsObstacle(fromLeft, fromTop, fromWidth, fromHeight, this.obstacles[i])) {
                 return false;
             }
         }
 
-        for (int i = 0; i < fromUsed; i++) {
-            if (this.overlapsLabel(fromLeft, fromTop, fromWidth, fromHeight, this.items[i])) {
+        for (int i = 0; i < fromLabelCount; i++) {
+            if (this.overlapsLabel(fromLeft, fromTop, fromWidth, fromHeight, this.items[fromLabelIndexes[i]])) {
                 return false;
             }
         }
 
-        for (int i = 0; i < ArraySize(fromPoints) - 1; i++) {
+        int start = 0;
+        int end = 0;
+        this.getSegmentRange(fromLeft - 2, fromLeft + fromWidth + 2, start, end);
+        for (int i = start; i < end; i++) {
+            int index = this.segmentIndexes[i];
             double segmentTop = 0.0;
             double segmentBottom = 0.0;
-            if (this.getSegmentBounds(fromPoints[i], fromPoints[i + 1], fromLeft - 2,
+            if (this.getSegmentBounds(fromPoints[index], fromPoints[index + 1], fromLeft - 2,
                     fromLeft + fromWidth + 2, segmentTop, segmentBottom)
                     && segmentBottom > fromTop - fromLineGap
                     && segmentTop < fromTop + fromHeight + fromLineGap) {
