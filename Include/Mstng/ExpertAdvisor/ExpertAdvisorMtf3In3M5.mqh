@@ -190,11 +190,15 @@ protected:
     }
 
     /**
-     * 前回の補正分析を破棄し、今回の判定結果を初期化する。
+     * 前回の補正結果を消去し、分析オブジェクトを保持したまま今回の判定を初期化する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
-        this.releaseCorrectedElliotAll();
+        if (this.correctedElliotAll != NULL) {
+            this.correctedElliotAll.resetForAnalysis();
+        }
+
+        this.correctedTimeFrame = PERIOD_CURRENT;
         this.judgmentAnalysisRejectReason = "";
     }
 
@@ -260,7 +264,10 @@ protected:
             }
         }
 
-        this.correctedElliotAll = new ElliotAll(this.marketContext);
+        if (this.correctedElliotAll == NULL) {
+            this.correctedElliotAll = new ElliotAll(this.marketContext);
+        }
+
         if (this.correctedElliotAll == NULL
                 || !this.correctedElliotAll.analyzeWithDirectionCorrection(
                     fromOriginal, correctionTimeFrame, originalCurrent.isBuy)) {

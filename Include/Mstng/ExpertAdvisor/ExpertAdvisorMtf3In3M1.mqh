@@ -129,12 +129,16 @@ protected:
     }
 
     /**
-     * 共通の診断状態を初期化し、前回の補正分析を解放する。
+     * 共通の診断状態と補正結果を初期化し、補正分析オブジェクトは再利用のため保持する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
         ExpertAdvisorMTF_3in3::resetStrategySpecificAnalysisOutcome();
         this.correctionPreparationPending = false;
-        this.releaseCorrectedElliotAll();
+        if (this.correctedElliotAll != NULL) {
+            this.correctedElliotAll.resetForAnalysis();
+        }
+
+        this.correctedTimeFrame = PERIOD_CURRENT;
     }
 
     /**
@@ -164,7 +168,10 @@ protected:
             return fromOriginal;
         }
 
-        this.correctedElliotAll = new ElliotAll(this.marketContext);
+        if (this.correctedElliotAll == NULL) {
+            this.correctedElliotAll = new ElliotAll(this.marketContext);
+        }
+
         if (this.correctedElliotAll == NULL
                 || !this.correctedElliotAll.analyzeWithDirectionCorrection(
                     fromOriginal, correctionTimeFrame, fromOriginal.elliotCurrent.isBuy)) {

@@ -187,7 +187,7 @@ public:
     }
     
     /**
-     * 同じ市場で次の通常分析を始める前に、前回結果と実行設定を初期化する。
+     * 同じ市場で次の分析を始める前に、前回結果と実行設定を初期化する。
      * 時間足管理・時間足別Elliot・一覧の配列領域を再利用し、波動結果は毎回破棄する。
      * 呼出側は、実行設定・共有ハンドル・通貨強弱を再設定してからanalyzeを呼ぶ。
      */
@@ -322,7 +322,7 @@ public:
     /**
      * 元分析の入力値を保持した別インスタンスへH1・M15・M5・M1用の補正波動を構築する。
      *
-     * MN1から現在足まで独立したElliotを生成する。H1はD1またはH4、M15はD1・H4・H1、M5・M1はD1・H4・H1・M15の
+     * MN1から現在足まで元分析から独立したElliotを再利用する。H1はD1またはH4、M15はD1・H4・H1、M5・M1はD1・H4・H1・M15の
      * 分析方向だけを変更し、下位足を補正済みの親波動で再分析する。元分析は変更しない。
      * 波動内部は時系列を再取得するため、前後の直近2足OHLCとバー時刻を確認する。
      * 過去の全履歴を固定した再計算ではない。
@@ -341,7 +341,7 @@ public:
             return false;
         }
 
-        this.isAnalysisSucceeded = false;
+        this.resetForAnalysis();
 
         ENUM_TIMEFRAMES currentTimeFrame = fromOriginal.marketContext.timeFrame;
         bool isCorrectionSupported = (currentTimeFrame == PERIOD_M5 || currentTimeFrame == PERIOD_M1)
@@ -362,7 +362,13 @@ public:
             return false;
         }
 
-        this.setMarketContext(fromOriginal.marketContext);
+        if (this.marketContext.symbolName != fromOriginal.marketContext.symbolName
+                || this.marketContext.timeFrame != fromOriginal.marketContext.timeFrame
+                || this.marketContext.digits != fromOriginal.marketContext.digits
+                || this.marketContext.timeFrameLabel != fromOriginal.marketContext.timeFrameLabel) {
+            this.setMarketContext(fromOriginal.marketContext);
+        }
+
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         uint startCount = GetTickCount();
 
@@ -418,7 +424,7 @@ public:
                 analysisIsBuy = fromIsBuy;
             }
 
-            Elliot *elliot = new Elliot(originalElliot.marketContext);
+            Elliot *elliot = this.acquireElliot(originalElliot.marketContext);
             if (elliot == NULL) {
                 this.logger.error(__FUNCTION__, "corrected Elliot allocation failed.");
                 isSucceeded = false;
