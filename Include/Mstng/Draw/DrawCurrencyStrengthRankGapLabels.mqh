@@ -15,6 +15,7 @@
 #include <Mstng\Draw\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaPanel.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\DrawTextSizeCache.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -152,12 +153,13 @@ public:
             fromSubWindow, width, height, offset, firstVisible, visibleBars, scale, count,
             minimum, maximum, shiftSize, (int)shifted);
         string coordinateViewKey = viewKey;
-        if (!TextSetFont("MS Gothic", -90) || !this.prepareObstacles(fromSubWindow, width, viewKey)) {
+        if (!this.textSizeCache.prepare("MS Gothic", -90) || !this.prepareObstacles(fromSubWindow, width, viewKey)) {
             this.lastViewKey = "";
 
             return false;
         }
 
+        viewKey += ":" + this.textSizeCache.getContextKey();
         if (!fromDataChanged && this.lastViewKey == viewKey && this.objectsReady(fromSubWindow)) {
             return true;
         }
@@ -235,7 +237,7 @@ public:
             for (int j = 0; j < 2; j++) {
                 uint labelWidth = 0;
                 uint labelHeight = 0;
-                if (!TextGetSize(texts[j], labelWidth, labelHeight) || labelWidth == 0 || labelHeight == 0) {
+                if (!this.textSizeCache.getSize(texts[j], labelWidth, labelHeight)) {
                     succeeded = false;
                     pairReady = false;
                     break;
@@ -304,7 +306,7 @@ public:
 
             uint labelWidth = 0;
             uint labelHeight = 0;
-            if (!TextGetSize(text, labelWidth, labelHeight) || labelWidth == 0 || labelHeight == 0) {
+            if (!this.textSizeCache.getSize(text, labelWidth, labelHeight)) {
                 succeeded = false;
                 continue;
             }
@@ -344,6 +346,7 @@ public:
      * このインスタンスが所有するラベルだけを削除する。
      */
     void clear() {
+        this.textSizeCache.clear();
         ArrayFree(this.segmentIndexes);
         ArrayFree(this.segmentLefts);
         ArrayFree(this.segmentRights);
@@ -362,6 +365,9 @@ public:
     }
 
 private:
+    /** 順位・差分・見出しの実測文字サイズ。 */
+    DrawTextSizeCache textSizeCache;
+
     /** 今回の配置で参照する有効線分の元配列位置。 */
     int segmentIndexes[];
 
@@ -428,7 +434,7 @@ private:
         if (this.shortName != "") {
             uint textWidth = 0;
             uint textHeight = 0;
-            if (!TextGetSize(this.shortName + "  -7  8  8", textWidth, textHeight)) {
+            if (!this.textSizeCache.getSize(this.shortName + "  -7  8  8", textWidth, textHeight)) {
                 return false;
             }
 
