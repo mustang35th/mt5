@@ -465,11 +465,11 @@ private:
     }
 
     /**
-     * 通常版と同じM1専用クラスを、描画・メール経路なしで生成する。
+     * 通常版と同じM1のみのGMMA条件で、描画・メール経路なしの判定クラスを生成する。
      */
     ExpertAdvisorMTF_3in3 *createStrategy(MarketContext &fromMarketContext) {
         return new ExpertAdvisorMtf3In3M1Indicator(fromMarketContext, false,
-            this.config.entryConfig.m1DirectionCorrectionEnabled);
+            this.config.entryConfig.m1DirectionCorrectionEnabled, false);
     }
 
     /**

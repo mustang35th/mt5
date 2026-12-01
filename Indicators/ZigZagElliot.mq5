@@ -124,15 +124,17 @@
  *
  * 【エリオット波動】固定
  * ・M5・M1の主波が、それぞれ第1波・第3波・第5波のいずれか。
+ * ・採用したD1のElliot波動方向（▲／▼）が売買方向と一致。買いは▲、売りは▼。
+ * ・D1のBuySell補正は可能。補正時は再分析後の波動で確認し、D1の波番号は制限しない。
  *
  * 【EMA200】固定
  * ・H1のEMA200判定が売買方向と一致。
  *
  * 【GMMA】固定
- * ・対象はM5確定足（shift=1）とM1の既存分析値（shift=0）。
- * ・買い：両足のトレンド・クロス継続値が、すべて2以上。
- * ・売り：両足のトレンド・クロス継続値が、すべて-2以下。
- * ・M5確定足の判定値はINFOログで確認する。従来の表・DBのGMMA値はshift=0。
+ * ・対象はM1の既存分析値（shift=0）のみ。M5 GMMAは条件に使用しない。
+ * ・買い：M1のトレンド・クロス継続値が、両方2以上。
+ * ・売り：M1のトレンド・クロス継続値が、両方-2以下。
+ * ・M5 GMMAの表・DB表示は維持する。
  *
  * 【通貨強弱】設定可能：ON
  * ・長中期・中短期の両方で、買いは基軸通貨が決済通貨より強いこと。売りは逆。
@@ -159,7 +161,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.32"
+#property version   "3.34"
 #property indicator_chart_window
 
 #property indicator_buffers 7

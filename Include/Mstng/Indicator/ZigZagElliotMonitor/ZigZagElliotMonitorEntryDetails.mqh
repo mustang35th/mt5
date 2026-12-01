@@ -187,11 +187,11 @@ private:
             case MTF3IN3_JUDGE_ZIGZAG:
                 return "M1 ZigZag追加中";
             case MTF3IN3_JUDGE_WAVE:
-                return "M5/M1波動未達";
+                return "D1方向・M5/M1波動未達";
             case MTF3IN3_JUDGE_GMMA_TREND:
-                return "M5/M1 GMMAトレンド未達";
+                return "M1 GMMAトレンド未達";
             case MTF3IN3_JUDGE_GMMA_CROSS:
-                return "M5/M1 GMMAクロス未達";
+                return "M1 GMMAクロス未達";
             case MTF3IN3_JUDGE_EMA200:
                 return "H1 EMA200方向未達・取得不可";
             case MTF3IN3_JUDGE_NOT_EVALUATED:

@@ -1,5 +1,17 @@
 # ZigZagElliot
 
+## M1にD1のElliot波動方向を追加（v3.34）
+
+通常版・Monitor（v1.44）のM1エントリーでは、採用したD1の最新Waveが買いで上昇（▲）、売りで下降（▼）であることを必須にします。BuySellの一致とは別の条件です。D1を含む上位足片足補正は維持し、補正時は再分析後のD1波動を確認します。D1波動・ポイントを取得できない場合は通過させず、D1の波番号は制限しません。M5・M1の第1／3／5波条件も引き続き必要です。
+
+新規Runは `MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42`（補正ON時は `_CORRECTED`）、設定は `m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY` を記録します。過去Runは変更しません。
+
+## M1のGMMAをM1だけに変更（v3.33）
+
+通常版ZigZagElliotのM1エントリーでは、M1現在足（shift=0）のトレンド・クロス継続値がBUYで両方2以上、SELLで両方-2以下であることを確認します。M5確定足のGMMA取得・判定は省略します。inputは追加せず、M5の方向・第1／3／5波条件、H1 EMA200、通貨強弱、その他の条件は維持します。M5 GMMAの表・DB保存も維持します。
+
+共通判定クラスの内部指定でM5 GMMA確認を省略します。Monitorもv1.43から同じM1のみの条件を使用します。INFOログはM1の値・待機理由だけを記録します。新規Runは `MTF3IN3_M1_M5_BASE_H1_EMA_GMMA_M1_ONLY_V41`（補正ON時は `_CORRECTED`）、設定は `m1GmmaCondition=M1_TREND_CROSS_2`・`m1M5GmmaRequired=false` で識別します。過去Runの条件は変更しません。以下のM5 GMMA追加・再利用の記載は変更履歴です。
+
 ## 保存パネルのJPY換算pips（v3.32）
 
 保存アラート・M5観測の共通パネルでは、上段の時間足一覧で「値幅」と「価格」の間に「JPY換算」を表示します。下段の詳細にも表示します。狭いパネルでElliotが一列にまとまる場合は、同じセルの末尾とツールチップにJPY換算を併記します。金額やロット数ではなく、保存した値幅を円建ての1pip価格幅（0.01円）へ換算した値です。

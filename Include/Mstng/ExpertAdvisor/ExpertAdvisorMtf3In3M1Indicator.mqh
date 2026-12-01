@@ -6,20 +6,22 @@
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
 /**
- * 通常版M1でM5型の方向・通貨強弱条件と、M5確定足・M1のGMMAを確認する。
- * 波動・距離・スプレッド・回数管理は既存M1判定を使用する。
+ * M1でM5型の方向・通貨強弱条件とGMMAを確認する。通常版はM1のみを使用する。
+ * D1波動方向を追加確認し、M5・M1の波番号・距離・スプレッド・回数管理は既存M1判定を使用する。
  */
 class ExpertAdvisorMtf3In3M1Indicator : public ExpertAdvisorMtf3In3M1 {
 public:
     /**
-     * 通常版専用条件を初期化する。上位足補正のON/OFFは従来inputを使用する。
+     * 共通条件を初期化する。通常版・MonitorはM5 GMMA確認を省略する。
      */
     ExpertAdvisorMtf3In3M1Indicator(MarketContext &fromMarketContext,
-            bool fromIsDrawArrow = true, bool fromDirectionCorrectionEnabled = true)
+            bool fromIsDrawArrow = true, bool fromDirectionCorrectionEnabled = true,
+            bool fromM5GmmaRequired = true)
         : ExpertAdvisorMtf3In3M1(fromMarketContext, fromIsDrawArrow,
             H1_W1_CONFIRMATION_OBSERVE_ONLY, H1_DIRECTION_ALIGNMENT_D1_TO_H1,
             H1_EMA200_CONFIRMATION_H1_ONLY, fromDirectionCorrectionEnabled) {
         this.lastGmmaState = "";
+        this.m5GmmaRequired = fromM5GmmaRequired;
     }
 
     /**
@@ -46,6 +48,26 @@ protected:
     }
 
     /**
+     * M5・M1の主波条件に加え、採用したD1波動の上下方向が売買方向と一致するか確認する。
+     * BuySellの片足補正は維持し、D1補正時は再分析したWaveを使用する。D1の波番号は制限しない。
+     */
+    virtual bool isTimeFrameWaveConditionMatched() override {
+        if (!ExpertAdvisorMtf3In3M1::isTimeFrameWaveConditionMatched()
+                || this.marketContext.timeFrame != PERIOD_M1 || this.elliotAll == NULL) {
+            return false;
+        }
+
+        Elliot *d1 = this.elliotAll.getElliot(PERIOD_D1);
+        if (d1 == NULL || d1.marketContext.timeFrame != PERIOD_D1
+                || d1.marketContext.symbolName != this.marketContext.symbolName
+                || d1.getLatestWave() == NULL || d1.getLatestPoint() == NULL) {
+            return false;
+        }
+
+        return d1.getLatestWave().isUptrend == this.isBuy;
+    }
+
+    /**
      * H1の実測EMA200方向がM1の売買方向に一致する場合だけ通過する。
      */
     virtual bool isTimeFrameEma200ConditionMatched() override {
@@ -60,7 +82,7 @@ protected:
     }
 
     /**
-     * M5確定足のトレンド・クロス、M1のトレンド・クロスを順に確認する。
+     * M1のトレンド・クロスを確認する。指定時だけM5確定足も先に確認する。
      * GMMAは補正前の実測値を使い、シグナル回数を消費する前に判定する。
      */
     virtual Mtf3In3JudgeStep evaluateGmmaJudgeStep() override {
@@ -85,28 +107,30 @@ protected:
 
         m1Trend = m1.oscillator.gmmaTrendCount;
         m1Cross = m1.oscillator.gmmaCrossCount;
-        OscillatorHandlePool *pool = sourceAnalysis.getOscillatorHandlePool();
-        if (pool == NULL) {
-            return this.recordGmmaState("M5_GMMA_UNAVAILABLE", MTF3IN3_JUDGE_GMMA_TREND,
-                m5Trend, m5Cross, m1Trend, m1Cross);
-        }
+        if (this.m5GmmaRequired) {
+            OscillatorHandlePool *pool = sourceAnalysis.getOscillatorHandlePool();
+            if (pool == NULL) {
+                return this.recordGmmaState("M5_GMMA_UNAVAILABLE", MTF3IN3_JUDGE_GMMA_TREND,
+                    m5Trend, m5Cross, m1Trend, m1Cross);
+            }
 
-        // 元分析のハンドルを借用し、判定終了時も共有プールの所有権を維持する。
-        MarketContext m5Context(this.marketContext.symbolName, PERIOD_M5);
-        Gmma confirmedM5Gmma(m5Context, pool.getGmmaHandlePool());
-        double ema30 = 0.0;
-        double ema60 = 0.0;
-        if (!confirmedM5Gmma.getAnalysisValues(m5Context, m5Trend, m5Cross, ema30, ema60, 1)) {
-            return this.recordGmmaState("M5_GMMA_UNAVAILABLE", MTF3IN3_JUDGE_GMMA_TREND,
-                m5Trend, m5Cross, m1Trend, m1Cross);
+            // 元分析のハンドルを借用し、判定終了時も共有プールの所有権を維持する。
+            MarketContext m5Context(this.marketContext.symbolName, PERIOD_M5);
+            Gmma confirmedM5Gmma(m5Context, pool.getGmmaHandlePool());
+            double ema30 = 0.0;
+            double ema60 = 0.0;
+            if (!confirmedM5Gmma.getAnalysisValues(m5Context, m5Trend, m5Cross, ema30, ema60, 1)) {
+                return this.recordGmmaState("M5_GMMA_UNAVAILABLE", MTF3IN3_JUDGE_GMMA_TREND,
+                    m5Trend, m5Cross, m1Trend, m1Cross);
+            }
         }
 
         string reason = "GMMA_PASSED";
         Mtf3In3JudgeStep step = MTF3IN3_JUDGE_PASSED;
-        if (!this.isGmmaCountMatched(m5Trend)) {
+        if (this.m5GmmaRequired && !this.isGmmaCountMatched(m5Trend)) {
             reason = "M5_GMMA_TREND_WAIT";
             step = MTF3IN3_JUDGE_GMMA_TREND;
-        } else if (!this.isGmmaCountMatched(m5Cross)) {
+        } else if (this.m5GmmaRequired && !this.isGmmaCountMatched(m5Cross)) {
             reason = "M5_GMMA_CROSS_WAIT";
             step = MTF3IN3_JUDGE_GMMA_CROSS;
         } else if (!this.isGmmaCountMatched(m1Trend)) {
@@ -121,6 +145,9 @@ protected:
     }
 
 private:
+    /** M5確定足のGMMAを追加条件に使用する場合true。 */
+    bool m5GmmaRequired;
+
     /** 同一方向・理由の連続ログを抑制するための直近状態。 */
     string lastGmmaState;
 
@@ -148,10 +175,17 @@ private:
 
         string state = side + "|" + fromReason;
         if (state != this.lastGmmaState) {
-            this.logger.info(__FUNCTION__, StringFormat(
-                "M1 GMMA symbol=%s side=%s reason=%s M5Shift=1 M5Trend=%d M5Cross=%d M1Trend=%d M1Cross=%d",
-                this.marketContext.symbolName, side, fromReason,
-                fromM5Trend, fromM5Cross, fromM1Trend, fromM1Cross));
+            if (this.m5GmmaRequired) {
+                this.logger.info(__FUNCTION__, StringFormat(
+                    "M1 GMMA symbol=%s side=%s reason=%s M5Shift=1 M5Trend=%d M5Cross=%d M1Trend=%d M1Cross=%d",
+                    this.marketContext.symbolName, side, fromReason,
+                    fromM5Trend, fromM5Cross, fromM1Trend, fromM1Cross));
+            } else {
+                this.logger.info(__FUNCTION__, StringFormat(
+                    "M1 GMMA symbol=%s side=%s reason=%s M1Trend=%d M1Cross=%d",
+                    this.marketContext.symbolName, side, fromReason, fromM1Trend, fromM1Cross));
+            }
+
             this.lastGmmaState = state;
         }
 

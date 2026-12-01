@@ -94,6 +94,7 @@ public class ExpertAdvisorMtf3In3M1 : ExpertAdvisorMTF_3in3 {
 }
 public class ExpertAdvisorMtf3In3M1Indicator : ExpertAdvisorMtf3In3M1 {
     public ExpertAdvisorMtf3In3M1Indicator(MarketContext context,bool draw,bool correction) : base(context,draw,correction) {}
+    public ExpertAdvisorMtf3In3M1Indicator(MarketContext context,bool draw,bool correction,bool requireM5) : base(context,draw,correction,requireM5) {}
 }
 '''
 
@@ -249,12 +250,12 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
                 if(frame==PERIOD_M5 && input.m5D1ToM5EntryPolicyEnabled) {
                     CheckArgs(normal.Run(context,input),"ExpertAdvisorMtf3In3M5Indicator",context,true);
                 } else if(frame==PERIOD_M1) {
-                    CheckArgs(normal.Run(context,input),"ExpertAdvisorMtf3In3M1Indicator",context,true,input.m1DirectionCorrectionEnabled);
+                    CheckArgs(normal.Run(context,input),"ExpertAdvisorMtf3In3M1Indicator",context,true,input.m1DirectionCorrectionEnabled,false);
                 } else {
                     Check(normal.Run(context,input).Signature()==ExpertAdvisorMtf3In3Factory.create(context,expected).Signature(),"normal caller keeps factory outside dedicated M5 policy");
                 }
                 if(frame==PERIOD_M1) {
-                    CheckArgs(monitor.Run(context,input),"ExpertAdvisorMtf3In3M1Indicator",context,false,input.m1DirectionCorrectionEnabled);
+                    CheckArgs(monitor.Run(context,input),"ExpertAdvisorMtf3In3M1Indicator",context,false,input.m1DirectionCorrectionEnabled,false);
                     input.isDrawArrow=false;
                     var monitored=monitor.Run(context,input);
                     var displayed=normal.Run(context,input);

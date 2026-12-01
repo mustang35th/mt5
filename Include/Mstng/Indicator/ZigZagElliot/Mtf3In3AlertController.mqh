@@ -134,7 +134,7 @@ public:
                 this.marketContext, strategyConfig.isDrawArrow);
         } else if (this.marketContext.timeFrame == PERIOD_M1) {
             this.expertAdvisorMtf3In3 = new ExpertAdvisorMtf3In3M1Indicator(
-                this.marketContext, strategyConfig.isDrawArrow, strategyConfig.m1DirectionCorrectionEnabled);
+                this.marketContext, strategyConfig.isDrawArrow, strategyConfig.m1DirectionCorrectionEnabled, false);
         } else {
             this.expertAdvisorMtf3In3 = ExpertAdvisorMtf3In3Factory::create(
                 this.marketContext, strategyConfig);
@@ -628,7 +628,7 @@ private:
         this.databaseRun.strategy = "MTF_3in3";
         this.databaseRun.strategyVersion = "MTF3IN3_V6";
         if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.databaseRun.strategyVersion = "MTF3IN3_M1_M5_BASE_H1_EMA_GMMA_M5_M1_V40";
+            this.databaseRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42";
             if (this.config.m1DirectionCorrectionEnabled) {
                 this.databaseRun.strategyVersion += "_CORRECTED";
             }
@@ -714,11 +714,12 @@ private:
             + (string)this.config.h1DirectionCorrectionEnabled;
         if (this.marketContext.timeFrame == PERIOD_M1) {
             inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
+            inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
             inputText += "|m1Ema200DirectionPolicy=H1_ONLY";
             inputText += "|m1Ema200DistancePolicy=NONE";
             inputText += "|m1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY";
-            inputText += "|m1GmmaCondition=M5_CONFIRMED_AND_M1_TREND_CROSS_2";
-            inputText += "|m1M5GmmaShift=1";
+            inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
+            inputText += "|m1M5GmmaRequired=false";
             inputText += "|m1CurrencyStrengthGapDirectionMode="
                 + IntegerToString((int)this.config.m1CurrencyStrengthGapDirectionMode);
             if (this.config.isLongMediumGapDirectionEnabled(PERIOD_M1)) {

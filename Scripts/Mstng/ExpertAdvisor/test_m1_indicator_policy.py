@@ -6,6 +6,77 @@ from test_mtf3in3_factory_config import DIRECTORY, ROOT, code_only, method, run_
 
 
 class M1IndicatorPolicyTests(unittest.TestCase):
+    def test_adopted_d1_wave_direction_and_existing_m5_m1_waves(self):
+        source = (DIRECTORY / 'ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
+        base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
+
+        def wrap(text, name, signature):
+            body = syntax(method(text, name))
+            body = re.sub(r'\bElliot\s*\*', 'Elliot ', body)
+            body = body.replace('ExpertAdvisorMtf3In3M1.', 'base.')
+            return 'public ' + signature + '{' + body + '}\n'
+
+        fixture = r'''
+using System;
+public class Api {public const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_D1=16408;}
+public class Context {public int timeFrame;public string symbolName="USDJPY";}
+public class Point {public string elliotLabel="1";}
+public class Wave {public bool isUptrend=true;}
+public class Elliot {
+ public Context marketContext;public bool isBuy=true;public Point point=new Point();public Wave wave=new Wave();
+ public Elliot(int frame){marketContext=new Context{timeFrame=frame};}
+ public Point getLatestPoint(){return point;}public Wave getLatestWave(){return wave;}
+}
+public class Analysis : Api {
+ public Elliot d1=new Elliot(PERIOD_D1);
+ public Elliot getElliot(int frame){if(frame!=PERIOD_D1)throw new Exception("unexpected frame");return d1;}
+}
+public class Legacy : Api {
+ public Context marketContext=new Context{timeFrame=PERIOD_M1};public bool isBuy=true;
+ public Analysis elliotAll=new Analysis();
+ public Elliot elliotM5=new Elliot(PERIOD_M5),elliotM1=new Elliot(PERIOD_M1);
+'''
+        fixture += wrap(base, 'isEntryWave', 'bool isEntryWave(Elliot fromElliot)')
+        fixture += wrap(base, 'isTimeFrameWaveConditionMatched', 'virtual bool isTimeFrameWaveConditionMatched()')
+        fixture += '}\npublic class Strategy : Legacy {\n'
+        fixture += wrap(source, 'isTimeFrameWaveConditionMatched', 'override bool isTimeFrameWaveConditionMatched()')
+        fixture += r'''
+ static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
+ public static string Run(){
+  foreach(bool side in new[]{true,false}){
+   foreach(bool up in new[]{true,false}){
+    foreach(string m5 in new[]{"1","2","3","5","A","C"}){
+     foreach(string m1 in new[]{"1","2","3","5","A","C"}){
+      var current=new Strategy();current.isBuy=side;
+      current.elliotAll.d1.wave.isUptrend=up;current.elliotAll.d1.isBuy=side;
+      current.elliotM5.point.elliotLabel=m5;current.elliotM1.point.elliotLabel=m1;
+      bool expected=up==side && (m5=="1"||m5=="3"||m5=="5") && (m1=="1"||m1=="3"||m1=="5");
+      Check(current.isTimeFrameWaveConditionMatched()==expected,"D1 wave and M5/M1 labels");
+     }
+    }
+   }
+   var adopted=new Strategy();adopted.isBuy=side;
+   var original=new Analysis();original.d1.wave.isUptrend=!side;
+   adopted.elliotAll.d1.wave.isUptrend=side;
+   foreach(string label in new[]{"1","2","3","4","5","A","B","C"}){
+    adopted.elliotAll.d1.point.elliotLabel=label;
+    Check(adopted.isTimeFrameWaveConditionMatched(),"adopted D1 wave passes regardless of D1 number or original wave");
+   }
+   adopted.elliotAll.d1.isBuy=side;adopted.elliotAll.d1.wave.isUptrend=!side;
+   Check(!adopted.isTimeFrameWaveConditionMatched(),"aligned BuySell cannot bypass opposing Wave");
+  }
+  var missing=new Strategy();missing.elliotAll.d1=null;Check(!missing.isTimeFrameWaveConditionMatched(),"missing D1");
+  missing=new Strategy();missing.elliotAll.d1.wave=null;Check(!missing.isTimeFrameWaveConditionMatched(),"missing wave");
+  missing=new Strategy();missing.elliotAll.d1.point=null;Check(!missing.isTimeFrameWaveConditionMatched(),"missing point");
+  missing=new Strategy();missing.elliotAll.d1.marketContext.timeFrame=PERIOD_M5;Check(!missing.isTimeFrameWaveConditionMatched(),"wrong frame");
+  missing=new Strategy();missing.elliotAll.d1.marketContext.symbolName="EURUSD";Check(!missing.isTimeFrameWaveConditionMatched(),"wrong symbol");
+  missing=new Strategy();missing.elliotAll=null;Check(!missing.isTimeFrameWaveConditionMatched(),"missing analysis");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture, '[Strategy]::Run()'))
+
     def test_gmma_boundaries_correction_scope_and_ema_direction(self):
         source = (DIRECTORY / 'ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
         base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
@@ -26,7 +97,7 @@ class M1IndicatorPolicyTests(unittest.TestCase):
             if 'Gmma confirmedM5Gmma(' in body:
                 body = body.replace('Gmma confirmedM5Gmma(m5Context, pool.getGmmaHandlePool());',
                                     'using (Gmma confirmedM5Gmma=new Gmma(m5Context, pool.getGmmaHandlePool())) {')
-                body += '\n}'
+                body = body.replace('string reason =', '}\nstring reason =')
             return 'public ' + signature + '{\n' + body + '\n}\n'
 
         fixture = r'''
@@ -84,6 +155,7 @@ public class Strategy : Legacy {
  public MarketContext marketContext=new MarketContext("USDJPY",PERIOD_M1);
  public ElliotAll elliotAll=new ElliotAll();public bool isBuy=true;
  public GmmaHandlePool confirmedM5Gmma {get{return elliotAll.pool.gmma;}}
+ public bool m5GmmaRequired=true;
  public Logger logger=new Logger();public string lastGmmaState="";
  public ElliotAll getSourceElliotAll(){return elliotAll;}
 '''
@@ -101,27 +173,33 @@ public class Strategy : Legacy {
  static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
  public static string Run(){
   foreach(bool side in new[]{true,false}){
+   foreach(bool requireM5 in new[]{false,true}){
    foreach(int position in new[]{0,1,2,3}){
     foreach(int count in new[]{-3,-2,-1,0,1,2,3}){
-     var strategy=new Strategy();strategy.isBuy=side;int pass=side?2:-2;
+     var strategy=new Strategy();strategy.isBuy=side;strategy.m5GmmaRequired=requireM5;int pass=side?2:-2;
      strategy.confirmedM5Gmma.trend=strategy.confirmedM5Gmma.cross=pass;
      var m1=strategy.elliotAll.elliotCurrent.oscillator;m1.gmmaTrendCount=m1.gmmaCrossCount=pass;
      if(position==0)strategy.confirmedM5Gmma.trend=count;
      if(position==1)strategy.confirmedM5Gmma.cross=count;
      if(position==2)m1.gmmaTrendCount=count;
      if(position==3)m1.gmmaCrossCount=count;
-     bool expected=side?count>=2:count<=-2;int step=strategy.evaluateGmmaJudgeStep();
+     bool expected=(!requireM5 && position<2) || (side?count>=2:count<=-2);int step=strategy.evaluateGmmaJudgeStep();
      Check((step==MTF3IN3_JUDGE_PASSED)==expected,"GMMA threshold "+side+"/"+position+"/"+count);
      string[] reasons={"M5_GMMA_TREND_WAIT","M5_GMMA_CROSS_WAIT","M1_GMMA_TREND_WAIT","M1_GMMA_CROSS_WAIT"};
      Check(strategy.lastGmmaState.Contains(expected?"GMMA_PASSED":reasons[position]),"wait reason");
-     Check(strategy.confirmedM5Gmma.lastShift==1 && strategy.confirmedM5Gmma.lastFrame==PERIOD_M5,"closed M5 only");
+     Check(strategy.confirmedM5Gmma.lastShift==(requireM5?1:-1),"M5 read only when required");
      strategy.evaluateGmmaJudgeStep();Check(strategy.logger.lines.Count==1,"deduplicate same state");
     }
    }
   }
+  }
   var current=new Strategy();current.confirmedM5Gmma.available=false;
   Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED && current.lastGmmaState.Contains("M5_GMMA_UNAVAILABLE"),"failed CopyBuffer blocks");
-  current.confirmedM5Gmma.available=true;current.elliotAll.isAnalysisSucceeded=false;
+  current.m5GmmaRequired=false;
+  Check(current.evaluateGmmaJudgeStep()==MTF3IN3_JUDGE_PASSED,"normal ignores unavailable M5 GMMA");
+  current.elliotAll.pool=null;
+  Check(current.evaluateGmmaJudgeStep()==MTF3IN3_JUDGE_PASSED,"normal does not require M5 handles");
+  current.elliotAll.isAnalysisSucceeded=false;
   Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED,"failed analysis blocks");
   // Monitor creates/discards strategies while retaining the symbol's pool.
   var shared=new ElliotAll();int before=Gmma.disposals;
@@ -168,8 +246,9 @@ public class Strategy : Legacy {
         normal = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         self.assertRegex(normal, r'const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode\s*=\s*M1_CURRENCY_STRENGTH_GAP_OFF')
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
-        for value in ('MTF3IN3_M1_M5_BASE_H1_EMA_GMMA_M5_M1_V40', 'm1Ema200DirectionPolicy=H1_ONLY',
-                      'm1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY', 'm1M5GmmaShift=1',
+        for value in ('MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42', 'm1Ema200DirectionPolicy=H1_ONLY',
+                      'm1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY',
+                      'm1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY', 'm1GmmaCondition=M1_TREND_CROSS_2', 'm1M5GmmaRequired=false',
                       'D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED'):
             self.assertIn(value, controller)
 
