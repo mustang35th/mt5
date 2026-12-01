@@ -41,18 +41,80 @@ public:
             return;
         }
 
-        // 標準名で取得できないブローカーは、通貨属性が一致する銘柄を探す。
-        int count = SymbolsTotal(false);
-        for (int i = 0; i < count; i++) {
-            string symbol = SymbolName(i, false);
-            if (trySymbol(symbol, quote, false, fromResult)
-                    || trySymbol(symbol, quote, true, fromResult)) {
-                return;
-            }
-        }
+        tryBrokerSymbol(quote, fromResult);
     }
 
 private:
+    /**
+     * 標準名で取得できない場合の銘柄検索結果だけを、決済通貨ごとに最大16件保持する。
+     * 気配は毎回取得し、失敗・口座変更・銘柄数変更・60秒経過時は再検索する。
+     * 見つからなかった結果は保持せず、次回も取得を試みる。
+     */
+    static bool tryBrokerSymbol(const string fromQuote, JpyPipConversion &fromResult) {
+        static string cachedQuotes[16];
+        static string cachedSymbols[16];
+        static ulong resolvedTicks[16];
+        static string cachedServer = "";
+        static long cachedLogin = 0;
+        static int cachedCount = -1;
+        static int nextSlot = 0;
+
+        string server = AccountInfoString(ACCOUNT_SERVER);
+        long login = AccountInfoInteger(ACCOUNT_LOGIN);
+        int count = SymbolsTotal(false);
+        if (server != cachedServer || login != cachedLogin || count != cachedCount) {
+            for (int i = 0; i < ArraySize(cachedQuotes); i++) {
+                cachedQuotes[i] = "";
+                cachedSymbols[i] = "";
+                resolvedTicks[i] = 0;
+            }
+
+            cachedServer = server;
+            cachedLogin = login;
+            cachedCount = count;
+            nextSlot = 0;
+        }
+
+        ulong nowTick = GetTickCount64();
+        int slot = -1;
+        for (int i = 0; i < ArraySize(cachedQuotes); i++) {
+            if (cachedQuotes[i] == fromQuote) {
+                slot = i;
+                break;
+            }
+        }
+
+        if (slot >= 0) {
+            if (nowTick >= resolvedTicks[slot] && nowTick - resolvedTicks[slot] < 60000
+                    && (trySymbol(cachedSymbols[slot], fromQuote, false, fromResult)
+                        || trySymbol(cachedSymbols[slot], fromQuote, true, fromResult))) {
+                return true;
+            }
+
+            cachedQuotes[slot] = "";
+            cachedSymbols[slot] = "";
+        }
+
+        for (int i = 0; i < count; i++) {
+            string symbol = SymbolName(i, false);
+            if (trySymbol(symbol, fromQuote, false, fromResult)
+                    || trySymbol(symbol, fromQuote, true, fromResult)) {
+                if (slot < 0) {
+                    slot = nextSlot;
+                    nextSlot = (nextSlot + 1) % ArraySize(cachedQuotes);
+                }
+
+                cachedQuotes[slot] = fromQuote;
+                cachedSymbols[slot] = symbol;
+                resolvedTicks[slot] = nowTick;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * 直接ペアはBid、逆ペアはAskの逆数を使用し、未来の気配を拒否する。
      */

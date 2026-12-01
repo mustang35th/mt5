@@ -32,6 +32,27 @@ def projection_fixture():
             + extracted_methods(DAO, ("projection",)) + "}\n")
 
 
+def capture_methods():
+    source = (BASE / "Util/JpyPipConversionCapture.mqh").read_text(encoding="utf-8-sig")
+    capture = extracted_methods(source, ("capture", "tryBrokerSymbol", "trySymbol"))
+    capture = capture.replace("MqlTick tick;", "MqlTick tick=new MqlTick();")
+    capture = re.sub(r"\bbase\b", "baseCurrency", capture)
+    fields = []
+
+    def lift_array(match):
+        fields.append(f"static {match[1]}[] {match[2]}=new {match[1]}[{match[3]}];")
+        return ""
+
+    capture = re.sub(r"static (string|ulong) (\w+)\[(\d+)\];", lift_array, capture)
+
+    def lift_scalar(match):
+        fields.append(match[0])
+        return ""
+
+    capture = re.sub(r"static (?:string|long|int) \w+ = [^;]+;", lift_scalar, capture)
+    return "\n".join(fields) + "\n" + capture
+
+
 def panel_jpy_fixture():
     from test_elliot_panel import syntax
     source = (BASE / "Draw/ElliotPanelJpyAdapter.mqh").read_text(encoding="utf-8-sig")
@@ -50,19 +71,21 @@ def migration_columns():
 
 class JpyPipConversionTests(unittest.TestCase):
     def test_quote_capture_and_frozen_conversion(self):
-        source = (BASE / "Util/JpyPipConversionCapture.mqh").read_text(encoding="utf-8-sig")
-        capture = extracted_methods(source, ("capture", "trySymbol")).replace("MqlTick tick;", "MqlTick tick=new MqlTick();")
-        capture = re.sub(r"\bbase\b", "baseCurrency", capture)
+        capture = capture_methods()
         adapted = "using System;using System.Collections.Generic;\n" + conversion_fixture() + r'''
 public class RateUtil { public static double pipsToPrice(double amount,string symbol) { return symbol=="USDJPY" ? 0.01 : 0.0001; } }
 public class MqlTick { public long time;public double bid,ask; }
 public class JpyPipConversionCapture {
-    const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+    const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2,ACCOUNT_SERVER=3,ACCOUNT_LOGIN=4;
     const double EMPTY_VALUE=double.MaxValue;
     public static long now=100;
     public class Quote { public string symbol,baseCurrency,quoteCurrency;public long time=99;public double bid=150,ask=151; }
     public static List<Quote> quotes=new List<Quote>();
     static long TimeCurrent() { return now; }
+    static string AccountInfoString(int property) { return "Fixture"; }
+    static long AccountInfoInteger(int property) { return 1; }
+    static ulong GetTickCount64() { return 1000; }
+    static int ArraySize<T>(T[] values) { return values.Length; }
     static bool MathIsValidNumber(double value) { return !double.IsNaN(value) && !double.IsInfinity(value); }
     static string SymbolInfoString(string symbol,int property) {
         if(symbol=="EURUSD") return property==1 ? "EUR" : "USD";
@@ -98,6 +121,65 @@ public class JpyPipConversionCapture {
 }
 '''
         self.assertIn("PASS capture and conversion", run_csharp(adapted, "[JpyPipConversionCapture]::Run()\n"))
+
+    def test_symbol_cache_reuses_search_but_not_quotes(self):
+        adapted = "using System;using System.Collections.Generic;\n" + conversion_fixture() + r'''
+public class RateUtil {public static double pipsToPrice(double value,string symbol){return 0.0001;}}
+public class MqlTick {public long time;public double bid,ask;}
+public class Fixture {
+ const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2,ACCOUNT_SERVER=3,ACCOUNT_LOGIN=4;
+ const double EMPTY_VALUE=double.MaxValue;
+ static string server="BrokerA";static long login=1,now=1000;static ulong ticks=100;
+ static int searches,tickReads;
+ public class Quote {public string symbol,baseCurrency,quoteCurrency;public double bid=150,ask=151;public long time=999;public bool selectable=true;}
+ static List<Quote> quotes=new List<Quote>();
+ static long TimeCurrent(){return now;}static ulong GetTickCount64(){return ticks;}
+ static string AccountInfoString(int property){return server;}static long AccountInfoInteger(int property){return login;}
+ static int ArraySize<T>(T[] values){return values.Length;}
+ static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+ static string SymbolInfoString(string symbol,int property){
+  if(symbol.StartsWith("SRC:"))return property==1?"EUR":symbol.Substring(4);
+  foreach(var item in quotes)if(item.symbol==symbol)return property==1?item.baseCurrency:item.quoteCurrency;
+  return "";
+ }
+ static bool SymbolSelect(string symbol,bool selected){foreach(var item in quotes)if(item.symbol==symbol)return item.selectable;return false;}
+ static int SymbolsTotal(bool selected){return quotes.Count;}
+ static string SymbolName(int index,bool selected){searches++;return quotes[index].symbol;}
+ static bool SymbolInfoTick(string symbol,MqlTick tick){
+  tickReads++;foreach(var item in quotes)if(item.symbol==symbol){tick.time=item.time;tick.bid=item.bid;tick.ask=item.ask;return true;}return false;
+ }
+ static void Check(bool value,string message){if(!value)throw new Exception(message);}
+ public static string Run(){
+  var result=new JpyPipConversion();
+  quotes.Add(new Quote{symbol="EURGBP.x",baseCurrency="EUR",quoteCurrency="GBP"});
+  var direct=new Quote{symbol="USDJPY.x",baseCurrency="USD",quoteCurrency="JPY"};quotes.Add(direct);
+  capture("SRC:USD",result);Check(result.symbolName==direct.symbol && searches==2,"first suffix search");
+  int previous=searches,reads=tickReads;direct.bid=155;direct.time=1000;now=1001;
+  capture("SRC:USD",result);Check(searches==previous && tickReads==reads+1 && result.rate==155 && result.rateTime==1000 && result.capturedTime==1001,"cached symbol with fresh quote");
+  ticks+=60000;capture("SRC:USD",result);Check(searches==previous+2,"periodic refresh");
+  previous=searches;login++;capture("SRC:USD",result);Check(searches==previous+2,"account change");
+  previous=searches;server="BrokerB";capture("SRC:USD",result);Check(searches==previous+2,"server change");
+  quotes.Add(new Quote{symbol="JPYUSD.x",baseCurrency="JPY",quoteCurrency="USD",ask=0.005});
+  previous=searches;capture("SRC:USD",result);Check(searches==previous+2,"symbol count change");
+  direct.selectable=false;previous=searches;capture("SRC:USD",result);
+  Check(searches==previous+3 && result.status=="INVERSE_ASK" && result.rate==200,"failed cached symbol triggers fallback");
+  previous=searches;quotes[2].ask=0.004;capture("SRC:USD",result);Check(searches==previous && result.rate==250,"inverse cache uses current Ask");
+  quotes[2].time=now+1;capture("SRC:USD",result);Check(result.status=="UNAVAILABLE" && !result.isValid(),"future quote never reused");
+  quotes[2].time=now;quotes[2].ask=0;capture("SRC:USD",result);Check(!result.isValid(),"zero quote rejected after failure");
+  quotes[2].ask=0.005;capture("SRC:USD",result);Check(result.isValid(),"missing result not cached");
+  var standard=new Quote{symbol="USDJPY",baseCurrency="USD",quoteCurrency="JPY",bid=160};quotes.Add(standard);
+  previous=searches;capture("SRC:USD",result);Check(result.symbolName=="USDJPY" && result.rate==160 && searches==previous,"standard name remains first choice");
+  quotes.Clear();quotes.Add(new Quote{symbol="CADJPY.x",baseCurrency="CAD",quoteCurrency="JPY"});
+  capture("SRC:CAD",result);previous=searches;capture("SRC:USD",result);Check(!result.isValid() && searches>previous,"currencies not mixed");
+  quotes[0]=new Quote{symbol="USDMXN.x",baseCurrency="USD",quoteCurrency="MXN"};
+  capture("SRC:CAD",result);Check(!result.isValid(),"same-count replacement with mismatched attributes rejected");
+  quotes.Clear();for(int i=0;i<17;i++)quotes.Add(new Quote{symbol="Q"+i+"JPY.x",baseCurrency="Q"+i,quoteCurrency="JPY"});
+  for(int i=0;i<17;i++)capture("SRC:Q"+i,result);
+  previous=searches;capture("SRC:Q0",result);Check(searches>previous && result.isValid(),"bounded cache evicts oldest slot");
+  return "PASS symbol cache";
+ }
+'''
+        self.assertIn("PASS symbol cache", run_csharp(adapted + capture_methods() + "}", "[Fixture]::Run()"))
 
     def test_migration_preserves_old_rows_and_saved_rate_is_write_once(self):
         for table in ("zigzag_elliot_alerts", "zigzag_elliot_observations"):
