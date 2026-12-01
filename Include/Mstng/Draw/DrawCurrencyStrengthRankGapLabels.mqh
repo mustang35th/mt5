@@ -15,6 +15,7 @@
 #include <Mstng\Draw\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaPanel.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\DrawCurrencyStrengthRankGapSnapshot.mqh>
 #include <Mstng\Draw\DrawTextSizeCache.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -160,12 +161,15 @@ public:
         }
 
         viewKey += ":" + this.textSizeCache.getContextKey();
-        if (!fromDataChanged && this.lastViewKey == viewKey && this.objectsReady(fromSubWindow)) {
+        int newest = MathMax(0, firstVisible - visibleBars - 1);
+        int oldest = MathMin(count - 2, firstVisible + 1);
+        int pointOldest = MathMin(count - 1, oldest + 1);
+        if (this.lastViewKey == viewKey && this.objectsReady(fromSubWindow)
+                && (!fromDataChanged || (this.snapshot.matches(fromGap, fromBarTime, newest, pointOldest)
+                    && this.snapshot.matchesRanks(fromBaseRank, fromQuoteRank, newest)))) {
             return true;
         }
 
-        int newest = MathMax(0, firstVisible - visibleBars - 1);
-        int oldest = MathMin(count - 2, firstVisible + 1);
         this.candidateStorageReady = true;
         DrawCurrencyStrengthRankGapCoordinates localCoordinates;
         DrawCurrencyStrengthRankGapCoordinates *coordinates = fromCoordinates;
@@ -336,6 +340,11 @@ public:
         succeeded = this.trimItems(used) && succeeded && this.candidateStorageReady;
         this.lastViewKey = "";
         if (succeeded) {
+            succeeded = this.snapshot.capture(fromGap, fromBarTime, newest, pointOldest)
+                && this.snapshot.captureRanks(fromBaseRank, fromQuoteRank, newest);
+        }
+
+        if (succeeded) {
             this.lastViewKey = viewKey;
         }
 
@@ -346,6 +355,7 @@ public:
      * このインスタンスが所有するラベルだけを削除する。
      */
     void clear() {
+        this.snapshot.clear();
         this.textSizeCache.clear();
         ArrayFree(this.segmentIndexes);
         ArrayFree(this.segmentLefts);
@@ -365,6 +375,9 @@ public:
     }
 
 private:
+    /** 最後に正常配置した範囲と隣接足の順位・時刻。 */
+    DrawCurrencyStrengthRankGapSnapshot snapshot;
+
     /** 順位・差分・見出しの実測文字サイズ。 */
     DrawTextSizeCache textSizeCache;
 

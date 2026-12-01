@@ -14,6 +14,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\DrawCurrencyStrengthRankGapSnapshot.mqh>
 
 /**
  * 順位差とゼロの間を、直近の変化方向を引き継いで塗り分ける。
@@ -83,6 +84,15 @@ public:
             return true;
         }
 
+        int newest = MathMax(0, firstVisible - visibleBars - 1);
+        int fillOldest = MathMin(count - 1, firstVisible + 1);
+        color previousFillColor = this.getPreviousFillColor(fromGap, fromBarTime, count, fillOldest);
+        if (objectReady && this.lastViewKey == viewKey
+                && this.snapshot.matches(fromGap, fromBarTime, newest, fillOldest)
+                && this.lastPreviousFillColor == previousFillColor) {
+            return true;
+        }
+
         if (!this.prepareCanvas(fromSubWindow, width, height, objectReady)) {
             this.lastViewKey = "";
 
@@ -96,7 +106,6 @@ public:
         }
 
         // 順位文字が線との重なり判定に使う、可視範囲の古い側の隣まで共用する。
-        int newest = MathMax(0, firstVisible - visibleBars - 1);
         int oldest = MathMin(count - 1, firstVisible + 2);
         if (!coordinates.prepare(this.chartId, fromSubWindow, viewKey, fromGap, fromBarTime,
                 newest, oldest, offset)) {
@@ -107,17 +116,18 @@ public:
 
         this.canvas.Erase(0);
         bool rendered = this.renderSegments(fromGap, fromBarTime, count, firstVisible,
-            visibleBars, width, height, coordinates);
+            visibleBars, width, height, coordinates, previousFillColor);
         ResetLastError();
         this.canvas.Update(false);
         bool updated = GetLastError() == 0;
         this.requestRedraw();
-        if (!rendered || !updated) {
+        if (!rendered || !updated || !this.snapshot.capture(fromGap, fromBarTime, newest, fillOldest)) {
             this.lastViewKey = "";
 
             return false;
         }
 
+        this.lastPreviousFillColor = previousFillColor;
         this.lastViewKey = viewKey;
 
         return true;
@@ -127,6 +137,7 @@ public:
      * このインスタンスの画像とオブジェクトだけを削除する。
      */
     void clear() {
+        this.snapshot.clear();
         bool hadCanvas = this.created;
         this.canvas.Destroy();
         this.created = false;
@@ -138,6 +149,12 @@ public:
     }
 
 private:
+    /** 最後に正常描画した塗りの対象範囲。 */
+    DrawCurrencyStrengthRankGapSnapshot snapshot;
+
+    /** 最後の描画時に左端へ引き継いだ塗り色。 */
+    color lastPreviousFillColor;
+
     /** 描画対象チャート。 */
     long chartId;
 
@@ -205,13 +222,14 @@ private:
      */
     bool renderSegments(const double &fromGap[], const double &fromBarTime[],
             const int fromCount, const int fromFirstVisible, const int fromVisibleBars,
-            const int fromWidth, const int fromHeight, DrawCurrencyStrengthRankGapCoordinates &fromCoordinates) {
+            const int fromWidth, const int fromHeight, DrawCurrencyStrengthRankGapCoordinates &fromCoordinates,
+            const color fromPreviousFillColor) {
         int oldest = MathMin(fromCount - 1, fromFirstVisible + 1);
         int newest = MathMax(0, fromFirstVisible - fromVisibleBars - 1);
         bool result = true;
         bool zeroReady = false;
         int zeroY = 0;
-        color fillColor = this.getPreviousFillColor(fromGap, fromBarTime, fromCount, oldest);
+        color fillColor = fromPreviousFillColor;
         for (int i = oldest - 1; i >= newest; i--) {
             if (!this.isSegmentAvailable(fromGap, fromBarTime, i)) {
                 fillColor = C'38,38,38';

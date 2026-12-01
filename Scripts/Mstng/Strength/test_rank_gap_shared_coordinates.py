@@ -58,7 +58,7 @@ public class Fill : Api {
  void fillSegment(int olderX,int olderY,int newerX,int newerY,int zeroY,int width,int height,int color){segments.Add(olderX+","+olderY+","+newerX+","+newerY+","+zeroY+","+color);}
 '''
         for name, signature in [
-            ('renderSegments', 'bool renderSegments(double[] fromGap,double[] fromBarTime,int fromCount,int fromFirstVisible,int fromVisibleBars,int fromWidth,int fromHeight,Coordinates fromCoordinates)'),
+            ('renderSegments', 'bool renderSegments(double[] fromGap,double[] fromBarTime,int fromCount,int fromFirstVisible,int fromVisibleBars,int fromWidth,int fromHeight,Coordinates fromCoordinates,int fromPreviousFillColor)'),
             ('getPreviousFillColor', 'int getPreviousFillColor(double[] fromGap,double[] fromBarTime,int fromCount,int fromIndex)'),
             ('isSegmentAvailable', 'bool isSegmentAvailable(double[] fromGap,double[] fromBarTime,int fromIndex)')]:
             source += wrap(fill, name, signature)
@@ -86,7 +86,7 @@ public class Fixture : Api {
    for(int i=0;i<count;i++){gap[i]=random.Next(-7,8);if(random.Next(0,9)==0)gap[i]=EMPTY_VALUE;}
    int first=run%110,visible=40,newest=Math.Max(0,first-visible-1),oldest=Math.Min(count-1,first+2);
    var shared=new Coordinates();Check(shared.prepare(1,1,"view",gap,time,newest,oldest,200),"prepare including empty view");
-   var actual=new Fill();var expected=new Fill();Check(actual.renderSegments(gap,time,count,first,visible,1400,140,shared),"shared render");expected.legacy(gap,time,first,visible,200);
+   var actual=new Fill();var expected=new Fill();Check(actual.renderSegments(gap,time,count,first,visible,1400,140,shared,actual.getPreviousFillColor(gap,time,count,Math.Min(count-1,first+1))),"shared render");expected.legacy(gap,time,first,visible,200);
    Check(string.Join("|",actual.segments.ToArray())==string.Join("|",expected.segments.ToArray()),"identical segment endpoints, zero, colors across missing/flat/crossing gaps");
    int before=calls;Check(shared.prepare(1,1,"view",gap,time,newest,oldest,200) && calls==before,"label consumer shares without transforms");
    for(int i=0;i<shared.points.Length;i++){
@@ -96,7 +96,7 @@ public class Fixture : Api {
    }
   }
   calls=0;var times=Times(102);var gaps=new double[102];var cache=new Coordinates();
-  Check(cache.prepare(1,1,"a",gaps,times,0,101,200),"dense view");var fill=new Fill();fill.renderSegments(gaps,times,102,100,100,1400,140,cache);
+  Check(cache.prepare(1,1,"a",gaps,times,0,101,200),"dense view");var fill=new Fill();fill.renderSegments(gaps,times,102,100,100,1400,140,cache,fill.getPreviousFillColor(gaps,times,102,101));
   int zero=0;Check(cache.prepare(1,1,"a",gaps,times,0,101,200) && cache.getZeroY(60000,ref zero) && calls==103,"102 vertices and one zero conversion across both consumers");
   gaps[0]=7;cache.beginFrame();Check(cache.prepare(1,1,"a",gaps,times,0,101,200) && cache.points[0].top==58,"next event observes data change despite identical viewport");
   viewShift=30;int beforeView=calls;Check(cache.prepare(1,1,"scroll",gaps,times,0,101,200) && calls==beforeView+102 && cache.points[0].left==1030,"view-key change recomputes geometry");
