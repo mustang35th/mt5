@@ -187,8 +187,11 @@ struct ElliotPanelData {
     /** 一覧行数。最大8時間足。 */
     int rowCount;
 
-    /** 保存モードの対象M5開始時刻。 */
+    /** 保存モードの対象足開始時刻。 */
     datetime savedTime;
+
+    /** 保存アラートID。観測データ・現在値は0。 */
+    long savedAlertId;
 
     /** 前の保存データへ移動できる場合true。 */
     bool canPrevious;
@@ -227,6 +230,7 @@ struct ElliotPanelData {
         this.digits = 0;
         this.rowCount = 0;
         this.savedTime = 0;
+        this.savedAlertId = 0;
         this.canPrevious = false;
         this.canNext = false;
         this.strength.clear();

@@ -51,7 +51,7 @@ public:
      */
     bool navigatePanel(const M5ObservationHistoryRecord &fromRecords[], const int fromDirection,
             const int fromDigits) {
-        if (this.panel == NULL || !this.panel.isSavedMode()) {
+        if (this.panel == NULL || !this.panel.isSavedMode() || this.panel.getSavedAlertId() > 0) {
             return false;
         }
 
@@ -117,7 +117,7 @@ public:
         }
 
         this.selectedTime = 0;
-        if (this.panel != NULL && this.panel.isSavedMode()) {
+        if (this.panel != NULL && this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0) {
             this.selectedTime = this.panel.getSavedTime();
         }
 
@@ -143,7 +143,7 @@ public:
         if (this.panel != NULL) {
             this.panel.beginDrawBatch();
             this.panel.requestBringToFront();
-            if (this.panel.isSavedMode()
+            if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
                     && this.savedPanelData.savedTime == this.panel.getSavedTime()) {
                 if (selectedIndex >= 0) {
                     ElliotPanelSavedAdapter::build(fromRecords[selectedIndex], ChartSymbol(this.chartId),

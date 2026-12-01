@@ -5,14 +5,16 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
+#include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
- * 通常版M5・M15・H1の保存アラート表示を管理する。分析・判定・DB書込は行わない。
+ * 通常版M1・M5・M15・H1の保存アラート表示を管理する。分析・判定・DB書込は行わない。
  * 準備完了後の新バーでのみ読み取り、表示変更では保存済みキャッシュを使う。
  */
 class DatabaseAlertDisplayController {
@@ -22,6 +24,7 @@ public:
      */
     DatabaseAlertDisplayController() {
         this.drawer = NULL;
+        this.panel = NULL;
         this.objectPrefix = "";
         this.entryVerticalLineEnabled = false;
         this.lastBarTime = 0;
@@ -154,11 +157,15 @@ public:
         this.config.startDate = fromConfig.databaseAlertDisplayStartDate;
         this.config.endDate = fromConfig.databaseAlertDisplayEndDate;
         this.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
+        if (this.marketContext.timeFrame == PERIOD_M1) {
+            this.config.entryOnly = true;
+        }
+
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
         string error = "";
-        if ((this.marketContext.timeFrame != PERIOD_M5 && this.marketContext.timeFrame != PERIOD_M15
+        if ((this.marketContext.timeFrame != PERIOD_M1 && this.marketContext.timeFrame != PERIOD_M5 && this.marketContext.timeFrame != PERIOD_M15
                     && this.marketContext.timeFrame != PERIOD_H1)
                 || (fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_SELECTED
                     && fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_ALL)) {
@@ -180,6 +187,63 @@ public:
         this.drawer = new DrawZigZagElliotAlertMarkers(ChartID(), this.objectPrefix);
 
         return this.drawer != NULL;
+    }
+
+    /**
+     * 保存詳細の共通パネルを接続する。所有権は受け取らない。
+     */
+    void setPanel(DrawElliotPanel *fromPanel) {
+        this.panel = fromPanel;
+    }
+
+    /**
+     * M1の保存ラベル・縦線をクリックした場合、保存時の分析を表示する。
+     * 通常ラベル・縦線に統合された場合も、同じ足の保存値を選ぶ。
+     */
+    bool onObjectClick(const string fromName) {
+        if (this.panel == NULL || this.marketContext.timeFrame != PERIOD_M1) {
+            return false;
+        }
+
+        for (int i = ArraySize(this.markers) - 1; i >= 0; i--) {
+            if (!this.markers[i].available) {
+                continue;
+            }
+
+            string alertId = IntegerToString(this.markers[i].alertId);
+            string barTime = IntegerToString((long)this.markers[i].barTime);
+            string lineKey = IntegerToString((int)this.marketContext.timeFrame) + this.markers[i].side + barTime;
+            if (fromName == this.objectPrefix + "Marker-" + alertId
+                    || fromName == this.objectPrefix + "MarkerLink-" + alertId
+                    || fromName == this.objectPrefix + "EntryLine-" + lineKey
+                    || fromName == Constant::PREFIX_FIXED + "TextMTF_3in3" + barTime
+                    || fromName == Constant::PREFIX_FIXED + "EntryLineMTF3in3" + lineKey) {
+                this.showMarker(i);
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 表示対象として読み取ったM1エントリーの前後へ移動する。
+     */
+    bool navigatePanel(const int fromDirection) {
+        if (this.panel == NULL || this.marketContext.timeFrame != PERIOD_M1
+                || (fromDirection != -1 && fromDirection != 1)) {
+            return false;
+        }
+
+        int index = this.findMarkerIndex(this.panel.getSavedAlertId());
+        if (index < 0) {
+            return false;
+        }
+
+        int targetIndex = this.findAdjacentMarkerIndex(index, fromDirection);
+
+        return targetIndex >= 0 && this.showMarker(targetIndex);
     }
 
     /**
@@ -284,6 +348,7 @@ public:
 
         this.drawer.draw(this.markers, Constant::PREFIX_FIXED + "TextMTF_3in3", fromKnownTime,
             this.entryVerticalLineEnabled);
+        this.updatePanelNavigation();
     }
 
 private:
@@ -298,6 +363,12 @@ private:
 
     /** 保存ラベル描画。 */
     DrawZigZagElliotAlertMarkers *drawer;
+
+    /** 通常表と共有する保存詳細パネル。所有しない。 */
+    DrawElliotPanel *panel;
+
+    /** クリック時に読み取った保存分析の表示キャッシュ。 */
+    ElliotPanelData savedPanelData;
 
     /** このインスタンスが所有するDB描画の接頭辞。 */
     string objectPrefix;
@@ -340,6 +411,75 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /**
+     * 表示対象内の保存IDを検索する。
+     */
+    int findMarkerIndex(const long fromAlertId) {
+        for (int i = 0; i < ArraySize(this.markers); i++) {
+            if (this.markers[i].alertId == fromAlertId) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * 表示値のある隣接エントリーだけを選ぶ。
+     */
+    int findAdjacentMarkerIndex(const int fromIndex, const int fromDirection) {
+        for (int i = fromIndex + fromDirection; i >= 0 && i < ArraySize(this.markers); i += fromDirection) {
+            if (this.markers[i].available) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * DBを読取専用で開き、選択した一件だけを共通パネルへ渡す。
+     * 読込失敗時は前の選択を維持し、詳細をログへ記録する。
+     */
+    bool showMarker(const int fromIndex) {
+        ZigZagElliotAlertHistorySnapshot snapshot;
+        string error = "";
+        bool success = this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, error)
+            && this.reader.loadSnapshot(this.markers[fromIndex].alertId, snapshot, error);
+        this.reader.close();
+        if (!success) {
+            this.reportError(error);
+
+            return false;
+        }
+
+        ElliotPanelAlertAdapter::build(snapshot, false, this.marketContext.digits, this.savedPanelData);
+        this.savedPanelData.allowLive = true;
+        this.savedPanelData.title = "M1保存エントリー / " + this.marketContext.symbolName;
+        this.savedPanelData.hint = "前・次：検索対象のM1エントリー / 行選択で詳細 / 現在：最新値へ戻る";
+        this.savedPanelData.canPrevious = this.findAdjacentMarkerIndex(fromIndex, -1) >= 0;
+        this.savedPanelData.canNext = this.findAdjacentMarkerIndex(fromIndex, 1) >= 0;
+        this.lastError = "";
+        this.panel.showSaved(this.savedPanelData);
+
+        return true;
+    }
+
+    /**
+     * 選択中の保存値を保ったまま、検索結果更新後の前後操作だけを反映する。
+     */
+    void updatePanelNavigation() {
+        if (this.panel == NULL || this.savedPanelData.savedAlertId <= 0
+                || this.panel.getSavedAlertId() != this.savedPanelData.savedAlertId) {
+            return;
+        }
+
+        int index = this.findMarkerIndex(this.savedPanelData.savedAlertId);
+        this.savedPanelData.canPrevious = index >= 0 && this.findAdjacentMarkerIndex(index, -1) >= 0;
+        this.savedPanelData.canNext = index >= 0 && this.findAdjacentMarkerIndex(index, 1) >= 0;
+        this.panel.updateSaved(this.savedPanelData);
+    }
 
     /**
      * 生成時の世代番号・種類・オブジェクト型がDB描画の命名形式に一致するか確認する。

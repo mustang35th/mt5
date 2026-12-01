@@ -20,6 +20,7 @@ public:
         fromData.symbolName = fromSnapshot.alert.symbolName;
         fromData.digits = fromDigits;
         fromData.savedTime = fromSnapshot.alert.currentBarTime;
+        fromData.savedAlertId = fromSnapshot.alert.id;
         fromData.allowLive = false;
         fromData.title = "保存アラート / " + fromData.symbolName;
         fromData.headerTime = "SRV " + timeText(fromSnapshot.alert.serverTime);

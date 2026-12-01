@@ -846,9 +846,10 @@ public class M5ObservationHistoryRecord {
     public long id,barTime;
 }
 public class PanelNavigationStub {
-    public long savedTime;public bool savedMode=true;public int selectedTimeFrame=15;
+    public long savedTime,savedAlertId;public bool savedMode=true;public int selectedTimeFrame=15;
     public bool isSavedMode() { return savedMode; }
     public long getSavedTime() { return savedTime; }
+    public long getSavedAlertId() { return savedAlertId; }
 }
 public class NavigationFixture {
     const int PERIOD_H1=16385;
@@ -892,6 +893,9 @@ public class NavigationFixture {
         Check(findAdjacentRecordIndex(records,Bar,1)==-1,"no drawn markers disables navigation");
         markerIndexes=new int[]{5,1,3,7,0,6,2};markerCount=markerIndexes.Length;
         panel.savedTime=Bar+900;
+        panel.savedAlertId=99;
+        Check(!navigatePanel(records,-1,3) && showCalls==0,"M1 alert at the same time cannot navigate M5 observations");
+        panel.savedAlertId=0;
         Check(navigatePanel(records,-1,3),"previous navigation handled");
         Check(panel.savedTime==Bar && panel.selectedTimeFrame==15,"previous skips gaps without changing selected timeframe");
         Check(showCalls==1 && shownRecords==records && shownDigits==3,"neutral-panel conversion receives the cached record and symbol precision");

@@ -267,7 +267,7 @@ public:
         }
 
         if (this.config.databaseAlertDisplayEnabled
-                && (this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
+                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
                     || this.marketContext.timeFrame == PERIOD_H1)) {
             this.databaseAlertDisplayController = new DatabaseAlertDisplayController();
             if (this.databaseAlertDisplayController == NULL
@@ -319,6 +319,10 @@ public:
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.chartController.setElliotPanel(this.elliotPanel);
+        if (this.databaseAlertDisplayController != NULL) {
+            this.databaseAlertDisplayController.setPanel(this.elliotPanel);
+        }
+
         if (this.m5ObservationDisplayController != NULL) {
             this.m5ObservationDisplayController.setPanel(this.elliotPanel);
         }
@@ -382,7 +386,13 @@ public:
         if (fromId == CHARTEVENT_OBJECT_CLICK && this.elliotPanel != NULL) {
             ENUM_ELLIOT_PANEL_ACTION action = this.elliotPanel.onObjectClick(fromObjectName);
             if (action != ELLIOT_PANEL_ACTION_NONE) {
-                if (this.m5ObservationDisplayController != NULL) {
+                if (this.databaseAlertDisplayController != NULL && this.elliotPanel.getSavedAlertId() > 0) {
+                    if (action == ELLIOT_PANEL_ACTION_PREVIOUS) {
+                        this.databaseAlertDisplayController.navigatePanel(-1);
+                    } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
+                        this.databaseAlertDisplayController.navigatePanel(1);
+                    }
+                } else if (this.m5ObservationDisplayController != NULL) {
                     if (action == ELLIOT_PANEL_ACTION_PREVIOUS) {
                         this.m5ObservationDisplayController.navigatePanel(-1);
                     } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
@@ -401,6 +411,17 @@ public:
 
                 return;
             }
+        }
+
+        if (fromId == CHARTEVENT_OBJECT_CLICK && this.databaseAlertDisplayController != NULL
+                && this.databaseAlertDisplayController.onObjectClick(fromObjectName)) {
+            if (this.chartController != NULL) {
+                this.chartController.syncElliotPanelState();
+            }
+
+            DrawChartRedrawBatch::request(0);
+
+            return;
         }
 
         if (this.m5ObservationDisplayController != NULL) {
@@ -753,7 +774,7 @@ private:
     /** 同じチャート足でも、取得待ちを次のM5枠へ持ち越さないための対象時刻。 */
     datetime gapWaitingM5BarTime;
 
-    /** 通常版の保存済みアラート表示。M5で有効時だけ保持する。 */
+    /** 通常版M1・M5・M15・H1の保存済みアラート表示。有効時だけ保持する。 */
     DatabaseAlertDisplayController *databaseAlertDisplayController;
 
     /** 通常版M1・M5・H1の保存済みM5観測表示。有効時だけ保持する。 */

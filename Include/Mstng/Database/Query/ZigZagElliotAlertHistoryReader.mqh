@@ -8,7 +8,7 @@
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 
 /**
- * M5・H1の保存済み分析とアラートラベルを読み取り専用で取得する。
+ * M1・M5・M15・H1の保存済み分析とアラートラベルを読み取り専用で取得する。
  * 元分析と補正分析は同じ読取トランザクションで検証する。
  */
 class ZigZagElliotAlertHistoryReader {
@@ -221,7 +221,7 @@ public:
      * 同じ検索条件で全ラベルと最新ポイントの元ラベルを一括取得する。詳細分析は読み取らない。
      * 表示値が不足する行もIDを残し、前後移動による詳細確認を可能にする。
      * 任意の実行モード・サーバー・既知時刻はRun選択前に適用する。空文字と0は制限なし。
-     * 全RunではRun ID指定を使わず、解決Run IDは0。M5/M15/H1とも保存された採用分析を使用する。
+     * 全RunではRun ID指定を使わず、解決Run IDは0。各足とも保存された採用分析を使用する。
      */
     bool selectMarkers(
         const string fromSymbol, const long fromRunId,
@@ -247,7 +247,7 @@ public:
 
         if (fromSymbol == "" || fromRunId < 0 || fromStartTime < 0 || fromEndTime < 0 || fromKnownTime < 0
                 || (fromEndTime > 0 && fromEndTime <= fromStartTime)
-                || (fromTimeFrame != PERIOD_M5 && fromTimeFrame != PERIOD_M15
+                || (fromTimeFrame != PERIOD_M1 && fromTimeFrame != PERIOD_M5 && fromTimeFrame != PERIOD_M15
                     && fromTimeFrame != PERIOD_H1)) {
             fromError = "通貨・Run・日時範囲の指定が不正です。";
             return false;
@@ -307,14 +307,17 @@ public:
             selectedFrameKind = "CASE WHEN c.correction_status='APPLIED' AND c.selected_analysis='CORRECTED' THEN 1 ELSE 0 END";
         }
 
-        string sql = "WITH candidates AS (SELECT id,run_id,current_bar_time,server_time,jst_time,side,is_entry,entry_result,alert_text FROM zigzag_elliot_alerts ";
+        string sql = "WITH candidates AS (SELECT id,run_id,current_bar_time,server_time,jst_time,side,is_entry,entry_result,alert_text,market_signal_key FROM zigzag_elliot_alerts ";
         sql += "WHERE symbol_name=?1 AND time_frame=?9 AND is_alert=1 ";
         sql += "AND (?2=0 OR run_id=?2) AND (?3=0 OR current_bar_time>=?3) ";
         sql += "AND (?4=0 OR current_bar_time<?4) AND (?5=0 OR is_entry=1) ";
         sql += "AND (?6='' OR EXISTS(SELECT 1 FROM zigzag_elliot_alert_runs r WHERE r.id=run_id AND r.source_mode=?6)) ";
         sql += "AND (?7='' OR EXISTS(SELECT 1 FROM zigzag_elliot_alert_runs r WHERE r.id=run_id AND r.source_server=?7)) ";
         sql += "AND (?8=0 OR (current_bar_time<=?8 AND server_time<=?8))) ";
-        sql += ",selected AS (SELECT * FROM candidates WHERE ?10=1 OR run_id=(SELECT MAX(run_id) FROM candidates)) ";
+        sql += ",scoped AS (SELECT * FROM candidates WHERE ?10=1 OR run_id=(SELECT MAX(run_id) FROM candidates)) ";
+        // M1は検索条件内の同一シグナルについて、判定日時・IDが最新の保存値を採用する。
+        sql += ",selected AS (SELECT * FROM scoped a WHERE ?9<>1 OR COALESCE(a.market_signal_key,'')='' ";
+        sql += "OR a.id=(SELECT b.id FROM scoped b WHERE b.market_signal_key=a.market_signal_key ORDER BY b.server_time DESC,b.id DESC LIMIT 1)) ";
         sql += "SELECT a.id,a.run_id,a.current_bar_time,a.server_time,a.jst_time,a.side,a.is_entry,a.entry_result,a.alert_text,";
         sql += "(SELECT CASE WHEN COUNT(*)=1 THEN current_open ELSE NULL END ";
         sql += "FROM zigzag_elliot_alert_timeframes WHERE alert_id=a.id AND time_frame=?9),";
@@ -616,7 +619,7 @@ private:
             return;
         }
 
-        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
+        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
         int index = -1;
         for (int i = 0; i < ArraySize(frames); i++) {
             if (frames[i] == timeFrame) {
@@ -917,6 +920,9 @@ private:
 
         bool isTimeFrameValid = fromSnapshot.alert.timeFrame == PERIOD_M5
             && fromSnapshot.alert.timeFrameText == "M5";
+        if (fromSnapshot.alert.timeFrame == PERIOD_M1) {
+            isTimeFrameValid = fromSnapshot.alert.timeFrameText == "M1";
+        }
         if (fromSnapshot.alert.timeFrame == PERIOD_M15) {
             isTimeFrameValid = fromSnapshot.alert.timeFrameText == "M15";
         }
@@ -1063,15 +1069,18 @@ private:
     }
 
     /**
-     * M5は7足、M15は6足、H1は5足の所属・最新点・SL基準点を検証する。
+     * M1は8足、M5は7足、M15は6足、H1は5足の所属・最新点・SL基準点を検証する。
      */
     bool validateAnalysis(ZigZagElliotAlertEntity &fromAlert,
                           ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[], ZigZagElliotAlertPointEntity &fromPoints[],
                           const datetime fromReferenceTime, const double fromReferenceRate,
                           const bool fromCheckReferenceRate, string &fromReason) {
-        int frames[] = {49153, 32769, 16408, 16388, 16385, 15, 5};
-        string labels[] = {"MN1", "W1", "D1", "H4", "H1", "M15", "M5"};
+        int frames[] = {49153, 32769, 16408, 16388, 16385, 15, 5, 1};
+        string labels[] = {"MN1", "W1", "D1", "H4", "H1", "M15", "M5", "M1"};
         int frameCount = 7;
+        if (fromAlert.timeFrame == PERIOD_M1) {
+            frameCount = 8;
+        }
         if (fromAlert.timeFrame == PERIOD_M15) {
             frameCount = 6;
         }
@@ -1181,7 +1190,7 @@ private:
                 || (fromCurrentTimeFrame == PERIOD_M15 && fromCorrectionTimeFrame == PERIOD_H1);
         }
 
-        return fromCurrentTimeFrame == PERIOD_M5
+        return (fromCurrentTimeFrame == PERIOD_M5 || fromCurrentTimeFrame == PERIOD_M1)
             && (fromCorrectionTimeFrame == PERIOD_D1 || fromCorrectionTimeFrame == PERIOD_H4 || fromCorrectionTimeFrame == PERIOD_H1
                 || fromCorrectionTimeFrame == PERIOD_M15);
     }
@@ -1402,6 +1411,7 @@ private:
                     && corrected.buySellLabel == fromSnapshot.correction.correctedDirection;
             } else if ((this.isCorrectionTimeFrameValid(fromSnapshot.alert.timeFrame, original.timeFrame)
                         && !(fromSnapshot.alert.timeFrame == PERIOD_M5 && original.timeFrame == PERIOD_D1))
+                    || (fromSnapshot.alert.timeFrame == PERIOD_M1 && original.timeFrame == PERIOD_M5)
                     || (fromSnapshot.alert.timeFrame == PERIOD_M15 && original.timeFrame == PERIOD_H1)) {
                 valid = valid && original.buySellLabel == fromSnapshot.alert.side;
             }

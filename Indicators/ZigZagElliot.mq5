@@ -159,7 +159,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.30"
+#property version   "3.31"
 #property indicator_chart_window
 
 #property indicator_buffers 7
@@ -305,9 +305,9 @@ ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount =
 #property indicator_type6   DRAW_LINE
 #property indicator_type7   DRAW_LINE
 
-input group "07. DBアラート表示（M5／M15／H1）"
+input group "07. DBアラート表示（M1／M5／M15／H1）"
 
-/** M5・M15・H1チャートへ保存済みアラートを重ねて表示する場合true。 */
+/** 保存アラートを重ねて表示する。M1はENTRYのみ、クリックで保存詳細を表示する。 */
 input(name="DBアラートを表示") bool databaseAlertDisplayEnabled = false;
 /** 一つのRunまたは期間内の全Runを表示する。 */
 input(name="表示Run対象") ZigZagElliotDatabaseAlertRunScope databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;
@@ -317,7 +317,7 @@ input(name="表示Run ID（全Runでは無効、0=最新Run）") long databaseAl
 input(name="表示開始日（サーバー日付、0=制限なし）") datetime databaseAlertDisplayStartDate = 0;
 /** 表示終了サーバー日付。当日を含む。 */
 input(name="表示終了日（当日を含む、0=制限なし）") datetime databaseAlertDisplayEndDate = 0;
-/** DB表示をENTRY成立だけに限定する場合true。 */
+/** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
 input(name="ENTRY成立のみ表示") bool databaseAlertDisplayEntryOnly = false;
 
 input group "08. 通貨強弱の順位差帯"

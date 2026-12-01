@@ -557,7 +557,8 @@ public class EventFixture : MqlApi {
     const string stageChartEvent="event";
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaRibbon,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
-    object rankDeltaBandHistory=null,databaseAlertDisplayController=new object();
+    object rankDeltaBandHistory=null;
+    EventDependency databaseAlertDisplayController=null;
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaRibbon=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
@@ -1015,6 +1016,8 @@ public class SplitFormatterFixture {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
         Check(panel.isVisible() && !panel.isExpanded() && !panel.isSavedMode(),"initial mode is visible current list");
         ElliotPanelData live=Data("LIVE-A"),saved=Data("SAVED-A",true);
+        saved.savedAlertId=42;
+        Check(panel.getSavedAlertId()==0,"live selection has no saved alert owner");
         Check(panel.updateLive(live) && Text("Panel-Title").Contains("現在"),"live data uses current header");
         Check(Objects.ContainsKey("Panel-Row1-TimeFrame") && !Objects.ContainsKey("Panel-DetailTitle"),"live M1 appears in compact list");
         Check(!Objects.ContainsKey("Panel-Previous") && !Objects.ContainsKey("Panel-Live"),"current mode does not show history navigation");
@@ -1022,6 +1025,7 @@ public class SplitFormatterFixture {
         panel.onObjectClick("Panel-Row1-ElliotMainWave");
         Check(panel.getSelectedTimeFrame()==PERIOD_M1,"row click stores timeframe rather than array index");
         Check(panel.showSaved(saved) && panel.isSavedMode() && panel.isExpanded(),"marker selection opens saved details");
+        Check(panel.getSavedAlertId()==42,"saved alert identity is retained separately from bar time");
         Check(panel.getSelectedTimeFrame()==PERIOD_M5 && !Objects.ContainsKey("Panel-Row1-TimeFrame"),"saved source without M1 falls back to M5 without inventing a row");
         Check(Text("Panel-Title").Contains("保存") && Text("Panel-DetailTitle")=="M5 の詳細","same panel switches title, rows and selected details");
         Check(Objects.ContainsKey("Panel-Previous") && Objects.ContainsKey("Panel-Next") && Objects.ContainsKey("Panel-Live"),"saved navigation and current button appear together");
@@ -1042,6 +1046,7 @@ public class SplitFormatterFixture {
         Check(panel.onObjectClick("Panel-Next")==DrawElliotPanel.ELLIOT_PANEL_ACTION_HANDLED && Number("Panel-Next",OBJPROP_STATE)==0,"disabled edge consumes click without navigating");
         Check(panel.onObjectClick("Other-Live")==DrawElliotPanel.ELLIOT_PANEL_ACTION_NONE && panel.isSavedMode(),"other panel controls cannot change this view");
         Check(panel.onObjectClick("Panel-Live")==DrawElliotPanel.ELLIOT_PANEL_ACTION_HANDLED && !panel.isSavedMode(),"current button restores current mode");
+        Check(panel.getSavedAlertId()==0,"current button releases alert navigation ownership");
         Check(Text("Panel-Title").Contains("LIVE-B") && !Text("Panel-Title").Contains("CALLER-MUTATED"),"return displays latest copied live cache");
         Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.getSavedTime()==0 && !Objects.ContainsKey("Panel-Next"),"return preserves timeframe and clears saved navigation display");
         Check(Text("Panel-Row1-ElliotDirection")=="▼" && Text("Panel-Row1-ElliotMainWave")=="5","live values updated while history was selected");

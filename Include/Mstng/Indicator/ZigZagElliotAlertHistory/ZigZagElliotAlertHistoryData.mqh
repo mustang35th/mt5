@@ -56,7 +56,7 @@ struct ZigZagElliotAlertHistoryWaveSummary {
 };
 
 /**
- * 全件表示用の保存ラベルと7時間足の概要を保持する。詳細分析は選択時に読み取る。
+ * 全件表示用の保存ラベルと8時間足の概要を保持する。詳細分析は選択時に読み取る。
  */
 struct ZigZagElliotAlertHistoryMarker {
     /** 保存アラートID。 */
@@ -95,8 +95,8 @@ struct ZigZagElliotAlertHistoryMarker {
     /** 採用分析を特定した保存状態。 */
     string correctionStatus;
 
-    /** MN1・W1・D1・H4・H1・M15・M5の保存概要。 */
-    ZigZagElliotAlertHistoryWaveSummary waves[7];
+    /** MN1・W1・D1・H4・H1・M15・M5・M1の保存概要。 */
+    ZigZagElliotAlertHistoryWaveSummary waves[8];
 
     /** ラベル表示に必要な保存値を確認できた場合true。 */
     bool available;

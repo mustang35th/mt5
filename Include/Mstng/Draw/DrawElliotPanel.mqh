@@ -171,6 +171,17 @@ public:
     }
 
     /**
+     * 保存アラートの選択IDを返す。現在値・観測データの表示中は0。
+     */
+    long getSavedAlertId() {
+        if (!this.savedMode) {
+            return 0;
+        }
+
+        return this.savedData.savedAlertId;
+    }
+
+    /**
      * 選択時間足を返す。
      */
     int getSelectedTimeFrame() { return this.selectedTimeFrame; }

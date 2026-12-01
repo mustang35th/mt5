@@ -1,0 +1,159 @@
+"""Exercise production M1 selection SQL, snapshot validation and click navigation."""
+
+import ast
+import re
+import sqlite3
+import unittest
+
+from test_elliot_panel import syntax
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+BASE = ROOT / "Include/Mstng"
+READER = (BASE / "Database/Query/ZigZagElliotAlertHistoryReader.mqh").read_text(encoding="utf-8-sig")
+DISPLAY = (BASE / "Indicator/ZigZagElliot/DatabaseAlertDisplayController.mqh").read_text(encoding="utf-8-sig")
+
+
+def selection_sql():
+    body = method(READER, "selectMarkers")
+    body = body[body.index('string sql = "WITH candidates'):body.index('sql += "SELECT a.id')]
+    literals = re.findall(r'\bsql\s*(?:\+=|=)\s*("(?:[^"\\]|\\.)*")\s*;', body)
+    return "".join(ast.literal_eval(value) for value in literals) + "SELECT id FROM selected ORDER BY current_bar_time,id"
+
+
+class M1SelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript("""
+            CREATE TABLE zigzag_elliot_alert_runs(id INTEGER,source_mode TEXT,source_server TEXT);
+            INSERT INTO zigzag_elliot_alert_runs VALUES(1,'LIVE','A'),(2,'LIVE','A'),(3,'TESTER','A'),(4,'LIVE','B');
+            CREATE TABLE zigzag_elliot_alerts(id INTEGER PRIMARY KEY,run_id INTEGER,current_bar_time INTEGER,
+                server_time INTEGER,jst_time INTEGER,side TEXT,is_entry INTEGER,entry_result TEXT,alert_text TEXT,
+                market_signal_key TEXT,symbol_name TEXT,time_frame INTEGER,is_alert INTEGER);
+        """)
+
+    def add(self, alert, run=1, bar=100, server=110, key="same", entry=1, frame=1, side="BUY", symbol="USDJPY"):
+        self.db.execute("INSERT INTO zigzag_elliot_alerts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (alert, run, bar, server, server, side, entry, "ENTRY", "wave", key, symbol, frame, 1))
+
+    def ids(self, run=0, start=0, end=0, known=0, frame=1, all_runs=1):
+        return [row[0] for row in self.db.execute(selection_sql(),
+                ("USDJPY", run, start, end, 1, "LIVE", "A", known, frame, all_runs))]
+
+    def test_latest_signal_is_selected_after_filters_and_ties_use_id(self):
+        self.add(1)
+        self.add(2, run=2, server=120)
+        self.add(3, run=2, server=120)
+        self.add(4, run=3, server=130)
+        self.add(5, run=4, server=140)
+        self.add(6, run=2, server=150, entry=0)
+        self.add(7, run=2, server=160, symbol="EURUSD")
+        self.assertEqual(self.ids(), [3])
+        self.assertEqual(self.ids(known=115), [1])
+        self.assertEqual(self.ids(run=1, all_runs=0), [1])
+        self.assertEqual(self.ids(all_runs=0), [3])
+
+    def test_distinct_signals_and_missing_keys_are_retained(self):
+        self.add(1)
+        self.add(2, key="other", side="SELL")
+        self.add(3, key="")
+        self.add(4, key=None)
+        self.add(5, bar=200, server=210, key="later")
+        self.assertEqual(self.ids(), [1, 2, 3, 4, 5])
+        self.assertEqual(self.ids(start=100, end=200), [1, 2, 3, 4])
+        self.assertEqual(self.ids(start=200), [5])
+
+    def test_other_timeframes_keep_existing_cross_run_rows(self):
+        for frame in (5, 15, 16385):
+            self.add(frame, frame=frame)
+            self.add(frame + 100000, run=2, frame=frame)
+            self.assertEqual(self.ids(frame=frame), [frame, frame + 100000])
+
+
+class M1DisplayBehaviorTests(unittest.TestCase):
+    def test_clicks_and_navigation_use_saved_ids_and_skip_unavailable_rows(self):
+        methods = ""
+        for name in ("onObjectClick", "navigatePanel", "findMarkerIndex", "findAdjacentMarkerIndex"):
+            signature = {"onObjectClick": "bool onObjectClick(string fromName)",
+                         "navigatePanel": "bool navigatePanel(int fromDirection)",
+                         "findMarkerIndex": "int findMarkerIndex(long fromAlertId)",
+                         "findAdjacentMarkerIndex": "int findAdjacentMarkerIndex(int fromIndex,int fromDirection)"}[name]
+            methods += signature + " {" + syntax(method(DISPLAY, name)) + "}\n"
+        source = r'''
+using System;
+public class Constant { public const string PREFIX_FIXED="Live-"; }
+public class Context { public int timeFrame=1; }
+public class Panel { public long id;public long getSavedAlertId() { return id; } }
+public class Marker { public bool available=true;public long alertId,barTime;public string side="BUY"; }
+public class Fixture {
+    const int PERIOD_M1=1;
+    Context marketContext=new Context();Panel panel=new Panel();string objectPrefix="Db-";
+    Marker[] markers={new Marker{alertId=10,barTime=100},new Marker{alertId=11,barTime=200,available=false},
+        new Marker{alertId=12,barTime=300},new Marker{alertId=13,barTime=300,side="SELL"}};
+    int shows;bool fail;
+    static int ArraySize<T>(T[] items) { return items.Length; }
+    static string IntegerToString(long value) { return value.ToString(); }
+    bool showMarker(int index) { if(fail) return false;shows++;panel.id=markers[index].alertId;return true; }
+    static void Check(bool value,string message) { if(!value) throw new Exception(message); }
+    public string Run() {
+        Check(onObjectClick("Db-Marker-10") && panel.id==10,"marker uses alert ID");
+        Check(!navigatePanel(-1) && navigatePanel(1) && panel.id==12,"skip unavailable and stop at edge");
+        Check(navigatePanel(1) && panel.id==13,"different signals at same time stay navigable");
+        Check(!navigatePanel(1) && !navigatePanel(0),"newest edge and invalid direction");
+        Check(onObjectClick("Db-EntryLine-1BUY300") && panel.id==12,"saved entry line resolves side and bar");
+        Check(onObjectClick("Live-EntryLineMTF3in31SELL300") && panel.id==13,"merged live line remains clickable");
+        Check(onObjectClick("Live-TextMTF_3in3100") && panel.id==10,"merged live label remains clickable");
+        Check(!onObjectClick("Other-Marker-10") && !onObjectClick("Db-Marker-11"),"foreign and unavailable labels ignored");
+        fail=true;Check(!navigatePanel(1) && panel.id==10,"load failure keeps previous selection");fail=false;
+        panel.id=0;Check(!navigatePanel(1),"observation and current selections cannot navigate alerts");
+        marketContext.timeFrame=5;Check(!onObjectClick("Db-Marker-10"),"other timeframes retain behavior");
+        return "PASS M1 click navigation";
+    }
+''' + methods + "}"
+        self.assertIn("PASS M1 click navigation", run_csharp(source, "(New-Object Fixture).Run()\n"))
+
+    def test_snapshot_validation_accepts_eight_frames_and_rejects_missing_m1(self):
+        source = "using System;\n"
+        for entity in ("ZigZagElliotAlertEntity", "ZigZagElliotAlertTimeFrameEntity", "ZigZagElliotAlertPointEntity"):
+            text = (BASE / f"Database/Entity/{entity}.mqh").read_text(encoding="utf-8-sig")
+            fields = re.findall(r"^\s*(long|int|double|bool|string|datetime)\s+(\w+);", text, re.M)
+            source += "public class " + entity + " {" + "".join(
+                "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind, name in fields) + "}\n"
+        body = syntax(method(READER, "validateAnalysis")).replace("(int)(i == frameCount - 1)", "Convert.ToInt32(i == frameCount - 1)")
+        source += r'''
+public class ValidationFixture {
+    const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+    static int ArraySize<T>(T[] values) { return values.Length; }
+    bool samePrice(double first,double second) { return first==second; }
+    bool validateAnalysis(ZigZagElliotAlertEntity fromAlert,ZigZagElliotAlertTimeFrameEntity[] fromTimeFrames,
+        ZigZagElliotAlertPointEntity[] fromPoints,long fromReferenceTime,double fromReferenceRate,
+        bool fromCheckReferenceRate,ref string fromReason) {
+''' + body + r'''
+    }
+    public string Run() {
+        int[] frames={49153,32769,16408,16388,16385,15,5,1};
+        string[] labels={"MN1","W1","D1","H4","H1","M15","M5","M1"};
+        foreach(int count in new int[]{8,7,6,5}) {
+            var alert=new ZigZagElliotAlertEntity{id=1,timeFrame=frames[count-1],side="BUY"};
+            var rows=new ZigZagElliotAlertTimeFrameEntity[count];var points=new ZigZagElliotAlertPointEntity[count];
+            for(int i=0;i<count;i++) {
+                rows[i]=new ZigZagElliotAlertTimeFrameEntity{id=i+1,alertId=1,timeFrame=frames[i],timeFrameText=labels[i],
+                    timeFrameOrder=i,isCurrentTimeFrame=Convert.ToInt32(i==count-1),isBuy=1,buySellLabel="BUY",pointCount=1};
+                points[i]=new ZigZagElliotAlertPointEntity{id=i+1,alertTimeFrameId=i+1,timeFrame=frames[i],
+                    barTime=100,rate=150,isLatest=1,isSignalReference=Convert.ToInt32(i==count-1)};
+            }
+            string reason="";
+            if(!validateAnalysis(alert,rows,points,100,150,true,ref reason)) throw new Exception(reason);
+            rows[count-1].timeFrame=0;
+            if(validateAnalysis(alert,rows,points,100,150,true,ref reason)) throw new Exception("missing current frame accepted");
+        }
+        return "PASS snapshot frame validation";
+    }
+}
+'''
+        self.assertIn("PASS snapshot frame validation", run_csharp(source, "(New-Object ValidationFixture).Run()\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

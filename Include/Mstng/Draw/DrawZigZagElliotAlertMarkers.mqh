@@ -358,17 +358,19 @@ private:
     }
 
     /**
-     * 採用分析のM5は7時間足、M15は6時間足、H1は5時間足を作る。元ラベルは同じ分析から表示する。
+     * 採用分析のM1は8時間足、M5は7時間足、M15は6時間足、H1は5時間足を作る。
      */
     string waveRows(const ZigZagElliotAlertHistoryMarker &fromMarker, const bool fromIncludeSub,
             const int fromMainLimit = 0) {
-        string frames[] = {"MN1", "W1", "D1", "H4", "H1", "M15", "M5"};
+        string frames[] = {"MN1", "W1", "D1", "H4", "H1", "M15", "M5", "M1"};
         string text = "\n足 分析/EMA 波動[元]";
         int frameCount = ArraySize(frames);
         if (fromMarker.timeFrame == PERIOD_H1) {
             frameCount = 5;
         } else if (fromMarker.timeFrame == PERIOD_M15) {
             frameCount = 6;
+        } else if (fromMarker.timeFrame == PERIOD_M5) {
+            frameCount = 7;
         }
 
         for (int i = 0; i < frameCount; i++) {

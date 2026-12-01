@@ -21,7 +21,9 @@ public:
         StringReplace(text, "[M15補正]", "[M15C]");
 
         int firstIndex = -1;
-        if (fromTimeFrame == PERIOD_M5) {
+        if (fromTimeFrame == PERIOD_M1) {
+            firstIndex = 5;
+        } else if (fromTimeFrame == PERIOD_M5) {
             firstIndex = 4;
         } else if (fromTimeFrame == PERIOD_M15) {
             firstIndex = 3;
@@ -76,8 +78,8 @@ public:
     static string formatSnapshot(const string fromText, const ENUM_TIMEFRAMES fromTimeFrame,
             const ZigZagElliotAlertTimeFrameEntity &fromTimeFrames[],
             const ZigZagElliotAlertPointEntity &fromPoints[]) {
-        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
-        ZigZagElliotAlertHistoryWaveSummary waves[7];
+        int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
+        ZigZagElliotAlertHistoryWaveSummary waves[8];
         for (int i = 0; i < ArraySize(frames); i++) {
             waves[i].clear();
             for (int j = 0; j < ArraySize(fromTimeFrames); j++) {
