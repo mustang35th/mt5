@@ -4,6 +4,7 @@
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
@@ -33,6 +34,7 @@ public:
         this.autoOpen = false;
         this.initialized = false;
         this.executing = false;
+        this.chartChangeBatchingEnabled = false;
         this.selectedStates = NULL;
         this.logger.setLevel(LOG_INFO);
     }
@@ -75,7 +77,50 @@ public:
     }
 
     /**
-     * 150msを目安に軽い判定を巡回し、波動分析は1イベントにつき最大1通貨にする。
+     * 描画用の100msタイマーを開始し、利用できない場合は従来の1秒タイマーへ戻す。
+     */
+    bool startTimer() {
+        if (!this.initialized) {
+            return false;
+        }
+
+        this.chartRedrawSchedule.reset(GetTickCount64());
+        this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
+        if (this.chartChangeBatchingEnabled) {
+            return true;
+        }
+
+        return EventSetTimer(1);
+    }
+
+    /**
+     * 画面変更をまとめて反映し、監視巡回は1秒区間ごとに最大1回実行する。
+     */
+    void onTimer() {
+        if (!this.initialized || this.executing) {
+            return;
+        }
+
+        if (!this.chartChangeBatchingEnabled) {
+            this.processNext();
+
+            return;
+        }
+
+        ulong now = GetTickCount64();
+        bool chartChangeDue = this.chartRedrawSchedule.takeChartChange(now);
+        bool monitorDue = this.chartRedrawSchedule.takeTimerUpdate(now);
+        if (chartChangeDue) {
+            this.updateView(false);
+        }
+
+        if (monitorDue) {
+            this.processNext();
+        }
+    }
+
+    /**
+     * 150msを目安に軽い判定を巡回し、波動分析は1巡回につき最大1通貨にする。
      * 実行中の評価は中断せず、処理した次の通貨から次回を再開する。
      */
     void processNext() {
@@ -201,7 +246,11 @@ public:
         }
 
         if (fromId == CHARTEVENT_CHART_CHANGE) {
-            this.updateView();
+            if (this.chartChangeBatchingEnabled) {
+                this.chartRedrawSchedule.request(GetTickCount64());
+            } else {
+                this.updateView();
+            }
 
             return;
         }
@@ -234,6 +283,8 @@ public:
      */
     void destroy() {
         this.initialized = false;
+        this.chartChangeBatchingEnabled = false;
+        this.chartRedrawSchedule.reset(0);
         this.view.destroy();
         this.chartManager.destroy();
         if (this.selectedStates != NULL) {
@@ -292,6 +343,12 @@ private:
 
     /** イベント処理の重複を防ぐ実行状態。 */
     bool executing;
+
+    /** 高精度タイマーで画面変更をまとめる場合true。 */
+    bool chartChangeBatchingEnabled;
+
+    /** 画面変更の予約と1秒の監視周期。 */
+    ElliotChartRedrawSchedule chartRedrawSchedule;
 
     /** 次に確認する通貨の位置。 */
     int nextIndex;
