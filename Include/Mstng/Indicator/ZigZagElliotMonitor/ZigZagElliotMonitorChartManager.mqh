@@ -18,6 +18,8 @@ public:
     ZigZagElliotMonitorChartManager() {
         this.monitorChartId = 0;
         this.initialized = false;
+        this.chartListSharing = false;
+        this.chartListReady = false;
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -116,6 +118,22 @@ public:
     }
 
     /**
+     * 1回の巡回中だけ、正常取得したチャート一覧を共有する。
+     */
+    void beginChartListSharing() {
+        this.invalidateChartList();
+        this.chartListSharing = true;
+    }
+
+    /**
+     * 巡回外の手動操作や次の巡回へ一覧を持ち越さない。
+     */
+    void endChartListSharing() {
+        this.chartListSharing = false;
+        this.invalidateChartList();
+    }
+
+    /**
      * 閉じられたチャートを除き、この管理機能が開いたチャート数を返す。
      *
      * @return 管理中の件数。参照できない場合は0件と区別して-1。
@@ -139,6 +157,7 @@ public:
      * 管理配列だけを解放し、既存チャートも作成したチャートも変更しない。
      */
     void destroy() {
+        this.endChartListSharing();
         ArrayFree(this.processedSignalKeys);
         ArrayFree(this.managedChartIds);
         this.monitorChartId = 0;
@@ -165,6 +184,15 @@ private:
     /** 直近の一覧取得失敗の箇所とAPI戻り値。 */
     string chartListError;
 
+    /** 現在の巡回で一覧の共有が有効な場合true。 */
+    bool chartListSharing;
+
+    /** 正常取得した共有用一覧を保持している場合true。 */
+    bool chartListReady;
+
+    /** 現在の巡回だけで使用するチャートID一覧。 */
+    long sharedChartIds[];
+
     /** チャート操作のログ。 */
     Logger logger;
 
@@ -186,6 +214,7 @@ private:
         this.removeClosedCharts(chartIds);
         long existingChartId = 0;
         if (!this.findExistingChart(chartIds, fromSymbolName, existingChartId)) {
+            this.invalidateChartList();
             this.logger.error(__FUNCTION__, "既存チャートの参照に失敗しました。symbol=" + fromSymbolName);
             return "参照失敗";
         }
@@ -210,6 +239,7 @@ private:
         ResetLastError();
         long chartId = ChartOpen(fromSymbolName, PERIOD_M1);
         int errorCode = GetLastError();
+        this.invalidateChartList();
         if (chartId <= 0 || this.isProtectedChart(chartId)) {
             ArrayResize(this.managedChartIds, openCount);
             this.logger.error(__FUNCTION__, "ChartOpen失敗。symbol=" + fromSymbolName + " error=" + IntegerToString(errorCode));
@@ -271,9 +301,46 @@ private:
     }
 
     /**
-     * チャートID一覧を取得する。取得失敗や監視元の不在を空一覧として扱わない。
+     * 巡回中の正常取得結果を共有する。複写に失敗した場合は通常取得に戻す。
      */
     bool loadChartIds(long &fromChartIds[]) {
+        ArrayFree(fromChartIds);
+        if (this.chartListSharing && this.chartListReady) {
+            if (ArrayCopy(fromChartIds, this.sharedChartIds) == ArraySize(this.sharedChartIds)) {
+                this.chartListError = "";
+
+                return true;
+            }
+
+            this.invalidateChartList();
+        }
+
+        if (!this.readChartIds(fromChartIds)) {
+            return false;
+        }
+
+        if (this.chartListSharing) {
+            this.chartListReady = ArrayCopy(this.sharedChartIds, fromChartIds) == ArraySize(fromChartIds);
+            if (!this.chartListReady) {
+                this.invalidateChartList();
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 共有一覧を破棄し、次の参照で再取得する。
+     */
+    void invalidateChartList() {
+        this.chartListReady = false;
+        ArrayFree(this.sharedChartIds);
+    }
+
+    /**
+     * チャートID一覧を取得する。取得失敗や監視元の不在を空一覧として扱わない。
+     */
+    bool readChartIds(long &fromChartIds[]) {
         ArrayFree(fromChartIds);
         this.chartListError = "";
         ResetLastError();

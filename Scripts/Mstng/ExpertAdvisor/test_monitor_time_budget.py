@@ -47,7 +47,10 @@ public class PriceHistorySymbolResolver {public static string resolve(string nam
 public class Config {public int entryNotificationMode;}
 public class Selector {public bool isSelected(string name,int mode){return true;}}
 public class Charts {
- public int opens;public int getOpenCount(){return opens;}
+ public int opens,begins,ends,reads;public bool sharing;
+ public void beginChartListSharing(){begins++;sharing=true;}
+ public void endChartListSharing(){ends++;sharing=false;}
+ public int getOpenCount(){reads++;return opens;}
  public string openEntry(string name,ZigZagElliotMonitorResult result){opens++;return "opened";}
 }
 public class ZigZagElliotMonitorNotification {
@@ -70,7 +73,7 @@ public class Controller : Api {
  public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
  public ZigZagElliotMonitorProgress progress=new ZigZagElliotMonitorProgress();
  public Config config=new Config();public Selector targetSelector=new Selector();public Charts chartManager=new Charts();
- public void updateView(bool ignored=true,bool forceRows=true){updates++;}
+ public void updateView(bool refresh=true,bool forceRows=true){updates++;if(refresh)lastOpenCount=chartManager.getOpenCount();}
  public void processNext(){
 ''' + body + r'''
  }
@@ -86,6 +89,7 @@ public class Fixture : Api {
   var controller=Make(28);
   controller.processNext();
   Check(controller.evaluator.visits.Count==15 && controller.nextIndex==15,"exact budget boundary");
+  Check(controller.chartManager.begins==1 && controller.chartManager.ends==1 && !controller.chartManager.sharing && controller.chartManager.reads==1,"one count read and bounded sharing scope");
   controller.processNext();
   Check(controller.evaluator.visits[15]==15 && controller.evaluator.visits[27]==27 && controller.nextIndex==2,"resume and wrap fairly");
   controller=Make(28,0);controller.nextIndex=7;controller.processNext();
@@ -101,6 +105,7 @@ public class Fixture : Api {
    Check(controller.evaluator.visits.Count==2 && controller.evaluator.heavyCalls==1 && controller.nextIndex==2,"stop after heavy even waiting/error");
    Check(controller.selectedStates[1].baselineReady==completed,"completion preserved");
    Check(controller.chartManager.opens==(status==2?1:0) && ZigZagElliotMonitorNotification.calls==(status==2?1:0),"entry notification/open exactly once");
+   Check(controller.lastOpenCount==controller.chartManager.opens && controller.chartManager.reads==1,"new open count displayed without another lookup");
    controller.processNext();Check(controller.evaluator.visits[2]==2 && controller.evaluator.heavyCalls==2,"resume after heavy");
   }
   controller=Make(3,0);foreach(var state in controller.selectedStates)state.skip=true;
@@ -110,6 +115,7 @@ public class Fixture : Api {
   controller=Make(0);controller.processNext();Check(!controller.executing,"empty safe");
   controller=Make(2);controller.monitoring=false;controller.processNext();Check(controller.evaluator.visits.Count==0,"monitor paused");
   controller.monitoring=true;controller.executing=true;controller.processNext();Check(controller.evaluator.visits.Count==0,"reentry blocked");
+  Check(controller.chartManager.begins==1 && controller.chartManager.ends==1,"reentry does not start sharing");
   return "OK";
  }
 }

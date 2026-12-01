@@ -84,6 +84,7 @@ public:
         }
 
         this.executing = true;
+        this.chartManager.beginChartListSharing();
         ulong startedTick = GetTickCount64();
         const ulong evaluationBudgetMs = 150;
         bool changed = this.progress.targetBarTime != ZigZagElliotMonitorProgress::getCurrentBarTime();
@@ -154,9 +155,11 @@ public:
 
         int openCount = this.chartManager.getOpenCount();
         if (changed || openCount != this.lastOpenCount) {
-            this.updateView(true, false);
+            this.lastOpenCount = openCount;
+            this.updateView(false, false);
         }
 
+        this.chartManager.endChartListSharing();
         this.executing = false;
     }
 
