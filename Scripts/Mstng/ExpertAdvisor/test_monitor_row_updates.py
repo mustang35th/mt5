@@ -23,6 +23,9 @@ public class ZigZagElliotMonitorSymbolState {
 public class CArrayObj : List<ZigZagElliotMonitorSymbolState> {public ZigZagElliotMonitorSymbolState At(int index){return this[index];}}
 public class ZigZagElliotMonitorProgress {public long targetBarTime=60;public string activeSymbol="";}
 public class View {
+ public const int TERMINAL_SCREEN_DPI=1;public static int currentDpi=96;
+ static long TerminalInfoInteger(int property){return currentDpi;}
+ static string IntegerToString(int value){return value.ToString();}
  public int panelLeft=10,panelWidth=1400,rowsTop=100,rowHeight=24,bodyFontSize=10,visibleRowCount=28;
  public bool detailView,rowDrawFailed,failDraw,failResize;
  public string rowLayoutKey="";public long rowTargetBarTime;
@@ -56,6 +59,8 @@ public class Fixture {
   view.panelWidth--;view.Update(states,indexes,progress);Check(view.draws.Count==28,"width change");
   view.rowHeight--;view.Update(states,indexes,progress);Check(view.draws.Count==28,"height compression");
   view.detailView=true;view.Update(states,indexes,progress);Check(view.draws.Count==28,"detail mode");
+  View.currentDpi=144;view.Update(states,indexes,progress);Check(view.draws.Count==28,"DPI change redraws unchanged rows");
+  Check(view.Update(states,indexes,progress)=="","same DPI keeps row reuse");
   view.Update(states,indexes,progress,true);Check(view.draws.Count==28,"explicit full update");
   view.visibleRowCount=5;view.Update(states,indexes,progress);states[20].displayDirty=true;
   Check(view.Update(states,indexes,progress)=="" && states[20].displayDirty,"hidden changes retained");

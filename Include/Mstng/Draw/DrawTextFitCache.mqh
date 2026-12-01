@@ -97,7 +97,7 @@ public:
         ArrayFree(this.entries);
     }
 
-private:
+protected:
     /** キー昇順の実測幅・省略結果。 */
     DrawTextFitEntry entries[];
 

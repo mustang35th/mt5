@@ -3,6 +3,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
+#include <Mstng\Draw\DrawMonitorTextFitCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitorSortCombo.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSort.mqh>
@@ -80,7 +81,6 @@ public:
         this.initialized = false;
         this.changed = false;
         this.requestedFontSize = 10;
-        this.measuredFontSize = 0;
         this.previousRowCount = 0;
         this.rowTargetBarTime = 0;
         this.rowLayoutKey = "";
@@ -163,7 +163,6 @@ public:
 
         this.changed = false;
         this.targetMode = fromTargetMode;
-        this.measuredFontSize = 0;
         int indexes[];
         int confirmedCount = 0;
         int entryCount = 0;
@@ -482,6 +481,7 @@ public:
      * 自身の固有接頭辞に一致するオブジェクトだけを削除する。
      */
     void destroy() {
+        this.textFitCache.clear();
         this.sortCombo.destroy();
         this.targetCombo.destroy();
         if (this.mouseMoveOwned) {
@@ -547,8 +547,8 @@ private:
     /** 利用者が指定した基準フォントサイズ。 */
     int requestedFontSize;
 
-    /** 今回の更新中に文字計測へ設定済みのフォントサイズ。 */
-    int measuredFontSize;
+    /** フォントサイズ・列幅ごとの実測幅と省略結果。 */
+    DrawMonitorTextFitCache textFitCache;
 
     /** 前回描画した行数。 */
     int previousRowCount;
@@ -562,10 +562,10 @@ private:
     /** 最後に行へ反映した対象M1時刻。 */
     datetime rowTargetBarTime;
 
-    /** 最後に行へ反映した位置・幅・文字サイズ・表示モード。 */
+    /** 最後に行へ反映した位置・幅・文字サイズ・表示モード・DPI。 */
     string rowLayoutKey;
 
-    /** 現在描画中の行でオブジェクト作成・プロパティ反映に失敗した場合true。 */
+    /** 現在描画中の行で作成・設定反映・文字計測に失敗した場合true。 */
     bool rowDrawFailed;
 
     /** 現在のチャート幅に合わせた文字サイズ。 */
@@ -1034,6 +1034,7 @@ private:
             const ZigZagElliotMonitorProgress &fromProgress, const bool fromForceRows) {
         string layoutKey = StringFormat("%d|%d|%d|%d|%d|%d", this.panelLeft, this.panelWidth,
             this.rowsTop, this.rowHeight, this.bodyFontSize, (int)this.detailView);
+        layoutKey += "|" + IntegerToString((int)TerminalInfoInteger(TERMINAL_SCREEN_DPI));
         bool forceRows = fromForceRows || this.rowTargetBarTime != fromProgress.targetBarTime
             || this.rowLayoutKey != layoutKey;
         int previousCount = ArraySize(this.rowSymbols);
@@ -1939,61 +1940,24 @@ private:
      * ラベルと同じフォントの文字幅を返す。測定できない場合は-1。
      */
     int measureTextWidth(const string fromText, const int fromFontSize) {
-        uint textWidth = 0;
-        uint textHeight = 0;
-        bool fontReady = true;
-        if (this.measuredFontSize != fromFontSize) {
-            fontReady = TextSetFont("Meiryo", -fromFontSize * 10);
-            if (fontReady) {
-                this.measuredFontSize = fromFontSize;
-            }
+        int width = this.textFitCache.measureTextWidth(fromText, fromFontSize);
+        if (this.textFitCache.wasMeasurementFailed()) {
+            this.rowDrawFailed = true;
         }
 
-        if (!fontReady || !TextGetSize(fromText, textWidth, textHeight)) {
-            return -1;
-        }
-
-        return (int)textWidth;
+        return width;
     }
 
     /**
      * 全文を測定し、列幅に収まらない場合だけ末尾を省略する。
      */
     string fitText(const string fromText, const int fromWidth, const int fromFontSize) {
-        if (fromText == "" || fromWidth <= 0) {
-            return "";
+        string text = this.textFitCache.fitMonitorText(fromText, fromWidth, fromFontSize);
+        if (this.textFitCache.wasMeasurementFailed()) {
+            this.rowDrawFailed = true;
         }
 
-        int fullWidth = this.measureTextWidth(fromText, fromFontSize);
-        if (fullWidth < 0) {
-            int maximumCount = fromWidth / (fromFontSize * 2);
-
-            return StringSubstr(fromText, 0, maximumCount);
-        }
-
-        if (fullWidth <= fromWidth) {
-            return fromText;
-        }
-
-        uint textWidth = 0;
-        uint textHeight = 0;
-        if (!TextGetSize("…", textWidth, textHeight) || (int)textWidth > fromWidth) {
-            return "";
-        }
-
-        int leftCount = 0;
-        int rightCount = StringLen(fromText);
-        while (leftCount < rightCount) {
-            int middleCount = leftCount + (rightCount - leftCount + 1) / 2;
-            string shortened = StringSubstr(fromText, 0, middleCount) + "…";
-            if (TextGetSize(shortened, textWidth, textHeight) && (int)textWidth <= fromWidth) {
-                leftCount = middleCount;
-            } else {
-                rightCount = middleCount - 1;
-            }
-        }
-
-        return StringSubstr(fromText, 0, leftCount) + "…";
+        return text;
     }
 
     /**

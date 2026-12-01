@@ -235,7 +235,7 @@ def text_fit_cache_fixture(base="MqlApi"):
     source = (ROOT / "Include/Mstng/Draw/DrawTextFitCache.mqh").read_text(encoding="utf-8-sig")
     result = "public struct DrawTextFitEntry { public string key,text; public uint width; }\n"
     result += "public class DrawTextFitCache : " + base + " {\n"
-    result += "public DrawTextFitEntry[] entries=new DrawTextFitEntry[0];int dpi;\n"
+    result += "public DrawTextFitEntry[] entries=new DrawTextFitEntry[0];protected int dpi;\n"
     for name, signature in (
         ("fitText", "string fitText(string fromText,int fromWidth,string fromFontFace,int fromSize)"),
         ("clear", "void clear()"), ("find", "int find(string fromKey)"),
