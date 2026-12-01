@@ -34,6 +34,7 @@ public:
         this.lastAttemptTick = 0;
         this.lastCheckTick = 0;
         this.observationDataVersion = 0;
+        this.observationMaxId = 0;
         this.lastObservationFullRefreshTick = 0;
         this.lastStrengthFullRefreshTick = 0;
         this.status = "M5観測：読込待ち";
@@ -83,7 +84,7 @@ public:
 
     /**
      * 表示変更時とチャートごとに分散した15秒周期で更新を確認する。
-     * 最大2000本、未変更なら保存観測を再利用する。
+     * 最大2000本、未変更なら再利用し、通常更新は末尾・追加IDの区間だけ取得する。
      * 観測・通貨強弱とも60秒ごとに全範囲を再照合し、過去分の修正も反映する。
      * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
      */
@@ -150,6 +151,8 @@ public:
             return;
         }
 
+        datetime incrementalStart = this.getIncrementalStart(nowTick, startTime, endTime,
+            sourceChanged || clockRewound || (fromViewChanged && rangeChanged));
         this.lastAttemptTick = nowTick;
         this.lastChartBarTime = chartBarTime;
         this.lastKnownTime = knownTime;
@@ -158,6 +161,7 @@ public:
         string error = "";
         if (!this.connected) {
             this.observationDataVersion = 0;
+            this.observationMaxId = 0;
             this.connected = this.reader.open(this.config.m5ObservationDisplayFileName,
                 this.config.m5ObservationDisplayUseCommonFolder, error);
         }
@@ -172,14 +176,33 @@ public:
         }
 
         M5ObservationHistoryRecord saved[];
+        if (dataVersion <= 0 || this.observationDataVersion <= 0) {
+            incrementalStart = 0;
+        }
+
         long selectedRunId = this.resolvedRunId;
         if (!this.connected || !this.reader.selectRecords(this.marketContext.symbolName,
                 this.sourceMode, this.sourceServer, this.config.m5ObservationDisplayRunId, startTime, endTime,
-                knownTime, selectedRunId, saved, error)) {
+                knownTime, selectedRunId, saved, error,
+                this.resolvedRunId, incrementalStart, this.observationMaxId)) {
             this.reader.close();
             this.connected = false;
             this.clearDisplay("M5観測：読取失敗 " + error);
             return;
+        }
+
+        datetime readStartTime = this.reader.getLastReadStartTime();
+        M5ObservationHistoryRecord previous[];
+        if (readStartTime > startTime) {
+            int previousCount = ArraySize(this.records);
+            if (ArrayResize(previous, previousCount) != previousCount) {
+                this.clearDisplay("M5観測：差分表示の準備待ち");
+                return;
+            }
+
+            for (int i = 0; i < previousCount; i++) {
+                previous[i] = this.records[i];
+            }
         }
 
         this.resolvedRunId = selectedRunId;
@@ -194,18 +217,30 @@ public:
         }
 
         int savedIndex = 0;
+        int previousIndex = 0;
         int matched = 0;
         int supplemented = 0;
         for (int i = 0; i < count; i++) {
             this.records[i].clear();
             this.records[i].barTime = barTimes[i];
             this.records[i].runId = this.resolvedRunId;
+            while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
+                previousIndex++;
+            }
+
+            if (barTimes[i] < readStartTime && previousIndex < ArraySize(previous)
+                    && previous[previousIndex].barTime == barTimes[i]) {
+                this.records[i] = previous[previousIndex];
+            }
+
             while (savedIndex < ArraySize(saved) && saved[savedIndex].barTime < barTimes[i]) {
                 savedIndex++;
             }
 
             if (savedIndex < ArraySize(saved) && saved[savedIndex].barTime == barTimes[i]) {
                 this.records[i] = saved[savedIndex];
+            }
+            if (this.records[i].id > 0) {
                 matched++;
                 if (this.records[i].isPreviousRun) {
                     supplemented++;
@@ -214,7 +249,10 @@ public:
         }
 
         this.observationDataVersion = dataVersion;
-        this.lastObservationFullRefreshTick = nowTick;
+        this.observationMaxId = this.reader.getLastReadMaxId();
+        if (readStartTime == startTime) {
+            this.lastObservationFullRefreshTick = nowTick;
+        }
         this.updateStrength(startTime, endTime, knownTime,
             rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester());
 
@@ -348,6 +386,9 @@ private:
     /** 同じ読取接続で正常取得した保存観測の更新番号。0は再利用不可。 */
     long observationDataVersion;
 
+    /** 正常読込Snapshotの観測ID上限。接続変更・失敗時は0へ戻す。 */
+    long observationMaxId;
+
     /** 保存観測を全範囲取得した単調時計。 */
     ulong lastObservationFullRefreshTick;
 
@@ -356,6 +397,29 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 同じ範囲または重なる前進範囲で、末尾M5と直前M5を再取得する。
+     * スクロール・巻戻し・再接続・60秒経過・テスターでは全体取得へ戻す。
+     */
+    datetime getIncrementalStart(const ulong fromNowTick, const datetime fromStart,
+            const datetime fromEnd, const bool fromInvalidated) {
+        if (Util::isStrategyTester() || fromInvalidated || !this.connected
+                || this.observationMaxId <= 0 || this.resolvedRunId <= 0 || ArraySize(this.records) == 0
+                || fromStart < this.loadedStart || fromStart >= this.loadedEnd || fromEnd < this.loadedEnd
+                || this.lastObservationFullRefreshTick == 0 || fromNowTick < this.lastObservationFullRefreshTick
+                || fromNowTick - this.lastObservationFullRefreshTick >= 60000) {
+            return 0;
+        }
+
+        datetime tailStart = (datetime)((long)this.lastKnownTime / 300 * 300 - 300);
+        tailStart = (datetime)MathMin(tailStart, this.loadedEnd - 300);
+        if (tailStart <= fromStart || tailStart >= fromEnd) {
+            return 0;
+        }
+
+        return tailStart;
+    }
 
     /**
      * 同じ表示範囲・接続・更新番号の観測だけを、全範囲再照合まで再利用する。
@@ -613,6 +677,7 @@ private:
      */
     void clearDisplay(const string fromStatus) {
         this.observationDataVersion = 0;
+        this.observationMaxId = 0;
         bool changed = this.status != fromStatus || ArraySize(this.records) > 0;
         ArrayFree(this.records);
         this.status = fromStatus;

@@ -14,6 +14,47 @@ READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryRe
 
 
 class RefreshTests(unittest.TestCase):
+    def test_incremental_insert_query_and_full_refresh_boundaries(self):
+        from test_m5_observation_guard_contract import sql_assignments
+        from test_m5_observation_history_reader import create_database, add_run, add_observation, BASE_TIME
+        source = READER.read_text(encoding='utf-8-sig')
+        query = next(sql_assignments(method(source, 'buildInsertedRangeSql')))
+        db = create_database()
+        try:
+            add_run(db)
+            first = add_observation(db)
+            tail = add_observation(db, bar=BASE_TIME + 600)
+            args = (tail, 'EURUSD', 'LIVE', 'Fixture-Server', BASE_TIME, BASE_TIME + 1200, BASE_TIME + 900)
+            self.assertEqual(tuple(db.execute(query, args).fetchone()), (tail, 0))
+            late = add_observation(db, bar=BASE_TIME + 300)
+            other = add_observation(db, symbol='USDJPY', bar=BASE_TIME)
+            future = add_observation(db, bar=BASE_TIME + 1200)
+            self.assertEqual(tuple(db.execute(query, args).fetchone()), (future, BASE_TIME + 300))
+            plan = ' '.join(row[3] for row in db.execute('EXPLAIN QUERY PLAN ' + query, args))
+            self.assertIn('INTEGER PRIMARY KEY (rowid>?)', plan)
+            self.assertEqual(tuple(db.execute(query, (future,) + args[1:]).fetchone()), (future, 0))
+        finally:
+            db.close()
+        body = method(source, 'resolveReadStart')
+        body = re.sub(r'\bdatetime\b', 'long', body)
+        fixture = '''using System;
+public class Reader {
+ string lastReadSignature="same";
+ long resolveReadStart(long fromStart,long fromEnd,long fromIncrementalStart,long fromCachedRunId,long fromRunId,
+ long fromPreviousMaxId,long fromMaxId,string fromSignature,long fromInsertedStart){''' + body + '''}
+ static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
+ public string Run(){
+ Check(resolveReadStart(300,1800,1200,2,2,10,12,"same",0)==1200,"tail only");
+ Check(resolveReadStart(300,1800,1200,2,2,10,12,"same",600)==600,"late historical insert included");
+ Check(resolveReadStart(300,1800,1200,2,3,10,12,"same",0)==300,"new run full");
+ Check(resolveReadStart(300,1800,1200,2,2,10,9,"same",0)==300,"shrinking ids full");
+ Check(resolveReadStart(300,1800,1200,2,2,10,12,"changed",0)==300,"schema or profile full");
+ Check(resolveReadStart(300,1800,0,2,2,10,12,"same",0)==300,"forced full");
+ Check(resolveReadStart(300,1800,1200,2,2,0,12,"same",0)==300,"reconnect full");
+ return "PASS incremental boundaries";
+ }}'''
+        self.assertIn('PASS incremental boundaries', run_csharp(fixture, '(New-Object Reader).Run()'))
+
     def test_external_commits_include_same_bar_updates_deletes_and_new_runs(self):
         sql = re.search(r'this.prepare\("([^"]+)"', method(
             READER.read_text(encoding='utf-8-sig'), 'getDataVersion'))[1]
@@ -49,17 +90,17 @@ class RefreshTests(unittest.TestCase):
             body = method(source, name)
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
-            body = body.replace('M5ObservationHistoryRecord saved[];',
-                                'M5ObservationHistoryRecord[] saved=new M5ObservationHistoryRecord[0];')
+            body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
             body = body.replace('long barTimes[];', 'long[] barTimes=new long[0];')
             body = body.replace('getVisibleRange(startTime, endTime, limited)',
                                 'getVisibleRange(ref startTime, ref endTime, ref limited)')
             body = body.replace('m5ObservationDisplayUseCommonFolder, error)',
                                 'm5ObservationDisplayUseCommonFolder, ref error)')
-            body = body.replace('knownTime, selectedRunId, saved, error)',
-                                'knownTime, ref selectedRunId, ref saved, ref error)')
+            body = body.replace('knownTime, selectedRunId, saved, error,',
+                                'knownTime, ref selectedRunId, ref saved, ref error,')
             body = body.replace('knownTime, barTimes)', 'knownTime, ref barTimes)')
             body = body.replace('ArrayResize(this.records, count)', 'ArrayResize(ref this.records, count)')
+            body = body.replace('ArrayResize(previous, previousCount)', 'ArrayResize(ref previous, previousCount)')
             return body
 
         fixture = r'''
@@ -67,17 +108,24 @@ using System;
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
-public class M5ObservationHistoryRecord {public long id,barTime,runId;public bool isPreviousRun;public void clear(){id=barTime=runId=0;isPreviousRun=false;}}
+public struct M5ObservationHistoryRecord {public long id,barTime,runId;public bool isPreviousRun;public void clear(){id=barTime=runId=0;isPreviousRun=false;}}
 public class Subscription {public void acquire(long id){}}
 public class Reader {
- public long version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
+ public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
+ public M5ObservationHistoryRecord[] data;public long insertedStart;
+ public long getLastReadStartTime(){return readStart;}
+ public long getLastReadMaxId(){return maxId;}
  public void close(){}
  public bool open(string file,bool common,ref string error){opens++;return true;}
  public long getDataVersion(){return version;}
  public bool selectRecords(string symbol,string mode,string server,long requested,long start,long end,long known,
-   ref long selected,ref M5ObservationHistoryRecord[] rows,ref string error){
+   ref long selected,ref M5ObservationHistoryRecord[] rows,ref string error,long cachedRun,long incrementalStart,long previousMaxId){
   reads++;if(duringRead!=null){duringRead();duringRead=null;}
-  if(fail)return false;selected=requested==0?run:requested;
+  if(fail)return false;selected=requested==0?run:requested;readStart=start;
+  if(data!=null){
+   if(cachedRun==selected && previousMaxId>0 && incrementalStart>start){readStart=incrementalStart;if(insertedStart>0)readStart=Math.Min(readStart,insertedStart);}
+   rows=Array.FindAll(data,row=>row.barTime>=readStart && row.barTime<end && row.barTime<=known);return true;
+  }
   rows=new[]{new M5ObservationHistoryRecord{id=1,barTime=start,runId=selected}};return true;
  }
 }
@@ -85,7 +133,7 @@ public class Fixture {
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
  ulong now=1000,lastCheckTick,lastAttemptTick,lastObservationFullRefreshTick,lastStrengthFullRefreshTick;
  long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200,lastChartBarTime,lastKnownTime,loadedStart,loadedEnd;
- long sourceLogin=1,login=1,resolvedRunId,observationDataVersion;
+ long sourceLogin=1,login=1,resolvedRunId,observationDataVersion,observationMaxId;
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
  bool connected;object drawer=new object();Context marketContext=new Context();Config config=new Config();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
@@ -94,14 +142,19 @@ public class Fixture {
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}long ChartID(){return 1;}
  string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
- int copyDisplayBarTimes(long start,long end,long time,ref long[] times){times=new[]{start};return 1;}
+ int copyDisplayBarTimes(long start,long end,long time,ref long[] times){
+  if(reader.data!=null){int count=(int)((Math.Min(end,time+1)-start+299)/300);times=new long[count];for(int i=0;i<count;i++)times[i]=start+300*i;return count;}
+  times=new[]{start};return 1;
+ }
  static int ArraySize<T>(T[] items){return items.Length;}
- static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){Array.Resize(ref items,count);for(int i=0;i<count;i++)if(items[i]==null)items[i]=new M5ObservationHistoryRecord();return count;}
+ static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){Array.Resize(ref items,count);return count;}
  void clearStrengthProvider(){lastStrengthFullRefreshTick=0;}
- void clearDisplay(string message){observationDataVersion=0;records=new M5ObservationHistoryRecord[0];status=message;}
+ void clearDisplay(string message){observationMaxId=0;observationDataVersion=0;records=new M5ObservationHistoryRecord[0];status=message;}
  void updateStrength(long start,long end,long knownTime,bool force){strengths++;}
  void redraw(){draws++;}
 '''
+        fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
+        fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool canReuseObservations(ulong fromNowTick,long fromDataVersion,bool fromInvalidated){' + adapt('canReuseObservations') + '}\n'
         full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method(source, 'updateStrength'))[1]
@@ -109,6 +162,28 @@ public class Fixture {
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  void Poll(){now+=15000;update();}
+ public string RunIncremental(){
+  Util.tester=false;
+  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
+   new M5ObservationHistoryRecord{id=2,barTime=3600,runId=1}};
+  update();ulong full=lastObservationFullRefreshTick;
+  Check(records.Length==4 && records[0].id==1 && records[1].id==0 && records[2].id==2,"initial holes");
+  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
+   new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
+  reader.version++;Poll();
+  Check(reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
+  Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
+  reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
+  reader.insertedStart=3300;reader.version++;Poll();
+  Check(reader.readStart==3300 && records[1].id==4,"late historical insert merges");
+  reader.insertedStart=0;rangeStart=3300;rangeEnd=4500;known=4200;bar+=300;Poll();
+  Check(reader.readStart==3600 && records[0].id==4 && records.Length==4,"forward range reuses overlapping prefix");
+  reader.data=new[]{new M5ObservationHistoryRecord{id=5,barTime=4200,runId=1}};reader.version++;Poll();
+  Check(reader.readStart==3300 && records[0].id==0 && records[3].id==5,"periodic full removes historical deletions");
+  reader.run=2;reader.data=new[]{new M5ObservationHistoryRecord{id=6,barTime=3900,runId=2}};reader.version++;Poll();
+  Check(reader.readStart==3300 && resolvedRunId==2 && records[2].id==6 && records[3].id==0,"run switch discards stale cache");
+  return "PASS incremental merge";
+ }
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
   Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
@@ -153,9 +228,10 @@ public class Fixture {
 }
 '''
         fixture += schedule_class()
-        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling()')
+        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental()')
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS display scheduling', result)
+        self.assertIn('PASS incremental merge', result)
 
 
 if __name__ == '__main__':

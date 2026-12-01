@@ -957,6 +957,7 @@ class SharedElliotTableTests(unittest.TestCase):
         adapted = "using System;using System.Globalization;using System.Collections.Generic;\n"
         adapted += table_fixture() + table_layout_fixture(renderer) + r'''
 public class DrawElliotTable {
+    public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }
     public const int TERMINAL_SCREEN_DPI=99;
     public static long TerminalInfoInteger(int property) { return 96; }
     public static int StringCompare(string left,string right) { return String.CompareOrdinal(left,right); }

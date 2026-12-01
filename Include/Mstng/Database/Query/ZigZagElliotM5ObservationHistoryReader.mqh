@@ -17,6 +17,9 @@ public:
      */
     ZigZagElliotM5ObservationHistoryReader() {
         this.database = NULL;
+        this.lastReadStartTime = 0;
+        this.lastReadMaxId = 0;
+        this.lastReadSignature = "";
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -54,10 +57,27 @@ public:
      * このReaderが所有する接続だけを閉じる。
      */
     void close() {
+        this.lastReadStartTime = 0;
+        this.lastReadMaxId = 0;
+        this.lastReadSignature = "";
         if (this.database != NULL) {
             delete this.database;
             this.database = NULL;
         }
+    }
+
+    /**
+     * 最後に正常取得した半開区間の開始時刻を返す。
+     */
+    datetime getLastReadStartTime() const {
+        return this.lastReadStartTime;
+    }
+
+    /**
+     * 同じ読取Snapshot内で確認した観測IDの上限を返す。
+     */
+    long getLastReadMaxId() const {
+        return this.lastReadMaxId;
     }
 
     /**
@@ -96,7 +116,9 @@ public:
         const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
         const long fromRequestedRunId, const datetime fromStartTime, const datetime fromEndTime,
         const datetime fromKnownTime, long &fromResolvedRunId,
-        M5ObservationHistoryRecord &fromRecords[], string &fromError
+        M5ObservationHistoryRecord &fromRecords[], string &fromError,
+        const long fromCachedRunId = 0, const datetime fromIncrementalStart = 0,
+        const long fromPreviousMaxId = 0
     ) {
         ArrayFree(fromRecords);
         fromResolvedRunId = 0;
@@ -129,15 +151,28 @@ public:
         long runId = 0;
         string analysisVersion = "";
         string analysisHash = "";
+        datetime readStartTime = fromStartTime;
+        long maxId = 0;
         bool success = this.inspectColumns(observationColumns, frameColumns, metricsColumns, fromError);
         if (success) {
             success = this.selectRun(fromSymbol, fromSourceMode, fromSourceServer,
                 fromRequestedRunId, fromKnownTime, metricsColumns,
                 runId, analysisVersion, analysisHash, fromError);
         }
+        string signature = observationColumns + "|" + frameColumns + "|" + metricsColumns
+            + "|" + analysisVersion + "|" + analysisHash;
+        if (success && runId > 0) {
+            datetime insertedStart = 0;
+            success = this.readInsertedRange(fromSymbol, fromSourceMode, fromSourceServer,
+                fromStartTime, fromEndTime, fromKnownTime, fromPreviousMaxId, maxId, insertedStart, fromError);
+            if (success) {
+                readStartTime = this.resolveReadStart(fromStartTime, fromEndTime, fromIncrementalStart,
+                    fromCachedRunId, runId, fromPreviousMaxId, maxId, signature, insertedStart);
+            }
+        }
         if (success && runId > 0) {
             success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
-                runId, fromStartTime, fromEndTime, fromKnownTime,
+                runId, readStartTime, fromEndTime, fromKnownTime,
                 observationColumns, frameColumns, metricsColumns,
                 analysisVersion, analysisHash, fromRecords, fromError);
         }
@@ -157,16 +192,97 @@ public:
         }
 
         fromResolvedRunId = runId;
+        this.lastReadStartTime = readStartTime;
+        this.lastReadMaxId = maxId;
+        this.lastReadSignature = signature;
 
         return true;
     }
 
 private:
+    /** 最後に正常取得した区間の開始時刻。 */
+    datetime lastReadStartTime;
+
+    /** 読取Snapshotで確認した観測IDの上限。 */
+    long lastReadMaxId;
+
+    /** 列構成・分析設定の変更を検知する署名。 */
+    string lastReadSignature;
+
     /** 読み取り専用接続。 */
     SqliteDatabase *database;
 
     /** 読取失敗の診断ロガー。 */
     Logger logger;
+
+    /**
+     * Run・列・分析設定・ID上限が連続する時だけ差分を許可し、遅れて追加された時刻も含める。
+     */
+    datetime resolveReadStart(const datetime fromStart, const datetime fromEnd,
+            const datetime fromIncrementalStart, const long fromCachedRunId, const long fromRunId,
+            const long fromPreviousMaxId, const long fromMaxId, const string fromSignature,
+            const datetime fromInsertedStart) {
+        if (fromCachedRunId != fromRunId || fromPreviousMaxId <= 0 || fromMaxId < fromPreviousMaxId
+                || fromSignature != this.lastReadSignature
+                || fromIncrementalStart <= fromStart || fromIncrementalStart >= fromEnd) {
+            return fromStart;
+        }
+
+        if (fromInsertedStart > 0 && fromInsertedStart >= fromStart && fromInsertedStart < fromIncrementalStart) {
+            return fromInsertedStart;
+        }
+
+        return fromIncrementalStart;
+    }
+
+    /**
+     * ID増分から追加された最古の表示時刻を探す。子行の修正・削除は定期全体照合で検出する。
+     */
+    string buildInsertedRangeSql() {
+        string sql = "SELECT (SELECT COALESCE(MAX(id),0) FROM zigzag_elliot_observations),";
+        sql += "COALESCE(MIN(anchor_bar_time),0) FROM zigzag_elliot_observations NOT INDEXED ";
+        sql += "WHERE id>?1 AND symbol_name=?2 AND source_mode=?3 AND source_server=?4 ";
+        sql += "AND anchor_bar_time>=?5 AND anchor_bar_time<?6 AND anchor_bar_time<=?7";
+
+        return sql;
+    }
+
+    /**
+     * Run選択・波動取得と同じトランザクションで、新規観測の範囲とID上限を読む。
+     */
+    bool readInsertedRange(const string fromSymbol, const string fromMode, const string fromServer,
+            const datetime fromStart, const datetime fromEnd, const datetime fromKnown,
+            const long fromPreviousMaxId, long &fromMaxId, datetime &fromInsertedStart, string &fromError) {
+        int request = this.prepare(this.buildInsertedRangeSql(), fromError);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        // 全体取得ではMINの検索を省略し、ID上限だけを取得する。
+        long previousMaxId = fromPreviousMaxId;
+        if (previousMaxId <= 0) {
+            previousMaxId = LONG_MAX;
+        }
+
+        bool hasRow = false;
+        long insertedStart = 0;
+        bool success = DatabaseBind(request, 0, previousMaxId)
+            && DatabaseBind(request, 1, fromSymbol) && DatabaseBind(request, 2, fromMode)
+            && DatabaseBind(request, 3, fromServer) && DatabaseBind(request, 4, (long)fromStart)
+            && DatabaseBind(request, 5, (long)fromEnd) && DatabaseBind(request, 6, (long)fromKnown)
+            && this.readNext(request, hasRow, fromError) && hasRow
+            && this.readLongValue(request, 0, fromMaxId) && this.readLongValue(request, 1, insertedStart);
+        DatabaseFinalize(request);
+        if (!success) {
+            this.databaseError("read inserted range", fromError);
+
+            return false;
+        }
+
+        fromInsertedStart = (datetime)insertedStart;
+
+        return true;
+    }
 
     /**
      * 必須列を確認し、旧DBの任意列有無を保持する。
