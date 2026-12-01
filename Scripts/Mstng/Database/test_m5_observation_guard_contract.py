@@ -104,12 +104,67 @@ def is_allowed(db):
         return True
     if hashlib.sha256(text.encode()).hexdigest() not in (
             expected_schema_hash(), expected_schema_hash("getPreviousMotiveSubSchemaHash"),
-            expected_schema_hash("getPriceMovementSchemaHash")):
+            expected_schema_hash("getPriceMovementSchemaHash"),
+            expected_schema_hash("getJpyPipConversionSchemaHash")):
         return False
     return not any(db.execute(sql).fetchone()[0] for sql in guard_queries())
 
 
 class M5ObservationGuardContractTest(unittest.TestCase):
+    def add_price_movement_schema(self):
+        previous = source(DAO / "ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+        self.db.execute(next(sql_assignments(previous.split("static bool execute(", 1)[1].split("private:", 1)[0])))
+        movement = source(DAO / "ZigZagElliotObservationPriceMovementMigration.mqh")
+        arrays = []
+        for name in ("columnNames", "columnDefinitions"):
+            block = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", movement)[1]
+            arrays.append([json.loads(value) for value in re.findall(r'"[^"\n]*"', block)])
+        for name, definition in zip(*arrays):
+            self.db.execute(f"ALTER TABLE zigzag_elliot_observation_timeframes ADD COLUMN {name} {definition}")
+
+    def test_jpy_schema_reopen_preserves_records_and_read_only_guard(self):
+        from test_jpy_pip_conversion import migration_columns
+        observation = self.add_observation()
+        before = self.db.execute(f"SELECT * FROM {OBS}").fetchone()
+        self.add_price_movement_schema()
+        self.assertTrue(is_allowed(self.db))
+        columns = migration_columns()
+        self.assertEqual(len(columns), 6)
+        for index, (name, kind) in enumerate(columns):
+            self.db.execute(f"ALTER TABLE {OBS} ADD COLUMN {name} {kind}")
+            self.assertEqual(is_allowed(self.db), index == 5)
+        self.assertEqual(hashlib.sha256(schema_text(self.db).encode()).hexdigest(),
+                         expected_schema_hash("getJpyPipConversionSchemaHash"))
+        self.assertIn("&& schemaHash != getJpyPipConversionSchemaHash()", source(GUARD))
+        self.assertEqual(self.db.execute(f"SELECT * FROM {OBS}").fetchone(), before + (None,) * 6)
+        self.db.execute(f"UPDATE {OBS} SET jpy_conversion_status='DIRECT_BID',jpy_conversion_rate=150,"
+                        "jpy_conversion_pip_size=0.0001,jpy_conversion_rate_time=100,"
+                        "jpy_conversion_captured_time=100,jpy_conversion_symbol='USDJPY' WHERE id=?", (observation,))
+        self.db.commit()
+        self.db.execute("PRAGMA query_only=ON")
+        snapshot = schema_text(self.db), self.db.total_changes, self.db.execute(f"SELECT * FROM {OBS}").fetchall()
+        for _ in range(2):
+            self.assertTrue(is_allowed(self.db))
+        self.assertEqual(snapshot, (schema_text(self.db), self.db.total_changes,
+                                   self.db.execute(f"SELECT * FROM {OBS}").fetchall()))
+
+    def test_jpy_schema_created_before_timeframe_migrations_and_foreign_run_rejected(self):
+        from test_jpy_pip_conversion import migration_columns
+        # New database initialization adds parent conversion columns before child migrations.
+        for name, kind in migration_columns():
+            self.db.execute(f"ALTER TABLE {OBS} ADD COLUMN {name} {kind}")
+        self.assertFalse(is_allowed(self.db))
+        self.add_price_movement_schema()
+        self.assertTrue(is_allowed(self.db))
+        run_id = self.add_run()
+        self.assertTrue(is_allowed(self.db))
+        self.db.execute(f"UPDATE {RUNS} SET strategy='H1_OBSERVATION_ALL' WHERE id=?", (run_id,))
+        self.assertFalse(is_allowed(self.db))
+        self.db.execute(f"UPDATE {RUNS} SET strategy='M5_OBSERVATION_ALL' WHERE id=?", (run_id,))
+        self.assertTrue(is_allowed(self.db))
+        self.db.execute(f"ALTER TABLE {OBS} ADD COLUMN unexpected INTEGER")
+        self.assertFalse(is_allowed(self.db))
+
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys=ON")

@@ -7,7 +7,7 @@
  * M5専用観測DBの用途と対応する物理スキーマを読み取りだけで検査する。
  *
  * WAL設定・DDL・migration・Run保存より前に実行する。
- * 空DB、初版4テーブル、副次波列追加後、および値動き列追加後の完全構成を許可する。
+ * 空DB、初版4テーブル、副次波列・値動き列・JPY換算列を段階追加した完全構成を許可する。
  * この検査自体ではDDLや既存値の補完を行わない。
  */
 class ZigZagElliotObservationDatabaseGuard {
@@ -52,7 +52,8 @@ public:
 
         if (schemaHash != getSupportedSchemaHash()
                 && schemaHash != getPreviousMotiveSubSchemaHash()
-                && schemaHash != getPriceMovementSchemaHash()) {
+                && schemaHash != getPriceMovementSchemaHash()
+                && schemaHash != getJpyPipConversionSchemaHash()) {
             fromReason = "M5_DATABASE_REJECTED: unsupported or incomplete schema";
             return true;
         }
@@ -127,6 +128,13 @@ public:
      */
     static string getPriceMovementSchemaHash() {
         return "d658361a60b9be2b69ddb1a188aac3dd1bbe5ae33b9c1d194f051647c5b934ea";
+    }
+
+    /**
+     * @return 値動き対応の完全構成へ、観測本体のJPY換算6列を末尾追加したSHA-256。
+     */
+    static string getJpyPipConversionSchemaHash() {
+        return "914592b26b409f2d9f2442a7d1822e5c28bfef1337ba5eb676b33672dde7fab2";
     }
 
 private:
