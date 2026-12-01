@@ -510,6 +510,8 @@ public class LayoutFixture : MqlApi {
         self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ draw batching assertions")
 
     def test_controller_event_routes_coalesce_duplicate_panel_and_redraw_requests(self):
+        from test_elliot_chart_redraw_schedule import schedule_fixture
+
         controller = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(controller, "onChartEvent"))
         body = re.sub(r"\bElliotAll\s*\*", "ElliotAll ", body)
@@ -519,7 +521,7 @@ public class LayoutFixture : MqlApi {
                             "completeSlowOperation(stageChartEvent, chartStartMicroseconds)", 1)
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
-        source = (self.panel_source() + redraw_batch_fixture()
+        source = (self.panel_source() + redraw_batch_fixture() + schedule_fixture()
                   + scoped_class_fixture(controller, "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
 public class EventDependency : MqlApi {
@@ -541,6 +543,15 @@ public class EventDependency : MqlApi {
     public ElliotAll getElliotAll() { return new ElliotAll(); }
 }
 public class EventFixture : MqlApi {
+    public static ulong now;
+    public static ulong GetTickCount64() { return now; }
+    public bool chartChangeBatchingEnabled;
+    public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
+    public void flushChartChange() {
+        using(var batch=new ZigZagElliotDrawBatch(elliotPanel)) {
+            if(chartRedrawSchedule.takeChartChange(now)) processChartChange();
+        }
+    }
     public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_OBJECT_CLICK=2,CHARTEVENT_CHART_CHANGE=3,
         CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5;
     const string stageChartEvent="event";
@@ -558,7 +569,7 @@ public class EventFixture : MqlApi {
     void drawRankDeltaBand() { DrawChartRedrawBatch.request(); }
     void completeRedraw() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
-''' + body + "}\n}\n" + PANEL_SETUP + r'''
+''' + body + "}\nvoid processChartChange(){" + syntax(method(controller, "processChartChange")) + "}\n}\n" + PANEL_SETUP + r'''
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");panel.updateLive(Data("USDJPY"));
         EventFixture controller=new EventFixture(panel,Data("SAVED",true));
@@ -580,6 +591,18 @@ public class EventFixture : MqlApi {
         Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
         ResetCounts();controller.onChartEvent(99,"");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled event does not flush nonexistent work");
+        controller.chartChangeBatchingEnabled=true;EventFixture.now=10;
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
+        EventFixture.now=50;controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
+        EventFixture.now=100;controller.flushChartChange();
+        Check(DrawPasses==0 && RedrawCalls==0,"live chart changes wait for first request deadline");
+        EventFixture.now=110;controller.flushChartChange();
+        Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"queued changes flush one panel and redraw batch");
+        EventFixture.now=200;controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
+        ResetCounts();savedTime=panel.getSavedTime();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Previous");
+        Check(DrawPasses==1 && RedrawCalls==1 && panel.getSavedTime()==savedTime-300 && controller.chartRedrawSchedule.isPending(),"click navigation stays immediate while scroll waits");
+        EventFixture.now=300;ResetCounts();controller.flushChartChange();
+        Check(DrawPasses==1 && RedrawCalls==1 && !controller.chartRedrawSchedule.isPending(),"last scroll request still completes after click");
         return "PASS "+checks+" event batching assertions";
     }
 }

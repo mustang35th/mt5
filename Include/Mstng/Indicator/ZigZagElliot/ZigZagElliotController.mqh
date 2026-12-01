@@ -23,6 +23,7 @@
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
@@ -101,6 +102,7 @@ public:
         this.chartController = NULL;
         this.alertController = NULL;
         this.timerMode = true;
+        this.chartChangeBatchingEnabled = false;
         this.timerSeconds = 30;
         this.timerInitialized = false;
         this.lastExecuteTickCount = 0;
@@ -289,7 +291,13 @@ public:
 
         if (this.timerMode) {
             this.timerSeconds = 1;
-            EventSetTimer(this.timerSeconds);
+            this.chartRedrawSchedule.reset(GetTickCount64());
+            this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
+            if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.timerSeconds)) {
+                this.logger.error(__FUNCTION__, "ZigZagElliot timer initialization failed");
+
+                return INIT_FAILED;
+            }
         }
 
         this.historyReadiness.requestHistory();
@@ -341,6 +349,16 @@ public:
         const int fromMouseY = 0
     ) {
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
+        if (fromId == CHARTEVENT_CHART_CHANGE) {
+            if (this.chartChangeBatchingEnabled) {
+                this.chartRedrawSchedule.request(GetTickCount64());
+            } else {
+                this.processChartChange();
+            }
+
+            return;
+        }
+
         if (fromId == CHARTEVENT_OBJECT_DRAG || fromId == CHARTEVENT_OBJECT_CHANGE) {
             if (this.chartController != NULL) {
                 this.chartController.invalidateWaveObject(fromObjectName);
@@ -386,9 +404,7 @@ public:
         }
 
         if (this.m5ObservationDisplayController != NULL) {
-            if (fromId == CHARTEVENT_CHART_CHANGE) {
-                this.updateM5ObservationDisplay(true);
-            } else if (fromId == CHARTEVENT_OBJECT_CLICK
+            if (fromId == CHARTEVENT_OBJECT_CLICK
                     && this.m5ObservationDisplayController.onObjectClick(fromObjectName)) {
                 this.m5ObservationDisplayController.redraw();
                 if (this.chartController != NULL) {
@@ -409,28 +425,6 @@ public:
         ElliotAll *elliotAll =
             this.analysisController.getElliotAll();
         bool isRedrawn = false;
-
-        if (fromId == CHARTEVENT_CHART_CHANGE) {
-            ulong startMicroseconds = this.chartController.startSlowOperation();
-            this.beginCurrencyStrengthRedrawBatch();
-            this.drawRankDeltaBand();
-
-            if (this.currencyStrengthController != NULL) {
-                this.currencyStrengthController.reposition();
-            }
-
-            isRedrawn =
-                this.chartController.onChartChange(elliotAll);
-
-            if (isRedrawn || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL) {
-                this.completeRedraw();
-            }
-
-            this.endCurrencyStrengthRedrawBatch();
-            this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
-
-            return;
-        }
 
         if (fromId != CHARTEVENT_OBJECT_CLICK) {
             return;
@@ -535,9 +529,25 @@ public:
      * OnTimerイベントを処理する。
      */
     void onTimer() {
-        ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         ulong timerStartMicroseconds = GetMicrosecondCount();
         ulong timerEntryTick = GetTickCount64();
+        bool timerUpdateDue = true;
+        bool chartChangeDue = false;
+        if (this.chartChangeBatchingEnabled) {
+            timerUpdateDue = this.chartRedrawSchedule.takeTimerUpdate(timerEntryTick);
+            chartChangeDue = this.chartRedrawSchedule.takeChartChange(timerEntryTick);
+            if (!timerUpdateDue && !chartChangeDue) {
+                return;
+            }
+        }
+
+        ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
+        if (chartChangeDue) {
+            this.processChartChange();
+        }
+        if (!timerUpdateDue) {
+            return;
+        }
 
         if (this.m5ObservationDisplayController != NULL) {
             this.updateM5ObservationDisplay();
@@ -602,6 +612,8 @@ public:
      */
     void destroy() {
         EventKillTimer();
+        this.chartChangeBatchingEnabled = false;
+        this.chartRedrawSchedule.reset(0);
 
         this.rankDeltaBandMouseMove.release();
         if (this.rankDeltaRibbon != NULL) {
@@ -707,6 +719,12 @@ private:
 
     /** タイマー実行の場合true。 */
     bool timerMode;
+
+    /** 通常チャートで100msタイマーによる画面変更の集約が可能な場合true。 */
+    bool chartChangeBatchingEnabled;
+
+    /** 画面変更と既存1秒更新を独立して管理する。 */
+    ElliotChartRedrawSchedule chartRedrawSchedule;
 
     /** 分析実行間隔秒。 */
     int timerSeconds;
@@ -906,6 +924,10 @@ private:
      * 表示範囲の変更や描画失敗を確認する。履歴のDB取得は行わない。
      */
     void drawRankDeltaBand() {
+        if (this.chartRedrawSchedule.isPending()) {
+            return;
+        }
+
         if (this.rankDeltaRibbon == NULL || this.rankDeltaBandHistory == NULL) {
             return;
         }
@@ -1482,6 +1504,10 @@ private:
      * M5保存情報の取得・整形・描画全体を、更新省略と失敗も含めて計測する。
      */
     void updateM5ObservationDisplay(bool fromViewChanged = false) {
+        if (this.chartRedrawSchedule.isPending() && !fromViewChanged) {
+            return;
+        }
+
         if (this.m5ObservationDisplayController == NULL) {
             return;
         }
@@ -1491,6 +1517,33 @@ private:
         if (this.chartController != NULL) {
             this.chartController.completeSlowOperation(stageM5ObservationUpdate, startMicroseconds);
         }
+    }
+
+    /**
+     * 最新の表示範囲で保存表示・順位帯・通貨強弱・波動をまとめて更新する。
+     * テスターとタイマー代替時は画面変更イベントから即時実行する。
+     */
+    void processChartChange() {
+        this.updateM5ObservationDisplay(true);
+        this.prepareDatabaseAlertDisplay();
+        if (this.chartController == NULL || this.analysisController == NULL) {
+            return;
+        }
+
+        ulong startMicroseconds = this.chartController.startSlowOperation();
+        this.beginCurrencyStrengthRedrawBatch();
+        this.drawRankDeltaBand();
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.reposition();
+        }
+
+        bool isRedrawn = this.chartController.onChartChange(this.analysisController.getElliotAll());
+        if (isRedrawn || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL) {
+            this.completeRedraw();
+        }
+
+        this.endCurrencyStrengthRedrawBatch();
+        this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
     }
 };
 

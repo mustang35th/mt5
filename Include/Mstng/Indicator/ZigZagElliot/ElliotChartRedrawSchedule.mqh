@@ -1,0 +1,92 @@
+﻿#ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
+#define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
+
+/**
+ * 連続する画面変更を100ms単位でまとめ、通常タイマー処理は1秒周期に保つ。
+ * 先頭の画面変更時刻を維持し、連続スクロール中も描画を先延ばしにしない。
+ */
+class ElliotChartRedrawSchedule {
+public:
+    /**
+     * 保留なしで初期化する。
+     */
+    ElliotChartRedrawSchedule() {
+        this.reset(0);
+    }
+
+    /**
+     * 保留と通常タイマーの基準時刻を初期化する。
+     */
+    void reset(const ulong fromNow) {
+        this.pending = false;
+        this.pendingSince = fromNow;
+        this.lastTimerUpdate = fromNow;
+    }
+
+    /**
+     * 最新の表示範囲で描画する要求を予約する。
+     */
+    void request(const ulong fromNow) {
+        if (!this.pending || fromNow < this.pendingSince) {
+            this.pendingSince = fromNow;
+        }
+
+        this.pending = true;
+    }
+
+    /**
+     * 画面変更の描画待ちがある場合trueを返す。
+     */
+    bool isPending() {
+        return this.pending;
+    }
+
+    /**
+     * 先頭要求から100ms経過した描画を一度だけ取り出す。
+     */
+    bool takeChartChange(const ulong fromNow) {
+        if (!this.pending) {
+            return false;
+        }
+        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < 100) {
+            return false;
+        }
+
+        this.pending = false;
+
+        return true;
+    }
+
+    /**
+     * 通常タイマー処理の1秒区間を一度だけ取り出す。
+     * 遅延した区間を連続実行せず、初期時刻からの周期を維持する。
+     */
+    bool takeTimerUpdate(const ulong fromNow) {
+        if (fromNow < this.lastTimerUpdate) {
+            this.lastTimerUpdate = fromNow;
+
+            return true;
+        }
+
+        ulong elapsed = fromNow - this.lastTimerUpdate;
+        if (elapsed < 1000) {
+            return false;
+        }
+
+        this.lastTimerUpdate = fromNow - elapsed % 1000;
+
+        return true;
+    }
+
+private:
+    /** 画面変更の要求が保留中の場合true。 */
+    bool pending;
+
+    /** 今回まとめる先頭要求の時刻。 */
+    ulong pendingSince;
+
+    /** 通常タイマーを処理した最後の1秒区間。 */
+    ulong lastTimerUpdate;
+};
+
+#endif // MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH

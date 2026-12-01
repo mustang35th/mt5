@@ -1,0 +1,183 @@
+"""Run production redraw scheduling and timer gates with a controlled clock."""
+import unittest
+
+from test_m5_observation_history_reader import ROOT, method, run_csharp, block_end, code_only
+
+DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
+
+
+def schedule_fixture():
+    source = (DIRECTORY / "ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
+    result = "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastTimerUpdate;\n"
+    for name, signature in (
+        ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
+        ("isPending", "bool isPending()"), ("takeChartChange", "bool takeChartChange(ulong fromNow)"),
+        ("takeTimerUpdate", "bool takeTimerUpdate(ulong fromNow)"),
+    ):
+        result += "public " + signature + " {" + method(source, name) + "}\n"
+    return result + "}\n"
+
+
+class ChartRedrawScheduleTests(unittest.TestCase):
+    def test_live_timer_fallback_tester_and_shutdown(self):
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        initialize = method(controller, "initialize")
+        start = initialize.index("if (this.timerMode) {")
+        opening = initialize.index("{", start)
+        timer_block = initialize[start:block_end(code_only(initialize), opening) + 1]
+        shutdown = method(controller, "destroy").split("this.rankDeltaBandMouseMove.release();")[0]
+        source = "using System;\n" + schedule_fixture() + r'''
+public class Logger {public int errors;public void error(string method,string text){errors++;}}
+public class Fixture {
+ const int INIT_FAILED=1;const string __FUNCTION__="initialize";
+ bool timerMode,chartChangeBatchingEnabled;int timerSeconds;
+ ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();Logger logger=new Logger();
+ static ulong now=1000;static int fastCalls,slowCalls,kills;
+ static bool fastSuccess=true,slowSuccess=true;
+ static ulong GetTickCount64(){return now;}
+ static bool EventSetMillisecondTimer(int milliseconds){Check(milliseconds==100,"fast interval");fastCalls++;return fastSuccess;}
+ static bool EventSetTimer(int seconds){Check(seconds==1,"fallback interval");slowCalls++;return slowSuccess;}
+ static void EventKillTimer(){kills++;}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ void Stop(){
+''' + shutdown + "}\nint Start(bool live){Stop();this.timerMode=live;" + timer_block + r'''
+ return 0;
+ }
+ public static string Run(){
+  var test=new Fixture();Check(test.Start(true)==0 && test.chartChangeBatchingEnabled && fastCalls==1 && slowCalls==0,"live fast timer");
+  test.chartRedrawSchedule.request(now);test.Stop();Check(!test.chartChangeBatchingEnabled && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
+  fastSuccess=false;Check(test.Start(true)==0 && !test.chartChangeBatchingEnabled && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
+  slowSuccess=false;Check(test.Start(true)==INIT_FAILED && test.logger.errors==1,"both timers failing reports initialization failure");
+  int before=fastCalls+slowCalls;Check(test.Start(false)==0 && !test.chartChangeBatchingEnabled && fastCalls+slowCalls==before,"tester does not register either timer");
+  Check(kills==5,"each lifecycle clears old timer");return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_bursts_continuous_scroll_idle_cadence_and_clock_rollback(self):
+        source = "using System;\n" + schedule_fixture() + r'''
+public class Fixture {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var schedule=new ElliotChartRedrawSchedule();schedule.reset(1000);
+  Check(!schedule.takeChartChange(2000),"idle does not request drawing");
+  schedule.request(1010);schedule.request(1040);schedule.request(1100);
+  Check(!schedule.takeChartChange(1109) && schedule.takeChartChange(1110),"burst uses first request time");
+  Check(!schedule.isPending() && !schedule.takeChartChange(1200),"one flush per burst");
+  schedule.reset(0);int draws=0,regular=0;
+  for(ulong time=0;time<=3000;time+=10){
+   schedule.request(time);
+   if(time%100==0){if(schedule.takeChartChange(time))draws++;if(schedule.takeTimerUpdate(time))regular++;}
+  }
+  Check(draws==15 && regular==3 && schedule.isPending(),"continuous scroll draws periodically without speeding regular work");
+  Check(schedule.takeChartChange(3200) && !schedule.isPending(),"final request draws without more events");
+  schedule.reset(1000);Check(!schedule.takeTimerUpdate(1999) && schedule.takeTimerUpdate(2000),"one-second boundary");
+  Check(schedule.takeTimerUpdate(4500) && !schedule.takeTimerUpdate(4501) && schedule.takeTimerUpdate(5000),"late callback skips missed intervals and preserves phase");
+  schedule.request(6000);Check(schedule.takeChartChange(5) && schedule.takeTimerUpdate(5),"clock rollback handled");
+  schedule.request(50);schedule.request(4);Check(!schedule.takeChartChange(103) && schedule.takeChartChange(104),"request rollback resets pending origin");
+  schedule.request(200);schedule.reset(250);Check(!schedule.isPending() && !schedule.takeTimerUpdate(1249),"reinitialization clears pending work");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        source = r'''
+using System;
+public class Api {
+ public static ulong now;public static int position;
+ public const int stageM5ObservationUpdate=1,stageChartEvent=2;
+ public static ulong GetTickCount64(){return now;}
+ public static ulong GetMicrosecondCount(){return now*1000;}
+ public static long ChartID(){return 42;}
+ public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+}
+public class Util {public static bool isStrategyTester(){return false;}}
+public class AuxiliaryUpdateSchedule {public static bool isDue(ulong now,ulong last,int interval,long chart,int slot,bool tester){return now-last>=(ulong)interval;}}
+public class ZigZagElliotDrawBatch : IDisposable {public ZigZagElliotDrawBatch(object panel){}public void finish(){}public void Dispose(){}}
+public class Stats {public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){}}
+public class Dependency : Api {
+ public int timerCalls,viewCalls,lastView,m5Calls,bandCalls,cleanupCalls;
+ public ulong startSlowOperation(){return GetMicrosecondCount();}
+ public void completeSlowOperation(int stage,ulong started){}
+ public void beginProcessingTimeUpdateBatch(){}
+ public void updateOnTimer(bool mode){timerCalls++;}
+ public void updateTimingStatus(Stats stats,int seconds,ulong tick){}
+ public bool updateIdle(object data){return false;}
+ public object getElliotAll(){return null;}
+ public bool onChartChange(object data){viewCalls++;lastView=position;return true;}
+ public void reposition(){}
+ public void update(bool changed){m5Calls++;lastView=position;}
+ public void draw(object history){bandCalls++;lastView=position;}
+ public void acquire(long chart){}
+}
+''' + schedule_fixture() + r'''
+public class Controller : Api {
+ public bool chartChangeBatchingEnabled=true,timerMode=true,timerInitialized;
+ public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
+ public Dependency chartController=new Dependency(),analysisController=new Dependency(),
+  m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency(),
+  rankDeltaRibbon=new Dependency(),rankDeltaBandMouseMove=new Dependency();
+ public object elliotPanel=new object(),rankDeltaBandHistory=new object(),databaseAlertDisplayController=new object();
+ public ulong lastExecuteTickCount,lastRankDeltaBandCheck;
+ public int timerSeconds=20,executions,completions,redraws;
+ public Stats updateTimingStats=new Stats();
+ void updateTimerSeconds(){timerSeconds=20;}
+ void execute(){executions++;}
+ void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed){completions++;}
+ void completeRedraw(){redraws++;}
+ void prepareDatabaseAlertDisplay(){}
+ void beginCurrencyStrengthRedrawBatch(){}
+ void endCurrencyStrengthRedrawBatch(){}
+'''
+        for name, signature in (
+            ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
+            ("isExecuteTimerElapsed", "bool isExecuteTimerElapsed()"),
+            ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
+            ("drawRankDeltaBand", "void drawRankDeltaBand()"),
+        ):
+            body = method(controller, name).replace("NULL", "null").replace("::", ".")
+            if name == "onTimer":
+                opening = body.index("{", body.index("if (!this.isExecuteTimerElapsed())"))
+                end = block_end(code_only(body), opening)
+                part = body[opening:end].replace("labelStartMicroseconds", "idleLabelStart").replace("labelMicroseconds", "idleLabelTime")
+                body = body[:opening] + part + body[end:]
+                body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
+                                    "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
+            source += "public " + signature + " {" + body + "}\n"
+        source += r'''
+}
+public class Fixture : Api {
+ public static string Run(){
+  var controller=new Controller();controller.chartRedrawSchedule.reset(0);
+  now=10;position=1;controller.chartRedrawSchedule.request(now);
+  now=50;position=2;controller.chartRedrawSchedule.request(now);
+  controller.updateM5ObservationDisplay();controller.drawRankDeltaBand();
+  Check(controller.m5ObservationDisplayController.m5Calls==0 && controller.rankDeltaRibbon.bandCalls==0,"tick-side display work deferred");
+  now=100;controller.onTimer();Check(controller.chartController.viewCalls==0 && controller.chartController.timerCalls==0,"not yet due");
+  now=200;position=3;controller.onTimer();
+  Check(controller.chartController.viewCalls==1 && controller.chartController.lastView==3,"timer draws latest viewport without a tick");
+  Check(controller.m5ObservationDisplayController.m5Calls==1 && controller.rankDeltaRibbon.bandCalls==1,"saved view and band each refresh once");
+  for(now=300;now<=900;now+=100)controller.onTimer();
+  Check(controller.chartController.timerCalls==0 && controller.executions==0,"100ms callbacks do not run regular updates");
+  for(now=1000;now<=21000;now+=100)controller.onTimer();
+  Check(controller.chartController.timerCalls==21 && controller.completions==21,"regular processing remains once per second");
+  Check(controller.executions==2 && controller.lastExecuteTickCount==21000,"analysis retains 20-second interval after first attempt");
+  now=22001;controller.chartRedrawSchedule.request(now);now=22100;controller.updateM5ObservationDisplay();
+  int before=controller.m5ObservationDisplayController.m5Calls;controller.onTimer();
+  Check(controller.m5ObservationDisplayController.m5Calls==before,"regular processing does not bypass pending M5 view");
+  now=22200;controller.onTimer();Check(controller.chartController.viewCalls==2 && !controller.chartRedrawSchedule.isPending(),"pending final update completes");
+  controller.chartChangeBatchingEnabled=false;int timers=controller.chartController.timerCalls;
+  now=23000;controller.onTimer();Check(controller.chartController.timerCalls==timers+1,"fallback regular timer retains legacy path");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+
+if __name__ == "__main__":
+    unittest.main()
