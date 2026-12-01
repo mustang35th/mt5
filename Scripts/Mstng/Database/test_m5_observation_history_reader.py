@@ -260,9 +260,9 @@ def registry_fixture(base="MqlApi"):
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = re.sub(r"\bconst\s+", "", body)
     body = re.sub(r"\b(?:ENUM_OBJECT|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\b", "int", body)
-    body = re.sub(r"\b(string|bool|DrawChartObjectProperties)\s+(\w+)\[\]\s*;", r"\1[] \2 = new \1[0];", body)
+    body = re.sub(r"\b(string|bool|int|DrawChartObjectProperties)\s+(\w+)\[\]\s*;", r"\1[] \2 = new \1[0];", body)
     body = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", body)
-    body = re.sub(r"^(\s{4})(?=(?:bool|void|DrawChartObjectRegistry)\b[^\n;=]*\()",
+    body = re.sub(r"^(\s{4})(?=(?:bool|void|int|DrawChartObjectRegistry)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
     # MQL structs copy their fixed arrays by value and initialize array elements.
     state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]

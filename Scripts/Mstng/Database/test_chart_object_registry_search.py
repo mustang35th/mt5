@@ -1,0 +1,77 @@
+"""Verify production registry search, paint order and allocation fallbacks."""
+import unittest
+
+from test_elliot_panel import API
+from test_m5_observation_history_reader import registry_fixture, run_csharp
+
+
+class ChartObjectRegistrySearchTests(unittest.TestCase):
+    def test_search_order_compaction_and_failure_recovery(self):
+        api = API.replace('return String.CompareOrdinal(left,right);',
+                          'Comparisons++;return String.CompareOrdinal(left,right);')
+        api = api.replace('Array.Resize(ref values,length);return length;',
+                          'if(typeof(T)==FailArrayType){FailArrayType=null;return -1;}Array.Resize(ref values,length);return length;')
+        api = api.replace('DeleteCalls++;bool removed=',
+                          'DeleteCalls++;if(name==FailDeleteName)return false;bool removed=')
+        api = api.replace('public class MqlApi {',
+                          'public class MqlApi { public static int Comparisons;public static Type FailArrayType;public static string FailDeleteName="";')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var registry=new DrawChartObjectRegistry(true);registry.begin(0,true);
+  var names=Enumerable.Range(0,1024).Select(i=>"Cell"+i).ToArray();var random=new Random(388);
+  for(int i=names.Length-1;i>0;i--){int j=random.Next(i+1);string name=names[i];names[i]=names[j];names[j]=name;}
+  for(int i=0;i<names.Length;i++){
+   Check(registry.ensure(names[i],OBJ_LABEL),"create");
+   Check(registry.setString(names[i],OBJPROP_TEXT,"value"+i),"text");
+  }
+  Check(Events.Where(value=>value.StartsWith("create:")).SequenceEqual(names.Select(name=>"create:"+name)),"creation order unchanged");
+  Check(registry.finish(),"initial finish");ResetCounts();Check(registry.show(),"show");
+  Check(Events.SequenceEqual(names.Select(name=>"show:"+name)),"publication order unchanged");
+  registry.begin(0);ResetCounts();
+  for(int i=0;i<names.Length;i++){
+   Comparisons=0;Check(registry.ensure(names[i],OBJ_LABEL) && Comparisons<=11,"bounded lookup");
+   Check(registry.findName(names[i])==i,"lookup returns creation position");
+   Check(registry.setString(names[i],OBJPROP_TEXT,"value"+i),"unchanged property");
+  }
+  Check(CreateCalls==0 && SetStringCalls==0,"properties reused");
+  Comparisons=0;Check(registry.findName("missing")==-1 && Comparisons<=11,"bounded miss");
+  registry.finish();registry.begin(0);
+  var retained=new List<string>();
+  for(int i=0;i<names.Length;i+=3){registry.ensure(names[i],OBJ_LABEL);retained.Add(names[i]);}
+  FailDeleteName=names[1];Check(!registry.finish(),"delete failure reported");
+  retained.Insert(1,names[1]);FailDeleteName="";
+  registry.begin(0);ResetCounts();
+  for(int i=0;i<retained.Count;i++){
+   Check(registry.ensure(retained[i],OBJ_LABEL) && registry.findName(retained[i])==i,"rebuild after compaction");
+   Check(registry.setString(retained[i],OBJPROP_TEXT,"value"+Array.IndexOf(names,retained[i])),"compacted property");
+  }
+  Check(CreateCalls==0 && SetStringCalls==0,"compaction keeps properties with names");
+  registry.finish();registry.begin(0);registry.ensure(names[0],OBJ_LABEL);registry.finish();
+  FailArrayType=typeof(int);Check(registry.ensure(names[0],OBJ_LABEL),"index rebuild failure uses linear lookup");
+  Check(registry.findName(names[0])==0,"index rebuild recovery");
+  FailArrayType=typeof(int);Check(registry.ensure("New",OBJ_LABEL),"index insert failure still draws");
+  Check(registry.findName("New")==1,"new name included after recovery");
+  foreach(Type type in new[]{typeof(string),typeof(bool)}){
+   FailArrayType=type;Check(!registry.ensure("Allocation",OBJ_LABEL),"primary allocation failure");
+   Check(registry.findName("Allocation")==-1 && registry.findName("New")==1,"allocation rollback preserves index");
+  }
+  Check(registry.ensure("Allocation",OBJ_LABEL),"primary allocation retry");
+  FailName="Failed";Check(!registry.ensure("Failed",OBJ_LABEL),"creation fails");FailName="";
+  int position=registry.findName("Failed");Check(position==3 && registry.ensure("Failed",OBJ_LABEL) && registry.findName("Failed")==position,"creation retry no duplicate");
+  Objects.Remove("New");Check(registry.ensure("New",OBJ_LABEL),"external deletion recreated");
+  ResetCounts();registry.setString("New",OBJPROP_TEXT,"restored");Check(SetStringCalls==1,"recreated properties reset");
+  registry.clear();Check(registry.isEmpty() && registry.findName("New")==-1,"clear releases index");
+  registry.begin(1,true);Check(registry.ensure("Restart",OBJ_LABEL) && registry.findName("Restart")==0,"restart begins fresh");
+  registry.finish();registry.begin(1);registry.finish();Check(registry.isEmpty() && registry.findName("Restart")==-1,"remove all");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

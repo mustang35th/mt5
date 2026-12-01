@@ -63,14 +63,8 @@ public:
      */
     bool ensure(const string fromName, const ENUM_OBJECT fromType) {
         this.currentIndex = -1;
-        int index = -1;
+        int index = this.findName(fromName);
         int count = ArraySize(this.names);
-        for (int i = 0; i < count; i++) {
-            if (this.names[i] == fromName) {
-                index = i;
-                break;
-            }
-        }
 
         if (index < 0) {
             if (ArrayResize(this.names, count + 1) != count + 1) {
@@ -96,6 +90,7 @@ public:
 
             index = count;
             this.names[index] = fromName;
+            this.insertNameIndex(index);
         }
 
         this.used[index] = true;
@@ -218,6 +213,10 @@ public:
             }
         }
 
+        if (count != ArraySize(this.names)) {
+            ArrayFree(this.nameIndexes);
+        }
+
         ArrayResize(this.names, count);
         ArrayResize(this.used, count);
         if (this.cacheProperties) {
@@ -259,6 +258,7 @@ public:
         }
 
         ArrayFree(this.names);
+        ArrayFree(this.nameIndexes);
         ArrayFree(this.used);
         ArrayFree(this.properties);
         this.currentIndex = -1;
@@ -279,6 +279,9 @@ private:
     /** 作成順に保持する所有オブジェクト名。 */
     string names[];
 
+    /** 名前の昇順で保持する作成順一覧への索引。 */
+    int nameIndexes[];
+
     /** 今回の描画で使われた名前の場合true。 */
     bool used[];
 
@@ -290,6 +293,83 @@ private:
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];
+
+    /**
+     * 名前を二分探索する。索引の確保に失敗した場合は従来の順次検索へ戻す。
+     */
+    int findName(const string fromName) {
+        int count = ArraySize(this.names);
+        if (ArraySize(this.nameIndexes) != count) {
+            ArrayFree(this.nameIndexes);
+            for (int i = 0; i < count; i++) {
+                if (!this.insertNameIndex(i)) {
+                    break;
+                }
+            }
+        }
+
+        if (ArraySize(this.nameIndexes) == count) {
+            int position = this.findNamePosition(fromName);
+            if (position < count && this.names[this.nameIndexes[position]] == fromName) {
+                return this.nameIndexes[position];
+            }
+
+            return -1;
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (this.names[i] == fromName) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * 名前順の索引内で一致位置、または挿入位置を返す。
+     */
+    int findNamePosition(const string fromName) {
+        int leftIndex = 0;
+        int rightIndex = ArraySize(this.nameIndexes);
+        while (leftIndex < rightIndex) {
+            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
+            if (StringCompare(this.names[this.nameIndexes[middleIndex]], fromName) < 0) {
+                leftIndex = middleIndex + 1;
+            } else {
+                rightIndex = middleIndex;
+            }
+        }
+
+        return leftIndex;
+    }
+
+    /**
+     * 作成順を変更せず、末尾へ追加した名前を検索索引へ登録する。
+     */
+    bool insertNameIndex(const int fromIndex) {
+        int count = ArraySize(this.nameIndexes);
+        if (count != fromIndex) {
+            ArrayFree(this.nameIndexes);
+
+            return false;
+        }
+
+        int position = this.findNamePosition(this.names[fromIndex]);
+        if (ArrayResize(this.nameIndexes, count + 1, 128) != count + 1) {
+            ArrayFree(this.nameIndexes);
+
+            return false;
+        }
+
+        for (int i = count; i > position; i--) {
+            this.nameIndexes[i] = this.nameIndexes[i - 1];
+        }
+
+        this.nameIndexes[position] = fromIndex;
+
+        return true;
+    }
 
     /**
      * 再作成した要素へ全設定を送り直せるようにする。
