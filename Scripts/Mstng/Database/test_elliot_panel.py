@@ -11,7 +11,7 @@ import unittest
 from test_m5_observation_history_reader import (
     ROOT, block_end, code_only, method, run_csharp, table_fixture, extracted_methods,
     table_layout_fixture, frame_fixture, strength_fixture, DRAWER, SAVED_ADAPTER,
-    registry_fixture,
+    registry_fixture, text_fit_cache_fixture,
 )
 
 
@@ -202,7 +202,7 @@ public class MqlApi {
     public static int MathMax(int first,int second) { return Math.Max(first,second); }
     public static double MathMax(double first,double second) { return Math.Max(first,second); }
     public static int ArraySize<T>(T[] values) { return values.Length; }
-    public static int ArrayResize<T>(ref T[] values,int length) { Array.Resize(ref values,length);return length; }
+    public static int ArrayResize<T>(ref T[] values,int length,int reserve=0) { Array.Resize(ref values,length);return length; }
     public static void ArrayFree<T>(ref T[] values) { values=new T[0]; }
     public static int StringLen(string value) { return value==null ? 0 : value.Length; }
     public static int StringFind(string value,string needle) { return value.IndexOf(needle,StringComparison.Ordinal); }
@@ -218,8 +218,13 @@ public class MqlApi {
     public static string StringFormat(string format,double value) {
         return format.Replace("%.1f",DoubleToString(value,1)).Replace("%.2f",DoubleToString(value,2));
     }
+    public const int TERMINAL_SCREEN_DPI=99;
+    public static long TerminalInfoInteger(int property) { return 96; }
+    public static int StringCompare(string left,string right) { return String.CompareOrdinal(left,right); }
+    public static int MeasureCalls;
     public static bool TextSetFont(string face,int size) { return true; }
     public static bool TextGetSize(string text,out uint width,out uint height) {
+        MeasureCalls++;
         width=(uint)StringLen(text)*8;height=12;return true;
     }
     public static T Clone<T>(T value) { return (T)CloneValue(value); }
@@ -286,7 +291,7 @@ def table_renderer_fixture():
     names = re.findall(r"\bstatic\s+(?:string|bool|int)\s+(\w+)\s*\(", source)
     methods = syntax(extracted_methods(source, names))
     overload = "public static bool setInteger(DrawChartObjectRegistry objects,long chart,string name,int property,bool value) { return setInteger(objects,chart,name,property,value ? 1L : 0L); }\n"
-    return table_layout_fixture(source) + "public class DrawElliotTable : MqlApi {\n" + methods + overload + "}\n"
+    return text_fit_cache_fixture() + table_layout_fixture(source) + "public class DrawElliotTable : MqlApi {\n" + methods + overload + "}\n"
 
 
 PANEL_SETUP = r'''
@@ -587,9 +592,11 @@ public class EventFixture : MqlApi {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
         ElliotPanelData live=Data("USDJPY");Check(panel.updateLive(live),"initial draw");
         int initialSets=SetIntegerCalls+SetStringCalls;
+        int initialMeasures=MeasureCalls;
         int buttons=Objects.Values.Count(item=>item.kind==OBJ_BUTTON);
         ResetCounts();Check(panel.draw(),"unchanged draw");
         Check(SetStringCalls==0 && SetIntegerCalls==buttons && CreatedCount==0 && DeletedCount==0,"only button state is resent");
+        Check(initialMeasures>0 && MeasureCalls==initialMeasures,"unchanged panel reuses measured widths and fitted strings");
         int unchangedSets=SetIntegerCalls;
         live.headerTime="JST 2026/11/25 12:01:00";
         ResetCounts();Check(panel.updateLive(live),"one time changed");

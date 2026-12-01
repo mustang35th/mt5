@@ -123,6 +123,9 @@ def extracted_methods(source, names):
         parameters = re.sub(r"\b(\w+)\s+(\w+)\[\]", r"\1[] \2", parameters)
         opening = signature.end() - 1
         body = source[opening + 1:block_end(code_only(source), opening)]
+        if "static DrawTextFitCache cache;" in body:
+            result.append("static DrawTextFitCache cache = new DrawTextFitCache();")
+            body = body.replace("static DrawTextFitCache cache;", "")
         # MQL permits the branch-local name to recur later in the enclosing
         # block; C# forbids it even when the branch exits with continue.
         body = re.sub(r"if \(i == 4 && fromLayout\.splitElliot\) \{[^}]+\}",
@@ -225,6 +228,28 @@ public class ElliotTableFormatter {
                          ("ref " if index == 2 else "") + value.strip()
                          for index, value in enumerate(match[1].split(","))) + ")", methods)
     return result + methods + "\n}\n"
+
+
+def text_fit_cache_fixture(base="MqlApi"):
+    """Execute production fit/measurement cache with value-copy entry arrays."""
+    source = (ROOT / "Include/Mstng/Draw/DrawTextFitCache.mqh").read_text(encoding="utf-8-sig")
+    result = "public struct DrawTextFitEntry { public string key,text; public uint width; }\n"
+    result += "public class DrawTextFitCache : " + base + " {\n"
+    result += "public DrawTextFitEntry[] entries=new DrawTextFitEntry[0];int dpi;\n"
+    for name, signature in (
+        ("fitText", "string fitText(string fromText,int fromWidth,string fromFontFace,int fromSize)"),
+        ("clear", "void clear()"), ("find", "int find(string fromKey)"),
+        ("measure", "bool measure(string fromContext,string fromText,ref uint toWidth)"),
+        ("store", "void store(string fromKey,string fromText,uint fromWidth)"),
+        ("fallback", "string fallback(string fromText,int fromWidth,int fromSize)"),
+    ):
+        body = method(source, name)
+        body = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", body)
+        body = re.sub(r"this\.measure\(([^,]+), ([^,]+), width\)", r"this.measure(\1, \2, ref width)", body)
+        body = body.replace("TextGetSize(fromText, toWidth, height)", "TextGetSize(fromText, out toWidth, out height)")
+        modifier = "new " if base == "DrawElliotTable" and name == "fitText" else ""
+        result += "public " + modifier + signature + " {" + body + "}\n"
+    return result + "}\n"
 
 
 def registry_fixture(base="MqlApi"):
@@ -910,6 +935,9 @@ class SharedElliotTableTests(unittest.TestCase):
         adapted = "using System;using System.Globalization;using System.Collections.Generic;\n"
         adapted += table_fixture() + table_layout_fixture(renderer) + r'''
 public class DrawElliotTable {
+    public const int TERMINAL_SCREEN_DPI=99;
+    public static long TerminalInfoInteger(int property) { return 96; }
+    public static int StringCompare(string left,string right) { return String.CompareOrdinal(left,right); }
     public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,CORNER_LEFT_UPPER=0,ANCHOR_LEFT_UPPER=0,ANCHOR_UPPER=1,BORDER_FLAT=0,clrSlateGray=9;
     public const long OBJ_NO_PERIODS=0,OBJ_ALL_PERIODS=-1;
     public const int OBJPROP_TIMEFRAMES=21;
@@ -939,7 +967,7 @@ public class DrawElliotTable {
     static bool TextSetFont(string face,int size) { return !failMeasure; }
     static bool TextGetSize(string text,out uint width,out uint height) { width=(uint)text.Length*10;height=10;return true; }
     static int ArraySize<T>(T[] values) { return values.Length; }
-    public static int ArrayResize<T>(ref T[] values,int length) { Array.Resize(ref values,length);return length; }
+    public static int ArrayResize<T>(ref T[] values,int length,int reserve=0) { Array.Resize(ref values,length);return length; }
     public static void ArrayFree<T>(ref T[] values) { values=new T[0]; }
     static int MathMax(int first,int second) { return Math.Max(first,second); }
     static int MathMin(int first,int second) { return Math.Min(first,second); }
@@ -991,10 +1019,10 @@ public class DrawElliotTable {
         names = re.findall(r"\bstatic\s+(?:string|bool)\s+(\w+)\s*\(", renderer)
         methods = extracted_methods(renderer, names)
         methods = re.sub(r"TextGetSize\(([^,]+),\s*(\w+),\s*(\w+)\)", r"TextGetSize(\1, out \2, out \3)", methods)
-        adapted = re.sub(r"^    static (int|bool) (Object\w+|ArraySize|MathMax)", r"    public static \1 \2", adapted, flags=re.M)
+        adapted = re.sub(r"^    static (int|bool|string) (Object\w+|Text\w+|StringLen|StringSubstr|IntegerToString|ArraySize|MathMax)", r"    public static \1 \2", adapted, flags=re.M)
         adapted += "public const int OBJPROP_STATE=100;\n"
         adapted += "public static bool setInteger(DrawChartObjectRegistry objects,long chart,string name,int property,bool value) { return setInteger(objects,chart,name,property,value ? 1L : 0L); }\n"
-        adapted += methods + "\n}" + registry_fixture("DrawElliotTable")
+        adapted += methods + "\n}" + registry_fixture("DrawElliotTable") + text_fit_cache_fixture("DrawElliotTable")
         output = run_csharp(adapted, "[DrawElliotTable]::Run()\n")
         self.assertRegex(output, r"PASS \d+ shared renderer assertions")
         live = code_only((ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig"))

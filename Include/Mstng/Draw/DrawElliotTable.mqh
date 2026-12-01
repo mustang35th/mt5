@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ELLIOT_TABLE_MQH
 
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
+#include <Mstng\Draw\DrawTextFitCache.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
 
 /**
@@ -153,31 +154,13 @@ public:
     }
 
     /**
-     * 実際のフォント幅を測り、指定幅を超える文字列を省略する。
+     * 実際のフォント幅で省略し、同じ条件の計測・省略結果を再利用する。
      */
     static string fitText(const string fromText, const int fromWidth,
             const string fromFontFace, const int fromSize) {
-        if (fromWidth <= 0) {
-            return "";
-        }
+        static DrawTextFitCache cache;
 
-        uint width = 0;
-        uint height = 0;
-        if (!TextSetFont(fromFontFace, -10 * fromSize) || !TextGetSize(fromText, width, height)) {
-            return shorten(fromText, MathMax(1, fromWidth / MathMax(1, fromSize)));
-        }
-        if ((int)width <= fromWidth) {
-            return fromText;
-        }
-
-        for (int i = StringLen(fromText) - 1; i >= 0; i--) {
-            string text = StringSubstr(fromText, 0, i) + "…";
-            if (TextGetSize(text, width, height) && (int)width <= fromWidth) {
-                return text;
-            }
-        }
-
-        return "";
+        return cache.fitText(fromText, fromWidth, fromFontFace, fromSize);
     }
 
 private:
