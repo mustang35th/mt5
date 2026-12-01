@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.21"
+#property version   "1.22"
 #property indicator_separate_window
 #property indicator_buffers 7
 #property indicator_plots   5
@@ -27,6 +27,7 @@
 #include <Mstng\Draw\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaCleanup.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaPanel.mqh>
+#include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapFill.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapLabels.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -118,6 +119,9 @@ DrawCurrencyStrengthRankGapFill *gFill = NULL;
 
 /** 長中期の順位差が変化した足に両通貨順位・順位差・前足比を表示する。 */
 DrawCurrencyStrengthRankGapLabels *gRankLabels = NULL;
+
+/** 1回の描画処理内で塗りと順位文字が共有する座標。 */
+DrawCurrencyStrengthRankGapCoordinates gCoordinates;
 
 /** イベント内の再描画要求をまとめる。 */
 ChartRedrawRequest gRedrawRequest;
@@ -268,6 +272,7 @@ int OnInit() {
  */
 void OnDeinit(const int fromReason) {
     EventKillTimer();
+    gCoordinates.clear();
     if (gRankLabels != NULL) {
         delete gRankLabels;
         gRankLabels = NULL;
@@ -334,6 +339,7 @@ int OnCalculate(
     }
 
     bool checkPanelBounds = gPanelDirty;
+    gCoordinates.beginFrame();
     drawFill();
     drawPanel();
     drawRankLabels(checkPanelBounds);
@@ -346,6 +352,7 @@ int OnCalculate(
  * データ取得を増やさず、表示オブジェクトの欠損と生成失敗を再確認する。
  */
 void OnTimer() {
+    gCoordinates.beginFrame();
     gPanelDirty = true;
     drawFill(true);
     drawPanel();
@@ -365,6 +372,7 @@ void OnChartEvent(const int fromEventId, const long &fromLongValue,
         return;
     }
 
+    gCoordinates.beginFrame();
     gPanelDirty = true;
     drawFill(true);
     drawPanel();
@@ -710,7 +718,7 @@ void drawFill(const bool fromCheckViewport = false) {
         return;
     }
 
-    gFillDirty = !gFill.draw(ChartWindowFind(), gGapBuffer, gBarTimeBuffer, gFillDirty);
+    gFillDirty = !gFill.draw(ChartWindowFind(), gGapBuffer, gBarTimeBuffer, gFillDirty, GetPointer(gCoordinates));
 }
 
 /**
@@ -722,7 +730,7 @@ void drawRankLabels(const bool fromCheckViewport = false) {
     }
 
     gRankLabelsDirty = !gRankLabels.draw(ChartWindowFind(), gGapBuffer,
-        gBaseRankBuffer, gQuoteRankBuffer, gBarTimeBuffer, gRankLabelsDirty);
+        gBaseRankBuffer, gQuoteRankBuffer, gBarTimeBuffer, gRankLabelsDirty, GetPointer(gCoordinates));
 }
 
 /**

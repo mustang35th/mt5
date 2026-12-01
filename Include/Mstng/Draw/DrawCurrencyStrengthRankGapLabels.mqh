@@ -14,24 +14,8 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\ChartRedrawRequest.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaPanel.mqh>
+#include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
-
-/**
- * 文字との重なり判定に使う、可視範囲とその隣の折れ線頂点。
- */
-struct CurrencyStrengthRankGapLinePoint {
-    /** 順位差と画面座標が有効な場合true。 */
-    bool valid;
-
-    /** この頂点のチャート足時刻。 */
-    datetime time;
-
-    /** チャート内の横座標。画面外の端点も保持する。 */
-    int left;
-
-    /** サブ画面内の縦座標。 */
-    int top;
-};
 
 /**
  * 変化点に配置した順位・差分ラベル1個の反映状態と占有位置。
@@ -137,10 +121,12 @@ public:
      * @param fromQuoteRank 同じ添字の決済通貨順位。
      * @param fromBarTime 同じ添字のチャート足時刻。
      * @param fromDataChanged 前回描画後にバッファが変更された場合true。
+     * @param fromCoordinates 今回の描画処理で共有する座標。NULLの場合はこの描画だけで取得する。
      * @return 全ラベルを反映済み、または変更不要の場合true。
      */
     bool draw(const int fromSubWindow, const double &fromGap[], const double &fromBaseRank[],
-            const double &fromQuoteRank[], const double &fromBarTime[], const bool fromDataChanged) {
+            const double &fromQuoteRank[], const double &fromBarTime[], const bool fromDataChanged,
+            DrawCurrencyStrengthRankGapCoordinates *fromCoordinates = NULL) {
         if (fromSubWindow < 1) {
             return false;
         }
@@ -165,6 +151,7 @@ public:
         string viewKey = StringFormat("%d:%d:%d:%d:%d:%d:%d:%d:%.12f:%.12f:%.8f:%d",
             fromSubWindow, width, height, offset, firstVisible, visibleBars, scale, count,
             minimum, maximum, shiftSize, (int)shifted);
+        string coordinateViewKey = viewKey;
         if (!TextSetFont("MS Gothic", -90) || !this.prepareObstacles(fromSubWindow, width, viewKey)) {
             this.lastViewKey = "";
 
@@ -178,10 +165,15 @@ public:
         int newest = MathMax(0, firstVisible - visibleBars - 1);
         int oldest = MathMin(count - 2, firstVisible + 1);
         this.candidateStorageReady = true;
-        CurrencyStrengthRankGapLinePoint linePoints[];
-        if (!this.prepareLinePoints(fromSubWindow, fromGap, fromBarTime,
-                newest, MathMin(count - 1, oldest + 1), offset, linePoints)
-                || !this.prepareSegmentIndex(linePoints)) {
+        DrawCurrencyStrengthRankGapCoordinates localCoordinates;
+        DrawCurrencyStrengthRankGapCoordinates *coordinates = fromCoordinates;
+        if (coordinates == NULL) {
+            coordinates = GetPointer(localCoordinates);
+        }
+
+        if (!coordinates.prepare(this.chartId, fromSubWindow, coordinateViewKey, fromGap, fromBarTime,
+                newest, MathMin(count - 1, oldest + 1), offset)
+                || !this.prepareSegmentIndex(coordinates.points)) {
             this.lastViewKey = "";
 
             return false;
@@ -205,27 +197,24 @@ public:
             }
 
             int pointIndex = i - newest;
-            if (!linePoints[pointIndex].valid) {
+            if (!coordinates.points[pointIndex].valid) {
                 continue;
             }
 
-            int pointX = linePoints[pointIndex].left;
-            int pointY = linePoints[pointIndex].top;
+            int pointX = coordinates.points[pointIndex].left;
+            int pointY = coordinates.points[pointIndex].top;
             // 画面外の変化点自体は表示対象にしない。
             if (pointX < 0 || pointX >= width || pointY < 0 || pointY > height) {
                 continue;
             }
 
             if (!zeroReady) {
-                int ignoredX = 0;
-                if (!ChartTimePriceToXY(this.chartId, fromSubWindow, linePoints[pointIndex].time,
-                        0.0, ignoredX, zeroY)) {
+                if (!coordinates.getZeroY(coordinates.points[pointIndex].time, zeroY)) {
                     this.lastViewKey = "";
 
                     return false;
                 }
 
-                zeroY -= offset;
                 zeroReady = true;
             }
 
@@ -261,7 +250,7 @@ public:
                 int lineTop = pointY;
                 int lineBottom = pointY;
                 // 線幅2の縁も含め、実際の文字位置の左右2pxまで確認する。
-                this.findLineBounds(linePoints, left - 2, left + (int)labelWidth + 2,
+                this.findLineBounds(coordinates.points, left - 2, left + (int)labelWidth + 2,
                     pointY, lineTop, lineBottom);
                 if (!this.findRankTop(left, lineTop, lineBottom, zeroY, (int)labelWidth,
                         (int)labelHeight, height, maximum - minimum, used, j == 0, labelTops[j])) {
@@ -322,7 +311,7 @@ public:
 
             int left = 0;
             int top = 0;
-            if (!this.findGapPosition(linePoints, linePoints[dataIndex - newest].top,
+            if (!this.findGapPosition(coordinates.points, coordinates.points[dataIndex - newest].top,
                     baseIndex, (int)labelWidth, (int)labelHeight, width, height,
                     maximum - minimum, used, left, top)) {
                 continue;
@@ -462,42 +451,6 @@ private:
         return fromArea.right > fromArea.left && fromArea.bottom > fromArea.top
             && fromLeft < fromArea.right + 3 && fromLeft + fromWidth + 3 > fromArea.left
             && fromTop < fromArea.bottom + 3 && fromTop + fromHeight + 3 > fromArea.top;
-    }
-
-    /**
-     * 可視範囲の頂点を一度だけ座標化し、欠損は無効な頂点として残す。
-     */
-    bool prepareLinePoints(const int fromSubWindow, const double &fromGap[],
-            const double &fromBarTime[], const int fromNewest, const int fromOldest,
-            const int fromOffset, CurrencyStrengthRankGapLinePoint &toPoints[]) {
-        int count = MathMax(0, fromOldest - fromNewest + 1);
-        if (ArrayResize(toPoints, count) != count) {
-            return false;
-        }
-
-        for (int i = 0; i < count; i++) {
-            ZeroMemory(toPoints[i]);
-            int bufferIndex = fromNewest + i;
-            if (fromGap[bufferIndex] == EMPTY_VALUE || !MathIsValidNumber(fromGap[bufferIndex])
-                    || !MathIsValidNumber(fromBarTime[bufferIndex]) || fromBarTime[bufferIndex] <= 0) {
-                continue;
-            }
-
-            int left = 0;
-            int top = 0;
-            datetime barTime = (datetime)fromBarTime[bufferIndex];
-            if (!ChartTimePriceToXY(this.chartId, fromSubWindow, barTime,
-                    fromGap[bufferIndex], left, top)) {
-                return false;
-            }
-
-            toPoints[i].valid = true;
-            toPoints[i].time = barTime;
-            toPoints[i].left = left;
-            toPoints[i].top = top - fromOffset;
-        }
-
-        return true;
     }
 
     /**

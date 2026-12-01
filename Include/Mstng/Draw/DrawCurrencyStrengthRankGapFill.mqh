@@ -13,6 +13,7 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
 
 /**
  * 順位差とゼロの間を、直近の変化方向を引き継いで塗り分ける。
@@ -48,10 +49,11 @@ public:
      * @param fromGap 最新足が添字0の順位差バッファ。欠損はEMPTY_VALUE。
      * @param fromBarTime 同じ添字に対応するチャート足時刻。欠損は0。
      * @param fromDataChanged 前回描画後にバッファが変更された場合true。
+     * @param fromCoordinates 今回の描画処理で共有する座標。NULLの場合はこの描画だけで取得する。
      * @return 描画済み、または変更不要の場合true。失敗時は再試行が必要。
      */
     bool draw(const int fromSubWindow, const double &fromGap[], const double &fromBarTime[],
-            const bool fromDataChanged) {
+            const bool fromDataChanged, DrawCurrencyStrengthRankGapCoordinates *fromCoordinates = NULL) {
         if (fromSubWindow < 1) {
             return false;
         }
@@ -87,9 +89,25 @@ public:
             return false;
         }
 
+        DrawCurrencyStrengthRankGapCoordinates localCoordinates;
+        DrawCurrencyStrengthRankGapCoordinates *coordinates = fromCoordinates;
+        if (coordinates == NULL) {
+            coordinates = GetPointer(localCoordinates);
+        }
+
+        // 順位文字が線との重なり判定に使う、可視範囲の古い側の隣まで共用する。
+        int newest = MathMax(0, firstVisible - visibleBars - 1);
+        int oldest = MathMin(count - 1, firstVisible + 2);
+        if (!coordinates.prepare(this.chartId, fromSubWindow, viewKey, fromGap, fromBarTime,
+                newest, oldest, offset)) {
+            this.lastViewKey = "";
+
+            return false;
+        }
+
         this.canvas.Erase(0);
         bool rendered = this.renderSegments(fromGap, fromBarTime, count, firstVisible,
-            visibleBars, fromSubWindow, offset, width, height);
+            visibleBars, width, height, coordinates);
         ResetLastError();
         this.canvas.Update(false);
         bool updated = GetLastError() == 0;
@@ -182,12 +200,12 @@ private:
     }
 
     /**
-     * 各区間を画面座標へ変換し、比較できる隣接足の間だけを塗る。
+     * 共有済みの画面座標を使い、比較できる隣接足の間だけを塗る。
      * 同値では直前の色を維持し、欠損区間では方向をリセットする。
      */
     bool renderSegments(const double &fromGap[], const double &fromBarTime[],
             const int fromCount, const int fromFirstVisible, const int fromVisibleBars,
-            const int fromSubWindow, const int fromOffset, const int fromWidth, const int fromHeight) {
+            const int fromWidth, const int fromHeight, DrawCurrencyStrengthRankGapCoordinates &fromCoordinates) {
         int oldest = MathMin(fromCount - 1, fromFirstVisible + 1);
         int newest = MathMax(0, fromFirstVisible - fromVisibleBars - 1);
         bool result = true;
@@ -206,31 +224,23 @@ private:
                 fillColor = C'51,21,36';
             }
 
-            int olderX = 0;
-            int olderY = 0;
-            int newerX = 0;
-            int newerY = 0;
-            if (!ChartTimePriceToXY(this.chartId, fromSubWindow,
-                    (datetime)fromBarTime[i + 1], fromGap[i + 1], olderX, olderY)
-                    || !ChartTimePriceToXY(this.chartId, fromSubWindow,
-                        (datetime)fromBarTime[i], fromGap[i], newerX, newerY)) {
+            int pointIndex = i - newest;
+            if (!fromCoordinates.points[pointIndex].valid || !fromCoordinates.points[pointIndex + 1].valid) {
                 result = false;
                 continue;
             }
 
             if (!zeroReady) {
-                int ignoredX = 0;
-                if (!ChartTimePriceToXY(this.chartId, fromSubWindow,
-                        (datetime)fromBarTime[i], 0.0, ignoredX, zeroY)) {
+                if (!fromCoordinates.getZeroY((datetime)fromBarTime[i], zeroY)) {
                     result = false;
                     continue;
                 }
 
-                zeroY -= fromOffset;
                 zeroReady = true;
             }
 
-            this.fillSegment(olderX, olderY - fromOffset, newerX, newerY - fromOffset,
+            this.fillSegment(fromCoordinates.points[pointIndex + 1].left, fromCoordinates.points[pointIndex + 1].top,
+                fromCoordinates.points[pointIndex].left, fromCoordinates.points[pointIndex].top,
                 zeroY, fromWidth, fromHeight, ColorToARGB(fillColor));
         }
 
