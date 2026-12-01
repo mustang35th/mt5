@@ -21,6 +21,8 @@ public:
         this.panel = NULL;
         this.hoverTime = 0;
         this.markerCount = 0;
+        this.markerRateCount = 0;
+        ArraySetAsSeries(this.markerRates, false);
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.mouseX = -1;
@@ -81,6 +83,8 @@ public:
         ArrayFree(this.markerXs);
         ArrayFree(this.markerYs);
         ArrayFree(this.markerIndexes);
+        ArrayFree(this.markerRates);
+        this.markerRateCount = 0;
     }
 
     /**
@@ -121,6 +125,9 @@ public:
             this.selectedTime = this.panel.getSavedTime();
         }
 
+        string symbol = ChartSymbol(this.chartId);
+        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
+        bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, period);
         int selectedIndex = -1;
         for (int i = 0; i < recordCount; i++) {
             if (fromRecords[i].barTime == this.selectedTime) {
@@ -128,11 +135,11 @@ public:
             }
 
             int markerIndex = i;
-            if (ChartPeriod(this.chartId) == PERIOD_H1) {
+            if (period == PERIOD_H1) {
                 markerIndex = hourRepresentativeIndex(fromRecords, i);
             }
-            if (markerIndex >= 0) {
-                this.drawMarker(fromRecords[markerIndex], markerIndex, width, height);
+            if (ratesReady && markerIndex >= 0) {
+                this.drawMarker(fromRecords[markerIndex], markerIndex, width, height, period);
             }
         }
 
@@ -321,6 +328,12 @@ private:
     /** 有効な描画済み目印の数。 */
     int markerCount;
 
+    /** 描画内で共有するチャート足の時刻・安値。古い足から格納する。 */
+    MqlRates markerRates[];
+
+    /** 今回取得できたチャート足の本数。取得失敗時は0。 */
+    int markerRateCount;
+
     /** 最後に描画したメインチャートの幅。 */
     int chartWidth;
 
@@ -461,30 +474,89 @@ private:
     }
 
     /**
-     * 保存されたM5開始時刻の足を探し、安値の下へ目印を配置する。H1では所属する足を使う。
+     * 保存マーカーに必要なチャート足を時刻範囲で一括取得する。H1はH1系列だけを取得する。
+     * 描画ごとに更新し、未確定足の安値変化を反映する。取得失敗時は前回値を使用しない。
+     */
+    bool prepareMarkerRates(const M5ObservationHistoryRecord &fromRecords[], const string fromSymbol,
+            const ENUM_TIMEFRAMES fromPeriod) {
+        this.markerRateCount = 0;
+        datetime startTime = 0;
+        datetime endTime = 0;
+        for (int i = 0; i < ArraySize(fromRecords); i++) {
+            datetime markerTime = fromRecords[i].barTime;
+            if (markerTime <= 0) {
+                continue;
+            }
+
+            if (fromPeriod == PERIOD_H1) {
+                markerTime = markerTime / 3600 * 3600;
+            }
+            if (startTime == 0 || markerTime < startTime) {
+                startTime = markerTime;
+            }
+            if (markerTime > endTime) {
+                endTime = markerTime;
+            }
+        }
+
+        if (startTime <= 0 || endTime < startTime) {
+            return false;
+        }
+
+        int copied = CopyRates(fromSymbol, fromPeriod, startTime, endTime, this.markerRates);
+        if (copied <= 0 || copied > ArraySize(this.markerRates)) {
+            return false;
+        }
+
+        this.markerRateCount = copied;
+
+        return true;
+    }
+
+    /**
+     * 一括取得した昇順の時刻から完全一致する足だけを探す。履歴の隙間を近隣足で補わない。
+     */
+    int findMarkerRateIndex(const datetime fromTime) {
+        int left = 0;
+        int right = this.markerRateCount - 1;
+        while (left <= right) {
+            int middle = left + (right - left) / 2;
+            if (this.markerRates[middle].time == fromTime) {
+                return middle;
+            }
+            if (this.markerRates[middle].time < fromTime) {
+                left = middle + 1;
+            } else {
+                right = middle - 1;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * 共有したチャート足の安値を画面座標へ変換し、その下へ目印を配置する。
      * 保存値の価格や波動にはチャートの現在値を混ぜない。
      */
     bool drawMarker(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
-            const int fromWidth, const int fromHeight) {
+            const int fromWidth, const int fromHeight, const ENUM_TIMEFRAMES fromPeriod) {
         if (fromRecord.barTime <= 0) {
             return false;
         }
 
-        string symbol = ChartSymbol(this.chartId);
-        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
         datetime markerTime = fromRecord.barTime;
         int frameIndex = 6;
-        if (period == PERIOD_H1) {
+        if (fromPeriod == PERIOD_H1) {
             markerTime = markerTime / 3600 * 3600;
             frameIndex = 4;
         }
 
-        int shift = iBarShift(symbol, period, markerTime, true);
-        if (shift < 0) {
+        int rateIndex = this.findMarkerRateIndex(markerTime);
+        if (rateIndex < 0) {
             return false;
         }
 
-        double low = iLow(symbol, period, shift);
+        double low = this.markerRates[rateIndex].low;
         int positionX = 0;
         int positionY = 0;
         if (low <= 0.0 || !ChartTimePriceToXY(this.chartId, 0, markerTime, low,
@@ -506,7 +578,7 @@ private:
             markerColor = waveColor(fromRecord.frames[frameIndex]);
         }
         if (fromRecord.barTime == this.selectedTime
-                || (period == PERIOD_H1 && this.selectedTime > 0
+                || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
                     && this.selectedTime / 3600 * 3600 == markerTime)) {
             markerColor = clrGold;
         }
