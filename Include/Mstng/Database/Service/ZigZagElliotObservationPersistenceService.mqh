@@ -9,6 +9,7 @@
 #ifndef MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 #define MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 
+#include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationCaptureMetricsDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
@@ -17,6 +18,7 @@
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /**
@@ -292,6 +294,12 @@ private:
             isSaved = this.captureMetricsDao.insert(fromCaptureMetrics);
         }
 
+        if (isSaved) {
+            JpyPipConversion conversion;
+            JpyPipConversionCapture::capture(fromObservationEntity.symbolName, conversion);
+            isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_observations", fromObservationEntity.id, conversion);
+        }
+
         if (!isSaved) {
             this.rollbackAndClear(
                 __FUNCTION__,
@@ -336,7 +344,8 @@ private:
             return false;
         }
 
-        if (!this.observationDao.createTable(this.observationProfile.isM5())) {
+        if (!this.observationDao.createTable(this.observationProfile.isM5())
+                || !JpyPipConversionDao::migrate(this.databaseHandle, "zigzag_elliot_observations")) {
             return false;
         }
 

@@ -58,6 +58,15 @@ struct ElliotTableLayout {
     /** Elliot列を10項目に分割して表示する場合true。 */
     bool splitElliot;
 
+    /** 保存パネルの値幅と価格の間にJPY換算を表示する場合true。 */
+    bool showJpyPips;
+
+    /** 保存時レートで換算済みの表示値。 */
+    string jpyPipsText;
+
+    /** 保存時の換算率・取得元・時刻の説明。 */
+    string jpyPipsTooltip;
+
     /** GMMAのTrend・Cross列を表示する場合true。 */
     bool showGmma;
 
@@ -102,6 +111,9 @@ struct ElliotTableLayout {
         this.showSeparators = false;
         this.clipText = false;
         this.splitElliot = false;
+        this.showJpyPips = false;
+        this.jpyPipsText = "—";
+        this.jpyPipsTooltip = "JPY換算：未記録";
         this.showGmma = false;
         this.groupHeaderHeight = 0;
         this.backgroundColor = C'25,31,41';
@@ -247,6 +259,10 @@ private:
                 if (tooltip == "" && fromLayout.clipText) {
                     tooltip = shorten(text, 159);
                 }
+                if (i == 4 && fromLayout.showJpyPips) {
+                    text += " JPY:" + jpyCellText(fromLayout);
+                    tooltip = text + "\n" + fromLayout.jpyPipsTooltip;
+                }
             }
             if (fromLayout.clipText) {
                 text = fitText(text, fromLayout.columnWidths[i] - 2 * fromLayout.paddingX,
@@ -339,7 +355,7 @@ private:
     }
 
     /**
-     * Elliot列の領域内に、波動・状態・数値を同じ行の独立した10セルで描画する。
+     * Elliot列を10セルで描画し、保存パネルでは値幅の次にJPY換算を追加する。
      * 項目ごとの値と説明は、連結文字列ではなく共通データから取得する。
      */
     static bool drawElliotCells(const long fromChartId, const string fromPrefix,
@@ -355,6 +371,12 @@ private:
             }
         }
 
+        int columnCount = ArraySize(widths);
+        if (fromLayout.showJpyPips) {
+            columnCount++;
+            totalWidth += 68;
+        }
+
         int groupHeight = 0;
         if (fromHeader) {
             groupHeight = MathMax(0, fromLayout.groupHeaderHeight);
@@ -363,19 +385,39 @@ private:
         bool showSeparators = fromLayout.showSeparators || groupHeight > 0;
         int position = 0;
         bool success = true;
-        for (int i = 0; i < ArraySize(widths); i++) {
+        for (int i = 0; i < columnCount; i++) {
+            int column = i;
+            if (fromLayout.showJpyPips && i > 9) {
+                column--;
+            }
+
+            int width = widths[column];
+            if (fromLayout.showJpyPips && i == 9) {
+                width = 68;
+            }
+
             int left = fromLayout.columnWidths[4] * position / totalWidth;
-            position += widths[i];
+            position += width;
             int right = fromLayout.columnWidths[4] * position / totalWidth;
             int positionX = fromLayout.originX + fromLayout.columnXs[4] + left;
-            string key = fromPrefix + "Elliot" + ElliotTableFormatter::elliotColumnKey(i);
-            string text = ElliotTableFormatter::elliotColumnName(i);
+            string key = fromPrefix + "Elliot" + ElliotTableFormatter::elliotColumnKey(column);
+            string text = ElliotTableFormatter::elliotColumnName(column);
             string tooltip = text;
             color textColor = fromLayout.headerColor;
             if (!fromHeader) {
-                text = ElliotTableFormatter::elliotCellText(fromRow, i, fromDigits);
-                tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, i, fromDigits);
+                text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
+                tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, column, fromDigits);
                 textColor = ElliotTableFormatter::cellColor(fromRow, 4, fromPalette);
+            }
+
+            if (fromLayout.showJpyPips && i == 9) {
+                key = fromPrefix + "ElliotJpyPips";
+                text = "JPY換算";
+                tooltip = "保存時レートによるJPY換算pips（1pip=0.01円）";
+                if (!fromHeader) {
+                    text = jpyCellText(fromLayout);
+                    tooltip = fromLayout.jpyPipsTooltip;
+                }
             }
 
             if (fromLayout.clipText) {
@@ -388,7 +430,7 @@ private:
                 fromLayout.fontFace, fromLayout.columnFontSizes[4], textColor, tooltip,
                 fromLayout.textZOrder, fromLayout.objects);
             success = drawn && success;
-            if (showSeparators && i < ArraySize(widths) - 1) {
+            if (showSeparators && i < columnCount - 1) {
                 drawn = drawRectangle(fromChartId, fromPrefix + "ElliotLine" + IntegerToString(i),
                     positionX + right - left - 1, fromLayout.originY + groupHeight, 1, fromLayout.rowHeight,
                     fromLayout.separatorColor, fromLayout.backgroundZOrder, fromLayout.objects);
@@ -403,6 +445,18 @@ private:
         }
 
         return success;
+    }
+
+    /**
+     * 保存パネルの換算値を一覧用のp表記へ短縮する。欠損記号はそのまま残す。
+     */
+    static string jpyCellText(const ElliotTableLayout &fromLayout) {
+        int suffix = StringFind(fromLayout.jpyPipsText, " pips");
+        if (suffix >= 0) {
+            return StringSubstr(fromLayout.jpyPipsText, 0, suffix) + "p";
+        }
+
+        return fromLayout.jpyPipsText;
     }
 
     /**

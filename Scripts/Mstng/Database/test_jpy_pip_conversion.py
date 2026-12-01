@@ -1,0 +1,148 @@
+"""Verify frozen JPY pips, quote selection, legacy SQL and saved panel output."""
+
+import ast
+import re
+import sqlite3
+import unittest
+
+from test_m5_observation_history_reader import ROOT, method, extracted_methods, run_csharp
+
+BASE = ROOT / "Include/Mstng"
+DAO = (BASE / "Database/Dao/JpyPipConversionDao.mqh").read_text(encoding="utf-8-sig")
+
+
+def conversion_fixture():
+    from test_elliot_panel import syntax
+    source = (BASE / "Common/JpyPipConversion.mqh").read_text(encoding="utf-8-sig")
+    fields = re.findall(r"^\s*(string|double|datetime)\s+(\w+);", source, re.M)
+    result = "public class JpyPipConversion {\n" + "".join(
+        "public " + ("long" if kind == "datetime" else kind) + " " + name + ";\n" for kind, name in fields)
+    result += "const double EMPTY_VALUE=double.MaxValue;static bool MathIsValidNumber(double value) { return !double.IsNaN(value) && !double.IsInfinity(value); }\n"
+    result += "public JpyPipConversion() { clear(); }\n"
+    for name, signature in (("clear", "void clear()"), ("isValid", "bool isValid()"),
+                            ("convert", "bool convert(double fromPips,ref double fromResult)")):
+        result += "public " + signature + " {" + syntax(method(source.replace(") const", ")"), name)) + "}\n"
+    return result + "}\n"
+
+
+def projection_fixture():
+    return ("public class JpyPipConversionDao {\n"
+            "static int StringFind(string text,string part) { return text.IndexOf(part,StringComparison.Ordinal); }\n"
+            "static int ArraySize<T>(T[] values) { return values.Length; }\n"
+            + extracted_methods(DAO, ("projection",)) + "}\n")
+
+
+def panel_jpy_fixture():
+    from test_elliot_panel import syntax
+    source = (BASE / "Draw/ElliotPanelJpyAdapter.mqh").read_text(encoding="utf-8-sig")
+    body = syntax(method(source, "apply")).replace(", converted)", ", ref converted)")
+    return "public class ElliotPanelJpyAdapter : MqlApi { public static void apply(JpyPipConversion fromConversion,ElliotPanelData fromData) {" + body + "}}\n"
+
+
+def migration_columns():
+    body = method(DAO, "migrate")
+    arrays = []
+    for name in ("names", "types"):
+        block = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", body)[1]
+        arrays.append([ast.literal_eval(value) for value in re.findall(r'"[^"]*"', block)])
+    return list(zip(*arrays))
+
+
+class JpyPipConversionTests(unittest.TestCase):
+    def test_quote_capture_and_frozen_conversion(self):
+        source = (BASE / "Util/JpyPipConversionCapture.mqh").read_text(encoding="utf-8-sig")
+        capture = extracted_methods(source, ("capture", "trySymbol")).replace("MqlTick tick;", "MqlTick tick=new MqlTick();")
+        capture = re.sub(r"\bbase\b", "baseCurrency", capture)
+        adapted = "using System;using System.Collections.Generic;\n" + conversion_fixture() + r'''
+public class RateUtil { public static double pipsToPrice(double amount,string symbol) { return symbol=="USDJPY" ? 0.01 : 0.0001; } }
+public class MqlTick { public long time;public double bid,ask; }
+public class JpyPipConversionCapture {
+    const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+    const double EMPTY_VALUE=double.MaxValue;
+    public static long now=100;
+    public class Quote { public string symbol,baseCurrency,quoteCurrency;public long time=99;public double bid=150,ask=151; }
+    public static List<Quote> quotes=new List<Quote>();
+    static long TimeCurrent() { return now; }
+    static bool MathIsValidNumber(double value) { return !double.IsNaN(value) && !double.IsInfinity(value); }
+    static string SymbolInfoString(string symbol,int property) {
+        if(symbol=="EURUSD") return property==1 ? "EUR" : "USD";
+        if(symbol=="USDJPY") return property==1 ? "USD" : "JPY";
+        foreach(var quote in quotes) if(quote.symbol==symbol) return property==1 ? quote.baseCurrency : quote.quoteCurrency;
+        return "";
+    }
+    static bool SymbolSelect(string symbol,bool selected) { return true; }
+    static int SymbolsTotal(bool selected) { return quotes.Count; }
+    static string SymbolName(int index,bool selected) { return quotes[index].symbol; }
+    static bool SymbolInfoTick(string symbol,MqlTick tick) {
+        foreach(var quote in quotes) if(quote.symbol==symbol) { tick.time=quote.time;tick.bid=quote.bid;tick.ask=quote.ask;return true; }
+        return false;
+    }
+''' + capture + r'''
+    static void Check(bool value,string message) { if(!value) throw new Exception(message); }
+    public static string Run() {
+        var value=new JpyPipConversion();double result=0;
+        Check(!value.convert(20,ref result),"legacy missing rate is not zero");
+        capture("USDJPY",value);Check(value.convert(20,ref result) && result==20 && value.status=="IDENTITY","JPY identity");
+        quotes.Add(new Quote{symbol="USDJPY",baseCurrency="USD",quoteCurrency="JPY"});
+        capture("EURUSD",value);Check(value.convert(20,ref result) && Math.Abs(result-30)<1e-9 && value.rateTime==99,"direct Bid");
+        quotes[0].bid=155;now=200;Check(value.convert(20,ref result) && Math.Abs(result-30)<1e-9,"saved conversion does not consult current quote");
+        Check(value.convert(-20,ref result) && result<0 && value.convert(0,ref result) && result==0,"sign and zero retained");
+        Check(!value.convert(double.NaN,ref result) && !value.convert(double.MaxValue,ref result),"invalid pips rejected");
+        quotes.Clear();quotes.Add(new Quote{symbol="JPYUSD.x",baseCurrency="JPY",quoteCurrency="USD",bid=0.006,ask=0.005});
+        capture("EURUSD",value);Check(value.rate==200 && value.status=="INVERSE_ASK" && value.symbolName=="JPYUSD.x","inverse Ask with suffix");
+        quotes[0].time=201;capture("EURUSD",value);Check(value.status=="UNAVAILABLE" && !value.isValid(),"future quote rejected");
+        quotes[0].time=199;quotes[0].ask=0;capture("EURUSD",value);Check(!value.isValid(),"zero quote rejected");
+        quotes.Clear();capture("EURUSD",value);Check(value.status=="UNAVAILABLE" && value.capturedTime==200,"missing quote stays explicit");
+        return "PASS capture and conversion";
+    }
+}
+'''
+        self.assertIn("PASS capture and conversion", run_csharp(adapted, "[JpyPipConversionCapture]::Run()\n"))
+
+    def test_migration_preserves_old_rows_and_saved_rate_is_write_once(self):
+        for table in ("zigzag_elliot_alerts", "zigzag_elliot_observations"):
+            with self.subTest(table=table), sqlite3.connect(":memory:") as db:
+                db.execute(f"CREATE TABLE {table}(id INTEGER PRIMARY KEY,payload TEXT)")
+                db.execute(f"INSERT INTO {table} VALUES(1,'old')")
+                db.execute("SAVEPOINT jpy_conversion_schema")
+                for name, kind in migration_columns():
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+                db.execute("RELEASE jpy_conversion_schema")
+                self.assertEqual(db.execute(f"SELECT payload,jpy_conversion_status FROM {table}").fetchone(), ("old", None))
+                db.execute(f"INSERT INTO {table}(id,payload) VALUES(2,'new')")
+                body = method(DAO, "save")
+                expression = body[body.index("string sql ="):body.index("int request =")]
+                parts = re.findall(r'"(?:[^"\\]|\\.)*"|\bfromTable\b', expression)
+                sql = "".join(table if part == "fromTable" else ast.literal_eval(part) for part in parts)
+                values = ("DIRECT_BID", 150, 0.0001, 99, 100, "USDJPY", 2)
+                db.execute(sql, values)
+                db.execute(sql, ("DIRECT_BID", 155, 0.0001, 199, 200, "USDJPY", 2))
+                self.assertEqual(db.execute(f"SELECT jpy_conversion_rate FROM {table} WHERE id=2").fetchone()[0], 150)
+
+    def test_saved_panel_uses_same_rate_for_all_frames_and_marks_missing(self):
+        from test_elliot_panel import API, panel_data_fixture, table_fixture
+        adapted = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
+                   + API + table_fixture() + panel_data_fixture() + conversion_fixture() + panel_jpy_fixture() + r'''
+public class JpyPanelTest : MqlApi {
+    static void Check(bool value,string message) { if(!value) throw new Exception(message); }
+    public static string Run() {
+        var data=new ElliotPanelData();data.rowCount=2;
+        data.frames[0].row.hasPointPipsDiff=true;data.frames[0].row.pointPipsDiff=20;
+        data.frames[1].row.hasPointPipsDiff=true;data.frames[1].row.pointPipsDiff=-10;
+        var rate=new JpyPipConversion{status="DIRECT_BID",rate=150,pipSize=0.0001,rateTime=99,capturedTime=100,symbolName="USDJPY"};
+        ElliotPanelJpyAdapter.apply(rate,data);
+        Check(data.frames[0].jpyPipsText=="30.0 pips" && data.frames[1].jpyPipsText=="-15.0 pips","same frozen rate for both frames");
+        Check(data.frames[0].jpyPipsTooltip.Contains("USDJPY Bid") && data.frames[0].jpyPipsTooltip.Contains("150.00000000"),"source and rate explained");
+        rate.clear();ElliotPanelJpyAdapter.apply(rate,data);
+        Check(data.frames[0].jpyPipsText=="—" && data.frames[0].jpyPipsTooltip.Contains("未記録"),"old records remain missing");
+        rate.status="UNAVAILABLE";ElliotPanelJpyAdapter.apply(rate,data);
+        Check(data.frames[0].jpyPipsTooltip.Contains("取得不可"),"failure differs from old data");
+        return "PASS saved JPY panel";
+    }
+}
+''')
+        self.assertIn("PASS saved JPY panel", run_csharp(adapted, "[JpyPanelTest]::Run()\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

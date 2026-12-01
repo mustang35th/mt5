@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
 
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -67,6 +68,8 @@ public:
         } else {
             fillFrames(fromSnapshot.originalTimeFrames, fromSnapshot.originalPoints, fromData);
         }
+
+        ElliotPanelJpyAdapter::apply(fromSnapshot.jpyConversion, fromData);
     }
 
 private:

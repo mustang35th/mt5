@@ -9,12 +9,14 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 
+#include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertCorrectionDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertPointDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertRunDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertTimeFrameDao.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\JpyPipConversionCapture.mqh>
 
 /**
  * ZigZagElliotアラートスナップショットをSQLiteへ保存するサービス。
@@ -75,7 +77,8 @@ public:
             return false;
         }
 
-        if (!this.alertDao.createTable()) {
+        if (!this.alertDao.createTable()
+                || !JpyPipConversionDao::migrate(this.databaseHandle, "zigzag_elliot_alerts")) {
             return false;
         }
 
@@ -399,6 +402,12 @@ private:
 
         if (isSaved) {
             isSaved = this.alertDao.insert(fromAlertEntity);
+        }
+
+        if (isSaved) {
+            JpyPipConversion conversion;
+            JpyPipConversionCapture::capture(fromAlertEntity.symbolName, conversion);
+            isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_alerts", fromAlertEntity.id, conversion);
         }
 
         int timeFrameCount = ArraySize(fromTimeFrameEntities);

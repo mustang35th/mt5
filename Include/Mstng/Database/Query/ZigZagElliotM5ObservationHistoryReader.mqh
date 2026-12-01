@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 #define MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 
+#include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -310,6 +311,7 @@ private:
         sql += this.optionalColumn(fromFrameColumns, "latest_point_jst_time", "f.") + ",";
         sql += this.optionalColumn(fromFrameColumns, "gmma_trend_count", "f.") + ",";
         sql += this.optionalColumn(fromFrameColumns, "gmma_cross_count", "f.");
+        sql += "," + JpyPipConversionDao::projection(fromObservationColumns, "o.");
         sql += " FROM selected o LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         sql += "ORDER BY o.anchor_bar_time,o.id,f.time_frame_order,f.id";
 
@@ -490,6 +492,7 @@ private:
         }
 
         fromRecord.isPreviousRun = fromRecord.runId < fromRunId;
+        JpyPipConversionDao::read(fromRequest, 38, fromRecord.jpyConversion);
 
         return true;
     }

@@ -345,12 +345,13 @@ def reader_value_methods(source):
 
 @lru_cache(maxsize=8)
 def production_queries(observation_columns, frame_columns, metrics_columns):
+    from test_jpy_pip_conversion import projection_fixture
     source = READER.read_text(encoding="utf-8-sig")
     adapted = "using System; public class QueryBuilder {\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
     adapted += extracted_methods(source, ("hasColumns", "optionalColumn", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordsSql"))
-    adapted += "\n}"
+    adapted += "\n}" + projection_fixture()
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
         "$builder = New-Object QueryBuilder\n"
@@ -385,6 +386,21 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertEqual([row[8] for row in rows], list(range(7)))
         self.assertEqual(tuple(rows[-1][9:19]), ("3", 1, "i", "1", 0, 1, 1, 0, BASE_TIME - 300, 1.23456))
         self.assertEqual(rows[0][2:5], (BASE_TIME, BASE_TIME + 7 * 3600, BASE_TIME + 2))
+
+    def test_jpy_conversion_is_shared_by_all_frames_and_legacy_rows_stay_missing(self):
+        from test_jpy_pip_conversion import migration_columns
+        add_observation(self.database, capture=BASE_TIME + 2)
+        self.assertTrue(all(tuple(row[38:44]) == (None,) * 6 for row in self.rows()))
+        for name, kind in migration_columns():
+            self.database.execute(f"ALTER TABLE {OBS} ADD COLUMN {name} {kind}")
+        self.assertTrue(all(tuple(row[38:44]) == (None,) * 6 for row in self.rows()))
+        self.database.execute(f"UPDATE {OBS} SET jpy_conversion_status='DIRECT_BID',jpy_conversion_rate=150,"
+                              "jpy_conversion_pip_size=0.0001,jpy_conversion_rate_time=?,"
+                              "jpy_conversion_captured_time=?,jpy_conversion_symbol='USDJPY'",
+                              (BASE_TIME + 1, BASE_TIME + 2))
+        expected = ("DIRECT_BID", 150.0, 0.0001, BASE_TIME + 1, BASE_TIME + 2, "USDJPY")
+        self.assertEqual(len(self.rows()), 7)
+        self.assertTrue(all(tuple(row[38:44]) == expected for row in self.rows()))
 
     def test_latest_run_is_not_selected_from_visible_period(self):
         add_observation(self.database)

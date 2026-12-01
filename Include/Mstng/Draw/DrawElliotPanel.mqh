@@ -297,11 +297,11 @@ public:
             extraCount = data.frames[selectedIndex].extraCount;
         }
 
-        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded);
+        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, this.savedMode);
         if (this.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
             ElliotPanelLayout sideLayout;
             if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
-                sideLayout.calculate(data.rowCount, true, extraCount, true);
+                sideLayout.calculate(data.rowCount, true, extraCount, true, this.savedMode);
                 if (sideLayout.showDetails) {
                     layout = sideLayout;
                 }
@@ -685,6 +685,7 @@ private:
         layout.showSeparators = false;
         layout.clipText = true;
         layout.splitElliot = fromLayout.splitElliot;
+        layout.showJpyPips = this.savedMode;
         layout.showGmma = true;
         layout.groupHeaderHeight = fromLayout.groupHeaderHeight;
         layout.headerColor = clrWhiteSmoke;
@@ -717,6 +718,8 @@ private:
 
             string rowPrefix = this.objectPrefix + "Row" + IntegerToString(fromData.frames[i].timeFrame) + "-";
             layout.tooltips[3] = fromData.frames[i].movementTooltip;
+            layout.jpyPipsText = fromData.frames[i].jpyPipsText;
+            layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
             drawn = DrawElliotTable::drawRow(this.chartId, rowPrefix, fromData.frames[i].row,
                 fromData.digits, fromData.palette, layout);
             this.drawingSucceeded = drawn && this.drawingSucceeded;
@@ -724,19 +727,32 @@ private:
     }
 
     /**
-     * 選択行の12項目を現在・保存で同じ順序に表示する。
+     * 選択行の詳細を表示する。保存表示では値幅の次にJPY換算を追加する。
      */
     void drawDetails(const ElliotPanelFrame &fromFrame, const int fromDigits, const ElliotPanelLayout &fromLayout) {
         this.drawText("DetailTitle", fromFrame.row.timeFrameLabel + " の詳細",
             fromLayout.contentLeft, fromLayout.detailTop, fromLayout.contentWidth, 11, clrWhiteSmoke);
         string labels[] = {"主波", "副次波", "元波", "確定状態", "補完状態", "前推進波の副",
-            "F", "FE", "値幅", "ポイント価格", "ポイント時刻", "波動方向"};
-        for (int i = 0; i < 12; i++) {
+            "F", "FE", "値幅", "ポイント価格", "ポイント時刻", "波動方向", "JPY換算"};
+        for (int i = 0; i < fromLayout.detailCount; i++) {
+            int position = i;
+            if (fromLayout.detailCount == 13 && i >= 9) {
+                position = i + 1;
+                if (i == 12) {
+                    position = 9;
+                }
+            }
+
             string value = detailValue(fromFrame, i, fromDigits);
-            this.drawText("DetailLabel" + IntegerToString(i), labels[i], fromLayout.getDetailLeft(i),
-                fromLayout.getDetailRowTop(i), 100, 10, clrSilver);
-            this.drawText("DetailValue" + IntegerToString(i), value, fromLayout.getDetailValueLeft(i),
-                fromLayout.getDetailRowTop(i), fromLayout.getDetailValueWidth(), 10, clrWhiteSmoke, labels[i] + ": " + value);
+            string tooltip = labels[i] + ": " + value;
+            if (i == 12) {
+                tooltip = fromFrame.jpyPipsTooltip;
+            }
+
+            this.drawText("DetailLabel" + IntegerToString(i), labels[i], fromLayout.getDetailLeft(position),
+                fromLayout.getDetailRowTop(position), 100, 10, clrSilver, tooltip);
+            this.drawText("DetailValue" + IntegerToString(i), value, fromLayout.getDetailValueLeft(position),
+                fromLayout.getDetailRowTop(position), fromLayout.getDetailValueWidth(), 10, clrWhiteSmoke, tooltip);
         }
     }
 
@@ -829,6 +845,10 @@ private:
      * 保存の欠損と取得済みゼロを区別して詳細値を整形する。
      */
     static string detailValue(const ElliotPanelFrame &fromFrame, const int fromIndex, const int fromDigits) {
+        if (fromIndex == 12) {
+            return fromFrame.jpyPipsText;
+        }
+
         if (!fromFrame.row.hasData) {
             return "未記録";
         }

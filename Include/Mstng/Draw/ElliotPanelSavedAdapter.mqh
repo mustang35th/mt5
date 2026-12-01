@@ -3,6 +3,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -47,6 +48,8 @@ public:
 
             fillPanelStrength(fromRecord.strength, fromData.strength);
         }
+
+        ElliotPanelJpyAdapter::apply(fromRecord.jpyConversion, fromData);
     }
 
     /**

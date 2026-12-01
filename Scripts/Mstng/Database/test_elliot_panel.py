@@ -851,7 +851,7 @@ public class EventFixture : MqlApi {
         ElliotPanelData saved=Data("USDJPY",true);saved.frames[6].row=Clone(row);
         Check(panel.showSaved(saved),"GMMA saved table draws");
         string[] savedNames=Objects.Keys.Where(name=>name.StartsWith("Panel-Row5-",StringComparison.Ordinal)).Select(name=>name.Replace(panel.getObjectPrefix(),"Panel-")).OrderBy(name=>name).ToArray();
-        Check(currentNames.SequenceEqual(savedNames),"current and saved rows have identical objects including both GMMA columns");
+        Check(currentNames.All(name=>savedNames.Contains(name)) && savedNames.Length==currentNames.Length+2,"saved rows preserve both GMMA columns and add JPY conversion with its separator");
         Check(Text("Panel-Row5-GmmaTrend")=="+4" && Text("Panel-Row5-GmmaCross")=="-1" && Number("Panel-Row5-GmmaCross",OBJPROP_COLOR)==clrHotPink,"saved counts use the same value and sign color rules");
         Check(Objects["Panel-Row5-GmmaTrend"].texts[OBJPROP_TOOLTIP]==trendTooltip && Objects["Panel-Row5-GmmaCross"].texts[OBJPROP_TOOLTIP]==crossTooltip,"current and saved GMMA cells have identical explanatory tooltips");
         Check(Number("Panel-DetailTitle",OBJPROP_YDISTANCE)>=Number("Panel-Row5-Background",OBJPROP_YDISTANCE)+Number("Panel-Row5-Background",OBJPROP_YSIZE),"saved details also start after the last of seven rows");
@@ -894,7 +894,12 @@ public class EventFixture : MqlApi {
         ElliotPanelData saved=Data("USDJPY",true);saved.frames[6].row=Clone(row);
         panel.showSaved(saved);
         string[] savedNames=Objects.Keys.Where(name=>name.StartsWith("Panel-Row5-Elliot",StringComparison.Ordinal)).Select(name=>name.Replace(panel.getObjectPrefix(),"Panel-")).OrderBy(name=>name).ToArray();
-        Check(liveNames.SequenceEqual(savedNames),"live and saved use identical split object names and separators");
+        Check(liveNames.All(name=>savedNames.Contains(name)) && savedNames.Length==liveNames.Length+2,"saved adds JPY column and separator while preserving existing keys");
+        Check(Text("Panel-HeaderElliotJpyPips")=="JPY換算" && Text("Panel-Row5-ElliotJpyPips")=="—","saved list exposes missing JPY conversion");
+        Check(Number("Panel-Row5-ElliotPips",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotJpyPips",OBJPROP_XDISTANCE)
+            && Number("Panel-Row5-ElliotJpyPips",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotPrice",OBJPROP_XDISTANCE),"JPY sits between pips and price");
+        saved.frames[6].jpyPipsText="30.0 pips";saved.frames[6].jpyPipsTooltip="Saved USDJPY Bid 150";panel.updateSaved(saved);
+        Check(Text("Panel-Row5-ElliotJpyPips")=="30.0p" && Objects["Panel-Row5-ElliotJpyPips"].texts[OBJPROP_TOOLTIP]=="Saved USDJPY Bid 150","JPY value and saved-rate explanation reach list");
         for(int i=0;i<keys.Length;i++) Check(Text("Panel-Row5-Elliot"+keys[i])==values[i],"saved adapter data uses same visible cells: "+keys[i]);
         panel.setExpanded(false);
         Check(panel.onObjectClick("Panel-Row15-ElliotPrice")==DrawElliotPanel.ELLIOT_PANEL_ACTION_HANDLED && panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded(),"split price cell retains row selection and detail expansion");
@@ -904,6 +909,7 @@ public class EventFixture : MqlApi {
         Width=983;panel.draw();
         Check(Objects.ContainsKey("Panel-Row5-Elliot") && !Objects.ContainsKey("Panel-Row5-ElliotDirection"),"panel width below 960 restores one wave column and removes split cells");
         Check(Objects["Panel-Row5-Elliot"].texts[OBJPROP_TOOLTIP].Contains("▼3.iii[5][FE161.8%]<-12.5p>159.234"),"narrow fallback keeps the full established wave summary in its tooltip");
+        Check(Objects["Panel-Row5-Elliot"].texts[OBJPROP_TOOLTIP].Contains("JPY:30.0p") && !Objects.ContainsKey("Panel-Row5-ElliotJpyPips"),"narrow fallback retains JPY conversion without stale split cell");
         Check(Text("Panel-HeaderElliot")=="Elliot" && panel.getSelectedTimeFrame()==PERIOD_M5,"narrow fallback preserves selected timeframe and original header");
         Width=984;panel.draw();
         Check(!Objects.ContainsKey("Panel-Row5-Elliot") && Objects.ContainsKey("Panel-Row5-ElliotDirection"),"960-pixel panel threshold restores split columns");
@@ -1025,6 +1031,7 @@ public class SplitFormatterFixture {
         panel.onObjectClick("Panel-Row1-ElliotMainWave");
         Check(panel.getSelectedTimeFrame()==PERIOD_M1,"row click stores timeframe rather than array index");
         Check(panel.showSaved(saved) && panel.isSavedMode() && panel.isExpanded(),"marker selection opens saved details");
+        Check(Text("Panel-DetailLabel12")=="JPY換算" && Text("Panel-DetailValue12")=="—","saved panel adds missing JPY pips field");
         Check(panel.getSavedAlertId()==42,"saved alert identity is retained separately from bar time");
         Check(panel.getSelectedTimeFrame()==PERIOD_M5 && !Objects.ContainsKey("Panel-Row1-TimeFrame"),"saved source without M1 falls back to M5 without inventing a row");
         Check(Text("Panel-Title").Contains("保存") && Text("Panel-DetailTitle")=="M5 の詳細","same panel switches title, rows and selected details");
@@ -1046,6 +1053,7 @@ public class SplitFormatterFixture {
         Check(panel.onObjectClick("Panel-Next")==DrawElliotPanel.ELLIOT_PANEL_ACTION_HANDLED && Number("Panel-Next",OBJPROP_STATE)==0,"disabled edge consumes click without navigating");
         Check(panel.onObjectClick("Other-Live")==DrawElliotPanel.ELLIOT_PANEL_ACTION_NONE && panel.isSavedMode(),"other panel controls cannot change this view");
         Check(panel.onObjectClick("Panel-Live")==DrawElliotPanel.ELLIOT_PANEL_ACTION_HANDLED && !panel.isSavedMode(),"current button restores current mode");
+        Check(!Objects.ContainsKey("Panel-DetailValue12"),"return to current mode removes saved-only JPY field");
         Check(panel.getSavedAlertId()==0,"current button releases alert navigation ownership");
         Check(Text("Panel-Title").Contains("LIVE-B") && !Text("Panel-Title").Contains("CALLER-MUTATED"),"return displays latest copied live cache");
         Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.getSavedTime()==0 && !Objects.ContainsKey("Panel-Next"),"return preserves timeframe and clears saved navigation display");
@@ -1261,10 +1269,13 @@ public class LivePanelFixture : MqlApi {
 
 class ElliotPanelSavedTests(unittest.TestCase):
     def test_saved_record_adapter_keeps_seven_frames_capture_times_missing_data_and_navigation(self):
+        from test_jpy_pip_conversion import conversion_fixture, panel_jpy_fixture
         source = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                  + API + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture())
+                  + API + table_fixture() + panel_data_fixture() + frame_fixture() + strength_fixture()
+                  + conversion_fixture() + panel_jpy_fixture())
         source += r'''
 public class M5ObservationHistoryRecord {
+    public JpyPipConversion jpyConversion=new JpyPipConversion();
     public long id=1,runId=17,barTime=1795500000,jstTime=1795525200,captureTime=1795500012;
     public bool isPreviousRun;
     public M5ObservationHistoryFrame[] frames=new M5ObservationHistoryFrame[7];

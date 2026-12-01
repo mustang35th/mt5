@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 #define MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 
+#include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
@@ -1297,6 +1298,13 @@ private:
      */
     bool loadSnapshotRows(const long fromAlertId, ZigZagElliotAlertHistorySnapshot &fromSnapshot, string &fromError) {
         if (!this.loadParents(fromAlertId, fromSnapshot, fromError)) {
+            return false;
+        }
+
+        if (!JpyPipConversionDao::load(this.database.getHandle(), "zigzag_elliot_alerts",
+                fromAlertId, fromSnapshot.jpyConversion)) {
+            fromError = "保存時JPY換算情報の読取に失敗しました。";
+
             return false;
         }
 

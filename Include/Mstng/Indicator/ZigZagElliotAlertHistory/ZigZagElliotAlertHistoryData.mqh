@@ -1,6 +1,8 @@
 ﻿#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_DATA_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_DATA_MQH
 
+#include <Mstng\Common\JpyPipConversion.mqh>
+
 #include <Mstng\Database\Entity\ZigZagElliotAlertCorrectionEntity.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertEntity.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertPointEntity.mqh>
@@ -138,6 +140,9 @@ struct ZigZagElliotAlertHistoryRun {
  */
 class ZigZagElliotAlertHistorySnapshot {
 public:
+    /** アラート保存時のJPY換算情報。 */
+    JpyPipConversion jpyConversion;
+
     /** 保存されたアラートと最終判定。 */
     ZigZagElliotAlertEntity alert;
 
@@ -189,6 +194,7 @@ public:
      */
     void clear() {
         ZeroMemory(this.alert);
+        this.jpyConversion.clear();
         ZeroMemory(this.run);
         this.strengthState = "未記録";
         this.judgmentState = "未記録";

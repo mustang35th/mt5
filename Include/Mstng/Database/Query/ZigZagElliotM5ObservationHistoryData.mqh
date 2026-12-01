@@ -1,6 +1,8 @@
 ﻿#ifndef MSTNG_M5_OBSERVATION_HISTORY_DATA_MQH
 #define MSTNG_M5_OBSERVATION_HISTORY_DATA_MQH
 
+#include <Mstng\Common\JpyPipConversion.mqh>
+
 /**
  * M5観測ツールチップへ渡す一時間足の保存波動。
  * 不明なフラグは-1、未記録の文字列・日時は空文字・0で保持する。
@@ -233,6 +235,9 @@ struct M5ObservationHistoryStrength {
  * M1波動や保存されていない日時は再計算で補完しない。
  */
 struct M5ObservationHistoryRecord {
+    /** 観測保存時のJPY換算情報。 */
+    JpyPipConversion jpyConversion;
+
     /** 保存観測ID。 */
     long id;
 
@@ -267,6 +272,7 @@ struct M5ObservationHistoryRecord {
         this.barTime = 0;
         this.jstTime = 0;
         this.captureTime = 0;
+        this.jpyConversion.clear();
         this.strength.clear();
         int timeFrames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
         for (int i = 0; i < 7; i++) {
