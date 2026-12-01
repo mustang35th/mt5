@@ -38,6 +38,8 @@ public:
      * 表示状態と保持ポインタを初期化する。
      */
     ElliotChartController() {
+        ArrayInitialize(this.buttonAppearanceReady, false);
+        ArrayInitialize(this.buttonAppearanceStates, false);
         this.slowTimingEnabled = false;
         this.m1EntryBackgroundEnabled = false;
         this.m1EntryBackgroundBarTime = 0;
@@ -603,6 +605,7 @@ public:
      * 表示オブジェクト、補助表示および上下FITを解放する。
      */
     void destroy() {
+        ArrayInitialize(this.buttonAppearanceReady, false);
         this.elliotPanel = NULL;
         if (this.m1EntryBackgroundEnabled) {
             this.setM1EntryBackgroundColor(0, clrBlack);
@@ -734,6 +737,12 @@ private:
     /** 初回上下FITの適用待ちの場合true。 */
     bool initialVerticalFitPending;
 
+    /** 表示切替0・簡易詳細1・上下FIT2の文字と配色を反映済みの場合true。 */
+    bool buttonAppearanceReady[3];
+
+    /** 文字と配色へ最後に反映した各操作ボタンの状態。 */
+    bool buttonAppearanceStates[3];
+
     /**
      * 新足に切り替わったら、次の判定を待つ間の背景を黒に戻す。
      */
@@ -862,6 +871,7 @@ private:
      * エリオット情報表の表示切替ボタンを作成する。
      */
     void createElliotInfoButton() {
+        this.buttonAppearanceReady[0] = false;
         string objectName = this.getElliotInfoButtonName();
 
         ObjectDelete(0, objectName);
@@ -903,6 +913,7 @@ private:
      * Elliott情報の詳細・簡易表示切替ボタンを作成する。
      */
     void createElliotInfoModeButton() {
+        this.buttonAppearanceReady[1] = false;
         string objectName = this.getElliotInfoModeButtonName();
 
         ObjectDelete(0, objectName);
@@ -942,6 +953,7 @@ private:
      * Elliott波動ラベルの上下FIT切替ボタンを作成する。
      */
     void createElliotVerticalFitButton() {
+        this.buttonAppearanceReady[2] = false;
         string objectName = this.getElliotVerticalFitButtonName();
 
         ObjectDelete(0, objectName);
@@ -985,10 +997,6 @@ private:
     void updateElliotInfoButton() {
         string objectName = this.getElliotInfoButtonName();
 
-        if (ObjectFind(0, objectName) < 0) {
-            return;
-        }
-
         string text = "波動情報:ON";
         color backgroundColor = clrDarkGreen;
 
@@ -997,20 +1005,7 @@ private:
             backgroundColor = clrDimGray;
         }
 
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_STATE,
-            this.elliotInfoVisible
-        );
-        ObjectSetInteger(0, objectName, OBJPROP_COLOR, clrWhite);
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_BGCOLOR,
-            backgroundColor
-        );
-        ObjectSetString(0, objectName, OBJPROP_TEXT, text);
+        this.updateButtonAppearance(0, objectName, this.elliotInfoVisible, text, backgroundColor);
     }
 
     /**
@@ -1018,10 +1013,6 @@ private:
      */
     void updateElliotInfoModeButton() {
         string objectName = this.getElliotInfoModeButtonName();
-
-        if (ObjectFind(0, objectName) < 0) {
-            return;
-        }
 
         string text = "表示: 詳細";
         color backgroundColor = clrNavy;
@@ -1031,20 +1022,7 @@ private:
             backgroundColor = clrDarkGreen;
         }
 
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_STATE,
-            this.elliotInfoSimple
-        );
-        ObjectSetInteger(0, objectName, OBJPROP_COLOR, clrWhite);
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_BGCOLOR,
-            backgroundColor
-        );
-        ObjectSetString(0, objectName, OBJPROP_TEXT, text);
+        this.updateButtonAppearance(1, objectName, this.elliotInfoSimple, text, backgroundColor);
     }
 
     /**
@@ -1052,10 +1030,6 @@ private:
      */
     void updateElliotVerticalFitButton() {
         string objectName = this.getElliotVerticalFitButtonName();
-
-        if (ObjectFind(0, objectName) < 0) {
-            return;
-        }
 
         bool isEnabled = false;
 
@@ -1071,20 +1045,40 @@ private:
             backgroundColor = clrDarkGreen;
         }
 
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_STATE,
-            isEnabled
-        );
-        ObjectSetInteger(0, objectName, OBJPROP_COLOR, clrWhite);
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_BGCOLOR,
-            backgroundColor
-        );
-        ObjectSetString(0, objectName, OBJPROP_TEXT, text);
+        this.updateButtonAppearance(2, objectName, isEnabled, text, backgroundColor);
+    }
+
+    /**
+     * 操作で変わる押下状態を同期し、文字と配色は状態変更時だけ送信する。
+     * 作成直後・オブジェクト不在・設定失敗後は全表示設定を反映し直す。
+     */
+    void updateButtonAppearance(const int fromIndex, const string fromObjectName,
+            const bool fromState, const string fromText, const color fromBackground) {
+        if (ObjectFind(0, fromObjectName) < 0) {
+            this.buttonAppearanceReady[fromIndex] = false;
+
+            return;
+        }
+
+        if (!ObjectSetInteger(0, fromObjectName, OBJPROP_STATE, fromState)) {
+            this.buttonAppearanceReady[fromIndex] = false;
+
+            return;
+        }
+
+        if (this.buttonAppearanceReady[fromIndex] && this.buttonAppearanceStates[fromIndex] == fromState) {
+            return;
+        }
+
+        this.buttonAppearanceReady[fromIndex] = false;
+        if (!ObjectSetInteger(0, fromObjectName, OBJPROP_COLOR, clrWhite)
+                || !ObjectSetInteger(0, fromObjectName, OBJPROP_BGCOLOR, fromBackground)
+                || !ObjectSetString(0, fromObjectName, OBJPROP_TEXT, fromText)) {
+            return;
+        }
+
+        this.buttonAppearanceStates[fromIndex] = fromState;
+        this.buttonAppearanceReady[fromIndex] = true;
     }
 
     /**
