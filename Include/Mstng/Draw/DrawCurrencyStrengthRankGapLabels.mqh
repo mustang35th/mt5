@@ -84,6 +84,7 @@ public:
         this.panel = fromPanel;
         this.shortName = fromShortName;
         this.lastViewKey = "";
+        this.resetObjectChecks(false);
         for (int i = 0; i < ArraySize(this.obstacles); i++) {
             this.obstacles[i].SetBound(0, 0, 0, 0);
         }
@@ -94,6 +95,23 @@ public:
      */
     ~DrawCurrencyStrengthRankGapLabels() {
         this.clear();
+    }
+
+    /**
+     * 少数ずつ行う存在確認が必要か返す。チャートAPIは期限に達した場合だけ呼び出す。
+     */
+    bool needsObjectCheck() {
+        ulong now = GetTickCount64();
+
+        return ArraySize(this.items) > 0 && (!this.hasObjectCheckTime || now < this.lastObjectCheckTicks
+            || now - this.lastObjectCheckTicks >= 1000);
+    }
+
+    /**
+     * 定期巡回からラベルの欠損を確認する。falseの場合は通常の描画処理で復旧する。
+     */
+    bool checkObjects(const int fromSubWindow) {
+        return this.objectsReady(fromSubWindow);
     }
 
     /**
@@ -346,6 +364,7 @@ public:
 
         if (succeeded) {
             this.lastViewKey = viewKey;
+            this.resetObjectChecks(true);
         }
 
         return succeeded;
@@ -355,6 +374,7 @@ public:
      * このインスタンスが所有するラベルだけを削除する。
      */
     void clear() {
+        this.resetObjectChecks(false);
         this.snapshot.clear();
         this.textSizeCache.clear();
         ArrayFree(this.segmentIndexes);
@@ -375,6 +395,18 @@ public:
     }
 
 private:
+    /** 次に存在確認するラベル位置。 */
+    int nextObjectCheckIndex;
+
+    /** 最後に存在確認した経過ミリ秒。 */
+    ulong lastObjectCheckTicks;
+
+    /** 存在確認の基準時刻を持つ場合true。 */
+    bool hasObjectCheckTime;
+
+    /** 検出した欠損がまだ正常描画で復旧されていない場合true。 */
+    bool objectCheckFailed;
+
     /** 最後に正常配置した範囲と隣接足の順位・時刻。 */
     DrawCurrencyStrengthRankGapSnapshot snapshot;
 
@@ -875,17 +907,57 @@ private:
     }
 
     /**
-     * 同じ画面でも、外部操作で消去されたラベルがあれば再配置する。
+     * 1秒ごとに最大16個を巡回し、外部操作で消去されたラベルがあれば再配置する。
+     * 不完全な確認結果は正常描画まで維持し、失敗した位置から再確認する。
      */
     bool objectsReady(const int fromSubWindow) {
-        for (int i = 0; i < ArraySize(this.items); i++) {
-            if (!this.items[i].created || !this.items[i].valuesReady
-                    || ObjectFind(this.chartId, this.getObjectName(i)) != fromSubWindow) {
+        int count = ArraySize(this.items);
+        if (count == 0) {
+            this.resetObjectChecks(false);
+
+            return true;
+        }
+
+        ulong now = GetTickCount64();
+        if (this.hasObjectCheckTime && now >= this.lastObjectCheckTicks
+                && now - this.lastObjectCheckTicks < 1000) {
+            return !this.objectCheckFailed;
+        }
+
+        this.lastObjectCheckTicks = now;
+        this.hasObjectCheckTime = true;
+        if (this.nextObjectCheckIndex < 0 || this.nextObjectCheckIndex >= count) {
+            this.nextObjectCheckIndex = 0;
+        }
+
+        int checkCount = MathMin(16, count);
+        for (int i = 0; i < checkCount; i++) {
+            int index = this.nextObjectCheckIndex;
+            if (fromSubWindow < 1 || !this.items[index].created || !this.items[index].valuesReady
+                    || ObjectFind(this.chartId, this.getObjectName(index)) != fromSubWindow) {
+                this.objectCheckFailed = true;
+                this.lastViewKey = "";
+
                 return false;
+            }
+
+            this.nextObjectCheckIndex++;
+            if (this.nextObjectCheckIndex >= count) {
+                this.nextObjectCheckIndex = 0;
             }
         }
 
-        return true;
+        return !this.objectCheckFailed;
+    }
+
+    /**
+     * 初期化・終了時は巡回を解除し、正常再配置後はその時刻から次の巡回を始める。
+     */
+    void resetObjectChecks(const bool fromDrawSucceeded) {
+        this.nextObjectCheckIndex = 0;
+        this.lastObjectCheckTicks = GetTickCount64();
+        this.hasObjectCheckTime = fromDrawSucceeded;
+        this.objectCheckFailed = false;
     }
 
     /**

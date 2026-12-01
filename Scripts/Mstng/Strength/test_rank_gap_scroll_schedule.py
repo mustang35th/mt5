@@ -30,6 +30,7 @@ public class Controller : Api {
  public bool gIsTester;public Schedule gDrawSchedule=new Schedule();public Panel gPanel=new Panel();
  public int draws,reloads,currentPosition,lastDrawPosition,currentData,lastDrawData;public bool checkViewport;
  void reloadHistory(){reloads++;currentData++;}
+ void checkRankLabelObjects(){}
  void drawDisplay(bool check){draws++;lastDrawPosition=currentPosition;lastDrawData=currentData;checkViewport=check;}
 '''
         source += 'public void OnTimer(){' + method(indicator, 'OnTimer') + '}\n'

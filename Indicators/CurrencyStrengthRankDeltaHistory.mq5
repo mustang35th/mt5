@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.25"
+#property version   "1.26"
 #property indicator_separate_window
 #property indicator_buffers 7
 #property indicator_plots   5
@@ -353,14 +353,34 @@ int OnCalculate(
 }
 
 /**
- * 予約された画面変更と10秒ごとの表示確認だけを処理する。DBは取得しない。
+ * 予約描画・10秒ごとの表示確認・1秒ごとのラベル部分巡回を処理する。DBは取得しない。
  */
 void OnTimer() {
-    if (gIsTester || !gDrawSchedule.takeDue(GetTickCount64())) {
+    if (gIsTester) {
         return;
     }
 
-    drawDisplay(true);
+    if (gDrawSchedule.takeDue(GetTickCount64())) {
+        drawDisplay(true);
+
+        return;
+    }
+
+    checkRankLabelObjects();
+}
+
+/**
+ * 無操作中もラベルの存在確認を分散し、欠損を検出した場合だけ復旧描画する。
+ */
+void checkRankLabelObjects() {
+    if (gDrawSchedule.isPending() || gRankLabels == NULL || !gRankLabels.needsObjectCheck()) {
+        return;
+    }
+
+    if (!gRankLabels.checkObjects(ChartWindowFind())) {
+        gRankLabelsDirty = true;
+        drawDisplay(false);
+    }
 }
 
 /**
