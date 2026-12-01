@@ -634,7 +634,8 @@ public class EventFixture : MqlApi {
         FailSetName="Panel-Row5-ElliotMainWave";FailSetProperty=OBJPROP_COLOR;
         Check(!panel.updateLive(live) && Number(FailSetName,OBJPROP_COLOR)==oldColor,"failed integer not cached");
         FailSetName="";Check(panel.draw() && Number("Panel-Row5-ElliotMainWave",OBJPROP_COLOR)!=oldColor,"color retries");
-        ObjectDelete(0,"Panel-Time");ResetCounts();Check(panel.draw(),"deleted label restored");
+        ObjectDelete(0,"Panel-Time");DrawChartObjectRegistry.registryTick+=7000;
+        ResetCounts();Check(panel.draw(),"deleted label restored");
         Check(CreatedCount==1 && SetStringCalls==3 && Text("Panel-Time")==live.headerTime,"recreation resends font text tooltip");
         Check(Number("Panel-Time",OBJPROP_FONTSIZE)>0,"recreation resends integer properties");
         Objects["Panel-Close"].numbers[OBJPROP_STATE]=1;Check(panel.draw(),"pressed button resets");
@@ -688,10 +689,12 @@ public class EventFixture : MqlApi {
         Check(Text("Panel-Row5-ElliotMainWave")=="5" && Text("Panel-Row5-GmmaTrend")=="-7" && Number("Panel-Row5-GmmaTrend",OBJPROP_COLOR)==clrHotPink,"reused cells update value and sign color");
         Check(Text("Panel-Time")==live.headerTime && Objects["Panel-Row5-GmmaTrend"].texts[OBJPROP_TOOLTIP].Contains("-7"),"reused time and tooltip properties refresh with the snapshot");
         ObjectDelete(0,"Panel-Row5-GmmaTrend");
+        DrawChartObjectRegistry.registryTick+=7000;
         ResetCounts();Check(panel.draw(),"externally deleted cell is restored");
         Check(CreatedCount==1 && DeletedCount==0 && Text("Panel-Row5-GmmaTrend")=="-7","external deletion recreates only the missing cell with current value");
         Check(Object.ReferenceEquals(initial["Panel-Background"],Objects["Panel-Background"]),"external cell recovery retains the original frame");
         ObjectDelete(0,"Panel-Row5-ElliotPrice");FailName="Panel-Row5-ElliotPrice";
+        DrawChartObjectRegistry.registryTick+=7000;
         ResetCounts();Check(!panel.draw(),"failed replacement is reported");
         Check(!Objects.ContainsKey(FailName) && Objects.ContainsKey("Panel-Row1-ElliotPrice") && DeletedCount==0,"one failed cell does not remove the remaining table");
         FailName="";ResetCounts();Check(panel.draw(),"later refresh recovers failed replacement");
@@ -702,6 +705,7 @@ public class EventFixture : MqlApi {
         FailName="";ResetCounts();Check(panel.draw(),"initial failure retries successfully");
         Check(CreatedCount==1 && DeletedCount==0 && Object.ReferenceEquals(partialFrame,Objects["Panel-Background"]),"initial failure recovery preserves objects already created");
         ObjectDelete(0,"Panel-Row1-ElliotPrice");FailName="Panel-Row1-ElliotPrice";
+        DrawChartObjectRegistry.registryTick+=7000;
         Check(!panel.draw(),"a cell can fail before its timeframe becomes absent");
         FailName="";live.rowCount=7;
         Check(panel.updateLive(live) && !Objects.ContainsKey("Panel-Row1-ElliotPrice"),"uncreated stale cell is discarded without an endless deletion failure");
@@ -1094,6 +1098,7 @@ public class SplitFormatterFixture {
         }
         Width=1400;Height=800;panel.draw();FailName="Panel-Title";
         ObjectDelete(0,"Panel-Title");
+        DrawChartObjectRegistry.registryTick+=7000;
         Check(!panel.draw() && Objects.ContainsKey("Panel-Close"),"drawing failure reported without suppressing remaining controls");
         FailName="";saved.rowCount=0;saved.status="このM5時刻の記録はありません。";
         panel.showSaved(saved);

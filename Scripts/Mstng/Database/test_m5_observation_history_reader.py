@@ -267,7 +267,7 @@ def registry_fixture(base="MqlApi"):
     # MQL structs copy their fixed arrays by value and initialize array elements.
     state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
     state = "public class DrawChartObjectProperties {\n"
-    for kind, name, count in re.findall(r"^\s*(int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)(?:\[(\d+)\])?;", state_body, re.M):
+    for kind, name, count in re.findall(r"^\s*(bool|ulong|int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)(?:\[(\d+)\])?;", state_body, re.M):
         kind = "int" if kind.startswith("ENUM_") else kind
         state += f"public {kind}[] {name}=new {kind}[{count}];\n" if count else f"public {kind} {name};\n"
     state += "public DrawChartObjectProperties Copy() { var copy=(DrawChartObjectProperties)MemberwiseClone();"
@@ -277,6 +277,8 @@ def registry_fixture(base="MqlApi"):
     state += "return copy;}\n}\n"
     body = body.replace("this.properties[count] = this.properties[i];", "this.properties[count] = this.properties[i].Copy();")
     helpers = """
+    public static ulong registryTick=1000;
+    static ulong GetTickCount64() { return registryTick; }
     static int ArrayResize(ref DrawChartObjectProperties[] values,int length) {
         int old=values.Length;Array.Resize(ref values,length);
         for(int i=old;i<length;i++) values[i]=new DrawChartObjectProperties();

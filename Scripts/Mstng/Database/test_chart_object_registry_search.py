@@ -6,6 +6,41 @@ from test_m5_observation_history_reader import registry_fixture, run_csharp
 
 
 class ChartObjectRegistrySearchTests(unittest.TestCase):
+    def test_existence_checks_are_staggered_and_failures_retry(self):
+        api = API.replace('public class MqlApi {', 'public class MqlApi { public static int FindCalls;')
+        api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'FindCalls++;return Objects.ContainsKey(name) ? 0 : -1;')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var registry=new DrawChartObjectRegistry(true);registry.begin(0);
+  registry.ensure("A",OBJ_LABEL);registry.setString("A",OBJPROP_TEXT,"a");
+  registry.ensure("B",OBJ_LABEL);registry.setString("B",OBJPROP_TEXT,"b");registry.finish();FindCalls=0;
+  for(int i=0;i<20;i++){registry.begin(0);registry.ensure("A",OBJ_LABEL);registry.ensure("B",OBJ_LABEL);registry.finish();}
+  Check(FindCalls==0,"unchanged updates skip native lookups");
+  DrawChartObjectRegistry.registryTick=6000;registry.begin(0);registry.ensure("A",OBJ_LABEL);registry.ensure("B",OBJ_LABEL);registry.finish();
+  Check(FindCalls==1,"first slot due alone");
+  DrawChartObjectRegistry.registryTick=6125;registry.begin(0);registry.ensure("A",OBJ_LABEL);registry.ensure("B",OBJ_LABEL);registry.finish();
+  Check(FindCalls==2,"second slot due later");
+  ObjectDelete(0,"A");registry.ensure("A",OBJ_LABEL);Check(!Objects.ContainsKey("A"),"external deletion waits for audit");
+  Check(!registry.setString("A",OBJPROP_TEXT,"changed"),"failed write detected");int before=FindCalls;
+  Check(registry.ensure("A",OBJ_LABEL) && FindCalls==before+1 && Objects.ContainsKey("A"),"failed write forces immediate check and recreation");
+  registry.setString("A",OBJPROP_TEXT,"changed");
+  ObjectDelete(0,"B");DrawChartObjectRegistry.registryTick=12000;Check(registry.ensure("B",OBJ_LABEL) && Objects.ContainsKey("B"),"periodic deletion recovery");
+  ObjectDelete(0,"A");registry.ensure("A",OBJ_LABEL);registry.setInteger("A",OBJPROP_STATE,1);
+  Check(registry.ensure("A",OBJ_LABEL) && Objects.ContainsKey("A"),"uncached property failure forces check");
+  DrawChartObjectRegistry.registryTick=1;before=FindCalls;registry.ensure("A",OBJ_LABEL);registry.ensure("B",OBJ_LABEL);Check(FindCalls==before+2,"clock rollback forces checks");
+  registry.begin(2);before=FindCalls;registry.ensure("A",OBJ_LABEL);Check(FindCalls==before+1,"chart change invalidates checks");
+  registry.clear();before=FindCalls;registry.ensure("A",OBJ_LABEL);Check(FindCalls==before+1,"clear invalidates checks");
+  var legacy=new DrawChartObjectRegistry();legacy.begin(0);before=FindCalls;
+  legacy.ensure("Legacy",OBJ_LABEL);legacy.ensure("Legacy",OBJ_LABEL);Check(FindCalls==before+2,"default registry retains immediate checks");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_search_order_compaction_and_failure_recovery(self):
         api = API.replace('return String.CompareOrdinal(left,right);',
                           'Comparisons++;return String.CompareOrdinal(left,right);')

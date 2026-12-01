@@ -366,6 +366,9 @@ private:
     /** ラベルの設定と表示内容の反映が成功した場合true。 */
     bool labelReady[5];
 
+    /** ラベルごとに最後に存在を確認した単調増加ミリ秒。 */
+    ulong lastLabelCheckTicks[5];
+
     /** ラベルへ最後に反映した表示時刻。 */
     datetime labelTimes[5];
 
@@ -415,6 +418,7 @@ private:
             this.timeFrames[i] = PERIOD_CURRENT;
             this.handles[i] = INVALID_HANDLE;
             this.labelReady[i] = false;
+            this.lastLabelCheckTicks[i] = 0;
             this.labelTimes[i] = 0;
             this.labelPrices[i] = 0;
             this.labelTexts[i] = "";
@@ -926,7 +930,15 @@ private:
             return false;
         }
 
-        if (ObjectFind(0, objectName) < 0) {
+        ulong currentTick = GetTickCount64();
+        bool checkExistence = !this.labelReady[fromLineIndex]
+            || currentTick < this.lastLabelCheckTicks[fromLineIndex]
+            || currentTick - this.lastLabelCheckTicks[fromLineIndex] >= (ulong)(5000 + fromLineIndex * 250);
+        if (checkExistence) {
+            this.lastLabelCheckTicks[fromLineIndex] = currentTick;
+        }
+
+        if (checkExistence && ObjectFind(0, objectName) < 0) {
             this.labelReady[fromLineIndex] = false;
 
             if (!ObjectCreate(0, objectName, OBJ_TEXT, 0, fromTime, fromPrice)) {

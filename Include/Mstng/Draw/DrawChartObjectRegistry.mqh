@@ -5,6 +5,12 @@
  * 一要素へ送信できた表示設定だけを保持する。
  */
 struct DrawChartObjectProperties {
+    /** 存在確認または作成要求が成功した場合true。 */
+    bool existenceReady;
+
+    /** 最後に存在を確認した単調増加ミリ秒。 */
+    ulong lastExistenceCheckTick;
+
     /** 整数設定の登録数。 */
     int integerCount;
 
@@ -94,7 +100,22 @@ public:
         }
 
         this.used[index] = true;
+        ulong currentTick = GetTickCount64();
+        if (this.cacheProperties && this.properties[index].existenceReady
+                && currentTick >= this.properties[index].lastExistenceCheckTick
+                && currentTick - this.properties[index].lastExistenceCheckTick
+                    < (ulong)(5000 + index % 16 * 125)) {
+            this.currentIndex = index;
+
+            return true;
+        }
+
         if (ObjectFind(this.chartId, fromName) >= 0) {
+            if (this.cacheProperties) {
+                this.properties[index].existenceReady = true;
+                this.properties[index].lastExistenceCheckTick = currentTick;
+            }
+
             this.currentIndex = index;
 
             return true;
@@ -114,6 +135,11 @@ public:
             }
         }
 
+        if (this.cacheProperties) {
+            this.properties[index].existenceReady = true;
+            this.properties[index].lastExistenceCheckTick = currentTick;
+        }
+
         this.currentIndex = index;
 
         return true;
@@ -128,7 +154,8 @@ public:
         int index = this.currentIndex;
         if (!this.cacheProperties || index < 0 || this.names[index] != fromName
                 || fromProperty == OBJPROP_STATE || fromProperty == OBJPROP_TIMEFRAMES) {
-            return ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue);
+            return this.recordWriteResult(fromName,
+                ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue));
         }
 
         int slot = 0;
@@ -143,6 +170,8 @@ public:
         }
 
         if (!ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue)) {
+            this.properties[index].existenceReady = false;
+
             return false;
         }
 
@@ -162,7 +191,8 @@ public:
             const string fromValue) {
         int index = this.currentIndex;
         if (!this.cacheProperties || index < 0 || this.names[index] != fromName) {
-            return ObjectSetString(this.chartId, fromName, fromProperty, fromValue);
+            return this.recordWriteResult(fromName,
+                ObjectSetString(this.chartId, fromName, fromProperty, fromValue));
         }
 
         int slot = 0;
@@ -177,6 +207,8 @@ public:
         }
 
         if (!ObjectSetString(this.chartId, fromName, fromProperty, fromValue)) {
+            this.properties[index].existenceReady = false;
+
             return false;
         }
 
@@ -235,12 +267,20 @@ public:
     bool show() {
         int count = ArraySize(this.names);
         if (count > 0 && ObjectFind(this.chartId, this.names[count - 1]) < 0) {
+            if (this.cacheProperties) {
+                this.resetProperties(count - 1);
+            }
+
             return false;
         }
 
         bool success = true;
         for (int i = 0; i < count; i++) {
             bool shown = ObjectSetInteger(this.chartId, this.names[i], OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+            if (!shown && this.cacheProperties) {
+                this.resetProperties(i);
+            }
+
             success = shown && success;
         }
 
@@ -372,9 +412,25 @@ private:
     }
 
     /**
+     * 通常の差分経路以外でも、設定失敗した要素を次回に確認し直す。
+     */
+    bool recordWriteResult(const string fromName, const bool fromSucceeded) {
+        if (!fromSucceeded && this.cacheProperties) {
+            int index = this.findName(fromName);
+            if (index >= 0) {
+                this.properties[index].existenceReady = false;
+            }
+        }
+
+        return fromSucceeded;
+    }
+
+    /**
      * 再作成した要素へ全設定を送り直せるようにする。
      */
     void resetProperties(const int fromIndex) {
+        this.properties[fromIndex].existenceReady = false;
+        this.properties[fromIndex].lastExistenceCheckTick = 0;
         this.properties[fromIndex].integerCount = 0;
         this.properties[fromIndex].stringCount = 0;
         for (int i = 0; i < ArraySize(this.properties[fromIndex].stringValues); i++) {
