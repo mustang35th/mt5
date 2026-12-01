@@ -125,12 +125,17 @@ public:
 
     /**
      * 保存アラート一件の換算を読取専用で取得する。旧DBを移行しない。
+     * 同じ読取Snapshotで確認済みの列一覧を渡した場合は、列の再取得を省略する。
      */
     static bool load(const int fromDatabase, const string fromTable, const long fromId,
-            JpyPipConversion &fromValue) {
+            JpyPipConversion &fromValue, const string fromColumns = "") {
         fromValue.clear();
-        string columns = "";
-        if (!allowedTable(fromTable) || !readColumns(fromDatabase, fromTable, columns)) {
+        if (!allowedTable(fromTable)) {
+            return false;
+        }
+
+        string columns = fromColumns;
+        if (columns == "" && !readColumns(fromDatabase, fromTable, columns)) {
             return false;
         }
 

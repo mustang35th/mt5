@@ -19,6 +19,7 @@ public:
      */
     ZigZagElliotAlertHistoryReader() {
         this.database = NULL;
+        this.clearAlertColumnCache();
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -55,6 +56,7 @@ public:
      * このReaderが所有する接続だけを閉じる。
      */
     void close() {
+        this.clearAlertColumnCache();
         if (this.database != NULL) {
             delete this.database;
             this.database = NULL;
@@ -425,7 +427,8 @@ public:
             return false;
         }
 
-        bool success = this.loadSnapshotRows(fromAlertId, fromSnapshot, fromError);
+        bool success = this.prepareAlertColumnCache(fromError)
+            && this.loadSnapshotRows(fromAlertId, fromSnapshot, fromError);
 
         if (success) {
             ResetLastError();
@@ -438,7 +441,10 @@ public:
         if (!success) {
             DatabaseExecute(this.database.getHandle(), "ROLLBACK");
             fromSnapshot.clear();
+            this.clearAlertColumnCache();
         }
+
+        this.alertColumnCacheActive = false;
 
         return success;
     }
@@ -449,6 +455,59 @@ private:
 
     /** 内部DB診断用ロガー。 */
     Logger logger;
+
+    /** この接続で最後に確認したスキーマ番号。未確認は-1。 */
+    long alertColumnSchemaVersion;
+
+    /** 保存アラートの列一覧。JPY換算読取にも共有する。 */
+    string alertColumns;
+
+    /** スキーマ確認済みの読取Snapshot内だけでキャッシュを使用する。 */
+    bool alertColumnCacheActive;
+
+    /**
+     * 接続変更・読取失敗時に列情報を無効化する。
+     */
+    void clearAlertColumnCache() {
+        this.alertColumnSchemaVersion = -1;
+        this.alertColumns = "";
+        this.alertColumnCacheActive = false;
+    }
+
+    /**
+     * BEGIN後の同じ読取Snapshotでスキーマ変更を確認する。データ行の追加だけでは破棄しない。
+     */
+    bool prepareAlertColumnCache(string &fromError) {
+        this.alertColumnCacheActive = false;
+        int request = this.prepare("PRAGMA main.schema_version", fromError);
+        if (request == INVALID_HANDLE) {
+            this.clearAlertColumnCache();
+
+            return false;
+        }
+
+        bool hasRow = false;
+        long schemaVersion = -1;
+        bool success = this.readNext(request, hasRow, fromError) && hasRow
+            && this.readLongValue(request, 0, schemaVersion) && schemaVersion >= 0;
+        DatabaseFinalize(request);
+        if (!success) {
+            this.clearAlertColumnCache();
+            if (fromError == "") {
+                fromError = "DBのスキーマ情報を確認できません。";
+            }
+
+            return false;
+        }
+
+        if (this.alertColumnSchemaVersion != schemaVersion) {
+            this.alertColumns = "";
+        }
+        this.alertColumnSchemaVersion = schemaVersion;
+        this.alertColumnCacheActive = true;
+
+        return true;
+    }
 
     /**
      * 保存された同銘柄M5アラートだけでRun件数と保存範囲を集計する。
@@ -787,6 +846,13 @@ private:
      * 固定テーブル名の列一覧を読み取る。存在しない場合は空文字。
      */
     bool tableColumns(const string fromTable, string &fromColumns, string &fromError) {
+        bool useCache = this.alertColumnCacheActive && fromTable == "zigzag_elliot_alerts";
+        if (useCache && this.alertColumns != "") {
+            fromColumns = this.alertColumns;
+
+            return true;
+        }
+
         fromColumns = ",";
 
         int request = this.prepare("PRAGMA table_info(" + fromTable + ")", fromError);
@@ -816,6 +882,9 @@ private:
         }
 
         DatabaseFinalize(request);
+        if (success && useCache && fromColumns != ",") {
+            this.alertColumns = fromColumns;
+        }
 
         return success;
     }
@@ -1302,7 +1371,7 @@ private:
         }
 
         if (!JpyPipConversionDao::load(this.database.getHandle(), "zigzag_elliot_alerts",
-                fromAlertId, fromSnapshot.jpyConversion)) {
+                fromAlertId, fromSnapshot.jpyConversion, this.alertColumns)) {
             fromError = "保存時JPY換算情報の読取に失敗しました。";
 
             return false;
