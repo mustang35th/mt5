@@ -119,6 +119,7 @@ def extracted_methods(source, names):
         parameters = parameters.replace("DrawChartObjectRegistry *", "DrawChartObjectRegistry ").replace("NULL", "null")
         parameters = re.sub(r"\bdatetime\b", "long", parameters)
         parameters = re.sub(r"\bcolor\b", "int", parameters)
+        parameters = re.sub(r"\b(?:ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING|ENUM_ANCHOR_POINT)\b", "int", parameters)
         parameters = re.sub(r"\b(\w+)\s+(\w+)\[\]", r"\1[] \2", parameters)
         opening = signature.end() - 1
         body = source[opening + 1:block_end(code_only(source), opening)]
@@ -232,12 +233,33 @@ def registry_fixture(base="MqlApi"):
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
     body = source[opening:block_end(code_only(source), opening - 1)]
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
-    body = re.sub(r"\bconst\s+", "", body).replace("ENUM_OBJECT", "int")
-    body = re.sub(r"\b(string|bool)\s+(\w+)\[\]\s*;", r"\1[] \2 = new \1[0];", body)
+    body = re.sub(r"\bconst\s+", "", body)
+    body = re.sub(r"\b(?:ENUM_OBJECT|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\b", "int", body)
+    body = re.sub(r"\b(string|bool|DrawChartObjectProperties)\s+(\w+)\[\]\s*;", r"\1[] \2 = new \1[0];", body)
     body = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", body)
     body = re.sub(r"^(\s{4})(?=(?:bool|void|DrawChartObjectRegistry)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
-    return "public class DrawChartObjectRegistry : " + base + " {\n" + body + "\n}\n"
+    # MQL structs copy their fixed arrays by value and initialize array elements.
+    state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
+    state = "public class DrawChartObjectProperties {\n"
+    for kind, name, count in re.findall(r"^\s*(int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)(?:\[(\d+)\])?;", state_body, re.M):
+        kind = "int" if kind.startswith("ENUM_") else kind
+        state += f"public {kind}[] {name}=new {kind}[{count}];\n" if count else f"public {kind} {name};\n"
+    state += "public DrawChartObjectProperties Copy() { var copy=(DrawChartObjectProperties)MemberwiseClone();"
+    for kind, name, count in re.findall(r"^\s*(int|long|string|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\s+(\w+)\[(\d+)\];", state_body, re.M):
+        kind = "int" if kind.startswith("ENUM_") else kind
+        state += f"copy.{name}=({kind}[]){name}.Clone();"
+    state += "return copy;}\n}\n"
+    body = body.replace("this.properties[count] = this.properties[i];", "this.properties[count] = this.properties[i].Copy();")
+    helpers = """
+    static int ArrayResize(ref DrawChartObjectProperties[] values,int length) {
+        int old=values.Length;Array.Resize(ref values,length);
+        for(int i=old;i<length;i++) values[i]=new DrawChartObjectProperties();
+        return length;
+    }
+    public bool setInteger(string name,int property,bool value) { return setInteger(name,property,value ? 1L : 0L); }
+"""
+    return state + "public class DrawChartObjectRegistry : " + base + " {\n" + body + helpers + "\n}\n"
 
 
 def table_layout_fixture(source):
@@ -969,7 +991,9 @@ public class DrawElliotTable {
         names = re.findall(r"\bstatic\s+(?:string|bool)\s+(\w+)\s*\(", renderer)
         methods = extracted_methods(renderer, names)
         methods = re.sub(r"TextGetSize\(([^,]+),\s*(\w+),\s*(\w+)\)", r"TextGetSize(\1, out \2, out \3)", methods)
-        adapted = re.sub(r"^    static (int|bool) (Object\w+|ArraySize)", r"    public static \1 \2", adapted, flags=re.M)
+        adapted = re.sub(r"^    static (int|bool) (Object\w+|ArraySize|MathMax)", r"    public static \1 \2", adapted, flags=re.M)
+        adapted += "public const int OBJPROP_STATE=100;\n"
+        adapted += "public static bool setInteger(DrawChartObjectRegistry objects,long chart,string name,int property,bool value) { return setInteger(objects,chart,name,property,value ? 1L : 0L); }\n"
         adapted += methods + "\n}" + registry_fixture("DrawElliotTable")
         output = run_csharp(adapted, "[DrawElliotTable]::Run()\n")
         self.assertRegex(output, r"PASS \d+ shared renderer assertions")

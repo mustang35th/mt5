@@ -2,6 +2,29 @@
 #define MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 
 /**
+ * 一要素へ送信できた表示設定だけを保持する。
+ */
+struct DrawChartObjectProperties {
+    /** 整数設定の登録数。 */
+    int integerCount;
+
+    /** 整数設定の種類。 */
+    ENUM_OBJECT_PROPERTY_INTEGER integerProperties[16];
+
+    /** 送信済みの整数値。 */
+    long integerValues[16];
+
+    /** 文字列設定の登録数。 */
+    int stringCount;
+
+    /** 文字列設定の種類。 */
+    ENUM_OBJECT_PROPERTY_STRING stringProperties[3];
+
+    /** 送信済みの文字列。 */
+    string stringValues[3];
+};
+
+/**
  * 一枚の描画が所有する名前を保持し、既存要素の再利用と不要要素の回収を行う。
  * 別世代を非表示で組み立てる場合は、完成後に背景から文字の順で公開する。
  */
@@ -10,17 +33,26 @@ public:
     /**
      * オブジェクトを所有しない状態で初期化する。
      */
-    DrawChartObjectRegistry() {
+    DrawChartObjectRegistry(const bool fromCacheProperties = false) {
         this.chartId = 0;
         this.hidden = false;
+        this.cacheProperties = fromCacheProperties;
+        this.currentIndex = -1;
     }
 
     /**
      * 今回使用する名前の記録を開始する。
      */
     void begin(const long fromChartId, const bool fromHidden = false) {
+        if (this.chartId != fromChartId) {
+            for (int i = 0; i < ArraySize(this.properties); i++) {
+                this.resetProperties(i);
+            }
+        }
+
         this.chartId = fromChartId;
         this.hidden = fromHidden;
+        this.currentIndex = -1;
         for (int i = 0; i < ArraySize(this.used); i++) {
             this.used[i] = false;
         }
@@ -30,6 +62,7 @@ public:
      * 名前を使用中として記録し、存在しない要素だけを作成する。
      */
     bool ensure(const string fromName, const ENUM_OBJECT fromType) {
+        this.currentIndex = -1;
         int index = -1;
         int count = ArraySize(this.names);
         for (int i = 0; i < count; i++) {
@@ -50,13 +83,30 @@ public:
                 return false;
             }
 
+            if (this.cacheProperties) {
+                if (ArrayResize(this.properties, count + 1) != count + 1) {
+                    ArrayResize(this.names, count);
+                    ArrayResize(this.used, count);
+
+                    return false;
+                }
+
+                this.resetProperties(count);
+            }
+
             index = count;
             this.names[index] = fromName;
         }
 
         this.used[index] = true;
         if (ObjectFind(this.chartId, fromName) >= 0) {
+            this.currentIndex = index;
+
             return true;
+        }
+
+        if (this.cacheProperties) {
+            this.resetProperties(index);
         }
 
         if (!ObjectCreate(this.chartId, fromName, fromType, 0, 0, 0)) {
@@ -64,7 +114,81 @@ public:
         }
 
         if (this.hidden) {
-            return ObjectSetInteger(this.chartId, fromName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS);
+            if (!ObjectSetInteger(this.chartId, fromName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
+                return false;
+            }
+        }
+
+        this.currentIndex = index;
+
+        return true;
+    }
+
+    /**
+     * 直前に確保した要素の整数設定を、値が変わった場合だけ送信する。
+     * 操作で変わるボタン状態と世代の公開状態は毎回送信する。
+     */
+    bool setInteger(const string fromName, const ENUM_OBJECT_PROPERTY_INTEGER fromProperty,
+            const long fromValue) {
+        int index = this.currentIndex;
+        if (!this.cacheProperties || index < 0 || this.names[index] != fromName
+                || fromProperty == OBJPROP_STATE || fromProperty == OBJPROP_TIMEFRAMES) {
+            return ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue);
+        }
+
+        int slot = 0;
+        for (; slot < this.properties[index].integerCount; slot++) {
+            if (this.properties[index].integerProperties[slot] == fromProperty) {
+                if (this.properties[index].integerValues[slot] == fromValue) {
+                    return true;
+                }
+
+                break;
+            }
+        }
+
+        if (!ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue)) {
+            return false;
+        }
+
+        if (slot < ArraySize(this.properties[index].integerProperties)) {
+            this.properties[index].integerProperties[slot] = fromProperty;
+            this.properties[index].integerValues[slot] = fromValue;
+            this.properties[index].integerCount = MathMax(this.properties[index].integerCount, slot + 1);
+        }
+
+        return true;
+    }
+
+    /**
+     * 直前に確保した要素の文字列設定を、値が変わった場合だけ送信する。
+     */
+    bool setString(const string fromName, const ENUM_OBJECT_PROPERTY_STRING fromProperty,
+            const string fromValue) {
+        int index = this.currentIndex;
+        if (!this.cacheProperties || index < 0 || this.names[index] != fromName) {
+            return ObjectSetString(this.chartId, fromName, fromProperty, fromValue);
+        }
+
+        int slot = 0;
+        for (; slot < this.properties[index].stringCount; slot++) {
+            if (this.properties[index].stringProperties[slot] == fromProperty) {
+                if (this.properties[index].stringValues[slot] == fromValue) {
+                    return true;
+                }
+
+                break;
+            }
+        }
+
+        if (!ObjectSetString(this.chartId, fromName, fromProperty, fromValue)) {
+            return false;
+        }
+
+        if (slot < ArraySize(this.properties[index].stringProperties)) {
+            this.properties[index].stringProperties[slot] = fromProperty;
+            this.properties[index].stringValues[slot] = fromValue;
+            this.properties[index].stringCount = MathMax(this.properties[index].stringCount, slot + 1);
         }
 
         return true;
@@ -86,12 +210,21 @@ public:
             if (keep) {
                 this.names[count] = this.names[i];
                 this.used[count] = this.used[i];
+                if (this.cacheProperties && count != i) {
+                    this.properties[count] = this.properties[i];
+                }
+
                 count++;
             }
         }
 
         ArrayResize(this.names, count);
         ArrayResize(this.used, count);
+        if (this.cacheProperties) {
+            ArrayResize(this.properties, count);
+        }
+
+        this.currentIndex = -1;
 
         return success;
     }
@@ -127,6 +260,8 @@ public:
 
         ArrayFree(this.names);
         ArrayFree(this.used);
+        ArrayFree(this.properties);
+        this.currentIndex = -1;
     }
 
     /**
@@ -146,6 +281,26 @@ private:
 
     /** 今回の描画で使われた名前の場合true。 */
     bool used[];
+
+    /** 共通パネルの表示設定を再利用する場合true。 */
+    bool cacheProperties;
+
+    /** 直前に確保した要素の位置。 */
+    int currentIndex;
+
+    /** 所有名と同じ順序の送信済み設定。 */
+    DrawChartObjectProperties properties[];
+
+    /**
+     * 再作成した要素へ全設定を送り直せるようにする。
+     */
+    void resetProperties(const int fromIndex) {
+        this.properties[fromIndex].integerCount = 0;
+        this.properties[fromIndex].stringCount = 0;
+        for (int i = 0; i < ArraySize(this.properties[fromIndex].stringValues); i++) {
+            this.properties[fromIndex].stringValues[i] = "";
+        }
+    }
 };
 
 #endif // MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH

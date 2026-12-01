@@ -31,7 +31,7 @@ public:
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.objectPrefix = fromPrefix;
-        this.objects = new DrawChartObjectRegistry();
+        this.objects = new DrawChartObjectRegistry(true);
         this.previousObjects = NULL;
         this.previousObjectPrefix = "";
         this.drawBatchDepth = 0;
@@ -503,7 +503,7 @@ private:
      */
     bool prepareObjects(const ElliotPanelData &fromData, const int fromRowCount, const bool fromShowTable) {
         if (this.objects == NULL) {
-            this.objects = new DrawChartObjectRegistry();
+            this.objects = new DrawChartObjectRegistry(true);
             if (this.objects == NULL) {
                 return false;
             }
@@ -523,7 +523,7 @@ private:
         }
 
         if (replace) {
-            DrawChartObjectRegistry *replacement = new DrawChartObjectRegistry();
+            DrawChartObjectRegistry *replacement = new DrawChartObjectRegistry(true);
             if (replacement == NULL) {
                 return false;
             }
@@ -959,19 +959,19 @@ private:
             tooltip = StringSubstr(tooltip, 0, 158) + "…";
         }
 
-        bool success = ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, fromColor)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, fromSize)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, 32)
-            && ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic")
-            && ObjectSetString(this.chartId, name, OBJPROP_TEXT, text)
-            && ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, tooltip);
+        bool success = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
+            && this.objects.setInteger(name, OBJPROP_XDISTANCE, fromX)
+            && this.objects.setInteger(name, OBJPROP_YDISTANCE, fromY)
+            && this.objects.setInteger(name, OBJPROP_COLOR, fromColor)
+            && this.objects.setInteger(name, OBJPROP_FONTSIZE, fromSize)
+            && this.objects.setInteger(name, OBJPROP_BACK, false)
+            && this.objects.setInteger(name, OBJPROP_SELECTABLE, false)
+            && this.objects.setInteger(name, OBJPROP_HIDDEN, true)
+            && this.objects.setInteger(name, OBJPROP_ZORDER, 32)
+            && this.objects.setString(name, OBJPROP_FONT, "MS Gothic")
+            && this.objects.setString(name, OBJPROP_TEXT, text)
+            && this.objects.setString(name, OBJPROP_TOOLTIP, tooltip);
         this.drawingSucceeded = success && this.drawingSucceeded;
     }
 
@@ -986,19 +986,19 @@ private:
             return;
         }
 
-        bool success = ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, fromWidth)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YSIZE, fromHeight)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, fromColor)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BORDER_TYPE, BORDER_FLAT)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, clrSlateGray)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, fromZOrder)
-            && ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, "\n");
+        bool success = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && this.objects.setInteger(name, OBJPROP_XDISTANCE, fromX)
+            && this.objects.setInteger(name, OBJPROP_YDISTANCE, fromY)
+            && this.objects.setInteger(name, OBJPROP_XSIZE, fromWidth)
+            && this.objects.setInteger(name, OBJPROP_YSIZE, fromHeight)
+            && this.objects.setInteger(name, OBJPROP_BGCOLOR, fromColor)
+            && this.objects.setInteger(name, OBJPROP_BORDER_TYPE, BORDER_FLAT)
+            && this.objects.setInteger(name, OBJPROP_COLOR, clrSlateGray)
+            && this.objects.setInteger(name, OBJPROP_BACK, false)
+            && this.objects.setInteger(name, OBJPROP_SELECTABLE, false)
+            && this.objects.setInteger(name, OBJPROP_HIDDEN, true)
+            && this.objects.setInteger(name, OBJPROP_ZORDER, fromZOrder)
+            && this.objects.setString(name, OBJPROP_TOOLTIP, "\n");
         this.drawingSucceeded = success && this.drawingSucceeded;
     }
 
@@ -1018,22 +1018,22 @@ private:
             textColor = clrGray;
         }
 
-        bool success = ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, fromWidth)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YSIZE, 22)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, C'45,53,66')
-            && ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, textColor)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, 9)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_STATE, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, 33)
-            && ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic")
-            && ObjectSetString(this.chartId, name, OBJPROP_TEXT, fromText)
-            && ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, fromTooltip);
+        bool success = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && this.objects.setInteger(name, OBJPROP_XDISTANCE, fromX)
+            && this.objects.setInteger(name, OBJPROP_YDISTANCE, fromY)
+            && this.objects.setInteger(name, OBJPROP_XSIZE, fromWidth)
+            && this.objects.setInteger(name, OBJPROP_YSIZE, 22)
+            && this.objects.setInteger(name, OBJPROP_BGCOLOR, C'45,53,66')
+            && this.objects.setInteger(name, OBJPROP_COLOR, textColor)
+            && this.objects.setInteger(name, OBJPROP_FONTSIZE, 9)
+            && this.objects.setInteger(name, OBJPROP_BACK, false)
+            && this.objects.setInteger(name, OBJPROP_SELECTABLE, false)
+            && this.objects.setInteger(name, OBJPROP_HIDDEN, true)
+            && this.objects.setInteger(name, OBJPROP_STATE, false)
+            && this.objects.setInteger(name, OBJPROP_ZORDER, 33)
+            && this.objects.setString(name, OBJPROP_FONT, "MS Gothic")
+            && this.objects.setString(name, OBJPROP_TEXT, fromText)
+            && this.objects.setString(name, OBJPROP_TOOLTIP, fromTooltip);
         this.drawingSucceeded = success && this.drawingSucceeded;
     }
 };

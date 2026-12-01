@@ -182,6 +182,30 @@ public:
 
 private:
     /**
+     * 所有レジストリがある場合は送信済みの整数設定を再利用する。
+     */
+    static bool setInteger(DrawChartObjectRegistry *fromObjects, const long fromChartId,
+            const string fromName, const ENUM_OBJECT_PROPERTY_INTEGER fromProperty, const long fromValue) {
+        if (fromObjects != NULL) {
+            return fromObjects.setInteger(fromName, fromProperty, fromValue);
+        }
+
+        return ObjectSetInteger(fromChartId, fromName, fromProperty, fromValue);
+    }
+
+    /**
+     * 所有レジストリがある場合は送信済みの文字列設定を再利用する。
+     */
+    static bool setString(DrawChartObjectRegistry *fromObjects, const long fromChartId,
+            const string fromName, const ENUM_OBJECT_PROPERTY_STRING fromProperty, const string fromValue) {
+        if (fromObjects != NULL) {
+            return fromObjects.setString(fromName, fromProperty, fromValue);
+        }
+
+        return ObjectSetString(fromChartId, fromName, fromProperty, fromValue);
+    }
+
+    /**
      * 見出しとデータ行に共通の配置・オブジェクト生成を行う。
      */
     static bool drawCells(const long fromChartId, const string fromPrefix,
@@ -407,11 +431,8 @@ private:
             fromLayout.fontFace, fromLayout.columnFontSizes[4]);
         bool drawn = drawLabel(fromChartId, fromName, text, fromX + fromWidth / 2,
             fromLayout.originY + 1, fromLayout.fontFace, fromLayout.columnFontSizes[4],
-            fromLayout.headerColor, fromText, fromLayout.textZOrder, fromLayout.objects);
+            fromLayout.headerColor, fromText, fromLayout.textZOrder, fromLayout.objects, ANCHOR_UPPER);
         bool success = drawn;
-        if (drawn && StringLen(text) > 0) {
-            success = ObjectSetInteger(fromChartId, fromName, OBJPROP_ANCHOR, ANCHOR_UPPER);
-        }
 
         drawn = drawRectangle(fromChartId, fromName + "Line", fromX,
             fromLayout.originY + fromLayout.groupHeaderHeight - 1, fromWidth, 1,
@@ -426,7 +447,7 @@ private:
     static bool drawLabel(const long fromChartId, const string fromName, const string fromText,
             const int fromX, const int fromY, const string fromFontFace, const int fromSize,
             const color fromColor, const string fromTooltip, const long fromZOrder,
-            DrawChartObjectRegistry *fromObjects = NULL) {
+            DrawChartObjectRegistry *fromObjects = NULL, const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
         if (StringLen(fromText) == 0) {
             if (fromObjects != NULL) {
                 return true;
@@ -448,19 +469,19 @@ private:
             return false;
         }
 
-        return ObjectSetInteger(fromChartId, fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_COLOR, fromColor)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_FONTSIZE, fromSize)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_BACK, false)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_ZORDER, fromZOrder)
-            && ObjectSetString(fromChartId, fromName, OBJPROP_FONT, fromFontFace)
-            && ObjectSetString(fromChartId, fromName, OBJPROP_TEXT, fromText)
-            && ObjectSetString(fromChartId, fromName, OBJPROP_TOOLTIP, fromTooltip);
+        return setInteger(fromObjects, fromChartId, fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_ANCHOR, fromAnchor)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_XDISTANCE, fromX)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_YDISTANCE, fromY)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_COLOR, fromColor)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_FONTSIZE, fromSize)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BACK, false)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_SELECTABLE, false)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_HIDDEN, true)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_ZORDER, fromZOrder)
+            && setString(fromObjects, fromChartId, fromName, OBJPROP_FONT, fromFontFace)
+            && setString(fromObjects, fromChartId, fromName, OBJPROP_TEXT, fromText)
+            && setString(fromObjects, fromChartId, fromName, OBJPROP_TOOLTIP, fromTooltip);
     }
 
     /**
@@ -478,19 +499,19 @@ private:
             return false;
         }
 
-        return ObjectSetInteger(fromChartId, fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_XSIZE, fromWidth)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_YSIZE, fromHeight)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_BGCOLOR, fromColor)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_BORDER_TYPE, BORDER_FLAT)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_COLOR, clrSlateGray)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_BACK, false)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(fromChartId, fromName, OBJPROP_ZORDER, fromZOrder)
-            && ObjectSetString(fromChartId, fromName, OBJPROP_TOOLTIP, "\n");
+        return setInteger(fromObjects, fromChartId, fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_XDISTANCE, fromX)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_YDISTANCE, fromY)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_XSIZE, fromWidth)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_YSIZE, fromHeight)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BGCOLOR, fromColor)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BORDER_TYPE, BORDER_FLAT)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_COLOR, clrSlateGray)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BACK, false)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_SELECTABLE, false)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_HIDDEN, true)
+            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_ZORDER, fromZOrder)
+            && setString(fromObjects, fromChartId, fromName, OBJPROP_TOOLTIP, "\n");
     }
 
     /**

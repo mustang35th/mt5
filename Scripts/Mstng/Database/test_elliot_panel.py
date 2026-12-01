@@ -127,6 +127,8 @@ public class MqlApi {
     }
     public static Dictionary<string,ChartObject> Objects=new Dictionary<string,ChartObject>();
     public static string FailName="",FailSuffix="";
+    public static string FailSetName="";
+    public static int FailSetProperty=-1;
     public static int CreateCalls,CreatedCount,DeleteCalls,DeletedCount,BulkDeleteCalls,SetIntegerCalls,SetStringCalls,RedrawCalls,DrawPasses,DrawPassesAtRedraw;
     public static List<string> Events=new List<string>();
     static long nextPaintOrder;
@@ -146,6 +148,7 @@ public class MqlApi {
     }
     public static bool ObjectSetInteger(long chart,string name,int property,long value) {
         SetIntegerCalls++;
+        if(name==FailSetName && property==FailSetProperty) return false;
         if(property==OBJPROP_TIMEFRAMES) Events.Add((value==OBJ_NO_PERIODS ? "hide:" : "show:")+name);
         if(!Objects.ContainsKey(name)) return false;
         ChartObject item=Objects[name];
@@ -163,6 +166,7 @@ public class MqlApi {
     }
     public static bool ObjectSetString(long chart,string name,int property,string value) {
         SetStringCalls++;
+        if(name==FailSetName && property==FailSetProperty) return false;
         if(!Objects.ContainsKey(name)) return false;Objects[name].texts[property]=value;return true;
     }
     public static int ObjectsDeleteAll(long chart,string prefix,int subwindow=0,int type=-1) {
@@ -281,7 +285,8 @@ def table_renderer_fixture():
     source = (DRAW / "DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
     names = re.findall(r"\bstatic\s+(?:string|bool|int)\s+(\w+)\s*\(", source)
     methods = syntax(extracted_methods(source, names))
-    return table_layout_fixture(source) + "public class DrawElliotTable : MqlApi {\n" + methods + "}\n"
+    overload = "public static bool setInteger(DrawChartObjectRegistry objects,long chart,string name,int property,bool value) { return setInteger(objects,chart,name,property,value ? 1L : 0L); }\n"
+    return table_layout_fixture(source) + "public class DrawElliotTable : MqlApi {\n" + methods + overload + "}\n"
 
 
 PANEL_SETUP = r'''
@@ -568,6 +573,64 @@ public class EventFixture : MqlApi {
 }
 ''')
         self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ event batching assertions")
+
+    def test_property_diff_skips_unchanged_cells_and_retries_failed_updates(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        ElliotPanelData live=Data("USDJPY");Check(panel.updateLive(live),"initial draw");
+        int initialSets=SetIntegerCalls+SetStringCalls;
+        int buttons=Objects.Values.Count(item=>item.kind==OBJ_BUTTON);
+        ResetCounts();Check(panel.draw(),"unchanged draw");
+        Check(SetStringCalls==0 && SetIntegerCalls==buttons && CreatedCount==0 && DeletedCount==0,"only button state is resent");
+        int unchangedSets=SetIntegerCalls;
+        live.headerTime="JST 2026/11/25 12:01:00";
+        ResetCounts();Check(panel.updateLive(live),"one time changed");
+        Check(SetStringCalls==2 && SetIntegerCalls==buttons,"only time text and tooltip change");
+        Check(Text("Panel-Time")==live.headerTime,"time reflected");
+        live.headerTime="JST 2026/11/25 12:02:00";FailSetName="Panel-Time";FailSetProperty=OBJPROP_TEXT;
+        Check(!panel.updateLive(live) && Text("Panel-Time")!=live.headerTime,"failed string not cached");
+        FailSetName="";ResetCounts();Check(panel.draw() && Text("Panel-Time")==live.headerTime,"string retries");
+        Check(SetStringCalls==2,"retry sends text and tooltip");
+        int oldColor=(int)Number("Panel-Row5-ElliotMainWave",OBJPROP_COLOR);
+        live.frames[6].row.isBuy=0;
+        FailSetName="Panel-Row5-ElliotMainWave";FailSetProperty=OBJPROP_COLOR;
+        Check(!panel.updateLive(live) && Number(FailSetName,OBJPROP_COLOR)==oldColor,"failed integer not cached");
+        FailSetName="";Check(panel.draw() && Number("Panel-Row5-ElliotMainWave",OBJPROP_COLOR)!=oldColor,"color retries");
+        ObjectDelete(0,"Panel-Time");ResetCounts();Check(panel.draw(),"deleted label restored");
+        Check(CreatedCount==1 && SetStringCalls==3 && Text("Panel-Time")==live.headerTime,"recreation resends font text tooltip");
+        Check(Number("Panel-Time",OBJPROP_FONTSIZE)>0,"recreation resends integer properties");
+        Objects["Panel-Close"].numbers[OBJPROP_STATE]=1;Check(panel.draw(),"pressed button resets");
+        Check(Number("Panel-Close",OBJPROP_STATE)==0,"state bypasses cache");
+        panel.setTopOffset(55);Check(panel.draw() && Number("Panel-Background",OBJPROP_YDISTANCE)==55,"position change reflected");
+        ResetCounts();Check(panel.draw() && SetStringCalls==0 && SetIntegerCalls==buttons,"new position reused");
+        return "PASS "+checks+" property diff assertions; first="+initialSets+" unchanged="+unchangedSets;
+    }
+}
+'''
+        self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ property diff assertions; first=\d+ unchanged=\d+")
+
+    def test_registry_property_cache_is_optional_and_compaction_keeps_values(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        DrawChartObjectRegistry registry=new DrawChartObjectRegistry(true);registry.begin(0);
+        Check(registry.ensure("First",OBJ_LABEL) && registry.setString("First",OBJPROP_TEXT,"first"),"first");
+        Check(registry.ensure("Second",OBJ_LABEL) && registry.setString("Second",OBJPROP_TEXT,"second"),"second");
+        Check(registry.finish(),"initial finish");registry.begin(0);Check(registry.ensure("Second",OBJ_LABEL),"retain second");
+        Check(registry.finish() && !Objects.ContainsKey("First"),"compaction");
+        registry.begin(0);Check(registry.ensure("Second",OBJ_LABEL),"compacted item");ResetCounts();
+        Check(registry.setString("Second",OBJPROP_TEXT,"second") && SetStringCalls==0,"cache follows name");
+        registry.begin(1);Check(registry.ensure("Second",OBJ_LABEL),"chart change");ResetCounts();
+        Check(registry.setString("Second",OBJPROP_TEXT,"second") && SetStringCalls==1,"chart invalidates cache");
+        registry.clear();registry.begin(1);Check(registry.ensure("Second",OBJ_LABEL),"clear then recreate");ResetCounts();
+        Check(registry.setString("Second",OBJPROP_TEXT,"second") && SetStringCalls==1,"clear invalidates cache");
+        registry.clear();registry=new DrawChartObjectRegistry();registry.begin(0);Check(registry.ensure("Legacy",OBJ_LABEL),"legacy");ResetCounts();
+        Check(registry.setString("Legacy",OBJPROP_TEXT,"same") && registry.setString("Legacy",OBJPROP_TEXT,"same") && SetStringCalls==2,"default keeps legacy writes");
+        return "PASS "+checks+" registry cache assertions";
+    }
+}
+'''
+        self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ registry cache assertions")
 
     def test_repeated_updates_reuse_objects_and_restore_missing_or_failed_cells(self):
         source = self.panel_source() + PANEL_SETUP + r'''
