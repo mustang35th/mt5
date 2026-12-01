@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.24"
+#property version   "1.25"
 #property indicator_separate_window
 #property indicator_buffers 7
 #property indicator_plots   5
@@ -30,6 +30,7 @@
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapFill.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankGapLabels.mqh>
+#include <Mstng\Draw\DrawCurrencyStrengthRankGapSchedule.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
@@ -122,6 +123,9 @@ DrawCurrencyStrengthRankGapLabels *gRankLabels = NULL;
 
 /** 1回の描画処理内で塗りと順位文字が共有する座標。 */
 DrawCurrencyStrengthRankGapCoordinates gCoordinates;
+
+/** スクロール中の描画要求と10秒ごとの表示確認をまとめる。 */
+DrawCurrencyStrengthRankGapSchedule gDrawSchedule;
 
 /** イベント内の再描画要求をまとめる。 */
 ChartRedrawRequest gRedrawRequest;
@@ -260,7 +264,8 @@ int OnInit() {
         }
     }
 
-    if (!gIsTester && !EventSetTimer(10)) {
+    gDrawSchedule.reset(GetTickCount64());
+    if (!gIsTester && !EventSetMillisecondTimer(100)) {
         return INIT_FAILED;
     }
 
@@ -272,6 +277,7 @@ int OnInit() {
  */
 void OnDeinit(const int fromReason) {
     EventKillTimer();
+    gDrawSchedule.reset(0);
     gCoordinates.clear();
     if (gRankLabels != NULL) {
         delete gRankLabels;
@@ -338,26 +344,23 @@ int OnCalculate(
         updatePanelText(targetTime);
     }
 
-    bool checkPanelBounds = gPanelDirty;
-    gCoordinates.beginFrame();
-    drawFill();
-    drawPanel();
-    drawRankLabels(checkPanelBounds);
-    gRedrawRequest.flush(ChartID());
+    // データ更新は続け、画面変更の保留中は最新バッファをタイマー側でまとめて描く。
+    if (gIsTester || !gDrawSchedule.isPending()) {
+        drawDisplay(false);
+    }
 
     return ratesTotal;
 }
 
 /**
- * データ取得を増やさず、表示オブジェクトの欠損と生成失敗を再確認する。
+ * 予約された画面変更と10秒ごとの表示確認だけを処理する。DBは取得しない。
  */
 void OnTimer() {
-    gCoordinates.beginFrame();
-    gPanelDirty = true;
-    drawFill(true);
-    drawPanel();
-    drawRankLabels(true);
-    gRedrawRequest.flush(ChartID());
+    if (gIsTester || !gDrawSchedule.takeDue(GetTickCount64())) {
+        return;
+    }
+
+    drawDisplay(true);
 }
 
 /**
@@ -368,15 +371,36 @@ void OnChartEvent(const int fromEventId, const long &fromLongValue,
     if (fromEventId == CHARTEVENT_OBJECT_CLICK && gPanel != NULL
             && gPanel.handleReloadClick(fromStringValue)) {
         reloadHistory();
+        gDrawSchedule.reset(GetTickCount64());
+        drawDisplay(true);
+
+        return;
     } else if (fromEventId != CHARTEVENT_CHART_CHANGE) {
         return;
     }
 
+    if (!gIsTester) {
+        gDrawSchedule.request(GetTickCount64());
+
+        return;
+    }
+
+    drawDisplay(true);
+}
+
+/**
+ * 同じイベントの塗り・パネル・文字を一組で描き、座標と再描画要求を共有する。
+ */
+void drawDisplay(const bool fromCheckViewport) {
+    bool checkPanelBounds = gPanelDirty || fromCheckViewport;
+    if (fromCheckViewport) {
+        gPanelDirty = true;
+    }
+
     gCoordinates.beginFrame();
-    gPanelDirty = true;
-    drawFill(true);
+    drawFill(fromCheckViewport);
     drawPanel();
-    drawRankLabels(true);
+    drawRankLabels(checkPanelBounds);
     gRedrawRequest.flush(ChartID());
 }
 

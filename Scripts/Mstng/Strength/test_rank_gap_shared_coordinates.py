@@ -115,11 +115,12 @@ public class Fixture : Api {
 
     def test_both_consumers_share_one_event_scope(self):
         indicator = (ROOT / 'Indicators/CurrencyStrengthRankDeltaHistory.mq5').read_text(encoding='utf-8-sig')
+        body = method(indicator, 'drawDisplay')
+        self.assertEqual(body.count('gCoordinates.beginFrame();'), 1)
+        self.assertLess(body.index('gCoordinates.beginFrame();'), body.index('drawFill('))
+        self.assertLess(body.index('drawFill('), body.index('drawRankLabels('))
         for name in ('OnCalculate', 'OnTimer', 'OnChartEvent'):
-            body = method(indicator, name)
-            self.assertEqual(body.count('gCoordinates.beginFrame();'), 1)
-            self.assertLess(body.index('gCoordinates.beginFrame();'), body.index('drawFill('))
-            self.assertLess(body.index('drawFill('), body.index('drawRankLabels('))
+            self.assertIn('drawDisplay(', method(indicator, name))
         for name in ('drawFill', 'drawRankLabels'):
             self.assertIn('GetPointer(gCoordinates)', method(indicator, name))
         for name in ('Fill', 'Labels'):
