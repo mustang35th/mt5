@@ -10,6 +10,7 @@
 #include <Mstng\Draw\DrawElliotTable.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawPropertiesElliot.mqh>
+#include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
@@ -49,6 +50,7 @@ public:
         int fromHigherTimeFrameDisplayCount = 2
     ) {
         this.logger.setLevel(LOG_INFO);
+        this.waveObjectCache = NULL;
         this.clampVertical = false;
         this.reservedRightWidth = 0;
         this.adjustRightBoundary = true;
@@ -98,14 +100,17 @@ public:
      * @param fromElliotAll Elliot解析結果
      * @param fromIsElliotInfoVisible エリオット情報表示有無
      * @param fromClampVertical Elliottラベルを上下端へ収める場合true
+     * @param fromWaveObjectCache 呼出し元が所有する差分キャッシュ。NULLは従来描画
      */
     void draw(
         ElliotAll *fromElliotAll,
         bool fromIsElliotInfoVisible = true,
-        bool fromClampVertical = false
+        bool fromClampVertical = false,
+        DrawWaveObjectCache *fromWaveObjectCache = NULL
     ) {
         this.elliotAll = fromElliotAll;
         this.clampVertical = fromClampVertical;
+        this.waveObjectCache = fromWaveObjectCache;
         
         this.logger.setMarketContext(this.elliotAll.marketContext);
         
@@ -729,11 +734,19 @@ protected:
                 if (!DrawChartTextBounds::fitTime(drawDatetime, drawPrice, text,
                         drawProperties.elliotFontFace, fontSize, this.reservedRightWidth, true, fromContext,
                         true, this.adjustRightBoundary)) {
-                    ObjectDelete(0, Constant::PREFIX + objectName);
+                    if (this.waveObjectCache == NULL) {
+                        ObjectDelete(0, Constant::PREFIX + objectName);
+                    }
+
                     continue;
                 }
 
-                DrawUtil::setText(objectName, drawProperties.elliotFontFace, fontColor, fontSize, text, drawDatetime, drawPrice);
+                if (this.waveObjectCache != NULL) {
+                    this.waveObjectCache.addText(objectName, drawProperties.elliotFontFace,
+                        fontColor, fontSize, text, drawDatetime, drawPrice);
+                } else {
+                    DrawUtil::setText(objectName, drawProperties.elliotFontFace, fontColor, fontSize, text, drawDatetime, drawPrice);
+                }
             }
         }
         
@@ -883,6 +896,9 @@ protected:
     }
 
 private:
+    /** 描画呼出し中だけ借用する波動要素の差分キャッシュ。 */
+    DrawWaveObjectCache *waveObjectCache;
+
     /**
      * 計算済みの最新波動・オシレーターを、保存表と共通の表示用データへ写す。
      * 価格や波動の再計算は行わない。

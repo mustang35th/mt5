@@ -653,7 +653,15 @@ public:
         ObjectDelete(0, this.getElliotVerticalFitButtonName());
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.draw.clearZigZagLines();
+        this.draw.clearWaveObjects();
         this.draw.invalidateBidAskLabels();
+    }
+
+    /**
+     * 手動編集した波動要素を次回の描画で復元する。
+     */
+    void invalidateWaveObject(const string fromName) {
+        this.draw.invalidateWaveObject(fromName);
     }
 
 private:

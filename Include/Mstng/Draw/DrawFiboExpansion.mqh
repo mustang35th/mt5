@@ -6,8 +6,9 @@
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
-#include <Mstng\Util\UtilAll.mqh>
+#include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Util\UtilAll.mqh>
 
 /**
  * フィボナッチエクスパンションを描画するクラス。
@@ -20,6 +21,7 @@ public:
      */
     DrawFiboExpansion() {
         this.logger.setLevel(LOG_INFO);
+        this.waveObjectCache = NULL;
     }
 
     /**
@@ -32,8 +34,10 @@ public:
      * 現在足のフィボナッチエクスパンションを描画する。
      *
      * @param fromElliotAll エリオット分析結果
+     * @param fromWaveObjectCache 呼出し元が所有する差分キャッシュ。NULLは従来描画
      */
-    void draw(ElliotAll &fromElliotAll) {
+    void draw(ElliotAll &fromElliotAll, DrawWaveObjectCache *fromWaveObjectCache = NULL) {
+        this.waveObjectCache = fromWaveObjectCache;
         this.logger.setMarketContext(fromElliotAll.marketContext);
 
         //Elliot *elliot = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame, 0);
@@ -50,6 +54,9 @@ public:
 
 
 private:
+    /** 描画呼出し中だけ借用するFEの差分キャッシュ。 */
+    DrawWaveObjectCache *waveObjectCache;
+
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
 
@@ -75,6 +82,9 @@ private:
         color lineColor = clrLightGray;
         
         Wave *latestWave = elliot.getLatestWave();
+        if (latestWave == NULL) {
+            return;
+        }
         
         CArrayObj *zigZagPointList = &(latestWave.zigZagPointList);
         int zigZagTotal = zigZagPointList.Total();
@@ -91,17 +101,25 @@ private:
         ZigZagPoint *zigZagPoint1 = zigZagPointList.At(zigZagTotal - 3);
         ZigZagPoint *zigZagPoint2 = zigZagPointList.At(zigZagTotal - 2);
         
-        DrawUtil::setFibonacciExpansion(preObjectName,
-            zigZagPoint0.barTime,
-            zigZagPoint0.rate,
-            zigZagPoint1.barTime,
-            zigZagPoint1.rate,
-            zigZagPoint2.barTime,
-            zigZagPoint2.rate,
-            lineColor,
-            STYLE_DOT,
-            lineSize,
-            true);
+        if (this.waveObjectCache != NULL) {
+            this.waveObjectCache.addExpansion(preObjectName,
+                zigZagPoint0.barTime, zigZagPoint0.rate,
+                zigZagPoint1.barTime, zigZagPoint1.rate,
+                zigZagPoint2.barTime, zigZagPoint2.rate,
+                lineColor, STYLE_DOT, lineSize);
+        } else {
+            DrawUtil::setFibonacciExpansion(preObjectName,
+                zigZagPoint0.barTime,
+                zigZagPoint0.rate,
+                zigZagPoint1.barTime,
+                zigZagPoint1.rate,
+                zigZagPoint2.barTime,
+                zigZagPoint2.rate,
+                lineColor,
+                STYLE_DOT,
+                lineSize,
+                true);
+        }
         
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
     }

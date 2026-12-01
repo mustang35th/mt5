@@ -518,6 +518,8 @@ public class LayoutFixture : MqlApi {
                   + scoped_class_fixture(controller, "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
 public class EventDependency : MqlApi {
+    public static string invalidatedName="";
+    public void invalidateWaveObject(string name) { invalidatedName=name; }
     public DrawElliotPanel panel;public ElliotPanelData saved;
     public void redraw() { panel.draw();panel.draw();DrawChartRedrawBatch.request(); }
     public void onMouseMove(int x,int y) { DrawChartRedrawBatch.request(); }
@@ -534,7 +536,8 @@ public class EventDependency : MqlApi {
     public ElliotAll getElliotAll() { return new ElliotAll(); }
 }
 public class EventFixture : MqlApi {
-    public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_OBJECT_CLICK=2,CHARTEVENT_CHART_CHANGE=3;
+    public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_OBJECT_CLICK=2,CHARTEVENT_CHART_CHANGE=3,
+        CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5;
     const string stageChartEvent="event";
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaRibbon,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
@@ -566,6 +569,10 @@ public class EventFixture : MqlApi {
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"chart resize coalesces history, strength and complete redraw into one final pass");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_MOUSE_MOVE,"",20,30);
         Check(DrawPasses==0 && RedrawCalls==1,"two hover redraw requests merge without drawing the unchanged panel");
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_DRAG,"WaveFE");
+        Check(EventDependency.invalidatedName=="WaveFE" && DrawPasses==0 && RedrawCalls==0,"drag defers restoration to the next wave drawing");
+        controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CHANGE,"WaveText");
+        Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
         ResetCounts();controller.onChartEvent(99,"");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled event does not flush nonexistent work");
         return "PASS "+checks+" event batching assertions";

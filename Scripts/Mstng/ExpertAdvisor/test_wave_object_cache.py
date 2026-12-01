@@ -1,0 +1,202 @@
+"""Compare production wave-object drawing with legacy properties and counted APIs."""
+import re
+import unittest
+
+from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+
+DRAW = ROOT / "Include/Mstng/Draw"
+
+
+def methods(source, signatures):
+    result = ""
+    for name, signature in signatures:
+        body = syntax(method(source, name))
+        body = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", body)
+        body = body.replace("ZeroMemory(value);", "value = new DrawWaveObjectValue();")
+        body = re.sub(r"\b(double|string) (\w+)\[\] = \{", r"\1[] \2 = new \1[] {", body)
+        result += "public " + signature + " {" + body + "}\n"
+    return result
+
+
+API = r'''
+using System;
+using System.Linq;
+using System.Collections.Generic;
+public class Constant { public const string PREFIX="Mstng",PREFIX_FIXED="FixedMstng"; }
+public class Item {
+ public int type;public long[] times=new long[3];public double[] prices=new double[3];
+ public Dictionary<string,string> props=new Dictionary<string,string>();
+ public string Snapshot(){return type+"|"+String.Join(",",times)+"|"+String.Join(",",prices)+"|"+
+  String.Join(";",props.OrderBy(pair=>pair.Key).Select(pair=>pair.Key+"="+pair.Value));}
+}
+public class Api {
+ public const int OBJ_TEXT=1,OBJ_TREND=2,OBJ_EXPANSION=3,STYLE_SOLID=0,STYLE_DOT=2,ANCHOR_CENTER=4;
+ public const int OBJPROP_COLOR=1,OBJPROP_BACK=2,OBJPROP_ANCHOR=3,OBJPROP_RAY_RIGHT=4,
+  OBJPROP_SELECTABLE=5,OBJPROP_SELECTED=6,OBJPROP_RAY_LEFT=7,OBJPROP_LEVELS=8,
+  OBJPROP_LEVELVALUE=9,OBJPROP_LEVELTEXT=10,OBJPROP_FONTSIZE=11,OBJPROP_TEXT=12,
+  OBJPROP_FONT=13,OBJPROP_WIDTH=14,OBJPROP_STYLE=15,OBJPROP_LEVELCOLOR=16,
+  OBJPROP_LEVELWIDTH=17,OBJPROP_LEVELSTYLE=18;
+ public const string __FUNCTION__="fixture";
+ public static Dictionary<string,Item> chart=new Dictionary<string,Item>();
+ public static List<string> order=new List<string>();
+ public static int creates,deletes,moves,sets,finds,bulk,failProperty=-1,deleteCountdown=-1;
+ public static bool failCreate,failMove,failResize,failBulk;
+ public static ulong now=1;
+ public static int ArraySize<T>(T[] values){return values.Length;}
+ public static int ArrayResize<T>(ref T[] values,int count,int reserve=0){
+  if(failResize){failResize=false;return -1;}Array.Resize(ref values,count);return count;}
+ public static void ArrayFree<T>(ref T[] values){values=new T[0];}
+ public static ulong GetTickCount64(){return now;}
+ public static void ResetLastError(){} public static int GetLastError(){return 1;}
+ public static void Print(params object[] values){}
+ public static int ObjectsDeleteAll(int chartId,string prefix,int window,int type){
+  bulk++;if(failBulk){failBulk=false;return -1;}
+  foreach(string name in order.ToArray()) if(name.StartsWith(prefix)){chart.Remove(name);order.Remove(name);}return 0;
+ }
+ public static int ObjectFind(int chartId,string name){finds++;return chart.ContainsKey(name)?0:-1;}
+ public static bool ObjectDelete(int chartId,string name){
+  deletes++;if(deleteCountdown>=0 && deleteCountdown--==0)return false;
+  order.Remove(name);return chart.Remove(name);
+ }
+ public static bool ObjectCreate(int chartId,string name,int type,int window,long first,double price,
+  long second=0,double secondPrice=0,long third=0,double thirdPrice=0){
+  creates++;if(failCreate){failCreate=false;return false;}
+  if(!chart.ContainsKey(name))order.Add(name);
+  chart[name]=new Item{type=type,times=new[]{first,second,third},prices=new[]{price,secondPrice,thirdPrice}};return true;
+ }
+ public static bool ObjectMove(int chartId,string name,int index,long time,double price){
+  moves++;if(failMove){failMove=false;return false;}if(!chart.ContainsKey(name))return false;
+  chart[name].times[index]=time;chart[name].prices[index]=price;return true;
+ }
+ public static bool Set(string name,int property,int index,object value){
+  sets++;if(failProperty==property){failProperty=-1;return false;}if(!chart.ContainsKey(name))return false;
+  if(value is bool)value=(bool)value?1L:0L;
+  chart[name].props[property+":"+index]=Convert.ToString(value,System.Globalization.CultureInfo.InvariantCulture);return true;
+ }
+ public static bool ObjectSetInteger(int id,string name,int property,object value){return Set(name,property,0,value);}
+ public static bool ObjectSetInteger(int id,string name,int property,int index,object value){return Set(name,property,index,value);}
+ public static bool ObjectSetString(int id,string name,int property,string value){return Set(name,property,0,value);}
+ public static bool ObjectSetString(int id,string name,int property,int index,string value){return Set(name,property,index,value);}
+ public static bool ObjectSetDouble(int id,string name,int property,int index,double value){return Set(name,property,index,value);}
+ public static void ResetCounts(){creates=deletes=moves=sets=finds=bulk=0;}
+ public static int Calls(){return creates+deletes+moves+sets+finds+bulk;}
+ public static void Check(bool value,string message){if(!value)throw new Exception(message);}
+}
+'''
+
+
+def fixture():
+    text = (DRAW / "DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
+    fields = text[text.index("struct DrawWaveObjectValue"):text.index("class DrawWaveObjectCache")]
+    value = "public struct DrawWaveObjectValue {\n"
+    for kind, name in re.findall(r"^\s*(\w+) (\w+);", fields, re.M):
+        kind = {"datetime": "long", "color": "int", "ENUM_OBJECT": "int"}.get(kind, kind)
+        value += "public " + kind + " " + name + ";\n"
+    value += "}\n"
+    cache = "public class Cache : Api {\n"
+    cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
+    cache += "public bool initialized,requestFailed;public ulong lastVerifyTick;\n"
+    cache += methods(text, (
+        ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
+        ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice)"),
+        ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
+        ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
+        ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply()"),
+        ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear()"),
+        ("create", "bool create(DrawWaveObjectValue fromValue)"),
+        ("update", "bool update(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce)"),
+    )) + "}\n"
+    legacy = methods((DRAW / "DrawUtil.mqh").read_text(encoding="utf-8-sig"), (
+        ("setTextCommon", "static void setTextCommon(string fromObjectName,string fontFace,int fontColor,int fontSize,string text,long drawDatetime,double drawPrice,int chartId)"),
+        ("setTrendLine", "static void setTrendLine(string fromObjectName,long time1,double rate1,long time2,double rate2,int lineColor,int lineStyle,int lineSize,bool isRayRight,int chartId=0)"),
+        ("setFibonacciExpansion", "static bool setFibonacciExpansion(string fromObjectName,long time1,double rate1,long time2,double rate2,long time3,double rate3,int lineColor,int lineStyle,int lineSize,bool isRayRight=false,int chartId=0)"),
+        ("setFibonacciExpansionDefaultLevels", "static void setFibonacciExpansionDefaultLevels(string objectName,int lineColor,int lineStyle,int lineSize,int chartId)"),
+        ("setFibonacciExpansionLevel", "static void setFibonacciExpansionLevel(string objectName,int levelIndex,double levelValue,string levelText,int lineColor,int lineStyle,int lineSize,int chartId)"),
+    ))
+    return API + value + cache + "public class Legacy : Api {\n" + legacy + "}\n"
+
+
+SETUP = r'''
+public class Fixture : Api {
+ static string Name(string name){return Cache.getPrefix()+name;}
+ static void Request(Cache cache,double shift=0,int color=10,int size=12,string text="M5 3",bool fe=true){
+  cache.begin();cache.addText("Wave","MS Gothic",color,size,text,100,1+shift);
+  cache.addLine("Line",100,1+shift,200,1+shift,color,STYLE_SOLID,3);
+  cache.addText("Price","MS Gothic",color,11,"1.000",210,1+shift);
+  if(fe)cache.addExpansion("FE",100,1+shift,200,2+shift,300,1.5+shift,color,STYLE_DOT,1);
+ }
+ static bool Draw(Cache cache,double shift=0,int color=10,int size=12,string text="M5 3",bool fe=true){
+  Request(cache,shift,color,size,text,fe);return cache.apply();
+ }
+ static void Ordered(params string[] names){Check(order.SequenceEqual(names.Select(Name)),"draw order: "+String.Join(",",order));}
+'''
+
+
+class WaveObjectCacheTests(unittest.TestCase):
+    def test_matches_legacy_and_updates_only_changed_properties(self):
+        source = fixture() + SETUP + r'''
+ public static string Run(){
+  Legacy.setTextCommon("MstngWave","MS Gothic",10,12,"M5 3",100,1,0);
+  Legacy.setTrendLine("Line",100,1,200,1,10,STYLE_SOLID,3,false);
+  Legacy.setTextCommon("MstngPrice","MS Gothic",10,11,"1.000",210,1,0);
+  Check(Legacy.setFibonacciExpansion("FE",100,1,200,2,300,1.5,10,STYLE_DOT,1,true),"legacy FE");
+  var expected=chart.ToDictionary(pair=>pair.Key,pair=>pair.Value.Snapshot());chart.Clear();order.Clear();
+  Cache cache=new Cache();Check(Draw(cache),"initial");Ordered("Wave","Line","Price","FE");
+  foreach(string name in new[]{"Wave","Line","Price","FE"})Check(chart[Name(name)].Snapshot()==expected["Mstng"+name],"same properties as legacy: "+name);
+  ResetCounts();Check(Draw(cache) && Calls()==0,"unchanged uses no chart APIs");
+  ResetCounts();Check(Draw(cache,1),"move anchors");Check(moves==7 && sets+creates+deletes+finds==0,"only seven anchors moved");
+  ResetCounts();Check(Draw(cache,1,10,12,"M5 5"),"text");Check(sets==1 && creates+deletes+moves+finds==0,"one text write");
+  ResetCounts();Check(Draw(cache,1,11,14,"M5 5"),"color and font size");Check(sets==10 && creates+deletes+moves+finds==0,"colors include five FE levels");
+  Request(cache,1,11,14,"M5 5");cache.requested[0].font="Arial";cache.requested[1].style=STYLE_DOT;
+  cache.requested[1].size=4;cache.requested[3].style=STYLE_SOLID;cache.requested[3].size=2;
+  ResetCounts();Check(cache.apply() && sets==15 && creates+deletes+moves+finds==0,"font and per-level style/width changes");
+  Request(cache,1,11,14,"M5 5",false);ResetCounts();Check(cache.apply(),"FE no longer eligible");
+  Check(deletes==1 && creates==0 && !chart.ContainsKey(Name("FE")),"ineligible FE removed");
+  Request(cache);cache.requested[0].name=Name("NewWave");ResetCounts();Check(cache.apply(),"wave topology changes");
+  Check(creates==4 && deletes==3,"changed topology rebuilds suffix");Ordered("NewWave","Line","Price","FE");
+  cache.begin();Check(cache.apply() && chart.Count==0,"no wave clears owned drawing");
+  Check(Draw(cache),"restore");chart[Name("FE")].prices[2]=99;cache.invalidate(Name("FE"));
+  ResetCounts();Check(Draw(cache) && creates==1 && deletes==1 && chart[Name("FE")].prices[2]==1.5,"manual FE edit restored next draw");
+  ResetCounts();cache.invalidate("Unrelated");Check(Draw(cache) && Calls()==0,"unrelated edit ignored");
+  ObjectCreate(0,"OtherIndicator",OBJ_TEXT,0,1,1);cache.clear();Check(chart.Count==1 && chart.ContainsKey("OtherIndicator"),"scoped cleanup");
+  cache.clear();Check(Draw(cache),"reinitialize");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_failures_retry_and_periodic_deletion_recovery(self):
+        source = fixture() + SETUP + r'''
+ public static string Run(){
+  Cache cache=new Cache();failBulk=true;Request(cache);ResetCounts();Check(!cache.apply() && Calls()==0,"failed startup cleanup defers drawing");
+  Check(Draw(cache),"initial");failMove=true;Check(!Draw(cache,1),"move failure");Check(Draw(cache,1),"move retry");
+  failProperty=OBJPROP_TEXT;Check(!Draw(cache,1,10,12,"new"),"text failure");Check(Draw(cache,1,10,12,"new"),"text retry");
+  foreach(int property in new[]{OBJPROP_LEVELCOLOR,OBJPROP_LEVELWIDTH,OBJPROP_LEVELSTYLE,OBJPROP_LEVELVALUE,OBJPROP_LEVELTEXT}){
+   cache.invalidate(Name("FE"));failProperty=property;Check(!Draw(cache,1,11),"FE setting failure");
+   Check(Draw(cache,1,11),"FE setting retry");
+  }
+  cache.invalidate(Name("FE"));failCreate=true;Check(!Draw(cache),"create failure");Check(Draw(cache),"create retry");
+  Request(cache);cache.requested[0].name=Name("Other");deleteCountdown=1;
+  Check(!cache.apply() && !chart.ContainsKey(Name("FE")),"partial deletion fails after removing FE");
+  Check(Draw(cache),"old topology restored after partial deletion");Ordered("Wave","Line","Price","FE");
+  Request(cache);failResize=true;cache.addText("Extra","MS Gothic",10,12,"extra",100,1);
+  ResetCounts();Check(!cache.apply() && Calls()==0 && chart.Count==4,"request allocation failure preserves old view");
+  failResize=true;cache.begin();cache.addText("Extra","MS Gothic",10,12,"extra",100,1);
+  ResetCounts();Check(!cache.apply() && Calls()==0 && chart.Count==4,"begin allocation failure preserves old view");
+  Request(cache,0,10,12,"M5 3",false);failResize=true;Check(!cache.apply(),"applied resize failure");
+  Check(Draw(cache),"resize recovery");Ordered("Wave","Line","Price","FE");
+  chart.Remove(Name("Price"));order.Remove(Name("Price"));now+=1000;ResetCounts();
+  Check(Draw(cache) && finds==0,"ordinary updates avoid existence probes");
+  now+=60000;Check(Draw(cache),"periodic recovery");Ordered("Wave","Line","Price","FE");
+  chart.Remove(Name("Wave"));order.Remove(Name("Wave"));now=1;Check(Draw(cache),"clock rollback recovery");Ordered("Wave","Line","Price","FE");
+  Request(cache);cache.requested[0].type=OBJ_TREND;Check(cache.apply() && chart[Name("Wave")].type==OBJ_TREND,"same name changed type recreated");
+  cache.clear();return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+
+if __name__ == "__main__":
+    unittest.main()

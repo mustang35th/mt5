@@ -15,6 +15,7 @@
 #include <Mstng\Draw\DrawHorizontalLine.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawRoundLines.mqh>
+#include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\ExpertAdvisor\Common\ExpertAdvisorBuySell.mqh>
@@ -29,7 +30,7 @@
  *
  * Elliotの解析結果に基づき、ZigZag、Elliottラベル、補助線、
  * レート情報、背景色などをまとめて描画する。
- * 再描画時は保持中のZigZag線を差分更新し、その他のPREFIX描画を再作成する。
+ * 再描画時はZigZag線・波動文字・水平線・FEを差分更新し、残る一時描画を再作成する。
  * 時計・銘柄名・当日高安の情報ラベルは専用の固定接頭辞で再利用する。
  */
 class Draw {
@@ -67,6 +68,7 @@ public:
      * デストラクタ。
      */
     ~Draw() {
+        this.clearWaveObjects();
         this.clearInfoLabels();
         this.clearRoundLines();
         if (this.roundLinesDraw != NULL) {
@@ -131,7 +133,7 @@ public:
         
         this.elliotAll = fromElliotAll;
         
-        // ZigZag線は専用の固定接頭辞で保持し、一時描画だけ一括削除する。
+        // ZigZag線・波動文字・水平線・FEは固定接頭辞で保持し、残る一時描画だけ削除する。
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.invalidateBidAskLabels();
         
@@ -155,6 +157,7 @@ public:
         
         
         this.zigZagDraw.draw(this.elliotAll);
+        this.waveObjectCache.begin();
         
         
         DrawElliot drawElliot(
@@ -168,17 +171,21 @@ public:
         drawElliot.draw(
             this.elliotAll,
             fromIsElliotInfoVisible,
-            fromClampElliotVertical
+            fromClampElliotVertical,
+            GetPointer(this.waveObjectCache)
         );
         
         
         DrawHorizontalLine drawHorizontalLine;
         
-        drawHorizontalLine.draw(this.elliotAll);
+        drawHorizontalLine.draw(this.elliotAll, GetPointer(this.waveObjectCache));
         
         DrawFiboExpansion drawFiboExpansion;
         
-        drawFiboExpansion.draw(this.elliotAll);
+        drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        if (!this.waveObjectCache.apply()) {
+            this.logger.error(__FUNCTION__, "wave object drawing failed; retry on next draw");
+        }
         
         
         this.drawTodayRate();
@@ -499,6 +506,20 @@ public:
         this.zigZagDraw.clear();
     }
 
+    /**
+     * 再初期化・終了時に保持中の波動文字・水平線・FEを解放する。
+     */
+    void clearWaveObjects() {
+        this.waveObjectCache.clear();
+    }
+
+    /**
+     * 手動編集した波動要素を次回の描画対象として記録する。
+     */
+    void invalidateWaveObject(const string fromName) {
+        this.waveObjectCache.invalidate(fromName);
+    }
+
 private:
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
@@ -511,6 +532,9 @@ private:
 
     /** ZigZag線の反映値を描画間で保持する。 */
     DrawZigZag zigZagDraw;
+
+    /** 波動文字・水平線・FEを描画順に保持する。 */
+    DrawWaveObjectCache waveObjectCache;
 
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;

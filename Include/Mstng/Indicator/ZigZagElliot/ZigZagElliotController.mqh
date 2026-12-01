@@ -341,6 +341,14 @@ public:
         const int fromMouseY = 0
     ) {
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
+        if (fromId == CHARTEVENT_OBJECT_DRAG || fromId == CHARTEVENT_OBJECT_CHANGE) {
+            if (this.chartController != NULL) {
+                this.chartController.invalidateWaveObject(fromObjectName);
+            }
+
+            return;
+        }
+
         if (fromId == CHARTEVENT_MOUSE_MOVE) {
             if (this.rankDeltaRibbon != NULL) {
                 this.rankDeltaRibbon.handleMouseMove(fromMouseX, fromMouseY, this.rankDeltaBandHistory);
@@ -1051,6 +1059,7 @@ private:
         DrawZigZagElliotEntryLines::clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         ObjectsDeleteAll(0, DrawZigZagLineCache::getPrefix(), 0, -1);
+        ObjectsDeleteAll(0, DrawWaveObjectCache::getPrefix(), 0, -1);
         ObjectsDeleteAll(
             0,
             Constant::PREFIX_FIXED + "ZigZagElliotRound",

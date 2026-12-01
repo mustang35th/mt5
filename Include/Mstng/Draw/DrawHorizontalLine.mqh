@@ -8,6 +8,7 @@
 
 #include <Mstng\Draw\DrawBase.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
+#include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**
@@ -21,6 +22,7 @@ public:
      */
     DrawHorizontalLine() {
         this.logger.setLevel(LOG_INFO);
+        this.waveObjectCache = NULL;
     }
 
     /**
@@ -30,6 +32,7 @@ public:
      */
     DrawHorizontalLine(MarketContext &fromMarketContext) {
         this.initializeMarketContext(fromMarketContext);
+        this.waveObjectCache = NULL;
     }
     
     /**
@@ -42,8 +45,10 @@ public:
      * 指定分析結果の高値安値ラインを描画する。
      *
      * @param fromElliotAll Elliot解析結果
+     * @param fromWaveObjectCache 呼出し元が所有する差分キャッシュ。NULLは従来描画
      */
-    void draw(ElliotAll &fromElliotAll) {
+    void draw(ElliotAll &fromElliotAll, DrawWaveObjectCache *fromWaveObjectCache = NULL) {
+        this.waveObjectCache = fromWaveObjectCache;
         this.initializeMarketContext(fromElliotAll.marketContext);
         
         if (fromElliotAll.marketContext.timeFrame < PERIOD_MN1) {
@@ -55,7 +60,10 @@ public:
         }
     }
     
-private:    
+private:
+    /** 描画呼出し中だけ借用する水平線・価格文字の差分キャッシュ。 */
+    DrawWaveObjectCache *waveObjectCache;
+
     /**
      * 波動のポイントを使って水平ラインを描画する。
      *
@@ -129,23 +137,33 @@ private:
                 }
             }
 
-            DrawUtil::setTrendLine(
-                objectName,
-                datetimeFrom,
-                rateFrom,
-                datetimeTo,
-                rateFrom,
-                lineColor,
-                STYLE_SOLID,
-                lineSize,
-                false
-            );
+            if (this.waveObjectCache != NULL) {
+                this.waveObjectCache.addLine(objectName, datetimeFrom, rateFrom,
+                    datetimeTo, rateFrom, lineColor, STYLE_SOLID, lineSize);
+            } else {
+                DrawUtil::setTrendLine(
+                    objectName,
+                    datetimeFrom,
+                    rateFrom,
+                    datetimeTo,
+                    rateFrom,
+                    lineColor,
+                    STYLE_SOLID,
+                    lineSize,
+                    false
+                );
+            }
             
             datetime drawDatetime = TimeUtil::addBars(datetimeTo, elliot.marketContext.timeFrame, 3);
             
             string text = DoubleToString(rateFrom, elliot.marketContext.digits);
             
-            DrawUtil::setText(objectName + "Label", drawProperties.elliotFontFace, lineColor, 11, text, drawDatetime, rateFrom);
+            if (this.waveObjectCache != NULL) {
+                this.waveObjectCache.addText(objectName + "Label", drawProperties.elliotFontFace,
+                    lineColor, 11, text, drawDatetime, rateFrom);
+            } else {
+                DrawUtil::setText(objectName + "Label", drawProperties.elliotFontFace, lineColor, 11, text, drawDatetime, rateFrom);
+            }
             
         }
         
