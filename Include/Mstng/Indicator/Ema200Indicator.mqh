@@ -886,7 +886,7 @@ private:
 
             ENUM_TIMEFRAMES labelTimeFrame = this.timeFrames[i];
             string labelRate = DoubleToString(labelPrice, this.marketContext.digits);
-            string labelText = StringFormat("EMA200 %s %s", this.getTimeFrameLabel(labelTimeFrame), labelRate);
+            string labelText = StringFormat("%s %s", this.getTimeFrameLabel(labelTimeFrame), labelRate);
             color labelColor = this.getLineColor(labelTimeFrame);
 
             if (!this.updateLabel(i, labelTime, labelPrice, labelText, labelColor, drawContext)) {
@@ -898,7 +898,7 @@ private:
     }
 
     /**
-     * EMA200ラベルを再利用し、変更された位置・文字・色だけを反映する。
+     * EMA200ラベルを再利用し、変更された位置・文字・説明・色だけを反映する。
      * 固定設定は初期反映・再作成・前回失敗時だけ設定する。
      *
      * @param fromLineIndex ライン番号
@@ -957,7 +957,9 @@ private:
         }
 
         if (initializeProperties || this.labelTexts[fromLineIndex] != fromText) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)) {
+            string tooltip = this.getLabelTooltip(this.timeFrames[fromLineIndex], fromPrice);
+            if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)
+                    || !ObjectSetString(0, objectName, OBJPROP_TOOLTIP, tooltip)) {
                 return false;
             }
         }
@@ -975,6 +977,44 @@ private:
         this.labelReady[fromLineIndex] = true;
 
         return true;
+    }
+
+    /**
+     * 短縮ラベルの説明として、EMA200の意味・時間足・価格を返す。
+     */
+    string getLabelTooltip(const ENUM_TIMEFRAMES fromTimeFrame, const double fromPrice) {
+        string description = "";
+        switch (fromTimeFrame) {
+            case PERIOD_W1:
+                description = "週足";
+                break;
+            case PERIOD_D1:
+                description = "日足";
+                break;
+            case PERIOD_H4:
+                description = "4時間足";
+                break;
+            case PERIOD_H1:
+                description = "1時間足";
+                break;
+            case PERIOD_M15:
+                description = "15分足";
+                break;
+            case PERIOD_M5:
+                description = "5分足";
+                break;
+            case PERIOD_M1:
+                description = "1分足";
+                break;
+        }
+
+        string timeFrameText = this.getTimeFrameLabel(fromTimeFrame);
+        if (description != "") {
+            timeFrameText += "（" + description + "）";
+        }
+
+        return "EMA200（200期間指数移動平均）\n時間足：" + timeFrameText
+            + "\n価格：" + DoubleToString(fromPrice, this.marketContext.digits);
     }
 
     /**
