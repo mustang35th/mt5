@@ -520,7 +520,7 @@ private:
     /** 今回のupdateで描画値を変更した場合true。 */
     bool changed;
 
-    /** 反映済みのオブジェクトとプロパティ値。 */
+    /** 名前の昇順で保持する反映済みオブジェクトとプロパティ値。 */
     DrawZigZagElliotMonitorObject objects[];
 
     /** GMO対象の印を付けるための共通定義。 */
@@ -2034,16 +2034,22 @@ private:
      */
     int ensureObject(const string fromSuffix, const ENUM_OBJECT fromType) {
         string objectName = this.objectPrefix + fromSuffix;
-        int objectIndex = this.findObject(objectName);
-        if (objectIndex >= 0 && this.objects[objectIndex].created) {
+        int objectIndex = this.findObjectPosition(objectName);
+        int objectCount = ArraySize(this.objects);
+        bool registered = objectIndex < objectCount && this.objects[objectIndex].objectName == objectName;
+        if (registered && this.objects[objectIndex].created) {
             return objectIndex;
         }
 
-        if (objectIndex < 0) {
-            objectIndex = ArraySize(this.objects);
-            if (ArrayResize(this.objects, objectIndex + 1) != objectIndex + 1) {
+        if (!registered) {
+            if (ArrayResize(this.objects, objectCount + 1) != objectCount + 1) {
                 this.rowDrawFailed = true;
+
                 return -1;
+            }
+
+            for (int i = objectCount; i > objectIndex; i--) {
+                this.objects[i] = this.objects[i - 1];
             }
 
             this.objects[objectIndex].objectName = objectName;
@@ -2081,17 +2087,33 @@ private:
     }
 
     /**
-     * 所有オブジェクト名に対応する保持位置を取得する。
+     * 所有オブジェクト名を二分探索し、未登録なら-1を返す。
      */
     int findObject(const string fromObjectName) {
-        int objectCount = ArraySize(this.objects);
-        for (int i = 0; i < objectCount; i++) {
-            if (this.objects[i].objectName == fromObjectName) {
-                return i;
-            }
+        int objectIndex = this.findObjectPosition(fromObjectName);
+        if (objectIndex < ArraySize(this.objects) && this.objects[objectIndex].objectName == fromObjectName) {
+            return objectIndex;
         }
 
         return -1;
+    }
+
+    /**
+     * 名前の昇順一覧から一致位置、または新規挿入位置を返す。
+     */
+    int findObjectPosition(const string fromObjectName) {
+        int leftIndex = 0;
+        int rightIndex = ArraySize(this.objects);
+        while (leftIndex < rightIndex) {
+            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
+            if (StringCompare(this.objects[middleIndex].objectName, fromObjectName) < 0) {
+                leftIndex = middleIndex + 1;
+            } else {
+                rightIndex = middleIndex;
+            }
+        }
+
+        return leftIndex;
     }
 
     /**
