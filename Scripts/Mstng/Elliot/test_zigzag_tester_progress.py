@@ -108,7 +108,10 @@ public class Test {
         self.assertIn('GetTickCount64()', report)
         self.assertNotIn('Database', report)
         execute = method(alert.replace('M1EntryBackgroundResult execute(', 'bool execute('), 'execute')
-        self.assertRegex(execute, r'if \(isSaved && this.testerProgress != NULL\s*&& !this.testerProgress.recordSavedAlert')
+        self.assertIn('this.snapshotWriter.save(', execute)
+        self.assertIn('this.databaseContext, this.testerProgress)', execute)
+        writer = (DIRECTORY / 'Mtf3In3AlertSnapshotWriter.mqh').read_text(encoding='utf-8-sig')
+        self.assertRegex(method(writer, 'save'), r'if \(isSaved && fromProgress != NULL\s*&& !fromProgress.recordSavedAlert')
         self.assertIn('this.testerProgress = NULL;', method(alert, 'destroy'))
         self.assertNotRegex((ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig'), r'input[^;]*testerProgress')
 

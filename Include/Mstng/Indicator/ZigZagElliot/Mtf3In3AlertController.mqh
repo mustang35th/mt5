@@ -25,9 +25,8 @@
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -66,8 +65,7 @@ public:
         this.alertCsvEnabled = true;
         this.databaseContext = NULL;
         this.databaseReady = false;
-        this.databaseSavePeriodReached = false;
-        this.databaseFirstSnapshotSaved = false;
+        this.snapshotWriter.reset();
         ZeroMemory(this.databaseRun);
     }
 
@@ -153,6 +151,7 @@ public:
             return false;
         }
 
+        this.snapshotWriter.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
         this.initializeDatabase();
 
         return true;
@@ -203,32 +202,8 @@ public:
 
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
 
-        bool isDatabaseSaveAllowed = false;
-        if (this.config.mtf3In3AlertDatabaseEnabled
-                && this.databaseReady
-                && fromElliotAll.isAnalysisSucceeded
-                && fromElliotAll.elliotCurrent != NULL) {
-            datetime currentBarTime =
-                fromElliotAll.elliotCurrent.currentOhlcBarTime;
-            isDatabaseSaveAllowed =
-                this.isDatabaseSaveTimeReached(currentBarTime);
-
-            if (isDatabaseSaveAllowed
-                    && this.getEffectiveDatabaseSaveStartTime() > 0
-                    && !this.databaseSavePeriodReached) {
-                this.databaseSavePeriodReached = true;
-                this.logger.info(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ZigZagElliot database save period reached. start=%s currentBar=%s",
-                        this.formatDatabaseSaveStartTime(
-                            this.getEffectiveDatabaseSaveStartTime()
-                        ),
-                        TimeToString(currentBarTime, TIME_DATE | TIME_SECONDS)
-                    )
-                );
-            }
-        }
+        bool isDatabaseSaveAllowed = this.snapshotWriter.isSaveAllowed(fromElliotAll,
+            this.config.mtf3In3AlertDatabaseEnabled, this.databaseReady);
 
         if (!this.expertAdvisorMtf3In3.isAlert) {
             if (fromShowM1Background) {
@@ -275,66 +250,8 @@ public:
         }
 
         if (isDatabaseSaveAllowed) {
-            Mtf3In3AlertSnapshot snapshot;
-            bool isBuilt = Mtf3In3AlertSnapshotBuilder::build(
-                fromElliotAll,
-                alertResult,
-                this.databaseRun.runUid,
-                "ZIGZAG_ELLIOT",
-                0,
-                this.expertAdvisorMtf3In3.alertText,
-                snapshot,
-                this.expertAdvisorMtf3In3.getJudgmentElliotAll(),
-                this.expertAdvisorMtf3In3.getCorrectionTimeFrame(),
-                this.expertAdvisorMtf3In3.getJudgmentAlertText()
-            );
-
-            if (!isBuilt) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "MTF_3in3 alert database snapshot build failed"
-                );
-            } else {
-                snapshot.alert.runId = this.databaseRun.id;
-                snapshot.alert.h1RangeWarning = warning;
-                ZigZagElliotAlertPersistenceService *persistenceService =
-                    this.databaseContext.getPersistenceService();
-                bool isSaved = persistenceService != NULL
-                    && persistenceService.saveSnapshot(
-                        snapshot.alert,
-                        snapshot.timeFrames,
-                        snapshot.points,
-                        snapshot.correction,
-                        snapshot.correctedTimeFrames,
-                        snapshot.correctedPoints
-                    );
-
-                if (isSaved && this.testerProgress != NULL
-                        && !this.testerProgress.recordSavedAlert(snapshot.alert.id, snapshot.alert.isEntry == 1)) {
-                    this.logger.error(__FUNCTION__, "tester progress saved alert counter allocation failed");
-                }
-
-                if (!isSaved) {
-                    this.logger.error(
-                        __FUNCTION__,
-                        "MTF_3in3 alert database save failed"
-                    );
-                } else if (this.getEffectiveDatabaseSaveStartTime() > 0
-                        && !this.databaseFirstSnapshotSaved) {
-                    this.databaseFirstSnapshotSaved = true;
-                    this.logger.info(
-                        __FUNCTION__,
-                        StringFormat(
-                            "ZigZagElliot database first alert saved after tester save start. runId=%I64d currentBar=%s",
-                            this.databaseRun.id,
-                            TimeToString(
-                                snapshot.alert.currentBarTime,
-                                TIME_DATE | TIME_SECONDS
-                            )
-                        )
-                    );
-                }
-            }
+            this.snapshotWriter.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3,
+                warning, this.databaseRun, this.databaseContext, this.testerProgress);
         }
 
         if (this.alertCsvEnabled) {
@@ -422,11 +339,8 @@ private:
     /** データベースへ保存可能な場合true。 */
     bool databaseReady;
 
-    /** テスターの保存対象期間への到達をログへ出力済みの場合true。 */
-    bool databaseSavePeriodReached;
-
-    /** 保存開始日時以降の最初のAlert保存をログへ出力済みの場合true。 */
-    bool databaseFirstSnapshotSaved;
+    /** 保存期間判定とスナップショット保存。DB接続はこのクラスが所有する。 */
+    Mtf3In3AlertSnapshotWriter snapshotWriter;
 
     /**
      * 初めて判定する起点・方向のアラート済み状態をDBから復元する。
@@ -488,49 +402,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * 取得済みの対象足がテスターのDB保存開始日時に達したか判定する。
-     *
-     * @param fromCurrentBarTime 分析に使用した現在足の開始サーバー時刻
-     * @return LIVE、日時制限なし、または保存対象期間の場合true
-     */
-    bool isDatabaseSaveTimeReached(const datetime fromCurrentBarTime) {
-        if (!Util::isStrategyTester()
-                || this.config.mtf3In3AlertTesterSaveStartTime == 0) {
-            return true;
-        }
-
-        return fromCurrentBarTime > 0
-            && fromCurrentBarTime >= this.config.mtf3In3AlertTesterSaveStartTime;
-    }
-
-    /**
-     * 実行モードへ適用するDB保存開始日時を取得する。
-     *
-     * @return テスターの設定日時。LIVEは0
-     */
-    datetime getEffectiveDatabaseSaveStartTime() {
-        if (!Util::isStrategyTester()) {
-            return 0;
-        }
-
-        return this.config.mtf3In3AlertTesterSaveStartTime;
-    }
-
-    /**
-     * DB保存開始日時を設定記録とログ用の文字列へ変換する。
-     *
-     * @param fromSaveStartTime 保存開始サーバー時刻
-     * @return 日時制限なしは0、それ以外は秒までの日時文字列
-     */
-    string formatDatabaseSaveStartTime(const datetime fromSaveStartTime) {
-        if (fromSaveStartTime == 0) {
-            return "0";
-        }
-
-        return TimeToString(fromSaveStartTime, TIME_DATE | TIME_SECONDS);
     }
 
     /**
@@ -600,11 +471,11 @@ private:
             __FUNCTION__,
             StringFormat(
                 "ZigZagElliot database save policy. testerSaveStartTime=%s effectiveSaveStartTime=%s basis=SERVER_BAR_OPEN zero=UNRESTRICTED",
-                this.formatDatabaseSaveStartTime(
+                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
                     this.config.mtf3In3AlertTesterSaveStartTime
                 ),
-                this.formatDatabaseSaveStartTime(
-                    this.getEffectiveDatabaseSaveStartTime()
+                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                    this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
                 )
             )
         );
@@ -836,12 +707,12 @@ private:
                 (int)this.config.currencyStrengthVoteWeightMode
             );
         inputText += "|mtf3In3AlertTesterSaveStartTime="
-            + this.formatDatabaseSaveStartTime(
+            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
                 this.config.mtf3In3AlertTesterSaveStartTime
             );
         inputText += "|mtf3In3AlertEffectiveSaveStartTime="
-            + this.formatDatabaseSaveStartTime(
-                this.getEffectiveDatabaseSaveStartTime()
+            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
             );
 
         inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
@@ -864,8 +735,7 @@ private:
      */
     void releaseDatabase() {
         this.databaseReady = false;
-        this.databaseSavePeriodReached = false;
-        this.databaseFirstSnapshotSaved = false;
+        this.snapshotWriter.reset();
         ZeroMemory(this.databaseRun);
 
         if (this.databaseContext != NULL) {

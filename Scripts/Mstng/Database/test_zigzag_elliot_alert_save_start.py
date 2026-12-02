@@ -30,6 +30,8 @@ def translate_predicate(source, name):
     """Translate only if/return boolean helpers; reject any added side effects."""
     body = code_only(method(source, name))
     body = body.replace("MQLInfoInteger(MQL_TESTER)", "is_tester")
+    body = body.replace("Util::isStrategyTester()", "is_tester")
+    body = body.replace("this.saveStartTime", "config." + FIELD)
     body = body.replace("this.config.", "config.")
     body = re.sub(r"\btrue\b", "True", body)
     body = re.sub(r"\bfalse\b", "False", body)
@@ -92,14 +94,16 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
             "indicator": "Indicators/ZigZagElliot.mq5",
             "config": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh",
+            "writer": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh",
             "main": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh",
             "strategy": "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh",
             "builder": "Include/Mstng/ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh",
         }
         for name, path in paths.items():
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))
-        cls.gate = staticmethod(translate_predicate(cls.controller, "isDatabaseSaveTimeReached"))
-        cls.effective_start = staticmethod(translate_predicate(cls.controller, "getEffectiveDatabaseSaveStartTime"))
+        cls.controller = cls.controller.replace("M1EntryBackgroundResult execute(", "bool execute(")
+        cls.gate = staticmethod(translate_predicate(cls.writer, "isDatabaseSaveTimeReached"))
+        cls.effective_start = staticmethod(translate_predicate(cls.writer, "getEffectiveDatabaseSaveStartTime"))
 
     def allowed(self, configured, bar, tester=True):
         return self.gate(SimpleNamespace(**{FIELD: configured}), tester, bar)
@@ -137,32 +141,37 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("this." + FIELD + "=0;", compact(method(self.config, "ZigZagElliotConfig")))
         self.assertIn("config." + FIELD + "=" + FIELD + ";", compact(method(self.indicator, "OnInit")))
         self.assertIn("this.config=fromConfig;", compact(method(self.controller, "initialize")))
+        initialize = compact(method(self.controller, "initialize"))
+        self.assertIn("this.snapshotWriter.initialize(this.marketContext,this.config." + FIELD + ");", initialize)
+        self.assertLess(initialize.index("this.snapshotWriter.initialize("), initialize.index("this.initializeDatabase()"))
+        self.assertIn("this.snapshotWriter.reset();", method(self.controller, "releaseDatabase"))
 
     def test_gate_only_wraps_database_after_analysis_and_leaves_csv_outside(self):
         execute = method(self.controller, "execute")
         normalized = compact(execute)
         analyze = normalized.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount);")
-        gate = normalized.index("this.isDatabaseSaveTimeReached(")
-        saved = execute.index("persistenceService.saveSnapshot(")
+        gate = normalized.index("this.snapshotWriter.isSaveAllowed(")
+        saved = execute.index("this.snapshotWriter.save(")
         self.assertLess(analyze, gate)
-        self.assertEqual(normalized.count("this.isDatabaseSaveTimeReached("), 1)
+        self.assertEqual(normalized.count("this.snapshotWriter.isSaveAllowed("), 1)
         blocks = enclosing_blocks(execute, saved)
         database_blocks = [item for item in blocks
-                           if "Mtf3In3AlertSnapshotBuilder::build(" in item[2]]
+                           if "this.snapshotWriter.save(" in item[2]]
         self.assertEqual(1, len(database_blocks))
         opening, end, block = database_blocks[0]
         condition = execute[execute.rfind("if", 0, opening):opening]
         self.assertEqual("if(isDatabaseSaveAllowed)", compact(condition))
-        gate_offset = execute.index("this.isDatabaseSaveTimeReached(")
-        eligibility_blocks = enclosing_blocks(execute, gate_offset)
+        gate_body = method(self.writer, "isSaveAllowed")
+        gate_offset = gate_body.index("this.isDatabaseSaveTimeReached(")
+        eligibility_blocks = enclosing_blocks(gate_body, gate_offset)
         self.assertEqual(1, len(eligibility_blocks))
         eligibility_opening = eligibility_blocks[0][0]
-        eligibility = execute[execute.rfind("if", 0, eligibility_opening):eligibility_opening]
-        for required in ("mtf3In3AlertDatabaseEnabled", "databaseReady", "isAnalysisSucceeded"):
+        eligibility = gate_body[gate_body.rfind("if", 0, eligibility_opening):eligibility_opening]
+        for required in ("fromEnabled", "fromReady", "isAnalysisSucceeded"):
             self.assertIn(required, eligibility)
         self.assertIn("fromElliotAll.elliotCurrent!=NULL", compact(eligibility))
-        self.assertIn("boolisDatabaseSaveAllowed=false;", normalized[:gate])
-        self.assertIn("isDatabaseSaveAllowed=this.isDatabaseSaveTimeReached(currentBarTime);", normalized)
+        self.assertIn("this.config.mtf3In3AlertDatabaseEnabled,this.databaseReady", normalized)
+        self.assertIn("isDatabaseSaveAllowed=this.isDatabaseSaveTimeReached(currentBarTime);", compact(gate_body))
         self.assertLess(gate, normalized.index("if(!this.expertAdvisorMtf3In3.isAlert)"))
         self.assertNotIn("return;", compact(block))
         self.assertNotIn("Mtf3In3AlertCsvWriter", block)
@@ -173,7 +182,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("if(count==entryCount)", strategy)
 
     def test_gate_uses_snapshot_bar_and_keeps_complete_snapshot_transaction(self):
-        execute = compact(method(self.controller, "execute"))
+        execute = compact(method(self.writer, "isSaveAllowed") + method(self.writer, "save"))
         self.assertIn("currentOhlcBarTime", execute)
         self.assertNotIn("TimeCurrent()", execute)
         self.assertNotIn("TimeLocal()", execute)
@@ -189,7 +198,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn(FIELD + "=", input_text)
         self.assertIn("mtf3In3AlertEffectiveSaveStartTime=", input_text)
         self.assertIn("this.config." + FIELD, input_text)
-        self.assertIn("this.getEffectiveDatabaseSaveStartTime()", input_text)
+        self.assertIn("this.snapshotWriter.getEffectiveDatabaseSaveStartTime()", input_text)
         self.assertGreaterEqual(input_text.count("formatDatabaseSaveStartTime("), 2)
         run = compact(method(self.controller, "setDatabaseRun"))
         self.assertIn("stringinputText=this.createInputText();", run)
@@ -197,14 +206,14 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("this.databaseRun.inputHash=this.createTextHash(inputText);", run)
         self.assertIn("this.databaseRun.testerFrom=0;", run)
         self.assertIn("this.databaseRun.analysisInputHash=ZigZagElliotAnalysisProfile::createHash();", run)
-        formatter = method(self.controller, "formatDatabaseSaveStartTime")
+        formatter = method(self.writer, "formatDatabaseSaveStartTime")
         self.assertIn('return "0";', formatter)
         self.assertIn("TIME_DATE | TIME_SECONDS", formatter)
 
     def test_negative_start_rejected_only_for_enabled_tester_database(self):
         initialize = method(self.main, "initialize")
         masked = code_only(initialize)
-        occurrence = masked.index("this.config." + FIELD)
+        occurrence = re.search(r"this\.config\." + FIELD + r"\s*<\s*0", masked).start()
         matching = []
         for match in re.finditer(r"if\s*\(", masked):
             opening = masked.index("{", match.end())
@@ -215,7 +224,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         condition, block = matching[0]
         self.assertIn("mtf3In3AlertDatabaseEnabled", condition)
         self.assertRegex(condition, FIELD + r"\s*<\s*0")
-        self.assertTrue("MQL_TESTER" in condition or "!this.timerMode" in compact(condition))
+        self.assertTrue("Util::isStrategyTester()" in condition or "!this.timerMode" in compact(condition))
         self.assertIn("return INIT_PARAMETERS_INCORRECT;", block)
 
 
