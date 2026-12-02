@@ -18,10 +18,6 @@
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
-#include <Mstng\Draw\ElliotPanelH1RangeWarningAdapter.mqh>
-#include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
-#include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
-#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
@@ -32,6 +28,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\LogUtil.mqh>
@@ -1052,28 +1049,9 @@ private:
         }
 
         CurrencyStrengthExecutionInfo strength = this.currencyStrengthController.getExecutionInfo();
-        string weightLabel = "均等";
-        if (this.config.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
-            weightLabel = "加重";
-        }
-
         ElliotPanelData data;
-        if (ElliotPanelLiveAdapter::build(this.analysisController.getElliotAll(), strength,
-                this.config.currencyStrengthEnabled, weightLabel, data)) {
-            ElliotPanelJpyAdapter::apply(this.liveJpyConversion, data, false);
-            if (this.marketContext.timeFrame <= PERIOD_H1) {
-                ElliotAll *analysis = this.analysisController.getElliotAll();
-                bool isBuy = false;
-                if (analysis != NULL && analysis.elliotCurrent != NULL) {
-                    isBuy = analysis.elliotCurrent.isBuy;
-                }
-
-                H1RangeWarning warning;
-                H1RangeWarningAnalyzer::build(analysis, this.config.h1RangeWarningEnabled,
-                    this.config.h1RangeWarningJpyPips, isBuy, this.liveJpyConversion, warning);
-                ElliotPanelH1RangeWarningAdapter::apply(warning, false, false, data);
-            }
-
+        if (ZigZagElliotLivePanelBuilder::build(this.analysisController.getElliotAll(), strength,
+                this.config, this.marketContext.timeFrame, this.liveJpyConversion, data)) {
             this.elliotPanel.updateLive(data);
         }
     }

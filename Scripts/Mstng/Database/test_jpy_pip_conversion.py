@@ -81,8 +81,12 @@ class JpyPipConversionTests(unittest.TestCase):
         self.assertLess(execute.index(capture), execute.index("this.chartController.drawAll("))
         self.assertIn("this.liveJpyConversion.clear()", method(source, "destroy"))
         redraw = method(source, "updateElliotPanelLive")
-        self.assertIn("ElliotPanelJpyAdapter::apply(this.liveJpyConversion, data, false)", redraw)
+        self.assertIn("ZigZagElliotLivePanelBuilder::build", redraw)
+        self.assertIn("this.marketContext.timeFrame, this.liveJpyConversion, data", redraw)
         self.assertNotIn(capture, redraw)
+        builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("ElliotPanelJpyAdapter::apply(fromConversion, fromData, false)", method(builder, "build"))
+        self.assertNotIn(capture, builder)
 
     def test_quote_capture_and_frozen_conversion(self):
         capture = capture_methods()
