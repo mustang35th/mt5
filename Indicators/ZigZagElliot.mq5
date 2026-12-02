@@ -90,7 +90,9 @@
  *
  * 【エリオット波動】固定
  * ・M15・M5の主波が、それぞれ第1波・第3波・第5波のいずれか。
- * ・副次波の有無は問わない。A波・C波は対象外。
+ * ・採用したD1のElliot波動方向（▲／▼）が売買方向と一致。買いは▲、売りは▼。
+ * ・D1のBuySell補正は可能。補正時は再分析後の波動で確認し、D1の波番号・確定状態は制限しない。
+ * ・M15・M5は副次波の有無を問わない。M15・M5のA波・C波は対象外。
  *
  * 【EMA200】固定
  * ・H1のEMA200判定が売買方向と一致。
@@ -161,7 +163,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.39"
+#property version   "3.40"
 #property indicator_chart_window
 
 #property indicator_buffers 7

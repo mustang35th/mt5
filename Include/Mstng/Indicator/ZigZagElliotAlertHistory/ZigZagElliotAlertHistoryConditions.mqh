@@ -56,6 +56,7 @@ public:
      */
     static string formatM5(const string fromInputText) {
         string text = "波動：" + describe(getValue(fromInputText, "m5MainWaveCondition"));
+        text += "\nD1波動方向：" + describe(getValue(fromInputText, "m5D1WaveDirectionCondition"));
         text += "\n上位足補正：" + describe(getValue(fromInputText, "m5DirectionCorrectionCondition"));
         text += "\nEMA200方向：" + describe(getValue(fromInputText, "m5Ema200ConfirmationMode"));
         text += "\n通貨強弱利用：" + flag(fromInputText, "currencyStrengthEnabled")
@@ -81,6 +82,10 @@ private:
 
         if (fromValue == "H1_ONLY") {
             return "H1のみ一致必須";
+        }
+
+        if (fromValue == "ADOPTED_WAVE_MATCH_ENTRY") {
+            return "採用波動が買い▲・売り▼";
         }
 
         if (fromValue == "NONE") {

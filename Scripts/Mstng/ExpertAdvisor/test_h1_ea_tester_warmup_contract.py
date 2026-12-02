@@ -776,6 +776,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                         'inputText+="|m5Ema200ConfirmationMode=H1_ONLY";'
                         'inputText+="|m5Wave3FibonacciExpansionLimitEnabled=false";'
                         'inputText+="|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";'
+                        'inputText+="|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";'
                         'inputText+="|m5LongMediumStrengthCondition=DIRECTION_ONLY";'
                         'inputText+="|m5MediumShortStrengthCondition=DIRECTION_ONLY";'
                         'inputText+="|m5CurrencyStrengthMinimumRankDifference=1";'
@@ -794,7 +795,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 if name == "Mtf3In3AlertController":
                     self.assertIn(
                         'if(this.config.m5D1ToM5EntryPolicyEnabled){'
-                        'this.databaseRun.strategyVersion="MTF3IN3_M5_D1_CORRECTION_EMA_H1_NO_FE_WAVES135_V34";}',
+                        'this.databaseRun.strategyVersion="MTF3IN3_M5_D1_WAVE_CORRECTION_EMA_H1_NO_FE_WAVES135_V43";}',
                         re.sub(r"\s+", "", method(source, "setDatabaseRun")),
                     )
 

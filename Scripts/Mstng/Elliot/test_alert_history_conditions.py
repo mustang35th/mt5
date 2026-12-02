@@ -49,6 +49,9 @@ public class Check : ZigZagElliotAlertHistoryConditions {
    +"|m5Wave3FibonacciExpansionLimitEnabled=false|h1DisplayWaveEntryLimitEnabled=true";
   string result=formatM5(current);
   Contains(result,"波動：M15・M5が各第1・3・5波");
+  Contains(result,"D1波動方向：未記録");
+  Contains(formatM5(current+"|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY"),"D1波動方向：採用波動が買い▲・売り▼");
+  Contains(formatM5("m5D1WaveDirectionCondition=FUTURE"),"D1波動方向：未対応（FUTURE）");
   Contains(result,"上位足補正：D1・H4・H1・M15の逆方向1足まで");
   Contains(result,"EMA200方向：H1のみ一致必須");
   Contains(result,"通貨強弱利用：ON / ENTRY条件：OFF");

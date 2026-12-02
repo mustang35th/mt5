@@ -6,6 +6,79 @@ from test_mtf3in3_factory_config import DIRECTORY, code_only, method, run_csharp
 
 
 class M5IndicatorEmaTests(unittest.TestCase):
+    def test_adopted_d1_wave_direction_preserves_m15_m5_wave_gates(self):
+        indicator = (DIRECTORY / 'ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
+        parent = (DIRECTORY / 'ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
+
+        def wrap(source, name, signature):
+            body = syntax(method(source, name))
+            body = re.sub(r'\b(Elliot|ZigZagPoint)\s*\*', r'\1 ', body)
+            body = body.replace('ExpertAdvisorMtf3In3M5.', 'base.')
+            return 'public ' + signature + '{' + body + '}\n'
+
+        fixture = r'''
+using System;
+public class Api {public const int PERIOD_M5=5,PERIOD_M15=15,PERIOD_D1=16408;}
+public class Context {public int timeFrame;public string symbolName="USDJPY";}
+public class ZigZagPoint {public string elliotLabel="1";}
+public class Wave {public bool isUptrend=true,isConfirmed=false;}
+public class Elliot {
+ public Context marketContext;public bool isBuy=true;public ZigZagPoint point=new ZigZagPoint();public Wave wave=new Wave();
+ public Elliot(int frame){marketContext=new Context{timeFrame=frame};}
+ public ZigZagPoint getLatestPoint(){return point;}public Wave getLatestWave(){return wave;}
+}
+public class Analysis : Api {
+ public Elliot d1=new Elliot(PERIOD_D1),m15=new Elliot(PERIOD_M15);
+ public Elliot getElliot(int frame){return frame==PERIOD_D1?d1:m15;}
+}
+public class Legacy : Api {
+ public Context marketContext=new Context{timeFrame=PERIOD_M5};public bool isBuy=true,isD1ToM5EntryPolicyEnabled=true;
+ public Analysis elliotAll=new Analysis();public Elliot elliotCurrent=new Elliot(PERIOD_M5);
+ public bool isFifthWaveEntryAllowed(){return true;}
+'''
+        fixture += wrap(parent, 'isEntryWave', 'bool isEntryWave(Elliot fromElliot)')
+        fixture += wrap(parent, 'isTimeFrameWaveConditionMatched', 'virtual bool isTimeFrameWaveConditionMatched()')
+        fixture += '}\npublic class Strategy : Legacy {\n'
+        fixture += wrap(indicator, 'isTimeFrameWaveConditionMatched', 'override bool isTimeFrameWaveConditionMatched()')
+        fixture += r'''
+ static void Check(bool value,string message){if(!value)throw new Exception(message);}
+ public static string Run(){
+  foreach(bool side in new[]{true,false}){
+   var original=new Analysis();original.d1.wave.isUptrend=!side;
+   var strategy=new Strategy{isBuy=side};strategy.elliotAll.d1.wave.isUptrend=side;
+   strategy.elliotAll.d1.isBuy=!side;
+   foreach(string d1Label in new[]{"1","2","3","4","5","A","B","C"}){
+    strategy.elliotAll.d1.point.elliotLabel=d1Label;
+    foreach(bool confirmed in new[]{true,false}){
+     strategy.elliotAll.d1.wave.isConfirmed=confirmed;
+     Check(strategy.isTimeFrameWaveConditionMatched(),"adopted wave used independently of D1 number, confirmation and BuySell");
+    }
+   }
+   foreach(string m15 in new[]{"1","2","3","4","5","A","C"}){
+    foreach(string m5 in new[]{"1","2","3","4","5","A","C"}){
+     strategy.elliotAll.m15.point.elliotLabel=m15;strategy.elliotCurrent.point.elliotLabel=m5;
+     Check(strategy.isTimeFrameWaveConditionMatched()==((m15=="1"||m15=="3"||m15=="5")&&(m5=="1"||m5=="3"||m5=="5")),"existing two-frame main waves retained");
+    }
+   }
+   strategy.elliotAll.m15.point.elliotLabel=strategy.elliotCurrent.point.elliotLabel="1";
+   strategy.elliotAll.d1.isBuy=side;strategy.elliotAll.d1.wave.isUptrend=!side;
+   Check(!strategy.isTimeFrameWaveConditionMatched(),"aligned BuySell cannot bypass opposite wave");
+   strategy.elliotAll=original;Check(!strategy.isTimeFrameWaveConditionMatched(),"original adopted wave also checked");
+  }
+  var item=new Strategy();item.elliotAll.d1=null;Check(!item.isTimeFrameWaveConditionMatched(),"missing D1");
+  item=new Strategy();item.elliotAll.d1.wave=null;Check(!item.isTimeFrameWaveConditionMatched(),"missing wave");
+  item=new Strategy();item.elliotAll.d1.point=null;Check(!item.isTimeFrameWaveConditionMatched(),"missing point");
+  item=new Strategy();item.elliotAll.d1.marketContext.symbolName="EURUSD";Check(!item.isTimeFrameWaveConditionMatched(),"wrong symbol");
+  item=new Strategy();item.elliotAll.d1.marketContext.timeFrame=PERIOD_M5;Check(!item.isTimeFrameWaveConditionMatched(),"wrong frame");
+  item=new Strategy();item.elliotAll=null;Check(!item.isTimeFrameWaveConditionMatched(),"missing analysis");
+  var legacy=new Legacy();legacy.elliotAll.d1.wave.isUptrend=false;
+  Check(legacy.isTimeFrameWaveConditionMatched(),"shared EA base retains its existing policy");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture, '[Strategy]::Run()'))
+
     def test_h1_direction_is_required_while_other_emas_and_fe_are_unrestricted(self):
         indicator = (DIRECTORY / 'ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
         base = (DIRECTORY / 'ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
