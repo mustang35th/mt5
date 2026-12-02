@@ -29,6 +29,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\LogUtil.mqh>
@@ -385,58 +386,11 @@ public:
             return;
         }
 
-        if (fromId == CHARTEVENT_OBJECT_CLICK && this.elliotPanel != NULL) {
-            ENUM_ELLIOT_PANEL_ACTION action = this.elliotPanel.onObjectClick(fromObjectName);
-            if (action != ELLIOT_PANEL_ACTION_NONE) {
-                if (this.databaseAlertDisplayController != NULL && this.elliotPanel.getSavedAlertId() > 0) {
-                    if (action == ELLIOT_PANEL_ACTION_PREVIOUS) {
-                        this.databaseAlertDisplayController.navigatePanel(-1);
-                    } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
-                        this.databaseAlertDisplayController.navigatePanel(1);
-                    }
-                } else if (this.m5ObservationDisplayController != NULL) {
-                    if (action == ELLIOT_PANEL_ACTION_PREVIOUS) {
-                        this.m5ObservationDisplayController.navigatePanel(-1);
-                    } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
-                        this.m5ObservationDisplayController.navigatePanel(1);
-                    } else {
-                        this.m5ObservationDisplayController.redraw();
-                    }
-                }
-
-                if (this.chartController != NULL) {
-                    this.chartController.syncElliotPanelState();
-                }
-
-                this.elliotPanel.draw();
-                DrawChartRedrawBatch::request(0);
-
-                return;
-            }
-        }
-
-        if (fromId == CHARTEVENT_OBJECT_CLICK && this.databaseAlertDisplayController != NULL
-                && this.databaseAlertDisplayController.onObjectClick(fromObjectName)) {
-            if (this.chartController != NULL) {
-                this.chartController.syncElliotPanelState();
-            }
-
-            DrawChartRedrawBatch::request(0);
-
+        if (fromId == CHARTEVENT_OBJECT_CLICK
+                && ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, this.elliotPanel,
+                    this.databaseAlertDisplayController, this.m5ObservationDisplayController,
+                    this.chartController)) {
             return;
-        }
-
-        if (this.m5ObservationDisplayController != NULL) {
-            if (fromId == CHARTEVENT_OBJECT_CLICK
-                    && this.m5ObservationDisplayController.onObjectClick(fromObjectName)) {
-                this.m5ObservationDisplayController.redraw();
-                if (this.chartController != NULL) {
-                    this.chartController.syncElliotPanelState();
-                }
-
-                DrawChartRedrawBatch::request(0);
-                return;
-            }
         }
 
         this.prepareDatabaseAlertDisplay();

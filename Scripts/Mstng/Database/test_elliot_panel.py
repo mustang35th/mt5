@@ -521,19 +521,27 @@ public class LayoutFixture : MqlApi {
                             "completeSlowOperation(stageChartEvent, chartStartMicroseconds)", 1)
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
+        interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
+        interaction_body = syntax(method(interaction, "onObjectClick"))
+        interaction_body = re.sub(r"\bELLIOT_PANEL_ACTION_(\w+)\b", r"DrawElliotPanel.ELLIOT_PANEL_ACTION_\1", interaction_body)
+        interaction_fixture = """public class ZigZagElliotPanelInteraction : MqlApi {
+public static bool onObjectClick(string fromObjectName,DrawElliotPanel fromPanel,
+EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart) {
+""" + interaction_body + "}}\n"
         source = (self.panel_source() + redraw_batch_fixture() + schedule_fixture()
                   + scoped_class_fixture(controller, "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";
+    public int clicks,navigations;public bool canNavigate=true;
     public void invalidateWaveObject(string name) { invalidatedName=name; }
     public DrawElliotPanel panel;public ElliotPanelData saved;
     public void redraw() { panel.draw();panel.draw();DrawChartRedrawBatch.request(); }
     public void onMouseMove(int x,int y) { DrawChartRedrawBatch.request(); }
     public void handleMouseMove(int x,int y,object history) { DrawChartRedrawBatch.request(); }
     public void syncElliotPanelState() { panel.draw(); }
-    public void navigatePanel(int direction) { saved.savedTime+=direction*300;panel.showSaved(saved);redraw(); }
-    public bool onObjectClick(string name) { if(name!="Marker") return false;panel.showSaved(saved);redraw();return true; }
+    public void navigatePanel(int direction) { navigations++;if(!canNavigate)return;saved.savedTime+=direction*300;panel.showSaved(saved);redraw(); }
+    public bool onObjectClick(string name) { clicks++;if(name!="Marker") return false;panel.showSaved(saved);redraw();return true; }
     public bool onObjectClick(string name,ElliotAll data) { redraw();return true; }
     public bool onChartChange(ElliotAll data) { redraw();return true; }
     public void update(bool changed) { redraw(); }
@@ -542,6 +550,7 @@ public class EventDependency : MqlApi {
     public void completeSlowOperation(string name,ulong started) {}
     public ElliotAll getElliotAll() { return new ElliotAll(); }
 }
+''' + interaction_fixture + r'''
 public class EventFixture : MqlApi {
     public static ulong now;
     public static ulong GetTickCount64() { return now; }
@@ -604,6 +613,27 @@ public class EventFixture : MqlApi {
         Check(DrawPasses==1 && RedrawCalls==1 && panel.getSavedTime()==savedTime-300 && controller.chartRedrawSchedule.isPending(),"click navigation stays immediate while scroll waits");
         EventFixture.now=300;ResetCounts();controller.flushChartChange();
         Check(DrawPasses==1 && RedrawCalls==1 && !controller.chartRedrawSchedule.isPending(),"last scroll request still completes after click");
+        var alertData=Data("ALERT",true);alertData.savedAlertId=123;
+        var alerts=new EventDependency{panel=panel,saved=alertData};
+        var observations=new EventDependency{panel=panel,saved=Data("OBS",true)};
+        using(var batch=new ZigZagElliotDrawBatch(panel)) {
+            Check(ZigZagElliotPanelInteraction.onObjectClick("Marker",panel,alerts,observations,null),"alert marker handled without chart controller");
+        }
+        Check(alerts.clicks==1 && observations.clicks==0 && panel.getSavedAlertId()==123,"alert markers take priority over observations");
+        ResetCounts();savedTime=panel.getSavedTime();
+        using(var batch=new ZigZagElliotDrawBatch(panel)) {
+            Check(ZigZagElliotPanelInteraction.onObjectClick("Panel-Next",panel,alerts,observations,null),"alert next handled");
+        }
+        Check(alerts.navigations==1 && observations.navigations==0 && panel.getSavedTime()==savedTime+300 && DrawPasses==1 && RedrawCalls==1,"alert navigation stays in its source and draws once");
+        alerts.canNavigate=false;savedTime=panel.getSavedTime();
+        using(var batch=new ZigZagElliotDrawBatch(panel)) {
+            Check(ZigZagElliotPanelInteraction.onObjectClick("Panel-Previous",panel,alerts,observations,null),"failed alert navigation consumes click");
+        }
+        Check(panel.getSavedTime()==savedTime && observations.navigations==0,"failed navigation keeps selection without observation fallback");
+        ResetCounts();
+        Check(!ZigZagElliotPanelInteraction.onObjectClick("Other",panel,alerts,observations,null),"unhandled click falls through");
+        Check(!ZigZagElliotPanelInteraction.onObjectClick("Other",null,null,null,null),"missing dependencies are safe");
+        Check(DrawPasses==0 && RedrawCalls==0,"unhandled clicks do not redraw");
         return "PASS "+checks+" event batching assertions";
     }
 }
