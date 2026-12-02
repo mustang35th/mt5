@@ -109,6 +109,7 @@ public class Util {public static bool tester;public static bool isStrategyTester
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public struct M5ObservationHistoryRecord {public long id,barTime,runId;public bool isPreviousRun;public void clear(){id=barTime=runId=0;isPreviousRun=false;}}
+public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
 public class Reader {
  public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
@@ -148,7 +149,7 @@ public class Fixture {
  }
  static int ArraySize<T>(T[] items){return items.Length;}
  static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){Array.Resize(ref items,count);return count;}
- void clearStrengthProvider(){lastStrengthFullRefreshTick=0;}
+ StrengthLoader strengthLoader=new StrengthLoader();
  void clearDisplay(string message){observationMaxId=0;observationDataVersion=0;records=new M5ObservationHistoryRecord[0];status=message;}
  void updateStrength(long start,long end,long knownTime,bool force){strengths++;}
  void redraw(){draws++;}
@@ -157,7 +158,7 @@ public class Fixture {
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool canReuseObservations(ulong fromNowTick,long fromDataVersion,bool fromInvalidated){' + adapt('canReuseObservations') + '}\n'
-        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method(source, 'updateStrength'))[1]
+        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'update'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
@@ -198,8 +199,8 @@ public class Fixture {
   reader.fail=false;reader.version=1;Poll();Check(reader.reads==10 && connected,"reconnect with reused version still reads");
   reader.version++;reader.duringRead=()=>reader.version++;Poll();int reads=reader.reads;
   Poll();Check(reader.reads==reads+1,"commit during load must be seen next poll");
-  login++;Poll();Check(reader.reads==reads+2,"source login change invalidates");
-  known-=300;Poll();Check(reader.reads==reads+3,"clock rewind invalidates");
+  login++;Poll();Check(reader.reads==reads+2,"source login change invalidates");Check(strengthLoader.resets==1,"login resets strength cache");
+  known-=300;Poll();Check(reader.reads==reads+3,"clock rewind invalidates");Check(strengthLoader.resets==2,"rewind resets strength cache");
   Util.tester=true;Poll();Poll();Check(reader.reads==reads+5,"tester always reloads known-time snapshot");
   Util.tester=false;config.m5ObservationDisplayRunId=7;reader.version++;Poll();
   Check(resolvedRunId==7,"explicit run preserved");

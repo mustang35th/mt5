@@ -789,7 +789,7 @@ public class StrengthJoinFixture {
         return "PASS "+checks+" strength join assertions";
     }
 '''
-        adapted += extracted_methods(DISPLAY.read_text(encoding="utf-8-sig"), (
+        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
             "applyStrengthPoint", "fillStrengthPeriod",
         )) + "\n}"
         output = run_csharp(adapted, "[StrengthJoinFixture]::Run()\n")
