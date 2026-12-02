@@ -420,6 +420,14 @@ private:
                 }
             }
 
+            if (!fromHeader && (column == 8 || (fromLayout.showJpyPips && i == 9))
+                    && fromRow.rangeWarningText != "") {
+                tooltip += "\n" + fromRow.rangeWarningText;
+                if (fromRow.rangeWarning) {
+                    textColor = clrYellow;
+                }
+            }
+
             if (fromLayout.clipText) {
                 text = fitText(text, right - left - 2 * fromLayout.paddingX,
                     fromLayout.fontFace, fromLayout.columnFontSizes[4]);

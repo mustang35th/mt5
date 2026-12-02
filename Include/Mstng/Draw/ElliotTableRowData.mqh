@@ -75,6 +75,12 @@ struct ElliotTableRowData {
     /** 値幅が取得済みの場合true。 */
     bool hasPointPipsDiff;
 
+    /** この行の値幅を注意色で表示する場合true。 */
+    bool rangeWarning;
+
+    /** 値幅注意の取得元と根拠。 */
+    string rangeWarningText;
+
     /** ポイントのリトレースメント%。 */
     double pointFibonacciPercent;
 
@@ -127,6 +133,8 @@ struct ElliotTableRowData {
         this.previousMotiveSubElliotIndex = -1;
         this.pointPipsDiff = 0.0;
         this.hasPointPipsDiff = false;
+        this.rangeWarning = false;
+        this.rangeWarningText = "";
         this.pointFibonacciPercent = 0.0;
         this.hasPointFibonacciPercent = false;
         this.pointFibonacciExpansionPercent = 0.0;

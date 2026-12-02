@@ -1,5 +1,21 @@
 # ZigZagElliotアラートデータベース仕様書
 
+## H1値幅注意の保存（ZigZagElliot v3.45）
+
+`zigzag_elliot_alert_h1_range_warnings` は `alert_id` を主キー・親アラートへの外部キーとする任意の付随テーブルです。通常版の新規アラートと同じトランザクションで保存し、既存アラートの再保存時には最初の記録を維持します。親アラート削除時はCASCADEで削除します。読取時にテーブルがない旧DBや、対象行がない場合は未記録として扱い、DDLや遡及判定は行いません。
+
+| 列 | 内容 |
+|---|---|
+| `version` | 判定保存形式。初期値1 |
+| `status` | `WARN`・`CLEAR`・`UNKNOWN`・`OFF` |
+| `is_warning` | 注意1、該当なし／OFFは0、判定不能は-1 |
+| `enabled` / `threshold_jpy_pips` | 保存時の有効設定・閾値 |
+| `entry_direction` / `h1_wave_direction` | 買い／上昇1、売り／下降-1、波動未取得0 |
+| `has_pips` / `h1_pips` | 元銘柄のポイント間値幅を取得済みか・絶対値pips |
+| `has_jpy_pips` / `h1_jpy_pips` | JPY換算できたか・換算値幅pips |
+
+JPY換算のレート・銘柄・取得時刻は親の `jpy_conversion_*` を共有します。注意が有効な通常版は、メールと同じ取得済みレートを保存し、保存処理で再取得しません。0という値だけで取得可否を判断せず、`has_*` と `status` を確認してください。Runの `input_text`・`input_hash` には `h1RangeWarningEnabled`・`h1RangeWarningJpyPips`・`h1RangeWarningPolicy=H1_ADOPTED_WAVE_SAME_DIRECTION_JPY_ABS_PIPS_V1` を追加します。CSV列とENTRY戦略の条件版は維持します。
+
 ## M5のEMA200・FE条件除外時のRun識別（ZigZagElliot v3.09）
 
 通常版M5だけ、`strategy_version=MTF3IN3_M5_D1_CORRECTION_NO_EMA_FE_WAVES135_V33`で保存します。Canonical Textに`m5Ema200ConfirmationMode=NONE`と`m5Wave3FibonacciExpansionLimitEnabled=false`を記録し、`input_hash`にも反映します。実測EMA200方向・FE値の保存、DBスキーマ、CSV列、既存Runは変更しません。EAの戦略世代と条件も維持します。

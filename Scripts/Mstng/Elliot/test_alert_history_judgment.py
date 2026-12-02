@@ -31,7 +31,9 @@ public class MqlApi {
  public static int StringFind(string text,string value){return text.IndexOf(value,StringComparison.Ordinal);}
  public static int StringSplit(string text,char separator,out string[] parts){parts=text.Split(separator);return parts.Length;}
 }
+public struct Warning { public string message;public string text(){return message ?? "H1値幅注意：未記録";} }
 public struct ZigZagElliotAlertEntity {
+ public Warning h1RangeWarning;
  public long id;
  public int isEntryEvaluated,isEntry,isJudge,isEntryCountMatch,signalCount,entryCount,isEntryWave,isEma200DistanceWithin;
  public int baseLongMediumRank,quoteLongMediumRank,baseMediumShortRank,quoteMediumShortRank;
@@ -86,6 +88,9 @@ public class Check : MqlApi {
   item.alert.side="BUY";item.alert.entryResult="";
   string text=ZigZagElliotAlertHistoryJudgment.format(item);
   Has(text,"ENTRY：未評価");Has(text,"基本判定：未記録");
+  Has(text,"H1値幅注意：未記録");
+  item.alert.h1RangeWarning.message="注意：H1値幅大・同方向エントリー注意";
+  Has(ZigZagElliotAlertHistoryJudgment.format(item),"注意：H1値幅大");
   Has(text,"現在足の波動判定：未評価");Has(text,"採用分析：未記録または不完全");
   item.judgmentState="取得済み";item.alert.isEntryEvaluated=1;item.alert.isEntry=1;
   item.alert.isJudge=1;item.alert.isEntryCountMatch=1;item.alert.isEntryWave=1;
@@ -120,7 +125,7 @@ public class Check : MqlApi {
   Has(ZigZagElliotAlertHistoryJudgment.format(item),"現在足の波動判定：保存値不正");
   item.alert.isEntryEvaluated=0;
   Has(ZigZagElliotAlertHistoryJudgment.format(item),"現在足の波動判定：未評価");
-  if(ZigZagElliotAlertHistoryJudgment.format(item).Split('\n').Length!=14)throw new Exception("Row count");
+  if(ZigZagElliotAlertHistoryJudgment.format(item).Split('\n').Length!=15)throw new Exception("Row count");
   return "OK";
  }
 }

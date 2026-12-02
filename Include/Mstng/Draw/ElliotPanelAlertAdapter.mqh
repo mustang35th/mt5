@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
 
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelH1RangeWarningAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -70,6 +71,8 @@ public:
         }
 
         ElliotPanelJpyAdapter::apply(fromSnapshot.jpyConversion, fromData);
+        ElliotPanelH1RangeWarningAdapter::apply(fromSnapshot.alert.h1RangeWarning, true,
+            fromOriginal && fromSnapshot.correctionStatus == "APPLIED", fromData);
     }
 
 private:

@@ -11,6 +11,7 @@
 #define ELLIOT_ALL_MQH
 
 #include <Mstng\Analysis\MarketActivityAnalyzer.mqh>
+#include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\TimeFrameInfoAll.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
@@ -93,6 +94,9 @@ public:
 
     /** 分析結果メールの件名。 */
     string mailTitile;
+
+    /** 通常版で設定した値幅注意の入力と、採用分析に対する結果。 */
+    H1RangeWarning h1RangeWarning;
     
     //MarketActivityAnalyzer marketActivityAnalyzer;
     
@@ -192,6 +196,7 @@ public:
      * 呼出側は、実行設定・共有ハンドル・通貨強弱を再設定してからanalyzeを呼ぶ。
      */
     void resetForAnalysis() {
+        this.h1RangeWarning.clear();
         this.isAnalysisSucceeded = false;
         this.elliotCurrent = NULL;
         this.recycleElliots();

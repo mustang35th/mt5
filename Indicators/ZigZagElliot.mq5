@@ -20,6 +20,8 @@
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
+ * ・H1値幅注意【設定可能・初期ON／100 JPY換算pips】：H1波動方向と売買方向が同じで、
+ *   ポイント間値幅の絶対値が閾値以上なら注意を表示・保存する。ENTRY成立条件には使わない。
  *
  * ■ H1エントリー条件
  *
@@ -163,7 +165,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.44"
+#property version   "3.45"
 #property indicator_chart_window
 
 #property indicator_buffers 7
@@ -220,6 +222,14 @@ const double m15H4MaxFibonacciExpansionPercent = 0.0;
 /** M15エントリーで使用するH1のFE上限（%）。0は制限なし。 */
 input(name="M15のH1 FE上限（%、0=制限なし）")
 double m15H1MaxFibonacciExpansionPercent = 161.8;
+
+input group "03a. H1値幅の注意"
+
+/** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
+input(name="H1値幅のエントリー注意") bool h1RangeWarningEnabled = true;
+
+/** 検証用初期値。H1ポイント間値幅のJPY換算pips以上で注意する。 */
+input(name="H1値幅注意の閾値（JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
 
 input group "04. 通貨強弱"
 
@@ -356,6 +366,14 @@ ZigZagElliotController *gController = NULL;
  * @return 初期化結果
  */
 int OnInit() {
+    if (!MathIsValidNumber(h1RangeWarningJpyPips) || h1RangeWarningJpyPips <= 0
+            || h1RangeWarningJpyPips == EMPTY_VALUE) {
+        Logger logger(LOG_ERROR);
+        logger.error(__FUNCTION__, "H1 range warning threshold must be finite and positive");
+
+        return INIT_PARAMETERS_INCORRECT;
+    }
+
     if (_Period == PERIOD_M1
             && (m1CurrencyStrengthGapDirectionMode < M1_CURRENCY_STRENGTH_GAP_OFF
                 || m1CurrencyStrengthGapDirectionMode > M1_CURRENCY_STRENGTH_GAP_BOTH)) {
@@ -379,6 +397,8 @@ int OnInit() {
     }
 
     ZigZagElliotConfig config;
+    config.h1RangeWarningEnabled = h1RangeWarningEnabled;
+    config.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     config.mailValidationFileEnabled = mailValidationFileEnabled;
     config.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
     config.mtf3In3AlertDatabaseEnabled = mtf3In3AlertDatabaseEnabled;

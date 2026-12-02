@@ -186,10 +186,18 @@ public:
     /** 新規ENTRYとDB表示対象の保存済みENTRYへ縦線を表示する場合true。 */
     bool entryVerticalLineEnabled;
 
+    /** H1値幅の同方向エントリー注意を表示する場合true。条件除外には使わない。 */
+    bool h1RangeWarningEnabled;
+
+    /** H1値幅注意の閾値。JPY換算pips。 */
+    double h1RangeWarningJpyPips;
+
     /**
      * デフォルト設定で初期化する。
      */
     ZigZagElliotConfig() {
+        this.h1RangeWarningEnabled = false;
+        this.h1RangeWarningJpyPips = 100.0;
         this.mailValidationFileEnabled = false;
         this.mtf3In3AlertCsvEnabled = true;
         this.mtf3In3AlertDatabaseEnabled = false;

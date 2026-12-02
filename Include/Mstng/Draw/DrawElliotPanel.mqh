@@ -749,10 +749,18 @@ private:
                 tooltip = fromFrame.jpyPipsTooltip;
             }
 
+            color valueColor = clrWhiteSmoke;
+            if ((i == 8 || i == 12) && fromFrame.row.rangeWarningText != "") {
+                tooltip += "\n" + fromFrame.row.rangeWarningText;
+                if (fromFrame.row.rangeWarning) {
+                    valueColor = clrYellow;
+                }
+            }
+
             this.drawText("DetailLabel" + IntegerToString(i), labels[i], fromLayout.getDetailLeft(position),
                 fromLayout.getDetailRowTop(position), 100, 10, clrSilver, tooltip);
             this.drawText("DetailValue" + IntegerToString(i), value, fromLayout.getDetailValueLeft(position),
-                fromLayout.getDetailRowTop(position), fromLayout.getDetailValueWidth(), 10, clrWhiteSmoke, tooltip);
+                fromLayout.getDetailRowTop(position), fromLayout.getDetailValueWidth(), 10, valueColor, tooltip);
         }
     }
 

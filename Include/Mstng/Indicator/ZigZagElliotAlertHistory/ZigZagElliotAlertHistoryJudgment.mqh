@@ -26,6 +26,7 @@ public:
         }
 
         string text = "ENTRY：" + finalState + " / " + fromSnapshot.alert.side + " / " + result;
+        text += "\n" + fromSnapshot.alert.h1RangeWarning.text();
         text += "\n基本判定：" + verdict(fromSnapshot, fromSnapshot.alert.isJudge, false);
         text += "\n回数一致：" + verdict(fromSnapshot, fromSnapshot.alert.isEntryCountMatch, false)
             + " / 発生 " + IntegerToString(fromSnapshot.alert.signalCount)

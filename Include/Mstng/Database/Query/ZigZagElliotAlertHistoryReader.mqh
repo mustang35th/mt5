@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 #define MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 
+#include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
@@ -1514,6 +1515,13 @@ private:
         if (!JpyPipConversionDao::load(this.database.getHandle(), "zigzag_elliot_alerts",
                 fromAlertId, fromSnapshot.jpyConversion, this.alertColumns)) {
             fromError = "保存時JPY換算情報の読取に失敗しました。";
+
+            return false;
+        }
+
+        if (!H1RangeWarningDao::load(this.database.getHandle(), fromAlertId,
+                fromSnapshot.jpyConversion, fromSnapshot.alert.h1RangeWarning)) {
+            fromError = "保存時H1値幅注意の読取に失敗しました。";
 
             return false;
         }

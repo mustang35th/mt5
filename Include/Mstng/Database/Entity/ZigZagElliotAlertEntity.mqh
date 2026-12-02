@@ -9,12 +9,17 @@
 #ifndef MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_ENTITY_MQH
 #define MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_ENTITY_MQH
 
+#include <Mstng\Common\H1RangeWarning.mqh>
+
 /**
  * ZigZagElliotアラート本体のデータベースレコード。
  *
- * DAOが保存する論理列順にフィールドを定義する。
+ * 主項目はDAOの論理列順とし、付随する注意判定は別テーブルへ保存する。
  */
 struct ZigZagElliotAlertEntity {
+    /** 別テーブルへ保存する通常版のH1値幅注意。旧呼出元は未記録。 */
+    H1RangeWarning h1RangeWarning;
+
     /** アラートID。 */
     long id;
 

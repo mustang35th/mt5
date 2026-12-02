@@ -9,6 +9,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 
+#include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertCorrectionDao.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotAlertDao.mqh>
@@ -78,7 +79,8 @@ public:
         }
 
         if (!this.alertDao.createTable()
-                || !JpyPipConversionDao::migrate(this.databaseHandle, "zigzag_elliot_alerts")) {
+                || !JpyPipConversionDao::migrate(this.databaseHandle, "zigzag_elliot_alerts")
+                || !H1RangeWarningDao::createTable(this.databaseHandle)) {
             return false;
         }
 
@@ -406,8 +408,17 @@ private:
 
         if (isSaved) {
             JpyPipConversion conversion;
-            JpyPipConversionCapture::capture(fromAlertEntity.symbolName, conversion);
+            if (fromAlertEntity.h1RangeWarning.enabled) {
+                conversion = fromAlertEntity.h1RangeWarning.conversion;
+            } else {
+                JpyPipConversionCapture::capture(fromAlertEntity.symbolName, conversion);
+            }
+
             isSaved = JpyPipConversionDao::save(this.databaseHandle, "zigzag_elliot_alerts", fromAlertEntity.id, conversion);
+        }
+
+        if (isSaved) {
+            isSaved = H1RangeWarningDao::save(this.databaseHandle, fromAlertEntity.id, fromAlertEntity.h1RangeWarning);
         }
 
         int timeFrameCount = ArraySize(fromTimeFrameEntities);

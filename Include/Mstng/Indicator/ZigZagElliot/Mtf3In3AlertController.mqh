@@ -18,6 +18,7 @@
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
@@ -31,6 +32,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
+#include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\TextHashUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -192,6 +194,13 @@ public:
             return background;
         }
 
+        fromElliotAll.h1RangeWarning.clear();
+        fromElliotAll.h1RangeWarning.enabled = this.config.h1RangeWarningEnabled;
+        fromElliotAll.h1RangeWarning.threshold = this.config.h1RangeWarningJpyPips;
+        if (this.config.h1RangeWarningEnabled) {
+            JpyPipConversionCapture::capture(this.marketContext.symbolName, fromElliotAll.h1RangeWarning.conversion);
+        }
+
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
 
         bool isDatabaseSaveAllowed = false;
@@ -233,6 +242,12 @@ public:
 
         Mtf3In3AlertResult alertResult =
             this.expertAdvisorMtf3In3.getAlertResult();
+
+        H1RangeWarning warning;
+        H1RangeWarningAnalyzer::build(this.expertAdvisorMtf3In3.getJudgmentElliotAll(),
+            this.config.h1RangeWarningEnabled, this.config.h1RangeWarningJpyPips, alertResult.isBuy,
+            fromElliotAll.h1RangeWarning.conversion, warning);
+        fromElliotAll.h1RangeWarning = warning;
 
         if (fromShowM1Background) {
             background.isEntry = alertResult.isEntry;
@@ -281,6 +296,7 @@ public:
                 );
             } else {
                 snapshot.alert.runId = this.databaseRun.id;
+                snapshot.alert.h1RangeWarning = warning;
                 ZigZagElliotAlertPersistenceService *persistenceService =
                     this.databaseContext.getPersistenceService();
                 bool isSaved = persistenceService != NULL
@@ -708,6 +724,9 @@ private:
      */
     string createInputText() {
         string inputText = "";
+        inputText += "h1RangeWarningEnabled=" + (string)this.config.h1RangeWarningEnabled;
+        inputText += "|h1RangeWarningJpyPips=" + DoubleToString(this.config.h1RangeWarningJpyPips, 8);
+        inputText += "|h1RangeWarningPolicy=H1_ADOPTED_WAVE_SAME_DIRECTION_JPY_ABS_PIPS_V1|";
         inputText += "h1DisplayWaveEntryLimitEnabled="
             + (string)this.config.h1DisplayWaveEntryLimitEnabled;
         inputText += "|h1DirectionCorrectionEnabled="
