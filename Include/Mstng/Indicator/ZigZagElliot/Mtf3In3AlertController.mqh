@@ -17,22 +17,19 @@
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunInputBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
-#include <Mstng\Util\TextHashUtil.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -481,125 +478,8 @@ private:
      * 現在の実行情報をデータベースEntityへ設定する。
      */
     void setDatabaseRun() {
-        ZeroMemory(this.databaseRun);
-        datetime localTime = TimeLocal();
-        datetime marketTime = TimeCurrent();
-        string inputText = this.createInputText();
-
-        this.databaseRun.runUid = StringFormat(
-            "%s_%I64u_%I64d",
-            TimeUtil::formatYyyymmddhhmiss(localTime),
-            GetTickCount64(),
-            ChartID()
-        );
-        this.databaseRun.schemaVersion = 10;
-        this.databaseRun.sourceMode = "LIVE";
-
-        if (Util::isStrategyTester()) {
-            this.databaseRun.sourceMode = "TESTER";
-        }
-
-        this.databaseRun.source = "ZIGZAG_ELLIOT";
-        this.databaseRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
-        this.databaseRun.programVersion = "1.62";
-        if (this.databaseRun.programName == "ZigZagElliot") {
-            this.databaseRun.programVersion = "3.02";
-        }
-
-        this.databaseRun.strategy = "MTF_3in3";
-        this.databaseRun.strategyVersion = "MTF3IN3_V6";
-        if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.databaseRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42";
-            if (this.config.m1DirectionCorrectionEnabled) {
-                this.databaseRun.strategyVersion += "_CORRECTED";
-            }
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_H1
-                && this.config.h1DirectionCorrectionEnabled) {
-            this.databaseRun.strategyVersion = "MTF3IN3_H1_CORRECTED_WAVES_V14";
-        }
-        if (this.marketContext.timeFrame == PERIOD_H1
-                && !this.config.h1H4WaveRestrictionEnabled) {
-            this.databaseRun.strategyVersion = "MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19";
-        }
-        if (this.marketContext.timeFrame == PERIOD_M5) {
-            this.databaseRun.strategyVersion = "MTF3IN3_M5_SPREAD5_V13";
-            if (this.config.m5Mn1AndW1Ema200Required) {
-                this.databaseRun.strategyVersion = "MTF3IN3_M5_MN1_W1_AND_V21";
-            }
-            if (this.config.m5D1ToM5EntryPolicyEnabled) {
-                this.databaseRun.strategyVersion = "MTF3IN3_M5_D1_WAVE_CORRECTION_EMA_H1_NO_FE_WAVES135_V43";
-            }
-        }
-        if (this.marketContext.timeFrame == PERIOD_M15) {
-            this.databaseRun.strategyVersion = "MTF3IN3_M15_HIGHER_FE_V18";
-            if (!this.config.h1H4WaveRestrictionEnabled) {
-                this.databaseRun.strategyVersion = "MTF3IN3_M15_H4_WAVE_UNRESTRICTED_V20";
-            }
-            if (this.config.m15CurrencyEma200DistanceEnabled) {
-                this.databaseRun.strategyVersion = "MTF3IN3_M15_CURRENCY_EMA_DISTANCE_V25";
-            }
-            if (this.config.m15LongMediumCurrencyStrengthEnabled) {
-                this.databaseRun.strategyVersion = "MTF3IN3_M15_LONG_MEDIUM_EXTREME_OR_V30";
-            }
-        }
-        if (this.marketContext.timeFrame == PERIOD_M1
-                && this.config.isMediumShortGapDirectionEnabled(this.marketContext.timeFrame)) {
-            if (this.config.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame)) {
-                this.databaseRun.strategyVersion += "_BOTH_GAP_LM_PULLBACK";
-            } else {
-                this.databaseRun.strategyVersion += "_MS_GAP_CARRY";
-            }
-        } else if (this.config.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame)) {
-            this.databaseRun.strategyVersion += "_LM_GAP_CARRY_V31";
-        }
-
-        this.databaseRun.analysisVersion =
-            ZigZagElliotAnalysisProfile::getAnalysisVersion();
-        this.databaseRun.analysisInputText =
-            ZigZagElliotAnalysisProfile::createCanonicalText();
-        this.databaseRun.analysisInputHash =
-            ZigZagElliotAnalysisProfile::createHash();
-        this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        this.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-        this.databaseRun.sourceChartId = ChartID();
-        this.databaseRun.terminalBuild =
-            (int)TerminalInfoInteger(TERMINAL_BUILD);
-        this.databaseRun.testerFrom = 0;
-        this.databaseRun.testerTo = 0;
-        this.databaseRun.testerModel = "";
-        this.databaseRun.inputText = inputText;
-        this.databaseRun.inputHash = this.createTextHash(inputText);
-        this.databaseRun.startedAt = localTime;
-        this.databaseRun.startedAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        this.databaseRun.marketStartedAt = marketTime;
-        this.databaseRun.marketStartedAtText =
-            TimeUtil::formatYyyymmddhhmiss(marketTime);
-        this.databaseRun.createdAt = localTime;
-        this.databaseRun.createdAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-    }
-
-    /**
-     * 判定とDB保存の設定を比較用文字列として取得する。
-     *
-     * @return 設定文字列
-     */
-    string createInputText() {
-        return Mtf3In3AlertRunInputBuilder::createInputText(this.config, this.marketContext.timeFrame,
-            this.snapshotWriter.getEffectiveDatabaseSaveStartTime());
-    }
-
-    /**
-     * 文字列から比較用のFNV-1aハッシュを作成する。
-     *
-     * @param fromText 対象文字列
-     * @return 符号なし64bit整数の10進文字列
-     */
-    string createTextHash(const string fromText) {
-        return TextHashUtil::createFnv1a64(fromText);
+        Mtf3In3AlertRunBuilder::build(this.config, this.marketContext.timeFrame,
+            this.snapshotWriter.getEffectiveDatabaseSaveStartTime(), this.databaseRun);
     }
 
     /**

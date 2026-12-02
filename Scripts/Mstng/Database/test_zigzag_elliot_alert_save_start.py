@@ -96,6 +96,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
             "controller": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh",
             "writer": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh",
             "run_input": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh",
+            "run_builder": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh",
             "main": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh",
             "strategy": "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh",
             "builder": "Include/Mstng/ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh",
@@ -195,21 +196,21 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("fromEntity.currentBarTime = fromCurrentBarTime;", self.builder)
 
     def test_run_records_configured_effective_start_in_existing_input_hash(self):
-        wrapper = compact(method(self.controller, "createInputText"))
-        self.assertEqual(wrapper, "returnMtf3In3AlertRunInputBuilder::createInputText(this.config,"
-                         "this.marketContext.timeFrame,this.snapshotWriter.getEffectiveDatabaseSaveStartTime());")
+        wrapper = compact(method(self.controller, "setDatabaseRun"))
+        self.assertEqual(wrapper, "Mtf3In3AlertRunBuilder::build(this.config,"
+                         "this.marketContext.timeFrame,this.snapshotWriter.getEffectiveDatabaseSaveStartTime(),this.databaseRun);")
         input_text = method(self.run_input, "createInputText")
         self.assertIn(FIELD + "=", input_text)
         self.assertIn("mtf3In3AlertEffectiveSaveStartTime=", input_text)
         self.assertIn("fromConfig." + FIELD, input_text)
         self.assertIn("fromEffectiveSaveStartTime", input_text)
         self.assertGreaterEqual(input_text.count("formatDatabaseSaveStartTime("), 2)
-        run = compact(method(self.controller, "setDatabaseRun"))
-        self.assertIn("stringinputText=this.createInputText();", run)
-        self.assertIn("this.databaseRun.inputText=inputText;", run)
-        self.assertIn("this.databaseRun.inputHash=this.createTextHash(inputText);", run)
-        self.assertIn("this.databaseRun.testerFrom=0;", run)
-        self.assertIn("this.databaseRun.analysisInputHash=ZigZagElliotAnalysisProfile::createHash();", run)
+        run = compact(method(self.run_builder, "build"))
+        self.assertIn("stringinputText=Mtf3In3AlertRunInputBuilder::createInputText(fromConfig,fromTimeFrame,fromEffectiveSaveStartTime);", run)
+        self.assertIn("fromRun.inputText=inputText;", run)
+        self.assertIn("fromRun.inputHash=TextHashUtil::createFnv1a64(inputText);", run)
+        self.assertIn("fromRun.testerFrom=0;", run)
+        self.assertIn("fromRun.analysisInputHash=ZigZagElliotAnalysisProfile::createHash();", run)
         formatter = method(self.writer, "formatDatabaseSaveStartTime")
         self.assertIn('return "0";', formatter)
         self.assertIn("TIME_DATE | TIME_SECONDS", formatter)

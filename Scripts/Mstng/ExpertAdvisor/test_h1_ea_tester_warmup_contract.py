@@ -701,7 +701,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertNotIn("MathIsValidNumber(m15H4MaxFibonacciExpansionPercent)", initialize)
         self.assertIn("MathIsValidNumber(m15H1MaxFibonacciExpansionPercent)", initialize)
         controller = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh")
-        self.assertIn("Mtf3In3AlertRunInputBuilder::createInputText", method(controller, "createInputText"))
+        self.assertIn("Mtf3In3AlertRunBuilder::build", method(controller, "setDatabaseRun"))
         recorded = re.sub(r"\s+", "", normal_run_input_body())
         self.assertIn(
             'inputText+="|m15H4MaxFibonacciExpansionPercent="+DoubleToString(this.config.m15H4MaxFibonacciExpansionPercent,1);',
@@ -766,9 +766,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertNotIn("h1H4WaveRestrictionEnabled", code_only(source))
                     self.assertNotIn("m5Mn1AndW1Ema200Required", code_only(source))
                     self.assertNotIn("m5D1ToM5EntryPolicyEnabled", code_only(source))
-                text = method(source, "createInputText")
                 if name == "Mtf3In3AlertController":
-                    self.assertIn("Mtf3In3AlertRunInputBuilder::createInputText", text)
+                    self.assertIn("Mtf3In3AlertRunBuilder::build", method(source, "setDatabaseRun"))
                     text = normal_run_input_body()
                     self.assertIn(
                         'if(this.marketContext.timeFrame==PERIOD_H1||this.marketContext.timeFrame==PERIOD_M15)'
@@ -793,12 +792,20 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                         'inputText+="|m5StrengthGapDirectionRequired=false";}}',
                         re.sub(r"\s+", "", text),
                     )
+                else:
+                    text = method(source, "createInputText")
                 for suffix in ("DirectionAlignmentMode", "W1ConfirmationMode", "Ema200ConfirmationMode"):
                     self.assertRegex(
                         text, rf'inputText\s*\+=\s*"\|h1{suffix}="\s*\+\s*'
                         rf"getH1{suffix}Text\(\s*this\.config\.h1{suffix}\s*\)\s*;",
                     )
-                saved = re.sub(r"\s+", "", code_only(method(source, "setDatabaseRun")))
+                run_body = method(source, "setDatabaseRun")
+                if name == "Mtf3In3AlertController":
+                    run_source = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh")
+                    run_body = method(run_source, "build").replace("fromRun", "this.databaseRun").replace("fromConfig", "this.config").replace("fromTimeFrame", "this.marketContext.timeFrame")
+                    run_body = run_body.replace("Mtf3In3AlertRunInputBuilder::createInputText(this.config, this.marketContext.timeFrame, fromEffectiveSaveStartTime)", "this.createInputText()")
+                    run_body = run_body.replace("TextHashUtil::createFnv1a64(inputText)", "this.createTextHash(inputText)")
+                saved = re.sub(r"\s+", "", code_only(run_body))
                 self.assertIn("stringinputText=this.createInputText();", saved)
                 self.assertIn("this.databaseRun.inputText=inputText;", saved)
                 self.assertIn("this.databaseRun.inputHash=this.createTextHash(inputText);", saved)
@@ -806,7 +813,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertIn(
                         'if(this.config.m5D1ToM5EntryPolicyEnabled){'
                         'this.databaseRun.strategyVersion="MTF3IN3_M5_D1_WAVE_CORRECTION_EMA_H1_NO_FE_WAVES135_V43";}',
-                        re.sub(r"\s+", "", method(source, "setDatabaseRun")),
+                        re.sub(r"\s+", "", run_body),
                     )
 
     def test_legacy_ea_uses_policy_and_expands_h1_and_m5_mtf3_history(self):

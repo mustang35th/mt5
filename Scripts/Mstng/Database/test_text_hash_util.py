@@ -1,4 +1,4 @@
-"""Run the shared text hash and both controller adapters on compatibility vectors.
+"""Run the shared text hash and List adapter on compatibility vectors.
 
 Production MQL method bodies run through the existing C# adapter. Only the
 string APIs and unchecked 64-bit arithmetic are supplied; this does not run MT5.
@@ -11,7 +11,7 @@ from test_m5_observation_history_reader import ROOT, code_only, method, run_csha
 
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
-CONTROLLERS = ("Mtf3In3AlertController", "Mtf3In3AlertAllController")
+CONTROLLERS = ("Mtf3In3AlertAllController",)
 UTILITY = ROOT / "Include/Mstng/Util/TextHashUtil.mqh"
 VECTORS = (
     ("", "14695981039346656037"),
@@ -55,7 +55,6 @@ public class MqlApi {
 public class HashFixture {
     public static string Run(string text) {
         return TextHashUtil.createFnv1a64(text) + "|"
-            + new Mtf3In3AlertController().createTextHash(text) + "|"
             + new Mtf3In3AlertAllController().createTextHash(text);
     }
 }
@@ -98,10 +97,12 @@ foreach ($inputText in $inputs) { [HashFixture]::Run([string]$inputText) }
             self.assertRegex(result[0], r"^[0-9]+$")
             self.assertLess(int(result[0]), 1 << 64)
 
-    def test_both_controller_wrappers_preserve_database_hash(self):
+    def test_run_builder_and_list_preserve_database_hash(self):
         for index, (text, expected) in enumerate(VECTORS):
             with self.subTest(vector=index):
-                self.assertEqual(self.results[index], [expected] * 3)
+                self.assertEqual(self.results[index], [expected] * 2)
+        builder = (DIRECTORY / "Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("fromRun.inputHash = TextHashUtil::createFnv1a64(inputText);", method(builder, "build"))
         for name, source in self.controllers.items():
             with self.subTest(controller=name):
                 self.assertIn("#include <Mstng\\Util\\TextHashUtil.mqh>", source)
