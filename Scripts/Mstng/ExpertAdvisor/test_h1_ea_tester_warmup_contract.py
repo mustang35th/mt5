@@ -59,6 +59,13 @@ def method(source: str, name: str) -> str:
     return source[opening + 1:block_end(masked, opening)]
 
 
+def normal_run_input_body():
+    """Keep existing policy assertions while normalizing only the moved input names."""
+    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig")
+    return method(source, "createInputText").replace("fromConfig.", "this.config.").replace(
+        "fromTimeFrame", "this.marketContext.timeFrame")
+
+
 class TesterWarmupWiringTests(unittest.TestCase):
     """Source contracts only: no simulated claim of running the Controller."""
 
@@ -694,7 +701,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertNotIn("MathIsValidNumber(m15H4MaxFibonacciExpansionPercent)", initialize)
         self.assertIn("MathIsValidNumber(m15H1MaxFibonacciExpansionPercent)", initialize)
         controller = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh")
-        recorded = re.sub(r"\s+", "", method(controller, "createInputText"))
+        self.assertIn("Mtf3In3AlertRunInputBuilder::createInputText", method(controller, "createInputText"))
+        recorded = re.sub(r"\s+", "", normal_run_input_body())
         self.assertIn(
             'inputText+="|m15H4MaxFibonacciExpansionPercent="+DoubleToString(this.config.m15H4MaxFibonacciExpansionPercent,1);',
             recorded,
@@ -760,6 +768,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertNotIn("m5D1ToM5EntryPolicyEnabled", code_only(source))
                 text = method(source, "createInputText")
                 if name == "Mtf3In3AlertController":
+                    self.assertIn("Mtf3In3AlertRunInputBuilder::createInputText", text)
+                    text = normal_run_input_body()
                     self.assertIn(
                         'if(this.marketContext.timeFrame==PERIOD_H1||this.marketContext.timeFrame==PERIOD_M15)'
                         '{inputText+="|h1H4WaveRestrictionEnabled="'

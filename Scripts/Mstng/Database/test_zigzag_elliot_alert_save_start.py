@@ -95,6 +95,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
             "config": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh",
             "writer": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh",
+            "run_input": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh",
             "main": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh",
             "strategy": "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh",
             "builder": "Include/Mstng/ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh",
@@ -194,11 +195,14 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("fromEntity.currentBarTime = fromCurrentBarTime;", self.builder)
 
     def test_run_records_configured_effective_start_in_existing_input_hash(self):
-        input_text = method(self.controller, "createInputText")
+        wrapper = compact(method(self.controller, "createInputText"))
+        self.assertEqual(wrapper, "returnMtf3In3AlertRunInputBuilder::createInputText(this.config,"
+                         "this.marketContext.timeFrame,this.snapshotWriter.getEffectiveDatabaseSaveStartTime());")
+        input_text = method(self.run_input, "createInputText")
         self.assertIn(FIELD + "=", input_text)
         self.assertIn("mtf3In3AlertEffectiveSaveStartTime=", input_text)
-        self.assertIn("this.config." + FIELD, input_text)
-        self.assertIn("this.snapshotWriter.getEffectiveDatabaseSaveStartTime()", input_text)
+        self.assertIn("fromConfig." + FIELD, input_text)
+        self.assertIn("fromEffectiveSaveStartTime", input_text)
         self.assertGreaterEqual(input_text.count("formatDatabaseSaveStartTime("), 2)
         run = compact(method(self.controller, "setDatabaseRun"))
         self.assertIn("stringinputText=this.createInputText();", run)

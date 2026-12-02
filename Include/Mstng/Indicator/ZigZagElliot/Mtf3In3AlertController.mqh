@@ -10,7 +10,6 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 
 #include <Arrays\ArrayString.mqh>
-#include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
@@ -25,6 +24,7 @@
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunInputBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
@@ -588,130 +588,8 @@ private:
      * @return 設定文字列
      */
     string createInputText() {
-        string inputText = "";
-        inputText += "h1RangeWarningEnabled=" + (string)this.config.h1RangeWarningEnabled;
-        inputText += "|h1RangeWarningJpyPips=" + DoubleToString(this.config.h1RangeWarningJpyPips, 8);
-        inputText += "|h1RangeWarningPolicy=H1_ADOPTED_WAVE_SAME_DIRECTION_JPY_ABS_PIPS_V1|";
-        inputText += "h1DisplayWaveEntryLimitEnabled="
-            + (string)this.config.h1DisplayWaveEntryLimitEnabled;
-        inputText += "|h1DirectionCorrectionEnabled="
-            + (string)this.config.h1DirectionCorrectionEnabled;
-        if (this.marketContext.timeFrame == PERIOD_M1) {
-            inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
-            inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-            inputText += "|m1Ema200DirectionPolicy=H1_ONLY";
-            inputText += "|m1Ema200DistancePolicy=NONE";
-            inputText += "|m1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY";
-            inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
-            inputText += "|m1M5GmmaRequired=false";
-            inputText += "|m1CurrencyStrengthGapDirectionMode="
-                + IntegerToString((int)this.config.m1CurrencyStrengthGapDirectionMode);
-            if (this.config.isLongMediumGapDirectionEnabled(PERIOD_M1)) {
-                inputText += "|m1LongMediumPullback=MIN_GAP_4_LAST_ADVERSE_CHANGE_1";
-            }
-
-            inputText += "|m1DirectionCorrectionEnabled="
-                + (string)this.config.m1DirectionCorrectionEnabled;
-            if (this.config.m1DirectionCorrectionEnabled) {
-                inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED";
-            }
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_H1
-                || this.marketContext.timeFrame == PERIOD_M15) {
-            inputText += "|h1H4WaveRestrictionEnabled="
-                + (string)this.config.h1H4WaveRestrictionEnabled;
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_M5) {
-            inputText += "|m5Mn1AndW1Ema200Required="
-                + (string)this.config.m5Mn1AndW1Ema200Required;
-            inputText += "|m5D1ToM5EntryPolicyEnabled="
-                + (string)this.config.m5D1ToM5EntryPolicyEnabled;
-            if (this.config.m5D1ToM5EntryPolicyEnabled) {
-                inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
-                inputText += "|m5Ema200ConfirmationMode=H1_ONLY";
-                inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
-                inputText += "|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";
-                inputText += "|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-                inputText += "|m5LongMediumStrengthCondition=DIRECTION_ONLY";
-                inputText += "|m5MediumShortStrengthCondition=DIRECTION_ONLY";
-                inputText += "|m5CurrencyStrengthMinimumRankDifference=1";
-                inputText += "|m5StrengthGapDirectionRequired=false";
-            }
-        }
-
-        inputText += "|h1W1ConfirmationMode="
-            + getH1W1ConfirmationModeText(
-                this.config.h1W1ConfirmationMode
-            );
-        inputText += "|h1DirectionAlignmentMode="
-            + getH1DirectionAlignmentModeText(
-                this.config.h1DirectionAlignmentMode
-            );
-        inputText += "|h1Ema200ConfirmationMode="
-            + getH1Ema200ConfirmationModeText(
-                this.config.h1Ema200ConfirmationMode
-            );
-        if (this.marketContext.timeFrame == PERIOD_M15) {
-            inputText += "|m15H4MaxFibonacciExpansionPercent="
-                + DoubleToString(this.config.m15H4MaxFibonacciExpansionPercent, 1);
-            inputText += "|m15H1MaxFibonacciExpansionPercent="
-                + DoubleToString(this.config.m15H1MaxFibonacciExpansionPercent, 1);
-            inputText += "|m15CurrencyEma200DistanceEnabled="
-                + (string)this.config.m15CurrencyEma200DistanceEnabled;
-            if (this.config.m15CurrencyEma200DistanceEnabled) {
-                inputText += "|m15Ema200DistancePolicy=QUOTE_JPY_50_OTHER_25_PIPS_BEFORE_COUNT";
-            }
-            inputText += "|m15LongMediumCurrencyStrengthEnabled="
-                + (string)this.config.m15LongMediumCurrencyStrengthEnabled;
-            if (this.config.m15LongMediumCurrencyStrengthEnabled) {
-                inputText += "|m15LongMediumStrengthCondition=RANK_DIFFERENCE_OR_DIRECTIONAL_EXTREME";
-                inputText += "|m15CurrencyStrengthMinimumRankDifference=2";
-                inputText += "|m15MediumShortStrengthCondition=NOT_REQUIRED";
-                inputText += "|m15StrengthExtremeRankException=true";
-            }
-        }
-        if (this.config.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame)) {
-            inputText += "|longMediumGapDirectionEnabled=true";
-            inputText += "|longMediumGapCompareSeconds=300";
-            inputText += "|longMediumGapCarryRule=LAST_NON_ZERO_CHANGE";
-            inputText += "|longMediumGapMissingRule=RESET_UNKNOWN";
-            inputText += "|longMediumGapLookbackDays=30";
-        }
-
-        if (this.config.isMediumShortGapDirectionEnabled(this.marketContext.timeFrame)) {
-            inputText += "|mediumShortGapDirectionEnabled=true";
-            inputText += "|mediumShortGapCompareSeconds=300";
-            inputText += "|mediumShortGapCarryRule=LAST_NON_ZERO_CHANGE";
-            inputText += "|mediumShortGapMissingRule=RESET_UNKNOWN";
-            inputText += "|mediumShortGapLookbackDays=30";
-        }
-
-        inputText += "|currencyStrengthEnabled="
-            + (string)this.config.currencyStrengthEnabled;
-        inputText += "|currencyStrengthEntryFilterEnabled="
-            + (string)this.config.currencyStrengthEntryFilterEnabled;
-        inputText += "|currencyStrengthDatabaseProfile="
-            + IntegerToString(
-                (int)this.config.currencyStrengthDatabaseProfile
-            );
-        inputText += "|currencyStrengthVoteWeightMode="
-            + IntegerToString(
-                (int)this.config.currencyStrengthVoteWeightMode
-            );
-        inputText += "|mtf3In3AlertTesterSaveStartTime="
-            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                this.config.mtf3In3AlertTesterSaveStartTime
-            );
-        inputText += "|mtf3In3AlertEffectiveSaveStartTime="
-            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
-            );
-
-        inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
-
-        return inputText;
+        return Mtf3In3AlertRunInputBuilder::createInputText(this.config, this.marketContext.timeFrame,
+            this.snapshotWriter.getEffectiveDatabaseSaveStartTime());
     }
 
     /**
