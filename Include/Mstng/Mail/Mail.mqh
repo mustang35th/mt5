@@ -8,7 +8,6 @@
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\Mail\Ema200DistanceMailPolicy.mqh>
 #include <Mstng\Mail\MailValidationFileWriter.mqh>
@@ -85,11 +84,7 @@ public:
         }
 
         if (fromSource.h1RangeWarning.enabled) {
-            H1RangeWarning warning;
-            H1RangeWarningAnalyzer::build(selectedAnalysis, true, fromSource.h1RangeWarning.threshold,
-                selectedAnalysis.elliotCurrent.isBuy, fromSource.h1RangeWarning.conversion, warning);
-            fromSource.h1RangeWarning = warning;
-            body = warning.text() + "\n\n" + body;
+            body = fromSource.h1RangeWarning.text() + "\n\n" + body;
         }
 
         // GMO対象の通貨名の直前に、通常・補正共通の目印を付ける。

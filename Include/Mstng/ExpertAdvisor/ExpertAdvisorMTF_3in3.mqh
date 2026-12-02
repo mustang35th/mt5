@@ -9,6 +9,7 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF_3IN3_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF_3IN3_MQH
 
+#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentResult.mqh>
@@ -94,6 +95,14 @@ public:
      */
     Mtf3In3JudgeStep getJudgeStep() const {
         return this.judgeStep;
+    }
+
+    /**
+     * 通常版が設定したH1値幅注意を、通知前に確定する場合true。
+     * 他の呼出元は既定のfalseを維持し、注意情報を変更しない。
+     */
+    void setH1RangeWarningPreparationEnabled(const bool fromEnabled) {
+        this.h1RangeWarningPreparationEnabled = fromEnabled;
     }
 
     /**
@@ -249,6 +258,26 @@ protected:
         this.judgeStep = MTF3IN3_JUDGE_NOT_EVALUATED;
         this.resetTimeFrameDirectionAlignmentResult();
         this.resetTimeFrameHigherConfirmationResult();
+    }
+
+    /**
+     * 採用分析と取得済みレートから注意結果を一度だけ確定し、メール・保存で共有する。
+     */
+    virtual void prepareAlertNotification() override {
+        if (!this.h1RangeWarningPreparationEnabled) {
+            return;
+        }
+
+        ElliotAll *sourceAnalysis = this.getSourceElliotAll();
+        if (sourceAnalysis == NULL) {
+            return;
+        }
+
+        H1RangeWarning warning;
+        H1RangeWarningAnalyzer::build(this.elliotAll, sourceAnalysis.h1RangeWarning.enabled,
+            sourceAnalysis.h1RangeWarning.threshold, this.isBuy, sourceAnalysis.h1RangeWarning.conversion,
+            warning);
+        sourceAnalysis.h1RangeWarning = warning;
     }
 
     /**
@@ -597,6 +626,9 @@ protected:
     
     
 private:
+    /** 通常版のH1値幅注意を通知前に確定する場合true。分析間で保持する設定。 */
+    bool h1RangeWarningPreparationEnabled;
+
     /** 最後に実行した共通シグナル判定の停止位置。 */
     Mtf3In3JudgeStep judgeStep;
 
@@ -709,6 +741,7 @@ private:
 
         this.init(fromMarketContext, fromIsDrawArrow);
 
+        this.h1RangeWarningPreparationEnabled = false;
         this.h1DirectionAlignmentMode = fromH1DirectionAlignmentMode;
         this.h1Ema200ConfirmationMode = fromH1Ema200ConfirmationMode;
         this.h1W1ConfirmationMode = fromH1W1ConfirmationMode;

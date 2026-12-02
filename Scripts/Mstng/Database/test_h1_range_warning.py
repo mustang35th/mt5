@@ -41,6 +41,11 @@ class H1RangeWarningTests(unittest.TestCase):
         mail_block = syntax(mail[mail_start:mail.index("        // GMO", mail_start)])
         mail_block = mail_block.replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
         mail_block = mail_block.replace("H1RangeWarningAnalyzer", "Analyzer")
+        strategy = (BASE / "ExpertAdvisor/ExpertAdvisorMTF_3in3.mqh").read_text(encoding="utf-8-sig")
+        prepare = syntax(method(strategy, "prepareAlertNotification"))
+        prepare = re.sub(r"\bElliotAll\s*\*", "ElliotAll ", prepare)
+        prepare = prepare.replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
+        prepare = prepare.replace("H1RangeWarningAnalyzer", "Analyzer")
         source = "using System;using System.Globalization;\n"+conversion_fixture()+warning_fixture()+r'''
 public class Context {public int timeFrame=16385;public string symbolName="USDJPY";}
 public class ZigZagPoint {public double pipsDiff=100;}
@@ -56,6 +61,13 @@ public class Analyzer {
 '''+body+r'''}
  public static string decorate(ElliotAll fromSource,ElliotAll selectedAnalysis,string body){
 '''+mail_block+r'''return body;}
+}
+public class Strategy {
+ public bool h1RangeWarningPreparationEnabled,isBuy;
+ public ElliotAll source,elliotAll;
+ public ElliotAll getSourceElliotAll(){return source;}
+ public void prepareAlertNotification(){
+'''+prepare+r'''}
 }
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -84,10 +96,20 @@ public class Fixture {
   rate.status="IDENTITY";rate.rate=1;rate.pipSize=0.01;rate.rateTime=0;rate.symbolName="JPY";
   var original=new ElliotAll();original.h1RangeWarning.enabled=true;original.h1RangeWarning.threshold=100;original.h1RangeWarning.conversion=rate;
   var adopted=new ElliotAll();adopted.elliotCurrent.isBuy=false;adopted.h1.wave.isUptrend=false;adopted.h1.wave.point.pipsDiff=150;
+  var strategy=new Strategy{source=original,elliotAll=adopted,isBuy=false};
+  strategy.prepareAlertNotification();Check(original.h1RangeWarning.status=="UNRECORDED","other callers do not enable preparation");
+  strategy.h1RangeWarningPreparationEnabled=true;strategy.prepareAlertNotification();
+  Check(original.h1RangeWarning.status=="WARN"&&original.h1RangeWarning.jpyPips==150,"warning finalized without mail or drawing");
+  var frozen=original.h1RangeWarning;adopted.h1.wave.point.pipsDiff=20;adopted.h1.wave.isUptrend=true;
   string mail=Analyzer.decorate(original,adopted,"ENTRY BODY");
   Check(mail.Contains("H1値幅大")&&mail.Contains("▼ 150.0")&&mail.EndsWith("ENTRY BODY"),"mail uses adopted wave and preserves body");
   Check(original.h1RangeWarning.jpyPips==150&&original.h1RangeWarning.conversion.capturedTime==1000,"mail retains frozen values for persistence");
-  original.h1RangeWarning.enabled=false;Check(Analyzer.decorate(original,adopted,"ENTRY BODY")=="ENTRY BODY","disabled mail unchanged");
+  Check(Object.ReferenceEquals(frozen,original.h1RangeWarning),"mail does not replace or recompute the result");
+  original.h1RangeWarning.enabled=false;strategy.prepareAlertNotification();
+  Check(original.h1RangeWarning.status=="OFF"&&Analyzer.decorate(original,adopted,"ENTRY BODY")=="ENTRY BODY","disabled result is shared but not included in mail");
+  original.h1RangeWarning.enabled=true;original.h1RangeWarning.conversion=new JpyPipConversion();strategy.prepareAlertNotification();
+  Check(original.h1RangeWarning.status=="UNKNOWN"&&Analyzer.decorate(original,adopted,"ENTRY BODY").Contains(original.h1RangeWarning.text()),"unavailable conversion produces identical mail result");
+  strategy.source=null;strategy.prepareAlertNotification();
   rate.status="DIRECT_BID";rate.symbolName="USDJPY";rate.rateTime=990;rate.rate=1e308;rate.pipSize=1;
   Analyzer.build(adopted,true,100,false,rate,warning);Check(warning.status=="UNKNOWN"&&!warning.hasJpyPips&&warning.jpyPips==0,"conversion overflow never stored as infinity");
   return "PASS";
@@ -95,6 +117,26 @@ public class Fixture {
 }
 '''
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_warning_is_finalized_before_notification_and_reused_for_storage(self):
+        base = (BASE / "ExpertAdvisor/AbstractExpertAdvisor.mqh").read_text(encoding="utf-8-sig")
+        strategy = (BASE / "ExpertAdvisor/ExpertAdvisorMTF_3in3.mqh").read_text(encoding="utf-8-sig")
+        controller = (BASE / "Indicator/ZigZagElliot/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
+        mail = (BASE / "Mail/Mail.mqh").read_text(encoding="utf-8-sig")
+        analyze = method(base, "analyze")
+        self.assertLess(analyze.index("this.setEntry();"), analyze.index("this.prepareAlertNotification();"))
+        self.assertLess(analyze.index("this.prepareAlertNotification();"), analyze.index("if (this.isDrawArrow)"))
+        self.assertRegex(analyze, r"if \(this.isAlert\)\s*\{\s*this.prepareAlertNotification\(\);")
+        self.assertEqual(analyze.count("this.prepareAlertNotification();"), 1)
+        self.assertIn("this.h1RangeWarningPreparationEnabled = false;", method(strategy, "initialize"))
+        self.assertIn("setH1RangeWarningPreparationEnabled(true)", method(controller, "initialize"))
+        execute = method(controller.replace("M1EntryBackgroundResult execute(", "bool execute("), "execute")
+        self.assertLess(execute.index("h1RangeWarning.clear()"), execute.index(".analyze("))
+        self.assertLess(execute.index("JpyPipConversionCapture::capture"), execute.index(".analyze("))
+        self.assertIn("fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext", execute)
+        self.assertNotIn("H1RangeWarningAnalyzer::build", execute)
+        self.assertNotIn("H1RangeWarningAnalyzer", mail)
+        self.assertNotRegex(mail, r"fromSource\.h1RangeWarning\s*=")
 
     def test_panel_highlights_values_and_preserves_entry_display(self):
         source = (panel_tests.ElliotPanelViewTests().panel_source()+conversion_fixture()+warning_fixture()

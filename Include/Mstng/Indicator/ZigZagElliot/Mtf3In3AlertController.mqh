@@ -18,7 +18,6 @@
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
@@ -151,6 +150,7 @@ public:
             return false;
         }
 
+        this.expertAdvisorMtf3In3.setH1RangeWarningPreparationEnabled(true);
         this.snapshotWriter.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
         this.initializeDatabase();
 
@@ -218,12 +218,6 @@ public:
         Mtf3In3AlertResult alertResult =
             this.expertAdvisorMtf3In3.getAlertResult();
 
-        H1RangeWarning warning;
-        H1RangeWarningAnalyzer::build(this.expertAdvisorMtf3In3.getJudgmentElliotAll(),
-            this.config.h1RangeWarningEnabled, this.config.h1RangeWarningJpyPips, alertResult.isBuy,
-            fromElliotAll.h1RangeWarning.conversion, warning);
-        fromElliotAll.h1RangeWarning = warning;
-
         if (fromShowM1Background) {
             background.isEntry = alertResult.isEntry;
             background.isBuy = alertResult.isBuy;
@@ -251,7 +245,7 @@ public:
 
         if (isDatabaseSaveAllowed) {
             this.snapshotWriter.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3,
-                warning, this.databaseRun, this.databaseContext, this.testerProgress);
+                fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext, this.testerProgress);
         }
 
         if (this.alertCsvEnabled) {

@@ -220,6 +220,10 @@ public:
             this.setStopLoss();
         }
         
+        if (this.isAlert) {
+            this.prepareAlertNotification();
+        }
+
         if (this.isDrawArrow) {
             this.drawArrow();
         }
@@ -442,6 +446,13 @@ protected:
      * 派生EAが保持する1回の分析固有結果を初期化する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() {
+    }
+
+    /**
+     * 判定が確定したアラートの付加情報を、描画・メール送信前に準備する。
+     * 描画無効時も呼び、後続の保存処理へ同じ結果を渡す。既定では何もしない。
+     */
+    virtual void prepareAlertNotification() {
     }
 
     /**
