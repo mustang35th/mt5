@@ -1,0 +1,106 @@
+"""Exercise production marker draw passes and registry writes with chart API stubs."""
+import re
+import unittest
+
+from test_elliot_panel import API
+from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp
+
+
+class MarkerDiffTests(unittest.TestCase):
+    def test_reuse_scroll_selection_missing_rates_and_retry(self):
+        methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+            "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
+            "prepareMarkerRates", "findMarkerRateIndex", "hourRepresentativeIndex", "shorten"))
+        methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
+        methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
+        methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
+        methods = methods.replace("positionX, positionY) ||", "ref positionX, ref positionY) ||")
+        methods = methods.replace("this.shorten(", "shorten(")
+        source = r'''
+using System;using System.Linq;using System.Globalization;using System.Collections.Generic;
+'''+API+registry_fixture()+r'''
+public class MqlRates { public long time; public double low=1; }
+public class M5ObservationHistoryRecord {
+ public long barTime,id=1,captureTime;public bool isPreviousRun;
+ public int[] frames={0,1,2,3,4,5,6};
+}
+public class SavedData { public long savedTime;public string hint=""; }
+public class Panel {
+ public bool saved;public long time;
+ public bool isSavedMode(){return saved;}public long getSavedAlertId(){return 0;}
+ public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
+ public void requestBringToFront(){}public void updateSaved(SavedData data){}public void draw(){}
+}
+public class ElliotPanelSavedAdapter {
+ public static void build(M5ObservationHistoryRecord row,string symbol,int digits,SavedData data){data.savedTime=row.barTime;}
+ public static void keepH1(SavedData data){}
+}
+public class Fixture : MqlApi {
+ const int ANCHOR_CENTER=4,clrDimGray=20;
+ public long chartId=0,selectedTime,hoverTime;
+ string prefix="Saved-";
+ DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
+ Panel panel=new Panel();SavedData savedPanelData=new SavedData();
+ public int markerCount,markerRateCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
+ bool drawingSucceeded=true,failRates;
+ int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
+ MqlRates[] markerRates=new MqlRates[0];
+ string ChartSymbol(long chart){return "EURUSD";}int ChartPeriod(long chart){return period;}
+ void updatePanelNavigation(M5ObservationHistoryRecord[] rows){}
+ bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows){return false;}
+ static int waveColor(int frame){return frame;}
+ int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
+  if(failRates)return -1;
+  var values=new List<MqlRates>();int step=frame==PERIOD_H1 ? 3600 : 300;
+  for(long time=start;time<=end;time+=step)values.Add(new MqlRates{time=time});
+  rates=values.ToArray();return rates.Length;
+ }
+ bool ChartTimePriceToXY(long chart,int pane,long time,double price,ref int x,ref int y){
+  x=30+(int)(time/300)+offset;y=80;return true;
+ }
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public string Run(){
+  var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+  Check(draw(rows,"ready",5),"initial draw");
+  var first=Objects["Saved-Marker-3600"];var second=Objects["Saved-Marker-3900"];
+  ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);
+  ResetCounts();Check(draw(rows,"ready",5),"repeat draw");
+  Check(CreateCalls==0 && DeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,"unchanged pass sends no marker writes");
+  Check(ReferenceEquals(first,Objects["Saved-Marker-3600"]),"identity retained");
+  offset=8;ResetCounts();Check(draw(rows,"ready",5),"scroll");
+  Check(SetIntegerCalls==2 && SetStringCalls==0 && CreateCalls==0,"only two x coordinates change");
+  Check(markerXs[0]==50 && markerIndexes[1]==1,"hit coordinates refreshed");
+  panel.saved=true;panel.time=3900;ResetCounts();Check(draw(rows,"ready",5),"selection");
+  Check(SetIntegerCalls==1 && second.numbers[OBJPROP_COLOR]==clrGold,"selection changes only color");
+  panel.saved=false;rows[0].id=0;rows[1].isPreviousRun=true;
+  Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="?" && second.texts[OBJPROP_TEXT]=="○","missing and previous run symbols");
+  rows[0].id=2;Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="●","missing record arrives");
+  ResetCounts();Check(draw(new[]{rows[1]},"ready",5),"trim window");
+  Check(DeleteCalls==1 && !Objects.ContainsKey("Saved-Marker-3600") && ReferenceEquals(second,Objects["Saved-Marker-3900"]),"only departed marker removed");
+  Check(markerIndexes[0]==0 && markerCount==1,"index changes with record array");
+  failRates=true;Check(draw(rows,"waiting",5) && markerCount==0,"rates failure has no stale hits");
+  Check(!Objects.ContainsKey("Saved-Marker-3900") && Objects.ContainsKey("Saved-Status"),"rates failure removes stale markers");
+  failRates=false;Check(draw(rows,"ready",5),"rates recover");
+  FailSetName="Saved-Marker-3600";FailSetProperty=OBJPROP_COLOR;rows[0].frames[6]=77;
+  Check(!draw(rows,"ready",5),"write failure propagated");
+  FailSetName="";Check(draw(rows,"ready",5) && Objects["Saved-Marker-3600"].numbers[OBJPROP_COLOR]==77,"write retry");
+  ObjectDelete(0,"Saved-Marker-3600");DrawChartObjectRegistry.registryTick+=8000;
+  Check(draw(rows,"ready",5) && Objects.ContainsKey("Saved-Marker-3600"),"deleted marker restored at audit");
+  period=PERIOD_H1;rows[0].captureTime=4000;rows[1].captureTime=4100;
+  Check(draw(rows,"ready",5) && markerCount==1 && markerIndexes[0]==1,"hour representative");
+  rows[0].captureTime=4200;Check(draw(rows,"ready",5),"hour representative changes");
+  Check(Objects.ContainsKey("Saved-Marker-3600") && !Objects.ContainsKey("Saved-Marker-3900") && markerIndexes[0]==0,"old representative removed");
+  Check(draw(new M5ObservationHistoryRecord[0],"empty",5) && markerCount==0,"empty result");
+  Check(!Objects.Keys.Any(name=>name.StartsWith("Saved-Marker-")),"empty clears all markers");
+  Check(draw(rows,"ready",5),"restore");Width=0;Check(!draw(rows,"ready",5) && markerCount==0,"invalid dimensions clear");Width=1400;
+  Check(draw(rows,"ready",5),"dimensions recover");clear();
+  Check(Objects.Count==1 && Objects.ContainsKey("Other") && markerCount==0,"clear only owned objects");
+  Check(draw(rows,"ready",5),"reuse after clear");
+  return "PASS";
+ }
+'''+methods+"}\n"
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
 
@@ -14,7 +15,7 @@ public:
     /**
      * 描画先とこのインスタンスが所有する接頭辞を保持する。
      */
-    DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix) {
+    DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix) : markerObjects(true) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.selectedTime = 0;
@@ -71,6 +72,7 @@ public:
      * 目印・状態表示・詳細を消去し、選択を解除する。
      */
     void clear() {
+        this.markerObjects.clear();
         if (this.prefix != "") {
             ObjectsDeleteAll(this.chartId, this.prefix, 0, -1);
         }
@@ -88,7 +90,8 @@ public:
     }
 
     /**
-     * 表示範囲のキャッシュだけを描画する。選択は同じM5時刻が残る場合に維持する。
+     * 表示範囲のキャッシュだけを描画し、同じ時刻の目印は変更した設定だけを更新する。
+     * 選択は同じM5時刻が残る場合に維持し、不要になった目印だけを削除する。
      *
      * @param fromRecords 表示する時刻順の観測。idが0の行は未収録。
      * @param fromStatus DB読取状態と対象Runの説明。
@@ -101,7 +104,7 @@ public:
             return false;
         }
 
-        ObjectsDeleteAll(this.chartId, this.prefix, 0, -1);
+        ObjectsDeleteAll(this.chartId, this.prefix + "Hover", 0, -1);
         this.hoverTime = 0;
         this.markerCount = 0;
         this.drawingSucceeded = true;
@@ -110,6 +113,7 @@ public:
         this.chartWidth = width;
         this.chartHeight = height;
         if (width <= 0 || height <= 0) {
+            this.markerObjects.clear();
             return false;
         }
 
@@ -117,9 +121,11 @@ public:
         if (ArrayResize(this.markerXs, recordCount) != recordCount
                 || ArrayResize(this.markerYs, recordCount) != recordCount
                 || ArrayResize(this.markerIndexes, recordCount) != recordCount) {
+            this.markerObjects.clear();
             return false;
         }
 
+        this.markerObjects.begin(this.chartId);
         this.selectedTime = 0;
         if (this.panel != NULL && this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0) {
             this.selectedTime = this.panel.getSavedTime();
@@ -147,6 +153,8 @@ public:
         int statusY = MathMax(20, height - 142);
         this.drawLabel("Status", this.shorten(status, MathMax(8, (width - 24) / 11)),
             12, statusY, 8, clrSilver, this.shorten(status, 159), 8);
+        bool markersFinished = this.markerObjects.finish();
+        this.drawingSucceeded = markersFinished && this.drawingSucceeded;
         if (this.panel != NULL) {
             this.panel.beginDrawBatch();
             this.panel.requestBringToFront();
@@ -303,6 +311,9 @@ private:
 
     /** このインスタンスだけが使用するオブジェクト接頭辞。 */
     string prefix;
+
+    /** 目印と状態表示の名前・送信済み設定。ホバー表示は別に管理する。 */
+    DrawChartObjectRegistry markerObjects;
 
     /** 詳細表示中のM5バー開始時刻。0は未選択。 */
     datetime selectedTime;
@@ -983,6 +994,14 @@ private:
             const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
             const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
         string name = this.prefix + fromKey;
+        if (fromKey == "Status" || StringFind(fromKey, "Marker-") == 0) {
+            bool cachedSuccess = this.drawCachedLabel(name, fromText, fromX, fromY,
+                fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
+            this.drawingSucceeded = this.drawingSucceeded && cachedSuccess;
+
+            return cachedSuccess;
+        }
+
         if (!this.createObject(name, OBJ_LABEL)) {
             return false;
         }
@@ -1001,6 +1020,32 @@ private:
         this.drawingSucceeded = this.drawingSucceeded && success;
 
         return success;
+    }
+
+    /**
+     * 目印・状態表示の変更した設定だけを送信する。失敗した設定は次回再試行する。
+     */
+    bool drawCachedLabel(const string fromName, const string fromText, const int fromX, const int fromY,
+            const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
+            const ENUM_ANCHOR_POINT fromAnchor) {
+        if (!this.markerObjects.ensure(fromName, OBJ_LABEL)) {
+            return false;
+        }
+
+        return this.markerObjects.setInteger(fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && this.markerObjects.setInteger(fromName, OBJPROP_ANCHOR, fromAnchor)
+            && this.markerObjects.setInteger(fromName, OBJPROP_XDISTANCE, fromX)
+            && this.markerObjects.setInteger(fromName, OBJPROP_YDISTANCE, fromY)
+            && this.markerObjects.setInteger(fromName, OBJPROP_COLOR, fromColor)
+            && this.markerObjects.setInteger(fromName, OBJPROP_FONTSIZE, fromSize)
+            && this.markerObjects.setInteger(fromName, OBJPROP_BACK, false)
+            && this.markerObjects.setInteger(fromName, OBJPROP_SELECTABLE, false)
+            && this.markerObjects.setInteger(fromName, OBJPROP_SELECTED, false)
+            && this.markerObjects.setInteger(fromName, OBJPROP_HIDDEN, true)
+            && this.markerObjects.setInteger(fromName, OBJPROP_ZORDER, fromZOrder)
+            && this.markerObjects.setString(fromName, OBJPROP_FONT, "MS Gothic")
+            && this.markerObjects.setString(fromName, OBJPROP_TEXT, fromText)
+            && this.markerObjects.setString(fromName, OBJPROP_TOOLTIP, fromTooltip);
     }
 
     /**
