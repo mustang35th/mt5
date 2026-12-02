@@ -43,7 +43,7 @@ public:
     /** 詳細・追加指標の列数。 */
     int detailColumns;
 
-    /** 現在は12項目、保存はJPY換算を含む13項目。 */
+    /** JPY換算を表示する場合は13項目、省略する場合は12項目。 */
     int detailCount;
 
     /** 一覧を表示できる場合true。 */
@@ -140,7 +140,7 @@ public:
      * @param fromHasSelection 選択行が存在する場合true。
      * @param fromExtraCount 選択行の追加指標数。0から8へ制限する。
      * @param fromExpanded 詳細を展開する場合true。
-     * @param fromSaved 保存時のJPY換算欄を追加する場合true。
+     * @param fromSaved JPY換算欄を追加する場合true。現在・保存の共通パネルではともにtrue。
      */
     void calculate(const int fromRowCount, const bool fromHasSelection,
             const int fromExtraCount, const bool fromExpanded, const bool fromSaved = false) {

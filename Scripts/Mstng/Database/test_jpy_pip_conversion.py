@@ -57,7 +57,7 @@ def panel_jpy_fixture():
     from test_elliot_panel import syntax
     source = (BASE / "Draw/ElliotPanelJpyAdapter.mqh").read_text(encoding="utf-8-sig")
     body = syntax(method(source, "apply")).replace(", converted)", ", ref converted)")
-    return "public class ElliotPanelJpyAdapter : MqlApi { public static void apply(JpyPipConversion fromConversion,ElliotPanelData fromData) {" + body + "}}\n"
+    return "public class ElliotPanelJpyAdapter : MqlApi { public static void apply(JpyPipConversion fromConversion,ElliotPanelData fromData,bool fromSaved=true) {" + body + "}}\n"
 
 
 def migration_columns():
@@ -70,6 +70,20 @@ def migration_columns():
 
 
 class JpyPipConversionTests(unittest.TestCase):
+    def test_live_capture_is_bound_to_analysis_not_panel_redraw(self):
+        source = (BASE / "Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        execute = method(source, "execute")
+        capture = "JpyPipConversionCapture::capture"
+        self.assertEqual(source.count(capture), 1)
+        self.assertLess(execute.index("this.liveJpyConversion.clear()"), execute.index("this.analysisController.analyze("))
+        self.assertLess(execute.index("if (!analysisSucceeded)"), execute.index(capture))
+        self.assertLess(execute.index("if (analysisEndBarTime == 0)"), execute.index(capture))
+        self.assertLess(execute.index(capture), execute.index("this.chartController.drawAll("))
+        self.assertIn("this.liveJpyConversion.clear()", method(source, "destroy"))
+        redraw = method(source, "updateElliotPanelLive")
+        self.assertIn("ElliotPanelJpyAdapter::apply(this.liveJpyConversion, data, false)", redraw)
+        self.assertNotIn(capture, redraw)
+
     def test_quote_capture_and_frozen_conversion(self):
         capture = capture_methods()
         adapted = "using System;using System.Collections.Generic;\n" + conversion_fixture() + r'''
@@ -215,6 +229,16 @@ public class JpyPanelTest : MqlApi {
         ElliotPanelJpyAdapter.apply(rate,data);
         Check(data.frames[0].jpyPipsText=="30.0 pips" && data.frames[1].jpyPipsText=="-15.0 pips","same frozen rate for both frames");
         Check(data.frames[0].jpyPipsTooltip.Contains("USDJPY Bid") && data.frames[0].jpyPipsTooltip.Contains("150.00000000"),"source and rate explained");
+        Check(data.frames[0].jpyPipsTooltip.Contains("保存時換算"),"saved mode labeled");
+        ElliotPanelJpyAdapter.apply(rate,data,false);
+        Check(data.frames[0].jpyPipsText=="30.0 pips" && data.frames[1].jpyPipsText=="-15.0 pips","live mode shares the same rate across frames");
+        Check(data.frames[0].jpyPipsTooltip.Contains("現在換算（分析更新時）") && data.frames[0].jpyPipsTooltip.Contains("現在取得 SRV") && !data.frames[0].jpyPipsTooltip.Contains("保存取得"),"live tooltip identifies capture mode");
+        rate.rate=160;ElliotPanelJpyAdapter.apply(rate,data,false);
+        Check(data.frames[0].jpyPipsText=="32.0 pips","new capture updates conversion");
+        rate.clear();ElliotPanelJpyAdapter.apply(rate,data,false);
+        Check(data.frames[0].jpyPipsText=="—" && data.frames[0].jpyPipsTooltip.Contains("現在レート未取得"),"live missing value clears prior conversion");
+        rate.status="UNAVAILABLE";ElliotPanelJpyAdapter.apply(rate,data,false);
+        Check(data.frames[0].jpyPipsTooltip.Contains("現在レート取得不可"),"live failure explained");
         rate.clear();ElliotPanelJpyAdapter.apply(rate,data);
         Check(data.frames[0].jpyPipsText=="—" && data.frames[0].jpyPipsTooltip.Contains("未記録"),"old records remain missing");
         rate.status="UNAVAILABLE";ElliotPanelJpyAdapter.apply(rate,data);

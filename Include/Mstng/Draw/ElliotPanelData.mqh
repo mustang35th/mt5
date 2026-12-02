@@ -23,10 +23,10 @@ struct ElliotPanelFrame {
     /** ライブ値動きの計算値を補足するツールチップ。 */
     string movementTooltip;
 
-    /** 保存したレートによるJPY換算pipsの表示文字列。 */
+    /** 取得済みレートによるJPY換算pipsの表示文字列。 */
     string jpyPipsText;
 
-    /** 保存時換算の取得状態・レート・時刻。 */
+    /** 現在換算・保存時換算の取得状態・レート・時刻。 */
     string jpyPipsTooltip;
 
     /** 追加指標数。最大8項目。 */

@@ -297,11 +297,11 @@ public:
             extraCount = data.frames[selectedIndex].extraCount;
         }
 
-        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, this.savedMode);
+        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, true);
         if (this.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
             ElliotPanelLayout sideLayout;
             if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
-                sideLayout.calculate(data.rowCount, true, extraCount, true, this.savedMode);
+                sideLayout.calculate(data.rowCount, true, extraCount, true, true);
                 if (sideLayout.showDetails) {
                     layout = sideLayout;
                 }
@@ -685,7 +685,7 @@ private:
         layout.showSeparators = false;
         layout.clipText = true;
         layout.splitElliot = fromLayout.splitElliot;
-        layout.showJpyPips = this.savedMode;
+        layout.showJpyPips = true;
         layout.showGmma = true;
         layout.groupHeaderHeight = fromLayout.groupHeaderHeight;
         layout.headerColor = clrWhiteSmoke;
@@ -727,7 +727,7 @@ private:
     }
 
     /**
-     * 選択行の詳細を表示する。保存表示では値幅の次にJPY換算を追加する。
+     * 選択行の詳細を表示する。現在・保存とも値幅の次にJPY換算を追加する。
      */
     void drawDetails(const ElliotPanelFrame &fromFrame, const int fromDigits, const ElliotPanelLayout &fromLayout) {
         this.drawText("DetailTitle", fromFrame.row.timeFrameLabel + " の詳細",

@@ -58,10 +58,10 @@ struct ElliotTableLayout {
     /** Elliot列を10項目に分割して表示する場合true。 */
     bool splitElliot;
 
-    /** 保存パネルの値幅と価格の間にJPY換算を表示する場合true。 */
+    /** 現在・保存パネルの値幅と価格の間にJPY換算を表示する場合true。 */
     bool showJpyPips;
 
-    /** 保存時レートで換算済みの表示値。 */
+    /** 取得済みレートで換算済みの表示値。 */
     string jpyPipsText;
 
     /** 保存時の換算率・取得元・時刻の説明。 */
@@ -355,7 +355,7 @@ private:
     }
 
     /**
-     * Elliot列を10セルで描画し、保存パネルでは値幅の次にJPY換算を追加する。
+     * Elliot列を10セルで描画し、現在・保存パネルでは値幅の次にJPY換算を追加する。
      * 項目ごとの値と説明は、連結文字列ではなく共通データから取得する。
      */
     static bool drawElliotCells(const long fromChartId, const string fromPrefix,
@@ -413,7 +413,7 @@ private:
             if (fromLayout.showJpyPips && i == 9) {
                 key = fromPrefix + "ElliotJpyPips";
                 text = "JPY換算";
-                tooltip = "保存時レートによるJPY換算pips（1pip=0.01円）";
+                tooltip = "JPY換算pips（1pip=0.01円）。換算レート・取得時刻は各値のツールチップに表示。";
                 if (!fromHeader) {
                     text = jpyCellText(fromLayout);
                     tooltip = fromLayout.jpyPipsTooltip;

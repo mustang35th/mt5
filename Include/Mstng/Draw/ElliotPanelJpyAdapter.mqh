@@ -6,21 +6,36 @@
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
- * 共通保存パネルへJPY換算pipsを設定する。保存値だけを使用する。
+ * 現在・保存の共通パネルへ、取得済みレートによるJPY換算pipsを設定する。
  */
 class ElliotPanelJpyAdapter {
 public:
     /**
-     * 全時間足へ同じ保存時レートを適用し、換算根拠をツールチップへ渡す。
+     * 全時間足へ同じレートを適用し、現在換算・保存時換算の根拠をツールチップへ渡す。
      */
-    static void apply(const JpyPipConversion &fromConversion, ElliotPanelData &fromData) {
+    static void apply(const JpyPipConversion &fromConversion, ElliotPanelData &fromData,
+            const bool fromSaved = true) {
         string tooltip = "JPY換算：未記録";
+        string mode = "保存時換算";
+        string capturedLabel = "保存取得 SRV ";
+        if (!fromSaved) {
+            tooltip = "JPY換算：現在レート未取得";
+            mode = "現在換算（分析更新時）";
+            capturedLabel = "現在取得 SRV ";
+        }
+
         if (fromConversion.status == "UNAVAILABLE") {
             tooltip = "JPY換算：保存時にレート取得不可";
+            if (!fromSaved) {
+                tooltip = "JPY換算：現在レート取得不可";
+            }
         } else if (fromConversion.status != "UNRECORDED" && !fromConversion.isValid()) {
             tooltip = "JPY換算：保存値不正";
+            if (!fromSaved) {
+                tooltip = "JPY換算：現在レート不正";
+            }
         } else if (fromConversion.isValid()) {
-            tooltip = "JPY換算pips（1 JPY pip = 0.01円）\n決済通貨→JPY："
+            tooltip = mode + "\nJPY換算pips（1 JPY pip = 0.01円）\n決済通貨→JPY："
                 + DoubleToString(fromConversion.rate, 8) + "\n取得元：" + fromConversion.symbolName;
             if (fromConversion.status == "DIRECT_BID") {
                 tooltip += " Bid";
@@ -30,7 +45,7 @@ public:
                 tooltip += " 固定換算";
             }
 
-            tooltip += "\n保存取得 SRV " + TimeUtil::formatYyyymmddhhmiss(fromConversion.capturedTime);
+            tooltip += "\n" + capturedLabel + TimeUtil::formatYyyymmddhhmiss(fromConversion.capturedTime);
             if (fromConversion.rateTime > 0) {
                 tooltip += "\n気配 SRV " + TimeUtil::formatYyyymmddhhmiss(fromConversion.rateTime);
             }

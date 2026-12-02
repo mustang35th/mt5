@@ -9,6 +9,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONTROLLER_MQH
 
+#include <Mstng\Common\JpyPipConversion.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
@@ -17,6 +18,7 @@
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
+#include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
@@ -34,6 +36,7 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+#include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -632,6 +635,7 @@ public:
      * タイマーと全Controllerを解放する。
      */
     void destroy() {
+        this.liveJpyConversion.clear();
         EventKillTimer();
         this.chartChangeBatchingEnabled = false;
         this.chartRedrawSchedule.reset(0);
@@ -749,6 +753,9 @@ private:
 
     /** 分析実行間隔秒。 */
     int timerSeconds;
+
+    /** 現在の分析更新時に取得したJPY換算。再描画・行選択では更新しない。 */
+    JpyPipConversion liveJpyConversion;
 
     /** 時間足別の実行間隔を設定済みの場合true。 */
     bool timerInitialized;
@@ -1051,6 +1058,7 @@ private:
         ElliotPanelData data;
         if (ElliotPanelLiveAdapter::build(this.analysisController.getElliotAll(), strength,
                 this.config.currencyStrengthEnabled, weightLabel, data)) {
+            ElliotPanelJpyAdapter::apply(this.liveJpyConversion, data, false);
             this.elliotPanel.updateLive(data);
         }
     }
@@ -1350,6 +1358,7 @@ private:
         }
 
         ulong analysisStartMicroseconds = GetMicrosecondCount();
+        this.liveJpyConversion.clear();
         bool analysisSucceeded = this.analysisController.analyze(executionInfo, this.timerSeconds);
         if (this.chartController != NULL) {
             this.chartController.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
@@ -1383,6 +1392,8 @@ private:
 
             return;
         }
+
+        JpyPipConversionCapture::capture(this.marketContext.symbolName, this.liveJpyConversion);
 
         if (this.chartController != NULL) {
             this.chartController.drawAll(elliotAll);

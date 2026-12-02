@@ -851,7 +851,7 @@ public class EventFixture : MqlApi {
         ElliotPanelData saved=Data("USDJPY",true);saved.frames[6].row=Clone(row);
         Check(panel.showSaved(saved),"GMMA saved table draws");
         string[] savedNames=Objects.Keys.Where(name=>name.StartsWith("Panel-Row5-",StringComparison.Ordinal)).Select(name=>name.Replace(panel.getObjectPrefix(),"Panel-")).OrderBy(name=>name).ToArray();
-        Check(currentNames.All(name=>savedNames.Contains(name)) && savedNames.Length==currentNames.Length+2,"saved rows preserve both GMMA columns and add JPY conversion with its separator");
+        Check(currentNames.SequenceEqual(savedNames),"live and saved rows share GMMA and JPY columns with separators");
         Check(Text("Panel-Row5-GmmaTrend")=="+4" && Text("Panel-Row5-GmmaCross")=="-1" && Number("Panel-Row5-GmmaCross",OBJPROP_COLOR)==clrHotPink,"saved counts use the same value and sign color rules");
         Check(Objects["Panel-Row5-GmmaTrend"].texts[OBJPROP_TOOLTIP]==trendTooltip && Objects["Panel-Row5-GmmaCross"].texts[OBJPROP_TOOLTIP]==crossTooltip,"current and saved GMMA cells have identical explanatory tooltips");
         Check(Number("Panel-DetailTitle",OBJPROP_YDISTANCE)>=Number("Panel-Row5-Background",OBJPROP_YDISTANCE)+Number("Panel-Row5-Background",OBJPROP_YSIZE),"saved details also start after the last of seven rows");
@@ -878,7 +878,11 @@ public class EventFixture : MqlApi {
         row.previousMotiveSubElliotIndex=3;row.originalWaveIndex=5;
         row.hasPointFibonacciExpansionPercent=true;row.pointFibonacciExpansionPercent=161.8;
         row.pointPipsDiff=-12.5;row.pointRate=159.234;
+        live.frames[6].jpyPipsText="-18.8 pips";live.frames[6].jpyPipsTooltip="Current USDJPY Bid 150";
         Check(panel.updateLive(live),"wide live panel draws split wave cells");
+        Check(Text("Panel-Row5-ElliotJpyPips")=="-18.8p" && Objects["Panel-Row5-ElliotJpyPips"].texts[OBJPROP_TOOLTIP]=="Current USDJPY Bid 150","live JPY value and current-rate explanation reach list");
+        panel.onObjectClick("Panel-Row5-ElliotJpyPips");
+        Check(Text("Panel-DetailLabel12")=="JPY換算" && Text("Panel-DetailValue12")=="-18.8 pips","live row selection exposes the same conversion in details");
         string[] keys={"Direction","MainWave","SubWave","OriginalWave","Confirmed","Added","PreviousSub","Fibonacci","Pips","Price"};
         string[] values={"▼","3","iii","5","未確定","★","3","FE 161.8%","-12.5p","159.234"};
         string[] headers={"方向","主波","副波","元波","確定","補完","前副","F／FE","値幅","価格"};
@@ -894,7 +898,7 @@ public class EventFixture : MqlApi {
         ElliotPanelData saved=Data("USDJPY",true);saved.frames[6].row=Clone(row);
         panel.showSaved(saved);
         string[] savedNames=Objects.Keys.Where(name=>name.StartsWith("Panel-Row5-Elliot",StringComparison.Ordinal)).Select(name=>name.Replace(panel.getObjectPrefix(),"Panel-")).OrderBy(name=>name).ToArray();
-        Check(liveNames.All(name=>savedNames.Contains(name)) && savedNames.Length==liveNames.Length+2,"saved adds JPY column and separator while preserving existing keys");
+        Check(liveNames.SequenceEqual(savedNames),"live and saved share JPY column and separator keys");
         Check(Text("Panel-HeaderElliotJpyPips")=="JPY換算" && Text("Panel-Row5-ElliotJpyPips")=="—","saved list exposes missing JPY conversion");
         Check(Number("Panel-Row5-ElliotPips",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotJpyPips",OBJPROP_XDISTANCE)
             && Number("Panel-Row5-ElliotJpyPips",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotPrice",OBJPROP_XDISTANCE),"JPY sits between pips and price");
