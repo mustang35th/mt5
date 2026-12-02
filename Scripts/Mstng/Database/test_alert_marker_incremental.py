@@ -11,6 +11,19 @@ from test_elliot_panel import syntax
 from test_m5_observation_history_reader import method, run_csharp
 
 
+def read_state_fixture():
+    """Run production state transitions; expose fields only for test assertions."""
+    source = (display_tests.BASE / 'Indicator/ZigZagElliot/DatabaseAlertReadState.mqh').read_text(encoding='utf-8-sig')
+    fields = re.findall(r'^    (bool|long|ulong) (\w+);', source, re.M)
+    result = 'public class DatabaseAlertReadState {\n'
+    result += ''.join('public ' + kind + ' ' + name + ';\n' for kind, name in fields)
+    result += 'int PeriodSeconds(int frame){return frame;}\n'
+    result += 'public DatabaseAlertReadState(){' + syntax(method(source, 'DatabaseAlertReadState')) + '}\n'
+    for match in re.finditer(r'^    (void|long|datetime) (\w+)\(([^)]*)\)\s*\{', source, re.M):
+        result += 'public ' + syntax(match[0].strip()) + syntax(method(source, match[2])) + '}\n'
+    return result + '}\n'
+
+
 def change_sql():
     body = method(display_tests.READER, "getMarkerChangeStartSql")
     return "".join(ast.literal_eval(value) for value in re.findall(
@@ -128,16 +141,17 @@ public class Reader {
 }
 public class Fixture {
  Drawer drawer=new Drawer();Reader reader=new Reader();Config config=new Config();Context marketContext=new Context();Logger logger=new Logger();
- bool entryVerticalLineEnabled=true,markerCacheValid;public bool allRuns;
+ DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
+ bool entryVerticalLineEnabled=true;public bool allRuns;
  string sourceServer="",sourceMode="LIVE",lastError="";
- long lastBarTime,lastKnownTime,resolvedRunId,lastMarkerMaxId,lastMarkerSchemaVersion=-1;
+ long lastBarTime,lastKnownTime,resolvedRunId;
  public long startTime,endTime;int lastUnavailableCount=-1;
- ulong lastMarkerFullReadTick,tick=1000;public int redraws;
+ ulong tick=1000;public int redraws;bool failAllocation;
  ZigZagElliotAlertHistoryMarker[] markers=new ZigZagElliotAlertHistoryMarker[0];
  ulong GetTickCount64(){return tick;}int PeriodSeconds(int frame){return frame;}
  int ArraySize<T>(T[] values){return values.Length;}
  void ArrayFree<T>(ref T[] values){values=new T[0];}
- int ArrayResize<T>(ref T[] values,int count){Array.Resize(ref values,count);return count;}
+ int ArrayResize<T>(ref T[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
  void reportError(string error){lastError=error;}void redraw(long known){redraws++;}
  string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -149,25 +163,31 @@ public class Fixture {
 '''+merge+r'''}
  public string Run(){
   reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=1,barTime=100}};
-  update(1200,1250,"A");Check(reader.refresh==0 && markerCacheValid && lastMarkerFullReadTick==1000 && markers.Length==1,"initial full");
+  Check(!markerReadState.cacheValid && markerReadState.getMaxId()==0 && markerReadState.getSchemaVersion()==-1,"initial state");
+  update(1200,1250,"A");Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.fullReadTick==1000 && markers.Length==1,"initial full");
   update(1200,1255,"A");Check(reader.calls==1,"same bar skips DB");
   tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
   update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
-  Check(markers.Length==2 && lastMarkerMaxId==2 && lastMarkerFullReadTick==1000,"delta retains prefix and deadline");
+  Check(markers.Length==2 && markerReadState.getMaxId()==2 && markerReadState.fullReadTick==1000 && markerReadState.getSchemaVersion()==3,"delta retains prefix and deadline");
   tick=121000;reader.fail=true;reader.maximum=3;update(1320,1370,"A");
-  Check(!markerCacheValid && lastMarkerMaxId==2 && markers.Length==2,"failed read preserves cache but invalidates reuse");
+  Check(!markerReadState.cacheValid && markerReadState.getMaxId()==2 && markers.Length==2,"failed read preserves cache but invalidates reuse");
+  update(1320,1375,"A");Check(reader.calls==3,"failed read still waits for next bar");
   reader.fail=false;tick=181000;update(1380,1430,"A");
-  Check(reader.refresh==0 && lastMarkerFullReadTick==181000 && markers.Length==1,"retry full replaces prefix");
-  tick=781000;update(1440,1490,"A");Check(reader.refresh==0 && lastMarkerFullReadTick==781000,"full deadline");
+  Check(reader.refresh==0 && markerReadState.fullReadTick==181000 && markers.Length==1,"retry full replaces prefix");
+  tick=781000;update(1440,1490,"A");Check(reader.refresh==0 && markerReadState.fullReadTick==781000,"full deadline");
   tick=782000;reader.rows=new ZigZagElliotAlertHistoryMarker[0];update(1440,1490,"B");
   Check(reader.refresh==0 && reader.requestedRun==0 && markers.Length==0,"server change clears cache and run");
   tick=783000;update(1200,1250,"B");Check(reader.refresh==0,"time rollback");
-  update(0,0,"");Check(!markerCacheValid && markers.Length==0,"unavailable context");
+  update(0,0,"");Check(!markerReadState.cacheValid && markers.Length==0,"unavailable context");
+  reader.maximum=4;failAllocation=true;tick=784000;update(1260,1310,"B");
+  Check(!markerReadState.cacheValid && markerReadState.getMaxId()==3 && markerReadState.fullReadTick==783000 && markers.Length==0,"failed merge cannot accept read metadata");
+  failAllocation=false;tick=785000;update(1320,1370,"B");
+  Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.getMaxId()==4 && markerReadState.fullReadTick==785000,"merge failure retries full");
   return "PASS";
  }
 }
 '''
-        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+        self.assertIn("PASS", run_csharp(source + read_state_fixture(), "(New-Object Fixture).Run()"))
 
     def test_refresh_policy_and_ordered_tail_replacement(self):
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
@@ -178,8 +198,9 @@ using System;
 public class Context { public int timeFrame=60; }
 public class Marker { public long alertId,barTime; }
 public class Fixture {
- bool markerCacheValid=true,allRuns;string sourceMode="LIVE";
- long lastBarTime=1200,resolvedRunId=1;ulong lastMarkerFullReadTick=1000;
+ DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
+ bool allRuns;string sourceMode="LIVE";
+ long lastBarTime=1200,resolvedRunId=1;
  Context marketContext=new Context();Marker[] markers=new Marker[0];bool failAllocation;
  int PeriodSeconds(int frame){return frame;}
  int ArraySize<T>(T[] values){return values.Length;}
@@ -190,12 +211,16 @@ public class Fixture {
  bool mergeMarkerChanges(Marker[] fromMarkers,long fromReadStart){
 '''+merge+r'''}
  public string Run(){
+  markerReadState.accept(10,3,0,1000);
   Check(getMarkerRefreshTime(600999)==1140,"tail before fixed deadline");
   Check(getMarkerRefreshTime(601000)==0 && getMarkerRefreshTime(999)==0,"deadline and tick rollback");
-  markerCacheValid=false;Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerCacheValid=true;
+  markerReadState.invalidate();Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerReadState.accept(10,3,0,1000);
   sourceMode="TESTER";Check(getMarkerRefreshTime(2000)==0,"tester full");sourceMode="LIVE";
   resolvedRunId=0;Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
   Check(getMarkerRefreshTime(2000)==1140,"all runs can use delta");
+  lastBarTime=0;Check(getMarkerRefreshTime(2000)==0,"missing previous bar");
+  lastBarTime=60;Check(getMarkerRefreshTime(2000)==0,"no preceding positive bar");
+  lastBarTime=1200;marketContext.timeFrame=0;Check(getMarkerRefreshTime(2000)==0,"invalid period");marketContext.timeFrame=60;
   var first=new Marker{alertId=1,barTime=100};var old=new Marker{alertId=2,barTime=200};
   markers=new[]{first,old,new Marker{alertId=3,barTime=200}};
   var replacement=new Marker{alertId=4,barTime=200};
@@ -208,7 +233,7 @@ public class Fixture {
  }
 }
 '''
-        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+        self.assertIn("PASS", run_csharp(source + read_state_fixture(), "(New-Object Fixture).Run()"))
 
     def test_transaction_schema_id_rollback_and_errors(self):
         body = syntax(method(display_tests.READER, "selectMarkerChanges"))

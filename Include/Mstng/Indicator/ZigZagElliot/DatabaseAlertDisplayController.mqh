@@ -8,6 +8,7 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -31,10 +32,6 @@ public:
         this.lastKnownTime = 0;
         this.resolvedRunId = 0;
         this.lastUnavailableCount = -1;
-        this.markerCacheValid = false;
-        this.lastMarkerMaxId = 0;
-        this.lastMarkerSchemaVersion = -1;
-        this.lastMarkerFullReadTick = 0;
     }
 
     /**
@@ -260,7 +257,7 @@ public:
         }
 
         if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
-            this.markerCacheValid = false;
+            this.markerReadState.invalidate();
             ArrayFree(this.markers);
             this.resolvedRunId = 0;
             this.lastBarTime = 0;
@@ -281,7 +278,7 @@ public:
         }
 
         if (contextChanged) {
-            this.markerCacheValid = false;
+            this.markerReadState.invalidate();
             ArrayFree(this.markers);
             this.resolvedRunId = 0;
             this.lastUnavailableCount = -1;
@@ -308,30 +305,25 @@ public:
             && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
                 this.config.entryOnly, this.sourceMode, this.sourceServer, fromKnownTime,
                 this.marketContext.timeFrame, this.allRuns, refreshTime, previousKnownTime,
-                this.lastMarkerMaxId, this.lastMarkerSchemaVersion, selectedRunId, loadedMarkers,
+                this.markerReadState.getMaxId(), this.markerReadState.getSchemaVersion(), selectedRunId, loadedMarkers,
                 readStart, maxId, schemaVersion, error);
         this.reader.close();
         if (!success) {
-            this.markerCacheValid = false;
+            this.markerReadState.invalidate();
             this.reportError(error);
             this.redraw(fromKnownTime);
             return;
         }
 
         if (!this.mergeMarkerChanges(loadedMarkers, readStart)) {
-            this.markerCacheValid = false;
+            this.markerReadState.invalidate();
             ArrayFree(this.markers);
             this.reportError("DBアラート表示のメモリを確保できません。");
             this.redraw(fromKnownTime);
             return;
         }
 
-        this.markerCacheValid = true;
-        this.lastMarkerMaxId = maxId;
-        this.lastMarkerSchemaVersion = schemaVersion;
-        if (readStart == 0) {
-            this.lastMarkerFullReadTick = nowTick;
-        }
+        this.markerReadState.accept(maxId, schemaVersion, readStart, nowTick);
 
         int unavailableCount = 0;
         for (int i = 0; i < ArraySize(this.markers); i++) {
@@ -399,17 +391,8 @@ private:
     /** 保存ラベルのキャッシュ。 */
     ZigZagElliotAlertHistoryMarker markers[];
 
-    /** 前回の一覧取得とキャッシュ反映が成功した場合true。 */
-    bool markerCacheValid;
-
-    /** 前回の読取Snapshotで確認した全アラートの最大ID。 */
-    long lastMarkerMaxId;
-
-    /** 前回の読取Snapshotのスキーマ番号。 */
-    long lastMarkerSchemaVersion;
-
-    /** 一覧全体を最後に照合した単調増加ミリ秒。差分読込では延長しない。 */
-    ulong lastMarkerFullReadTick;
+    /** 差分読込の可否・正常反映済みSnapshot情報・全体照合期限。 */
+    DatabaseAlertReadState markerReadState;
 
     /** 表示開始日を含む時刻。 */
     datetime startTime;
@@ -449,19 +432,8 @@ private:
      * 初回・失敗後・時計巻戻し・テスター・Run未確定では全体読込にする。
      */
     datetime getMarkerRefreshTime(const ulong fromNowTick) {
-        if (!this.markerCacheValid || this.sourceMode == "TESTER" || this.lastBarTime <= 0
-                || (!this.allRuns && this.resolvedRunId <= 0)
-                || fromNowTick < this.lastMarkerFullReadTick
-                || fromNowTick - this.lastMarkerFullReadTick >= 600000) {
-            return 0;
-        }
-
-        int seconds = PeriodSeconds(this.marketContext.timeFrame);
-        if (seconds <= 0 || this.lastBarTime <= seconds) {
-            return 0;
-        }
-
-        return this.lastBarTime - seconds;
+        return this.markerReadState.getRefreshTime(fromNowTick, this.lastBarTime, this.sourceMode,
+            this.allRuns, this.resolvedRunId, this.marketContext.timeFrame);
     }
 
     /**
