@@ -1,0 +1,90 @@
+﻿#ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SIGNAL_RESTORER_MQH
+#define MSTNG_INDICATOR_MTF3_IN3_ALERT_SIGNAL_RESTORER_MQH
+
+#include <Arrays\ArrayString.mqh>
+#include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Service\ZigZagElliotAlertPersistenceService.mqh>
+#include <Mstng\Log\Logger.mqh>
+#include <Mstng\Signal\SignalCount.mqh>
+
+/**
+ * 保存済みアラート回数を復元し、照合済みの起点・方向を保持する。
+ * DB接続・回数・ロガーは呼出側から借用し、取得失敗時は再試行できる状態を保つ。
+ */
+class Mtf3In3AlertSignalRestorer {
+public:
+    /**
+     * コントローラーの破棄・再初期化時に照合済みの記録を消去する。
+     * DB接続の再試行だけでは消去しない。
+     */
+    void reset() {
+        this.checkedSignalKeys.Clear();
+    }
+
+    /**
+     * 起点・方向のDB照合と必要な回数復元が完了しているか返す。
+     * 保存回数0の場合も照合完了として扱う。
+     */
+    bool isRestored(const datetime fromReferenceTime, const bool fromIsBuy) {
+        return this.checkedSignalKeys.SearchLinear(this.createSignalKey(fromReferenceTime, fromIsBuy)) >= 0;
+    }
+
+    /**
+     * 未照合の起点・方向をDBで確認し、正の保存回数だけを反映する。
+     * 照合・復元・キー登録に失敗した場合はfalseを返し、次回の再試行を許可する。
+     * @return 判定を継続できる場合true。
+     */
+    bool restore(const MarketContext &fromMarketContext, const ZigZagElliotAlertRunEntity &fromRun,
+            ZigZagElliotAlertPersistenceService *fromPersistenceService, SignalCount *fromSignalCount,
+            const datetime fromReferenceTime, const bool fromIsBuy, Logger &fromLogger) {
+        if (fromReferenceTime <= 0 || fromSignalCount == NULL) {
+            return false;
+        }
+
+        if (this.isRestored(fromReferenceTime, fromIsBuy)) {
+            return true;
+        }
+
+        int savedCount = 0;
+        if (fromPersistenceService == NULL || !fromPersistenceService.loadAlertSignalCount(
+                fromRun.sourceServer, fromRun.sourceLogin,
+                fromMarketContext.symbolName, fromMarketContext.timeFrame,
+                fromReferenceTime, fromIsBuy, TimeCurrent(), savedCount)) {
+            fromLogger.error(__FUNCTION__, "signal history lookup failed; alert judgment deferred");
+            return false;
+        }
+
+        if (savedCount > 0 && !fromSignalCount.restoreCount(
+                fromReferenceTime, fromIsBuy, savedCount)) {
+            fromLogger.error(__FUNCTION__, "signal count restore failed; alert judgment deferred");
+            return false;
+        }
+
+        if (!this.checkedSignalKeys.Add(this.createSignalKey(fromReferenceTime, fromIsBuy))) {
+            return false;
+        }
+
+        if (savedCount > 0) {
+            fromLogger.info(__FUNCTION__, StringFormat(
+                "alert signal restored. referenceTime=%s isBuy=%s count=%d",
+                TimeToString(fromReferenceTime, TIME_DATE | TIME_SECONDS),
+                (string)fromIsBuy, savedCount));
+        }
+
+        return true;
+    }
+
+private:
+    /** DB照合と復元を完了した起点・方向。回数を繰り返し巻き戻さない。 */
+    CArrayString checkedSignalKeys;
+
+    /**
+     * 補正前のシグナル基準時刻と売買方向から照合キーを作る。
+     */
+    static string createSignalKey(const datetime fromReferenceTime, const bool fromIsBuy) {
+        return StringFormat("%I64d|%d", (long)fromReferenceTime, (int)fromIsBuy);
+    }
+};
+
+#endif // MSTNG_INDICATOR_MTF3_IN3_ALERT_SIGNAL_RESTORER_MQH

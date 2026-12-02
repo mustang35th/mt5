@@ -9,7 +9,6 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 
-#include <Arrays\ArrayString.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
@@ -24,6 +23,7 @@
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
@@ -269,7 +269,7 @@ public:
     void destroy() {
         this.testerProgress = NULL;
         this.releaseDatabase();
-        this.checkedSignalKeys.Clear();
+        this.signalRestorer.reset();
         DrawZigZagElliotEntryLines::clear();
 
         if (this.expertAdvisorMtf3In3 != NULL) {
@@ -312,8 +312,8 @@ private:
     /** シグナル回数。 */
     SignalCount *signalCount;
 
-    /** DB照合と復元を完了した起点・方向。回数を繰り返し巻き戻さない。 */
-    CArrayString checkedSignalKeys;
+    /** 保存済みアラート回数の復元と照合済みシグナルの管理。 */
+    Mtf3In3AlertSignalRestorer signalRestorer;
 
     /** 検証CSVを出力する場合true。 */
     bool alertCsvEnabled;
@@ -354,8 +354,7 @@ private:
             return false;
         }
 
-        string signalKey = StringFormat("%I64d|%d", (long)fromReferenceTime, (int)fromIsBuy);
-        if (this.checkedSignalKeys.SearchLinear(signalKey) >= 0) {
+        if (this.signalRestorer.isRestored(fromReferenceTime, fromIsBuy)) {
             return true;
         }
 
@@ -366,33 +365,9 @@ private:
 
         ZigZagElliotAlertPersistenceService *persistenceService =
             this.databaseContext.getPersistenceService();
-        int savedCount = 0;
-        if (persistenceService == NULL || !persistenceService.loadAlertSignalCount(
-                this.databaseRun.sourceServer, this.databaseRun.sourceLogin,
-                this.marketContext.symbolName, this.marketContext.timeFrame,
-                fromReferenceTime, fromIsBuy, TimeCurrent(), savedCount)) {
-            this.logger.error(__FUNCTION__, "signal history lookup failed; alert judgment deferred");
-            return false;
-        }
 
-        if (savedCount > 0 && !this.signalCount.restoreCount(
-                fromReferenceTime, fromIsBuy, savedCount)) {
-            this.logger.error(__FUNCTION__, "signal count restore failed; alert judgment deferred");
-            return false;
-        }
-
-        if (!this.checkedSignalKeys.Add(signalKey)) {
-            return false;
-        }
-
-        if (savedCount > 0) {
-            this.logger.info(__FUNCTION__, StringFormat(
-                "alert signal restored. referenceTime=%s isBuy=%s count=%d",
-                TimeToString(fromReferenceTime, TIME_DATE | TIME_SECONDS),
-                (string)fromIsBuy, savedCount));
-        }
-
-        return true;
+        return this.signalRestorer.restore(this.marketContext, this.databaseRun, persistenceService,
+            this.signalCount, fromReferenceTime, fromIsBuy, this.logger);
     }
 
     /**
