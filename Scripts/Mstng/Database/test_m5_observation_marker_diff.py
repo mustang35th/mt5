@@ -10,7 +10,8 @@ class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
-            "prepareMarkerRates", "findMarkerRateIndex", "hourRepresentativeIndex", "shorten"))
+            "prepareMarkerRates", "findMarkerRateIndex", "hourRepresentativeIndex", "shorten",
+            "prepareMarkerSearch"))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
@@ -43,6 +44,7 @@ public class Fixture : MqlApi {
  Panel panel=new Panel();SavedData savedPanelData=new SavedData();
  public int markerCount,markerRateCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;
+ public bool markerXsSorted;
  int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
  MqlRates[] markerRates=new MqlRates[0];
  string ChartSymbol(long chart){return "EURUSD";}int ChartPeriod(long chart){return period;}
@@ -69,7 +71,7 @@ public class Fixture : MqlApi {
   Check(ReferenceEquals(first,Objects["Saved-Marker-3600"]),"identity retained");
   offset=8;ResetCounts();Check(draw(rows,"ready",5),"scroll");
   Check(SetIntegerCalls==2 && SetStringCalls==0 && CreateCalls==0,"only two x coordinates change");
-  Check(markerXs[0]==50 && markerIndexes[1]==1,"hit coordinates refreshed");
+  Check(markerXs[0]==50 && markerIndexes[1]==1 && markerXsSorted,"hit coordinates refreshed");
   panel.saved=true;panel.time=3900;ResetCounts();Check(draw(rows,"ready",5),"selection");
   Check(SetIntegerCalls==1 && second.numbers[OBJPROP_COLOR]==clrGold,"selection changes only color");
   panel.saved=false;rows[0].id=0;rows[1].isPreviousRun=true;

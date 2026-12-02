@@ -22,6 +22,7 @@ public:
         this.panel = NULL;
         this.hoverTime = 0;
         this.markerCount = 0;
+        this.markerXsSorted = false;
         this.markerRateCount = 0;
         ArraySetAsSeries(this.markerRates, false);
         this.chartWidth = 0;
@@ -149,6 +150,7 @@ public:
             }
         }
 
+        this.prepareMarkerSearch();
         string status = "M5保存: " + fromStatus;
         int statusY = MathMax(20, height - 142);
         this.drawLabel("Status", this.shorten(status, MathMax(8, (width - 24) / 11)),
@@ -219,7 +221,6 @@ public:
         this.mouseX = fromX;
         this.mouseY = fromY;
         int markerIndex = -1;
-        int nearestDistance = 129;
         bool overHover = this.hoverTime > 0
             && fromX >= this.hoverLeft && fromX < this.hoverLeft + this.hoverWidth
             && fromY >= this.hoverTop && fromY < this.hoverTop + this.hoverHeight;
@@ -232,19 +233,7 @@ public:
 
         if (!overHover && !overPanel && !savedPanelVisible && fromX >= 0 && fromX < this.chartWidth
                 && fromY >= 0 && fromY < this.chartHeight) {
-            for (int i = 0; i < this.markerCount; i++) {
-                int distanceX = fromX - this.markerXs[i];
-                int distanceY = fromY - this.markerYs[i];
-                if (MathAbs(distanceX) > 8 || MathAbs(distanceY) > 8) {
-                    continue;
-                }
-
-                int distance = distanceX * distanceX + distanceY * distanceY;
-                if (distance < nearestDistance) {
-                    markerIndex = i;
-                    nearestDistance = distance;
-                }
-            }
+            markerIndex = this.findNearestMarker(fromX, fromY);
         }
 
         datetime nextTime = 0;
@@ -339,6 +328,9 @@ private:
     /** 有効な描画済み目印の数。 */
     int markerCount;
 
+    /** 今回の描画済みX座標が昇順の場合true。同じX座標は許可する。 */
+    bool markerXsSorted;
+
     /** 描画内で共有するチャート足の時刻・安値。古い足から格納する。 */
     MqlRates markerRates[];
 
@@ -371,6 +363,62 @@ private:
 
     /** 今回の描画中にオブジェクト設定が成功している場合true。 */
     bool drawingSucceeded;
+
+    /**
+     * 描画後に一度だけX座標順を確認し、マウス移動時の探索方法を決める。
+     */
+    void prepareMarkerSearch() {
+        this.markerXsSorted = true;
+        for (int i = 1; i < this.markerCount; i++) {
+            if (this.markerXs[i] < this.markerXs[i - 1]) {
+                this.markerXsSorted = false;
+                return;
+            }
+        }
+    }
+
+    /**
+     * 昇順のX座標から左右8px以内だけを距離判定する。順序が崩れた場合は全件確認する。
+     * 同距離なら描画順の先頭を優先し、従来の正方形の判定範囲を維持する。
+     *
+     * @return 最も近い描画済み目印の添字。該当しなければ-1。
+     */
+    int findNearestMarker(const int fromX, const int fromY) {
+        int startIndex = 0;
+        if (this.markerXsSorted) {
+            int endIndex = this.markerCount;
+            while (startIndex < endIndex) {
+                int middleIndex = startIndex + (endIndex - startIndex) / 2;
+                if (this.markerXs[middleIndex] < fromX - 8) {
+                    startIndex = middleIndex + 1;
+                } else {
+                    endIndex = middleIndex;
+                }
+            }
+        }
+
+        int nearestIndex = -1;
+        int nearestDistance = 129;
+        for (int i = startIndex; i < this.markerCount; i++) {
+            if (this.markerXsSorted && this.markerXs[i] > fromX + 8) {
+                break;
+            }
+
+            int distanceX = fromX - this.markerXs[i];
+            int distanceY = fromY - this.markerYs[i];
+            if (MathAbs(distanceX) > 8 || MathAbs(distanceY) > 8) {
+                continue;
+            }
+
+            int distance = distanceX * distanceX + distanceY * distanceY;
+            if (distance < nearestDistance) {
+                nearestIndex = i;
+                nearestDistance = distance;
+            }
+        }
+
+        return nearestIndex;
+    }
 
     /**
      * 目印の名前を保存時刻から生成する。
