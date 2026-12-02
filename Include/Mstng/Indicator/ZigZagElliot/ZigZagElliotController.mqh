@@ -20,6 +20,7 @@
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
@@ -113,8 +114,7 @@ public:
         this.timingLogRecorded = false;
         this.lastTimingLogTick = 0;
         this.lastProcessedBarTime = 0;
-        this.gapWaitingChartBarTime = 0;
-        this.gapWaitingM5BarTime = 0;
+        this.currencyStrengthWaitState.reset();
         this.historyReadiness.reset();
     }
 
@@ -154,8 +154,7 @@ public:
         this.timingLogRecorded = false;
         this.lastTimingLogTick = 0;
         this.lastProcessedBarTime = 0;
-        this.gapWaitingChartBarTime = 0;
-        this.gapWaitingM5BarTime = 0;
+        this.currencyStrengthWaitState.reset();
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
@@ -650,8 +649,7 @@ public:
         this.timingLogRecorded = false;
         this.lastTimingLogTick = 0;
         this.lastProcessedBarTime = 0;
-        this.gapWaitingChartBarTime = 0;
-        this.gapWaitingM5BarTime = 0;
+        this.currencyStrengthWaitState.reset();
         this.historyReadiness.reset();
     }
 
@@ -728,11 +726,8 @@ private:
     /** テスター分析およびアラート処理済みの最新バー時刻。 */
     datetime lastProcessedBarTime;
 
-    /** 増減判定のデータ到着を待っているチャート足。 */
-    datetime gapWaitingChartBarTime;
-
-    /** 同じチャート足でも、取得待ちを次のM5枠へ持ち越さないための対象時刻。 */
-    datetime gapWaitingM5BarTime;
+    /** 通貨強弱の固定対象M5と、準備完了・待機中・期限切れの管理。 */
+    CurrencyStrengthWaitState currencyStrengthWaitState;
 
     /** 通常版M1・M5・M15・H1の保存済みアラート表示。有効時だけ保持する。 */
     DatabaseAlertDisplayController *databaseAlertDisplayController;
@@ -1288,21 +1283,8 @@ private:
             this.currencyStrengthController.getExecutionInfo();
 
         // 初回の対象M5を分析前に固定し、分析中に枠を跨いでも判定時刻をずらさない。
-        if (this.config.isGapDirectionEnabled(this.marketContext.timeFrame)
-                && this.lastProcessedBarTime != analysisStartBarTime
-                && this.gapWaitingChartBarTime != analysisStartBarTime) {
-            datetime targetTime = executionInfo.targetM5BarTime;
-            if (targetTime <= 0) {
-                targetTime = TimeCurrent();
-            }
-
-            if (targetTime <= 0) {
-                targetTime = analysisStartBarTime;
-            }
-
-            this.gapWaitingChartBarTime = analysisStartBarTime;
-            this.gapWaitingM5BarTime = (datetime)((long)targetTime - (long)targetTime % 300);
-        }
+        this.currencyStrengthWaitState.prepare(this.config.isGapDirectionEnabled(this.marketContext.timeFrame),
+            analysisStartBarTime, this.lastProcessedBarTime, executionInfo);
 
         ulong analysisStartMicroseconds = GetMicrosecondCount();
         this.liveJpyConversion.clear();
@@ -1437,46 +1419,15 @@ private:
      */
     bool deferGapDirectionAlert(const datetime fromChartBarTime, const datetime fromM5BarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo) {
-        if (this.gapWaitingChartBarTime != fromChartBarTime) {
-            this.gapWaitingChartBarTime = 0;
-            this.gapWaitingM5BarTime = 0;
-        }
-
-        if (this.gapWaitingChartBarTime == fromChartBarTime
-                && this.gapWaitingM5BarTime != fromM5BarTime) {
+        ENUM_CURRENCY_STRENGTH_WAIT_RESULT result = this.currencyStrengthWaitState.evaluate(
+            fromChartBarTime, fromM5BarTime, fromExecutionInfo,
+            this.config.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame),
+            this.config.isMediumShortGapDirectionEnabled(this.marketContext.timeFrame));
+        if (result == CURRENCY_STRENGTH_WAIT_EXPIRED) {
             this.lastProcessedBarTime = fromChartBarTime;
-            this.gapWaitingChartBarTime = 0;
-            this.gapWaitingM5BarTime = 0;
-
-            return true;
         }
 
-        bool isLongMediumReady = true;
-        if (this.config.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame)) {
-            isLongMediumReady = fromExecutionInfo.longMediumGapDirection.enabled
-                && fromExecutionInfo.longMediumGapDirection.targetM5BarTime == fromM5BarTime
-                && !fromExecutionInfo.longMediumGapDirection.waiting;
-        }
-
-        bool isMediumShortReady = true;
-        if (this.config.isMediumShortGapDirectionEnabled(this.marketContext.timeFrame)) {
-            isMediumShortReady = fromExecutionInfo.mediumShortGapDirection.enabled
-                && fromExecutionInfo.mediumShortGapDirection.targetM5BarTime == fromM5BarTime
-                && !fromExecutionInfo.mediumShortGapDirection.waiting;
-        }
-
-        if (fromExecutionInfo.targetM5BarTime == fromM5BarTime
-                && isLongMediumReady && isMediumShortReady) {
-            this.gapWaitingChartBarTime = 0;
-            this.gapWaitingM5BarTime = 0;
-
-            return false;
-        }
-
-        this.gapWaitingChartBarTime = fromChartBarTime;
-        this.gapWaitingM5BarTime = fromM5BarTime;
-
-        return true;
+        return result != CURRENCY_STRENGTH_WAIT_READY;
     }
 
     /**

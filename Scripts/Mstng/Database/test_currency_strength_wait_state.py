@@ -1,0 +1,144 @@
+"""Exercise fixed M5 wait targets and controller handling of expiry."""
+import re
+import unittest
+
+from test_elliot_panel import syntax
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
+
+
+def adapt(source):
+    return syntax(source).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
+
+
+def fixture():
+    state = (DIRECTORY / 'CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
+    controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+    constants = re.findall(r'(CURRENCY_STRENGTH_WAIT_\w+) = (\d+)', state)
+    source = 'using System;\npublic class Api {\n'
+    source += ''.join('public const int ' + name + '=' + value + ';\n' for name, value in constants)
+    source += r'''
+ public static long now;public static int clockReads;
+ public static long TimeCurrent(){clockReads++;return now;}
+ public static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+}
+public class GapInfo {public bool enabled=true,waiting;public long targetM5BarTime;public int direction;}
+public class CurrencyStrengthExecutionInfo {
+ public long targetM5BarTime;
+ public GapInfo longMediumGapDirection=new GapInfo(),mediumShortGapDirection=new GapInfo();
+}
+public class Config {
+ public bool lm=true,ms=true;
+ public bool isLongMediumGapDirectionEnabled(int frame){return lm;}
+ public bool isMediumShortGapDirectionEnabled(int frame){return ms;}
+}
+public class Context {public int timeFrame=15;}
+public class CurrencyStrengthWaitState:Api {
+ long gapWaitingChartBarTime,gapWaitingM5BarTime;
+'''
+    source += 'public CurrencyStrengthWaitState(){' + adapt(method(state, 'CurrencyStrengthWaitState')) + '}\n'
+    for match in re.finditer(r'^    (void|ENUM_CURRENCY_STRENGTH_WAIT_RESULT) (\w+)\(([^)]*)\)\s*\{', state, re.M):
+        # The common extractor supports primitive return types; map this enum only.
+        mapped = state.replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT evaluate(', 'int evaluate(')
+        source += 'public ' + adapt(match[0].strip()) + adapt(method(mapped, match[2])) + '}\n'
+    source += '}\npublic class Fixture:Api {\n'
+    source += r'''
+ CurrencyStrengthWaitState currencyStrengthWaitState=new CurrencyStrengthWaitState();
+ Config config=new Config();Context marketContext=new Context();long lastProcessedBarTime;
+ CurrencyStrengthExecutionInfo Info(long time){
+  var info=new CurrencyStrengthExecutionInfo();info.targetM5BarTime=time;
+  info.longMediumGapDirection.targetM5BarTime=time;info.mediumShortGapDirection.targetM5BarTime=time;return info;
+ }
+'''
+    source += 'bool deferGapDirectionAlert(long fromChartBarTime,long fromM5BarTime,CurrencyStrengthExecutionInfo fromExecutionInfo){' + adapt(method(controller, 'deferGapDirectionAlert')) + '}\n'
+    source += r'''
+ public string Lifecycle(){
+  var info=Info(1800);info.longMediumGapDirection.waiting=true;
+  currencyStrengthWaitState.prepare(true,1800,0,info);
+  Check(deferGapDirectionAlert(1800,1800,info) && lastProcessedBarTime==0,"same M5 pending does not consume chart bar");
+  info.longMediumGapDirection.waiting=false;
+  Check(!deferGapDirectionAlert(1800,1800,info) && lastProcessedBarTime==0,"data arrives within fixed slot");
+  // READY clears the target; a fresh preparation can use a different M5.
+  info=Info(2100);currencyStrengthWaitState.prepare(true,1800,0,info);
+  Check(!deferGapDirectionAlert(1800,2100,info),"ready resets fixed target");
+  info=Info(1800);currencyStrengthWaitState.prepare(true,1800,0,info);
+  // Analysis fails before evaluate; its next attempt must keep the first target.
+  info=Info(2100);currencyStrengthWaitState.prepare(true,1800,0,info);
+  Check(deferGapDirectionAlert(1800,2100,info) && lastProcessedBarTime==1800,"retry cannot shift target after analysis failure");
+  info=Info(2700);currencyStrengthWaitState.prepare(true,2700,lastProcessedBarTime,info);
+  Check(!deferGapDirectionAlert(2700,2700,info),"next chart bar starts normally");
+  currencyStrengthWaitState.prepare(true,2700,lastProcessedBarTime,info);
+  info=Info(2400);Check(deferGapDirectionAlert(2700,2400,info) && lastProcessedBarTime==2700,"changed M5 including rewind expires");
+  currencyStrengthWaitState.prepare(true,3600,lastProcessedBarTime,Info(3600));
+  Check(!deferGapDirectionAlert(4500,4500,Info(4500)),"different chart bar discards old wait without expiry");
+  currencyStrengthWaitState.prepare(true,4500,lastProcessedBarTime,Info(4500));
+  currencyStrengthWaitState.reset();currencyStrengthWaitState.reset();
+  Check(!deferGapDirectionAlert(4500,4800,Info(4800)),"reset clears pinned M5");
+  clockReads=0;now=2099;currencyStrengthWaitState.prepare(true,5400,0,Info(0));
+  Check(clockReads==1 && !deferGapDirectionAlert(5400,1800,Info(1800)),"clock fallback floors M5");
+  now=0;currencyStrengthWaitState.prepare(true,5499,0,Info(0));
+  Check(!deferGapDirectionAlert(5499,5400,Info(5400)),"chart-time fallback floors M5");
+  clockReads=0;currencyStrengthWaitState.prepare(true,6000,0,Info(6299));
+  Check(clockReads==0 && !deferGapDirectionAlert(6000,6000,Info(6000)),"execution target has priority and floors M5");
+  currencyStrengthWaitState.prepare(false,6300,0,Info(0));
+  currencyStrengthWaitState.prepare(true,6300,6300,Info(0));
+  Check(clockReads==0 && !deferGapDirectionAlert(6300,6600,Info(6600)),"disabled and already-processed preparation do not pin or read clock");
+  return "PASS wait lifecycle";
+ }
+ public string Readiness(){
+  for(int mask=0;mask<4;mask++){
+   config.lm=(mask&1)!=0;config.ms=(mask&2)!=0;
+   for(int fault=0;fault<7;fault++){
+    currencyStrengthWaitState.reset();var info=Info(1800);
+    if(fault==1)info.longMediumGapDirection.waiting=true;
+    if(fault==2)info.longMediumGapDirection.enabled=false;
+    if(fault==3)info.longMediumGapDirection.targetM5BarTime=1500;
+    if(fault==4)info.mediumShortGapDirection.waiting=true;
+    if(fault==5)info.mediumShortGapDirection.enabled=false;
+    if(fault==6)info.mediumShortGapDirection.targetM5BarTime=1500;
+    bool expected=(fault>=1 && fault<=3 && config.lm) || (fault>=4 && config.ms);
+    Check(deferGapDirectionAlert(1800,1800,info)==expected,"only enabled period readiness gates judgment");
+    Check(lastProcessedBarTime==0,"readiness checks do not consume chart bar");
+   }
+  }
+  currencyStrengthWaitState.reset();config.lm=config.ms=false;
+  Check(deferGapDirectionAlert(1800,1800,Info(1500)),"execution target must match even with no period enabled");
+  currencyStrengthWaitState.reset();config.lm=config.ms=true;
+  var ready=Info(1800);ready.longMediumGapDirection.direction=0;ready.mediumShortGapDirection.direction=-1;
+  Check(!deferGapDirectionAlert(1800,1800,ready),"unknown or opposite direction proceeds to normal judgment");
+  return "PASS wait readiness";
+ }
+}
+'''
+    return source
+
+
+class CurrencyStrengthWaitStateTests(unittest.TestCase):
+    def test_pinned_target_expiry_fallbacks_and_period_readiness(self):
+        output = run_csharp(fixture(), '(New-Object Fixture).Lifecycle(); (New-Object Fixture).Readiness()')
+        self.assertIn('PASS wait lifecycle', output)
+        self.assertIn('PASS wait readiness', output)
+
+    def test_controller_preserves_analysis_boundaries_and_reset_lifecycle(self):
+        source = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        execute = method(source, 'execute')
+        prepare = execute.index('this.currencyStrengthWaitState.prepare(')
+        analyze = execute.index('this.analysisController.analyze(')
+        changed = execute.index('if (analysisStartBarTime != currentBarTime')
+        defer = execute.index('this.deferGapDirectionAlert(')
+        alert = execute.index('this.alertController.execute(')
+        self.assertLess(prepare, analyze)
+        self.assertLess(analyze, changed)
+        self.assertLess(changed, defer)
+        self.assertLess(defer, execute.index('this.analysisController.writeCsv()'))
+        self.assertLess(defer, alert)
+        self.assertIn('executionInfo.targetM5BarTime != evaluationM5Time', execute[changed:defer])
+        self.assertNotRegex(execute[analyze:defer], r'lastProcessedBarTime\s*=(?!=)')
+        for name in ('ZigZagElliotController', 'initialize', 'destroy'):
+            self.assertIn('this.currencyStrengthWaitState.reset()', method(source, name))
+
+
+if __name__ == '__main__':
+    unittest.main()
