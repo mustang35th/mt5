@@ -233,7 +233,7 @@ public:
         long &fromAlertIds[], ZigZagElliotAlertHistoryMarker &fromMarkers[], string &fromError,
         const string fromSourceMode = "", const string fromSourceServer = "",
         const datetime fromKnownTime = 0, const ENUM_TIMEFRAMES fromTimeFrame = PERIOD_M5,
-        const bool fromAllRuns = false
+        const bool fromAllRuns = false, const datetime fromRefreshTime = 0
     ) {
         ArrayFree(fromAlertIds);
         ArrayFree(fromMarkers);
@@ -249,6 +249,7 @@ public:
         }
 
         if (fromSymbol == "" || fromRunId < 0 || fromStartTime < 0 || fromEndTime < 0 || fromKnownTime < 0
+                || fromRefreshTime < 0
                 || (fromEndTime > 0 && fromEndTime <= fromStartTime)
                 || (fromTimeFrame != PERIOD_M1 && fromTimeFrame != PERIOD_M5 && fromTimeFrame != PERIOD_M15
                     && fromTimeFrame != PERIOD_H1)) {
@@ -319,8 +320,9 @@ public:
         sql += "AND (?8=0 OR (current_bar_time<=?8 AND server_time<=?8))) ";
         sql += ",scoped AS (SELECT * FROM candidates WHERE ?10=1 OR run_id=(SELECT MAX(run_id) FROM candidates)) ";
         // M1は検索条件内の同一シグナルについて、判定日時・IDが最新の保存値を採用する。
-        sql += ",selected AS (SELECT * FROM scoped a WHERE ?9<>1 OR COALESCE(a.market_signal_key,'')='' ";
+        sql += ",ranked AS (SELECT * FROM scoped a WHERE ?9<>1 OR COALESCE(a.market_signal_key,'')='' ";
         sql += "OR a.id=(SELECT b.id FROM scoped b WHERE b.market_signal_key=a.market_signal_key ORDER BY b.server_time DESC,b.id DESC LIMIT 1)) ";
+        sql += ",selected AS (SELECT * FROM ranked WHERE ?11=0 OR current_bar_time>=?11) ";
         sql += "SELECT a.id,a.run_id,a.current_bar_time,a.server_time,a.jst_time,a.side,a.is_entry,a.entry_result,a.alert_text,";
         sql += "(SELECT CASE WHEN COUNT(*)=1 THEN current_open ELSE NULL END ";
         sql += "FROM zigzag_elliot_alert_timeframes WHERE alert_id=a.id AND time_frame=?9),";
@@ -343,7 +345,8 @@ public:
                 || !DatabaseBind(request, 6, fromSourceServer)
                 || !DatabaseBind(request, 7, (long)fromKnownTime)
                 || !DatabaseBind(request, 8, (int)fromTimeFrame)
-                || !DatabaseBind(request, 9, (int)fromAllRuns)) {
+                || !DatabaseBind(request, 9, (int)fromAllRuns)
+                || !DatabaseBind(request, 10, (long)fromRefreshTime)) {
             this.databaseError("bind alert filters", fromError);
             DatabaseFinalize(request);
             return false;
@@ -401,6 +404,73 @@ public:
                     fromMarkers[i].timeFrame, fromMarkers[i].waves);
             }
         }
+
+        return success;
+    }
+
+    /**
+     * 通常チャート用の差分範囲と一覧を同じ読取Snapshotから取得する。
+     * fromRefreshTimeが0なら全体照合。スキーマ変更・ID巻戻しも全体へ戻す。
+     *
+     * @param fromReadStart 実際に読み直した開始時刻。0は全体照合。
+     */
+    bool selectMarkerChanges(const string fromSymbol, const long fromRunId,
+            const datetime fromStartTime, const datetime fromEndTime, const bool fromEntryOnly,
+            const string fromSourceMode, const string fromSourceServer, const datetime fromKnownTime,
+            const ENUM_TIMEFRAMES fromTimeFrame, const bool fromAllRuns,
+            const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
+            const long fromPreviousMaxId, const long fromPreviousSchemaVersion,
+            long &fromResolvedRunId, ZigZagElliotAlertHistoryMarker &fromMarkers[],
+            datetime &fromReadStart, long &fromMaxId, long &fromSchemaVersion, string &fromError) {
+        ArrayFree(fromMarkers);
+        fromResolvedRunId = 0;
+        fromReadStart = 0;
+        fromMaxId = 0;
+        fromSchemaVersion = -1;
+        fromError = "";
+        if (!this.isOpen(fromError)) {
+            return false;
+        }
+
+        if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
+            this.databaseError("begin marker changes", fromError);
+            return false;
+        }
+
+        bool success = this.prepareAlertColumnCache(fromError)
+            && this.readMarkerMaxId(fromMaxId, fromError);
+        if (success) {
+            fromSchemaVersion = this.alertColumnSchemaVersion;
+            if (fromRefreshTime > 0 && fromPreviousKnownTime > 0 && fromKnownTime >= fromPreviousKnownTime
+                    && fromMaxId >= fromPreviousMaxId && fromSchemaVersion == fromPreviousSchemaVersion
+                    && (fromAllRuns || fromRunId > 0)) {
+                fromReadStart = fromRefreshTime;
+                success = this.extendMarkerReadStart(fromSymbol, fromTimeFrame, fromPreviousMaxId,
+                    fromPreviousKnownTime, fromKnownTime, fromReadStart, fromError);
+            }
+        }
+
+        long alertIds[];
+        if (success) {
+            success = this.selectMarkers(fromSymbol, fromRunId, fromStartTime, fromEndTime,
+                fromEntryOnly, fromResolvedRunId, alertIds, fromMarkers, fromError,
+                fromSourceMode, fromSourceServer, fromKnownTime, fromTimeFrame, fromAllRuns, fromReadStart);
+        }
+        if (success && !DatabaseExecute(this.database.getHandle(), "COMMIT")) {
+            this.databaseError("end marker changes", fromError);
+            success = false;
+        }
+        if (!success) {
+            DatabaseExecute(this.database.getHandle(), "ROLLBACK");
+            ArrayFree(fromMarkers);
+            fromResolvedRunId = 0;
+            fromReadStart = 0;
+            fromMaxId = 0;
+            fromSchemaVersion = -1;
+            this.clearAlertColumnCache();
+        }
+
+        this.alertColumnCacheActive = false;
 
         return success;
     }
@@ -464,6 +534,77 @@ private:
 
     /** スキーマ確認済みの読取Snapshot内だけでキャッシュを使用する。 */
     bool alertColumnCacheActive;
+
+    /**
+     * 同じSnapshotで保存IDの上限を取得する。後続コミットの追加を既読にしない。
+     */
+    bool readMarkerMaxId(long &fromMaxId, string &fromError) {
+        int request = this.prepare("SELECT COALESCE(MAX(id),0) FROM zigzag_elliot_alerts", fromError);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool hasRow = false;
+        bool success = this.readNext(request, hasRow, fromError) && hasRow
+            && this.readLongValue(request, 0, fromMaxId) && fromMaxId >= 0;
+        DatabaseFinalize(request);
+        if (!success && fromError == "") {
+            fromError = "アラート一覧の保存ID上限を確認できません。";
+        }
+
+        return success;
+    }
+
+    /**
+     * 追加IDと既知時刻の進行で新たに見える行を調べる。M1は同一キーの旧行まで戻す。
+     * Run等はここでは絞らず、安全側に範囲を広げてから通常の選択条件を適用する。
+     */
+    string getMarkerChangeStartSql() {
+        string sql = "WITH changed AS (SELECT current_bar_time,market_signal_key FROM zigzag_elliot_alerts ";
+        sql += "WHERE symbol_name=?1 AND time_frame=?2 AND (id>?3 ";
+        sql += "OR (current_bar_time>?4 AND current_bar_time<=?5) OR (server_time>?4 AND server_time<=?5))) ";
+        sql += "SELECT COALESCE(MIN(current_bar_time),-1) FROM (SELECT current_bar_time FROM changed ";
+        sql += "UNION ALL SELECT a.current_bar_time FROM zigzag_elliot_alerts a ";
+        sql += "WHERE ?2=1 AND a.symbol_name=?1 AND a.time_frame=?2 AND a.market_signal_key IN ";
+        sql += "(SELECT market_signal_key FROM changed WHERE COALESCE(market_signal_key,'')<>''))";
+
+        return sql;
+    }
+
+    /**
+     * 遅れて追加された古い時刻やM1の置換元を、再読込範囲へ含める。
+     */
+    bool extendMarkerReadStart(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame,
+            const long fromPreviousMaxId, const datetime fromPreviousKnownTime, const datetime fromKnownTime,
+            datetime &fromReadStart, string &fromError) {
+        int request = this.prepare(this.getMarkerChangeStartSql(), fromError);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool hasRow = false;
+        long changedStart = 0;
+        bool success = DatabaseBind(request, 0, fromSymbol)
+            && DatabaseBind(request, 1, (int)fromTimeFrame)
+            && DatabaseBind(request, 2, fromPreviousMaxId)
+            && DatabaseBind(request, 3, (long)fromPreviousKnownTime)
+            && DatabaseBind(request, 4, (long)fromKnownTime)
+            && this.readNext(request, hasRow, fromError) && hasRow
+            && this.readLongValue(request, 0, changedStart);
+        DatabaseFinalize(request);
+        if (!success) {
+            if (fromError == "") {
+                fromError = "アラート一覧の差分範囲を確認できません。";
+            }
+
+            return false;
+        }
+        if (changedStart >= 0 && changedStart < fromReadStart) {
+            fromReadStart = (datetime)changedStart;
+        }
+
+        return true;
+    }
 
     /**
      * 接続変更・読取失敗時に列情報を無効化する。

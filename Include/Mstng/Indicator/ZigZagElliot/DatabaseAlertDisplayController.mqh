@@ -31,6 +31,10 @@ public:
         this.lastKnownTime = 0;
         this.resolvedRunId = 0;
         this.lastUnavailableCount = -1;
+        this.markerCacheValid = false;
+        this.lastMarkerMaxId = 0;
+        this.lastMarkerSchemaVersion = -1;
+        this.lastMarkerFullReadTick = 0;
     }
 
     /**
@@ -247,7 +251,7 @@ public:
     }
 
     /**
-     * 準備済み表示足バーで全ラベルを一括更新する。同じバーの重複読込は行わない。
+     * 準備済み表示足バーで一覧の末尾を更新する。同じバーの重複読込は行わない。
      * 実行モード・接続先・既知の判定時刻を、Run自動選択より先に絞り込む。
      */
     void update(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
@@ -256,6 +260,7 @@ public:
         }
 
         if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
+            this.markerCacheValid = false;
             ArrayFree(this.markers);
             this.resolvedRunId = 0;
             this.lastBarTime = 0;
@@ -265,7 +270,8 @@ public:
             return;
         }
 
-        bool contextChanged = this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime;
+        bool contextChanged = this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
+            || fromBarTime < this.lastBarTime;
         if (!contextChanged && this.lastBarTime == fromBarTime) {
             if (this.entryVerticalLineEnabled) {
                 this.drawer.removeLiveEntryDuplicates(this.marketContext.timeFrame, fromBarTime);
@@ -275,10 +281,15 @@ public:
         }
 
         if (contextChanged) {
+            this.markerCacheValid = false;
             ArrayFree(this.markers);
             this.resolvedRunId = 0;
             this.lastUnavailableCount = -1;
         }
+
+        ulong nowTick = GetTickCount64();
+        datetime refreshTime = this.getMarkerRefreshTime(nowTick);
+        datetime previousKnownTime = this.lastKnownTime;
         this.sourceServer = fromSourceServer;
         this.lastBarTime = fromBarTime;
         this.lastKnownTime = fromKnownTime;
@@ -288,29 +299,38 @@ public:
             runId = this.resolvedRunId;
         }
         long selectedRunId = 0;
-        long alertIds[];
+        datetime readStart = 0;
+        long maxId = 0;
+        long schemaVersion = -1;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
         string error = "";
         bool success = this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, error)
-            && this.reader.selectMarkers(this.marketContext.symbolName, runId, this.startTime, this.endTime,
-                this.config.entryOnly, selectedRunId, alertIds, loadedMarkers, error,
-                this.sourceMode, this.sourceServer, fromKnownTime, this.marketContext.timeFrame, this.allRuns);
+            && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
+                this.config.entryOnly, this.sourceMode, this.sourceServer, fromKnownTime,
+                this.marketContext.timeFrame, this.allRuns, refreshTime, previousKnownTime,
+                this.lastMarkerMaxId, this.lastMarkerSchemaVersion, selectedRunId, loadedMarkers,
+                readStart, maxId, schemaVersion, error);
         this.reader.close();
         if (!success) {
+            this.markerCacheValid = false;
             this.reportError(error);
             this.redraw(fromKnownTime);
             return;
         }
 
-        if (ArrayResize(this.markers, ArraySize(loadedMarkers)) != ArraySize(loadedMarkers)) {
+        if (!this.mergeMarkerChanges(loadedMarkers, readStart)) {
+            this.markerCacheValid = false;
             ArrayFree(this.markers);
             this.reportError("DBアラート表示のメモリを確保できません。");
             this.redraw(fromKnownTime);
             return;
         }
 
-        for (int i = 0; i < ArraySize(loadedMarkers); i++) {
-            this.markers[i] = loadedMarkers[i];
+        this.markerCacheValid = true;
+        this.lastMarkerMaxId = maxId;
+        this.lastMarkerSchemaVersion = schemaVersion;
+        if (readStart == 0) {
+            this.lastMarkerFullReadTick = nowTick;
         }
 
         int unavailableCount = 0;
@@ -379,6 +399,18 @@ private:
     /** 保存ラベルのキャッシュ。 */
     ZigZagElliotAlertHistoryMarker markers[];
 
+    /** 前回の一覧取得とキャッシュ反映が成功した場合true。 */
+    bool markerCacheValid;
+
+    /** 前回の読取Snapshotで確認した全アラートの最大ID。 */
+    long lastMarkerMaxId;
+
+    /** 前回の読取Snapshotのスキーマ番号。 */
+    long lastMarkerSchemaVersion;
+
+    /** 一覧全体を最後に照合した単調増加ミリ秒。差分読込では延長しない。 */
+    ulong lastMarkerFullReadTick;
+
     /** 表示開始日を含む時刻。 */
     datetime startTime;
 
@@ -411,6 +443,51 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /**
+     * 通常は前回表示足から一つ前の足まで読み直す。10分経過後の更新では全体を照合する。
+     * 初回・失敗後・時計巻戻し・テスター・Run未確定では全体読込にする。
+     */
+    datetime getMarkerRefreshTime(const ulong fromNowTick) {
+        if (!this.markerCacheValid || this.sourceMode == "TESTER" || this.lastBarTime <= 0
+                || (!this.allRuns && this.resolvedRunId <= 0)
+                || fromNowTick < this.lastMarkerFullReadTick
+                || fromNowTick - this.lastMarkerFullReadTick >= 600000) {
+            return 0;
+        }
+
+        int seconds = PeriodSeconds(this.marketContext.timeFrame);
+        if (seconds <= 0 || this.lastBarTime <= seconds) {
+            return 0;
+        }
+
+        return this.lastBarTime - seconds;
+    }
+
+    /**
+     * 読み直す開始時刻より前だけを保持し、同時刻以降を取得結果で置き換える。
+     * 入力は時刻・ID順。M1の同一シグナル置換と直近行の削除も反映する。
+     */
+    bool mergeMarkerChanges(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const datetime fromReadStart) {
+        int retainedCount = 0;
+        if (fromReadStart > 0) {
+            while (retainedCount < ArraySize(this.markers)
+                    && this.markers[retainedCount].barTime < fromReadStart) {
+                retainedCount++;
+            }
+        }
+
+        int count = ArraySize(fromMarkers);
+        if (ArrayResize(this.markers, retainedCount + count) != retainedCount + count) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            this.markers[retainedCount + i] = fromMarkers[i];
+        }
+
+        return true;
+    }
 
     /**
      * 表示対象内の保存IDを検索する。

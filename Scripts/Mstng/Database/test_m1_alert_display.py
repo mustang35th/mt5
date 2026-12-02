@@ -37,9 +37,9 @@ class M1SelectionTests(unittest.TestCase):
         self.db.execute("INSERT INTO zigzag_elliot_alerts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (alert, run, bar, server, server, side, entry, "ENTRY", "wave", key, symbol, frame, 1))
 
-    def ids(self, run=0, start=0, end=0, known=0, frame=1, all_runs=1):
+    def ids(self, run=0, start=0, end=0, known=0, frame=1, all_runs=1, refresh=0):
         return [row[0] for row in self.db.execute(selection_sql(),
-                ("USDJPY", run, start, end, 1, "LIVE", "A", known, frame, all_runs))]
+                ("USDJPY", run, start, end, 1, "LIVE", "A", known, frame, all_runs, refresh))]
 
     def test_latest_signal_is_selected_after_filters_and_ties_use_id(self):
         self.add(1)

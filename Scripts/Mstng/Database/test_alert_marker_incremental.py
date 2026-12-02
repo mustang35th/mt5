@@ -1,0 +1,286 @@
+"""Verify production incremental SQL, snapshot boundary, and cache replacement."""
+import ast
+import re
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import test_m1_alert_display as display_tests
+from test_elliot_panel import syntax
+from test_m5_observation_history_reader import method, run_csharp
+
+
+def change_sql():
+    body = method(display_tests.READER, "getMarkerChangeStartSql")
+    return "".join(ast.literal_eval(value) for value in re.findall(
+        r'\bsql\s*(?:\+=|=)\s*("(?:[^"\\]|\\.)*")\s*;', body))
+
+
+class IncrementalSqlTests(unittest.TestCase):
+    setUp = display_tests.M1SelectionTests.setUp
+    add = display_tests.M1SelectionTests.add
+    ids = display_tests.M1SelectionTests.ids
+
+    def changed_start(self, maximum, previous=1000, known=1100, frame=1):
+        return self.db.execute(change_sql(), ("USDJPY", frame, maximum, previous, known)).fetchone()[0]
+
+    def test_tail_filter_follows_whole_period_dedup_and_run_resolution(self):
+        self.add(1, bar=100, server=900)
+        self.add(2, bar=800, server=850)
+        self.assertEqual(self.ids(refresh=700), [])
+        self.add(3, bar=800, server=950, run=2)
+        self.assertEqual(self.ids(refresh=700), [3])
+        self.assertEqual(self.changed_start(2), 100)
+        self.assertEqual(self.ids(run=1, all_runs=0, refresh=700), [])
+        self.assertEqual(self.ids(start=700, refresh=700), [3])
+        self.add(4, bar=200, server=960, run=2, key="other")
+        self.assertEqual(self.ids(all_runs=0, refresh=700), [3])
+
+    def test_late_insert_future_visibility_empty_key_and_frame_scope(self):
+        self.add(1, bar=100, server=900, key="")
+        self.add(2, bar=200, server=1500, key="")
+        self.add(3, bar=1600, server=900, key=None)
+        self.assertEqual(self.changed_start(3), -1)
+        self.assertEqual(self.changed_start(3, 1000, 1500), 200)
+        self.assertEqual(self.ids(known=1500), [1, 2])
+        self.assertEqual(self.changed_start(3, 1500, 1600), 1600)
+        self.add(4, bar=300, server=900, key="late")
+        self.assertEqual(self.changed_start(3), 300)
+        self.add(5, bar=10, server=900, key="late", symbol="EURUSD")
+        self.add(6, bar=20, server=900, key="late", frame=5)
+        self.assertEqual(self.changed_start(4), -1)
+        self.assertEqual(self.changed_start(4, frame=5), 20)
+
+    def test_replace_tail_matches_full_selection_and_periodic_reconciliation(self):
+        self.add(1, bar=100, server=110, key="a")
+        self.add(2, bar=700, server=710, key="b")
+        self.add(3, bar=800, server=810, key="c")
+        cached = [(100, 1), (700, 2), (800, 3)]
+        self.add(4, run=2, bar=900, server=910, key="a")
+        start = min(700, self.changed_start(3))
+        delta = self.ids(known=1100, refresh=start)
+        merged = [identifier for bar, identifier in cached if bar < start] + delta
+        self.assertEqual(merged, self.ids(known=1100))
+        self.db.execute("DELETE FROM zigzag_elliot_alerts WHERE id=3")
+        self.assertNotIn(3, self.ids(refresh=700))
+        self.db.execute("UPDATE zigzag_elliot_alerts SET is_entry=0 WHERE id=1")
+        self.assertEqual(self.ids(refresh=0), [2, 4])
+
+    def test_snapshot_does_not_consume_a_concurrent_insert(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "alerts.db"
+            writer = sqlite3.connect(path)
+            try:
+                self.db.backup(writer)
+                writer.execute("PRAGMA journal_mode=WAL")
+                writer.execute("INSERT INTO zigzag_elliot_alerts(id,run_id,current_bar_time,server_time,symbol_name,time_frame) VALUES(1,1,100,110,'USDJPY',1)")
+                writer.commit()
+                reader = sqlite3.connect(path)
+                try:
+                    reader.execute("BEGIN")
+                    schema = reader.execute("PRAGMA main.schema_version").fetchone()[0]
+                    maximum = reader.execute("SELECT COALESCE(MAX(id),0) FROM zigzag_elliot_alerts").fetchone()[0]
+                    writer.execute("INSERT INTO zigzag_elliot_alerts(id,run_id,current_bar_time,server_time,symbol_name,time_frame) VALUES(2,1,50,120,'USDJPY',1)")
+                    writer.execute("ALTER TABLE zigzag_elliot_alerts ADD COLUMN extra INTEGER")
+                    writer.commit()
+                    self.assertEqual(reader.execute(change_sql(), ("USDJPY", 1, maximum, 1000, 1100)).fetchone()[0], -1)
+                    self.assertEqual(reader.execute("PRAGMA main.schema_version").fetchone()[0], schema)
+                    reader.commit()
+                    self.assertEqual(reader.execute(change_sql(), ("USDJPY", 1, maximum, 1000, 1100)).fetchone()[0], 50)
+                    self.assertNotEqual(reader.execute("PRAGMA main.schema_version").fetchone()[0], schema)
+                finally:
+                    reader.close()
+            finally:
+                writer.close()
+
+
+class IncrementalRuntimeTests(unittest.TestCase):
+    def test_controller_updates_metadata_only_after_success_and_keeps_full_deadline(self):
+        update = syntax(method(display_tests.DISPLAY, "update"))
+        update = update.replace("ArrayFree(this.markers)", "ArrayFree(ref this.markers)")
+        update = update.replace("ZigZagElliotAlertHistoryMarker loadedMarkers[];",
+                                "ZigZagElliotAlertHistoryMarker[] loadedMarkers=new ZigZagElliotAlertHistoryMarker[0];")
+        update = update.replace("(int)this.allRuns", "Convert.ToInt32(this.allRuns)")
+        update = update.replace("this.config.useCommonFolder, error)", "this.config.useCommonFolder, ref error)")
+        update = update.replace("selectedRunId, loadedMarkers,", "ref selectedRunId, ref loadedMarkers,")
+        update = update.replace("readStart, maxId, schemaVersion, error)", "ref readStart, ref maxId, ref schemaVersion, ref error)")
+        update = update.replace("__FUNCTION__", '"update"')
+        refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
+        merge = syntax(method(display_tests.DISPLAY, "mergeMarkerChanges")).replace("ArrayResize(this.markers,", "ArrayResize(ref this.markers,")
+        source = r'''
+using System;
+public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public bool available=true;}
+public class Context {public string symbolName="USDJPY";public int timeFrame=60;}
+public class Config {public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
+public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
+public class Logger {public void info(string name,string text){} }
+public class Reader {
+ public int calls;public bool fail;public long refresh,requestedRun,previousKnown;public long maximum=1;
+ public ZigZagElliotAlertHistoryMarker[] rows=new ZigZagElliotAlertHistoryMarker[0];
+ public bool open(string file,bool common,ref string error){return true;}public void close(){}
+ public bool selectMarkerChanges(string symbol,long run,long start,long end,bool entry,string mode,string server,
+  long known,int frame,bool all,long tail,long oldKnown,long oldMax,long oldSchema,
+  ref long selected,ref ZigZagElliotAlertHistoryMarker[] output,ref long readStart,ref long max,ref long schema,ref string error){
+  calls++;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
+  readStart=tail;max=maximum;schema=3;if(fail)error="failed";return !fail;
+ }
+}
+public class Fixture {
+ Drawer drawer=new Drawer();Reader reader=new Reader();Config config=new Config();Context marketContext=new Context();Logger logger=new Logger();
+ bool entryVerticalLineEnabled=true,markerCacheValid;public bool allRuns;
+ string sourceServer="",sourceMode="LIVE",lastError="";
+ long lastBarTime,lastKnownTime,resolvedRunId,lastMarkerMaxId,lastMarkerSchemaVersion=-1;
+ public long startTime,endTime;int lastUnavailableCount=-1;
+ ulong lastMarkerFullReadTick,tick=1000;public int redraws;
+ ZigZagElliotAlertHistoryMarker[] markers=new ZigZagElliotAlertHistoryMarker[0];
+ ulong GetTickCount64(){return tick;}int PeriodSeconds(int frame){return frame;}
+ int ArraySize<T>(T[] values){return values.Length;}
+ void ArrayFree<T>(ref T[] values){values=new T[0];}
+ int ArrayResize<T>(ref T[] values,int count){Array.Resize(ref values,count);return count;}
+ void reportError(string error){lastError=error;}void redraw(long known){redraws++;}
+ string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ void update(long fromBarTime,long fromKnownTime,string fromSourceServer){
+'''+update+r'''}
+ long getMarkerRefreshTime(ulong fromNowTick){
+'''+refresh+r'''}
+ bool mergeMarkerChanges(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromReadStart){
+'''+merge+r'''}
+ public string Run(){
+  reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=1,barTime=100}};
+  update(1200,1250,"A");Check(reader.refresh==0 && markerCacheValid && lastMarkerFullReadTick==1000 && markers.Length==1,"initial full");
+  update(1200,1255,"A");Check(reader.calls==1,"same bar skips DB");
+  tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
+  update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
+  Check(markers.Length==2 && lastMarkerMaxId==2 && lastMarkerFullReadTick==1000,"delta retains prefix and deadline");
+  tick=121000;reader.fail=true;reader.maximum=3;update(1320,1370,"A");
+  Check(!markerCacheValid && lastMarkerMaxId==2 && markers.Length==2,"failed read preserves cache but invalidates reuse");
+  reader.fail=false;tick=181000;update(1380,1430,"A");
+  Check(reader.refresh==0 && lastMarkerFullReadTick==181000 && markers.Length==1,"retry full replaces prefix");
+  tick=781000;update(1440,1490,"A");Check(reader.refresh==0 && lastMarkerFullReadTick==781000,"full deadline");
+  tick=782000;reader.rows=new ZigZagElliotAlertHistoryMarker[0];update(1440,1490,"B");
+  Check(reader.refresh==0 && reader.requestedRun==0 && markers.Length==0,"server change clears cache and run");
+  tick=783000;update(1200,1250,"B");Check(reader.refresh==0,"time rollback");
+  update(0,0,"");Check(!markerCacheValid && markers.Length==0,"unavailable context");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_refresh_policy_and_ordered_tail_replacement(self):
+        refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
+        merge = syntax(method(display_tests.DISPLAY, "mergeMarkerChanges"))
+        merge = merge.replace("ArrayResize(this.markers,", "ArrayResize(ref this.markers,")
+        source = r'''
+using System;
+public class Context { public int timeFrame=60; }
+public class Marker { public long alertId,barTime; }
+public class Fixture {
+ bool markerCacheValid=true,allRuns;string sourceMode="LIVE";
+ long lastBarTime=1200,resolvedRunId=1;ulong lastMarkerFullReadTick=1000;
+ Context marketContext=new Context();Marker[] markers=new Marker[0];bool failAllocation;
+ int PeriodSeconds(int frame){return frame;}
+ int ArraySize<T>(T[] values){return values.Length;}
+ int ArrayResize(ref Marker[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ long getMarkerRefreshTime(ulong fromNowTick){
+'''+refresh+r'''}
+ bool mergeMarkerChanges(Marker[] fromMarkers,long fromReadStart){
+'''+merge+r'''}
+ public string Run(){
+  Check(getMarkerRefreshTime(600999)==1140,"tail before fixed deadline");
+  Check(getMarkerRefreshTime(601000)==0 && getMarkerRefreshTime(999)==0,"deadline and tick rollback");
+  markerCacheValid=false;Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerCacheValid=true;
+  sourceMode="TESTER";Check(getMarkerRefreshTime(2000)==0,"tester full");sourceMode="LIVE";
+  resolvedRunId=0;Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
+  Check(getMarkerRefreshTime(2000)==1140,"all runs can use delta");
+  var first=new Marker{alertId=1,barTime=100};var old=new Marker{alertId=2,barTime=200};
+  markers=new[]{first,old,new Marker{alertId=3,barTime=200}};
+  var replacement=new Marker{alertId=4,barTime=200};
+  Check(mergeMarkerChanges(new[]{replacement},200) && markers.Length==2 && ReferenceEquals(markers[0],first) && markers[1].alertId==4,"whole boundary time replaced");
+  Check(mergeMarkerChanges(new Marker[0],200) && markers.Length==1,"empty tail removes old rows");
+  failAllocation=true;Check(!mergeMarkerChanges(new[]{replacement},0) && markers[0].alertId==1,"allocation failure");failAllocation=false;
+  Check(mergeMarkerChanges(new[]{replacement},0) && markers.Length==1 && markers[0].alertId==4,"full reconciliation");
+  Check(mergeMarkerChanges(new Marker[0],0) && markers.Length==0,"full empty");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_transaction_schema_id_rollback_and_errors(self):
+        body = syntax(method(display_tests.READER, "selectMarkerChanges"))
+        body = body.replace("long[] alertIds;", "long[] alertIds=new long[0];")
+        body = body.replace("ArrayFree(fromMarkers)", "ArrayFree(ref fromMarkers)")
+        body = body.replace("isOpen(fromError)", "isOpen(ref fromError)")
+        body = body.replace("prepareAlertColumnCache(fromError)", "prepareAlertColumnCache(ref fromError)")
+        body = body.replace("readMarkerMaxId(fromMaxId, fromError)", "readMarkerMaxId(ref fromMaxId, ref fromError)")
+        body = body.replace("fromKnownTime, fromReadStart, fromError)", "fromKnownTime, ref fromReadStart, ref fromError)")
+        body = body.replace("fromEntryOnly, fromResolvedRunId, alertIds, fromMarkers, fromError,",
+                            "fromEntryOnly, ref fromResolvedRunId, ref alertIds, ref fromMarkers, ref fromError,")
+        body = re.sub(r'databaseError\(("[^"]+"), fromError\)', r'databaseError(\1, ref fromError)', body)
+        source = r'''
+using System;using System.Collections.Generic;
+public class ZigZagElliotAlertHistoryMarker { public long alertId; }
+public class Database {public int getHandle(){return 1;}}
+public class Fixture {
+ Database database=new Database();long alertColumnSchemaVersion=3,maximum=10;
+ bool alertColumnCacheActive,failSelect,failCommit,failSchema;public bool cleared;
+ long inserted=0,seenStart,seenEnd,seenRefresh;List<string> operations=new List<string>();
+ bool isOpen(ref string error){return true;}
+ bool prepareAlertColumnCache(ref string error){alertColumnCacheActive=true;return !failSchema;}
+ bool readMarkerMaxId(ref long value,ref string error){value=maximum;return true;}
+ bool extendMarkerReadStart(string symbol,int frame,long previous,long oldKnown,long known,ref long start,ref string error){
+  if(inserted>0 && inserted<start)start=inserted;return true;
+ }
+ bool selectMarkers(string symbol,long run,long start,long end,bool entry,ref long resolved,ref long[] ids,
+  ref ZigZagElliotAlertHistoryMarker[] rows,ref string error,string mode,string server,long known,int frame,bool all,long refresh){
+  seenStart=start;seenEnd=end;seenRefresh=refresh;resolved=run;
+  rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=maximum}};return !failSelect;
+ }
+ bool DatabaseExecute(int handle,string sql){operations.Add(sql);return sql!="COMMIT" || !failCommit;}
+ void databaseError(string operation,ref string error){error=operation;}
+ void clearAlertColumnCache(){cleared=true;alertColumnCacheActive=false;}
+ void ArrayFree<T>(ref T[] values){values=new T[0];}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ bool selectMarkerChanges(string fromSymbol,long fromRunId,long fromStartTime,long fromEndTime,bool fromEntryOnly,
+  string fromSourceMode,string fromSourceServer,long fromKnownTime,int fromTimeFrame,bool fromAllRuns,
+  long fromRefreshTime,long fromPreviousKnownTime,long fromPreviousMaxId,long fromPreviousSchemaVersion,
+  ref long fromResolvedRunId,ref ZigZagElliotAlertHistoryMarker[] fromMarkers,
+  ref long fromReadStart,ref long fromMaxId,ref long fromSchemaVersion,ref string fromError){
+'''+body+r'''}
+ public string Run(){
+  long run=0,start=0,max=0,schema=0;string error="";var rows=new ZigZagElliotAlertHistoryMarker[0];
+  for(int test=0;test<9;test++){
+   operations.Clear();cleared=false;maximum=10;inserted=0;failSelect=failCommit=failSchema=false;
+   long previousSchema=3,previousMax=9,known=1100,refresh=900,requestedRun=1;
+   if(test==1)inserted=100;
+   if(test==2)previousSchema=2;
+   if(test==3)previousMax=11;
+   if(test==4)known=999;
+   if(test==5)failSelect=true;
+   if(test==6)failCommit=true;
+   if(test==7)failSchema=true;
+   if(test==8)requestedRun=0;
+   bool ok=selectMarkerChanges("USDJPY",requestedRun,50,2000,true,"LIVE","A",known,1,false,
+    refresh,1000,previousMax,previousSchema,ref run,ref rows,ref start,ref max,ref schema,ref error);
+   Check(!alertColumnCacheActive && operations[0]=="BEGIN","snapshot scope");
+   if(test>=5 && test<=7){
+    Check(!ok && cleared && rows.Length==0 && max==0 && schema==-1 && operations[operations.Count-1]=="ROLLBACK","failure invalidates outputs");
+   }else{
+    Check(ok && max==10 && schema==3 && operations[operations.Count-1]=="COMMIT","commit outputs");
+    Check(seenStart==50 && seenEnd==2000,"original filters retained");
+    Check(start==(test==0 ? 900 : test==1 ? 100 : 0) && seenRefresh==start,"delta and invalidation");
+   }
+  }
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+
+if __name__ == "__main__":
+    unittest.main()
