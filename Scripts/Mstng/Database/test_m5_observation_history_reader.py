@@ -883,6 +883,39 @@ public class DetailReaderFixture {
 
 
 class M5ObservationNavigationTests(unittest.TestCase):
+    def test_exact_time_lookup_limits_reads_and_preserves_missing_slots(self):
+        source = r'''
+using System;
+public class M5ObservationHistoryRecord {
+ public static int reads;long time;
+ public long barTime {get{reads++;return time;}set{time=value;}}
+ public long id;
+}
+public class SearchFixture {
+ static int ArraySize<T>(T[] rows){return rows.Length;}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public string Run(){
+  var rows=new M5ObservationHistoryRecord[2000];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=3600+i*300,id=i};
+  foreach(int index in new[]{0,1,999,1998,1999}){
+   M5ObservationHistoryRecord.reads=0;
+   Check(findRecordIndex(rows,3600+index*300)==index,"exact time including ID-zero slot");
+   Check(M5ObservationHistoryRecord.reads<=11,"2000 records require at most 11 timestamp reads");
+  }
+  foreach(long time in new long[]{300,3601,603600}){
+   M5ObservationHistoryRecord.reads=0;
+   Check(findRecordIndex(rows,time)==-1 && M5ObservationHistoryRecord.reads<=11,"missing time never chooses nearby record");
+  }
+  Check(findRecordIndex(rows,0)==-1 && findRecordIndex(rows,-1)==-1,"unselected and invalid time");
+  Check(findRecordIndex(new M5ObservationHistoryRecord[0],3600)==-1,"empty range");
+  var shifted=new[]{rows[999],rows[1999]};
+  Check(findRecordIndex(shifted,603300)==1,"changed range resolves new index by timestamp");
+  return "PASS";
+ }
+'''
+        source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), ("findRecordIndex",)) + "}"
+        self.assertIn("PASS", run_csharp(source, "(New-Object SearchFixture).Run()"))
+
     def test_navigation_skips_missing_and_offscreen_records_and_keeps_selected_frame(self):
         adapted = r'''
 using System;
@@ -910,6 +943,12 @@ public class NavigationFixture {
     static int MathMin(int first,int second) { return Math.Min(first,second); }
     static int StringFind(string text,string value) { return text.IndexOf(value,StringComparison.Ordinal); }
     static string IntegerToString(long value) { return value.ToString(CultureInfo.InvariantCulture); }
+    static int StringLen(string value) { return value.Length; }
+    static string StringSubstr(string value,int start) { return value.Substring(start); }
+    static long StringToInteger(string value) {
+        var match=System.Text.RegularExpressions.Regex.Match(value,@"^\s*[+-]?\d+");
+        long parsed;return long.TryParse(match.Value,out parsed)?parsed:0;
+    }
     void Check(bool condition,string message) { checks++;if(!condition) throw new Exception(message); }
     void showRecord(M5ObservationHistoryRecord[] records,int index,int digits) {
         showCalls++;shownRecords=records;shownDigits=digits;panel.savedTime=records[index].barTime;
@@ -965,10 +1004,18 @@ public class NavigationFixture {
         Check(navigatePanel(refreshed,-1,3) && panel.savedTime==Bar && shownRecords==refreshed,"refresh resolves observation by time despite different array indexes");
         panel.savedMode=false;
         Check(!navigatePanel(refreshed,1,3) && panel.savedTime==Bar,"current mode cannot be moved through saved observations");
+        Array.Sort(refreshed,(left,right)=>left.barTime.CompareTo(right.barTime));
         Check(!onObjectClick("Other-Marker-"+Bar,refreshed,"ready",3),"other indicator markers ignored");
         Check(!onObjectClick(prefix+"PanelNext",refreshed,"ready",3),"panel actions belong to the shared view, not the marker drawer");
         Check(onObjectClick(markerName(Bar+900),refreshed,"ready",3) && panel.savedTime==Bar+900,"marker selection routes its saved record to shared panel");
         Check(!onObjectClick(markerName(Bar+999),refreshed,"ready",3),"unknown marker cannot create an observation");
+        previousCalls=showCalls;
+        foreach(string suffix in new[]{"","abc","0","-1","+"+Bar,"0"+Bar," "+Bar,Bar+"tail","999999999999999999999999"}) {
+            Check(!onObjectClick(prefix+"Marker-"+suffix,refreshed,"ready",3),"noncanonical marker name rejected");
+        }
+        Check(showCalls==previousCalls,"malformed names never change selection");
+        var missing=new[]{Record(Bar,0)};
+        Check(onObjectClick(markerName(Bar),missing,"ready",3),"unrecorded marker can still open missing-data panel");
         panel=null;
         Check(!navigatePanel(refreshed,1,3) && !onObjectClick(markerName(Bar),refreshed,"ready",3),"unbound panel is safe");
         Check(navigationGapText(Bar,0,Bar+300)=="","normal five-minute interval has no gap warning");
@@ -980,7 +1027,7 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName", "navigationGapText", "findRecordIndex",
         ))
         adapted += methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")

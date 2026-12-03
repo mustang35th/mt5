@@ -11,7 +11,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
             "prepareMarkerRates", "findMarkerRateIndex", "shorten",
-            "prepareMarkerSearch", "showRecord"))
+            "prepareMarkerSearch", "showRecord", "findRecordIndex"))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")

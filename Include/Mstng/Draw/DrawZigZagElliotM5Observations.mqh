@@ -172,13 +172,9 @@ public:
 
         string symbol = ChartSymbol(this.chartId);
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, period);
-        int selectedIndex = -1;
-        for (int i = 0; i < recordCount; i++) {
-            if (fromRecords[i].barTime == this.selectedTime) {
-                selectedIndex = i;
-            }
-
-            if (ratesReady && period != PERIOD_H1) {
+        int selectedIndex = this.findRecordIndex(fromRecords, this.selectedTime);
+        if (ratesReady && period != PERIOD_H1) {
+            for (int i = 0; i < recordCount; i++) {
                 this.drawMarker(fromRecords[i], i, width, height, period);
             }
         }
@@ -234,15 +230,20 @@ public:
             return false;
         }
 
-        for (int i = 0; i < ArraySize(fromRecords); i++) {
-            if (fromObjectName == this.markerName(fromRecords[i].barTime)) {
-                this.showRecord(fromRecords, i, fromDigits);
-
-                return true;
-            }
+        datetime recordTime = (datetime)StringToInteger(StringSubstr(fromObjectName,
+            StringLen(this.prefix + "Marker-")));
+        if (recordTime <= 0 || fromObjectName != this.markerName(recordTime)) {
+            return false;
         }
 
-        return false;
+        int recordIndex = this.findRecordIndex(fromRecords, recordTime);
+        if (recordIndex < 0) {
+            return false;
+        }
+
+        this.showRecord(fromRecords, recordIndex, fromDigits);
+
+        return true;
     }
 
     /**
@@ -484,6 +485,34 @@ private:
      */
     string markerName(const datetime fromTime) {
         return this.prefix + "Marker-" + IntegerToString((long)fromTime);
+    }
+
+    /**
+     * 時刻昇順の表示用観測配列から完全一致する時刻を二分探索する。
+     * 未記録枠も対象とし、対象なし・未選択時は-1を返す。
+     */
+    int findRecordIndex(const M5ObservationHistoryRecord &fromRecords[], const datetime fromTime) {
+        if (fromTime <= 0) {
+            return -1;
+        }
+
+        int leftIndex = 0;
+        int rightIndex = ArraySize(fromRecords) - 1;
+        while (leftIndex <= rightIndex) {
+            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
+            datetime recordTime = fromRecords[middleIndex].barTime;
+            if (recordTime == fromTime) {
+                return middleIndex;
+            }
+
+            if (recordTime < fromTime) {
+                leftIndex = middleIndex + 1;
+            } else {
+                rightIndex = middleIndex - 1;
+            }
+        }
+
+        return -1;
     }
 
     /**
