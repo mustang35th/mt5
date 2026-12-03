@@ -289,7 +289,7 @@ public class Fixture {
  }
 '''
         fixture += record_updater_class()
-        fixture += extracted_methods(source, ('resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
+        fixture += extracted_methods(source, ('buildObservationStatus', 'resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -399,6 +399,12 @@ public class Fixture {
  }
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
+  Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ●対象Run・○過去Run・?記録なし","status includes run and counts");
+  marketContext.timeFrame=PERIOD_H1;
+  Check(buildObservationStatus(true)==status+" / H1内の最後の保存観測を表示（表示範囲の新しいM5時刻2000枠まで）","H1 and limit guidance");
+  readState.setRunId(0);
+  Check(buildObservationStatus(false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
+  readState.setRunId(1);marketContext.timeFrame=1;
   Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");

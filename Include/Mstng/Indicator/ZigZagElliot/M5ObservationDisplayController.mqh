@@ -207,18 +207,7 @@ public:
         this.updateStrength(startTime, endTime, knownTime,
             rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester(), strengthApplyStart);
 
-        this.status = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
-            + " / " + IntegerToString(this.matchedRecordCount) + "件（補完" + IntegerToString(this.supplementedRecordCount)
-            + "件） ●対象Run・○過去Run・?記録なし";
-        if (this.readState.getResolvedRunId() <= 0) {
-            this.status = "M5観測：銘柄・サーバー・モードが一致する記録なし";
-        }
-        if (this.marketContext.timeFrame == PERIOD_H1) {
-            this.status += " / H1内の最後の保存観測を表示";
-        }
-        if (limited) {
-            this.status += "（表示範囲の新しいM5時刻2000枠まで）";
-        }
+        this.status = this.buildObservationStatus(limited);
 
         this.redraw();
     }
@@ -321,6 +310,26 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 保存Run・件数・表示足と範囲制限から、読込完了時の状態文を組み立てる。
+     */
+    string buildObservationStatus(const bool fromLimited) {
+        string result = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
+            + " / " + IntegerToString(this.matchedRecordCount) + "件（補完" + IntegerToString(this.supplementedRecordCount)
+            + "件） ●対象Run・○過去Run・?記録なし";
+        if (this.readState.getResolvedRunId() <= 0) {
+            result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
+        }
+        if (this.marketContext.timeFrame == PERIOD_H1) {
+            result += " / H1内の最後の保存観測を表示";
+        }
+        if (fromLimited) {
+            result += "（表示範囲の新しいM5時刻2000枠まで）";
+        }
+
+        return result;
+    }
 
     /**
      * 参照元変更・時刻巻戻り時に接続と通貨強弱を破棄し、設定Runから読み直す。
