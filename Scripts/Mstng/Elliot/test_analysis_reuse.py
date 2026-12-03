@@ -49,6 +49,7 @@ public class FrameList {
 }
 public class TimeFrameInfoAll : Resource {public FrameList timeFrameInfoList=new FrameList();}
 public class ElliotAll : Resource {
+ public Value h1RangeWarning=new Value();
  public const int PERIOD_CURRENT=0;public static int created;
  public Context marketContext;public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Elliot elliotCurrent,h1W1ConfirmationElliot;
  public TimeFrameInfoAll timeFrameInfoAll=new TimeFrameInfoAll();public bool isAnalysisSucceeded,isTimer,isSendMail,isMailValidationFileEnabled,isH1DisplayWaveEntryLimitEnabled,isCurrencyStrengthEntryFilterEnabled;
@@ -62,6 +63,7 @@ public class ElliotAll : Resource {
  public void setOscillatorHandlePool(Pool pool){oscillatorHandlePool=pool;}
  public void setCurrencyStrengthExecutionInfo(ExecutionInfo info){currencyStrengthExecutionInfo.value=info.value;}
  public void analyze(){
+  Check(h1RangeWarning.value==0,"previous H1 range warning cleared");h1RangeWarning.value=9;
   Check(!isAnalysisSucceeded && elliotCurrent==null && elliotList.Total()==0 && h1W1ConfirmationElliot==null,"no previous waves or success");
   Check(execTime==0 && mailTitile=="" && tradeTimeInfo.value==0 && trendAlignDecision.value==0 && higherStochasticMainOrderDecision.value==0,"derived state reset");
   Check(todayRate.bid==0 && todayRate.ask==0 && todayRate.spread==0 && todayRate.bidLabel=="" && todayRate.askLabel=="","price reset");

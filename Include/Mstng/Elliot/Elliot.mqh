@@ -500,7 +500,12 @@ private:
                 return false;
             }
 
-            WaveUtil::copyWaveList(elliotHighest.waveList, this.waveList);  // Listのコピー
+            if (!WaveUtil::takeWaveList(elliotHighest.waveList, this.waveList)) {
+                this.logger.error(__FUNCTION__, "takeWaveList false");
+                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+                return false;
+            }
 
         } else {
             ElliotWithHigherAll elliotWithHigherAll(this.marketContext, this.isBuy, this.buySellLabel);
@@ -513,7 +518,12 @@ private:
                 return false;
             }
 
-            WaveUtil::copyWaveList(elliotWithHigherAll.waveList, this.waveList);
+            if (!WaveUtil::takeWaveList(elliotWithHigherAll.waveList, this.waveList)) {
+                this.logger.error(__FUNCTION__, "takeWaveList false");
+                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+                return false;
+            }
         }
 
         this.setCCompleted();

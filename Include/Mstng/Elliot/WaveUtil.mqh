@@ -102,6 +102,49 @@ public:
     }
 
     /**
+     * 使い終わった分析結果を所有権ごと受け取り、最終結果へのディープコピーを省く。
+     * 入出力は別々の所有一覧とし、成功時は入力を空にする。分析途中の分岐用コピーには使わない。
+     * Wave::cloneが引き継がない作業情報を解除し、copyWaveListと同じ親参照を設定する。
+     *
+     * @param fromWaveList 破棄直前の分析結果。成功後は要素を参照しない。
+     * @param toWaveList 結果の新しい所有先。追加失敗時は空になる。
+     * @return 所有権移動に成功した場合true。失敗時の入力所有権は維持する。
+     */
+    static bool takeWaveList(CArrayObj &fromWaveList, CArrayObj &toWaveList) {
+        if (GetPointer(fromWaveList) == GetPointer(toWaveList)
+                || !fromWaveList.FreeMode() || !toWaveList.FreeMode()) {
+            return false;
+        }
+
+        for (int i = 0; i < fromWaveList.Total(); i++) {
+            Wave *wave = fromWaveList.At(i);
+            if (wave == NULL) {
+                return false;
+            }
+        }
+
+        toWaveList.Clear();
+        // CArrayObj::AddArrayは必要領域を確保した後で全ポインターを追加する。
+        if (fromWaveList.Total() > 0 && !toWaveList.AddArray(GetPointer(fromWaveList))) {
+            return false;
+        }
+
+        fromWaveList.FreeMode(false);
+        fromWaveList.Clear();
+        fromWaveList.FreeMode(true);
+
+        for (int i = 0; i < toWaveList.Total(); i++) {
+            Wave *wave = toWaveList.At(i);
+            wave.previousLastElliotLabel = "";
+            wave.parentElliot = NULL;
+            wave.recountZigZagPointList.Clear();
+            wave.setParentWave(wave);
+        }
+
+        return true;
+    }
+
+    /**
      * Wave一覧の最後の要素を取得する。
      *
      * @param fromWaveList 対象Wave一覧
