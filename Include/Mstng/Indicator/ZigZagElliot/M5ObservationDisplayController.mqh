@@ -189,8 +189,23 @@ public:
         }
 
         datetime readStartTime = this.reader.getLastReadStartTime();
+        long previousRunId = this.resolvedRunId;
+        this.resolvedRunId = selectedRunId;
+        datetime barTimes[];
+        int count = this.copyDisplayBarTimes(startTime, endTime, knownTime, barTimes);
+        if (count <= 0 || count > 2000) {
+            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
+            // コピー準備後は次のイベントで再読込できるようにする。
+            this.loadedStart = 0;
+            this.loadedEnd = 0;
+            return;
+        }
+
+        // 同じ足の並びでは、差分より前の重いレコードをコピー・初期化しない。
+        bool updateInPlace = readStartTime > startTime && !rangeChanged && !sourceChanged && !clockRewound
+            && previousRunId == selectedRunId && this.hasSameRecordTimes(barTimes);
         M5ObservationHistoryRecord previous[];
-        if (readStartTime > startTime) {
+        if (!updateInPlace && readStartTime > startTime) {
             int previousCount = ArraySize(this.records);
             if (ArrayResize(previous, previousCount) != previousCount) {
                 this.clearDisplay("M5観測：差分表示の準備待ち");
@@ -202,12 +217,8 @@ public:
             }
         }
 
-        this.resolvedRunId = selectedRunId;
-        datetime barTimes[];
-        int count = this.copyDisplayBarTimes(startTime, endTime, knownTime, barTimes);
-        if (count <= 0 || count > 2000 || ArrayResize(this.records, count) != count) {
+        if (!updateInPlace && ArrayResize(this.records, count) != count) {
             this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
-            // コピー準備後は次のイベントで再読込できるようにする。
             this.loadedStart = 0;
             this.loadedEnd = 0;
             return;
@@ -218,16 +229,18 @@ public:
         int matched = 0;
         int supplemented = 0;
         for (int i = 0; i < count; i++) {
-            this.records[i].clear();
-            this.records[i].barTime = barTimes[i];
-            this.records[i].runId = this.resolvedRunId;
-            while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
-                previousIndex++;
-            }
+            if (!updateInPlace || barTimes[i] >= readStartTime) {
+                this.records[i].clear();
+                this.records[i].barTime = barTimes[i];
+                this.records[i].runId = this.resolvedRunId;
+                while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
+                    previousIndex++;
+                }
 
-            if (barTimes[i] < readStartTime && previousIndex < ArraySize(previous)
-                    && previous[previousIndex].barTime == barTimes[i]) {
-                this.records[i] = previous[previousIndex];
+                if (barTimes[i] < readStartTime && previousIndex < ArraySize(previous)
+                        && previous[previousIndex].barTime == barTimes[i]) {
+                    this.records[i] = previous[previousIndex];
+                }
             }
 
             while (savedIndex < ArraySize(saved) && saved[savedIndex].barTime < barTimes[i]) {
@@ -391,6 +404,25 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 表示時刻が全件一致する場合だけ、既存配列の同じ位置を更新できる。
+     * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
+     */
+    bool hasSameRecordTimes(const datetime &fromTimes[]) {
+        int count = ArraySize(fromTimes);
+        if (count != ArraySize(this.records)) {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (this.records[i].barTime != fromTimes[i]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * 同じ範囲または重なる前進範囲で、末尾M5と直前M5を再取得する。

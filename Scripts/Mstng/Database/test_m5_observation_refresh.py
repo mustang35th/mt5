@@ -108,7 +108,7 @@ using System;
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
-public struct M5ObservationHistoryRecord {public long id,barTime,runId;public bool isPreviousRun;public void clear(){id=barTime=runId=0;isPreviousRun=false;}}
+public struct M5ObservationHistoryRecord {public static int clears;public long id,barTime,runId;public int strength;public bool isPreviousRun;public void clear(){clears++;id=barTime=runId=0;strength=0;isPreviousRun=false;}}
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
 public class Reader {
@@ -138,17 +138,19 @@ public class Fixture {
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
  bool connected;object drawer=new object();Context marketContext=new Context();Config config=new Config();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
- M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;
+ M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes;
+ long[] displayTimes;
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}long ChartID(){return 1;}
  string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
  int copyDisplayBarTimes(long start,long end,long time,ref long[] times){
+  if(displayTimes!=null){times=displayTimes;return times.Length;}
   if(reader.data!=null){int count=(int)((Math.Min(end,time+1)-start+299)/300);times=new long[count];for(int i=0;i<count;i++)times[i]=start+300*i;return count;}
   times=new[]{start};return 1;
  }
  static int ArraySize<T>(T[] items){return items.Length;}
- static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){Array.Resize(ref items,count);return count;}
+ static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;Array.Resize(ref items,count);return count;}
  StrengthLoader strengthLoader=new StrengthLoader();
  void clearDisplay(string message){observationMaxId=0;observationDataVersion=0;records=new M5ObservationHistoryRecord[0];status=message;}
  void updateStrength(long start,long end,long knownTime,bool force){strengths++;}
@@ -158,6 +160,7 @@ public class Fixture {
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool canReuseObservations(ulong fromNowTick,long fromDataVersion,bool fromInvalidated){' + adapt('canReuseObservations') + '}\n'
+        fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
         full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'update'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
         fixture += r'''
@@ -169,10 +172,14 @@ public class Fixture {
    new M5ObservationHistoryRecord{id=2,barTime=3600,runId=1}};
   update();ulong full=lastObservationFullRefreshTick;
   Check(records.Length==4 && records[0].id==1 && records[1].id==0 && records[2].id==2,"initial holes");
+  records[0].strength=8;records[0].isPreviousRun=true;records[1].strength=7;
+  int oldClears=M5ObservationHistoryRecord.clears,oldResizes=resizes;var original=records;
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
    new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
   reader.version++;Poll();
   Check(reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
+  Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==2,"same grid clears only tail without any record array allocation");
+  Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
   reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
   reader.insertedStart=3300;reader.version++;Poll();
@@ -184,6 +191,32 @@ public class Fixture {
   reader.run=2;reader.data=new[]{new M5ObservationHistoryRecord{id=6,barTime=3900,runId=2}};reader.version++;Poll();
   Check(reader.readStart==3300 && resolvedRunId==2 && records[2].id==6 && records[3].id==0,"run switch discards stale cache");
   return "PASS incremental merge";
+ }
+ public string RunGridChanges(){
+  Util.tester=false;
+  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
+   new M5ObservationHistoryRecord{id=2,barTime=3300,runId=1},new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
+  update();records[0].strength=9;
+  displayTimes=new long[]{3000,3600,3750,3900};reader.version++;int before=M5ObservationHistoryRecord.clears,resizeBefore=resizes;
+  Poll();Check(resizes-resizeBefore==2 && M5ObservationHistoryRecord.clears-before==4,"same count and endpoints with changed interior rebuilds");
+  Check(records[0].id==1 && records[0].strength==9 && records[1].id==0 && records[2].barTime==3750,"rebuild joins preserved prefix by time");
+  displayTimes=new long[]{3000,3600,3900};reader.version++;Poll();
+  Check(records.Length==3 && records[2].id==3,"removed chart bar rebuilds");
+  displayTimes=new long[]{3000,3300,3600,3900};reader.version++;Poll();
+  Check(records.Length==4 && records[1].id==0,"new old chart bar without delta data stays unrecorded until full reconciliation");
+  reader.version++;Poll();Check(records[1].id==2,"periodic full read fills restored history");
+  return "PASS grid changes";
+ }
+ public string RunLargeRange(){
+  Util.tester=false;rangeStart=300;rangeEnd=600300;known=600000;bar=600000;
+  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=300,runId=1},
+   new M5ObservationHistoryRecord{id=2,barTime=600000,runId=1}};
+  update();Check(records.Length==2000,"maximum visible record count");
+  var original=records;int oldClears=M5ObservationHistoryRecord.clears,oldResizes=resizes;
+  reader.version++;Poll();
+  Check(reader.readStart==599700 && Object.ReferenceEquals(original,records) && resizes==oldResizes
+   && M5ObservationHistoryRecord.clears-oldClears==2,"2000-row range only resets final two records without record-array allocation");
+  return "PASS large range";
  }
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
@@ -229,10 +262,12 @@ public class Fixture {
 }
 '''
         fixture += schedule_class()
-        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental()')
+        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange()')
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS display scheduling', result)
         self.assertIn('PASS incremental merge', result)
+        self.assertIn('PASS grid changes', result)
+        self.assertIn('PASS large range', result)
 
 
 if __name__ == '__main__':
