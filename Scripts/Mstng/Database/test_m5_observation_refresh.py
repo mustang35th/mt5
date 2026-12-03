@@ -25,6 +25,21 @@ def read_state_class():
     return source
 
 
+def record_updater_class():
+    source = DISPLAY.with_name('M5ObservationRecordUpdater.mqh').read_text(encoding='utf-8-sig')
+    source = source[source.index('class M5ObservationRecordUpdater'):source.rindex('};') + 2]
+    source = source.replace('class M5ObservationRecordUpdater', 'public class M5ObservationRecordUpdater')
+    source = source.replace('public:', '').replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
+    source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
+    source = source.replace('    static ', '    public static ')
+    source = source.replace('M5ObservationHistoryRecord &fromRecords[]', 'ref M5ObservationHistoryRecord[] fromRecords', 1)
+    source = re.sub(r'\b(\w+) &(\w+)\[\]', r'\1[] \2', source)
+    source = re.sub(r'\bint &(fromMatched|fromSupplemented)', r'ref int \1', source)
+    source = source.replace('M5ObservationHistoryRecord previous[];', 'M5ObservationHistoryRecord[] previous=new M5ObservationHistoryRecord[0];')
+    source = re.sub(r'ArrayResize\((previous|fromRecords),', r'ArrayResize(ref \1,', source)
+    return source
+
+
 class RefreshTests(unittest.TestCase):
     def test_read_state_lifecycle_and_reconciliation_boundaries(self):
         fixture = 'using System;\n' + read_state_class() + r'''
@@ -191,6 +206,9 @@ public class Reader {
             body = body.replace('ArrayResize(this.records, count)', 'ArrayResize(ref this.records, count)')
             body = body.replace('ArrayResize(previous, previousCount)', 'ArrayResize(ref previous, previousCount)')
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
+            body = body.replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
+            body = body.replace('this.records, barTimes, saved,', 'ref this.records, barTimes, saved,')
+            body = body.replace('this.matchedRecordCount, this.supplementedRecordCount);', 'ref this.matchedRecordCount, ref this.supplementedRecordCount);')
             return body
 
         fixture = r'''
@@ -231,6 +249,7 @@ public class Reader {
  }
 }
 public class Fixture {
+ const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
  ulong now=1000,lastStrengthFullRefreshTick;
  long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200;
@@ -244,7 +263,7 @@ public class Fixture {
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
  Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
- M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes;
+ M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes,failResizeAt;
  int matchedRecordCount,supplementedRecordCount,idReadsAtDraw;
  long[] displayTimes;
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
@@ -258,7 +277,7 @@ public class Fixture {
  }
  static int ArraySize<T>(T[] items){return items.Length;}
  static void ArrayFree<T>(ref T[] items){items=new T[0];}
- static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;Array.Resize(ref items,count);return count;}
+ static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;if(resizes==failResizeAt)return -1;Array.Resize(ref items,count);return count;}
  StrengthLoader strengthLoader=new StrengthLoader();
  long strengthApplyStart;
  void updateStrength(long start,long end,long knownTime,bool force,long changedStart=0){strengths++;strengthApplyStart=changedStart;}
@@ -269,6 +288,7 @@ public class Fixture {
   Check(matchedRecordCount==matched && supplementedRecordCount==supplemented,"cached counts must match full recount on every draw");
  }
 '''
+        fixture += record_updater_class()
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -281,6 +301,20 @@ public class Fixture {
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  void Poll(){now+=15000;update();}
+ public string RunAllocationFailures(){
+  Util.tester=false;update();var original=records;int matched=matchedRecordCount,supplemented=supplementedRecordCount;
+  var times=new long[]{3000,3300};var saved=new M5ObservationHistoryRecord[0];
+  failResizeAt=resizes+1;
+  int result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented);
+  Check(result==M5_OBSERVATION_UPDATE_PREVIOUS_FAILED && Object.ReferenceEquals(original,records),"previous allocation failure preserves input");
+  failResizeAt=resizes+2;
+  result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented);
+  Check(result==M5_OBSERVATION_UPDATE_RECORDS_FAILED && Object.ReferenceEquals(original,records),"record allocation failure remains distinct");
+  failResizeAt=0;
+  Check(M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented)==M5_OBSERVATION_UPDATE_OK
+   && records.Length==2 && records[0].id==1 && records[1].id==0,"allocation retry preserves old prefix and missing tail");
+  return "PASS allocation";
+ }
  public string RunIncremental(){
   Util.tester=false;
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1,isPreviousRun=true},
@@ -409,7 +443,8 @@ public class Fixture {
 }
 '''
         fixture += schedule_class() + read_state_class()
-        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges()')
+        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).RunAllocationFailures()')
+        self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS display scheduling', result)
         self.assertIn('PASS incremental merge', result)

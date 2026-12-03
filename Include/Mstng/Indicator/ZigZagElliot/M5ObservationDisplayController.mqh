@@ -9,6 +9,7 @@
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -191,73 +192,21 @@ public:
         // 同じ足の並びでは、差分より前の重いレコードをコピー・初期化しない。
         bool updateInPlace = readStartTime > startTime && !rangeChanged && !sourceChanged && !clockRewound
             && previousRunId == selectedRunId && this.hasSameRecordTimes(barTimes);
-        M5ObservationHistoryRecord previous[];
-        if (!updateInPlace && readStartTime > startTime) {
-            int previousCount = ArraySize(this.records);
-            if (ArrayResize(previous, previousCount) != previousCount) {
-                this.clearDisplay("M5観測：差分表示の準備待ち");
-                return;
-            }
+        ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
+            this.records, barTimes, saved, readStartTime, startTime, this.readState.getResolvedRunId(), updateInPlace,
+            this.matchedRecordCount, this.supplementedRecordCount);
+        if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
+            this.clearDisplay("M5観測：差分表示の準備待ち");
 
-            for (int i = 0; i < previousCount; i++) {
-                previous[i] = this.records[i];
-            }
+            return;
         }
-
-        if (!updateInPlace && ArrayResize(this.records, count) != count) {
+        if (updateResult == M5_OBSERVATION_UPDATE_RECORDS_FAILED) {
             this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
             this.readState.resetRange();
+
             return;
         }
 
-        int savedIndex = 0;
-        int previousIndex = 0;
-        int matched = 0;
-        int supplemented = 0;
-        int updateStartIndex = 0;
-        if (updateInPlace) {
-            matched = this.matchedRecordCount;
-            supplemented = this.supplementedRecordCount;
-            updateStartIndex = this.findRecordStartIndex(barTimes, readStartTime);
-        }
-
-        for (int i = updateStartIndex; i < count; i++) {
-            if (updateInPlace && this.records[i].id > 0) {
-                matched--;
-                if (this.records[i].isPreviousRun) {
-                    supplemented--;
-                }
-            }
-
-            this.records[i].clear();
-            this.records[i].barTime = barTimes[i];
-            this.records[i].runId = this.readState.getResolvedRunId();
-            while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
-                previousIndex++;
-            }
-
-            if (barTimes[i] < readStartTime && previousIndex < ArraySize(previous)
-                    && previous[previousIndex].barTime == barTimes[i]) {
-                this.records[i] = previous[previousIndex];
-            }
-
-            while (savedIndex < ArraySize(saved) && saved[savedIndex].barTime < barTimes[i]) {
-                savedIndex++;
-            }
-
-            if (savedIndex < ArraySize(saved) && saved[savedIndex].barTime == barTimes[i]) {
-                this.records[i] = saved[savedIndex];
-            }
-            if (this.records[i].id > 0) {
-                matched++;
-                if (this.records[i].isPreviousRun) {
-                    supplemented++;
-                }
-            }
-        }
-
-        this.matchedRecordCount = matched;
-        this.supplementedRecordCount = supplemented;
         this.readState.accept(dataVersion, this.reader.getLastReadMaxId(), readStartTime, startTime, nowTick);
 
         datetime strengthApplyStart = startTime;
@@ -270,7 +219,7 @@ public:
             rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester(), strengthApplyStart);
 
         this.status = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
-            + " / " + IntegerToString(matched) + "件（補完" + IntegerToString(supplemented)
+            + " / " + IntegerToString(this.matchedRecordCount) + "件（補完" + IntegerToString(this.supplementedRecordCount)
             + "件） ●対象Run・○過去Run・?記録なし";
         if (this.readState.getResolvedRunId() <= 0) {
             this.status = "M5観測：銘柄・サーバー・モードが一致する記録なし";
@@ -389,18 +338,7 @@ private:
      * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
      */
     bool hasSameRecordTimes(const datetime &fromTimes[]) {
-        int count = ArraySize(fromTimes);
-        if (count != ArraySize(this.records)) {
-            return false;
-        }
-
-        for (int i = 0; i < count; i++) {
-            if (this.records[i].barTime != fromTimes[i]) {
-                return false;
-            }
-        }
-
-        return true;
+        return M5ObservationRecordUpdater::hasSameRecordTimes(this.records, fromTimes);
     }
 
     /**
@@ -408,18 +346,7 @@ private:
      * 対象がなければ配列件数を返す。
      */
     int findRecordStartIndex(const datetime &fromTimes[], const datetime fromStart) {
-        int leftIndex = 0;
-        int rightIndex = ArraySize(fromTimes);
-        while (leftIndex < rightIndex) {
-            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
-            if (fromTimes[middleIndex] < fromStart) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex;
-            }
-        }
-
-        return leftIndex;
+        return M5ObservationRecordUpdater::findRecordStartIndex(fromTimes, fromStart);
     }
 
     /**
