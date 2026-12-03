@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods
 from test_auxiliary_update_schedule import schedule_class
 
 
@@ -289,6 +289,7 @@ public class Fixture {
  }
 '''
         fixture += record_updater_class()
+        fixture += extracted_methods(source, ('shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -438,6 +439,12 @@ public class Fixture {
   now+=1000;login++;update();Check(reader.reads==4,"source change bypasses regular frame");
   now+=1000;known-=300;update();Check(reader.reads==5,"clock rewind bypasses regular frame");
   Util.tester=true;now+=1000;bar+=60;update();Check(reader.reads==6,"tester bar change immediate");
+  Util.tester=false;readState.markChecked(1000);readState.beginAttempt(1000,3600,3900,3000,4200);
+  Check(!shouldCheckVisibleRange(1999,false,false,false) && shouldCheckVisibleRange(2000,false,false,false),"visible check 999/1000ms boundary");
+  Check(shouldCheckVisibleRange(1001,true,false,false) && shouldCheckVisibleRange(1001,false,false,true),"view and clock bypass check throttle");
+  Check(shouldDeferObservationRead(1249,false,false,false) && !shouldDeferObservationRead(1250,false,false,false),"read 249/250ms boundary");
+  Check(!shouldDeferObservationRead(1001,true,false,false) && !shouldDeferObservationRead(1001,false,true,false)
+   && !shouldDeferObservationRead(1001,false,false,true),"bar source and clock bypass read throttle");
   return "PASS display scheduling";
  }
 }

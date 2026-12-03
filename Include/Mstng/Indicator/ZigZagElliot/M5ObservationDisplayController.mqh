@@ -89,9 +89,7 @@ public:
         datetime knownTime = TimeCurrent();
         bool clockRewound = this.readState.getLastKnownTime() > knownTime;
         bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
-        if (!fromViewChanged && (!barChanged || !Util::isStrategyTester())
-                && !clockRewound && this.readState.getLastCheckTick() > 0
-                && nowTick - this.readState.getLastCheckTick() < 1000) {
+        if (!this.shouldCheckVisibleRange(nowTick, fromViewChanged, barChanged, clockRewound)) {
             return;
         }
 
@@ -118,11 +116,8 @@ public:
             this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
         }
 
-        bool tester = Util::isStrategyTester();
-        bool refresh = (rangeChanged && (fromViewChanged || tester))
-            || sourceChanged || clockRewound || this.readState.getLastAttemptTick() == 0
-            || AuxiliaryUpdateSchedule::isDue(nowTick, this.readState.getLastAttemptTick(), 15000, ChartID(), 1, tester)
-            || (tester && barChanged);
+        bool refresh = this.shouldRefreshObservations(nowTick, fromViewChanged, rangeChanged,
+            sourceChanged, clockRewound, barChanged);
         if (!refresh) {
             if (fromViewChanged) {
                 this.redraw();
@@ -132,8 +127,7 @@ public:
         }
 
         // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
-        if (!barChanged && !sourceChanged && !clockRewound && this.readState.getLastAttemptTick() > 0
-                && nowTick - this.readState.getLastAttemptTick() < 250) {
+        if (this.shouldDeferObservationRead(nowTick, barChanged, sourceChanged, clockRewound)) {
             if (rangeChanged || sourceChanged) {
                 this.clearDisplay("M5観測：表示範囲を読込中");
             }
@@ -332,6 +326,41 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 可視範囲の確認は1秒間隔とし、表示操作・時刻巻戻り・テスター新足は即時確認する。
+     */
+    bool shouldCheckVisibleRange(const ulong fromNowTick, const bool fromViewChanged,
+            const bool fromBarChanged, const bool fromClockRewound) {
+        return !(!fromViewChanged && (!fromBarChanged || !Util::isStrategyTester())
+            && !fromClockRewound && this.readState.getLastCheckTick() > 0
+            && fromNowTick - this.readState.getLastCheckTick() < 1000);
+    }
+
+    /**
+     * 初回・参照元変更・巻戻り・操作による範囲変更、または分散15秒周期で更新する。
+     * テスターは範囲または表示足が変わった場合にも更新する。
+     */
+    bool shouldRefreshObservations(const ulong fromNowTick, const bool fromViewChanged,
+            const bool fromRangeChanged, const bool fromSourceChanged,
+            const bool fromClockRewound, const bool fromBarChanged) {
+        bool tester = Util::isStrategyTester();
+
+        return (fromRangeChanged && (fromViewChanged || tester))
+            || fromSourceChanged || fromClockRewound || this.readState.getLastAttemptTick() == 0
+            || AuxiliaryUpdateSchedule::isDue(fromNowTick, this.readState.getLastAttemptTick(), 15000, ChartID(), 1, tester)
+            || (tester && fromBarChanged);
+    }
+
+    /**
+     * 足・参照元・時刻が変わらない連続スクロールでは、前回読込から250ms待つ。
+     */
+    bool shouldDeferObservationRead(const ulong fromNowTick, const bool fromBarChanged,
+            const bool fromSourceChanged, const bool fromClockRewound) {
+        return !fromBarChanged && !fromSourceChanged && !fromClockRewound
+            && this.readState.getLastAttemptTick() > 0
+            && fromNowTick - this.readState.getLastAttemptTick() < 250;
+    }
 
     /**
      * 表示時刻が全件一致する場合だけ、既存配列の同じ位置を更新できる。
