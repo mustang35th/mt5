@@ -108,12 +108,7 @@ public:
         bool sourceChanged = this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
             || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
         if (sourceChanged || clockRewound) {
-            this.reader.close();
-            this.strengthLoader.reset();
-            this.readState.setConnected(false);
-            this.readState.setRunId(this.config.m5ObservationDisplayRunId);
-            this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-            this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
+            this.resetSource();
         }
 
         bool refresh = this.shouldRefreshObservations(nowTick, fromViewChanged, rangeChanged,
@@ -326,6 +321,19 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 参照元変更・時刻巻戻り時に接続と通貨強弱を破棄し、設定Runから読み直す。
+     */
+    void resetSource() {
+        this.reader.close();
+        this.strengthLoader.reset();
+        this.readState.setConnected(false);
+        this.readState.setRunId(this.config.m5ObservationDisplayRunId);
+
+        this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
+        this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
+    }
 
     /**
      * 可視範囲の確認は1秒間隔とし、表示操作・時刻巻戻り・テスター新足は即時確認する。

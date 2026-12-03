@@ -289,7 +289,7 @@ public class Fixture {
  }
 '''
         fixture += record_updater_class()
-        fixture += extracted_methods(source, ('shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
+        fixture += extracted_methods(source, ('resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -419,6 +419,9 @@ public class Fixture {
   Util.tester=true;Poll();Poll();Check(reader.reads==reads+5,"tester always reloads known-time snapshot");
   Util.tester=false;config.m5ObservationDisplayRunId=7;reader.version++;Poll();
   Check(resolvedRunId==7,"explicit run preserved");
+  server="new server";Poll();
+  Check(sourceServer==server && sourceLogin==login && resolvedRunId==7 && strengthLoader.resets==3,
+   "server switch resets source but preserves configured run");
   lastStrengthFullRefreshTick=1000;
   Check(!forceStrength(16000,false) && !forceStrength(60999,false),"strength normally reads tail");
   Check(forceStrength(61000,false) && forceStrength(16000,true),"periodic and invalidated strength full reads");
