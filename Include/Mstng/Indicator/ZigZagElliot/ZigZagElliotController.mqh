@@ -34,6 +34,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
@@ -112,8 +113,7 @@ public:
         this.timerInitialized = false;
         this.lastExecuteTickCount = 0;
         this.updateTimingStats.reset();
-        this.timingLogRecorded = false;
-        this.lastTimingLogTick = 0;
+        this.timingDiagnostics.reset();
         this.lastProcessedBarTime = 0;
         this.currencyStrengthWaitState.reset();
         this.historyReadiness.reset();
@@ -152,8 +152,7 @@ public:
         this.timerInitialized = false;
         this.lastExecuteTickCount = 0;
         this.updateTimingStats.reset();
-        this.timingLogRecorded = false;
-        this.lastTimingLogTick = 0;
+        this.timingDiagnostics.reset();
         this.lastProcessedBarTime = 0;
         this.currencyStrengthWaitState.reset();
         this.logger.setLevel(LOG_INFO);
@@ -668,8 +667,7 @@ public:
         this.timerInitialized = false;
         this.lastExecuteTickCount = 0;
         this.updateTimingStats.reset();
-        this.timingLogRecorded = false;
-        this.lastTimingLogTick = 0;
+        this.timingDiagnostics.reset();
         this.lastProcessedBarTime = 0;
         this.currencyStrengthWaitState.reset();
         this.historyReadiness.reset();
@@ -742,11 +740,8 @@ private:
     /** 通常チャートの分析試行間隔・成功間隔・遅延を保持する診断値。 */
     UpdateTimingStats updateTimingStats;
 
-    /** 更新診断を一度でもログへ出力した場合true。 */
-    bool timingLogRecorded;
-
-    /** 更新診断ログを最後に出力した単調増加ミリ秒。 */
-    ulong lastTimingLogTick;
+    /** 更新診断ログの文面と出力間隔を管理する。 */
+    ZigZagElliotTimingDiagnostics timingDiagnostics;
 
     /** テスター分析およびアラート処理済みの最新バー時刻。 */
     datetime lastProcessedBarTime;
@@ -801,42 +796,13 @@ private:
      * @param fromCurrentTick 今回Timerの計測終了時刻
      */
     void logTimingDiagnostics(ulong fromCurrentTick) {
-        if (!this.timerMode || (this.timingLogRecorded
-                && fromCurrentTick >= this.lastTimingLogTick
-                && fromCurrentTick - this.lastTimingLogTick < 60000)) {
+        if (!this.timingDiagnostics.isDue(fromCurrentTick, this.timerMode)) {
             return;
         }
 
         ulong logStartMicroseconds = this.chartController.startSlowOperation();
-        this.timingLogRecorded = true;
-        this.lastTimingLogTick = fromCurrentTick;
-        string mode = "idle";
-        if (this.updateTimingStats.wasTimerAnalysisExecuted()) {
-            mode = "analysis";
-        }
-
-        string gap = "--";
-        if (this.updateTimingStats.hasTimerGap()) {
-            gap = StringFormat("%I64d", (long)this.updateTimingStats.getTimerGapMilliseconds());
-        }
-
-        string attemptInterval = "--";
-        string timerDelay = "--";
-        if (this.updateTimingStats.hasAttemptInterval()) {
-            attemptInterval = StringFormat("%I64d",
-                (long)this.updateTimingStats.getAttemptIntervalMilliseconds());
-            timerDelay = StringFormat("%I64d",
-                (long)this.updateTimingStats.getTimerDelayMilliseconds());
-        }
-
-        this.logger.info(__FUNCTION__, StringFormat(
-            "TIMING timerMs=%.1f labelsMs=%.1f maxTimerMs=%.1f maxLabelsMs=%.1f gapMs=%s mode=%s attemptIntervalMs=%s timerDelayMs=%s state=%s",
-            this.updateTimingStats.getTimerMilliseconds(),
-            this.updateTimingStats.getTimerLabelMilliseconds(),
-            this.updateTimingStats.getMaximumTimerMilliseconds(),
-            this.updateTimingStats.getMaximumTimerLabelMilliseconds(), gap, mode,
-            attemptInterval, timerDelay,
-            this.updateTimingStats.getLastState()));
+        this.timingDiagnostics.record(fromCurrentTick);
+        this.logger.info(__FUNCTION__, this.timingDiagnostics.build(this.updateTimingStats));
         this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
     }
 
