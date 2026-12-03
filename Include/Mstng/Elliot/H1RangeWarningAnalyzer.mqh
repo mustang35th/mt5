@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_H1_RANGE_WARNING_ANALYZER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                       H1RangeWarningAnalyzer.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_H1_RANGE_WARNING_ANALYZER_MQH
 #define MSTNG_H1_RANGE_WARNING_ANALYZER_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>

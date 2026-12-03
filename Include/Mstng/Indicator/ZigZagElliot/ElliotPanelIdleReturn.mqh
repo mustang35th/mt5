@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ELLIOT_PANEL_IDLE_RETURN_MQH
+﻿//+------------------------------------------------------------------+
+//|                                        ElliotPanelIdleReturn.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_PANEL_IDLE_RETURN_MQH
 #define MSTNG_ELLIOT_PANEL_IDLE_RETURN_MQH
 
 /**

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_H1_RANGE_WARNING_MQH
+﻿//+------------------------------------------------------------------+
+//|                                               H1RangeWarning.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_H1_RANGE_WARNING_MQH
 #define MSTNG_H1_RANGE_WARNING_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>

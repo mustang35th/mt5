@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_JPY_PIP_CONVERSION_DAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                          JpyPipConversionDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_JPY_PIP_CONVERSION_DAO_MQH
 #define MSTNG_JPY_PIP_CONVERSION_DAO_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>

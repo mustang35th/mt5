@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                   Mtf3In3AlertSnapshotWriter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>

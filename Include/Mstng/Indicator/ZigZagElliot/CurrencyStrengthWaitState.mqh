@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                    CurrencyStrengthWaitState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
 #define MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
 
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>

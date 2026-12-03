@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_JPY_PIP_CONVERSION_MQH
+﻿//+------------------------------------------------------------------+
+//|                                             JpyPipConversion.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_JPY_PIP_CONVERSION_MQH
 #define MSTNG_JPY_PIP_CONVERSION_MQH
 
 /**

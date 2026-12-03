@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_MONITOR_TEXT_FIT_CACHE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      DrawMonitorTextFitCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_MONITOR_TEXT_FIT_CACHE_MQH
 #define MSTNG_DRAW_MONITOR_TEXT_FIT_CACHE_MQH
 
 #include <Mstng\Draw\DrawTextFitCache.mqh>

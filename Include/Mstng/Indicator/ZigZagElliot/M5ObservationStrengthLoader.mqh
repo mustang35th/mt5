@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                  M5ObservationStrengthLoader.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
 #define MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>

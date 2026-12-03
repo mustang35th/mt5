@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ELLIOT_PANEL_JPY_ADAPTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                        ElliotPanelJpyAdapter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_PANEL_JPY_ADAPTER_MQH
 #define MSTNG_ELLIOT_PANEL_JPY_ADAPTER_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>

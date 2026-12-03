@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SIGNAL_RESTORER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                   Mtf3In3AlertSignalRestorer.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SIGNAL_RESTORER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_SIGNAL_RESTORER_MQH
 
 #include <Arrays\ArrayString.mqh>

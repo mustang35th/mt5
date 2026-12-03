@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_LIVE_PANEL_BUILDER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                 ZigZagElliotLivePanelBuilder.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_LIVE_PANEL_BUILDER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_LIVE_PANEL_BUILDER_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>

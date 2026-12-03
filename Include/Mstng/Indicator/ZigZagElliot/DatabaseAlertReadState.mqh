@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_ALERT_READ_STATE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                       DatabaseAlertReadState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_ALERT_READ_STATE_MQH
 #define MSTNG_DATABASE_ALERT_READ_STATE_MQH
 
 /**

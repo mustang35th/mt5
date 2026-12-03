@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_H1_RANGE_WARNING_DAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                            H1RangeWarningDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_H1_RANGE_WARNING_DAO_MQH
 #define MSTNG_H1_RANGE_WARNING_DAO_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>

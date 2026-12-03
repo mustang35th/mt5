@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ELLIOT_PANEL_H1_RANGE_WARNING_ADAPTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                             ElliotPanelH1RangeWarningAdapter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_PANEL_H1_RANGE_WARNING_ADAPTER_MQH
 #define MSTNG_ELLIOT_PANEL_H1_RANGE_WARNING_ADAPTER_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>

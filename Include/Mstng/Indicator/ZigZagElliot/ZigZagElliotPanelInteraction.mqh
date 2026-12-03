@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_PANEL_INTERACTION_MQH
+﻿//+------------------------------------------------------------------+
+//|                                 ZigZagElliotPanelInteraction.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_PANEL_INTERACTION_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_PANEL_INTERACTION_MQH
 
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>

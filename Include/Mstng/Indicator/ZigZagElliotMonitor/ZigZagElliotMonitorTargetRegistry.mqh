@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_TARGET_REGISTRY_MQH
+﻿//+------------------------------------------------------------------+
+//|                            ZigZagElliotMonitorTargetRegistry.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_TARGET_REGISTRY_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_TARGET_REGISTRY_MQH
 
 #include <Arrays\ArrayObj.mqh>
