@@ -1401,8 +1401,16 @@ private:
 
         ulong startMicroseconds = GetMicrosecondCount();
         this.m5ObservationDisplayController.update(fromViewChanged);
+        string timing = this.m5ObservationDisplayController.completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());
         if (this.chartController != NULL) {
             this.chartController.completeSlowOperation(stageM5ObservationUpdate, startMicroseconds);
+        }
+        if (timing != "") {
+            ulong logStartMicroseconds = GetMicrosecondCount();
+            this.logger.info(__FUNCTION__, timing);
+            if (this.chartController != NULL) {
+                this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
+            }
         }
     }
 

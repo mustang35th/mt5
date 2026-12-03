@@ -99,7 +99,10 @@ public class Loader {
  public long getLastAppliedStartTime(){return appliedStart;}
 }
 public class Drawer {public long start,end;public void invalidateSavedPanel(long first,long last){start=first;end=last;}}
+public class Timing {public void enter(int phase,ulong time){}}
 public class Fixture {
+ const int observationStrength=3,observationPrepare=0;
+ Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return 0;}
  object config=new object();Context marketContext=new Context();int[] records=new int[0];
  Loader strengthLoader=new Loader();Drawer drawer=new Drawer();
  void updateStrength(long fromStart,long fromEnd,long fromKnownTime,bool fromForce,long fromRecordsChangedStart=0){
@@ -250,6 +253,9 @@ public class Reader {
 }
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
+ const int observationPrepare=0,observationDatabase=1,observationRecords=2;
+ class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public void setPath(string path){}}
+ Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
  ulong now=1000,lastStrengthFullRefreshTick;
  long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200;

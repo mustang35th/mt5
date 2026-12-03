@@ -44,6 +44,7 @@ public:
         this.hidden = false;
         this.cacheProperties = fromCacheProperties;
         this.currentIndex = -1;
+        this.createdObjects = false;
     }
 
     /**
@@ -59,6 +60,7 @@ public:
         this.chartId = fromChartId;
         this.hidden = fromHidden;
         this.currentIndex = -1;
+        this.createdObjects = false;
         for (int i = 0; i < ArraySize(this.used); i++) {
             this.used[i] = false;
         }
@@ -129,6 +131,7 @@ public:
             return false;
         }
 
+        this.createdObjects = true;
         if (this.hidden) {
             if (!ObjectSetInteger(this.chartId, fromName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
                 return false;
@@ -302,7 +305,14 @@ public:
         ArrayFree(this.used);
         ArrayFree(this.properties);
         this.currentIndex = -1;
+        this.createdObjects = false;
     }
+
+    /**
+     * 今回のbegin以降に新規作成・復元要求が成功した場合trueを返す。
+     * finish後も保持し、プロパティ変更だけでは表示順の変更と判定しない。
+     */
+    bool hasCreatedObjects() { return this.createdObjects; }
 
     /**
      * 所有する名前がない場合trueを返す。
@@ -330,6 +340,9 @@ private:
 
     /** 直前に確保した要素の位置。 */
     int currentIndex;
+
+    /** 今回の描画で新規作成・復元要求が成功した場合true。 */
+    bool createdObjects;
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];

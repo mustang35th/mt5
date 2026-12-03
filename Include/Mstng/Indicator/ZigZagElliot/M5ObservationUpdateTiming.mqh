@@ -1,0 +1,128 @@
+﻿//+------------------------------------------------------------------+
+//|                                   M5ObservationUpdateTiming.mqh |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
+#define MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
+
+/**
+ * 保存観測更新の重ならない計測区間を表す。
+ */
+enum M5ObservationTimingPhase {
+    observationPrepare,
+    observationDatabase,
+    observationRecords,
+    observationStrength,
+    observationDraw,
+    observationPhaseCount
+};
+
+/**
+ * 保存観測更新1回の内訳を保持し、1秒以上の更新を最大60秒に1回報告する。
+ * 描画は要求を送るまでの時間。呼出元で後から実行するパネル描画・再描画は含めない。
+ */
+class M5ObservationUpdateTiming {
+public:
+    /**
+     * 未計測・未出力の状態で初期化する。
+     */
+    M5ObservationUpdateTiming() {
+        this.active = false;
+        this.logged = false;
+        this.lastLogTick = 0;
+    }
+
+    /**
+     * 新しい更新の計測を開始し、前回の内訳を消去する。
+     */
+    void begin(const ulong fromMicroseconds, const bool fromViewChanged) {
+        ArrayInitialize(this.elapsed, 0);
+        this.started = fromMicroseconds;
+        this.phaseStarted = fromMicroseconds;
+        this.phase = observationPrepare;
+        this.path = "skip";
+        this.viewChanged = fromViewChanged;
+        this.active = true;
+    }
+
+    /**
+     * 更新中だけ直前区間を集計し、次の区間へ切り替える。
+     */
+    void enter(const M5ObservationTimingPhase fromPhase, const ulong fromMicroseconds) {
+        if (!this.active) {
+            return;
+        }
+
+        if (fromMicroseconds >= this.phaseStarted) {
+            this.elapsed[this.phase] += fromMicroseconds - this.phaseStarted;
+        }
+
+        this.phase = fromPhase;
+        this.phaseStarted = fromMicroseconds;
+    }
+
+    /**
+     * 再利用・全体読込・差分読込・失敗の経路を記録する。
+     */
+    void setPath(const string fromPath) { this.path = fromPath; }
+
+    /**
+     * 早期終了も含めて計測を閉じ、条件を満たした更新だけ同一回の内訳を返す。
+     * 抑止中の更新は持ち越さず、最大値や平均値として扱わない。
+     */
+    string finish(const ulong fromMicroseconds, const ulong fromTick, const int fromRecordCount) {
+        if (!this.active) {
+            return "";
+        }
+
+        this.enter(this.phase, fromMicroseconds);
+        this.active = false;
+        if (fromMicroseconds < this.started || fromMicroseconds - this.started < 1000000) {
+            return "";
+        }
+        if (this.logged && fromTick >= this.lastLogTick && fromTick - this.lastLogTick < 60000) {
+            return "";
+        }
+
+        this.logged = true;
+        this.lastLogTick = fromTick;
+
+        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d",
+            (double)(fromMicroseconds - this.started) / 1000.0,
+            (double)this.elapsed[observationPrepare] / 1000.0,
+            (double)this.elapsed[observationDatabase] / 1000.0,
+            (double)this.elapsed[observationRecords] / 1000.0,
+            (double)this.elapsed[observationStrength] / 1000.0,
+            (double)this.elapsed[observationDraw] / 1000.0,
+            this.path, (int)this.viewChanged, fromRecordCount);
+    }
+
+private:
+    /** 更新の計測中の場合true。 */
+    bool active;
+
+    /** 一度でもログを生成した場合true。 */
+    bool logged;
+
+    /** 最後にログを生成した単調増加ミリ秒。 */
+    ulong lastLogTick;
+
+    /** 更新開始の単調増加マイクロ秒。 */
+    ulong started;
+
+    /** 現区間開始の単調増加マイクロ秒。 */
+    ulong phaseStarted;
+
+    /** 現在の計測区間。 */
+    M5ObservationTimingPhase phase;
+
+    /** 各区間の合計マイクロ秒。 */
+    ulong elapsed[observationPhaseCount];
+
+    /** 更新経路。 */
+    string path;
+
+    /** 画面変更による更新の場合true。 */
+    bool viewChanged;
+};
+
+#endif

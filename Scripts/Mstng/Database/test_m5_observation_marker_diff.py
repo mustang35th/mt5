@@ -29,10 +29,10 @@ public class M5ObservationHistoryRecord {
 }
 public class SavedData { public long savedTime,id;public string hint="",strengthStatus="",symbol="";public int strength,digits,frame; }
 public class Panel {
- public bool saved;public long time;
+ public bool saved;public long time;public int frontRequests;
  public bool isSavedMode(){return saved;}public long getSavedAlertId(){return 0;}
  public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
- public void requestBringToFront(){}public void updateSaved(SavedData data){}public void draw(){}
+ public void requestBringToFront(){frontRequests++;}public void updateSaved(SavedData data){}public void draw(){}
  public void showSaved(SavedData data){saved=true;time=data.savedTime;}
 }
 public class ElliotPanelSavedAdapter {
@@ -73,30 +73,39 @@ public class Fixture : MqlApi {
  public string Run(){
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
   Check(draw(rows,"ready",5),"initial draw");
+  Check(panel.frontRequests==1,"new markers bring the panel above them once");
   var first=Objects["Saved-Marker-3600"];var second=Objects["Saved-Marker-3900"];
   ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);
   ResetCounts();Check(draw(rows,"ready",5),"repeat draw");
   Check(CreateCalls==0 && DeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,"unchanged pass sends no marker writes");
+  Check(panel.frontRequests==1,"unchanged markers do not rebuild the panel");
   Check(ReferenceEquals(first,Objects["Saved-Marker-3600"]),"identity retained");
   offset=8;ResetCounts();Check(draw(rows,"ready",5),"scroll");
   Check(SetIntegerCalls==2 && SetStringCalls==0 && CreateCalls==0,"only two x coordinates change");
+  Check(panel.frontRequests==1,"moving existing markers preserves panel generation");
   Check(markerXs[0]==50 && markerIndexes[1]==1 && markerXsSorted,"hit coordinates refreshed");
   panel.saved=true;panel.time=3900;ResetCounts();Check(draw(rows,"ready",5),"selection");
   Check(SetIntegerCalls==1 && second.numbers[OBJPROP_COLOR]==clrGold,"selection changes only color");
+  Check(panel.frontRequests==1,"selection does not rebuild the panel");
   panel.saved=false;rows[0].id=0;rows[1].isPreviousRun=true;
   Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="?" && second.texts[OBJPROP_TEXT]=="○","missing and previous run symbols");
   rows[0].id=2;Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="●","missing record arrives");
   ResetCounts();Check(draw(new[]{rows[1]},"ready",5),"trim window");
   Check(DeleteCalls==1 && !Objects.ContainsKey("Saved-Marker-3600") && ReferenceEquals(second,Objects["Saved-Marker-3900"]),"only departed marker removed");
   Check(markerIndexes[0]==0 && markerCount==1,"index changes with record array");
+  Check(panel.frontRequests==1,"record arrival and marker deletion preserve panel generation");
   failRates=true;Check(draw(rows,"waiting",5) && markerCount==0,"rates failure has no stale hits");
   Check(!Objects.ContainsKey("Saved-Marker-3900") && Objects.ContainsKey("Saved-Status"),"rates failure removes stale markers");
   failRates=false;Check(draw(rows,"ready",5),"rates recover");
+  Check(panel.frontRequests==2,"recreated markers restore panel foreground");
   FailSetName="Saved-Marker-3600";FailSetProperty=OBJPROP_COLOR;rows[0].frames[6]=77;
   Check(!draw(rows,"ready",5),"write failure propagated");
   FailSetName="";Check(draw(rows,"ready",5) && Objects["Saved-Marker-3600"].numbers[OBJPROP_COLOR]==77,"write retry");
+  Check(panel.frontRequests==2,"property retry alone does not recreate panel");
   ObjectDelete(0,"Saved-Marker-3600");DrawChartObjectRegistry.registryTick+=8000;
   Check(draw(rows,"ready",5) && Objects.ContainsKey("Saved-Marker-3600"),"deleted marker restored at audit");
+  Check(panel.frontRequests==3,"externally deleted marker recovery restores panel foreground");
+  Check(draw(rows,"ready",5) && panel.frontRequests==3,"creation state resets after recovery");
   period=PERIOD_H1;rows[0].captureTime=4000;rows[1].captureTime=4100;
   Check(draw(rows,"ready",5) && markerCount==1 && markerIndexes[0]==1,"hour representative");
   Check(hourBuilds==1,"first H1 draw builds representatives once");

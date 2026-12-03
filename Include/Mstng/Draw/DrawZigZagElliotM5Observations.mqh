@@ -181,7 +181,11 @@ public:
         this.drawingSucceeded = markersFinished && this.drawingSucceeded;
         if (this.panel != NULL) {
             this.panel.beginDrawBatch();
-            this.panel.requestBringToFront();
+            // 新規・復元した要素がある時だけ、パネルを再作成して手前へ戻す。
+            if (this.markerObjects.hasCreatedObjects()) {
+                this.panel.requestBringToFront();
+            }
+
             if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
                     && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
                 if (selectedIndex >= 0) {

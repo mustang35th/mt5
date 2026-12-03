@@ -11,6 +11,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -80,6 +81,7 @@ public:
      * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
      */
     void update(const bool fromViewChanged = false) {
+        this.updateTiming.begin(GetMicrosecondCount(), fromViewChanged);
         if (this.drawer == NULL) {
             return;
         }
@@ -94,6 +96,7 @@ public:
         }
 
         this.readState.markChecked(nowTick);
+        this.updateTiming.setPath("range");
         this.mouseMoveSubscription.acquire(ChartID());
         datetime startTime = 0;
         datetime endTime = 0;
@@ -134,6 +137,7 @@ public:
             sourceChanged || clockRewound || (fromViewChanged && rangeChanged));
         this.readState.beginAttempt(nowTick, chartBarTime, knownTime, startTime, endTime);
         string error = "";
+        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
         if (!this.readState.getConnected()) {
             this.readState.invalidate();
             this.readState.setConnected(this.reader.open(this.config.m5ObservationDisplayFileName,
@@ -142,8 +146,10 @@ public:
 
         // 読込前の番号を保存する。読込中のコミットは次回確認で再取得対象になる。
         long dataVersion = this.reader.getDataVersion();
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         bool invalidated = rangeChanged || sourceChanged || clockRewound || barChanged;
         if (this.canReuseObservations(nowTick, dataVersion, invalidated)) {
+            this.updateTiming.setPath("cache");
             this.updateStrength(startTime, endTime, knownTime, false, endTime);
             this.redraw();
             return;
@@ -155,17 +161,26 @@ public:
         }
 
         long selectedRunId = this.readState.getResolvedRunId();
+        this.updateTiming.setPath("read-failed");
+        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
         if (!this.readState.getConnected() || !this.reader.selectRecords(this.marketContext.symbolName,
                 this.sourceMode, this.sourceServer, this.config.m5ObservationDisplayRunId, startTime, endTime,
                 knownTime, selectedRunId, saved, error,
                 this.readState.getResolvedRunId(), incrementalStart, this.readState.getObservationMaxId())) {
+            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
             this.reader.close();
             this.readState.setConnected(false);
             this.clearDisplay("M5観測：読取失敗 " + error);
             return;
         }
 
+        this.updateTiming.enter(observationRecords, GetMicrosecondCount());
         datetime readStartTime = this.reader.getLastReadStartTime();
+        this.updateTiming.setPath("full");
+        if (readStartTime > startTime) {
+            this.updateTiming.setPath("incremental");
+        }
+
         this.drawer.invalidateHourRepresentatives();
         long previousRunId = this.readState.getResolvedRunId();
         this.readState.setRunId(selectedRunId);
@@ -184,6 +199,7 @@ public:
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
             this.records, barTimes, saved, readStartTime, startTime, this.readState.getResolvedRunId(), updateInPlace,
             this.matchedRecordCount, this.supplementedRecordCount);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
             this.clearDisplay("M5観測：差分表示の準備待ち");
 
@@ -222,6 +238,13 @@ public:
     }
 
     /**
+     * 呼出元が更新直後に計測を閉じ、遅延した更新の内訳を受け取る。
+     */
+    string completeUpdateTiming(const ulong fromMicroseconds, const ulong fromTick) {
+        return this.updateTiming.finish(fromMicroseconds, fromTick, ArraySize(this.records));
+    }
+
+    /**
      * 読込済みの表示範囲内で前後の保存時刻へ移動する。
      */
     bool navigatePanel(const int fromDirection) {
@@ -242,8 +265,10 @@ public:
      */
     void redraw() {
         if (this.drawer != NULL) {
+            this.updateTiming.enter(observationDraw, GetMicrosecondCount());
             this.drawer.draw(this.records, this.status, this.marketContext.digits);
             DrawChartRedrawBatch::request(0);
+            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }
     }
 
@@ -269,6 +294,9 @@ public:
     }
 
 private:
+    /** 保存観測更新1回の区間別所要時間。 */
+    M5ObservationUpdateTiming updateTiming;
+
     /** 表示対象の銘柄とチャート時間足。 */
     MarketContext marketContext;
 
@@ -419,11 +447,14 @@ private:
      */
     void updateStrength(const datetime fromStart, const datetime fromEnd, const datetime fromKnownTime,
             const bool fromForce, const datetime fromRecordsChangedStart = 0) {
+        this.updateTiming.enter(observationStrength, GetMicrosecondCount());
         this.strengthLoader.update(this.config, this.marketContext.symbolName, this.records,
             fromStart, fromEnd, fromKnownTime, fromForce, fromRecordsChangedStart);
         if (this.drawer != NULL) {
             this.drawer.invalidateSavedPanel(this.strengthLoader.getLastAppliedStartTime(), fromEnd);
         }
+
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
     }
 
     /**
