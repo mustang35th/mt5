@@ -143,6 +143,23 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def hour_cache_fixture():
+    methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+        "prepareHourRepresentatives", "invalidateHourRepresentatives", "hourRepresentativeIndex",
+    ))
+    methods = methods.replace('ArrayResize(this.hourRepresentativeIndexes, recordCount)',
+                              'resizeHourIndexes(ref this.hourRepresentativeIndexes, recordCount)')
+    return r'''
+ int[] hourRepresentativeIndexes=new int[0];
+ int hourRepresentativeCount,hourRecordCount,hourBuilds;
+ bool hourRepresentativesReady,hourAllocationFails=false;
+ int resizeHourIndexes(ref int[] values,int count){
+  hourBuilds++;if(hourAllocationFails)return -1;
+  Array.Resize(ref values,count);return count;
+ }
+''' + methods
+
+
 def run_csharp(source, script, payload=None):
     powershell = shutil.which("powershell.exe")
     if powershell is None:
@@ -944,9 +961,9 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "navigatePanel", "onObjectClick", "markerName", "navigationGapText", "hourRepresentativeIndex",
+            "findAdjacentRecordIndex", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
         ))
-        adapted += methods.replace("NULL", "null") + "\n}"
+        adapted += methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")
         self.assertRegex(output, r"PASS \d+ navigation assertions")
 

@@ -24,6 +24,9 @@ public:
         this.markerCount = 0;
         this.markerXsSorted = false;
         this.markerRateCount = 0;
+        this.hourRepresentativesReady = false;
+        this.hourRecordCount = 0;
+        this.hourRepresentativeCount = 0;
         ArraySetAsSeries(this.markerRates, false);
         this.chartWidth = 0;
         this.chartHeight = 0;
@@ -48,6 +51,14 @@ public:
      */
     void setPanel(DrawElliotPanel *fromPanel) {
         this.panel = fromPanel;
+    }
+
+    /**
+     * 観測配列を更新する前に呼び、H1代表の添字を次の参照時に再構築する。
+     * 通貨強弱だけの更新・描画・選択変更では無効化しない。
+     */
+    void invalidateHourRepresentatives() {
+        this.hourRepresentativesReady = false;
     }
 
     /**
@@ -88,6 +99,10 @@ public:
         ArrayFree(this.markerIndexes);
         ArrayFree(this.markerRates);
         this.markerRateCount = 0;
+        ArrayFree(this.hourRepresentativeIndexes);
+        this.hourRepresentativeCount = 0;
+        this.hourRecordCount = 0;
+        this.invalidateHourRepresentatives();
     }
 
     /**
@@ -126,6 +141,13 @@ public:
             return false;
         }
 
+        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
+        if (period == PERIOD_H1 && !this.prepareHourRepresentatives(fromRecords)) {
+            this.markerObjects.clear();
+
+            return false;
+        }
+
         this.markerObjects.begin(this.chartId);
         this.selectedTime = 0;
         if (this.panel != NULL && this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0) {
@@ -133,7 +155,6 @@ public:
         }
 
         string symbol = ChartSymbol(this.chartId);
-        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, period);
         int selectedIndex = -1;
         for (int i = 0; i < recordCount; i++) {
@@ -141,11 +162,14 @@ public:
                 selectedIndex = i;
             }
 
-            int markerIndex = i;
-            if (period == PERIOD_H1) {
-                markerIndex = hourRepresentativeIndex(fromRecords, i);
+            if (ratesReady && period != PERIOD_H1) {
+                this.drawMarker(fromRecords[i], i, width, height, period);
             }
-            if (ratesReady && markerIndex >= 0) {
+        }
+
+        if (ratesReady && period == PERIOD_H1) {
+            for (int i = 0; i < this.hourRepresentativeCount; i++) {
+                int markerIndex = this.hourRepresentativeIndexes[i];
                 this.drawMarker(fromRecords[markerIndex], markerIndex, width, height, period);
             }
         }
@@ -328,6 +352,18 @@ private:
     /** 有効な描画済み目印の数。 */
     int markerCount;
 
+    /** H1足ごとの代表観測の添字。未記録の時間帯は先頭枠を保持する。 */
+    int hourRepresentativeIndexes[];
+
+    /** H1代表一覧の有効件数。 */
+    int hourRepresentativeCount;
+
+    /** H1代表一覧を作った時点の観測配列件数。 */
+    int hourRecordCount;
+
+    /** 観測更新後のH1代表一覧が構築済みの場合true。 */
+    bool hourRepresentativesReady;
+
     /** 今回の描画済みX座標が昇順の場合true。同じX座標は許可する。 */
     bool markerXsSorted;
 
@@ -445,14 +481,18 @@ private:
         bool hourly = ChartPeriod(this.chartId) == PERIOD_H1;
         datetime comparisonTime = fromTime;
         if (hourly) {
-            count = ArraySize(fromRecords);
+            if (!this.prepareHourRepresentatives(fromRecords)) {
+                return -1;
+            }
+
+            count = this.hourRepresentativeCount;
             comparisonTime = fromTime / 3600 * 3600;
         }
 
         for (int i = 0; i < count; i++) {
             int recordIndex = i;
             if (hourly) {
-                recordIndex = hourRepresentativeIndex(fromRecords, i);
+                recordIndex = this.hourRepresentativeIndexes[i];
             } else {
                 recordIndex = this.markerIndexes[i];
             }
@@ -505,6 +545,36 @@ private:
         }
 
         return result;
+    }
+
+    /**
+     * 観測更新後だけH1足ごとの代表を構築し、描画・前後操作で共用する。
+     * 同じ件数での差し替えは呼出側のinvalidateHourRepresentativesで検知する。
+     */
+    bool prepareHourRepresentatives(const M5ObservationHistoryRecord &fromRecords[]) {
+        int recordCount = ArraySize(fromRecords);
+        if (this.hourRepresentativesReady && this.hourRecordCount == recordCount) {
+            return true;
+        }
+
+        this.hourRepresentativesReady = false;
+        this.hourRepresentativeCount = 0;
+        if (ArrayResize(this.hourRepresentativeIndexes, recordCount) != recordCount) {
+            return false;
+        }
+
+        for (int i = 0; i < recordCount; i++) {
+            int recordIndex = hourRepresentativeIndex(fromRecords, i);
+            if (recordIndex >= 0) {
+                this.hourRepresentativeIndexes[this.hourRepresentativeCount] = recordIndex;
+                this.hourRepresentativeCount++;
+            }
+        }
+
+        this.hourRecordCount = recordCount;
+        this.hourRepresentativesReady = true;
+
+        return true;
     }
 
     /**

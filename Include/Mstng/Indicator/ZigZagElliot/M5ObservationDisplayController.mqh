@@ -189,6 +189,7 @@ public:
         }
 
         datetime readStartTime = this.reader.getLastReadStartTime();
+        this.drawer.invalidateHourRepresentatives();
         long previousRunId = this.resolvedRunId;
         this.resolvedRunId = selectedRunId;
         datetime barTimes[];
@@ -552,6 +553,10 @@ private:
      * 失敗・準備待ちを記録なしと混同せず、古い保存値と選択パネルを消す。
      */
     void clearDisplay(const string fromStatus) {
+        if (this.drawer != NULL) {
+            this.drawer.invalidateHourRepresentatives();
+        }
+
         this.observationDataVersion = 0;
         this.observationMaxId = 0;
         bool changed = this.status != fromStatus || ArraySize(this.records) > 0;

@@ -3,14 +3,14 @@ import re
 import unittest
 
 from test_elliot_panel import API
-from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp
+from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
-            "prepareMarkerRates", "findMarkerRateIndex", "hourRepresentativeIndex", "shorten",
+            "prepareMarkerRates", "findMarkerRateIndex", "shorten",
             "prepareMarkerSearch"))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
@@ -90,7 +90,10 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5) && Objects.ContainsKey("Saved-Marker-3600"),"deleted marker restored at audit");
   period=PERIOD_H1;rows[0].captureTime=4000;rows[1].captureTime=4100;
   Check(draw(rows,"ready",5) && markerCount==1 && markerIndexes[0]==1,"hour representative");
-  rows[0].captureTime=4200;Check(draw(rows,"ready",5),"hour representative changes");
+  Check(hourBuilds==1,"first H1 draw builds representatives once");
+  Check(draw(rows,"ready",5) && hourBuilds==1,"repeated H1 draw reuses representatives");
+  rows[0].captureTime=4200;invalidateHourRepresentatives();Check(draw(rows,"ready",5),"hour representative changes");
+  Check(hourBuilds==2,"same-size record update rebuilds representatives");
   Check(Objects.ContainsKey("Saved-Marker-3600") && !Objects.ContainsKey("Saved-Marker-3900") && markerIndexes[0]==0,"old representative removed");
   Check(draw(new M5ObservationHistoryRecord[0],"empty",5) && markerCount==0,"empty result");
   Check(!Objects.Keys.Any(name=>name.StartsWith("Saved-Marker-")),"empty clears all markers");
@@ -100,7 +103,7 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5),"reuse after clear");
   return "PASS";
  }
-'''+methods+"}\n"
+'''+methods+hour_cache_fixture()+"}\n"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
 

@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, run_csharp
+from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, run_csharp, hour_cache_fixture
 
 
 class M5ObservationH1Tests(unittest.TestCase):
@@ -44,12 +44,25 @@ public class Fixture {
   Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==23 && findAdjacentRecordIndex(rows,panel.savedTime,1)==47,"missing hour can navigate both directions");
   Check(findAdjacentRecordIndex(rows,0,1)==-1 && findAdjacentRecordIndex(rows,3600,0)==-1,"invalid inputs rejected");
   Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],3600,1)==-1,"empty range disables navigation");
+  Check(hourBuilds==2,"navigation and button lookups reuse one list until record count changes");
+  Check(prepareHourRepresentatives(rows) && hourRepresentativeCount==6,"missing hours remain in marker list");
+  int before=hourBuilds;
+  rows[13].captureTime=9000;invalidateHourRepresentatives();
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==13 && hourBuilds==before+1,"same-size correction changes representative");
+  rows[13].id=0;rows[23].id=0;invalidateHourRepresentatives();
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==2,"deleted hour is skipped by navigation");
+  rows[24].id=99;rows[24].captureTime=11000;invalidateHourRepresentatives();
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==24,"late insert becomes navigable");
+  hourAllocationFails=true;invalidateHourRepresentatives();
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==-1 && !hourRepresentativesReady,"allocation failure never reuses stale list");
+  hourAllocationFails=false;
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==24 && hourRepresentativesReady,"allocation retry rebuilds");
   return "PASS";
  }
 '''
         source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "hourRepresentativeIndex", "findAdjacentRecordIndex", "navigatePanel",
-        )).replace("NULL", "null") + "}"
+            "findAdjacentRecordIndex", "navigatePanel",
+        )).replace("NULL", "null") + hour_cache_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_representatives_keep_missing_hours_and_capture_order(self):

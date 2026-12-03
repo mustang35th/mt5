@@ -111,6 +111,7 @@ public class Config {public string m5ObservationDisplayFileName="db";public bool
 public struct M5ObservationHistoryRecord {public static int clears;public long id,barTime,runId;public int strength;public bool isPreviousRun;public void clear(){clears++;id=barTime=runId=0;strength=0;isPreviousRun=false;}}
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
+public class Drawer {public int invalidations;public void invalidateHourRepresentatives(){invalidations++;}}
 public class Reader {
  public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
  public M5ObservationHistoryRecord[] data;public long insertedStart;
@@ -136,7 +137,7 @@ public class Fixture {
  long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200,lastChartBarTime,lastKnownTime,loadedStart,loadedEnd;
  long sourceLogin=1,login=1,resolvedRunId,observationDataVersion,observationMaxId;
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
- bool connected;object drawer=new object();Context marketContext=new Context();Config config=new Config();
+ bool connected;Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
  M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes;
  long[] displayTimes;
@@ -225,10 +226,12 @@ public class Fixture {
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
   Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
+  Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");
   Poll();Check(reader.reads==2,"60-second full reconciliation");
   reader.version++;reader.run=2;Poll();Check(reader.reads==3 && resolvedRunId==2,"new run follows external commit");
   reader.version++;Poll();Check(reader.reads==4,"same-bar correction reloads");
+  Check(drawer.invalidations==4,"each successful observation read invalidates H1 representatives");
   rangeStart-=300;Poll();Check(reader.reads==5,"scroll range reloads");
   bar+=60;Poll();Check(reader.reads==6,"new bar reloads");
   reader.version=0;Poll();Check(reader.reads==7,"unavailable version cannot suppress read");
