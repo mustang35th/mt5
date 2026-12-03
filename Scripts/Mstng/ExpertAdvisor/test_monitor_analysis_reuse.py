@@ -23,7 +23,7 @@ class MonitorAnalysisReuseTests(unittest.TestCase):
 using System;
 public class Api {
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
- public static int mode,stableCalls;public static bool failStrategy;
+ public static int mode,stableCalls,captures;public static bool failStrategy;
  public static SignalCount GetPointer(SignalCount count){return count;}
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 }
@@ -31,7 +31,11 @@ public class Resource : Api {
  public bool disposed;public virtual void Dispose(){Check(!disposed,"double release");disposed=true;}
 }
 public class MarketContext {public string symbolName;public MarketContext(string name){symbolName=name;}}
-public class SignalCount {public int count;public SignalCount(MarketContext context){}public int addCount(long time,bool buy){return ++count;}}
+public class SignalCount:Api {
+ public int count;public bool persistent;
+ public SignalCount(MarketContext context){}
+ public int addCount(long time,bool buy){if(persistent)Check(stableCalls==2 && captures==3,"capture and stability checks precede persistent count");return ++count;}
+}
 public class MqlTick {}
 public class CurrencyStrengthExecutionInfo {public bool isDirectionAligned(bool buy){return true;}}
 public class Point {public long barTime=777;}
@@ -46,7 +50,7 @@ public class ElliotAll : Resource {
  public void setOscillatorHandlePool(Resource value){pool=value;}
  public void setCurrencyStrengthExecutionInfo(CurrencyStrengthExecutionInfo value){strength=value;}
  public bool analyze(MqlTick quote){
-  stableCalls=0;Check(!isAnalysisSucceeded && elliotCurrent==null,"old analysis leaked");
+  stableCalls=0;captures=0;Check(!isAnalysisSucceeded && elliotCurrent==null,"old analysis leaked");
   Check(pool!=null && !pool.disposed && strength!=null && isTimer && timerSeconds==5,"configuration reapplied");
   elliotCurrent=new Elliot();isAnalysisSucceeded=mode!=1;return isAnalysisSucceeded;
  }
@@ -69,7 +73,7 @@ public class ExpertAdvisorMTF_3in3 : Resource {
   source=original;original.borrower=this;counter=provisional;counter.addCount(777,true);
   corrected=new Resource();expertAdvisorEma200=new Resource();elliottWaveInfoList.items=8;outcome=true;lastGmmaState="previous";
  }
- public Mtf3In3AlertResult getAlertResult(){return new Mtf3In3AlertResult{isJudge=true,isEntry=true};}
+ public Mtf3In3AlertResult getAlertResult(){return new Mtf3In3AlertResult{isJudge=mode!=5,isEntry=mode!=6};}
  public bool isJudgmentPreparationPending(){return mode==4;}
  public object getJudgmentElliotAll(){return source;}
  public int getCorrectionTimeFrame(){return 1;}
@@ -83,9 +87,9 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  }
  public override void Dispose(){resetForAnalysis();base.Dispose();}
 }
-public class Capture {public int signalCount;public string value="";public void capture(params object[] values){value="captured";}}
+public class Capture:Api {public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
 public class ZigZagElliotMonitorResult {
- public int status;public bool completed,isBuy;public long signalTime,barTime;public string message,shortMessage;
+ public int status;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
  public Capture directions=new Capture(),waves=new Capture(),details=new Capture();
  public string Snapshot(){return status+"|"+completed+"|"+isBuy+"|"+signalTime+"|"+message+"|"+shortMessage+"|"+directions.value+"|"+waves.value+"|"+details.signalCount;}
 }
@@ -94,11 +98,19 @@ public class ZigZagElliotAnalysisProfile {public static int getAnalysisStartTime
 public class State {
  public MarketContext marketContext;public Resource strengthProvider,oscillatorHandlePool=new Resource();
  public ElliotAll analysis;public ExpertAdvisorMTF_3in3 strategy;public SignalCount signalCount;
- public State(string name){marketContext=new MarketContext(name);signalCount=new SignalCount(marketContext);}
+ public State(string name){marketContext=new MarketContext(name);signalCount=new SignalCount(marketContext);signalCount.persistent=true;}
  public void clearAnalysisResults(){
 ''' + adapt(MONITOR / 'ZigZagElliotMonitorSymbolState.mqh', 'clearAnalysisResults') + r'''}
  public void releaseAnalysisResources(){
 ''' + adapt(MONITOR / 'ZigZagElliotMonitorSymbolState.mqh', 'releaseAnalysisResources') + r'''}
+}
+public class ZigZagElliotMonitorResultBuilder:Api {
+ public static void captureJudgment(ElliotAll fromOriginal,ExpertAdvisorMTF_3in3 fromStrategy,
+  CurrencyStrengthExecutionInfo fromExecutionInfo,long fromSignalTime,bool fromSignalIsBuy,ZigZagElliotMonitorResult fromResult){
+''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
+ public static void applySignalCount(ExpertAdvisorMTF_3in3 fromStrategy,Mtf3In3AlertResult fromAlertResult,
+  int fromSignalCount,ZigZagElliotMonitorResult fromResult){
+''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'applySignalCount') + r'''}
 }
 public class Evaluator : Api {
  public Config config=new Config();
@@ -113,6 +125,7 @@ public class Fixture : Api {
   Check(state.analysis==null || (!state.analysis.isAnalysisSucceeded && state.analysis.elliotCurrent==null && state.analysis.pool==null),"results and borrowed pool cleared");
   Check(state.strategy==null || (state.strategy.source==null && state.strategy.counter==null && state.strategy.corrected==null && state.strategy.expertAdvisorEma200==null && !state.strategy.outcome && state.strategy.elliottWaveInfoList.items==0),"strategy results/references cleared");
   Check(!state.oscillatorHandlePool.disposed,"shared handles retained");
+  Check(result.barTime==800 && result.targetM5BarTime==600 && result.analysisAttempted && result.strength=="retained ranks","builder retains timing, analysis flag and strength");
   return result;
  }
  public static string Run(){
@@ -135,6 +148,15 @@ public class Fixture : Api {
   Check(!Object.ReferenceEquals(original,reused.analysis),"rejoin creates fresh resources");
   var partial=new State("EURJPY");failStrategy=true;Check(Run(evaluator,partial).status==ZIGZAG_MONITOR_ERROR,"partial creation failure");
   var retained=partial.analysis;failStrategy=false;Run(evaluator,partial);Check(Object.ReferenceEquals(retained,partial.analysis),"retry uses surviving empty analysis");
+  var decisions=new State("AUDJPY");mode=5;var unmatched=Run(evaluator,decisions);
+  Check(unmatched.completed && unmatched.status==ZIGZAG_MONITOR_NOT_MATCHED && unmatched.shortMessage=="M1未達" && unmatched.message=="M1エントリー条件未達" && unmatched.signalTime==777 && unmatched.isBuy && decisions.signalCount.count==0,"no judge copies result without consuming count");
+  mode=6;unmatched=Run(evaluator,decisions);
+  Check(unmatched.completed && unmatched.status==ZIGZAG_MONITOR_NOT_MATCHED && unmatched.details.signalCount==1 && unmatched.shortMessage=="M1未達","first judge without entry remains unmatched");
+  mode=0;var repeated=Run(evaluator,decisions);
+  Check(repeated.completed && repeated.status==ZIGZAG_MONITOR_NOT_MATCHED && repeated.details.signalCount==2 && repeated.shortMessage=="確認済み" && repeated.message=="同一シグナルは確認済み","later entry does not become first entry");
+  var firstEntry=new State("CADJPY");var entry=Run(evaluator,firstEntry);
+  Check(entry.completed && entry.status==ZIGZAG_MONITOR_ENTRY && entry.details.signalCount==1 && entry.shortMessage=="ENTRY" && entry.message=="ENTRY","first entry text");
+  decisions.releaseAnalysisResources();firstEntry.releaseAnalysisResources();
   reused.releaseAnalysisResources();fresh.releaseAnalysisResources();other.releaseAnalysisResources();partial.releaseAnalysisResources();
   return "OK";
  }

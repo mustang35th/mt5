@@ -7,6 +7,7 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
@@ -369,30 +370,11 @@ private:
                 fromResult.message = "補正分析の準備待ち（再確認します）";
                 fromResult.shortMessage = "補正待ち";
             } else {
-                fromResult.directions.capture(original, strategy.getJudgmentElliotAll(), fromResult.barTime,
-                    strategy.getCorrectionTimeFrame());
-                fromResult.waves.capture(strategy.getJudgmentElliotAll(), fromResult.barTime,
-                    strategy.getCorrectionTimeFrame());
-
-                fromResult.details.capture(strategy.getJudgmentElliotAll(), strategy.getJudgeStep(),
-                    fromExecutionInfo.isDirectionAligned(signalIsBuy));
-                fromResult.signalTime = signalTime;
-                fromResult.isBuy = signalIsBuy;
-                fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
-                fromResult.completed = true;
-                fromResult.message = "M1エントリー条件未達";
-                fromResult.shortMessage = "M1未達";
+                ZigZagElliotMonitorResultBuilder::captureJudgment(original, strategy, fromExecutionInfo,
+                    signalTime, signalIsBuy, fromResult);
                 if (alertResult.isJudge) {
                     int signalCount = fromState.signalCount.addCount(signalTime, signalIsBuy);
-                    fromResult.details.signalCount = signalCount;
-                    if (signalCount == 1 && alertResult.isEntry) {
-                        fromResult.status = ZIGZAG_MONITOR_ENTRY;
-                        fromResult.message = strategy.getJudgmentAlertText();
-                        fromResult.shortMessage = "ENTRY";
-                    } else if (signalCount > 1) {
-                        fromResult.message = "同一シグナルは確認済み";
-                        fromResult.shortMessage = "確認済み";
-                    }
+                    ZigZagElliotMonitorResultBuilder::applySignalCount(strategy, alertResult, signalCount, fromResult);
                 }
             }
 
