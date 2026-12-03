@@ -17,7 +17,6 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
@@ -31,6 +30,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
@@ -1071,73 +1071,7 @@ private:
      * 初期化失敗や異常終了で残った所有オブジェクトを最終削除する。
      */
     void cleanupOrphanedObjects() {
-        DatabaseAlertDisplayController::cleanupOrphanedObjects(false);
-        DrawZigZagElliotEntryLines::clear();
-        ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
-        ObjectsDeleteAll(0, DrawZigZagLineCache::getPrefix(), 0, -1);
-        ObjectsDeleteAll(0, DrawWaveObjectCache::getPrefix(), 0, -1);
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "ZigZagElliotRound",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "ZigZagElliotInfo",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "ArrowMTF_3in3",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "CurrencyStrengthPairRank",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "Ema200Label",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "JapanTimeAxis",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "ZigZagElliotProcessingTime",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "TextMTF_3in3",
-            0,
-            -1
-        );
-        ObjectDelete(
-            0,
-            Constant::PREFIX_FIXED + "ElliotInfoButton"
-        );
-        ObjectDelete(
-            0,
-            Constant::PREFIX_FIXED + "ElliotInfoModeButton"
-        );
-        ObjectDelete(
-            0,
-            Constant::PREFIX_FIXED + "ElliotVerticalFitButton"
-        );
-
-        DrawChartRedrawBatch::request();
+        ZigZagElliotObjectCleanup::clear();
     }
 
     /**
