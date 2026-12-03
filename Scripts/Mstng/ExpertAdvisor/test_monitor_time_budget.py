@@ -24,6 +24,7 @@ public class Api {
  public static object GetPointer(object value){return value;}
 }
 public class Context {public void setSymbolName(string name){}}
+public class EvaluationState {public ulong nextRetryTick;public bool isRetryDue(ulong now){return now>=nextRetryTick;}}
 public class ZigZagElliotMonitorResult {
  public bool analysisAttempted,completed,isBuy;public int status;
  public long evaluatedAtSrv;public double durationMs;
@@ -31,7 +32,8 @@ public class ZigZagElliotMonitorResult {
 }
 public class ZigZagElliotMonitorSymbolState {
  public string symbolName="USDJPY",canonicalSymbolName="USDJPY",chartStatus;
- public Context marketContext=new Context();public ulong nextRetryTick,cost=10;
+ public Context marketContext=new Context();public ulong cost=10;
+ public EvaluationState evaluationState=new EvaluationState();
  public bool baselineReady,lastEntryIsBuy,skip,heavy,displayDirty,complete=true;public int id,status;
  public long lastEntryTime;public ZigZagElliotMonitorResult result;
 }

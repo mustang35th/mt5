@@ -94,7 +94,7 @@ public:
             this.totalCount++;
             if (this.activeSymbol != "" && state.canonicalSymbolName == this.activeSymbol) {
                 this.checkingCount++;
-            } else if (fromTargetBarTime > 0 && state.lastProcessedBarTime == fromTargetBarTime) {
+            } else if (state.evaluationState.isProcessed(fromTargetBarTime)) {
                 this.completedCount++;
                 if (state.result.barTime == fromTargetBarTime && state.result.status == ZIGZAG_MONITOR_ENTRY) {
                     this.entryCount++;

@@ -4,6 +4,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorStrengthProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -26,17 +27,8 @@ public:
     /** 初回または再開後の確認が完了した場合true。 */
     bool baselineReady;
 
-    /** 判定を完了したM1バー開始時刻。 */
-    datetime lastProcessedBarTime;
-
-    /** 現在評価しているM1バー開始時刻。 */
-    datetime evaluationBarTime;
-
-    /** 今回のM1評価へ固定したM5開始時刻。 */
-    datetime targetM5BarTime;
-
-    /** 次に不足データを再確認できる経過ミリ秒。 */
-    ulong nextRetryTick;
+    /** 対象M1・固定M5・再試行期限・処理済み足。 */
+    ZigZagElliotMonitorEvaluationState evaluationState;
 
     /** 最後に確認を開始した時点の共通サーバーM1枠。進捗表示専用。 */
     datetime lastAttemptBarTime;
@@ -87,10 +79,7 @@ public:
         }
 
         this.baselineReady = false;
-        this.lastProcessedBarTime = 0;
-        this.evaluationBarTime = 0;
-        this.targetM5BarTime = 0;
-        this.nextRetryTick = 0;
+        this.evaluationState.reset();
         this.lastAttemptBarTime = 0;
         this.result.reset();
         this.lastEntryTime = 0;
@@ -161,10 +150,7 @@ public:
     void resetForMonitoring() {
         this.displayDirty = true;
         this.baselineReady = false;
-        this.lastProcessedBarTime = 0;
-        this.evaluationBarTime = 0;
-        this.targetM5BarTime = 0;
-        this.nextRetryTick = 0;
+        this.evaluationState.reset();
         this.lastAttemptBarTime = 0;
         this.result.reset();
     }

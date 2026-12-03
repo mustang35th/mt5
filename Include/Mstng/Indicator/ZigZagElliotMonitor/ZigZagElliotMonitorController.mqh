@@ -148,7 +148,7 @@ public:
                     continue;
                 }
 
-                if (state.symbolName == "" && GetTickCount64() >= state.nextRetryTick) {
+                if (state.symbolName == "" && state.evaluationState.isRetryDue(GetTickCount64())) {
                     string resolvedSymbol = PriceHistorySymbolResolver::resolve(state.canonicalSymbolName);
                     if (resolvedSymbol != "") {
                         state.symbolName = resolvedSymbol;

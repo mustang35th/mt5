@@ -80,19 +80,8 @@ public:
             currentBarTime = iTime(fromState.symbolName, PERIOD_M1, 0);
         }
 
-        if (currentBarTime > 0 && currentBarTime == fromState.lastProcessedBarTime) {
+        if (!fromState.evaluationState.tryBegin(currentBarTime, nowTick, this.config.retrySeconds)) {
             return false;
-        }
-
-        bool isNewEvaluationBar = currentBarTime > 0 && currentBarTime != fromState.evaluationBarTime;
-        if (!isNewEvaluationBar && nowTick < fromState.nextRetryTick) {
-            return false;
-        }
-
-        fromState.nextRetryTick = nowTick + (ulong)this.config.retrySeconds * 1000;
-        if (isNewEvaluationBar) {
-            fromState.evaluationBarTime = currentBarTime;
-            fromState.targetM5BarTime = (datetime)((long)currentBarTime - (long)currentBarTime % 300);
         }
 
         if (fromObserver != NULL) {
@@ -103,7 +92,7 @@ public:
         this.evaluationStartedMicros = GetMicrosecondCount();
         fromResult.reset();
         fromResult.barTime = currentBarTime;
-        fromResult.targetM5BarTime = fromState.targetM5BarTime;
+        fromResult.targetM5BarTime = fromState.evaluationState.getTargetM5BarTime();
         if (fromState.symbolName == "") {
             fromResult.status = ZIGZAG_MONITOR_ERROR;
             fromResult.message = "銘柄を解決できません";
@@ -136,9 +125,9 @@ public:
         }
 
         CurrencyStrengthExecutionInfo executionInfo;
-        bool strengthReady = fromState.strengthProvider.load(fromState.targetM5BarTime, executionInfo);
+        bool strengthReady = fromState.strengthProvider.load(fromState.evaluationState.getTargetM5BarTime(), executionInfo);
         // 増減履歴は参考表示だけに使い、現在順位の取得状態で判定を進める。
-        fromResult.strength.capture(executionInfo, fromState.targetM5BarTime);
+        fromResult.strength.capture(executionInfo, fromState.evaluationState.getTargetM5BarTime());
         if (!strengthReady) {
             fromResult.message = "同じM5時刻の通貨順位の取得待ち";
             fromResult.shortMessage = "順位待ち";
@@ -240,9 +229,7 @@ private:
             ZigZagElliotMonitorResult &fromResult) {
         fromResult.evaluatedAtSrv = TimeCurrent();
         fromResult.durationMs = (double)(GetMicrosecondCount() - this.evaluationStartedMicros) / 1000.0;
-        if (fromResult.completed && fromResult.barTime > 0) {
-            fromState.lastProcessedBarTime = fromResult.barTime;
-        }
+        fromState.evaluationState.complete(fromResult.completed, fromResult.barTime);
 
         return true;
     }
@@ -256,19 +243,19 @@ private:
             serverTime = TimeCurrent();
         }
 
-        if (fromState.evaluationBarTime <= 0 || serverTime < fromState.evaluationBarTime
-                || serverTime >= fromState.evaluationBarTime + 60
-                || (datetime)((long)serverTime - (long)serverTime % 300) != fromState.targetM5BarTime
-                || iTime(fromState.symbolName, PERIOD_M1, 0) != fromState.evaluationBarTime
-                || iTime(fromState.symbolName, PERIOD_M5, 0) != fromState.targetM5BarTime
+        if (fromState.evaluationState.getEvaluationBarTime() <= 0 || serverTime < fromState.evaluationState.getEvaluationBarTime()
+                || serverTime >= fromState.evaluationState.getEvaluationBarTime() + 60
+                || (datetime)((long)serverTime - (long)serverTime % 300) != fromState.evaluationState.getTargetM5BarTime()
+                || iTime(fromState.symbolName, PERIOD_M1, 0) != fromState.evaluationState.getEvaluationBarTime()
+                || iTime(fromState.symbolName, PERIOD_M5, 0) != fromState.evaluationState.getTargetM5BarTime()
                 || !SymbolInfoTick(fromState.symbolName, fromQuote)) {
             return false;
         }
 
         return MathIsValidNumber(fromQuote.bid) && MathIsValidNumber(fromQuote.ask)
             && fromQuote.bid > 0.0 && fromQuote.ask >= fromQuote.bid
-            && fromQuote.time >= fromState.evaluationBarTime
-            && fromQuote.time < fromState.evaluationBarTime + 60
+            && fromQuote.time >= fromState.evaluationState.getEvaluationBarTime()
+            && fromQuote.time < fromState.evaluationState.getEvaluationBarTime() + 60
             && fromQuote.time <= serverTime + 2 && serverTime - fromQuote.time <= 30;
     }
 
@@ -448,8 +435,8 @@ private:
                 return false;
             }
 
-            if ((timeFrames[i] == PERIOD_M1 && elliot.currentOhlcBarTime != fromState.evaluationBarTime)
-                    || (timeFrames[i] == PERIOD_M5 && elliot.currentOhlcBarTime != fromState.targetM5BarTime)) {
+            if ((timeFrames[i] == PERIOD_M1 && elliot.currentOhlcBarTime != fromState.evaluationState.getEvaluationBarTime())
+                    || (timeFrames[i] == PERIOD_M5 && elliot.currentOhlcBarTime != fromState.evaluationState.getTargetM5BarTime())) {
                 return false;
             }
         }

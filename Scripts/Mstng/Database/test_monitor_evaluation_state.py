@@ -1,0 +1,120 @@
+"""Exercise production Monitor evaluation timing, retry and completion state."""
+import re
+import unittest
+
+from test_elliot_panel import syntax
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
+
+
+def state_class():
+    source = (MONITOR / 'ZigZagElliotMonitorEvaluationState.mqh').read_text(encoding='utf-8-sig')
+    fields = re.findall(r'^    (datetime|ulong) (\w+);', source, re.M)
+    result = 'public class EvaluationState {\n'
+    result += ''.join(syntax(kind) + ' ' + name + ';\n' for kind, name in fields)
+    result += 'public EvaluationState(){' + syntax(method(source, 'ZigZagElliotMonitorEvaluationState')) + '}\n'
+    for match in re.finditer(r'^    (void|bool|datetime) (\w+)\(([^)]*)\)\s*(?:const\s*)?\{', source, re.M):
+        result += 'public ' + syntax(match[0].strip()) + syntax(method(source, match[2])) + '}\n'
+    return result + '}\n'
+
+
+class MonitorEvaluationStateTests(unittest.TestCase):
+    def test_retry_boundary_fixed_m5_missing_time_completion_and_reset(self):
+        evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        state = (MONITOR / 'ZigZagElliotMonitorSymbolState.mqh').read_text(encoding='utf-8-sig')
+        # Use the actual acceptance prefix, up to the first observable evaluation-start event.
+        begin = method(evaluator, 'evaluate').split('        if (fromObserver != NULL)')[0]
+        source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
+public class Result {public bool completed;public long barTime,evaluatedAtSrv;public double durationMs;public int status;public void reset(){completed=false;barTime=0;}}
+public class State {
+ public EvaluationState evaluationState=new EvaluationState();public string symbolName="USDJPY",canonicalSymbolName="USDJPY";
+ public bool displayDirty,baselineReady;public long lastAttemptBarTime,lastEntryTime=42;public int signalCount=7;public Result result=new Result();
+ public void resetForMonitoring(){
+'''+syntax(method(state, 'resetForMonitoring'))+r'''}
+}
+public class MqlTick {public double bid=150,ask=151;public long time=3600;}
+public class Config {public int retrySeconds=5;}
+public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M5=5;bool initialized=true;Config config=new Config();
+ ulong now=1000,evaluationStartedMicros=100;long bar=3600,server=3600,m5=3600;MqlTick quote=new MqlTick();
+ ulong GetTickCount64(){return now;}ulong GetMicrosecondCount(){return 2100;}long TimeCurrent(){return server;}
+ long TimeTradeServer(){return server;}long iTime(string symbol,int frame,int shift){return frame==PERIOD_M1?bar:m5;}
+ bool SymbolInfoTick(string symbol,MqlTick value){value.time=quote.time;value.bid=quote.bid;value.ask=quote.ask;return true;}
+ bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ bool begin(State fromState){
+'''+syntax(begin)+r'''return true;}
+ bool finish(State fromState,Result fromResult){
+'''+syntax(method(evaluator, 'finish'))+r'''}
+ bool getFreshQuote(State fromState,MqlTick fromQuote){
+'''+syntax(method(evaluator, 'getFreshQuote'))+r'''}
+ public string Run(){
+  var state=new State();var timing=state.evaluationState;
+  Check(timing.isRetryDue(0) && !timing.isProcessed(0) && timing.getEvaluationBarTime()==0 && timing.getTargetM5BarTime()==0,"initial values");
+  initialized=false;Check(!begin(state) && timing.isRetryDue(0),"uninitialized evaluator leaves state alone");initialized=true;
+  Check(begin(state) && timing.getEvaluationBarTime()==3600 && timing.getTargetM5BarTime()==3600,"first M1 fixes M5");
+  now=5999;Check(!begin(state) && !timing.isRetryDue(now),"before deadline skips");
+  now=6000;Check(begin(state) && timing.isRetryDue(11000) && !timing.isRetryDue(10999),"deadline equality retries and advances deadline");
+  now=6001;bar=3660;Check(begin(state) && timing.getTargetM5BarTime()==3600,"new M1 bypasses deadline within M5");
+  now=6002;bar=3900;Check(begin(state) && timing.getTargetM5BarTime()==3900,"new M5 follows new M1");
+  bar=0;now=6003;Check(!begin(state),"missing time respects retry interval");
+  now=11002;Check(begin(state) && timing.getEvaluationBarTime()==3900 && timing.getTargetM5BarTime()==3900,"missing time retains target");
+  Check(!timing.isRetryDue(16001) && timing.isRetryDue(16002),"missing time updates retry deadline");
+  now=11003;bar=3600;Check(begin(state) && timing.getEvaluationBarTime()==3600,"different positive bar also handles rewind");
+  var result=new Result{barTime=3600,completed=false};
+  Check(finish(state,result) && !timing.isProcessed(3600) && result.evaluatedAtSrv==server && result.durationMs==2,"waiting preserves retry and duration");
+  result.completed=true;result.barTime=0;finish(state,result);Check(!timing.isProcessed(3600),"zero time cannot complete");
+  result.barTime=3600;finish(state,result);now=99999;Check(timing.isProcessed(3600) && !begin(state),"completed bars never rerun at deadline");
+  Check(!timing.isRetryDue(100),"clock rewind retains original deadline semantics");
+  state.lastAttemptBarTime=3600;state.baselineReady=true;state.result=result;state.resetForMonitoring();
+  Check(!timing.isProcessed(3600) && timing.isRetryDue(0) && timing.getTargetM5BarTime()==0 && timing.getEvaluationBarTime()==0,"monitor reset clears all timing");
+  Check(state.signalCount==7 && state.lastEntryTime==42 && !state.baselineReady && state.lastAttemptBarTime==0 && state.displayDirty,"reset preserves signals and previous entry");
+  now=100;Check(begin(state),"same bar can be confirmed after reset");
+  Check(getFreshQuote(state,new MqlTick()),"fresh quote reads consolidated targets");
+  server=3660;Check(!getFreshQuote(state,new MqlTick()),"next M1 cannot finalize old evaluation");
+  server=3600;m5=3300;Check(!getFreshQuote(state,new MqlTick()),"M5 mismatch rejects");
+  m5=3600;server=3631;Check(!getFreshQuote(state,new MqlTick()),"stale quote rejects");
+  server=3630;Check(getFreshQuote(state,new MqlTick()),"30-second boundary remains valid");
+  var other=new State();Check(other.evaluationState.isRetryDue(0) && other.evaluationState.getEvaluationBarTime()==0,"symbols own independent timing");
+  other.symbolName="";now=100;Check(begin(other) && other.evaluationState.getEvaluationBarTime()==0,"unresolved symbol is throttled without pinning bar");
+  now=5099;Check(!begin(other),"unresolved symbol waits");now=5100;Check(begin(other),"unresolved symbol retries at deadline");
+  return "PASS timing lifecycle";
+ }
+}
+'''
+        self.assertIn('PASS timing lifecycle', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_progress_uses_completed_timing_and_keeps_checking_priority(self):
+        progress = (MONITOR / 'ZigZagElliotMonitorProgress.mqh').read_text(encoding='utf-8-sig')
+        body = syntax(method(progress, 'updateCounts')).replace('ZigZagElliotMonitorSymbolState *', 'State ')
+        source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
+public class Result {public long barTime;public int status;}
+public class State {public string canonicalSymbolName;public long lastAttemptBarTime;public EvaluationState evaluationState=new EvaluationState();public Result result=new Result();}
+public class States:List<State>{public int Total(){return Count;}public State At(int index){return this[index];}}
+public class Progress {
+ const int ZIGZAG_MONITOR_ENTRY=2,ZIGZAG_MONITOR_ERROR=3;
+ long targetBarTime;string activeSymbol="";int totalCount,completedCount,waitingCount,errorCount,uncheckedCount,checkingCount,entryCount;
+ void clearCounts(){
+'''+syntax(method(progress, 'clearCounts'))+r'''}
+ void updateCounts(States fromStates,long fromTargetBarTime){
+'''+body+r'''}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public string Run(){
+  var done=new State{canonicalSymbolName="USDJPY"};done.evaluationState.complete(true,3600);done.result.barTime=3600;done.result.status=2;
+  var wait=new State{canonicalSymbolName="EURJPY",lastAttemptBarTime=3600};var error=new State{canonicalSymbolName="GBPJPY",lastAttemptBarTime=3600};error.result.status=3;
+  var states=new States{done,wait,error,new State(),null};updateCounts(states,3600);
+  Check(totalCount==4 && completedCount==1 && entryCount==1 && waitingCount==1 && errorCount==1 && uncheckedCount==1,"counts from shared completion state");
+  activeSymbol="USDJPY";updateCounts(states,3600);Check(checkingCount==1 && completedCount==0 && entryCount==0,"checking priority");
+  activeSymbol="";done.evaluationState.reset();updateCounts(states,3600);Check(completedCount==0 && uncheckedCount==2,"reset removes completion");
+  updateCounts(states,0);Check(uncheckedCount==4 && completedCount==0 && waitingCount==0,"unknown target is not completed");
+  return "PASS progress state";
+ }
+}
+'''
+        self.assertIn('PASS progress state', run_csharp(source, '(New-Object Progress).Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()
