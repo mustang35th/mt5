@@ -4,7 +4,7 @@ import unittest
 
 from test_elliot_panel import API
 from test_m5_observation_marker_rates import rate_cache_fixture
-from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture
+from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = methods.replace("this.shorten(", "shorten(")
         source = r'''
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;
-'''+API+registry_fixture()+r'''
+'''+API+registry_fixture()+cached_label_fixture()+r'''
 public class MqlRates { public long time; public double low=1; }
 public class HoverStub {public void clear(){}}
 public class M5ObservationHistoryRecord {

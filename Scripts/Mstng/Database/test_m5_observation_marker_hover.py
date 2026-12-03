@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API, syntax
-from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, registry_fixture, strength_fixture, marker_hit_fixture
+from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, registry_fixture, strength_fixture, marker_hit_fixture, cached_label_fixture
 
 
 class MarkerHoverTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class MarkerHoverTests(unittest.TestCase):
             "shorten", "drawStrengthTable", "drawStrengthRow",
             "strengthRankText", "strengthGapText", "strengthDeltaText", "strengthValueColor")))
         methods = re.sub(r"ENUM_(?:OBJECT|ANCHOR_POINT)\b", "int", methods)
-        source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+registry_fixture()+strength_fixture()+r'''
+        source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+registry_fixture()+cached_label_fixture()+strength_fixture()+r'''
 public class M5ObservationHistoryRecord {
  public long barTime=3600,id=1,jstTime,captureTime=3700;
  public int[] frames={0,1,2,3,4,5,6};

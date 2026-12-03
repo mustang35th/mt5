@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Draw\DrawCachedLabel.mqh>
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawM5ObservationHover.mqh>
@@ -700,24 +701,8 @@ private:
             const string fromText, const int fromX, const int fromY,
             const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
             const ENUM_ANCHOR_POINT fromAnchor) {
-        if (!fromObjects.ensure(fromName, OBJ_LABEL)) {
-            return false;
-        }
-
-        return fromObjects.setInteger(fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && fromObjects.setInteger(fromName, OBJPROP_ANCHOR, fromAnchor)
-            && fromObjects.setInteger(fromName, OBJPROP_XDISTANCE, fromX)
-            && fromObjects.setInteger(fromName, OBJPROP_YDISTANCE, fromY)
-            && fromObjects.setInteger(fromName, OBJPROP_COLOR, fromColor)
-            && fromObjects.setInteger(fromName, OBJPROP_FONTSIZE, fromSize)
-            && fromObjects.setInteger(fromName, OBJPROP_BACK, false)
-            && fromObjects.setInteger(fromName, OBJPROP_SELECTABLE, false)
-            && fromObjects.setInteger(fromName, OBJPROP_SELECTED, false)
-            && fromObjects.setInteger(fromName, OBJPROP_HIDDEN, true)
-            && fromObjects.setInteger(fromName, OBJPROP_ZORDER, fromZOrder)
-            && fromObjects.setString(fromName, OBJPROP_FONT, "MS Gothic")
-            && fromObjects.setString(fromName, OBJPROP_TEXT, fromText)
-            && fromObjects.setString(fromName, OBJPROP_TOOLTIP, fromTooltip);
+        return DrawCachedLabel::draw(fromObjects, fromName, fromText, fromX, fromY,
+            fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
     }
 
     /**

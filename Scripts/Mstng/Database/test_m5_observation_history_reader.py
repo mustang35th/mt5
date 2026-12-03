@@ -162,6 +162,11 @@ def saved_panel_cache_fixture(data_type="ElliotPanelData"):
             + methods + '}\n' + forwarding)
 
 
+def cached_label_fixture():
+    source = DRAWER.with_name("DrawCachedLabel.mqh").read_text(encoding="utf-8-sig")
+    return 'public class DrawCachedLabel : MqlApi {\n' + extracted_methods(source, ("draw",)) + '}\n'
+
+
 def marker_hit_fixture():
     source = DRAWER.with_name("MarkerHitIndex.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("reset", "clear", "reserve", "add", "getCount", "getRecordIndex",
