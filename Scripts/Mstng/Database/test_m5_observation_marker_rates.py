@@ -5,12 +5,31 @@ import unittest
 from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp
 
 
-def rate_cache_fields():
-    source = DRAWER.read_text(encoding="utf-8-sig")
-    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (markerRate\w+);", source, re.M)
+def rate_cache_fixture():
+    """Run the production cache as a separate object; forward only terminal APIs."""
+    source = DRAWER.with_name("MarkerPriceCache.mqh").read_text(encoding="utf-8-sig")
+    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong|int) (markerRate\w+);", source, re.M)
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
-    return "\n".join(types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
-                     for kind, name in fields)
+    declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
+                             for kind, name in fields)
+    methods = extracted_methods(source, ("clear", "prepare", "getLow", "findMarkerRateIndex"))
+    methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
+    methods = methods.replace("ENUM_TIMEFRAMES", "int")
+    methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
+    methods = methods.replace("fromEndTime, this.markerRates)", "fromEndTime, ref this.markerRates)")
+    return r'''
+ MarkerPriceCache markerPriceCache;
+ public Fixture(){markerPriceCache=new MarkerPriceCache(this);}
+ public class MarkerPriceCache {
+  Fixture owner;
+  public MqlRates[] markerRates=new MqlRates[0];
+  public MarkerPriceCache(Fixture value){owner=value;clear();}
+  static void ArrayFree<T>(ref T[] values){values=new T[0];}
+  long SeriesInfoInteger(string symbol,int period,int property){return owner.SeriesInfoInteger(symbol,period,property);}
+  ulong GetTickCount64(){return owner.GetTickCount64();}
+  int CopyRates(string symbol,int period,long start,long end,ref MqlRates[] values){return owner.CopyRates(symbol,period,start,end,ref values);}
+  int CopyRates(string symbol,int period,long start,int count,ref MqlRates[] values){return owner.CopyRates(symbol,period,start,count,ref values);}
+'''+declarations+methods+"}\n"
 
 
 def rate_cache_syntax(methods):
@@ -21,9 +40,9 @@ def rate_cache_syntax(methods):
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"),
-                                    ("prepareMarkerRates", "findMarkerRateIndex", "drawMarker"))
+                                    ("prepareMarkerRates", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int")
-        methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
+        methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = methods.replace("positionX, positionY) ||", "ref positionX, ref positionY) ||")
         methods = rate_cache_syntax(methods)
         source = r'''
@@ -35,8 +54,8 @@ public class M5ObservationHistoryRecord {
     public int[] frames={0,1,2,3,4,5,6};
 }
 public class Fixture {
-    const int PERIOD_H1=16385,clrSilver=10,clrDimGray=11,clrGold=12,ANCHOR_CENTER=0;
-    int chartId=0,markerRateCount,markerCount,calls,lastPeriod,lastColor;
+    const int PERIOD_CURRENT=0,PERIOD_H1=16385,clrSilver=10,clrDimGray=11,clrGold=12,ANCHOR_CENTER=0;
+    int chartId=0,markerCount,calls,lastPeriod,lastColor;
     long selectedTime,lastStart,lastEnd,convertedTime;
     double convertedLow;
     bool fail;
@@ -53,7 +72,7 @@ public class Fixture {
     ulong GetTickCount64(){return tick;}
     int nextX=30,nextY=40;
     string lastName,lastText;
-    MqlRates[] markerRates=new MqlRates[0],input=new MqlRates[0];
+    MqlRates[] input=new MqlRates[0];
     int[] markerXs=new int[20],markerYs=new int[20],markerIndexes=new int[20];
     static int ArraySize<T>(T[] values) {return values.Length;}
     static int MathMax(int left,int right) {return Math.Max(left,right);}
@@ -143,10 +162,21 @@ public class Fixture {
         Check(prepareMarkerRates(hourly,"USDJPY",5));bulk=bulkCalls;
         input=new[]{input[0],new MqlRates{time=3600,low=0.6}};
         Check(prepareMarkerRates(hourly,"USDJPY",5) && bulkCalls==bulk+1 && findMarkerRateIndex(3600)>=0);
+        double low=99;
+        Check(markerPriceCache.getLow(3600,ref low) && low==0.6);
+        Check(!markerPriceCache.getLow(3500,ref low) && low==0);
+        var otherCache=new MarkerPriceCache(this);
+        Check(!otherCache.getLow(3600,ref low));
+        Check(otherCache.prepare("USDJPY",5,3300,3600));
+        markerPriceCache.clear();
+        Check(!markerPriceCache.getLow(3600,ref low) && low==0 && markerPriceCache.markerRates.Length==0);
+        Check(otherCache.getLow(3600,ref low) && low==0.6);
+        bulk=bulkCalls;Check(prepareMarkerRates(hourly,"USDJPY",5) && bulkCalls==bulk+1);
         return "PASS cache";
     }
 '''
-        self.assertIn("PASS cache", run_csharp(source + rate_cache_fields() + methods + "}",
+        source = re.sub(r"(?<!\.)\b(markerRates|markerRateCount|findMarkerRateIndex)\b", r"markerPriceCache.\1", source)
+        self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + methods + "}",
                                                "(New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
 
 

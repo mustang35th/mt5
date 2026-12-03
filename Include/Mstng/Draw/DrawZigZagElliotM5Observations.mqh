@@ -5,6 +5,7 @@
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
+#include <Mstng\Draw\MarkerPriceCache.mqh>
 
 /**
  * 保存済みM5観測を時刻別の目印と7時間足の詳細へ描画する。
@@ -28,19 +29,9 @@ public:
         this.hoverTime = 0;
         this.markerCount = 0;
         this.markerXsSorted = false;
-        this.markerRateCount = 0;
-        this.markerRateSymbol = "";
-        this.markerRatePeriod = PERIOD_CURRENT;
-        this.markerRateStart = 0;
-        this.markerRateEnd = 0;
-        this.markerRateLastBar = 0;
-        this.markerRateFirstBar = 0;
-        this.markerRateSeriesCount = 0;
-        this.markerRateRefreshTick = 0;
         this.hourRepresentativesReady = false;
         this.hourRecordCount = 0;
         this.hourRepresentativeCount = 0;
-        ArraySetAsSeries(this.markerRates, false);
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.mouseX = -1;
@@ -122,8 +113,7 @@ public:
         ArrayFree(this.markerXs);
         ArrayFree(this.markerYs);
         ArrayFree(this.markerIndexes);
-        ArrayFree(this.markerRates);
-        this.markerRateCount = 0;
+        this.markerPriceCache.clear();
         ArrayFree(this.hourRepresentativeIndexes);
         this.hourRepresentativeCount = 0;
         this.hourRecordCount = 0;
@@ -408,35 +398,8 @@ private:
     /** 今回の描画済みX座標が昇順の場合true。同じX座標は許可する。 */
     bool markerXsSorted;
 
-    /** 描画内で共有するチャート足の時刻・安値。古い足から格納する。 */
-    MqlRates markerRates[];
-
-    /** 今回取得できたチャート足の本数。取得失敗時は0。 */
-    int markerRateCount;
-
-    /** 価格取得時の銘柄。 */
-    string markerRateSymbol;
-
-    /** 価格取得時の時間足。 */
-    ENUM_TIMEFRAMES markerRatePeriod;
-
-    /** 価格取得範囲の開始時刻。 */
-    datetime markerRateStart;
-
-    /** 価格取得範囲の終了時刻。 */
-    datetime markerRateEnd;
-
-    /** 全体取得前の系列最新足時刻。新足と巻戻りを検知する。 */
-    datetime markerRateLastBar;
-
-    /** 全体取得前の系列先頭時刻。 */
-    datetime markerRateFirstBar;
-
-    /** 全体取得前の系列本数。履歴追加・削除を検知する。 */
-    long markerRateSeriesCount;
-
-    /** 全体取得時の単調増加ミリ秒。履歴修正を定期的に取り直す。 */
-    ulong markerRateRefreshTick;
+    /** マーカー配置に使用する価格と再利用状態。 */
+    MarkerPriceCache markerPriceCache;
 
     /** 最後に描画したメインチャートの幅。 */
     int chartWidth;
@@ -728,9 +691,8 @@ private:
     }
 
     /**
-     * 保存マーカーに必要なチャート足を時刻範囲で一括取得する。H1はH1系列だけを取得する。
-     * 同じ範囲・系列は再利用し、含まれる未確定足だけ描画ごとに取り直す。
-     * 系列変更・60秒経過時は全体を更新する。取得失敗時は前回値を使用しない。
+     * 観測からマーカーの時刻範囲を求め、価格キャッシュを準備する。
+     * H1は観測時刻を時間単位へ揃え、H1系列だけを取得する。
      */
     bool prepareMarkerRates(const M5ObservationHistoryRecord &fromRecords[], const string fromSymbol,
             const ENUM_TIMEFRAMES fromPeriod) {
@@ -753,87 +715,7 @@ private:
             }
         }
 
-        if (startTime <= 0 || endTime < startTime) {
-            this.markerRateCount = 0;
-
-            return false;
-        }
-
-        datetime lastBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_LASTBAR_DATE);
-        datetime firstBar = (datetime)SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_FIRSTDATE);
-        long seriesCount = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_BARS_COUNT);
-        bool synchronized = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_SYNCHRONIZED) != 0;
-        ulong currentTick = GetTickCount64();
-        bool reusable = synchronized && lastBar > 0 && firstBar > 0 && seriesCount > 0
-            && this.markerRateCount > 0 && this.markerRateSymbol == fromSymbol
-            && this.markerRatePeriod == fromPeriod && this.markerRateStart == startTime
-            && this.markerRateEnd == endTime && this.markerRateLastBar == lastBar
-            && this.markerRateFirstBar == firstBar && this.markerRateSeriesCount == seriesCount
-            && currentTick >= this.markerRateRefreshTick
-            && currentTick - this.markerRateRefreshTick < 60000;
-        if (reusable) {
-            if (lastBar >= startTime && lastBar <= endTime) {
-                int rateIndex = this.findMarkerRateIndex(lastBar);
-                if (rateIndex >= 0) {
-                    MqlRates latestRate[1];
-                    if (CopyRates(fromSymbol, fromPeriod, lastBar, 1, latestRate) != 1
-                            || latestRate[0].time != lastBar) {
-                        this.markerRateCount = 0;
-
-                        return false;
-                    }
-
-                    this.markerRates[rateIndex] = latestRate[0];
-
-                    return true;
-                }
-                // 前回取得時に最新足が不足していた場合は、範囲全体を取り直す。
-            } else {
-                return true;
-            }
-        }
-
-        this.markerRateCount = 0;
-        int copied = CopyRates(fromSymbol, fromPeriod, startTime, endTime, this.markerRates);
-        if (copied <= 0 || copied > ArraySize(this.markerRates)) {
-            return false;
-        }
-
-        this.markerRateCount = copied;
-        this.markerRateSymbol = fromSymbol;
-        this.markerRatePeriod = fromPeriod;
-        this.markerRateStart = startTime;
-        this.markerRateEnd = endTime;
-        this.markerRateLastBar = lastBar;
-        this.markerRateFirstBar = firstBar;
-        this.markerRateSeriesCount = seriesCount;
-        this.markerRateRefreshTick = currentTick;
-        if (!synchronized) {
-            this.markerRateSeriesCount = 0;
-        }
-
-        return true;
-    }
-
-    /**
-     * 一括取得した昇順の時刻から完全一致する足だけを探す。履歴の隙間を近隣足で補わない。
-     */
-    int findMarkerRateIndex(const datetime fromTime) {
-        int left = 0;
-        int right = this.markerRateCount - 1;
-        while (left <= right) {
-            int middle = left + (right - left) / 2;
-            if (this.markerRates[middle].time == fromTime) {
-                return middle;
-            }
-            if (this.markerRates[middle].time < fromTime) {
-                left = middle + 1;
-            } else {
-                right = middle - 1;
-            }
-        }
-
-        return -1;
+        return this.markerPriceCache.prepare(fromSymbol, fromPeriod, startTime, endTime);
     }
 
     /**
@@ -853,12 +735,11 @@ private:
             frameIndex = 4;
         }
 
-        int rateIndex = this.findMarkerRateIndex(markerTime);
-        if (rateIndex < 0) {
+        double low = 0.0;
+        if (!this.markerPriceCache.getLow(markerTime, low)) {
             return false;
         }
 
-        double low = this.markerRates[rateIndex].low;
         int positionX = 0;
         int positionY = 0;
         if (low <= 0.0 || !ChartTimePriceToXY(this.chartId, 0, markerTime, low,

@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API
-from test_m5_observation_marker_rates import rate_cache_fields, rate_cache_syntax
+from test_m5_observation_marker_rates import rate_cache_fixture
 from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture
 
 
@@ -11,14 +11,13 @@ class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
-            "prepareMarkerRates", "findMarkerRateIndex", "shorten",
+            "prepareMarkerRates", "shorten",
             "prepareMarkerSearch", "showRecord", "findRecordIndex", "clearHover"))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
-        methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
+        methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = methods.replace("positionX, positionY) ||", "ref positionX, ref positionY) ||")
         methods = methods.replace("this.shorten(", "shorten(")
-        methods = rate_cache_syntax(methods)
         source = r'''
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;
 '''+API+registry_fixture()+r'''
@@ -50,11 +49,10 @@ public class Fixture : MqlApi {
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
  DrawChartObjectRegistry hoverObjects=new DrawChartObjectRegistry(true);
  Panel panel=new Panel();SavedData savedPanelData=new SavedData();
- public int markerCount,markerRateCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
+ public int markerCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;
  public bool markerXsSorted;
  int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
- MqlRates[] markerRates=new MqlRates[0];
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
  long SeriesInfoInteger(string symbol,int frame,int property){return 0;}
  ulong GetTickCount64(){return 0;}
@@ -144,7 +142,7 @@ public class Fixture : MqlApi {
   clear();draw(rows,"ready",3);Check(ElliotPanelSavedAdapter.builds==before+4,"clear invalidates cached data");
   return "PASS panel cache";
  }
-'''+rate_cache_fields()+methods+hour_cache_fixture()+saved_panel_cache_fixture()+"}\n"
+'''+rate_cache_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture()+"}\n"
         result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache()")
         self.assertIn("PASS panel cache", result)
 
