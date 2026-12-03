@@ -156,20 +156,29 @@ def saved_panel_cache_fixture():
 
 
 def hour_cache_fixture():
-    methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-        "prepareHourRepresentatives", "invalidateHourRepresentatives", "hourRepresentativeIndex",
+    source = DRAWER.with_name("H1ObservationRepresentativeCache.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, (
+        "prepare", "invalidate", "clear", "getCount", "getRecordIndex", "hourRepresentativeIndex",
     ))
     methods = methods.replace('ArrayResize(this.hourRepresentativeIndexes, recordCount)',
                               'resizeHourIndexes(ref this.hourRepresentativeIndexes, recordCount)')
+    methods = methods.replace('ArrayFree(this.hourRepresentativeIndexes)',
+                              'Array.Resize(ref this.hourRepresentativeIndexes, 0)')
+    forwarding = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), ("invalidateHourRepresentatives",))
     return r'''
- int[] hourRepresentativeIndexes=new int[0];
- int hourRepresentativeCount,hourRecordCount,hourBuilds;
- bool hourRepresentativesReady,hourAllocationFails=false;
+ H1ObservationRepresentativeCache hourRepresentatives=new H1ObservationRepresentativeCache();
+ int hourBuilds {get{return hourRepresentatives.hourBuilds;}}
+ bool hourAllocationFails {get{return hourRepresentatives.hourAllocationFails;}set{hourRepresentatives.hourAllocationFails=value;}}
+ public class H1ObservationRepresentativeCache {
+ public H1ObservationRepresentativeCache(){clear();}
+ public int[] hourRepresentativeIndexes=new int[0];
+ public int hourRepresentativeCount,hourRecordCount,hourBuilds;
+ public bool hourRepresentativesReady,hourAllocationFails=false;
  int resizeHourIndexes(ref int[] values,int count){
   hourBuilds++;if(hourAllocationFails)return -1;
   Array.Resize(ref values,count);return count;
  }
-''' + methods
+''' + methods + "}\n" + forwarding
 
 
 def run_csharp(source, script, payload=None):

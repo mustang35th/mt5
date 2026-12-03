@@ -48,7 +48,7 @@ public class Fixture {
   Check(findAdjacentRecordIndex(rows,0,1)==-1 && findAdjacentRecordIndex(rows,3600,0)==-1,"invalid inputs rejected");
   Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],3600,1)==-1,"empty range disables navigation");
   Check(hourBuilds==2,"navigation and button lookups reuse one list until record count changes");
-  Check(prepareHourRepresentatives(rows) && hourRepresentativeCount==6,"missing hours remain in marker list");
+  Check(hourRepresentatives.prepare(rows) && hourRepresentatives.getCount()==6,"missing hours remain in marker list");
   int before=hourBuilds;
   rows[13].captureTime=9000;invalidateHourRepresentatives();
   Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==13 && hourBuilds==before+1,"same-size correction changes representative");
@@ -57,9 +57,21 @@ public class Fixture {
   rows[24].id=99;rows[24].captureTime=11000;invalidateHourRepresentatives();
   Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==24,"late insert becomes navigable");
   hourAllocationFails=true;invalidateHourRepresentatives();
-  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==-1 && !hourRepresentativesReady,"allocation failure never reuses stale list");
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==-1 && !hourRepresentatives.hourRepresentativesReady,"allocation failure never reuses stale list");
+  Check(hourRepresentatives.getCount()==0 && hourRepresentatives.getRecordIndex(0)==-1,"failed cache exposes no stale indexes");
   hourAllocationFails=false;
-  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==24 && hourRepresentativesReady,"allocation retry rebuilds");
+  Check(findAdjacentRecordIndex(rows,rows[47].barTime,-1)==24 && hourRepresentatives.hourRepresentativesReady,"allocation retry rebuilds");
+  Check(hourRepresentatives.getRecordIndex(-1)==-1 && hourRepresentatives.getRecordIndex(6)==-1,"invalid list position rejected");
+  Check(hourRepresentatives.getRecordIndex(0)==2 && hourRepresentatives.getRecordIndex(2)==24,"cache returns observation indexes");
+  var separate=new H1ObservationRepresentativeCache();
+  Check(separate.getCount()==0 && separate.getRecordIndex(0)==-1,"new cache empty");
+  Check(separate.prepare(rows),"second cache prepared");
+  invalidateHourRepresentatives();
+  Check(hourRepresentatives.getCount()==0 && hourRepresentatives.getRecordIndex(0)==-1 && separate.getCount()==6,"invalidation isolated");
+  before=hourBuilds;Check(hourRepresentatives.prepare(rows) && hourBuilds==before+1,"invalidation rebuilds");
+  hourRepresentatives.clear();
+  Check(hourRepresentatives.getCount()==0 && hourRepresentatives.getRecordIndex(0)==-1 && hourRepresentatives.hourRepresentativeIndexes.Length==0,"clear frees cache");
+  Check(hourRepresentatives.prepare(rows) && hourBuilds==before+2,"clear rebuilds");
   return "PASS";
  }
 '''
@@ -93,7 +105,7 @@ public class Fixture {
         return "PASS";
     }
 '''
-        source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), ("hourRepresentativeIndex",)) + "}"
+        source += extracted_methods(DRAWER.with_name("H1ObservationRepresentativeCache.mqh").read_text(encoding="utf-8-sig"), ("hourRepresentativeIndex",)) + "}"
         self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
 
     def test_h1_slots_use_h1_series_and_exclude_unknown_future(self):
