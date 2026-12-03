@@ -16,7 +16,7 @@ public:
      * @return 列見出し。範囲外は空文字列。
      */
     static string columnName(const int fromColumn) {
-        string names[] = {"時間足", "BuySell", "EMA200", "値動き", "Elliot"};
+        string names[] = {"時間足", "売買", "EMA200", "値動き", "Elliot"};
         if (fromColumn < 0 || fromColumn >= ArraySize(names)) {
             return "";
         }
@@ -34,6 +34,19 @@ public:
         }
 
         return keys[fromColumn];
+    }
+
+    /**
+     * 共通列の正式名称と判定内容を見出しの補足として返す。
+     */
+    static string columnTooltip(const int fromColumn) {
+        string descriptions[] = {"分析対象の時間足", "売買方向：BUY／SELL（エントリー成立とは別の方向判定）",
+            "EMA200による方向判定", "値動きの判定と活動度", "エリオット波動の分析情報"};
+        if (fromColumn < 0 || fromColumn >= ArraySize(descriptions)) {
+            return "";
+        }
+
+        return descriptions[fromColumn];
     }
 
     /**
@@ -142,12 +155,26 @@ public:
      * @return 列見出し。範囲外は空文字列。
      */
     static string elliotColumnName(const int fromColumn) {
-        string names[] = {"方向", "主波", "副波", "元波", "確定", "補完", "前副", "F／FE", "値幅", "価格"};
+        string names[] = {"向", "主", "副", "元", "確定", "補", "前副", "F／FE", "pips", "価格"};
         if (fromColumn < 0 || fromColumn >= ArraySize(names)) {
             return "";
         }
 
         return names[fromColumn];
+    }
+
+    /**
+     * 短縮した波動見出しの正式名称と記号の意味を返す。
+     */
+    static string elliotColumnTooltip(const int fromColumn) {
+        string descriptions[] = {"波動方向：▲ 上昇／▼ 下降", "主波", "副次波", "元波：再分析前の主波",
+            "確定状態：確定／未確定", "補完状態：★ 補完ポイント", "前推進波の副次波",
+            "F：リトレースメント／FE：エクスパンション", "値幅（pips）", "ポイント価格"};
+        if (fromColumn < 0 || fromColumn >= ArraySize(descriptions)) {
+            return "";
+        }
+
+        return descriptions[fromColumn];
     }
 
     /**

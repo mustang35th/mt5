@@ -138,6 +138,7 @@ def extracted_methods(source, names):
         body = re.sub(r"StringSplit\(([^,]+),\s*('[^']'),\s*(\w+)\)", r"StringSplit(\1, \2, out \3)", body)
         body = re.sub(r"\bdatetime\b", "long", body)
         body = re.sub(r"\bcolor\b", "int", body)
+        body = re.sub(r"\bENUM_ANCHOR_POINT\b", "int", body)
         body = body.replace("::", ".")
         body = body.replace("this.hourRepresentatives, fromPreviousIndex, fromNextIndex)", "this.hourRepresentatives, ref fromPreviousIndex, ref fromNextIndex)")
         body = re.sub(r"findAdjacentRecordIndexes\(([^,]+),([^,]+),([^,]+),([^)]*)\)",

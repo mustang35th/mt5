@@ -858,7 +858,7 @@ public class EventFixture : MqlApi {
         Check(crossTooltip.Contains("GMMA Cross：-1") && crossTooltip.Contains("EMA30 < EMA60"),"cross tooltip explains the independently negative relationship");
         Check(Objects["Panel-Row15-GmmaCross"].texts[OBJPROP_TOOLTIP].Contains("未記録"),"missing count tooltip explains the question mark");
         Check(Text("Panel-HeaderGroupGmma")=="GMMA" && Text("Panel-HeaderGroupElliot")=="Elliot","group header titles are displayed once above their columns");
-        Check(Text("Panel-HeaderGmmaTrend")=="Trend" && Text("Panel-HeaderGmmaCross")=="Cross","lower GMMA headings identify the two counts");
+        Check(Text("Panel-HeaderGmmaTrend")=="傾き" && Text("Panel-HeaderGmmaCross")=="配列","lower GMMA headings identify the two counts");
         long headerTop=Number("Panel-HeaderBackground",OBJPROP_YDISTANCE);
         long rowHeight=Number("Panel-Row49153-Background",OBJPROP_YSIZE);
         long headerBottom=headerTop+Number("Panel-HeaderBackground",OBJPROP_YSIZE);
@@ -866,9 +866,9 @@ public class EventFixture : MqlApi {
         Check(Number("Panel-HeaderGroupGmma",OBJPROP_YDISTANCE)==headerTop+1 && Number("Panel-HeaderGroupElliot",OBJPROP_YDISTANCE)==headerTop+1,"both group names share the top header level");
         Check(Number("Panel-HeaderTimeFrame",OBJPROP_YDISTANCE)==headerTop+13 && Number("Panel-HeaderPriceMovement",OBJPROP_YDISTANCE)==headerTop+13,"un-grouped headings are vertically centered across both levels");
         Check(Number("Panel-HeaderGmmaTrend",OBJPROP_YDISTANCE)==headerTop+23 && Number("Panel-HeaderElliotDirection",OBJPROP_YDISTANCE)==headerTop+23,"GMMA and Elliott child headings share the lower header level");
-        long trendLeft=Number("Panel-HeaderGmmaTrend",OBJPROP_XDISTANCE)-3;
-        long crossLeft=Number("Panel-HeaderGmmaCross",OBJPROP_XDISTANCE)-3;
-        long elliotLeft=Number("Panel-HeaderElliotDirection",OBJPROP_XDISTANCE)-3;
+        long trendLeft=Number("Panel-Row5-GmmaTrend",OBJPROP_XDISTANCE)-3;
+        long crossLeft=Number("Panel-Row5-GmmaCross",OBJPROP_XDISTANCE)-3;
+        long elliotLeft=Number("Panel-Row5-ElliotDirection",OBJPROP_XDISTANCE)-3;
         long tableRight=Number("Panel-HeaderBackground",OBJPROP_XDISTANCE)+Number("Panel-HeaderBackground",OBJPROP_XSIZE);
         Check(crossLeft-trendLeft==56 && elliotLeft-crossLeft==56 && tableRight-elliotLeft==536,"GMMA fits between movement and the complete Elliott region");
         Check(Number("Panel-HeaderGroupGmma",OBJPROP_XDISTANCE)==(trendLeft+elliotLeft)/2 && Number("Panel-HeaderGroupElliot",OBJPROP_XDISTANCE)==(elliotLeft+tableRight)/2,"group labels are centered over their actual child columns");
@@ -919,7 +919,7 @@ public class EventFixture : MqlApi {
         Check(Text("Panel-DetailLabel12")=="JPY換算" && Text("Panel-DetailValue12")=="-18.8 pips","live row selection exposes the same conversion in details");
         string[] keys={"Direction","MainWave","SubWave","OriginalWave","Confirmed","Added","PreviousSub","Fibonacci","Pips","Price"};
         string[] values={"▼","3","iii","5","未確定","★","3","FE 161.8%","-12.5p","159.234"};
-        string[] headers={"方向","主波","副波","元波","確定","補完","前副","F／FE","値幅","価格"};
+        string[] headers={"向","主","副","元","確定","補","前副","F／FE","pips","価格"};
         for(int i=0;i<keys.Length;i++) {
             string name="Panel-Row5-Elliot"+keys[i];
             Check(Text(name)==values[i],"independent wave cell value: "+keys[i]);
@@ -933,7 +933,7 @@ public class EventFixture : MqlApi {
         panel.showSaved(saved);
         string[] savedNames=Objects.Keys.Where(name=>name.StartsWith("Panel-Row5-Elliot",StringComparison.Ordinal)).Select(name=>name.Replace(panel.getObjectPrefix(),"Panel-")).OrderBy(name=>name).ToArray();
         Check(liveNames.SequenceEqual(savedNames),"live and saved share JPY column and separator keys");
-        Check(Text("Panel-HeaderElliotJpyPips")=="JPY換算" && Text("Panel-Row5-ElliotJpyPips")=="—","saved list exposes missing JPY conversion");
+        Check(Text("Panel-HeaderElliotJpyPips")=="円換算" && Text("Panel-Row5-ElliotJpyPips")=="—","saved list exposes missing JPY conversion");
         Check(Number("Panel-Row5-ElliotPips",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotJpyPips",OBJPROP_XDISTANCE)
             && Number("Panel-Row5-ElliotJpyPips",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotPrice",OBJPROP_XDISTANCE),"JPY sits between pips and price");
         saved.frames[6].jpyPipsText="30.0 pips";saved.frames[6].jpyPipsTooltip="Saved USDJPY Bid 150";panel.updateSaved(saved);
@@ -973,12 +973,13 @@ public class EventFixture : MqlApi {
         for(int i=0;i<4;i++) layout.columnVisible[i]=false;
         Check(DrawElliotTable.drawHeader(0,"Header-",layout) && DrawElliotTable.drawRow(0,"Row-",row,3,palette,layout),"536-pixel split area draws header and row");
         string[] keys={"Direction","MainWave","SubWave","OriginalWave","Confirmed","Added","PreviousSub","Fibonacci","Pips","Price"};
-        int[] widths={40,40,44,40,56,40,40,94,68,74};
+        int[] widths={32,32,40,32,56,32,48,98,82,84};
         long start=Number("Row-ElliotDirection",OBJPROP_XDISTANCE),position=start;
         for(int i=0;i<keys.Length;i++) {
             string name="Row-Elliot"+keys[i];
             Check(Number(name,OBJPROP_XDISTANCE)==position,"successive cell position matches allocated width: "+keys[i]);
-            Check(Number("Header-Elliot"+keys[i],OBJPROP_XDISTANCE)==position,"header aligns with its data cell: "+keys[i]);
+            Check(Number("Header-Elliot"+keys[i],OBJPROP_XDISTANCE)==position-3+widths[i]/2
+                && Number("Header-Elliot"+keys[i],OBJPROP_ANCHOR)==ANCHOR_UPPER,"header centers in its data cell: "+keys[i]);
             Check(Text(name).Length*8<=widths[i],"measured text stays inside subcolumn: "+keys[i]);
             Check(Number(name,OBJPROP_YDISTANCE)==73 && Number(name,OBJPROP_FONTSIZE)==11,"split labels retain row position and font");
             position+=widths[i];

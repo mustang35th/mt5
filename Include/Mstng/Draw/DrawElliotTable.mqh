@@ -251,7 +251,7 @@ private:
 
             string text = ElliotTableFormatter::columnName(i);
             color textColor = fromLayout.headerColor;
-            string tooltip = "\n";
+            string tooltip = ElliotTableFormatter::columnTooltip(i);
             if (!fromHeader) {
                 text = ElliotTableFormatter::cellText(fromRow, i, fromDigits);
                 textColor = ElliotTableFormatter::cellColor(fromRow, i, fromPalette);
@@ -269,11 +269,18 @@ private:
                     fromLayout.fontFace, fromLayout.columnFontSizes[i]);
             }
 
+            int textX = fromLayout.originX + fromLayout.columnXs[i] + fromLayout.paddingX;
+            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
+            if (fromHeader) {
+                textX = fromLayout.originX + fromLayout.columnXs[i] + fromLayout.columnWidths[i] / 2;
+                anchor = ANCHOR_UPPER;
+            }
+
             bool drawn = drawLabel(fromChartId, fromPrefix + ElliotTableFormatter::columnKey(i),
-                text, fromLayout.originX + fromLayout.columnXs[i] + fromLayout.paddingX,
+                text, textX,
                 fromLayout.originY + fromLayout.columnYOffsets[i] + fromLayout.paddingY + groupHeight / 2,
                 fromLayout.fontFace, fromLayout.columnFontSizes[i], textColor, tooltip,
-                fromLayout.textZOrder, fromLayout.objects);
+                fromLayout.textZOrder, fromLayout.objects, anchor);
             success = drawn && success;
             if (showSeparators && i != lastColumn) {
                 drawn = drawRectangle(fromChartId, fromPrefix + "Line" + IntegerToString(i),
@@ -306,9 +313,12 @@ private:
         bool showSeparators = fromLayout.showSeparators || groupHeight > 0;
         bool success = true;
         string names[] = {"Trend", "Cross"};
+        string labels[] = {"傾き", "配列"};
+        string descriptions[] = {"GMMA Trend：EMA30・EMA60の傾きが同方向に続いた本数。正：両方上昇／負：両方下降。",
+            "GMMA Cross：EMA30・EMA60の位置関係が続いた本数。正：EMA30 >= EMA60／負：EMA30 < EMA60。"};
         for (int i = 0; i < 2; i++) {
-            string text = names[i];
-            string tooltip = "GMMA " + names[i];
+            string text = labels[i];
+            string tooltip = descriptions[i];
             color textColor = fromLayout.headerColor;
             if (!fromHeader) {
                 text = ElliotTableFormatter::gmmaCellText(fromRow, i);
@@ -322,10 +332,17 @@ private:
             }
 
             int positionX = fromLayout.originX + fromLayout.gmmaColumnXs[i];
+            int textX = positionX + fromLayout.paddingX;
+            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
+            if (fromHeader) {
+                textX = positionX + fromLayout.gmmaColumnWidths[i] / 2;
+                anchor = ANCHOR_UPPER;
+            }
+
             bool drawn = drawLabel(fromChartId, fromPrefix + "Gmma" + names[i], text,
-                positionX + fromLayout.paddingX, fromLayout.originY + groupHeight + fromLayout.paddingY,
+                textX, fromLayout.originY + groupHeight + fromLayout.paddingY,
                 fromLayout.fontFace, fromLayout.columnFontSizes[4], textColor, tooltip,
-                fromLayout.textZOrder, fromLayout.objects);
+                fromLayout.textZOrder, fromLayout.objects, anchor);
             success = drawn && success;
             if (showSeparators) {
                 int lineTop = fromLayout.originY;
@@ -362,7 +379,7 @@ private:
             const ElliotTableRowData &fromRow, const int fromDigits,
             const ElliotTablePalette &fromPalette, const ElliotTableLayout &fromLayout,
             const bool fromHeader) {
-        int widths[] = {44, 44, 48, 44, 60, 44, 44, 98, 72, 78};
+        int widths[] = {36, 36, 44, 36, 60, 36, 52, 102, 86, 88};
         int totalWidth = 576;
         if (fromLayout.showGmma) {
             totalWidth = 536;
@@ -402,7 +419,7 @@ private:
             int positionX = fromLayout.originX + fromLayout.columnXs[4] + left;
             string key = fromPrefix + "Elliot" + ElliotTableFormatter::elliotColumnKey(column);
             string text = ElliotTableFormatter::elliotColumnName(column);
-            string tooltip = text;
+            string tooltip = ElliotTableFormatter::elliotColumnTooltip(column);
             color textColor = fromLayout.headerColor;
             if (!fromHeader) {
                 text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
@@ -412,7 +429,7 @@ private:
 
             if (fromLayout.showJpyPips && i == 9) {
                 key = fromPrefix + "ElliotJpyPips";
-                text = "JPY換算";
+                text = "円換算";
                 tooltip = "JPY換算pips（1pip=0.01円）。換算レート・取得時刻は各値のツールチップに表示。";
                 if (!fromHeader) {
                     text = jpyCellText(fromLayout);
@@ -433,10 +450,17 @@ private:
                     fromLayout.fontFace, fromLayout.columnFontSizes[4]);
             }
 
-            bool drawn = drawLabel(fromChartId, key, text, positionX + fromLayout.paddingX,
+            int textX = positionX + fromLayout.paddingX;
+            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
+            if (fromHeader) {
+                textX = positionX + (right - left) / 2;
+                anchor = ANCHOR_UPPER;
+            }
+
+            bool drawn = drawLabel(fromChartId, key, text, textX,
                 fromLayout.originY + groupHeight + fromLayout.columnYOffsets[4] + fromLayout.paddingY,
                 fromLayout.fontFace, fromLayout.columnFontSizes[4], textColor, tooltip,
-                fromLayout.textZOrder, fromLayout.objects);
+                fromLayout.textZOrder, fromLayout.objects, anchor);
             success = drawn && success;
             if (showSeparators && i < columnCount - 1) {
                 drawn = drawRectangle(fromChartId, fromPrefix + "ElliotLine" + IntegerToString(i),
