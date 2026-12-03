@@ -139,6 +139,7 @@ def extracted_methods(source, names):
         body = re.sub(r"\bdatetime\b", "long", body)
         body = re.sub(r"\bcolor\b", "int", body)
         body = body.replace("::", ".")
+        body = body.replace("this.hourRepresentatives, fromPreviousIndex, fromNextIndex)", "this.hourRepresentatives, ref fromPreviousIndex, ref fromNextIndex)")
         body = re.sub(r"findAdjacentRecordIndexes\(([^,]+),([^,]+),([^,]+),([^)]*)\)",
                       r"findAdjacentRecordIndexes(\1,\2,ref \3,ref \4)", body)
         body = re.sub(r"\b(CurrencyStrengthPairRankPoint)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
@@ -159,6 +160,18 @@ def saved_panel_cache_fixture(data_type="ElliotPanelData"):
             f'public {data_type} data=new {data_type}();\n'
             'bool savedPanelReady=false;string savedPanelSymbol="";int savedPanelPeriod=0,savedPanelDigits=0;\n'
             + methods + '}\n' + forwarding)
+
+
+def navigation_fixture():
+    source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, ("findAdjacent", "gapText")).replace("ENUM_TIMEFRAMES", "int")
+    methods = methods.replace("int fromPreviousIndex", "ref int fromPreviousIndex").replace("int fromNextIndex", "ref int fromNextIndex")
+    return ('public class M5ObservationNavigation {\n'
+            'const int PERIOD_H1=16385;\n'
+            'static int ArraySize<T>(T[] values){return values.Length;}\n'
+            'static int MathMin(int first,int second){return Math.Min(first,second);}\n'
+            'static string IntegerToString(long value){return value.ToString();}\n'
+            + methods + '}\n')
 
 
 def hour_cache_fixture():
@@ -184,7 +197,7 @@ def hour_cache_fixture():
   hourBuilds++;if(hourAllocationFails)return -1;
   Array.Resize(ref values,count);return count;
  }
-''' + methods + "}\n" + forwarding
+''' + methods + "}\n" + forwarding + navigation_fixture()
 
 
 def run_csharp(source, script, payload=None):
@@ -576,7 +589,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # Bind the actual controller call argument, so querying Run0 directly
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
-        call = re.search(r"this\.reader\.selectRecords\(([^()]*)\)", method(source, "update"))
+        call = re.search(r"this\.reader\.selectRecords\(([^,]+,[^,]+,[^,]+,[^,]+),", method(source, "update"))
         self.assertIsNotNone(call)
         requested_path = call[1].split(",")[3].strip().split(".")
         self.assertEqual(requested_path[0], "this")

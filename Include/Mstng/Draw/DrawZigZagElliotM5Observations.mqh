@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\MarkerPriceCache.mqh>
 
@@ -501,57 +502,8 @@ private:
      */
     void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
-        fromPreviousIndex = -1;
-        fromNextIndex = -1;
-        if (fromTime <= 0) {
-            return;
-        }
-
-        int count = MathMin(this.markerCount, ArraySize(this.markerIndexes));
-        bool hourly = ChartPeriod(this.chartId) == PERIOD_H1;
-        datetime comparisonTime = fromTime;
-        if (hourly) {
-            if (!this.hourRepresentatives.prepare(fromRecords)) {
-                return;
-            }
-
-            count = this.hourRepresentatives.getCount();
-            comparisonTime = fromTime / 3600 * 3600;
-        }
-
-        datetime previousTime = 0;
-        datetime nextTime = 0;
-        for (int i = 0; i < count; i++) {
-            int recordIndex = i;
-            if (hourly) {
-                recordIndex = this.hourRepresentatives.getRecordIndex(i);
-            } else {
-                recordIndex = this.markerIndexes[i];
-            }
-            if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {
-                continue;
-            }
-            if (fromRecords[recordIndex].id <= 0 || fromRecords[recordIndex].barTime <= 0) {
-                continue;
-            }
-
-            datetime recordTime = fromRecords[recordIndex].barTime;
-            if (hourly) {
-                recordTime = recordTime / 3600 * 3600;
-            }
-
-            if (recordTime < comparisonTime) {
-                if (fromPreviousIndex < 0 || recordTime > previousTime) {
-                    fromPreviousIndex = recordIndex;
-                    previousTime = recordTime;
-                }
-            } else if (recordTime > comparisonTime) {
-                if (fromNextIndex < 0 || recordTime < nextTime) {
-                    fromNextIndex = recordIndex;
-                    nextTime = recordTime;
-                }
-            }
-        }
+        M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
+            this.markerIndexes, this.markerCount, this.hourRepresentatives, fromPreviousIndex, fromNextIndex);
     }
 
     /**
@@ -559,19 +511,7 @@ private:
      */
     static string navigationGapText(const datetime fromTime, const datetime fromPreviousTime,
             const datetime fromNextTime) {
-        string result = "";
-        if (fromPreviousTime > 0 && fromTime - fromPreviousTime > 300) {
-            result = "前まで " + IntegerToString((long)(fromTime - fromPreviousTime) / 60) + "分";
-        }
-        if (fromNextTime > 0 && fromNextTime - fromTime > 300) {
-            if (result != "") {
-                result += " / ";
-            }
-
-            result += "次まで " + IntegerToString((long)(fromNextTime - fromTime) / 60) + "分";
-        }
-
-        return result;
+        return M5ObservationNavigation::gapText(fromTime, fromPreviousTime, fromNextTime);
     }
 
     /**
