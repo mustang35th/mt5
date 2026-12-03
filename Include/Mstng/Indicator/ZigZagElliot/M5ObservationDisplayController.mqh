@@ -34,6 +34,8 @@ public:
         this.observationDataVersion = 0;
         this.observationMaxId = 0;
         this.lastObservationFullRefreshTick = 0;
+        this.matchedRecordCount = 0;
+        this.supplementedRecordCount = 0;
         this.status = "M5観測：読込待ち";
     }
 
@@ -229,19 +231,31 @@ public:
         int previousIndex = 0;
         int matched = 0;
         int supplemented = 0;
-        for (int i = 0; i < count; i++) {
-            if (!updateInPlace || barTimes[i] >= readStartTime) {
-                this.records[i].clear();
-                this.records[i].barTime = barTimes[i];
-                this.records[i].runId = this.resolvedRunId;
-                while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
-                    previousIndex++;
-                }
+        int updateStartIndex = 0;
+        if (updateInPlace) {
+            matched = this.matchedRecordCount;
+            supplemented = this.supplementedRecordCount;
+            updateStartIndex = this.findRecordStartIndex(barTimes, readStartTime);
+        }
 
-                if (barTimes[i] < readStartTime && previousIndex < ArraySize(previous)
-                        && previous[previousIndex].barTime == barTimes[i]) {
-                    this.records[i] = previous[previousIndex];
+        for (int i = updateStartIndex; i < count; i++) {
+            if (updateInPlace && this.records[i].id > 0) {
+                matched--;
+                if (this.records[i].isPreviousRun) {
+                    supplemented--;
                 }
+            }
+
+            this.records[i].clear();
+            this.records[i].barTime = barTimes[i];
+            this.records[i].runId = this.resolvedRunId;
+            while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
+                previousIndex++;
+            }
+
+            if (barTimes[i] < readStartTime && previousIndex < ArraySize(previous)
+                    && previous[previousIndex].barTime == barTimes[i]) {
+                this.records[i] = previous[previousIndex];
             }
 
             while (savedIndex < ArraySize(saved) && saved[savedIndex].barTime < barTimes[i]) {
@@ -259,6 +273,8 @@ public:
             }
         }
 
+        this.matchedRecordCount = matched;
+        this.supplementedRecordCount = supplemented;
         this.observationDataVersion = dataVersion;
         this.observationMaxId = this.reader.getLastReadMaxId();
         if (readStartTime == startTime) {
@@ -367,6 +383,12 @@ private:
     /** 表示範囲のM5足。未収録足もid=0として保持する。 */
     M5ObservationHistoryRecord records[];
 
+    /** 表示配列内の保存済み観測件数。差分更新では置換区間の増減だけを反映する。 */
+    int matchedRecordCount;
+
+    /** 保存済み観測のうち過去Runから補完した件数。 */
+    int supplementedRecordCount;
+
     /** DB接続が有効な場合true。 */
     bool connected;
 
@@ -429,6 +451,25 @@ private:
         }
 
         return true;
+    }
+
+    /**
+     * 時刻昇順の表示足から、差分開始時刻以上の最初の添字を求める。
+     * 対象がなければ配列件数を返す。
+     */
+    int findRecordStartIndex(const datetime &fromTimes[], const datetime fromStart) {
+        int leftIndex = 0;
+        int rightIndex = ArraySize(fromTimes);
+        while (leftIndex < rightIndex) {
+            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
+            if (fromTimes[middleIndex] < fromStart) {
+                leftIndex = middleIndex + 1;
+            } else {
+                rightIndex = middleIndex;
+            }
+        }
+
+        return leftIndex;
     }
 
     /**
@@ -561,6 +602,8 @@ private:
         this.observationMaxId = 0;
         bool changed = this.status != fromStatus || ArraySize(this.records) > 0;
         ArrayFree(this.records);
+        this.matchedRecordCount = 0;
+        this.supplementedRecordCount = 0;
         this.status = fromStatus;
         if (changed) {
             this.redraw();

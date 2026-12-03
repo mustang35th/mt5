@@ -101,6 +101,7 @@ public class Reader {
             body = body.replace('knownTime, barTimes)', 'knownTime, ref barTimes)')
             body = body.replace('ArrayResize(this.records, count)', 'ArrayResize(ref this.records, count)')
             body = body.replace('ArrayResize(previous, previousCount)', 'ArrayResize(ref previous, previousCount)')
+            body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
             return body
 
         fixture = r'''
@@ -108,7 +109,12 @@ using System;
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
-public struct M5ObservationHistoryRecord {public static int clears;public long id,barTime,runId;public int strength;public bool isPreviousRun;public void clear(){clears++;id=barTime=runId=0;strength=0;isPreviousRun=false;}}
+public struct M5ObservationHistoryRecord {
+ public static int clears,idReads;long storedId;
+ public long id {get{idReads++;return storedId;}set{storedId=value;}}
+ public long barTime,runId;public int strength;public bool isPreviousRun;
+ public void clear(){clears++;id=barTime=runId=0;strength=0;isPreviousRun=false;}
+}
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
 public class Drawer {public int invalidations;public void invalidateHourRepresentatives(){invalidations++;}}
@@ -140,6 +146,7 @@ public class Fixture {
  bool connected;Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
  M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes;
+ int matchedRecordCount,supplementedRecordCount,idReadsAtDraw;
  long[] displayTimes;
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}long ChartID(){return 1;}
@@ -151,18 +158,25 @@ public class Fixture {
   times=new[]{start};return 1;
  }
  static int ArraySize<T>(T[] items){return items.Length;}
+ static void ArrayFree<T>(ref T[] items){items=new T[0];}
  static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;Array.Resize(ref items,count);return count;}
  StrengthLoader strengthLoader=new StrengthLoader();
- void clearDisplay(string message){observationMaxId=0;observationDataVersion=0;records=new M5ObservationHistoryRecord[0];status=message;}
  long strengthApplyStart;
  void updateStrength(long start,long end,long knownTime,bool force,long changedStart=0){strengths++;strengthApplyStart=changedStart;}
- void redraw(){draws++;}
+ void redraw(){
+  draws++;idReadsAtDraw=M5ObservationHistoryRecord.idReads;
+  int matched=0,supplemented=0;
+  foreach(var record in records){if(record.id>0){matched++;if(record.isPreviousRun)supplemented++;}}
+  Check(matchedRecordCount==matched && supplementedRecordCount==supplemented,"cached counts must match full recount on every draw");
+ }
 '''
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool canReuseObservations(ulong fromNowTick,long fromDataVersion,bool fromInvalidated){' + adapt('canReuseObservations') + '}\n'
         fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
+        fixture += 'int findRecordStartIndex(long[] fromTimes,long fromStart){' + adapt('findRecordStartIndex') + '}\n'
+        fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
         full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'update'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
         fixture += r'''
@@ -170,11 +184,11 @@ public class Fixture {
  void Poll(){now+=15000;update();}
  public string RunIncremental(){
   Util.tester=false;
-  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
+  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1,isPreviousRun=true},
    new M5ObservationHistoryRecord{id=2,barTime=3600,runId=1}};
   update();ulong full=lastObservationFullRefreshTick;
   Check(records.Length==4 && records[0].id==1 && records[1].id==0 && records[2].id==2,"initial holes");
-  records[0].strength=8;records[0].isPreviousRun=true;records[1].strength=7;
+  records[0].strength=8;records[1].strength=7;
   int oldClears=M5ObservationHistoryRecord.clears,oldResizes=resizes;var original=records;
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
    new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
@@ -218,10 +232,35 @@ public class Fixture {
    new M5ObservationHistoryRecord{id=2,barTime=600000,runId=1}};
   update();Check(records.Length==2000,"maximum visible record count");
   var original=records;int oldClears=M5ObservationHistoryRecord.clears,oldResizes=resizes;
+  int oldIdReads=M5ObservationHistoryRecord.idReads;
   reader.version++;Poll();
   Check(reader.readStart==599700 && Object.ReferenceEquals(original,records) && resizes==oldResizes
    && M5ObservationHistoryRecord.clears-oldClears==2,"2000-row range only resets final two records without record-array allocation");
+  Check(idReadsAtDraw-oldIdReads==4,"counting reads old/new IDs of only the two replaced records, not the unchanged prefix");
   return "PASS large range";
+ }
+ public string RunCountChanges(){
+  Util.tester=false;
+  reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
+   new M5ObservationHistoryRecord{id=2,barTime=3600,runId=1,isPreviousRun=true}};
+  update();Check(matchedRecordCount==2 && supplementedRecordCount==1,"initial counts");
+  reader.data[1].isPreviousRun=false;reader.version++;Poll();
+  Check(matchedRecordCount==2 && supplementedRecordCount==0,"supplemented record becomes current run");
+  reader.data[1].isPreviousRun=true;reader.version++;Poll();
+  Check(matchedRecordCount==2 && supplementedRecordCount==1,"current record becomes supplemented");
+  reader.data=new[]{reader.data[0]};reader.version++;Poll();
+  Check(matchedRecordCount==1 && supplementedRecordCount==0,"deleted supplemented record decrements both");
+  reader.data=new M5ObservationHistoryRecord[0];reader.version++;Poll();
+  Check(matchedRecordCount==0 && supplementedRecordCount==0,"full read removes prefix records");
+  reader.fail=true;reader.version++;Poll();
+  Check(records.Length==0 && matchedRecordCount==0 && supplementedRecordCount==0,"failed read clears cached counts");
+  reader.fail=false;reader.data=new[]{new M5ObservationHistoryRecord{id=3,barTime=3300,runId=1,isPreviousRun=true}};reader.version++;Poll();
+  Check(matchedRecordCount==1 && supplementedRecordCount==1,"recovery starts fresh");
+  long[] times={300,600,1200};
+  Check(findRecordStartIndex(times,0)==0 && findRecordStartIndex(times,600)==1
+   && findRecordStartIndex(times,900)==2 && findRecordStartIndex(times,1500)==3
+   && findRecordStartIndex(new long[0],300)==0,"changed suffix boundaries including missing times and empty array");
+  return "PASS count changes";
  }
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
@@ -270,12 +309,13 @@ public class Fixture {
 }
 '''
         fixture += schedule_class()
-        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange()')
+        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges()')
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS display scheduling', result)
         self.assertIn('PASS incremental merge', result)
         self.assertIn('PASS grid changes', result)
         self.assertIn('PASS large range', result)
+        self.assertIn('PASS count changes', result)
 
 
 if __name__ == '__main__':
