@@ -24,6 +24,7 @@ public:
      * 未接続・未読込の状態を初期化する。
      */
     DatabaseAlertDisplayController() {
+        this.readerConnected = false;
         this.drawer = NULL;
         this.panel = NULL;
         this.objectPrefix = "";
@@ -38,7 +39,7 @@ public:
      * 自分の表示と読取接続を解放する。
      */
     ~DatabaseAlertDisplayController() {
-        this.reader.close();
+        this.closeReader();
 
         if (this.drawer != NULL) {
             this.drawer.clear();
@@ -146,6 +147,7 @@ public:
      * 検索条件だけを確認する。ウォームアップ前にDBや履歴を要求しない。
      */
     bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig) {
+        this.closeReader();
         this.marketContext = fromMarketContext;
         this.entryVerticalLineEnabled = fromConfig.entryVerticalLineEnabled;
         this.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
@@ -257,7 +259,7 @@ public:
         }
 
         if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
-            this.markerReadState.invalidate();
+            this.closeReader();
             ArrayFree(this.markers);
             this.resolvedRunId = 0;
             this.lastBarTime = 0;
@@ -278,7 +280,7 @@ public:
         }
 
         if (contextChanged) {
-            this.markerReadState.invalidate();
+            this.closeReader();
             ArrayFree(this.markers);
             this.resolvedRunId = 0;
             this.lastUnavailableCount = -1;
@@ -301,15 +303,14 @@ public:
         long schemaVersion = -1;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
         string error = "";
-        bool success = this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, error)
+        bool success = this.ensureReader(error)
             && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
                 this.config.entryOnly, this.sourceMode, this.sourceServer, fromKnownTime,
                 this.marketContext.timeFrame, this.allRuns, refreshTime, previousKnownTime,
                 this.markerReadState.getMaxId(), this.markerReadState.getSchemaVersion(), selectedRunId, loadedMarkers,
                 readStart, maxId, schemaVersion, error);
-        this.reader.close();
         if (!success) {
-            this.markerReadState.invalidate();
+            this.closeReader();
             this.reportError(error);
             this.redraw(fromKnownTime);
             return;
@@ -370,8 +371,11 @@ private:
     /** 表示用検索条件。 */
     ZigZagElliotAlertHistoryConfig config;
 
-    /** 一括読取専用接続。 */
+    /** 一覧・詳細で再利用する読取専用接続。トランザクションは各読込内で終了する。 */
     ZigZagElliotAlertHistoryReader reader;
+
+    /** 読取接続の確立に成功し、まだ解放していない場合true。 */
+    bool readerConnected;
 
     /** 保存ラベル描画。 */
     DrawZigZagElliotAlertMarkers *drawer;
@@ -426,6 +430,29 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /**
+     * 初回・失敗後だけ接続を開く。設定変更はinitializeで接続を解放してから反映する。
+     */
+    bool ensureReader(string &fromError) {
+        fromError = "";
+        if (this.readerConnected) {
+            return true;
+        }
+
+        this.readerConnected = this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, fromError);
+
+        return this.readerConnected;
+    }
+
+    /**
+     * 接続と列情報を解放し、次の一覧取得を全体照合へ戻す。表示キャッシュは変更しない。
+     */
+    void closeReader() {
+        this.reader.close();
+        this.readerConnected = false;
+        this.markerReadState.invalidate();
+    }
 
     /**
      * 通常は前回表示足から一つ前の足まで読み直す。10分経過後の更新では全体を照合する。
@@ -494,10 +521,10 @@ private:
     bool showMarker(const int fromIndex) {
         ZigZagElliotAlertHistorySnapshot snapshot;
         string error = "";
-        bool success = this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, error)
+        bool success = this.ensureReader(error)
             && this.reader.loadSnapshot(this.markers[fromIndex].alertId, snapshot, error);
-        this.reader.close();
         if (!success) {
+            this.closeReader();
             this.reportError(error);
 
             return false;

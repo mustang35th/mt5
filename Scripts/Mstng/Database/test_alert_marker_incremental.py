@@ -119,30 +119,45 @@ class IncrementalRuntimeTests(unittest.TestCase):
         update = update.replace("selectedRunId, loadedMarkers,", "ref selectedRunId, ref loadedMarkers,")
         update = update.replace("readStart, maxId, schemaVersion, error)", "ref readStart, ref maxId, ref schemaVersion, ref error)")
         update = update.replace("__FUNCTION__", '"update"')
+        update = update.replace("ensureReader(error)", "ensureReader(ref error)")
+        ensure = syntax(method(display_tests.DISPLAY, "ensureReader")).replace("this.config.useCommonFolder, fromError)", "this.config.useCommonFolder, ref fromError)")
+        close = syntax(method(display_tests.DISPLAY, "closeReader"))
+        show = syntax(method(display_tests.DISPLAY, "showMarker"))
+        show = show.replace("ZigZagElliotAlertHistorySnapshot snapshot;", "ZigZagElliotAlertHistorySnapshot snapshot=new ZigZagElliotAlertHistorySnapshot();")
+        show = show.replace("ensureReader(error)", "ensureReader(ref error)").replace("snapshot, error)", "snapshot, ref error)")
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
         merge = syntax(method(display_tests.DISPLAY, "mergeMarkerChanges")).replace("ArrayResize(this.markers,", "ArrayResize(ref this.markers,")
         source = r'''
 using System;
 public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public bool available=true;}
-public class Context {public string symbolName="USDJPY";public int timeFrame=60;}
+public class Context {public string symbolName="USDJPY";public int timeFrame=60,digits=3;}
 public class Config {public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
 public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
 public class Logger {public void info(string name,string text){} }
 public class Reader {
+ public int opens,closes,snapshots;public bool connected,failOpen,failSnapshot;
  public int calls;public bool fail;public long refresh,requestedRun,previousKnown;public long maximum=1;
  public ZigZagElliotAlertHistoryMarker[] rows=new ZigZagElliotAlertHistoryMarker[0];
- public bool open(string file,bool common,ref string error){return true;}public void close(){}
+ public bool open(string file,bool common,ref string error){opens++;connected=!failOpen;return connected;}
+ public void close(){if(connected)closes++;connected=false;}
+ public bool loadSnapshot(long id,ZigZagElliotAlertHistorySnapshot snapshot,ref string error){if(!connected)throw new Exception("closed snapshot");snapshots++;snapshot.id=id;return !failSnapshot;}
  public bool selectMarkerChanges(string symbol,long run,long start,long end,bool entry,string mode,string server,
   long known,int frame,bool all,long tail,long oldKnown,long oldMax,long oldSchema,
   ref long selected,ref ZigZagElliotAlertHistoryMarker[] output,ref long readStart,ref long max,ref long schema,ref string error){
-  calls++;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
+  if(!connected)throw new Exception("closed marker read");calls++;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
   readStart=tail;max=maximum;schema=3;if(fail)error="failed";return !fail;
  }
 }
+public class ZigZagElliotAlertHistorySnapshot {public long id;}
+public class PanelData {public long savedAlertId;public bool allowLive,canPrevious,canNext;public string title,hint;}
+public class Panel {public long selected;public void showSaved(PanelData data){selected=data.savedAlertId;}}
+public class ElliotPanelAlertAdapter {public static void build(ZigZagElliotAlertHistorySnapshot snapshot,bool value,int digits,PanelData data){data.savedAlertId=snapshot.id;}}
 public class Fixture {
  Drawer drawer=new Drawer();Reader reader=new Reader();Config config=new Config();Context marketContext=new Context();Logger logger=new Logger();
  DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
- bool entryVerticalLineEnabled=true;public bool allRuns;
+ bool entryVerticalLineEnabled=true,readerConnected;public bool allRuns;
+ Panel panel=new Panel();PanelData savedPanelData=new PanelData();
+ int findAdjacentMarkerIndex(int index,int direction){return -1;}
  string sourceServer="",sourceMode="LIVE",lastError="";
  long lastBarTime,lastKnownTime,resolvedRunId;
  public long startTime,endTime;int lastUnavailableCount=-1;
@@ -155,6 +170,12 @@ public class Fixture {
  void reportError(string error){lastError=error;}void redraw(long known){redraws++;}
  string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ bool ensureReader(ref string fromError){
+'''+ensure+r'''}
+ void closeReader(){
+'''+close+r'''}
+ bool showMarker(int fromIndex){
+'''+show+r'''}
  void update(long fromBarTime,long fromKnownTime,string fromSourceServer){
 '''+update+r'''}
  long getMarkerRefreshTime(ulong fromNowTick){
@@ -185,9 +206,31 @@ public class Fixture {
   Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.getMaxId()==4 && markerReadState.fullReadTick==785000,"merge failure retries full");
   return "PASS";
  }
+ public string RunConnection(){
+  reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=10,barTime=100}};
+  Check(reader.opens==0,"no eager connection");update(1200,1250,"A");
+  Check(reader.opens==1 && reader.closes==0 && readerConnected,"first read keeps connection");
+  showMarker(0);showMarker(0);tick+=60000;update(1260,1310,"A");
+  Check(reader.opens==1 && reader.snapshots==2 && reader.closes==0,"list and detail reuse one connection");
+  reader.failSnapshot=true;Check(!showMarker(0) && panel.selected==10,"snapshot failure preserves panel");
+  Check(reader.closes==1 && !readerConnected && !markerReadState.cacheValid,"snapshot failure closes and invalidates delta state");
+  reader.failSnapshot=false;Check(showMarker(0) && reader.opens==2,"detail retries by reopening");
+  update(1320,1370,"A");Check(reader.refresh==0 && reader.opens==2,"list reconciles fully after failed detail even if detail reopened");
+  reader.fail=true;update(1380,1430,"A");Check(reader.closes==2 && !readerConnected,"list failure closes");
+  reader.fail=false;reader.failOpen=true;int calls=reader.calls;
+  update(1440,1490,"A");Check(reader.opens==3 && reader.calls==calls && !readerConnected,"open failure never reads");
+  reader.failOpen=false;update(1500,1550,"A");Check(reader.opens==4 && reader.refresh==0,"next bar reconnects and reconciles");
+  update(1500,1550,"B");Check(reader.opens==5 && reader.closes==3,"server change reconnects on same bar");
+  update(1200,1250,"B");Check(reader.opens==6 && reader.closes==4,"rewind reconnects");
+  update(0,0,"");Check(!readerConnected && reader.closes==5,"unavailable context releases connection");
+  update(1260,1310,"B");Check(reader.opens==7,"context recovery reconnects");
+  closeReader();closeReader();Check(!readerConnected && reader.closes==6,"shutdown release idempotent");
+  return "PASS connection";
+ }
 }
 '''
-        self.assertIn("PASS", run_csharp(source + read_state_fixture(), "(New-Object Fixture).Run()"))
+        result = run_csharp(source + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection()")
+        self.assertIn("PASS connection", result)
 
     def test_refresh_policy_and_ordered_tail_replacement(self):
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
