@@ -199,7 +199,7 @@ public:
      * デフォルト設定で初期化する。
      */
     ZigZagElliotConfig() {
-        this.savedPanelAutoReturnSeconds = 30;
+        this.savedPanelAutoReturnSeconds = 60;
         this.h1RangeWarningEnabled = false;
         this.h1RangeWarningJpyPips = 100.0;
         this.mailValidationFileEnabled = false;

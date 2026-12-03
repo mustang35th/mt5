@@ -1402,7 +1402,10 @@ public class SavedPanelFixture : MqlApi {
         }
         Check(panel.shown.frames[4].row.pointFibonacciPercent==61.8 && panel.shown.frames[4].row.pointFibonacciExpansionPercent==138.2,"H1 F and FE never use M5 values");
         Check(panel.shown.savedTime==record.barTime && panel.shown.frames[4].pointTime==record.frames[4].pointTime,"M5 observation time and H1 wave point time remain distinct");
-        Check(panel.shown.canPrevious && panel.shown.canNext,"H1 navigation includes hidden intermediate M5 records");
+        Check(panel.shown.canPrevious && !panel.shown.canNext,"H1 navigation excludes intermediate M5 records in the current hour");
+        Check(panel.shown.metadata.StartsWith("H1足 SRV "+ElliotPanelSavedAdapter.timeText(record.barTime/3600*3600))
+            && panel.shown.headerTime.StartsWith("観測 SRV "),"H1 bar and original observation timestamps are shown separately");
+        Check(panel.shown.hint.Contains("H1足単位") && panel.shown.hint.Contains("前まで 60分"),"navigation hint compares H1 opening times");
         record.frames[4].hasData=false;showRecord(records,1,3);
         Check(panel.shown.rowCount==5 && panel.shown.frames[0].row.hasData && !panel.shown.frames[4].row.hasData && panel.shown.status.Contains("H1情報は未記録"),"missing H1 keeps higher frames and never falls back to M5");
         record.id=0;showRecord(records,1,3);
@@ -1411,7 +1414,7 @@ public class SavedPanelFixture : MqlApi {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "navigationGapText",
+            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "navigationGapText", "hourRepresentativeIndex",
         ))
         source += methods + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (

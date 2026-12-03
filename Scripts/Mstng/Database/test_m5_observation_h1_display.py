@@ -6,6 +6,52 @@ from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, 
 
 
 class M5ObservationH1Tests(unittest.TestCase):
+    def test_navigation_uses_hour_representatives_and_skips_missing_hours(self):
+        source = r'''
+using System;
+public class M5ObservationHistoryRecord { public long id,barTime,captureTime; }
+public class Panel {
+ public long savedTime;public bool isSavedMode(){return true;}
+ public long getSavedTime(){return savedTime;}public long getSavedAlertId(){return 0;}
+}
+public class Fixture {
+ const int PERIOD_H1=16385;long chartId=0;int markerCount=0;
+ int[] markerIndexes=new int[0];Panel panel=new Panel();int shows;
+ static int ChartPeriod(long chart){return PERIOD_H1;}
+ static int ArraySize<T>(T[] values){return values.Length;}
+ static int MathMin(int first,int second){return Math.Min(first,second);}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ void showRecord(M5ObservationHistoryRecord[] rows,int index,int digits){panel.savedTime=rows[index].barTime;shows++;}
+ public string Run(){
+  var rows=new M5ObservationHistoryRecord[61];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=3600+i*300};
+  rows[2].id=2;rows[2].captureTime=7002;
+  rows[11].id=11;rows[11].captureTime=7001;
+  rows[13].id=13;rows[13].captureTime=8000;
+  rows[23].id=23;rows[23].captureTime=8000;
+  rows[36].id=36;rows[47].id=47;
+  rows[60].id=60;
+  panel.savedTime=rows[13].barTime;
+  Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==2,"previous uses last capture, not last M5 timestamp");
+  Check(findAdjacentRecordIndex(rows,panel.savedTime,1)==47,"next skips same hour and missing hour, using timestamp fallback");
+  Check(navigatePanel(rows,-1,3) && panel.savedTime==rows[2].barTime,"previous selects marker representative");
+  Check(!navigatePanel(rows,-1,3) && shows==1,"first hour has no previous");
+  Check(navigatePanel(rows,1,3) && panel.savedTime==rows[23].barTime,"next uses highest ID for equal capture time");
+  Check(navigatePanel(rows,1,3) && panel.savedTime==rows[47].barTime,"next skips empty hour");
+  Check(navigatePanel(rows,1,3) && panel.savedTime==rows[60].barTime,"partial newest hour is navigable");
+  Check(!navigatePanel(rows,1,3) && shows==4,"last hour has no next");
+  panel.savedTime=rows[24].barTime;
+  Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==23 && findAdjacentRecordIndex(rows,panel.savedTime,1)==47,"missing hour can navigate both directions");
+  Check(findAdjacentRecordIndex(rows,0,1)==-1 && findAdjacentRecordIndex(rows,3600,0)==-1,"invalid inputs rejected");
+  Check(findAdjacentRecordIndex(new M5ObservationHistoryRecord[0],3600,1)==-1,"empty range disables navigation");
+  return "PASS";
+ }
+'''
+        source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+            "hourRepresentativeIndex", "findAdjacentRecordIndex", "navigatePanel",
+        )).replace("NULL", "null") + "}"
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_representatives_keep_missing_hours_and_capture_order(self):
         source = r'''
 using System;

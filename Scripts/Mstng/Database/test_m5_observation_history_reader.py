@@ -859,7 +859,7 @@ class M5ObservationNavigationTests(unittest.TestCase):
 using System;
 using System.Globalization;
 public class M5ObservationHistoryRecord {
-    public long id,barTime;
+    public long id,barTime,captureTime;
 }
 public class PanelNavigationStub {
     public long savedTime,savedAlertId;public bool savedMode=true;public int selectedTimeFrame=15;
@@ -944,7 +944,7 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
+            "findAdjacentRecordIndex", "navigatePanel", "onObjectClick", "markerName", "navigationGapText", "hourRepresentativeIndex",
         ))
         adapted += methods.replace("NULL", "null") + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")
@@ -957,6 +957,7 @@ class SharedElliotTableTests(unittest.TestCase):
         adapted = "using System;using System.Globalization;using System.Collections.Generic;\n"
         adapted += table_fixture() + table_layout_fixture(renderer) + r'''
 public class DrawElliotTable {
+    public const int clrYellow=10;
     public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }
     public const int TERMINAL_SCREEN_DPI=99;
     public static long TerminalInfoInteger(int property) { return 96; }

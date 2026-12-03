@@ -58,6 +58,8 @@ public:
      */
     static void keepH1(ElliotPanelData &fromData) {
         fromData.title = "MN1～H1波動［M5保存］";
+        fromData.metadata = "H1足 SRV " + timeText(fromData.savedTime / 3600 * 3600)
+            + " / " + fromData.metadata;
         if (fromData.rowCount == 7 && fromData.frames[4].timeFrame == PERIOD_H1) {
             fromData.rowCount = 5;
             if (!fromData.frames[4].row.hasData) {

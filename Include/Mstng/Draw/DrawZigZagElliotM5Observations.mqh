@@ -428,8 +428,8 @@ private:
     }
 
     /**
-     * 描画済み目印の中から、指定方向で最も近い保存済み観測を探す。
-     * 未記録枠と同時刻を除外し、キャッシュの添字順には依存しない。
+     * M1/M5は描画済み目印、H1は読込範囲の各H1足の代表観測から前後を探す。
+     * H1はマーカーと同じ代表選択を使い、未記録の時間帯と現在のH1足を除外する。
      *
      * @param fromDirection 古い観測は-1、新しい観測は1。
      * @return 対象のキャッシュ添字。移動先がなければ-1。
@@ -443,13 +443,17 @@ private:
         int nearestIndex = -1;
         int count = MathMin(this.markerCount, ArraySize(this.markerIndexes));
         bool hourly = ChartPeriod(this.chartId) == PERIOD_H1;
+        datetime comparisonTime = fromTime;
         if (hourly) {
             count = ArraySize(fromRecords);
+            comparisonTime = fromTime / 3600 * 3600;
         }
 
         for (int i = 0; i < count; i++) {
             int recordIndex = i;
-            if (!hourly) {
+            if (hourly) {
+                recordIndex = hourRepresentativeIndex(fromRecords, i);
+            } else {
                 recordIndex = this.markerIndexes[i];
             }
             if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {
@@ -460,12 +464,21 @@ private:
             }
 
             datetime recordTime = fromRecords[recordIndex].barTime;
-            if (fromDirection < 0 && recordTime < fromTime) {
-                if (nearestIndex < 0 || recordTime > fromRecords[nearestIndex].barTime) {
+            datetime nearestTime = 0;
+            if (nearestIndex >= 0) {
+                nearestTime = fromRecords[nearestIndex].barTime;
+            }
+            if (hourly) {
+                recordTime = recordTime / 3600 * 3600;
+                nearestTime = nearestTime / 3600 * 3600;
+            }
+
+            if (fromDirection < 0 && recordTime < comparisonTime) {
+                if (nearestIndex < 0 || recordTime > nearestTime) {
                     nearestIndex = recordIndex;
                 }
-            } else if (fromDirection > 0 && recordTime > fromTime) {
-                if (nearestIndex < 0 || recordTime < fromRecords[nearestIndex].barTime) {
+            } else if (fromDirection > 0 && recordTime > comparisonTime) {
+                if (nearestIndex < 0 || recordTime < nearestTime) {
                     nearestIndex = recordIndex;
                 }
             }
@@ -496,7 +509,7 @@ private:
 
     /**
      * H1枠の先頭で最後に取得した保存観測を選ぶ。残りの枠からは描画しない。
-     * 全枠未収録なら先頭を「?」に使い、途中の観測は前後操作用に保持する。
+     * 全枠未収録なら先頭を「?」に使う。前後操作でも同じ代表選択を使用する。
      */
     static int hourRepresentativeIndex(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex) {
         if (fromIndex < 0 || fromIndex >= ArraySize(fromRecords)) {
@@ -804,7 +817,21 @@ private:
             nextTime = fromRecords[nextIndex].barTime;
         }
 
-        string gap = navigationGapText(this.savedPanelData.savedTime, previousTime, nextTime);
+        datetime comparisonTime = this.savedPanelData.savedTime;
+        if (ChartPeriod(this.chartId) == PERIOD_H1) {
+            comparisonTime = comparisonTime / 3600 * 3600;
+            previousTime = previousTime / 3600 * 3600;
+            nextTime = nextTime / 3600 * 3600;
+            this.savedPanelData.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
+            string hourlyGap = navigationGapText(comparisonTime, previousTime, nextTime);
+            if (hourlyGap != "") {
+                this.savedPanelData.hint += " / " + hourlyGap;
+            }
+
+            return;
+        }
+
+        string gap = navigationGapText(comparisonTime, previousTime, nextTime);
         if (gap != "") {
             this.savedPanelData.hint = gap + " / M1は未収録";
         }
