@@ -42,6 +42,7 @@ public:
         this.visible = true;
         this.expanded = false;
         this.savedMode = false;
+        this.savedAutoReturnSeconds = 0;
         this.selectedTimeFrame = PERIOD_M5;
         this.panelLeft = 0;
         this.panelTop = 0;
@@ -142,6 +143,20 @@ public:
      * 保存表示中の場合trueを返す。
      */
     bool isSavedMode() { return this.savedMode; }
+
+    /**
+     * 現在用の分析行があり、保存表示から現在へ戻せる場合true。
+     */
+    bool canReturnToLive() {
+        return this.liveData.rowCount > 0 && (!this.savedMode || this.savedData.allowLive);
+    }
+
+    /**
+     * 保存表示の説明へ無操作秒数を付ける。時間管理は通常版の呼出側が行う。
+     */
+    void setSavedAutoReturnSeconds(const int fromSeconds) {
+        this.savedAutoReturnSeconds = MathMax(0, fromSeconds);
+    }
 
     /**
      * 呼び出し元の操作欄と重ならない上端を指定する。描画は次回更新時に行う。
@@ -359,6 +374,10 @@ public:
             hint = "行をクリックして時間足を選択 / 詳細ボタンで展開・折り畳み";
         }
 
+        if (this.savedMode && this.savedAutoReturnSeconds > 0) {
+            hint += " / " + IntegerToString(this.savedAutoReturnSeconds) + "秒無操作で現在へ戻ります";
+        }
+
         this.drawText("Hint", hint, layout.contentLeft,
             layout.hintTop, layout.contentWidth, 9, clrSilver);
 
@@ -434,6 +453,9 @@ public:
     }
 
 private:
+    /** 通常版だけが指定する自動復帰説明の秒数。0は説明なし。 */
+    int savedAutoReturnSeconds;
+
     /** 詳細欄を表示できない場合に試す右側配置の左端。0は無効。 */
     int detailFallbackLeft;
 

@@ -553,6 +553,8 @@ public class EventDependency : MqlApi {
 ''' + interaction_fixture + r'''
 public class EventFixture : MqlApi {
     public static ulong now;
+    public int savedInteractionCalls;
+    void recordSavedPanelInteraction() { savedInteractionCalls++; }
     public static ulong GetTickCount64() { return now; }
     public bool chartChangeBatchingEnabled;
     public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
@@ -591,6 +593,7 @@ public class EventFixture : MqlApi {
         long savedTime=panel.getSavedTime();
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Previous");
         Check(DrawPasses==1 && RedrawCalls==1 && panel.getSavedTime()==savedTime-300,"previous navigation updates saved snapshot in one drawing pass");
+        Check(controller.savedInteractionCalls==3,"handled panel and marker clicks record interaction");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"chart resize coalesces history, strength and complete redraw into one final pass");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_MOUSE_MOVE,"",20,30);
@@ -601,6 +604,7 @@ public class EventFixture : MqlApi {
         Check(EventDependency.invalidatedName=="WaveText" && DrawPasses==0 && RedrawCalls==0,"property edit invalidates only the named object");
         ResetCounts();controller.onChartEvent(99,"");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled event does not flush nonexistent work");
+        Check(controller.savedInteractionCalls==3,"resize, hover and unrelated events do not extend idle time");
         controller.chartChangeBatchingEnabled=true;EventFixture.now=10;
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
         EventFixture.now=50;controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");

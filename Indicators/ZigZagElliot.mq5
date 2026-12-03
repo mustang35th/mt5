@@ -306,6 +306,9 @@ input group "06. チャート表示"
 /** 新規ENTRYとDB表示対象の保存済みENTRYへ縦線を表示する場合true。 */
 input(name="ENTRY発生足に縦線を表示") bool entryVerticalLineEnabled = true;
 
+/** 保存パネルから現在へ戻すまでの無操作秒数。0は無効。 */
+input(name="保存表示の自動復帰秒数（0=無効）") int savedPanelAutoReturnSeconds = 30;
+
 /** チャートへ波動ラベルを表示する上位時間足数。 */
 input(name="波動ラベルの上位足数")
 ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount =
@@ -472,6 +475,7 @@ int OnInit() {
     config.elliotHigherTimeFrameDisplayCount =
         elliotHigherTimeFrameDisplayCount;
     config.entryVerticalLineEnabled = entryVerticalLineEnabled;
+    config.savedPanelAutoReturnSeconds = savedPanelAutoReturnSeconds;
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();
 

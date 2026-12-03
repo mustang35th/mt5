@@ -186,6 +186,9 @@ public:
     /** 新規ENTRYとDB表示対象の保存済みENTRYへ縦線を表示する場合true。 */
     bool entryVerticalLineEnabled;
 
+    /** 保存パネルから現在へ自動復帰する無操作秒数。0は無効。 */
+    int savedPanelAutoReturnSeconds;
+
     /** H1値幅の同方向エントリー注意を表示する場合true。条件除外には使わない。 */
     bool h1RangeWarningEnabled;
 
@@ -196,6 +199,7 @@ public:
      * デフォルト設定で初期化する。
      */
     ZigZagElliotConfig() {
+        this.savedPanelAutoReturnSeconds = 30;
         this.h1RangeWarningEnabled = false;
         this.h1RangeWarningJpyPips = 100.0;
         this.mailValidationFileEnabled = false;

@@ -28,7 +28,9 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         shutdown = method(controller, "destroy").split("this.rankDeltaBandMouseMove.release();")[0]
         source = "using System;\n" + schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
+public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
+ ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
  const int INIT_FAILED=1;const string __FUNCTION__="initialize";
  bool timerMode,chartChangeBatchingEnabled;int timerSeconds;
  ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();Logger logger=new Logger();
@@ -126,6 +128,8 @@ public class Controller : Api {
  public int timerSeconds=20,executions,completions,redraws;
  public Stats updateTimingStats=new Stats();
  void updateTimerSeconds(){timerSeconds=20;}
+ public int idleReturnChecks;
+ void restoreLivePanelIfDue(){idleReturnChecks++;}
  void execute(){executions++;}
  void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed){completions++;}
  void completeRedraw(){redraws++;}
@@ -172,6 +176,8 @@ public class Fixture : Api {
   now=22200;controller.onTimer();Check(controller.chartController.viewCalls==2 && !controller.chartRedrawSchedule.isPending(),"pending final update completes");
   controller.chartChangeBatchingEnabled=false;int timers=controller.chartController.timerCalls;
   now=23000;controller.onTimer();Check(controller.chartController.timerCalls==timers+1,"fallback regular timer retains legacy path");
+  controller.timerMode=false;int idleChecks=controller.idleReturnChecks;timers=controller.chartController.timerCalls;
+  controller.onTimer();Check(controller.idleReturnChecks==idleChecks+1 && controller.chartController.timerCalls==timers,"visual timer checks panel without analysis updates");
   return "OK";
  }
 }
