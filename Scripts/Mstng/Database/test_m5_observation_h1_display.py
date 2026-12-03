@@ -6,6 +6,41 @@ from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, 
 
 
 class M5ObservationH1Tests(unittest.TestCase):
+    def test_visible_range_limits_and_invalid_chart_history(self):
+        from test_m5_observation_history_reader import method
+        path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayRange.mqh"
+        body = method(path.read_text(encoding="utf-8-sig"), "getVisibleRange").replace("datetime", "long")
+        fixture = r'''
+using System;
+public class Context {public string symbolName="USDJPY";public int timeFrame=5;}
+public class RangeFixture {
+ const int PERIOD_H1=16385,CHART_FIRST_VISIBLE_BAR=1,CHART_VISIBLE_BARS=2;
+ int total=3000,first=2500,visible=2501;long newest=900000,oldest=150000;
+ int Bars(string symbol,int period){return total;}
+ long ChartGetInteger(int chart,int key){return key==1 ? first : visible;}
+ long iTime(string symbol,int period,int index){return index==0 ? newest : oldest;}
+ static int MathMin(int left,int right){return Math.Min(left,right);}
+ static int MathMax(int left,int right){return Math.Max(left,right);}
+ bool getVisibleRange(Context fromMarketContext,ref long fromStart,ref long fromEnd,ref bool fromLimited){
+''' + body + r'''}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public string Run(){
+  var context=new Context();long start=0,end=0;bool limited=false;
+  Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==600000 && end==900300,"M5 capped at 2000 slots");
+  first=1;visible=2;oldest=newest-300;
+  Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"short range");
+  context.timeFrame=PERIOD_H1;oldest=300000;newest=900000;
+  Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==166*3600 && end==903600,"H1 capped at whole hours");
+  total=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no history");total=3000;
+  first=-1;Check(!getVisibleRange(context,ref start,ref end,ref limited),"invalid first bar");first=1;
+  visible=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no visible bars");visible=2;
+  oldest=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"missing oldest");
+  oldest=newest+3600;Check(!getVisibleRange(context,ref start,ref end,ref limited),"reversed timestamps");
+  return "PASS range";
+ }
+}'''
+        self.assertIn("PASS range", run_csharp(fixture, "(New-Object RangeFixture).Run()"))
+
     def test_navigation_uses_hour_representatives_and_skips_missing_hours(self):
         source = r'''
 using System;
@@ -109,8 +144,9 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
 
     def test_h1_slots_use_h1_series_and_exclude_unknown_future(self):
-        controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayController.mqh"
+        controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayRange.mqh"
         methods = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("copyDisplayBarTimes",))
+        methods = methods.replace("public static int", "public int").replace("MarketContext fromMarketContext, ", "").replace("fromMarketContext", "this.marketContext")
         methods = methods.replace("long[] fromTimes", "ref long[] fromTimes")
         methods = methods.replace("long hours[];", "long[] hours=new long[0];")
         methods = re.sub(r"ArrayResize\((fromTimes),", r"ArrayResize(ref \1,", methods)

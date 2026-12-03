@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -458,30 +459,7 @@ private:
      */
     int copyDisplayBarTimes(const datetime fromStart, const datetime fromEnd,
             const datetime fromKnownTime, datetime &fromTimes[]) {
-        if (this.marketContext.timeFrame != PERIOD_H1) {
-            return CopyTime(this.marketContext.symbolName, PERIOD_M5, fromStart, fromEnd - 1, fromTimes);
-        }
-
-        datetime hours[];
-        int count = CopyTime(this.marketContext.symbolName, PERIOD_H1, fromStart, fromEnd - 1, hours);
-        if (count <= 0 || count > 166 || ArrayResize(fromTimes, count * 12) != count * 12) {
-            return -1;
-        }
-
-        int size = 0;
-        for (int i = 0; i < count; i++) {
-            for (int j = 0; j < 12; j++) {
-                datetime barTime = hours[i] + j * 300;
-                if (barTime < fromEnd && barTime <= fromKnownTime) {
-                    fromTimes[size] = barTime;
-                    size++;
-                }
-            }
-        }
-
-        ArrayResize(fromTimes, size);
-
-        return size;
+        return M5ObservationDisplayRange::copyDisplayBarTimes(this.marketContext, fromStart, fromEnd, fromKnownTime, fromTimes);
     }
 
     /**
@@ -489,40 +467,7 @@ private:
      * H1は1時間を分断せず最大166時間（1992枠）に制限する。
      */
     bool getVisibleRange(datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
-        int total = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
-        int first = (int)ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR);
-        int visible = (int)ChartGetInteger(0, CHART_VISIBLE_BARS);
-        if (total <= 0 || first < 0 || visible <= 0) {
-            return false;
-        }
-
-        first = MathMin(first, total - 1);
-        int last = MathMax(0, first - visible + 1);
-        datetime oldest = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, first);
-        datetime newest = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, last);
-        if (oldest <= 0 || newest < oldest) {
-            return false;
-        }
-
-        fromStart = (datetime)(((long)oldest / 300) * 300);
-        fromEnd = (datetime)(((long)newest / 300) * 300 + 300);
-        if (this.marketContext.timeFrame == PERIOD_H1) {
-            fromStart = oldest;
-            fromEnd = newest + 3600;
-            fromLimited = fromEnd - fromStart > 166 * 3600;
-            if (fromLimited) {
-                fromStart = fromEnd - 166 * 3600;
-            }
-
-            return fromEnd > fromStart;
-        }
-
-        fromLimited = fromEnd - fromStart > 2000 * 300;
-        if (fromLimited) {
-            fromStart = fromEnd - 2000 * 300;
-        }
-
-        return fromEnd > fromStart;
+        return M5ObservationDisplayRange::getVisibleRange(this.marketContext, fromStart, fromEnd, fromLimited);
     }
 
     /**
