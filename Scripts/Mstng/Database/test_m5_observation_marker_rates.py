@@ -1,7 +1,21 @@
 """Exercise production bulk marker lookup and coordinate bookkeeping with API stubs."""
+import re
 import unittest
 
 from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp
+
+
+def rate_cache_fields():
+    source = DRAWER.read_text(encoding="utf-8-sig")
+    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong) (markerRate\w+);", source, re.M)
+    types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
+    return "\n".join(types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
+                     for kind, name in fields)
+
+
+def rate_cache_syntax(methods):
+    return methods.replace("MqlRates latestRate[1];", "MqlRates[] latestRate=new MqlRates[1];").replace(
+        "lastBar, 1, latestRate)", "lastBar, 1, ref latestRate)")
 
 
 class MarkerRatesTests(unittest.TestCase):
@@ -11,10 +25,11 @@ class MarkerRatesTests(unittest.TestCase):
         methods = methods.replace("ENUM_TIMEFRAMES", "int")
         methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
         methods = methods.replace("positionX, positionY) ||", "ref positionX, ref positionY) ||")
+        methods = rate_cache_syntax(methods)
         source = r'''
 using System;
 using System.Linq;
-public class MqlRates { public long time; public double low; }
+public struct MqlRates { public long time; public double low; }
 public class M5ObservationHistoryRecord {
     public long barTime,id=1; public bool isPreviousRun;
     public int[] frames={0,1,2,3,4,5,6};
@@ -25,6 +40,17 @@ public class Fixture {
     long selectedTime,lastStart,lastEnd,convertedTime;
     double convertedLow;
     bool fail;
+    const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
+    long seriesLast,seriesFirst,seriesCount;bool synchronized;
+    ulong tick;
+    int bulkCalls,singleCalls;
+    long SeriesInfoInteger(string symbol,int period,int property){
+        if(property==SERIES_LASTBAR_DATE)return seriesLast;
+        if(property==SERIES_FIRSTDATE)return seriesFirst;
+        if(property==SERIES_BARS_COUNT)return seriesCount;
+        return synchronized ? 1 : 0;
+    }
+    ulong GetTickCount64(){return tick;}
     int nextX=30,nextY=40;
     string lastName,lastText;
     MqlRates[] markerRates=new MqlRates[0],input=new MqlRates[0];
@@ -35,9 +61,13 @@ public class Fixture {
     static string IntegerToString(long value) {return value.ToString();}
     static int waveColor(int value) {return value;}
     int CopyRates(string symbol,int period,long start,long end,ref MqlRates[] rates) {
-        calls++;lastPeriod=period;lastStart=start;lastEnd=end;
+        calls++;bulkCalls++;lastPeriod=period;lastStart=start;lastEnd=end;
         if(fail) return -1;
         rates=input.Where(rate=>rate.time>=start && rate.time<=end).ToArray();return rates.Length;
+    }
+    int CopyRates(string symbol,int period,long start,int count,ref MqlRates[] rates){
+        calls++;singleCalls++;if(fail)return -1;
+        rates=input.Where(rate=>rate.time==start).Take(count).ToArray();return rates.Length;
     }
     bool ChartTimePriceToXY(int chart,int pane,long time,double low,ref int x,ref int y) {
         convertedTime=time;convertedLow=low;x=nextX;y=nextY;return true;
@@ -72,11 +102,52 @@ public class Fixture {
         selectedTime=3900;Check(drawMarker(rows[2],2,100,100,PERIOD_H1) && lastColor==clrGold);
         selectedTime=0;rows[2].id=0;
         Check(drawMarker(rows[2],2,100,100,PERIOD_H1) && lastText=="?" && lastColor==clrDimGray);
-        input[0].low=0;Check(!drawMarker(rows[2],2,100,100,PERIOD_H1));
+        input[0].low=0;prepareMarkerRates(hourly,"EURUSD",PERIOD_H1);
+        Check(!drawMarker(rows[2],2,100,100,PERIOD_H1));
         return "PASS";
     }
+    public string RunCache(){
+        var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+        input=new[]{new MqlRates{time=3600,low=1.1},new MqlRates{time=3900,low=1.2}};
+        seriesLast=4200;seriesFirst=3600;seriesCount=3;synchronized=true;tick=100;
+        Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==1);
+        for(int i=0;i<10;i++)Check(prepareMarkerRates(rows,"EURUSD",5));
+        Check(bulkCalls==1 && singleCalls==0);
+        input[0].low=0.8;tick=60099;Check(prepareMarkerRates(rows,"EURUSD",5) && markerRates[0].low==1.1);
+        tick=60100;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==2 && markerRates[0].low==0.8);
+        seriesLast=3900;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==3);
+        input[1].low=0.7;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==3 && singleCalls==1 && markerRates[1].low==0.7);
+        fail=true;Check(!prepareMarkerRates(rows,"EURUSD",5) && markerRateCount==0);
+        fail=false;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==4);
+        seriesLast=4200;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==5);
+        seriesCount++;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==6);
+        seriesFirst=3300;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==7);
+        synchronized=false;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==8);
+        synchronized=true;Check(prepareMarkerRates(rows,"EURUSD",5) && bulkCalls==9);
+        Check(prepareMarkerRates(rows,"USDJPY",5) && bulkCalls==10);
+        Check(prepareMarkerRates(rows,"USDJPY",1) && bulkCalls==11);
+        Check(prepareMarkerRates(new[]{rows[1]},"USDJPY",1) && bulkCalls==12);
+        tick=1;Check(prepareMarkerRates(new[]{rows[1]},"USDJPY",1) && bulkCalls==13);
+        Check(!prepareMarkerRates(new M5ObservationHistoryRecord[0],"USDJPY",1) && markerRateCount==0);
+        Check(prepareMarkerRates(rows,"USDJPY",1) && bulkCalls==14);
+        fail=true;seriesCount++;Check(!prepareMarkerRates(rows,"USDJPY",1) && markerRateCount==0);
+        fail=false;Check(prepareMarkerRates(rows,"USDJPY",1) && bulkCalls==16);
+        // H1 uses only its own current bar, even when the observation is at xx:55.
+        var hourly=new[]{new M5ObservationHistoryRecord{barTime=6900}};
+        seriesLast=3600;Check(prepareMarkerRates(hourly,"USDJPY",PERIOD_H1));
+        int bulk=bulkCalls,single=singleCalls;input[0].low=0.5;
+        Check(prepareMarkerRates(hourly,"USDJPY",PERIOD_H1) && bulkCalls==bulk && singleCalls==single+1 && markerRates[0].low==0.5);
+        // Missing latest bar in a partial copy forces a full retry.
+        markerRateCount=0;input=new[]{new MqlRates{time=3300,low=1}};
+        hourly=new[]{new M5ObservationHistoryRecord{barTime=3300},new M5ObservationHistoryRecord{barTime=3600}};
+        Check(prepareMarkerRates(hourly,"USDJPY",5));bulk=bulkCalls;
+        input=new[]{input[0],new MqlRates{time=3600,low=0.6}};
+        Check(prepareMarkerRates(hourly,"USDJPY",5) && bulkCalls==bulk+1 && findMarkerRateIndex(3600)>=0);
+        return "PASS cache";
+    }
 '''
-        self.assertIn("PASS", run_csharp(source + methods + "}", "(New-Object Fixture).Run()"))
+        self.assertIn("PASS cache", run_csharp(source + rate_cache_fields() + methods + "}",
+                                               "(New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
 
 
 if __name__ == "__main__":

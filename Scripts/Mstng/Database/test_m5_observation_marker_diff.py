@@ -3,6 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API
+from test_m5_observation_marker_rates import rate_cache_fields, rate_cache_syntax
 from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture
 
 
@@ -17,6 +18,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
         methods = methods.replace("positionX, positionY) ||", "ref positionX, ref positionY) ||")
         methods = methods.replace("this.shorten(", "shorten(")
+        methods = rate_cache_syntax(methods)
         source = r'''
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;
 '''+API+registry_fixture()+r'''
@@ -53,6 +55,9 @@ public class Fixture : MqlApi {
  public bool markerXsSorted;
  int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
  MqlRates[] markerRates=new MqlRates[0];
+ const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
+ long SeriesInfoInteger(string symbol,int frame,int property){return 0;}
+ ulong GetTickCount64(){return 0;}
  string chartSymbol="EURUSD";
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  void updatePanelNavigation(M5ObservationHistoryRecord[] rows){}
@@ -139,7 +144,7 @@ public class Fixture : MqlApi {
   clear();draw(rows,"ready",3);Check(ElliotPanelSavedAdapter.builds==before+4,"clear invalidates cached data");
   return "PASS panel cache";
  }
-'''+methods+hour_cache_fixture()+saved_panel_cache_fixture()+"}\n"
+'''+rate_cache_fields()+methods+hour_cache_fixture()+saved_panel_cache_fixture()+"}\n"
         result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache()")
         self.assertIn("PASS panel cache", result)
 
