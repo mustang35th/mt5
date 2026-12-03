@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_DISPLAY_RANGE_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 
 /**
  * 保存観測の可視範囲と表示用M5枠を計算する。
@@ -18,19 +19,41 @@ public:
     /**
      * 可視チャート足の時刻をM5枠へ対応付け、最大2000枠に制限する。
      * H1は1時間を分断せず最大166時間（1992枠）に制限する。
+     * @param fromTiming 任意の更新計測。価格系列とチャート情報の取得時間を分離する。
      */
-    static bool getVisibleRange(const MarketContext &fromMarketContext, datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
+    static bool getVisibleRange(const MarketContext &fromMarketContext, datetime &fromStart, datetime &fromEnd, bool &fromLimited,
+            M5ObservationUpdateTiming *fromTiming = NULL) {
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationSeries, GetMicrosecondCount());
+        }
+
         int total = Bars(fromMarketContext.symbolName, fromMarketContext.timeFrame);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationChartRange, GetMicrosecondCount());
+        }
+
         int first = (int)ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR);
         int visible = (int)ChartGetInteger(0, CHART_VISIBLE_BARS);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
         if (total <= 0 || first < 0 || visible <= 0) {
             return false;
         }
 
         first = MathMin(first, total - 1);
         int last = MathMax(0, first - visible + 1);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationSeries, GetMicrosecondCount());
+        }
+
         datetime oldest = iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, first);
         datetime newest = iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, last);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
         if (oldest <= 0 || newest < oldest) {
             return false;
         }

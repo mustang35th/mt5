@@ -9,12 +9,15 @@ class M5ObservationH1Tests(unittest.TestCase):
     def test_visible_range_limits_and_invalid_chart_history(self):
         from test_m5_observation_history_reader import method
         path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayRange.mqh"
-        body = method(path.read_text(encoding="utf-8-sig"), "getVisibleRange").replace("datetime", "long")
+        body = method(path.read_text(encoding="utf-8-sig"), "getVisibleRange").replace("datetime", "long").replace("NULL", "null")
         fixture = r'''
 using System;
 public class Context {public string symbolName="USDJPY";public int timeFrame=5;}
 public class RangeFixture {
  const int PERIOD_H1=16385,CHART_FIRST_VISIBLE_BAR=1,CHART_VISIBLE_BARS=2;
+ const int observationPrepare=0,observationSeries=5,observationChartRange=6;
+ class Timing {public int phase;public void enter(int next,ulong time){phase=next;}}
+ Timing fromTiming=new Timing();ulong GetMicrosecondCount(){return 0;}
  int total=3000,first=2500,visible=2501;long newest=900000,oldest=150000;
  int Bars(string symbol,int period){return total;}
  long ChartGetInteger(int chart,int key){return key==1 ? first : visible;}
@@ -36,6 +39,9 @@ public class RangeFixture {
   visible=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no visible bars");visible=2;
   oldest=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"missing oldest");
   oldest=newest+3600;Check(!getVisibleRange(context,ref start,ref end,ref limited),"reversed timestamps");
+  Check(fromTiming.phase==observationPrepare,"early return restores preparation phase");
+  fromTiming=null;oldest=newest-3600;
+  Check(getVisibleRange(context,ref start,ref end,ref limited),"optional timing preserves range result");
   return "PASS range";
  }
 }'''

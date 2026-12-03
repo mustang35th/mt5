@@ -9,12 +9,12 @@ class ObservationTimingTests(unittest.TestCase):
     def test_breakdown_early_exit_reset_and_log_throttle(self):
         timing = csharp_class(DIRECTORY / 'M5ObservationUpdateTiming.mqh', 'M5ObservationUpdateTiming')
         timing = timing.replace('M5ObservationTimingPhase', 'int')
-        timing = timing.replace('ulong elapsed[observationPhaseCount];', 'ulong[] elapsed=new ulong[5];')
+        timing = timing.replace('ulong elapsed[observationPhaseCount];', 'ulong[] elapsed=new ulong[8];')
         timing = timing.replace('(int)this.viewChanged', 'Convert.ToInt32(this.viewChanged)')
         source = r'''
 using System;using System.Globalization;using System.Text.RegularExpressions;
 public class Api {
- public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4;
+ public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7;
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
   int index=0;return Regex.Replace(format,@"%\.1f|%s|%d",match=>{
@@ -32,7 +32,7 @@ public class Fixture : Api {
   timing.enter(observationDatabase,101000);timing.enter(observationRecords,301000);
   timing.enter(observationStrength,601000);timing.enter(observationDraw,1001000);
   string text=timing.finish(1501000,2000,7);
-  Check(text=="M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7","one update has disjoint exhaustive phases");
+  Check(text=="M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7 seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=100.0","one update has disjoint exhaustive phases");
   Check(timing.finish(1601000,62000,7)=="","completion is idempotent");
   timing.begin(2000000,false);Check(timing.finish(2999999,62000,7)=="","fast update does not consume logging interval");
   timing.begin(3000000,false);timing.enter(observationDatabase,3100000);timing.setPath("read-failed");
@@ -47,6 +47,14 @@ public class Fixture : Api {
   timing.enter(observationDatabase,9500000);timing.enter(observationDraw,9800000);
   text=timing.finish(10000000,60001,2);
   Check(text.Contains("prepareMs=300.0 dbMs=500.0 recordsMs=0.0 strengthMs=0.0 drawMs=200.0"),"repeated phases accumulate without overlap");
+  timing.begin(11000000,false);timing.setPath("range");
+  timing.enter(observationSeries,11100000);timing.enter(observationChartRange,11300000);
+  timing.enter(observationMouseSubscription,11800000);timing.enter(observationPrepare,11900000);
+  text=timing.finish(12000000,120001,2);
+  Check(text.Contains("totalMs=1000.0 prepareMs=1000.0 dbMs=0.0"),"preparation total preserves existing semantics");
+  Check(text.EndsWith("seriesMs=200.0 chartRangeMs=500.0 mouseMs=100.0 prepareOtherMs=200.0"),"preparation details are disjoint and exhaustive");
+  timing.begin(13000000,false);text=timing.finish(14000000,180001,2);
+  Check(text.EndsWith("seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=1000.0"),"preparation details reset each update");
   return "PASS";
  }
 }

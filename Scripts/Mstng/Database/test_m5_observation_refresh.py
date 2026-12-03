@@ -199,8 +199,8 @@ public class Reader {
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
             body = body.replace('long barTimes[];', 'long[] barTimes=new long[0];')
-            body = body.replace('getVisibleRange(startTime, endTime, limited)',
-                                'getVisibleRange(ref startTime, ref endTime, ref limited)')
+            body = body.replace('startTime, endTime, limited)',
+                                'ref startTime, ref endTime, ref limited)')
             body = body.replace('m5ObservationDisplayUseCommonFolder, error)',
                                 'm5ObservationDisplayUseCommonFolder, ref error)')
             body = body.replace('knownTime, selectedRunId, saved, error,',
@@ -253,7 +253,7 @@ public class Reader {
 }
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
- const int observationPrepare=0,observationDatabase=1,observationRecords=2;
+ const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7;
  class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public void setPath(string path){}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
@@ -275,7 +275,7 @@ public class Fixture {
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}long ChartID(){return 1;}
  string IntegerToString(long value){return value.ToString();}
- bool getVisibleRange(ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
+ bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
  int copyDisplayBarTimes(long start,long end,long time,ref long[] times){
   if(displayTimes!=null){times=displayTimes;return times.Length;}
   if(reader.data!=null){int count=(int)((Math.Min(end,time+1)-start+299)/300);times=new long[count];for(int i=0;i<count;i++)times[i]=start+300*i;return count;}

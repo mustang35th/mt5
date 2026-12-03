@@ -12,6 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationVisibleRangeCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -56,6 +57,7 @@ public:
         }
 
         this.marketContext = fromMarketContext;
+        this.visibleRangeCache.invalidate();
         this.config = fromConfig;
         this.sourceMode = "LIVE";
         if (Util::isStrategyTester() || this.config.m5ObservationDisplayTesterData) {
@@ -87,7 +89,9 @@ public:
         }
 
         ulong nowTick = GetTickCount64();
+        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
         datetime chartBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         datetime knownTime = TimeCurrent();
         bool clockRewound = this.readState.getLastKnownTime() > knownTime;
         bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
@@ -97,11 +101,14 @@ public:
 
         this.readState.markChecked(nowTick);
         this.updateTiming.setPath("range");
+        this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
         this.mouseMoveSubscription.acquire(ChartID());
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         datetime startTime = 0;
         datetime endTime = 0;
         bool limited = false;
-        if (knownTime <= 0 || !this.getVisibleRange(startTime, endTime, limited)) {
+        if (knownTime <= 0 || !this.getVisibleRange(nowTick, chartBarTime,
+                fromViewChanged || clockRewound || Util::isStrategyTester(), startTime, endTime, limited)) {
             this.clearDisplay("M5観測：チャート履歴の準備待ち");
             this.readState.resetRange();
             return;
@@ -294,6 +301,9 @@ public:
     }
 
 private:
+    /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
+    M5ObservationVisibleRangeCache visibleRangeCache;
+
     /** 保存観測更新1回の区間別所要時間。 */
     M5ObservationUpdateTiming updateTiming;
 
@@ -469,9 +479,27 @@ private:
     /**
      * 可視チャート足の時刻をM5枠へ対応付け、最大2000枠に制限する。
      * H1は1時間を分断せず最大166時間（1992枠）に制限する。
+     * 通常更新は最大15秒再利用し、表示変更・新足・履歴変化では取り直す。
      */
-    bool getVisibleRange(datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
-        return M5ObservationDisplayRange::getVisibleRange(this.marketContext, fromStart, fromEnd, fromLimited);
+    bool getVisibleRange(const ulong fromNowTick, const datetime fromBarTime, const bool fromForce,
+            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
+        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
+        int barCount = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        if (this.visibleRangeCache.tryGet(fromNowTick, fromBarTime, barCount, fromForce,
+                fromStart, fromEnd, fromLimited)) {
+            return true;
+        }
+
+        this.visibleRangeCache.invalidate();
+        if (!M5ObservationDisplayRange::getVisibleRange(this.marketContext, fromStart, fromEnd, fromLimited,
+                GetPointer(this.updateTiming))) {
+            return false;
+        }
+
+        this.visibleRangeCache.store(fromNowTick, fromBarTime, barCount, fromStart, fromEnd, fromLimited);
+
+        return true;
     }
 
     /**

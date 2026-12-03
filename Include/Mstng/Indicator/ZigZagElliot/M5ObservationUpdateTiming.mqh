@@ -13,11 +13,15 @@ enum M5ObservationTimingPhase {
     observationRecords,
     observationStrength,
     observationDraw,
+    observationSeries,
+    observationChartRange,
+    observationMouseSubscription,
     observationPhaseCount
 };
 
 /**
  * 保存観測更新1回の内訳を保持し、1秒以上の更新を最大60秒に1回報告する。
+ * prepareMsはseriesMs・chartRangeMs・mouseMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
  * 描画は要求を送るまでの時間。呼出元で後から実行するパネル描画・再描画は含めない。
  */
 class M5ObservationUpdateTiming {
@@ -86,14 +90,19 @@ public:
         this.logged = true;
         this.lastLogTick = fromTick;
 
-        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d",
+        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f mouseMs=%.1f prepareOtherMs=%.1f",
             (double)(fromMicroseconds - this.started) / 1000.0,
-            (double)this.elapsed[observationPrepare] / 1000.0,
+            (double)(this.elapsed[observationPrepare] + this.elapsed[observationSeries]
+                + this.elapsed[observationChartRange] + this.elapsed[observationMouseSubscription]) / 1000.0,
             (double)this.elapsed[observationDatabase] / 1000.0,
             (double)this.elapsed[observationRecords] / 1000.0,
             (double)this.elapsed[observationStrength] / 1000.0,
             (double)this.elapsed[observationDraw] / 1000.0,
-            this.path, (int)this.viewChanged, fromRecordCount);
+            this.path, (int)this.viewChanged, fromRecordCount,
+            (double)this.elapsed[observationSeries] / 1000.0,
+            (double)this.elapsed[observationChartRange] / 1000.0,
+            (double)this.elapsed[observationMouseSubscription] / 1000.0,
+            (double)this.elapsed[observationPrepare] / 1000.0);
     }
 
 private:
