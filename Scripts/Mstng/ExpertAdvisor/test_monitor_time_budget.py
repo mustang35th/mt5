@@ -74,7 +74,7 @@ public class Controller : Api {
  public int nextIndex,lastOpenCount,updates;public long lastEvaluationTime;
  public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
  public ZigZagElliotMonitorProgress progress=new ZigZagElliotMonitorProgress();
- public Config config=new Config();public Selector targetSelector=new Selector();public Charts chartManager=new Charts();
+ public Config config=new Config();public Selector targetRegistry=new Selector();public Charts chartManager=new Charts();
  public void updateView(bool refresh=true,bool forceRows=true){updates++;if(refresh)lastOpenCount=chartManager.getOpenCount();}
  public void processNext(){
 ''' + body + r'''

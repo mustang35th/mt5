@@ -2,7 +2,6 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CONTROLLER_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
@@ -13,6 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTargetRegistry.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\PriceHistorySymbolResolver.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -178,7 +178,7 @@ public:
 
                     // チャート起動の前に確認中を解除し、確定した判定と処理時間を表示する。
                     this.updateView(false, false);
-                    bool isGmo = this.targetSelector.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
+                    bool isGmo = this.targetRegistry.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
                     ZigZagElliotMonitorNotification::notify(this.config.entryNotificationMode,
                         state.canonicalSymbolName, isGmo, result);
 
@@ -287,12 +287,8 @@ public:
         this.chartRedrawSchedule.reset(0);
         this.view.destroy();
         this.chartManager.destroy();
-        if (this.selectedStates != NULL) {
-            delete this.selectedStates;
-            this.selectedStates = NULL;
-        }
-
-        this.states.Clear();
+        this.selectedStates = NULL;
+        this.targetRegistry.destroy();
         this.evaluator.destroy();
         this.nextIndex = 0;
         this.lastEvaluationTime = 0;
@@ -311,14 +307,11 @@ private:
     /** 共通設定。 */
     ZigZagElliotMonitorConfig config;
 
-    /** 全28通貨の状態を所有し、対象を切り替えてもシグナル履歴を保持する一覧。 */
-    CArrayObj states;
+    /** 全通貨の状態と選択中一覧を所有する監視対象管理。 */
+    ZigZagElliotMonitorTargetRegistry targetRegistry;
 
-    /** 選択中のStateを参照する非所有一覧。一覧オブジェクト自体はこのクラスが所有する。 */
+    /** 対象管理から借用する選択中一覧。切替成功時に更新し、破棄前に解除する。 */
     CArrayObj *selectedStates;
-
-    /** 既存28通貨とGMOフラグによる対象判定。 */
-    ZigZagElliotMonitorTarget targetSelector;
 
     /** 既存M1判定を呼び出す担当。 */
     ZigZagElliotMonitorEvaluator evaluator;
@@ -405,55 +398,12 @@ private:
      * 非対象の銘柄を気配値へ追加しないよう、銘柄解決は評価・手動表示まで行わない。
      */
     bool buildTargets() {
-        SymbolNameInfoAll symbols;
-        symbols.setAll();
-
-        string targetNames[];
-        int count = 0;
-        for (int i = 0; i < symbols.size(); i++) {
-            SymbolNameInfo *info = symbols.getSymbolNameInfo(i);
-            if (info == NULL || !info.isTarget) {
-                continue;
-            }
-
-            if (ArrayResize(targetNames, count + 1) != count + 1) {
-                return false;
-            }
-
-            targetNames[count] = info.symbolName;
-            count++;
-        }
-
-        for (int i = 0; i < count - 1; i++) {
-            for (int j = i + 1; j < count; j++) {
-                if (StringCompare(targetNames[i], targetNames[j]) > 0) {
-                    string swapName = targetNames[i];
-                    targetNames[i] = targetNames[j];
-                    targetNames[j] = swapName;
-                }
-            }
-        }
-
-        for (int i = 0; i < count; i++) {
-            ZigZagElliotMonitorSymbolState *state = new ZigZagElliotMonitorSymbolState(
-                targetNames[i], "");
-            if (state == NULL) {
-                return false;
-            }
-
-            if (!this.states.Add(state)) {
-                delete state;
-
-                return false;
-            }
-        }
-
-        return count > 0 && this.applyTargetMode(this.config.targetMode);
+        return this.targetRegistry.buildTargets() && this.applyTargetMode(this.config.targetMode);
     }
 
     /**
-     * 次の非所有一覧を完成させてから対象を交換し、追加・除外された通貨だけを更新する。
-     * 準備に失敗した場合は現在の選択と全通貨の状態を変更しない。
+     * 対象管理での切替成功後に、借用一覧・進捗・巡回位置を更新する。
+     * 準備に失敗した場合は現在の選択と表示状態を変更しない。
      */
     bool applyTargetMode(const ENUM_ZIGZAG_MONITOR_TARGET fromTargetMode) {
         if (!ZigZagElliotMonitorTarget::isValid(fromTargetMode)) {
@@ -464,51 +414,16 @@ private:
             return true;
         }
 
-        CArrayObj *nextStates = new CArrayObj();
-        if (nextStates == NULL) {
+        if (!this.targetRegistry.applyTargetMode(fromTargetMode)) {
             return false;
         }
 
-        nextStates.FreeMode(false);
-        for (int i = 0; i < this.states.Total(); i++) {
-            ZigZagElliotMonitorSymbolState *state = this.states.At(i);
-            if (state == NULL || !this.targetSelector.isSelected(state.canonicalSymbolName, fromTargetMode)) {
-                continue;
-            }
-
-            if (!nextStates.Add(state)) {
-                delete nextStates;
-
-                return false;
-            }
-        }
-
-        if (nextStates.Total() == 0) {
-            delete nextStates;
-
-            return false;
-        }
-
-        CArrayObj *previousStates = this.selectedStates;
-        this.selectedStates = nextStates;
+        this.selectedStates = this.targetRegistry.getSelectedStates();
         this.progress.reset();
         this.lastEvaluationTime = 0;
-        for (int i = 0; i < this.states.Total(); i++) {
-            ZigZagElliotMonitorSymbolState *state = this.states.At(i);
-            if (state == NULL) {
-                continue;
-            }
-
-            bool wasSelected = previousStates != NULL
-                && this.targetSelector.isSelected(state.canonicalSymbolName, this.config.targetMode);
-            bool selected = this.targetSelector.isSelected(state.canonicalSymbolName, fromTargetMode);
-            if (wasSelected && !selected) {
-                state.releaseAnalysisResources();
-            } else if (!wasSelected && selected) {
-                state.resetForMonitoring();
-            }
-
-            if (selected && state.result.evaluatedAtSrv > this.lastEvaluationTime) {
+        for (int i = 0; i < this.selectedStates.Total(); i++) {
+            ZigZagElliotMonitorSymbolState *state = this.selectedStates.At(i);
+            if (state != NULL && state.result.evaluatedAtSrv > this.lastEvaluationTime) {
                 this.lastEvaluationTime = state.result.evaluatedAtSrv;
                 this.progress.lastSymbol = state.canonicalSymbolName;
                 this.progress.lastDurationMs = state.result.durationMs;
@@ -517,9 +432,6 @@ private:
 
         this.config.targetMode = fromTargetMode;
         this.nextIndex = 0;
-        if (previousStates != NULL) {
-            delete previousStates;
-        }
 
         return true;
     }
@@ -532,14 +444,7 @@ private:
             return;
         }
 
-        for (int i = 0; i < this.selectedStates.Total(); i++) {
-            ZigZagElliotMonitorSymbolState *state = this.selectedStates.At(i);
-            if (state == NULL) {
-                continue;
-            }
-
-            state.resetForMonitoring();
-        }
+        this.targetRegistry.resetSelectedForMonitoring();
 
         this.nextIndex = 0;
         this.progress.reset();
