@@ -32,6 +32,9 @@ public class Fixture {
   rows[36].id=36;rows[47].id=47;
   rows[60].id=60;
   panel.savedTime=rows[13].barTime;
+  int previousIndex=99,nextIndex=99;
+  findAdjacentRecordIndexes(rows,panel.savedTime,ref previousIndex,ref nextIndex);
+  Check(previousIndex==2 && nextIndex==47,"one H1 search returns representatives on both sides and skips current and empty hours");
   Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==2,"previous uses last capture, not last M5 timestamp");
   Check(findAdjacentRecordIndex(rows,panel.savedTime,1)==47,"next skips same hour and missing hour, using timestamp fallback");
   Check(navigatePanel(rows,-1,3) && panel.savedTime==rows[2].barTime,"previous selects marker representative");
@@ -61,7 +64,7 @@ public class Fixture {
  }
 '''
         source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "navigatePanel",
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel",
         )).replace("NULL", "null") + hour_cache_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 

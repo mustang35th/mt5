@@ -116,6 +116,9 @@ def extracted_methods(source, names):
         if signature is None:
             raise AssertionError(f"Missing method: {name}")
         parameters = re.sub(r"\bconst\s+|&", "", signature[3])
+        if name == "findAdjacentRecordIndexes":
+            parameters = parameters.replace("int fromPreviousIndex", "ref int fromPreviousIndex")
+            parameters = parameters.replace("int fromNextIndex", "ref int fromNextIndex")
         parameters = parameters.replace("DrawChartObjectRegistry *", "DrawChartObjectRegistry ").replace("NULL", "null")
         parameters = re.sub(r"\bdatetime\b", "long", parameters)
         parameters = re.sub(r"\bcolor\b", "int", parameters)
@@ -136,6 +139,8 @@ def extracted_methods(source, names):
         body = re.sub(r"\bdatetime\b", "long", body)
         body = re.sub(r"\bcolor\b", "int", body)
         body = body.replace("::", ".")
+        body = re.sub(r"findAdjacentRecordIndexes\(([^,]+),([^,]+),([^,]+),([^)]*)\)",
+                      r"findAdjacentRecordIndexes(\1,\2,ref \3,ref \4)", body)
         body = re.sub(r"\b(CurrencyStrengthPairRankPoint)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         body = re.sub(r"\b(ElliotTableRowData|ElliotTablePalette)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         result_type = "int" if signature[2] == "color" else signature[2]
@@ -911,6 +916,13 @@ public class NavigationFixture {
             Record(Bar+600,2),Record(Bar+1200,4),Record(0,7),Record(Bar+1500,0)
         };
         markerIndexes=new int[]{5,1,-1,3,7,0,6,2,99};markerCount=markerIndexes.Length;
+        int previousIndex=99,nextIndex=99;
+        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        Check(previousIndex==1 && nextIndex==5,"one search returns both neighbors despite unordered and invalid marker indexes");
+        findAdjacentRecordIndexes(records,0,ref previousIndex,ref nextIndex);
+        Check(previousIndex==-1 && nextIndex==-1,"invalid time clears both previous outputs");
+        findAdjacentRecordIndexes(records,Bar,ref previousIndex,ref nextIndex);
+        Check(previousIndex==-1 && nextIndex==3,"one search handles first record and missing neighbors");
         Check(findAdjacentRecordIndex(records,Bar+900,-1)==1,"previous uses nearest visible saved time, independent of array order");
         Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"next uses nearest visible saved time");
         Check(findAdjacentRecordIndex(records,Bar,1)==3,"missing and offscreen records skipped");
@@ -961,7 +973,7 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
         ))
         adapted += methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")

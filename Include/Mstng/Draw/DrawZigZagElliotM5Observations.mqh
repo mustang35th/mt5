@@ -464,8 +464,7 @@ private:
     }
 
     /**
-     * M1/M5は描画済み目印、H1は読込範囲の各H1足の代表観測から前後を探す。
-     * H1はマーカーと同じ代表選択を使い、未記録の時間帯と現在のH1足を除外する。
+     * 前後を共通検索し、指定方向の移動先を返す。
      *
      * @param fromDirection 古い観測は-1、新しい観測は1。
      * @return 対象のキャッシュ添字。移動先がなければ-1。
@@ -476,19 +475,44 @@ private:
             return -1;
         }
 
-        int nearestIndex = -1;
+        int previousIndex = -1;
+        int nextIndex = -1;
+        this.findAdjacentRecordIndexes(fromRecords, fromTime, previousIndex, nextIndex);
+        if (fromDirection < 0) {
+            return previousIndex;
+        }
+
+        return nextIndex;
+    }
+
+    /**
+     * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
+     * M1/M5は描画済み目印、H1は代表一覧を使い、未記録と同じH1足を除外する。
+     * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
+     * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
+     */
+    void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
+            const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
+        fromPreviousIndex = -1;
+        fromNextIndex = -1;
+        if (fromTime <= 0) {
+            return;
+        }
+
         int count = MathMin(this.markerCount, ArraySize(this.markerIndexes));
         bool hourly = ChartPeriod(this.chartId) == PERIOD_H1;
         datetime comparisonTime = fromTime;
         if (hourly) {
             if (!this.prepareHourRepresentatives(fromRecords)) {
-                return -1;
+                return;
             }
 
             count = this.hourRepresentativeCount;
             comparisonTime = fromTime / 3600 * 3600;
         }
 
+        datetime previousTime = 0;
+        datetime nextTime = 0;
         for (int i = 0; i < count; i++) {
             int recordIndex = i;
             if (hourly) {
@@ -504,27 +528,22 @@ private:
             }
 
             datetime recordTime = fromRecords[recordIndex].barTime;
-            datetime nearestTime = 0;
-            if (nearestIndex >= 0) {
-                nearestTime = fromRecords[nearestIndex].barTime;
-            }
             if (hourly) {
                 recordTime = recordTime / 3600 * 3600;
-                nearestTime = nearestTime / 3600 * 3600;
             }
 
-            if (fromDirection < 0 && recordTime < comparisonTime) {
-                if (nearestIndex < 0 || recordTime > nearestTime) {
-                    nearestIndex = recordIndex;
+            if (recordTime < comparisonTime) {
+                if (fromPreviousIndex < 0 || recordTime > previousTime) {
+                    fromPreviousIndex = recordIndex;
+                    previousTime = recordTime;
                 }
-            } else if (fromDirection > 0 && recordTime > comparisonTime) {
-                if (nearestIndex < 0 || recordTime < nearestTime) {
-                    nearestIndex = recordIndex;
+            } else if (recordTime > comparisonTime) {
+                if (fromNextIndex < 0 || recordTime < nextTime) {
+                    fromNextIndex = recordIndex;
+                    nextTime = recordTime;
                 }
             }
         }
-
-        return nearestIndex;
     }
 
     /**
@@ -874,8 +893,9 @@ private:
      * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
      */
     void updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[]) {
-        int previousIndex = this.findAdjacentRecordIndex(fromRecords, this.savedPanelData.savedTime, -1);
-        int nextIndex = this.findAdjacentRecordIndex(fromRecords, this.savedPanelData.savedTime, 1);
+        int previousIndex = -1;
+        int nextIndex = -1;
+        this.findAdjacentRecordIndexes(fromRecords, this.savedPanelData.savedTime, previousIndex, nextIndex);
         this.savedPanelData.canPrevious = previousIndex >= 0;
         this.savedPanelData.canNext = nextIndex >= 0;
         datetime previousTime = 0;

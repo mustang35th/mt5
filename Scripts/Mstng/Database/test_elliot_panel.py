@@ -1329,7 +1329,8 @@ public class SavedPanelStub : MqlApi {
 }
 public class SavedPanelFixture : MqlApi {
     static int currentPeriod=PERIOD_M5;
-    static int ChartPeriod(long chart) { return currentPeriod; }
+    static int periodReads;
+    static int ChartPeriod(long chart) { periodReads++;return currentPeriod; }
     long chartId=0,selectedTime,hoverTime=1795499700;
     string prefix="Markers-";
     int markerCount=3,checks;
@@ -1362,6 +1363,9 @@ public class SavedPanelFixture : MqlApi {
         Check(CreateCalls==0 && DeleteCalls==0 && BulkDeleteCalls==0 && RedrawCalls==0,"saved conversion has no drawing side effects");
         showRecord(records,1,3);
         ElliotPanelData shown=panel.shown;
+        int periodReadsBefore=periodReads;
+        updatePanelNavigation(records);
+        Check(periodReads-periodReadsBefore==2,"navigation update performs one candidate search plus one hint-period check");
         Check(panel.shows==1 && shown.symbolName=="USDJPY" && shown.digits==3 && shown.savedTime==record.barTime,"selected saved record reaches the shared panel");
         Check(shown.rowCount==7 && shown.frames[6].timeFrame==PERIOD_M5 && shown.frames[6].row.timeFrameLabel=="M5","seven saved frames retain timeframe identity without a fabricated M1");
         Check(shown.headerTime.StartsWith("観測 JST ") && shown.metadata.StartsWith("Run 17 / 取得 SRV ") && shown.metadata.Contains("Run 17") && shown.metadata.Contains("ID 1"),"observation and capture timestamps are distinct and source metadata retained");
@@ -1414,7 +1418,7 @@ public class SavedPanelFixture : MqlApi {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "navigationGapText",
+            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationGapText",
         ))
         source += methods + hour_cache_fixture() + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
