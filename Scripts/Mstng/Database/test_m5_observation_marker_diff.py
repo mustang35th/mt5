@@ -11,7 +11,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
             "prepareMarkerRates", "findMarkerRateIndex", "shorten",
-            "prepareMarkerSearch", "showRecord", "findRecordIndex"))
+            "prepareMarkerSearch", "showRecord", "findRecordIndex", "clearHover"))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
@@ -46,6 +46,7 @@ public class Fixture : MqlApi {
  public long chartId=0,selectedTime,hoverTime;
  string prefix="Saved-";
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
+ DrawChartObjectRegistry hoverObjects=new DrawChartObjectRegistry(true);
  Panel panel=new Panel();SavedData savedPanelData=new SavedData();
  public int markerCount,markerRateCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;
@@ -55,7 +56,7 @@ public class Fixture : MqlApi {
  string chartSymbol="EURUSD";
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  void updatePanelNavigation(M5ObservationHistoryRecord[] rows){}
- bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows){return false;}
+ bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows,bool refresh=false){return false;}
  static int waveColor(int frame){return frame;}
  int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
   if(failRates)return -1;

@@ -15,7 +15,8 @@ public:
     /**
      * 描画先とこのインスタンスが所有する接頭辞を保持する。
      */
-    DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix) : markerObjects(true) {
+    DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix)
+            : markerObjects(true), hoverObjects(true) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.selectedTime = 0;
@@ -100,6 +101,7 @@ public:
      */
     void clear() {
         this.markerObjects.clear();
+        this.clearHover();
         if (this.prefix != "") {
             ObjectsDeleteAll(this.chartId, this.prefix, 0, -1);
         }
@@ -136,8 +138,6 @@ public:
             return false;
         }
 
-        ObjectsDeleteAll(this.chartId, this.prefix + "Hover", 0, -1);
-        this.hoverTime = 0;
         this.markerCount = 0;
         this.drawingSucceeded = true;
         int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
@@ -146,6 +146,8 @@ public:
         this.chartHeight = height;
         if (width <= 0 || height <= 0) {
             this.markerObjects.clear();
+            this.clearHover();
+
             return false;
         }
 
@@ -154,12 +156,15 @@ public:
                 || ArrayResize(this.markerYs, recordCount) != recordCount
                 || ArrayResize(this.markerIndexes, recordCount) != recordCount) {
             this.markerObjects.clear();
+            this.clearHover();
+
             return false;
         }
 
         ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
         if (period == PERIOD_H1 && !this.prepareHourRepresentatives(fromRecords)) {
             this.markerObjects.clear();
+            this.clearHover();
 
             return false;
         }
@@ -215,7 +220,7 @@ public:
             this.panel.endDrawBatch();
         }
 
-        this.onMouseMove(this.mouseX, this.mouseY, fromRecords);
+        this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true);
 
         return this.drawingSucceeded;
     }
@@ -250,14 +255,15 @@ public:
      * キャッシュ済み目印座標だけでホバー対象を探し、保存波動の色付き説明を更新する。
      * 固定詳細を表示している間は、背後の目印によるホバー表示を抑止する。
      *
-     * @return ホバーパネルの表示が変わった場合true。
+     * @param fromRefresh 同じ対象でも内容と位置を更新する場合true。
+     * @return ホバーパネルを更新または非表示にした場合true。
      */
     bool onMouseMove(const int fromX, const int fromY,
-            const M5ObservationHistoryRecord &fromRecords[]) {
+            const M5ObservationHistoryRecord &fromRecords[], const bool fromRefresh = false) {
         this.mouseX = fromX;
         this.mouseY = fromY;
         int markerIndex = -1;
-        bool overHover = this.hoverTime > 0
+        bool overHover = !fromRefresh && this.hoverTime > 0
             && fromX >= this.hoverLeft && fromX < this.hoverLeft + this.hoverWidth
             && fromY >= this.hoverTop && fromY < this.hoverTop + this.hoverHeight;
         bool overPanel = false;
@@ -280,17 +286,17 @@ public:
                 nextTime = fromRecords[recordIndex].barTime;
             }
         }
-        if (nextTime == this.hoverTime) {
+        if (nextTime == this.hoverTime && (!fromRefresh || nextTime <= 0)) {
             return false;
         }
 
         bool changed = this.hoverTime > 0;
-        ObjectsDeleteAll(this.chartId, this.prefix + "Hover", 0, -1);
-        this.hoverTime = 0;
         if (nextTime > 0 && this.drawHover(fromRecords[recordIndex],
                 this.markerXs[markerIndex], this.markerYs[markerIndex])) {
             this.hoverTime = nextTime;
             changed = true;
+        } else {
+            this.clearHover();
         }
 
         return changed;
@@ -337,8 +343,11 @@ private:
     /** このインスタンスだけが使用するオブジェクト接頭辞。 */
     string prefix;
 
-    /** 目印と状態表示の名前・送信済み設定。ホバー表示は別に管理する。 */
+    /** 目印と状態表示の名前・送信済み設定。 */
     DrawChartObjectRegistry markerObjects;
+
+    /** ホバー表示の名前・送信済み設定。不要になった項目だけを削除する。 */
+    DrawChartObjectRegistry hoverObjects;
 
     /** 詳細表示中のM5バー開始時刻。0は未選択。 */
     datetime selectedTime;
@@ -810,7 +819,15 @@ private:
     }
 
     /**
-     * 目印を覆わない位置に、保存波動と同じM5時刻の通貨強弱履歴を表示する。
+     * ホバー専用の描画要素と表示時刻を解除する。
+     */
+    void clearHover() {
+        this.hoverObjects.clear();
+        this.hoverTime = 0;
+    }
+
+    /**
+     * ホバーの描画要素を再利用し、内容・位置の差分と不要になった項目だけを更新する。
      */
     bool drawHover(const M5ObservationHistoryRecord &fromRecord, const int fromX, const int fromY) {
         int panelWidth = MathMin(460, this.chartWidth - 16);
@@ -853,6 +870,12 @@ private:
         int textLimit = MathMax(8, (panelWidth - 20) / 12);
         bool previousSucceeded = this.drawingSucceeded;
         this.drawingSucceeded = true;
+        if (!this.hoverObjects.isEmpty() && ObjectFind(this.chartId, this.prefix + "HoverBackground") < 0) {
+            // 背景だけが削除された場合は、文字を覆わない作成順で復元する。
+            this.clearHover();
+        }
+
+        this.hoverObjects.begin(this.chartId);
         this.drawBackground(left, top, panelWidth, panelHeight, "HoverBackground", 30);
         string title = "M5保存波動 / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
         if (ChartPeriod(this.chartId) == PERIOD_H1) {
@@ -909,10 +932,11 @@ private:
         this.drawLabel("HoverHint", shorten(hint, textLimit),
             left + 10, top + panelHeight - 21, 8, clrSilver, "\n", 31);
 
-        bool hoverSucceeded = this.drawingSucceeded;
+        bool hoverFinished = this.hoverObjects.finish();
+        bool hoverSucceeded = this.drawingSucceeded && hoverFinished;
         this.drawingSucceeded = previousSucceeded && hoverSucceeded;
         if (!hoverSucceeded) {
-            ObjectsDeleteAll(this.chartId, this.prefix + "Hover", 0, -1);
+            this.clearHover();
         } else {
             this.hoverLeft = left;
             this.hoverTop = top;
@@ -954,8 +978,7 @@ private:
         this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits);
         this.updatePanelNavigation(fromRecords);
         this.selectedTime = fromRecords[fromIndex].barTime;
-        ObjectsDeleteAll(this.chartId, this.prefix + "Hover", 0, -1);
-        this.hoverTime = 0;
+        this.clearHover();
         this.panel.showSaved(this.savedPanelData);
     }
 
@@ -1184,21 +1207,26 @@ private:
             const string fromKey = "PanelBackground", const long fromZOrder = 20,
             const color fromBackground = C'24,29,38') {
         string name = this.prefix + fromKey;
-        if (!this.createObject(name, OBJ_RECTANGLE_LABEL)) {
+        if (!this.hoverObjects.ensure(name, OBJ_RECTANGLE_LABEL)) {
+            this.drawingSucceeded = false;
+
             return;
         }
 
-        bool success = ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XSIZE, fromWidth)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YSIZE, fromHeight)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, fromBackground)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BORDER_TYPE, BORDER_FLAT)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, clrSlateGray)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, fromZOrder)
-            && ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, "\n");
+        bool success = this.hoverObjects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && this.hoverObjects.setInteger(name, OBJPROP_XDISTANCE, fromX)
+            && this.hoverObjects.setInteger(name, OBJPROP_YDISTANCE, fromY)
+            && this.hoverObjects.setInteger(name, OBJPROP_XSIZE, fromWidth)
+            && this.hoverObjects.setInteger(name, OBJPROP_YSIZE, fromHeight)
+            && this.hoverObjects.setInteger(name, OBJPROP_BGCOLOR, fromBackground)
+            && this.hoverObjects.setInteger(name, OBJPROP_BORDER_TYPE, BORDER_FLAT)
+            && this.hoverObjects.setInteger(name, OBJPROP_COLOR, clrSlateGray)
+            && this.hoverObjects.setInteger(name, OBJPROP_BACK, false)
+            && this.hoverObjects.setInteger(name, OBJPROP_SELECTABLE, false)
+            && this.hoverObjects.setInteger(name, OBJPROP_SELECTED, false)
+            && this.hoverObjects.setInteger(name, OBJPROP_HIDDEN, true)
+            && this.hoverObjects.setInteger(name, OBJPROP_ZORDER, fromZOrder)
+            && this.hoverObjects.setString(name, OBJPROP_TOOLTIP, "\n");
         this.drawingSucceeded = this.drawingSucceeded && success;
     }
 
@@ -1231,11 +1259,19 @@ private:
             const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
         string name = this.prefix + fromKey;
         if (fromKey == "Status" || StringFind(fromKey, "Marker-") == 0) {
-            bool cachedSuccess = this.drawCachedLabel(name, fromText, fromX, fromY,
+            bool cachedSuccess = this.drawCachedLabel(this.markerObjects, name, fromText, fromX, fromY,
                 fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
             this.drawingSucceeded = this.drawingSucceeded && cachedSuccess;
 
             return cachedSuccess;
+        }
+
+        if (StringFind(fromKey, "Hover") == 0) {
+            bool hoverSuccess = this.drawCachedLabel(this.hoverObjects, name, fromText, fromX, fromY,
+                fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
+            this.drawingSucceeded = this.drawingSucceeded && hoverSuccess;
+
+            return hoverSuccess;
         }
 
         if (!this.createObject(name, OBJ_LABEL)) {
@@ -1259,29 +1295,30 @@ private:
     }
 
     /**
-     * 目印・状態表示の変更した設定だけを送信する。失敗した設定は次回再試行する。
+     * 指定レジストリで変更した設定だけを送信する。失敗した設定は次回再試行する。
      */
-    bool drawCachedLabel(const string fromName, const string fromText, const int fromX, const int fromY,
+    bool drawCachedLabel(DrawChartObjectRegistry &fromObjects, const string fromName,
+            const string fromText, const int fromX, const int fromY,
             const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
             const ENUM_ANCHOR_POINT fromAnchor) {
-        if (!this.markerObjects.ensure(fromName, OBJ_LABEL)) {
+        if (!fromObjects.ensure(fromName, OBJ_LABEL)) {
             return false;
         }
 
-        return this.markerObjects.setInteger(fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && this.markerObjects.setInteger(fromName, OBJPROP_ANCHOR, fromAnchor)
-            && this.markerObjects.setInteger(fromName, OBJPROP_XDISTANCE, fromX)
-            && this.markerObjects.setInteger(fromName, OBJPROP_YDISTANCE, fromY)
-            && this.markerObjects.setInteger(fromName, OBJPROP_COLOR, fromColor)
-            && this.markerObjects.setInteger(fromName, OBJPROP_FONTSIZE, fromSize)
-            && this.markerObjects.setInteger(fromName, OBJPROP_BACK, false)
-            && this.markerObjects.setInteger(fromName, OBJPROP_SELECTABLE, false)
-            && this.markerObjects.setInteger(fromName, OBJPROP_SELECTED, false)
-            && this.markerObjects.setInteger(fromName, OBJPROP_HIDDEN, true)
-            && this.markerObjects.setInteger(fromName, OBJPROP_ZORDER, fromZOrder)
-            && this.markerObjects.setString(fromName, OBJPROP_FONT, "MS Gothic")
-            && this.markerObjects.setString(fromName, OBJPROP_TEXT, fromText)
-            && this.markerObjects.setString(fromName, OBJPROP_TOOLTIP, fromTooltip);
+        return fromObjects.setInteger(fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
+            && fromObjects.setInteger(fromName, OBJPROP_ANCHOR, fromAnchor)
+            && fromObjects.setInteger(fromName, OBJPROP_XDISTANCE, fromX)
+            && fromObjects.setInteger(fromName, OBJPROP_YDISTANCE, fromY)
+            && fromObjects.setInteger(fromName, OBJPROP_COLOR, fromColor)
+            && fromObjects.setInteger(fromName, OBJPROP_FONTSIZE, fromSize)
+            && fromObjects.setInteger(fromName, OBJPROP_BACK, false)
+            && fromObjects.setInteger(fromName, OBJPROP_SELECTABLE, false)
+            && fromObjects.setInteger(fromName, OBJPROP_SELECTED, false)
+            && fromObjects.setInteger(fromName, OBJPROP_HIDDEN, true)
+            && fromObjects.setInteger(fromName, OBJPROP_ZORDER, fromZOrder)
+            && fromObjects.setString(fromName, OBJPROP_FONT, "MS Gothic")
+            && fromObjects.setString(fromName, OBJPROP_TEXT, fromText)
+            && fromObjects.setString(fromName, OBJPROP_TOOLTIP, fromTooltip);
     }
 
     /**

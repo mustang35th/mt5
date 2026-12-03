@@ -1,26 +1,106 @@
 """Compare production bounded hover search with the previous full scan."""
+import re
 import unittest
 
-from test_elliot_panel import API
-from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp
+from test_elliot_panel import API, syntax
+from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, registry_fixture, strength_fixture
 
 
 class MarkerHoverTests(unittest.TestCase):
+    def test_hover_reuses_objects_and_sweeps_obsolete_content(self):
+        methods = syntax(extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+            "drawHover", "clearHover", "drawBackground", "drawLabel", "drawCachedLabel",
+            "createObject", "shorten", "drawStrengthTable", "drawStrengthRow",
+            "strengthRankText", "strengthGapText", "strengthDeltaText", "strengthValueColor")))
+        methods = re.sub(r"ENUM_(?:OBJECT|ANCHOR_POINT)\b", "int", methods)
+        source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+registry_fixture()+strength_fixture()+r'''
+public class M5ObservationHistoryRecord {
+ public long barTime=3600,id=1,jstTime,captureTime=3700;
+ public int[] frames={0,1,2,3,4,5,6};
+ public M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();
+}
+public class ElliotPanelSavedAdapter {
+ public static string sourceText(M5ObservationHistoryRecord row){return row.id.ToString();}
+ public static string timeText(long time){return time.ToString();}
+ public static string frameName(int frame){return frame.ToString();}
+ public static string strengthTitle(M5ObservationHistoryStrength value){return "Strength";}
+ public static string strengthStatusText(M5ObservationHistoryStrength value){return value.status;}
+}
+public class Fixture : MqlApi {
+ long chartId=0,hoverTime;
+ string prefix="Saved-";
+ DrawChartObjectRegistry hoverObjects=new DrawChartObjectRegistry(true),markerObjects=new DrawChartObjectRegistry(true);
+ int chartWidth=1400,chartHeight=800,hoverLeft,hoverTop,hoverWidth,hoverHeight,period=PERIOD_M5;
+ bool drawingSucceeded=true;
+ int ChartPeriod(long chart){return period;}
+ static int waveColor(int frame){return frame;}
+ static string waveText(int frame,int limit){return frame.ToString();}
+ static string fitText(string value,int width,int size){return value;}
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ bool Render(M5ObservationHistoryRecord row,int x=20,int y=20){drawingSucceeded=true;return drawHover(row,x,y);}
+ public string Run(){
+  Objects.Clear();var row=new M5ObservationHistoryRecord();row.strength.status="";
+  row.strength.longMedium.valid=true;row.strength.longMedium.baseRank=2;
+  Check(Render(row),"initial hover");
+  var background=Objects["Saved-HoverBackground"];var frame=Objects["Saved-HoverFrame0"];
+  Check(Objects.ContainsKey("Saved-HoverStrengthHeader0"),"full strength table");
+  ResetCounts();Check(Render(row),"unchanged hover");
+  Check(CreateCalls==0 && DeleteCalls==0 && BulkDeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,"unchanged hover sends no writes");
+  row.frames[0]=33;ResetCounts();Check(Render(row),"wave changes");
+  Check(CreateCalls==0 && DeleteCalls==0 && SetIntegerCalls==1 && SetStringCalls==1,"only wave text and color change");
+  Check(ReferenceEquals(frame,Objects["Saved-HoverFrame0"]),"wave object reused");
+  row.strength.longMedium.baseRank=4;ResetCounts();Check(Render(row),"strength changes");
+  Check(SetStringCalls==1 && SetIntegerCalls==0 && CreateCalls==0,"only changed strength cell written");
+  int count=Objects.Count;ResetCounts();Check(Render(row,30,20),"move hover");
+  Check(SetIntegerCalls==count && SetStringCalls==0 && CreateCalls==0 && DeleteCalls==0,"only x coordinates updated");
+  row.barTime=3900;row.captureTime=4000;ResetCounts();Check(Render(row,30,20),"switch record");
+  Check(SetStringCalls==2 && CreateCalls==0 && DeleteCalls==0,"new record reuses layout");
+  period=PERIOD_H1;Check(Render(row),"H1 view");
+  Check(!Objects.ContainsKey("Saved-HoverFrame5") && !Objects.ContainsKey("Saved-HoverFrame6"),"extra M5 rows removed");
+  period=PERIOD_M5;Check(Render(row) && Objects.ContainsKey("Saved-HoverFrame6"),"M5 rows restored");
+  row.strength.status="failed";Check(Render(row),"strength failure status");
+  Check(Objects.ContainsKey("Saved-HoverStrengthStatus") && !Objects.ContainsKey("Saved-HoverStrengthHeader0") && !Objects.ContainsKey("Saved-HoverStrengthLongMediumCell0"),"old strength cells removed");
+  row.strength.status="";Check(Render(row) && !Objects.ContainsKey("Saved-HoverStrengthStatus"),"strength recovers");
+  chartWidth=320;Check(Render(row),"narrow hover");
+  Check(Objects.ContainsKey("Saved-HoverStrengthSmall") && !Objects.ContainsKey("Saved-HoverStrengthHeader0"),"narrow message replaces table");
+  chartWidth=1400;chartHeight=250;Check(Render(row),"short hover");
+  Check(!Objects.Keys.Any(name=>name.StartsWith("Saved-HoverStrength")),"short hover removes strength section");
+  chartHeight=800;row.id=0;Check(Render(row),"missing record");
+  Check(Objects.ContainsKey("Saved-HoverMessage") && !Objects.ContainsKey("Saved-HoverCapture") && !Objects.ContainsKey("Saved-HoverFrame0"),"missing record removes prior detail");
+  row.id=1;Check(Render(row) && !Objects.ContainsKey("Saved-HoverMessage"),"record arrives");
+  Check(ReferenceEquals(background,Objects["Saved-HoverBackground"]),"background retained across layouts");
+  ObjectDelete(0,"Saved-HoverFrame0");DrawChartObjectRegistry.registryTick+=8000;
+  Check(Render(row) && Objects.ContainsKey("Saved-HoverFrame0"),"deleted label restored on audit");
+  ObjectDelete(0,"Saved-HoverBackground");Check(Render(row),"deleted background restored");
+  Check(CoveredTextNames("Saved-Hover").Length==0,"restored background stays behind text");
+  FailSetName="Saved-HoverFrame0";FailSetProperty=OBJPROP_COLOR;row.frames[0]=44;
+  Check(!Render(row) && Objects.Count==0,"failed write clears partial hover");
+  FailSetName="";Check(Render(row),"retry after failure");
+  ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);hoverTime=row.barTime;clearHover();
+  Check(hoverTime==0 && Objects.Count==1 && Objects.ContainsKey("Other"),"hide clears only hover objects");
+  Check(Render(row),"show after hide");
+  return "PASS hover diff";
+ }
+'''+methods+"}\n"
+        self.assertIn("PASS hover diff", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_nearest_matches_full_scan_and_hover_rules(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "prepareMarkerSearch", "findNearestMarker", "onMouseMove"))
+            "prepareMarkerSearch", "findNearestMarker", "onMouseMove", "clearHover"))
         # Count work in the actual production loops without changing decisions.
         methods = methods.replace("int distanceX =", "candidateChecks++;int distanceX =")
         methods = methods.replace("int middleIndex =", "searchChecks++;int middleIndex =")
         source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+r'''
 public class M5ObservationHistoryRecord { public long barTime; }
+public class HoverObjects {public void clear(){}}
 public class Panel {
  public bool over,visible,saved;
  public bool containsPoint(int x,int y){return over;}
  public bool isVisible(){return visible;}public bool isSavedMode(){return saved;}
 }
 public class Fixture : MqlApi {
- long chartId=0,hoverTime;string prefix="Saved-";
+ long hoverTime;
+ HoverObjects hoverObjects=new HoverObjects();
  int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
  int markerCount,chartWidth=1400,chartHeight=800;
  public int mouseX,mouseY,hoverLeft=1000,hoverTop=600,hoverWidth=100,hoverHeight=100;
@@ -65,6 +145,7 @@ public class Fixture : MqlApi {
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
   Check(onMouseMove(20,20,rows) && drawnTime==3900 && hoverTime==3900,"record mapping");
   int draws=hoverDraws;Check(!onMouseMove(20,20,rows) && hoverDraws==draws,"same marker does not redraw");
+  Check(onMouseMove(20,20,rows,true) && hoverDraws==draws+1,"chart refresh updates same marker data");
   Check(onMouseMove(30,20,rows) && drawnTime==3600,"nearest changes");
   panel.saved=panel.visible=true;candidateChecks=0;
   Check(onMouseMove(20,20,rows) && hoverTime==0 && candidateChecks==0,"saved panel suppresses search");

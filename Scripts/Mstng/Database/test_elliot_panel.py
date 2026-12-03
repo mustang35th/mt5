@@ -1333,6 +1333,7 @@ public class SavedPanelFixture : MqlApi {
     static int ChartPeriod(long chart) { periodReads++;return currentPeriod; }
     long chartId=0,selectedTime,hoverTime=1795499700;
     string prefix="Markers-";
+    void clearHover() { ObjectsDeleteAll(chartId,prefix+"Hover");hoverTime=0; }
     int markerCount=3,checks;
     int[] markerIndexes={0,1,2};
     ElliotPanelData savedPanelData=new ElliotPanelData();
