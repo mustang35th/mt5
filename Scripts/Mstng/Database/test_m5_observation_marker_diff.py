@@ -22,6 +22,7 @@ class MarkerDiffTests(unittest.TestCase):
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;
 '''+API+registry_fixture()+r'''
 public class MqlRates { public long time; public double low=1; }
+public class HoverStub {public void clear(){}}
 public class M5ObservationHistoryRecord {
  public long barTime,id=1,captureTime;public bool isPreviousRun;public int strength;public string strengthStatus="ready";
  public int[] frames={0,1,2,3,4,5,6};
@@ -47,7 +48,7 @@ public class Fixture : MqlApi {
  public long chartId=0,selectedTime,hoverTime;
  string prefix="Saved-";
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
- DrawChartObjectRegistry hoverObjects=new DrawChartObjectRegistry(true);
+ HoverStub hover=new HoverStub();
  Panel panel=new Panel();SavedData savedPanelData=new SavedData();
  public int markerCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;

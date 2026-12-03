@@ -1281,7 +1281,7 @@ public class StrengthTextFixture {
         adapted += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
             "strengthTitle", "strengthStatusText",
         ))
-        adapted += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+        adapted += extracted_methods(DRAWER.with_name("DrawM5ObservationHover.mqh").read_text(encoding="utf-8-sig"), (
             "strengthRankText", "strengthGapText",
             "strengthDeltaText", "strengthValueColor",
         )) + "\n}"
