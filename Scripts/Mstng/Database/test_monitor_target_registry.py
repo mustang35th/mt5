@@ -4,6 +4,7 @@ import unittest
 
 from test_elliot_panel import syntax
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_monitor_scan_cycle import scan_cycle_fixture
 
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
@@ -43,11 +44,13 @@ class MonitorTargetRegistryTests(unittest.TestCase):
         source = r'''
 using System;using System.Collections.Generic;using System.Linq;
 public class Api {
+ public static ulong GetTickCount64(){return 0;}
  public const int ZIGZAG_MONITOR_TARGET_ALL=0,ZIGZAG_MONITOR_TARGET_GMO=1,ZIGZAG_MONITOR_TARGET_NON_GMO=2;
  public static int ArrayResize(ref string[] values,int count){Array.Resize(ref values,count);return count;}
  public static int StringCompare(string left,string right){return String.CompareOrdinal(left,right);}
  public static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 }
+'''+scan_cycle_fixture()+r'''
 public class SymbolNameInfo {
  public string symbolName;public bool isTarget;
  public SymbolNameInfo(string name,bool target){symbolName=name;isTarget=target;}
@@ -107,7 +110,9 @@ public class Progress {
 }
 public class Controller:Api {
  public Registry targetRegistry=new Registry();public CArrayObj selectedStates;
- public Config config=new Config();public Progress progress=new Progress();public int nextIndex;public long lastEvaluationTime;
+ public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();
+ public int nextIndex {get{return scanCycle.nextIndex;}set{scanCycle.nextIndex=value;}}
+ public Config config=new Config();public Progress progress=new Progress();public long lastEvaluationTime;
 '''+methods(controller, [
             ('bool buildTargets()', 'buildTargets'),
             ('bool applyTargetMode(int fromTargetMode)', 'applyTargetMode'),

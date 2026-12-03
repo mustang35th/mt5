@@ -2,6 +2,7 @@
 import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+from test_monitor_scan_cycle import scan_cycle_fixture
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
@@ -23,6 +24,7 @@ public class Api {
  public static ulong GetTickCount64(){return now;}
  public static object GetPointer(object value){return value;}
 }
+''' + scan_cycle_fixture() + r'''
 public class Context {public void setSymbolName(string name){}}
 public class EvaluationState {public ulong nextRetryTick;public bool isRetryDue(ulong now){return now>=nextRetryTick;}}
 public class ZigZagElliotMonitorResult {
@@ -71,7 +73,9 @@ public class Evaluator : Api {
 }
 public class Controller : Api {
  public bool initialized=true,executing,monitoring=true,autoOpen=true;
- public int nextIndex,lastOpenCount,updates;public long lastEvaluationTime;
+ public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();
+ public int nextIndex {get{return scanCycle.nextIndex;}set{scanCycle.nextIndex=value;}}
+ public int lastOpenCount,updates;public long lastEvaluationTime;
  public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
  public ZigZagElliotMonitorProgress progress=new ZigZagElliotMonitorProgress();
  public Config config=new Config();public Selector targetRegistry=new Selector();public Charts chartManager=new Charts();
@@ -118,6 +122,13 @@ public class Fixture : Api {
   controller=Make(2);controller.monitoring=false;controller.processNext();Check(controller.evaluator.visits.Count==0,"monitor paused");
   controller.monitoring=true;controller.executing=true;controller.processNext();Check(controller.evaluator.visits.Count==0,"reentry blocked");
   Check(controller.chartManager.begins==1 && controller.chartManager.ends==1,"reentry does not start sharing");
+  controller=Make(3,80);controller.processNext();controller.monitoring=false;controller.processNext();
+  Check(controller.nextIndex==2 && controller.evaluator.visits.Count==2,"pause retains cursor without evaluation");
+  controller.monitoring=true;controller.processNext();Check(controller.evaluator.visits[2]==2,"resume uses preserved cursor");
+  controller=Make(2);controller.initialized=false;controller.processNext();
+  Check(controller.chartManager.begins==0 && controller.nextIndex==0,"uninitialized guard leaves cycle alone");
+  controller.initialized=true;controller.selectedStates=null;controller.processNext();
+  Check(controller.chartManager.begins==0 && controller.nextIndex==0,"missing targets guard leaves cycle alone");
   return "OK";
  }
 }

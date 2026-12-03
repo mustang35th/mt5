@@ -10,6 +10,7 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluator.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorScanCycle.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTargetRegistry.mqh>
@@ -27,7 +28,7 @@ public:
      */
     ZigZagElliotMonitorController() {
         this.chartId = 0;
-        this.nextIndex = 0;
+        this.scanCycle.reset();
         this.lastEvaluationTime = 0;
         this.lastOpenCount = -2;
         this.monitoring = false;
@@ -131,18 +132,16 @@ public:
         this.executing = true;
         this.chartManager.beginChartListSharing();
         ulong startedTick = GetTickCount64();
-        const ulong evaluationBudgetMs = 150;
         bool changed = this.progress.targetBarTime != ZigZagElliotMonitorProgress::getCurrentBarTime();
         int total = this.selectedStates.Total();
         if (this.monitoring && total > 0) {
-            int startIndex = this.nextIndex;
-            for (int i = 0; i < total; i++) {
-                if (i > 0 && GetTickCount64() - startedTick >= evaluationBudgetMs) {
+            this.scanCycle.begin(total, startedTick);
+            while (true) {
+                int index = this.scanCycle.takeNext();
+                if (index < 0) {
                     break;
                 }
 
-                int index = (startIndex + i) % total;
-                this.nextIndex = (index + 1) % total;
                 ZigZagElliotMonitorSymbolState *state = this.selectedStates.At(index);
                 if (state == NULL) {
                     continue;
@@ -192,9 +191,7 @@ public:
                 }
 
                 changed = true;
-                if (result.analysisAttempted) {
-                    break;
-                }
+                this.scanCycle.finishEvaluation(result.analysisAttempted);
             }
         }
 
@@ -290,7 +287,7 @@ public:
         this.selectedStates = NULL;
         this.targetRegistry.destroy();
         this.evaluator.destroy();
-        this.nextIndex = 0;
+        this.scanCycle.reset();
         this.lastEvaluationTime = 0;
         this.lastOpenCount = -2;
         this.executing = false;
@@ -343,8 +340,8 @@ private:
     /** 画面変更の予約と1秒の監視周期。 */
     ElliotChartRedrawSchedule chartRedrawSchedule;
 
-    /** 次に確認する通貨の位置。 */
-    int nextIndex;
+    /** 巡回位置・時間制限・分析件数の担当。 */
+    ZigZagElliotMonitorScanCycle scanCycle;
 
     /** 最後に判定・データ確認を試みたサーバー時刻。 */
     datetime lastEvaluationTime;
@@ -431,7 +428,7 @@ private:
         }
 
         this.config.targetMode = fromTargetMode;
-        this.nextIndex = 0;
+        this.scanCycle.reset();
 
         return true;
     }
@@ -446,7 +443,7 @@ private:
 
         this.targetRegistry.resetSelectedForMonitoring();
 
-        this.nextIndex = 0;
+        this.scanCycle.reset();
         this.progress.reset();
     }
 
