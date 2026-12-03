@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -23,17 +24,6 @@ public:
     M5ObservationDisplayController() {
         this.drawer = NULL;
         this.sourceLogin = 0;
-        this.connected = false;
-        this.resolvedRunId = 0;
-        this.loadedStart = 0;
-        this.loadedEnd = 0;
-        this.lastKnownTime = 0;
-        this.lastChartBarTime = 0;
-        this.lastAttemptTick = 0;
-        this.lastCheckTick = 0;
-        this.observationDataVersion = 0;
-        this.observationMaxId = 0;
-        this.lastObservationFullRefreshTick = 0;
         this.matchedRecordCount = 0;
         this.supplementedRecordCount = 0;
         this.status = "M5観測：読込待ち";
@@ -71,7 +61,7 @@ public:
 
         this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
         this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
-        this.resolvedRunId = this.config.m5ObservationDisplayRunId;
+        this.readState.setRunId(this.config.m5ObservationDisplayRunId);
         string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
         if (this.drawer != NULL) {
@@ -95,42 +85,41 @@ public:
         ulong nowTick = GetTickCount64();
         datetime chartBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
         datetime knownTime = TimeCurrent();
-        bool clockRewound = this.lastKnownTime > knownTime;
-        bool barChanged = this.lastChartBarTime != chartBarTime;
+        bool clockRewound = this.readState.getLastKnownTime() > knownTime;
+        bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
         if (!fromViewChanged && (!barChanged || !Util::isStrategyTester())
-                && !clockRewound && this.lastCheckTick > 0
-                && nowTick - this.lastCheckTick < 1000) {
+                && !clockRewound && this.readState.getLastCheckTick() > 0
+                && nowTick - this.readState.getLastCheckTick() < 1000) {
             return;
         }
 
-        this.lastCheckTick = nowTick;
+        this.readState.markChecked(nowTick);
         this.mouseMoveSubscription.acquire(ChartID());
         datetime startTime = 0;
         datetime endTime = 0;
         bool limited = false;
         if (knownTime <= 0 || !this.getVisibleRange(startTime, endTime, limited)) {
             this.clearDisplay("M5観測：チャート履歴の準備待ち");
-            this.loadedStart = 0;
-            this.loadedEnd = 0;
+            this.readState.resetRange();
             return;
         }
 
-        bool rangeChanged = startTime != this.loadedStart || endTime != this.loadedEnd;
+        bool rangeChanged = startTime != this.readState.getLoadedStart() || endTime != this.readState.getLoadedEnd();
         bool sourceChanged = this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
             || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
         if (sourceChanged || clockRewound) {
             this.reader.close();
             this.strengthLoader.reset();
-            this.connected = false;
-            this.resolvedRunId = this.config.m5ObservationDisplayRunId;
+            this.readState.setConnected(false);
+            this.readState.setRunId(this.config.m5ObservationDisplayRunId);
             this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
             this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
         }
 
         bool tester = Util::isStrategyTester();
         bool refresh = (rangeChanged && (fromViewChanged || tester))
-            || sourceChanged || clockRewound || this.lastAttemptTick == 0
-            || AuxiliaryUpdateSchedule::isDue(nowTick, this.lastAttemptTick, 15000, ChartID(), 1, tester)
+            || sourceChanged || clockRewound || this.readState.getLastAttemptTick() == 0
+            || AuxiliaryUpdateSchedule::isDue(nowTick, this.readState.getLastAttemptTick(), 15000, ChartID(), 1, tester)
             || (tester && barChanged);
         if (!refresh) {
             if (fromViewChanged) {
@@ -141,8 +130,8 @@ public:
         }
 
         // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
-        if (!barChanged && !sourceChanged && !clockRewound && this.lastAttemptTick > 0
-                && nowTick - this.lastAttemptTick < 250) {
+        if (!barChanged && !sourceChanged && !clockRewound && this.readState.getLastAttemptTick() > 0
+                && nowTick - this.readState.getLastAttemptTick() < 250) {
             if (rangeChanged || sourceChanged) {
                 this.clearDisplay("M5観測：表示範囲を読込中");
             }
@@ -152,17 +141,12 @@ public:
 
         datetime incrementalStart = this.getIncrementalStart(nowTick, startTime, endTime,
             sourceChanged || clockRewound || (fromViewChanged && rangeChanged));
-        this.lastAttemptTick = nowTick;
-        this.lastChartBarTime = chartBarTime;
-        this.lastKnownTime = knownTime;
-        this.loadedStart = startTime;
-        this.loadedEnd = endTime;
+        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, startTime, endTime);
         string error = "";
-        if (!this.connected) {
-            this.observationDataVersion = 0;
-            this.observationMaxId = 0;
-            this.connected = this.reader.open(this.config.m5ObservationDisplayFileName,
-                this.config.m5ObservationDisplayUseCommonFolder, error);
+        if (!this.readState.getConnected()) {
+            this.readState.invalidate();
+            this.readState.setConnected(this.reader.open(this.config.m5ObservationDisplayFileName,
+                this.config.m5ObservationDisplayUseCommonFolder, error));
         }
 
         // 読込前の番号を保存する。読込中のコミットは次回確認で再取得対象になる。
@@ -175,32 +159,31 @@ public:
         }
 
         M5ObservationHistoryRecord saved[];
-        if (dataVersion <= 0 || this.observationDataVersion <= 0) {
+        if (dataVersion <= 0 || this.readState.getObservationDataVersion() <= 0) {
             incrementalStart = 0;
         }
 
-        long selectedRunId = this.resolvedRunId;
-        if (!this.connected || !this.reader.selectRecords(this.marketContext.symbolName,
+        long selectedRunId = this.readState.getResolvedRunId();
+        if (!this.readState.getConnected() || !this.reader.selectRecords(this.marketContext.symbolName,
                 this.sourceMode, this.sourceServer, this.config.m5ObservationDisplayRunId, startTime, endTime,
                 knownTime, selectedRunId, saved, error,
-                this.resolvedRunId, incrementalStart, this.observationMaxId)) {
+                this.readState.getResolvedRunId(), incrementalStart, this.readState.getObservationMaxId())) {
             this.reader.close();
-            this.connected = false;
+            this.readState.setConnected(false);
             this.clearDisplay("M5観測：読取失敗 " + error);
             return;
         }
 
         datetime readStartTime = this.reader.getLastReadStartTime();
         this.drawer.invalidateHourRepresentatives();
-        long previousRunId = this.resolvedRunId;
-        this.resolvedRunId = selectedRunId;
+        long previousRunId = this.readState.getResolvedRunId();
+        this.readState.setRunId(selectedRunId);
         datetime barTimes[];
         int count = this.copyDisplayBarTimes(startTime, endTime, knownTime, barTimes);
         if (count <= 0 || count > 2000) {
             this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
             // コピー準備後は次のイベントで再読込できるようにする。
-            this.loadedStart = 0;
-            this.loadedEnd = 0;
+            this.readState.resetRange();
             return;
         }
 
@@ -222,8 +205,7 @@ public:
 
         if (!updateInPlace && ArrayResize(this.records, count) != count) {
             this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
-            this.loadedStart = 0;
-            this.loadedEnd = 0;
+            this.readState.resetRange();
             return;
         }
 
@@ -248,7 +230,7 @@ public:
 
             this.records[i].clear();
             this.records[i].barTime = barTimes[i];
-            this.records[i].runId = this.resolvedRunId;
+            this.records[i].runId = this.readState.getResolvedRunId();
             while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < barTimes[i]) {
                 previousIndex++;
             }
@@ -275,11 +257,7 @@ public:
 
         this.matchedRecordCount = matched;
         this.supplementedRecordCount = supplemented;
-        this.observationDataVersion = dataVersion;
-        this.observationMaxId = this.reader.getLastReadMaxId();
-        if (readStartTime == startTime) {
-            this.lastObservationFullRefreshTick = nowTick;
-        }
+        this.readState.accept(dataVersion, this.reader.getLastReadMaxId(), readStartTime, startTime, nowTick);
 
         datetime strengthApplyStart = startTime;
         if (updateInPlace) {
@@ -290,10 +268,10 @@ public:
         this.updateStrength(startTime, endTime, knownTime,
             rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester(), strengthApplyStart);
 
-        this.status = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.resolvedRunId)
+        this.status = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
             + " / " + IntegerToString(matched) + "件（補完" + IntegerToString(supplemented)
             + "件） ●対象Run・○過去Run・?記録なし";
-        if (this.resolvedRunId <= 0) {
+        if (this.readState.getResolvedRunId() <= 0) {
             this.status = "M5観測：銘柄・サーバー・モードが一致する記録なし";
         }
         if (this.marketContext.timeFrame == PERIOD_H1) {
@@ -372,6 +350,9 @@ private:
     /** 読み取り専用の観測DB接続。 */
     ZigZagElliotM5ObservationHistoryReader reader;
 
+    /** Run・取得範囲・試行時刻・正常反映済みDB情報。 */
+    M5ObservationReadState readState;
+
     /** 表示範囲だけの通貨強弱履歴を読む専用キャッシュ。 */
     M5ObservationStrengthLoader strengthLoader;
 
@@ -390,9 +371,6 @@ private:
     /** 保存済み観測のうち過去Runから補完した件数。 */
     int supplementedRecordCount;
 
-    /** DB接続が有効な場合true。 */
-    bool connected;
-
     /** 読取対象のLIVEまたはTESTER。 */
     string sourceMode;
 
@@ -401,36 +379,6 @@ private:
 
     /** 通貨強弱DBの参照口座。切替時に別口座のキャッシュを破棄する。 */
     long sourceLogin;
-
-    /** 最後の読込で解決した一つのRun ID。 */
-    long resolvedRunId;
-
-    /** 最後の読込開始時刻。 */
-    datetime loadedStart;
-
-    /** 最後の読込終了時刻。含まない。 */
-    datetime loadedEnd;
-
-    /** 最後の取得時点で知り得た市場時刻。 */
-    datetime lastKnownTime;
-
-    /** 最後に確認した表示時間足の現在バー。 */
-    datetime lastChartBarTime;
-
-    /** DB読込を最後に試みた単調時計。 */
-    ulong lastAttemptTick;
-
-    /** 可視範囲を最後に確認した単調時計。 */
-    ulong lastCheckTick;
-
-    /** 同じ読取接続で正常取得した保存観測の更新番号。0は再利用不可。 */
-    long observationDataVersion;
-
-    /** 正常読込Snapshotの観測ID上限。接続変更・失敗時は0へ戻す。 */
-    long observationMaxId;
-
-    /** 保存観測を全範囲取得した単調時計。 */
-    ulong lastObservationFullRefreshTick;
 
     /** DB・Run・取得状態の表示文。 */
     string status;
@@ -479,21 +427,8 @@ private:
      */
     datetime getIncrementalStart(const ulong fromNowTick, const datetime fromStart,
             const datetime fromEnd, const bool fromInvalidated) {
-        if (Util::isStrategyTester() || fromInvalidated || !this.connected
-                || this.observationMaxId <= 0 || this.resolvedRunId <= 0 || ArraySize(this.records) == 0
-                || fromStart < this.loadedStart || fromStart >= this.loadedEnd || fromEnd < this.loadedEnd
-                || this.lastObservationFullRefreshTick == 0 || fromNowTick < this.lastObservationFullRefreshTick
-                || fromNowTick - this.lastObservationFullRefreshTick >= 60000) {
-            return 0;
-        }
-
-        datetime tailStart = (datetime)((long)this.lastKnownTime / 300 * 300 - 300);
-        tailStart = (datetime)MathMin(tailStart, this.loadedEnd - 300);
-        if (tailStart <= fromStart || tailStart >= fromEnd) {
-            return 0;
-        }
-
-        return tailStart;
+        return this.readState.getIncrementalStart(fromNowTick, fromStart, fromEnd, fromInvalidated,
+            Util::isStrategyTester(), ArraySize(this.records));
     }
 
     /**
@@ -501,11 +436,7 @@ private:
      */
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
             const bool fromInvalidated) {
-        return !Util::isStrategyTester() && !fromInvalidated && this.connected
-            && fromDataVersion > 0 && fromDataVersion == this.observationDataVersion
-            && this.lastObservationFullRefreshTick > 0
-            && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < 60000;
+        return this.readState.canReuseObservations(fromNowTick, fromDataVersion, fromInvalidated, Util::isStrategyTester());
     }
 
     /**
@@ -603,8 +534,7 @@ private:
             this.drawer.invalidateSavedPanel();
         }
 
-        this.observationDataVersion = 0;
-        this.observationMaxId = 0;
+        this.readState.invalidate();
         bool changed = this.status != fromStatus || ArraySize(this.records) > 0;
         ArrayFree(this.records);
         this.matchedRecordCount = 0;

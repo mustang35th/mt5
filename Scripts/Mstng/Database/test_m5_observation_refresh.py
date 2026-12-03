@@ -13,7 +13,66 @@ DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayContr
 READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh'
 
 
+def read_state_class():
+    """Translate the production state class, keeping lifecycle and decision branches."""
+    source = DISPLAY.with_name('M5ObservationReadState.mqh').read_text(encoding='utf-8-sig')
+    source = source[source.index('class M5ObservationReadState'):source.rindex('};') + 2]
+    source = source.replace('class M5ObservationReadState', 'public class M5ObservationReadState')
+    source = re.sub(r'^\s*(public|private):\s*$', '', source, flags=re.M)
+    source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
+    source = re.sub(r'^    (?=(?:(?:bool|long|ulong|void)\s+\w+|M5ObservationReadState)\()', '    public ', source, flags=re.M)
+    source = source.replace('MathMin(', 'Math.Min(')
+    return source
+
+
 class RefreshTests(unittest.TestCase):
+    def test_read_state_lifecycle_and_reconciliation_boundaries(self):
+        fixture = 'using System;\n' + read_state_class() + r'''
+public class StateFixture {
+ static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
+ public string Run(){
+  var state=new M5ObservationReadState();
+  Check(!state.getConnected() && state.getResolvedRunId()==0 && state.getLoadedStart()==0
+   && state.getLoadedEnd()==0 && state.getLastKnownTime()==0 && state.getLastChartBarTime()==0
+   && state.getLastAttemptTick()==0 && state.getLastCheckTick()==0 && state.getObservationDataVersion()==0
+   && state.getObservationMaxId()==0 && state.getLastObservationFullRefreshTick()==0,"initial state");
+  state.setConnected(true);state.setRunId(7);state.markChecked(900);
+  state.beginAttempt(1000,3900,3950,3000,4500);
+  Check(state.getLastAttemptTick()==1000 && state.getLastChartBarTime()==3900 && state.getLastKnownTime()==3950
+   && state.getLoadedStart()==3000 && state.getLoadedEnd()==4500,"attempt records times and range together");
+  Check(!state.canReuseObservations(1000,2,false,false),"attempt is not accepted data");
+  state.accept(2,10,3000,3000,1000);
+  Check(state.getIncrementalStart(16000,3000,4500,false,false,5)==3600,"previous M5 tail");
+  Check(state.canReuseObservations(60999,2,false,false) && !state.canReuseObservations(61000,2,false,false),"60 second boundary");
+  Check(state.getIncrementalStart(61000,3000,4500,false,false,5)==0
+   && state.getIncrementalStart(999,3000,4500,false,false,5)==0,"expiry and clock rollback require full read");
+  Check(state.getIncrementalStart(16000,2700,4500,false,false,5)==0
+   && state.getIncrementalStart(16000,4500,4800,false,false,5)==0
+   && state.getIncrementalStart(16000,3000,4200,false,false,5)==0,"backward or disjoint ranges require full read");
+  Check(state.getIncrementalStart(16000,3000,4500,false,true,5)==0
+   && state.getIncrementalStart(16000,3000,4500,true,false,5)==0
+   && state.getIncrementalStart(16000,3000,4500,false,false,0)==0,"tester invalidation and empty records");
+  Check(!state.canReuseObservations(16000,3,false,false) && !state.canReuseObservations(16000,2,true,false)
+   && !state.canReuseObservations(16000,2,false,true),"new version invalidation and tester disable reuse");
+  state.accept(3,11,3600,3000,16000);
+  Check(state.getObservationDataVersion()==3 && state.getObservationMaxId()==11
+   && state.getLastObservationFullRefreshTick()==1000,"incremental acceptance keeps full refresh deadline");
+  state.invalidate();
+  Check(state.getObservationDataVersion()==0 && state.getObservationMaxId()==0
+   && state.getLastAttemptTick()==1000 && state.getLastCheckTick()==900 && state.getResolvedRunId()==7
+   && state.getLastObservationFullRefreshTick()==1000,"failure invalidates snapshot without changing schedule or run");
+  Check(state.getIncrementalStart(17000,3000,4500,false,false,5)==0,"invalidated snapshot requires full read");
+  state.accept(4,12,3000,3000,18000);state.setConnected(false);
+  Check(!state.canReuseObservations(19000,4,false,false)
+   && state.getIncrementalStart(19000,3000,4500,false,false,5)==0,"disconnected state cannot reuse");
+  state.resetRange();Check(state.getLoadedStart()==0 && state.getLoadedEnd()==0 && state.getLastKnownTime()==3950,"range reset preserves known time");
+  var other=new M5ObservationReadState();other.setRunId(9);
+  Check(state.getResolvedRunId()==7 && other.getObservationMaxId()==0,"state instances independent");
+  return "PASS state lifecycle";
+ }
+}'''
+        self.assertIn('PASS state lifecycle', run_csharp(fixture, '(New-Object StateFixture).Run()'))
+
     def test_strength_application_range_reaches_saved_panel(self):
         body = method(DISPLAY.read_text(encoding='utf-8-sig'), 'updateStrength').replace('NULL', 'null')
         fixture = r'''
@@ -173,11 +232,17 @@ public class Reader {
 }
 public class Fixture {
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
- ulong now=1000,lastCheckTick,lastAttemptTick,lastObservationFullRefreshTick,lastStrengthFullRefreshTick;
- long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200,lastChartBarTime,lastKnownTime,loadedStart,loadedEnd;
- long sourceLogin=1,login=1,resolvedRunId,observationDataVersion,observationMaxId;
+ ulong now=1000,lastStrengthFullRefreshTick;
+ long bar=3600,known=3900,rangeStart=3000,rangeEnd=4200;
+ long sourceLogin=1,login=1;
+ M5ObservationReadState readState=new M5ObservationReadState();
+ ulong lastAttemptTick {get{return readState.getLastAttemptTick();}}
+ ulong lastObservationFullRefreshTick {get{return readState.getLastObservationFullRefreshTick();}}
+ long resolvedRunId {get{return readState.getResolvedRunId();}}
+ long observationDataVersion {get{return readState.getObservationDataVersion();}}
+ bool connected {get{return readState.getConnected();}}
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
- bool connected;Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
+ Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
  M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes;
  int matchedRecordCount,supplementedRecordCount,idReadsAtDraw;
@@ -343,7 +408,7 @@ public class Fixture {
  }
 }
 '''
-        fixture += schedule_class()
+        fixture += schedule_class() + read_state_class()
         result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges()')
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS display scheduling', result)
