@@ -148,6 +148,13 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def saved_panel_cache_fixture():
+    methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+        "prepareSavedPanelData", "invalidateSavedPanel",
+    )).replace("ENUM_TIMEFRAMES", "int")
+    return 'bool savedPanelReady=false;string savedPanelSymbol="";int savedPanelPeriod=0,savedPanelDigits=0;\n' + methods
+
+
 def hour_cache_fixture():
     methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
         "prepareHourRepresentatives", "invalidateHourRepresentatives", "hourRepresentativeIndex",

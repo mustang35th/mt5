@@ -14,6 +14,36 @@ READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryRe
 
 
 class RefreshTests(unittest.TestCase):
+    def test_strength_application_range_reaches_saved_panel(self):
+        body = method(DISPLAY.read_text(encoding='utf-8-sig'), 'updateStrength').replace('NULL', 'null')
+        fixture = r'''
+using System;
+public class Context {public string symbolName="USDJPY";}
+public class Loader {
+ public long appliedStart=3900;public int calls;
+ public void update(object config,string symbol,int[] rows,long start,long end,long known,bool force,long replaced){calls++;}
+ public long getLastAppliedStartTime(){return appliedStart;}
+}
+public class Drawer {public long start,end;public void invalidateSavedPanel(long first,long last){start=first;end=last;}}
+public class Fixture {
+ object config=new object();Context marketContext=new Context();int[] records=new int[0];
+ Loader strengthLoader=new Loader();Drawer drawer=new Drawer();
+ void updateStrength(long fromStart,long fromEnd,long fromKnownTime,bool fromForce,long fromRecordsChangedStart=0){
+''' + body + r'''}
+ public string Run(){
+  updateStrength(3000,4200,3900,false,4200);
+  if(drawer.start!=3900 || drawer.end!=4200)throw new Exception("strength-only suffix invalidation");
+  strengthLoader.appliedStart=3000;updateStrength(3000,4200,3900,false,4200);
+  if(drawer.start!=3000)throw new Exception("failure/full recovery invalidation");
+  strengthLoader.appliedStart=4200;updateStrength(3000,4200,3900,false,4200);
+  if(drawer.start!=drawer.end)throw new Exception("unchanged strength has empty invalidation range");
+  drawer=null;updateStrength(3000,4200,3900,false);
+  if(strengthLoader.calls!=4)throw new Exception("unbound drawer is safe");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
     def test_incremental_insert_query_and_full_refresh_boundaries(self):
         from test_m5_observation_guard_contract import sql_assignments
         from test_m5_observation_history_reader import create_database, add_run, add_observation, BASE_TIME
@@ -117,7 +147,11 @@ public struct M5ObservationHistoryRecord {
 }
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
-public class Drawer {public int invalidations;public void invalidateHourRepresentatives(){invalidations++;}}
+public class Drawer {
+ public int invalidations;public long panelInvalidStart,panelInvalidEnd;
+ public void invalidateHourRepresentatives(){invalidations++;}
+ public void invalidateSavedPanel(long start=0,long end=0){panelInvalidStart=start;panelInvalidEnd=end;}
+}
 public class Reader {
  public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
  public M5ObservationHistoryRecord[] data;public long insertedStart;
@@ -195,6 +229,7 @@ public class Fixture {
   reader.version++;Poll();
   Check(reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
   Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
+  Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
   Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==2,"same grid clears only tail without any record array allocation");
   Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");

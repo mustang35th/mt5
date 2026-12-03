@@ -20,6 +20,10 @@ public:
         this.prefix = fromPrefix;
         this.selectedTime = 0;
         this.panel = NULL;
+        this.savedPanelReady = false;
+        this.savedPanelSymbol = "";
+        this.savedPanelPeriod = PERIOD_CURRENT;
+        this.savedPanelDigits = 0;
         this.hoverTime = 0;
         this.markerCount = 0;
         this.markerXsSorted = false;
@@ -59,6 +63,17 @@ public:
      */
     void invalidateHourRepresentatives() {
         this.hourRepresentativesReady = false;
+    }
+
+    /**
+     * 更新区間に選択時刻が含まれる場合、保存パネルの組み立て結果を無効にする。
+     * 範囲省略時は常に無効化し、次の参照まで表示中の保存値は保持する。
+     */
+    void invalidateSavedPanel(const datetime fromStart = 0, const datetime fromEnd = 0) {
+        if (this.savedPanelData.savedTime >= fromStart
+                && (fromEnd <= 0 || this.savedPanelData.savedTime < fromEnd)) {
+            this.savedPanelReady = false;
+        }
     }
 
     /**
@@ -103,6 +118,7 @@ public:
         this.hourRepresentativeCount = 0;
         this.hourRecordCount = 0;
         this.invalidateHourRepresentatives();
+        this.invalidateSavedPanel();
     }
 
     /**
@@ -187,14 +203,9 @@ public:
             if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
                     && this.savedPanelData.savedTime == this.panel.getSavedTime()) {
                 if (selectedIndex >= 0) {
-                    ElliotPanelSavedAdapter::build(fromRecords[selectedIndex], ChartSymbol(this.chartId),
-                        fromDigits, this.savedPanelData);
-                    if (ChartPeriod(this.chartId) == PERIOD_H1) {
-                        ElliotPanelSavedAdapter::keepH1(this.savedPanelData);
-                    }
+                    this.prepareSavedPanelData(fromRecords[selectedIndex], fromDigits);
                 }
 
-                this.savedPanelData.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
                 this.updatePanelNavigation(fromRecords);
                 if (selectedIndex < 0) {
                     this.savedPanelData.hint += " / 選択時刻は表示範囲外、または読込待ち";
@@ -336,6 +347,18 @@ private:
 
     /** 選択済み保存値。表示範囲外でも現在値に差し替えない。 */
     ElliotPanelData savedPanelData;
+
+    /** 選択した観測のパネル組み立て結果が有効な場合true。 */
+    bool savedPanelReady;
+
+    /** 保存パネルを組み立てたチャート銘柄。 */
+    string savedPanelSymbol;
+
+    /** 保存パネルを組み立てたチャート時間足。 */
+    ENUM_TIMEFRAMES savedPanelPeriod;
+
+    /** 保存パネルを組み立てた価格桁数。 */
+    int savedPanelDigits;
 
     /** ホバー表示中のM5バー開始時刻。0は未表示。 */
     datetime hoverTime;
@@ -872,16 +895,34 @@ private:
     }
 
     /**
+     * 選択・更新通知・表示条件が変わった場合だけ保存パネルのデータを組み立てる。
+     */
+    void prepareSavedPanelData(const M5ObservationHistoryRecord &fromRecord, const int fromDigits) {
+        string symbol = ChartSymbol(this.chartId);
+        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
+        if (this.savedPanelReady && this.savedPanelData.savedTime == fromRecord.barTime
+                && this.savedPanelSymbol == symbol && this.savedPanelPeriod == period
+                && this.savedPanelDigits == fromDigits) {
+            return;
+        }
+
+        ElliotPanelSavedAdapter::build(fromRecord, symbol, fromDigits, this.savedPanelData);
+        if (period == PERIOD_H1) {
+            ElliotPanelSavedAdapter::keepH1(this.savedPanelData);
+        }
+
+        this.savedPanelSymbol = symbol;
+        this.savedPanelPeriod = period;
+        this.savedPanelDigits = fromDigits;
+        this.savedPanelReady = true;
+    }
+
+    /**
      * 選択した保存値の表示データを受け取り、前後移動とホバー状態を更新して表示する。
      */
     void showRecord(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
             const int fromDigits) {
-        ElliotPanelSavedAdapter::build(fromRecords[fromIndex], ChartSymbol(this.chartId),
-            fromDigits, this.savedPanelData);
-        if (ChartPeriod(this.chartId) == PERIOD_H1) {
-            ElliotPanelSavedAdapter::keepH1(this.savedPanelData);
-        }
-
+        this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits);
         this.updatePanelNavigation(fromRecords);
         this.selectedTime = fromRecords[fromIndex].barTime;
         ObjectsDeleteAll(this.chartId, this.prefix + "Hover", 0, -1);
@@ -893,6 +934,7 @@ private:
      * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
      */
     void updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[]) {
+        this.savedPanelData.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
         int previousIndex = -1;
         int nextIndex = -1;
         this.findAdjacentRecordIndexes(fromRecords, this.savedPanelData.savedTime, previousIndex, nextIndex);

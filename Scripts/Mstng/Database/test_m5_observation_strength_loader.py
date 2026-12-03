@@ -86,7 +86,7 @@ public class CurrencyStrengthRankDeltaHistoryProvider {
 }
 public class Fixture {
  const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2,CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;
- CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFullRefreshTick;bool strengthApplied;
+ CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFullRefreshTick;bool strengthApplied;long lastAppliedStartTime;
  int applications;
  M5ObservationHistoryStrength copyStrength(M5ObservationHistoryStrength source){
   applications++;var target=new M5ObservationHistoryStrength();
@@ -158,12 +158,15 @@ public class Fixture {
   provider=strengthProvider;
   before=applications;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications==before,"unchanged history and observations perform zero assignments");
+  Check(lastAppliedStartTime==600300,"no assignment reports exclusive end");
   rows[1998].strength=null;rows[1999].strength=null;
   now++;update(config,"USDJPY",rows,300,600300,600000,false,599700);
   Check(applications-before==2 && rows[1998].strength.runId==7,"two replaced observations are restored even with unchanged strength");
+  Check(lastAppliedStartTime==599700,"report replaced suffix for saved panel invalidation");
   before=applications;provider.changedValue=true;provider.changedAt=599400;
   now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications-before==3,"strength change also reapplies following M5 comparison");
+  Check(lastAppliedStartTime==599400,"report independent strength change");
   before=applications;provider.changedAt=300;
   now+=60000;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications-before==2000 && provider.forced,"periodic historical correction reaches prefix");
@@ -172,6 +175,7 @@ public class Fixture {
   Check(applications==before && provider.forced,"unchanged periodic refresh avoids assignment");
   provider.fail=true;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications-before==2000 && rows[0].strength.runId==0 && rows[1999].strength.runId==0,"failure clears all old values");
+  Check(lastAppliedStartTime==300,"failure invalidates saved panels across the entire applied range");
   provider.fail=false;before=applications;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
   Check(applications-before==2000 && rows[0].strength.runId==7,"recovery restores all without requiring a change notification");
   before=applications;Util.tester=true;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);

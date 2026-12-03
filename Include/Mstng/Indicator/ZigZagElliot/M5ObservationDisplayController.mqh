@@ -286,6 +286,7 @@ public:
             strengthApplyStart = readStartTime;
         }
 
+        this.drawer.invalidateSavedPanel(strengthApplyStart, endTime);
         this.updateStrength(startTime, endTime, knownTime,
             rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester(), strengthApplyStart);
 
@@ -515,6 +516,9 @@ private:
             const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         this.strengthLoader.update(this.config, this.marketContext.symbolName, this.records,
             fromStart, fromEnd, fromKnownTime, fromForce, fromRecordsChangedStart);
+        if (this.drawer != NULL) {
+            this.drawer.invalidateSavedPanel(this.strengthLoader.getLastAppliedStartTime(), fromEnd);
+        }
     }
 
     /**
@@ -596,6 +600,7 @@ private:
     void clearDisplay(const string fromStatus) {
         if (this.drawer != NULL) {
             this.drawer.invalidateHourRepresentatives();
+            this.drawer.invalidateSavedPanel();
         }
 
         this.observationDataVersion = 0;

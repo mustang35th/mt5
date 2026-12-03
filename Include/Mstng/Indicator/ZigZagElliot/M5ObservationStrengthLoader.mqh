@@ -26,6 +26,7 @@ public:
         this.strengthProvider = NULL;
         this.lastStrengthFullRefreshTick = 0;
         this.strengthApplied = false;
+        this.lastAppliedStartTime = 0;
     }
 
     /**
@@ -41,6 +42,7 @@ public:
     void reset() {
         this.lastStrengthFullRefreshTick = 0;
         this.strengthApplied = false;
+        this.lastAppliedStartTime = 0;
         if (this.strengthProvider != NULL) {
             delete this.strengthProvider;
             this.strengthProvider = NULL;
@@ -121,11 +123,13 @@ public:
             }
         }
 
+        this.lastAppliedStartTime = fromEnd;
         for (int i = 0; i < ArraySize(fromRecords); i++) {
             if (loaded && fromRecords[i].barTime < applyStart) {
                 continue;
             }
 
+            this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)fromRecords[i].barTime);
             fromRecords[i].strength = strength;
             if (loaded) {
                 applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
@@ -136,7 +140,15 @@ public:
         this.strengthApplied = loaded;
     }
 
+    /**
+     * 最後に通貨強弱を反映した開始時刻。反映なしの場合はupdateの範囲終端を返す。
+     */
+    datetime getLastAppliedStartTime() { return this.lastAppliedStartTime; }
+
 private:
+    /** 最後に通貨強弱を反映した区間の先頭時刻。 */
+    datetime lastAppliedStartTime;
+
     /** 表示範囲だけの通貨強弱履歴を読む専用キャッシュ。 */
     CurrencyStrengthRankDeltaHistoryProvider *strengthProvider;
 

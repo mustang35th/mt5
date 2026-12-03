@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API
-from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture
+from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
@@ -11,7 +11,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
             "prepareMarkerRates", "findMarkerRateIndex", "shorten",
-            "prepareMarkerSearch"))
+            "prepareMarkerSearch", "showRecord"))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("endTime, this.markerRates)", "endTime, ref this.markerRates)")
@@ -22,18 +22,23 @@ using System;using System.Linq;using System.Globalization;using System.Collectio
 '''+API+registry_fixture()+r'''
 public class MqlRates { public long time; public double low=1; }
 public class M5ObservationHistoryRecord {
- public long barTime,id=1,captureTime;public bool isPreviousRun;
+ public long barTime,id=1,captureTime;public bool isPreviousRun;public int strength;public string strengthStatus="ready";
  public int[] frames={0,1,2,3,4,5,6};
 }
-public class SavedData { public long savedTime;public string hint=""; }
+public class SavedData { public long savedTime,id;public string hint="",strengthStatus="",symbol="";public int strength,digits,frame; }
 public class Panel {
  public bool saved;public long time;
  public bool isSavedMode(){return saved;}public long getSavedAlertId(){return 0;}
  public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
  public void requestBringToFront(){}public void updateSaved(SavedData data){}public void draw(){}
+ public void showSaved(SavedData data){saved=true;time=data.savedTime;}
 }
 public class ElliotPanelSavedAdapter {
- public static void build(M5ObservationHistoryRecord row,string symbol,int digits,SavedData data){data.savedTime=row.barTime;}
+ public static int builds;
+ public static void build(M5ObservationHistoryRecord row,string symbol,int digits,SavedData data){
+  builds++;data.savedTime=row.barTime;data.id=row.id;data.frame=row.frames[4];data.symbol=symbol;data.digits=digits;
+  data.strength=row.strength;data.strengthStatus=row.strengthStatus;
+ }
  public static void keepH1(SavedData data){}
 }
 public class Fixture : MqlApi {
@@ -47,7 +52,8 @@ public class Fixture : MqlApi {
  public bool markerXsSorted;
  int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
  MqlRates[] markerRates=new MqlRates[0];
- string ChartSymbol(long chart){return "EURUSD";}int ChartPeriod(long chart){return period;}
+ string chartSymbol="EURUSD";
+ string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  void updatePanelNavigation(M5ObservationHistoryRecord[] rows){}
  bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows){return false;}
  static int waveColor(int frame){return frame;}
@@ -103,8 +109,38 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5),"reuse after clear");
   return "PASS";
  }
-'''+methods+hour_cache_fixture()+"}\n"
-        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+ public string RunPanelCache(){
+  Objects.Clear();Width=1400;Height=900;ElliotPanelSavedAdapter.builds=0;
+  var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
+  showRecord(rows,0,5);Check(ElliotPanelSavedAdapter.builds==1,"first selection builds once");
+  draw(rows,"ready",5);draw(rows,"ready",5);showRecord(rows,0,5);
+  Check(ElliotPanelSavedAdapter.builds==1,"redraw and repeated selection reuse display data");
+  invalidateSavedPanel(3900,4200);draw(rows,"ready",5);
+  Check(ElliotPanelSavedAdapter.builds==1,"unrelated updated suffix does not rebuild selected record");
+  rows[0].frames[4]=44;invalidateSavedPanel(3600,4200);draw(rows,"ready",5);
+  Check(ElliotPanelSavedAdapter.builds==2 && savedPanelData.frame==44,"same-ID observation correction reaches cache");
+  rows[0].strength=7;invalidateSavedPanel(3300,3900);draw(rows,"ready",5);
+  Check(ElliotPanelSavedAdapter.builds==3 && savedPanelData.strength==7,"independent strength correction rebuilds");
+  rows[0].strength=0;rows[0].strengthStatus="failed";invalidateSavedPanel(3600,3900);draw(rows,"ready",5);
+  Check(savedPanelData.strength==0 && savedPanelData.strengthStatus=="failed","failed strength hides old value");
+  rows[0].strength=8;rows[0].strengthStatus="ready";invalidateSavedPanel(3600,3900);draw(rows,"ready",5);
+  Check(savedPanelData.strength==8 && savedPanelData.strengthStatus=="ready","strength recovery updates cache");
+  rows[0].id=0;invalidateSavedPanel(3600,3900);draw(rows,"ready",5);Check(savedPanelData.id==0,"deletion is visible");
+  int before=ElliotPanelSavedAdapter.builds;
+  invalidateSavedPanel();draw(new[]{rows[1]},"outside",5);
+  Check(savedPanelData.savedTime==3600 && ElliotPanelSavedAdapter.builds==before,"outside range retains selected snapshot");
+  rows[0].id=2;draw(rows,"ready",5);Check(savedPanelData.id==2 && ElliotPanelSavedAdapter.builds==before+1,"returning record rebuilds pending cache");
+  showRecord(rows,1,5);before=ElliotPanelSavedAdapter.builds;
+  draw(rows,"ready",5);Check(ElliotPanelSavedAdapter.builds==before,"new selection is cached");
+  period=PERIOD_H1;draw(rows,"ready",5);Check(ElliotPanelSavedAdapter.builds==before+1,"timeframe switch rebuilds");
+  draw(rows,"ready",3);Check(savedPanelData.digits==3 && ElliotPanelSavedAdapter.builds==before+2,"price digits rebuild");
+  chartSymbol="USDJPY";draw(rows,"ready",3);Check(savedPanelData.symbol=="USDJPY" && ElliotPanelSavedAdapter.builds==before+3,"symbol switch rebuilds");
+  clear();draw(rows,"ready",3);Check(ElliotPanelSavedAdapter.builds==before+4,"clear invalidates cached data");
+  return "PASS panel cache";
+ }
+'''+methods+hour_cache_fixture()+saved_panel_cache_fixture()+"}\n"
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache()")
+        self.assertIn("PASS panel cache", result)
 
 
 if __name__ == "__main__":

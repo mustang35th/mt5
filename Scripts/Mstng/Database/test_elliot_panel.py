@@ -11,7 +11,7 @@ import unittest
 from test_m5_observation_history_reader import (
     ROOT, block_end, code_only, method, run_csharp, table_fixture, extracted_methods,
     table_layout_fixture, frame_fixture, strength_fixture, DRAWER, SAVED_ADAPTER,
-    registry_fixture, text_fit_cache_fixture, hour_cache_fixture,
+    registry_fixture, text_fit_cache_fixture, hour_cache_fixture, saved_panel_cache_fixture,
 )
 
 
@@ -1420,7 +1420,9 @@ public class SavedPanelFixture : MqlApi {
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationGapText",
         ))
-        source += methods + hour_cache_fixture() + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
+        # Direct fixture mutations emulate the controller's observation replacement notifications.
+        source = source.replace('showRecord(records,1,3);', 'invalidateSavedPanel();showRecord(records,1,3);')
+        source += methods + hour_cache_fixture() + saved_panel_cache_fixture() + "}\npublic class ElliotPanelSavedAdapter : MqlApi {\n"
         source += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
             "build", "sourceText", "keepH1",
             "fillPanelStrength", "fillPanelStrengthPeriod", "strengthTitle", "strengthStatusText",
