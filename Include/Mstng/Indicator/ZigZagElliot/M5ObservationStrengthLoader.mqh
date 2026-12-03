@@ -19,6 +19,7 @@ public:
     M5ObservationStrengthLoader() {
         this.strengthProvider = NULL;
         this.lastStrengthFullRefreshTick = 0;
+        this.strengthApplied = false;
     }
 
     /**
@@ -33,6 +34,7 @@ public:
      */
     void reset() {
         this.lastStrengthFullRefreshTick = 0;
+        this.strengthApplied = false;
         if (this.strengthProvider != NULL) {
             delete this.strengthProvider;
             this.strengthProvider = NULL;
@@ -42,10 +44,11 @@ public:
     /**
      * 通貨強弱の表示範囲と直前M5をまとめて読み、観測時刻へ厳密に対応付ける。
      * 失敗時は古いキャッシュを表示せず、波動とは独立した取得状態を残す。
+     * @param fromRecordsChangedStart 観測を置換した開始時刻。0は全件、fromEnd以降は置換なし。
      */
     void update(const ZigZagElliotConfig &fromConfig, const string fromSymbolName,
             M5ObservationHistoryRecord &fromRecords[], const datetime fromStart, const datetime fromEnd,
-            const datetime fromKnownTime, const bool fromForce) {
+            const datetime fromKnownTime, const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         M5ObservationHistoryStrength strength;
         strength.clear();
         strength.enabled = fromConfig.currencyStrengthEnabled;
@@ -57,6 +60,11 @@ public:
         }
 
         bool loaded = false;
+        datetime applyStart = fromRecordsChangedStart;
+        if (!this.strengthApplied || fromForce || Util::isStrategyTester()) {
+            applyStart = 0;
+        }
+
         if (!strength.enabled) {
             strength.status = "無効";
         } else if (strength.baseCurrency == "" || strength.quoteCurrency == ""
@@ -86,7 +94,10 @@ public:
                     || this.lastStrengthFullRefreshTick == 0
                     || nowTick - this.lastStrengthFullRefreshTick >= 60000;
                 // 通常は末尾を再取得し、過去分の遅延保存・修正は定期全範囲読込で反映する。
-                loaded = this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed);
+                loaded = this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed, true);
+                if (loaded && changed) {
+                    applyStart = (datetime)MathMin((long)applyStart, (long)changedStart);
+                }
                 if (loaded && fullRefresh) {
                     this.lastStrengthFullRefreshTick = nowTick;
                 }
@@ -105,12 +116,18 @@ public:
         }
 
         for (int i = 0; i < ArraySize(fromRecords); i++) {
+            if (loaded && fromRecords[i].barTime < applyStart) {
+                continue;
+            }
+
             fromRecords[i].strength = strength;
             if (loaded) {
                 applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
                     fromRecords[i].barTime, fromRecords[i].strength);
             }
         }
+
+        this.strengthApplied = loaded;
     }
 
 private:
@@ -119,6 +136,9 @@ private:
 
     /** 通貨強弱を全範囲取得した単調時計。 */
     ulong lastStrengthFullRefreshTick;
+
+    /** 正常な取得結果を表示配列へ反映済みの場合true。失敗後は全件反映する。 */
+    bool strengthApplied;
 
     /**
      * 同時刻の履歴だけを割り当て、300秒前が欠けている場合は比較しない。

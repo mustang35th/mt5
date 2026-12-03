@@ -1,4 +1,5 @@
 """Exercise the extracted production loader with a controlled history provider."""
+import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
@@ -8,12 +9,51 @@ LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoade
 
 
 class StrengthLoaderTests(unittest.TestCase):
+    def test_provider_notifies_metadata_only_when_requested_and_detects_deletion(self):
+        provider = ROOT / 'Include/Mstng/Strength/CurrencyStrengthRankDeltaHistoryProvider.mqh'
+        source = re.sub(r'\)\s*const\s*\{', ') {', provider.read_text(encoding='utf-8-sig'))
+        methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'samePoint', 'replaceRange'))
+        methods = methods.replace('bool fromChanged,', 'ref bool fromChanged,')
+        methods = methods.replace('ArrayResize(this.points,', 'ArrayResize(ref this.points,')
+        fixture = r'''
+using System;
+public struct CurrencyStrengthPairRankPoint {
+ public long m5BarTime,runId,updatedAt;
+ public string sourceMode;
+ public int baseLongMediumTermAverageRank,quoteLongMediumTermAverageRank,
+  baseMediumShortTermAverageRank,quoteMediumShortTermAverageRank;
+}
+public class ProviderFixture {
+ CurrencyStrengthPairRankPoint[] points=new CurrencyStrengthPairRankPoint[0];int startIndex=0;
+ static int ArraySize<T>(T[] values){return values.Length;}
+ static int ArrayResize(ref CurrencyStrengthPairRankPoint[] values,int size,int reserve){Array.Resize(ref values,size);return size;}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public string Run(){
+  var rows=new[]{new CurrencyStrengthPairRankPoint{m5BarTime=300,runId=1,updatedAt=10,sourceMode="LIVE",
+   baseLongMediumTermAverageRank=2,quoteLongMediumTermAverageRank=7,baseMediumShortTermAverageRank=3,quoteMediumShortTermAverageRank=6}};
+  bool changed=false;Check(replaceRange(300,rows,ref changed) && changed,"initial insert");
+  rows[0].runId=2;rows[0].updatedAt=11;
+  Check(replaceRange(300,rows,ref changed) && !changed && points[0].runId==2,"default chart clients still ignore metadata-only changes");
+  rows[0].runId=3;
+  Check(replaceRange(300,rows,ref changed,true) && changed,"saved panel observes run change");
+  rows[0].updatedAt=12;
+  Check(replaceRange(300,rows,ref changed,true) && changed,"saved panel observes update timestamp");
+  Check(replaceRange(300,rows,ref changed,true) && !changed,"identical points cause no reapplication");
+  rows[0].baseLongMediumTermAverageRank=1;
+  Check(replaceRange(300,rows,ref changed) && changed,"rank changes remain visible for all clients");
+  Check(replaceRange(300,new CurrencyStrengthPairRankPoint[0],ref changed,true) && changed && points.Length==0,"deleted strength data signals clearing");
+  return "PASS";
+ }
+'''
+        self.assertIn('PASS', run_csharp(fixture + methods + '}', '(New-Object ProviderFixture).Run()'))
+
     def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
         source = LOADER.read_text(encoding='utf-8-sig')
         body = extracted_methods(source, ('update', 'reset'))
         body = body.replace('M5ObservationHistoryStrength strength;',
                             'M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();')
-        body = body.replace('fullRefresh, changedStart, changed)', 'fullRefresh, ref changedStart, ref changed)')
+        body = body.replace('fullRefresh, changedStart, changed, true)', 'fullRefresh, ref changedStart, ref changed, true)')
+        body = body.replace('fromRecords[i].strength = strength;', 'fromRecords[i].strength = copyStrength(strength);')
         body = body.replace('delete this.strengthProvider;', 'this.strengthProvider.Dispose();')
         constructor = method(source, 'M5ObservationStrengthLoader').replace('NULL', 'null')
         fixture = 'using System;\n' + strength_fixture() + r'''
@@ -30,12 +70,14 @@ public class M5ObservationHistoryRecord {public long barTime=3600;public M5Obser
 public class CurrencyStrengthRankDeltaHistoryProvider {
  public static int creates,disposes;public static bool constructedTester;
  public int[] points=new[]{1};public int startIndex,refreshes,reopens;public bool fail,forced;
- public long start,end;
+ public long start,end,changedAt;public bool changedValue;
  public CurrencyStrengthRankDeltaHistoryProvider(string file,bool split,bool common,int profile,int weight,bool tester,string baseCurrency,string quoteCurrency){
   if(file!="yearly.sqlite" || !split || !common || profile!=2 || weight!=1 || baseCurrency!="USD" || quoteCurrency!="JPY")throw new Exception("provider parameters");
   creates++;constructedTester=tester;
  }
- public bool refresh(long fromStart,long fromEnd,bool force,ref long changedStart,ref bool changed){
+ public bool refresh(long fromStart,long fromEnd,bool force,ref long changedStart,ref bool changed,bool includeMetadata){
+  if(!includeMetadata)throw new Exception("metadata changes must be observed");
+  changedStart=changedAt;changed=changedValue;
   refreshes++;start=fromStart;end=fromEnd;forced=force;return !fail;
  }
  public string getStatusText(){return "取得失敗（前回履歴を保持）";}
@@ -44,7 +86,19 @@ public class CurrencyStrengthRankDeltaHistoryProvider {
 }
 public class Fixture {
  const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2,CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;
- CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFullRefreshTick;
+ CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFullRefreshTick;bool strengthApplied;
+ int applications;
+ M5ObservationHistoryStrength copyStrength(M5ObservationHistoryStrength source){
+  applications++;var target=new M5ObservationHistoryStrength();
+  foreach(var field in typeof(M5ObservationHistoryStrength).GetFields()){
+   if(field.FieldType==typeof(M5ObservationHistoryStrengthPeriod)){
+    var period=new M5ObservationHistoryStrengthPeriod();
+    foreach(var item in typeof(M5ObservationHistoryStrengthPeriod).GetFields())item.SetValue(period,item.GetValue(field.GetValue(source)));
+    field.SetValue(target,period);
+   }else field.SetValue(target,field.GetValue(source));
+  }
+  return target;
+ }
  ulong now=1000;string baseName="USD",quoteName="JPY";
  ulong GetTickCount64(){return now;}
  string SymbolInfoString(string symbol,int field){if(symbol!="USDJPY")throw new Exception("symbol");return field==1?baseName:quoteName;}
@@ -96,6 +150,34 @@ public class Fixture {
   update(config,"USDJPY",rows,300,900,900,false);
   Check(CurrencyStrengthRankDeltaHistoryProvider.creates==2 && CurrencyStrengthRankDeltaHistoryProvider.constructedTester,"reset recreates provider using current tester context");
   Check(strengthProvider.start==300 && strengthProvider.end==600 && strengthProvider.forced,"lower bound and first full read after reset");
+  reset();Util.tester=false;now=100000;
+  rows=new M5ObservationHistoryRecord[2000];
+  for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=300+i*300};
+  int before=applications;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications-before==2000,"first load applies all even when records report no replacement");
+  provider=strengthProvider;
+  before=applications;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications==before,"unchanged history and observations perform zero assignments");
+  rows[1998].strength=null;rows[1999].strength=null;
+  now++;update(config,"USDJPY",rows,300,600300,600000,false,599700);
+  Check(applications-before==2 && rows[1998].strength.runId==7,"two replaced observations are restored even with unchanged strength");
+  before=applications;provider.changedValue=true;provider.changedAt=599400;
+  now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications-before==3,"strength change also reapplies following M5 comparison");
+  before=applications;provider.changedAt=300;
+  now+=60000;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications-before==2000 && provider.forced,"periodic historical correction reaches prefix");
+  provider.changedValue=false;before=applications;
+  now+=60000;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications==before && provider.forced,"unchanged periodic refresh avoids assignment");
+  provider.fail=true;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications-before==2000 && rows[0].strength.runId==0 && rows[1999].strength.runId==0,"failure clears all old values");
+  provider.fail=false;before=applications;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications-before==2000 && rows[0].strength.runId==7,"recovery restores all without requiring a change notification");
+  before=applications;Util.tester=true;now++;update(config,"USDJPY",rows,300,600300,600000,false,600300);
+  Check(applications-before==2000,"tester retains full application");
+  before=applications;Util.tester=false;now++;update(config,"USDJPY",rows,300,600300,600000,true,600300);
+  Check(applications-before==2000,"explicit invalidation reapplies whole range");
   reset();return "PASS strength loader lifecycle";
  }
 }

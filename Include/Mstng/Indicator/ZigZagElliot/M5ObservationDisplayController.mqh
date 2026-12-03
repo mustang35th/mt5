@@ -167,7 +167,7 @@ public:
         long dataVersion = this.reader.getDataVersion();
         bool invalidated = rangeChanged || sourceChanged || clockRewound || barChanged;
         if (this.canReuseObservations(nowTick, dataVersion, invalidated)) {
-            this.updateStrength(startTime, endTime, knownTime, false);
+            this.updateStrength(startTime, endTime, knownTime, false, endTime);
             this.redraw();
             return;
         }
@@ -263,8 +263,14 @@ public:
         if (readStartTime == startTime) {
             this.lastObservationFullRefreshTick = nowTick;
         }
+
+        datetime strengthApplyStart = startTime;
+        if (updateInPlace) {
+            strengthApplyStart = readStartTime;
+        }
+
         this.updateStrength(startTime, endTime, knownTime,
-            rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester());
+            rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester(), strengthApplyStart);
 
         this.status = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.resolvedRunId)
             + " / " + IntegerToString(matched) + "件（補完" + IntegerToString(supplemented)
@@ -464,9 +470,9 @@ private:
      * 失敗時は古いキャッシュを表示せず、波動とは独立した取得状態を残す。
      */
     void updateStrength(const datetime fromStart, const datetime fromEnd, const datetime fromKnownTime,
-            const bool fromForce) {
+            const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         this.strengthLoader.update(this.config, this.marketContext.symbolName, this.records,
-            fromStart, fromEnd, fromKnownTime, fromForce);
+            fromStart, fromEnd, fromKnownTime, fromForce, fromRecordsChangedStart);
     }
 
     /**

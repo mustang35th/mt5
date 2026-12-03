@@ -153,7 +153,8 @@ public class Fixture {
  static int ArrayResize(ref M5ObservationHistoryRecord[] items,int count){resizes++;Array.Resize(ref items,count);return count;}
  StrengthLoader strengthLoader=new StrengthLoader();
  void clearDisplay(string message){observationMaxId=0;observationDataVersion=0;records=new M5ObservationHistoryRecord[0];status=message;}
- void updateStrength(long start,long end,long knownTime,bool force){strengths++;}
+ long strengthApplyStart;
+ void updateStrength(long start,long end,long knownTime,bool force,long changedStart=0){strengths++;strengthApplyStart=changedStart;}
  void redraw(){draws++;}
 '''
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
@@ -178,14 +179,17 @@ public class Fixture {
    new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
   reader.version++;Poll();
   Check(reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
+  Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
   Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==2,"same grid clears only tail without any record array allocation");
   Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
   reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
   reader.insertedStart=3300;reader.version++;Poll();
   Check(reader.readStart==3300 && records[1].id==4,"late historical insert merges");
+  Check(strengthApplyStart==3300,"late observation insertion invalidates strength from its time");
   reader.insertedStart=0;rangeStart=3300;rangeEnd=4500;known=4200;bar+=300;Poll();
   Check(reader.readStart==3600 && records[0].id==4 && records.Length==4,"forward range reuses overlapping prefix");
+  Check(strengthApplyStart==rangeStart,"range rebuild reapplies all strength");
   reader.data=new[]{new M5ObservationHistoryRecord{id=5,barTime=4200,runId=1}};reader.version++;Poll();
   Check(reader.readStart==3300 && records[0].id==0 && records[3].id==5,"periodic full removes historical deletions");
   reader.run=2;reader.data=new[]{new M5ObservationHistoryRecord{id=6,barTime=3900,runId=2}};reader.version++;Poll();
@@ -221,6 +225,7 @@ public class Fixture {
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
   Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
+  Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");
   Poll();Check(reader.reads==2,"60-second full reconciliation");
   reader.version++;reader.run=2;Poll();Check(reader.reads==3 && resolvedRunId==2,"new run follows external commit");
   reader.version++;Poll();Check(reader.reads==4,"same-bar correction reloads");

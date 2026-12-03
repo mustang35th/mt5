@@ -64,17 +64,19 @@ public:
 
     /**
      * 初回・強制・期間拡張・時刻巻戻りでは全範囲、それ以外は末尾から取得する。
-     * 呼出間隔は利用側で管理する。管理情報だけの更新では表示変更を通知しない。
+     * 呼出間隔は利用側で管理する。既定では管理情報だけの更新を表示変更として通知しない。
      *
      * @param fromCacheStartM5Time 保持開始M5時刻。
      * @param fromTargetM5Time 検索上限のM5時刻。
      * @param fromForce 全範囲を再取得する場合true。
      * @param fromChangedStartM5Time 表示変更がある範囲の開始時刻。
      * @param fromChanged 時刻・順位・取得元が変わった場合、または初回取得時はtrue。
+     * @param fromIncludeMetadataChanges Run番号・更新日時だけの変更も通知する場合true。
      * @return 取得とキャッシュ更新が成功した場合true。正常な0件も含む。
      */
     bool refresh(const datetime fromCacheStartM5Time, const datetime fromTargetM5Time,
-            const bool fromForce, datetime &fromChangedStartM5Time, bool &fromChanged) {
+            const bool fromForce, datetime &fromChangedStartM5Time, bool &fromChanged,
+            const bool fromIncludeMetadataChanges = false) {
         fromChangedStartM5Time = fromTargetM5Time;
         fromChanged = false;
         this.error = false;
@@ -124,7 +126,7 @@ public:
         }
 
         bool rangeChanged = false;
-        if (!this.replaceRange(queryStartM5Time, queriedPoints, rangeChanged)) {
+        if (!this.replaceRange(queryStartM5Time, queriedPoints, rangeChanged, fromIncludeMetadataChanges)) {
             return this.fail("履歴のメモリ確保失敗");
         }
 
@@ -284,7 +286,7 @@ private:
      * 容量は288件単位の余裕を確保し、確保失敗時は元の配列を維持する。
      */
     bool replaceRange(const datetime fromTime, CurrencyStrengthPairRankPoint &fromPoints[],
-            bool &fromChanged) {
+            bool &fromChanged, const bool fromIncludeMetadataChanges = false) {
         int cachedSize = ArraySize(this.points);
         int replaceIndex = this.lowerBound(fromTime);
         int queryCount = ArraySize(fromPoints);
@@ -301,7 +303,7 @@ private:
                     continue;
                 }
 
-                if (!this.sameDisplay(this.points[pointIndex], fromPoints[i])) {
+                if (fromIncludeMetadataChanges || !this.sameDisplay(this.points[pointIndex], fromPoints[i])) {
                     fromChanged = true;
                 }
             } else {
