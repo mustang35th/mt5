@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\MarkerPriceCache.mqh>
 
 /**
@@ -24,10 +25,6 @@ public:
         this.prefix = fromPrefix;
         this.selectedTime = 0;
         this.panel = NULL;
-        this.savedPanelReady = false;
-        this.savedPanelSymbol = "";
-        this.savedPanelPeriod = PERIOD_CURRENT;
-        this.savedPanelDigits = 0;
         this.hoverTime = 0;
         this.markerCount = 0;
         this.markerXsSorted = false;
@@ -65,10 +62,7 @@ public:
      * 範囲省略時は常に無効化し、次の参照まで表示中の保存値は保持する。
      */
     void invalidateSavedPanel(const datetime fromStart = 0, const datetime fromEnd = 0) {
-        if (this.savedPanelData.savedTime >= fromStart
-                && (fromEnd <= 0 || this.savedPanelData.savedTime < fromEnd)) {
-            this.savedPanelReady = false;
-        }
+        this.savedPanelCache.invalidate(fromStart, fromEnd);
     }
 
     /**
@@ -192,17 +186,17 @@ public:
             this.panel.beginDrawBatch();
             this.panel.requestBringToFront();
             if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
-                    && this.savedPanelData.savedTime == this.panel.getSavedTime()) {
+                    && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
                 if (selectedIndex >= 0) {
                     this.prepareSavedPanelData(fromRecords[selectedIndex], fromDigits);
                 }
 
                 this.updatePanelNavigation(fromRecords);
                 if (selectedIndex < 0) {
-                    this.savedPanelData.hint += " / 選択時刻は表示範囲外、または読込待ち";
+                    this.savedPanelCache.data.hint += " / 選択時刻は表示範囲外、または読込待ち";
                 }
 
-                this.panel.updateSaved(this.savedPanelData);
+                this.panel.updateSaved(this.savedPanelCache.data);
             } else {
                 this.panel.draw();
             }
@@ -344,20 +338,8 @@ private:
     /** 共通パネル。所有権は通常版のコントローラーが持つ。 */
     DrawElliotPanel *panel;
 
-    /** 選択済み保存値。表示範囲外でも現在値に差し替えない。 */
-    ElliotPanelData savedPanelData;
-
-    /** 選択した観測のパネル組み立て結果が有効な場合true。 */
-    bool savedPanelReady;
-
-    /** 保存パネルを組み立てたチャート銘柄。 */
-    string savedPanelSymbol;
-
-    /** 保存パネルを組み立てたチャート時間足。 */
-    ENUM_TIMEFRAMES savedPanelPeriod;
-
-    /** 保存パネルを組み立てた価格桁数。 */
-    int savedPanelDigits;
+    /** 保存パネルの表示データと再構築条件。範囲外でも選択値を保持する。 */
+    M5ObservationPanelCache savedPanelCache;
 
     /** ホバー表示中のM5バー開始時刻。0は未表示。 */
     datetime hoverTime;
@@ -703,23 +685,7 @@ private:
      * 選択・更新通知・表示条件が変わった場合だけ保存パネルのデータを組み立てる。
      */
     void prepareSavedPanelData(const M5ObservationHistoryRecord &fromRecord, const int fromDigits) {
-        string symbol = ChartSymbol(this.chartId);
-        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
-        if (this.savedPanelReady && this.savedPanelData.savedTime == fromRecord.barTime
-                && this.savedPanelSymbol == symbol && this.savedPanelPeriod == period
-                && this.savedPanelDigits == fromDigits) {
-            return;
-        }
-
-        ElliotPanelSavedAdapter::build(fromRecord, symbol, fromDigits, this.savedPanelData);
-        if (period == PERIOD_H1) {
-            ElliotPanelSavedAdapter::keepH1(this.savedPanelData);
-        }
-
-        this.savedPanelSymbol = symbol;
-        this.savedPanelPeriod = period;
-        this.savedPanelDigits = fromDigits;
-        this.savedPanelReady = true;
+        this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId), fromDigits);
     }
 
     /**
@@ -731,19 +697,19 @@ private:
         this.updatePanelNavigation(fromRecords);
         this.selectedTime = fromRecords[fromIndex].barTime;
         this.clearHover();
-        this.panel.showSaved(this.savedPanelData);
+        this.panel.showSaved(this.savedPanelCache.data);
     }
 
     /**
      * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
      */
     void updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[]) {
-        this.savedPanelData.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
+        this.savedPanelCache.data.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
         int previousIndex = -1;
         int nextIndex = -1;
-        this.findAdjacentRecordIndexes(fromRecords, this.savedPanelData.savedTime, previousIndex, nextIndex);
-        this.savedPanelData.canPrevious = previousIndex >= 0;
-        this.savedPanelData.canNext = nextIndex >= 0;
+        this.findAdjacentRecordIndexes(fromRecords, this.savedPanelCache.data.savedTime, previousIndex, nextIndex);
+        this.savedPanelCache.data.canPrevious = previousIndex >= 0;
+        this.savedPanelCache.data.canNext = nextIndex >= 0;
         datetime previousTime = 0;
         datetime nextTime = 0;
         if (previousIndex >= 0) {
@@ -753,15 +719,15 @@ private:
             nextTime = fromRecords[nextIndex].barTime;
         }
 
-        datetime comparisonTime = this.savedPanelData.savedTime;
+        datetime comparisonTime = this.savedPanelCache.data.savedTime;
         if (ChartPeriod(this.chartId) == PERIOD_H1) {
             comparisonTime = comparisonTime / 3600 * 3600;
             previousTime = previousTime / 3600 * 3600;
             nextTime = nextTime / 3600 * 3600;
-            this.savedPanelData.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
+            this.savedPanelCache.data.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
             string hourlyGap = navigationGapText(comparisonTime, previousTime, nextTime);
             if (hourlyGap != "") {
-                this.savedPanelData.hint += " / " + hourlyGap;
+                this.savedPanelCache.data.hint += " / " + hourlyGap;
             }
 
             return;
@@ -769,7 +735,7 @@ private:
 
         string gap = navigationGapText(comparisonTime, previousTime, nextTime);
         if (gap != "") {
-            this.savedPanelData.hint = gap + " / M1は未収録";
+            this.savedPanelCache.data.hint = gap + " / M1は未収録";
         }
     }
 

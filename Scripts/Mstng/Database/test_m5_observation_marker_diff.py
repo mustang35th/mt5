@@ -49,7 +49,7 @@ public class Fixture : MqlApi {
  string prefix="Saved-";
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
  HoverStub hover=new HoverStub();
- Panel panel=new Panel();SavedData savedPanelData=new SavedData();
+ Panel panel=new Panel();
  public int markerCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;
  public bool markerXsSorted;
@@ -123,27 +123,36 @@ public class Fixture : MqlApi {
   invalidateSavedPanel(3900,4200);draw(rows,"ready",5);
   Check(ElliotPanelSavedAdapter.builds==1,"unrelated updated suffix does not rebuild selected record");
   rows[0].frames[4]=44;invalidateSavedPanel(3600,4200);draw(rows,"ready",5);
-  Check(ElliotPanelSavedAdapter.builds==2 && savedPanelData.frame==44,"same-ID observation correction reaches cache");
+  Check(ElliotPanelSavedAdapter.builds==2 && savedPanelCache.data.frame==44,"same-ID observation correction reaches cache");
   rows[0].strength=7;invalidateSavedPanel(3300,3900);draw(rows,"ready",5);
-  Check(ElliotPanelSavedAdapter.builds==3 && savedPanelData.strength==7,"independent strength correction rebuilds");
+  Check(ElliotPanelSavedAdapter.builds==3 && savedPanelCache.data.strength==7,"independent strength correction rebuilds");
   rows[0].strength=0;rows[0].strengthStatus="failed";invalidateSavedPanel(3600,3900);draw(rows,"ready",5);
-  Check(savedPanelData.strength==0 && savedPanelData.strengthStatus=="failed","failed strength hides old value");
+  Check(savedPanelCache.data.strength==0 && savedPanelCache.data.strengthStatus=="failed","failed strength hides old value");
   rows[0].strength=8;rows[0].strengthStatus="ready";invalidateSavedPanel(3600,3900);draw(rows,"ready",5);
-  Check(savedPanelData.strength==8 && savedPanelData.strengthStatus=="ready","strength recovery updates cache");
-  rows[0].id=0;invalidateSavedPanel(3600,3900);draw(rows,"ready",5);Check(savedPanelData.id==0,"deletion is visible");
+  Check(savedPanelCache.data.strength==8 && savedPanelCache.data.strengthStatus=="ready","strength recovery updates cache");
+  rows[0].id=0;invalidateSavedPanel(3600,3900);draw(rows,"ready",5);Check(savedPanelCache.data.id==0,"deletion is visible");
   int before=ElliotPanelSavedAdapter.builds;
   invalidateSavedPanel();draw(new[]{rows[1]},"outside",5);
-  Check(savedPanelData.savedTime==3600 && ElliotPanelSavedAdapter.builds==before,"outside range retains selected snapshot");
-  rows[0].id=2;draw(rows,"ready",5);Check(savedPanelData.id==2 && ElliotPanelSavedAdapter.builds==before+1,"returning record rebuilds pending cache");
+  Check(savedPanelCache.data.savedTime==3600 && ElliotPanelSavedAdapter.builds==before,"outside range retains selected snapshot");
+  rows[0].id=2;draw(rows,"ready",5);Check(savedPanelCache.data.id==2 && ElliotPanelSavedAdapter.builds==before+1,"returning record rebuilds pending cache");
   showRecord(rows,1,5);before=ElliotPanelSavedAdapter.builds;
   draw(rows,"ready",5);Check(ElliotPanelSavedAdapter.builds==before,"new selection is cached");
   period=PERIOD_H1;draw(rows,"ready",5);Check(ElliotPanelSavedAdapter.builds==before+1,"timeframe switch rebuilds");
-  draw(rows,"ready",3);Check(savedPanelData.digits==3 && ElliotPanelSavedAdapter.builds==before+2,"price digits rebuild");
-  chartSymbol="USDJPY";draw(rows,"ready",3);Check(savedPanelData.symbol=="USDJPY" && ElliotPanelSavedAdapter.builds==before+3,"symbol switch rebuilds");
+  draw(rows,"ready",3);Check(savedPanelCache.data.digits==3 && ElliotPanelSavedAdapter.builds==before+2,"price digits rebuild");
+  chartSymbol="USDJPY";draw(rows,"ready",3);Check(savedPanelCache.data.symbol=="USDJPY" && ElliotPanelSavedAdapter.builds==before+3,"symbol switch rebuilds");
   clear();draw(rows,"ready",3);Check(ElliotPanelSavedAdapter.builds==before+4,"clear invalidates cached data");
+  var separate=new M5ObservationPanelCache();
+  separate.prepare(rows[1],chartSymbol,period,3);before=ElliotPanelSavedAdapter.builds;
+  separate.invalidate(3600,3900);separate.prepare(rows[1],chartSymbol,period,3);
+  Check(ElliotPanelSavedAdapter.builds==before,"update end is exclusive");
+  separate.invalidate(3900,4200);
+  Check(separate.data.savedTime==3900 && separate.data.id==rows[1].id,"invalidation preserves snapshot");
+  draw(rows,"ready",3);Check(ElliotPanelSavedAdapter.builds==before,"separate cache invalidation is isolated");
+  separate.prepare(rows[1],chartSymbol,period,3);
+  Check(ElliotPanelSavedAdapter.builds==before+1,"update start is inclusive");
   return "PASS panel cache";
  }
-'''+rate_cache_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture()+"}\n"
+'''+rate_cache_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
         result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache()")
         self.assertIn("PASS panel cache", result)
 

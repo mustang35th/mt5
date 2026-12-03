@@ -148,11 +148,17 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
-def saved_panel_cache_fixture():
-    methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+def saved_panel_cache_fixture(data_type="ElliotPanelData"):
+    forwarding = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
         "prepareSavedPanelData", "invalidateSavedPanel",
     )).replace("ENUM_TIMEFRAMES", "int")
-    return 'bool savedPanelReady=false;string savedPanelSymbol="";int savedPanelPeriod=0,savedPanelDigits=0;\n' + methods
+    source = DRAWER.with_name("M5ObservationPanelCache.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, ("prepare", "invalidate")).replace("ENUM_TIMEFRAMES", "int")
+    return ('M5ObservationPanelCache savedPanelCache=new M5ObservationPanelCache();\n'
+            'public class M5ObservationPanelCache {\n'
+            f'public {data_type} data=new {data_type}();\n'
+            'bool savedPanelReady=false;string savedPanelSymbol="";int savedPanelPeriod=0,savedPanelDigits=0;\n'
+            + methods + '}\n' + forwarding)
 
 
 def hour_cache_fixture():

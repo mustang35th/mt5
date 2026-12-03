@@ -1336,7 +1336,6 @@ public class SavedPanelFixture : MqlApi {
     void clearHover() { ObjectsDeleteAll(chartId,prefix+"Hover");hoverTime=0; }
     int markerCount=3,checks;
     int[] markerIndexes={0,1,2};
-    ElliotPanelData savedPanelData=new ElliotPanelData();
     SavedPanelStub panel=new SavedPanelStub();
     static string ChartSymbol(long chart) { return "USDJPY"; }
     void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
@@ -1391,7 +1390,7 @@ public class SavedPanelFixture : MqlApi {
         Check(!panel.shown.frames[6].row.hasPointRate && !panel.shown.frames[5].row.hasData,"missing metrics and whole saved timeframe remain unknown");
         Check(!panel.shown.frames[6].row.hasGmmaCrossCount && ElliotTableFormatter.gmmaCellText(panel.shown.frames[6].row,1)=="?","saved adapter preserves missing GMMA even when its stored numeric field is zero");
         markerCount=0;updatePanelNavigation(records);
-        Check(!savedPanelData.canPrevious && !savedPanelData.canNext,"no drawn records disables both navigation directions without replacing snapshot");
+        Check(!savedPanelCache.data.canPrevious && !savedPanelCache.data.canNext,"no drawn records disables both navigation directions without replacing snapshot");
         record.id=0;showRecord(records,1,3);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
         currentPeriod=PERIOD_H1;record.id=1;markerCount=1;markerIndexes=new int[]{2};
