@@ -359,7 +359,7 @@ public:
         }
 
         this.drawer.draw(this.markers, Constant::PREFIX_FIXED + "TextMTF_3in3", fromKnownTime,
-            this.entryVerticalLineEnabled);
+            this.entryVerticalLineEnabled, true);
         this.updatePanelNavigation();
     }
 

@@ -14,6 +14,12 @@ struct ZigZagElliotAlertTooltipOverride {
     string originalTooltip;
 
     string appliedTooltip;
+
+    /** 今回最後に要求された保存ツールチップ。 */
+    string requestedTooltip;
+
+    /** 今回の描画で通常ラベルの代わりに使用した場合true。 */
+    bool used;
 };
 
 /**
@@ -34,7 +40,7 @@ public:
     /**
      * この履歴インスタンスの接頭辞を保持する。
      */
-    DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix) {
+    DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix) : objects(true) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
     }
@@ -44,16 +50,12 @@ public:
      */
     void clear() {
         this.objects.clear();
+        this.entryObjects.clear();
         for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
-            if (ObjectFind(this.chartId, this.tooltipOverrides[i].objectName) >= 0
-                    && ObjectGetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP)
-                        == this.tooltipOverrides[i].appliedTooltip) {
-                ObjectSetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP,
-                    this.tooltipOverrides[i].originalTooltip);
-            }
+            this.tooltipOverrides[i].used = false;
         }
 
-        ArrayFree(this.tooltipOverrides);
+        this.finishTooltipOverrides();
         ObjectsDeleteAll(this.chartId, this.prefix + "Marker-");
         ObjectsDeleteAll(this.chartId, this.prefix + "MarkerLink-");
         DrawZigZagElliotEntryLines::clear(this.chartId, this.prefix + "EntryLine-");
@@ -69,11 +71,26 @@ public:
     void drawEntryLines(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
             const datetime fromKnownTime, const bool fromEnabled) {
         string entryLinePrefix = this.prefix + "EntryLine-";
-        DrawZigZagElliotEntryLines::clear(this.chartId, entryLinePrefix);
+        this.entryObjects.begin(this.chartId);
         if (!fromEnabled) {
+            this.entryObjects.finish();
+
             return;
         }
 
+        int count = ArraySize(fromMarkers);
+        long entryKeys[];
+        bool drawn[];
+        if (ArrayResize(entryKeys, count) != count || ArrayResize(drawn, count) != count) {
+            return;
+        }
+
+        for (int i = 0; i < count; i++) {
+            entryKeys[i] = this.entryKey(fromMarkers[i]);
+        }
+
+        ArraySort(entryKeys);
+        ArrayInitialize(drawn, false);
         MarketContext marketContext(ChartSymbol(this.chartId), (ENUM_TIMEFRAMES)ChartPeriod(this.chartId));
         for (int i = 0; i < ArraySize(fromMarkers); i++) {
             if (fromMarkers[i].isEntry != 1 || fromMarkers[i].barTime <= 0
@@ -84,11 +101,21 @@ public:
                 continue;
             }
 
+            // 同一足・方向の保存記録が複数ある場合は、従来どおり先頭の判定日時を採用する。
+            int keyIndex = ArrayBsearch(entryKeys, this.entryKey(fromMarkers[i]));
+            if (keyIndex < 0 || drawn[keyIndex]) {
+                continue;
+            }
+
             marketContext.setTimeFrame(fromMarkers[i].timeFrame);
-            DrawZigZagElliotEntryLines::draw(marketContext, fromMarkers[i].barTime,
+            if (DrawZigZagElliotEntryLines::draw(marketContext, fromMarkers[i].barTime,
                 fromMarkers[i].serverTime, fromMarkers[i].jstTime, fromMarkers[i].side == "BUY",
-                this.chartId, entryLinePrefix);
+                    this.chartId, entryLinePrefix, GetPointer(this.entryObjects))) {
+                drawn[keyIndex] = true;
+            }
         }
+
+        this.entryObjects.finish();
     }
 
     /**
@@ -105,14 +132,17 @@ public:
      * @param fromExistingTextPrefix 重複を避ける通常ラベルの接頭辞。空は重複検査なし。
      * @param fromKnownTime 表示してよい判定時刻の上限。0は制限なし。
      * @param fromEntryLinesEnabled 保存済みENTRYの縦線を表示する場合true。
-     * @param fromReuseObjects 履歴専用画面で既存の目印を再利用する場合true。
+     * @param fromReuseObjects 既存の目印を再利用し、今回不要な目印だけを削除する場合true。
      */
     void draw(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
             const string fromExistingTextPrefix = "", const datetime fromKnownTime = 0,
             const bool fromEntryLinesEnabled = false, const bool fromReuseObjects = false) {
-        bool reuseObjects = fromReuseObjects && fromExistingTextPrefix == "" && !fromEntryLinesEnabled;
-        if (!reuseObjects) {
+        if (!fromReuseObjects) {
             this.clear();
+        }
+
+        for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
+            this.tooltipOverrides[i].used = false;
         }
 
         this.objects.begin(this.chartId);
@@ -122,6 +152,7 @@ public:
         int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         if (chartWidth <= 20 || chartHeight <= 40) {
             this.objects.finish();
+            this.finishTooltipOverrides();
             return;
         }
 
@@ -186,18 +217,18 @@ public:
             if (!this.objects.ensure(name, OBJ_LABEL)) {
                 continue;
             }
-            ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-            ObjectSetInteger(this.chartId, name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-            ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, textX);
-            ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, textY);
-            ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, 20);
-            ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, this.textColor(fromMarkers[i]));
-            ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
-            ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
-            ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, 10);
-            ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic");
-            ObjectSetString(this.chartId, name, OBJPROP_TEXT, fromMarkers[i].text);
-            ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, this.tooltip(fromMarkers[i]));
+            this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+            this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+            this.objects.setInteger(name, OBJPROP_XDISTANCE, textX);
+            this.objects.setInteger(name, OBJPROP_YDISTANCE, textY);
+            this.objects.setInteger(name, OBJPROP_FONTSIZE, 20);
+            this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarkers[i]));
+            this.objects.setInteger(name, OBJPROP_SELECTABLE, false);
+            this.objects.setInteger(name, OBJPROP_HIDDEN, true);
+            this.objects.setInteger(name, OBJPROP_ZORDER, 10);
+            this.objects.setString(name, OBJPROP_FONT, "MS Gothic");
+            this.objects.setString(name, OBJPROP_TEXT, fromMarkers[i].text);
+            this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltip(fromMarkers[i]));
 
             if (textY != initialY) {
                 this.drawLink(fromMarkers[i], textX + width / 2, textY + height / 2);
@@ -205,11 +236,15 @@ public:
         }
 
         this.objects.finish();
+        this.finishTooltipOverrides();
     }
 
 private:
     /** 目印と引出線の所有一覧。 */
     DrawChartObjectRegistry objects;
+
+    /** 保存ENTRY縦線の所有一覧。通常線との交代・手動削除を毎回確認する。 */
+    DrawChartObjectRegistry entryObjects;
 
     /** 表示先チャート。 */
     long chartId;
@@ -222,6 +257,18 @@ private:
 
     /** 通常ラベルへ設定したツールチップ。 */
     ZigZagElliotAlertTooltipOverride tooltipOverrides[];
+
+    /**
+     * 足・時間足・方向を検索用のキーにする。標準時間足の最大値MN1は49153。
+     */
+    long entryKey(const ZigZagElliotAlertHistoryMarker &fromMarker) {
+        long key = (long)fromMarker.barTime * 100000 + (long)fromMarker.timeFrame * 2;
+        if (fromMarker.side == "BUY") {
+            key++;
+        }
+
+        return key;
+    }
 
     /**
      * 元のツールチップを一度だけ保持して、保存時点の情報へ切り替える。
@@ -243,10 +290,47 @@ private:
 
             this.tooltipOverrides[index].objectName = fromName;
             this.tooltipOverrides[index].originalTooltip = ObjectGetString(this.chartId, fromName, OBJPROP_TOOLTIP);
+            this.tooltipOverrides[index].appliedTooltip = "";
         }
 
-        this.tooltipOverrides[index].appliedTooltip = fromTooltip;
-        ObjectSetString(this.chartId, fromName, OBJPROP_TOOLTIP, fromTooltip);
+        this.tooltipOverrides[index].used = true;
+        this.tooltipOverrides[index].requestedTooltip = fromTooltip;
+    }
+
+    /**
+     * 通常ラベルへ最後の要求だけを反映し、今回重複しなかったラベルは元に戻す。
+     * 他の描画処理による変更は復元時に上書きしない。
+     */
+    void finishTooltipOverrides() {
+        int count = 0;
+        for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
+            bool keep = this.tooltipOverrides[i].used;
+            if (keep) {
+                string currentTooltip = ObjectGetString(this.chartId,
+                    this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP);
+                if (currentTooltip != this.tooltipOverrides[i].appliedTooltip) {
+                    this.tooltipOverrides[i].originalTooltip = currentTooltip;
+                }
+
+                if (currentTooltip == this.tooltipOverrides[i].requestedTooltip
+                        || ObjectSetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP,
+                            this.tooltipOverrides[i].requestedTooltip)) {
+                    this.tooltipOverrides[i].appliedTooltip = this.tooltipOverrides[i].requestedTooltip;
+                }
+            } else if (ObjectFind(this.chartId, this.tooltipOverrides[i].objectName) >= 0
+                    && ObjectGetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP)
+                        == this.tooltipOverrides[i].appliedTooltip) {
+                keep = !ObjectSetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP,
+                    this.tooltipOverrides[i].originalTooltip);
+            }
+
+            if (keep) {
+                this.tooltipOverrides[count] = this.tooltipOverrides[i];
+                count++;
+            }
+        }
+
+        ArrayResize(this.tooltipOverrides, count);
     }
 
     /**
@@ -450,6 +534,22 @@ private:
     }
 
     /**
+     * 引出線の端点が変わった場合だけ移動する。
+     */
+    bool moveLinkPoint(const string fromName, const int fromPoint,
+            const datetime fromTime, const double fromPrice) {
+        long currentTime = 0;
+        double currentPrice = 0;
+        if (ObjectGetInteger(this.chartId, fromName, OBJPROP_TIME, fromPoint, currentTime)
+                && ObjectGetDouble(this.chartId, fromName, OBJPROP_PRICE, fromPoint, currentPrice)
+                && currentTime == (long)fromTime && currentPrice == fromPrice) {
+            return true;
+        }
+
+        return ObjectMove(this.chartId, fromName, fromPoint, fromTime, fromPrice);
+    }
+
+    /**
      * 表示文字をずらした場合だけ、保存座標から文字へ引出線を描く。
      */
     void drawLink(const ZigZagElliotAlertHistoryMarker &fromMarker, const int fromX, const int fromY) {
@@ -463,19 +563,19 @@ private:
 
         string name = this.prefix + "MarkerLink-" + IntegerToString(fromMarker.alertId);
         if (!this.objects.ensure(name, OBJ_TREND)
-                || !ObjectMove(this.chartId, name, 0, fromMarker.barTime, fromMarker.price)
-                || !ObjectMove(this.chartId, name, 1, displayTime, displayPrice)) {
+                || !this.moveLinkPoint(name, 0, fromMarker.barTime, fromMarker.price)
+                || !this.moveLinkPoint(name, 1, displayTime, displayPrice)) {
             return;
         }
 
-        ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, clrDimGray);
-        ObjectSetInteger(this.chartId, name, OBJPROP_STYLE, STYLE_DOT);
-        ObjectSetInteger(this.chartId, name, OBJPROP_RAY_LEFT, false);
-        ObjectSetInteger(this.chartId, name, OBJPROP_RAY_RIGHT, false);
-        ObjectSetInteger(this.chartId, name, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, name, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, name, OBJPROP_BACK, true);
-        ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, "\n");
+        this.objects.setInteger(name, OBJPROP_COLOR, clrDimGray);
+        this.objects.setInteger(name, OBJPROP_STYLE, STYLE_DOT);
+        this.objects.setInteger(name, OBJPROP_RAY_LEFT, false);
+        this.objects.setInteger(name, OBJPROP_RAY_RIGHT, false);
+        this.objects.setInteger(name, OBJPROP_SELECTABLE, false);
+        this.objects.setInteger(name, OBJPROP_HIDDEN, true);
+        this.objects.setInteger(name, OBJPROP_BACK, true);
+        this.objects.setString(name, OBJPROP_TOOLTIP, "\n");
     }
 };
 

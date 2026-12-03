@@ -3,6 +3,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 
 /**
  * ENTRY成立時の発生足と判定日時を固定縦線として保持する。
@@ -19,11 +20,12 @@ public:
      * @param fromIsBuy BUYの場合true。
      * @param fromChartId 描画先チャート。0は現在のチャート。
      * @param fromPrefix DB表示の所有接頭辞。空は通常線。DB線は同位置の通常線を優先する。
+     * @param fromObjects 保存線の所有一覧。指定時は変更した設定だけを更新する。
      * @return 描画済み、または描画に成功した場合true。
      */
     static bool draw(MarketContext &fromMarketContext, const datetime fromBarTime,
             const datetime fromServerTime, const datetime fromJstTime, const bool fromIsBuy,
-            const long fromChartId = 0, const string fromPrefix = "") {
+            const long fromChartId = 0, const string fromPrefix = "", DrawChartObjectRegistry *fromObjects = NULL) {
         if (fromBarTime <= 0 || fromServerTime <= 0) {
             return false;
         }
@@ -47,7 +49,7 @@ public:
         }
 
         string objectName = prefix + key;
-        if (ObjectFind(fromChartId, objectName) >= 0) {
+        if (fromObjects == NULL && ObjectFind(fromChartId, objectName) >= 0) {
             return true;
         }
 
@@ -60,6 +62,29 @@ public:
             + " " + side + " ENTRY\n"
             + "判定: " + TimeToString(fromServerTime, TIME_DATE | TIME_SECONDS) + " SRV\n"
             + "判定: " + jstText + " JST";
+
+        if (fromObjects != NULL) {
+            if (!fromObjects.ensure(objectName, OBJ_VLINE)) {
+                return false;
+            }
+
+            // 保存線は通常線と違い、Run切替や保存内容の更新を反映する。
+            if (!setSavedInteger(fromChartId, objectName, OBJPROP_TIME, (long)fromBarTime)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_COLOR, lineColor)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_STYLE, STYLE_DOT)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_WIDTH, 1)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_BACK, true)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_RAY, false)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_SELECTABLE, false)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_SELECTED, false)
+                    || !setSavedInteger(fromChartId, objectName, OBJPROP_HIDDEN, true)
+                    || (ObjectGetString(fromChartId, objectName, OBJPROP_TOOLTIP) != tooltip
+                        && !ObjectSetString(fromChartId, objectName, OBJPROP_TOOLTIP, tooltip))) {
+                return false;
+            }
+
+            return true;
+        }
 
         if (!ObjectCreate(fromChartId, objectName, OBJ_VLINE, 0, fromBarTime, 0.0)) {
             return false;
@@ -121,6 +146,20 @@ public:
     }
 
 private:
+    /**
+     * 保存線の整数設定を変更時だけ送信する。通常線による削除後も実体を確認する。
+     */
+    static bool setSavedInteger(const long fromChartId, const string fromName,
+            const ENUM_OBJECT_PROPERTY_INTEGER fromProperty, const long fromValue) {
+        long currentValue = 0;
+        if (ObjectGetInteger(fromChartId, fromName, fromProperty, 0, currentValue)
+                && currentValue == fromValue) {
+            return true;
+        }
+
+        return ObjectSetInteger(fromChartId, fromName, fromProperty, fromValue);
+    }
+
     /**
      * 通常の波動再描画で削除されない専用接頭辞を返す。
      *
