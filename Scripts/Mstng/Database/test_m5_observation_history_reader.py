@@ -162,6 +162,30 @@ def saved_panel_cache_fixture(data_type="ElliotPanelData"):
             + methods + '}\n' + forwarding)
 
 
+def marker_hit_fixture():
+    source = DRAWER.with_name("MarkerHitIndex.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, ("reset", "clear", "reserve", "add", "getCount", "getRecordIndex",
+                                         "getX", "getY", "prepareMarkerSearch", "findNearestMarker"))
+    methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
+    methods = methods.replace("int distanceX =", "candidateChecks++;int distanceX =")
+    methods = methods.replace("int middleIndex =", "searchChecks++;int middleIndex =")
+    aliases = ''.join(f'int[] {name} {{get{{return markerHits.{name};}}set{{markerHits.{name}=value;}}}}\n'
+                      for name in ('markerXs', 'markerYs', 'markerIndexes'))
+    aliases += ''.join(f'{kind} {name} {{get{{return markerHits.{name};}}set{{markerHits.{name}=value;}}}}\n'
+                       for kind, name in (('int', 'markerCount'), ('bool', 'markerXsSorted'), ('int', 'candidateChecks'), ('int', 'searchChecks')))
+    return r'''
+ MarkerHitIndex markerHits=new MarkerHitIndex();
+ public class MarkerHitIndex {
+  public int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
+  public int markerCount,candidateChecks,searchChecks;public bool markerXsSorted,failAllocation;
+  static int ArraySize<T>(T[] values){return values.Length;}
+  static int MathMin(int first,int second){return Math.Min(first,second);}
+  static int MathAbs(int value){return Math.Abs(value);}
+  int ArrayResize(ref int[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
+  static void ArrayFree(ref int[] values){values=new int[0];}
+''' + methods + '}\n' + aliases
+
+
 def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("findAdjacent", "gapText")).replace("ENUM_TIMEFRAMES", "int")
@@ -197,7 +221,7 @@ def hour_cache_fixture():
   hourBuilds++;if(hourAllocationFails)return -1;
   Array.Resize(ref values,count);return count;
  }
-''' + methods + "}\n" + forwarding + navigation_fixture()
+''' + methods + "}\n" + forwarding + navigation_fixture() + marker_hit_fixture()
 
 
 def run_csharp(source, script, payload=None):
@@ -963,8 +987,7 @@ public class NavigationFixture {
     static int ChartPeriod(long chart) { return 5; }
     const long Bar=1795500000;
     string prefix="Fixture-";
-    int markerCount,checks,showCalls,shownDigits;
-    int[] markerIndexes=new int[0];
+    int checks,showCalls,shownDigits;
     PanelNavigationStub panel=new PanelNavigationStub();
     M5ObservationHistoryRecord[] shownRecords;
     static int ArraySize<T>(T[] values) { return values.Length; }

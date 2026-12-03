@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp
+from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, marker_hit_fixture
 
 
 def rate_cache_fixture():
@@ -55,7 +55,7 @@ public class M5ObservationHistoryRecord {
 }
 public class Fixture {
     const int PERIOD_CURRENT=0,PERIOD_H1=16385,clrSilver=10,clrDimGray=11,clrGold=12,ANCHOR_CENTER=0;
-    int chartId=0,markerCount,calls,lastPeriod,lastColor;
+    int chartId=0,calls,lastPeriod,lastColor;
     long selectedTime,lastStart,lastEnd,convertedTime;
     double convertedLow;
     bool fail;
@@ -73,7 +73,6 @@ public class Fixture {
     int nextX=30,nextY=40;
     string lastName,lastText;
     MqlRates[] input=new MqlRates[0];
-    int[] markerXs=new int[20],markerYs=new int[20],markerIndexes=new int[20];
     static int ArraySize<T>(T[] values) {return values.Length;}
     static int MathMax(int left,int right) {return Math.Max(left,right);}
     static int MathMin(int left,int right) {return Math.Min(left,right);}
@@ -96,6 +95,7 @@ public class Fixture {
     }
     static void Check(bool ok) {if(!ok) throw new Exception("marker rates mismatch");}
     public string Run() {
+        markerHits.reserve(20);
         var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},
             new M5ObservationHistoryRecord{barTime=3900},new M5ObservationHistoryRecord{barTime=4200}};
         input=new[]{new MqlRates{time=3600,low=1.1},new MqlRates{time=4200,low=1.2}};
@@ -176,7 +176,7 @@ public class Fixture {
     }
 '''
         source = re.sub(r"(?<!\.)\b(markerRates|markerRateCount|findMarkerRateIndex)\b", r"markerPriceCache.\1", source)
-        self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + methods + "}",
+        self.assertIn("PASS cache", run_csharp(source + rate_cache_fixture() + marker_hit_fixture() + methods + "}",
                                                "(New-Object Fixture).Run(); (New-Object Fixture).RunCache()"))
 
 

@@ -50,10 +50,8 @@ public class Fixture : MqlApi {
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
  HoverStub hover=new HoverStub();
  Panel panel=new Panel();
- public int markerCount,chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
+ public int chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;
- public bool markerXsSorted;
- int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
  long SeriesInfoInteger(string symbol,int frame,int property){return 0;}
  ulong GetTickCount64(){return 0;}

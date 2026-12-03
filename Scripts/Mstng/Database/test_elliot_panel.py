@@ -1334,12 +1334,12 @@ public class SavedPanelFixture : MqlApi {
     long chartId=0,selectedTime,hoverTime=1795499700;
     string prefix="Markers-";
     void clearHover() { ObjectsDeleteAll(chartId,prefix+"Hover");hoverTime=0; }
-    int markerCount=3,checks;
-    int[] markerIndexes={0,1,2};
+    int checks;
     SavedPanelStub panel=new SavedPanelStub();
     static string ChartSymbol(long chart) { return "USDJPY"; }
     void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
     public string Run() {
+        markerCount=3;markerIndexes=new int[]{0,1,2};
         M5ObservationHistoryRecord record=new M5ObservationHistoryRecord();
         foreach(M5ObservationHistoryFrame frame in record.frames) {
             frame.hasData=true;frame.mainWave="3";frame.isUptrend=0;frame.isBuy=1;

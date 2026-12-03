@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\MarkerHitIndex.mqh>
 
 /**
  * 保存観測の前後移動先と移動間隔の説明を求める。
@@ -24,7 +25,7 @@ public:
      */
     static void findAdjacent(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
-            const int &fromMarkerIndexes[], const int fromMarkerCount,
+            MarkerHitIndex &fromMarkers,
             H1ObservationRepresentativeCache &fromHours, int &fromPreviousIndex, int &fromNextIndex) {
         fromPreviousIndex = -1;
         fromNextIndex = -1;
@@ -32,7 +33,7 @@ public:
             return;
         }
 
-        int count = MathMin(fromMarkerCount, ArraySize(fromMarkerIndexes));
+        int count = fromMarkers.getCount();
         bool hourly = fromPeriod == PERIOD_H1;
         datetime comparisonTime = fromTime;
         if (hourly) {
@@ -51,7 +52,7 @@ public:
             if (hourly) {
                 recordIndex = fromHours.getRecordIndex(i);
             } else {
-                recordIndex = fromMarkerIndexes[i];
+                recordIndex = fromMarkers.getRecordIndex(i);
             }
             if (recordIndex < 0 || recordIndex >= ArraySize(fromRecords)) {
                 continue;

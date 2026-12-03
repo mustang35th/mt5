@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API, syntax
-from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, registry_fixture, strength_fixture
+from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, registry_fixture, strength_fixture, marker_hit_fixture
 
 
 class MarkerHoverTests(unittest.TestCase):
@@ -108,11 +108,10 @@ public class Panel {
 public class Fixture : MqlApi {
  long hoverTime;
  HoverStub hover=new HoverStub();
- int[] markerXs=new int[0],markerYs=new int[0],markerIndexes=new int[0];
- int markerCount,chartWidth=1400,chartHeight=800;
+ int chartWidth=1400,chartHeight=800;
  public int mouseX,mouseY,hoverLeft=1000,hoverTop=600,hoverWidth=100,hoverHeight=100;
- bool markerXsSorted;Panel panel=new Panel();
- int candidateChecks,searchChecks,hoverDraws;
+ Panel panel=new Panel();
+ int hoverDraws;
  long drawnTime;bool failHover;
  static int MathAbs(int value){return Math.Abs(value);}
  bool drawHover(M5ObservationHistoryRecord row,int x,int y){hoverDraws++;drawnTime=row.barTime;return !failHover;}
@@ -165,9 +164,21 @@ public class Fixture : MqlApi {
   failHover=true;Check(!onMouseMove(20,20,rows) && hoverTime==0,"failed hover not retained");
   failHover=false;Check(onMouseMove(20,20,rows),"hover retry");
   markerCount=0;Check(onMouseMove(20,20,rows) && hoverTime==0,"empty redraw clears hover");
+  Check(markerHits.reserve(2) && markerHits.add(7,30,40) && markerHits.add(8,50,60),"record drawn coordinates");
+  Check(!markerHits.add(9,70,80) && markerHits.getCount()==2,"capacity guard");
+  markerHits.prepareMarkerSearch();
+  Check(markerHits.findNearestMarker(30,40)==0 && markerHits.getRecordIndex(0)==7
+   && markerHits.getX(0)==30 && markerHits.getY(0)==40,"search resolves coordinates and record together");
+  Check(markerHits.getRecordIndex(-1)==-1 && markerHits.getX(2)==-1 && markerHits.getY(2)==-1,"invalid access");
+  var retained=markerXs;markerHits.reset();
+  Check(markerHits.getCount()==0 && markerHits.findNearestMarker(30,40)==-1 && ReferenceEquals(retained,markerXs),"reset removes hits but keeps capacity");
+  markerHits.add(1,30,40);markerHits.failAllocation=true;
+  Check(!markerHits.reserve(4) && markerHits.getCount()==0 && markerHits.findNearestMarker(30,40)==-1,"allocation failure removes stale hits");
+  markerHits.failAllocation=false;Check(markerHits.reserve(4) && markerHits.add(2,20,20),"allocation retry");
+  markerHits.clear();Check(markerXs.Length==0 && markerYs.Length==0 && markerIndexes.Length==0 && markerHits.getCount()==0,"clear frees all arrays");
   return "PASS";
  }
-'''+methods+"}\n"
+'''+methods+marker_hit_fixture()+"}\n"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
 

@@ -50,8 +50,8 @@ public class Panel {
  public long getSavedTime(){return savedTime;}public long getSavedAlertId(){return 0;}
 }
 public class Fixture {
- const int PERIOD_H1=16385;long chartId=0;int markerCount=0;
- int[] markerIndexes=new int[0];Panel panel=new Panel();int shows;
+ const int PERIOD_H1=16385;long chartId=0;
+ Panel panel=new Panel();int shows;
  static int ChartPeriod(long chart){return PERIOD_H1;}
  static int ArraySize<T>(T[] values){return values.Length;}
  static int MathMin(int first,int second){return Math.Min(first,second);}

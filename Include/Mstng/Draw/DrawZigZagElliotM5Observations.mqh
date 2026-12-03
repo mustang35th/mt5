@@ -9,6 +9,7 @@
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\M5ObservationPanelCache.mqh>
+#include <Mstng\Draw\MarkerHitIndex.mqh>
 #include <Mstng\Draw\MarkerPriceCache.mqh>
 
 /**
@@ -27,8 +28,6 @@ public:
         this.selectedTime = 0;
         this.panel = NULL;
         this.hoverTime = 0;
-        this.markerCount = 0;
-        this.markerXsSorted = false;
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.mouseX = -1;
@@ -97,12 +96,10 @@ public:
 
         this.selectedTime = 0;
         this.hoverTime = 0;
-        this.markerCount = 0;
+        this.markerHits.reset();
         this.mouseX = -1;
         this.mouseY = -1;
-        ArrayFree(this.markerXs);
-        ArrayFree(this.markerYs);
-        ArrayFree(this.markerIndexes);
+        this.markerHits.clear();
         this.markerPriceCache.clear();
         this.hourRepresentatives.clear();
         this.invalidateSavedPanel();
@@ -123,7 +120,7 @@ public:
             return false;
         }
 
-        this.markerCount = 0;
+        this.markerHits.reset();
         this.drawingSucceeded = true;
         int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int height = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
@@ -137,9 +134,7 @@ public:
         }
 
         int recordCount = ArraySize(fromRecords);
-        if (ArrayResize(this.markerXs, recordCount) != recordCount
-                || ArrayResize(this.markerYs, recordCount) != recordCount
-                || ArrayResize(this.markerIndexes, recordCount) != recordCount) {
+        if (!this.markerHits.reserve(recordCount)) {
             this.markerObjects.clear();
             this.clearHover();
 
@@ -265,7 +260,7 @@ public:
         datetime nextTime = 0;
         int recordIndex = -1;
         if (markerIndex >= 0) {
-            recordIndex = this.markerIndexes[markerIndex];
+            recordIndex = this.markerHits.getRecordIndex(markerIndex);
             if (recordIndex >= 0 && recordIndex < ArraySize(fromRecords)) {
                 nextTime = fromRecords[recordIndex].barTime;
             }
@@ -276,7 +271,7 @@ public:
 
         bool changed = this.hoverTime > 0;
         if (nextTime > 0 && this.drawHover(fromRecords[recordIndex],
-                this.markerXs[markerIndex], this.markerYs[markerIndex])) {
+                this.markerHits.getX(markerIndex), this.markerHits.getY(markerIndex))) {
             this.hoverTime = nextTime;
             changed = true;
         } else {
@@ -345,23 +340,11 @@ private:
     /** ホバー表示中のM5バー開始時刻。0は未表示。 */
     datetime hoverTime;
 
-    /** 描画済み目印の横座標。 */
-    int markerXs[];
-
-    /** 描画済み目印の縦座標。 */
-    int markerYs[];
-
-    /** 描画済み目印に対応する観測キャッシュの添字。 */
-    int markerIndexes[];
-
-    /** 有効な描画済み目印の数。 */
-    int markerCount;
+    /** 描画済みマーカーの座標・観測添字・検索状態。 */
+    MarkerHitIndex markerHits;
 
     /** 描画と前後移動で共用するH1代表観測一覧。 */
     H1ObservationRepresentativeCache hourRepresentatives;
-
-    /** 今回の描画済みX座標が昇順の場合true。同じX座標は許可する。 */
-    bool markerXsSorted;
 
     /** マーカー配置に使用する価格と再利用状態。 */
     MarkerPriceCache markerPriceCache;
@@ -385,13 +368,7 @@ private:
      * 描画後に一度だけX座標順を確認し、マウス移動時の探索方法を決める。
      */
     void prepareMarkerSearch() {
-        this.markerXsSorted = true;
-        for (int i = 1; i < this.markerCount; i++) {
-            if (this.markerXs[i] < this.markerXs[i - 1]) {
-                this.markerXsSorted = false;
-                return;
-            }
-        }
+        this.markerHits.prepareMarkerSearch();
     }
 
     /**
@@ -401,40 +378,7 @@ private:
      * @return 最も近い描画済み目印の添字。該当しなければ-1。
      */
     int findNearestMarker(const int fromX, const int fromY) {
-        int startIndex = 0;
-        if (this.markerXsSorted) {
-            int endIndex = this.markerCount;
-            while (startIndex < endIndex) {
-                int middleIndex = startIndex + (endIndex - startIndex) / 2;
-                if (this.markerXs[middleIndex] < fromX - 8) {
-                    startIndex = middleIndex + 1;
-                } else {
-                    endIndex = middleIndex;
-                }
-            }
-        }
-
-        int nearestIndex = -1;
-        int nearestDistance = 129;
-        for (int i = startIndex; i < this.markerCount; i++) {
-            if (this.markerXsSorted && this.markerXs[i] > fromX + 8) {
-                break;
-            }
-
-            int distanceX = fromX - this.markerXs[i];
-            int distanceY = fromY - this.markerYs[i];
-            if (MathAbs(distanceX) > 8 || MathAbs(distanceY) > 8) {
-                continue;
-            }
-
-            int distance = distanceX * distanceX + distanceY * distanceY;
-            if (distance < nearestDistance) {
-                nearestIndex = i;
-                nearestDistance = distance;
-            }
-        }
-
-        return nearestIndex;
+        return this.markerHits.findNearestMarker(fromX, fromY);
     }
 
     /**
@@ -503,7 +447,7 @@ private:
     void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
         M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
-            this.markerIndexes, this.markerCount, this.hourRepresentatives, fromPreviousIndex, fromNextIndex);
+            this.markerHits, this.hourRepresentatives, fromPreviousIndex, fromNextIndex);
     }
 
     /**
@@ -595,12 +539,7 @@ private:
             return false;
         }
 
-        this.markerXs[this.markerCount] = positionX;
-        this.markerYs[this.markerCount] = positionY;
-        this.markerIndexes[this.markerCount] = fromIndex;
-        this.markerCount++;
-
-        return true;
+        return this.markerHits.add(fromIndex, positionX, positionY);
     }
 
     /**
