@@ -12,6 +12,7 @@
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHigherBoundaryMatcher.mqh>
+#include <Mstng\Elliot\Analysis\ElliotPointListCopier.mqh>
 #include <Mstng\Elliot\Wave.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagPoint.mqh>
@@ -351,6 +352,9 @@ private:
     /** 上位足境界の候補と採用レートを判定する。 */
     ElliotHigherBoundaryMatcher boundaryMatcher;
 
+    /** ポイントの複製・追加と失敗時の解放を担当する。 */
+    ElliotPointListCopier pointListCopier;
+
     /** 直前の構築失敗理由。 */
     string errorMessage;
 
@@ -431,27 +435,26 @@ private:
         const string fromSourceLabel,
         CArrayObj &toPointList
     ) {
-        if (CheckPointer(fromPoint) == POINTER_INVALID) {
+        ElliotPointCopyResult copyResult = this.pointListCopier.appendContinuationAnchor(
+            fromPoint,
+            toPointList
+        );
+
+        if (copyResult == elliotPointCopyInvalidSource) {
             return this.fail(
                 "three wave continuation anchor is invalid. source="
                 + fromSourceLabel
             );
         }
 
-        ZigZagPoint *clonedPoint = fromPoint.clone();
-
-        if (clonedPoint == NULL) {
+        if (copyResult == elliotPointCopyCloneFailed) {
             return this.fail(
                 "three wave continuation anchor clone failed. source="
                 + fromSourceLabel
             );
         }
 
-        this.resetContinuationAnchorAnalysis(clonedPoint);
-
-        if (!toPointList.Add(clonedPoint)) {
-            delete clonedPoint;
-
+        if (copyResult == elliotPointCopyAddFailed) {
             return this.fail(
                 "three wave continuation anchor add failed. source="
                 + fromSourceLabel
@@ -459,28 +462,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * 再構築前のWaveに由来する分析値をアンカーから消去する。
-     *
-     * @param fromPoint 初期化対象アンカー
-     */
-    void resetContinuationAnchorAnalysis(ZigZagPoint *fromPoint) {
-        fromPoint.waveBarsFromStart = 0;
-        fromPoint.pipsDiff = 0;
-        fromPoint.fibonacciPercent = 0;
-        fromPoint.fiboDepthZone = FIBO_DEPTH_UNKNOWN;
-        fromPoint.fiboDepthZoneLabel = "";
-        fromPoint.fibonacciExpansionPercent = 0;
-        fromPoint.isElliotAlphabet = false;
-        fromPoint.elliotIndex = 0;
-        fromPoint.elliotLabel = "";
-        fromPoint.subElliotIndex = 0;
-        fromPoint.subElliotLabel = "";
-        fromPoint.orgElliotIndex = 0;
-        fromPoint.orgElliotLabel = "";
-        fromPoint.parentWave = NULL;
     }
 
     /**
@@ -916,25 +897,26 @@ private:
         const string fromSourceLabel,
         CArrayObj &toPointList
     ) {
-        if (CheckPointer(fromPoint) == POINTER_INVALID) {
+        ElliotPointCopyResult copyResult = this.pointListCopier.appendClone(
+            fromPoint,
+            toPointList
+        );
+
+        if (copyResult == elliotPointCopyInvalidSource) {
             return this.fail(
                 "collapsed source point is invalid. source="
                 + fromSourceLabel
             );
         }
 
-        ZigZagPoint *clonedPoint = fromPoint.clone();
-
-        if (clonedPoint == NULL) {
+        if (copyResult == elliotPointCopyCloneFailed) {
             return this.fail(
                 "collapsed source point clone failed. source="
                 + fromSourceLabel
             );
         }
 
-        if (!toPointList.Add(clonedPoint)) {
-            delete clonedPoint;
-
+        if (copyResult == elliotPointCopyAddFailed) {
             return this.fail(
                 "collapsed source point add failed. source="
                 + fromSourceLabel
@@ -1033,7 +1015,12 @@ private:
 
                 ZigZagPoint *point = wave.zigZagPointList.At(j);
 
-                if (CheckPointer(point) == POINTER_INVALID) {
+                ElliotPointCopyResult copyResult = this.pointListCopier.appendClone(
+                    point,
+                    toPointList
+                );
+
+                if (copyResult == elliotPointCopyInvalidSource) {
                     return this.fail(
                         StringFormat(
                             "wave point is invalid. waveIndex=%d pointIndex=%d",
@@ -1043,9 +1030,7 @@ private:
                     );
                 }
 
-                ZigZagPoint *clonedPoint = point.clone();
-
-                if (clonedPoint == NULL) {
+                if (copyResult == elliotPointCopyCloneFailed) {
                     return this.fail(
                         StringFormat(
                             "wave point clone failed. waveIndex=%d pointIndex=%d",
@@ -1055,9 +1040,7 @@ private:
                     );
                 }
 
-                if (!toPointList.Add(clonedPoint)) {
-                    delete clonedPoint;
-
+                if (copyResult == elliotPointCopyAddFailed) {
                     return this.fail(
                         StringFormat(
                             "wave point add failed. waveIndex=%d pointIndex=%d",
@@ -1504,16 +1487,19 @@ private:
     ) {
         for (int i = fromLeftIndex; i >= fromRightIndex; i--) {
             ZigZagPoint *point = fromRawPointList.At(i);
-            ZigZagPoint *clonedPoint = point.clone();
+            ElliotPointCopyResult copyResult = this.pointListCopier.appendClone(
+                point,
+                toZigZagPointList
+            );
 
-            if (clonedPoint == NULL) {
+            if (copyResult == elliotPointCopyInvalidSource
+                    || copyResult == elliotPointCopyCloneFailed) {
                 return this.fail(
                     StringFormat("point clone failed. rawIndex=%d", i)
                 );
             }
 
-            if (!toZigZagPointList.Add(clonedPoint)) {
-                delete clonedPoint;
+            if (copyResult == elliotPointCopyAddFailed) {
                 return this.fail(
                     StringFormat("point add failed. rawIndex=%d", i)
                 );
