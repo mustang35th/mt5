@@ -1,0 +1,178 @@
+"""Exercise production event/gap correlation with a deterministic microsecond clock."""
+import re
+import unittest
+
+from test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
+from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
+
+
+def event_timing_fixture():
+    source = csharp_class(DIRECTORY / 'ZigZagElliotEventTiming.mqh', 'ZigZagElliotEventTiming')
+    source = source.replace('ZigZagElliotEventType', 'int')
+    source = re.sub(r'ulong (\w+)\[elliotEventTypeCount\];', r'ulong[] \1=new ulong[7];', source)
+    source = source.replace('    static int chartEventType(', '    public static int chartEventType(')
+    return source
+
+
+API = r'''
+using System;using System.Globalization;using System.Text.RegularExpressions;
+public class Api {
+ public const int elliotTimerEvent=0,elliotCalculateEvent=1,elliotMouseEvent=2,elliotClickEvent=3,
+  elliotChartChangeEvent=4,elliotOtherChartEvent=5,elliotDiagnosticEvent=6,elliotEventTypeCount=7;
+ public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_CLICK=2,CHARTEVENT_OBJECT_CLICK=3,CHARTEVENT_CHART_CHANGE=4;
+ public static ulong clock;
+ public static ulong GetMicrosecondCount(){return clock;}
+ protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
+ protected static string StringFormat(string format,params object[] args){
+  int index=0;return Regex.Replace(format,@"%I64d|%\.1f|%s",match=>{
+   object value=args[index++];return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",CultureInfo.InvariantCulture):Convert.ToString(value,CultureInfo.InvariantCulture);
+  });
+ }
+ protected static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+}
+'''
+
+
+class EventTimingTests(unittest.TestCase):
+    def test_gap_snapshot_throttle_and_unmeasured_time(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : Api {
+ public string Run(){
+  var timing=new ZigZagElliotEventTiming();
+  Check(timing.takeLog(0)=="","initial state");
+  timing.record(elliotCalculateEvent,0,500000,false);
+  timing.record(elliotTimerEvent,1000000,1200000,true);
+  timing.record(elliotCalculateEvent,1300000,2800000,false);
+  timing.record(elliotMouseEvent,3000000,3200000,false);
+  timing.record(elliotClickEvent,3300000,3600000,false);
+  timing.record(elliotChartChangeEvent,3700000,3800000,false);
+  timing.record(elliotOtherChartEvent,3900000,4000000,false);
+  timing.record(elliotTimerEvent,4100000,4500000,false);
+  timing.recordDiagnostic(4600000,4700000);
+  timing.record(elliotTimerEvent,7200000,7500000,true);
+  string log=timing.takeLog(7500000);
+  Check(log.Contains("Calculate(count=1 maxMs=1500.0)"),"whole slow calculate recorded");
+  Check(log.Contains("gapCount=1 gapMs=6000.0 coveredMs=2700.0 unattributedMs=3300.0 entryIntervalMs=6200.0 previousTimerMs=200.0 currentTimerMs=300.0 gapAgeMs=300.0"),"gap excludes both adjacent timers");
+  Check(log.Contains("betweenCalculate(count=1 totalMs=1500.0 maxMs=1500.0)"),"pre-first-timer calculation excluded");
+  Check(log.Contains("betweenTimer(count=1 totalMs=400.0 maxMs=400.0)"),"partial timer belongs to gap");
+  Check(log.Contains("betweenDiagnostic(count=1 totalMs=100.0 maxMs=100.0)"),"diagnostic cost is explicit");
+  timing.recordDiagnostic(7500000,8000000);
+  timing.record(elliotMouseEvent,8100000,9200000,false);
+  timing.record(elliotTimerEvent,14000000,14200000,true);
+  timing.record(elliotClickEvent,15000000,16000000,false);
+  timing.record(elliotTimerEvent,20000000,20100000,true);
+  Check(timing.takeLog(67999999)=="","60 seconds measured after log completion");
+  log=timing.takeLog(68000000);
+  Check(log.Contains("gapCount=2 gapMs=6500.0 coveredMs=1600.0 unattributedMs=4900.0"),"maximum gap keeps its own snapshot");
+  Check(log.Contains("betweenMouseMove(count=1 totalMs=1100.0") && !log.Contains("betweenClick("),"later smaller gap does not replace matching events");
+  Check(log.Contains("Click(count=1 maxMs=1000.0)"),"slow event counts are independent of gap snapshot");
+  Check(timing.takeLog(128000000)=="","no duplicate output");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_mid_gap_log_slow_timer_boundaries_and_reset(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : Api {
+ public string Run(){
+  var timing=new ZigZagElliotEventTiming();
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.record(elliotCalculateEvent,200000,1200000,false);
+  Check(timing.takeLog(1200000).Contains("Calculate(count=1 maxMs=1000.0)"),"slow events can log between timers");
+  timing.recordDiagnostic(1200000,1300000);
+  timing.record(elliotTimerEvent,5100000,5300000,true);
+  string log=timing.takeLog(61300000);
+  Check(log.Contains("gapMs=5000.0 coveredMs=1100.0 unattributedMs=3900.0"),"mid-gap output does not erase coverage");
+  timing.reset();
+  timing.record(elliotTimerEvent,0,20000000,true);
+  timing.record(elliotTimerEvent,20100000,20200000,true);
+  log=timing.takeLog(20200000);
+  Check(log.Contains("Timer(count=1 maxMs=20000.0)") && !log.Contains("gapMs="),"slow timer is not mislabeled as an external gap");
+  timing.reset();
+  timing.record(elliotTimerEvent,10000000,11000000,true);
+  timing.record(elliotMouseEvent,10,5,false);
+  timing.record(elliotTimerEvent,100,200,true);
+  timing.record(elliotTimerEvent,300,400,true);
+  log=timing.takeLog(400);
+  Check(!log.Contains("gapMs="),"clock rollback cannot underflow gap");
+  timing.reset();
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.record(elliotClickEvent,200000,1199999,false);
+  timing.record(elliotTimerEvent,5099999,5100000,true);
+  Check(timing.takeLog(5100000)=="","below-threshold events and gaps are quiet");
+  Check(ZigZagElliotEventTiming.chartEventType(CHARTEVENT_MOUSE_MOVE)==elliotMouseEvent,"mouse classification");
+  Check(ZigZagElliotEventTiming.chartEventType(CHARTEVENT_OBJECT_CLICK)==elliotClickEvent,"object click classification");
+  Check(ZigZagElliotEventTiming.chartEventType(CHARTEVENT_CLICK)==elliotClickEvent,"chart click classification");
+  Check(ZigZagElliotEventTiming.chartEventType(CHARTEVENT_CHART_CHANGE)==elliotChartChangeEvent,"resize classification");
+  Check(ZigZagElliotEventTiming.chartEventType(999)==elliotOtherChartEvent,"other classification");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_outer_event_wrappers_include_preparation_and_returned_draws(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        methods = extracted_methods(indicator, ('OnCalculate', 'OnTimer', 'OnChartEvent'))
+        methods = methods.replace('int32_t', 'int')
+        source = API + event_timing_fixture() + r'''
+public class Controller : Api {
+ public ulong measured;public int lastType;public bool early;
+ public void updateRankDeltaBand(int total,int previous,long[] times){clock+=200000;}
+ public int onCalculate(int total,int previous,long time){clock+=300000;clock+=400000;return early?0:total;}
+ public void onTimer(){clock+=500000;}
+ public void onChartEvent(int id,string name,int x,int y){clock+=600000;}
+ public void completeEventTiming(int type,ulong start){measured=clock-start;lastType=type;}
+}
+public class Fixture : Api {
+ Controller gController=new Controller();
+ static int ArraySize<T>(T[] values){return values.Length;}
+ static bool ArrayGetAsSeries(long[] times){return false;}
+ public string Run(){
+  var times=new long[]{123};var prices=new double[]{1};var volumes=new long[]{1};var spreads=new int[]{1};
+  Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==1 && gController.measured==900000,"preparation and returned drawing included");
+  gController.early=true;
+  Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==0 && gController.measured==900000,"early controller return is still measured");
+  OnTimer();Check(gController.measured==500000 && gController.lastType==elliotTimerEvent,"raw timer measured");
+  OnChartEvent(CHARTEVENT_MOUSE_MOVE,0,0,"");Check(gController.measured==600000 && gController.lastType==elliotMouseEvent,"mouse measured");
+  gController=null;OnTimer();OnChartEvent(999,0,0,"");
+  Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==1,"unbound controller safe");
+  return "PASS";
+ }
+'''+methods+'}'
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_controller_reports_log_cost_without_recursive_output(self):
+        controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        method = extracted_methods(controller, ('completeEventTiming',)).replace('ZigZagElliotEventType', 'int')
+        source = API + event_timing_fixture() + r'''
+public class Logger : Api {
+ public string message;public int calls;
+ public void info(string method,string text){calls++;message=text;clock+=2000000;}
+}
+public class Fixture : Api {
+ const string __FUNCTION__="completeEventTiming";
+ bool timerMode=true,normalTimerEvent=true;
+ ZigZagElliotEventTiming eventTiming=new ZigZagElliotEventTiming();
+ Logger logger=new Logger();
+ public string Run(){
+  clock=100000;completeEventTiming(elliotTimerEvent,0);
+  clock=1200000;completeEventTiming(elliotCalculateEvent,200000);
+  Check(logger.calls==1,"one slow calculation logs once");
+  clock=6200000;completeEventTiming(elliotTimerEvent,6100000);
+  Check(logger.calls==1,"slow diagnostic write cannot recurse");
+  clock=63300000;normalTimerEvent=false;completeEventTiming(elliotTimerEvent,63300000);
+  Check(logger.calls==2 && logger.message.Contains("gapMs=6000.0 coveredMs=3000.0 unattributedMs=3000.0"),"actual controller captures its diagnostic write in the gap");
+  Check(logger.message.Contains("betweenDiagnostic(count=1 totalMs=2000.0 maxMs=2000.0)"),"diagnostic contribution identified");
+  timerMode=false;clock=999000000;completeEventTiming(elliotCalculateEvent,0);
+  Check(logger.calls==2,"tester path remains quiet");
+  return "PASS";
+ }
+'''+method+'}'
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

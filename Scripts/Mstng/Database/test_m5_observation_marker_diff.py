@@ -3,6 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API
+from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 from test_m5_observation_marker_rates import rate_cache_fixture
 from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
@@ -11,16 +12,21 @@ class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
-            "prepareMarkerRates", "shorten",
+            "prepareMarkerRates", "prepareMarkerPosition", "shorten",
             "prepareMarkerSearch", "showRecord", "findRecordIndex", "clearHover"))
+        methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
-        methods = methods.replace("positionX, positionY) ||", "ref positionX, ref positionY) ||")
+        methods = methods.replace("positionX, positionY) &&", "ref positionX, ref positionY) &&")
         methods = methods.replace("this.shorten(", "shorten(")
+        api = API.replace('return Objects.ContainsKey(name) ? 0 : -1;',
+                          'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
+        api = api.replace('SetIntegerCalls++;', 'SetIntegerCalls++;Events.Add("write:"+name);')
+        api = api.replace('SetStringCalls++;', 'SetStringCalls++;Events.Add("write:"+name);')
         source = r'''
-using System;using System.Linq;using System.Globalization;using System.Collections.Generic;
-'''+API+registry_fixture()+cached_label_fixture()+r'''
+using System;using System.Linq;using System.Globalization;using System.Collections.Generic;using System.Text.RegularExpressions;
+'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+api+registry_fixture()+cached_label_fixture()+r'''
 public class MqlRates { public long time; public double low=1; }
 public class HoverStub {public void clear(){}}
 public class M5ObservationHistoryRecord {
@@ -44,14 +50,18 @@ public class ElliotPanelSavedAdapter {
  public static void keepH1(SavedData data){}
 }
 public class Fixture : MqlApi {
+ const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7;
+ ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
  public long chartId=0,selectedTime,hoverTime;
  string prefix="Saved-";
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
+ MarkerHitIndex markerPositions=new MarkerHitIndex();
  HoverStub hover=new HoverStub();
  Panel panel=new Panel();
  public int chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
  bool drawingSucceeded=true,failRates;
+ ulong coordinateDelay;
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
  long SeriesInfoInteger(string symbol,int frame,int property){return 0;}
  ulong GetTickCount64(){return 0;}
@@ -67,6 +77,8 @@ public class Fixture : MqlApi {
   rates=values.ToArray();return rates.Length;
  }
  bool ChartTimePriceToXY(long chart,int pane,long time,double price,ref int x,ref int y){
+  Events.Add("position:"+time);
+  Api.clock+=coordinateDelay;
   x=30+(int)(time/300)+offset;y=80;return true;
  }
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -87,6 +99,11 @@ public class Fixture : MqlApi {
   panel.saved=true;panel.time=3900;ResetCounts();Check(draw(rows,"ready",5),"selection");
   Check(SetIntegerCalls==1 && second.numbers[OBJPROP_COLOR]==clrGold,"selection changes only color");
   Check(panel.frontRequests==1,"selection does not rebuild the panel");
+  DrawChartObjectRegistry.registryTick+=8000;offset+=3;ResetCounts();Check(draw(rows,"ready",5),"changed coordinates with all existence checks due");
+  int firstWrite=Events.FindIndex(value=>value.StartsWith("write:"));
+  Check(firstWrite>=0 && Events.Take(firstWrite).Count(value=>value.StartsWith("position:"))==2,"both coordinates precede writes");
+  Check(Events.Take(firstWrite).Count(value=>value.StartsWith("find:"))==3,"two markers and status are checked before writes");
+  Check(!Events.Skip(firstWrite).Any(value=>value.StartsWith("find:") || value.StartsWith("position:")),"no read/write alternation for existing markers");
   panel.saved=false;rows[0].id=0;rows[1].isPreviousRun=true;
   Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="?" && second.texts[OBJPROP_TEXT]=="○","missing and previous run symbols");
   rows[0].id=2;Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="●","missing record arrives");
@@ -119,6 +136,25 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5),"dimensions recover");clear();
   Check(Objects.Count==1 && Objects.ContainsKey("Other") && markerCount==0,"clear only owned objects");
   Check(draw(rows,"ready",5),"reuse after clear");
+  var timing=new M5ObservationDrawTiming();
+  Check(draw(rows,"ready",5,timing),"instrumented draw");
+  Check(timing.format(1000000).EndsWith("markerAttempts=1 markersVisible=1"),"H1 only counts representatives");
+  period=5;offset=-10000;timing.reset();draw(rows,"ready",5,timing);
+  Check(timing.format(1000000).EndsWith("markerAttempts=2 markersVisible=0"),"offscreen attempts are counted");
+  failRates=true;timing.reset();draw(rows,"waiting",5,timing);
+  Check(timing.format(1000000).EndsWith("markerAttempts=0 markersVisible=0"),"failed rates attempt no markers");
+  failRates=false;offset=0;timing.reset();coordinateDelay=200000;Api.clock=0;draw(rows,"ready",5,timing);
+  Check(timing.format(1000000).EndsWith("markerAttempts=2 markersVisible=2"),"M5 counts successful hits");
+  Check(timing.format(Api.clock).Contains("drawPositionMs=400.0"),"two delayed coordinate calls accumulate in the position phase");
+  timing.reset();offset=-10000;Api.clock=0;draw(rows,"ready",5,timing);
+  Check(timing.format(Api.clock).Contains("drawPositionMs=400.0"),"offscreen coordinate calls retain their elapsed time");
+  timing.reset();offset=0;Api.clock=0;FailSetName="Saved-Marker-3600";FailSetProperty=OBJPROP_COLOR;
+  Check(!draw(rows,"ready",5,timing),"instrumented failed label is still propagated");
+  Check(timing.format(Api.clock).EndsWith("markerAttempts=2 markersVisible=1"),"failed labels do not count as visible hits");
+  FailSetName="";Width=0;timing.reset();draw(rows,"ready",5,timing);Width=1400;
+  Check(timing.format(1000000).EndsWith("markerAttempts=0 markersVisible=0"),"layout failure carries no prior marker counts");
+  markerPositions.failAllocation=true;Check(!draw(rows,"ready",5) && markerCount==0,"position allocation failure clears stale hits");
+  markerPositions.failAllocation=false;Check(draw(rows,"ready",5),"position allocation recovers");
   return "PASS";
  }
  public string RunPanelCache(){

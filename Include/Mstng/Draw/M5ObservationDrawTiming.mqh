@@ -1,0 +1,117 @@
+﻿//+------------------------------------------------------------------+
+//|                                      M5ObservationDrawTiming.mqh |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_M5_OBSERVATION_DRAW_TIMING_MQH
+#define MSTNG_M5_OBSERVATION_DRAW_TIMING_MQH
+
+/**
+ * 保存マーカー描画の重ならない計測区間を表す。
+ */
+enum M5ObservationDrawPhase {
+    markerLayout,
+    markerPrepare,
+    markerRates,
+    markerPosition,
+    markerLabels,
+    markerCleanup,
+    markerPanel,
+    markerHover,
+    markerPhaseCount
+};
+
+/**
+ * 保存観測更新1回に含まれる描画の内訳を集計する。自身ではログを出力しない。
+ * チャートAPIの待ち時間を含み、要求後の画面描画完了時間は計測しない。
+ */
+class M5ObservationDrawTiming {
+public:
+    /**
+     * 未計測状態で初期化する。
+     */
+    M5ObservationDrawTiming() {
+        this.reset();
+    }
+
+    /**
+     * 更新開始時に前回の計測と件数を消去する。
+     */
+    void reset() {
+        ArrayInitialize(this.elapsed, 0);
+        this.attempted = 0;
+        this.visible = 0;
+    }
+
+    /**
+     * 同じ更新内の同一区間を累積する。時刻が逆転した区間は加算しない。
+     */
+    void add(const M5ObservationDrawPhase fromPhase, const ulong fromStarted, const ulong fromEnded) {
+        if (fromEnded >= fromStarted) {
+            this.elapsed[fromPhase] += fromEnded - fromStarted;
+        }
+    }
+
+    /**
+     * 計測先がある場合だけ時計を読み、区間を集計して次の開始時刻を返す。
+     */
+    static ulong record(M5ObservationDrawTiming *fromTiming, const M5ObservationDrawPhase fromPhase,
+            const ulong fromStarted) {
+        if (fromTiming == NULL) {
+            return fromStarted;
+        }
+
+        ulong ended = GetMicrosecondCount();
+        fromTiming.add(fromPhase, fromStarted, ended);
+
+        return ended;
+    }
+
+    /**
+     * 配置試行数と、ラベル設定・ヒット登録まで成功した目印数を数える。
+     * 再利用した目印も含み、新規作成・プロパティ送信件数ではない。
+     */
+    void countMarker(const bool fromVisible) {
+        this.attempted++;
+        if (fromVisible) {
+            this.visible++;
+        }
+    }
+
+    /**
+     * 外側のdrawMsを内訳と残余時間へ分解する。抑止されたログ用の文字列は作らない。
+     * その他には色の組立・検索準備・失敗時の後始末・再描画要求などを含む。
+     */
+    string format(const ulong fromTotal) {
+        ulong measured = 0;
+        for (int i = 0; i < markerPhaseCount; i++) {
+            measured += this.elapsed[i];
+        }
+
+        ulong other = 0;
+        if (fromTotal >= measured) {
+            other = fromTotal - measured;
+        }
+
+        return StringFormat(" drawLayoutMs=%.1f drawPrepareMs=%.1f drawRatesMs=%.1f drawPositionMs=%.1f drawLabelsMs=%.1f drawCleanupMs=%.1f drawPanelMs=%.1f drawHoverMs=%.1f drawOtherMs=%.1f markerAttempts=%d markersVisible=%d",
+            (double)this.elapsed[markerLayout] / 1000.0,
+            (double)this.elapsed[markerPrepare] / 1000.0,
+            (double)this.elapsed[markerRates] / 1000.0,
+            (double)this.elapsed[markerPosition] / 1000.0,
+            (double)this.elapsed[markerLabels] / 1000.0,
+            (double)this.elapsed[markerCleanup] / 1000.0,
+            (double)this.elapsed[markerPanel] / 1000.0,
+            (double)this.elapsed[markerHover] / 1000.0,
+            (double)other / 1000.0, this.attempted, this.visible);
+    }
+
+private:
+    /** 各区間の合計マイクロ秒。更新内で複数回描画した場合も累積する。 */
+    ulong elapsed[markerPhaseCount];
+
+    /** 目印の配置を試みた件数。H1では代表観測だけを数える。 */
+    int attempted;
+
+    /** ラベル設定とヒット登録が成功した目印数。 */
+    int visible;
+};
+
+#endif

@@ -29,6 +29,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
@@ -114,6 +115,8 @@ public:
         this.lastExecuteTickCount = 0;
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
+        this.eventTiming.reset();
+        this.normalTimerEvent = false;
         this.lastProcessedBarTime = 0;
         this.currencyStrengthWaitState.reset();
         this.historyReadiness.reset();
@@ -153,6 +156,8 @@ public:
         this.lastExecuteTickCount = 0;
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
+        this.eventTiming.reset();
+        this.normalTimerEvent = false;
         this.lastProcessedBarTime = 0;
         this.currencyStrengthWaitState.reset();
         this.logger.setLevel(LOG_INFO);
@@ -520,6 +525,7 @@ public:
      * OnTimerイベントを処理する。
      */
     void onTimer() {
+        this.normalTimerEvent = false;
         this.restoreLivePanelIfDue();
         if (!this.timerMode) {
             return;
@@ -537,6 +543,7 @@ public:
             }
         }
 
+        this.normalTimerEvent = timerUpdateDue;
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         if (chartChangeDue) {
             this.processChartChange();
@@ -604,6 +611,25 @@ public:
     }
 
     /**
+     * 最外側のイベント終了時に呼び、早期return・保留描画・既存ログ出力まで計測する。
+     * この診断ログの生成と出力だけは別区間として、次のTimer間隔へ対応付ける。
+     */
+    void completeEventTiming(const ZigZagElliotEventType fromType, const ulong fromStarted) {
+        if (!this.timerMode) {
+            return;
+        }
+
+        ulong ended = GetMicrosecondCount();
+        bool normalTimer = fromType == elliotTimerEvent && this.normalTimerEvent;
+        this.eventTiming.record(fromType, fromStarted, ended, normalTimer);
+        string detail = this.eventTiming.takeLog(ended);
+        if (detail != "") {
+            this.logger.info(__FUNCTION__, detail);
+            this.eventTiming.recordDiagnostic(ended, GetMicrosecondCount());
+        }
+    }
+
+    /**
      * タイマーと全Controllerを解放する。
      */
     void destroy() {
@@ -668,6 +694,8 @@ public:
         this.lastExecuteTickCount = 0;
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
+        this.eventTiming.reset();
+        this.normalTimerEvent = false;
         this.lastProcessedBarTime = 0;
         this.currencyStrengthWaitState.reset();
         this.historyReadiness.reset();
@@ -739,6 +767,12 @@ private:
 
     /** 通常チャートの分析試行間隔・成功間隔・遅延を保持する診断値。 */
     UpdateTimingStats updateTimingStats;
+
+    /** イベント全体と通常Timer間の空白を対応付ける診断。 */
+    ZigZagElliotEventTiming eventTiming;
+
+    /** 今回のTimerが通常1秒周期の処理へ進んだ場合true。 */
+    bool normalTimerEvent;
 
     /** 更新診断ログの文面と出力間隔を管理する。 */
     ZigZagElliotTimingDiagnostics timingDiagnostics;

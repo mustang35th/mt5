@@ -522,8 +522,10 @@ void OnChartEvent(
     const double &dparam,
     const string &sparam
 ) {
+    ulong eventStarted = GetMicrosecondCount();
     if (gController != NULL) {
         gController.onChartEvent(id, sparam, (int)lparam, (int)dparam);
+        gController.completeEventTiming(ZigZagElliotEventTiming::chartEventType(id), eventStarted);
     }
 }
 
@@ -554,6 +556,7 @@ int OnCalculate(
     const long &volume[],
     const int32_t &spread[]
 ) {
+    ulong eventStarted = GetMicrosecondCount();
     if (gController == NULL) {
         return rates_total;
     }
@@ -570,14 +573,19 @@ int OnCalculate(
 
     gController.updateRankDeltaBand(rates_total, prev_calculated, time);
 
-    return gController.onCalculate(rates_total, prev_calculated, currentBarTime);
+    int calculated = gController.onCalculate(rates_total, prev_calculated, currentBarTime);
+    gController.completeEventTiming(elliotCalculateEvent, eventStarted);
+
+    return calculated;
 }
 
 /**
  * タイマー更新時の描画および解析処理を行う。
  */
 void OnTimer() {
+    ulong eventStarted = GetMicrosecondCount();
     if (gController != NULL) {
         gController.onTimer();
+        gController.completeEventTiming(elliotTimerEvent, eventStarted);
     }
 }

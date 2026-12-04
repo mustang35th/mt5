@@ -8,6 +8,7 @@
 #include <Mstng\Draw\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
+#include <Mstng\Draw\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\MarkerHitIndex.mqh>
@@ -101,6 +102,7 @@ public:
         this.mouseX = -1;
         this.mouseY = -1;
         this.markerHits.clear();
+        this.markerPositions.clear();
         this.markerPriceCache.clear();
         this.hourRepresentatives.clear();
         this.invalidateSavedPanel();
@@ -113,18 +115,22 @@ public:
      * @param fromRecords 表示する時刻順の観測。idが0の行は未収録。
      * @param fromStatus DB読取状態と対象Runの説明。
      * @param fromDigits チャート銘柄の価格桁数。
+     * @param fromTiming 任意の描画計測。同じ保存観測更新のdrawMs内訳へ集計する。
      * @return 表示範囲内のオブジェクト作成に成功した場合true。
      */
     bool draw(const M5ObservationHistoryRecord &fromRecords[], const string fromStatus,
-            const int fromDigits) {
+            const int fromDigits, M5ObservationDrawTiming *fromTiming = NULL) {
         if (this.prefix == "") {
             return false;
         }
 
         this.markerHits.reset();
+        this.markerPositions.reset();
         this.drawingSucceeded = true;
+        ulong phaseStarted = GetMicrosecondCount();
         int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int height = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLayout, phaseStarted);
         this.chartWidth = width;
         this.chartHeight = height;
         if (width <= 0 || height <= 0) {
@@ -135,7 +141,8 @@ public:
         }
 
         int recordCount = ArraySize(fromRecords);
-        if (!this.markerHits.reserve(recordCount)) {
+        if (!this.markerHits.reserve(recordCount) || !this.markerPositions.reserve(recordCount)) {
+            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
             this.markerObjects.clear();
             this.clearHover();
 
@@ -144,6 +151,7 @@ public:
 
         ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
         if (period == PERIOD_H1 && !this.hourRepresentatives.prepare(fromRecords)) {
+            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
             this.markerObjects.clear();
             this.clearHover();
 
@@ -156,28 +164,52 @@ public:
             this.selectedTime = this.panel.getSavedTime();
         }
 
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
         string symbol = ChartSymbol(this.chartId);
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, period);
+        M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         int selectedIndex = this.findRecordIndex(fromRecords, this.selectedTime);
         if (ratesReady && period != PERIOD_H1) {
             for (int i = 0; i < recordCount; i++) {
-                this.drawMarker(fromRecords[i], i, width, height, period);
+                bool positioned = this.prepareMarkerPosition(fromRecords[i], i, width, height, period, fromTiming);
+                if (!positioned && fromTiming != NULL) {
+                    fromTiming.countMarker(false);
+                }
             }
         }
 
         if (ratesReady && period == PERIOD_H1) {
             for (int i = 0; i < this.hourRepresentatives.getCount(); i++) {
                 int markerIndex = this.hourRepresentatives.getRecordIndex(i);
-                this.drawMarker(fromRecords[markerIndex], markerIndex, width, height, period);
+                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex, width, height, period, fromTiming);
+                if (!positioned && fromTiming != NULL) {
+                    fromTiming.countMarker(false);
+                }
+            }
+        }
+
+        // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
+        phaseStarted = GetMicrosecondCount();
+        this.markerObjects.refreshExistingObjects();
+        M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
+        for (int i = 0; i < this.markerPositions.getCount(); i++) {
+            int markerIndex = this.markerPositions.getRecordIndex(i);
+            bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
+                this.markerPositions.getX(i), this.markerPositions.getY(i), period, fromTiming);
+            if (fromTiming != NULL) {
+                fromTiming.countMarker(visible);
             }
         }
 
         this.prepareMarkerSearch();
         string status = "M5保存: " + fromStatus;
         int statusY = MathMax(20, height - 142);
+        phaseStarted = GetMicrosecondCount();
         this.drawLabel("Status", this.shorten(status, MathMax(8, (width - 24) / 11)),
             12, statusY, 8, clrSilver, this.shorten(status, 159), 8);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         bool markersFinished = this.markerObjects.finish();
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
         this.drawingSucceeded = markersFinished && this.drawingSucceeded;
         if (this.panel != NULL) {
             this.panel.beginDrawBatch();
@@ -205,7 +237,9 @@ public:
             this.panel.endDrawBatch();
         }
 
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPanel, phaseStarted);
         this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true);
+        M5ObservationDrawTiming::record(fromTiming, markerHover, phaseStarted);
 
         return this.drawingSucceeded;
     }
@@ -347,6 +381,9 @@ private:
 
     /** 描画済みマーカーの座標・観測添字・検索状態。 */
     MarkerHitIndex markerHits;
+
+    /** 今回の描画要求前に取得した配置座標。表示失敗した要素は当たり判定へ渡さない。 */
+    MarkerHitIndex markerPositions;
 
     /** 描画と前後移動で共用するH1代表観測一覧。 */
     H1ObservationRepresentativeCache hourRepresentatives;
@@ -495,32 +532,52 @@ private:
      * 共有したチャート足の安値を画面座標へ変換し、その下へ目印を配置する。
      * 保存値の価格や波動にはチャートの現在値を混ぜない。
      */
-    bool drawMarker(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
-            const int fromWidth, const int fromHeight, const ENUM_TIMEFRAMES fromPeriod) {
+    bool prepareMarkerPosition(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
+            const int fromWidth, const int fromHeight, const ENUM_TIMEFRAMES fromPeriod,
+            M5ObservationDrawTiming *fromTiming = NULL) {
         if (fromRecord.barTime <= 0) {
             return false;
         }
 
         datetime markerTime = fromRecord.barTime;
-        int frameIndex = 6;
         if (fromPeriod == PERIOD_H1) {
             markerTime = markerTime / 3600 * 3600;
-            frameIndex = 4;
         }
 
+        ulong phaseStarted = GetMicrosecondCount();
         double low = 0.0;
         if (!this.markerPriceCache.getLow(markerTime, low)) {
+            M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
+
             return false;
         }
 
         int positionX = 0;
         int positionY = 0;
-        if (low <= 0.0 || !ChartTimePriceToXY(this.chartId, 0, markerTime, low,
-                positionX, positionY) || positionX < 5 || positionX >= fromWidth - 6) {
+        bool positioned = low > 0.0 && ChartTimePriceToXY(this.chartId, 0, markerTime, low,
+            positionX, positionY) && positionX >= 5 && positionX < fromWidth - 6;
+        M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
+        if (!positioned) {
             return false;
         }
 
         positionY = MathMax(18, MathMin(fromHeight - 24, positionY + 12));
+
+        return this.markerPositions.add(fromIndex, positionX, positionY);
+    }
+
+    /**
+     * 取得済み座標へ差分設定を送り、成功した目印だけを当たり判定に登録する。
+     * 座標変換を挟まないことで、直前の描画要求の完了待ちを繰り返さない。
+     */
+    bool drawMarker(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
+            const int fromX, const int fromY, const ENUM_TIMEFRAMES fromPeriod,
+            M5ObservationDrawTiming *fromTiming = NULL) {
+        int frameIndex = 6;
+        if (fromPeriod == PERIOD_H1) {
+            frameIndex = 4;
+        }
+
         string text = "●";
         color markerColor = clrSilver;
         if (fromRecord.id <= 0) {
@@ -535,16 +592,19 @@ private:
         }
         if (fromRecord.barTime == this.selectedTime
                 || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
-                    && this.selectedTime / 3600 * 3600 == markerTime)) {
+                    && this.selectedTime / 3600 == fromRecord.barTime / 3600)) {
             markerColor = clrGold;
         }
 
-        if (!this.drawLabel("Marker-" + IntegerToString((long)fromRecord.barTime), text,
-                positionX, positionY, 9, markerColor, "\n", 10, ANCHOR_CENTER)) {
+        ulong phaseStarted = GetMicrosecondCount();
+        bool labeled = this.drawLabel("Marker-" + IntegerToString((long)fromRecord.barTime), text,
+            fromX, fromY, 9, markerColor, "\n", 10, ANCHOR_CENTER);
+        M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
+        if (!labeled) {
             return false;
         }
 
-        return this.markerHits.add(fromIndex, positionX, positionY);
+        return this.markerHits.add(fromIndex, fromX, fromY);
     }
 
     /**

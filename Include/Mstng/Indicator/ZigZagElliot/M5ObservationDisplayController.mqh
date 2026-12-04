@@ -273,7 +273,7 @@ public:
     void redraw() {
         if (this.drawer != NULL) {
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
-            this.drawer.draw(this.records, this.status, this.marketContext.digits);
+            this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
             DrawChartRedrawBatch::request(0);
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }

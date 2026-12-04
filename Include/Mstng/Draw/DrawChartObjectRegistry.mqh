@@ -67,6 +67,33 @@ public:
     }
 
     /**
+     * 描画要求を送る前に、期限を迎えた既存要素の存在確認だけをまとめる。
+     * 欠落・設定失敗の要素はensureで再確認・復元し、未確認の存在を仮定しない。
+     */
+    void refreshExistingObjects() {
+        if (!this.cacheProperties) {
+            return;
+        }
+
+        ulong currentTick = GetTickCount64();
+        for (int i = 0; i < ArraySize(this.names); i++) {
+            if (!this.properties[i].existenceReady) {
+                continue;
+            }
+            if (currentTick >= this.properties[i].lastExistenceCheckTick
+                    && currentTick - this.properties[i].lastExistenceCheckTick < (ulong)(5000 + i % 16 * 125)) {
+                continue;
+            }
+
+            if (ObjectFind(this.chartId, this.names[i]) >= 0) {
+                this.properties[i].lastExistenceCheckTick = currentTick;
+            } else {
+                this.resetProperties(i);
+            }
+        }
+    }
+
+    /**
      * 名前を使用中として記録し、存在しない要素だけを作成する。
      */
     bool ensure(const string fromName, const ENUM_OBJECT fromType) {

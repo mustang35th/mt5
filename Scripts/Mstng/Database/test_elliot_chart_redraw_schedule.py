@@ -91,7 +91,7 @@ public class Fixture {
 using System;
 public class Api {
  public static ulong now;public static int position;
- public const int stageM5ObservationUpdate=1,stageChartEvent=2;
+ public const int stageM5ObservationUpdate=1,stageChartEvent=2,stageLogOutput=3;
  public static ulong GetTickCount64(){return now;}
  public static ulong GetMicrosecondCount(){return now*1000;}
  public static long ChartID(){return 42;}
@@ -113,12 +113,16 @@ public class Dependency : Api {
  public bool onChartChange(object data){viewCalls++;lastView=position;return true;}
  public void reposition(){}
  public void update(bool changed){m5Calls++;lastView=position;}
+ public string completeUpdateTiming(ulong ended,ulong tick){return "";}
+ public void info(string method,string text){}
  public void draw(object history){bandCalls++;lastView=position;}
  public void acquire(long chart){}
 }
 ''' + schedule_fixture() + r'''
 public class Controller : Api {
- public bool chartChangeBatchingEnabled=true,timerMode=true,timerInitialized;
+ const string __FUNCTION__="updateM5ObservationDisplay";
+ Dependency logger=new Dependency();
+ public bool chartChangeBatchingEnabled=true,timerMode=true,timerInitialized,normalTimerEvent;
  public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
  public Dependency chartController=new Dependency(),analysisController=new Dependency(),
   m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency(),
@@ -163,12 +167,14 @@ public class Fixture : Api {
   Check(controller.m5ObservationDisplayController.m5Calls==0 && controller.rankDeltaRibbon.bandCalls==0,"tick-side display work deferred");
   now=100;controller.onTimer();Check(controller.chartController.viewCalls==0 && controller.chartController.timerCalls==0,"not yet due");
   now=200;position=3;controller.onTimer();
+  Check(!controller.normalTimerEvent,"chart-only timer remains inside the next gap");
   Check(controller.chartController.viewCalls==1 && controller.chartController.lastView==3,"timer draws latest viewport without a tick");
   Check(controller.m5ObservationDisplayController.m5Calls==1 && controller.rankDeltaRibbon.bandCalls==1,"saved view and band each refresh once");
   for(now=300;now<=900;now+=100)controller.onTimer();
   Check(controller.chartController.timerCalls==0 && controller.executions==0,"100ms callbacks do not run regular updates");
   for(now=1000;now<=21000;now+=100)controller.onTimer();
   Check(controller.chartController.timerCalls==21 && controller.completions==21,"regular processing remains once per second");
+  Check(controller.normalTimerEvent,"regular timer closes the gap even when analysis is not due");
   Check(controller.executions==2 && controller.lastExecuteTickCount==21000,"analysis retains 20-second interval after first attempt");
   now=22001;controller.chartRedrawSchedule.request(now);now=22100;controller.updateM5ObservationDisplay();
   int before=controller.m5ObservationDisplayController.m5Calls;controller.onTimer();
@@ -178,6 +184,7 @@ public class Fixture : Api {
   now=23000;controller.onTimer();Check(controller.chartController.timerCalls==timers+1,"fallback regular timer retains legacy path");
   controller.timerMode=false;int idleChecks=controller.idleReturnChecks;timers=controller.chartController.timerCalls;
   controller.onTimer();Check(controller.idleReturnChecks==idleChecks+1 && controller.chartController.timerCalls==timers,"visual timer checks panel without analysis updates");
+  Check(!controller.normalTimerEvent,"early timer return clears the previous classification");
   return "OK";
  }
 }

@@ -4,6 +4,8 @@
 #ifndef MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
 #define MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
 
+#include <Mstng\Draw\M5ObservationDrawTiming.mqh>
+
 /**
  * 保存観測更新の重ならない計測区間を表す。
  */
@@ -40,6 +42,7 @@ public:
      */
     void begin(const ulong fromMicroseconds, const bool fromViewChanged) {
         ArrayInitialize(this.elapsed, 0);
+        this.drawTiming.reset();
         this.started = fromMicroseconds;
         this.phaseStarted = fromMicroseconds;
         this.phase = observationPrepare;
@@ -68,6 +71,17 @@ public:
      * 再利用・全体読込・差分読込・失敗の経路を記録する。
      */
     void setPath(const string fromPath) { this.path = fromPath; }
+
+    /**
+     * 更新計測中だけ描画の集計先を渡す。単独のクリック再描画は混入させない。
+     */
+    M5ObservationDrawTiming *getDrawTiming() {
+        if (!this.active) {
+            return NULL;
+        }
+
+        return GetPointer(this.drawTiming);
+    }
 
     /**
      * 早期終了も含めて計測を閉じ、条件を満たした更新だけ同一回の内訳を返す。
@@ -102,10 +116,14 @@ public:
             (double)this.elapsed[observationSeries] / 1000.0,
             (double)this.elapsed[observationChartRange] / 1000.0,
             (double)this.elapsed[observationMouseSubscription] / 1000.0,
-            (double)this.elapsed[observationPrepare] / 1000.0);
+            (double)this.elapsed[observationPrepare] / 1000.0)
+            + this.drawTiming.format(this.elapsed[observationDraw]);
     }
 
 private:
+    /** 更新1回の描画内訳。drawMsの内数として報告する。 */
+    M5ObservationDrawTiming drawTiming;
+
     /** 更新の計測中の場合true。 */
     bool active;
 
