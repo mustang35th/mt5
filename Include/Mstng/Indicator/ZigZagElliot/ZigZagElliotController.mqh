@@ -1218,13 +1218,7 @@ private:
 
         this.beginCurrencyStrengthRedrawBatch();
 
-        if (this.currencyStrengthController != NULL) {
-            ulong strengthStartMicroseconds = GetMicrosecondCount();
-            this.currencyStrengthController.update();
-            if (this.chartController != NULL) {
-                this.chartController.completeSlowOperation(stageStrengthUpdate, strengthStartMicroseconds);
-            }
-        }
+        this.updateCurrencyStrengthForAnalysis();
 
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
         long startTime = 0;
@@ -1241,16 +1235,7 @@ private:
             );
         }
 
-        if (this.analysisController == NULL
-                || this.currencyStrengthController == NULL) {
-            this.finishPendingUpdate(processingStartMicroseconds, "準備中");
-
-            return;
-        }
-
-        if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
-            this.finishPendingUpdate(processingStartMicroseconds, "準備中");
-
+        if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, processingStartMicroseconds)) {
             return;
         }
 
@@ -1261,23 +1246,75 @@ private:
         this.currencyStrengthWaitState.prepare(this.config.isGapDirectionEnabled(this.marketContext.timeFrame),
             analysisStartBarTime, this.lastProcessedBarTime, executionInfo);
 
+        datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
+            processingStartMicroseconds, isDebugOutputEnabled, startTime, __FUNCTION__);
+        if (analysisEndBarTime == 0) {
+            return;
+        }
+
+        this.processAnalyzedBar(analysisStartBarTime, analysisEndBarTime,
+            executionInfo, processingStartMicroseconds, __FUNCTION__);
+    }
+
+    /**
+     * 分析前の通貨強弱取得と既存の区間計測を実行する。
+     */
+    void updateCurrencyStrengthForAnalysis() {
+        if (this.currencyStrengthController != NULL) {
+            ulong strengthStartMicroseconds = GetMicrosecondCount();
+            this.currencyStrengthController.update();
+            if (this.chartController != NULL) {
+                this.chartController.completeSlowOperation(stageStrengthUpdate, strengthStartMicroseconds);
+            }
+        }
+    }
+
+    /**
+     * 依存オブジェクトと履歴準備を確認し、未準備なら今回の更新を終了する。
+     * @param fromAnalysisDataReady 同じイベント内の準備確認を再利用する場合true。
+     * @param fromStarted 今回の更新計測の起点。
+     */
+    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ulong fromStarted) {
+        if (this.analysisController == NULL
+                || this.currencyStrengthController == NULL) {
+            this.finishPendingUpdate(fromStarted, "準備中");
+
+            return false;
+        }
+
+        if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
+            this.finishPendingUpdate(fromStarted, "準備中");
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 波動分析・JPY換算・描画を順に実行し、分析後の現在足時刻を返す。
+     * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
+     */
+    datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
+            const ulong fromStarted, const bool fromDebugEnabled,
+            const long fromDebugStart, const string fromMethod) {
         ulong analysisStartMicroseconds = GetMicrosecondCount();
         this.liveJpyConversion.clear();
-        bool analysisSucceeded = this.analysisController.analyze(executionInfo, this.analysisSchedule.getIntervalSeconds());
+        bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());
         if (this.chartController != NULL) {
             this.chartController.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
         }
 
         if (!analysisSucceeded) {
             this.logger.info(
-                __FUNCTION__,
+                fromMethod,
                 "Elliott analysis is not ready. retry on next execution."
             );
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+            LogUtil::printMethodEnd(this.logger, fromMethod, false);
 
-            this.finishPendingUpdate(processingStartMicroseconds, "再試行");
+            this.finishPendingUpdate(fromStarted, "再試行");
 
-            return;
+            return 0;
         }
 
         ElliotAll *elliotAll =
@@ -1290,9 +1327,9 @@ private:
         );
 
         if (analysisEndBarTime == 0) {
-            this.finishPendingUpdate(processingStartMicroseconds, "再試行");
+            this.finishPendingUpdate(fromStarted, "再試行");
 
-            return;
+            return 0;
         }
 
         JpyPipConversionCapture::capture(this.marketContext.symbolName, this.liveJpyConversion);
@@ -1301,11 +1338,11 @@ private:
             this.chartController.drawAll(elliotAll);
         }
 
-        if (isDebugOutputEnabled) {
+        if (fromDebugEnabled) {
             long endTime = GetTickCount();
-            long elapsedTime = endTime - startTime;
+            long elapsedTime = endTime - fromDebugStart;
             this.logger.debug(
-                __FUNCTION__,
+                fromMethod,
                 StringFormat(
                     "　　　　　　　End Time: %s (MS: %d)",
                     TimeToString(TimeCurrent(), TIME_SECONDS),
@@ -1313,7 +1350,7 @@ private:
                 )
             );
             this.logger.debug(
-                __FUNCTION__,
+                fromMethod,
                 StringFormat(
                     "▲▲▲▲▲　Total Elapsed Time: %d ms (%.3f seconds)",
                     elapsedTime,
@@ -1322,10 +1359,20 @@ private:
             );
         }
 
-        datetime currentBarTime = analysisEndBarTime;
+        return analysisEndBarTime;
+    }
 
-        if (this.lastProcessedBarTime == currentBarTime) {
-            this.finishDrawnUpdate(currentBarTime, processingStartMicroseconds, true, "通常更新", __FUNCTION__);
+    /**
+     * 分析前後の足・順位対象時刻を確認し、新しい足だけCSV・アラートへ渡す。
+     * 処理済み足の確定位置と、順位待機・期限終了時の扱いを維持する。
+     */
+    void processAnalyzedBar(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
+            const CurrencyStrengthExecutionInfo &fromExecutionInfo,
+            const ulong fromStarted, const string fromMethod) {
+        ElliotAll *elliotAll = this.analysisController.getElliotAll();
+
+        if (this.lastProcessedBarTime == fromCurrentBarTime) {
+            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, true, "通常更新", fromMethod);
 
             return;
         }
@@ -1333,26 +1380,26 @@ private:
         if (this.config.isGapDirectionEnabled(this.marketContext.timeFrame)) {
             datetime evaluationTime = TimeCurrent();
             if (evaluationTime <= 0) {
-                evaluationTime = currentBarTime;
+                evaluationTime = fromCurrentBarTime;
             }
 
             datetime evaluationM5Time = (datetime)((long)evaluationTime - (long)evaluationTime % 300);
-            if (analysisStartBarTime != currentBarTime
-                    || (executionInfo.targetM5BarTime > 0
-                        && executionInfo.targetM5BarTime != evaluationM5Time)) {
-                this.finishDrawnUpdate(currentBarTime, processingStartMicroseconds, false, "順位更新待ち", __FUNCTION__);
+            if (fromStartBarTime != fromCurrentBarTime
+                    || (fromExecutionInfo.targetM5BarTime > 0
+                        && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {
+                this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, false, "順位更新待ち", fromMethod);
 
                 return;
             }
 
-            if (this.deferGapDirectionAlert(currentBarTime, evaluationM5Time, executionInfo)) {
-                this.completeAnalysisDraw(currentBarTime);
+            if (this.deferGapDirectionAlert(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo)) {
+                this.completeAnalysisDraw(fromCurrentBarTime);
                 string state = "順位データ待ち";
-                if (this.lastProcessedBarTime == currentBarTime) {
+                if (this.lastProcessedBarTime == fromCurrentBarTime) {
                     state = "順位待機期限終了";
                 }
 
-                this.finishDeferredUpdate(processingStartMicroseconds, state, __FUNCTION__);
+                this.finishDeferredUpdate(fromStarted, state, fromMethod);
 
                 return;
             }
@@ -1362,7 +1409,7 @@ private:
             this.analysisController.writeCsv();
         }
 
-        this.logger.debug(__FUNCTION__, "exec EA!!!");
+        this.logger.debug(fromMethod, "exec EA!!!");
 
         if (this.alertController != NULL) {
             bool showM1Background = this.chartController != NULL && this.chartController.isM1EntryBackgroundEnabled();
@@ -1373,8 +1420,8 @@ private:
             }
         }
 
-        this.lastProcessedBarTime = currentBarTime;
-        this.finishDrawnUpdate(currentBarTime, processingStartMicroseconds, true, "新しい足", __FUNCTION__);
+        this.lastProcessedBarTime = fromCurrentBarTime;
+        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, true, "新しい足", fromMethod);
     }
 
     /**

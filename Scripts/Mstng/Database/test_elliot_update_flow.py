@@ -10,6 +10,10 @@ def update_methods():
     methods = ''
     for name, signature in (
         ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
+        ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
+        ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ulong fromStarted)'),
+        ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,bool fromDebugEnabled,long fromDebugStart,string fromMethod)'),
+        ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,string fromState)'),
         ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,string fromState,string fromMethod)'),
         ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,bool fromSucceeded,string fromState,string fromMethod)'),

@@ -123,10 +123,13 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
 
     def test_controller_preserves_analysis_boundaries_and_reset_lifecycle(self):
         source = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-        execute = method(source, 'execute')
+        entry = method(source, 'execute')
+        self.assertLess(entry.index('this.prepareAnalysisUpdate('), entry.index('this.currencyStrengthWaitState.prepare('))
+        self.assertLess(entry.index('this.analyzeAndDrawUpdate('), entry.index('this.processAnalyzedBar('))
+        execute = entry + method(source, 'analyzeAndDrawUpdate') + method(source, 'processAnalyzedBar')
         prepare = execute.index('this.currencyStrengthWaitState.prepare(')
         analyze = execute.index('this.analysisController.analyze(')
-        changed = execute.index('if (analysisStartBarTime != currentBarTime')
+        changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')
         defer = execute.index('this.deferGapDirectionAlert(')
         alert = execute.index('this.alertController.execute(')
         self.assertLess(prepare, analyze)
@@ -134,7 +137,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(changed, defer)
         self.assertLess(defer, execute.index('this.analysisController.writeCsv()'))
         self.assertLess(defer, alert)
-        self.assertIn('executionInfo.targetM5BarTime != evaluationM5Time', execute[changed:defer])
+        self.assertIn('fromExecutionInfo.targetM5BarTime != evaluationM5Time', execute[changed:defer])
         self.assertNotRegex(execute[analyze:defer], r'lastProcessedBarTime\s*=(?!=)')
         for name in ('ZigZagElliotController', 'initialize', 'destroy'):
             self.assertIn('this.currencyStrengthWaitState.reset()', method(source, name))

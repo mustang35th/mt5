@@ -72,7 +72,7 @@ def migration_columns():
 class JpyPipConversionTests(unittest.TestCase):
     def test_live_capture_is_bound_to_analysis_not_panel_redraw(self):
         source = (BASE / "Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        execute = method(source, "execute")
+        execute = method(source, "analyzeAndDrawUpdate")
         capture = "JpyPipConversionCapture::capture"
         self.assertEqual(source.count(capture), 1)
         self.assertLess(execute.index("this.liveJpyConversion.clear()"), execute.index("this.analysisController.analyze("))
