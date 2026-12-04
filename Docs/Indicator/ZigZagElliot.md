@@ -1,5 +1,19 @@
 # ZigZagElliot
 
+## M5判定テストの現行仕様への更新（2026-12-04）
+
+[Mtf3In3HigherTimeFrameDecisionSmokeTest](../../Scripts/Mstng/ExpertAdvisor/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02は、従来ポリシー・現行M5共通・通常版固有を別グループで集計します。旧テストに残っていたEMA3、補正なし、通常M5の順位差設定0・8を拒否する期待値を現行仕様へ更新しました。判定処理そのものは変更していません。
+
+| グループ | 検証対象 | MT5実行結果 |
+|---|---|---|
+| LEGACY | 上位足OR/AND、EMA5、FE上限、回数消費・重複抑止 | 2,027項目・失敗0 |
+| CURRENT_M5_SHARED | D1～M5方向、片足補正、H1 EMAのみ、M15/M5主波1・3・5、強弱方向一致、共通クラスのFE上限、従来ポリシーとの差異 | 2,866項目・失敗0 |
+| INDICATOR | 採用D1波動方向、欠損・不整合、H1 EMA必須、第3波FE条件外と共通クラスとの対比 | 34項目・失敗0 |
+
+2026-12-04 13:26 JST、検証用MT5で合計4,927項目・失敗0を確認しました。MetaEditorはエラー0・警告0です。通常版のEMA・D1波動方向とFactory設定を検証する既存Pythonテスト6件も成功しています。過去の「186件不一致」は当時の旧期待値による記録であり、更新後のスイート全体は今回成功しています。
+
+合成した分析結果を使う判定テストです。補正適用可否・2足逆方向の拒否・入力欠損時の失敗は本番の選択処理を呼び、補正成功ケースでは相場依存の再分析だけをfixtureへ置換しています。実履歴からの波動再分析、描画、DB保存、発注、損益バックテストは対象外です。不正FEと補正入力欠損のケースでは意図したERRORログが出ますが、検証結果は各POLICY行と最終failuresで判断します。
+
 ## チャート終了時の後片付けを集約
 
 `ZigZagElliotObjectCleanup` に終了時の最終削除をまとめました。専用クラスによる削除、接頭辞による一括削除、ボタンの固定名による削除と最後の再描画要求を従来の順序で実行します。各Controllerの解放順と削除対象は維持します。
@@ -524,7 +538,7 @@ M5第3波のFE上限161.8%は維持し、第5波には追加しません。D1を
 
 新しいAlert Runは`MTF3IN3_M5_D1_CORRECTION_EMA_H1_STRENGTH_DIRECTION_WAVES135_V32`、設定は`m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5`で識別します。DBスキーマ・CSV列・過去の保存値は変更しません。損益バックテストは未実施です。
 
-検証：通常版・M5 EA・D1緩和比較版と関連スクリプトはMetaEditorでエラー0・警告0。MT5の`MstngM5StrategySmokeTest`（補正後の第5波を含む）、`MstngM5EaConfigSmokeTest`、`MstngM5D1RelaxedSmokeTest`は失敗0件。Pythonの設定・記録契約テスト40件も成功しました。`Mtf3In3HigherTimeFrameDecisionSmokeTest`では今回の主波9通り・対象外ラベル・FEチェックに失敗はありませんが、旧EMA3・方向補正・強弱増減条件の期待値が残る広範囲チェックは186件不一致です。このスイート全体の成功は未確認です。
+検証：通常版・M5 EA・D1緩和比較版と関連スクリプトはMetaEditorでエラー0・警告0。MT5の`MstngM5StrategySmokeTest`（補正後の第5波を含む）、`MstngM5EaConfigSmokeTest`、`MstngM5D1RelaxedSmokeTest`は失敗0件。Pythonの設定・記録契約テスト40件も成功しました。`Mtf3In3HigherTimeFrameDecisionSmokeTest`では今回の主波9通り・対象外ラベル・FEチェックに失敗はありませんが、旧EMA3・方向補正・強弱増減条件の期待値が残る広範囲チェックは186件不一致です。これは当時の結果です。2026-12-04に期待値を更新し、スイート全体4,927項目・失敗0を確認しました（冒頭の検証記録を参照）。
 
 ## M5の通貨強弱を両期間の方向一致だけに緩和（v3.07）
 

@@ -1,6 +1,11 @@
-#property version "1.01"
+//+------------------------------------------------------------------+
+//|                  Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5       |
+//| 従来ポリシー・現行M5共通条件・通常版固有条件を分けて検証する。     |
+//+------------------------------------------------------------------+
+#property version "1.02"
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5.mqh>
+#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentDecision.mqh>
 #include <Mstng\ExpertAdvisor\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
@@ -52,7 +57,7 @@ public:
     }
 
     /**
-     * 本番の分析選択を呼び、元分析を補正せず使用することを検証する。
+     * 本番の分析選択を呼び、補正の適用可否と拒否理由を検証する。
      */
     ElliotAll *selectOriginal(ElliotAll *fromAll) {
         return this.selectJudgmentElliotAll(fromAll);
@@ -78,13 +83,16 @@ public:
 class M5EntryFixtureProbe : public ExpertAdvisorMtf3In3M5 {
 public:
     /**
-     * AND判定と呼び出し側が所有する補正fixtureを設定する。
+     * 呼び出し側が所有する補正fixtureと対象ポリシーを設定する。
+     *
+     * @param fromCurrentPolicy trueは現行M5共通、falseは従来のANDポリシー。
      */
     M5EntryFixtureProbe(
         MarketContext &fromContext,
         ElliotAll *fromJudgment = NULL,
-        ENUM_TIMEFRAMES fromCorrectionTimeFrame = PERIOD_CURRENT
-    ) : ExpertAdvisorMtf3In3M5(fromContext, false, true) {
+        ENUM_TIMEFRAMES fromCorrectionTimeFrame = PERIOD_CURRENT,
+        bool fromCurrentPolicy = false
+    ) : ExpertAdvisorMtf3In3M5(fromContext, false, !fromCurrentPolicy, fromCurrentPolicy) {
         this.judgmentFixture = fromJudgment;
         this.correctionTimeFrame = fromCorrectionTimeFrame;
     }
@@ -157,10 +165,14 @@ ElliotAll *createAll() {
     return elliotAll;
 }
 
+/** この実行の検証項目数。 */
+int checkCount = 0;
+
 /**
  * 失敗を集計し、ケース名と理由を出力する。
  */
 void check(const bool fromPassed, const string fromName, int &fromFailures) {
+    checkCount++;
     if (!fromPassed) {
         Print("FAIL " + fromName);
         fromFailures++;
@@ -514,15 +526,15 @@ void validateFibonacciConsumesFirstCount(int &fromFailures) {
 }
 
 /**
- * D1～M5の方向一致とH1～M5のEMA200一致を、BUY/SELL両方向で検証する。
- * MN1/W1およびD1/H4のEMA200は逆方向・NONEでも判定対象外とする。
+ * 現行M5のD1～M5方向一致とH1だけのEMA200一致を検証する。
+ * 補正分析の選択と補正後の判定は別のケースで検証する。
  */
 void validateD1ToM5Policy(int &fromFailures) {
     MarketContext context("EURUSD", PERIOD_M5);
     M5HigherProbe probe(context, true, true);
     ENUM_TIMEFRAMES frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
     check(!probe.evaluateDirection(NULL, true), "D1-M5 null direction", fromFailures);
-    check(!probe.evaluateEma(NULL, true), "EMA3 null analysis", fromFailures);
+    check(!probe.evaluateEma(NULL, true), "current EMA H1 null analysis", fromFailures);
     check(probe.selectOriginal(NULL) == NULL, "D1-M5 null selection", fromFailures);
     for (int i = 0; i < 2; i++) {
         bool isBuy = i == 0;
@@ -537,9 +549,6 @@ void validateD1ToM5Policy(int &fromFailures) {
             string caseName = StringFormat("D1-M5 direction %d/%d", i, j);
             check(probe.evaluateDirection(analysis, isBuy), caseName + " aligned", fromFailures);
             setState(changed, !isBuy, matchingEma);
-            check(probe.selectOriginal(analysis) == analysis
-                && probe.getCorrectionTimeFrame() == PERIOD_CURRENT,
-                caseName + " original selected without correction", fromFailures);
             check(!probe.evaluateDirection(analysis, isBuy), caseName + " opposite rejected", fromFailures);
             setState(changed, isBuy, matchingEma);
             changed.oscillator.isBuy = !isBuy;
@@ -553,7 +562,7 @@ void validateD1ToM5Policy(int &fromFailures) {
 
             analysis.elliotList.Delete(j + 2);
             check(!probe.evaluateDirection(analysis, isBuy), caseName + " missing rejected", fromFailures);
-            if (j >= 2) {
+            if (frames[j] == PERIOD_H1) {
                 check(!probe.evaluateEma(analysis, isBuy), caseName + " missing EMA rejected", fromFailures);
             }
 
@@ -568,7 +577,7 @@ void validateD1ToM5Policy(int &fromFailures) {
                 int ema = combination % 3;
                 combination /= 3;
                 setState(analysis.getElliot(frames[k]), isBuy, ema);
-                if (k >= 2) {
+                if (frames[k] == PERIOD_H1) {
                     expected = expected && ema == matchingEma;
                 }
             }
@@ -576,7 +585,7 @@ void validateD1ToM5Policy(int &fromFailures) {
             setState(analysis.getElliot(PERIOD_MN1), !isBuy, 0);
             setState(analysis.getElliot(PERIOD_W1), !isBuy, 3 - matchingEma);
             check(probe.evaluateEma(analysis, isBuy) == expected,
-                StringFormat("EMA3 %d/%d", i, j), fromFailures);
+                StringFormat("current EMA H1 %d/%d", i, j), fromFailures);
             check(probe.evaluate(analysis), "D1-M5 bypass old AND gate", fromFailures);
             delete analysis;
         }
@@ -584,10 +593,10 @@ void validateD1ToM5Policy(int &fromFailures) {
 }
 
 /**
- * 通常M5の公開ENTRY経路で補正しないことと、条件回復時の初回ENTRYを検証する。
+ * 現行M5のH1 EMA拒否・回復と、M15/M5 EMAを条件外にする公開ENTRY経路を確認する。
  */
 void validateD1ToM5Entry(int &fromFailures) {
-    ENUM_TIMEFRAMES frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
+    ENUM_TIMEFRAMES frames[] = {PERIOD_H1, PERIOD_M15, PERIOD_M5};
     for (int i = 0; i < 2; i++) {
         bool isBuy = i == 0;
         int matchingEma = 2;
@@ -595,50 +604,125 @@ void validateD1ToM5Entry(int &fromFailures) {
             matchingEma = 1;
         }
 
-        for (int j = 0; j < 11; j++) {
+        for (int j = 0; j < 6; j++) {
             ElliotAll *analysis = createEntryAll(isBuy);
-            string caseName = StringFormat("D1-M5 ENTRY %d/%d", i, j);
+            string caseName = StringFormat("current EMA ENTRY %d/%d", i, j);
             setState(analysis.getElliot(PERIOD_MN1), !isBuy, 0);
             setState(analysis.getElliot(PERIOD_W1), !isBuy, 3 - matchingEma);
             setState(analysis.getElliot(PERIOD_D1), isBuy, 3 - matchingEma);
             setState(analysis.getElliot(PERIOD_H4), isBuy, 0);
+            int ema = 0;
+            if (j < 3) {
+                ema = 3 - matchingEma;
+            }
+
+            setState(analysis.getElliot(frames[j % 3]), isBuy, ema);
             MarketContext context("EURUSD", PERIOD_M5);
             SignalCount signalCount(context);
             ExpertAdvisorMtf3In3M5 probe(context, false, false, true);
-            if (j < 4) {
-                setState(analysis.getElliot(frames[j]), !isBuy, matchingEma);
-            } else if (j < 10) {
-                int ema = 0;
-                if (j < 7) {
-                    ema = 3 - matchingEma;
-                }
-
-                setState(analysis.getElliot(frames[2 + (j - 4) % 3]), isBuy, ema);
-            }
-
-            if (j < 10) {
-                probe.analyze(analysis, GetPointer(signalCount));
-                Mtf3In3AlertResult rejected = probe.getAlertResult();
-                check(!rejected.isJudge && rejected.signalCount == 0,
-                    caseName + " rejected without consuming count", fromFailures);
-                check(probe.getJudgmentElliotAll() == analysis
-                    && probe.getCorrectionTimeFrame() == PERIOD_CURRENT,
-                    caseName + " no correction", fromFailures);
-                for (int k = 0; k < ArraySize(frames); k++) {
-                    setState(analysis.getElliot(frames[k]), isBuy, matchingEma);
-                }
-            }
-
             probe.analyze(analysis, GetPointer(signalCount));
-            Mtf3In3AlertResult accepted = probe.getAlertResult();
-            check(accepted.isEntry && accepted.signalCount == 1,
-                caseName + " first entry despite upper disagreements", fromFailures);
+            Mtf3In3AlertResult result = probe.getAlertResult();
+            if (frames[j % 3] == PERIOD_H1) {
+                check(!result.isJudge && result.signalCount == 0,
+                    caseName + " H1 rejected without count", fromFailures);
+                setState(analysis.getElliot(PERIOD_H1), isBuy, matchingEma);
+                probe.analyze(analysis, GetPointer(signalCount));
+                result = probe.getAlertResult();
+            }
+
+            check(result.isEntry && result.signalCount == 1,
+                caseName + " first entry", fromFailures);
             check(probe.getJudgmentElliotAll() == analysis
                 && probe.getCorrectionTimeFrame() == PERIOD_CURRENT,
-                caseName + " original used", fromFailures);
+                caseName + " aligned original used", fromFailures);
             probe.analyze(analysis, GetPointer(signalCount));
             check(!probe.isEntry, caseName + " duplicate blocked", fromFailures);
             delete analysis;
+        }
+    }
+}
+
+/**
+ * 現行M5の補正適用可否を実際の選択処理で確認する。
+ * 波動のないfixtureで再分析を入力確認時に失敗させ、価格取得へ進ませない。
+ */
+void validateCurrentCorrectionSelection(int &fromFailures) {
+    ENUM_TIMEFRAMES frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
+    MarketContext context("EURUSD", PERIOD_M5);
+    for (int i = 0; i < 2; i++) {
+        bool isBuy = i == 0;
+        for (int j = 0; j < ArraySize(frames); j++) {
+            ElliotAll *analysis = createAll();
+            for (int k = 0; k < analysis.elliotList.Total(); k++) {
+                setState(analysis.elliotList.At(k), isBuy, 1);
+            }
+
+            M5HigherProbe probe(context, false, true);
+            check(probe.selectOriginal(analysis) == analysis,
+                "current aligned original selected", fromFailures);
+            setState(analysis.getElliot(frames[j]), !isBuy, 1);
+            check(probe.selectOriginal(analysis) == NULL
+                && probe.getJudgmentAnalysisRejectReason() == "M5_CORRECTION_ANALYSIS_FAILED",
+                "current single opposite attempts correction", fromFailures);
+            check(analysis.getElliot(frames[j]).isBuy == !isBuy,
+                "current failed correction preserves source", fromFailures);
+            setState(analysis.getElliot(frames[(j + 1) % 4]), !isBuy, 1);
+            check(probe.selectOriginal(analysis) == NULL
+                && probe.getJudgmentAnalysisRejectReason() == "M5_CORRECTION_NOT_APPLICABLE",
+                "current two opposites reject before reanalysis", fromFailures);
+            delete analysis;
+        }
+    }
+}
+
+/**
+ * 相場依存の再分析だけfixtureへ置換し、現行M5の補正後方向・実測EMA・回数管理を確認する。
+ */
+void validateCurrentCorrectedEntry(int &fromFailures) {
+    ENUM_TIMEFRAMES frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
+    MarketContext context("EURUSD", PERIOD_M5);
+    for (int i = 0; i < 2; i++) {
+        bool isBuy = i == 0;
+        int matchingEma = 2;
+        if (isBuy) {
+            matchingEma = 1;
+        }
+
+        for (int j = 0; j < ArraySize(frames); j++) {
+            ElliotAll *original = createEntryAll(isBuy);
+            ElliotAll *selected = createEntryAll(isBuy);
+            setState(original.getElliot(frames[j]), !isBuy, matchingEma);
+            selected.getElliot(frames[j]).oscillator.isBuy = !isBuy;
+            setState(selected.getElliot(PERIOD_MN1), !isBuy, 0);
+            setState(selected.getElliot(PERIOD_W1), !isBuy, 0);
+            SignalCount signalCount(context);
+            M5EntryFixtureProbe probe(context, selected, frames[j], true);
+            selected.getElliot(PERIOD_H1).oscillator.ema200.isBuy = false;
+            selected.getElliot(PERIOD_H1).oscillator.ema200.isSell = false;
+            selected.getElliot(PERIOD_H1).oscillator.ema200.buySellLabel = "NONE";
+            probe.analyze(original, GetPointer(signalCount));
+            Mtf3In3AlertResult result = probe.getAlertResult();
+            check(!result.isJudge && result.signalCount == 0,
+                "current correction cannot bypass H1 EMA", fromFailures);
+            selected.getElliot(PERIOD_H1).oscillator.ema200.isBuy = isBuy;
+            selected.getElliot(PERIOD_H1).oscillator.ema200.isSell = !isBuy;
+            selected.getElliot(PERIOD_H1).oscillator.ema200.buySellLabel = "SELL";
+            if (isBuy) {
+                selected.getElliot(PERIOD_H1).oscillator.ema200.buySellLabel = "BUY";
+            }
+
+            probe.analyze(original, GetPointer(signalCount));
+            result = probe.getAlertResult();
+            check(result.isEntry && result.signalCount == 1,
+                "current corrected first entry", fromFailures);
+            check(probe.getCorrectionTimeFrame() == frames[j]
+                && probe.getJudgmentElliotAll() == selected
+                && original.getElliot(frames[j]).isBuy == !isBuy,
+                "current adopted correction and source preserved", fromFailures);
+            probe.analyze(original, GetPointer(signalCount));
+            check(!probe.isEntry, "current corrected duplicate blocked", fromFailures);
+            delete original;
+            delete selected;
         }
     }
 }
@@ -772,7 +856,7 @@ void validateM5StrengthEntry(int &fromFailures) {
                 SignalCount signalCount(context);
                 ExpertAdvisorMtf3In3M5 probe(context, false, false, true);
                 probe.analyze(analysis, GetPointer(signalCount));
-                // 基軸は順位差が正なら1位、負なら8位のため、両期間とも方向一致なら端順位条件を満たす。
+                // 全順位差の方向を確認する。端順位に依存しないことは別ケースで検証する。
                 bool expected = j > 0 && k > 0;
                 if (i == 1) {
                     expected = j < 0 && k < 0;
@@ -781,7 +865,7 @@ void validateM5StrengthEntry(int &fromFailures) {
                 Mtf3In3AlertResult result = probe.getAlertResult();
                 string caseName = StringFormat("M5 strength %d/%d/%d", i, j, k);
                 check(result.isEntry == expected && result.isJudge == expected,
-                    caseName + " AND direction and directional extreme", fromFailures);
+                    caseName + " direction only", fromFailures);
                 if (!expected) {
                     check(result.signalCount == 0, caseName + " no count consumed", fromFailures);
                     int matchingDifference = 4;
@@ -825,8 +909,10 @@ void validateM5StrengthEntry(int &fromFailures) {
             expected = true;
         } else if (i == 6) {
             minimumDifference = 0;
+            expected = true;
         } else if (i == 7) {
             minimumDifference = 8;
+            expected = true;
         } else if (i == 8) {
             minimumDifference = 1;
             setStrengthRanks(analysis, 1, 1);
@@ -859,19 +945,132 @@ void validateM5StrengthEntry(int &fromFailures) {
 }
 
 /**
- * 通常M5と従来ポリシーの判定を検証する。注文・DB更新は行わない。
+ * 通常版固有のD1波動方向・H1 EMA200・FE条件外を公開ENTRY経路で確認する。
+ * EA向け共通クラスのD1波動方向不問・第3波FE制限も対比する。
+ */
+void validateIndicatorPolicy(int &fromFailures) {
+    MarketContext context("EURUSD", PERIOD_M5);
+    double feValues[] = {0.0, 161.8, 161.9, 200.0, EMPTY_VALUE};
+    for (int i = 0; i < 2; i++) {
+        bool isBuy = i == 0;
+        for (int j = 0; j < ArraySize(feValues); j++) {
+            ElliotAll *analysis = createEntryAll(isBuy);
+            analysis.elliotCurrent.getLatestPoint().fibonacciExpansionPercent = feValues[j];
+            SignalCount signalCount(context);
+            ExpertAdvisorMtf3In3M5Indicator probe(context, false);
+            probe.analyze(analysis, GetPointer(signalCount));
+            Mtf3In3AlertResult result = probe.getAlertResult();
+            check(result.isEntry && result.signalCount == 1,
+                StringFormat("indicator FE unrestricted %d/%d", i, j), fromFailures);
+            SignalCount baseCount(context);
+            ExpertAdvisorMtf3In3M5 baseProbe(context, false, false, true);
+            baseProbe.analyze(analysis, GetPointer(baseCount));
+            check(baseProbe.isEntry == (j == 1),
+                "current shared FE remains bounded", fromFailures);
+            delete analysis;
+        }
+
+        for (int j = 0; j < 5; j++) {
+            ElliotAll *analysis = createEntryAll(isBuy);
+            Elliot *d1 = analysis.getElliot(PERIOD_D1);
+            if (j == 0) {
+                d1.getLatestWave().isUptrend = !isBuy;
+            } else if (j == 1) {
+                d1.waveList.Clear();
+            } else if (j == 2) {
+                d1.marketContext.symbolName = "USDJPY";
+            } else if (j == 3) {
+                d1.marketContext.timeFrame = PERIOD_H4;
+            } else {
+                setState(analysis.getElliot(PERIOD_H1), isBuy, 0);
+            }
+
+            SignalCount signalCount(context);
+            ExpertAdvisorMtf3In3M5Indicator probe(context, false);
+            probe.analyze(analysis, GetPointer(signalCount));
+            Mtf3In3AlertResult result = probe.getAlertResult();
+            check(!result.isJudge && result.signalCount == 0,
+                StringFormat("indicator missing or mismatched condition %d/%d", i, j), fromFailures);
+            if (j == 0) {
+                SignalCount baseCount(context);
+                ExpertAdvisorMtf3In3M5 baseProbe(context, false, false, true);
+                baseProbe.analyze(analysis, GetPointer(baseCount));
+                check(baseProbe.isEntry, "shared D1 wave gate unchanged", fromFailures);
+                d1.getLatestWave().isUptrend = isBuy;
+                probe.analyze(analysis, GetPointer(signalCount));
+                result = probe.getAlertResult();
+                check(result.isEntry && result.signalCount == 1,
+                    "indicator D1 wave recovery first entry", fromFailures);
+            }
+
+            delete analysis;
+        }
+    }
+}
+
+/**
+ * 現行M5の通貨強弱では端順位・順位差の大きさ・増減方向を要求しない。
+ */
+void validateCurrentStrengthDirectionOnly(int &fromFailures) {
+    MarketContext context("EURUSD", PERIOD_M5);
+    for (int i = 0; i < 2; i++) {
+        ElliotAll *analysis = createEntryAll(i == 0);
+        setStrengthRanks(analysis, 1, 1);
+        analysis.currencyStrengthExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank = 3;
+        analysis.currencyStrengthExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank = 4;
+        analysis.currencyStrengthExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank = 5;
+        analysis.currencyStrengthExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank = 6;
+        if (i == 1) {
+            analysis.currencyStrengthExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank = 4;
+            analysis.currencyStrengthExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank = 3;
+            analysis.currencyStrengthExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank = 6;
+            analysis.currencyStrengthExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank = 5;
+        }
+
+        analysis.currencyStrengthExecutionInfo.longMediumGapDirectionFilterEnabled = true;
+        analysis.currencyStrengthExecutionInfo.longMediumGapDirection.enabled = true;
+        analysis.currencyStrengthExecutionInfo.longMediumGapDirection.currentAvailable = false;
+        SignalCount signalCount(context);
+        ExpertAdvisorMtf3In3M5 probe(context, false, false, true, 8);
+        probe.analyze(analysis, GetPointer(signalCount));
+        check(probe.isEntry, "current non-extreme gap one ignores minimum and delta", fromFailures);
+        delete analysis;
+    }
+}
+
+/**
+ * ポリシー別に結果を出力する。注文・DB更新・メール送信は行わない。
  */
 void OnStart() {
-    int failures = 0;
-    validateCombinations(failures);
-    validateInvalid(failures);
-    validateEma(failures);
-    validateAndWaitAndRetry(failures);
-    validateCorrectedAndWait(failures);
-    validateFibonacciConsumesFirstCount(failures);
-    validateD1ToM5Policy(failures);
-    validateD1ToM5Entry(failures);
-    validateM15AndM5MainWaves(failures);
-    validateM5StrengthEntry(failures);
-    PrintFormat("Mtf3In3HigherTimeFrameDecisionSmokeTest failures=%d", failures);
+    int legacyFailures = 0;
+    int currentFailures = 0;
+    int indicatorFailures = 0;
+    checkCount = 0;
+
+    // 従来ポリシー：上位足OR/AND、EMA5、1/3/A/C、FEと回数管理。
+    validateCombinations(legacyFailures);
+    validateInvalid(legacyFailures);
+    validateEma(legacyFailures);
+    validateAndWaitAndRetry(legacyFailures);
+    validateCorrectedAndWait(legacyFailures);
+    validateFibonacciConsumesFirstCount(legacyFailures);
+    PrintFormat("POLICY LEGACY checks=%d failures=%d", checkCount, legacyFailures);
+    int previousChecks = checkCount;
+
+    // 現行M5共通：D1～M5、片足補正、H1 EMA、1/3/5、強弱方向一致、FE制限。
+    validateD1ToM5Policy(currentFailures);
+    validateD1ToM5Entry(currentFailures);
+    validateCurrentCorrectionSelection(currentFailures);
+    validateCurrentCorrectedEntry(currentFailures);
+    validateM15AndM5MainWaves(currentFailures);
+    validateM5StrengthEntry(currentFailures);
+    validateCurrentStrengthDirectionOnly(currentFailures);
+    PrintFormat("POLICY CURRENT_M5_SHARED checks=%d failures=%d", checkCount - previousChecks, currentFailures);
+    previousChecks = checkCount;
+
+    // 通常版固有：採用D1波動方向の一致とFE条件外。
+    validateIndicatorPolicy(indicatorFailures);
+    PrintFormat("POLICY INDICATOR checks=%d failures=%d", checkCount - previousChecks, indicatorFailures);
+    PrintFormat("Mtf3In3HigherTimeFrameDecisionSmokeTest failures=%d checks=%d",
+        legacyFailures + currentFailures + indicatorFailures, checkCount);
 }
