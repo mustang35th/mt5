@@ -20,6 +20,7 @@
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertAllController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotListRetryDiagnostics.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
@@ -570,6 +571,9 @@ private:
     /** 分析再試行タイマー秒数。 */
     int retrySeconds;
 
+    /** 通常チャートの再試行結果と重複出力の管理。 */
+    ZigZagElliotListRetryDiagnostics retryDiagnostics;
+
     /**
      * 時間足ごとのテスター分析開始に必要な価格バー数を取得する。
      *
@@ -960,6 +964,7 @@ private:
                 this.hasPendingAnalysis = true;
             }
 
+            this.logRetryOutcome(currentBarTime, NULL);
             this.executing = false;
 
             return;
@@ -1112,6 +1117,7 @@ private:
         }
 
         redrawBatch.finish();
+        this.logRetryOutcome(currentBarTime, elliotAllList);
         delete elliotAllList;
 
         this.lastProcessedBarTime = currentBarTime;
@@ -1364,6 +1370,80 @@ private:
     }
 
     /**
+     * 通常チャートの再試行結果だけを出力する。
+     */
+    void logRetryOutcome(const datetime fromBarTime, ElliotAllList *fromList) {
+        if (this.isTester) {
+            return;
+        }
+
+        string details = "";
+        if (this.hasPendingAnalysis) {
+            details = this.buildPendingAnalysisDetails(fromList);
+        }
+
+        string message = this.retryDiagnostics.record(fromBarTime, this.pendingRetryCount,
+            this.maxPendingRetryCount, this.hasPendingAnalysis, details);
+        if (message == "") {
+            return;
+        }
+
+        message += " updateTimeFrame=" + TimeUtil::convertTimeFrameToString(this.updateTimeFrame);
+        if (this.hasPendingAnalysis) {
+            this.logger.error(__FUNCTION__, message);
+        } else {
+            this.logger.info(__FUNCTION__, message);
+        }
+    }
+
+    /**
+     * 未完了時だけ通貨を列挙し、分析待ちと描画失敗を区別する。
+     * 欠落した分析オブジェクトの通貨名は推測せず件数で記録する。
+     */
+    string buildPendingAnalysisDetails(ElliotAllList *fromList) {
+        if (fromList == NULL) {
+            return "reason=BATCH_ALLOCATION symbols=UNKNOWN";
+        }
+
+        string symbols = "";
+        int total = fromList.elliotAllList.Total();
+        for (int i = 0; i < total; i++) {
+            ElliotAll *elliotAll = fromList.elliotAllList.At(i);
+            bool ready = this.alignmentDecision != NULL
+                && this.alignmentDecision.isReady(elliotAll, this.marketContext.timeFrame);
+            if (this.h1M5IndependentModeEnabled) {
+                ready = ready && this.h1AlignmentDecision != NULL
+                    && this.h1AlignmentDecision.isReady(elliotAll, PERIOD_H1);
+            }
+
+            if (!ready) {
+                if (symbols != "") {
+                    symbols += ",";
+                }
+
+                if (elliotAll == NULL) {
+                    symbols += "UNKNOWN";
+                } else {
+                    symbols += elliotAll.marketContext.symbolName;
+                }
+            }
+        }
+
+        string reason = "ANALYSIS";
+        if (symbols == "" && total == fromList.targetCount) {
+            reason = "DRAW";
+        }
+
+        if (symbols == "") {
+            symbols = "--";
+        }
+
+        return "reason=" + reason + " symbols=" + symbols
+            + " analyzed=" + IntegerToString(total)
+            + "/" + IntegerToString(fromList.targetCount);
+    }
+
+    /**
      * 保持している描画、判定、ハンドル、シンボル一覧を解放する。
      */
     void destroy() {
@@ -1431,6 +1511,7 @@ private:
         this.lastAnalysisWarmUpProgress = -1;
         this.pendingRetryCount = 0;
         this.maxPendingRetryCount = 3;
+        this.retryDiagnostics.reset();
         ArrayResize(this.analysisTimeFrames, 0);
         ArrayResize(this.historyWarmUpTimeFrames, 0);
     }
