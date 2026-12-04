@@ -11,6 +11,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\Analysis\ElliotHigherBoundaryMatcher.mqh>
 #include <Mstng\Elliot\Wave.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagPoint.mqh>
@@ -347,6 +348,9 @@ public:
     }
 
 private:
+    /** 上位足境界の候補と採用レートを判定する。 */
+    ElliotHigherBoundaryMatcher boundaryMatcher;
+
     /** 直前の構築失敗理由。 */
     string errorMessage;
 
@@ -725,7 +729,7 @@ private:
         double rightBoundaryRate = 0;
         double leftBoundaryRate = 0;
 
-        if (!this.getBoundaryRate(
+        if (!this.boundaryMatcher.getBoundaryRate(
                 fromMarketContext,
                 fromPointList,
                 fromHigherRightPoint,
@@ -734,7 +738,7 @@ private:
             return this.fail("three wave continuation right boundary not found");
         }
 
-        if (!this.getBoundaryRate(
+        if (!this.boundaryMatcher.getBoundaryRate(
                 fromMarketContext,
                 fromPointList,
                 fromHigherLeftPoint,
@@ -751,7 +755,7 @@ private:
         for (int i = 0; i < fromPointList.Total(); i++) {
             ZigZagPoint *point = fromPointList.At(i);
 
-            if (this.isBoundaryPoint(
+            if (this.boundaryMatcher.isBoundaryPoint(
                     fromMarketContext,
                     point,
                     fromHigherRightPoint,
@@ -761,7 +765,7 @@ private:
                 rightIndex = i;
             }
 
-            if (this.isBoundaryPoint(
+            if (this.boundaryMatcher.isBoundaryPoint(
                     fromMarketContext,
                     point,
                     fromHigherLeftPoint,
@@ -1218,7 +1222,7 @@ private:
         double rightBoundaryRate = 0;
         double leftBoundaryRate = 0;
 
-        if (!this.getBoundaryRate(
+        if (!this.boundaryMatcher.getBoundaryRate(
                 fromMarketContext,
                 fromRawPointList,
                 fromHigherRightPoint,
@@ -1227,7 +1231,7 @@ private:
             return this.fail("right boundary point not found");
         }
 
-        if (!this.getBoundaryRate(
+        if (!this.boundaryMatcher.getBoundaryRate(
                 fromMarketContext,
                 fromRawPointList,
                 fromHigherLeftPoint,
@@ -1239,7 +1243,7 @@ private:
         for (int i = 0; i < rawPointTotal; i++) {
             ZigZagPoint *rightPoint = fromRawPointList.At(i);
 
-            if (this.isBoundaryPoint(
+            if (this.boundaryMatcher.isBoundaryPoint(
                     fromMarketContext,
                     rightPoint,
                     fromHigherRightPoint,
@@ -1250,7 +1254,7 @@ private:
                 for (int j = i + 1; j < rawPointTotal; j++) {
                     ZigZagPoint *leftPoint = fromRawPointList.At(j);
 
-                    if (!this.isBoundaryPoint(
+                    if (!this.boundaryMatcher.isBoundaryPoint(
                             fromMarketContext,
                             leftPoint,
                             fromHigherLeftPoint,
@@ -1293,7 +1297,7 @@ private:
         for (int i = 0; i < rawPointTotal; i++) {
             ZigZagPoint *leftPoint = fromRawPointList.At(i);
 
-            if (this.isBoundaryPoint(
+            if (this.boundaryMatcher.isBoundaryPoint(
                     fromMarketContext,
                     leftPoint,
                     fromHigherLeftPoint,
@@ -1517,136 +1521,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * 下位足ポイントが上位足境界と一致するか判定する。
-     *
-     * 上位足レートと一致する候補を優先する。一致候補がない場合は、
-     * 上位足バー内にある同じ山谷種別の下位足候補から極値を採用する。
-     *
-     * @param fromMarketContext 期待するシンボルと時間足
-     * @param fromPoint 下位足ポイント
-     * @param fromHigherPoint 上位足境界
-     * @param fromBoundaryRate 採用する境界レート
-     * @return シンボル、山谷、所属時間およびレートが一致する場合true
-     */
-    bool isBoundaryPoint(
-        MarketContext &fromMarketContext,
-        ZigZagPoint *fromPoint,
-        ZigZagPoint &fromHigherPoint,
-        const double fromBoundaryRate
-    ) {
-        if (!this.isBoundaryCandidate(
-                fromMarketContext,
-                fromPoint,
-                fromHigherPoint
-            )) {
-            return false;
-        }
-
-        return NormalizeDouble(
-            fromPoint.rate,
-            fromMarketContext.digits
-        ) == fromBoundaryRate;
-    }
-
-    /**
-     * 上位足境界に採用する下位足候補レートを取得する。
-     *
-     * 親レートと一致する候補があればそのレートを返す。一致候補が
-     * なければ、山は最高値、谷は最安値となる候補レートを返す。
-     *
-     * @param fromMarketContext 期待するシンボルと時間足
-     * @param fromRawPointList 抽出済み下位足ポイント一覧
-     * @param fromHigherPoint 上位足境界
-     * @param toBoundaryRate 採用する境界レート
-     * @return 同じ山谷種別の期間内候補が存在する場合true
-     */
-    bool getBoundaryRate(
-        MarketContext &fromMarketContext,
-        CArrayObj &fromRawPointList,
-        ZigZagPoint &fromHigherPoint,
-        double &toBoundaryRate
-    ) {
-        double higherRate = NormalizeDouble(
-            fromHigherPoint.rate,
-            fromMarketContext.digits
-        );
-        bool hasExactRateCandidate = false;
-        bool hasExtremeRate = false;
-        double extremeRate = 0;
-
-        for (int i = 0; i < fromRawPointList.Total(); i++) {
-            ZigZagPoint *point = fromRawPointList.At(i);
-
-            if (!this.isBoundaryCandidate(
-                    fromMarketContext,
-                    point,
-                    fromHigherPoint
-                )) {
-                continue;
-            }
-
-            double rate = NormalizeDouble(
-                point.rate,
-                fromMarketContext.digits
-            );
-
-            if (rate == higherRate) {
-                hasExactRateCandidate = true;
-            }
-
-            if (!hasExtremeRate
-                    || (fromHigherPoint.isPeak && rate > extremeRate)
-                    || (!fromHigherPoint.isPeak && rate < extremeRate)) {
-                extremeRate = rate;
-                hasExtremeRate = true;
-            }
-        }
-
-        if (hasExactRateCandidate) {
-            toBoundaryRate = higherRate;
-
-            return true;
-        }
-
-        if (!hasExtremeRate) {
-            return false;
-        }
-
-        toBoundaryRate = extremeRate;
-
-        return true;
-    }
-
-    /**
-     * 下位足ポイントが上位足境界の基本候補か判定する。
-     *
-     * @param fromMarketContext 期待するシンボルと時間足
-     * @param fromPoint 下位足ポイント
-     * @param fromHigherPoint 上位足境界
-     * @return シンボル、山谷および半開時間範囲が一致する場合true
-     */
-    bool isBoundaryCandidate(
-        MarketContext &fromMarketContext,
-        ZigZagPoint *fromPoint,
-        ZigZagPoint &fromHigherPoint
-    ) {
-        if (CheckPointer(fromPoint) == POINTER_INVALID) {
-            return false;
-        }
-
-        if (fromPoint.marketContext.symbolName
-                    != fromMarketContext.symbolName
-                || fromPoint.marketContext.symbolName
-                    != fromHigherPoint.marketContext.symbolName
-                || fromPoint.isPeak != fromHigherPoint.isPeak) {
-            return false;
-        }
-
-        return fromHigherPoint.barTime <= fromPoint.barTime
-            && fromPoint.barTime < fromHigherPoint.barTimeNext;
     }
 
     /**
