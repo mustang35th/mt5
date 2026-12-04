@@ -7,12 +7,12 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 class ElliotButtonAppearanceTests(unittest.TestCase):
     def test_button_state_and_appearance_updates(self):
-        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        source = (ROOT / 'Include/Mstng/Draw/DrawElliotButtons.mqh').read_text(encoding='utf-8-sig')
         methods = ''
         for name, signature in {
-            'updateElliotInfoButton': 'void updateElliotInfoButton()',
-            'updateElliotInfoModeButton': 'void updateElliotInfoModeButton()',
-            'updateElliotVerticalFitButton': 'void updateElliotVerticalFitButton()',
+            'updateElliotInfoButton': 'void updateElliotInfoButton(bool fromVisible)',
+            'updateElliotInfoModeButton': 'void updateElliotInfoModeButton(bool fromSimple)',
+            'updateElliotVerticalFitButton': 'void updateElliotVerticalFitButton(bool fromEnabled)',
             'updateButtonAppearance': 'void updateButtonAppearance(int fromIndex,string fromObjectName,bool fromState,string fromText,int fromBackground)',
         }.items():
             body = method(source, name).replace('NULL', 'null')
@@ -34,7 +34,7 @@ public class Fixture {
  static bool ObjectSetInteger(long chart,string name,int property,object value){writes++;if(property==OBJPROP_STATE)states++;if(property==failProperty)return false;values[name+property]=value;return true;}
  static bool ObjectSetString(long chart,string name,int property,string value){writes++;if(property==failProperty)return false;values[name+property]=value;return true;}
  string getElliotInfoButtonName(){return "Info";}string getElliotInfoModeButtonName(){return "Mode";}string getElliotVerticalFitButtonName(){return "Fit";}
- void Draw(){updateElliotInfoButton();updateElliotInfoModeButton();updateElliotVerticalFitButton();}
+ void Draw(){updateElliotInfoButton(elliotInfoVisible);updateElliotInfoModeButton(elliotInfoSimple);updateElliotVerticalFitButton(drawElliotVerticalFit!=null && drawElliotVerticalFit.isEnabled());}
  static void Reset(){writes=states=0;}static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 ''' + methods + r'''
  public static string Run(){
@@ -48,22 +48,22 @@ public class Fixture {
   test.drawElliotVerticalFit.enabled=true;Reset();test.Draw();Check(writes==6 && (string)values["Fit4"]=="上下FIT解除" && (bool)values["Fit1"],"fit enable");
   test.drawElliotVerticalFit=null;Reset();test.Draw();Check(writes==6 && !(bool)values["Fit1"],"missing fit controller uses disabled state");
   foreach(int property in new[]{OBJPROP_STATE,OBJPROP_COLOR,OBJPROP_BGCOLOR,OBJPROP_TEXT}){
-   test.buttonAppearanceReady[0]=false;failProperty=property;test.updateElliotInfoButton();Check(!test.buttonAppearanceReady[0],"failed update not cached");
-   failProperty=-1;Reset();test.updateElliotInfoButton();Check(writes==4 && test.buttonAppearanceReady[0],"all appearance retried");
-   Reset();test.updateElliotInfoButton();Check(writes==1,"successful retry cached");
+   test.buttonAppearanceReady[0]=false;failProperty=property;test.updateElliotInfoButton(test.elliotInfoVisible);Check(!test.buttonAppearanceReady[0],"failed update not cached");
+   failProperty=-1;Reset();test.updateElliotInfoButton(test.elliotInfoVisible);Check(writes==4 && test.buttonAppearanceReady[0],"all appearance retried");
+   Reset();test.updateElliotInfoButton(test.elliotInfoVisible);Check(writes==1,"successful retry cached");
   }
-  objects.Remove("Info");Reset();test.updateElliotInfoButton();Check(writes==0 && !test.buttonAppearanceReady[0],"missing button invalidates cache");
-  objects.Add("Info");test.updateElliotInfoButton();Check(writes==4,"replacement gets full appearance");
+  objects.Remove("Info");Reset();test.updateElliotInfoButton(test.elliotInfoVisible);Check(writes==0 && !test.buttonAppearanceReady[0],"missing button invalidates cache");
+  objects.Add("Info");test.updateElliotInfoButton(test.elliotInfoVisible);Check(writes==4,"replacement gets full appearance");
   Array.Clear(test.buttonAppearanceReady,0,3);Reset();test.Draw();Check(writes==12,"reinitialization resends appearance");
   return "OK";
  }
 }
 '''
         self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
-        for index, name in enumerate(('createElliotInfoButton', 'createElliotInfoModeButton', 'createElliotVerticalFitButton')):
-            create = method(source, name)
-            self.assertLess(create.index(f'this.buttonAppearanceReady[{index}] = false;'), create.index('ObjectCreate('))
-        self.assertIn('ArrayInitialize(this.buttonAppearanceReady, false);', method(source, 'destroy'))
+        create = method(source, 'createButton')
+        self.assertLess(create.index('this.buttonAppearanceReady[fromIndex] = false;'), create.index('ObjectCreate('))
+        self.assertIn('ArrayInitialize(this.buttonAppearanceReady, false);', method(source, 'reset'))
+
 
 
 if __name__ == '__main__':

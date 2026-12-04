@@ -15,6 +15,7 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Draw.mqh>
+#include <Mstng\Draw\DrawElliotButtons.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawElliotVerticalFit.mqh>
 #include <Mstng\Draw\DrawProcessingTime.mqh>
@@ -38,8 +39,7 @@ public:
      * 表示状態と保持ポインタを初期化する。
      */
     ElliotChartController() {
-        ArrayInitialize(this.buttonAppearanceReady, false);
-        ArrayInitialize(this.buttonAppearanceStates, false);
+        this.buttons.reset();
         this.slowTimingEnabled = false;
         this.m1EntryBackgroundEnabled = false;
         this.m1EntryBackgroundBarTime = 0;
@@ -151,9 +151,10 @@ public:
             return false;
         }
 
-        this.createElliotInfoButton();
-        this.createElliotInfoModeButton();
-        this.createElliotVerticalFitButton();
+        this.buttons.createElliotInfoButton(this.infoRightDistance, this.elliotInfoVisible);
+        this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.elliotInfoSimple);
+        this.buttons.createElliotVerticalFitButton(
+            this.infoRightDistance, this.drawElliotVerticalFit.isEnabled());
 
         DrawProperties displayProperties;
         this.processingTimeDraw.initialize(
@@ -475,8 +476,8 @@ public:
 
         this.elliotInfoVisible = this.elliotPanel.isVisible();
         this.elliotInfoSimple = !this.elliotPanel.isExpanded();
-        this.updateElliotInfoButton();
-        this.updateElliotInfoModeButton();
+        this.buttons.updateElliotInfoButton(this.elliotInfoVisible);
+        this.buttons.updateElliotInfoModeButton(this.elliotInfoSimple);
     }
 
     /**
@@ -490,29 +491,29 @@ public:
         const string fromObjectName,
         ElliotAll *fromElliotAll
     ) {
-        if (fromObjectName == this.getElliotVerticalFitButtonName()) {
+        if (fromObjectName == this.buttons.getElliotVerticalFitButtonName()) {
             return this.syncVerticalFitButtonState(fromElliotAll);
         }
 
-        if (fromObjectName == this.getElliotInfoModeButtonName()) {
+        if (fromObjectName == this.buttons.getElliotInfoModeButtonName()) {
             this.elliotInfoSimple = !this.elliotInfoSimple;
             if (this.elliotPanel != NULL) {
                 this.elliotPanel.setExpanded(!this.elliotInfoSimple);
             }
 
-            this.updateElliotInfoModeButton();
+            this.buttons.updateElliotInfoModeButton(this.elliotInfoSimple);
             this.redraw(fromElliotAll);
 
             return true;
         }
 
-        if (fromObjectName == this.getElliotInfoButtonName()) {
+        if (fromObjectName == this.buttons.getElliotInfoButtonName()) {
             this.elliotInfoVisible = !this.elliotInfoVisible;
             if (this.elliotPanel != NULL) {
                 this.elliotPanel.setVisible(this.elliotInfoVisible);
             }
 
-            this.updateElliotInfoButton();
+            this.buttons.updateElliotInfoButton(this.elliotInfoVisible);
             this.redraw(fromElliotAll);
 
             return true;
@@ -555,7 +556,7 @@ public:
             return false;
         }
 
-        string objectName = this.getElliotVerticalFitButtonName();
+        string objectName = this.buttons.getElliotVerticalFitButtonName();
 
         if (ObjectFind(0, objectName) < 0) {
             return false;
@@ -605,7 +606,7 @@ public:
      * 表示オブジェクト、補助表示および上下FITを解放する。
      */
     void destroy() {
-        ArrayInitialize(this.buttonAppearanceReady, false);
+        this.buttons.reset();
         this.elliotPanel = NULL;
         if (this.m1EntryBackgroundEnabled) {
             this.setM1EntryBackgroundColor(0, clrBlack);
@@ -651,9 +652,7 @@ public:
             this.drawElliotVerticalFit = NULL;
         }
 
-        ObjectDelete(0, this.getElliotInfoButtonName());
-        ObjectDelete(0, this.getElliotInfoModeButtonName());
-        ObjectDelete(0, this.getElliotVerticalFitButtonName());
+        this.buttons.clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.draw.clearZigZagLines();
         this.draw.clearWaveObjects();
@@ -737,11 +736,8 @@ private:
     /** 初回上下FITの適用待ちの場合true。 */
     bool initialVerticalFitPending;
 
-    /** 表示切替0・簡易詳細1・上下FIT2の文字と配色を反映済みの場合true。 */
-    bool buttonAppearanceReady[3];
-
-    /** 文字と配色へ最後に反映した各操作ボタンの状態。 */
-    bool buttonAppearanceStates[3];
+    /** 操作ボタンの描画と差分キャッシュ。 */
+    DrawElliotButtons buttons;
 
     /**
      * 新足に切り替わったら、次の判定を待つ間の背景を黒に戻す。
@@ -841,244 +837,15 @@ private:
     }
 
     /**
-     * エリオット情報表示ボタン名を取得する。
-     *
-     * @return ボタン名
-     */
-    string getElliotInfoButtonName() {
-        return Constant::PREFIX_FIXED + "ElliotInfoButton";
-    }
-
-    /**
-     * Elliott情報表示モード切替ボタン名を取得する。
-     *
-     * @return ボタン名
-     */
-    string getElliotInfoModeButtonName() {
-        return Constant::PREFIX_FIXED + "ElliotInfoModeButton";
-    }
-
-    /**
-     * Elliott上下FITボタン名を取得する。
-     *
-     * @return ボタン名
-     */
-    string getElliotVerticalFitButtonName() {
-        return Constant::PREFIX_FIXED + "ElliotVerticalFitButton";
-    }
-
-    /**
-     * エリオット情報表の表示切替ボタンを作成する。
-     */
-    void createElliotInfoButton() {
-        this.buttonAppearanceReady[0] = false;
-        string objectName = this.getElliotInfoButtonName();
-
-        ObjectDelete(0, objectName);
-
-        if (!ObjectCreate(0, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return;
-        }
-
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_CORNER,
-            CORNER_RIGHT_LOWER
-        );
-        ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE,
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance,
-                2 * (DrawZigZagElliotInfoLayout::getButtonWidth()
-                    + DrawZigZagElliotInfoLayout::getButtonGap())));
-        ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE, 45);
-        ObjectSetInteger(0, objectName, OBJPROP_XSIZE, DrawZigZagElliotInfoLayout::getButtonWidth());
-        ObjectSetInteger(0, objectName, OBJPROP_YSIZE, 24);
-        ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, 9);
-        ObjectSetInteger(0, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, objectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(0, objectName, OBJPROP_BACK, false);
-        ObjectSetInteger(0, objectName, OBJPROP_ZORDER, 1000);
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_BORDER_COLOR,
-            clrWhite
-        );
-        ObjectSetString(0, objectName, OBJPROP_FONT, "Meiryo UI");
-
-        this.updateElliotInfoButton();
-    }
-
-    /**
-     * Elliott情報の詳細・簡易表示切替ボタンを作成する。
-     */
-    void createElliotInfoModeButton() {
-        this.buttonAppearanceReady[1] = false;
-        string objectName = this.getElliotInfoModeButtonName();
-
-        ObjectDelete(0, objectName);
-
-        if (!ObjectCreate(0, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return;
-        }
-
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_CORNER,
-            CORNER_RIGHT_LOWER
-        );
-        ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE,
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance));
-        ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE, 45);
-        ObjectSetInteger(0, objectName, OBJPROP_XSIZE, DrawZigZagElliotInfoLayout::getButtonWidth());
-        ObjectSetInteger(0, objectName, OBJPROP_YSIZE, 24);
-        ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, 9);
-        ObjectSetInteger(0, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, objectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(0, objectName, OBJPROP_BACK, false);
-        ObjectSetInteger(0, objectName, OBJPROP_ZORDER, 1000);
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_BORDER_COLOR,
-            clrWhite
-        );
-        ObjectSetString(0, objectName, OBJPROP_FONT, "Meiryo UI");
-
-        this.updateElliotInfoModeButton();
-    }
-
-    /**
-     * Elliott波動ラベルの上下FIT切替ボタンを作成する。
-     */
-    void createElliotVerticalFitButton() {
-        this.buttonAppearanceReady[2] = false;
-        string objectName = this.getElliotVerticalFitButtonName();
-
-        ObjectDelete(0, objectName);
-
-        if (!ObjectCreate(0, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return;
-        }
-
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_CORNER,
-            CORNER_RIGHT_LOWER
-        );
-        ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE,
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance,
-                DrawZigZagElliotInfoLayout::getButtonWidth()
-                    + DrawZigZagElliotInfoLayout::getButtonGap()));
-        ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE, 45);
-        ObjectSetInteger(0, objectName, OBJPROP_XSIZE, DrawZigZagElliotInfoLayout::getButtonWidth());
-        ObjectSetInteger(0, objectName, OBJPROP_YSIZE, 24);
-        ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, 9);
-        ObjectSetInteger(0, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(0, objectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(0, objectName, OBJPROP_BACK, false);
-        ObjectSetInteger(0, objectName, OBJPROP_ZORDER, 1000);
-        ObjectSetInteger(
-            0,
-            objectName,
-            OBJPROP_BORDER_COLOR,
-            clrWhite
-        );
-        ObjectSetString(0, objectName, OBJPROP_FONT, "Meiryo UI");
-
-        this.updateElliotVerticalFitButton();
-    }
-
-    /**
-     * エリオット情報表の表示状態をボタンへ反映する。
-     */
-    void updateElliotInfoButton() {
-        string objectName = this.getElliotInfoButtonName();
-
-        string text = "波動情報:ON";
-        color backgroundColor = clrDarkGreen;
-
-        if (!this.elliotInfoVisible) {
-            text = "波動情報:OFF";
-            backgroundColor = clrDimGray;
-        }
-
-        this.updateButtonAppearance(0, objectName, this.elliotInfoVisible, text, backgroundColor);
-    }
-
-    /**
-     * Elliott情報表示モードをボタンへ反映する。
-     */
-    void updateElliotInfoModeButton() {
-        string objectName = this.getElliotInfoModeButtonName();
-
-        string text = "表示: 詳細";
-        color backgroundColor = clrNavy;
-
-        if (this.elliotInfoSimple) {
-            text = "表示: 簡易";
-            backgroundColor = clrDarkGreen;
-        }
-
-        this.updateButtonAppearance(1, objectName, this.elliotInfoSimple, text, backgroundColor);
-    }
-
-    /**
-     * Elliott上下FIT状態をボタンへ反映する。
+     * 上下FITの現在状態をボタンへ渡す。
      */
     void updateElliotVerticalFitButton() {
-        string objectName = this.getElliotVerticalFitButtonName();
-
-        bool isEnabled = false;
-
+        bool enabled = false;
         if (this.drawElliotVerticalFit != NULL) {
-            isEnabled = this.drawElliotVerticalFit.isEnabled();
+            enabled = this.drawElliotVerticalFit.isEnabled();
         }
 
-        string text = "波動上下FIT";
-        color backgroundColor = clrDimGray;
-
-        if (isEnabled) {
-            text = "上下FIT解除";
-            backgroundColor = clrDarkGreen;
-        }
-
-        this.updateButtonAppearance(2, objectName, isEnabled, text, backgroundColor);
-    }
-
-    /**
-     * 操作で変わる押下状態を同期し、文字と配色は状態変更時だけ送信する。
-     * 作成直後・オブジェクト不在・設定失敗後は全表示設定を反映し直す。
-     */
-    void updateButtonAppearance(const int fromIndex, const string fromObjectName,
-            const bool fromState, const string fromText, const color fromBackground) {
-        if (ObjectFind(0, fromObjectName) < 0) {
-            this.buttonAppearanceReady[fromIndex] = false;
-
-            return;
-        }
-
-        if (!ObjectSetInteger(0, fromObjectName, OBJPROP_STATE, fromState)) {
-            this.buttonAppearanceReady[fromIndex] = false;
-
-            return;
-        }
-
-        if (this.buttonAppearanceReady[fromIndex] && this.buttonAppearanceStates[fromIndex] == fromState) {
-            return;
-        }
-
-        this.buttonAppearanceReady[fromIndex] = false;
-        if (!ObjectSetInteger(0, fromObjectName, OBJPROP_COLOR, clrWhite)
-                || !ObjectSetInteger(0, fromObjectName, OBJPROP_BGCOLOR, fromBackground)
-                || !ObjectSetString(0, fromObjectName, OBJPROP_TEXT, fromText)) {
-            return;
-        }
-
-        this.buttonAppearanceStates[fromIndex] = fromState;
-        this.buttonAppearanceReady[fromIndex] = true;
+        this.buttons.updateElliotVerticalFitButton(enabled);
     }
 
     /**
