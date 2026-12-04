@@ -123,6 +123,12 @@ class IncrementalRuntimeTests(unittest.TestCase):
         ensure = syntax(method(display_tests.DISPLAY, "ensureReader")).replace("this.config.useCommonFolder, fromError)", "this.config.useCommonFolder, ref fromError)")
         close = syntax(method(display_tests.DISPLAY, "closeReader"))
         show = syntax(method(display_tests.DISPLAY, "showMarker"))
+        show = show.replace("this.savedPanel.loadAndShow", "this.loadAndShow")
+        load = syntax(method(display_tests.PANEL, "loadAndShow"))
+        load = load.replace("this.findAdjacentMarkerIndex(fromMarkers, ", "this.findAdjacentMarkerIndex(")
+        load = load.replace("loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, fromError)", "loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, ref fromError)")
+        show = show.replace("this.panel, this.marketContext, error)", "this.panel, this.marketContext, ref error)")
+        show += "} bool loadAndShow(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,Reader fromReader,Panel fromPanel,Context fromMarketContext,ref string fromError){" + load
         show = show.replace("ZigZagElliotAlertHistorySnapshot snapshot;", "ZigZagElliotAlertHistorySnapshot snapshot=new ZigZagElliotAlertHistorySnapshot();")
         show = show.replace("ensureReader(error)", "ensureReader(ref error)").replace("snapshot, error)", "snapshot, ref error)")
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))

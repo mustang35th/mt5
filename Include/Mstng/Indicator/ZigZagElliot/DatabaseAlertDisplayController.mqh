@@ -7,7 +7,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
-#include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
@@ -239,12 +239,12 @@ public:
             return false;
         }
 
-        int index = this.findMarkerIndex(this.panel.getSavedAlertId());
+        int index = this.savedPanel.findMarkerIndex(this.markers, this.panel.getSavedAlertId());
         if (index < 0) {
             return false;
         }
 
-        int targetIndex = this.findAdjacentMarkerIndex(index, fromDirection);
+        int targetIndex = this.savedPanel.findAdjacentMarkerIndex(this.markers, index, fromDirection);
 
         return targetIndex >= 0 && this.showMarker(targetIndex);
     }
@@ -361,7 +361,7 @@ public:
 
         this.drawer.draw(this.markers, Constant::PREFIX_FIXED + "TextMTF_3in3", fromKnownTime,
             this.entryVerticalLineEnabled, true);
-        this.updatePanelNavigation();
+        this.savedPanel.updatePanelNavigation(this.markers, this.panel);
     }
 
 private:
@@ -383,8 +383,8 @@ private:
     /** 通常表と共有する保存詳細パネル。所有しない。 */
     DrawElliotPanel *panel;
 
-    /** クリック時に読み取った保存分析の表示キャッシュ。 */
-    ElliotPanelData savedPanelData;
+    /** 保存アラートの選択・詳細読込・パネル表示。 */
+    DatabaseAlertPanel savedPanel;
 
     /** このインスタンスが所有するDB描画の接頭辞。 */
     string objectPrefix;
@@ -489,72 +489,22 @@ private:
     }
 
     /**
-     * 表示対象内の保存IDを検索する。
-     */
-    int findMarkerIndex(const long fromAlertId) {
-        for (int i = 0; i < ArraySize(this.markers); i++) {
-            if (this.markers[i].alertId == fromAlertId) {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    /**
-     * 表示値のある隣接エントリーだけを選ぶ。
-     */
-    int findAdjacentMarkerIndex(const int fromIndex, const int fromDirection) {
-        for (int i = fromIndex + fromDirection; i >= 0 && i < ArraySize(this.markers); i += fromDirection) {
-            if (this.markers[i].available) {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    /**
-     * DBを読取専用で開き、選択した一件だけを共通パネルへ渡す。
-     * 読込失敗時は前の選択を維持し、詳細をログへ記録する。
+     * 接続を準備し、詳細表示の成功後だけエラー状態を解除する。
      */
     bool showMarker(const int fromIndex) {
-        ZigZagElliotAlertHistorySnapshot snapshot;
         string error = "";
-        bool success = this.ensureReader(error)
-            && this.reader.loadSnapshot(this.markers[fromIndex].alertId, snapshot, error);
-        if (!success) {
+        if (!this.ensureReader(error)
+                || !this.savedPanel.loadAndShow(this.markers, fromIndex, this.reader,
+                    this.panel, this.marketContext, error)) {
             this.closeReader();
             this.reportError(error);
 
             return false;
         }
 
-        ElliotPanelAlertAdapter::build(snapshot, false, this.marketContext.digits, this.savedPanelData);
-        this.savedPanelData.allowLive = true;
-        this.savedPanelData.title = "M1保存エントリー / " + this.marketContext.symbolName;
-        this.savedPanelData.hint = "前・次：検索対象のM1エントリー / 行選択で詳細 / 現在：最新値へ戻る";
-        this.savedPanelData.canPrevious = this.findAdjacentMarkerIndex(fromIndex, -1) >= 0;
-        this.savedPanelData.canNext = this.findAdjacentMarkerIndex(fromIndex, 1) >= 0;
         this.lastError = "";
-        this.panel.showSaved(this.savedPanelData);
 
         return true;
-    }
-
-    /**
-     * 選択中の保存値を保ったまま、検索結果更新後の前後操作だけを反映する。
-     */
-    void updatePanelNavigation() {
-        if (this.panel == NULL || this.savedPanelData.savedAlertId <= 0
-                || this.panel.getSavedAlertId() != this.savedPanelData.savedAlertId) {
-            return;
-        }
-
-        int index = this.findMarkerIndex(this.savedPanelData.savedAlertId);
-        this.savedPanelData.canPrevious = index >= 0 && this.findAdjacentMarkerIndex(index, -1) >= 0;
-        this.savedPanelData.canNext = index >= 0 && this.findAdjacentMarkerIndex(index, 1) >= 0;
-        this.panel.updateSaved(this.savedPanelData);
     }
 
     /**

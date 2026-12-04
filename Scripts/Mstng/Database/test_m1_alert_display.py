@@ -13,6 +13,8 @@ BASE = ROOT / "Include/Mstng"
 READER = (BASE / "Database/Query/ZigZagElliotAlertHistoryReader.mqh").read_text(encoding="utf-8-sig")
 DISPLAY = (BASE / "Indicator/ZigZagElliot/DatabaseAlertDisplayController.mqh").read_text(encoding="utf-8-sig")
 
+PANEL = (BASE / "Indicator/ZigZagElliot/DatabaseAlertPanel.mqh").read_text(encoding="utf-8-sig")
+
 
 def selection_sql():
     body = method(READER, "selectMarkers")
@@ -79,7 +81,11 @@ class M1DisplayBehaviorTests(unittest.TestCase):
                          "navigatePanel": "bool navigatePanel(int fromDirection)",
                          "findMarkerIndex": "int findMarkerIndex(long fromAlertId)",
                          "findAdjacentMarkerIndex": "int findAdjacentMarkerIndex(int fromIndex,int fromDirection)"}[name]
-            methods += signature + " {" + syntax(method(DISPLAY, name)) + "}\n"
+            body = syntax(method(PANEL if name.startswith("find") else DISPLAY, name))
+            body = body.replace("fromMarkers", "this.markers")
+            body = body.replace("this.savedPanel.findMarkerIndex(this.markers, ", "this.findMarkerIndex(")
+            body = body.replace("this.savedPanel.findAdjacentMarkerIndex(this.markers, ", "this.findAdjacentMarkerIndex(")
+            methods += signature + " {" + body + "}\n"
         source = r'''
 using System;
 public class Constant { public const string PREFIX_FIXED="Live-"; }
@@ -112,6 +118,42 @@ public class Fixture {
     }
 ''' + methods + "}"
         self.assertIn("PASS M1 click navigation", run_csharp(source, "(New-Object Fixture).Run()\n"))
+
+    def test_navigation_refresh_preserves_snapshot_and_other_panel_selection(self):
+        methods = ""
+        for name, signature in (
+            ("findMarkerIndex", "int findMarkerIndex(Marker[] fromMarkers,long fromAlertId)"),
+            ("findAdjacentMarkerIndex", "int findAdjacentMarkerIndex(Marker[] fromMarkers,int fromIndex,int fromDirection)"),
+            ("updatePanelNavigation", "void updatePanelNavigation(Marker[] fromMarkers,Panel fromPanel)"),
+        ):
+            methods += signature + " {" + syntax(method(PANEL, name)) + "}\n"
+        source = r'''
+using System;
+public class Marker {public long alertId;public bool available=true;}
+public class Data {public long savedAlertId=20;public bool canPrevious,canNext;public string title="saved snapshot";}
+public class Panel {
+ public long id=20;public int updates;
+ public long getSavedAlertId(){return id;}
+ public void updateSaved(Data data){updates++;if(data.title!="saved snapshot")throw new Exception("snapshot replaced");}
+}
+public class Fixture {
+ Data savedPanelData=new Data();
+ int ArraySize<T>(T[] values){return values.Length;}
+ void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+''' + methods + r'''
+ public string Run(){
+  var panel=new Panel();var rows=new[]{new Marker{alertId=10},new Marker{alertId=20},new Marker{alertId=30,available=false}};
+  updatePanelNavigation(rows,panel);Check(savedPanelData.canPrevious && !savedPanelData.canNext,"skip unavailable next");
+  rows[2].available=true;updatePanelNavigation(rows,panel);Check(savedPanelData.canNext,"newly available row");
+  panel.id=99;updatePanelNavigation(rows,panel);panel.id=0;updatePanelNavigation(rows,panel);
+  updatePanelNavigation(rows,null);Check(panel.updates==2,"other source and closed panel untouched");
+  panel.id=20;updatePanelNavigation(new Marker[0],panel);
+  Check(!savedPanelData.canPrevious && !savedPanelData.canNext && savedPanelData.savedAlertId==20,"removed selection retained with navigation disabled");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_snapshot_validation_accepts_eight_frames_and_rejects_missing_m1(self):
         source = "using System;\n"
