@@ -1,0 +1,144 @@
+"""Execute production update paths with recorded side effects and failure injection."""
+import unittest
+
+from test_elliot_panel import syntax
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+def update_methods():
+    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+    methods = ''
+    for name, signature in (
+        ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
+        ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,string fromState)'),
+        ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,string fromState,string fromMethod)'),
+        ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,bool fromSucceeded,string fromState,string fromMethod)'),
+    ):
+        methods += signature + '{' + syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ') + '}\n'
+    return methods
+
+
+API = r'''
+using System;using System.Collections.Generic;
+public class Api {
+ public static List<string> events=new List<string>();
+ public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;
+ public static bool ready=true,analysisOk=true,gap,waiting,expired;
+ public const int stageStrengthUpdate=1,stageElliotAnalysis=2,TIME_SECONDS=1;
+ public static ulong GetMicrosecondCount(){return 100;}
+ public static long GetTickCount(){return 10;}
+ public static long TimeCurrent(){return now;}
+ public static long iTime(string symbol,int frame,int shift){return timeReads++==0?startBar:endBar;}
+ public static string TimeToString(long time,int mode){return "time";}
+ public static string StringFormat(string format,params object[] args){return format;}
+ public static void Check(bool ok,string message){if(!ok)throw new Exception(message+": "+string.Join(",",events));}
+}
+public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;}
+public class CurrencyStrengthExecutionInfo {public long targetM5BarTime=1200;}
+public class Strength : Api {
+ public CurrencyStrengthExecutionInfo info=new CurrencyStrengthExecutionInfo();
+ public void update(){events.Add("strength");}
+ public CurrencyStrengthExecutionInfo getExecutionInfo(){return info;}
+}
+public class Current {public long currentOhlcBarTime=1200;}
+public class ElliotAll {public Current elliotCurrent=new Current();}
+public class Analysis : Api {
+ public ElliotAll data=new ElliotAll();
+ public bool analyze(CurrencyStrengthExecutionInfo info,int seconds){events.Add("analyze");return analysisOk;}
+ public ElliotAll getElliotAll(){return data;}
+ public void writeCsv(){events.Add("csv");}
+}
+public class Conversion : Api {public void clear(){events.Add("clear");}}
+public class JpyPipConversionCapture : Api {public static void capture(string symbol,Conversion value){events.Add("capture");}}
+public class Chart : Api {
+ public void completeSlowOperation(int stage,ulong started){}
+ public void drawAll(ElliotAll value){events.Add("draw");}
+ public bool isM1EntryBackgroundEnabled(){return true;}
+ public void updateM1EntryBackground(long bar,bool buy,bool preparing,bool entry){events.Add("background");}
+}
+public class M1EntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
+public class Alert : Api {
+ public M1EntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new M1EntryBackgroundResult();}
+}
+public class Config {public bool isGapDirectionEnabled(int frame){return Api.gap;}}
+public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}}
+public class Schedule {public int getIntervalSeconds(){return 20;}}
+public class Logger : Api {
+ public bool isDebugOutputEnabled(){return false;}
+ public void debug(string method,string message){}
+ public void info(string method,string message){events.Add("retryLog");}
+}
+public class LogUtil : Api {
+ public static void printMethodStart(Logger logger,string method){events.Add("start");}
+ public static void printMethodEnd(Logger logger,string method,bool ok){Check(method=="execute","log source retained");events.Add(ok?"endOk":"endFail");}
+}
+'''
+
+
+class UpdateFlowTests(unittest.TestCase):
+    def test_failure_retry_completion_order_and_processed_bar(self):
+        source = API + r'''
+public class Fixture : Api {
+ const string __FUNCTION__="execute";
+ MarketContext marketContext=new MarketContext();Config config=new Config();Logger logger=new Logger();
+ Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
+ Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
+ WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
+ long lastProcessedBarTime;bool timerMode=true;
+ bool isAnalysisDataReady(){events.Add("readiness");return ready;}
+ void beginCurrencyStrengthRedrawBatch(){events.Add("begin");}
+ void endCurrencyStrengthRedrawBatch(){events.Add("release");}
+ void completeAnalysisDraw(long bar){events.Add("completeDraw");endCurrencyStrengthRedrawBatch();}
+ void recordUpdateProcessingTime(ulong started,bool ok,string state){events.Add("status:"+ok+":"+state);}
+ void logTesterProgress(string reason){events.Add("progress");}
+ bool deferGapDirectionAlert(long bar,long m5,CurrencyStrengthExecutionInfo info){
+  events.Add("defer");if(expired)lastProcessedBarTime=bar;return waiting||expired;
+ }
+''' + update_methods() + r'''
+ void RunCase(int test){
+  events.Clear();timeReads=0;startBar=endBar=1200;now=1250;
+  ready=analysisOk=true;gap=waiting=expired=false;
+  if(test==1)startBar=0;
+  if(test==2){timerMode=false;lastProcessedBarTime=1200;}
+  if(test==3)analysisController=null;
+  if(test==4)ready=false;
+  if(test==5)analysisOk=false;
+  if(test==6)endBar=0;
+  if(test==7)lastProcessedBarTime=1200;
+  if(test>=8 && test<=12)gap=true;
+  if(test==8)endBar=1500;
+  if(test==9)currencyStrengthController.info.targetM5BarTime=900;
+  if(test==10)waiting=true;
+  if(test==11)expired=true;
+  if(test==13)timerMode=false;
+  if(test==14)currencyStrengthController=null;
+  execute();
+  int releases=events.FindAll(value=>value=="release").Count;
+  Check(releases==((test==1||test==2)?0:1),"exactly one release for an opened batch");
+  bool completes=test==0||test==7||test>=8&&test<=13;
+  Check(events.Contains("completeDraw")==completes,"draw completion coverage");
+  bool entry=test==0||test==12||test==13;
+  Check(events.Contains("alert")==entry,"no duplicate or premature alert");
+  Check(lastProcessedBarTime==((entry||test==2||test==7||test==11)?1200:0),"processed bar only on intended paths");
+  Check(events.Contains("csv")== (test==13),"tester CSV only on a new completed bar");
+  if(test==1)Check(events.Count==1 && events[0]=="status:False:準備中","no-bar exit");
+  if(test==2)Check(events.Count==1 && events[0]=="progress","tester duplicate exit");
+  if(test==5)Check(string.Join(",",events).EndsWith("retryLog,endFail,release,status:False:再試行"),"failure logging before release");
+  if(test==8||test==9)Check(string.Join(",",events).EndsWith("completeDraw,release,status:False:順位更新待ち,endFail"),"deferred log after status");
+  if(test==10||test==11)Check(events[events.Count-2]=="status:False:"+(test==10?"順位データ待ち":"順位待機期限終了"),"waiting outcome");
+  if(entry||test==7)Check(string.Join(",",events).EndsWith("completeDraw,release,endOk,status:True:"+(test==7?"通常更新":"新しい足")),"success log before status");
+  if(entry)Check(events.IndexOf("prepare")<events.IndexOf("analyze") && events.IndexOf("capture")<events.IndexOf("draw") && events.IndexOf("alert")<events.IndexOf("background"),"analysis and display ordering");
+ }
+ public static string Run(){
+  for(int i=0;i<=14;i++)new Fixture().RunCase(i);
+  var test=new Fixture();test.RunCase(5);events.Clear();timeReads=0;analysisOk=true;
+  test.execute(true);Check(events.Contains("alert") && !events.Contains("readiness") && test.lastProcessedBarTime==1200,"same-bar retry and readiness forwarding");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

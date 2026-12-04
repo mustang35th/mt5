@@ -1155,6 +1155,39 @@ private:
     }
 
     /**
+     * 分析未完了の終了処理。保留描画を解除してから失敗状態を計測・通知する。
+     */
+    void finishPendingUpdate(const ulong fromStarted, const string fromState) {
+        this.endCurrencyStrengthRedrawBatch();
+        this.recordUpdateProcessingTime(fromStarted, false, fromState);
+    }
+
+    /**
+     * 描画完了後の待機状態を通知し、その後に元の呼出元名で終了ログを記録する。
+     */
+    void finishDeferredUpdate(const ulong fromStarted, const string fromState, const string fromMethod) {
+        this.recordUpdateProcessingTime(fromStarted, false, fromState);
+        LogUtil::printMethodEnd(this.logger, fromMethod, false);
+    }
+
+    /**
+     * 分析後の表示を反映し、成功と待機で従来のログ・計測順序を維持する。
+     * completeAnalysisDrawが通貨強弱の保留描画も解除する。
+     */
+    void finishDrawnUpdate(const datetime fromBarTime, const ulong fromStarted,
+            const bool fromSucceeded, const string fromState, const string fromMethod) {
+        this.completeAnalysisDraw(fromBarTime);
+        if (!fromSucceeded) {
+            this.finishDeferredUpdate(fromStarted, fromState, fromMethod);
+
+            return;
+        }
+
+        LogUtil::printMethodEnd(this.logger, fromMethod, true);
+        this.recordUpdateProcessingTime(fromStarted, true, fromState);
+    }
+
+    /**
      * 通貨強弱更新、Elliott分析、描画および新規バー処理を実行する。
      *
      * テスターでは表示足の処理済みバーをスキップする。データ準備または
@@ -1210,15 +1243,13 @@ private:
 
         if (this.analysisController == NULL
                 || this.currencyStrengthController == NULL) {
-            this.endCurrencyStrengthRedrawBatch();
-            this.recordUpdateProcessingTime(processingStartMicroseconds, false, "準備中");
+            this.finishPendingUpdate(processingStartMicroseconds, "準備中");
 
             return;
         }
 
         if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
-            this.endCurrencyStrengthRedrawBatch();
-            this.recordUpdateProcessingTime(processingStartMicroseconds, false, "準備中");
+            this.finishPendingUpdate(processingStartMicroseconds, "準備中");
 
             return;
         }
@@ -1244,8 +1275,7 @@ private:
             );
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
-            this.endCurrencyStrengthRedrawBatch();
-            this.recordUpdateProcessingTime(processingStartMicroseconds, false, "再試行");
+            this.finishPendingUpdate(processingStartMicroseconds, "再試行");
 
             return;
         }
@@ -1260,8 +1290,7 @@ private:
         );
 
         if (analysisEndBarTime == 0) {
-            this.endCurrencyStrengthRedrawBatch();
-            this.recordUpdateProcessingTime(processingStartMicroseconds, false, "再試行");
+            this.finishPendingUpdate(processingStartMicroseconds, "再試行");
 
             return;
         }
@@ -1296,9 +1325,7 @@ private:
         datetime currentBarTime = analysisEndBarTime;
 
         if (this.lastProcessedBarTime == currentBarTime) {
-            this.completeAnalysisDraw(currentBarTime);
-            LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-            this.recordUpdateProcessingTime(processingStartMicroseconds, true, "通常更新");
+            this.finishDrawnUpdate(currentBarTime, processingStartMicroseconds, true, "通常更新", __FUNCTION__);
 
             return;
         }
@@ -1313,9 +1340,7 @@ private:
             if (analysisStartBarTime != currentBarTime
                     || (executionInfo.targetM5BarTime > 0
                         && executionInfo.targetM5BarTime != evaluationM5Time)) {
-                this.completeAnalysisDraw(currentBarTime);
-                this.recordUpdateProcessingTime(processingStartMicroseconds, false, "順位更新待ち");
-                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+                this.finishDrawnUpdate(currentBarTime, processingStartMicroseconds, false, "順位更新待ち", __FUNCTION__);
 
                 return;
             }
@@ -1327,8 +1352,7 @@ private:
                     state = "順位待機期限終了";
                 }
 
-                this.recordUpdateProcessingTime(processingStartMicroseconds, false, state);
-                LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+                this.finishDeferredUpdate(processingStartMicroseconds, state, __FUNCTION__);
 
                 return;
             }
@@ -1350,9 +1374,7 @@ private:
         }
 
         this.lastProcessedBarTime = currentBarTime;
-        this.completeAnalysisDraw(currentBarTime);
-        LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-        this.recordUpdateProcessingTime(processingStartMicroseconds, true, "新しい足");
+        this.finishDrawnUpdate(currentBarTime, processingStartMicroseconds, true, "新しい足", __FUNCTION__);
     }
 
     /**
