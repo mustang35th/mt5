@@ -3,6 +3,8 @@ import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp, block_end, code_only
 
+from test_elliot_analysis_schedule import analysis_schedule_fixture
+
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 
@@ -26,13 +28,13 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         opening = initialize.index("{", start)
         timer_block = initialize[start:block_end(code_only(initialize), opening) + 1]
         shutdown = method(controller, "destroy").split("this.rankDeltaBandMouseMove.release();")[0]
-        source = "using System;\n" + schedule_fixture() + r'''
+        source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
  const int INIT_FAILED=1;const string __FUNCTION__="initialize";
- bool timerMode,chartChangeBatchingEnabled;int timerSeconds;
+ bool timerMode,chartChangeBatchingEnabled;ElliotAnalysisSchedule analysisSchedule=new ElliotAnalysisSchedule();
  ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();Logger logger=new Logger();
  static ulong now=1000;static int fastCalls,slowCalls,kills;
  static bool fastSuccess=true,slowSuccess=true;
@@ -58,7 +60,7 @@ public class Fixture {
         self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
 
     def test_bursts_continuous_scroll_idle_cadence_and_clock_rollback(self):
-        source = "using System;\n" + schedule_fixture() + r'''
+        source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
@@ -118,20 +120,22 @@ public class Dependency : Api {
  public void draw(object history){bandCalls++;lastView=position;}
  public void acquire(long chart){}
 }
-''' + schedule_fixture() + r'''
+''' + schedule_fixture() + analysis_schedule_fixture() + r'''
+public class MarketContext {public int timeFrame=5;}
 public class Controller : Api {
  const string __FUNCTION__="updateM5ObservationDisplay";
  Dependency logger=new Dependency();
- public bool chartChangeBatchingEnabled=true,timerMode=true,timerInitialized,normalTimerEvent;
+ public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
+ public ElliotAnalysisSchedule analysisSchedule=new ElliotAnalysisSchedule();
+ public MarketContext marketContext=new MarketContext();
  public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
  public Dependency chartController=new Dependency(),analysisController=new Dependency(),
   m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency(),
   rankDeltaRibbon=new Dependency(),rankDeltaBandMouseMove=new Dependency();
  public object elliotPanel=new object(),rankDeltaBandHistory=new object(),databaseAlertDisplayController=new object();
- public ulong lastExecuteTickCount,lastRankDeltaBandCheck;
- public int timerSeconds=20,executions,completions,redraws;
+ public ulong lastRankDeltaBandCheck;
+ public int executions,completions,redraws;
  public Stats updateTimingStats=new Stats();
- void updateTimerSeconds(){timerSeconds=20;}
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
  void execute(){executions++;}
@@ -175,7 +179,7 @@ public class Fixture : Api {
   for(now=1000;now<=21000;now+=100)controller.onTimer();
   Check(controller.chartController.timerCalls==21 && controller.completions==21,"regular processing remains once per second");
   Check(controller.normalTimerEvent,"regular timer closes the gap even when analysis is not due");
-  Check(controller.executions==2 && controller.lastExecuteTickCount==21000,"analysis retains 20-second interval after first attempt");
+  Check(controller.executions==2 && controller.analysisSchedule.getLastAttemptTick()==21000,"analysis retains 20-second interval after first attempt");
   now=22001;controller.chartRedrawSchedule.request(now);now=22100;controller.updateM5ObservationDisplay();
   int before=controller.m5ObservationDisplayController.m5Calls;controller.onTimer();
   Check(controller.m5ObservationDisplayController.m5Calls==before,"regular processing does not bypass pending M5 view");

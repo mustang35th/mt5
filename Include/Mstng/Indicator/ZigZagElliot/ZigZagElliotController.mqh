@@ -22,6 +22,7 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
@@ -110,9 +111,7 @@ public:
         this.alertController = NULL;
         this.timerMode = true;
         this.chartChangeBatchingEnabled = false;
-        this.timerSeconds = 30;
-        this.timerInitialized = false;
-        this.lastExecuteTickCount = 0;
+        this.analysisSchedule.reset(30);
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
         this.eventTiming.reset();
@@ -151,9 +150,7 @@ public:
         this.timerMode = !Util::isStrategyTester();
         this.testerProgress.reset(!this.timerMode, GetTickCount64(),
             this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
-        this.timerSeconds = 30;
-        this.timerInitialized = false;
-        this.lastExecuteTickCount = 0;
+        this.analysisSchedule.reset(30);
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
         this.eventTiming.reset();
@@ -303,10 +300,10 @@ public:
         SymbolSelect(this.marketContext.symbolName, true);
 
         if (this.timerMode) {
-            this.timerSeconds = 1;
+            this.analysisSchedule.reset(1);
             this.chartRedrawSchedule.reset(GetTickCount64());
             this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
-            if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.timerSeconds)) {
+            if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.analysisSchedule.getIntervalSeconds())) {
                 this.logger.error(__FUNCTION__, "ZigZagElliot timer initialization failed");
 
                 return INIT_FAILED;
@@ -572,15 +569,12 @@ public:
 
         ulong auxiliaryMicroseconds = GetMicrosecondCount() - auxiliaryStartMicroseconds;
 
-        if (!this.timerInitialized) {
-            this.updateTimerSeconds();
-            this.timerInitialized = true;
-        }
+        this.analysisSchedule.prepare(this.marketContext.timeFrame);
 
         if (!this.isExecuteTimerElapsed()) {
             ulong labelStartMicroseconds = GetMicrosecondCount();
             this.chartController.updateTimingStatus(
-                this.updateTimingStats, this.timerSeconds, GetTickCount64());
+                this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
             ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
 
             if (this.analysisController != NULL
@@ -597,13 +591,13 @@ public:
             return;
         }
 
-        this.lastExecuteTickCount = GetTickCount64();
+        this.analysisSchedule.recordAttempt(GetTickCount64());
         this.updateTimingStats.beginAttempt(
-            timerEntryTick, this.lastExecuteTickCount, this.timerSeconds, auxiliaryMicroseconds);
+            timerEntryTick, this.analysisSchedule.getLastAttemptTick(), this.analysisSchedule.getIntervalSeconds(), auxiliaryMicroseconds);
         this.execute();
         ulong labelStartMicroseconds = GetMicrosecondCount();
         this.chartController.updateTimingStatus(
-            this.updateTimingStats, this.timerSeconds, GetTickCount64());
+            this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
         ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
         drawBatch.finish();
         this.completeTimerTiming(
@@ -690,8 +684,7 @@ public:
         this.cleanupOrphanedObjects();
 
         this.databaseAlertCleanupPending = true;
-        this.timerInitialized = false;
-        this.lastExecuteTickCount = 0;
+        this.analysisSchedule.reset(this.analysisSchedule.getIntervalSeconds());
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
         this.eventTiming.reset();
@@ -753,17 +746,11 @@ private:
     /** 画面変更と既存1秒更新を独立して管理する。 */
     ElliotChartRedrawSchedule chartRedrawSchedule;
 
-    /** 分析実行間隔秒。 */
-    int timerSeconds;
+    /** 分析の初回・間隔・前回試行時刻。 */
+    ElliotAnalysisSchedule analysisSchedule;
 
     /** 現在の分析更新時に取得したJPY換算。再描画・行選択では更新しない。 */
     JpyPipConversion liveJpyConversion;
-
-    /** 時間足別の実行間隔を設定済みの場合true。 */
-    bool timerInitialized;
-
-    /** 前回分析実行時の単調増加時刻。単位: ミリ秒。 */
-    ulong lastExecuteTickCount;
 
     /** 通常チャートの分析試行間隔・成功間隔・遅延を保持する診断値。 */
     UpdateTimingStats updateTimingStats;
@@ -1109,44 +1096,10 @@ private:
     }
 
     /**
-     * 時間足に応じて分析実行間隔秒を設定する。
-     */
-    void updateTimerSeconds() {
-        this.timerSeconds = 30;
-
-        switch (this.marketContext.timeFrame) {
-            case PERIOD_M15:
-                this.timerSeconds = 25;
-                break;
-            case PERIOD_M5:
-                this.timerSeconds = 20;
-                break;
-            case PERIOD_M1:
-                this.timerSeconds = 15;
-                break;
-        }
-    }
-
-    /**
-     * 前回実行から設定秒数が経過したか判定する。
-     *
-     * @return 実行間隔を経過した場合true
+     * 分析実行の間隔を現在の単調増加時刻で確認する。
      */
     bool isExecuteTimerElapsed() {
-        if (this.lastExecuteTickCount <= 0) {
-            return true;
-        }
-
-        ulong elapsedMilliseconds =
-            GetTickCount64() - this.lastExecuteTickCount;
-        ulong intervalMilliseconds =
-            (ulong)this.timerSeconds * 1000;
-
-        if (elapsedMilliseconds >= intervalMilliseconds) {
-            return true;
-        }
-
-        return false;
+        return this.analysisSchedule.isDue(GetTickCount64());
     }
 
     /**
@@ -1279,7 +1232,7 @@ private:
 
         ulong analysisStartMicroseconds = GetMicrosecondCount();
         this.liveJpyConversion.clear();
-        bool analysisSucceeded = this.analysisController.analyze(executionInfo, this.timerSeconds);
+        bool analysisSucceeded = this.analysisController.analyze(executionInfo, this.analysisSchedule.getIntervalSeconds());
         if (this.chartController != NULL) {
             this.chartController.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
         }
