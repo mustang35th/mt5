@@ -1,0 +1,165 @@
+"""Check observed completion, repaint handling and gaps in H1 wave histories."""
+
+import copy
+import csv
+from pathlib import Path
+import tempfile
+import unittest
+
+from test_verify_elliot_asof_probe import fixture
+from verify_elliot_asof_probe import HEADERS
+from track_elliot_wave_history import Tracker, has_successor, observations, track
+
+
+def waves(tables):
+    result = {}
+    for point in tables["points"]:
+        if point["frame"] == "16385":
+            result.setdefault(point["wave_index"], []).append(point)
+    return result
+
+
+def write_rows(path, fields, rows):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def collection(folder, variant="normal"):
+    folder = Path(folder)
+    index = folder / "series-index.csv"
+    rows = []
+    for anchor in (36000, 39600):
+        tables = fixture()
+        run = tables["run"][0]
+        run.update(requested_time=str(anchor), evaluated_time=str(anchor), tick_msc=str(anchor * 1000))
+        for frame in tables["frames"]:
+            frame.update(current_time=str(anchor), previous_time=str(anchor - 3600))
+        if anchor == 39600:
+            if variant == "failed":
+                run["status"] = "ANALYSIS_FAILED"
+            elif variant == "mixed":
+                run["symbol"] = "EURUSD"
+            elif variant == "gap":
+                tables["frames"][-1]["previous_time"] = "32400"
+            elif variant == "invalid_closed_bar":
+                run["status"] = "TARGET_MISSED"
+                tables["frames"][-1]["previous_time"] = "0"
+        prefix = f"series-{anchor}-"
+        for name, data in tables.items():
+            if variant == "missing" and anchor == 39600 and name == "points":
+                continue
+            write_rows(folder / f"{prefix}{name}.csv", HEADERS[name], data)
+        rows.append(dict(anchor_time=anchor, closed_bar_time=tables["frames"][-1]["previous_time"],
+                         evaluated_time=anchor, status=run["status"], run_file=prefix + "run.csv"))
+    write_rows(index, "anchor_time closed_bar_time evaluated_time status run_file".split(), rows)
+    write_rows(folder / "series-collection.csv", "status start_time end_time last_anchor snapshots failures".split(),
+               [dict(status="FINISHED", start_time=36000, end_time=43200, last_anchor=39600,
+                     snapshots=2, failures=int(variant in ("failed", "invalid_closed_bar")))])
+    return index
+
+
+class CompletionTests(unittest.TestCase):
+    def test_internal_third_points_do_not_complete_parent(self):
+        tables = fixture()
+        group = waves(tables)
+        leg = tables["legs"][1]
+        self.assertTrue(has_successor(leg, group, 36000))
+        group["0"] = group["0"][:6]
+        self.assertFalse(has_successor(leg, group, 36000))
+
+    def test_virtual_corrected_and_current_successors_do_not_complete(self):
+        for field, value in (("is_added", "true"), ("is_correct", "true"), ("time", "36000"),
+                             ("is_peak", "true"), ("price", "104")):
+            tables = fixture()
+            group = waves(tables)
+            group["0"][2][field] = value
+            with self.subTest(field=field):
+                self.assertFalse(has_successor(tables["legs"][0], group, 36000))
+
+    def test_corrected_leg_is_never_complete(self):
+        tables = fixture()
+        tables["legs"][0]["status"] = "CORRECTED_ENDPOINT"
+        self.assertFalse(has_successor(tables["legs"][0], waves(tables), 36000))
+
+    def test_fifth_wave_uses_matching_corrective_origin(self):
+        tables = fixture()
+        group = waves(tables)
+        origin = dict(group["0"][-1], is_motive="false", is_uptrend="false", elliot_index="0")
+        following = dict(origin, elliot_index="1", time="32400", price="104", is_peak="false")
+        group["1"] = [origin, following]
+        self.assertTrue(has_successor(tables["legs"][-1], group, 36000))
+        origin["price"] = "106"
+        self.assertFalse(has_successor(tables["legs"][-1], group, 36000))
+
+    def test_shifting_wave_and_bar_indexes_preserves_identity(self):
+        first, second = fixture(), fixture()
+        for point in second["points"]:
+            point["wave_index"] = "9"
+            point["bar_index"] = str(int(point["bar_index"]) + 1)
+        for leg in second["legs"]:
+            leg["wave_index"] = "9"
+        self.assertEqual(observations(first, 36000), observations(second, 39600))
+
+
+class TrackerTests(unittest.TestCase):
+    def test_extension_then_completion_emits_once(self):
+        tracker = Tracker()
+        tracker.accept(1, {"key": [dict(pips="10", complete=False)]})
+        tracker.accept(2, {"key": [dict(pips="12", complete=False)]})
+        tracker.accept(3, {"key": [dict(pips="12", complete=True)]})
+        tracker.accept(4, {"key": [dict(pips="12", complete=True)]})
+        self.assertEqual([event["event"] for event in tracker.events], ["DISCOVERED", "UPDATED", "COMPLETED"])
+        self.assertEqual(tracker.states["key"]["completion_observed_at"], 3)
+        self.assertTrue(tracker.states["key"]["completion_transition_known"])
+
+    def test_complete_revision_and_reopening_are_explicit(self):
+        tracker = Tracker()
+        tracker.accept(1, {"key": [dict(pips="10", complete=True)]})
+        tracker.accept(2, {"key": [dict(pips="12", complete=True)]})
+        tracker.accept(3, {"key": [dict(pips="12", complete=False)]})
+        self.assertEqual([event["event"] for event in tracker.events],
+                         ["DISCOVERED", "BASELINE_COMPLETE", "UPDATED", "REOPENED", "REVISED_COMPLETE", "REOPENED"])
+        self.assertEqual(tracker.states["key"]["completion_observed_at"], 0)
+
+    def test_lost_failed_and_ambiguous_break_continuity(self):
+        for mode in ("lost", "failed", "ambiguous"):
+            tracker = Tracker()
+            item = dict(pips="10", complete=False)
+            tracker.accept(1, {"key": [item]})
+            if mode == "lost":
+                tracker.accept(2, {})
+            elif mode == "failed":
+                tracker.gap(2, "ANALYSIS_FAILED")
+            else:
+                tracker.accept(2, {"key": [item, copy.deepcopy(item)]})
+            tracker.accept(3, {"key": [dict(item, complete=True)]})
+            with self.subTest(mode=mode):
+                self.assertEqual(tracker.events[-1]["event"], "COMPLETE_AFTER_GAP")
+                self.assertFalse(tracker.states["key"]["completion_transition_known"])
+
+    def test_collection_roundtrip_deduplicates_historical_completions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = track(collection(folder))
+        self.assertEqual(report["status"], "OK")
+        self.assertEqual(report["successful"], 2)
+        self.assertEqual(report["event_counts"], {"DISCOVERED": 3, "BASELINE_COMPLETE": 2})
+
+    def test_missing_failed_and_skipped_snapshots_report_partial(self):
+        for variant in ("missing", "failed", "gap", "invalid_closed_bar"):
+            with tempfile.TemporaryDirectory() as folder:
+                report = track(collection(folder, variant))
+            with self.subTest(variant=variant):
+                self.assertEqual(report["status"], "PARTIAL")
+                self.assertEqual(report["event_counts"]["GAP"], 1)
+                self.assertNotIn("COMPLETED", report["event_counts"])
+
+    def test_mixed_symbol_collection_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(RuntimeError, "mixes symbols"):
+                track(collection(folder, "mixed"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,10 +6,11 @@
  * 過去の指定H1開始後の最初のティックで、MN1からH1を分析する検証専用EA。
  * 売買・既存DB更新は行わない。結果はCommon/Filesへ専用CSVで保存する。
  * 1分足OHLCまたは実ティックで実行し、終了日の異なる実行結果を比較する。
- * 単一時点の観測であり、区間の初回完了確認日時や最終確定を保証しない。
+ * 終了日時指定時はH1新足ごとに観測する。完了・更新の追跡は専用Pythonで行う。
+ * 観測は新足最初のティック時点であり、直前足の終値時点への遡及分析ではない。
  */
 #property strict
-#property version "1.00"
+#property version "1.10"
 
 #include <Mstng\Elliot\Analysis\ElliotHistoryRangePreparation.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
@@ -17,6 +18,9 @@
 
 /** 指定するH1開始日時。サーバー時刻。 */
 input datetime probeTime = D'2026.09.09 12:00:00';
+
+/** 連続収集の終了日時（含まない）。0は従来の単発検証。 */
+input datetime probeEndTime = 0;
 
 /** 同じH1内の最初のティックまで許容する秒数。遅延は別途記録する。 */
 input int probeMaxDelaySeconds = 60;
@@ -59,6 +63,30 @@ string probeWarmupStatus = "NOT_RUN";
 
 /** 初期化が完了したか。 */
 bool probeInitialized = false;
+
+/** 今回の観測対象H1開始時刻。 */
+datetime probeRequestedTime = 0;
+
+/** 連続収集の共通接頭辞。 */
+string probeSeriesPrefix;
+
+/** 連続収集の観測索引CSV。 */
+int probeIndexFile = INVALID_HANDLE;
+
+/** 連続収集の終了結果CSV。 */
+int probeCollectionFile = INVALID_HANDLE;
+
+/** 最後に記録したH1開始時刻。 */
+datetime probeLastBar = 0;
+
+/** 観測回数。 */
+int probeObservationCount = 0;
+
+/** 失敗した観測回数。 */
+int probeFailureCount = 0;
+
+/** ファイル作成または書込が失敗したか。 */
+bool probeStorageFailed = false;
 
 /**
  * 小数の丸めによる差を避け、再比較用の値を文字列化する。
@@ -319,8 +347,8 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
  * 成否を一度だけ記録する。後続ティックで成功しても指定日時の結果に置き換えない。
  */
 void finishProbe(const string fromStatus, const datetime fromActualTime, const long fromTickMsc) {
-    FileWrite(probeRunFile, fromStatus, _Symbol, (long)probeTime, (long)fromActualTime,
-        (long)(fromActualTime - probeTime), fromTickMsc, probeModel,
+    FileWrite(probeRunFile, fromStatus, _Symbol, (long)probeRequestedTime, (long)fromActualTime,
+        (long)(fromActualTime - probeRequestedTime), fromTickMsc, probeModel,
         ZigZagElliotAnalysisProfile::getAnalysisVersion(),
         ZigZagElliotAnalysisProfile::createHash(),
         ZigZagElliotAnalysisProfile::getHigherTimeFrameWaveLimit(), probeMaxBars,
@@ -335,26 +363,16 @@ void finishProbe(const string fromStatus, const datetime fromActualTime, const l
 }
 
 /**
- * テスター専用・H1開始時刻指定を検証し、出力とハンドルを初期化する。
+ * 単発検証と連続収集で同一形式の観測ファイルを開く。
  */
-int OnInit() {
-    if (!Util::isStrategyTester() || _Period != PERIOD_H1 || probeTime <= 0
-            || (long)probeTime % 3600 != 0 || probeMaxDelaySeconds < 0
-            || probeMaxDelaySeconds >= 3600 || probeMaxBars < 1100
-            || probeMaxBars > 500000 || (probeModel != "M1_OHLC" && probeModel != "REAL_TICKS")) {
-        Print("ERROR ElliotAsOfProbe requires tester H1, aligned target and valid inputs");
-
-        return INIT_PARAMETERS_INCORRECT;
-    }
-
-    probePrefix = StringFormat("elliot-asof-%s-%I64d-%I64u-", _Symbol, (long)probeTime, GetTickCount64());
+bool openSnapshotFiles() {
     probeRunFile = openProbeFile("run");
     probeFrameFile = openProbeFile("frames");
     probePointFile = openProbeFile("points");
     probeLegFile = openProbeFile("legs");
     if (probeRunFile == INVALID_HANDLE || probeFrameFile == INVALID_HANDLE
             || probePointFile == INVALID_HANDLE || probeLegFile == INVALID_HANDLE) {
-        return INIT_FAILED;
+        return false;
     }
 
     FileWrite(probeRunFile, "status", "symbol", "requested_time", "evaluated_time", "delay_seconds",
@@ -372,6 +390,125 @@ int OnInit() {
         "end_time", "start_price", "end_price", "pip_size", "pips", "endpoint_segment_pips", "bars",
         "elapsed_seconds", "start_added", "end_added", "start_correct", "end_correct",
         "real_successor_in_wave", "wave_confirmed", "start_point_index", "end_point_index", "constituent_points");
+
+    return true;
+}
+
+/**
+ * 観測ファイルを閉じ、次のH1観測と混在しないようハンドルを解除する。
+ */
+void closeSnapshotFiles() {
+    if (probeRunFile != INVALID_HANDLE) {
+        FileClose(probeRunFile);
+        probeRunFile = INVALID_HANDLE;
+    }
+
+    if (probeFrameFile != INVALID_HANDLE) {
+        FileClose(probeFrameFile);
+        probeFrameFile = INVALID_HANDLE;
+    }
+
+    if (probePointFile != INVALID_HANDLE) {
+        FileClose(probePointFile);
+        probePointFile = INVALID_HANDLE;
+    }
+
+    if (probeLegFile != INVALID_HANDLE) {
+        FileClose(probeLegFile);
+        probeLegFile = INVALID_HANDLE;
+    }
+}
+
+/**
+ * H1新足最初のティックで一度だけ観測し、直前確定足と成否を索引へ記録する。
+ * 失敗した足を後のティックで再評価せず、次の足から収集を継続する。
+ */
+void collectAtNewBar(const datetime fromActualTime) {
+    if (fromActualTime >= probeEndTime) {
+        return;
+    }
+
+    datetime anchor = iTime(_Symbol, PERIOD_H1, 0);
+    if (anchor <= 0 || anchor == probeLastBar || anchor < probeTime) {
+        return;
+    }
+
+    probeLastBar = anchor;
+    probeRequestedTime = anchor;
+    probePrefix = probeSeriesPrefix + IntegerToString((long)anchor) + "-";
+    closeSnapshotFiles();
+    if (!openSnapshotFiles()) {
+        probeStorageFailed = true;
+        Print("ERROR ElliotAsOfProbe snapshot file open failed prefix=", probePrefix);
+
+        return;
+    }
+
+    datetime closedBar = iTime(_Symbol, PERIOD_H1, 1);
+    string status = "OK";
+    MqlTick tick = {};
+    if (!SymbolInfoTick(_Symbol, tick)) {
+        status = "TICK_UNAVAILABLE";
+    } else if (fromActualTime - anchor > probeMaxDelaySeconds || closedBar <= 0 || closedBar >= anchor) {
+        status = "TARGET_MISSED";
+    } else {
+        status = analyzeAtTick(fromActualTime, true);
+        if (TimeCurrent() != fromActualTime) {
+            status = "EVALUATION_TIME_CHANGED";
+        }
+    }
+
+    finishProbe(status, fromActualTime, tick.time_msc);
+    closeSnapshotFiles();
+    if (FileWrite(probeIndexFile, (long)anchor, (long)closedBar, (long)fromActualTime,
+            status, probePrefix + "run.csv") == 0) {
+        probeStorageFailed = true;
+        Print("ERROR ElliotAsOfProbe index write failed");
+
+        return;
+    }
+
+    FileFlush(probeIndexFile);
+    probeObservationCount++;
+    if (status != "OK") {
+        probeFailureCount++;
+    }
+}
+
+/**
+ * テスター専用・H1開始時刻指定を検証し、出力とハンドルを初期化する。
+ */
+int OnInit() {
+    if (!Util::isStrategyTester() || _Period != PERIOD_H1 || probeTime <= 0
+            || (long)probeTime % 3600 != 0 || probeMaxDelaySeconds < 0
+            || (probeEndTime != 0 && (probeEndTime <= probeTime || (long)probeEndTime % 3600 != 0))
+            || probeMaxDelaySeconds >= 3600 || probeMaxBars < 1100
+            || probeMaxBars > 500000 || (probeModel != "M1_OHLC" && probeModel != "REAL_TICKS")) {
+        Print("ERROR ElliotAsOfProbe requires tester H1, aligned target and valid inputs");
+
+        return INIT_PARAMETERS_INCORRECT;
+    }
+
+    probePrefix = StringFormat("elliot-asof-%s-%I64d-%I64u-", _Symbol, (long)probeTime, GetTickCount64());
+    probeRequestedTime = probeTime;
+    if (probeEndTime == 0) {
+        if (!openSnapshotFiles()) {
+            return INIT_FAILED;
+        }
+    } else {
+        probeSeriesPrefix = StringFormat("elliot-series-%s-%I64d-%I64u-", _Symbol, (long)probeTime, GetTickCount64());
+        probePrefix = probeSeriesPrefix;
+        probeIndexFile = openProbeFile("index");
+        probeCollectionFile = openProbeFile("collection");
+        if (probeIndexFile == INVALID_HANDLE || probeCollectionFile == INVALID_HANDLE) {
+            return INIT_FAILED;
+        }
+
+        FileWrite(probeIndexFile, "anchor_time", "closed_bar_time", "evaluated_time", "status", "run_file");
+        FileWrite(probeCollectionFile, "status", "start_time", "end_time", "last_anchor", "snapshots", "failures");
+        Print("INFO ElliotAsOfProbe SERIES prefix=", probeSeriesPrefix);
+    }
+
     MarketContext context(_Symbol, PERIOD_H1);
     probePool = new OscillatorHandlePool(context);
     if (probePool == NULL) {
@@ -385,10 +522,10 @@ int OnInit() {
 }
 
 /**
- * 指定日時前はH1ごとに準備し、指定日時後の最初のティックで一度だけ評価する。
+ * 指定日時前はH1ごとに準備し、開始後は単発またはH1新足ごとの観測を行う。
  */
 void OnTick() {
-    if (!probeInitialized || probeEvaluated) {
+    if (!probeInitialized || probeStorageFailed || (probeEndTime == 0 && probeEvaluated)) {
         return;
     }
 
@@ -405,6 +542,12 @@ void OnTick() {
             WarmUpSeriesUtil::warmUpFromMn1To(_Symbol, PERIOD_H1, 1100);
             probeWarmupStatus = analyzeAtTick(actualTime, false);
         }
+
+        return;
+    }
+
+    if (probeEndTime != 0) {
+        collectAtNewBar(actualTime);
 
         return;
     }
@@ -434,7 +577,7 @@ void OnTick() {
  * 指定日時へ到達しなかった実行も明示し、ファイルとハンドルを閉じる。
  */
 void OnDeinit(const int fromReason) {
-    if (probeInitialized && !probeEvaluated) {
+    if (probeInitialized && probeEndTime == 0 && !probeEvaluated) {
         finishProbe("TARGET_NOT_REACHED", TimeCurrent(), 0);
     }
 
@@ -443,19 +586,25 @@ void OnDeinit(const int fromReason) {
         probePool = NULL;
     }
 
-    if (probeRunFile != INVALID_HANDLE) {
-        FileClose(probeRunFile);
+    closeSnapshotFiles();
+    if (probeCollectionFile != INVALID_HANDLE) {
+        string status = "RANGE_NOT_FINISHED";
+        if (probeObservationCount > 0 && (TimeCurrent() >= probeEndTime || probeLastBar + 3600 >= probeEndTime)) {
+            status = "FINISHED";
+        }
+
+        if (probeStorageFailed) {
+            status = "STORAGE_ERROR";
+        }
+
+        FileWrite(probeCollectionFile, status, (long)probeTime, (long)probeEndTime,
+            (long)probeLastBar, probeObservationCount, probeFailureCount);
+        FileClose(probeCollectionFile);
+        probeCollectionFile = INVALID_HANDLE;
     }
 
-    if (probeFrameFile != INVALID_HANDLE) {
-        FileClose(probeFrameFile);
-    }
-
-    if (probePointFile != INVALID_HANDLE) {
-        FileClose(probePointFile);
-    }
-
-    if (probeLegFile != INVALID_HANDLE) {
-        FileClose(probeLegFile);
+    if (probeIndexFile != INVALID_HANDLE) {
+        FileClose(probeIndexFile);
+        probeIndexFile = INVALID_HANDLE;
     }
 }
