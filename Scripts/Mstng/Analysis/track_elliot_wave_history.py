@@ -3,12 +3,19 @@
 Completion means a real, uncorrected opposite successor was observed on closed
 bars. It is not a repaint-free guarantee. Initial historical completions and
 completions seen after gaps are distinct from continuously observed transitions.
+LOST reasons describe the current H1 output, not a proven internal analysis cause
+or invalidation of a wave. Wave-number changes are candidates, never automatic merges.
+REAPPEARED compares against the last successful observation of that key. Identical
+geometry does not imply identical flags or completion; changed fields are retained.
+Wave-number links join an immediately preceding, now absent key to matching current
+intervals. All candidates are retained, including ambiguous targets; identities stay separate.
 Usage: python track_elliot_wave_history.py path-index.csv --output history.json
 """
 
 import argparse
 from collections import Counter, defaultdict
 import csv
+from decimal import Decimal
 import json
 from pathlib import Path
 
@@ -80,12 +87,79 @@ def observations(tables, anchor):
     return result
 
 
+def matches_wave_number_change(previous, current):
+    """Require direction and both endpoint times/prices, with a different wave number."""
+    fields = ("is_uptrend", "elliot_index", "start_time", "end_time", "start_price", "end_price")
+    if not all(field in previous and field in current for field in fields):
+        return False
+    if current["is_uptrend"] != previous["is_uptrend"] or int(current["elliot_index"]) == int(previous["elliot_index"]):
+        return False
+    same_times = all(int(current[field]) == int(previous[field]) for field in ("start_time", "end_time"))
+    same_prices = all(Decimal(current[field]) == Decimal(previous[field]) for field in ("start_price", "end_price"))
+    return same_times and same_prices
+
+
+def describe_loss(previous, tables):
+    """Explain absence using a validated snapshot; history/analysis failures stay GAPs.
+
+    Match both endpoint times/prices and direction before suggesting a wave-number
+    change. Otherwise distinguish output-range exits from missing origins or legs.
+    Output bounds refer to saved H1 points, not available price-history coverage.
+    """
+    details = dict(reason="UNKNOWN", previous_values=dict(previous))
+    if tables is None:
+        return details
+    points = [point for point in tables["points"] if point["frame"] == "16385"]
+    if not points:
+        return details
+    first = min(int(point["time"]) for point in points)
+    last = max(int(point["time"]) for point in points)
+    details["output_range"] = dict(first_point_time=first, last_point_time=last)
+    matching_numbers = set()
+    for leg in tables["legs"]:
+        if matches_wave_number_change(previous, leg):
+            matching_numbers.add(int(leg["elliot_index"]))
+    if matching_numbers:
+        details.update(reason="WAVE_NUMBER_CHANGED_CANDIDATE", matching_wave_numbers=sorted(matching_numbers))
+    elif int(previous["start_time"]) < first:
+        details["reason"] = "BEFORE_OUTPUT_RANGE"
+    elif int(previous["start_time"]) > last:
+        details["reason"] = "AFTER_OUTPUT_RANGE"
+    elif any(int(point["time"]) == int(previous["start_time"])
+             and Decimal(point["price"]) == Decimal(previous["start_price"]) for point in points):
+        details["reason"] = "ORIGIN_REMAINS_WITHOUT_SAME_LEG"
+    else:
+        details["reason"] = "ORIGIN_ABSENT_INSIDE_OUTPUT_RANGE"
+    return details
+
+
+def describe_reappearance(previous, current):
+    """Classify the returning interval and retain changes across its absence.
+
+    Geometry is both endpoint times/prices. Missing geometry is UNKNOWN rather
+    than an assumed unchanged interval, including callers supplying partial data.
+    """
+    before = dict(previous["values"], complete=previous["complete"])
+    after = dict(current)
+    changed_fields = {field: dict(before=before.get(field), after=after.get(field))
+                      for field in sorted(before.keys() | after.keys()) if before.get(field) != after.get(field)}
+    geometry = ("start_time", "end_time", "start_price", "end_price")
+    kind = "UNKNOWN"
+    if all(field in before and field in after for field in geometry):
+        same_times = all(int(before[field]) == int(after[field]) for field in geometry[:2])
+        same_prices = all(Decimal(before[field]) == Decimal(after[field]) for field in geometry[2:])
+        kind = "SAME_GEOMETRY" if same_times and same_prices else "GEOMETRY_CHANGED"
+    return dict(reappearance_type=kind, previous_seen_at=previous["last_seen"],
+                before=before, after=after, changed_fields=changed_fields)
+
+
 class Tracker:
     """Maintain stable origin identities; never use shifting wave-list indexes as IDs."""
 
     def __init__(self):
         self.states = {}
         self.events = []
+        self.wave_number_links = []
 
     def emit(self, kind, anchor, key="", **details):
         self.events.append(dict(event=kind, observed_at=anchor, key=key, **details))
@@ -95,7 +169,7 @@ class Tracker:
         for state in self.states.values():
             state["active"] = False
 
-    def accept(self, anchor, items):
+    def accept(self, anchor, items, tables=None):
         present = set()
         for key, candidates in sorted(items.items()):
             present.add(key)
@@ -117,7 +191,7 @@ class Tracker:
             if new:
                 self.emit("DISCOVERED", anchor, key, version=version, values=signature)
             elif not continuous:
-                self.emit("REAPPEARED", anchor, key, version=version)
+                self.emit("REAPPEARED", anchor, key, version=version, **describe_reappearance(previous, current))
             if changed:
                 self.emit("UPDATED", anchor, key, version=version, before=previous["values"], after=signature)
             if continuous and prior_complete and (changed or not current["complete"]):
@@ -143,7 +217,23 @@ class Tracker:
         for key, state in self.states.items():
             if state["active"] and key not in present:
                 state["active"] = False
-                self.emit("LOST", anchor, key, version=state["version"])
+                details = describe_loss(state["values"], tables)
+                links = []
+                for target_key, candidates in sorted(items.items()):
+                    for candidate in candidates:
+                        if not matches_wave_number_change(state["values"], candidate):
+                            continue
+                        links.append(dict(observed_at=anchor, from_key=key, to_key=target_key,
+                            from_wave_number=int(state["values"]["elliot_index"]),
+                            to_wave_number=int(candidate["elliot_index"]), previous_seen_at=state["last_seen"],
+                            before=dict(state["values"], complete=state["complete"]), after=dict(candidate),
+                            target_observation_count=len(candidates)))
+                if links:
+                    details["related_keys"] = sorted({link["to_key"] for link in links})
+                    for link in links:
+                        link["source_candidate_count"] = len(links)
+                    self.wave_number_links.extend(links)
+                self.emit("LOST", anchor, key, version=state["version"], **details)
 
 
 def track(index_path):
@@ -187,17 +277,21 @@ def track(index_path):
             require(run["status"] == row["status"], "snapshot status/index mismatch")
             validate(tables)
             require(tables["frames"][-1]["previous_time"] == row["closed_bar_time"], "closed bar/index mismatch")
-            tracker.accept(anchor, observations(tables, anchor))
+            tracker.accept(anchor, observations(tables, anchor), tables)
             successful += 1
         except (OSError, ValueError, csv.Error) as error:
             tracker.gap(anchor, str(error))
     require(int(completion["last_anchor"]) == previous, "last anchor/index mismatch")
     counts = dict(Counter(event["event"] for event in tracker.events))
+    lost_reasons = dict(Counter(event["reason"] for event in tracker.events if event["event"] == "LOST"))
+    reappearance_types = dict(Counter(event["reappearance_type"] for event in tracker.events if event["event"] == "REAPPEARED"))
     return dict(status="OK" if completion["status"] == "FINISHED" and "GAP" not in counts and "AMBIGUOUS" not in counts else "PARTIAL",
         source=str(index_path), collection=completion, cohort=cohort, observations=len(rows), successful=successful,
         timestamp_basis="SERVER; evaluation at first tick of new H1, not prior-bar close",
         completion_basis="Observed real opposite successor on closed bars; revisions remain possible",
-        event_counts=counts, states=tracker.states, events=tracker.events)
+        event_counts=counts, lost_reason_counts=lost_reasons, reappearance_type_counts=reappearance_types,
+        wave_number_link_count=len(tracker.wave_number_links), wave_number_links=tracker.wave_number_links,
+        states=tracker.states, events=tracker.events)
 
 
 def main():
@@ -214,7 +308,7 @@ def main():
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
-    print(json.dumps({key: value for key, value in report.items() if key not in ("states", "events")}, ensure_ascii=False, indent=2))
+    print(json.dumps({key: value for key, value in report.items() if key not in ("states", "events", "wave_number_links")}, ensure_ascii=False, indent=2))
     return int(report["status"] != "OK")
 
 
