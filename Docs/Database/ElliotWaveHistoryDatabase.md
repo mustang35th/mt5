@@ -314,3 +314,89 @@ python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py verify --datab
 - [波動追跡処理](../../Scripts/Mstng/Analysis/track_elliot_wave_history.py)
 - [従来のM5観測DBからのH1集計](../Analysis/H1MotivePipsReport.md)（今回と標本定義が異なる）
 - 作業環境内の試験結果：`output/elliot-wave-history-USDJPY-20260701-0930-combined-revalidation.json`、`output/elliot-wave-history-USDJPY-20260701-0930-trial-statistics.json`。outputはGit管理対象外のため別環境では再生成する。
+
+## 週明けの遅延・欠測を除外する集計V2（2026-12-05）
+
+`Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py` に
+`FIRST_GAP_FREE_COMPLETION_V2` を追加した。元の観測・追跡処理とV1集計ファイルは変更せず、
+既存のソースハッシュとV1集計の再検証を維持する。DBスキーマはversion 1を継続する。
+
+### 採用条件
+
+- 観測の許容遅延は従来の60秒。失敗した観測を補間したり、評価時刻を変更したりしない。
+- コレクションの元記録が`FINISHED`であり、全観測を取り込み、追跡が最後まで完了していること。
+- 集計・検証の実行時に元観測から追跡を再計算し、保存済み履歴・イベント・関連情報との一致を確認する。
+- `READY`に加え、明示的なGAPがある検証済み`PARTIAL`を扱う。中断、処理途中、成功観測0件、
+  解析条件の混在、識別が曖昧な`AMBIGUOUS`を含む追跡は対象外。
+- V1の初回完了条件を維持する。初回の完了イベントが`COMPLETED`であることが必要。
+  `BASELINE_COMPLETE`や`COMPLETE_AFTER_GAP`が先にあった波動は、後の完了で採用へ昇格させない。
+- 初回完了時点の**起点時刻から初回完了を観測した時刻まで（両端を含む）**にGAPがあれば除外。
+  欠測後に未完了で再出現し、後で`COMPLETED`となった場合も除外する。
+- GAPより前に初回完了した波動は、その時点の値幅を採用できる。GAP後の起点を持つ波動も、
+  初回完了まで欠測がなければ採用できる。期間内の終点・完了、波番号変更候補除外などの既存条件も適用する。
+- 集計対象期間の開始前でも、起点から初回完了までに含まれるGAPは確認する。
+  観測cutoffより後のGAP・完了・波番号変更候補は使用しない。
+
+### GAPの範囲
+
+- 遅延や分析失敗は、失敗観測の対象H1時刻をGAP点とする。
+- `MISSING_H1_OBSERVATION`は、直前の保存観測時刻を含まず、復帰時の`closed_bar_time`を含む範囲とする。
+  検出された復帰時刻そのものを欠測に含めない。欠測の細かな内訳が不明な範囲は保守的に除外する。
+- `START_NOT_OBSERVED`は、収集開始時刻を含み、最初の保存観測時刻を含まない範囲とする。
+- 土日を1時間刻みで補って欠測扱いにはしない。直前の実在足と保存観測が連続していればGAPを生成しない。
+
+### 保存する理由と件数
+
+スキーマ互換のため、追加の欠測除外もDBの`disposition=COMPLETE_AFTER_GAP`に格納する。
+これは波動の消失・再出現を理由とする既存の同分類も含むため、**この分類の件数を週明けの欠測件数とは解釈しない**。
+初回のイベント種別は`first_completion_kind`にそのまま残す。
+
+`exclusion_detail_json`とJSONレポートに以下を保存する。
+
+- `matching_reasons`：`GAP_BEFORE_FIRST_COMPLETION`を他の該当理由と併記。
+- `gap_evidence`：GAPイベントID、理由、検出時刻、対象範囲、境界を含むかどうか。
+- `quality.gap_event_count`：cutoffまでのGAPイベント数。
+- `quality.completed_keys_intersecting_gap`：初回完了までの範囲にGAPを含む完了波動キー数。他の除外理由との重複を含む。
+- `quality.additional_gap_exclusions`：V1の波動単位の条件だけなら採用候補だったが、V2の範囲確認で追加除外した波動数。
+
+集計runの`READY`は集計明細の保存完了を表す。元のcollection・tracking runは`PARTIAL`のままで、
+集計パラメータと`quality`にも元の状態を記録する。同じ条件で再実行した場合は既存明細を照合して再利用する。
+集計runの識別にはルール版・実装ハッシュ・パラメータ・cutoffが含まれる。
+
+### 12か月・3ペアの再集計
+
+対象はサーバー時刻2025-10-01以上、2026-10-01未満、H1、M1 OHLC。
+各DBのcollection ID 1 / tracking run ID 1から、aggregation run ID 1を作成した。
+USDJPYの遅延300秒診断用collection ID 2は使用していない。
+
+| 通貨ペア | GAP観測 | GAP範囲に重なる完了キー | 追加除外 | 採用波動 | 第1波 | 第3波 | 第5波 | 初回値幅中央値（native pips） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| USDJPY | 1 | 1 | 1 | 60 | 39 | 15 | 6 | 152.85 |
+| EURUSD | 2 | 2 | 1 | 61 | 32 | 15 | 14 | 80.50 |
+| GBPJPY | 5 | 10 | 4 | 52 | 29 | 13 | 10 | 212.30 |
+
+追加除外は計6波動。欠測範囲との重複確認をしないままPARTIALを許可すると、
+これらも採用候補に入っていた。JPY換算ではなく、USDJPY・GBPJPYは0.01、EURUSDは0.0001を1 pipとする。
+初回完了は観測上の完了であり、後日の再描画で不変な波動を意味しない。
+
+各DBと同じディレクトリに以下を保存した。
+
+- `aggregation-v2-result.json`：採用・参考波動、除外明細、時間・pips分布、品質情報。
+- `aggregation-v2-verification.json`：元観測からの追跡再計算と集計の照合結果。3ペアとも`verification_status=OK`。
+- `aggregation-v2-audit.json`：独立したSQLによる採用波動とGAP点の重なり0件、追加除外の証拠件数、外部キー違反0件、元のPARTIAL状態の確認。
+
+既存のUSDJPY・3か月・15波動のV1集計も読み取り専用で再検証し、従来結果との一致を確認した。
+Pythonの関連テストは既存75件＋V2の18件、合計93件成功。今回の変更は集計用Pythonと文書のみで、MQL5の変更はない。
+
+### 実行方法
+
+```powershell
+python Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py aggregate `
+  --database <検証DBのパス> --tracking-run-id 1 --output <新規結果JSONのパス>
+python Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py verify `
+  --database <検証DBのパス> --aggregation-id 1 --output <新規検証JSONのパス>
+```
+
+`--start` / `--end`はタイムゾーンを付けないサーバー時刻で指定でき、終端は含まない。
+`--cutoff-sequence`で観測時点を制限できる。出力JSONは既存ファイルを上書きしない。
+V1集計の検証には従来の`aggregate_elliot_wave_history.py verify`を使う。
