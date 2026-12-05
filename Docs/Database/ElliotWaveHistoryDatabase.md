@@ -315,6 +315,131 @@ python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py verify --datab
 - [従来のM5観測DBからのH1集計](../Analysis/H1MotivePipsReport.md)（今回と標本定義が異なる）
 - 作業環境内の試験結果：`output/elliot-wave-history-USDJPY-20260701-0930-combined-revalidation.json`、`output/elliot-wave-history-USDJPY-20260701-0930-trial-statistics.json`。outputはGit管理対象外のため別環境では再生成する。
 
+## 2026-12-05：USDJPY・H1を12か月へ拡大
+
+観測期間を **2025-10-01以上2026-10-01未満**（サーバー時刻）へ拡大した。前回の2026年7〜9月と終了日をそろえ、同じ解析結果を再現できるかも確認した。
+
+- EAは既存の `ElliotAsOfProbe` v1.10、解析は `ELLIOT_MN1_V7`、Wave上限5、取得上限200,000本。H1の新足後、最初のティックで観測する。
+- テスターはUSDJPY・H1・1分足OHLC、2011-01-01から実行してMN1履歴を準備。注文は行わない。解析・取込・追跡・集計コードの変更はない。
+- 通常の12か月設定は [series12months.ini](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.USDJPY.series12months.ini)。許容遅延は従来どおり60秒。
+- 診断用の [series12months.delay300.ini](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.USDJPY.series12months.delay300.ini) は収集EAの許容だけを300秒にした追加検証。現行Python検証の60秒制限を変更するものではなく、正式集計用の設定ではない。
+
+### 収集・時刻検証の結果
+
+| 条件 | 収集観測数 | EA成功 | DB検証成功 | DB状態 |
+| --- | ---: | ---: | ---: | --- |
+| 許容60秒・collection ID 1 | 6,216 | 6,215 | 6,215 | PARTIAL |
+| 診断用300秒・collection ID 2 | 6,216 | 6,216 | 6,215 | PARTIAL |
+
+両方の実行は期間末まで完走した。失敗箇所は **2026-02-23 00:00のH1足**の1件で、最初の評価が **00:03:30（210秒後）**になった。60秒条件では `TARGET_MISSED`、300秒条件ではEAの分析に成功するが、DB側の `evaluation delay exceeds comparison limit (60s)` で除外される。時刻を00:00へ戻したり、失敗行を消したりしていない。
+
+300秒条件の遅延分布は0秒6,191件、30秒24件、210秒1件。210秒の観測もMN1〜H1のOHLC照合はMATCHだったが、これは60秒条件の適合を意味しない。現行仕様のままREADYへ昇格させない。
+
+- 60秒条件と300秒条件の成功共通部分 **6,215観測が一致**。既存の比較処理でrun・frames・points・legsを照合した（warmup情報と一部の履歴件数メタデータは比較対象外）。
+- 前回3か月の **1,584観測もすべて一致**。期間を拡大しても重複期間の波動・価格・判定は変わらなかった。
+- 実行時間は60秒条件79.564秒、300秒条件77.341秒。どちらも23,175,583ティック、97,801本、テスター報告メモリ882 MB。
+- 両collectionの取込を読取専用で検証し、integrity_checkはok、外部キー違反0件。PARTIALはDB破損ではなく、時刻条件に適合しない観測が1件ある状態。
+- 60秒条件のcollection ID 1をtracking run ID 1へ保存。波動キー337件、観測履歴190,770件、イベント11,131件、波番号変更候補58件。遅延した1観測はGAPとして記録した。
+- 全6,216観測を読取専用で再計算し、追跡結果の全保存列・完了根拠・関連参照が一致した（`verification_status=OK`）。保存状態・再計算状態はいずれもPARTIAL。COMPLETEDは228イベントだが再完了を含むため、採用波動228件という意味ではない。
+
+### 月別観測数
+
+これは波動数・採用件数ではなく、H1観測の件数である。
+
+| 月 | 観測数 | 検証成功数 |
+| --- | ---: | ---: |
+| 2025-10 | 552 | 552 |
+| 2025-11 | 480 | 480 |
+| 2025-12 | 528 | 528 |
+| 2026-01 | 504 | 504 |
+| 2026-02 | 480 | 479 |
+| 2026-03 | 528 | 528 |
+| 2026-04 | 528 | 528 |
+| 2026-05 | 504 | 504 |
+| 2026-06 | 528 | 528 |
+| 2026-07 | 552 | 552 |
+| 2026-08 | 504 | 504 |
+| 2026-09 | 528 | 528 |
+| 合計 | 6,216 | 6,215 |
+
+### 保存先と正式集計の扱い
+
+前回3か月DBは維持し、今回の2実行は `output/elliot-wave-history-USDJPY-20251001-20260930/elliot-wave-history.sqlite` に別collectionとして保存した。証跡も同じディレクトリにある。
+
+- `experiment.json`、`tester-settings-and-result.log`：期間・実行条件・解析バイナリのハッシュ。
+- `import-result.json`、`import-verification-delay60.json`：60秒条件の取込・照合。
+- `import-result-delay300.json`、`import-verification-delay300.json`：300秒条件の取込・照合。
+- `collection-comparison.json`：共通6,215観測、遅延1件、月別件数の照合。
+- `overlap-old3months-vs-delay60.json`：前回1,584観測との照合。
+- `tracking-result.json`、`tracking-verification.json`：60秒条件の波動追跡保存と全観測の再計算照合。
+- `expansion-audit.json`：DB件数・整合性・照合結果の要約。集計run・集計明細は0件。
+
+**12か月分の正式な値幅集計は保留。** 現行の集計処理はREADYのcollection・tracking runのみを受け付ける。PARTIALを混ぜる変更や、遅延行の時刻修正・除去はしていない。前回の採用15波動・中央値210.2 pipsは3か月結果のままであり、12か月結果として引用しない。
+
+次の論点は、H1開始から60秒以内という条件を維持するか、最初のティックが遅れた足を最大300秒まで別条件で許容するか。後者を正式採用する場合は許容秒数を保存メタデータに加え、EAとPython検証を同じ条件で検証できるようにする。既存DBのソースハッシュ検証を壊さないよう、変更後の保存・検証仕様を区別する必要がある。
+
+## 2026-12-05：EURUSD・GBPJPYで追加検証
+
+非JPYペアのEURUSDとJPYクロスのGBPJPYを追加した。観測期間はUSDJPYと同じ **2025-10-01以上2026-10-01未満**、H1、1分足OHLC、許容遅延60秒。解析コード・Wave上限5・取得上限200,000本・2011年からの履歴準備も同じ。既存EAのまま実行し、売買注文は行わない。
+
+再実行用設定：
+
+- [EURUSD・12か月](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.EURUSD.series12months.ini)
+- [GBPJPY・12か月](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.GBPJPY.series12months.ini)
+
+### 観測の比較
+
+| 通貨ペア | 観測数 | 検証成功 | 遅延による対象外 | 成功率 |
+| --- | ---: | ---: | ---: | ---: |
+| USDJPY（前段の60秒条件） | 6,216 | 6,215 | 1 | 99.98% |
+| EURUSD | 6,216 | 6,214 | 2 | 99.97% |
+| GBPJPY | 6,216 | 6,211 | 5 | 99.92% |
+
+各ペアとも期間末まで完走。成功率は観測の時刻・分析検証の成功率であり、エントリーの勝率ではない。月別の観測総数は3ペアで同じだった。分析の内部エラーではなく、許容60秒を超えた `TARGET_MISSED` を記録している。
+
+| 通貨ペア | 対象H1足（サーバー時刻） | 実際の評価時刻 | 遅延 |
+| --- | --- | --- | ---: |
+| EURUSD | 2026-01-05 00:00 | 00:01:30 | 90秒 |
+| EURUSD | 2026-02-23 00:00 | 00:03:30 | 210秒 |
+| GBPJPY | 2025-11-10 00:00 | 00:01:30 | 90秒 |
+| GBPJPY | 2025-11-17 00:00 | 00:01:30 | 90秒 |
+| GBPJPY | 2025-12-22 00:00 | 00:14:00 | 840秒 |
+| GBPJPY | 2025-12-29 00:00 | 00:06:00 | 360秒 |
+| GBPJPY | 2026-02-23 00:00 | 00:02:00 | 120秒 |
+
+追加2ペアの対象外7観測はすべて月曜00:00の足。上表は1分足OHLCテスター内の最初の評価時刻であり、実ティックによる約定・通信遅延の検証ではない。GBPJPYには300秒を超える観測も2件あったため、**USDJPYで検討した「最大300秒へ緩和」だけでは解消しない**。
+
+### pipsと価格の照合
+
+- EURUSDは1 pip = 0.0001、GBPJPYは1 pip = 0.01で照合した。JPY換算値を比較したものではない。
+- 全成功観測のlegs行について、価格差の絶対値÷pip sizeと保存pipsが一致。EURUSDは220,246行、GBPJPYは173,132行を照合した。同じ波動の繰り返し観測を含む行数であり、固有波動数ではない。
+- 全成功観測に既存のrun・frames・points・legs検証を適用し、解析ハッシュがUSDJPYと一致することも確認した。
+- 初回観測で参照できたMN1〜H1の履歴先頭はいずれも2010年1月。今回の失敗理由は履歴不足ではなかった。
+
+### 保存先と次の論点
+
+結果は `output/elliot-wave-history-additional-pairs-20251001-20260930/` の `EURUSD/`、`GBPJPY/` に分けて保存した。各DBのcollection ID 1、tracking run ID 1が対象。両方とも全6,216観測の再計算照合に成功（`verification_status=OK`）し、integrity_checkはok、外部キー違反0件。保存・再計算状態はいずれもPARTIALだった。
+
+| 通貨ペア | 波動キー | 観測履歴行 | イベント | 波番号変更候補 | GAP |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EURUSD | 355 | 220,246 | 12,095 | 110 | 2 |
+| GBPJPY | 348 | 173,132 | 14,293 | 78 | 5 |
+
+上表の波動キーは採用前の識別数である。この時点では両DBとも集計run・集計明細は0件（後述のV2で集計を追加）。USDJPYを含む3ペアで観測時刻6,216件と銘柄以外の解析構成が一致し、失敗した時刻の和集合は6件、3ペア共通で成功した時刻は6,210件だった。
+
+各ペアの `elliot-wave-history.sqlite` と以下の証跡を対応させる。
+
+- `collection-audit.json`：月別件数、全失敗日時、遅延分布、pips価格照合。
+- `tester-settings-and-result.log`：テスターの実行条件と終了結果。
+- `import-result.json`、`tracking-result.json`、`tracking-verification.json`：DB取込・波動追跡・元観測からの再計算照合。
+- `database-audit.json`：DB件数、失敗観測、整合性と外部キーの確認。
+- 親ディレクトリの `comparison.json`：USDJPYを含む3ペアの件数・解析構成・共通観測時刻の比較。`experiment.json` に実行条件と最終状態を記録。
+
+失敗観測は削除・補間・時刻変更せず、追跡ではGAPとして扱う。この段階ではV1のREADY必須条件を維持し、PARTIALの期間から正式な値幅集計を作らなかった。観測数・完了イベント数をそのまま採用波動数に読み替えない。
+
+この段階の次の課題は**週明けの遅延と欠測の扱いを決めること**だった。60秒以内の観測を基準として維持し、欠測をまたぐ波動を除外して連続性を確認できた波動だけを集計する案、または遅れた最初のティックを別条件で保存・検証する案がある。単に許容値を引き上げてREADYにする方針は採らず、採用規則・保存メタデータ・検証条件を一緒に定義する。
+
+
 ## 週明けの遅延・欠測を除外する集計V2（2026-12-05）
 
 `Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py` に
