@@ -69,6 +69,14 @@ public:
         
         
         int bars = ElliotWithHigherUtil::getBars(this.logger, elliotHigher, this.marketContext);
+
+        if (bars <= 0) {
+            this.logger.info(__FUNCTION__, "higher range history is not ready");
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
         
         if (!this.setZigZagPointList(bars)) {
             this.logger.error(__FUNCTION__, "setZigZagPointList false");

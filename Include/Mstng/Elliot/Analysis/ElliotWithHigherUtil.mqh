@@ -28,7 +28,7 @@ public:
      * @param elliotHigher 上位足Elliott分析結果
      * @param symbolName 分析対象シンボル
      * @param timeFrame 下位時間足
-     * @return 下位足の分析バー数。取得失敗時は既定値
+     * @return 下位足の分析バー数。入力不正・履歴不足の場合は0
      */
     static int getBars(Logger &logger, Elliot &elliotHigher, string symbolName, ENUM_TIMEFRAMES timeFrame) {
         MarketContext context(symbolName, timeFrame);
@@ -42,24 +42,49 @@ public:
      * @param logger ロガー
      * @param elliotHigher 上位足Elliott分析結果
      * @param marketContext 分析対象の市場コンテキスト
-     * @return 下位足の分析バー数。取得失敗時は既定値
+     * @return 下位足の分析バー数。入力不正・履歴不足の場合は0
      */
     static int getBars(Logger &logger, Elliot &elliotHigher, MarketContext &marketContext) {
         LogUtil::printMethodStart(logger, __FUNCTION__);
         
         Wave *oldestWaveHigher = elliotHigher.getOldestWave();
         
-        if (oldestWaveHigher == NULL) {
+        if (CheckPointer(oldestWaveHigher) == POINTER_INVALID) {
             logger.error(__FUNCTION__, "oldestWaveHigher is NULL");
             
             logger.error(__FUNCTION__, elliotHigher.toString());
             logger.error(__FUNCTION__, StringFormat("elliotHigher.waveList.Total = %d", elliotHigher.waveList.Total()));
             
-            return ZigZagElliotAnalysisProfile
-                ::getHigherBarsFallbackCount();
+            LogUtil::printMethodEnd(logger, __FUNCTION__, false);
+
+            return 0;
         }
         
         ZigZagPoint *zigZagPointHigher = oldestWaveHigher.zigZagPointList.At(0);
+
+        if (CheckPointer(zigZagPointHigher) == POINTER_INVALID
+                || zigZagPointHigher.barTime <= 0) {
+            logger.error(__FUNCTION__, "higher start point is invalid");
+            LogUtil::printMethodEnd(logger, __FUNCTION__, false);
+
+            return 0;
+        }
+
+        datetime firstDate = (datetime)SeriesInfoInteger(
+            marketContext.symbolName, marketContext.timeFrame, SERIES_FIRSTDATE
+        );
+        if (!SeriesInfoInteger(marketContext.symbolName, marketContext.timeFrame,
+                    SERIES_SYNCHRONIZED)
+                || firstDate <= 0 || firstDate > zigZagPointHigher.barTime) {
+            logger.info(__FUNCTION__, StringFormat(
+                "higher range history is not ready. required=%s first=%s",
+                TimeToString(zigZagPointHigher.barTime, TIME_DATE | TIME_SECONDS),
+                TimeToString(firstDate, TIME_DATE | TIME_SECONDS)));
+            LogUtil::printMethodEnd(logger, __FUNCTION__, false);
+
+            return 0;
+        }
+
         
         if (logger.isDebugOutputEnabled()) {
             logger.debug(__FUNCTION__, StringFormat("zigZagPointHigher.barIndex = %d", zigZagPointHigher.barIndex));
@@ -67,6 +92,14 @@ public:
         }
         
         int bars = iBarShift(marketContext.symbolName, marketContext.timeFrame, zigZagPointHigher.barTime, false);
+
+        if (bars < 0) {
+            logger.info(__FUNCTION__, "higher start bar lookup is not ready");
+            LogUtil::printMethodEnd(logger, __FUNCTION__, false);
+
+            return 0;
+        }
+
         
         if (logger.isDebugOutputEnabled()) {
             logger.debug(__FUNCTION__, StringFormat("bars = %d", bars));
