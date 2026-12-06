@@ -69,15 +69,7 @@ public:
             return false;
         }
 
-        string ratio = "FE?";
-        string pips = DoubleToString(row.parentPipsDiff, 1);
-        if (row.parentWaveIndex == 1 || row.parentWaveIndex % 2 == 0) {
-            ratio = "FE—";
-        } else if (row.hasParentRatio) {
-            ratio = "FE" + DoubleToString(row.parentRatio, 1) + "%";
-        }
-
-        fromText = "［親 " + ratio + " / " + pips + "p］";
+        fromText = "［親 " + ElliotTableFormatter::parentFePipsText(row) + "］";
         fromTooltip = "現在の分析結果から再構成した親区間（対象ポイントまで）"
             + "\n" + ElliotTableFormatter::parentTooltip(row, fromWave.marketContext.digits);
         if (row.hasParentWave) {

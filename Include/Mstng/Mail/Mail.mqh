@@ -7,6 +7,8 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
+#include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
+#include <Mstng\Draw\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\Mail\Ema200DistanceMailPolicy.mqh>
@@ -324,9 +326,62 @@ private:
 
         // エリオット。
         text += "エリオット\n";
-        text += StringFormat("%s\n", fromElliotAll.getText(true));
+        text += StringFormat("%s\n", getElliotBody(fromElliotAll));
 
         return text;
+    }
+
+    /**
+     * 元の時間足順・分析本文を維持し、波動情報の直下に親情報を追加する。
+     * チャートの表示範囲や表示ON/OFFには依存しない。
+     *
+     * @param fromElliotAll 通常・補正前・補正後それぞれの分析結果。
+     */
+    static string getElliotBody(ElliotAll *fromElliotAll) {
+        if (fromElliotAll == NULL) {
+            return "";
+        }
+
+        string text = "";
+        for (int i = fromElliotAll.elliotList.Total() - 1; i >= 0; i--) {
+            Elliot *elliot = fromElliotAll.elliotList.At(i);
+            if (elliot == NULL) {
+                continue;
+            }
+
+            string frameText = elliot.getText(true);
+            string parentText = getParentWaveText(elliot.getLatestWave());
+            int lineEnd = StringFind(frameText, "\n");
+            if (parentText != "" && lineEnd >= 0) {
+                frameText = StringSubstr(frameText, 0, lineEnd + 1)
+                    + "  親：" + parentText + "\n" + StringSubstr(frameText, lineEnd + 1);
+            }
+
+            text += frameText + "\n";
+        }
+
+        return text;
+    }
+
+    /**
+     * 最新ポイントに副次波がある場合だけ、その時間足自身の親FE・pipsを返す。
+     * 過去の副次波ポイントを代用せず、親区間を取得できない場合も表示しない。
+     */
+    static string getParentWaveText(Wave *fromWave) {
+        if (fromWave == NULL) {
+            return "";
+        }
+
+        ZigZagPoint *point = fromWave.getLatestPoint();
+        if (point == NULL || StringLen(point.subElliotLabel) == 0) {
+            return "";
+        }
+
+        ElliotTableRowData row;
+        row.clear();
+        ElliotPanelParentAdapter::fill(fromWave, row);
+
+        return ElliotTableFormatter::parentFePipsText(row);
     }
 
     /**

@@ -173,6 +173,27 @@ public:
     }
 
     /**
+     * チャート・メール共通の親FEと値幅を返す。
+     * 親1・戻り波はFE対象外、比較基準不足はFE?とする。
+     *
+     * @return 親区間を取得できない場合は空文字列。
+     */
+    static string parentFePipsText(const ElliotTableRowData &fromRow) {
+        if (!fromRow.hasParentWave) {
+            return "";
+        }
+
+        string ratio = "FE?";
+        if (fromRow.parentWaveIndex == 1 || fromRow.parentWaveIndex % 2 == 0) {
+            ratio = "FE—";
+        } else if (fromRow.hasParentRatio) {
+            ratio = "FE" + DoubleToString(fromRow.parentRatio, 1) + "%";
+        }
+
+        return ratio + " / " + DoubleToString(fromRow.parentPipsDiff, 1) + "p";
+    }
+
+    /**
      * 親波の方向・ラベル・比率・区間値幅を一行にまとめる。
      */
     static string parentSummaryText(const ElliotTableRowData &fromRow) {
