@@ -2340,8 +2340,8 @@ DB検証で `START_NOT_OBSERVED` となり、副次波抽出を行っていな�
 
 ## 副次波DBの基本設計・初版（2026-12-06）
 
-本節は基本設計。後述の段階1として **専用スキーマ・元観測参照登録・登録検証を実装済み**。
-副次波の追跡結果と集計結果の保存は未実装。
+本節は基本設計。後述の段階1〜3として **専用スキーマ・元観測登録・副次波追跡の保存/再開/検証・採否と期間別集計のDB保存を実装済み**。
+USDJPY・H1の3か月分に続き、45か月・3ペアの保存結果と期間別集計を照合済み。
 実装済みの `study_elliot_subwaves.py` と、45か月・3ペアのV3検証結果を保存仕様の基準とする。
 親波動の第1・第3・第5波と、副次波のi・iii・vは別の識別・判定体系として扱う。
 
@@ -2590,3 +2590,233 @@ python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_persist
 
 次は段階2として、同じ1,584観測から副次波候補・イベント・GAP・初回完了・形状関連を保存する。
 1観測単位のトランザクションと中断再開を追加し、V3の観測JSONL・追跡結果と一致することを確認する。
+
+## 副次波DB・段階2の追跡保存と再開検証（2026-12-06）
+
+[persist_elliot_subwave_tracking.py](../../Scripts/Mstng/Analysis/persist_elliot_subwave_tracking.py) を追加し、
+元観測の登録処理から副次波追跡の保存・再開・読取検証を分離した。
+既存の `study_elliot_subwaves.extract()` と `PilotTracker` を再利用し、V3の判定・初回値・採用ルールは変更していない。
+スキーマの変更・移行は不要で、段階1で登録したsource ID 1をそのまま使用した。
+
+### 保存内容と処理単位
+
+- `persist_tracking()` が処理版・設定・元データbindingで追跡実行を識別し、候補・イベント・GAP・初回完了・形状関連を保存する。
+  保存処理・登録処理・エンジン・依存ファイル・スキーマのハッシュを実行情報へ固定する。
+- `TrackingStore.save_step()` は1観測分の全候補と、そこから生じた変更を保存する。
+  同じキーの複数候補も全件保持し、曖昧候補だけのキーを一意な追跡状態へ置き換えない。
+- 初回完了は最初の有効観測を参照し、後の終点更新・再完了で置換しない。
+  イベントJSONには元observation ID、テーブル間参照には副次波DB内のIDを使い分ける。
+- 形状とキーの関連は有効な未完了候補も含め、最初にその対応を観測した候補を参照する。
+  同じキーで終点が変わった場合も、以前の形状との関連を消さない。
+- 観測失敗はGAPへ保存し、その観測を理由にLOSTを発生させない。GAPとイベントはV3と同じ別配列として復元する。
+- 候補・関連・イベント・初回完了と `last_committed_sequence_no` を同一トランザクションで確定する。
+  観測途中の例外ではその観測の書込をロールバックし、最後に確定した観測までを維持する。
+
+### 再開・再実行・検証
+
+`replay()` は保存済みcheckpointまで元DBから再生し、候補JSONと展開列、イベントの順序・前後参照、初回値、GAP、形状関連を全項目照合する。
+保存件数と最初の一意候補の受理sequenceも照合し、checkpointより後の余分な保存行も拒否する。
+一致した後だけ新しい観測を書き込む。保存値を修正して再生結果へ合わせる処理はない。
+`--max-new-observations` で意図的に区切った実行はBUILDINGのままにし、同じコマンドで再開できる。
+
+全観測を確定して照合が完了した場合にREADYへ変更する。既存READYの再実行は照合だけで、追加・上書きを行わない。
+元データのPARTIALは処理状態から分けた `data_quality` に残す。
+更新前にcheckpointを再確認し、同じrunが他の処理から進められていた場合は書き込まない。
+
+`verify_tracking()` は元DB・副次波DBをともに読取専用で開き、処理版を確認して保存済み部分を再生する。
+READYに加えてBUILDING/FAILEDの確定済み部分も検証できるが、それを完了済みの公開結果とはしない。
+保存状態 `status` と処理済み件数による `calculated_status` を分離し、末尾まで保存済みでもFAILEDを読取検証だけでREADYへ変更しない。
+末尾が失敗観測の場合、処理済みsequenceと最後の成功観測である `classification_cutoff` は別々に維持する。
+
+検証結果に含む `tracking_result` は、保存行との全件照合を通過したV3の再生結果。
+その主集計・補助集計は照合用の参考出力であり、まだ集計テーブルへ保存していない。
+`subwave_aggregation_runs`・`subwave_shape_items`・`subwave_shape_members`・`subwave_tracking_items` は空のままとする。
+
+### USDJPY・3か月の実データ確認
+
+元DBは段階1と同じ `output/elliot-wave-history-study/elliot-wave-history.sqlite` のcollection ID 1。
+登録先 `output/elliot-subwave-history-study/elliot-subwave-history.sqlite` のsource ID 1に対して、tracking run ID 1を作成した。
+400観測でいったん区切り、保存済み部分の照合後に残り1,184観測を保存した。
+
+| 保存内容 | 件数 |
+| --- | ---: |
+| 処理観測 | 1,584 |
+| 副次波キー | 59 |
+| 候補観測 | 28,568 |
+| イベント | 988 |
+| GAP | 0 |
+| キー別の初回完了 | 45 |
+| 形状とキーの対応 | 89 |
+
+保存した候補JSONは既存V3・3か月のJSONLの全28,568候補と一致した。
+V3のrecords・events・gaps・形状明細・分類・除外理由・各summaryも再生結果と一致し、主集計23区間・補助集計5件を維持した。
+完了済みrunの再実行は追加0・再利用1,584観測で、検証・再実行前後の副次波DBのSHA-256は一致した。
+元DB、既存V3結果JSON/JSONL、段階1で登録したsource/観測メタデータも変更されていない。
+
+別の `stage2-uninterrupted.sqlite` に同じ1,584観測を一括保存し、追跡run・キー・候補・イベント・GAP・初回完了・形状関連の全行が、
+400観測から再開したDBとIDを含めて一致することを確認した。
+実データにはGAPがないため、観測失敗と末尾失敗の保存は単体テストの入力で確認した。
+
+[test_persist_elliot_subwave_tracking.py](../../Scripts/Mstng/Analysis/test_persist_elliot_subwave_tracking.py) の10テストと、
+登録13・V3集計35を合わせた58テストが成功した。
+中断時のロールバック、再開と一括実行の一致、初回値固定、消失・再出現、曖昧候補からの一意受理、GAP、
+保存済み値の破損・余分な行・処理版違いの拒否、FAILEDを読取検証で公開しないことを確認した。
+
+### 実行例と成果物
+
+```powershell
+python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_subwave_tracking.py track --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --source-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_subwave_tracking.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+```
+
+`track` の `--max-new-observations 400` は新規保存件数の上限。続行時はこの指定を外す。
+`--result-json` には新しいファイルを指定でき、保存状態・件数・照合用のV3再生結果を出力する。
+既存ファイルは上書きしない。元DBがない場合や保存時の処理版と一致しない場合の追跡検証は受け付けない。
+
+実データ検証の証跡は `output/elliot-subwave-history-study/tracking-stage2-audit.json`、
+読取再生結果は `tracking-stage2-result.json`、一括保存の比較用DBは `stage2-uninterrupted.sqlite` に保存した。
+MQL5の変更はないためMetaEditorのコンパイル対象はない。
+次は段階3として、採用ルール・期間・打切りと、形状/連続追跡の採否明細・集計値をDBへ保存する。
+
+## 副次波DB・段階3の採否と期間別集計の保存（2026-12-06）
+
+[aggregate_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py) を追加した。
+段階2の追跡保存とは分離し、既存V3の採用条件・統計計算を再利用する。スキーマ変更はない。
+
+### 保存内容と検証範囲
+
+- `rebuild_tracking()` は保存候補から追跡を復元し、候補の展開列・イベント・GAP・初回値・形状関連を全件照合する。
+  元観測の登録情報、処理版、全件処理済みのREADY状態も確認する。
+- `aggregate()` はさらに元DBからの再生結果との完全一致を必須とする。
+  採否明細・形状とキーの対応・集計値・READYへの変更を一つのトランザクションで保存し、途中の失敗では全件戻す。
+  同条件の再実行は保存済み全項目を照合して同じIDを返し、修正・重複追加をしない。
+- `subwave_shape_items` に主集計の採用・除外と全理由、`subwave_shape_members` にSOURCE/RELATEDの対応、
+  `subwave_tracking_items` に連続追跡の採否と未完了キーを保存する。期間外の形状も明細から削除しない。
+- `subwave_aggregation_runs` にルール版、期間、処理・分類の両打切り、実装ハッシュ、パラメーター、summaryを保存する。
+  summaryには全体・i/iii/v/CHANGED・親番号とラベル・方向・終点月別、全除外理由件数、持ち越し明細を含む。
+  GAPを含む採用形状を除いた参考集計は別欄に保存する。
+- `verify_aggregation()` は読取専用。元DB指定ありは `SOURCE_REPLAY`、なしは `INTERNAL` と報告する。
+  INTERNALは副次波DBの内部整合性の検証であり、元価格ポイントとの一致を保証したという意味ではない。
+
+`--start` 以上、`--end` 未満のサーバー日時を集計期間とする。省略時は元収集期間全体。
+初回終点だけが期間内で、完了確認が期間末以降ならCARRYOVERとして除外し、持ち越し明細へ残す。
+処理版の初期仕様どおり、**分類の打切りは指定期間末ではなく、完了済み追跡runの末尾**。
+例えば7月集計にも9月までに観測したラベル変更の情報が含まれる。7月末時点の売買判断再現には使用しない。
+期間ごとの集計は別runとして保存し、初回完了値・追跡履歴は更新しない。
+
+### USDJPY・H1の確認結果
+
+段階2の1,584観測・28,568候補を使い、同じ専用DBのtracking run ID 1から保存した。
+
+| 対象期間（終了は含まない） | 集計ID | 主集計 | 連続追跡の補助集計 | 持ち越し |
+| --- | ---: | ---: | ---: | ---: |
+| 2026-07-01〜2026-10-01 | 1 | 23 | 5 | 0 |
+| 2026-07-01〜2026-08-01 | 2 | 9 | 1 | 0 |
+
+主集計と補助集計は重複するため合算しない。値幅は通貨ペア本来のpips。
+各runに形状43件・形状とキーの対応45件・追跡キー59件を保存した。採用数との差は除外明細である。
+3か月のrecords・events・gaps・形状・各summaryは、既存V3の結果JSONと全項目一致した。
+再実行・両検証モードの前後で専用DBのバイト列は一致し、元DB・既存V3結果・登録と追跡の全テーブルも変更されていない。
+SQLiteのintegrity_checkとforeign_key_checkも正常だった。
+
+[test_aggregate_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/test_aggregate_elliot_subwave_history.py) の8テストを追加し、
+V3・登録・追跡保存と合わせて66テストが成功した。
+期間境界、持ち越し、初回値の固定、GAPの参考集計、末尾失敗時の両打切り、保存途中の全件取消し、
+再実行時の不変性、破損した集計値・明細・対応行・候補の拒否、BUILDING/FAILEDの公開拒否を確認した。
+
+### 実行例と成果物
+
+```powershell
+python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py aggregate --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py aggregate --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite --start 2026-07-01 --end 2026-08-01
+python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --aggregation-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --aggregation-id 1
+```
+
+`--result-json` は新規ファイルだけに出力でき、採否明細・summary・検証範囲を含む。
+実データの証跡は `output/elliot-subwave-history-study/aggregation-stage3-audit.json`、
+3か月の結果は `aggregation-stage3-result.json`、7月の結果は `aggregation-stage3-july-result.json` に保存した。
+MQL5の変更はないためMetaEditorのコンパイル対象はない。
+次は保存対象を45か月・3ペアへ拡張し、既存V3の期間別結果・CHANGED・持ち越しを照合する。
+
+## 副次波DB・45か月と3ペアへの保存拡張（2026-12-06）
+
+元収集DBのUSDJPY・EURUSD・GBPJPYについて、2023-01-01以上・2026-10-01未満を対象に、
+登録・追跡保存・採否集計を実行した。保存先は
+`output/elliot-subwave-history-3pairs-20230101-20260930/<symbol>/elliot-subwave-history.sqlite`。
+通貨ペアごとに別の専用DBを作り、先行したUSDJPY・3か月DBと元収集DBは更新しない。
+保存ロジック・V3の採用ルール・スキーマの変更はない。
+
+### 追跡履歴と全期間の照合
+
+| ペア | 観測 | 保存候補 | キー | イベント | GAP | 初回完了 | 形状とキーの対応 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| USDJPY | 23,327 | 356,601 | 476 | 16,865 | 5 | 354 | 1,198 |
+| EURUSD | 23,327 | 351,245 | 522 | 13,663 | 6 | 386 | 1,277 |
+| GBPJPY | 23,327 | 395,566 | 552 | 18,973 | 35 | 408 | 1,500 |
+| 合計 | 69,981 | 1,103,412 | 1,550 | 49,501 | 46 | 1,148 | 3,975 |
+
+全1,103,412候補のJSONと並び順を既存V3の観測JSONLと照合し、一致を確認した。
+初回完了値・records・イベント・GAP・形状明細・分類・除外理由・統計値も既存結果JSONと一致した。
+既知の失敗観測はUSDJPY 4・EURUSD 5・GBPJPY 34件で、データ品質は各DBともPARTIAL。
+処理完了のREADYとは区別する。GAPにはこの43件に加え、3ペアそれぞれの開始時未観測区間も残る。
+
+| ペア | 全期間の主集計 | 連続追跡の補助集計 | 主集計のCHANGED |
+| --- | ---: | ---: | ---: |
+| USDJPY | 320 | 82 | 18 |
+| EURUSD | 352 | 98 | 17 |
+| GBPJPY | 371 | 90 | 26 |
+| 合計 | 1,043 | 270 | 61 |
+
+主集計と補助集計は重複し、CHANGEDも主集計の内数。値幅は通貨ペア本来のpipsで、
+異なる通貨ペアの値幅を混ぜた分布は作っていない。
+
+### 期間別の採否・持ち越し
+
+各ペアの集計IDは全期間=1、2023年=2、2024年=3、直近12か月=4。
+直近12か月は2025-10-01以上・2026-10-01未満で、2025年1〜9月は年別比較の3期間には含めない。
+
+| ペア | 2023年 主/補助 | 2024年 主/補助 | 直近12か月 主/補助 | 2023年 持ち越し | 2024年 持ち越し |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| USDJPY | 70 / 21 | 80 / 19 | 92 / 21 | 0 | 0 |
+| EURUSD | 91 / 30 | 103 / 28 | 97 / 21 | 2 | 1 |
+| GBPJPY | 86 / 27 | 112 / 27 | 81 / 17 | 2 | 3 |
+| 合計 | 247 / 78 | 295 / 74 | 270 / 59 | 4 | 4 |
+
+既存の `window-2023.json`・`window-2024.json`・`window-recent12.json` と、
+期間内の形状/追跡明細、全体・波番号別・親番号別・方向別統計、月別、欠測除外の参考集計、持ち越しを照合した。
+各年とも持ち越し4件は正式な年別採用数へ加えず、CARRYOVERとして保存する。
+2024年のGBPJPY 233.8 pipsは `CROSS_GEOMETRY_IDENTITY` と `COMPLETION_OUTSIDE_PERIOD` の両方を保存した。
+
+旧window出力は全期間の明細を抽出する方式のため、持ち越し明細の除外理由には期間外理由が含まれていなかった。
+DB保存版では期間固有の `COMPLETION_OUTSIDE_PERIOD` を追加する。
+照合ではこの明示的な違いだけを除き、キー・形状・ラベル・初回値・完了時刻・その他の除外理由を比較した。
+期間内の明細と統計は全項目一致。期間外の明細もDBに残し、初回完了値を書き換えていない。
+分類の打切りは全期間の追跡末尾に固定し、各年末時点の売買判断を再現した結果とは区別する。
+
+### 保存後の検証と再実行
+
+3ペア×4期間の12集計を読取専用で再検証した。
+各集計の作成時は元DB再生との照合（SOURCE_REPLAY）、保存後は副次波DBからの復元照合（INTERNAL）を行った。
+さらに各ペアの全期間集計を再実行し、元DB再生との照合と既存集計IDの再利用を確認した。
+全ペアで再実行・読取検証の前後の専用DBのSHA-256が一致し、重複登録・保存値の置換はなかった。
+
+元DB、既存V3の結果JSON・観測JSONL・3期間のwindow JSONも、実行前後でSHA-256が一致した。
+集計前後の登録・追跡全テーブルを行単位のハッシュで比較し、不変であることを確認した。
+各DBのintegrity_checkはok、foreign_key_checkは違反0件。
+保存明細は3DB合計で形状4,396行・形状とキーの対応4,672行・追跡採否6,200行となった。
+この数は4期間それぞれの採否を含む延べ行数で、独立した波動数ではない。
+
+成果物は保存先直下の `persistence-audit.json` が3ペア全体の検証記録、各ペア配下の同名ファイルが個別の照合内容・入力ハッシュ・保存件数。
+`full-summary.json`・`2023-summary.json`・`2024-summary.json`・`recent12-summary.json` に各期間の集計値・持ち越しを保存した。
+`persist_and_validate.py` は登録・再開・全候補照合・期間別保存・再読込・不変性確認の実行手順を再現する。
+
+```powershell
+python -X utf8 -B output/elliot-subwave-history-3pairs-20230101-20260930/persist_and_validate.py USDJPY
+python -X utf8 -B output/elliot-subwave-history-3pairs-20230101-20260930/persist_and_validate.py EURUSD
+python -X utf8 -B output/elliot-subwave-history-3pairs-20230101-20260930/persist_and_validate.py GBPJPY
+```
+
+既存の専用DBがあれば保存済み行を照合し、同一の処理版・条件の結果を再利用する。
+再実行時に上書きするのは今回の専用出力先の進捗・集計・検証JSONで、元DBや既存V3の結果は変更しない。
+今回は既存Python処理の実行と検証記録の追記のみ。MQL5のコンパイル対象はない。
