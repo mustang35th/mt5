@@ -336,6 +336,27 @@ def run_panel_csharp(source, script):
 
 
 class ElliotPanelViewTests(unittest.TestCase):
+    def test_clear_sweeps_untracked_generations_and_preserves_other_owners(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        DrawElliotPanel panel=new DrawElliotPanel(0,"ZzePanel-12-");
+        panel.updateLive(Data("USDJPY"));
+        ObjectCreate(0,"ZzePanel-12-L0-StaleHeader",OBJ_LABEL,0,0,0);
+        ObjectCreate(0,"ZzePanel-12-L1-StalePrevious",OBJ_BUTTON,0,0,0);
+        ObjectCreate(0,"ZzePanel-123-Background",OBJ_RECTANGLE_LABEL,0,0,0);
+        ObjectCreate(0,"User-Label",OBJ_LABEL,0,0,0);
+        Check(panel.getOwnerPrefix()=="ZzePanel-12-","owner prefix is independent of generation");
+        panel.clear();
+        Check(Objects.Count==2 && Objects.ContainsKey("ZzePanel-123-Background") && Objects.ContainsKey("User-Label"),"only own tracked and untracked generations removed");
+        panel.clear();
+        DrawElliotPanel empty=new DrawElliotPanel(0,"");empty.clear();
+        Check(Objects.Count==2,"repeated and empty-prefix cleanup preserves other objects");
+        return "PASS ownership cleanup";
+    }
+}
+'''
+        self.assertIn("PASS ownership cleanup", run_csharp(source, "[PanelFixture]::Run()"))
+
     def test_saved_details_can_use_space_beside_controls(self):
         source = self.panel_source() + PANEL_SETUP + r'''
     public static string Run() {

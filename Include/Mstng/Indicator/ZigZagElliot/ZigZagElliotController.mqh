@@ -1079,7 +1079,7 @@ private:
     }
 
     /**
-     * DB表示の設定・履歴準備によらず、単独稼働を確認して旧世代の表示を回収する。
+     * DB表示の設定・履歴準備によらず、単独稼働を確認して旧世代のアラートとパネルを回収する。
      */
     void prepareDatabaseAlertDisplay() {
         if (!this.databaseAlertCleanupPending) {
@@ -1091,7 +1091,14 @@ private:
             keepPrefix = this.databaseAlertDisplayController.getObjectPrefix();
         }
 
-        if (DatabaseAlertDisplayController::cleanupOrphanedObjects(true, keepPrefix)) {
+        bool alertsCleaned = DatabaseAlertDisplayController::cleanupOrphanedObjects(true, keepPrefix);
+        string panelPrefix = "";
+        if (this.elliotPanel != NULL) {
+            panelPrefix = this.elliotPanel.getOwnerPrefix();
+        }
+
+        bool panelsCleaned = ZigZagElliotObjectCleanup::clearOrphanedPanels(true, panelPrefix);
+        if (alertsCleaned && panelsCleaned) {
             this.databaseAlertCleanupPending = false;
         }
     }

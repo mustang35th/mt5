@@ -207,6 +207,11 @@ public:
     string getObjectPrefix() { return this.objectPrefix; }
 
     /**
+     * 全描画世代に共通する、自分の所有接頭辞を返す。
+     */
+    string getOwnerPrefix() { return this.prefix; }
+
+    /**
      * 複数の更新要求を一回の描画へまとめる。
      */
     void beginDrawBatch() {
@@ -258,6 +263,11 @@ public:
             this.previousObjects.clear();
             delete this.previousObjects;
             this.previousObjects = NULL;
+        }
+
+        // 個別削除の失敗や管理外になった旧世代も、自分の接頭辞に限って回収する。
+        if (StringLen(this.prefix) > 0) {
+            ObjectsDeleteAll(this.chartId, this.prefix, 0, -1);
         }
 
         this.objectPrefix = this.prefix;

@@ -25,6 +25,7 @@ public:
      */
     static void clear() {
         DatabaseAlertDisplayController::cleanupOrphanedObjects(false);
+        ZigZagElliotObjectCleanup::clearOrphanedPanels(false);
         DrawZigZagElliotEntryLines::clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         ObjectsDeleteAll(0, DrawZigZagLineCache::getPrefix(), 0, -1);
@@ -47,6 +48,116 @@ public:
         }
 
         DrawChartRedrawBatch::request();
+    }
+
+    /**
+     * 単独稼働時または全インスタンス終了後に、管理外の旧パネルを回収する。
+     * 一覧取得失敗・複数稼働時は他インスタンスを保護し、現在の全描画世代も残す。
+     *
+     * @param fromActiveInstance 表示イベントから呼ぶ場合true。
+     * @param fromKeepPrefix 現在のパネルの所有接頭辞。
+     * @return 回収完了または他インスタンス保護の場合true。確認・削除失敗はfalse。
+     */
+    static bool clearOrphanedPanels(const bool fromActiveInstance, const string fromKeepPrefix = "") {
+        if (fromActiveInstance && (ChartWindowFind() != 0 || StringLen(fromKeepPrefix) == 0)) {
+            return false;
+        }
+
+        ResetLastError();
+        int indicatorCount = ChartIndicatorsTotal(0, 0);
+        if (GetLastError() != 0 || indicatorCount < 0) {
+            return false;
+        }
+
+        int instanceCount = 0;
+        for (int i = 0; i < indicatorCount; i++) {
+            ResetLastError();
+            string indicatorName = ChartIndicatorName(0, 0, i);
+            if (GetLastError() != 0 || indicatorName == "") {
+                return false;
+            }
+
+            if (indicatorName == "ZigZagElliot" || StringFind(indicatorName, "ZigZagElliot(") == 0) {
+                instanceCount++;
+            }
+        }
+
+        if (fromActiveInstance && instanceCount == 0) {
+            return false;
+        }
+        if (instanceCount > 1 || (!fromActiveInstance && instanceCount > 0)) {
+            return true;
+        }
+
+        ResetLastError();
+        int objectCount = ObjectsTotal(0, 0, -1);
+        if (GetLastError() != 0 || objectCount < 0) {
+            return false;
+        }
+
+        bool succeeded = true;
+        bool changed = false;
+        for (int i = objectCount - 1; i >= 0; i--) {
+            ResetLastError();
+            string name = ObjectName(0, i, 0, -1);
+            if (GetLastError() != 0 || name == "") {
+                succeeded = false;
+                continue;
+            }
+            if (!ZigZagElliotObjectCleanup::isPanelObjectName(name)
+                    || (fromKeepPrefix != "" && StringFind(name, fromKeepPrefix) == 0)) {
+                continue;
+            }
+
+            ResetLastError();
+            ENUM_OBJECT objectType = (ENUM_OBJECT)ObjectGetInteger(0, name, OBJPROP_TYPE);
+            if (GetLastError() != 0) {
+                succeeded = false;
+                continue;
+            }
+            if (objectType != OBJ_LABEL && objectType != OBJ_RECTANGLE_LABEL && objectType != OBJ_BUTTON) {
+                continue;
+            }
+
+            if (!ObjectDelete(0, name) || ObjectFind(0, name) >= 0) {
+                succeeded = false;
+                continue;
+            }
+
+            changed = true;
+        }
+
+        if (changed) {
+            DrawChartRedrawBatch::request();
+        }
+
+        return succeeded;
+    }
+
+private:
+    /**
+     * 通常版のパネル名（ZzePanel-数値-要素名）だけを識別する。
+     */
+    static bool isPanelObjectName(const string fromName) {
+        string prefix = "ZzePanel-";
+        if (StringFind(fromName, prefix) != 0) {
+            return false;
+        }
+
+        int start = StringLen(prefix);
+        int separator = StringFind(fromName, "-", start);
+        if (separator <= start || separator >= StringLen(fromName) - 1) {
+            return false;
+        }
+
+        for (int i = start; i < separator; i++) {
+            ushort character = StringGetCharacter(fromName, i);
+            if (character < '0' || character > '9') {
+                return false;
+            }
+        }
+
+        return true;
     }
 };
 

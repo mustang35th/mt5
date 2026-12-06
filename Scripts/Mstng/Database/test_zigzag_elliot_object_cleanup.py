@@ -40,6 +40,7 @@ public class DatabaseAlertDisplayController {
 public class DrawZigZagElliotEntryLines {public static void clear(){Api.calls.Add("entry:clear");}}
 public class DrawChartRedrawBatch {public static void request(){Api.calls.Add("redraw");}}
 public class ZigZagElliotObjectCleanup : Api {
+ public static void clearOrphanedPanels(bool active){if(active)throw new Exception("shutdown expected");calls.Add("panel:false");}
  public static void clear(){
 ''' + body + r'''
  }
@@ -49,7 +50,7 @@ public class Fixture : Api {
 ''' + method(controller, "cleanupOrphanedObjects").replace("::", ".") + r'''
  }
  public string Run(){
-  string[] expected={"database:false","entry:clear","prefix:owned-","prefix:zigzag-","prefix:wave-",
+  string[] expected={"database:false","panel:false","entry:clear","prefix:owned-","prefix:zigzag-","prefix:wave-",
    "prefix:fixed-ZigZagElliotRound","prefix:fixed-ZigZagElliotInfo","prefix:fixed-ArrowMTF_3in3",
    "prefix:fixed-CurrencyStrengthPairRank","prefix:fixed-Ema200Label","prefix:fixed-JapanTimeAxis",
    "prefix:fixed-ZigZagElliotProcessingTime","prefix:fixed-TextMTF_3in3",
@@ -71,6 +72,76 @@ public class Fixture : Api {
 }
 '''
         self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_orphan_panels_keep_live_instances_and_retry_api_failures(self):
+        cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        def adapted(name):
+            body = method(cleanup, name).replace("::", ".")
+            return body.replace("ENUM_OBJECT", "int").replace("ushort character", "char character")
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Api {
+ public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4;
+ public static Dictionary<string,int> objects=new Dictionary<string,int>();
+ public static List<string> indicators=new List<string>();
+ public static int error,window,redraw;
+ public static string failure="";
+ public static void ResetLastError(){error=0;}
+ public static int GetLastError(){return error;}
+ public static int ChartWindowFind(){return window;}
+ public static int ChartIndicatorsTotal(long chart,int sub){if(failure=="indicators")error=1;return indicators.Count;}
+ public static string ChartIndicatorName(long chart,int sub,int index){if(failure=="indicatorName")error=1;return indicators[index];}
+ public static int ObjectsTotal(long chart,int sub,int type){if(sub!=0)throw new Exception("scope");if(failure=="objects")error=1;return objects.Count;}
+ public static string ObjectName(long chart,int index,int sub,int type){if(failure=="objectName")error=1;return new List<string>(objects.Keys)[index];}
+ public static int ObjectGetInteger(long chart,string name,int property){if(failure=="type")error=1;return objects[name];}
+ public static bool ObjectDelete(long chart,string name){if(failure=="delete")return false;if(failure!="queued")objects.Remove(name);return true;}
+ public static int ObjectFind(long chart,string name){return objects.ContainsKey(name)?0:-1;}
+ public static int StringFind(string text,string needle,int start=0){return text.IndexOf(needle,start,StringComparison.Ordinal);}
+ public static int StringLen(string text){return text.Length;}
+ public static char StringGetCharacter(string text,int index){return text[index];}
+ public static void Check(bool value,string message){if(!value)throw new Exception(message);}
+}
+public class DrawChartRedrawBatch:Api {public static void request(){redraw++;}}
+public class ZigZagElliotObjectCleanup:Api {
+ public static bool clearOrphanedPanels(bool fromActiveInstance,string fromKeepPrefix="") {
+''' + adapted("clearOrphanedPanels") + r'''
+ }
+ static bool isPanelObjectName(string fromName) {
+''' + adapted("isPanelObjectName") + r'''
+ }
+ public static string Run(){
+  objects["ZzePanel-11-Background"]=OBJ_RECTANGLE_LABEL;
+  objects["ZzePanel-11-L0-HeaderWave"]=OBJ_LABEL;
+  objects["ZzePanel-11-L1-Previous"]=OBJ_BUTTON;
+  objects["ZzePanel-22-L0-Background"]=OBJ_RECTANGLE_LABEL;
+  objects["ZzePanel-22-L1-Next"]=OBJ_BUTTON;
+  objects["ZzePanel-manual-Title"]=OBJ_LABEL;
+  objects["ZzePanel-33-"]=OBJ_LABEL;
+  objects["ZzePanel-44-Line"]=99;
+  objects["OtherPanel-Background"]=OBJ_RECTANGLE_LABEL;
+  Check(!clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"unregistered active instance");
+  indicators.Add("ZigZagElliot");indicators.Add("ZigZagElliot(2)");
+  Check(clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"other live instance protected");
+  indicators.RemoveAt(1);
+  Check(clearOrphanedPanels(false) && objects.Count==9,"deinit list may still contain self or another instance");
+  Check(!clearOrphanedPanels(true) && objects.Count==9,"empty owner must not remove active panel");
+  window=1;Check(!clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"subwindow guard");window=0;
+  foreach(string fault in new[]{"indicators","indicatorName","objects","objectName","type","delete","queued"}){
+   failure=fault;Check(!clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"retry "+fault);
+  }
+  failure="";
+  Check(clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==6,"all orphan generations removed");
+  Check(objects.ContainsKey("ZzePanel-22-L0-Background") && objects.ContainsKey("ZzePanel-22-L1-Next"),"both live generations kept");
+  indicators.Clear();
+  Check(clearOrphanedPanels(false) && objects.Count==4,"last instance cleanup");
+  Check(objects.ContainsKey("ZzePanel-manual-Title") && objects.ContainsKey("ZzePanel-33-") && objects.ContainsKey("ZzePanel-44-Line") && objects.ContainsKey("OtherPanel-Background"),"unrelated names and types kept");
+  Check(clearOrphanedPanels(false) && objects.Count==4 && redraw==2,"idempotent cleanup");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[ZigZagElliotObjectCleanup]::Run()"))
 
 
 if __name__ == "__main__":
