@@ -9,6 +9,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 
+#include <Mstng\Draw\ElliotParentDisplayRange.mqh>
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
 #include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>
@@ -180,6 +181,12 @@ public:
     /** 通貨強弱DBで共通フォルダを使用する場合true。 */
     bool currencyStrengthDatabaseUseCommonFolder;
 
+    /** 現在足・上位足の副次波に各時間足の親波情報を添える場合true。 */
+    bool elliotParentInfoVisible;
+
+    /** 親情報を表示する波動の範囲。 */
+    ElliotParentDisplayRange elliotParentDisplayRange;
+
     /** チャートへ波動ラベルを表示する上位時間足数。 */
     ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount;
 
@@ -251,6 +258,8 @@ public:
             "mstng-currency-strength.sqlite";
         this.currencyStrengthDatabaseSplitByYear = true;
         this.currencyStrengthDatabaseUseCommonFolder = true;
+        this.elliotParentInfoVisible = true;
+        this.elliotParentDisplayRange = ELLIOT_PARENT_VISIBLE_RANGE;
         this.elliotHigherTimeFrameDisplayCount =
             ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;
         this.entryVerticalLineEnabled = false;

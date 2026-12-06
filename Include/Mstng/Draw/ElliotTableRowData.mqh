@@ -99,6 +99,39 @@ struct ElliotTableRowData {
     /** 価格が取得済みの場合true。 */
     bool hasPointRate;
 
+    /** 同じ時間足の親区間を取得できた場合true。 */
+    bool hasParentWave;
+
+    /** 親波番号。未取得は-1。 */
+    int parentWaveIndex;
+
+    /** 親波のラベル。 */
+    string parentWaveLabel;
+
+    /** 親区間の方向。上昇1、下降0、同値・不明-1。 */
+    int parentIsUptrend;
+
+    /** 親区間の起点から終点までの値幅pips。 */
+    double parentPipsDiff;
+
+    /** 親の比較元区間からF/FEを取得できた場合true。 */
+    bool hasParentRatio;
+
+    /** 親区間のF/FE比率%。 */
+    double parentRatio;
+
+    /** 親区間の起点サーバー時刻。 */
+    datetime parentStartTime;
+
+    /** 親区間の終点サーバー時刻。 */
+    datetime parentEndTime;
+
+    /** 親区間の起点価格。 */
+    double parentStartRate;
+
+    /** 親区間の終点価格。 */
+    double parentEndRate;
+
     /**
      * 表示元データが未取得の状態で初期化する。
      */
@@ -141,6 +174,18 @@ struct ElliotTableRowData {
         this.hasPointFibonacciExpansionPercent = false;
         this.pointRate = 0.0;
         this.hasPointRate = false;
+
+        this.hasParentWave = false;
+        this.parentWaveIndex = -1;
+        this.parentWaveLabel = "";
+        this.parentIsUptrend = -1;
+        this.parentPipsDiff = 0.0;
+        this.hasParentRatio = false;
+        this.parentRatio = 0.0;
+        this.parentStartTime = 0;
+        this.parentEndTime = 0;
+        this.parentStartRate = 0.0;
+        this.parentEndRate = 0.0;
     }
 };
 

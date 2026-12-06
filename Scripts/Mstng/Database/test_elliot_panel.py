@@ -10,7 +10,7 @@ import unittest
 
 from test_m5_observation_history_reader import (
     ROOT, block_end, code_only, method, run_csharp, table_fixture, extracted_methods,
-    table_layout_fixture, frame_fixture, strength_fixture, DRAWER, SAVED_ADAPTER,
+    table_layout_fixture, frame_fixture, strength_fixture, DRAWER, SAVED_ADAPTER, parent_fixture,
     registry_fixture, text_fit_cache_fixture, hour_cache_fixture, saved_panel_cache_fixture,
 )
 
@@ -1164,7 +1164,7 @@ public class SplitFormatterFixture {
 
 LIVE_API = r'''
 public class MarketContext {
-    public string symbolName="USDJPY",timeFrameLabel="M1";public int timeFrame=1,digits=3;
+    public string symbolName="USDJPY",timeFrameLabel="M1";public int timeFrame=1,digits=3;public double pointSize=0.001;
 }
 public class TradeTimeInfo { public long jstTime=1795525200,serverTime=1795500000; }
 public class TimeJapanUtil { public static long getJapanTime(long time) { return time+7*3600; } }
@@ -1184,11 +1184,25 @@ public class Oscillator {
 }
 public class ZigZagPoint {
     public string elliotLabel="3",subElliotLabel="i",orgElliotLabel="2";
-    public int orgElliotIndex=2;public bool isAddedPoint;
+    public int orgElliotIndex=2,elliotIndex=3;public bool isAddedPoint;
     public long barTime=1795499700;
     public double pipsDiff=-12.5,fibonacciPercent=61.8,fibonacciExpansionPercent=161.8,rate=159.234;
 }
+public class PointList {
+    public ZigZagPoint[] values=new ZigZagPoint[0];
+    public int Total() { return values.Length; }
+    public ZigZagPoint At(int index) { return values[index]; }
+}
+public class RateUtil {
+    public static double getPoint(MarketContext context) { return context.pointSize; }
+    public static double getDiffPips(double start,double end,MarketContext context) {
+        double factor=(context.digits==3 || context.digits==5) ? 10 : 1;
+        return Math.Abs(Math.Round((end-start)/(context.pointSize*factor),1,MidpointRounding.AwayFromZero));
+    }
+}
 public class Wave {
+    public MarketContext marketContext=new MarketContext();
+    public PointList zigZagPointList=new PointList();
     public bool isUptrend=false,isConfirmed=true;public int previous=3;
     public string previousLastElliotLabel="A";public ZigZagPoint point=new ZigZagPoint();
     public ZigZagPoint getLatestPoint() { return point; }
@@ -1241,6 +1255,7 @@ def live_fixture():
     body = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",
                   r"Convert.ToInt32(\1)", body)
     body = re.sub(r"^(\s{4})(?=static\s+)", r"\1public ", body, flags=re.M)
+    result += parent_fixture()
     result += "public class ElliotPanelLiveAdapter : CurrencyStrengthExecutionInfo {\n" + body + "}\n"
     return result
 

@@ -120,6 +120,8 @@ public:
      * @param fromSimpleElliotInfo Elliott情報を簡易表示する場合true
      * @param fromElliotHigherTimeFrameDisplayCount 波動ラベルを表示する上位時間足数
      * @param fromDrawBackground 共通の背景判定を描画する場合true
+     * @param fromParentInfoVisible 現在足・上位足の副次波に各時間足の親波情報を添える場合true
+     * @param fromParentDisplayRange 親情報を表示する波動の範囲
      */
     void drawAll(
         ElliotAll *fromElliotAll,
@@ -127,7 +129,9 @@ public:
         bool fromClampElliotVertical = false,
         bool fromSimpleElliotInfo = false,
         int fromElliotHigherTimeFrameDisplayCount = 2,
-        bool fromDrawBackground = true
+        bool fromDrawBackground = true,
+        bool fromParentInfoVisible = false,
+        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
@@ -172,7 +176,9 @@ public:
             this.elliotAll,
             fromIsElliotInfoVisible,
             fromClampElliotVertical,
-            GetPointer(this.waveObjectCache)
+            GetPointer(this.waveObjectCache),
+            fromParentInfoVisible,
+            fromParentDisplayRange
         );
         
         

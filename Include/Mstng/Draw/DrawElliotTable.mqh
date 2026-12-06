@@ -58,6 +58,9 @@ struct ElliotTableLayout {
     /** Elliot列を10項目に分割して表示する場合true。 */
     bool splitElliot;
 
+    /** 現在パネルのF/FEの隣に親F/FEを表示する場合true。 */
+    bool showParentWave;
+
     /** 現在・保存パネルの値幅と価格の間にJPY換算を表示する場合true。 */
     bool showJpyPips;
 
@@ -112,6 +115,7 @@ struct ElliotTableLayout {
         this.clipText = false;
         this.splitElliot = false;
         this.showJpyPips = false;
+        this.showParentWave = false;
         this.jpyPipsText = "—";
         this.jpyPipsTooltip = "JPY換算：未記録";
         this.showGmma = false;
@@ -259,9 +263,13 @@ private:
                 if (tooltip == "" && fromLayout.clipText) {
                     tooltip = shorten(text, 159);
                 }
+                if (i == 4 && fromLayout.showParentWave && StringLen(fromRow.subWave) > 0) {
+                    text = "親 " + ElliotTableFormatter::parentRatioText(fromRow) + " / " + text;
+                    tooltip = ElliotTableFormatter::parentTooltip(fromRow, fromDigits) + "\n最新点 " + text;
+                }
                 if (i == 4 && fromLayout.showJpyPips) {
                     text += " JPY:" + jpyCellText(fromLayout);
-                    tooltip = text + "\n" + fromLayout.jpyPipsTooltip;
+                    tooltip = tooltip + "\n" + text + "\n" + fromLayout.jpyPipsTooltip;
                 }
             }
             if (fromLayout.clipText) {
@@ -388,10 +396,18 @@ private:
             }
         }
 
-        int columnCount = ArraySize(widths);
-        if (fromLayout.showJpyPips) {
-            columnCount++;
-            totalWidth += 68;
+        int columns[12];
+        int columnCount = 0;
+        for (int i = 0; i < ArraySize(widths); i++) {
+            columns[columnCount++] = i;
+            if (i == 7 && fromLayout.showParentWave) {
+                columns[columnCount++] = 10;
+                totalWidth += 98;
+            }
+            if (i == 8 && fromLayout.showJpyPips) {
+                columns[columnCount++] = 11;
+                totalWidth += 68;
+            }
         }
 
         int groupHeight = 0;
@@ -403,14 +419,12 @@ private:
         int position = 0;
         bool success = true;
         for (int i = 0; i < columnCount; i++) {
-            int column = i;
-            if (fromLayout.showJpyPips && i > 9) {
-                column--;
-            }
-
-            int width = widths[column];
-            if (fromLayout.showJpyPips && i == 9) {
-                width = 68;
+            int column = columns[i];
+            int width = 68;
+            if (column < 10) {
+                width = widths[column];
+            } else if (column == 10) {
+                width = 98;
             }
 
             int left = fromLayout.columnWidths[4] * position / totalWidth;
@@ -427,7 +441,20 @@ private:
                 textColor = ElliotTableFormatter::cellColor(fromRow, 4, fromPalette);
             }
 
-            if (fromLayout.showJpyPips && i == 9) {
+            if (column == 10) {
+                key = fromPrefix + "ElliotParentFibonacci";
+                text = "親F/FE";
+                tooltip = "同じ時間足の親区間のF/FE。親1は対象外、基準不足は?。";
+                if (!fromHeader) {
+                    text = "";
+                    tooltip = "";
+                    if (StringLen(fromRow.subWave) > 0) {
+                        text = ElliotTableFormatter::parentRatioText(fromRow);
+                        tooltip = ElliotTableFormatter::parentTooltip(fromRow, fromDigits);
+                    }
+                }
+            }
+            if (column == 11) {
                 key = fromPrefix + "ElliotJpyPips";
                 text = "円換算";
                 tooltip = "JPY換算pips（1pip=0.01円）。換算レート・取得時刻は各値のツールチップに表示。";
@@ -437,7 +464,7 @@ private:
                 }
             }
 
-            if (!fromHeader && (column == 8 || (fromLayout.showJpyPips && i == 9))
+            if (!fromHeader && (column == 8 || column == 11)
                     && fromRow.rangeWarningText != "") {
                 tooltip += "\n" + fromRow.rangeWarningText;
                 if (fromRow.rangeWarning) {

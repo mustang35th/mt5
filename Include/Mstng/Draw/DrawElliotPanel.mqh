@@ -312,11 +312,13 @@ public:
             extraCount = data.frames[selectedIndex].extraCount;
         }
 
-        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, true);
+        bool showParentComparison = data.showParentWave && selectedIndex >= 0
+            && StringLen(data.frames[selectedIndex].row.subWave) > 0;
+        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, true, showParentComparison);
         if (this.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
             ElliotPanelLayout sideLayout;
             if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
-                sideLayout.calculate(data.rowCount, true, extraCount, true, true);
+                sideLayout.calculate(data.rowCount, true, extraCount, true, true, showParentComparison);
                 if (sideLayout.showDetails) {
                     layout = sideLayout;
                 }
@@ -708,6 +710,17 @@ private:
         layout.clipText = true;
         layout.splitElliot = fromLayout.splitElliot;
         layout.showJpyPips = true;
+        layout.showParentWave = false;
+        if (fromData.showParentWave) {
+            for (int i = 0; i < fromLayout.rowCount; i++) {
+                if (StringLen(fromData.frames[i].row.subWave) > 0) {
+                    layout.showParentWave = true;
+                    break;
+                }
+            }
+        }
+
+
         layout.showGmma = true;
         layout.groupHeaderHeight = fromLayout.groupHeaderHeight;
         layout.headerColor = clrWhiteSmoke;
@@ -754,6 +767,10 @@ private:
     void drawDetails(const ElliotPanelFrame &fromFrame, const int fromDigits, const ElliotPanelLayout &fromLayout) {
         this.drawText("DetailTitle", fromFrame.row.timeFrameLabel + " の詳細",
             fromLayout.contentLeft, fromLayout.detailTop, fromLayout.contentWidth, 11, clrWhiteSmoke);
+        if (fromLayout.parentComparisonHeight > 0) {
+            this.drawParentComparison(fromFrame, fromDigits, fromLayout);
+        }
+
         string labels[] = {"主波", "副次波", "元波", "確定状態", "補完状態", "前推進波の副",
             "F", "FE", "値幅", "ポイント価格", "ポイント時刻", "波動方向", "JPY換算"};
         for (int i = 0; i < fromLayout.detailCount; i++) {
@@ -784,6 +801,38 @@ private:
             this.drawText("DetailValue" + IntegerToString(i), value, fromLayout.getDetailValueLeft(position),
                 fromLayout.getDetailRowTop(position), fromLayout.getDetailValueWidth(), 10, valueColor, tooltip);
         }
+    }
+
+    /**
+     * 親区間と従来の最新ポイント値を別行で表示する。
+     * 最新点のF/FEは従来の元ポイント列の値であり、副次波列で再計算した比率とは区別する。
+     */
+    void drawParentComparison(const ElliotPanelFrame &fromFrame, const int fromDigits,
+            const ElliotPanelLayout &fromLayout) {
+        string tooltip = ElliotTableFormatter::parentTooltip(fromFrame.row, fromDigits);
+        color parentColor = clrSilver;
+        if (fromFrame.row.hasParentWave) {
+            tooltip += "\n起点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromFrame.row.parentStartTime)
+                + "\n終点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromFrame.row.parentEndTime);
+            if (fromFrame.row.parentIsUptrend == 1) {
+                parentColor = clrAqua;
+            } else if (fromFrame.row.parentIsUptrend == 0) {
+                parentColor = clrHotPink;
+            }
+        }
+
+        this.drawText("ParentComparison", "親波    " + ElliotTableFormatter::parentSummaryText(fromFrame.row),
+            fromLayout.contentLeft, fromLayout.detailTop + 24, fromLayout.contentWidth, 10, parentColor, tooltip);
+        string latest = "最新点  " + fromFrame.row.mainWave;
+        if (StringLen(fromFrame.row.subWave) > 0) {
+            latest += "." + fromFrame.row.subWave;
+        }
+
+        latest += "  " + ElliotTableFormatter::elliotCellText(fromFrame.row, 7, fromDigits)
+            + "  /  " + ElliotTableFormatter::elliotCellText(fromFrame.row, 8, fromDigits);
+        this.drawText("LatestComparison", latest, fromLayout.contentLeft, fromLayout.detailTop + 46,
+            fromLayout.contentWidth, 10, clrWhiteSmoke,
+            "従来の最新ポイント値。F/FEは元ポイント列の基準、値幅は直前ポイントとの差。\n" + latest);
     }
 
     /**

@@ -192,6 +192,9 @@ struct ElliotPanelData {
     /** 価格小数桁数。 */
     int digits;
 
+    /** 現在分析の親情報を一覧・詳細に追加する場合true。 */
+    bool showParentWave;
+
     /** 一覧行数。最大8時間足。 */
     int rowCount;
 
@@ -237,6 +240,7 @@ struct ElliotPanelData {
         this.status = "";
         this.digits = 0;
         this.rowCount = 0;
+        this.showParentWave = false;
         this.savedTime = 0;
         this.savedAlertId = 0;
         this.canPrevious = false;

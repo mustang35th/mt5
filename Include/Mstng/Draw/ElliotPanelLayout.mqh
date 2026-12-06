@@ -46,6 +46,9 @@ public:
     /** JPY換算を表示する場合は13項目、省略する場合は12項目。 */
     int detailCount;
 
+    /** 親波と最新点の比較欄に確保する高さ。 */
+    int parentComparisonHeight;
+
     /** 一覧を表示できる場合true。 */
     bool showTable;
 
@@ -141,9 +144,16 @@ public:
      * @param fromExtraCount 選択行の追加指標数。0から8へ制限する。
      * @param fromExpanded 詳細を展開する場合true。
      * @param fromSaved JPY換算欄を追加する場合true。現在・保存の共通パネルではともにtrue。
+     * @param fromParentWave 親波と最新点の比較欄を追加する場合true。
      */
     void calculate(const int fromRowCount, const bool fromHasSelection,
-            const int fromExtraCount, const bool fromExpanded, const bool fromSaved = false) {
+            const int fromExtraCount, const bool fromExpanded, const bool fromSaved = false,
+            const bool fromParentWave = false) {
+        this.parentComparisonHeight = 0;
+        if (fromParentWave) {
+            this.parentComparisonHeight = 48;
+        }
+
         this.detailCount = 12;
         if (fromSaved) {
             this.detailCount = 13;
@@ -170,7 +180,7 @@ public:
 
         int extraRows = (this.extraCount + this.detailColumns - 1) / this.detailColumns;
         int detailRows = (this.detailCount + this.detailColumns - 1) / this.detailColumns;
-        int detailHeight = 28 + detailRows * this.detailRowHeight + 82;
+        int detailHeight = 28 + detailRows * this.detailRowHeight + 82 + this.parentComparisonHeight;
         if (this.extraCount > 0) {
             detailHeight += 20 + extraRows * this.detailRowHeight;
         }
@@ -179,7 +189,7 @@ public:
         if (fromExpanded && listHeight + detailHeight > this.availableHeight) {
             this.rowHeight = 20;
             this.detailRowHeight = 18;
-            detailHeight = 26 + detailRows * this.detailRowHeight + 76;
+            detailHeight = 26 + detailRows * this.detailRowHeight + 76 + this.parentComparisonHeight;
             if (this.extraCount > 0) {
                 detailHeight += 20 + extraRows * this.detailRowHeight;
             }
@@ -202,7 +212,7 @@ public:
         this.contentWidth = this.panelWidth - 24;
         this.tableTop = this.panelTop + this.headerHeight;
         this.detailTop = this.tableTop + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight + 8;
-        this.strengthTop = this.detailTop + 24 + detailRows * this.detailRowHeight;
+        this.strengthTop = this.detailTop + 24 + this.parentComparisonHeight + detailRows * this.detailRowHeight;
         this.extrasTop = this.strengthTop + 76;
         this.hintTop = this.panelTop + this.panelHeight - 20;
         this.detailItemWidth = this.contentWidth / this.detailColumns;
@@ -260,7 +270,7 @@ public:
     /**
      * 詳細項目の上端を返す。
      */
-    int getDetailRowTop(const int fromIndex) const { return this.detailTop + 24 + (fromIndex / this.detailColumns) * this.detailRowHeight; }
+    int getDetailRowTop(const int fromIndex) const { return this.detailTop + 24 + this.parentComparisonHeight + (fromIndex / this.detailColumns) * this.detailRowHeight; }
 
     /**
      * 追加指標の上端を返す。

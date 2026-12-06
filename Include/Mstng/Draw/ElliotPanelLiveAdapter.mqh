@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_LIVE_ADAPTER_MQH
 
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -28,6 +29,7 @@ public:
     static bool build(ElliotAll *fromElliotAll, const CurrencyStrengthExecutionInfo &fromStrength,
             const bool fromStrengthEnabled, const string fromWeightLabel, ElliotPanelData &fromData) {
         fromData.clear();
+        fromData.showParentWave = true;
         if (fromElliotAll == NULL) {
             fromData.status = "分析データの準備待ち";
 
@@ -107,6 +109,7 @@ public:
         fromRow.hasPointFibonacciExpansionPercent = true;
         fromRow.pointRate = point.rate;
         fromRow.hasPointRate = true;
+        ElliotPanelParentAdapter::fill(fromWave, fromRow);
 
         fromRow.isEma200Buy = (int)fromElliot.oscillator.ema200.isBuy;
         fromRow.isEma200Sell = (int)fromElliot.oscillator.ema200.isSell;

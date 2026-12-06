@@ -35,7 +35,7 @@ public class Api {
   OBJPROP_SELECTABLE=5,OBJPROP_SELECTED=6,OBJPROP_RAY_LEFT=7,OBJPROP_LEVELS=8,
   OBJPROP_LEVELVALUE=9,OBJPROP_LEVELTEXT=10,OBJPROP_FONTSIZE=11,OBJPROP_TEXT=12,
   OBJPROP_FONT=13,OBJPROP_WIDTH=14,OBJPROP_STYLE=15,OBJPROP_LEVELCOLOR=16,
-  OBJPROP_LEVELWIDTH=17,OBJPROP_LEVELSTYLE=18;
+  OBJPROP_LEVELWIDTH=17,OBJPROP_LEVELSTYLE=18,OBJPROP_TOOLTIP=19;
  public const string __FUNCTION__="fixture";
  public static Dictionary<string,Item> chart=new Dictionary<string,Item>();
  public static List<string> order=new List<string>();
@@ -98,7 +98,7 @@ def fixture():
     cache += "public bool initialized,requestFailed;public ulong lastVerifyTick;\n"
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
-        ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice)"),
+        ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\")"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply()"),
@@ -133,6 +133,28 @@ public class Fixture : Api {
 
 
 class WaveObjectCacheTests(unittest.TestCase):
+    def test_parent_tooltip_changes_failure_retry_and_removal(self):
+        source = fixture() + SETUP + r'''
+ public static string Run(){
+  Cache cache=new Cache();
+  Request(cache);cache.addText("Parent","MS Gothic",10,12,"parent",100,1,"start/end");
+  Check(cache.apply() && chart[Name("Parent")].props[OBJPROP_TOOLTIP+":0"]=="start/end","tooltip created");
+  Request(cache);cache.addText("Parent","MS Gothic",10,12,"parent",100,1,"start/end");
+  ResetCounts();Check(cache.apply() && Calls()==0,"unchanged parent sends nothing");
+  Request(cache);cache.addText("Parent","MS Gothic",10,12,"parent",100,1,"new dates");
+  ResetCounts();Check(cache.apply() && sets==1 && creates+deletes+moves==0,"only tooltip updated");
+  Request(cache);cache.addText("Parent","MS Gothic",10,12,"parent",100,1,"");
+  Check(cache.apply() && chart[Name("Parent")].props[OBJPROP_TOOLTIP+":0"]=="","tooltip reset to default");
+  Request(cache);cache.addText("Parent","MS Gothic",10,12,"parent",100,1,"retry");
+  failProperty=OBJPROP_TOOLTIP;Check(!cache.apply(),"tooltip failure reported");
+  Check(cache.apply() && chart[Name("Parent")].props[OBJPROP_TOOLTIP+":0"]=="retry","failed object recreated");
+  Request(cache);ResetCounts();Check(cache.apply() && deletes==1 && creates==0,"parent removed when no longer requested");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_matches_legacy_and_updates_only_changed_properties(self):
         source = fixture() + SETUP + r'''
  public static string Run(){

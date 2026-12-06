@@ -210,6 +210,12 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
+        if (!isElliotParentDisplayRangeValid(this.config.elliotParentDisplayRange)) {
+            this.logger.error(__FUNCTION__, "Elliott parent display range is invalid.");
+
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
         if (!isElliotHigherTimeFrameDisplayCountValid(
                 this.config.elliotHigherTimeFrameDisplayCount
         )) {
@@ -862,7 +868,9 @@ private:
                     this.marketContext,
                     this.analysisController.getOscillatorHandlePool(),
                     (int)this.config.elliotHigherTimeFrameDisplayCount,
-                    this.config.currencyStrengthRankPanelXDistance
+                    this.config.currencyStrengthRankPanelXDistance,
+                    this.config.elliotParentInfoVisible,
+                    this.config.elliotParentDisplayRange
                 )) {
             return false;
         }

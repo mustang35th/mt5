@@ -51,6 +51,8 @@ public:
         this.lastTimeAxisFullUpdateTick = 0;
         this.drawElliotVerticalFit = NULL;
         this.elliotHigherTimeFrameDisplayCount = 2;
+        this.elliotParentInfoVisible = false;
+        this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.elliotPanel = NULL;
         this.elliotInfoVisible = true;
         this.elliotInfoSimple = true;
@@ -73,13 +75,17 @@ public:
      * @param fromOscillatorHandlePool オシレーターハンドルプール
      * @param fromElliotHigherTimeFrameDisplayCount 波動ラベルを表示する上位時間足数
      * @param fromInfoRightDistance 右側情報欄の右余白。
+     * @param fromParentInfoVisible 現在足・上位足の副次波に各時間足の親波情報を添える場合true
+     * @param fromParentDisplayRange 親情報を表示する波動の範囲
      * @return 初期化に成功した場合true
      */
     bool initialize(
         MarketContext &fromMarketContext,
         OscillatorHandlePool *fromOscillatorHandlePool,
         int fromElliotHigherTimeFrameDisplayCount = 2,
-        int fromInfoRightDistance = 10
+        int fromInfoRightDistance = 10,
+        bool fromParentInfoVisible = false,
+        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT
     ) {
         this.destroy();
 
@@ -109,6 +115,8 @@ public:
             this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         }
 
+        this.elliotParentInfoVisible = fromParentInfoVisible;
+        this.elliotParentDisplayRange = fromParentDisplayRange;
         this.draw.setInfoRightDistance(this.infoRightDistance);
         this.lastHorizontalViewKey = "";
 
@@ -429,7 +437,9 @@ public:
             this.isVerticalFitLabelClampEnabled(),
             this.elliotInfoSimple,
             this.elliotHigherTimeFrameDisplayCount,
-            !this.m1EntryBackgroundEnabled
+            !this.m1EntryBackgroundEnabled,
+            this.elliotParentInfoVisible,
+            this.elliotParentDisplayRange
         );
         this.updateHorizontalView(this.getHorizontalViewKey());
         this.completeSlowOperation(stageWaveDraw, startMicroseconds);
@@ -727,6 +737,12 @@ private:
     /** 波動ラベルを表示する上位時間足数。 */
     int elliotHigherTimeFrameDisplayCount;
 
+    /** 現在足・上位足の副次波に各時間足の親波情報を添える場合true。 */
+    bool elliotParentInfoVisible;
+
+    /** 親情報を表示する波動の範囲。 */
+    ElliotParentDisplayRange elliotParentDisplayRange;
+
     /** Elliott情報表を表示する場合true。 */
     bool elliotInfoVisible;
 
@@ -865,7 +881,9 @@ private:
             this.isVerticalFitLabelClampEnabled(),
             this.elliotInfoSimple,
             this.elliotHigherTimeFrameDisplayCount,
-            !this.m1EntryBackgroundEnabled
+            !this.m1EntryBackgroundEnabled,
+            this.elliotParentInfoVisible,
+            this.elliotParentDisplayRange
         );
         this.updateHorizontalView(this.getHorizontalViewKey());
         this.completeSlowOperation(stageWaveDraw, startMicroseconds);

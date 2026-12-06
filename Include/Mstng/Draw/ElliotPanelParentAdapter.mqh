@@ -1,0 +1,150 @@
+﻿//+------------------------------------------------------------------+
+//|                                      ElliotPanelParentAdapter.mqh |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
+#define MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
+
+#include <Mstng\Draw\ElliotTableRowData.mqh>
+#include <Mstng\Elliot\Wave.mqh>
+
+/**
+ * 同じ主波番号のポイント群を一つの親区間として、パネル・チャートの親情報を作る。
+ * 最終結果で破棄される再カウント作業列に依存せず、分析結果は変更しない。
+ */
+class ElliotPanelParentAdapter {
+public:
+    /**
+     * 最新点の親区間と比較元の親区間から、値幅とF/FEを取得する。
+     * 親1は比率対象外。基準区間の欠落・ゼロ幅は未取得として保持する。
+     */
+    static void fill(Wave *fromWave, ElliotTableRowData &fromRow) {
+        int endPosition = -1;
+        if (fromWave != NULL) {
+            endPosition = fromWave.zigZagPointList.Total() - 1;
+        }
+
+        fillAt(fromWave, endPosition, fromRow);
+    }
+
+    /**
+     * 指定した終点までの親区間を取得する。後続ポイントの値は参照しない。
+     *
+     * @param fromWave 分析済みのWave
+     * @param fromEndPosition 親区間の終点位置
+     * @param fromRow 親情報の反映先
+     */
+    static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotTableRowData &fromRow) {
+        fromRow.hasParentWave = false;
+        fromRow.hasParentRatio = false;
+        fromRow.parentWaveIndex = -1;
+        if (fromWave == NULL || fromEndPosition < 1
+                || fromEndPosition >= fromWave.zigZagPointList.Total()) {
+            return;
+        }
+
+        double pointSize = RateUtil::getPoint(fromWave.marketContext);
+        if (pointSize <= 0.0 || !MathIsValidNumber(pointSize)) {
+            return;
+        }
+
+        int endPosition = fromEndPosition;
+        ZigZagPoint *endPoint = fromWave.zigZagPointList.At(endPosition);
+        if (!validPoint(endPoint) || endPoint.elliotIndex < 1) {
+            return;
+        }
+
+        int startPosition = previousBoundary(fromWave, endPosition, endPoint.elliotIndex);
+        if (startPosition < 0) {
+            return;
+        }
+
+        ZigZagPoint *startPoint = fromWave.zigZagPointList.At(startPosition);
+        fromRow.hasParentWave = true;
+        fromRow.parentWaveIndex = endPoint.elliotIndex;
+        fromRow.parentWaveLabel = endPoint.elliotLabel;
+        fromRow.parentIsUptrend = -1;
+        if (endPoint.rate > startPoint.rate) {
+            fromRow.parentIsUptrend = 1;
+        } else if (endPoint.rate < startPoint.rate) {
+            fromRow.parentIsUptrend = 0;
+        }
+
+        fromRow.parentStartTime = startPoint.barTime;
+        fromRow.parentEndTime = endPoint.barTime;
+        fromRow.parentStartRate = startPoint.rate;
+        fromRow.parentEndRate = endPoint.rate;
+        fromRow.parentPipsDiff = RateUtil::getDiffPips(startPoint.rate, endPoint.rate, fromWave.marketContext);
+        if (endPoint.elliotIndex == 1) {
+            return;
+        }
+
+        // Fは直前の親区間、FEは二つ前の親区間を比較元にする。
+        int referenceEndPosition = startPosition;
+        int referenceIndex = endPoint.elliotIndex - 1;
+        if (endPoint.elliotIndex % 2 != 0) {
+            referenceEndPosition = previousBoundary(fromWave, startPosition, referenceIndex);
+            referenceIndex--;
+        }
+
+        int referenceStartPosition = previousBoundary(fromWave, referenceEndPosition, referenceIndex);
+        if (referenceStartPosition < 0) {
+            return;
+        }
+
+        ZigZagPoint *referenceStart = fromWave.zigZagPointList.At(referenceStartPosition);
+        ZigZagPoint *referenceEnd = fromWave.zigZagPointList.At(referenceEndPosition);
+        double referencePips = RateUtil::getDiffPips(referenceStart.rate, referenceEnd.rate, fromWave.marketContext);
+        if (referencePips <= 0.0 || !MathIsValidNumber(referencePips)) {
+            return;
+        }
+
+        fromRow.parentRatio = fromRow.parentPipsDiff / referencePips * 100.0;
+        fromRow.hasParentRatio = MathIsValidNumber(fromRow.parentRatio);
+    }
+
+private:
+    /**
+     * 価格と時刻のあるポイントだけを使用する。
+     */
+    static bool validPoint(ZigZagPoint *fromPoint) {
+        return fromPoint != NULL && fromPoint.barTime > 0
+            && MathIsValidNumber(fromPoint.rate) && fromPoint.rate > 0.0;
+    }
+
+    /**
+     * 同じ主波番号の連続区間を遡り、直前の主波終点を返す。
+     * 番号の飛び・時刻逆転・未設定点を越えて別区間を代用しない。
+     */
+    static int previousBoundary(Wave *fromWave, const int fromEndPosition, const int fromWaveIndex) {
+        if (fromEndPosition <= 0 || fromWaveIndex < 1) {
+            return -1;
+        }
+
+        ZigZagPoint *endPoint = fromWave.zigZagPointList.At(fromEndPosition);
+        if (!validPoint(endPoint) || endPoint.elliotIndex != fromWaveIndex) {
+            return -1;
+        }
+
+        datetime nextTime = endPoint.barTime;
+        for (int i = fromEndPosition - 1; i >= 0; i--) {
+            ZigZagPoint *point = fromWave.zigZagPointList.At(i);
+            if (!validPoint(point) || point.barTime >= nextTime) {
+                return -1;
+            }
+
+            if (point.elliotIndex == fromWaveIndex - 1) {
+                return i;
+            }
+
+            if (point.elliotIndex != fromWaveIndex) {
+                return -1;
+            }
+
+            nextTime = point.barTime;
+        }
+
+        return -1;
+    }
+};
+
+#endif // MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH

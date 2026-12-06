@@ -135,6 +135,8 @@ def extracted_methods(source, names):
                       lambda match: re.sub(r"\bdrawn\b", "splitDrawn", match[0]), body)
         body = re.sub(r"\b(string|int|double|bool|long)\s+(\w+)\[\]\s*=\s*\{", r"\1[] \2 = new \1[] {", body)
         body = re.sub(r"\bstring\s+(\w+)\[\]\s*;", r"string[] \1;", body)
+        body = re.sub(r"\b(int|double|bool|long|string)\s+(\w+)\[(\d+)\]\s*;",
+                      r"\1[] \2 = new \1[\3];", body)
         body = re.sub(r"StringSplit\(([^,]+),\s*('[^']'),\s*(\w+)\)", r"StringSplit(\1, \2, out \3)", body)
         body = re.sub(r"\bdatetime\b", "long", body)
         body = re.sub(r"\bcolor\b", "int", body)
@@ -275,6 +277,16 @@ def struct_fixture(source, name, reset="clear"):
 def frame_fixture():
     source = READER.with_name("ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig")
     return struct_fixture(source, "M5ObservationHistoryFrame")
+
+
+def parent_fixture():
+    """Execute production boundary/ratio branches using synthetic point ownership."""
+    source = (ROOT / "Include/Mstng/Draw/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
+    body = extracted_methods(source, ("fill", "fillAt", "validPoint", "previousBoundary"))
+    body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
+    return ("public class ElliotPanelParentAdapter {\n"
+            "static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }\n"
+            + body + "}\n")
 
 
 def table_fixture():
@@ -1151,7 +1163,7 @@ public class DrawElliotTable {
         Check(drawHeader(0,"Header-",panel),"header draws successfully");
         Check(objects.Count==10 && objects["Header-Background"].kind==OBJ_RECTANGLE_LABEL,"header uses shared background and four separators");
         Check(objects["Header-Background"].numbers[OBJPROP_XSIZE]==350,"background spans all five columns");
-        Check(objects["Header-TimeFrame"].numbers[OBJPROP_XDISTANCE]==18 && objects["Header-TimeFrame"].numbers[OBJPROP_YDISTANCE]==25,"header position uses configured origin and padding");
+        Check(objects["Header-TimeFrame"].numbers[OBJPROP_XDISTANCE]==35 && objects["Header-TimeFrame"].numbers[OBJPROP_YDISTANCE]==25 && objects["Header-TimeFrame"].numbers[OBJPROP_ANCHOR]==ANCHOR_UPPER,"header is centered within its column with configured vertical padding");
         Check(objects["Header-PriceMovement"].texts[OBJPROP_TEXT]=="値動き","shared Japanese column title");
         Check(drawRow(0,"PanelRow5",row,5,palette,panel),"saved panel row draws successfully");
         ChartObject cell=objects["PanelRow5Elliot"];
@@ -1197,17 +1209,28 @@ public class DrawElliotTable {
 
     def test_live_and_saved_adapters_produce_the_same_five_columns(self):
         adapted = "using System;using System.Globalization;\n" + frame_fixture() + table_fixture() + r'''
-public class MarketContext { public string timeFrameLabel="M15"; }
+public class MarketContext { public string timeFrameLabel="M15";public double pointSize=0.001; }
+public class PointList {
+    public int Total() { return 0; }
+    public ZigZagPoint At(int index) { throw new InvalidOperationException("Legacy five-column fixture has no parent points"); }
+}
+public class RateUtil {
+    public static double getPoint(MarketContext context) { return context.pointSize; }
+    public static double getDiffPips(double start,double end,MarketContext context) {
+        return Math.Abs(Math.Round((end-start)/(10*context.pointSize),1));
+    }
+}
 public class PriceMovementInfo { public bool isValid=true;public int level=3;public double activityRatio=1.375; }
 public class Ema { public bool isBuy=false,isSell=true; }
 public class Oscillator { public Ema ema200=new Ema();public PriceMovementInfo priceMovement=new PriceMovementInfo();public int gmmaTrendCount=4,gmmaCrossCount=-1; }
 public class Elliot { public bool isBuy=true;public MarketContext marketContext=new MarketContext();public Oscillator oscillator=new Oscillator(); }
 public class ZigZagPoint {
     public string elliotLabel="3",subElliotLabel="i",orgElliotLabel="2";
-    public int orgElliotIndex=2;public bool isAddedPoint=true;
+    public int orgElliotIndex=2,elliotIndex=3;public long barTime=1000;public bool isAddedPoint=true;
     public double pipsDiff=-12.5,fibonacciPercent=61.8,fibonacciExpansionPercent=161.8,rate=1.23456;
 }
 public class Wave {
+    public PointList zigZagPointList=new PointList();public MarketContext marketContext=new MarketContext();
     public bool isUptrend=false,isConfirmed=false;public int previous=3;public ZigZagPoint point=new ZigZagPoint();
     public ZigZagPoint getLatestPoint() { return point; }
     public int getPreviousMotiveSubElliotIndex() { return previous; }
@@ -1278,6 +1301,7 @@ public class SharedAdapterFixture {
     }
 }
 '''
+        adapted += parent_fixture()
         output = run_csharp(adapted, "[SharedAdapterFixture]::Run()\n")
         self.assertRegex(output, r"PASS \d+ shared adapter assertions")
 

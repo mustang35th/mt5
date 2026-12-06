@@ -314,6 +314,13 @@ input(name="波動ラベルの上位足数")
 ElliotHigherTimeFrameDisplayCount elliotHigherTimeFrameDisplayCount =
     ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;
 
+/** 現在足・上位足の副次波に各時間足の親波情報を添える。 */
+input(name="副次波の親情報を表示") bool elliotParentInfoVisible = true;
+
+/** 親区間ごとのラベルを表示する波動の範囲。 */
+input(name="親情報の表示範囲") ElliotParentDisplayRange elliotParentDisplayRange =
+    ELLIOT_PARENT_VISIBLE_RANGE;
+
 #property indicator_type1   DRAW_LINE
 #property indicator_type2   DRAW_LINE
 #property indicator_type3   DRAW_LINE
@@ -472,6 +479,8 @@ int OnInit() {
         currencyStrengthDatabaseSplitByYear;
     config.currencyStrengthDatabaseUseCommonFolder =
         currencyStrengthDatabaseUseCommonFolder;
+    config.elliotParentInfoVisible = elliotParentInfoVisible;
+    config.elliotParentDisplayRange = elliotParentDisplayRange;
     config.elliotHigherTimeFrameDisplayCount =
         elliotHigherTimeFrameDisplayCount;
     config.entryVerticalLineEnabled = entryVerticalLineEnabled;

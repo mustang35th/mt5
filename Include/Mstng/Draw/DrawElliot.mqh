@@ -11,7 +11,9 @@
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawPropertiesElliot.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
+#include <Mstng\Draw\ElliotChartParentLabel.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
+#include <Mstng\Draw\ElliotParentDisplayRange.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 
@@ -51,6 +53,8 @@ public:
     ) {
         this.logger.setLevel(LOG_INFO);
         this.waveObjectCache = NULL;
+        this.parentInfoVisible = false;
+        this.parentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.clampVertical = false;
         this.reservedRightWidth = 0;
         this.adjustRightBoundary = true;
@@ -101,16 +105,26 @@ public:
      * @param fromIsElliotInfoVisible エリオット情報表示有無
      * @param fromClampVertical Elliottラベルを上下端へ収める場合true
      * @param fromWaveObjectCache 呼出し元が所有する差分キャッシュ。NULLは従来描画
+     * @param fromParentInfoVisible 現在足・上位足の副次波に各時間足の親波情報を添える場合true
+     * @param fromParentDisplayRange 親情報を表示する波動の範囲
      */
     void draw(
         ElliotAll *fromElliotAll,
         bool fromIsElliotInfoVisible = true,
         bool fromClampVertical = false,
-        DrawWaveObjectCache *fromWaveObjectCache = NULL
+        DrawWaveObjectCache *fromWaveObjectCache = NULL,
+        bool fromParentInfoVisible = false,
+        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT
     ) {
         this.elliotAll = fromElliotAll;
         this.clampVertical = fromClampVertical;
         this.waveObjectCache = fromWaveObjectCache;
+        this.parentInfoVisible = fromParentInfoVisible;
+        this.parentDisplayRange = fromParentDisplayRange;
+        if (this.waveObjectCache == NULL) {
+            ObjectsDeleteAll(0, Constant::PREFIX + "ElliotParent", 0, -1);
+        }
+
         
         this.logger.setMarketContext(this.elliotAll.marketContext);
         
@@ -170,7 +184,7 @@ public:
                 edgeLane
             );
         }
-        
+
         if (fromIsElliotInfoVisible) {
             this.setElliotTable();
         }
@@ -688,6 +702,24 @@ protected:
                 }
                 
                 string text = timeFrameLabel + this.getPointInfoText(zigZagPoint);
+                string tooltip = "";
+                if (this.parentInfoVisible) {
+                    string parentSuffix = "";
+                    string parentTooltip = "";
+                    int pointX = 0;
+                    int pointY = 0;
+                    if (fromContext.loadChartWidth()
+                            && ChartTimePriceToXY(0, 0, zigZagPoint.barTime, zigZagPoint.rate, pointX, pointY)
+                            && pointX >= 0 && pointX < fromContext.chartWidth
+                            && ElliotChartParentLabel::build(GetPointer(wave), i, this.parentDisplayRange,
+                                parentSuffix, parentTooltip)) {
+                        tooltip = text;
+                        if (parentTooltip != "") {
+                            tooltip += "\n" + parentTooltip;
+                        }
+                        text += " " + parentSuffix;
+                    }
+                }
 
                 if (wave.index == 0 && i == total - 1 && !wave.isConfirmed) {
                     text = wave.getConfirmedLabel() + text;
@@ -743,9 +775,10 @@ protected:
 
                 if (this.waveObjectCache != NULL) {
                     this.waveObjectCache.addText(objectName, drawProperties.elliotFontFace,
-                        fontColor, fontSize, text, drawDatetime, drawPrice);
+                        fontColor, fontSize, text, drawDatetime, drawPrice, tooltip);
                 } else {
                     DrawUtil::setText(objectName, drawProperties.elliotFontFace, fontColor, fontSize, text, drawDatetime, drawPrice);
+                    ObjectSetString(0, Constant::PREFIX + objectName, OBJPROP_TOOLTIP, tooltip);
                 }
             }
         }
@@ -896,6 +929,12 @@ protected:
     }
 
 private:
+    /** 副次波ラベルに親情報を結合する場合true。 */
+    bool parentInfoVisible;
+
+    /** 親情報を結合するWave・ポイントの範囲。 */
+    ElliotParentDisplayRange parentDisplayRange;
+
     /** 描画呼出し中だけ借用する波動要素の差分キャッシュ。 */
     DrawWaveObjectCache *waveObjectCache;
 

@@ -43,6 +43,9 @@ struct DrawWaveObjectValue {
     /** 表示文字列。 */
     string text;
 
+    /** 明示指定するツールチップ。空文字列は既定表示。 */
+    string tooltip;
+
     /** 文字のフォント。 */
     string font;
 
@@ -87,7 +90,8 @@ public:
      * 波動または水平線の価格文字を描画順に登録する。
      */
     void addText(const string fromName, const string fromFont, const color fromColor,
-            const int fromSize, const string fromText, const datetime fromTime, const double fromPrice) {
+            const int fromSize, const string fromText, const datetime fromTime, const double fromPrice,
+            const string fromTooltip = "") {
         DrawWaveObjectValue value;
         ZeroMemory(value);
         value.name = getPrefix() + fromName;
@@ -96,6 +100,7 @@ public:
         value.drawColor = fromColor;
         value.size = fromSize;
         value.text = fromText;
+        value.tooltip = fromTooltip;
         value.timeFrom = fromTime;
         value.priceFrom = fromPrice;
         this.add(value);
@@ -341,6 +346,12 @@ private:
         }
 
         if (fromNext.type == OBJ_TEXT) {
+            if (((fromForce && fromNext.tooltip != "")
+                        || (!fromForce && fromPrevious.tooltip != fromNext.tooltip))
+                    && !ObjectSetString(0, fromNext.name, OBJPROP_TOOLTIP, fromNext.tooltip)) {
+                return false;
+            }
+
             if ((sizeChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_FONTSIZE, fromNext.size))
                     || ((fromForce || fromPrevious.text != fromNext.text)
                         && !ObjectSetString(0, fromNext.name, OBJPROP_TEXT, fromNext.text))
