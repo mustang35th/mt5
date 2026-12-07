@@ -10,9 +10,10 @@
  * 観測は新足最初のティック時点であり、直前足の終値時点への遡及分析ではない。
  */
 #property strict
-#property version "1.10"
+#property version "1.12"
 
 #include <Mstng\Elliot\Analysis\ElliotHistoryRangePreparation.mqh>
+#include <Mstng\Elliot\Analysis\ElliotProbeTiming.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
@@ -31,6 +32,12 @@ input int probeMaxBars = 200000;
 /** テスターモードの記録用ラベル。実際のテスター設定と一致させる。 */
 input string probeModel = "M1_OHLC";
 
+/** 連続収集の処理別実時間を別CSVへ記録する。 */
+input bool probeMeasureTime = false;
+
+/** 観測ごとの処理時間。ウォームアップは含めない。 */
+ElliotProbeTiming probeTiming;
+
 /** 共通ハンドルプール。 */
 OscillatorHandlePool *probePool = NULL;
 
@@ -39,6 +46,9 @@ ENUM_TIMEFRAMES probeFrames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PE
 
 /** 結果ファイルの共通接頭辞。 */
 string probePrefix;
+
+/** Common/Files内の実行専用フォルダー。単発検証は従来の直下へ保存する。 */
+string probeOutputDirectory = "";
 
 /** 実行結果CSV。 */
 int probeRunFile = INVALID_HANDLE;
@@ -97,7 +107,7 @@ string numberText(const double fromValue) { return DoubleToString(fromValue, 12)
  * Common/Filesに実行固有のCSVを開く。
  */
 int openProbeFile(const string fromSuffix) {
-    return FileOpen(probePrefix + fromSuffix + ".csv",
+    return FileOpen(probeOutputDirectory + probePrefix + fromSuffix + ".csv",
         FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ, ',', CP_UTF8);
 }
 
@@ -247,6 +257,7 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
     Logger logger(LOG_INFO);
     string overall = "OK";
     for (int i = 0; i < ArraySize(probeFrames); i++) {
+        ulong stageStarted = GetMicrosecondCount();
         MarketContext context(_Symbol, probeFrames[i]);
         Elliot *elliot = new Elliot(context);
         if (elliot == NULL || !results.Add(elliot)) {
@@ -306,12 +317,19 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
             status = "OHLC_TIME_INVALID";
         }
 
+        probeTiming.addFrame(i, 0, stageStarted);
+        stageStarted = GetMicrosecondCount();
         if (status == "OK" && !elliot.analyze(higher, probePool)) {
             status = "ANALYSIS_FAILED";
         }
 
+        probeTiming.addFrame(i, 1, stageStarted);
+
         if (status == "OK" && fromRecord) {
+            stageStarted = GetMicrosecondCount();
             auditStatus = auditCurrentBar(context, current, fromActualTime, auditMinutes);
+            probeTiming.addFrame(i, 2, stageStarted);
+            stageStarted = GetMicrosecondCount();
             if (!writePoints(elliot, fromActualTime)) {
                 status = "POINT_TIME_OR_PRICE_INVALID";
             } else if (auditStatus != "MATCH") {
@@ -321,6 +339,8 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
             if (probeFrames[i] == PERIOD_H1) {
                 writeLegs(elliot);
             }
+
+            probeTiming.addFrame(i, 3, stageStarted);
         }
 
         if (status != "OK" && overall == "OK") {
@@ -328,6 +348,7 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
         }
 
         if (fromRecord) {
+            stageStarted = GetMicrosecondCount();
             FileWrite(probeFrameFile, (int)probeFrames[i], EnumToString(probeFrames[i]), status,
                 historyStatus, historyError, (long)requiredStart, preparedBars, requestedBars,
                 Bars(_Symbol, probeFrames[i]), SeriesInfoInteger(_Symbol, probeFrames[i], SERIES_FIRSTDATE),
@@ -335,6 +356,8 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
                 numberText(current.low), numberText(current.close), (long)previous.time,
                 numberText(previous.open), numberText(previous.high), numberText(previous.low),
                 numberText(previous.close), elliot.isBuy, elliot.waveList.Total(), auditStatus, auditMinutes);
+            probeTiming.addFrame(i, 3, stageStarted);
+            probeTiming.setFrame(i, status, requestedBars, auditMinutes);
         }
 
         higher = elliot;
@@ -347,6 +370,7 @@ string analyzeAtTick(const datetime fromActualTime, const bool fromRecord) {
  * 成否を一度だけ記録する。後続ティックで成功しても指定日時の結果に置き換えない。
  */
 void finishProbe(const string fromStatus, const datetime fromActualTime, const long fromTickMsc) {
+    ulong stageStarted = GetMicrosecondCount();
     FileWrite(probeRunFile, fromStatus, _Symbol, (long)probeRequestedTime, (long)fromActualTime,
         (long)(fromActualTime - probeRequestedTime), fromTickMsc, probeModel,
         ZigZagElliotAnalysisProfile::getAnalysisVersion(),
@@ -354,12 +378,16 @@ void finishProbe(const string fromStatus, const datetime fromActualTime, const l
         ZigZagElliotAnalysisProfile::getHigherTimeFrameWaveLimit(), probeMaxBars,
         TerminalInfoInteger(TERMINAL_MAXBARS), probeWarmupStatus,
         (long)probeWarmupBar, (int)_Period);
+    probeTiming.addStorage(0, stageStarted);
+    stageStarted = GetMicrosecondCount();
     FileFlush(probeRunFile);
     FileFlush(probeFrameFile);
     FileFlush(probePointFile);
     FileFlush(probeLegFile);
+    probeTiming.addStorage(2, stageStarted);
     probeEvaluated = true;
-    Print("INFO ElliotAsOfProbe COMPLETE status=", fromStatus, " commonPrefix=", probePrefix);
+    Print("INFO ElliotAsOfProbe COMPLETE status=", fromStatus,
+        " commonPrefix=", probeOutputDirectory + probePrefix);
 }
 
 /**
@@ -433,13 +461,20 @@ void collectAtNewBar(const datetime fromActualTime) {
         return;
     }
 
+    probeTiming.begin();
     probeLastBar = anchor;
     probeRequestedTime = anchor;
     probePrefix = probeSeriesPrefix + IntegerToString((long)anchor) + "-";
+    ulong stageStarted = GetMicrosecondCount();
     closeSnapshotFiles();
-    if (!openSnapshotFiles()) {
+    probeTiming.addStorage(3, stageStarted);
+    stageStarted = GetMicrosecondCount();
+    bool opened = openSnapshotFiles();
+    probeTiming.addStorage(1, stageStarted);
+    if (!opened) {
         probeStorageFailed = true;
-        Print("ERROR ElliotAsOfProbe snapshot file open failed prefix=", probePrefix);
+        Print("ERROR ElliotAsOfProbe snapshot file open failed prefix=", probeOutputDirectory + probePrefix);
+        probeTiming.finish(anchor, "STORAGE_OPEN_FAILED", probeFrames);
 
         return;
     }
@@ -459,20 +494,30 @@ void collectAtNewBar(const datetime fromActualTime) {
     }
 
     finishProbe(status, fromActualTime, tick.time_msc);
+    stageStarted = GetMicrosecondCount();
     closeSnapshotFiles();
+    probeTiming.addStorage(3, stageStarted);
+    stageStarted = GetMicrosecondCount();
     if (FileWrite(probeIndexFile, (long)anchor, (long)closedBar, (long)fromActualTime,
             status, probePrefix + "run.csv") == 0) {
+        probeTiming.addStorage(0, stageStarted);
         probeStorageFailed = true;
         Print("ERROR ElliotAsOfProbe index write failed");
+        probeTiming.finish(anchor, "STORAGE_INDEX_FAILED", probeFrames);
 
         return;
     }
 
+    probeTiming.addStorage(0, stageStarted);
+    stageStarted = GetMicrosecondCount();
     FileFlush(probeIndexFile);
+    probeTiming.addStorage(2, stageStarted);
     probeObservationCount++;
     if (status != "OK") {
         probeFailureCount++;
     }
+
+    probeTiming.finish(anchor, status, probeFrames);
 }
 
 /**
@@ -483,6 +528,7 @@ int OnInit() {
             || (long)probeTime % 3600 != 0 || probeMaxDelaySeconds < 0
             || (probeEndTime != 0 && (probeEndTime <= probeTime || (long)probeEndTime % 3600 != 0))
             || probeMaxDelaySeconds >= 3600 || probeMaxBars < 1100
+            || (probeMeasureTime && probeEndTime == 0)
             || probeMaxBars > 500000 || (probeModel != "M1_OHLC" && probeModel != "REAL_TICKS")) {
         Print("ERROR ElliotAsOfProbe requires tester H1, aligned target and valid inputs");
 
@@ -497,6 +543,8 @@ int OnInit() {
         }
     } else {
         probeSeriesPrefix = StringFormat("elliot-series-%s-%I64d-%I64u-", _Symbol, (long)probeTime, GetTickCount64());
+        // 索引と観測を同じ専用フォルダーへ置き、直下への大量ファイル作成を避ける。
+        probeOutputDirectory = "ElliotAsOfProbe\\" + probeSeriesPrefix + "\\";
         probePrefix = probeSeriesPrefix;
         probeIndexFile = openProbeFile("index");
         probeCollectionFile = openProbeFile("collection");
@@ -506,7 +554,12 @@ int OnInit() {
 
         FileWrite(probeIndexFile, "anchor_time", "closed_bar_time", "evaluated_time", "status", "run_file");
         FileWrite(probeCollectionFile, "status", "start_time", "end_time", "last_anchor", "snapshots", "failures");
-        Print("INFO ElliotAsOfProbe SERIES prefix=", probeSeriesPrefix);
+        Print("INFO ElliotAsOfProbe SERIES prefix=", probeOutputDirectory + probeSeriesPrefix);
+        if (probeMeasureTime && !probeTiming.open(probeOutputDirectory + probeSeriesPrefix)) {
+            Print("ERROR ElliotAsOfProbe timing file open failed");
+
+            return INIT_FAILED;
+        }
     }
 
     MarketContext context(_Symbol, PERIOD_H1);
@@ -516,7 +569,7 @@ int OnInit() {
     }
 
     probeInitialized = true;
-    Print("INFO ElliotAsOfProbe START commonPrefix=", probePrefix);
+    Print("INFO ElliotAsOfProbe START version=1.12 commonPrefix=", probeOutputDirectory + probePrefix);
 
     return INIT_SUCCEEDED;
 }
@@ -577,6 +630,7 @@ void OnTick() {
  * 指定日時へ到達しなかった実行も明示し、ファイルとハンドルを閉じる。
  */
 void OnDeinit(const int fromReason) {
+    probeTiming.close();
     if (probeInitialized && probeEndTime == 0 && !probeEvaluated) {
         finishProbe("TARGET_NOT_REACHED", TimeCurrent(), 0);
     }
