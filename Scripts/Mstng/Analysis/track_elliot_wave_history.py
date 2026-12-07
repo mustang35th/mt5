@@ -243,7 +243,10 @@ def track(index_path):
     completion = read_rows(collection_path, "status start_time end_time last_anchor snapshots failures")
     require(len(completion) == 1, "collection has no completion record; wait for tester finish")
     completion = completion[0]
-    rows = read_rows(index_path, "anchor_time closed_bar_time evaluated_time status run_file")
+    from elliot_probe_monthly import build_snapshots, index_rows, load_observation
+    rows, monthly = index_rows(index_path.read_bytes())
+    if monthly:
+        build_snapshots(index_path.parent, index_path.name[:-len("index.csv")], rows)
     require(bool(rows), "collection contains no observations")
     require(len(rows) == int(completion["snapshots"]), "index count differs from collection")
     require(sum(row["status"] != "OK" for row in rows) == int(completion["failures"]), "failure count differs from collection")
@@ -266,7 +269,7 @@ def track(index_path):
         require(Path(filename).name == filename and filename.startswith(index_path.name[:-len("index.csv")]), "foreign snapshot filename")
         try:
             require(0 < closed_bar < anchor, "invalid closed bar time")
-            tables = load(index_path.parent / filename)
+            tables = load_observation(index_path.parent, row)
             require(len(tables["run"]) == 1, "snapshot completion missing")
             run = tables["run"][0]
             current_cohort = tuple(run[field] for field in ("symbol", "analysis_hash", "analysis_version", "wave_limit", "max_bars", "model_label", "tester_period"))

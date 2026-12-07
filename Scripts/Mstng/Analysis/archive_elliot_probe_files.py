@@ -87,7 +87,10 @@ def prepare(common, inventory, plan_path):
         require(hashlib.sha256(canonical(manifest).encode()).hexdigest() == source_hash == row["source_hash"], "DB manifest hash differs")
         require(manifest["collection_rows"][0]["status"] == "FINISHED", "collection unfinished")
         records = [manifest["index_file"], manifest["collection_file"]]
-        records += [record for snapshot in manifest["snapshots"] for record in snapshot["files"].values()]
+        if manifest.get("storage_format") == "MONTHLY_V1":
+            records += manifest["monthly_files"]
+        else:
+            records += [record for snapshot in manifest["snapshots"] for record in snapshot["files"].values()]
         require(all(record["status"] == "PRESENT" for record in records), "missing/unreadable source in DB")
         expected = {record["name"]: record["sha256"] for record in records}
         require(len(expected) == len(records), "duplicate manifest filename")

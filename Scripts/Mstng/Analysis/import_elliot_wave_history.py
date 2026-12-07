@@ -17,6 +17,7 @@ from pathlib import Path
 import sqlite3
 
 from verify_elliot_asof_probe import HEADERS, require, validate
+from elliot_probe_monthly import build_snapshots, index_rows, part_record
 
 
 SCHEMA = Path(__file__).with_name("elliot_wave_history_schema.sql")
@@ -78,8 +79,13 @@ def build_manifest(index_path):
     index_file, index_bytes = file_record(index_path.parent, index_path.name)
     collection_file, collection_bytes = file_record(index_path.parent, prefix + "collection.csv")
     require(index_bytes is not None and collection_bytes is not None, "index/collection CSV unavailable")
-    rows = parse_csv(index_bytes, INDEX_FIELDS)
+    rows, monthly = index_rows(index_bytes)
     completion = parse_csv(collection_bytes, COLLECTION_FIELDS)
+    if monthly:
+        snapshots, physical = build_snapshots(index_path.parent, prefix, rows)
+        return dict(version=1, storage_format="MONTHLY_V1", index_file=index_file,
+                    collection_file=collection_file, collection_rows=completion,
+                    snapshots=snapshots, monthly_files=physical)
     snapshots = []
     for row in rows:
         name = safe_name(row["run_file"])
@@ -149,7 +155,10 @@ def read_payload(root, item):
     """Preserve malformed bytes as base64, instead of silently replacing text."""
     tables, errors, invalid = {}, [], {}
     for role, expected in item["files"].items():
-        actual, data = file_record(root, expected["name"])
+        if "offset" in expected:
+            actual, data = part_record(root, expected["name"], role, expected["offset"], expected["bytes"])
+        else:
+            actual, data = file_record(root, expected["name"])
         require(actual == expected, f"source changed during import: {expected['name']}")
         tables[role] = None
         if data is None:
@@ -214,7 +223,8 @@ def import_collection(index_path, database_path, max_new_observations=None):
     collection_id = None
     try:
         provenance = canonical(dict(importer_sha256=digest(Path(__file__).read_bytes()),
-                               validator_sha256=digest(Path(__file__).with_name("verify_elliot_asof_probe.py").read_bytes())))
+                               validator_sha256=digest(Path(__file__).with_name("verify_elliot_asof_probe.py").read_bytes()),
+                               monthly_reader_sha256=digest(Path(__file__).with_name("elliot_probe_monthly.py").read_bytes())))
         existing = connection.execute("SELECT * FROM wave_collections WHERE source_hash=?", (source_hash,)).fetchone()
         if existing is None:
             with connection:
@@ -376,20 +386,30 @@ def restore_collection(database_path, collection_id, output):
         collection = connection.execute("SELECT * FROM wave_collections WHERE id=?", (collection_id,)).fetchone()
         manifest = json.loads(collection["manifest_json"])
         # Check every destination before creating the output directory.
+        # DB exports use independent snapshot CSVs, even for monthly sources.
+        snapshots = json.loads(canonical(manifest["snapshots"]))
+        if manifest.get("storage_format") == "MONTHLY_V1":
+            prefix = manifest["index_file"]["name"][:-len("index.csv")]
+            for item in snapshots:
+                row = {field: item["index"][field] for field in INDEX_FIELDS}
+                row["run_file"] = prefix + row["anchor_time"] + "-run.csv"
+                item["index"] = row
+                for role in HEADERS:
+                    item["files"][role]["name"] = prefix + row["anchor_time"] + "-" + role + ".csv"
         names = [manifest["index_file"]["name"], manifest["collection_file"]["name"]]
-        names += [file["name"] for item in manifest["snapshots"] for file in item["files"].values()]
+        names += [file["name"] for item in snapshots for file in item["files"].values()]
         for name in names:
             safe_name(name)
         require(len(names) == len(set(names)), "duplicate export filename")
         output.mkdir(parents=True, exist_ok=False)
         for row, payload in read_observations(connection, collection_id):
-            files = manifest["snapshots"][row["sequence_no"] - 1]["files"]
+            files = snapshots[row["sequence_no"] - 1]["files"]
             for role, fields in HEADERS.items():
                 write_csv(output / files[role]["name"], fields, payload["tables"][role])
         write_csv(output / manifest["collection_file"]["name"], COLLECTION_FIELDS, manifest["collection_rows"])
         # Write the index last: interrupted exports do not look like complete collections.
         index_path = output / manifest["index_file"]["name"]
-        write_csv(index_path, INDEX_FIELDS, [item["index"] for item in manifest["snapshots"]])
+        write_csv(index_path, INDEX_FIELDS, [item["index"] for item in snapshots])
 
         return dict(status="OK", observations=report["observations"], index=str(index_path))
     finally:

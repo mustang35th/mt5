@@ -114,8 +114,9 @@ def verify_collection(timing_path, summary, baseline_index=None):
             require(row["status"] == previous["status"], "index status differs")
             require(row["closed_bar_time"] == previous["closed_bar_time"] and
                     row["evaluated_time"] == previous["evaluated_time"], "index time differs")
-            first = load(Path(baseline_index).parent / previous["run_file"])
-            second = load(Path(timing_path).parent / row["run_file"])
+            from elliot_probe_monthly import load_observation
+            first = load_observation(Path(baseline_index).parent, previous)
+            second = load_observation(Path(timing_path).parent, row)
             require(first["run"][0]["status"] == second["run"][0]["status"] == row["status"], "run status differs")
             if row["status"] == "OK":
                 compare(first, second)
