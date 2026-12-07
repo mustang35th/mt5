@@ -6,11 +6,11 @@
 
 - 期間：2021-01-01以上、2026-10-01未満（69か月、MT5サーバー時刻）。
 - 対象：USDJPY・EURUSD・GBPJPY・EURJPY・AUDJPY、H1。保存済みの各35,783観測を使用。
-- AUDJPYの親波は候補の曖昧性3観測・2キーにより集計保留。AUDJPYは副次波のみ掲載し、親波0件とは扱わない。
+- AUDJPYの親波は新版で同内容の確定／未確定候補3観測・2キーを対応付け、全期間の追跡・集計・再検証を完了した。
 - 収集条件：1分足OHLC・Wave数5・最大取得本数200000・許容遅延60秒。再収集・再分析は行っていない。
 - 値幅は初回完了確認時の各区間の絶対値。単位は通貨ペア本来のpipsで、JPY換算ではない。上昇・下降を合算する。
 - 親波は第1・第3・第5波、副次波はi・iii・v。第2・第4波や調整波は対象外。
-- 親波の採用ルールは既存の `FIRST_GAP_FREE_COMPLETION_V2`。副次波は既存V3の形状単位の主集計。
+- 親波はUSDJPY・EURUSD・GBPJPY・EURJPYが `FIRST_GAP_FREE_COMPLETION_V2`、AUDJPYが `FIRST_GAP_FREE_EQUIVALENT_COMPLETION_V3`。新版は同内容候補の識別を追加し、欠測・完了・波番号変更・期間による採用条件は維持する。副次波は既存V3の形状単位の主集計。
 - 中央値はP50。P75・P90はそれぞれ分布の75%点・90%点で、位置 `(n-1) × 割合` の線形補間。表示は小数第1位に丸める。
 
 ## 親波
@@ -29,6 +29,9 @@
 | EURJPY | 第1波 | 191 | 167.1 | 192.3 | 234.8 | 352.4 |
 | EURJPY | 第3波 | 94 | 196.9 | 211.5 | 266.9 | 340.5 |
 | EURJPY | 第5波 | 61 | 173.0 | 190.6 | 223.9 | 326.3 |
+| AUDJPY | 第1波 | 199 | 134.7 | 157.6 | 187.0 | 272.1 |
+| AUDJPY | 第3波 | 102 | 156.9 | 177.1 | 210.2 | 294.9 |
+| AUDJPY | 第5波 | 70 | 118.4 | 134.3 | 176.1 | 218.3 |
 
 ## 副次波
 
@@ -92,7 +95,7 @@
 
 ## 保存・検証と再実行
 
-親波集計が完了したUSDJPY・EURUSD・GBPJPY・EURJPYは、全期間の追跡・採用明細・集計値を各ペアの専用 `elliot-wave-history.sqlite` へ保存した。AUDJPYは追跡保存と再検証までで、親波の採用明細・集計は保留。元観測からの全件再実行による読み戻し検証、SQLite整合性・外部キー検証、入力ファイルのSHA-256不変確認を実施した。
+5ペアすべて、全期間の追跡・採用明細・集計値を各ペアの専用 `elliot-wave-history.sqlite` へ保存した。AUDJPYの新版は`AUDJPY/parent-v3/`に保存し、旧版の集計保留DBも保持している。元観測からの全件再実行による読み戻し検証、SQLite整合性・外部キー検証、入力ファイルのSHA-256不変確認を実施した。
 
 2021年・2022年・重複45か月の派生集計は同じV2処理で読取専用生成し、JSONへ保存した。これらの期間別結果はDBの追加集計runとしては保存していない。
 
@@ -102,7 +105,7 @@
 | EURUSD | [親波の保存・検証](../../output/elliot-parent-history-3pairs-20210101-20260930/EURUSD/persistence-audit.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20210101-20260930/EURUSD/full-result.json) |
 | GBPJPY | [親波の保存・検証](../../output/elliot-parent-history-3pairs-20210101-20260930/GBPJPY/persistence-audit.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20210101-20260930/GBPJPY/full-result.json) |
 | EURJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/parent/full-result.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/subwaves/full-result.json) |
-| AUDJPY | [親波集計保留の証跡](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent/ambiguity-audit.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/subwaves/full-result.json) |
+| AUDJPY | [新版の親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/aggregate-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/subwaves/full-result.json) |
 
 `output` 配下はローカルの検証成果物でGit管理対象外。既存3ペアの実行・集計手順は次のとおり。
 
@@ -117,8 +120,8 @@ python -X utf8 -B output/elliot-parent-history-3pairs-20210101-20260930/summariz
 
 ## EURJPY・AUDJPYの追加検証
 
-両ペア各35,783観測のDB保存、既存事前確認239観測との分析内容一致、親波追跡の再検証、副次波の追跡・集計再検証を完了した。EURJPYは親波集計も完了。AUDJPYの親波集計は、同一区間の確定／未確定Wave候補が併存するため既存V2が停止し、保留。原観測DBは保持し、親波はコピー、副次波は専用DBへ保存した。
+両ペア各35,783観測のDB保存、既存事前確認239観測との分析内容一致、親波追跡の再検証、副次波の追跡・集計再検証を完了した。AUDJPY親波は同一区間の確定／未確定候補で旧版V2が停止していたが、新版V3で371波動の採用・再検証まで完了した。原観測DBは保持し、親波はコピー、副次波は専用DBへ保存した。
 
-EURJPYの親波と両ペアの副次波について、2021〜2026年の年別統計を全69か月と同じ最終分類時点で読取専用生成し、JSONへ保存した。2026年は1〜9月。年をまたぐ完了確認は年別集計と全期間集計で分ける。
+両ペアの親波・副次波について、2021〜2026年の年別統計を全69か月と同じ最終分類時点で読取専用生成し、JSONへ保存した。2026年は1〜9月。年をまたぐ完了確認は年別集計と全期間集計で分ける。AUDJPY親波の年別合計は370件で、2024年末の終点を2025年初に完了確認した180.1 pipsの第1波を加えた全期間件数が371件。
 
 品質・年別値幅・ZIP保存結果は[追加15ペアの検証記録](H1GmoWaveHistory20210101To20260930.md)の末尾を参照。検証済み5ペアの価格ソースはいずれもOANDA MT5であり、GMO価格ではない。
