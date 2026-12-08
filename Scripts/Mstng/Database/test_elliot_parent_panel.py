@@ -134,7 +134,7 @@ public class ParentFixture {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
         ElliotPanelData live=Data("USDJPY");live.showParentWave=true;
         foreach(ElliotPanelFrame frame in live.frames) {
-            frame.row.hasParentWave=true;frame.row.parentWaveIndex=3;frame.row.parentWaveLabel="3";
+            frame.row.hasParentWave=true;frame.row.parentInfoStatus="AVAILABLE";frame.row.parentWaveIndex=3;frame.row.parentWaveLabel="3";
             frame.row.hasParentRatio=true;frame.row.parentRatio=150;frame.row.parentPipsDiff=120;
             frame.row.parentIsUptrend=1;frame.row.parentStartTime=1000;frame.row.parentEndTime=4600;
             frame.row.parentStartRate=150;frame.row.parentEndRate=151.2;
@@ -142,42 +142,45 @@ public class ParentFixture {
             frame.row.pointFibonacciExpansionPercent=130;
         }
         panel.updateLive(live);
-        panel.onObjectClick("Panel-Row5-ElliotParentFibonacci");
-        Check(Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci"),"parent column exists in live view");
-        Check(Objects["Panel-Row5-ElliotParentFibonacci"].texts[OBJPROP_TOOLTIP].Contains("FE150.0%"),"full value survives clipping");
-        Check(Number("Panel-Row5-ElliotFibonacci",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotParentFibonacci",OBJPROP_XDISTANCE)
-            && Number("Panel-Row5-ElliotParentFibonacci",OBJPROP_XDISTANCE)<Number("Panel-Row5-ElliotPips",OBJPROP_XDISTANCE),"parent F/FE follows existing F/FE");
+        panel.onObjectClick("Panel-Row5-ParentFibonacci");
+        Check(Objects.ContainsKey("Panel-Row5-ParentFibonacci"),"parent column exists in live view");
+        Check(Objects["Panel-Row5-ParentFibonacci"].texts[OBJPROP_TOOLTIP].Contains("FE150.0%"),"full value survives clipping");
+        Check(Number("Panel-Row5-ElliotPrice",OBJPROP_XDISTANCE)<Number("Panel-Row5-ParentWave",OBJPROP_XDISTANCE)
+            && Number("Panel-Row5-ParentWave",OBJPROP_XDISTANCE)<Number("Panel-Row5-ParentFibonacci",OBJPROP_XDISTANCE)
+            && Number("Panel-Row5-ParentFibonacci",OBJPROP_XDISTANCE)<Number("Panel-Row5-ParentPips",OBJPROP_XDISTANCE),"parent group follows complete Elliott region");
+        Check(Text("Panel-HeaderGroupParent")=="親波" && Text("Panel-Row5-ParentWave")=="▲3" && Text("Panel-Row5-ParentPips")=="120.0p","separate parent group includes direction, wave and pips");
+        Check(!Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci"),"old embedded parent column removed");
         Check(Text("Panel-ParentComparison").Contains("120.0 pips") && Text("Panel-LatestComparison").Contains("3.iii"),"parent and latest point are separate rows");
         Check(Objects["Panel-ParentComparison"].texts[OBJPROP_TOOLTIP].Contains("起点 SRV"),"parent boundaries carry server-time provenance");
         Check(Number("Panel-LatestComparison",OBJPROP_YDISTANCE)+18<Number("Panel-DetailLabel0",OBJPROP_YDISTANCE),"comparison does not overlap detail grid");
         ResetCounts();panel.updateLive(live);
         Check(CreatedCount==0 && DeletedCount==0 && SetStringCalls==0,"unchanged parent display reuses objects and text");
         Width=800;panel.draw();
-        Check(!Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci") && Text("Panel-Row5-Elliot").StartsWith("親 FE150.0%"),"narrow view retains parent ratio in combined cell");
-        Check(Objects["Panel-Row5-Elliot"].texts[OBJPROP_TOOLTIP].Contains("起点 150.000"),"narrow tooltip retains parent origin");
+        Check(Objects.ContainsKey("Panel-Row5-ParentFibonacci") && !Text("Panel-Row5-Elliot").StartsWith("親 "),"narrow view retains separate parent group");
+        Check(Objects["Panel-Row5-ParentFibonacci"].texts[OBJPROP_TOOLTIP].Contains("起点 150.000"),"parent tooltip retains origin");
         Width=1400;panel.draw();
-        ElliotPanelData saved=Data("USDJPY",true);panel.showSaved(saved);
-        Check(!Objects.ContainsKey("Panel-ParentComparison") && !Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci"),"saved view never borrows current parent values");
+        ElliotPanelData saved=Data("USDJPY",true);saved.frames[6].row.subWave="iii";panel.showSaved(saved);
+        Check(!Objects.ContainsKey("Panel-ParentComparison") && Text("Panel-Row5-ParentFibonacci")=="未記録","saved view never borrows current parent values");
         panel.showLive();
-        Check(Objects.ContainsKey("Panel-ParentComparison") && Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci"),"return to live restores parent view");
+        Check(Objects.ContainsKey("Panel-ParentComparison") && Objects.ContainsKey("Panel-Row5-ParentFibonacci"),"return to live restores parent view");
         foreach(ElliotPanelFrame frame in live.frames) { frame.row.hasParentWave=false;frame.row.hasParentRatio=false; }
         panel.updateLive(live);
-        Check(Text("Panel-Row5-ElliotParentFibonacci")=="?" && !Text("Panel-ParentComparison").Contains("120.0"),"failed analysis clears previous visible numbers");
+        Check(Objects["Panel-Row5-ParentFibonacci"].texts[OBJPROP_TOOLTIP].Contains("取得不可") && !Text("Panel-ParentComparison").Contains("120.0"),"failed analysis clears previous visible numbers");
         foreach(ElliotPanelFrame frame in live.frames) {
             if(frame.timeFrame==PERIOD_M5) frame.row.subWave="";
         }
         panel.updateLive(live);
         Check(!Objects.ContainsKey("Panel-ParentComparison") && !Objects.ContainsKey("Panel-LatestComparison")
-            && !Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci"),"subwave disappears: parent detail and row removed despite live parent flag");
-        Check(Objects.ContainsKey("Panel-Row15-ElliotParentFibonacci"),"other timeframe with subwave retains its parent value");
+            && Text("Panel-Row5-ParentFibonacci")=="—","subwave disappears: parent detail removed and cells empty");
+        Check(Objects.ContainsKey("Panel-Row15-ParentFibonacci"),"other timeframe with subwave retains its parent value");
         Width=800;panel.draw();
         Check(!Text("Panel-Row5-Elliot").StartsWith("親 "),"narrow combined row also omits parent when no subwave");
         foreach(ElliotPanelFrame frame in live.frames) { frame.row.subWave=""; }
         Width=1400;panel.updateLive(live);
-        Check(!Objects.Keys.Any(key=>key.Contains("ElliotParentFibonacci")),"no subwaves: parent column header and cells disappear");
+        Check(Text("Panel-HeaderGroupParent")=="親波" && Text("Panel-Row5-ParentFibonacci")=="—","no subwaves: keep stable parent group with dash values");
         foreach(ElliotPanelFrame frame in live.frames) { frame.row.subWave="iii"; }
         panel.updateLive(live);
-        Check(Objects.ContainsKey("Panel-ParentComparison") && Objects.ContainsKey("Panel-Row5-ElliotParentFibonacci"),"subwaves return: parent view recovers");
+        Check(Objects.ContainsKey("Panel-ParentComparison") && Objects.ContainsKey("Panel-Row5-ParentFibonacci"),"subwaves return: parent view recovers");
         Height=450;panel.draw();Check(!Objects.ContainsKey("Panel-ParentComparison"),"short chart hides details without overlap");
         return "PASS "+checks+" parent panel assertions";
     }

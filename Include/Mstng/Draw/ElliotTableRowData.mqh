@@ -102,6 +102,9 @@ struct ElliotTableRowData {
     /** 同じ時間足の親区間を取得できた場合true。 */
     bool hasParentWave;
 
+    /** 親情報の取得状態。空文字は旧保存データなどの未記録。 */
+    string parentInfoStatus;
+
     /** 親波番号。未取得は-1。 */
     int parentWaveIndex;
 
@@ -176,6 +179,7 @@ struct ElliotTableRowData {
         this.hasPointRate = false;
 
         this.hasParentWave = false;
+        this.parentInfoStatus = "";
         this.parentWaveIndex = -1;
         this.parentWaveLabel = "";
         this.parentIsUptrend = -1;

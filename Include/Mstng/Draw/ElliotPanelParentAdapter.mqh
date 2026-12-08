@@ -37,6 +37,11 @@ public:
         ElliotParentWaveData parent;
         ElliotParentWaveCalculator::fillAt(fromWave, fromEndPosition, parent);
         fromRow.hasParentWave = parent.hasParentWave;
+        fromRow.parentInfoStatus = "UNAVAILABLE";
+        if (parent.hasParentWave) {
+            fromRow.parentInfoStatus = "AVAILABLE";
+        }
+
         fromRow.hasParentRatio = parent.hasParentRatio;
         fromRow.parentWaveIndex = parent.parentWaveIndex;
         fromRow.parentWaveLabel = parent.parentWaveLabel;

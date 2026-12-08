@@ -23,6 +23,7 @@ public:
     static void build(const M5ObservationHistoryRecord &fromRecord, const string fromSymbolName,
             const int fromDigits, ElliotPanelData &fromData) {
         fromData.clear();
+        fromData.showParentWave = true;
         fromData.symbolName = fromSymbolName;
         fromData.digits = fromDigits;
         fromData.savedTime = fromRecord.barTime;
@@ -120,6 +121,18 @@ public:
         fromRow.hasPointFibonacciExpansionPercent = fromFrame.hasPointFibonacciExpansionPercent;
         fromRow.pointRate = fromFrame.pointRate;
         fromRow.hasPointRate = fromFrame.hasPointRate;
+        fromRow.hasParentWave = fromFrame.hasParentWave;
+        fromRow.parentInfoStatus = fromFrame.parentInfoStatus;
+        fromRow.parentWaveIndex = fromFrame.parentWaveIndex;
+        fromRow.parentWaveLabel = fromFrame.parentWaveLabel;
+        fromRow.parentIsUptrend = fromFrame.parentIsUptrend;
+        fromRow.parentPipsDiff = fromFrame.parentPipsDiff;
+        fromRow.hasParentRatio = fromFrame.hasParentRatio;
+        fromRow.parentRatio = fromFrame.parentRatio;
+        fromRow.parentStartTime = fromFrame.parentStartTime;
+        fromRow.parentEndTime = fromFrame.parentEndTime;
+        fromRow.parentStartRate = fromFrame.parentStartRate;
+        fromRow.parentEndRate = fromFrame.parentEndRate;
     }
 
     /**

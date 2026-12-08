@@ -173,6 +173,45 @@ public:
     }
 
     /**
+     * 親波グループの方向・波番号、F/FE、値幅を返す。
+     * 副次波なし、未記録、取得不可、有効なゼロを区別する。
+     */
+    static string parentGroupText(const ElliotTableRowData &fromRow, const int fromColumn) {
+        if (!fromRow.hasData) {
+            return "未記録";
+        }
+
+        if (StringLen(fromRow.subWave) == 0) {
+            return "—";
+        }
+
+        if (!fromRow.hasParentWave) {
+            if (fromRow.parentInfoStatus == "") {
+                return "未記録";
+            }
+
+            return "取得不可";
+        }
+
+        if (fromColumn == 1) {
+            return parentRatioText(fromRow);
+        }
+
+        if (fromColumn == 2) {
+            return DoubleToString(fromRow.parentPipsDiff, 1) + "p";
+        }
+
+        string direction = "";
+        if (fromRow.parentIsUptrend == 1) {
+            direction = "▲";
+        } else if (fromRow.parentIsUptrend == 0) {
+            direction = "▼";
+        }
+
+        return direction + fromRow.parentWaveLabel;
+    }
+
+    /**
      * チャート・メール共通の親FEと値幅を返す。
      * 親1・戻り波はFE対象外、比較基準不足はFE?とする。
      *

@@ -744,15 +744,11 @@ private:
         layout.timeFrameHeader = "時間";
         layout.showJpyPips = true;
         layout.showParentWave = false;
-        if (fromData.showParentWave) {
-            for (int i = 0; i < fromLayout.rowCount; i++) {
-                if (StringLen(fromData.frames[i].row.subWave) > 0) {
-                    layout.showParentWave = true;
-                    break;
-                }
-            }
+        layout.showParentGroup = true;
+        for (int i = 0; i < 3; i++) {
+            layout.parentColumnXs[i] = fromLayout.parentColumnXs[i];
+            layout.parentColumnWidths[i] = fromLayout.parentColumnWidths[i];
         }
-
 
         layout.showGmma = true;
         layout.groupHeaderHeight = fromLayout.groupHeaderHeight;
@@ -799,6 +795,14 @@ private:
 
             layout.jpyPipsText = fromData.frames[i].jpyPipsText;
             layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
+            layout.parentTooltip = "同じ時間足の親波："
+                + ElliotTableFormatter::parentGroupText(fromData.frames[i].row, 0);
+            if (fromData.frames[i].row.hasParentWave && StringLen(fromData.frames[i].row.subWave) > 0) {
+                layout.parentTooltip = ElliotTableFormatter::parentTooltip(fromData.frames[i].row, fromData.digits)
+                    + "\n起点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromData.frames[i].row.parentStartTime)
+                    + "\n終点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromData.frames[i].row.parentEndTime);
+            }
+
             drawn = DrawElliotTable::drawRow(this.chartId, rowPrefix, fromData.frames[i].row,
                 fromData.digits, fromData.palette, layout);
             this.drawingSucceeded = drawn && this.drawingSucceeded;
@@ -857,6 +861,12 @@ private:
     void drawParentComparison(const ElliotPanelFrame &fromFrame, const int fromDigits,
             const ElliotPanelLayout &fromLayout) {
         string tooltip = ElliotTableFormatter::parentTooltip(fromFrame.row, fromDigits);
+        string summary = ElliotTableFormatter::parentSummaryText(fromFrame.row);
+        if (!fromFrame.row.hasParentWave) {
+            summary = ElliotTableFormatter::parentGroupText(fromFrame.row, 0);
+            tooltip = "同じ時間足の親波：" + summary;
+        }
+
         color parentColor = clrSilver;
         if (fromFrame.row.hasParentWave) {
             tooltip += "\n起点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromFrame.row.parentStartTime)
@@ -868,7 +878,7 @@ private:
             }
         }
 
-        this.drawText("ParentComparison", "親波    " + ElliotTableFormatter::parentSummaryText(fromFrame.row),
+        this.drawText("ParentComparison", "親波    " + summary,
             fromLayout.contentLeft, fromLayout.detailTop + 24, fromLayout.contentWidth, 10, parentColor, tooltip);
         string latest = "最新点  " + fromFrame.row.mainWave;
         if (StringLen(fromFrame.row.subWave) > 0) {

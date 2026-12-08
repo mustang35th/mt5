@@ -424,11 +424,11 @@ def strength_fixture():
     ))
 
 
-def reader_value_methods(source):
+def reader_value_methods(source, extra_names=()):
     """Keep validation branches; adapt references and stub only the MT5 column API."""
     names = ("readFrameDetails", "readOptionalFlag", "readOptionalInteger", "readOptionalSignedInteger", "readOptionalDouble",
-             "readFlag", "readLongValue", "readDoubleValue", "readOptionalTime", "readTimeValue")
-    references = {"DatabaseColumnLong": [2], "DatabaseColumnDouble": [2]}
+             "readFlag", "readLongValue", "readDoubleValue", "readOptionalTime", "readTimeValue") + extra_names
+    references = {"DatabaseColumnLong": [2], "DatabaseColumnDouble": [2], "DatabaseColumnText": [2]}
     signatures = {}
     for name in names:
         parameters = re.search(r"bool " + name + r"\(([^)]*)\)", source)[1].split(",")

@@ -82,6 +82,18 @@ struct ElliotTableLayout {
     /** GMMA2列の幅。 */
     int gmmaColumnWidths[2];
 
+    /** Elliot右隣の親波グループを表示する場合true。 */
+    bool showParentGroup;
+
+    /** 親波3列の相対横位置。 */
+    int parentColumnXs[3];
+
+    /** 親波3列の幅。 */
+    int parentColumnWidths[3];
+
+    /** 親区間の日時・価格・取得状態の説明。 */
+    string parentTooltip;
+
     /** 見出し上段のグループ名領域の高さ。0は従来の一段見出し。 */
     int groupHeaderHeight;
 
@@ -123,6 +135,8 @@ struct ElliotTableLayout {
         this.jpyPipsText = "—";
         this.jpyPipsTooltip = "JPY換算：未記録";
         this.showGmma = false;
+        this.showParentGroup = false;
+        this.parentTooltip = "";
         this.groupHeaderHeight = 0;
         this.backgroundColor = C'25,31,41';
         this.separatorColor = C'51,61,77';
@@ -142,6 +156,11 @@ struct ElliotTableLayout {
         for (int i = 0; i < 2; i++) {
             this.gmmaColumnXs[i] = 0;
             this.gmmaColumnWidths[i] = 0;
+        }
+
+        for (int i = 0; i < 3; i++) {
+            this.parentColumnXs[i] = 0;
+            this.parentColumnWidths[i] = 0;
         }
     }
 };
@@ -230,6 +249,12 @@ private:
             }
         }
 
+        if (fromLayout.showParentGroup) {
+            for (int i = 0; i < 3; i++) {
+                right = MathMax(right, fromLayout.parentColumnXs[i] + fromLayout.parentColumnWidths[i]);
+            }
+        }
+
         int groupHeight = 0;
         if (fromHeader) {
             groupHeight = MathMax(0, fromLayout.groupHeaderHeight);
@@ -312,6 +337,90 @@ private:
 
         if (fromLayout.showGmma) {
             bool drawn = drawGmmaCells(fromChartId, fromPrefix, fromRow, fromPalette, fromLayout, fromHeader);
+            success = drawn && success;
+        }
+
+        if (fromLayout.showParentGroup) {
+            bool drawn = drawParentCells(fromChartId, fromPrefix, fromRow, fromPalette, fromLayout, fromHeader);
+            success = drawn && success;
+        }
+
+        return success;
+    }
+
+    /**
+     * Elliotの右隣へ親波の方向・波番号、F/FE、値幅を独立したグループとして描画する。
+     */
+    static bool drawParentCells(const long fromChartId, const string fromPrefix,
+            const ElliotTableRowData &fromRow, const ElliotTablePalette &fromPalette,
+            const ElliotTableLayout &fromLayout, const bool fromHeader) {
+        int groupHeight = 0;
+        if (fromHeader) {
+            groupHeight = MathMax(0, fromLayout.groupHeaderHeight);
+        }
+
+        string keys[] = {"Wave", "Fibonacci", "Pips"};
+        string labels[] = {"方向/波", "F/FE", "値幅"};
+        bool success = true;
+        for (int i = 0; i < 3; i++) {
+            string text = labels[i];
+            string tooltip = "同じ時間足で副次波を含む親波。上位足ではありません。値幅は通常のpipsです。";
+            color textColor = fromLayout.headerColor;
+            if (!fromHeader) {
+                text = ElliotTableFormatter::parentGroupText(fromRow, i);
+                tooltip = fromLayout.parentTooltip;
+                textColor = fromPalette.neutralColor;
+                if (fromRow.hasParentWave && StringLen(fromRow.subWave) > 0) {
+                    if (fromRow.parentIsUptrend == 1) {
+                        textColor = fromPalette.upColor;
+                    } else if (fromRow.parentIsUptrend == 0) {
+                        textColor = fromPalette.downColor;
+                    }
+                }
+            }
+
+            int positionX = fromLayout.originX + fromLayout.parentColumnXs[i];
+            int width = fromLayout.parentColumnWidths[i];
+            int fontSize = fromLayout.columnFontSizes[4];
+            if (fromHeader && i == 0) {
+                fontSize = 9;
+            }
+
+            if (fromLayout.clipText) {
+                text = fitText(text, width - 2 * fromLayout.paddingX, fromLayout.fontFace, fontSize);
+            }
+
+            int textX = positionX + fromLayout.paddingX;
+            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
+            if (fromHeader) {
+                textX = positionX + width / 2;
+                anchor = ANCHOR_UPPER;
+            }
+
+            bool drawn = drawLabel(fromChartId, fromPrefix + "Parent" + keys[i], text, textX,
+                fromLayout.originY + groupHeight + fromLayout.paddingY, fromLayout.fontFace,
+                fontSize, textColor, tooltip, fromLayout.textZOrder, fromLayout.objects, anchor);
+            success = drawn && success;
+            if (fromLayout.showSeparators || groupHeight > 0) {
+                int lineTop = fromLayout.originY + groupHeight;
+                int lineHeight = fromLayout.rowHeight;
+                if (i == 0) {
+                    lineTop = fromLayout.originY;
+                    lineHeight += groupHeight;
+                }
+
+                drawn = drawRectangle(fromChartId, fromPrefix + "ParentLine" + IntegerToString(i),
+                    positionX - 1, lineTop, 1, lineHeight, fromLayout.separatorColor,
+                    fromLayout.backgroundZOrder, fromLayout.objects);
+                success = drawn && success;
+            }
+        }
+
+        if (groupHeight > 0) {
+            int width = fromLayout.parentColumnXs[2] + fromLayout.parentColumnWidths[2]
+                - fromLayout.parentColumnXs[0];
+            bool drawn = drawGroupHeader(fromChartId, fromPrefix + "GroupParent", "親波",
+                fromLayout.originX + fromLayout.parentColumnXs[0], width, fromLayout);
             success = drawn && success;
         }
 

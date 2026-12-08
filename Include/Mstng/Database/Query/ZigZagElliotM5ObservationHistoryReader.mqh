@@ -428,6 +428,18 @@ private:
         sql += this.optionalColumn(fromFrameColumns, "gmma_trend_count", "f.") + ",";
         sql += this.optionalColumn(fromFrameColumns, "gmma_cross_count", "f.");
         sql += "," + JpyPipConversionDao::projection(fromObservationColumns, "o.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_info_status", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_wave_index", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_wave_label", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_is_uptrend", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_pips_diff", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio_status", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio_type", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_time", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_time", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
+        sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
         sql += " FROM selected o LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         sql += "ORDER BY o.anchor_bar_time,o.id,f.time_frame_order,f.id";
 
@@ -684,6 +696,12 @@ private:
             return false;
         }
 
+        if (!this.readParentWave(fromRequest, frame)) {
+            fromError = "M5観測の親波区間・比率が不正です。";
+
+            return false;
+        }
+
         frame.hasData = true;
         fromRecord.frames[(int)order] = frame;
 
@@ -734,6 +752,83 @@ private:
 
             return false;
         }
+
+        return true;
+    }
+
+    /**
+     * 任意の親波12列を保存値のまま読む。旧DB・旧行のNULLを現在値で補完しない。
+     */
+    bool readParentWave(const int fromRequest, M5ObservationHistoryFrame &fromFrame) {
+        fromFrame.parentInfoStatus = "";
+        fromFrame.hasParentWave = false;
+        fromFrame.hasParentRatio = false;
+        fromFrame.parentWaveIndex = -1;
+        fromFrame.parentWaveLabel = "";
+        fromFrame.parentIsUptrend = -1;
+        fromFrame.parentPipsDiff = 0.0;
+        fromFrame.parentRatio = 0.0;
+        fromFrame.parentStartTime = 0;
+        fromFrame.parentEndTime = 0;
+        fromFrame.parentStartRate = 0.0;
+        fromFrame.parentEndRate = 0.0;
+        if (DatabaseColumnType(fromRequest, 44) == DATABASE_FIELD_TYPE_NULL) {
+            return true;
+        }
+
+        if (!this.readTextValue(fromRequest, 44, fromFrame.parentInfoStatus)) {
+            return false;
+        }
+
+        if (fromFrame.parentInfoStatus == "NOT_APPLICABLE" || fromFrame.parentInfoStatus == "UNAVAILABLE") {
+            return true;
+        }
+
+        long waveIndex = 0;
+        long direction = -1;
+        string ratioStatus = "";
+        if (fromFrame.parentInfoStatus != "AVAILABLE"
+                || !this.readLongValue(fromRequest, 45, waveIndex) || waveIndex < 1 || waveIndex > INT_MAX
+                || !this.readTextValue(fromRequest, 46, fromFrame.parentWaveLabel) || fromFrame.parentWaveLabel == ""
+                || !this.readLongValue(fromRequest, 47, direction) || direction < -1 || direction > 1
+                || !this.readDoubleValue(fromRequest, 48, fromFrame.parentPipsDiff) || fromFrame.parentPipsDiff < 0.0
+                || !this.readTextValue(fromRequest, 49, ratioStatus)
+                || !this.readTimeValue(fromRequest, 52, fromFrame.parentStartTime) || fromFrame.parentStartTime <= 0
+                || !this.readTimeValue(fromRequest, 53, fromFrame.parentEndTime)
+                || fromFrame.parentEndTime <= fromFrame.parentStartTime
+                || !this.readDoubleValue(fromRequest, 54, fromFrame.parentStartRate) || fromFrame.parentStartRate <= 0.0
+                || !this.readDoubleValue(fromRequest, 55, fromFrame.parentEndRate) || fromFrame.parentEndRate <= 0.0) {
+            return false;
+        }
+
+        fromFrame.parentWaveIndex = (int)waveIndex;
+        fromFrame.parentIsUptrend = (int)direction;
+        if (waveIndex == 1) {
+            if (ratioStatus != "NOT_APPLICABLE") {
+                return false;
+            }
+        } else {
+            string ratioType = "";
+            string expectedType = "FE";
+            if (waveIndex % 2 == 0) {
+                expectedType = "F";
+            }
+
+            if (!this.readTextValue(fromRequest, 50, ratioType) || ratioType != expectedType
+                    || (ratioStatus != "AVAILABLE" && ratioStatus != "UNAVAILABLE")) {
+                return false;
+            }
+
+            if (ratioStatus == "AVAILABLE") {
+                if (!this.readDoubleValue(fromRequest, 51, fromFrame.parentRatio) || fromFrame.parentRatio < 0.0) {
+                    return false;
+                }
+
+                fromFrame.hasParentRatio = true;
+            }
+        }
+
+        fromFrame.hasParentWave = true;
 
         return true;
     }

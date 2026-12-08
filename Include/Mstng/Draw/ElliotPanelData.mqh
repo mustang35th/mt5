@@ -192,7 +192,7 @@ struct ElliotPanelData {
     /** 価格小数桁数。 */
     int digits;
 
-    /** 現在分析の親情報を一覧・詳細に追加する場合true。 */
+    /** 選択時間足の親情報と最新点の比較を詳細欄に追加する場合true。 */
     bool showParentWave;
 
     /** 一覧行数。最大8時間足。 */
