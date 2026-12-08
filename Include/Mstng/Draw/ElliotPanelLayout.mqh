@@ -130,7 +130,7 @@ public:
             const int fromLeft = 12) {
         this.panelLeft = MathMax(12, fromLeft);
         this.panelTop = MathMax(12, fromTop);
-        this.panelWidth = MathMin(960, fromWidth - this.panelLeft - 12);
+        this.panelWidth = MathMin(828, fromWidth - this.panelLeft - 12);
         this.availableHeight = fromHeight - this.panelTop - 12;
 
         return this.panelWidth >= 160 && this.availableHeight >= 80;
@@ -169,7 +169,7 @@ public:
         this.groupHeaderHeight = 20;
         this.detailRowHeight = 22;
         this.detailColumns = 3;
-        if (this.panelWidth < 960) {
+        if (this.panelWidth < 828) {
             this.detailColumns = 2;
         }
 
@@ -325,16 +325,16 @@ private:
     }
 
     /**
-     * 値動き・GMMA・Elliotの列幅と表の文字サイズを決定する。
+     * 時間足32px・売買48pxとし、値動きを除いたGMMA・Elliotの列幅を決定する。
      */
     void calculateTable() {
-        this.splitElliot = this.panelWidth >= 960;
+        this.splitElliot = this.panelWidth >= 828;
         this.tableFontSize = 11;
         if (this.rowHeight < 24) {
             this.tableFontSize = 10;
         }
 
-        int widths[] = {64, 64, 64, 96, this.panelWidth - 424};
+        int widths[] = {32, 48, 44, 0, this.panelWidth - 260};
         int positionX = 0;
         for (int i = 0; i < 5; i++) {
             if (i == 4) {

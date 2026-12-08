@@ -19,7 +19,8 @@ enum ENUM_ELLIOT_PANEL_ACTION {
 };
 
 /**
- * 現在値と保存波動を一枚で切り替える共通パネル。
+ * 現在値と保存波動を一枚で切り替える「波動パネル」。
+ * 波動詳細パネル・通貨強弱パネル・履歴操作パネルを同じ枠内に配置する。
  * データ取得・分析は行わず、表示内容と選択・開閉状態を独立して保持する。
  */
 class DrawElliotPanel {
@@ -650,7 +651,7 @@ private:
     }
 
     /**
-     * 現在・保存を明示した見出しと共通操作を描画する。
+     * 波動パネルの現在・保存見出しと、履歴操作パネルを描画する。
      */
     void drawHeader(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
         string mode = "現在";
@@ -660,36 +661,56 @@ private:
             modeColor = clrGold;
         }
 
-        string title = fromData.title;
-        if (title == "") {
-            title = "Elliot / " + fromData.symbolName + " / " + mode;
+        string title = "波動パネル｜" + mode + "｜" + fromData.symbolName;
+        if (fromData.title != "") {
+            title += " / " + fromData.title;
+        }
+
+        // 履歴操作の名前はボタンと同じ段に置き、狭い幅ではツールチップに残す。
+        int navigationLabelWidth = 0;
+        int navigationOffset = 0;
+        int titleWidth = fromLayout.titleWidth;
+        if (this.savedMode && fromLayout.panelWidth >= 480) {
+            navigationLabelWidth = 112;
+            if (fromLayout.headerHeight > 80) {
+                navigationOffset = navigationLabelWidth;
+            } else {
+                titleWidth -= navigationLabelWidth;
+            }
         }
 
         this.drawText("Title", title,
-            fromLayout.contentLeft, fromLayout.getTitleTop(), fromLayout.titleWidth, 12, modeColor);
-        this.drawButton("Close", "×", "パネルを閉じる",
+            fromLayout.contentLeft, fromLayout.getTitleTop(), titleWidth, 12, modeColor);
+        this.drawButton("Close", "×", "波動パネルを閉じる",
             fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
         string expandText = "詳細 ▼";
         if (this.expanded) {
             expandText = "一覧 ▲";
         }
 
-        this.drawButton("Expand", expandText, "項目別詳細・通貨強弱・追加指標の表示を切り替えます。",
+        this.drawButton("Expand", expandText, "波動詳細パネル・通貨強弱パネル・追加指標の表示を切り替えます。",
             fromLayout.getExpandLeft(), fromLayout.getButtonTop(), 80, true);
 
         if (this.savedMode) {
-            this.drawButton("Previous", "◀ 前", "表示範囲内の古い保存データへ移動します。",
-                fromLayout.getNavigationLeft(0), fromLayout.navigationTop,
+            if (navigationLabelWidth > 0) {
+                this.drawText("NavigationTitle", "履歴操作パネル",
+                    fromLayout.navigationLeft + navigationOffset - navigationLabelWidth,
+                    fromLayout.navigationTop + 3, navigationLabelWidth - 6, 9, clrSilver,
+                    "履歴操作パネル：前・次で保存記録を選択し、現在表示や補正前後の表示を切り替えます。");
+            }
+
+            this.drawButton("Previous", "◀ 前", "履歴操作パネル：表示範囲内の古い保存データへ移動します。",
+                fromLayout.getNavigationLeft(0) + navigationOffset, fromLayout.navigationTop,
                 fromLayout.navigationWidth, fromData.canPrevious);
-            this.drawButton("Next", "次 ▶", "表示範囲内の新しい保存データへ移動します。",
-                fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
+            this.drawButton("Next", "次 ▶", "履歴操作パネル：表示範囲内の新しい保存データへ移動します。",
+                fromLayout.getNavigationLeft(1) + navigationOffset, fromLayout.navigationTop,
                 fromLayout.navigationWidth, fromData.canNext);
             if (fromData.allowLive) {
-                this.drawButton("Live", "現在へ", "最新の分析結果へ戻ります。",
-                    fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, true);
+                this.drawButton("Live", "現在へ", "履歴操作パネル：最新の分析結果へ戻ります。",
+                    fromLayout.getNavigationLeft(2) + navigationOffset, fromLayout.navigationTop, 78, true);
             } else if (fromData.alternateLabel != "") {
-                this.drawButton("Live", fromData.alternateLabel, "波動線の前後比較を保ち、表の補正前後を切り替えます。",
-                    fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, true);
+                this.drawButton("Live", fromData.alternateLabel, "履歴操作パネル：波動線の前後比較を保ち、表の補正前後を切り替えます。",
+                    fromLayout.getNavigationLeft(2) + navigationOffset, fromLayout.navigationTop, 78, true);
             }
         }
 
@@ -719,6 +740,8 @@ private:
         layout.showSeparators = false;
         layout.clipText = true;
         layout.splitElliot = fromLayout.splitElliot;
+        layout.columnVisible[3] = false;
+        layout.timeFrameHeader = "時間";
         layout.showJpyPips = true;
         layout.showParentWave = false;
         if (fromData.showParentWave) {
@@ -743,12 +766,18 @@ private:
             layout.columnFontSizes[i] = fromLayout.tableFontSize;
         }
 
+        // 32px内に「時間」の見出しとMN1を収める。
+        layout.columnFontSizes[0] = 10;
+
         for (int i = 0; i < 2; i++) {
             layout.gmmaColumnXs[i] = fromLayout.gmmaColumnXs[i];
             layout.gmmaColumnWidths[i] = fromLayout.gmmaColumnWidths[i];
         }
 
+        // EMA200は見出しだけ9ptにし、44px内に名称を省略せず表示する。
+        layout.columnFontSizes[2] = 9;
         bool drawn = DrawElliotTable::drawHeader(this.chartId, this.objectPrefix + "Header", layout);
+        layout.columnFontSizes[2] = fromLayout.tableFontSize;
         this.drawingSucceeded = drawn && this.drawingSucceeded;
         layout.showSeparators = true;
         for (int i = 0; i < fromLayout.rowCount; i++) {
@@ -762,7 +791,12 @@ private:
             }
 
             string rowPrefix = this.objectPrefix + "Row" + IntegerToString(fromData.frames[i].timeFrame) + "-";
-            layout.tooltips[3] = fromData.frames[i].movementTooltip;
+            layout.tooltips[0] = "時間足：" + fromData.frames[i].row.timeFrameLabel + "\n値動き："
+                + ElliotTableFormatter::cellText(fromData.frames[i].row, 3, fromData.digits);
+            if (fromData.frames[i].movementTooltip != "") {
+                layout.tooltips[0] += "\n" + fromData.frames[i].movementTooltip;
+            }
+
             layout.jpyPipsText = fromData.frames[i].jpyPipsText;
             layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
             drawn = DrawElliotTable::drawRow(this.chartId, rowPrefix, fromData.frames[i].row,
@@ -772,11 +806,14 @@ private:
     }
 
     /**
-     * 選択行の詳細を表示する。現在・保存とも値幅の次にJPY換算を追加する。
+     * 波動詳細パネルに選択した時間足を表示する。現在・保存とも値幅の次にJPY換算を追加する。
      */
     void drawDetails(const ElliotPanelFrame &fromFrame, const int fromDigits, const ElliotPanelLayout &fromLayout) {
-        this.drawText("DetailTitle", fromFrame.row.timeFrameLabel + " の詳細",
-            fromLayout.contentLeft, fromLayout.detailTop, fromLayout.contentWidth, 11, clrWhiteSmoke);
+        this.drawText("DetailTitle", "波動詳細パネル｜" + fromFrame.row.timeFrameLabel,
+            fromLayout.contentLeft, fromLayout.detailTop, 244, 11, clrWhiteSmoke);
+        this.drawText("DetailMovement", "値動き：" + ElliotTableFormatter::cellText(fromFrame.row, 3, fromDigits),
+            fromLayout.contentLeft + 250, fromLayout.detailTop, fromLayout.contentWidth - 250,
+            10, clrSilver, fromFrame.movementTooltip);
         if (fromLayout.parentComparisonHeight > 0) {
             this.drawParentComparison(fromFrame, fromDigits, fromLayout);
         }
@@ -861,11 +898,16 @@ private:
     }
 
     /**
-     * 取得元を明示した長中期・中短期の通貨強弱を描画する。
+     * 通貨強弱パネルに取得元と長中期・中短期の保存値または現在値を描画する。
      */
     void drawStrength(const ElliotPanelStrength &fromStrength, const ElliotPanelLayout &fromLayout) {
-        this.drawText("StrengthTitle", fromStrength.title, fromLayout.contentLeft, fromLayout.strengthTop,
-            fromLayout.contentWidth, 10, clrWhiteSmoke, fromStrength.tooltip);
+        string title = "通貨強弱パネル";
+        if (fromStrength.title != "") {
+            title += "｜" + fromStrength.title;
+        }
+
+        this.drawText("StrengthTitle", title, fromLayout.contentLeft, fromLayout.strengthTop,
+            fromLayout.contentWidth, 10, clrWhiteSmoke, title + "\n" + fromStrength.tooltip);
         string status = fromStrength.status;
         if (!fromStrength.enabled) {
             status = "通貨強弱OFF";

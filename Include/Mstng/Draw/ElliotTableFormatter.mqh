@@ -136,7 +136,7 @@ public:
         string definition = "EMA30・EMA60の傾きが同方向に続いた本数。\n正：両方上昇 / 負：両方下降 / 0：同方向なし";
         if (fromColumn == 1) {
             name = "GMMA Cross";
-            definition = "EMA30とEMA60の位置関係が続いた本数。\n正：EMA30 >= EMA60 / 負：EMA30 < EMA60 / 0：継続なし";
+            definition = "EMA30・EMA60の交差後の継続本数（上下関係の切替足を1本目）。\n正：EMA30 >= EMA60 / 負：EMA30 < EMA60 / 0：継続なし\n取得範囲内に交差がなければ集計上限まで。";
         }
 
         string value = gmmaCellText(fromRow, fromColumn);

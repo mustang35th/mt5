@@ -28,6 +28,9 @@ struct ElliotTableLayout {
     /** 共通5列の文字サイズ。 */
     int columnFontSizes[5];
 
+    /** 時間足見出しの短縮表示。空文字なら従来の見出しを使う。 */
+    string timeFrameHeader;
+
     /** 共通5列の文字の縦補正。 */
     int columnYOffsets[5];
 
@@ -107,6 +110,7 @@ struct ElliotTableLayout {
         this.originX = 0;
         this.originY = 0;
         this.fontFace = "MS Gothic";
+        this.timeFrameHeader = "";
         this.paddingX = 0;
         this.paddingY = 0;
         this.rowHeight = 26;
@@ -256,6 +260,13 @@ private:
             string text = ElliotTableFormatter::columnName(i);
             color textColor = fromLayout.headerColor;
             string tooltip = ElliotTableFormatter::columnTooltip(i);
+            int textWidth = fromLayout.columnWidths[i] - 2 * fromLayout.paddingX;
+            if (fromHeader && i == 0 && fromLayout.timeFrameHeader != "") {
+                text = fromLayout.timeFrameHeader;
+                // 中央寄せの短縮見出しは左右2pxを残す。
+                textWidth = fromLayout.columnWidths[i] - 2 * MathMin(2, fromLayout.paddingX);
+            }
+
             if (!fromHeader) {
                 text = ElliotTableFormatter::cellText(fromRow, i, fromDigits);
                 textColor = ElliotTableFormatter::cellColor(fromRow, i, fromPalette);
@@ -273,7 +284,7 @@ private:
                 }
             }
             if (fromLayout.clipText) {
-                text = fitText(text, fromLayout.columnWidths[i] - 2 * fromLayout.paddingX,
+                text = fitText(text, textWidth,
                     fromLayout.fontFace, fromLayout.columnFontSizes[i]);
             }
 
@@ -321,9 +332,9 @@ private:
         bool showSeparators = fromLayout.showSeparators || groupHeight > 0;
         bool success = true;
         string names[] = {"Trend", "Cross"};
-        string labels[] = {"傾き", "配列"};
+        string labels[] = {"傾き", "交差後"};
         string descriptions[] = {"GMMA Trend：EMA30・EMA60の傾きが同方向に続いた本数。正：両方上昇／負：両方下降。",
-            "GMMA Cross：EMA30・EMA60の位置関係が続いた本数。正：EMA30 >= EMA60／負：EMA30 < EMA60。"};
+            "GMMA Cross：EMA30・EMA60の交差後の継続本数（上下関係の切替足を1本目）。正：EMA30 >= EMA60／負：EMA30 < EMA60。取得範囲内に交差がなければ集計上限まで。"};
         for (int i = 0; i < 2; i++) {
             string text = labels[i];
             string tooltip = descriptions[i];

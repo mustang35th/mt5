@@ -370,7 +370,7 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(!Objects.ContainsKey("Panel-DetailTitle") && Number("Panel-Background",OBJPROP_XDISTANCE)==12,"default shared placement stays above reserved controls");
         panel.setDetailFallbackLeft(392);panel.draw();
         Check(Objects.ContainsKey("Panel-DetailTitle") && Objects.ContainsKey("Panel-ExtraValue7"),"fallback displays details, strength and all extras");
-        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==392 && Number("Panel-Background",OBJPROP_XSIZE)==960,"right placement keeps ten pixel control gap and full panel width");
+        Check(Number("Panel-Background",OBJPROP_XDISTANCE)==392 && Number("Panel-Background",OBJPROP_XSIZE)==828,"right placement keeps ten pixel control gap and full panel width");
         Check(panel.containsPoint(400,20) && !panel.containsPoint(20,20),"hit bounds follow right placement");
         Check(Number("Panel-ExtraValue7",OBJPROP_YDISTANCE)<Number("Panel-Hint",OBJPROP_YDISTANCE),"last extra remains above hint");
         panel.setExpanded(false);
@@ -410,19 +410,19 @@ public class LayoutFixture : MqlApi {
         Check(layout.setChartSize(184,104),"minimum chart dimensions accept a 160 by 80 available panel");
         layout.calculate(8,true,0,false);
         Check(layout.panelLeft==12 && layout.panelTop==12 && layout.panelWidth==160 && layout.panelHeight==80 && !layout.showTable,"minimum panel bounds and hidden table");
-        foreach(int width in new int[]{639,640,759,760,959,960}) {
+        foreach(int width in new int[]{639,640,759,760,827,828}) {
             Check(layout.setChartSize(width+24,1000),"valid chart width "+width);
             layout.calculate(8,true,0,true);
             Check(layout.panelWidth==width && layout.showTable==(width>=640) && layout.showDetails==(width>=640),"640-pixel list and details threshold: "+width);
             Check(layout.headerHeight==(width<760 ? 104 : 80),"760-pixel header threshold: "+width);
-            Check(layout.detailColumns==(width<960 ? 2 : 3),"960-pixel detail column threshold: "+width);
+            Check(layout.detailColumns==(width<828 ? 2 : 3),"828-pixel detail column threshold: "+width);
             Check(layout.contentLeft==24 && layout.contentWidth==width-24,"content retains inner margins: "+width);
-            int[] positions={0,64,128,192,400};int[] widths={64,64,64,96,width-424};
+            int[] positions={0,32,80,124,236};int[] widths={32,48,44,0,width-260};
             for(int i=0;i<5;i++) Check(layout.columnXs[i]==positions[i] && layout.columnWidths[i]==widths[i],"stable column boundary "+width+"/"+i);
-            Check(layout.gmmaColumnXs[0]==288 && layout.gmmaColumnXs[1]==344 && layout.gmmaColumnWidths[0]==56 && layout.gmmaColumnWidths[1]==56,"GMMA columns remain between movement and Elliot");
+            Check(layout.gmmaColumnXs[0]==124 && layout.gmmaColumnXs[1]==180 && layout.gmmaColumnWidths[0]==56 && layout.gmmaColumnWidths[1]==56,"GMMA columns follow EMA with no movement gap");
         }
         layout.setChartSize(1400,1000);layout.calculate(8,true,0,false);
-        Check(layout.panelWidth==960 && layout.panelHeight==342 && layout.tableTop==92 && layout.hintTop==334,"maximum width and eight-row collapsed panel geometry");
+        Check(layout.panelWidth==828 && layout.panelHeight==342 && layout.tableTop==92 && layout.hintTop==334,"maximum width and eight-row collapsed panel geometry");
         Check(CreateCalls==0 && DeleteCalls==0 && BulkDeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0 && RedrawCalls==0,"layout calculations have no chart-object side effects");
         return "PASS "+checks+" layout size assertions";
     }
@@ -453,7 +453,7 @@ public class LayoutFixture : MqlApi {
         Check(!layout.showTable,"one pixel below required list height hides table");
         layout.setChartSize(984,650);layout.calculate(8,true,8,true);
         Check(layout.showDetails && layout.rowHeight==24 && layout.panelHeight==626 && layout.extraCount==8,"eight extras reserve three detail rows at full width");
-        layout.setChartSize(983,716);layout.calculate(8,true,8,true);
+        layout.setChartSize(851,716);layout.calculate(8,true,8,true);
         Check(layout.showDetails && layout.rowHeight==24 && layout.panelHeight==692 && layout.detailColumns==2,"eight extras reserve four rows below full width");
         layout.setChartSize(984,540);layout.calculate(7,true,0,true);
         Check(layout.showDetails && layout.rowHeight==24 && layout.panelHeight==516,"seven saved rows fit at their own boundary");
@@ -796,7 +796,7 @@ public class EventFixture : MqlApi {
         int firstDelete=Events.FindIndex(item=>item.StartsWith("delete:",StringComparison.Ordinal));
         Check(created.All(name=>Events.IndexOf("hide:"+name)>=0 && Events.IndexOf("hide:"+name)<firstShow),"every replacement object is hidden while the new generation is built");
         Check(firstDelete>lastShow && !original.Keys.Any(name=>Events.Contains("hide:"+name)),"the old generation stays visible until every replacement is published");
-        Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded() && Text("Panel-DetailTitle")=="M15 の詳細","front generation preserves selected details");
+        Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded() && Text("Panel-DetailTitle")=="波動詳細パネル｜M15","front generation preserves selected details");
         original=new Dictionary<string,ChartObject>(Objects);oldPrefix=panel.getObjectPrefix();
         FailSuffix="Row5-ElliotPrice";ResetCounts();
         Check(!panel.requestBringToFront(),"a mid-generation creation failure is reported");
@@ -825,7 +825,7 @@ public class EventFixture : MqlApi {
         panel.updateLive(live);ChartObject frame=Objects["Panel-Background"],close=Objects["Panel-Close"];
         ObjectCreate(0,"Other-Label",OBJ_LABEL,0,0,0);
         panel.onObjectClick("Panel-Row15-GmmaTrend");
-        Check(panel.isExpanded() && Text("Panel-DetailTitle")=="M15 の詳細","row click expands reusable details");
+        Check(panel.isExpanded() && Text("Panel-DetailTitle")=="波動詳細パネル｜M15","row click expands reusable details");
         ResetCounts();panel.setExpanded(false);
         Check(DeletedCount>0 && !Objects.ContainsKey("Panel-DetailTitle") && !Objects.ContainsKey("Panel-ExtraTitle"),"collapse removes details and extras that are no longer drawn");
         Check(Objects.ContainsKey("Panel-Background") && Objects.ContainsKey("Panel-Close"),"collapse keeps a complete frame and controls");
@@ -839,10 +839,10 @@ public class EventFixture : MqlApi {
         panel.showLive();
         Check(!panel.isSavedMode() && panel.getSelectedTimeFrame()==PERIOD_M15 && Text("Panel-Row5-ElliotMainWave")=="5","return uses latest current cache and preserves timeframe");
         Check(Objects.ContainsKey("Panel-Row1-TimeFrame") && !Objects.ContainsKey("Panel-Live") && !Objects.ContainsKey("Panel-Previous") && !Objects.ContainsKey("Panel-Next"),"return creates M1 and removes stale saved controls");
-        Width=983;panel.draw();
+        Width=851;panel.draw();
         Check(Objects.ContainsKey("Panel-Row5-Elliot") && !Objects.ContainsKey("Panel-Row5-ElliotMainWave") && !Objects.ContainsKey("Panel-HeaderGroupElliot"),"narrow view removes all obsolete split labels and group heading");
         Check(!Objects.Keys.Any(name=>name.StartsWith("Panel-Row5-ElliotLine",StringComparison.Ordinal)),"narrow view removes split separators too");
-        Width=984;panel.draw();
+        Width=852;panel.draw();
         Check(!Objects.ContainsKey("Panel-Row5-Elliot") && Objects.ContainsKey("Panel-Row5-ElliotMainWave"),"wide view removes obsolete composite cell");
         live.rowCount=0;live.status="準備待ち";panel.updateLive(live);
         Check(Objects.ContainsKey("Panel-Empty") && !Objects.Keys.Any(name=>name.StartsWith("Panel-Row",StringComparison.Ordinal)||name.StartsWith("Panel-Header",StringComparison.Ordinal)),"empty view removes all stale rows and table headers");
@@ -879,19 +879,19 @@ public class EventFixture : MqlApi {
         Check(crossTooltip.Contains("GMMA Cross：-1") && crossTooltip.Contains("EMA30 < EMA60"),"cross tooltip explains the independently negative relationship");
         Check(Objects["Panel-Row15-GmmaCross"].texts[OBJPROP_TOOLTIP].Contains("未記録"),"missing count tooltip explains the question mark");
         Check(Text("Panel-HeaderGroupGmma")=="GMMA" && Text("Panel-HeaderGroupElliot")=="Elliot","group header titles are displayed once above their columns");
-        Check(Text("Panel-HeaderGmmaTrend")=="傾き" && Text("Panel-HeaderGmmaCross")=="配列","lower GMMA headings identify the two counts");
+        Check(Text("Panel-HeaderGmmaTrend")=="傾き" && Text("Panel-HeaderGmmaCross")=="交差後","lower GMMA headings identify the two counts");
         long headerTop=Number("Panel-HeaderBackground",OBJPROP_YDISTANCE);
         long rowHeight=Number("Panel-Row49153-Background",OBJPROP_YSIZE);
         long headerBottom=headerTop+Number("Panel-HeaderBackground",OBJPROP_YSIZE);
         Check(Number("Panel-HeaderBackground",OBJPROP_YSIZE)==rowHeight+20,"header background includes both levels");
         Check(Number("Panel-HeaderGroupGmma",OBJPROP_YDISTANCE)==headerTop+1 && Number("Panel-HeaderGroupElliot",OBJPROP_YDISTANCE)==headerTop+1,"both group names share the top header level");
-        Check(Number("Panel-HeaderTimeFrame",OBJPROP_YDISTANCE)==headerTop+13 && Number("Panel-HeaderPriceMovement",OBJPROP_YDISTANCE)==headerTop+13,"un-grouped headings are vertically centered across both levels");
+        Check(Number("Panel-HeaderTimeFrame",OBJPROP_YDISTANCE)==headerTop+13 && !Objects.ContainsKey("Panel-HeaderPriceMovement") && !Objects.ContainsKey("Panel-Row5-PriceMovement"),"un-grouped headings are vertically centered across both levels");
         Check(Number("Panel-HeaderGmmaTrend",OBJPROP_YDISTANCE)==headerTop+23 && Number("Panel-HeaderElliotDirection",OBJPROP_YDISTANCE)==headerTop+23,"GMMA and Elliott child headings share the lower header level");
         long trendLeft=Number("Panel-Row5-GmmaTrend",OBJPROP_XDISTANCE)-3;
         long crossLeft=Number("Panel-Row5-GmmaCross",OBJPROP_XDISTANCE)-3;
         long elliotLeft=Number("Panel-Row5-ElliotDirection",OBJPROP_XDISTANCE)-3;
         long tableRight=Number("Panel-HeaderBackground",OBJPROP_XDISTANCE)+Number("Panel-HeaderBackground",OBJPROP_XSIZE);
-        Check(crossLeft-trendLeft==56 && elliotLeft-crossLeft==56 && tableRight-elliotLeft==536,"GMMA fits between movement and the complete Elliott region");
+        Check(crossLeft-trendLeft==56 && elliotLeft-crossLeft==56 && tableRight-elliotLeft==568,"GMMA fits between movement and the complete Elliott region");
         Check(Number("Panel-HeaderGroupGmma",OBJPROP_XDISTANCE)==(trendLeft+elliotLeft)/2 && Number("Panel-HeaderGroupElliot",OBJPROP_XDISTANCE)==(elliotLeft+tableRight)/2,"group labels are centered over their actual child columns");
         Check(Number("Panel-HeaderGroupGmma",OBJPROP_ANCHOR)==ANCHOR_UPPER && Number("Panel-HeaderGroupElliot",OBJPROP_ANCHOR)==ANCHOR_UPPER,"center anchors keep group names centered as text widths differ");
         Check(Number("Panel-HeaderGmmaLine0",OBJPROP_YDISTANCE)==headerTop+20 && Number("Panel-HeaderGmmaLine0",OBJPROP_YSIZE)==rowHeight,"internal GMMA divider starts below its group label");
@@ -901,7 +901,7 @@ public class EventFixture : MqlApi {
         Check(Number("Panel-Row1-Background",OBJPROP_YDISTANCE)==headerBottom+7*rowHeight,"eight current rows remain evenly spaced after the enlarged header");
         string[] currentNames=Objects.Keys.Where(name=>name.StartsWith("Panel-Row5-",StringComparison.Ordinal)).Select(name=>name.Replace(panel.getObjectPrefix(),"Panel-")).OrderBy(name=>name).ToArray();
         panel.onObjectClick("Panel-Row15-GmmaCross");
-        Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded() && Text("Panel-DetailTitle")=="M15 の詳細","GMMA cell click selects and expands its timeframe through the existing row prefix");
+        Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded() && Text("Panel-DetailTitle")=="波動詳細パネル｜M15","GMMA cell click selects and expands its timeframe through the existing row prefix");
         Check(Number("Panel-DetailTitle",OBJPROP_YDISTANCE)>=Number("Panel-Row1-Background",OBJPROP_YDISTANCE)+Number("Panel-Row1-Background",OBJPROP_YSIZE),"expanded details start after every current row");
         ElliotPanelData saved=Data("USDJPY",true);saved.frames[6].row=Clone(row);
         Check(panel.showSaved(saved),"GMMA saved table draws");
@@ -912,7 +912,7 @@ public class EventFixture : MqlApi {
         Check(Number("Panel-DetailTitle",OBJPROP_YDISTANCE)>=Number("Panel-Row5-Background",OBJPROP_YDISTANCE)+Number("Panel-Row5-Background",OBJPROP_YSIZE),"saved details also start after the last of seven rows");
         panel.setExpanded(false);panel.onObjectClick("Panel-Row5-GmmaTrend");
         Check(panel.isExpanded() && panel.getSelectedTimeFrame()==PERIOD_M5,"trend cell retains saved row selection");
-        Width=983;Check(panel.draw(),"narrow saved table redraws");
+        Width=851;Check(panel.draw(),"narrow saved table redraws");
         Check(Text("Panel-Row5-GmmaTrend")=="+4" && Text("Panel-Row5-GmmaCross")=="-1" && Objects.ContainsKey("Panel-Row5-Elliot"),"narrow fallback retains both GMMA values alongside the composite Elliott cell");
         Check(Objects.ContainsKey("Panel-HeaderGroupGmma") && !Objects.ContainsKey("Panel-HeaderGroupElliot") && !Objects.ContainsKey("Panel-HeaderElliotDirection"),"narrow fallback removes split Elliott group objects while retaining GMMA headings");
         Check(Number("Panel-HeaderBackground",OBJPROP_XDISTANCE)+Number("Panel-HeaderBackground",OBJPROP_XSIZE)<=Number("Panel-Background",OBJPROP_XDISTANCE)+Number("Panel-Background",OBJPROP_XSIZE),"narrow table ends within the shared frame");
@@ -962,16 +962,16 @@ public class EventFixture : MqlApi {
         for(int i=0;i<keys.Length;i++) Check(Text("Panel-Row5-Elliot"+keys[i])==values[i],"saved adapter data uses same visible cells: "+keys[i]);
         panel.setExpanded(false);
         Check(panel.onObjectClick("Panel-Row15-ElliotPrice")==DrawElliotPanel.ELLIOT_PANEL_ACTION_HANDLED && panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded(),"split price cell retains row selection and detail expansion");
-        Check(Text("Panel-DetailTitle")=="M15 の詳細","split selection shows the correct detail timeframe");
+        Check(Text("Panel-DetailTitle")=="波動詳細パネル｜M15","split selection shows the correct detail timeframe");
         panel.setExpanded(false);panel.onObjectClick("Panel-Row5-ElliotSubWave");
         Check(panel.getSelectedTimeFrame()==PERIOD_M5,"any split cell selects the corresponding timeframe");
-        Width=983;panel.draw();
-        Check(Objects.ContainsKey("Panel-Row5-Elliot") && !Objects.ContainsKey("Panel-Row5-ElliotDirection"),"panel width below 960 restores one wave column and removes split cells");
+        Width=851;panel.draw();
+        Check(Objects.ContainsKey("Panel-Row5-Elliot") && !Objects.ContainsKey("Panel-Row5-ElliotDirection"),"panel width below 828 restores one wave column and removes split cells");
         Check(Objects["Panel-Row5-Elliot"].texts[OBJPROP_TOOLTIP].Contains("▼3.iii[5][FE161.8%]<-12.5p>159.234"),"narrow fallback keeps the full established wave summary in its tooltip");
         Check(Objects["Panel-Row5-Elliot"].texts[OBJPROP_TOOLTIP].Contains("JPY:30.0p") && !Objects.ContainsKey("Panel-Row5-ElliotJpyPips"),"narrow fallback retains JPY conversion without stale split cell");
         Check(Text("Panel-HeaderElliot")=="Elliot" && panel.getSelectedTimeFrame()==PERIOD_M5,"narrow fallback preserves selected timeframe and original header");
-        Width=984;panel.draw();
-        Check(!Objects.ContainsKey("Panel-Row5-Elliot") && Objects.ContainsKey("Panel-Row5-ElliotDirection"),"960-pixel panel threshold restores split columns");
+        Width=852;panel.draw();
+        Check(!Objects.ContainsKey("Panel-Row5-Elliot") && Objects.ContainsKey("Panel-Row5-ElliotDirection"),"828-pixel panel threshold restores split columns");
         Check(panel.getSelectedTimeFrame()==PERIOD_M5 && panel.isSavedMode(),"resize never changes selected data source");
         return "PASS "+checks+" split panel assertions";
     }
@@ -1094,7 +1094,7 @@ public class SplitFormatterFixture {
         Check(Text("Panel-DetailLabel12")=="JPY換算" && Text("Panel-DetailValue12")=="—","saved panel adds missing JPY pips field");
         Check(panel.getSavedAlertId()==42,"saved alert identity is retained separately from bar time");
         Check(panel.getSelectedTimeFrame()==PERIOD_M5 && !Objects.ContainsKey("Panel-Row1-TimeFrame"),"saved source without M1 falls back to M5 without inventing a row");
-        Check(Text("Panel-Title").Contains("保存") && Text("Panel-DetailTitle")=="M5 の詳細","same panel switches title, rows and selected details");
+        Check(Text("Panel-Title").Contains("保存") && Text("Panel-DetailTitle")=="波動詳細パネル｜M5","same panel switches title, rows and selected details");
         Check(Objects.ContainsKey("Panel-Previous") && Objects.ContainsKey("Panel-Next") && Objects.ContainsKey("Panel-Live"),"saved navigation and current button appear together");
         Check(Text("Panel-StrengthTitle").Contains("履歴") && Number("Panel-StrengthLongMedium3",OBJPROP_COLOR)==clrAqua && Number("Panel-StrengthLongMedium4",OBJPROP_COLOR)==clrHotPink,"saved strength source and independent gap/delta colors retained");
         panel.onObjectClick("Panel-Row15-ElliotMainWave");
