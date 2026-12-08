@@ -1,3 +1,4 @@
+import { m5ParentWaveLabel, m5ParentRatio, m5ParentPips, m5ParentTime, m5ParentPrice, m5ParentTooltip, parentWaveExplanation } from "../lib/m5ParentWave";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { M5TimeFrame } from "../api/m5Types";
 import { m5StoredServerTime } from "../lib/m5CaptureQuality";
@@ -67,6 +68,16 @@ const groups: Group[] = [
     flagColumn("Wave種別", "is_wave_motive", "推進波", "修正波"),
     numberColumn("Wave数", "wave_count"), numberColumn("最新Wave index", "latest_wave_index"),
     textColumn("前回Wave最終", "previous_last_elliot_label"), numberColumn("保存Point数", "point_count"),
+  ] },
+  { id: "parent", label: "親波", columns: [
+    { label: "親波", summary: true, value: m5ParentWaveLabel, colorValue: m5ParentWaveLabel, tooltip: parentWaveExplanation,
+      render: (row, value) => <span title={m5ParentTooltip(row)}>{value}</span> },
+    { label: "親F / FE", summary: true, value: m5ParentRatio, tooltip: "親1は対象外。Fは直前、FEは二つ前の親区間との比率。" },
+    { label: "親値幅", summary: true, numeric: true, value: m5ParentPips, tooltip: parentWaveExplanation },
+    { label: "親起点 Server", value: (row) => m5ParentTime(row) },
+    { label: "親終点 Server", value: (row) => m5ParentTime(row, true) },
+    { label: "親起点価格", numeric: true, value: (row) => m5ParentPrice(row) },
+    { label: "親終点価格", numeric: true, value: (row) => m5ParentPrice(row, true) },
   ] },
   { id: "point", label: "最新ZigZag Point", columns: [
     { label: "F / FE（元番号に対応）", summary: true, minWidth: 140, value: m5FibonacciLabel },

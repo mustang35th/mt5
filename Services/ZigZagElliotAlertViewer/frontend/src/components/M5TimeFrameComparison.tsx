@@ -1,3 +1,4 @@
+import { m5ParentWaveLabel, m5ParentRatio, m5ParentPips, m5ParentTime, m5ParentPrice, m5ParentTooltip, parentWaveExplanation } from "../lib/m5ParentWave";
 import { useMemo, useState } from "react";
 import type { M5TimeFrame } from "../api/m5Types";
 import { m5StoredServerTime } from "../lib/m5CaptureQuality";
@@ -6,12 +7,12 @@ import { ElliottLabelText } from "./ElliottLabelText";
 import { PriceMovementCell } from "./PriceMovementCell";
 
 const STORAGE_KEY = "m5Observation.comparisonSections.v1";
-type Section = "point" | "ohlc" | "indicators";
+type Section = "parent" | "point" | "ohlc" | "indicators";
 type Sections = Record<Section, boolean>;
-const SECTION_LABELS: Record<Section, string> = { point: "最新ZigZag Point", ohlc: "OHLC", indicators: "指標詳細" };
+const SECTION_LABELS: Record<Section, string> = { parent: "親波", point: "最新ZigZag Point", ohlc: "OHLC", indicators: "指標詳細" };
 
 function readSections(): Sections {
-  const initial: Sections = { point: false, ohlc: false, indicators: false };
+  const initial: Sections = { parent: false, point: false, ohlc: false, indicators: false };
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && typeof saved === "object") {
@@ -88,14 +89,16 @@ export function M5TimeFrameComparison({ timeFrames }: { timeFrames: readonly M5T
     <h3 className="eyebrow">TIMEFRAME COMPARISON</h3>
     {warnings.length > 0 && <div className="m5-warning" role="alert"><strong>足構成を要確認（正常 {slots.filter((slot) => !slot.warning).length}/7足）</strong><ul>{warnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul></div>}
     <div className="m5-comparison-scroll" role="region" aria-label="7時間足比較表" tabIndex={0}>
-      <table className="m5-comparison"><thead><tr>{["時間足", "分析方向", "Elliott / 副次波", "Wave方向", "Wave状態・種別", "ZigZag Point", "EMA200", "値動き", "GMMA Trend/Cross", "Stochastic", "ATR14"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <table className="m5-comparison"><thead><tr>{["時間足", "分析方向", "Elliott / 副次波", "Wave方向", "Wave状態・種別", "親波", "親F / FE", "親値幅", "ZigZag Point", "EMA200", "値動き", "GMMA Trend/Cross", "Stochastic", "ATR14"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>{slots.map(({ id, label, timeFrame: row, warning }) => <tr key={id} data-timeframe={label} className={id === 5 ? "m5-anchor-row" : ""}>
           <th scope="row">{label}{id === 5 && <small>基準足</small>}{warning && <small className="m5-warning" title={warning}>要確認</small>}</th>
-          {!row ? <td colSpan={10}>{warning.includes("重複") ? "複数記録・要確認" : "未記録"}</td> : <>
+          {!row ? <td colSpan={13}>{warning.includes("重複") ? "複数記録・要確認" : "未記録"}</td> : <>
             <td><span className={`badge ${m5Direction(row.is_buy).toLowerCase()}`}>{m5Direction(row.is_buy)}</span></td>
             <td><ElliottLabelText label={m5WaveLabel(row)} mainLabel={row.latest_elliot_label}
               originalLabel={row.latest_point_org_elliot_label} /></td><td>{m5FlagLabel(row.is_wave_uptrend, "▲ 上昇", "▼ 下降")}</td>
             <td>{m5FlagLabel(row.is_wave_confirmed, "確定", "形成中")} / {m5FlagLabel(row.is_wave_motive, "推進波", "修正波")}</td>
+            <td className={row.parent_info_status === "AVAILABLE" ? row.parent_is_uptrend === 1 ? "m5-buy" : row.parent_is_uptrend === 0 ? "m5-sell" : "" : ""} title={m5ParentTooltip(row)}>{m5ParentWaveLabel(row)}</td>
+            <td title={parentWaveExplanation}>{m5ParentRatio(row)}</td><td title={parentWaveExplanation}>{m5ParentPips(row)}</td>
             <td>{m5FlagLabel(row.latest_point_is_added, "追加ポイント", "通常")}</td><td>{m5EmaLabel(row)}</td>
             <td><PriceMovementCell snapshot={row} timeFrame={label} /></td>
             <td>{m5Number(row.gmma_trend_count, 0)} / {m5Number(row.gmma_cross_count, 0)}</td>
@@ -110,6 +113,12 @@ export function M5TimeFrameComparison({ timeFrames }: { timeFrames: readonly M5T
     {sections.ohlc && <p className="m5-note">現在足OHLCは取得時点の途中経過です。後に確定したM5・上位足のOHLCと同一とは限りません。</p>}
     {Object.values(sections).some(Boolean) && <div className="m5-extra-timeframes">{slots.map(({ id, label, timeFrame: row }) => <article className="m5-extra-timeframe" key={id} aria-label={`${label} 保存値の詳細`}>
       <h4>{label}</h4>{!row ? <p>未記録・足構成を要確認</p> : <>
+        {sections.parent && <><h5>親波</h5><p className="m5-note">{parentWaveExplanation}</p><div className="m5-extra-fields">
+          <Field label="親波" value={m5ParentWaveLabel(row)} /><Field label="親F / FE" value={m5ParentRatio(row)} />
+          <Field label="親値幅" value={m5ParentPips(row)} />
+          <Field label="親起点 Server" value={m5ParentTime(row)} /><Field label="親終点 Server" value={m5ParentTime(row, true)} />
+          <Field label="親起点価格" value={m5ParentPrice(row)} /><Field label="親終点価格" value={m5ParentPrice(row, true)} />
+        </div></>}
         {sections.point && <><h5>最新ZigZag Point</h5><PointFields row={row} /></>}
         {sections.ohlc && <OhlcFields row={row} />}
         {sections.indicators && <><h5>指標詳細</h5><IndicatorFields row={row} /></>}

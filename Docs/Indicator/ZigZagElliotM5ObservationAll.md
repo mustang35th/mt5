@@ -93,7 +93,7 @@ M5専用SQLite
 | Run `strategy` | `M5_OBSERVATION_ALL` |
 | Run `strategy_version` | `M5_OBSERVATION_ALL_V1` |
 | 観測Profile識別子 | `M5_OBSERVATION_PROFILE_V1` |
-| Snapshot Hash形式識別子 | `M5_OBSERVATION_V3`（値動き保存対応。旧観測はV1／V2） |
+| Snapshot Hash形式識別子 | `M5_OBSERVATION_V4`（親波保存対応。旧観測はV1／V2／V3） |
 
 ### 4.1 保存時間足と順序
 
@@ -238,7 +238,7 @@ v1.03は初版4テーブルと、`previous_motive_sub_elliot_index`列追加後�
 | OHLC | 各時間足の現在形成足と直前確定足のOpen／High／Low／Close |
 | 指標 | Stochastic、GMMA、ATR14、EMA200の位置・傾き・距離・方向など |
 
-v1.03では7足それぞれに`previous_motive_sub_elliot_index INTEGER NULL`を追加し、観測時点の`Wave.getPreviousMotiveSubElliotIndex()`を保存する。現在2・3波では1波、現在4・5波では3波の副次波を確認し、該当する波番号`1`または`3`、副次波なし・対象外なら`0`を保存する。過去行は`NULL`（未記録）のままとする。保存時とDB制約で値を`0・1・3`に制限し、NULLは過去行用に許可する。v1.03のM5 INSERT・bind数は88。値動き8項目の追加後は96となり、H1は従来の87を維持する。
+v1.03では7足それぞれに`previous_motive_sub_elliot_index INTEGER NULL`を追加し、観測時点の`Wave.getPreviousMotiveSubElliotIndex()`を保存する。現在2・3波では1波、現在4・5波では3波の副次波を確認し、該当する波番号`1`または`3`、副次波なし・対象外なら`0`を保存する。過去行は`NULL`（未記録）のままとする。保存時とDB制約で値を`0・1・3`に制限し、NULLは過去行用に許可する。v1.03のM5 INSERT・bind数は88。値動き8項目の追加後は96、親波12項目の追加後は108となり、H1は従来の87を維持する。
 
 値動き対応版はM5観測の各時間足に、`is_price_movement_valid`、`price_movement_level`、`price_movement_average_range_pips`、`price_movement_reference_atr_pips`、`price_movement_activity_ratio`、`is_price_movement_spread_valid`、`price_movement_range_spread_ratio`、`price_movement_reference_bar_time`を保存する。`Oscillator.priceMovement`の保存時点の値を使用し、取得不能でも他の観測項目の保存は続ける。平均値幅・活動度の有効な0と未取得をフラグで区別し、スプレッド比較の有効性は別に保持する。
 
@@ -359,7 +359,11 @@ M5のCanonical Textには、実際の基準足・分析開始足・足数・足�
 
 v1.03はM5 Snapshot Hash形式を`M5_OBSERVATION_V2`とし、各時間足の既存スカラーの後に`previousMotiveSubElliotIndex`を追加する。Elliott計算・分析Profile・Runのschema_versionは変更しない。H1 Snapshot Hashの形式・値の構築順序は維持する。
 
-値動き保存対応ではM5 Snapshot Hash形式を`M5_OBSERVATION_V3`とし、M5の各時間足に値動き8項目を追加する。H1のSnapshot Hashと保存列は変更しない。過去のV1／V2の観測hashを再計算しない。
+値動き保存対応ではM5 Snapshot Hash形式を`M5_OBSERVATION_V3`とし、M5の各時間足に値動き8項目を追加した。親波保存対応では`M5_OBSERVATION_V4`とし、親波12項目を追加する。H1のSnapshot Hashと保存列は変更しない。過去のV1／V2／V3の観測hashを再計算しない。
+
+親波はチャートと共通の`ElliotParentWaveCalculator`で、最新点を含む同じ主波番号の区間から取得する。保存列は`parent_info_status`、`parent_wave_index`、`parent_wave_label`、`parent_is_uptrend`、`parent_pips_diff`、`parent_ratio_status`、`parent_ratio_type`、`parent_ratio`、`parent_start_time`、`parent_end_time`、`parent_start_rate`、`parent_end_rate`。時刻はServer基準。方向は上昇1・下降0・同値-1。親1の比率は対象外、偶数波は直前区間のF、その他の奇数波は二つ前の区間のFEとする。
+
+2つの状態列は`NOT_APPLICABLE`・`UNAVAILABLE`・`AVAILABLE`を保存し、旧行はNULLを維持する。副次波なしの場合は情報・比率とも対象外、境界不足は取得不可、比率の比較元だけ不足する場合は親区間を保存して比率のみ取得不可とする。取得していない数値はSQL NULLとし、有効な0と区別する。移行は既存のスキーマ準備トランザクション内で12列を追加する。Viewerは旧DBも読み取り専用で開き、列追加は収集側だけで行う。Runの`input_text`には`parentWaveSnapshot=V1`を記録する。
 
 取得品質5項目は`analysis_input_hash`と`snapshot_hash`へ含めない。同じ分析値でも実行環境・待ち時間・試行回数が変わるためである。品質行の整合は外部キー、同一トランザクション、Snapshot固定および保存テストで確認する。
 

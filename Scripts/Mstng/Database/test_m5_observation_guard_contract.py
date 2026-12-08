@@ -105,7 +105,8 @@ def is_allowed(db):
     if hashlib.sha256(text.encode()).hexdigest() not in (
             expected_schema_hash(), expected_schema_hash("getPreviousMotiveSubSchemaHash"),
             expected_schema_hash("getPriceMovementSchemaHash"),
-            expected_schema_hash("getJpyPipConversionSchemaHash")):
+            expected_schema_hash("getJpyPipConversionSchemaHash"),
+            expected_schema_hash("getParentWaveSchemaHash")):
         return False
     return not any(db.execute(sql).fetchone()[0] for sql in guard_queries())
 
@@ -215,11 +216,11 @@ class M5ObservationGuardContractTest(unittest.TestCase):
         bindings = dao.split("bool bindEntity(", 1)[1].split("int getInsertParameterCount()", 1)[0]
         fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)", bindings)
         bound_columns = [re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", field).lower() for field in fields]
-        for m5, count in ((False, 87), (True, 96)):
+        for m5, count in ((False, 87), (True, 108)):
             with self.subTest(m5=m5):
                 body = prefix
                 if not m5:
-                    body = re.sub(r"if \(this.(?:savePreviousMotiveSubElliot|savePriceMovement)\) \{.*?\}", "", body, flags=re.S)
+                    body = re.sub(r"if \(this.(?:savePreviousMotiveSubElliot|savePriceMovement|saveParentWave)\) \{.*?\}", "", body, flags=re.S)
                 sql = "".join(re.findall(r'(?:string sql =|sql \+=) "([^"]*)";', body))
                 columns = [part.strip() for part in sql.split("(", 1)[1].split(",")]
                 self.assertEqual(len(columns), count)

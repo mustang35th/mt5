@@ -165,7 +165,7 @@ public:
      */
     string getSnapshotHashVersion() const {
         if (this.isM5()) {
-            return "M5_OBSERVATION_V3";
+            return "M5_OBSERVATION_V4";
         }
 
         return "H1_OBSERVATION_V5";

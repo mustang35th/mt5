@@ -68,6 +68,12 @@ REQUIRED_COLUMNS = {
         created_at created_at_text
     """.split()),
 }
+# Optional additive columns: old DBs remain read-only and return unrecorded values.
+PARENT_WAVE_COLUMNS = (
+    "parent_info_status parent_wave_index parent_wave_label parent_is_uptrend "
+    "parent_pips_diff parent_ratio_status parent_ratio_type parent_ratio "
+    "parent_start_time parent_end_time parent_start_rate parent_end_rate"
+).split()
 MAX_SQLITE_INTEGER = (1 << 63) - 1
 QUERY_TIMEOUT_SECONDS = 10.0
 M5_RUN_PREDICATE = """
@@ -415,6 +421,8 @@ class M5ObservationDatabase:
             item = dict(row)
             # Legacy databases remain readable without a viewer-side migration.
             item.setdefault("previous_motive_sub_elliot_index", None)
+            for field in PARENT_WAVE_COLUMNS:
+                item.setdefault(field, None)
             item.update(price_movement_snapshot(row, movement_run))
             timeframes[row["observation_id"]].append(item)
         if columns[METRICS_TABLE]:

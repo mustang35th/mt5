@@ -53,7 +53,8 @@ public:
         if (schemaHash != getSupportedSchemaHash()
                 && schemaHash != getPreviousMotiveSubSchemaHash()
                 && schemaHash != getPriceMovementSchemaHash()
-                && schemaHash != getJpyPipConversionSchemaHash()) {
+                && schemaHash != getJpyPipConversionSchemaHash()
+                && schemaHash != getParentWaveSchemaHash()) {
             fromReason = "M5_DATABASE_REJECTED: unsupported or incomplete schema";
             return true;
         }
@@ -135,6 +136,13 @@ public:
      */
     static string getJpyPipConversionSchemaHash() {
         return "914592b26b409f2d9f2442a7d1822e5c28bfef1337ba5eb676b33672dde7fab2";
+    }
+
+    /**
+     * @return JPY換算対応構成へ親波12列を末尾追加した物理スキーマのSHA-256。
+     */
+    static string getParentWaveSchemaHash() {
+        return "9d1e98b18d9a72c8c3bcf086955316d4cb8e99bb693725764d298ad94f1151d0";
     }
 
 private:

@@ -280,13 +280,23 @@ def frame_fixture():
 
 
 def parent_fixture():
-    """Execute production boundary/ratio branches using synthetic point ownership."""
-    source = (ROOT / "Include/Mstng/Draw/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
+    """Execute the shared production calculator and its display adapter."""
+    data = (ROOT / "Include/Mstng/Elliot/ElliotParentWaveData.mqh").read_text(encoding="utf-8-sig")
+    fields = re.findall(r"^\s*(bool|int|string|datetime|double)\s+(\w+);", data, re.M)
+    result = "public class ElliotParentWaveData {\n" + "".join(
+        "public " + ("long" if kind == "datetime" else kind) + " " + name + ";\n" for kind, name in fields) + "}\n"
+    source = (ROOT / "Include/Mstng/Elliot/ElliotParentWaveCalculator.mqh").read_text(encoding="utf-8-sig")
     body = extracted_methods(source, ("fill", "fillAt", "validPoint", "previousBoundary"))
     body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
-    return ("public class ElliotPanelParentAdapter {\n"
-            "static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }\n"
-            + body + "}\n")
+    reset = "".join("fromRow." + name + "=" + ("false" if kind == "bool" else '""' if kind == "string" else "0") + ";" for kind, name in fields)
+    body = body.replace("ZeroMemory(fromRow);", reset)
+    result += ("public class ElliotParentWaveCalculator {\n"
+        "static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }\n" + body + "}\n")
+    source = (ROOT / "Include/Mstng/Draw/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
+    body = extracted_methods(source, ("fill", "fillAt"))
+    body = re.sub(r"\bWave\s*\*", "Wave ", body)
+    body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
+    return result + "public class ElliotPanelParentAdapter {\n" + body + "}\n"
 
 
 def table_fixture():

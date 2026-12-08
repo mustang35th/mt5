@@ -365,11 +365,11 @@ describe("M5 full-screen detail grid", () => {
     fireEvent.click(screen.getByRole("button", { name: "全画面グリッド" }));
     const table = screen.getByRole("table", { name: "M5詳細7時間足比較" });
     expect(Array.from(table.querySelectorAll("tbody tr")).map((row) => row.getAttribute("data-timeframe"))).toEqual(["MN1", "W1", "D1", "H4", "H1", "M15", "M5"]);
-    const summaryLabels = ["時間足", "分析方向", "EMA200方向", "Elliott / Sub", "Wave状態", "直前推進波の副次波", "最新点の取得種別",
+    const summaryLabels = ["時間足", "分析方向", "EMA200方向", "Elliott / Sub", "Wave状態", "直前推進波の副次波", "最新点の取得種別", "親波", "親F / FE", "親値幅",
       "F / FE（元番号に対応）", "pips差", "最新点価格", "値動き判定", "Oscillator Count", "Stochastic 短期 Count", "Stochastic 中期 Count", "Stochastic 長期 Count", "GMMA Trend", "GMMA Cross"];
     const columnLabels = () => Array.from(table.querySelectorAll("thead tr:last-child th")).map((header) => header.textContent);
     expect(columnLabels()).toEqual(summaryLabels);
-    expect(Array.from(table.querySelectorAll("tbody tr")).every((row) => row.children.length === 17)).toBe(true);
+    expect(Array.from(table.querySelectorAll("tbody tr")).every((row) => row.children.length === summaryLabels.length)).toBe(true);
     expect(within(table).getByRole("columnheader", { name: "Wave状態" })).toHaveAttribute("title", expect.stringContaining("\n形成中：最新Waveは未確定です。"));
     expect(table.querySelector("td[title]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "その他指標" }));

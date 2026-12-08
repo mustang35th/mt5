@@ -126,7 +126,7 @@ class ObservationProfileContractTest(unittest.TestCase):
         self.assertNotRegex(profile, r"static\s+ENUM_TIMEFRAMES\s+anchorTimeFrame")
         self.assertIn("return PERIOD_M15;", profile)
         self.assertIn("return PERIOD_M5;", profile)
-        self.assertIn('return "M5_OBSERVATION_V3";', profile)
+        self.assertIn('return "M5_OBSERVATION_V4";', profile)
         self.assertNotIn("PERIOD_M30", profile)
 
     def test_quality_is_not_part_of_snapshot_hash(self):

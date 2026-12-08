@@ -58,9 +58,12 @@ def migrate(db, fail_after=None):
             raise sqlite3.OperationalError("injected failure during migration")
 
 
-def insert_contract(m5):
+def insert_contract(m5, include_parent=False):
     body = method(DAO, "buildInsertSql").split('sql += ") VALUES (";', 1)[0]
     bindings = method(DAO, "bindEntity")
+    if not m5 or not include_parent:
+        body = re.sub(r"(?m)^        if \(this\.saveParentWave\) \{.*?^        \}", "", body, flags=re.S)
+        bindings = re.sub(r"(?m)^        if \(isBound && this\.saveParentWave\) \{.*?^        \}", "", bindings, flags=re.S)
     if not m5:
         body = re.sub(r"if \(this\.(?:savePreviousMotiveSubElliot|savePriceMovement)\) \{.*?\}",
                       "", body, flags=re.S)

@@ -11,6 +11,7 @@
 
 #include <Mstng\Database\Dao\ZigZagElliotObservationAddedPointMigration.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationJstMigration.mqh>
+#include <Mstng\Database\Dao\ZigZagElliotObservationParentWaveMigration.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationPointDetailsMigration.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationPreviousMotiveSubMigration.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationPriceMovementMigration.mqh>
@@ -31,6 +32,7 @@ public:
         this.databaseHandle = fromDatabaseHandle;
         this.savePreviousMotiveSubElliot = false;
         this.savePriceMovement = false;
+        this.saveParentWave = false;
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -196,6 +198,12 @@ public:
             return false;
         }
 
+        if (fromCurrentSchemaOnly
+                && !ZigZagElliotObservationParentWaveMigration::execute(this.databaseHandle)) {
+            return false;
+        }
+
+        this.saveParentWave = fromCurrentSchemaOnly;
         this.savePreviousMotiveSubElliot = fromCurrentSchemaOnly;
         this.savePriceMovement = fromCurrentSchemaOnly;
 
@@ -289,6 +297,9 @@ private:
     /** M5専用の値動き列を保存する場合true。 */
     bool savePriceMovement;
 
+    /** M5専用の親波区間を保存する場合true。 */
+    bool saveParentWave;
+
     /** ロガー。 */
     Logger logger;
 
@@ -343,6 +354,21 @@ private:
             sql += ", price_movement_average_range_pips, price_movement_reference_atr_pips";
             sql += ", price_movement_activity_ratio, is_price_movement_spread_valid";
             sql += ", price_movement_range_spread_ratio, price_movement_reference_bar_time";
+        }
+
+        if (this.saveParentWave) {
+            sql += ", parent_info_status";
+            sql += ", parent_wave_index";
+            sql += ", parent_wave_label";
+            sql += ", parent_is_uptrend";
+            sql += ", parent_pips_diff";
+            sql += ", parent_ratio_status";
+            sql += ", parent_ratio_type";
+            sql += ", parent_ratio";
+            sql += ", parent_start_time";
+            sql += ", parent_end_time";
+            sql += ", parent_start_rate";
+            sql += ", parent_end_rate";
         }
 
         sql += ") VALUES (";
@@ -850,13 +876,111 @@ private:
             isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.priceMovementReferenceBarTime);
         }
 
+        if (isBound && this.saveParentWave) {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveLabel);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentIsUptrend);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentPipsDiff);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioStatus);
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE" && fromEntity.parentRatioType != "") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioType);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE" && fromEntity.parentRatioStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatio);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartTime);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndTime);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartRate);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
+        if (isBound && this.saveParentWave) {
+            if (fromEntity.parentInfoStatus == "AVAILABLE") {
+                isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndRate);
+            } else {
+                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                index++;
+            }
+        }
+
         return isBound && index == this.getInsertParameterCount();
     }
 
     /**
      * 保存用途に対応するINSERTパラメーター数を返す。
      *
-     * @return H1は87、M5は96。
+     * @return H1は87、M5は108。
      */
     int getInsertParameterCount() {
         int count = 87;
@@ -865,6 +989,10 @@ private:
         }
         if (this.savePriceMovement) {
             count += 8;
+        }
+
+        if (this.saveParentWave) {
+            count += 12;
         }
 
         return count;

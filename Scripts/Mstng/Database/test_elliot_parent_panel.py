@@ -5,6 +5,8 @@ Native MQL compilation remains a separate check; chart/font APIs are substitutes
 """
 
 import unittest
+import re
+from test_m5_observation_history_reader import ROOT, extracted_methods
 
 import test_elliot_panel as panel_tests
 
@@ -14,10 +16,23 @@ from test_elliot_panel import (
 )
 
 
+def saved_parent_fixture():
+    """Exercise production capture branching against the same calculator as the chart."""
+    entity = (ROOT / "Include/Mstng/Database/Entity/ZigZagElliotObservationTimeFrameEntity.mqh").read_text(encoding="utf-8-sig")
+    fields = re.findall(r"^\s*(string|int|double|datetime) (parent\w+);", entity, re.M)
+    result = "public class ZigZagElliotObservationTimeFrameEntity {" + "".join(
+        "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"
+    source = (ROOT / "Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+    body = extracted_methods(source, ("fillParentWave",))
+    body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
+    body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
+    return result + "public class SavedParent : MqlApi {" + body + "}\n"
+
+
 class ElliotParentPanelTests(unittest.TestCase):
     def test_parent_boundaries_use_entire_groups_and_correct_reference_waves(self):
         source = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                  + API + table_fixture() + panel_data_fixture() + live_fixture() + r'''
+                  + API + table_fixture() + panel_data_fixture() + live_fixture() + saved_parent_fixture() + r'''
 public class ParentFixture {
     static int checks;
     static void Check(bool value,string message) { checks++;if(!value) throw new Exception(message); }
@@ -85,6 +100,24 @@ public class ParentFixture {
         row.hasParentWave=true;row.hasParentRatio=true;ElliotPanelParentAdapter.fill(null,row);
         Check(!row.hasParentWave && !row.hasParentRatio && row.parentWaveIndex==-1,"failed refresh invalidates previous parent");
         row.clear();Check(row.parentStartTime==0 && row.parentWaveLabel=="" && !row.hasParentWave,"row reset clears parent snapshot");
+        wave=Make(new int[]{0,1,1,1,2,3,3,3},new double[]{100,100.4,100.2,101,100.5,101,100.8,102});
+        wave.point.subElliotLabel="iii";
+        var saved=new ZigZagElliotObservationTimeFrameEntity();
+        SavedParent.fillParentWave(wave,wave.point,saved);
+        ElliotPanelParentAdapter.fill(wave,row);
+        Check(saved.parentInfoStatus=="AVAILABLE" && saved.parentRatioStatus=="AVAILABLE" && saved.parentRatioType=="FE","saved parent states");
+        Check(saved.parentPipsDiff==row.parentPipsDiff && saved.parentRatio==row.parentRatio && saved.parentStartTime==row.parentStartTime,"chart and saved values match");
+        wave.point.subElliotLabel="";saved=new ZigZagElliotObservationTimeFrameEntity();
+        SavedParent.fillParentWave(wave,wave.point,saved);Check(saved.parentInfoStatus=="NOT_APPLICABLE","no subwave is not missing data");
+        wave=Make(new int[]{0,1,1},new double[]{100,100.4,101});wave.point.subElliotLabel="i";
+        saved=new ZigZagElliotObservationTimeFrameEntity();SavedParent.fillParentWave(wave,wave.point,saved);
+        Check(saved.parentInfoStatus=="AVAILABLE" && saved.parentRatioStatus=="NOT_APPLICABLE" && saved.parentPipsDiff==100,"wave one retains span without ratio");
+        wave=Make(new int[]{0,1,2,3},new double[]{100,100,99,101});wave.point.subElliotLabel="iii";
+        saved=new ZigZagElliotObservationTimeFrameEntity();SavedParent.fillParentWave(wave,wave.point,saved);
+        Check(saved.parentInfoStatus=="AVAILABLE" && saved.parentRatioStatus=="UNAVAILABLE","missing denominator retains parent span");
+        wave=Make(new int[]{0,1,2,-1,3},new double[]{100,101,100.5,101,102});wave.point.subElliotLabel="iii";
+        saved=new ZigZagElliotObservationTimeFrameEntity();SavedParent.fillParentWave(wave,wave.point,saved);
+        Check(saved.parentInfoStatus=="UNAVAILABLE","missing parent boundary distinguished");
         return "PASS "+checks+" parent boundary assertions";
     }
 }

@@ -2170,6 +2170,7 @@ private:
 
         if (this.observationProfile.isM5()) {
             inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
+            inputText += "|parentWaveSnapshot=V1";
         }
 
         return inputText;
