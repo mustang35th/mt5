@@ -1,16 +1,16 @@
 # H1値幅一覧：2021年からの親波・副次波
 
-作成日：2026-12-06／更新日：2026-12-07
+作成日：2026-12-06／更新日：2026-12-08
 
 ## 集計条件
 
 - 期間：2021-01-01以上、2026-10-01未満（69か月、MT5サーバー時刻）。
-- 対象：USDJPY・EURUSD・GBPJPY・EURJPY・AUDJPY・NZDJPY、H1。既存5ペアは各35,783観測、NZDJPYは35,782観測を使用。
+- 対象：USDJPY・EURUSD・GBPJPY・EURJPY・AUDJPY・NZDJPY・CADJPY・CHFJPY・GBPUSD、H1。最初の5ペアとGBPUSDは各35,783観測、NZDJPY・CADJPYは各35,782観測、CHFJPYは35,756観測を使用。
 - AUDJPYの親波は新版で同内容の確定／未確定候補3観測・2キーを対応付け、全期間の追跡・集計・再検証を完了した。
 - 収集条件：1分足OHLC・Wave数5・最大取得本数200000・許容遅延60秒。再収集・再分析は行っていない。
 - 値幅は初回完了確認時の各区間の絶対値。単位は通貨ペア本来のpipsで、JPY換算ではない。上昇・下降を合算する。
 - 親波は第1・第3・第5波、副次波はi・iii・v。第2・第4波や調整波は対象外。
-- 親波はUSDJPY・EURUSD・GBPJPY・EURJPYが `FIRST_GAP_FREE_COMPLETION_V2`、AUDJPY・NZDJPYが `FIRST_GAP_FREE_EQUIVALENT_COMPLETION_V3`。新版は同内容候補の識別を追加し、欠測・完了・波番号変更・期間による採用条件は維持する。副次波は既存V3の形状単位の主集計。
+- 親波はUSDJPY・EURUSD・GBPJPY・EURJPYが `FIRST_GAP_FREE_COMPLETION_V2`、AUDJPY・NZDJPY・CADJPY・CHFJPY・GBPUSDが `FIRST_GAP_FREE_EQUIVALENT_COMPLETION_V3`。新版は同内容候補の識別を追加し、欠測・完了・波番号変更・期間による採用条件は維持する。副次波は既存V3の形状単位の主集計。
 - 中央値はP50。P75・P90はそれぞれ分布の75%点・90%点で、位置 `(n-1) × 割合` の線形補間。表示は小数第1位に丸める。
 
 ## 親波
@@ -35,6 +35,15 @@
 | NZDJPY | 第1波 | 191 | 125.8 | 142.0 | 182.9 | 249.5 |
 | NZDJPY | 第3波 | 108 | 143.1 | 155.5 | 195.3 | 251.0 |
 | NZDJPY | 第5波 | 67 | 102.5 | 113.0 | 145.2 | 179.7 |
+| CADJPY | 第1波 | 202 | 130.1 | 157.6 | 209.0 | 286.2 |
+| CADJPY | 第3波 | 98 | 143.8 | 157.9 | 201.1 | 257.8 |
+| CADJPY | 第5波 | 56 | 121.7 | 153.0 | 208.9 | 274.1 |
+| CHFJPY | 第1波 | 186 | 151.0 | 184.1 | 233.7 | 321.0 |
+| CHFJPY | 第3波 | 84 | 173.9 | 210.4 | 268.2 | 379.6 |
+| CHFJPY | 第5波 | 63 | 138.8 | 159.7 | 194.2 | 245.4 |
+| GBPUSD | 第1波 | 205 | 128.7 | 141.8 | 176.1 | 222.5 |
+| GBPUSD | 第3波 | 109 | 158.7 | 174.9 | 217.3 | 290.1 |
+| GBPUSD | 第5波 | 67 | 105.8 | 134.9 | 144.7 | 222.0 |
 
 ## 副次波
 
@@ -60,6 +69,15 @@
 | NZDJPY | i | 282 | 81.9 | 94.9 | 114.1 | 159.5 |
 | NZDJPY | iii | 169 | 98.3 | 113.6 | 141.2 | 182.6 |
 | NZDJPY | v | 31 | 97.8 | 107.1 | 144.0 | 160.3 |
+| CADJPY | i | 252 | 87.5 | 99.5 | 126.6 | 169.7 |
+| CADJPY | iii | 159 | 112.9 | 128.0 | 169.7 | 217.8 |
+| CADJPY | v | 29 | 118.9 | 115.7 | 144.5 | 163.2 |
+| CHFJPY | i | 286 | 110.6 | 123.9 | 157.7 | 203.8 |
+| CHFJPY | iii | 184 | 141.0 | 167.2 | 205.2 | 280.6 |
+| CHFJPY | v | 24 | 148.1 | 165.1 | 228.9 | 280.8 |
+| GBPUSD | i | 269 | 92.8 | 107.2 | 128.7 | 169.3 |
+| GBPUSD | iii | 170 | 100.6 | 125.8 | 159.0 | 204.1 |
+| GBPUSD | v | 20 | 118.5 | 129.4 | 158.6 | 206.5 |
 
 ## 波番号が変わった副次波
 
@@ -73,6 +91,9 @@
 | EURJPY | CHANGED | 26 | 121.3 | 133.9 | 155.8 | 180.4 |
 | AUDJPY | CHANGED | 39 | 74.9 | 104.3 | 139.9 | 186.9 |
 | NZDJPY | CHANGED | 26 | 97.0 | 101.5 | 133.8 | 145.4 |
+| CADJPY | CHANGED | 35 | 84.4 | 93.5 | 103.8 | 166.9 |
+| CHFJPY | CHANGED | 31 | 117.0 | 146.3 | 157.4 | 282.5 |
+| GBPUSD | CHANGED | 23 | 114.5 | 130.2 | 141.9 | 207.5 |
 
 ## 既存3ペアの親波追加期間と重複期間の照合
 
@@ -97,13 +118,16 @@
 - EURJPYの副次波主集計には欠測の影響がある形状を22件含む。
 - AUDJPYの副次波主集計には欠測の影響がある形状を12件含む。
 - NZDJPYの副次波主集計508形状には欠測の影響がある形状を40件含む。それらを除いた468形状の参考集計も保存した。
+- CADJPYの副次波主集計475形状には欠測の影響がある形状を30件含む。それらを除いた445形状の参考集計も保存した。
+- CHFJPYの副次波主集計525形状には欠測の影響がある形状を96件含む。それらを除いた429形状の参考集計も保存した。
+- GBPUSDの副次波主集計482形状には欠測の影響がある21形状を含む。それらを除く461形状の参考集計も保存した。
 - 親波と副次波は採用ルール・重複排除の単位が異なる。同じ親子を一対一で対応させた標本ではなく、件数・値幅を単純に割って親波内の構成比とは解釈しない。
 - 波動全体の値幅であり、エントリー後に残っている値幅を表すものではない。閾値はこの一覧だけで確定しない。
-- 以前の[45か月一覧](H1WavePipsSummary20230101To20260930.md)は保持する。親波結果は元DBをコピーした専用DBへ保存し、元観測DB・既存45か月DB・既存3ペアの副次波DBは更新しない。追加3ペアの副次波は新しい専用DBへ保存した。
+- 以前の[45か月一覧](H1WavePipsSummary20230101To20260930.md)は保持する。親波結果は元DBをコピーした専用DBへ保存し、元観測DB・既存45か月DB・既存3ペアの副次波DBは更新しない。追加6ペアの副次波は新しい専用DBへ保存した。
 
 ## 保存・検証と再実行
 
-6ペアすべて、全期間の追跡・採用明細・集計値を各ペアの専用 `elliot-wave-history.sqlite` へ保存した。AUDJPY・NZDJPYの新版は各`parent-v3/`に保存し、AUDJPYの旧版の集計保留DBも保持している。元観測からの全件再実行による読み戻し検証、SQLite整合性・外部キー検証、入力ファイルのSHA-256不変確認を実施した。
+9ペアすべて、全期間の追跡・採用明細・集計値を各ペアの専用 `elliot-wave-history.sqlite` へ保存した。AUDJPY・NZDJPY・CADJPY・CHFJPY・GBPUSDの新版は各`parent-v3/`に保存し、AUDJPYの旧版の集計保留DBも保持している。元観測からの全件再実行による読み戻し検証、SQLite整合性・外部キー検証、入力ファイルのSHA-256不変確認を実施した。
 
 2021年・2022年・重複45か月の派生集計は同じV2処理で読取専用生成し、JSONへ保存した。これらの期間別結果はDBの追加集計runとしては保存していない。
 
@@ -115,6 +139,9 @@
 | EURJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/parent/full-result.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/subwaves/full-result.json) |
 | AUDJPY | [新版の親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/aggregate-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/subwaves/full-result.json) |
 | NZDJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/subwaves/full-result.json) |
+| CADJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/subwaves/full-result.json) |
+| CHFJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/subwaves/full-result.json) |
+| GBPUSD | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/subwaves/full-result.json) |
 
 `output` 配下はローカルの検証成果物でGit管理対象外。既存3ペアの実行・集計手順は次のとおり。
 
@@ -139,4 +166,22 @@ python -X utf8 -B output/elliot-parent-history-3pairs-20210101-20260930/summariz
 
 2021〜2026年の年別結果を、全期間と同じ最終分類時点で読取専用生成した。親波の年別合計は366件。副次波の年別合計は506形状で、年をまたぐ完了確認2形状（i：50.1 pips・76.5 pips）を加えると全期間の508形状と一致する。年別明細と全期間明細の値も一致した。
 
-品質・年別値幅・既存バックアップの記録は[追加15ペアの検証記録](H1GmoWaveHistory20210101To20260930.md)を参照。検証済み6ペアの価格ソースはいずれもOANDA MT5であり、GMO価格ではない。
+## CADJPYの追加検証
+
+35,782観測のDB保存・読み戻し検証と、事前確認239観測との一致を確認した。親波356件、副次波475形状を採用し、元観測からの再計算と保存後の読み戻し検証を完了した。副次波では期間外26形状と、関連キーの初回完了形状が異なる3形状を既存ルールで除外した。
+
+年別合計は親波355件、副次波473形状。年をまたいで完了確認した親波1件（第5波182.0 pips）、副次波2形状（iii 194.0 pips、i 133.3 pips）を加えると全期間件数に一致する。採用明細にも差はない。
+
+CADJPYの全期間・年別49区分について、元の採用値幅から10進数で中央値・平均・P75・P90を再計算し、表示の四捨五入を照合した。副次波iの中央値は87.45 pipsで、表示は87.5 pips。DBの統計値・採用ルールは変更していない。
+
+品質・年別値幅・既存バックアップの記録は[追加15ペアの検証記録](H1GmoWaveHistory20210101To20260930.md)を参照。検証済み9ペアの価格ソースはいずれもOANDA MT5であり、GMO価格ではない。
+
+## CHFJPYの追加検証
+
+35,756観測のDB保存・読み戻し検証と、事前確認239観測との一致を確認した。親波333件、副次波525形状を採用した。元観測からの再計算と保存後の検証を完了し、全期間・年別49区分の表示値を10進数で独立に照合した。
+
+年別合計は親波333件、副次波518形状。年をまたぐ完了確認は親波0件、副次波7形状で、それらを加えると全期間件数に一致する。採用明細の値にも差はない。
+
+## GBPUSDの追加検証
+
+35,783観測のDB保存・読み戻し検証、事前確認239観測との一致、親波381件・副次波482形状の追跡と集計を検証した。年別合計は親波381件・副次波480形状で、年をまたぐ完了確認の親波0件・副次波2形状を加えると全期間に一致する。全期間・年別49区分の統計・表示値も採用明細の価格から10進数で照合した。
