@@ -1,0 +1,130 @@
+"""Exercise production Monitor ranking and round gating with controlled quotes."""
+import re
+import unittest
+
+from test_elliot_panel import syntax
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
+
+
+def selection_fixture(name='ZigZagElliotMonitorSelection'):
+    source = (MONITOR / (name + '.mqh')).read_text(encoding='utf-8-sig')
+    result = 'public class ' + name + ':Api {\n'
+    for kind, field in re.findall(r'^    (datetime|bool|string|int|double) (\w+);', source, re.M):
+        result += 'public ' + syntax(kind) + ' ' + field + ';\n'
+    if name + '()' in source:
+        result += 'public ' + name + '(){' + syntax(method(source, name)) + '}\n'
+    for match in re.finditer(r'^    (void|int|bool|string) (\w+)\((.*?)\)(?: const)? \{', source, re.M | re.S):
+        signature = syntax(match[0].strip()).replace(') const', ')')
+        body = syntax(method(source, match[2]))
+        body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
+        body = body.replace('prepareAutoDisplay(*state,', 'prepareAutoDisplay(state,')
+        result += 'public ' + signature + body + '}\n'
+    return result + '}\n'
+
+
+PRIORITY_API = r'''
+public class H1RangeWarning {
+ public int parentWaveIndex=3,sampleCount=50;
+ public bool hasPips=true;public double pips=50,p50=80,p75=100;
+}
+'''
+
+
+class MonitorSelectionTests(unittest.TestCase):
+    def test_ranking_round_expiry_and_single_selection(self):
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Api {
+ public const int ZIGZAG_MONITOR_ENTRY=2;
+ public const double EMPTY_VALUE=2147483647;
+ public static long currentBar=60;
+ public static double MathAbs(double value){return Math.Abs(value);}
+ public static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}
+ public static int StringCompare(string first,string second){return String.CompareOrdinal(first,second);}
+ public static string StringFormat(string format,params object[] values){return format;}
+}
+''' + PRIORITY_API + selection_fixture('ZigZagElliotMonitorPriority') + r'''
+public class ZigZagElliotMonitorResult {
+ public bool completed=true;public long barTime=60;public int status=2;
+ public ZigZagElliotMonitorPriority priority=new ZigZagElliotMonitorPriority();
+}
+public class EvaluationState {public long barTime=60;public bool isProcessed(long time){return barTime==time;}}
+public class ZigZagElliotMonitorSymbolState {
+ public string canonicalSymbolName,chartStatus="選定待ち";public bool displayDirty,quote=true;
+ public double spread=1;public EvaluationState evaluationState=new EvaluationState();
+ public ZigZagElliotMonitorResult result=new ZigZagElliotMonitorResult();
+}
+public class CArrayObj:List<ZigZagElliotMonitorSymbolState> {
+ public int Total(){return Count;}public ZigZagElliotMonitorSymbolState At(int index){return this[index];}
+}
+public class ZigZagElliotMonitorProgress:Api {public static long getCurrentBarTime(){return currentBar;}}
+public class ZigZagElliotMonitorEvaluator:Api {
+ public int calls;public bool rollOver;
+ public bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState state,long time){
+  calls++;if(rollOver)currentBar+=60;state.result.priority.spreadPips=state.spread;
+  return state.quote && state.spread<=3;
+ }
+}
+''' + selection_fixture() + r'''
+public class Fixture:Api {
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ static ZigZagElliotMonitorSymbolState Make(string name,double range=50,double median=80,double spread=1){
+  var state=new ZigZagElliotMonitorSymbolState{canonicalSymbolName=name,spread=spread};
+  state.result.priority.capture(new H1RangeWarning{pips=range,p50=median});return state;
+ }
+ public static string Run(){
+  var a=Make("USDJPY",50,80,2);var b=Make("EURUSD",100,80,0.1);
+  var c=Make("GBPJPY",50,80,1);var states=new CArrayObj{a,b,c};
+  var selection=new ZigZagElliotMonitorSelection();var evaluator=new ZigZagElliotMonitorEvaluator();
+  selection.begin(60,states);c.result.completed=false;
+  Check(selection.select(states,evaluator,true)==-1 && !selection.finished && evaluator.calls==0,"all symbols must finish");
+  c.result.completed=true;c.result.barTime=0;
+  Check(selection.select(states,evaluator,true)==-1,"stale result excluded");
+  c.result.barTime=60;c.evaluationState.barTime=0;
+  Check(selection.select(states,evaluator,true)==-1,"processed bar must match");
+  c.evaluationState.barTime=60;
+  Check(selection.select(states,evaluator,true)==2,"P75 category first then spread ratio");
+  Check(selection.select(states,evaluator,true)==-1 && evaluator.calls==3,"select only once per M1");
+  selection.recordDisplay("USDJPY","上限");Check(selection.displayedSymbol=="","failed open not retained");
+  selection.recordDisplay("USDJPY","既存表示");c.spread=2;selection.reset();selection.begin(60,states);
+  Check(selection.select(states,evaluator,true)==0,"same cost retains displayed pair");
+  selection.displayedSymbol="";selection.reset();selection.begin(60,states);
+  Check(selection.select(states,evaluator,true)==2,"canonical name resolves ties independently of scan order");
+  a.result.priority.capture(new H1RangeWarning{p50=0});c.quote=false;selection.reset();selection.begin(60,states);
+  Check(selection.select(states,evaluator,true)==1,"known over P75 precedes unknown; bad quote excluded");
+  b.result.priority.capture(new H1RangeWarning{hasPips=false});selection.reset();selection.begin(60,states);
+  Check(selection.select(states,evaluator,true)==1,"unknown candidates use name tie break, not raw pips");
+  selection.reset();selection.begin(60,states);Check(selection.select(states,evaluator,false)==-1 && selection.finished
+   && selection.message.Contains("自動表示OFF"),"OFF still reports priority without opening");
+  selection.reset();selection.begin(60,states);foreach(var state in states)state.result.status=1;
+  Check(selection.select(states,evaluator,true)==-1 && selection.message.Contains("候補なし"),"no ENTRY no switch");
+  selection.reset();selection.begin(60,states);a.result.completed=false;currentBar=120;
+  Check(selection.select(states,evaluator,true)==-1,"minute boundary cannot select old results");
+  a.chartStatus="選定待ち";selection.begin(120,states);
+  Check(selection.message.Contains("未完了") && a.chartStatus=="前回M1見送り","incomplete round visibly expires");
+  Check(selection.select(states,evaluator,true)==-1,"old results not reused in new round");
+  currentBar=60;selection.reset();selection.begin(60,states);a.result.completed=true;
+  foreach(var state in states){state.result.status=2;state.quote=false;}
+  Check(selection.select(states,evaluator,true)==-1 && selection.finished,"all quotes invalid no open");
+  selection.reset();selection.begin(60,states);a.quote=true;evaluator.rollOver=true;
+  Check(selection.select(states,evaluator,true)==-1,"minute changed during preflight no open");
+  var priority=new ZigZagElliotMonitorPriority();
+  foreach(double bad in new[]{0.0,-1.0,double.NaN,double.PositiveInfinity,EMPTY_VALUE}){
+   priority.capture(new H1RangeWarning{p50=bad});Check(priority.getCategory()==2,"invalid median is unknown");
+  }
+  priority.capture(new H1RangeWarning{pips=100});Check(priority.getCategory()==1,"P75 equality is extended category");
+  priority.capture(new H1RangeWarning{parentWaveIndex=2});Check(priority.getCategory()==2,"corrective wave has no impulse statistics");
+  selection.reset();currentBar=60;states.Add(null);selection.begin(60,states);
+  Check(selection.select(states,evaluator,true)==-1,"missing target never counts as complete");
+  return "PASS selection";
+ }
+}
+'''
+        self.assertIn('PASS selection', run_csharp(source, '[Fixture]::Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

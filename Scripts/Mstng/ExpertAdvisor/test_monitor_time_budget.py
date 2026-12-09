@@ -3,6 +3,7 @@ import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
 from test_monitor_scan_cycle import scan_cycle_fixture
+from test_monitor_selection import selection_fixture, PRIORITY_API
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
@@ -13,6 +14,9 @@ class MonitorTimeBudgetTests(unittest.TestCase):
             encoding='utf-8-sig'), 'processNext'))
         body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
         body = body.replace('evaluate(*state,', 'evaluate(state,')
+        body = body.replace('*this.selectedStates', 'this.selectedStates')
+        body = body.replace('prepareAutoDisplay(*selected,', 'prepareAutoDisplay(selected,')
+        body = body.replace('__FUNCTION__', '"processNext"')
         body = body.replace('ZigZagElliotMonitorResult result;',
                             'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
         source = r'''
@@ -23,13 +27,20 @@ public class Api {
  public static ulong now;
  public static ulong GetTickCount64(){return now;}
  public static object GetPointer(object value){return value;}
+ public const double EMPTY_VALUE=2147483647;
+ public static double MathAbs(double value){return Math.Abs(value);}
+ public static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}
+ public static int StringCompare(string first,string second){return String.CompareOrdinal(first,second);}
+ public static string StringFormat(string format,params object[] values){return format;}
+ public static string TimeToString(long value){return value.ToString();}
 }
-''' + scan_cycle_fixture() + r'''
+''' + scan_cycle_fixture() + PRIORITY_API + selection_fixture('ZigZagElliotMonitorPriority') + selection_fixture().replace('CArrayObj', 'States').replace('ZigZagElliotMonitorEvaluator', 'Evaluator') + r'''
 public class Context {public void setSymbolName(string name){}}
-public class EvaluationState {public ulong nextRetryTick;public bool isRetryDue(ulong now){return now>=nextRetryTick;}}
+public class EvaluationState {public ulong nextRetryTick;public long processed;public bool isRetryDue(ulong now){return now>=nextRetryTick;}public bool isProcessed(long bar){return processed==bar;}}
 public class ZigZagElliotMonitorResult {
  public bool analysisAttempted,completed,isBuy;public int status;
- public long evaluatedAtSrv;public double durationMs;
+ public long evaluatedAtSrv,barTime;public double durationMs;
+ public ZigZagElliotMonitorPriority priority=new ZigZagElliotMonitorPriority();
  public void reset(){analysisAttempted=completed=isBuy=false;status=0;}
 }
 public class ZigZagElliotMonitorSymbolState {
@@ -37,7 +48,7 @@ public class ZigZagElliotMonitorSymbolState {
  public Context marketContext=new Context();public ulong cost=10;
  public EvaluationState evaluationState=new EvaluationState();
  public bool baselineReady,lastEntryIsBuy,skip,heavy,displayDirty,complete=true;public int id,status;
- public long lastEntryTime;public ZigZagElliotMonitorResult result;
+ public long lastEntryTime;public ZigZagElliotMonitorResult result=new ZigZagElliotMonitorResult();
 }
 public class States : List<ZigZagElliotMonitorSymbolState> {
  public int Total(){return Count;}
@@ -62,18 +73,22 @@ public class ZigZagElliotMonitorNotification {
 }
 public class Evaluator : Api {
  public List<int> visits=new List<int>();public int heavyCalls;
+ public bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState state,long bar){return true;}
  public bool evaluate(ZigZagElliotMonitorSymbolState state,ZigZagElliotMonitorResult result,object observer){
   visits.Add(state.id);now+=state.cost;
   if(state.skip)return false;
   result.analysisAttempted=state.heavy;result.completed=state.complete;
   result.status=state.status;result.isBuy=true;result.evaluatedAtSrv=123;
+  result.barTime=1;if(result.completed)state.evaluationState.processed=1;
   if(state.heavy)heavyCalls++;
   return true;
  }
 }
+public class Logger {public void info(string method,string message){}}
 public class Controller : Api {
  public bool initialized=true,executing,monitoring=true,autoOpen=true;
  public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();
+ public ZigZagElliotMonitorSelection selection=new ZigZagElliotMonitorSelection();public Logger logger=new Logger();
  public int nextIndex {get{return scanCycle.nextIndex;}set{scanCycle.nextIndex=value;}}
  public int lastOpenCount,updates;public long lastEvaluationTime;
  public States selectedStates=new States();public Evaluator evaluator=new Evaluator();
@@ -110,7 +125,7 @@ public class Fixture : Api {
    controller.selectedStates[2].heavy=true;controller.processNext();
    Check(controller.evaluator.visits.Count==2 && controller.evaluator.heavyCalls==1 && controller.nextIndex==2,"stop after heavy even waiting/error");
    Check(controller.selectedStates[1].baselineReady==completed,"completion preserved");
-   Check(controller.chartManager.opens==(status==2?1:0) && ZigZagElliotMonitorNotification.calls==(status==2?1:0),"entry notification/open exactly once");
+   Check(controller.chartManager.opens==0 && ZigZagElliotMonitorNotification.calls==(status==2?1:0),"notify immediately but defer open until all complete");
    Check(controller.lastOpenCount==controller.chartManager.opens && controller.chartManager.reads==1,"new open count displayed without another lookup");
    controller.processNext();Check(controller.evaluator.visits[2]==2 && controller.evaluator.heavyCalls==2,"resume after heavy");
   }
@@ -129,6 +144,10 @@ public class Fixture : Api {
   Check(controller.chartManager.begins==0 && controller.nextIndex==0,"uninitialized guard leaves cycle alone");
   controller.initialized=true;controller.selectedStates=null;controller.processNext();
   Check(controller.chartManager.begins==0 && controller.nextIndex==0,"missing targets guard leaves cycle alone");
+  controller=Make(3,0);foreach(var state in controller.selectedStates){state.status=2;state.heavy=true;}
+  controller.processNext();controller.processNext();Check(controller.chartManager.opens==0,"two of three cannot open");
+  controller.processNext();Check(controller.chartManager.opens==1 && ZigZagElliotMonitorNotification.calls==3,"one auto display after three entries");
+  controller.processNext();Check(controller.chartManager.opens==1,"same round never opens twice");
   return "OK";
  }
 }

@@ -14,6 +14,8 @@ def adapt(path, name):
     value = value.replace('datetime ', 'long ')
     value = value.replace('SignalCount provisionalCount(fromState.marketContext);',
                           'SignalCount provisionalCount = new SignalCount(fromState.marketContext);')
+    value = value.replace('JpyPipConversion conversion;', 'JpyPipConversion conversion = new JpyPipConversion();')
+    value = value.replace('H1RangeWarning range;', 'H1RangeWarning range = new H1RangeWarning();')
     return value
 
 
@@ -23,6 +25,7 @@ class MonitorAnalysisReuseTests(unittest.TestCase):
 using System;
 public class Api {
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
+ public const int H1_RANGE_WARNING_P75=2;
  public static int mode,stableCalls,captures;public static bool failStrategy;
  public static SignalCount GetPointer(SignalCount count){return count;}
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -37,6 +40,10 @@ public class SignalCount:Api {
  public int addCount(long time,bool buy){if(persistent)Check(stableCalls==2 && captures==3,"capture and stability checks precede persistent count");return ++count;}
 }
 public class MqlTick {}
+public class JpyPipConversion {public void clear(){}}
+public class H1RangeWarning {}
+public class H1RangeWarningAnalyzer {public static void build(object analysis,bool enabled,double threshold,bool buy,JpyPipConversion conversion,H1RangeWarning result,int mode){}}
+public class Priority {public void capture(H1RangeWarning result){}}
 public class CurrencyStrengthExecutionInfo {public bool isMediumShortDirectionAligned(bool buy){return true;}}
 public class Point {public long barTime=777;}
 public class Elliot {public bool isBuy=true;public Point getLatestPoint2(){return new Point();}}
@@ -91,6 +98,7 @@ public class Capture:Api {public int signalCount;public string value="";public v
 public class ZigZagElliotMonitorResult {
  public int status;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
  public Capture directions=new Capture(),waves=new Capture(),details=new Capture();
+ public Priority priority=new Priority();
  public string Snapshot(){return status+"|"+completed+"|"+isBuy+"|"+signalTime+"|"+message+"|"+shortMessage+"|"+directions.value+"|"+waves.value+"|"+details.signalCount;}
 }
 public class Config {public int retrySeconds=5;}

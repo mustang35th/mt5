@@ -27,8 +27,12 @@ class MonitorEvaluationStateTests(unittest.TestCase):
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
         begin = method(evaluator, 'evaluate').split('        if (fromObserver != NULL)')[0]
         source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
-public class Result {public bool completed;public long barTime,evaluatedAtSrv;public double durationMs;public int status;public void reset(){completed=false;barTime=0;}}
+public class Priority {public double spreadPips;}
+public class Result {public bool completed;public long barTime,evaluatedAtSrv;public double durationMs;public int status;public Priority priority=new Priority();public void reset(){completed=false;barTime=0;}}
+public class Context {public double pipSize=0.01;}
+public class RateUtil {public static double getPoint(Context context){return context.pipSize;}public static double getPipInPoints(Context context){return 1;}}
 public class State {
+ public Context marketContext=new Context();
  public EvaluationState evaluationState=new EvaluationState();public string symbolName="USDJPY",canonicalSymbolName="USDJPY";
  public bool displayDirty,baselineReady;public long lastAttemptBarTime,lastEntryTime=42;public int signalCount=7;public Result result=new Result();
  public void resetForMonitoring(){
@@ -37,7 +41,7 @@ public class State {
 public class MqlTick {public double bid=150,ask=151;public long time=3600;}
 public class Config {public int retrySeconds=5;}
 public class Fixture {
- const int PERIOD_M1=1,PERIOD_M5=5;bool initialized=true;Config config=new Config();
+ const int PERIOD_M1=1,PERIOD_M5=5,ZIGZAG_MONITOR_ENTRY=2;bool initialized=true;Config config=new Config();
  ulong now=1000,evaluationStartedMicros=100;long bar=3600,server=3600,m5=3600;MqlTick quote=new MqlTick();
  ulong GetTickCount64(){return now;}ulong GetMicrosecondCount(){return 2100;}long TimeCurrent(){return server;}
  long TimeTradeServer(){return server;}long iTime(string symbol,int frame,int shift){return frame==PERIOD_M1?bar:m5;}
@@ -50,6 +54,8 @@ public class Fixture {
 '''+syntax(method(evaluator, 'finish'))+r'''}
  bool getFreshQuote(State fromState,MqlTick fromQuote){
 '''+syntax(method(evaluator, 'getFreshQuote'))+r'''}
+ bool prepareAutoDisplay(State fromState,long fromBarTime){
+'''+syntax(method(evaluator, 'prepareAutoDisplay')).replace('MqlTick quote;', 'MqlTick quote = new MqlTick();')+r'''}
  public string Run(){
   var state=new State();var timing=state.evaluationState;
   Check(timing.isRetryDue(0) && !timing.isProcessed(0) && timing.getEvaluationBarTime()==0 && timing.getTargetM5BarTime()==0,"initial values");
@@ -77,6 +83,16 @@ public class Fixture {
   server=3600;m5=3300;Check(!getFreshQuote(state,new MqlTick()),"M5 mismatch rejects");
   m5=3600;server=3631;Check(!getFreshQuote(state,new MqlTick()),"stale quote rejects");
   server=3630;Check(getFreshQuote(state,new MqlTick()),"30-second boundary remains valid");
+  state.result.completed=true;state.result.barTime=3600;state.result.status=2;quote.ask=150.03;
+  Check(prepareAutoDisplay(state,3600) && Math.Abs(state.result.priority.spreadPips-3)<0.000000001,"fresh exact 3pip spread passes");
+  quote.ask=150.0301;Check(!prepareAutoDisplay(state,3600),"3.01pips not rounded down to pass");
+  quote.ask=150.01;server=3631;Check(!prepareAutoDisplay(state,3600),"stale winning quote rejected");
+  server=3630;Check(!prepareAutoDisplay(state,3660),"old result never used for next round");
+  state.result.barTime=3660;Check(!prepareAutoDisplay(state,3660),"evaluation clock must also match");
+  state.result.barTime=3600;state.result.status=1;Check(!prepareAutoDisplay(state,3600),"not ENTRY excluded");
+  state.result.status=2;state.result.completed=false;Check(!prepareAutoDisplay(state,3600),"incomplete excluded");
+  state.result.completed=true;state.marketContext.pipSize=0;Check(!prepareAutoDisplay(state,3600),"unknown pip size not zero spread");
+  state.marketContext.pipSize=0.01;quote.ask=double.NaN;Check(!prepareAutoDisplay(state,3600),"invalid quote rejected");
   var other=new State();Check(other.evaluationState.isRetryDue(0) && other.evaluationState.getEvaluationBarTime()==0,"symbols own independent timing");
   other.symbolName="";now=100;Check(begin(other) && other.evaluationState.getEvaluationBarTime()==0,"unresolved symbol is throttled without pinning bar");
   now=5099;Check(!begin(other),"unresolved symbol waits");now=5100;Check(begin(other),"unresolved symbol retries at deadline");

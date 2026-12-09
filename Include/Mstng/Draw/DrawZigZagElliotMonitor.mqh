@@ -253,6 +253,14 @@ public:
             cycleTooltip += "\n管理チャート枚数を参照できません。";
         }
 
+        if (fromProgress.selectionMessage != "") {
+            cycleTooltip = fromProgress.selectionMessage + "\n" + cycleTooltip
+                + "\n表示優先度：H1親波P75未満 → P75以上 → 統計比較不能。"
+                + "\n同区分はspread/P50の小さい順、同点は直前表示通貨、最後は通貨名順。"
+                + "\n全期間の参考統計による表示順です。ENTRY条件・利益予測ではありません。";
+            cycleText = fromProgress.selectionMessage;
+        }
+
         this.drawLabel("Summary", this.contentLeft, this.footerTop, this.contentWidth,
             this.bodyFontSize, C'201,211,222', summary, summaryTooltip);
         this.drawLabel("Activity", this.contentLeft, this.footerTop + 24, this.contentWidth,
@@ -955,7 +963,7 @@ private:
         this.drawButton("MonitorButton", this.monitorButtonLeft, this.buttonTop, this.buttonWidth,
             monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
         this.drawButton("AutoButton", this.autoButtonLeft, this.buttonTop, this.buttonWidth,
-            autoText, autoColor, "新規成立時のチャート自動表示を切り替えます。");
+            autoText, autoColor, "同じM1の全通貨確認後、ENTRY優先候補を1ペア自動表示します。ONへの切替は次の選定から反映します。");
         this.drawButton("EntryPriorityButton", this.entryPriorityButtonLeft, this.buttonTop, this.buttonWidth,
             entryPriorityText, entryPriorityColor,
             "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
@@ -1937,6 +1945,9 @@ private:
 
         text += "\n直近の表示処理結果（自動／手動）：" + fromState.chartStatus
             + "\n表示結果は処理時点の記録です。手動で閉じても保持します。";
+        if (fromState.result.status == ZIGZAG_MONITOR_ENTRY) {
+            text += "\n表示優先度：" + fromState.result.priority.getReason();
+        }
 
         return text;
     }

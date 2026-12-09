@@ -43,6 +43,9 @@ public:
     /** 対象M1枠の判定で成立した数。 */
     int entryCount;
 
+    /** 全通貨確認後の優先候補・選定理由。 */
+    string selectionMessage;
+
     /**
      * 未確認状態で作成する。
      */
@@ -58,6 +61,7 @@ public:
         this.activeSymbol = "";
         this.lastSymbol = "";
         this.lastDurationMs = -1.0;
+        this.selectionMessage = "";
         this.clearCounts();
     }
 

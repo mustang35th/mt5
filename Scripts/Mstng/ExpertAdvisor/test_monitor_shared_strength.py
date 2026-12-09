@@ -60,7 +60,7 @@ public struct CurrencyStrengthExecutionInfo {
  public Pair pairRankInfo;public Rank[] currencyRankInfos;
  public void reset(){this=new CurrencyStrengthExecutionInfo();currencyRankInfos=new Rank[8];}
 '''
-        for name in ('hasAllCurrencyRanks', 'hasValidRanks', 'isAvailable', 'isExactM5Bar'):
+        for name in ('hasAllCurrencyRanks', 'hasValidRanks', 'hasValidMediumShortRanks', 'isAvailable', 'isExactM5Bar'):
             source += 'public bool ' + name + '(){' + body(STRENGTH / 'CurrencyStrengthExecutionInfo.mqh', name) + '}\n'
         source += r'''
 }
@@ -85,7 +85,7 @@ public class Provider : Api {
  }
 '''
         for name, signature in (
-            ('load', 'int load(MarketContext fromMarketContext,long fromExecutionTime,ref CurrencyStrengthExecutionInfo fromInfo)'),
+            ('load', 'int load(MarketContext fromMarketContext,long fromExecutionTime,ref CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false)'),
             ('copyCachedPair', 'bool copyCachedPair(string fromSymbolName,string fromBaseCurrency,string fromQuoteCurrency,ref CurrencyStrengthExecutionInfo fromInfo)'),
             ('canUseCache', 'bool canUseCache(string fromCacheKey,bool fromRuntimeTester)'),
             ('createCacheKey', 'string createCacheKey(string fromSymbolName,long fromTargetM5BarTime,bool fromRuntimeTester,string fromSourceServer,long fromSourceLogin,string fromCalculationVersion)'),
@@ -126,6 +126,11 @@ public class Fixture : Api {
   provider=new Provider{shareCurrencyRanks=false};Read(provider);Read(provider,"EURCHF");Check(provider.queries==2,"normal provider stays pair-specific");
   provider=new Provider{queryMode=0};Read(provider);Read(provider,"EURCHF");Check(provider.queries==2,"at-or-before not shared");
   provider=new Provider();Read(provider);Read(provider,"XAUJPY");Check(provider.queries==2,"unsupported currency queried independently");
+  provider=new Provider();Read(provider);var mediumShort=new CurrencyStrengthExecutionInfo();
+  provider.load(new MarketContext("USDJPY"),3600,ref mediumShort,true);
+  Check(provider.queries==2,"medium-short mode has independent cache key");
+  provider.load(new MarketContext("EURJPY"),3600,ref mediumShort,true);
+  Check(provider.queries==2 && mediumShort.hasValidMediumShortRanks(),"medium-short mode shares complete ranks between pairs");
   return "OK";
  }
 }

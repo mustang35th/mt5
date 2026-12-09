@@ -2,6 +2,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
@@ -9,6 +10,7 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Util\RateUtil.mqh>
 
 /**
  * 1通貨ずつ通常版M1条件を評価し、分析資源への参照を残さず結果を返す。
@@ -207,6 +209,36 @@ public:
         }
     }
 
+    /**
+     * 全通貨確認後に同じM1の最新気配と3pips以内のスプレッドを確認する。
+     * 再分析・シグナル回数加算は行わず、選定用スプレッドだけ更新する。
+     */
+    bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState &fromState, const datetime fromBarTime) {
+        MqlTick quote;
+        if (!this.initialized || fromBarTime <= 0 || !fromState.result.completed
+                || fromState.result.barTime != fromBarTime || fromState.result.status != ZIGZAG_MONITOR_ENTRY
+                || fromState.evaluationState.getEvaluationBarTime() != fromBarTime
+                || !this.getFreshQuote(fromState, quote)) {
+            return false;
+        }
+
+        double pipSize = RateUtil::getPoint(fromState.marketContext)
+            * RateUtil::getPipInPoints(fromState.marketContext);
+        if (!MathIsValidNumber(pipSize) || pipSize <= 0.0) {
+            return false;
+        }
+
+        // 3pips超を丸めて通さないよう、表示用のpips丸めは行わない。
+        double spread = (quote.ask - quote.bid) / pipSize;
+        if (!MathIsValidNumber(spread) || spread < 0.0 || spread > 3.0 + 0.000000001) {
+            return false;
+        }
+
+        fromState.result.priority.spreadPips = spread;
+
+        return true;
+    }
+
 private:
     /** 価格履歴と指標バッファの分析準備確認。 */
     ZigZagElliotMonitorAnalysisReadiness analysisReadiness;
@@ -375,6 +407,14 @@ private:
                 if (alertResult.isJudge) {
                     int signalCount = fromState.signalCount.addCount(signalTime, signalIsBuy);
                     ZigZagElliotMonitorResultBuilder::applySignalCount(strategy, alertResult, signalCount, fromResult);
+                    if (fromResult.status == ZIGZAG_MONITOR_ENTRY) {
+                        JpyPipConversion conversion;
+                        conversion.clear();
+                        H1RangeWarning range;
+                        H1RangeWarningAnalyzer::build(strategy.getJudgmentElliotAll(), true, 0.0,
+                            signalIsBuy, conversion, range, H1_RANGE_WARNING_P75);
+                        fromResult.priority.capture(range);
+                    }
                 }
             }
 

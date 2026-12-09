@@ -3,10 +3,11 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
-// 複数通貨ペアのM1エントリーを監視し、新規成立を通知する。自動表示がONならそのペアのチャートを開く。
+// 複数通貨ペアのM1エントリーを監視・通知し、同じM1の全件完了後に優先候補を1ペア自動表示する。
+// 表示優先度はH1親波P75未満、P75以上、比較不能の順。同区分はspread/P50、同点は直前表示を優先する。
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link "https://www.mql5.com"
-#property version "1.44"
+#property version "1.45"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots 1
@@ -24,7 +25,7 @@ input group "01. 通貨ペア・M1監視"
 input(name="起動時の監視対象") ENUM_ZIGZAG_MONITOR_TARGET monitorTargetMode = ZIGZAG_MONITOR_TARGET_GMO;
 input(name="監視を開始") bool monitoringEnabled = true;
 input(name="ENTRY通知") ENUM_ZIGZAG_MONITOR_NOTIFY entryNotificationMode = ZIGZAG_MONITOR_NOTIFY_POPUP;
-input(name="成立時にチャートを自動表示") bool autoOpenEnabled = true;
+input(name="全通貨確認後に優先候補を自動表示") bool autoOpenEnabled = true;
 input(name="チャート表示の最大枚数（手動・自動）") int maxOpenCharts = 18;
 input(name="新規チャートのテンプレート（空欄=適用なし）")
 string chartTemplateName = "\\Profiles\\Templates\\ZigZagElliot-4.tpl";

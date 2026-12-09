@@ -11,6 +11,7 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorScanCycle.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSelection.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTargetRegistry.mqh>
@@ -19,7 +20,7 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
- * 通貨ペアを1件ずつ監視し、初回確認を含むM1成立を別チャートへ表示する。
+ * 通貨ペアを1件ずつ監視し、同じM1枠の全件完了後に優先ENTRYを1件表示する。
  */
 class ZigZagElliotMonitorController : public ZigZagElliotMonitorEvaluationObserver {
 public:
@@ -135,8 +136,13 @@ public:
         bool changed = this.progress.targetBarTime != ZigZagElliotMonitorProgress::getCurrentBarTime();
         int total = this.selectedStates.Total();
         if (this.monitoring && total > 0) {
+            this.selection.begin(ZigZagElliotMonitorProgress::getCurrentBarTime(), *this.selectedStates);
             this.scanCycle.begin(total, startedTick);
             while (true) {
+                if (this.selection.barTime != ZigZagElliotMonitorProgress::getCurrentBarTime()) {
+                    break;
+                }
+
                 int index = this.scanCycle.takeNext();
                 if (index < 0) {
                     break;
@@ -175,7 +181,7 @@ public:
                     state.lastEntryTime = result.evaluatedAtSrv;
                     state.lastEntryIsBuy = result.isBuy;
 
-                    // チャート起動の前に確認中を解除し、確定した判定と処理時間を表示する。
+                    // ENTRY通知は従来どおり行い、チャート選定は全件完了まで保留する。
                     this.updateView(false, false);
                     bool isGmo = this.targetRegistry.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
                     ZigZagElliotMonitorNotification::notify(this.config.entryNotificationMode,
@@ -184,7 +190,7 @@ public:
                     if (!this.autoOpen) {
                         state.chartStatus = "自動表示OFF";
                     } else {
-                        state.chartStatus = this.chartManager.openEntry(state.symbolName, result);
+                        state.chartStatus = "選定待ち";
                     }
 
                     state.displayDirty = true;
@@ -192,6 +198,30 @@ public:
 
                 changed = true;
                 this.scanCycle.finishEvaluation(result.analysisAttempted);
+            }
+
+            string selectionMessage = this.selection.message;
+            int selectedIndex = this.selection.select(*this.selectedStates, this.evaluator, this.autoOpen);
+            if (selectedIndex >= 0) {
+                ZigZagElliotMonitorSymbolState *selected = this.selectedStates.At(selectedIndex);
+                // 比較後に足や気配が変わっていないか、起動直前にも確認する。
+                if (this.evaluator.prepareAutoDisplay(*selected, this.selection.barTime)) {
+                    string status = this.chartManager.openEntry(selected.symbolName, selected.result);
+                    selected.chartStatus = "優先 " + status;
+                    this.selection.recordDisplay(selected.canonicalSymbolName, status);
+                    this.selection.message += " ・ " + status;
+                } else {
+                    selected.chartStatus = "起動直前の再確認で見送り";
+                    this.selection.message += " ・ 起動直前の再確認で見送り";
+                }
+
+                selected.displayDirty = true;
+            }
+
+            if (selectionMessage != this.selection.message) {
+                changed = true;
+                this.logger.info(__FUNCTION__, "M1表示選定 " + TimeToString(this.selection.barTime)
+                    + " " + this.selection.message);
             }
         }
 
@@ -292,6 +322,8 @@ public:
         this.lastOpenCount = -2;
         this.executing = false;
         this.progress.reset();
+        this.selection.reset();
+        this.selection.displayedSymbol = "";
     }
 
 private:
@@ -343,6 +375,9 @@ private:
     /** 巡回位置・時間制限・分析件数の担当。 */
     ZigZagElliotMonitorScanCycle scanCycle;
 
+    /** 同じM1枠の全件完了後に表示する1通貨の選定担当。 */
+    ZigZagElliotMonitorSelection selection;
+
     /** 最後に判定・データ確認を試みたサーバー時刻。 */
     datetime lastEvaluationTime;
 
@@ -379,7 +414,9 @@ private:
             if (state.symbolName == "") {
                 state.chartStatus = "手動 銘柄なし";
             } else {
-                state.chartStatus = "手動 " + this.chartManager.openManual(state.symbolName);
+                string status = this.chartManager.openManual(state.symbolName);
+                state.chartStatus = "手動 " + status;
+                this.selection.recordDisplay(state.canonicalSymbolName, status);
             }
 
             this.logger.info(__FUNCTION__, "手動表示結果。symbol=" + state.canonicalSymbolName
@@ -429,6 +466,7 @@ private:
 
         this.config.targetMode = fromTargetMode;
         this.scanCycle.reset();
+        this.selection.reset();
 
         return true;
     }
@@ -445,6 +483,7 @@ private:
 
         this.scanCycle.reset();
         this.progress.reset();
+        this.selection.reset();
     }
 
     /**
@@ -459,6 +498,7 @@ private:
         }
 
         this.progress.updateCounts(*this.selectedStates, ZigZagElliotMonitorProgress::getCurrentBarTime());
+        this.progress.selectionMessage = this.selection.message;
         if (fromRefreshOpenCount) {
             this.lastOpenCount = this.chartManager.getOpenCount();
         }

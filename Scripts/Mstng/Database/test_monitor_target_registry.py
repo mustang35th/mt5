@@ -113,6 +113,7 @@ public class Controller:Api {
  public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();
  public int nextIndex {get{return scanCycle.nextIndex;}set{scanCycle.nextIndex=value;}}
  public Config config=new Config();public Progress progress=new Progress();public long lastEvaluationTime;
+ public Progress selection=new Progress();
 '''+methods(controller, [
             ('bool buildTargets()', 'buildTargets'),
             ('bool applyTargetMode(int fromTargetMode)', 'applyTargetMode'),
@@ -128,19 +129,22 @@ public class Controller:Api {
   Check(gmo.Length==18 && non.Length==10,"GMO partition");
   gmo[0].result.evaluatedAtSrv=100;gmo[0].result.durationMs=12;
   gmo[1].result.evaluatedAtSrv=100;gmo[1].result.durationMs=99;
-  nextIndex=9;int resets=progress.resets;
+  nextIndex=9;int resets=progress.resets;int selectionResets=selection.resets;
   Check(applyTargetMode(0) && selectedStates==old && nextIndex==9 && progress.resets==resets,"same target is no-op");
   Check(!applyTargetMode(9) && selectedStates==old && nextIndex==9,"invalid target is no-op");
   CArrayObj.failAfter=2;
   Check(!applyTargetMode(1) && selectedStates==old && !old.disposed && config.targetMode==0 && nextIndex==9 && progress.resets==resets,"failed candidate preserves controller state");
+  Check(selection.resets==selectionResets,"failed switch preserves selection round");
   Check(all.All(s=>s.resets==1 && s.releases==0 && s.disposed==0) && CArrayObj.liveLists==2,"failed candidate neither mutates nor deletes states; no list leak");
   CArrayObj.failAfter=-1;
   Check(applyTargetMode(1) && old.disposed && selectedStates.Total()==18 && nextIndex==0,"successful replacement");
+  Check(selection.resets==selectionResets+1,"target change resets selection round");
   Check(non.All(s=>s.releases==1) && gmo.All(s=>s.resets==1 && s.releases==0),"only removed symbols release resources");
   Check(lastEvaluationTime==100 && progress.lastSymbol==gmo[0].canonicalSymbolName && progress.lastDurationMs==12,"latest progress and canonical tie order");
   Check(applyTargetMode(2) && selectedStates.Total()==10 && lastEvaluationTime==0 && progress.lastSymbol=="","new selection has fresh progress");
   Check(non.All(s=>s.resets==2) && gmo.All(s=>s.releases==1),"only entering symbols reset");
-  nextIndex=4;resetBaselines();
+  nextIndex=4;selectionResets=selection.resets;resetBaselines();
+  Check(selection.resets==selectionResets+1,"monitor resume resets selection round");
   Check(nextIndex==0 && non.All(s=>s.resets==3) && gmo.All(s=>s.resets==1),"baseline reset only selected symbols");
   Check(all.All(s=>s.signalCount==7 && s.lastEntryTime==42 && s.disposed==0),"switches retain identity and signal history");
   selectedStates=null;targetRegistry.destroy();targetRegistry.destroy();

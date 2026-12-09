@@ -3,6 +3,7 @@
 
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorDirectionSnapshot.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEntryDetails.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorPriority.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorStrengthSnapshot.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorWaveSnapshot.mqh>
 
@@ -65,6 +66,9 @@ struct ZigZagElliotMonitorResult {
     /** 同じ評価で使ったM1条件の値・停止理由・確定したシグナル回数。 */
     ZigZagElliotMonitorEntryDetails details;
 
+    /** 全通貨確認後の表示選定用。売買判定には使用しない。 */
+    ZigZagElliotMonitorPriority priority;
+
     /**
      * 未取得の状態へ戻す。
      */
@@ -84,6 +88,7 @@ struct ZigZagElliotMonitorResult {
         this.waves.reset();
         this.directions.reset();
         this.details.reset();
+        this.priority.reset();
     }
 };
 
