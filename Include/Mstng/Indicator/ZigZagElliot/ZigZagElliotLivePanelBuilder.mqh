@@ -55,7 +55,7 @@ public:
 
             H1RangeWarning warning;
             H1RangeWarningAnalyzer::build(fromAnalysis, fromConfig.h1RangeWarningEnabled,
-                fromConfig.h1RangeWarningJpyPips, isBuy, fromConversion, warning);
+                fromConfig.h1RangeWarningJpyPips, isBuy, fromConversion, warning, fromConfig.h1RangeWarningMode);
             ElliotPanelH1RangeWarningAdapter::apply(warning, false, false, fromData);
         }
 

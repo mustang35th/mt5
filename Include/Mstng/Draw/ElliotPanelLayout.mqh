@@ -208,7 +208,7 @@ public:
         if (fromStatistics) {
             statisticsWanted = 28;
             if (fromStatisticsExpanded) {
-                statisticsWanted = 206;
+                statisticsWanted = 230;
             }
         }
 
@@ -226,11 +226,11 @@ public:
 
         this.statisticsHeight = 0;
         this.showStatistics = fromStatistics && fromStatisticsExpanded
-            && this.panelWidth >= 640 && listHeight + 206 <= this.availableHeight;
+            && this.panelWidth >= 640 && listHeight + 230 <= this.availableHeight;
         if (fromStatistics) {
             this.statisticsHeight = 28;
             if (this.showStatistics) {
-                this.statisticsHeight = 206;
+                this.statisticsHeight = 230;
             }
         }
 

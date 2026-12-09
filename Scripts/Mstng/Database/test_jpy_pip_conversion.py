@@ -50,6 +50,9 @@ def capture_methods():
         return ""
 
     capture = re.sub(r"static (?:string|long|int) \w+ = [^;]+;", lift_scalar, capture)
+    # extracted_methods already translates fixed arrays to C# declarations.
+    # Keep their static lifetime by lifting the translated form as well.
+    capture = re.sub(r"static (?:string|ulong)\[\] \w+ = new (?:string|ulong)\[\d+\];", lift_scalar, capture)
     return "\n".join(fields) + "\n" + capture
 
 

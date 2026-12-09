@@ -195,6 +195,24 @@ struct ElliotPanelData {
     /** 選択時間足の親情報と最新点の比較を詳細欄に追加する場合true。 */
     bool showParentWave;
 
+    /** H1閾値比較の対象。現在・保存と、親波または固定方式のポイント区間を明記する。 */
+    string h1RangeTargetText;
+
+    /** 閾値と同じ単位で表したH1値幅。 */
+    string h1RangeValueText;
+
+    /** 採用した閾値方式と閾値。 */
+    string h1RangeThresholdText;
+
+    /** 閾値までのあと・到達・超過pips。比較不能は—。 */
+    string h1RangeRemainingText;
+
+    /** 閾値比較の取得元・単位・計算式の説明。 */
+    string h1RangeRemainingTooltip;
+
+    /** 閾値到達・超過を示す色。売買方向一致の注意フラグとは独立する。 */
+    color h1RangeRemainingColor;
+
     /** 一覧行数。最大8時間足。 */
     int rowCount;
 
@@ -241,6 +259,12 @@ struct ElliotPanelData {
         this.digits = 0;
         this.rowCount = 0;
         this.showParentWave = false;
+        this.h1RangeTargetText = "H1";
+        this.h1RangeValueText = "—";
+        this.h1RangeThresholdText = "—";
+        this.h1RangeRemainingText = "—";
+        this.h1RangeRemainingTooltip = "H1閾値まで：未記録。保存された値幅・閾値がない場合は補完しません。";
+        this.h1RangeRemainingColor = clrSilver;
         this.savedTime = 0;
         this.savedAlertId = 0;
         this.canPrevious = false;

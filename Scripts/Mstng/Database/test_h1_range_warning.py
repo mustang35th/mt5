@@ -36,10 +36,102 @@ def warning_fixture():
 
 def warning_adapter_fixture():
     source = (BASE / "Draw/ElliotPanelH1RangeWarningAdapter.mqh").read_text(encoding="utf-8-sig")
-    return "public class ElliotPanelH1RangeWarningAdapter : MqlApi {public static void apply(H1RangeWarning fromWarning,bool fromSaved,bool fromOriginalComparison,ElliotPanelData fromData){"+warning_syntax(method(source, "apply"))+"}}\n"
+    result = "public class ElliotPanelH1RangeWarningAdapter : MqlApi {\n"
+    result += "const double EMPTY_VALUE=double.MaxValue;static double MathAbs(double value){return Math.Abs(value);}static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}\n"
+    for name in ("apply", "applyRemaining"):
+        result += "public static void " + name + "(H1RangeWarning fromWarning,bool fromSaved,bool fromOriginalComparison,ElliotPanelData fromData){"+warning_syntax(method(source, name))+"}\n"
+    return result + "}\n"
 
 
 class H1RangeWarningTests(unittest.TestCase):
+    def test_live_builder_passes_selected_threshold_mode(self):
+        builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
+        body = syntax(method(builder, "build")).replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
+        source = r'''
+using System;
+public class Elliot {public bool isBuy=true;}
+public class ElliotAll {public Elliot elliotCurrent=new Elliot();}
+public class CurrencyStrengthExecutionInfo {}
+public class ZigZagElliotConfig {public int currencyStrengthVoteWeightMode,h1RangeWarningMode;public bool currencyStrengthEnabled,h1RangeWarningEnabled=true;public double h1RangeWarningJpyPips=100;}
+public class JpyPipConversion {}
+public class H1RangeWarning {public int mode;}
+public class ElliotPanelData {public int receivedMode=-1;}
+public class ElliotPanelLiveAdapter {public static bool ready=true;public static bool build(ElliotAll analysis,CurrencyStrengthExecutionInfo strength,bool enabled,string label,ElliotPanelData data){data.receivedMode=-1;return ready;}}
+public class ElliotPanelJpyAdapter {public static void apply(JpyPipConversion conversion,ElliotPanelData data,bool saved){}}
+public class H1RangeWarningAnalyzer {public static void build(ElliotAll analysis,bool enabled,double threshold,bool buy,JpyPipConversion conversion,H1RangeWarning result,int mode=0){result.mode=mode;}}
+public class ElliotPanelH1RangeWarningAdapter {public static void apply(H1RangeWarning warning,bool saved,bool original,ElliotPanelData data){data.receivedMode=warning.mode;}}
+public class Fixture {
+ const int CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1,PERIOD_H1=16385;
+ static bool build(ElliotAll fromAnalysis,CurrencyStrengthExecutionInfo fromStrength,ZigZagElliotConfig fromConfig,int fromTimeFrame,JpyPipConversion fromConversion,ElliotPanelData fromData){
+''' + body + r'''}
+ public static string Run(){
+  var data=new ElliotPanelData();var config=new ZigZagElliotConfig();
+  foreach(int mode in new[]{0,1,2,3}){
+   config.h1RangeWarningMode=mode;
+   if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,1,new JpyPipConversion(),data) || data.receivedMode!=mode)throw new Exception("selected mode lost");
+  }
+  if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,16388,new JpyPipConversion(),data) || data.receivedMode!=-1)throw new Exception("H4 scope changed");
+  ElliotPanelLiveAdapter.ready=false;
+  if(build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,1,new JpyPipConversion(),data) || data.receivedMode!=-1)throw new Exception("failed live analysis used");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_panel_remaining_threshold_units_boundaries_and_saved_values(self):
+        source = (panel_tests.ElliotPanelViewTests().panel_source()+conversion_fixture()+warning_fixture()
+                  +warning_adapter_fixture()+PANEL_SETUP+r'''
+ public static string Run(){
+  Width=1400;Height=1200;var panel=new DrawElliotPanel(0,"Panel-");ActivePanel=panel;
+  var data=Data("USDJPY",false);
+  var warning=new H1RangeWarning{enabled=true,mode=2,parentWaveIndex=3,sampleCount=50,statisticsPeriod="保存期間",
+    p50=100,p75=150,p90=200,threshold=150,entryDirection=1,waveDirection=1,hasPips=true,pips=120};
+  warning.evaluate();ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);panel.updateLive(data);
+  Check(Text("Panel-StatisticsRemaining0")=="現在 H1親3","current full parent identified");
+  Check(Text("Panel-StatisticsRemaining1")=="値幅 120.0p" && Text("Panel-StatisticsRemaining2")=="閾値 P75 150.0p","same native unit");
+  Check(Text("Panel-StatisticsRemaining3")=="あと30.0p" && Number("Panel-StatisticsRemaining3",OBJPROP_COLOR)!=clrYellow,"remaining distance");
+  Check(Number("Panel-StatisticsParentTitle",OBJPROP_YDISTANCE)>=Number("Panel-StatisticsRemaining3",OBJPROP_YDISTANCE)+24,"summary does not overlap table titles");
+  Check(Objects["Panel-StatisticsRemaining3"].texts[OBJPROP_TOOLTIP].Contains("今後伸びる値幅の予測ではなく"),"meaning explained");
+  warning.pips=150;warning.evaluate();data=Data("USDJPY",true);ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);panel.showSaved(data);
+  Check(Text("Panel-StatisticsRemaining3")=="到達 0.0p" && Number("Panel-StatisticsRemaining3",OBJPROP_COLOR)==clrYellow,"threshold equality");
+  Check(Text("Panel-StatisticsRemaining2")=="閾値 P75 150.0p","saved threshold not replaced with embedded current catalog");
+  warning.pips=170;warning.entryDirection=-1;warning.evaluate();data=Data("USDJPY",true);
+  ElliotPanelH1RangeWarningAdapter.apply(warning,true,true,data);panel.showSaved(data);
+  Check(warning.status=="CLEAR" && Text("Panel-StatisticsRemaining3")=="超過20.0p","distance independent of same-direction caution");
+  Check(Objects["Panel-StatisticsRemaining3"].texts[OBJPROP_TOOLTIP].Contains("補正前") && Text("Panel-StatisticsRemaining0")=="保存 H1親3","adopted values explicitly distinguished from original comparison");
+  foreach(int mode in new[]{1,3}){
+   warning.mode=mode;warning.threshold=mode==1?100:200;warning.evaluate();data=Data("USDJPY",false);
+   ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);panel.updateLive(data);panel.showLive();
+   Check(data.h1RangeRemainingText==(mode==1?"超過70.0p":"あと30.0p"),"selected percentile controls distance");
+  }
+  warning.mode=2;warning.threshold=150;warning.pips=149.999;warning.evaluate();
+  ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);Check(data.h1RangeRemainingText=="あと0.1p未満","small positive not displayed as reached");
+  warning.pips=150.001;warning.evaluate();ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);
+  Check(data.h1RangeRemainingText=="超過0.1p未満","small excess not displayed as zero remaining");
+  warning=new H1RangeWarning{enabled=true,threshold=100,entryDirection=1,waveDirection=1,hasPips=true,pips=130};
+  warning.conversion=new JpyPipConversion{status="IDENTITY",rate=1,pipSize=0.01,capturedTime=1000,symbolName="JPY"};warning.evaluate();
+  data=Data("USDJPY",false);ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);panel.updateLive(data);panel.showLive();
+  Check(Text("Panel-StatisticsRemaining0")=="現在 H1区間" && Text("Panel-StatisticsRemaining3")=="超過30.0 JPYp","fixed mode compares converted segment, not parent native range");
+  warning.jpyPips=75;warning.status="CLEAR";ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);
+  Check(data.h1RangeValueText=="75.0 JPYp" && data.h1RangeRemainingText=="あと25.0 JPYp","frozen conversion used instead of native 130 pips or recalculation");
+  warning.hasJpyPips=false;ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);
+  Check(data.h1RangeRemainingText=="—","missing conversion cannot fall back to native pips");
+  foreach(string status in new[]{"OFF","UNKNOWN","UNRECORDED","NOT_APPLICABLE"}){
+   warning.status=status;ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);panel.showSaved(data);
+   Check(Text("Panel-StatisticsRemaining3")=="—" && data.h1RangeValueText=="—" && data.h1RangeThresholdText=="—","invalid status clears old numbers");
+  }
+  data=Data("EURUSD",true);panel.showSaved(data);Check(Text("Panel-StatisticsRemaining3")=="—","observation without saved threshold never borrows live setting");
+  panel.showLive();Check(Text("Panel-StatisticsRemaining3")=="超過30.0 JPYp","live cached comparison restored");
+  panel.onObjectClick("Panel-StatisticsToggle");Check(!Objects.ContainsKey("Panel-StatisticsRemaining3"),"collapse removes summary");
+  panel.onObjectClick("Panel-StatisticsToggle");Check(Objects.ContainsKey("Panel-StatisticsRemaining3"),"expand restores summary");
+  panel.clear();Check(!Objects.Keys.Any(x=>x.StartsWith("Panel-StatisticsRemaining")),"cleanup removes summary");
+  return "PASS";
+ }
+}
+''')
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
     def test_statistics_use_whole_parent_native_pips_and_matching_wave(self):
         analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
         methods = ""

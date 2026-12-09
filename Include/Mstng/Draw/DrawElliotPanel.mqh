@@ -377,7 +377,7 @@ public:
         }
 
         this.drawTable(data, layout);
-        this.drawStatistics(data.symbolName, layout);
+        this.drawStatistics(data, layout);
         if (layout.showDetails) {
             this.drawDetails(data.frames[selectedIndex], data.digits, layout);
             this.drawStrength(data.strength, layout);
@@ -850,7 +850,7 @@ private:
     /**
      * 表示中の銘柄に対応するH1統計を、時間足選択とは独立して表示する。
      */
-    void drawStatistics(const string fromSymbol, const ElliotPanelLayout &fromLayout) {
+    void drawStatistics(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
         string title = "H1値幅統計 ▼";
         if (this.statisticsExpanded) {
             title = "H1値幅統計 ▲";
@@ -865,10 +865,11 @@ private:
             return;
         }
 
-        this.statistics.selectSymbol(fromSymbol);
+        this.drawRangeRemaining(fromData, fromLayout);
+        this.statistics.selectSymbol(fromData.symbolName);
         if (this.statistics.getStatus() != "") {
-            this.drawText("StatisticsStatus", fromSymbol + " / " + this.statistics.getStatus(),
-                fromLayout.contentLeft, fromLayout.statisticsTop + 32, fromLayout.contentWidth, 10, clrSilver);
+            this.drawText("StatisticsStatus", fromData.symbolName + " / " + this.statistics.getStatus(),
+                fromLayout.contentLeft, fromLayout.statisticsTop + 56, fromLayout.contentWidth, 10, clrSilver);
 
             return;
         }
@@ -876,9 +877,9 @@ private:
         int halfWidth = (fromLayout.contentWidth - 12) / 2;
         int rightLeft = fromLayout.contentLeft + halfWidth + 12;
         this.drawText("StatisticsParentTitle", "親波", fromLayout.contentLeft,
-            fromLayout.statisticsTop + 31, halfWidth, 10, clrWhiteSmoke);
+            fromLayout.statisticsTop + 55, halfWidth, 10, clrWhiteSmoke);
         this.drawText("StatisticsSubTitle", "副次波", rightLeft,
-            fromLayout.statisticsTop + 31, 64, 10, clrWhiteSmoke);
+            fromLayout.statisticsTop + 55, 64, 10, clrWhiteSmoke);
         string choices[] = {"全体", "親1", "親3", "親5"};
         int numbers[] = {-1, 1, 3, 5};
         for (int i = 0; i < 4; i++) {
@@ -889,13 +890,37 @@ private:
 
             this.drawButton("StatisticsParent" + IntegerToString(i), text,
                 "副次波の対象を切り替えます。全体には複数親番号にまたがる形状も含みます。",
-                rightLeft + 66 + i * 52, fromLayout.statisticsTop + 27, 48, true);
+                rightLeft + 66 + i * 52, fromLayout.statisticsTop + 51, 48, true);
         }
 
-        this.drawStatisticsTable(true, -1, fromLayout.contentLeft, halfWidth, fromLayout.statisticsTop + 56);
-        this.drawStatisticsTable(false, this.statisticsParent, rightLeft, halfWidth, fromLayout.statisticsTop + 56);
+        this.drawStatisticsTable(true, -1, fromLayout.contentLeft, halfWidth, fromLayout.statisticsTop + 80);
+        this.drawStatisticsTable(false, this.statisticsParent, rightLeft, halfWidth, fromLayout.statisticsTop + 80);
         this.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / 採用条件は各行の説明",
-            fromLayout.contentLeft, fromLayout.statisticsTop + 180, fromLayout.contentWidth, 9, clrSilver);
+            fromLayout.contentLeft, fromLayout.statisticsTop + 204, fromLayout.contentWidth, 9, clrSilver);
+    }
+
+    /**
+     * 現在または保存時のH1値幅・閾値・残りを見出し直下へ一行で表示する。
+     * 表示用に組み立てた値だけを使い、全期間統計から保存閾値を作り直さない。
+     */
+    void drawRangeRemaining(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
+        string labels[4];
+        labels[0] = fromData.h1RangeTargetText;
+        labels[1] = "値幅 " + fromData.h1RangeValueText;
+        labels[2] = "閾値 " + fromData.h1RangeThresholdText;
+        labels[3] = fromData.h1RangeRemainingText;
+        int positions[] = {0, 20, 45, 75, 100};
+        for (int i = 0; i < 4; i++) {
+            int left = fromLayout.contentLeft + fromLayout.contentWidth * positions[i] / 100;
+            int width = fromLayout.contentWidth * (positions[i + 1] - positions[i]) / 100;
+            color textColor = clrSilver;
+            if (i == 3) {
+                textColor = fromData.h1RangeRemainingColor;
+            }
+
+            this.drawText("StatisticsRemaining" + IntegerToString(i), labels[i], left,
+                fromLayout.statisticsTop + 29, width - 4, 10, textColor, fromData.h1RangeRemainingTooltip);
+        }
     }
 
     /**
