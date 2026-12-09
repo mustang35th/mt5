@@ -894,7 +894,7 @@ private:
 
         this.drawStatisticsTable(true, -1, fromLayout.contentLeft, halfWidth, fromLayout.statisticsTop + 56);
         this.drawStatisticsTable(false, this.statisticsParent, rightLeft, halfWidth, fromLayout.statisticsTop + 56);
-        this.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / P90・採用条件は各行の説明",
+        this.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / 採用条件は各行の説明",
             fromLayout.contentLeft, fromLayout.statisticsTop + 180, fromLayout.contentWidth, 9, clrSilver);
     }
 
@@ -910,7 +910,7 @@ private:
             }
 
             int rowCount = 3 + i;
-            for (int j = 0; j < 5; j++) {
+            for (int j = 0; j < 6; j++) {
                 string header = this.objectPrefix + group + "Header" + IntegerToString(j) + "Background";
                 if (ObjectFind(this.chartId, header) < 0) {
                     return true;
@@ -940,8 +940,8 @@ private:
             group = "StatisticsMain";
         }
 
-        string labels[] = {"波動", "件数", "中央値", "平均", "P75"};
-        int positions[] = {0, 22, 34, 56, 78, 100};
+        string labels[] = {"波動", "件数", "中央値", "平均", "P75", "P90"};
+        int positions[] = {0, 20, 32, 49, 66, 83, 100};
         string waves[] = {"i", "iii", "v", "CHANGED"};
         int count = 4;
         if (fromParent) {
@@ -952,7 +952,7 @@ private:
         }
 
         // 隣接セルの境界を1px重ね、外枠・縦罫線・横罫線の太さを揃える。
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             int left = fromLeft + fromWidth * positions[i] / 100;
             int width = fromLeft + fromWidth * positions[i + 1] / 100 - left;
             string tooltip = labels[i];
@@ -960,6 +960,8 @@ private:
                 tooltip = "中央値（P50）：集計した値幅の50％がこの値以下になる境目。";
             } else if (i == 4) {
                 tooltip = "P75：集計した値幅の75％がこの値以下になる境目。波動が終了する確率ではありません。";
+            } else if (i == 5) {
+                tooltip = "P90：集計した値幅の90％がこの値以下になる境目。波動が終了する確率ではありません。";
             }
 
             this.drawBackground(group + "Header" + IntegerToString(i) + "Background",
@@ -977,7 +979,7 @@ private:
 
         for (int i = 0; i < count; i++) {
             string tooltip = this.statistics.getTooltip(fromParent, fromParentNumber, waves[i]);
-            for (int j = 0; j < 5; j++) {
+            for (int j = 0; j < 6; j++) {
                 string value = waves[i];
                 if (j == 0 && fromParent) {
                     value = "第" + value + "波";

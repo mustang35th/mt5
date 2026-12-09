@@ -6,6 +6,7 @@
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
+#include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
@@ -80,6 +81,9 @@ public:
             body = getBody(fromSource, fromIsEntry);
         }
 
+        // 補正前後の分析本文には含めず、通知銘柄の参考統計を末尾に一度だけ追加する。
+        body += "\n" + getH1WaveStatisticsBody(fromSource.marketContext.symbolName);
+
         ElliotAll *selectedAnalysis = fromSource;
         if (hasCorrection) {
             selectedAnalysis = fromJudgment;
@@ -133,6 +137,57 @@ public:
     }
 
 private:
+    /**
+     * 波動パネルと共通のH1値幅統計をメール末尾用に生成する。
+     * パネルの開閉・選択状態には依存せず、副次波は親番号を限定しない全体を掲載する。
+     *
+     * @param fromSymbolName 通知対象の銘柄名。
+     * @return 集計期間・単位と親波／副次波別の参考統計。
+     */
+    static string getH1WaveStatisticsBody(const string fromSymbolName) {
+        ElliotWaveStatistics statistics;
+        statistics.selectSymbol(fromSymbolName);
+        string text = "H1値幅統計：" + fromSymbolName + "\n"
+            + ElliotWaveStatisticsData::getPeriodText() + " / 通常pips（JPY換算なし）\n";
+        if (statistics.getStatus() != "") {
+            return text + statistics.getStatus() + "\n";
+        }
+
+        text += "全期間の参考統計（通知日時までの集計ではありません）。\n";
+        text += getH1WaveStatisticsRow(statistics, true, "1", "親1");
+        text += getH1WaveStatisticsRow(statistics, true, "3", "親3");
+        text += getH1WaveStatisticsRow(statistics, true, "5", "親5");
+        text += "副次波：全体（親番号の限定なし）\n";
+        text += getH1WaveStatisticsRow(statistics, false, "i", "副次i");
+        text += getH1WaveStatisticsRow(statistics, false, "iii", "副次iii");
+        text += getH1WaveStatisticsRow(statistics, false, "v", "副次v");
+        text += getH1WaveStatisticsRow(statistics, false, "CHANGED", "副次・番号変更");
+        text += "番号変更：副次波ラベル・親キー変更を含む別枠。\n";
+
+        return text;
+    }
+
+    /**
+     * メールの列幅に依存せず、1波動の統計を1行で表示する。
+     *
+     * @param fromStatistics パネルと共通の通知銘柄の統計。
+     * @param fromParent 親波の場合true。
+     * @param fromWave 集計上の波動キー。
+     * @param fromLabel メールに表示する波動名。
+     * @return 件数・中央値・平均・P75の1行。
+     */
+    static string getH1WaveStatisticsRow(
+        ElliotWaveStatistics &fromStatistics,
+        const bool fromParent,
+        const string fromWave,
+        const string fromLabel
+    ) {
+        return fromLabel + "：件数 " + fromStatistics.getCell(fromParent, -1, fromWave, 0)
+            + "｜中央値（P50） " + fromStatistics.getCell(fromParent, -1, fromWave, 1)
+            + "｜平均 " + fromStatistics.getCell(fromParent, -1, fromWave, 2)
+            + "｜P75 " + fromStatistics.getCell(fromParent, -1, fromWave, 3) + "\n";
+    }
+
     /**
      * Viewerと同じGMO対象通貨にだけ件名の目印を付ける。
      *

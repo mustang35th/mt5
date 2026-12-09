@@ -380,8 +380,11 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(Number("Panel-StatisticsMainRow0Cell2",OBJPROP_YDISTANCE)>Number("Panel-StatisticsMainMedianPercentile",OBJPROP_YDISTANCE)+16,"median label does not overlap values");
         Check(Objects["Panel-StatisticsMainHeader2"].texts[OBJPROP_TOOLTIP].Contains("50％"),"P50 explanation");
         Check(Objects["Panel-StatisticsSubHeader4"].texts[OBJPROP_TOOLTIP].Contains("75％"),"P75 explanation");
+        Check(Text("Panel-StatisticsMainHeader5")=="P90" && Text("Panel-StatisticsSubHeader5")=="P90","P90 headers");
+        Check(Objects["Panel-StatisticsSubHeader5"].texts[OBJPROP_TOOLTIP].Contains("90％"),"P90 explanation");
+        Check(Text("Panel-StatisticsMainRow0Cell5")=="368.1" && Text("Panel-StatisticsSubRow0Cell5")=="227.1","parent and subwave P90 values");
         Check(Text("Panel-StatisticsSubRow0Cell2")=="114.9","USDJPY subwave median");
-        Check(Objects.Keys.Count(x=>x.Contains("Statistics") && x.EndsWith("Background"))==45,"all header and data cells have backgrounds");
+        Check(Objects.Keys.Count(x=>x.Contains("Statistics") && x.EndsWith("Background"))==54,"all header and data cells have backgrounds");
         Check(Number("Panel-StatisticsMainHeader2",OBJPROP_ANCHOR)==ANCHOR_UPPER,"header centered");
         Check(Number("Panel-StatisticsMainRow0Cell2",OBJPROP_ANCHOR)==ANCHOR_RIGHT_UPPER,"numeric value right aligned");
         Check(Number("Panel-StatisticsSubRow0Cell0",OBJPROP_ANCHOR)==ANCHOR_LEFT_UPPER,"wave name left aligned");
@@ -389,12 +392,13 @@ class ElliotPanelViewTests(unittest.TestCase):
         Check(Number("Panel-StatisticsMainRow0Cell2",OBJPROP_XDISTANCE)==Number("Panel-StatisticsMainRow0Cell2Background",OBJPROP_XDISTANCE)+Number("Panel-StatisticsMainRow0Cell2Background",OBJPROP_XSIZE)-5,"numeric right padding");
         Check(Objects["Panel-StatisticsSubRow0Cell2Background"].texts[OBJPROP_TOOLTIP]==Objects["Panel-StatisticsSubRow0Cell2"].texts[OBJPROP_TOOLTIP],"tooltip covers full cell");
         Check(CoveredTextNames(panel.getObjectPrefix()).Length==0,"table text is above cell backgrounds");
-        ObjectDelete(0,"Panel-StatisticsSubRow1Cell2Background");panel.draw();
-        Check(Objects.ContainsKey("Panel-StatisticsSubRow1Cell2Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"missing cell background restored behind text");
+        ObjectDelete(0,"Panel-StatisticsSubRow1Cell5Background");panel.draw();
+        Check(Objects.ContainsKey("Panel-StatisticsSubRow1Cell5Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"missing P90 cell background restored behind text");
         panel.onObjectClick("Panel-StatisticsParent2");
         Check(Text("Panel-StatisticsParent2")=="[親3]","parent group selected");
         ElliotWaveStatistics expected=new ElliotWaveStatistics();expected.selectSymbol("USDJPY");
         Check(Text("Panel-StatisticsSubRow0Cell2")==expected.getCell(false,3,"i",1),"parent 3 subset");
+        Check(Text("Panel-StatisticsSubRow0Cell5")==expected.getCell(false,3,"i",4),"parent 3 P90 subset");
         panel.showSaved(Data("EURUSD",true));
         Check(Text("Panel-StatisticsMainRow0Cell2")=="97.7","saved symbol used, not chart symbol");
         Check(Text("Panel-StatisticsParent2")=="[親3]","selection retained");
