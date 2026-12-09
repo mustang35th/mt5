@@ -276,7 +276,7 @@ protected:
         H1RangeWarning warning;
         H1RangeWarningAnalyzer::build(this.elliotAll, sourceAnalysis.h1RangeWarning.enabled,
             sourceAnalysis.h1RangeWarning.threshold, this.isBuy, sourceAnalysis.h1RangeWarning.conversion,
-            warning);
+            warning, sourceAnalysis.h1RangeWarning.mode);
         sourceAnalysis.h1RangeWarning = warning;
     }
 

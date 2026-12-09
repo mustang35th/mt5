@@ -26,12 +26,18 @@ public:
         }
 
         string text = source + fromWarning.text();
+        string summary = text;
+        int lineEnd = StringFind(summary, "\n");
+        if (lineEnd >= 0) {
+            summary = StringSubstr(summary, 0, lineEnd);
+        }
+
         if (fromWarning.status == "WARN" || fromWarning.status == "UNKNOWN") {
             if (fromData.status != "") {
                 fromData.status += " / ";
             }
 
-            fromData.status += text;
+            fromData.status += summary;
         }
 
         for (int i = 0; i < fromData.rowCount; i++) {
@@ -39,13 +45,15 @@ public:
                 continue;
             }
 
-            fromData.frames[i].row.rangeWarning = fromWarning.status == "WARN" && !fromOriginalComparison;
+            // 親区間の注意で、区間の異なる最新ポイント値幅・JPY換算セルを着色しない。
+            fromData.frames[i].row.rangeWarning = fromWarning.status == "WARN" && !fromOriginalComparison
+                && fromWarning.mode == H1_RANGE_WARNING_FIXED_JPY;
             fromData.frames[i].row.rangeWarningText = text;
             fromData.frames[i].jpyPipsTooltip += "\n" + text;
             int index = fromData.frames[i].extraCount;
             if (index < 8) {
                 fromData.frames[i].extraLabels[index] = "H1値幅注意";
-                fromData.frames[i].extraValues[index] = fromWarning.text();
+                fromData.frames[i].extraValues[index] = summary;
                 fromData.frames[i].extraColors[index] = clrSilver;
                 if (fromWarning.status == "WARN") {
                     fromData.frames[i].extraColors[index] = clrYellow;

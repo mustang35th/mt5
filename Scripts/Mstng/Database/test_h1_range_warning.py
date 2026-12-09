@@ -10,6 +10,12 @@ import test_elliot_panel as panel_tests
 from test_elliot_panel import syntax, PANEL_SETUP, run_panel_csharp
 
 
+def warning_syntax(source):
+    for name, value in (("FIXED_JPY", 0), ("P50", 1), ("P75", 2), ("P90", 3)):
+        source = source.replace("H1_RANGE_WARNING_" + name, str(value))
+    return syntax(source)
+
+
 def warning_fixture():
     source = (BASE / "Common/H1RangeWarning.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^\s*(string|double|int|bool)\s+(\w+);", source, re.M)
@@ -17,9 +23,11 @@ def warning_fixture():
     result += "".join(f"public {kind} {name};\n" for kind, name in fields)
     result += "const double EMPTY_VALUE=double.MaxValue;static bool MathIsValidNumber(double v){return !double.IsNaN(v)&&!double.IsInfinity(v);}\n"
     result += "static string DoubleToString(double v,int n){return v.ToString(\"F\"+n,CultureInfo.InvariantCulture);}\n"
+    result += "static string IntegerToString(int v){return v.ToString(CultureInfo.InvariantCulture);}\n"
     result += "public H1RangeWarning(){clear();}\n"
-    for name, kind in (("clear", "void"), ("evaluate", "void"), ("flag", "int"), ("text", "string")):
-        body = syntax(method(source.replace(") const", ")"), name))
+    for name, kind in (("clear", "void"), ("evaluate", "void"), ("flag", "int"), ("text", "string"),
+                       ("modeText", "string"), ("evaluateStatistics", "void")):
+        body = warning_syntax(method(source.replace(") const", ")"), name))
         body = body.replace("this.pips, this.jpyPips)", "this.pips, ref this.jpyPips)")
         body = body.replace("this.conversion.clear();", "this.conversion=new JpyPipConversion();")
         result += f"public {kind} {name}() {{"+body+"}\n"
@@ -28,13 +36,77 @@ def warning_fixture():
 
 def warning_adapter_fixture():
     source = (BASE / "Draw/ElliotPanelH1RangeWarningAdapter.mqh").read_text(encoding="utf-8-sig")
-    return "public class ElliotPanelH1RangeWarningAdapter : MqlApi {public static void apply(H1RangeWarning fromWarning,bool fromSaved,bool fromOriginalComparison,ElliotPanelData fromData){"+syntax(method(source, "apply"))+"}}\n"
+    return "public class ElliotPanelH1RangeWarningAdapter : MqlApi {public static void apply(H1RangeWarning fromWarning,bool fromSaved,bool fromOriginalComparison,ElliotPanelData fromData){"+warning_syntax(method(source, "apply"))+"}}\n"
 
 
 class H1RangeWarningTests(unittest.TestCase):
+    def test_statistics_use_whole_parent_native_pips_and_matching_wave(self):
+        analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
+        methods = ""
+        for name, signature in (
+            ("build", "public static void build(ElliotAll fromAnalysis,bool fromEnabled,double fromThreshold,bool fromIsBuy,JpyPipConversion fromConversion,H1RangeWarning fromResult,int fromMode=0)"),
+            ("fillStatistics", "static void fillStatistics(Wave fromWave,string fromSymbol,H1RangeWarning fromResult)"),
+        ):
+            body = warning_syntax(method(analyzer, name))
+            body = re.sub(r"\b(ElliotAll|Elliot|Wave|ZigZagPoint)\s*\*", r"\1 ", body)
+            for kind, variable in (("ElliotParentWaveData", "parent"), ("ElliotWaveStatistics", "statistics")):
+                body = body.replace(f"{kind} {variable};", f"{kind} {variable}=new {kind}();")
+            methods += signature + "{" + body + "}\n"
+        live = panel_tests.live_fixture().replace("public class ElliotAll {", """public class ElliotAll {
+ public bool isAnalysisSucceeded=true;public Elliot elliotCurrent=new Elliot(),h1=new Elliot();
+ public Elliot getElliot(int frame){return h1;}
+""")
+        source = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
+                  + panel_tests.API + panel_tests.table_fixture() + panel_tests.panel_data_fixture() + live
+                  + panel_tests.statistics_fixture() + conversion_fixture() + warning_fixture()
+                  + "public class Analyzer:MqlApi {const double EMPTY_VALUE=double.MaxValue;static double MathAbs(double value){return Math.Abs(value);}static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}static double StringToDouble(string text){double value;return double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out value)?value:0;}\n"
+                  + methods + r'''
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static Wave Make(int[] indices,double[] prices){
+  var wave=new Wave();wave.zigZagPointList.values=new ZigZagPoint[indices.Length];
+  for(int i=0;i<indices.Length;i++)wave.zigZagPointList.values[i]=new ZigZagPoint{elliotIndex=indices[i],rate=prices[i],barTime=1000+i*3600,pipsDiff=7.7};
+  wave.point=wave.zigZagPointList.values[indices.Length-1];return wave;
+ }
+ public static string Run(){
+  var analysis=new ElliotAll();analysis.marketContext.symbolName="USDJPY";
+  analysis.h1.marketContext.symbolName="USDJPY";analysis.h1.marketContext.timeFrame=PERIOD_H1;
+  analysis.h1.wave=Make(new int[]{0,1,1,1},new double[]{100,101,100.5,102.5});
+  var warning=new H1RangeWarning();var rate=new JpyPipConversion();
+  build(analysis,true,100,true,rate,warning,2);
+  Check(warning.status=="WARN" && warning.pips==250 && warning.threshold==238.2 && warning.sampleCount==194,"parent 1 uses entire 250-pip range, not 7.7-pip last point");
+  Check(!warning.hasJpyPips && warning.modeText()=="P75" && warning.text().Contains("JPY換算なし"),"native pips work without conversion");
+  build(analysis,true,100,true,rate,warning,3);Check(warning.status=="CLEAR" && warning.threshold==368.1,"P90 selected");
+  build(analysis,true,100,true,rate,warning,1);Check(warning.status=="WARN" && warning.threshold==165.2,"P50 selected");
+  warning.pips=165.2;warning.evaluate();Check(warning.status=="WARN","inclusive percentile boundary");
+  warning.pips=165.199;warning.evaluate();Check(warning.status=="CLEAR","comparison does not round live value");
+  build(analysis,true,100,false,rate,warning,2);Check(warning.status=="CLEAR","opposite direction");
+  foreach(var point in analysis.h1.wave.zigZagPointList.values)point.rate=300-point.rate;
+  build(analysis,true,100,false,rate,warning,2);Check(warning.status=="WARN" && warning.waveDirection==-1,"sell parent direction");
+  analysis.h1.wave=Make(new int[]{0,1,2,3,3,3},new double[]{100,101,100.5,102,101.5,103.5});
+  build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==3 && warning.pips==300 && warning.threshold==284.7 && warning.status=="WARN","parent 3 matching statistics");
+  analysis.h1.wave=Make(new int[]{0,1,2,3,4,5},new double[]{100,101,100.5,103,102,105});
+  build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==5 && warning.threshold==251.0 && warning.status=="WARN","parent 5 matching statistics");
+  analysis.h1.wave=Make(new int[]{1,2},new double[]{103,100});
+  build(analysis,true,100,false,rate,warning,2);Check(warning.status=="NOT_APPLICABLE" && warning.flag()==-1,"corrective parent excluded");
+  analysis.h1.wave=Make(new int[]{1,3},new double[]{100,103});
+  build(analysis,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && !warning.hasPips,"missing boundary not replaced with last leg");
+  analysis.h1.wave=Make(new int[]{0,1},new double[]{1.10,1.12});
+  analysis.h1.wave.marketContext.digits=5;analysis.h1.wave.marketContext.pointSize=0.00001;
+  analysis.marketContext.symbolName="EURUSD";analysis.h1.marketContext.symbolName="EURUSD";
+  build(analysis,true,100,true,rate,warning,2);Check(warning.pips==200 && warning.p50==97.7 && warning.status=="WARN","non-JPY native pips and symbol data");
+  analysis.marketContext.symbolName="XAUUSD";analysis.h1.marketContext.symbolName="XAUUSD";
+  build(analysis,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && warning.sampleCount==0 && warning.threshold==0,"unsupported symbol never falls back to previous values or fixed threshold");
+  build(analysis,false,100,true,rate,warning,2);Check(warning.status=="OFF","disabled statistics");
+  build(null,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && warning.parentWaveIndex==-1,"missing analysis clears old data");
+  return "PASS";
+ }
+}
+''')
+        self.assertIn("PASS", run_csharp(source, "[Analyzer]::Run()"))
+
     def test_directions_threshold_missing_data_and_adopted_wave(self):
         analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
-        body = syntax(method(analyzer, "build"))
+        body = warning_syntax(method(analyzer, "build"))
         body = re.sub(r"\b(ElliotAll|Elliot|Wave|ZigZagPoint)\s*\*", r"\1 ", body)
         mail = (BASE / "Mail/Mail.mqh").read_text(encoding="utf-8-sig")
         mail_start = mail.index("        if (fromSource.h1RangeWarning.enabled)")
@@ -48,6 +120,7 @@ class H1RangeWarningTests(unittest.TestCase):
         prepare = prepare.replace("H1RangeWarningAnalyzer", "Analyzer")
         source = "using System;using System.Globalization;\n"+conversion_fixture()+warning_fixture()+r'''
 public class Context {public int timeFrame=16385;public string symbolName="USDJPY";}
+public class ElliotWaveStatisticsData {public static string getPeriodText(){throw new Exception("legacy must not request statistics");}}
 public class ZigZagPoint {public double pipsDiff=100;}
 public class Points {public int count=2;public int Total(){return count;}}
 public class Wave {public bool isUptrend=true;public Points zigZagPointList=new Points();public ZigZagPoint point=new ZigZagPoint();public ZigZagPoint getLatestPoint(){return point;}}
@@ -57,7 +130,8 @@ public class Analyzer {
  const int PERIOD_H1=16385;const double EMPTY_VALUE=double.MaxValue;
  static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}
  static double MathAbs(double value){return Math.Abs(value);}
- public static void build(ElliotAll fromAnalysis,bool fromEnabled,double fromThreshold,bool fromIsBuy,JpyPipConversion fromConversion,H1RangeWarning fromResult){
+ static void fillStatistics(Wave wave,string symbol,H1RangeWarning result){throw new Exception("legacy must not use statistics");}
+ public static void build(ElliotAll fromAnalysis,bool fromEnabled,double fromThreshold,bool fromIsBuy,JpyPipConversion fromConversion,H1RangeWarning fromResult,int fromMode=0){
 '''+body+r'''}
  public static string decorate(ElliotAll fromSource,ElliotAll selectedAnalysis,string body){
 '''+mail_block+r'''return body;}
@@ -159,6 +233,10 @@ public class Fixture {
   Check(data.frames[4].extraValues[0].Contains("未記録")&&!data.frames[4].row.rangeWarning,"old snapshot not inferred");
   warning.enabled=true;warning.threshold=100;warning.evaluate();data=Data("USDJPY",false);
   ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);Check(data.status.Contains("判定不能")&&!data.frames[4].row.rangeWarning,"unknown distinct from no warning");
+  warning=new H1RangeWarning{enabled=true,mode=2,parentWaveIndex=1,sampleCount=194,statisticsPeriod="2021/06～2026/09",p50=165.2,p75=238.2,p90=368.1,threshold=238.2,entryDirection=1,waveDirection=1,hasPips=true,pips=250};
+  warning.evaluate();data=Data("USDJPY",true);ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);panel.showSaved(data);
+  Check(data.status.Contains("親第1波")&&!data.status.Contains("\n")&&data.frames[4].extraColors[0]==clrYellow,"native parent warning has single-line panel summary");
+  Check(!data.frames[4].row.rangeWarning&&data.frames[4].row.rangeWarningText.Contains("238.2")&&data.frames[4].row.rangeWarningText.Contains("2021/06"),"parent reference retained without highlighting unrelated point width");
   return "PASS";
  }
 }
@@ -179,7 +257,7 @@ public class Fixture {
             db.execute(sql("createTable"));db.execute(sql("createTable"));db.commit()
             self.assertEqual(db.execute("SELECT COUNT(*) FROM zigzag_elliot_alert_h1_range_warnings").fetchone()[0], 0)
 
-            values = (1,"WARN",1,1,100,1,1,1,130,1,130)
+            values = (1,"WARN",1,1,100,1,1,1,130,1,130,1)
             db.execute(sql("save"), values);db.rollback()
             self.assertEqual(db.execute("SELECT COUNT(*) FROM zigzag_elliot_alert_h1_range_warnings").fetchone()[0], 0)
             db.execute(sql("save"), values);db.commit()
@@ -188,31 +266,48 @@ public class Fixture {
                 db.execute(sql("save"), values)
             db.execute("DELETE FROM zigzag_elliot_alerts WHERE id=1")
             self.assertEqual(db.execute("SELECT COUNT(*) FROM zigzag_elliot_alert_h1_range_warnings").fetchone()[0], 0)
+            db.execute(sql("createStatisticsTable"));db.execute(sql("createStatisticsTable"))
+            db.execute("INSERT INTO zigzag_elliot_alerts VALUES(2)");db.commit()
+            native = (2,"WARN",1,1,0,1,1,1,250,0,0,2)
+            metadata = (2,2,1,194,"2021/06～2026/09",238.2,165.2,238.2,368.1)
+            db.execute(sql("save"), native);db.execute(sql("saveStatistics"), metadata);db.rollback()
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM zigzag_elliot_alert_h1_range_statistics").fetchone()[0], 0)
+            db.execute(sql("save"), native);db.execute(sql("saveStatistics"), metadata);db.commit()
+            self.assertEqual(db.execute("SELECT mode,unit,parent_wave,threshold_pips,p90 FROM zigzag_elliot_alert_h1_range_statistics").fetchone(), (2,"PIPS",1,238.2,368.1))
+            db.execute("DELETE FROM zigzag_elliot_alerts WHERE id=2")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM zigzag_elliot_alert_h1_range_statistics").fetchone()[0], 0)
 
     def test_dao_reads_frozen_results_and_rejects_inconsistent_rows(self):
         dao = (BASE / "Database/Dao/H1RangeWarningDao.mqh").read_text(encoding="utf-8-sig")
-        body = syntax(method(dao, "load"))
+        body = warning_syntax(method(dao, "load"))
         body = re.sub(r'"\s*\n\s*"', '" + "', body)
         body = re.sub(r"DatabaseColumn(Integer|Text|Double)\(request, (\d+), ([\w.]+)\)",
                       r"DatabaseColumn\1(request, \2, ref \3)", body)
+        stats_body = warning_syntax(method(dao, "loadStatistics"))
+        stats_body = re.sub(r'"\s*\n\s*"', '" + "', stats_body)
+        stats_body = re.sub(r"DatabaseColumn(Integer|Text|Double)\(request, (\d+), ([\w.]+)\)",
+                            r"DatabaseColumn\1(request, \2, ref \3)", stats_body)
         source = "using System;using System.Globalization;\n"+conversion_fixture()+warning_fixture()+r'''
 public class Fixture {
  const int INVALID_HANDLE=-1,ERR_DATABASE_NO_MORE_DATA=501;bool exists=true,bindFails,readFails;
- object[] row;int error;
- int DatabasePrepare(int db,string sql){return sql.Contains("sqlite_master") ? 1 : 2;}
+ object[] row,statistics;int error;
+ int DatabasePrepare(int db,string sql){return sql.Contains("sqlite_master") ? 1 : sql.Contains("range_statistics") ? 3 : 2;}
  bool DatabaseBind(int request,int index,long value){return !bindFails;}
  bool DatabaseRead(int request){
   if(readFails){error=999;return false;}if(request==1)return true;
+  if(request==3)return statistics!=null;
   if(row!=null)return true;error=ERR_DATABASE_NO_MORE_DATA;return false;
  }
- bool DatabaseColumnInteger(int request,int column,ref int value){value=request==1 ? (exists ? 1 : 0) : Convert.ToInt32(row[column]);return true;}
- bool DatabaseColumnText(int request,int column,ref string value){value=(string)row[column];return true;}
- bool DatabaseColumnDouble(int request,int column,ref double value){value=Convert.ToDouble(row[column]);return true;}
+ bool DatabaseColumnInteger(int request,int column,ref int value){value=request==1 ? (exists ? 1 : 0) : Convert.ToInt32((request==3?statistics:row)[column]);return true;}
+ bool DatabaseColumnText(int request,int column,ref string value){value=(string)(request==3?statistics:row)[column];return true;}
+ bool DatabaseColumnDouble(int request,int column,ref double value){value=Convert.ToDouble((request==3?statistics:row)[column]);return true;}
  void DatabaseFinalize(int request){}void ResetLastError(){error=0;}int GetLastError(){return error;}
  bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}double MathAbs(double value){return Math.Abs(value);}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  bool load(int fromDatabase,long fromAlertId,JpyPipConversion fromConversion,H1RangeWarning fromValue){
 '''+body+r'''}
+ bool loadStatistics(int fromDatabase,long fromAlertId,H1RangeWarning fromValue){
+'''+stats_body+r'''}
  public string Run(){
   var rate=new JpyPipConversion{status="IDENTITY",rate=1,pipSize=0.01,capturedTime=1000,symbolName="JPY"};
   var result=new H1RangeWarning();exists=false;
@@ -223,11 +318,24 @@ public class Fixture {
   row[2]=0;Check(!load(1,1,rate,result)&&result.status=="UNRECORDED","inconsistent flag rejected");row[2]=1;
   row[10]=131.0;Check(!load(1,1,rate,result),"inconsistent JPY value rejected");row[10]=130.0;
   row[5]=-1;Check(!load(1,1,rate,result),"inconsistent direction rejected");row[5]=1;
-  row[0]=2;Check(!load(1,1,rate,result),"unknown version rejected");row[0]=1;
+  row[0]=3;Check(!load(1,1,rate,result),"unknown version rejected");row[0]=1;
   rate.status="UNAVAILABLE";row=new object[]{1,"UNKNOWN",-1,1,100.0,1,1,1,130.0,0,0.0};
   Check(load(1,1,rate,result)&&result.status=="UNKNOWN"&&!result.hasJpyPips,"missing quote remains unknown");
   row=new object[]{1,"OFF",0,0,100.0,1,1,1,130.0,0,0.0};
   Check(load(1,1,rate,result)&&result.status=="OFF","disabled retained");
+  row=new object[]{2,"WARN",1,1,0.0,1,1,1,250.0,0,0.0};
+  Check(!load(1,1,rate,result),"missing statistics rejected");
+  statistics=new object[]{2,"PIPS",1,194,"2021/06～2026/09",238.2,165.2,238.2,368.1};
+  Check(load(1,1,rate,result)&&result.status=="WARN"&&result.threshold==238.2&&result.p90==368.1&&!result.hasJpyPips,"native statistics frozen without conversion");
+  statistics[5]=200.0;Check(!load(1,1,rate,result),"threshold does not match stored percentile");statistics[5]=238.2;
+  statistics[1]="JPY";Check(!load(1,1,rate,result),"incorrect unit rejected");statistics[1]="PIPS";
+  row[4]=100.0;Check(!load(1,1,rate,result),"native pips cannot occupy JPY threshold column");row[4]=0.0;
+  row[1]="CLEAR";row[2]=0;row[5]=-1;Check(load(1,1,rate,result)&&result.status=="CLEAR","saved opposite direction");
+  row=new object[]{2,"NOT_APPLICABLE",-1,1,0.0,1,0,0,0.0,0,0.0};
+  statistics=new object[]{2,"PIPS",2,0,"2021/06～2026/09",0.0,0.0,0.0,0.0};
+  Check(load(1,1,rate,result)&&result.status=="NOT_APPLICABLE","saved corrective parent excluded");
+  row[1]="UNKNOWN";statistics[2]=-1;Check(load(1,1,rate,result)&&result.status=="UNKNOWN","saved missing parent remains unknown");
+  row[1]="OFF";row[2]=0;row[3]=0;Check(load(1,1,rate,result)&&result.status=="OFF"&&result.mode==2,"saved disabled statistical mode");
   bindFails=true;Check(!load(1,1,rate,result),"bind failure");bindFails=false;
   readFails=true;Check(!load(1,1,rate,result),"read error not confused with legacy");
   return "PASS";

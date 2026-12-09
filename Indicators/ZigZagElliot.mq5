@@ -228,8 +228,11 @@ input group "03a. H1値幅の注意"
 /** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
 input(name="H1値幅のエントリー注意") bool h1RangeWarningEnabled = true;
 
+/** H1値幅注意の方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
+input(name="H1値幅注意の閾値方式") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
+
 /** 検証用初期値。H1ポイント間値幅のJPY換算pips以上で注意する。 */
-input(name="H1値幅注意の閾値（JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
+input(name="H1値幅注意の固定閾値（JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
 
 input group "04. 通貨強弱"
 
@@ -376,8 +379,10 @@ ZigZagElliotController *gController = NULL;
  * @return 初期化結果
  */
 int OnInit() {
-    if (!MathIsValidNumber(h1RangeWarningJpyPips) || h1RangeWarningJpyPips <= 0
-            || h1RangeWarningJpyPips == EMPTY_VALUE) {
+    if (h1RangeWarningMode < H1_RANGE_WARNING_FIXED_JPY || h1RangeWarningMode > H1_RANGE_WARNING_P90
+            || (h1RangeWarningMode == H1_RANGE_WARNING_FIXED_JPY
+                && (!MathIsValidNumber(h1RangeWarningJpyPips) || h1RangeWarningJpyPips <= 0
+                    || h1RangeWarningJpyPips == EMPTY_VALUE))) {
         Logger logger(LOG_ERROR);
         logger.error(__FUNCTION__, "H1 range warning threshold must be finite and positive");
 
@@ -408,6 +413,7 @@ int OnInit() {
 
     ZigZagElliotConfig config;
     config.h1RangeWarningEnabled = h1RangeWarningEnabled;
+    config.h1RangeWarningMode = h1RangeWarningMode;
     config.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     config.mailValidationFileEnabled = mailValidationFileEnabled;
     config.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;

@@ -9,6 +9,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 
+#include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
@@ -199,6 +200,9 @@ public:
     /** H1値幅の同方向エントリー注意を表示する場合true。条件除外には使わない。 */
     bool h1RangeWarningEnabled;
 
+    /** H1値幅注意の閾値方式。 */
+    H1RangeWarningMode h1RangeWarningMode;
+
     /** H1値幅注意の閾値。JPY換算pips。 */
     double h1RangeWarningJpyPips;
 
@@ -208,6 +212,7 @@ public:
     ZigZagElliotConfig() {
         this.savedPanelAutoReturnSeconds = 60;
         this.h1RangeWarningEnabled = false;
+        this.h1RangeWarningMode = H1_RANGE_WARNING_P75;
         this.h1RangeWarningJpyPips = 100.0;
         this.mailValidationFileEnabled = false;
         this.mtf3In3AlertCsvEnabled = true;

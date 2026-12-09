@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_RUN_INPUT_BUILDER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_RUN_INPUT_BUILDER_MQH
 
+#include <Mstng\Analysis\ElliotWaveStatisticsData.mqh>
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -30,7 +31,13 @@ public:
         string inputText = "";
         inputText += "h1RangeWarningEnabled=" + (string)fromConfig.h1RangeWarningEnabled;
         inputText += "|h1RangeWarningJpyPips=" + DoubleToString(fromConfig.h1RangeWarningJpyPips, 8);
-        inputText += "|h1RangeWarningPolicy=H1_ADOPTED_WAVE_SAME_DIRECTION_JPY_ABS_PIPS_V1|";
+        inputText += "|h1RangeWarningMode=" + IntegerToString((int)fromConfig.h1RangeWarningMode);
+        if (fromConfig.h1RangeWarningMode == H1_RANGE_WARNING_FIXED_JPY) {
+            inputText += "|h1RangeWarningPolicy=H1_ADOPTED_WAVE_SAME_DIRECTION_JPY_ABS_PIPS_V1|";
+        } else {
+            inputText += "|h1RangeWarningPolicy=H1_ADOPTED_PARENT_135_NATIVE_PIPS_V2";
+            inputText += "|h1RangeWarningStatisticsPeriod=" + ElliotWaveStatisticsData::getPeriodText() + "|";
+        }
         inputText += "h1DisplayWaveEntryLimitEnabled="
             + (string)fromConfig.h1DisplayWaveEntryLimitEnabled;
         inputText += "|h1DirectionCorrectionEnabled="

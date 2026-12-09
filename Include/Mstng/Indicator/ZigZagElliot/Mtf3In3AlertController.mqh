@@ -192,6 +192,7 @@ public:
 
         fromElliotAll.h1RangeWarning.clear();
         fromElliotAll.h1RangeWarning.enabled = this.config.h1RangeWarningEnabled;
+        fromElliotAll.h1RangeWarning.mode = this.config.h1RangeWarningMode;
         fromElliotAll.h1RangeWarning.threshold = this.config.h1RangeWarningJpyPips;
         if (this.config.h1RangeWarningEnabled) {
             JpyPipConversionCapture::capture(this.marketContext.symbolName, fromElliotAll.h1RangeWarning.conversion);
