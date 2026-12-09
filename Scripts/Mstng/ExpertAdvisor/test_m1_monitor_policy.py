@@ -35,16 +35,17 @@ public class CurrencyStrengthExecutionInfo : Api {
  public CurrencyStrengthRankGapDirectionInfo longMediumGapDirection,mediumShortGapDirection;
  public void reset(){status=0;pairRankInfo=new Pair();longMediumGapDirection=new CurrencyStrengthRankGapDirectionInfo();mediumShortGapDirection=new CurrencyStrengthRankGapDirectionInfo();}
 '''
-        for name in ('hasValidRanks', 'isAvailable', 'isExactM5Bar'):
+        for name in ('hasValidRanks', 'isAvailable', 'isExactM5Bar', 'hasValidMediumShortRanks', 'isExactMediumShortM5Bar'):
             source += wrap(info, name, 'bool ' + name + '()')
         for name in ('getLongMediumRankDifference', 'getMediumShortRankDifference'):
             source += wrap(info, name, 'int ' + name + '()')
         source += wrap(info, 'isDirectionAligned', 'bool isDirectionAligned(bool fromIsBuy)')
+        source += wrap(info, 'isMediumShortDirectionAligned', 'bool isMediumShortDirectionAligned(bool fromIsBuy)')
         source += r'''
 }
 public class CurrentProvider : Api {
  public int status=CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;public Pair pair=new Pair();public long offset;
- public void load(object context,long target,CurrencyStrengthExecutionInfo result){result.status=status;result.pairRankInfo=pair;pair.m5BarTime=target+offset;}
+ public void load(object context,long target,CurrencyStrengthExecutionInfo result,bool mediumShortOnly){if(!mediumShortOnly)throw new Exception("M1 must request medium-short validity");result.status=status;result.pairRankInfo=pair;pair.m5BarTime=target+offset;}
 }
 public class GapProvider {
  public int calls,direction;public bool waiting;
@@ -81,7 +82,16 @@ public class Fixture {
   }
   provider.gapProvider=null;Check(provider.load(3600,info),"missing optional history provider does not block ranks");
   provider.executionProvider.pair.baseLongMediumTermAverageRank=0;
-  Check(!provider.load(3600,info) && !details.checkStrength(info),"invalid rank rejected");
+  Check(provider.load(3600,info) && details.checkStrength(info),"missing long-medium rank does not block M1");
+  foreach(int rank in new[]{-1,0,1,2,8,9}){
+   provider.executionProvider.pair.baseLongMediumTermAverageRank=rank;
+   Check(provider.load(3600,info) && details.checkStrength(info),"long-medium tied/opposite/missing is reference only");
+  }
+  provider.executionProvider.pair.baseMediumShortTermAverageRank=0;
+  Check(!provider.load(3600,info) && !details.checkStrength(info),"missing medium-short rank rejected");
+  provider.executionProvider.pair.baseMediumShortTermAverageRank=provider.executionProvider.pair.quoteMediumShortTermAverageRank;
+  Check(provider.load(3600,info) && !details.checkStrength(info),"medium-short tie is a decision, not waiting for data");
+  provider.executionProvider.pair.baseMediumShortTermAverageRank=2;
   provider.executionProvider.pair.baseLongMediumTermAverageRank=2;
   provider.executionProvider.offset=-300;
   Check(!provider.load(3600,info) && !details.checkStrength(info),"stale current ranks rejected");
@@ -93,7 +103,7 @@ public class Fixture {
   provider.executionProvider.pair.baseMediumShortTermAverageRank=1;
   Check(provider.load(3600,info) && !details.checkStrength(info),"zero rank difference rejected");
   provider.executionProvider.pair.quoteMediumShortTermAverageRank=3;
-  Check(provider.load(3600,info) && !details.checkStrength(info),"opposite period directions rejected");
+  Check(provider.load(3600,info) && details.checkStrength(info),"opposite long-medium direction is reference only");
   Check(!provider.load(3601,info) && !provider.load(0,info),"invalid target rejected");
   provider.executionProvider=null;Check(!provider.load(3600,info),"missing current provider rejected");
   return "PASS monitor current-rank policy";

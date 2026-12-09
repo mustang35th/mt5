@@ -152,7 +152,7 @@ public:
         if (!fromResult.details.checkStrength(executionInfo)) {
             fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
             fromResult.completed = true;
-            fromResult.message = "通貨強弱・両期間の方向一致が未達";
+            fromResult.message = "通貨強弱・中短期の方向条件が未達";
             fromResult.shortMessage = "強弱未達";
 
             return this.finish(fromState, fromResult);

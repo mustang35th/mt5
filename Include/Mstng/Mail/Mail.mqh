@@ -702,6 +702,18 @@ private:
         }
 
         if (!executionInfo.isAvailable()) {
+            if (executionInfo.isExactMediumShortM5Bar()) {
+                int difference = executionInfo.pairRankInfo.quoteMediumShortTermAverageRank
+                    - executionInfo.pairRankInfo.baseMediumShortTermAverageRank;
+
+                return StringFormat("通貨強弱 MODE:%s SOURCE:%s\n長中期：順位未取得・不正（参考）\n"
+                    + "中短期 %s：%s %d位 / %s %d位\nDB M5:%s\n\n",
+                    voteWeightMode, sourceMode, formatCurrencyStrengthSignal(difference),
+                    executionInfo.pairRankInfo.baseCurrency, executionInfo.pairRankInfo.baseMediumShortTermAverageRank,
+                    executionInfo.pairRankInfo.quoteCurrency, executionInfo.pairRankInfo.quoteMediumShortTermAverageRank,
+                    formatCurrencyStrengthM5BarTime(executionInfo));
+            }
+
             return StringFormat(
                 "通貨強弱 MODE:%s SOURCE:%s%s\n状態:通貨ペア順位不正\n"
                     + "DB M5:%s\n\n",

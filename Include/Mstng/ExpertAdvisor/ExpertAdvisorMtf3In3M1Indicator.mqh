@@ -6,7 +6,7 @@
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
 /**
- * M1でM5型の方向・通貨強弱条件とGMMAを確認する。通常版はM1のみを使用する。
+ * M1で上位足方向・中短期通貨強弱とGMMAを確認する。通常版はM1のGMMAのみを使用する。
  * D1波動方向を追加確認し、M5・M1の波番号・距離・スプレッド・回数管理は既存M1判定を使用する。
  */
 class ExpertAdvisorMtf3In3M1Indicator : public ExpertAdvisorMtf3In3M1 {
@@ -41,10 +41,24 @@ protected:
     }
 
     /**
-     * 有効かつ対象時刻に一致した両期間の通貨強弱方向だけを要求する。
+     * 有効かつ対象時刻に一致した中短期の通貨強弱方向だけを要求する。
      */
     virtual bool isCurrencyStrengthDirectionOnly() override {
         return true;
+    }
+
+    /**
+     * 中短期順位だけを取得必須とし、長中期の欠損を待機理由にしない。
+     */
+    virtual bool isCurrencyStrengthDataAvailable(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
+        return fromExecutionInfo.isExactMediumShortM5Bar();
+    }
+
+    /**
+     * 買いは中短期で基軸が決済より強く、売りは逆。長中期は参考表示として保持する。
+     */
+    virtual bool isCurrencyStrengthDirectionConditionMatched(const CurrencyStrengthExecutionInfo &fromExecutionInfo) override {
+        return fromExecutionInfo.isMediumShortDirectionAligned(this.isBuy);
     }
 
     /**

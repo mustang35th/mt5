@@ -47,7 +47,7 @@ public:
             inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
             inputText += "|m1Ema200DirectionPolicy=H1_ONLY";
             inputText += "|m1Ema200DistancePolicy=NONE";
-            inputText += "|m1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY";
+            inputText += "|m1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY";
             inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
             inputText += "|m1M5GmmaRequired=false";
             inputText += "|m1CurrencyStrengthGapDirectionMode="

@@ -96,11 +96,11 @@ public:
             return false;
         }
 
-        this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo);
+        this.executionProvider.load(this.marketContext, fromTargetM5BarTime, fromInfo, true);
         fromInfo.longMediumGapDirectionFilterEnabled = false;
         fromInfo.mediumShortGapDirectionFilterEnabled = false;
         fromInfo.gapDirectionMailEnabled = false;
-        if (!fromInfo.isExactM5Bar() || fromInfo.targetM5BarTime != fromTargetM5BarTime) {
+        if (!fromInfo.isExactMediumShortM5Bar() || fromInfo.targetM5BarTime != fromTargetM5BarTime) {
             return false;
         }
 

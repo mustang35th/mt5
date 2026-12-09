@@ -51,27 +51,20 @@ struct ZigZagElliotMonitorEntryDetails {
     }
 
     /**
-     * 元分析前に、対象M5時刻の有効な両期間の順位方向だけを確認する。
+     * 元分析前に、対象M5時刻の有効な中短期順位だけを確認する。
      * 順位方向が一致すれば候補方向は一意になる。
      */
     bool checkStrength(const CurrencyStrengthExecutionInfo &fromInfo) {
         this.reason = "";
         this.longMediumPullback = false;
-        if (!fromInfo.isExactM5Bar()) {
+        if (!fromInfo.isExactMediumShortM5Bar()) {
             this.reason = "対象M5の通貨順位が未取得・不正";
 
             return false;
         }
 
-        bool isBuy = fromInfo.getLongMediumRankDifference() > 0;
-        if (!fromInfo.isDirectionAligned(isBuy)) {
-            if (fromInfo.getLongMediumRankDifference() == 0) {
-                this.reason = "長中期順位差0";
-            } else if (fromInfo.getMediumShortRankDifference() == 0) {
-                this.reason = "中短期順位差0";
-            } else {
-                this.reason = "強弱の方向不一致";
-            }
+        if (!fromInfo.isMediumShortDirectionAligned(true) && !fromInfo.isMediumShortDirectionAligned(false)) {
+            this.reason = "中短期順位差0";
 
             return false;
         }

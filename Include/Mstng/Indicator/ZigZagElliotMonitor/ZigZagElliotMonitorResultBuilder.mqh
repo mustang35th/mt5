@@ -32,7 +32,7 @@ public:
             fromStrategy.getCorrectionTimeFrame());
 
         fromResult.details.capture(fromStrategy.getJudgmentElliotAll(), fromStrategy.getJudgeStep(),
-            fromExecutionInfo.isDirectionAligned(fromSignalIsBuy));
+            fromExecutionInfo.isMediumShortDirectionAligned(fromSignalIsBuy));
         fromResult.signalTime = fromSignalTime;
         fromResult.isBuy = fromSignalIsBuy;
         fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;

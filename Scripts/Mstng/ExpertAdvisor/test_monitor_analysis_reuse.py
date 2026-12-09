@@ -37,7 +37,7 @@ public class SignalCount:Api {
  public int addCount(long time,bool buy){if(persistent)Check(stableCalls==2 && captures==3,"capture and stability checks precede persistent count");return ++count;}
 }
 public class MqlTick {}
-public class CurrencyStrengthExecutionInfo {public bool isDirectionAligned(bool buy){return true;}}
+public class CurrencyStrengthExecutionInfo {public bool isMediumShortDirectionAligned(bool buy){return true;}}
 public class Point {public long barTime=777;}
 public class Elliot {public bool isBuy=true;public Point getLatestPoint2(){return new Point();}}
 public class ElliotAll : Resource {

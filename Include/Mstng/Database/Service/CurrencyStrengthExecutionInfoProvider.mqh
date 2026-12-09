@@ -94,12 +94,14 @@ public:
      * @param fromMarketContext 対象銘柄の市場コンテキスト。
      * @param fromExecutionTime 分析または売買判定の実行時刻。
      * @param fromInfo 取得結果の格納先。
+     * @param fromMediumShortOnly M1用に中短期だけを必須とする場合true。キャッシュも方式別に分ける。
      * @return 実行時通貨強弱情報の取得状態。
      */
     ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS load(
         MarketContext &fromMarketContext,
         const datetime fromExecutionTime,
-        CurrencyStrengthExecutionInfo &fromInfo
+        CurrencyStrengthExecutionInfo &fromInfo,
+        const bool fromMediumShortOnly = false
     ) {
         fromInfo.reset();
         datetime targetM5BarTime = this.floorToM5(fromExecutionTime);
@@ -170,6 +172,9 @@ public:
             sourceLogin,
             fromInfo.calculationVersion
         );
+        if (fromMediumShortOnly) {
+            cacheKey += "|MEDIUM_SHORT_ONLY";
+        }
 
         if (this.canUseCache(cacheKey, runtimeTester)
                 && this.copyCachedPair(fromMarketContext.symbolName, baseCurrency, quoteCurrency, fromInfo)) {
@@ -198,8 +203,12 @@ public:
             );
         }
 
-        if (fromInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
-                && !fromInfo.hasValidRanks()) {
+        bool validRanks = fromInfo.hasValidRanks();
+        if (fromMediumShortOnly) {
+            validRanks = fromInfo.hasValidMediumShortRanks();
+        }
+
+        if (fromInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND && !validRanks) {
             fromInfo.status = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
             this.logger.error(
                 __FUNCTION__,

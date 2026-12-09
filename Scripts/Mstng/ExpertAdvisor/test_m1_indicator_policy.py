@@ -246,9 +246,11 @@ public class Strategy : Legacy {
         normal = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         self.assertRegex(normal, r'const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode\s*=\s*M1_CURRENCY_STRENGTH_GAP_OFF')
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh').read_text(encoding='utf-8-sig')
+        controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh').read_text(encoding='utf-8-sig')
         for value in ('MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42', 'm1Ema200DirectionPolicy=H1_ONLY',
                       'm1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY',
-                      'm1CurrencyStrengthCondition=BOTH_DIRECTION_ONLY', 'm1GmmaCondition=M1_TREND_CROSS_2', 'm1M5GmmaRequired=false',
+                      'm1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY', 'm1GmmaCondition=M1_TREND_CROSS_2', 'm1M5GmmaRequired=false',
                       'D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED'):
             self.assertIn(value, controller)
 

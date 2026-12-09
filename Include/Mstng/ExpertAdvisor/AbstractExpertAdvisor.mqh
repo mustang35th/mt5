@@ -305,6 +305,13 @@ protected:
     }
 
     /**
+     * 戦略で必要な順位と対象M5時刻が取得済みか確認する。標準は両期間。
+     */
+    virtual bool isCurrencyStrengthDataAvailable(const CurrencyStrengthExecutionInfo &fromExecutionInfo) {
+        return fromExecutionInfo.isExactM5Bar();
+    }
+
+    /**
      * 通貨強弱フィルタの順位差判定に使用する最低値を取得する。
      *
      * @return 従来の方向一致を表す1。
@@ -682,13 +689,8 @@ private:
         CurrencyStrengthExecutionInfo executionInfo =
             this.elliotAll.currencyStrengthExecutionInfo;
 
-        // DB取得済みで、基軸通貨・決済通貨と両期間の順位が有効か確認する。
-        if (!executionInfo.isAvailable()) {
-            return false;
-        }
-
-        // 古い順位を使用しないように、DBと今回の判定対象M5時刻を照合する。
-        if (!executionInfo.isExactM5Bar()) {
+        // 必要な期間の有効な順位だけを使い、DBと今回の判定対象M5時刻を照合する。
+        if (!this.isCurrencyStrengthDataAvailable(executionInfo)) {
             return false;
         }
 

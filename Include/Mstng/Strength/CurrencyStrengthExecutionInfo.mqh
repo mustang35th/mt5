@@ -188,6 +188,44 @@ struct CurrencyStrengthExecutionInfo {
     }
 
     /**
+     * M1の方向判定に必要な通貨名と中短期順位だけを検証する。
+     */
+    bool hasValidMediumShortRanks() const {
+        return this.pairRankInfo.baseCurrency != "" && this.pairRankInfo.quoteCurrency != ""
+            && this.pairRankInfo.baseCurrency != this.pairRankInfo.quoteCurrency
+            && this.pairRankInfo.baseMediumShortTermAverageRank >= 1
+            && this.pairRankInfo.baseMediumShortTermAverageRank <= 8
+            && this.pairRankInfo.quoteMediumShortTermAverageRank >= 1
+            && this.pairRankInfo.quoteMediumShortTermAverageRank <= 8;
+    }
+
+    /**
+     * 長中期の欠損に依存せず、中短期の順位が対象M5と一致するか判定する。
+     */
+    bool isExactMediumShortM5Bar() const {
+        return this.status == CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
+            && this.hasValidMediumShortRanks() && this.targetM5BarTime > 0
+            && this.pairRankInfo.m5BarTime == this.targetM5BarTime;
+    }
+
+    /**
+     * 同時刻の中短期順位だけで売買方向を確認する。同順位は一致としない。
+     */
+    bool isMediumShortDirectionAligned(const bool fromIsBuy) const {
+        if (!this.isExactMediumShortM5Bar()) {
+            return false;
+        }
+
+        if (fromIsBuy) {
+            return this.pairRankInfo.baseMediumShortTermAverageRank
+                < this.pairRankInfo.quoteMediumShortTermAverageRank;
+        }
+
+        return this.pairRankInfo.baseMediumShortTermAverageRank
+            > this.pairRankInfo.quoteMediumShortTermAverageRank;
+    }
+
+    /**
      * 通貨強弱順位を取得済みか判定する。
      *
      * @return 取得済みの場合true。

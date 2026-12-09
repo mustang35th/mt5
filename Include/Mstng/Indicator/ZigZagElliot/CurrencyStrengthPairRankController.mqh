@@ -128,7 +128,8 @@ public:
             this.executionInfoProvider.load(
                 this.marketContext,
                 executionTime,
-                this.executionInfo
+                this.executionInfo,
+                this.marketContext.timeFrame == PERIOD_M1
             );
 
         this.updateGapDirection();

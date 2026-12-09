@@ -1157,7 +1157,12 @@ private:
         if (!warmingUp && fromReason == "" && this.config.currencyStrengthEnabled
                 && this.config.currencyStrengthEntryFilterEnabled && this.currencyStrengthController != NULL) {
             CurrencyStrengthExecutionInfo executionInfo = this.currencyStrengthController.getExecutionInfo();
-            if (!executionInfo.isExactM5Bar()) {
+            bool ranksReady = executionInfo.isExactM5Bar();
+            if (this.marketContext.timeFrame == PERIOD_M1) {
+                ranksReady = executionInfo.isExactMediumShortM5Bar();
+            }
+
+            if (!ranksReady) {
                 fromReason = "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
             }
         }
