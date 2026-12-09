@@ -108,7 +108,7 @@ public class MqlApi {
     public const int clrSilver=1,clrWhite=2,clrAqua=3,clrHotPink=4,clrDodgerBlue=5,clrMagenta=6,
         clrDeepSkyBlue=7,clrPlum=8,clrSlateGray=9,clrWhiteSmoke=10,clrGray=11,clrGold=12,clrYellow=13;
     public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,CORNER_LEFT_UPPER=0,
-        ANCHOR_LEFT_UPPER=0,ANCHOR_UPPER=1,BORDER_FLAT=0;
+        ANCHOR_LEFT_UPPER=0,ANCHOR_UPPER=1,ANCHOR_RIGHT_UPPER=2,BORDER_FLAT=0;
     public const int OBJPROP_CORNER=1,OBJPROP_ANCHOR=2,OBJPROP_XDISTANCE=3,OBJPROP_YDISTANCE=4,
         OBJPROP_COLOR=5,OBJPROP_FONTSIZE=6,OBJPROP_BACK=7,OBJPROP_SELECTABLE=8,OBJPROP_HIDDEN=9,
         OBJPROP_ZORDER=10,OBJPROP_FONT=11,OBJPROP_TEXT=12,OBJPROP_TOOLTIP=13,OBJPROP_XSIZE=14,
@@ -186,7 +186,8 @@ public class MqlApi {
             long x=item.numbers[OBJPROP_XDISTANCE],y=item.numbers[OBJPROP_YDISTANCE];
             if(item.kind==OBJ_BUTTON) { x+=item.numbers[OBJPROP_XSIZE]/2;y+=item.numbers[OBJPROP_YSIZE]/2; }
             else {
-                if(item.numbers[OBJPROP_ANCHOR]!=ANCHOR_UPPER) x+=StringLen(item.texts[OBJPROP_TEXT])*4;
+                if(item.numbers[OBJPROP_ANCHOR]==ANCHOR_RIGHT_UPPER) x-=StringLen(item.texts[OBJPROP_TEXT])*4;
+                else if(item.numbers[OBJPROP_ANCHOR]!=ANCHOR_UPPER) x+=StringLen(item.texts[OBJPROP_TEXT])*4;
                 y+=6;
             }
             foreach(ChartObject rectangle in Objects.Values) {
@@ -252,6 +253,35 @@ public class TimeUtil {
 '''
 
 
+def statistics_fixture():
+    """Run the embedded catalog and cache with only symbol/string API substitutions."""
+    result = ""
+    for name in ("ElliotWaveStatisticsData", "ElliotWaveStatistics"):
+        source = (ROOT / "Include/Mstng/Analysis" / (name + ".mqh")).read_text(encoding="utf-8-sig")
+        opening = re.search(r"\bclass " + name + r"\s*\{", source).end() - 1
+        body = source[opening + 1:block_end(code_only(source), opening)]
+        body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
+        body = body.replace("string values[23][5];", "string[,] values = new string[23,5];")
+        body = re.sub(r"this.values\[([^]]+)\]\[([^]]+)\]", r"this.values[\1,\2]", body)
+        body = syntax(body)
+        body = body.replace("StringToUpper(this.symbol)", "StringToUpper(ref this.symbol)")
+        body = re.sub(r"StringSplit\(([^,]+), ([^,]+), (\w+)\)", r"StringSplit(\1, \2, out \3)", body)
+        body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:void|string|int|" + name + r")\b[^\n;=]*\()",
+                      r"\1public ", body, flags=re.M)
+        if name == "ElliotWaveStatistics":
+            body += r'''
+    const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+    static void StringToUpper(ref string value) { value=value.ToUpperInvariant(); }
+    static int StringSplit(string value,char delimiter,out string[] parts) { parts=value.Split(delimiter);return parts.Length; }
+    static string SymbolInfoString(string symbol,int field) {
+        if(symbol=="USDJPY.test") return field==SYMBOL_CURRENCY_BASE ? "USD" : "JPY";
+        return "";
+    }
+'''
+        result += "public class " + name + " : MqlApi {\n" + body + "\n}\n"
+    return result
+
+
 def panel_fixture():
     source = (DRAW / "DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
@@ -283,7 +313,7 @@ def panel_fixture():
                 next_value = int(parts[1].strip())
             constants.append(f"public const int {parts[0].strip()}={next_value};")
             next_value += 1
-    return "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
+    return statistics_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
 
 
 def table_renderer_fixture():
@@ -336,6 +366,65 @@ def run_panel_csharp(source, script):
 
 
 class ElliotPanelViewTests(unittest.TestCase):
+    def test_statistics_switch_symbol_parent_and_collapse_without_stale_objects(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.updateLive(Data("USDJPY"));
+        Check(Objects.ContainsKey("Panel-StatisticsToggle"),"statistics toggle exists");
+        Check(Objects.ContainsKey("Panel-StatisticsMainRow0Cell2"),"initially expanded");
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="165.2","USDJPY parent median");
+        Check(Text("Panel-StatisticsMainHeader2")=="中央値" && Text("Panel-StatisticsMainMedianPercentile")=="（P50）","parent median two-line label");
+        Check(Text("Panel-StatisticsSubMedianPercentile")=="（P50）","subwave median label");
+        Check(Number("Panel-StatisticsMainRow0Cell2",OBJPROP_YDISTANCE)>Number("Panel-StatisticsMainMedianPercentile",OBJPROP_YDISTANCE)+16,"median label does not overlap values");
+        Check(Objects["Panel-StatisticsMainHeader2"].texts[OBJPROP_TOOLTIP].Contains("50％"),"P50 explanation");
+        Check(Objects["Panel-StatisticsSubHeader4"].texts[OBJPROP_TOOLTIP].Contains("75％"),"P75 explanation");
+        Check(Text("Panel-StatisticsSubRow0Cell2")=="114.9","USDJPY subwave median");
+        Check(Objects.Keys.Count(x=>x.Contains("Statistics") && x.EndsWith("Background"))==45,"all header and data cells have backgrounds");
+        Check(Number("Panel-StatisticsMainHeader2",OBJPROP_ANCHOR)==ANCHOR_UPPER,"header centered");
+        Check(Number("Panel-StatisticsMainRow0Cell2",OBJPROP_ANCHOR)==ANCHOR_RIGHT_UPPER,"numeric value right aligned");
+        Check(Number("Panel-StatisticsSubRow0Cell0",OBJPROP_ANCHOR)==ANCHOR_LEFT_UPPER,"wave name left aligned");
+        Check(Number("Panel-StatisticsSubRow0Cell2Background",OBJPROP_BGCOLOR)!=Number("Panel-StatisticsSubRow1Cell2Background",OBJPROP_BGCOLOR),"alternating row colors");
+        Check(Number("Panel-StatisticsMainRow0Cell2",OBJPROP_XDISTANCE)==Number("Panel-StatisticsMainRow0Cell2Background",OBJPROP_XDISTANCE)+Number("Panel-StatisticsMainRow0Cell2Background",OBJPROP_XSIZE)-5,"numeric right padding");
+        Check(Objects["Panel-StatisticsSubRow0Cell2Background"].texts[OBJPROP_TOOLTIP]==Objects["Panel-StatisticsSubRow0Cell2"].texts[OBJPROP_TOOLTIP],"tooltip covers full cell");
+        Check(CoveredTextNames(panel.getObjectPrefix()).Length==0,"table text is above cell backgrounds");
+        ObjectDelete(0,"Panel-StatisticsSubRow1Cell2Background");panel.draw();
+        Check(Objects.ContainsKey("Panel-StatisticsSubRow1Cell2Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"missing cell background restored behind text");
+        panel.onObjectClick("Panel-StatisticsParent2");
+        Check(Text("Panel-StatisticsParent2")=="[親3]","parent group selected");
+        ElliotWaveStatistics expected=new ElliotWaveStatistics();expected.selectSymbol("USDJPY");
+        Check(Text("Panel-StatisticsSubRow0Cell2")==expected.getCell(false,3,"i",1),"parent 3 subset");
+        panel.showSaved(Data("EURUSD",true));
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="97.7","saved symbol used, not chart symbol");
+        Check(Text("Panel-StatisticsParent2")=="[親3]","selection retained");
+        Check(Objects["Panel-StatisticsMainRow0Cell2"].texts[OBJPROP_TOOLTIP].Contains("保存当時"),"historical scope explained");
+        panel.showLive();
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="165.2","live symbol restored");
+        panel.onObjectClick("Panel-StatisticsToggle");
+        Check(!Objects.ContainsKey("Panel-StatisticsMainRow0Cell2") && !Objects.ContainsKey("Panel-StatisticsParent2"),"collapsed objects removed");
+        Check(!Objects.ContainsKey("Panel-StatisticsMainMedianPercentile"),"second header line removed on collapse");
+        Check(!Objects.Keys.Any(x=>x.Contains("Statistics") && x.EndsWith("Background")),"collapsed cell backgrounds removed");
+        panel.onObjectClick("Panel-StatisticsToggle");
+        panel.updateLive(Data("XAUUSD"));
+        Check(Text("Panel-StatisticsStatus").Contains("集計なし"),"unsupported symbol explicit");
+        Check(!Objects.ContainsKey("Panel-StatisticsMainRow0Cell2"),"previous symbol values removed");
+        panel.updateLive(Data("USDJPY.test"));
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="165.2","broker suffix resolves by currency metadata");
+        Height=400;panel.draw();
+        Check(!Objects.ContainsKey("Panel-StatisticsMainRow0Cell2"),"short chart cannot draw overflowing statistics");
+        Height=1000;panel.draw();
+        Check(Objects.ContainsKey("Panel-StatisticsMainRow0Cell2"),"resize restores requested statistics");
+        ResetCounts();panel.draw();
+        Check(CreatedCount==0 && DeletedCount==0,"unchanged display reuses objects");
+        panel.clear();
+        Check(!Objects.Keys.Any(x=>x.StartsWith("Panel-")),"statistics cleaned with owner");
+        return "PASS "+checks+" statistics assertions";
+    }
+}
+'''
+        self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ statistics assertions")
+
     def test_clear_sweeps_untracked_generations_and_preserves_other_owners(self):
         source = self.panel_source() + PANEL_SETUP + r'''
     public static string Run() {
@@ -926,6 +1015,7 @@ public class EventFixture : MqlApi {
     def test_split_elliot_cells_keep_values_tooltips_selection_and_narrow_fallback(self):
         source = self.panel_source() + PANEL_SETUP + r'''
     public static string Run() {
+        Height=1000;
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
         ElliotPanelData live=Data("USDJPY");
         ElliotTableRowData row=live.frames[6].row;

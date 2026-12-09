@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
+#include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Draw\DrawElliotTable.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
@@ -42,6 +43,8 @@ public:
         this.previousPanelHeight = 0;
         this.visible = true;
         this.expanded = false;
+        this.statisticsExpanded = true;
+        this.statisticsParent = -1;
         this.savedMode = false;
         this.savedAutoReturnSeconds = 0;
         this.selectedTimeFrame = PERIOD_M5;
@@ -325,12 +328,14 @@ public:
 
         bool showParentComparison = data.showParentWave && selectedIndex >= 0
             && StringLen(data.frames[selectedIndex].row.subWave) > 0;
-        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, true, showParentComparison);
+        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, true, showParentComparison,
+            true, this.statisticsExpanded);
         if (this.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
             ElliotPanelLayout sideLayout;
             if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
-                sideLayout.calculate(data.rowCount, true, extraCount, true, true, showParentComparison);
-                if (sideLayout.showDetails) {
+                sideLayout.calculate(data.rowCount, true, extraCount, true, true, showParentComparison,
+                    true, this.statisticsExpanded);
+                if (sideLayout.showDetails && (!layout.showStatistics || sideLayout.showStatistics)) {
                     layout = sideLayout;
                 }
             }
@@ -372,6 +377,7 @@ public:
         }
 
         this.drawTable(data, layout);
+        this.drawStatistics(data.symbolName, layout);
         if (layout.showDetails) {
             this.drawDetails(data.frames[selectedIndex], data.digits, layout);
             this.drawStrength(data.strength, layout);
@@ -381,7 +387,9 @@ public:
         }
 
         string hint = data.hint;
-        if (this.expanded && !layout.showDetails) {
+        if (this.statisticsExpanded && !layout.showStatistics) {
+            hint = "H1値幅統計を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
+        } else if (this.expanded && !layout.showDetails) {
             hint = "詳細を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
         } else if (StringLen(hint) == 0) {
             hint = "行をクリックして時間足を選択 / 詳細ボタンで展開・折り畳み";
@@ -433,6 +441,23 @@ public:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
+        if (fromName == this.objectPrefix + "StatisticsToggle") {
+            this.statisticsExpanded = !this.statisticsExpanded;
+            this.draw();
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        int statisticsParents[] = {-1, 1, 3, 5};
+        for (int i = 0; i < 4; i++) {
+            if (fromName == this.objectPrefix + "StatisticsParent" + IntegerToString(i)) {
+                this.statisticsParent = statisticsParents[i];
+                this.draw();
+
+                return ELLIOT_PANEL_ACTION_HANDLED;
+            }
+        }
+
         if (fromName == this.objectPrefix + "Previous" || fromName == this.objectPrefix + "Next") {
             ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false);
             if (this.savedMode && fromName == this.objectPrefix + "Previous" && this.savedData.canPrevious) {
@@ -466,6 +491,15 @@ public:
     }
 
 private:
+    /** 初期は開き、現在・保存の切替時にも維持するH1統計の開閉状態。 */
+    bool statisticsExpanded;
+
+    /** 副次波の親番号。-1は全体、1・3・5は親番号別。 */
+    int statisticsParent;
+
+    /** 表示銘柄の組み込み参考統計。 */
+    ElliotWaveStatistics statistics;
+
     /** 通常版だけが指定する自動復帰説明の秒数。0は説明なし。 */
     int savedAutoReturnSeconds;
 
@@ -564,6 +598,10 @@ private:
                     string name = this.objectPrefix + "Row" + IntegerToString(fromData.frames[i].timeFrame)
                         + "-Background";
                     replace = ObjectFind(this.chartId, name) < 0;
+                }
+
+                if (!replace && this.statisticsExpanded) {
+                    replace = this.statisticsBackgroundsMissing();
                 }
             }
         }
@@ -806,6 +844,164 @@ private:
             drawn = DrawElliotTable::drawRow(this.chartId, rowPrefix, fromData.frames[i].row,
                 fromData.digits, fromData.palette, layout);
             this.drawingSucceeded = drawn && this.drawingSucceeded;
+        }
+    }
+
+    /**
+     * 表示中の銘柄に対応するH1統計を、時間足選択とは独立して表示する。
+     */
+    void drawStatistics(const string fromSymbol, const ElliotPanelLayout &fromLayout) {
+        string title = "H1値幅統計 ▼";
+        if (this.statisticsExpanded) {
+            title = "H1値幅統計 ▲";
+        }
+
+        this.drawButton("StatisticsToggle", title, "H1・全期間参考統計の開閉。分析・売買判定には使用しません。",
+            fromLayout.contentLeft, fromLayout.statisticsTop, 150, true);
+        this.drawText("StatisticsPeriod", ElliotWaveStatisticsData::getPeriodText() + " / pips / 全期間参考",
+            fromLayout.contentLeft + 158, fromLayout.statisticsTop + 3, fromLayout.contentWidth - 158, 9, clrSilver,
+            "元通貨ペアのpips。JPY換算ではありません。保存表示でも保存当時までの統計ではありません。");
+        if (!fromLayout.showStatistics) {
+            return;
+        }
+
+        this.statistics.selectSymbol(fromSymbol);
+        if (this.statistics.getStatus() != "") {
+            this.drawText("StatisticsStatus", fromSymbol + " / " + this.statistics.getStatus(),
+                fromLayout.contentLeft, fromLayout.statisticsTop + 32, fromLayout.contentWidth, 10, clrSilver);
+
+            return;
+        }
+
+        int halfWidth = (fromLayout.contentWidth - 12) / 2;
+        int rightLeft = fromLayout.contentLeft + halfWidth + 12;
+        this.drawText("StatisticsParentTitle", "親波", fromLayout.contentLeft,
+            fromLayout.statisticsTop + 31, halfWidth, 10, clrWhiteSmoke);
+        this.drawText("StatisticsSubTitle", "副次波", rightLeft,
+            fromLayout.statisticsTop + 31, 64, 10, clrWhiteSmoke);
+        string choices[] = {"全体", "親1", "親3", "親5"};
+        int numbers[] = {-1, 1, 3, 5};
+        for (int i = 0; i < 4; i++) {
+            string text = choices[i];
+            if (this.statisticsParent == numbers[i]) {
+                text = "[" + text + "]";
+            }
+
+            this.drawButton("StatisticsParent" + IntegerToString(i), text,
+                "副次波の対象を切り替えます。全体には複数親番号にまたがる形状も含みます。",
+                rightLeft + 66 + i * 52, fromLayout.statisticsTop + 27, 48, true);
+        }
+
+        this.drawStatisticsTable(true, -1, fromLayout.contentLeft, halfWidth, fromLayout.statisticsTop + 56);
+        this.drawStatisticsTable(false, this.statisticsParent, rightLeft, halfWidth, fromLayout.statisticsTop + 56);
+        this.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / P90・採用条件は各行の説明",
+            fromLayout.contentLeft, fromLayout.statisticsTop + 180, fromLayout.contentWidth, 9, clrSilver);
+    }
+
+    /**
+     * セル背景の再作成で既存文字を覆わないよう、破損した表は次世代へまとめて復旧する。
+     */
+    bool statisticsBackgroundsMissing() {
+        string groups[] = {"StatisticsMain", "StatisticsSub"};
+        for (int i = 0; i < 2; i++) {
+            string group = groups[i];
+            if (ObjectFind(this.chartId, this.objectPrefix + group + "Header0") < 0) {
+                continue;
+            }
+
+            int rowCount = 3 + i;
+            for (int j = 0; j < 5; j++) {
+                string header = this.objectPrefix + group + "Header" + IntegerToString(j) + "Background";
+                if (ObjectFind(this.chartId, header) < 0) {
+                    return true;
+                }
+
+                for (int k = 0; k < rowCount; k++) {
+                    string cell = this.objectPrefix + group + "Row" + IntegerToString(k)
+                        + "Cell" + IntegerToString(j) + "Background";
+                    if (ObjectFind(this.chartId, cell) < 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 親波3行または副次波4行を罫線付きの表で描画する。
+     * 背景を文字より先に作成し、数値は右揃え、波動名は左揃えにする。
+     */
+    void drawStatisticsTable(const bool fromParent, const int fromParentNumber,
+            const int fromLeft, const int fromWidth, const int fromTop) {
+        string group = "StatisticsSub";
+        if (fromParent) {
+            group = "StatisticsMain";
+        }
+
+        string labels[] = {"波動", "件数", "中央値", "平均", "P75"};
+        int positions[] = {0, 22, 34, 56, 78, 100};
+        string waves[] = {"i", "iii", "v", "CHANGED"};
+        int count = 4;
+        if (fromParent) {
+            waves[0] = "1";
+            waves[1] = "3";
+            waves[2] = "5";
+            count = 3;
+        }
+
+        // 隣接セルの境界を1px重ね、外枠・縦罫線・横罫線の太さを揃える。
+        for (int i = 0; i < 5; i++) {
+            int left = fromLeft + fromWidth * positions[i] / 100;
+            int width = fromLeft + fromWidth * positions[i + 1] / 100 - left;
+            string tooltip = labels[i];
+            if (i == 2) {
+                tooltip = "中央値（P50）：集計した値幅の50％がこの値以下になる境目。";
+            } else if (i == 4) {
+                tooltip = "P75：集計した値幅の75％がこの値以下になる境目。波動が終了する確率ではありません。";
+            }
+
+            this.drawBackground(group + "Header" + IntegerToString(i) + "Background",
+                left, fromTop, width + 1, 37, C'45,53,66', 31, tooltip);
+            int textTop = fromTop + 11;
+            if (i == 2) {
+                textTop = fromTop + 3;
+                this.drawText(group + "MedianPercentile", "（P50）", left + 4, fromTop + 19,
+                    width - 8, 9, clrWhiteSmoke, tooltip, 1);
+            }
+
+            this.drawText(group + "Header" + IntegerToString(i), labels[i], left + 4, textTop,
+                width - 8, 9, clrWhiteSmoke, tooltip, 1);
+        }
+
+        for (int i = 0; i < count; i++) {
+            string tooltip = this.statistics.getTooltip(fromParent, fromParentNumber, waves[i]);
+            for (int j = 0; j < 5; j++) {
+                string value = waves[i];
+                if (j == 0 && fromParent) {
+                    value = "第" + value + "波";
+                } else if (j > 0) {
+                    value = this.statistics.getCell(fromParent, fromParentNumber, waves[i], j - 1);
+                }
+
+                int left = fromLeft + fromWidth * positions[j] / 100;
+                int width = fromLeft + fromWidth * positions[j + 1] / 100 - left;
+                string key = group + "Row" + IntegerToString(i) + "Cell" + IntegerToString(j);
+                int top = fromTop + 36 + i * 20;
+                color background = C'29,36,47';
+                if (i % 2 == 1) {
+                    background = C'35,43,55';
+                }
+
+                this.drawBackground(key + "Background", left, top, width + 1, 21, background, 31, tooltip);
+                int alignment = 2;
+                if (j == 0) {
+                    alignment = 0;
+                }
+
+                this.drawText(key, value, left + 4, top + 4, width - 8, 9, clrWhiteSmoke, tooltip, alignment);
+            }
         }
     }
 
@@ -1109,9 +1305,11 @@ private:
 
     /**
      * セル幅に収まる文字を描画し、全文をツールチップへ保持する。
+     * @param fromAlignment 0は左、1は中央、2は右揃え。
      */
     void drawText(const string fromKey, const string fromText, const int fromX, const int fromY,
-            const int fromWidth, const int fromSize, const color fromColor, const string fromTooltip = "") {
+            const int fromWidth, const int fromSize, const color fromColor, const string fromTooltip = "",
+            const int fromAlignment = 0) {
         string text = DrawElliotTable::fitText(fromText, fromWidth, "MS Gothic", fromSize);
         if (StringLen(text) == 0) {
             return;
@@ -1131,9 +1329,19 @@ private:
             tooltip = StringSubstr(tooltip, 0, 158) + "…";
         }
 
+        int anchor = ANCHOR_LEFT_UPPER;
+        int left = fromX;
+        if (fromAlignment == 1) {
+            anchor = ANCHOR_UPPER;
+            left += fromWidth / 2;
+        } else if (fromAlignment == 2) {
+            anchor = ANCHOR_RIGHT_UPPER;
+            left += fromWidth;
+        }
+
         bool success = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER)
-            && this.objects.setInteger(name, OBJPROP_XDISTANCE, fromX)
+            && this.objects.setInteger(name, OBJPROP_ANCHOR, anchor)
+            && this.objects.setInteger(name, OBJPROP_XDISTANCE, left)
             && this.objects.setInteger(name, OBJPROP_YDISTANCE, fromY)
             && this.objects.setInteger(name, OBJPROP_COLOR, fromColor)
             && this.objects.setInteger(name, OBJPROP_FONTSIZE, fromSize)
@@ -1151,11 +1359,16 @@ private:
      * 枠の背景を描画する。
      */
     void drawBackground(const string fromKey, const int fromX, const int fromY, const int fromWidth,
-            const int fromHeight, const color fromColor, const long fromZOrder) {
+            const int fromHeight, const color fromColor, const long fromZOrder, const string fromTooltip = "\n") {
         string name = this.objectPrefix + fromKey;
         if (!this.objects.ensure(name, OBJ_RECTANGLE_LABEL)) {
             this.drawingSucceeded = false;
             return;
+        }
+
+        string tooltip = fromTooltip;
+        if (StringLen(tooltip) > 159) {
+            tooltip = StringSubstr(tooltip, 0, 158) + "…";
         }
 
         bool success = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
@@ -1170,7 +1383,7 @@ private:
             && this.objects.setInteger(name, OBJPROP_SELECTABLE, false)
             && this.objects.setInteger(name, OBJPROP_HIDDEN, true)
             && this.objects.setInteger(name, OBJPROP_ZORDER, fromZOrder)
-            && this.objects.setString(name, OBJPROP_TOOLTIP, "\n");
+            && this.objects.setString(name, OBJPROP_TOOLTIP, tooltip);
         this.drawingSucceeded = success && this.drawingSucceeded;
     }
 
