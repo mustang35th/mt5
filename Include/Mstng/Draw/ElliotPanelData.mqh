@@ -278,4 +278,49 @@ struct ElliotPanelData {
     }
 };
 
+/**
+ * 同じ判定時点の元分析・補正分析を対で保持する表示専用スナップショット。
+ * 分析オブジェクトを参照せず、DBには保存しない。
+ */
+struct ElliotPanelComparisonData {
+    /** 比較する2枚を取得できた場合true。 */
+    bool available;
+
+    /** 取得元の銘柄。 */
+    string symbolName;
+
+    /** 判定対象のチャート時間足。 */
+    int timeFrame;
+
+    /** 判定対象足。異なる足の最新表示へ持ち越さない。 */
+    datetime barTime;
+
+    /** 補正結果の有無・対象外・準備待ちを説明する。 */
+    string reason;
+
+    /** 判定に渡した元分析の表示内容。 */
+    ElliotPanelData original;
+
+    /** 同じ判定で採用した補正分析の表示内容。 */
+    ElliotPanelData corrected;
+
+    /**
+     * 未判定状態で初期化する。
+     */
+    ElliotPanelComparisonData() { this.clear(); }
+
+    /**
+     * 前回の比較値を全て消去する。
+     */
+    void clear() {
+        this.available = false;
+        this.symbolName = "";
+        this.timeFrame = PERIOD_CURRENT;
+        this.barTime = 0;
+        this.reason = "現在の足では、補正前後を比較できる判定結果がまだありません。";
+        this.original.clear();
+        this.corrected.clear();
+    }
+};
+
 #endif // MSTNG_DRAW_ELLIOT_PANEL_DATA_MQH

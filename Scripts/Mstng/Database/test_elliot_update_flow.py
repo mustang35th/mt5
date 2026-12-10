@@ -62,6 +62,7 @@ public class Chart : Api {
 }
 public class M1EntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
 public class Alert : Api {
+ public void setPanelJpyConversion(Conversion value){}
  public M1EntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new M1EntryBackgroundResult();}
 }
 public class Config {public bool isGapDirectionEnabled(int frame){return Api.gap;}}
@@ -89,6 +90,8 @@ public class Fixture : Api {
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
  long lastProcessedBarTime;bool timerMode=true;
+ int comparisonInvalidations;
+ void invalidateElliotPanelComparison(){comparisonInvalidations++;}
  bool isAnalysisDataReady(){events.Add("readiness");return ready;}
  void beginCurrencyStrengthRedrawBatch(){events.Add("begin");}
  void endCurrencyStrengthRedrawBatch(){events.Add("release");}
@@ -117,6 +120,7 @@ public class Fixture : Api {
   if(test==13)timerMode=false;
   if(test==14)currencyStrengthController=null;
   execute();
+  Check(comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
   int releases=events.FindAll(value=>value=="release").Count;
   Check(releases==((test==1||test==2)?0:1),"exactly one release for an opened batch");
   bool completes=test==0||test==7||test>=8&&test<=13;

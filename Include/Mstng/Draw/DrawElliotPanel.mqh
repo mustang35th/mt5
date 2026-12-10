@@ -46,6 +46,8 @@ public:
         this.statisticsExpanded = true;
         this.statisticsParent = -1;
         this.savedMode = false;
+        this.liveComparisonEnabled = false;
+        this.liveAnalysisMode = 0;
         this.savedAutoReturnSeconds = 0;
         this.selectedTimeFrame = PERIOD_M5;
         this.panelLeft = 0;
@@ -81,6 +83,17 @@ public:
     }
 
     /**
+     * 最新の判定比較を値コピーする。updateLiveと同じ更新区間で呼び、描画は最後にまとめる。
+     */
+    void updateLiveComparison(const ElliotPanelComparisonData &fromData) {
+        this.liveComparisonEnabled = true;
+        this.liveComparison = fromData;
+        if (!fromData.available) {
+            this.liveAnalysisMode = 0;
+        }
+    }
+
+    /**
      * 保存キャッシュだけを更新し、開閉・展開・表示モードを維持する。
      */
     bool updateSaved(const ElliotPanelData &fromData) {
@@ -112,6 +125,7 @@ public:
      */
     bool showLive() {
         this.savedMode = false;
+        this.liveAnalysisMode = 0;
         this.visible = true;
 
         return this.draw();
@@ -299,10 +313,7 @@ public:
             return true;
         }
 
-        ElliotPanelData data = this.liveData;
-        if (this.savedMode) {
-            data = this.savedData;
-        }
+        ElliotPanelData data = this.getDisplayData();
 
         this.previousPanelWidth = this.panelWidth;
         this.previousPanelHeight = this.panelHeight;
@@ -441,6 +452,25 @@ public:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
+        if (fromName == this.objectPrefix + "ComparisonOriginal"
+                || fromName == this.objectPrefix + "ComparisonCorrected"
+                || fromName == this.objectPrefix + "ComparisonLatest") {
+            if (!this.savedMode && this.liveComparisonEnabled) {
+                if (fromName == this.objectPrefix + "ComparisonLatest") {
+                    this.liveAnalysisMode = 0;
+                } else if (this.liveComparison.available) {
+                    this.liveAnalysisMode = 1;
+                    if (fromName == this.objectPrefix + "ComparisonCorrected") {
+                        this.liveAnalysisMode = 2;
+                    }
+                }
+
+                this.draw();
+            }
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
         if (fromName == this.objectPrefix + "StatisticsToggle") {
             this.statisticsExpanded = !this.statisticsExpanded;
             this.draw();
@@ -470,10 +500,7 @@ public:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
-        ElliotPanelData data = this.liveData;
-        if (this.savedMode) {
-            data = this.savedData;
-        }
+        ElliotPanelData data = this.getDisplayData();
 
         int rowCount = MathMax(0, MathMin(8, data.rowCount));
         for (int i = 0; i < rowCount; i++) {
@@ -547,6 +574,15 @@ private:
 
     /** 最新の分析結果の表示用キャッシュ。 */
     ElliotPanelData liveData;
+
+    /** 同じ判定時点の元・補正後。描画専用で分析参照を持たない。 */
+    ElliotPanelComparisonData liveComparison;
+
+    /** 通常版の現在パネルで比較操作を表示する場合true。 */
+    bool liveComparisonEnabled;
+
+    /** 最新0、判定時の元1、判定時の補正後2。保存表示の状態とは独立する。 */
+    int liveAnalysisMode;
 
     /** 選択した保存時刻の表示用キャッシュ。 */
     ElliotPanelData savedData;
@@ -715,6 +751,37 @@ private:
             } else {
                 titleWidth -= navigationLabelWidth;
             }
+        } else if (!this.savedMode && this.liveComparisonEnabled) {
+            string originalLabel = "元";
+            string correctedLabel = "補正後";
+            if (this.liveAnalysisMode == 1) {
+                originalLabel = "[元]";
+            } else if (this.liveAnalysisMode == 2) {
+                correctedLabel = "[補正後]";
+            }
+
+            string originalTooltip = "補正前の波動を表示します。\n「補正後」と同じ判定時点の情報です。";
+            string correctedTooltip = "売買方向を補正した波動を表示します。\n" + this.liveComparison.reason
+                + "\n補正されても、エントリー条件が成立したとは限りません。";
+            if (!this.liveComparison.available) {
+                originalTooltip = "「元」は現在使えません。\n" + this.liveComparison.reason
+                    + "\n補正前後の情報が揃った判定で使えます。";
+                correctedTooltip = "「補正後」は現在使えません。\n" + this.liveComparison.reason
+                    + "\n補正前後の情報が揃った判定で使えます。";
+            }
+
+            string latestTooltip = "比較表示を終了し、最新の通常分析へ戻ります。";
+            if (this.liveAnalysisMode == 0) {
+                latestTooltip = "すでに最新の通常分析を表示しています。\n「元」「補正後」の表示中に戻るためのボタンです。";
+            }
+            this.drawButton("ComparisonOriginal", originalLabel, originalTooltip,
+                fromLayout.getNavigationLeft(0), fromLayout.navigationTop,
+                fromLayout.navigationWidth, this.liveComparison.available);
+            this.drawButton("ComparisonCorrected", correctedLabel, correctedTooltip,
+                fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
+                fromLayout.navigationWidth, this.liveComparison.available);
+            this.drawButton("ComparisonLatest", "最新へ", latestTooltip,
+                fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, this.liveAnalysisMode != 0);
         }
 
         this.drawText("Title", title,
@@ -761,6 +828,25 @@ private:
 
         this.drawText("Metadata", metadata, fromLayout.contentLeft, fromLayout.metadataTop,
             fromLayout.contentWidth, 9, clrSilver);
+    }
+
+    /**
+     * 保存・判定時比較・最新の一枚を選ぶ。異なる時点の行や値幅を組み合わせない。
+     */
+    ElliotPanelData getDisplayData() {
+        if (this.savedMode) {
+            return this.savedData;
+        }
+
+        if (this.liveComparison.available && this.liveAnalysisMode == 1) {
+            return this.liveComparison.original;
+        }
+
+        if (this.liveComparison.available && this.liveAnalysisMode == 2) {
+            return this.liveComparison.corrected;
+        }
+
+        return this.liveData;
     }
 
     /**

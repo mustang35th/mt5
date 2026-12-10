@@ -1,0 +1,117 @@
+"""Exercise paired live correction snapshots and panel mode isolation."""
+import re
+import unittest
+
+import test_elliot_panel as panel
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+BASE = ROOT / 'Include/Mstng'
+
+
+class LivePanelComparisonTests(unittest.TestCase):
+    def test_pair_switch_latest_refresh_saved_mode_and_expiry(self):
+        source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
+ public static string Run(){
+  Width=1400;Height=1200;var view=new DrawElliotPanel(0,"Panel-");ActivePanel=view;
+  var latest=Data("USDJPY");latest.headerTime="latest 120";view.updateLive(latest);
+  var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",timeFrame=5,barTime=60,reason="H1 SELL → BUY 補正"};
+  pair.original=Data("USDJPY");pair.original.headerTime="pair 100 original";
+  pair.corrected=Data("USDJPY");pair.corrected.headerTime="pair 100 corrected";
+  pair.original.h1RangeRemainingText="あと30.0p";pair.corrected.h1RangeRemainingText="超過10.0p";
+  pair.original.frames[4].row.mainWave="1";pair.corrected.frames[4].row.mainWave="5";
+  view.updateLiveComparison(pair);view.updateLive(latest);
+  Check(Text("Panel-Time")=="latest 120","latest remains default");
+  Check(Objects["Panel-ComparisonOriginal"].texts[OBJPROP_TOOLTIP].Contains("補正前の波動"),"original explains its action");
+  Check(Objects["Panel-ComparisonLatest"].texts[OBJPROP_TOOLTIP].Contains("すでに最新"),"disabled latest explains current state");
+  Check(Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("SELL → BUY"),"correction provenance");
+  view.onObjectClick("Panel-ComparisonCorrected");Check(Text("Panel-Time")=="pair 100 corrected","select corrected snapshot");
+  Check(Text("Panel-StatisticsRemaining3")=="超過10.0p","threshold uses same corrected snapshot");
+  Check(Objects["Panel-ComparisonLatest"].texts[OBJPROP_TOOLTIP].Contains("比較表示を終了"),"enabled latest explains its action");
+  latest.headerTime="latest 140";view.updateLive(latest);pair.corrected.headerTime="mutated outside";
+  Check(Text("Panel-Time")=="pair 100 corrected","live refresh and caller mutation cannot alter comparison");
+  view.onObjectClick("Panel-ComparisonOriginal");Check(Text("Panel-Time")=="pair 100 original","original is paired time, not latest 140");
+  Check(Text("Panel-StatisticsRemaining3")=="あと30.0p","original threshold restored");
+  view.onObjectClick("Panel-ComparisonLatest");Check(Text("Panel-Time")=="latest 140","latest button restores latest cache");
+  view.onObjectClick("Panel-ComparisonCorrected");var saved=Data("USDJPY",true);saved.headerTime="saved";view.showSaved(saved);
+  Check(!Objects.ContainsKey("Panel-ComparisonCorrected")&&Objects.ContainsKey("Panel-Live"),"saved navigation does not mix with comparison");
+  latest.headerTime="latest 160";view.updateLive(latest);Check(Text("Panel-Time")=="saved","live refresh preserves saved selection");
+  view.onObjectClick("Panel-Live");Check(Text("Panel-Time")=="latest 160","return current always means latest");
+  view.onObjectClick("Panel-ComparisonCorrected");pair.clear();pair.reason="補正対象外";
+  view.updateLiveComparison(pair);view.updateLive(latest);view.onObjectClick("Panel-ComparisonCorrected");
+  Check(Text("Panel-Time")=="latest 160"&&Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("対象外"),"unavailable expires old pair and disables switching");
+  Check(Objects["Panel-ComparisonOriginal"].texts[OBJPROP_TOOLTIP].Contains("現在使えません"),"disabled original explains unavailable state");
+  Check(Objects["Panel-ComparisonCorrected"].texts[OBJPROP_TOOLTIP].Contains("情報が揃った判定"),"disabled correction explains availability");
+  pair.available=true;pair.original=Data("USDJPY");pair.corrected=Data("USDJPY");pair.corrected.headerTime="pair recovered";
+  view.updateLiveComparison(pair);view.updateLive(latest);view.onObjectClick("Panel-ComparisonCorrected");
+  Check(Text("Panel-Time")=="pair recovered","recovery uses new pair");
+  Width=700;view.draw();Check(Objects.ContainsKey("Panel-ComparisonCorrected"),"narrow layout retains comparison controls");
+  view.showSaved(saved);Check(!Objects.ContainsKey("Panel-ComparisonCorrected"),"narrow saved layout never shows live comparison");
+  view.clear();Check(!Objects.Keys.Any(x=>x.StartsWith("Panel-")),"owned controls removed");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', panel.run_panel_csharp(source, '[PanelFixture]::Run()'))
+
+    def test_builder_copies_only_same_evaluation_and_reader_rejects_other_bar(self):
+        builder = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLiveComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
+        body = panel.syntax(method(builder, 'build'))
+        body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
+        controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        read = panel.syntax(method(controller, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
+        source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
+                  + panel.API + panel.table_fixture() + panel.panel_data_fixture() + r'''
+public class Context {public string symbolName="USDJPY",timeFrameLabel="H1";public int timeFrame=5;}
+public class Elliot {public long currentOhlcBarTime=600;public bool isBuy;public Context marketContext=new Context();}
+public class Clock {public long serverTime=610;}
+public class Warning {public object conversion=new object();}
+public class ElliotAll {public bool isAnalysisSucceeded=true,buildOk=true;public Context marketContext=new Context();public Elliot elliotCurrent=new Elliot(),h1=new Elliot();public Clock tradeTimeInfo=new Clock();public Warning h1RangeWarning=new Warning();public object currencyStrengthExecutionInfo=new object();public string label="original";public Elliot getElliot(int frame){return h1;}}
+public class Strategy {public ElliotAll adopted;public int correction=16385;public bool pending;public bool isJudgmentPreparationPending(){return pending;}public ElliotAll getJudgmentElliotAll(){return adopted;}public int getCorrectionTimeFrame(){return correction;}public string getJudgmentAnalysisRejectReason(){return "direction mismatch";}}
+public class Config {}
+public class ZigZagElliotLivePanelBuilder {public static int builds;public static void Check(bool ok){if(!ok)throw new Exception("mixed capture inputs");}public static object strength,conversion;
+ public static bool build(ElliotAll analysis,object ranks,Config config,int frame,object rate,ElliotPanelData data){
+  Check(ranks==strength&&rate==conversion);builds++;data.clear();data.headerTime=analysis.label;data.rowCount=1;return analysis.buildOk;
+ }
+}
+public class Fixture:MqlApi {
+ static ElliotPanelComparisonData panelComparison=new ElliotPanelComparisonData();
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ static void build(ElliotAll fromOriginal,Strategy fromStrategy,Config fromConfig,ElliotPanelComparisonData fromData){
+  object fromConversion=ZigZagElliotLivePanelBuilder.conversion;
+''' + body + r'''}
+ static void copy(ElliotAll fromCurrent,ref ElliotPanelComparisonData fromData){
+''' + read.replace('this.panelComparison', 'panelComparison') + r'''}
+ public static string Run(){
+  var original=new ElliotAll();var corrected=new ElliotAll{label="corrected"};corrected.h1.isBuy=true;
+  var strategy=new Strategy{adopted=corrected};var data=new ElliotPanelComparisonData();var config=new Config();
+  ZigZagElliotLivePanelBuilder.strength=original.currencyStrengthExecutionInfo;ZigZagElliotLivePanelBuilder.conversion=original.h1RangeWarning.conversion;
+  build(original,strategy,config,data);Check(data.available&&data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","both snapshots copied even without entry flag");
+  Check(data.reason.Contains("SELL → BUY")&&data.original.title.Contains("元")&&data.corrected.title.Contains("補正後"),"direction and source labels");
+  original.label="new latest";corrected.label="released";Check(data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","snapshot owns values");
+  panelComparison=Clone(data);var output=new ElliotPanelComparisonData();original.tradeTimeInfo.serverTime=630;copy(original,ref output);
+  Check(output.available&&output.original.headerTime=="original","same-bar newer analysis keeps paired snapshots");
+  output.original.headerTime="changed output";copy(original,ref output);Check(output.original.headerTime=="original","output copy does not mutate owner");
+  original.elliotCurrent.currentOhlcBarTime=660;copy(original,ref output);Check(!output.available&&output.original.rowCount==0,"new bar rejects old pair");
+  original.elliotCurrent.currentOhlcBarTime=600;original.marketContext.symbolName="EURUSD";copy(original,ref output);Check(!output.available,"different symbol rejected");
+  original.marketContext.symbolName="USDJPY";original.marketContext.timeFrame=1;copy(original,ref output);Check(!output.available,"different timeframe rejected");
+  original.marketContext.timeFrame=5;original.tradeTimeInfo.serverTime=610;strategy.pending=true;
+  build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("準備待ち")&&data.original.rowCount==0,"pending clears old pair");
+  strategy.pending=false;strategy.adopted=original;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("補正なし"),"no correction distinct");
+  strategy.adopted=null;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("対象外"),"not adopted distinct");
+  strategy.adopted=corrected;corrected.tradeTimeInfo.serverTime=611;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"different analysis instant rejected");
+  corrected.tradeTimeInfo.serverTime=610;corrected.buildOk=false;build(original,strategy,config,data);Check(!data.available&&data.original.rowCount==0&&data.corrected.rowCount==0,"partial build never published");
+  corrected.buildOk=true;build(original,strategy,config,data);Check(data.available,"successful retry");
+  build(null,strategy,config,data);Check(!data.available&&data.barTime==0,"missing source clears pair");
+  return "PASS";
+ }
+}
+''')
+        self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))
+        execute = method(controller.replace('M1EntryBackgroundResult execute(', 'void execute('), 'execute')
+        self.assertLess(execute.index('ZigZagElliotLiveComparisonBuilder::build'), execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
+        self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
+        self.assertNotIn('analyzeWithDirectionCorrection', body)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -26,6 +26,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
@@ -160,6 +161,33 @@ public:
     void setTesterProgress(ZigZagElliotTesterProgress *fromProgress) { this.testerProgress = fromProgress; }
 
     /**
+     * 同じ分析更新で取得した表示用レートを渡す。H1値幅注意OFFでもJPY列を保持する。
+     */
+    void setPanelJpyConversion(const JpyPipConversion &fromConversion) { this.panelConversion = fromConversion; }
+
+    /**
+     * 同じ銘柄・時間足・対象足の比較値だけを現在パネルへコピーする。
+     * 足内の最新分析とは時刻が異なり得るため、元・補正後の組を丸ごと返す。
+     */
+    void copyPanelComparison(ElliotAll *fromCurrent, ElliotPanelComparisonData &fromData) {
+        fromData.clear();
+        if (fromCurrent == NULL || !fromCurrent.isAnalysisSucceeded || fromCurrent.elliotCurrent == NULL
+                || this.panelComparison.symbolName != fromCurrent.marketContext.symbolName
+                || this.panelComparison.timeFrame != fromCurrent.marketContext.timeFrame
+                || this.panelComparison.barTime <= 0
+                || this.panelComparison.barTime != fromCurrent.elliotCurrent.currentOhlcBarTime) {
+            return;
+        }
+
+        fromData = this.panelComparison;
+    }
+
+    /**
+     * 通常分析失敗時に古い比較値を失効させる。
+     */
+    void clearPanelComparison() { this.panelComparison.clear(); }
+
+    /**
      * MTF_3in3アラートを分析し、必要に応じて検証CSVを出力する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -167,6 +195,7 @@ public:
      * @return 同じ判定で決まったM1の背景表示状態。
      */
     M1EntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowM1Background = false) {
+        this.panelComparison.clear();
         M1EntryBackgroundResult background = {};
         if (
             fromElliotAll == NULL
@@ -199,6 +228,8 @@ public:
         }
 
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
+        ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
+            this.config, this.panelConversion, this.panelComparison);
 
         bool isDatabaseSaveAllowed = this.snapshotWriter.isSaveAllowed(fromElliotAll,
             this.config.mtf3In3AlertDatabaseEnabled, this.databaseReady);
@@ -268,6 +299,8 @@ public:
      * シグナル回数とMTF_3in3固定描画オブジェクトを解放する。
      */
     void destroy() {
+        this.panelComparison.clear();
+        this.panelConversion.clear();
         this.testerProgress = NULL;
         this.releaseDatabase();
         this.signalRestorer.reset();
@@ -298,6 +331,12 @@ public:
     }
 
 private:
+    /** 最新の判定時点だけを保持する表示専用の元・補正後。 */
+    ElliotPanelComparisonData panelComparison;
+
+    /** 判定時の表示用JPY換算。警告・DB保存に渡すレートとは独立する。 */
+    JpyPipConversion panelConversion;
+
     /** 呼び出し元が所有する進捗。保存判定には使用しない。 */
     ZigZagElliotTesterProgress *testerProgress;
 

@@ -1021,7 +1021,29 @@ private:
         ElliotPanelData data;
         if (ZigZagElliotLivePanelBuilder::build(this.analysisController.getElliotAll(), strength,
                 this.config, this.marketContext.timeFrame, this.liveJpyConversion, data)) {
+            ElliotPanelComparisonData comparison;
+            if (this.alertController != NULL) {
+                this.alertController.copyPanelComparison(this.analysisController.getElliotAll(), comparison);
+            }
+
+            this.elliotPanel.updateLiveComparison(comparison);
             this.elliotPanel.updateLive(data);
+        }
+    }
+
+    /**
+     * 分析失敗後に判定時比較を残さず、最新の通常表示へ戻す。
+     */
+    void invalidateElliotPanelComparison() {
+        if (this.alertController != NULL) {
+            this.alertController.clearPanelComparison();
+        }
+
+        if (this.elliotPanel != NULL) {
+            ElliotPanelComparisonData comparison;
+            comparison.reason = "通常の波動分析が完了していないため、比較表示を解除しました。";
+            this.elliotPanel.updateLiveComparison(comparison);
+            this.elliotPanel.draw();
         }
     }
 
@@ -1326,6 +1348,7 @@ private:
         }
 
         if (!analysisSucceeded) {
+            this.invalidateElliotPanelComparison();
             this.logger.info(
                 fromMethod,
                 "Elliott analysis is not ready. retry on next execution."
@@ -1347,6 +1370,7 @@ private:
         );
 
         if (analysisEndBarTime == 0) {
+            this.invalidateElliotPanelComparison();
             this.finishPendingUpdate(fromStarted, "再試行");
 
             return 0;
@@ -1433,6 +1457,7 @@ private:
 
         if (this.alertController != NULL) {
             bool showM1Background = this.chartController != NULL && this.chartController.isM1EntryBackgroundEnabled();
+            this.alertController.setPanelJpyConversion(this.liveJpyConversion);
             M1EntryBackgroundResult background = this.alertController.execute(elliotAll, showM1Background);
             if (showM1Background && elliotAll != NULL && elliotAll.elliotCurrent != NULL) {
                 this.chartController.updateM1EntryBackground(elliotAll.elliotCurrent.currentOhlcBarTime,
