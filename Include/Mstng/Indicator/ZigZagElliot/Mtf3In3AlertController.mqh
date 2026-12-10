@@ -26,6 +26,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -151,6 +152,7 @@ public:
         this.expertAdvisorMtf3In3.setH1RangeWarningPreparationEnabled(true);
         this.snapshotWriter.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
         this.initializeDatabase();
+        this.correctionRecorder.initialize(this.config, this.marketContext);
 
         return true;
     }
@@ -230,6 +232,7 @@ public:
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
         ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
             this.config, this.panelConversion, this.panelComparison);
+        this.correctionRecorder.capture(fromElliotAll, this.expertAdvisorMtf3In3, this.panelComparison);
 
         bool isDatabaseSaveAllowed = this.snapshotWriter.isSaveAllowed(fromElliotAll,
             this.config.mtf3In3AlertDatabaseEnabled, this.databaseReady);
@@ -299,6 +302,7 @@ public:
      * シグナル回数とMTF_3in3固定描画オブジェクトを解放する。
      */
     void destroy() {
+        this.correctionRecorder.close();
         this.panelComparison.clear();
         this.panelConversion.clear();
         this.testerProgress = NULL;
@@ -331,6 +335,9 @@ public:
     }
 
 private:
+    /** M5テスター専用の補正検証記録。 */
+    ZigZagElliotCorrectionRecorder correctionRecorder;
+
     /** 最新の判定時点だけを保持する表示専用の元・補正後。 */
     ElliotPanelComparisonData panelComparison;
 

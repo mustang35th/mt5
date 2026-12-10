@@ -25,7 +25,7 @@ def body(source, signature):
     return source[start:position - 1]
 
 
-def execute_drain(source, *, is_m5, save_results):
+def execute_drain(source, *, is_m5, save_results, correction_results=None, resume=False, snapshot_match=1):
     method = re.sub(
         r"\b(?:datetime|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
         r"let \1 =", body(source, "void drainSnapshotQueue()"),
@@ -42,6 +42,8 @@ const items = scenario.saveResults.map((result, index) => ({
     symbolName: symbols[index],
     anchorBarTime: 100 + index,
     retryCount: 0,
+    observationSaved: false,
+    correction: scenario.correctionResults ? {frozen: index} : null,
     snapshot: {observation: {runId: 0}, timeFrames: [{synthetic: true}]},
 }));
 const requestedRuns = [];
@@ -50,6 +52,8 @@ const releases = [];
 const logs = [];
 const statuses = [];
 let saveIndex = 0;
+let correctionIndex = 0;
+const corrected = [];
 const controller = {
     snapshotQueue: {
         Total: () => items.length,
@@ -80,6 +84,7 @@ const controller = {
         this.databaseReady = false;
     },
     observationPersistenceService: {
+        compareStoredSnapshot() { return scenario.snapshotMatch; },
         saveSnapshot(...args) {
             const observation = scenario.isM5 ? args[0].observation : args[0];
             requestedRuns.push(observation.runId);
@@ -90,9 +95,19 @@ const controller = {
             return true;
         },
     },
+    correctionCapture: { save(item) {
+        if(!item) return true;
+        corrected.push(item.frozen);
+        return scenario.correctionResults[correctionIndex++] !== false;
+    } },
 };
 new Function(scenario.method).call(controller);
+if(scenario.resume) {
+    controller.nextDatabaseRetryTime = 0;
+    new Function(scenario.method).call(controller);
+}
 process.stdout.write(JSON.stringify({
+    corrected,
     remaining: items,
     requestedRuns,
     overloads,
@@ -112,7 +127,9 @@ process.stdout.write(JSON.stringify({
 """
     completed = subprocess.run(
         [shutil.which("node"), "-e", harness],
-        input=json.dumps({"method": method, "isM5": is_m5, "saveResults": save_results}),
+        input=json.dumps({"method": method.replace("delete queueItem.correction;", "queueItem.correction = null;"),
+                          "isM5": is_m5, "saveResults": save_results,
+                          "correctionResults": correction_results, "resume": resume, "snapshotMatch": snapshot_match}),
         text=True, encoding="utf-8", capture_output=True, timeout=10, check=True,
     )
     return json.loads(completed.stdout)
@@ -122,6 +139,25 @@ class ObservationWriterContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_correction_failure_keeps_frozen_head_and_does_not_resave_original(self):
+        failed = execute_drain(self.source, is_m5=True, save_results=[2452], correction_results=[False])
+        self.assertEqual(failed["savedCount"], 0)
+        self.assertTrue(failed["remaining"][0]["observationSaved"])
+        self.assertEqual(failed["releases"], [])
+        retried = execute_drain(self.source, is_m5=True, save_results=[2452],
+                                correction_results=[False, True], resume=True)
+        self.assertEqual(retried["requestedRuns"], [2452])
+        self.assertEqual(retried["corrected"], [0, 0])
+        self.assertEqual(retried["remaining"], [])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_different_stored_snapshot_is_never_linked_to_new_correction(self):
+        result = execute_drain(self.source, is_m5=True, save_results=[2452],
+                               correction_results=[True], snapshot_match=0)
+        self.assertEqual(result["corrected"], [])
+        self.assertEqual(result["savedCount"], 1)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
     def test_previous_run_snapshot_does_not_block_following_new_snapshots(self):

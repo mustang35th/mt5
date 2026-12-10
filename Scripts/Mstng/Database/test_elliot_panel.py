@@ -296,7 +296,9 @@ def panel_fixture():
                   r"\1public ", body, flags=re.M)
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
-    body = re.sub(r"(this\.(?:liveData|savedData|liveComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
+    body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
+    body = re.sub(r"(\bdata\s*=\s*)(this\.(?:savedData|savedComparison\.(?:original|corrected)))(\s*;)",
+                  r"\1Clone(\2)\3", body)
     # Count completed drawing passes at the header entry without replacing any
     # branch or chart-object operation in the production renderer.
     body = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", body)

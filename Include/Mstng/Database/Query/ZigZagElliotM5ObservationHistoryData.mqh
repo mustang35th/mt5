@@ -292,6 +292,9 @@ struct M5ObservationHistoryRecord {
     /** 保存Run ID。 */
     long runId;
 
+    /** 補正保存との照合に使う元観測のハッシュ。旧DBの未記録は空文字。 */
+    string snapshotHash;
+
     /** 対象Runにない同時刻の観測を、設定が一致する過去Runから補完したか。 */
     bool isPreviousRun;
 
@@ -316,6 +319,7 @@ struct M5ObservationHistoryRecord {
     void clear() {
         this.id = 0;
         this.runId = 0;
+        this.snapshotHash = "";
         this.isPreviousRun = false;
         this.barTime = 0;
         this.jstTime = 0;

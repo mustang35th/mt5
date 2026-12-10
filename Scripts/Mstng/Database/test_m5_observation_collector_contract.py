@@ -162,6 +162,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
                 if signature == "string createInputText()":
                     m5_only = ('        if (this.observationProfile.isM5()) {\n'
                                '            inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();\n'
+                               '            inputText += "|parentWaveSnapshot=V1";\n'
                                '        }\n\n')
                     self.assertIn(m5_only, actual)
                     actual = actual.replace(m5_only, "", 1)

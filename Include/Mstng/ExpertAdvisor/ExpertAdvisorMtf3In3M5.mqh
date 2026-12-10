@@ -10,6 +10,7 @@
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M5_MQH
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
 
 /**
@@ -213,75 +214,30 @@ protected:
      * @return 採用する分析への非所有参照。判定対象外の場合はNULL。
      */
     virtual ElliotAll *selectJudgmentElliotAll(ElliotAll *fromOriginal) override {
-        this.judgmentAnalysisRejectReason = "M5_JUDGMENT_INPUT_INVALID";
-        if (this.marketContext.timeFrame != PERIOD_M5
-                || fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
-                || fromOriginal.marketContext.timeFrame != PERIOD_M5
-                || fromOriginal.marketContext.symbolName != this.marketContext.symbolName) {
-            return NULL;
-        }
-
-        Elliot *originalCurrent = fromOriginal.getElliot(PERIOD_M5);
-        ENUM_TIMEFRAMES correctionTimeFrame = PERIOD_CURRENT;
-
-        if (this.isD1ToM5EntryPolicyEnabled) {
-            if (!this.resolveD1ToM5CorrectionTimeFrame(fromOriginal, correctionTimeFrame)) {
-                return NULL;
-            }
-
-            if (correctionTimeFrame == PERIOD_CURRENT) {
-                this.judgmentAnalysisRejectReason = "";
-
-                return fromOriginal;
-            }
-        } else {
-            Elliot *originalH4 = fromOriginal.getElliot(PERIOD_H4);
-            Elliot *originalH1 = fromOriginal.getElliot(PERIOD_H1);
-            Mtf3In3HigherTimeFrameDecision decision;
-            if (!decision.isDirectionStateValid(originalH4, PERIOD_H4)
-                    || !decision.isDirectionStateValid(originalH1, PERIOD_H1)
-                    || !decision.isDirectionStateValid(originalCurrent, PERIOD_M5)) {
-                return NULL;
-            }
-
-            bool isH4Matched = originalH4.isBuy == originalCurrent.isBuy;
-            bool isH1Matched = originalH1.isBuy == originalCurrent.isBuy;
-            if (isH4Matched && isH1Matched) {
-                this.judgmentAnalysisRejectReason = "";
-
-                return fromOriginal;
-            }
-
-            if (!isH4Matched && !isH1Matched) {
-                this.judgmentAnalysisRejectReason = "M5_CORRECTION_NOT_APPLICABLE";
-
-                return NULL;
-            }
-
-            correctionTimeFrame = PERIOD_H1;
-            if (!isH4Matched) {
-                correctionTimeFrame = PERIOD_H4;
-            }
+        M5DirectionCorrectionResult result;
+        M5DirectionCorrection::resolve(fromOriginal, this.marketContext,
+            this.isD1ToM5EntryPolicyEnabled, this.isD1DirectionRequired(), result);
+        this.judgmentAnalysisRejectReason = result.reason;
+        if (result.state != "REQUIRED") {
+            return result.analysis;
         }
 
         if (this.correctedElliotAll == NULL) {
             this.correctedElliotAll = new ElliotAll(this.marketContext);
         }
 
-        if (this.correctedElliotAll == NULL
-                || !this.correctedElliotAll.analyzeWithDirectionCorrection(
-                    fromOriginal, correctionTimeFrame, originalCurrent.isBuy)) {
+        if (!M5DirectionCorrection::analyze(fromOriginal, this.correctedElliotAll, result)) {
             this.logger.error(__FUNCTION__, "M5 corrected analysis failed");
             this.releaseCorrectedElliotAll();
-            this.judgmentAnalysisRejectReason = "M5_CORRECTION_ANALYSIS_FAILED";
+            this.judgmentAnalysisRejectReason = result.reason;
 
             return NULL;
         }
 
-        this.correctedTimeFrame = correctionTimeFrame;
+        this.correctedTimeFrame = result.timeFrame;
         this.judgmentAnalysisRejectReason = "";
 
-        return this.correctedElliotAll;
+        return result.analysis;
     }
 
     /**
@@ -587,55 +543,6 @@ private:
 
     /** 補正分析で方向を変更した時間足。補正なしはPERIOD_CURRENT。 */
     ENUM_TIMEFRAMES correctedTimeFrame;
-
-    /**
-     * 通常版M5の元方向を確認し、逆方向の1足だけを補正対象として返す。
-     *
-     * @param fromOriginal 補正前のM5分析。
-     * @param fromCorrectionTimeFrame 補正対象。全足一致または拒否時はPERIOD_CURRENT。
-     * @return D1・H4・H1・M15の逆方向が1足以下の場合true。比較専用クラスはD1を数えない。
-     */
-    bool resolveD1ToM5CorrectionTimeFrame(
-        ElliotAll *fromOriginal,
-        ENUM_TIMEFRAMES &fromCorrectionTimeFrame
-    ) {
-        fromCorrectionTimeFrame = PERIOD_CURRENT;
-        Mtf3In3HigherTimeFrameDecision decision;
-        Elliot *originalCurrent = fromOriginal.getElliot(PERIOD_M5);
-        if (!decision.isDirectionStateValid(originalCurrent, PERIOD_M5)
-                || fromOriginal.elliotCurrent != originalCurrent) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
-        ENUM_TIMEFRAMES correctionTimeFrame = PERIOD_CURRENT;
-        int mismatchCount = 0;
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromOriginal.getElliot(timeFrames[i]);
-            if (!decision.isDirectionStateValid(elliot, timeFrames[i])) {
-                return false;
-            }
-
-            if (elliot.isBuy != originalCurrent.isBuy) {
-                if (timeFrames[i] == PERIOD_D1 && !this.isD1DirectionRequired()) {
-                    continue;
-                }
-
-                mismatchCount++;
-                correctionTimeFrame = timeFrames[i];
-            }
-        }
-
-        if (mismatchCount > 1) {
-            this.judgmentAnalysisRejectReason = "M5_CORRECTION_NOT_APPLICABLE";
-
-            return false;
-        }
-
-        fromCorrectionTimeFrame = correctionTimeFrame;
-
-        return true;
-    }
 
     /**
      * 所有する補正分析を解放し、次回への持ち越しを防止する。

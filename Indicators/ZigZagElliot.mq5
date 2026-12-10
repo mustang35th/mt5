@@ -203,6 +203,13 @@ bool mtf3In3AlertDatabaseUseCommonFolder = true;
 input(name="テスターDB保存開始日時（サーバー時刻、0=制限なし）")
 datetime mtf3In3AlertTesterSaveStartTime = 0;
 
+/** M5テスターで既存補正判定を記録。LIVE・最適化では無効。 */
+input(name="M5テスター補正検証を保存") bool correctionHistoryEnabled = false;
+
+/** 補正収集・保存観測比較の専用DB。収集は上記、観測閲覧はM5観測DBのCommon設定を使う。 */
+input(name="補正検証DBファイル名") string correctionHistoryDatabaseFileName =
+    "mstng-zigzag-elliot-correction-test.sqlite";
+
 input group "03. H1・M15・M1エントリー追加条件"
 
 /** 現在足方向を基準に、H1はD1・H4、M15はD1・H4・H1の逆方向1足を補正する。 */
@@ -418,6 +425,8 @@ int OnInit() {
     config.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     config.mailValidationFileEnabled = mailValidationFileEnabled;
     config.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
+    config.correctionHistoryEnabled = correctionHistoryEnabled;
+    config.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;
     config.mtf3In3AlertDatabaseEnabled = mtf3In3AlertDatabaseEnabled;
     config.mtf3In3AlertDatabaseFileName = mtf3In3AlertDatabaseFileName;
     config.mtf3In3AlertDatabaseUseCommonFolder =

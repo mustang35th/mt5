@@ -495,6 +495,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertEqual([row[8] for row in rows], list(range(7)))
         self.assertEqual(tuple(rows[-1][9:19]), ("3", 1, "i", "1", 0, 1, 1, 0, BASE_TIME - 300, 1.23456))
         self.assertEqual(rows[0][2:5], (BASE_TIME, BASE_TIME + 7 * 3600, BASE_TIME + 2))
+        self.assertEqual(rows[0][56], f"snapshot-1-{BASE_TIME}-EURUSD")
 
     def test_jpy_conversion_is_shared_by_all_frames_and_legacy_rows_stay_missing(self):
         from test_jpy_pip_conversion import migration_columns

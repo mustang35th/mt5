@@ -1,11 +1,11 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                 ZigZagElliotM5ObservationAll.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.07"
+#property version   "1.08"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -33,6 +33,10 @@ input int observationQueueCapacity = 672;
 input group "03 TESTER"
 /** 保存開始サーバー時刻。0は各通貨の初回成功から。JSTではない。 */
 input datetime observationTesterSaveStartTime = 0;
+/** TESTERで共通M5補正を収集する。ENTRY判定は行わない。 */
+input(name="M5補正前後も収集（TESTER専用）") bool observationCorrectionEnabled = false;
+/** 観測DBとは別の補正検証DB。Common設定を共用する。 */
+input(name="補正検証DBファイル名") string observationCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
 
 input group "04 状態表示"
 /** 実行状態パネルを表示する場合true。 */
@@ -82,7 +86,9 @@ int OnInit() {
         observationTimerSeconds,
         observationDatabaseRetrySeconds,
         observationTesterSaveStartTime,
-        observationQueueCapacity
+        observationQueueCapacity,
+        observationCorrectionEnabled,
+        observationCorrectionDatabaseFileName
     );
     if (initializeResult != INIT_SUCCEEDED) {
         Print("[ERROR] M5 Observation All initialization failed. ",

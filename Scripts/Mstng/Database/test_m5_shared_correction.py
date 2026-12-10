@@ -1,0 +1,126 @@
+"""Exercise production shared correction rules independently of trading side effects."""
+import re
+import sqlite3
+import unittest
+
+import test_elliot_panel as panel
+from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_correction_history import CorrectionHistoryTests, DATABASE, sql_variable, sql_prepare
+
+BASE = ROOT / 'Include/Mstng'
+COMMON = BASE / 'ExpertAdvisor/M5DirectionCorrection.mqh'
+COLLECTOR = BASE / 'Indicator/ZigZagElliot/H1ElliotObservationAllController.mqh'
+
+
+class SharedCorrectionTests(unittest.TestCase):
+    def test_observation_link_and_pair_rollback_together(self):
+        fixture = CorrectionHistoryTests()
+        db = fixture.create_db()
+        source = DATABASE.read_text(encoding='utf-8-sig')
+        db.execute(sql_variable(method(source, 'openWriter'), 'links'))
+        run = fixture.add_run(db, 'observation-group', 'ALL')
+        db.commit()
+        link = sql_prepare(method(source, 'saveObservation'), 'INSERT INTO elliot_correction_observation_links ')
+        args = ('observations.sqlite', 1, 'observation-run', 45, 67, 'frozen-hash', 50, 75, run, 'USDJPY', 300)
+        db.execute("CREATE TRIGGER fail_link BEFORE INSERT ON elliot_correction_observation_links BEGIN SELECT RAISE(ABORT,'test failure'); END")
+        db.execute('BEGIN')
+        fixture.add_record(db, run)
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute(link, args)
+        db.rollback()
+        self.assertEqual(db.execute('SELECT COUNT(*) FROM elliot_correction_observations').fetchone()[0], 0)
+        db.execute('DROP TRIGGER fail_link')
+        db.execute('BEGIN')
+        fixture.add_record(db, run)
+        db.execute(link, args)
+        db.commit()
+        fixture.add_record(db, run)
+        db.execute(link, args)
+        self.assertEqual(db.execute('SELECT observation_run_id,observation_id,snapshot_hash,analysis_ms,correction_ms FROM elliot_correction_observation_links').fetchall(), [(45, 67, 'frozen-hash', 50, 75)])
+        db.close()
+
+    def test_all_direction_combinations_legacy_d1_exclusion_and_failures(self):
+        source = COMMON.read_text(encoding='utf-8-sig')
+        resolve = panel.syntax(method(source, 'resolve'))
+        resolve = re.sub(r'\bElliot\s*\*', 'Elliot ', resolve)
+        resolve = resolve.replace('Mtf3In3HigherTimeFrameDecision decision;', 'Mtf3In3HigherTimeFrameDecision decision=new Mtf3In3HigherTimeFrameDecision();')
+        resolve = re.sub(r'\(int\)(fromOriginal.getElliot\(target\).isBuy|current.isBuy)', r'Convert.ToInt32(\1)', resolve)
+        analyze = panel.syntax(method(source, 'analyze'))
+        clear = panel.syntax(method(source, 'clear'))
+        code = r'''
+using System;using System.Collections.Generic;
+public class Api {
+ public const int PERIOD_CURRENT=0,PERIOD_D1=16408,PERIOD_H4=16388,PERIOD_H1=16385,PERIOD_M15=15,PERIOD_M5=5;
+ public static int ArraySize<T>(T[] values){return values.Length;}
+}
+public class MarketContext {public int timeFrame=5;public string symbolName="USDJPY";}
+public class Elliot {public bool isBuy,valid=true;public int frame;}
+public class ElliotAll {
+ public MarketContext marketContext=new MarketContext();public bool isAnalysisSucceeded=true,fail;public Elliot elliotCurrent;
+ public Dictionary<int,Elliot> frames=new Dictionary<int,Elliot>();public int calls,target;public bool direction;
+ public Elliot getElliot(int period){return frames.ContainsKey(period)?frames[period]:null;}
+ public bool analyzeWithDirectionCorrection(ElliotAll source,int frame,bool buy){calls++;target=frame;direction=buy;return !fail;}
+}
+public class Mtf3In3HigherTimeFrameDecision {
+ public bool isDirectionStateValid(Elliot value,int frame){return value!=null&&value.valid&&value.frame==frame;}
+}
+public class Result:Api {public string state,reason;public int timeFrame,originalDirection,correctedDirection;public ElliotAll analysis;
+ public void clear(){
+''' + clear + '''}}
+public class Shared:Api {
+ public static void resolve(ElliotAll fromOriginal,MarketContext fromMarket,bool fromD1ToM5Policy,bool fromRequireD1,Result fromResult){
+''' + resolve + '''}
+ public static bool analyze(ElliotAll fromOriginal,ElliotAll fromCorrected,Result fromResult){
+''' + analyze + r'''}
+ static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
+ static ElliotAll Data(int mask,bool buy){
+  var data=new ElliotAll();int[] frames={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5};
+  for(int i=0;i<5;i++)data.frames[frames[i]]=new Elliot{frame=frames[i],isBuy=(i<4&&(mask&(1<<i))!=0)?!buy:buy};
+  data.elliotCurrent=data.getElliot(PERIOD_M5);return data;
+ }
+ public static string Run(){
+  int[] frames={PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15};
+  for(int side=0;side<2;side++)for(int policy=0;policy<2;policy++)for(int require=0;require<2;require++)for(int mask=0;mask<16;mask++){
+   var original=Data(mask,side==1);var result=new Result();resolve(original,original.marketContext,policy==1,require==1,result);
+   int count=0,target=0;for(int i=0;i<4;i++)if((mask&(1<<i))!=0&&((policy==1&&(i!=0||require==1))||(policy==0&&(i==1||i==2)))){count++;target=frames[i];}
+   Check(result.state==(count==0?"NONE":count==1?"REQUIRED":"NOT_APPLICABLE"),"state by direction combination");
+   Check(result.reason==(count>1?"M5_CORRECTION_NOT_APPLICABLE":""),"legacy rejection code");
+   if(count==0)Check(result.analysis==original&&result.timeFrame==0,"original adopted without reanalysis");
+   if(count==1){Check(result.timeFrame==target&&result.correctedDirection==side,"single target");var corrected=new ElliotAll();Check(analyze(original,corrected,result)&&result.analysis==corrected&&result.state=="APPLIED"&&corrected.calls==1&&corrected.target==target,"shared analysis success");Check(original.getElliot(target).isBuy!=(side==1),"original direction unchanged");}
+   if(count>1)Check(result.analysis==null,"multiple mismatches rejected");
+  }
+  var data=Data(1,true);var output=new Result();data.frames[PERIOD_D1].valid=false;
+  resolve(data,data.marketContext,true,false,output);Check(output.state=="INPUT_INVALID","D1 exclusion still validates D1 input");
+  data=Data(4,true);resolve(data,data.marketContext,true,true,output);var failed=new ElliotAll{fail=true};Check(!analyze(data,failed,output)&&output.state=="ANALYSIS_FAILED"&&output.analysis==null,"failure leaves no adopted pointer");
+  resolve(data,new MarketContext{symbolName="EURUSD"},true,true,output);Check(output.state=="INPUT_INVALID","cross symbol rejected");
+  data.elliotCurrent=new Elliot();resolve(data,data.marketContext,true,true,output);Check(output.state=="INPUT_INVALID","wrong current object rejected");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(code, '[Shared]::Run()'))
+
+    def test_observation_uses_common_logic_before_freeze_and_boundary_check(self):
+        helper = (BASE/'Indicator/ZigZagElliot/M5ObservationCorrectionCapture.mqh').read_text(encoding='utf-8-sig')
+        strategy = (BASE/'ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
+        for source in [helper, strategy]:
+            self.assertIn('M5DirectionCorrection::resolve(', source)
+            self.assertIn('M5DirectionCorrection::analyze(', source)
+        self.assertNotIn('selectJudgmentElliotAll(', helper)
+        self.assertNotIn('SignalCount ', helper)
+        self.assertIn('record.entryResult = "OBSERVATION_ONLY"', helper)
+        collector = COLLECTOR.read_text(encoding='utf-8-sig')
+        capture = method(collector, 'capturePendingObservation')
+        self.assertLess(capture.index('if (fromDiscard)'), capture.index('this.correctionCapture.capture('))
+        self.assertLess(capture.index('finalBarTime != targetH1BarTime'), capture.index('this.correctionCapture.capture('))
+        self.assertLess(capture.index('captureMetrics.captureElapsedMs'), capture.index('this.correctionCapture.capture('))
+        self.assertLess(capture.index('finalBarTime != targetH1BarTime'), capture.index('this.snapshotQueue.Add(queueItem)'))
+        self.assertIn('iTime(item.record.symbolName, PERIOD_M5, 0) != item.record.barTime', helper)
+        self.assertIn('元観測は保存します', helper)
+        save = method(collector, 'drainSnapshotQueue')
+        self.assertNotIn('M5DirectionCorrection::analyze', save)
+        self.assertLess(save.index('compareStoredSnapshot('), save.index('this.correctionCapture.save('))
+
+
+if __name__ == '__main__':
+    unittest.main()

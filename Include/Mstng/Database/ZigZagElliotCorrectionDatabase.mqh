@@ -1,0 +1,554 @@
+﻿//+------------------------------------------------------------------+
+//|                           ZigZagElliotCorrectionDatabase.mqh      |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_CORRECTION_DATABASE_MQH
+#define MSTNG_CORRECTION_DATABASE_MQH
+
+#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\SqliteDatabase.mqh>
+#include <Mstng\Database\ZigZagElliotCorrectionPanelCodec.mqh>
+
+/**
+ * 一つのM5判定と補正前後の表示値。補正なし・失敗時はパネルを保存しない。
+ */
+struct ZigZagElliotCorrectionRecord {
+    /** 検証記録ID。Alert IDとは独立する。 */
+    long id;
+
+    /** 判定対象足の開始サーバー時刻。 */
+    datetime barTime;
+
+    /** 元分析のサーバー時刻。 */
+    datetime analysisTime;
+
+    /** 対象銘柄。 */
+    string symbolName;
+
+    /** 補正の状態コード。 */
+    string state;
+
+    /** 補正結果の説明。 */
+    string reason;
+
+    /** 補正した時間足。なし・不明はPERIOD_CURRENT。 */
+    int correctionTimeFrame;
+
+    /** 補正前の対象時間足方向。BUY1、SELL0、不明-1。 */
+    int originalDirection;
+
+    /** 補正後の対象時間足方向。BUY1、SELL0、不明-1。 */
+    int correctedDirection;
+
+    /** 既存条件の判定結果。 */
+    bool isJudge;
+
+    /** アラート成立結果。 */
+    bool isAlert;
+
+    /** ENTRY評価を行った場合true。 */
+    bool isEntryEvaluated;
+
+    /** ENTRY成立結果。 */
+    bool isEntry;
+
+    /** 既存ENTRY判定の説明。 */
+    string entryResult;
+
+    /** 同時点の元分析の波動パネル。 */
+    ElliotPanelData original;
+
+    /** 同時点の補正分析の波動パネル。 */
+    ElliotPanelData corrected;
+};
+
+/**
+ * マーカー・前後移動のための軽量な時刻索引。パネル本文は選択時だけ読む。
+ */
+struct ZigZagElliotCorrectionIndex {
+    /** 記録ID。 */
+    long id;
+
+    /** 判定対象足の時刻。 */
+    datetime barTime;
+
+    /** 補正前後を保存済みの場合true。 */
+    bool applied;
+};
+
+/**
+ * テスター専用補正検証DB。通常アラートDB・シグナル回数とは独立する。
+ * 前後のパネルと結果を一行で原子的に保存し、同じRun・銘柄・足を重複保存しない。
+ */
+class ZigZagElliotCorrectionDatabase {
+public:
+    /**
+     * 未接続で初期化する。
+     */
+    ZigZagElliotCorrectionDatabase() {
+        this.database = NULL;
+        this.runId = 0;
+        this.writable = false;
+    }
+
+    /**
+     * 所有する接続を閉じる。
+     */
+    ~ZigZagElliotCorrectionDatabase() { this.close(); }
+
+    /**
+     * 書込用接続と専用Runを作成する。既存アラートテーブルは変更しない。
+     */
+    bool openWriter(const string fromFileName, const bool fromCommon,
+            const string fromSymbol, const ZigZagElliotAlertRunEntity &fromRun) {
+        this.close();
+        this.database = new SqliteDatabase(fromFileName, fromCommon);
+        if (this.database == NULL || !this.database.open()) {
+            this.close();
+            return false;
+        }
+
+        int handle = this.database.getHandle();
+        if (!this.isDedicatedDatabase(handle)) {
+            this.close();
+            return false;
+        }
+
+        string runs = "CREATE TABLE IF NOT EXISTS elliot_correction_runs ("
+            "id INTEGER PRIMARY KEY,run_uid TEXT NOT NULL UNIQUE,schema_version INTEGER NOT NULL,"
+            "symbol_name TEXT NOT NULL,time_frame INTEGER NOT NULL CHECK(time_frame=5),"
+            "source_mode TEXT NOT NULL CHECK(source_mode='TESTER'),source_server TEXT NOT NULL,"
+            "strategy_version TEXT NOT NULL,analysis_version TEXT NOT NULL,"
+            "input_text TEXT NOT NULL,analysis_input_text TEXT NOT NULL,"
+            "started_at INTEGER NOT NULL,status TEXT NOT NULL)";
+        string records = "CREATE TABLE IF NOT EXISTS elliot_correction_observations ("
+            "id INTEGER PRIMARY KEY,run_id INTEGER NOT NULL REFERENCES elliot_correction_runs(id),"
+            "symbol_name TEXT NOT NULL,time_frame INTEGER NOT NULL CHECK(time_frame=5),"
+            "bar_time INTEGER NOT NULL CHECK(bar_time>0),analysis_time INTEGER NOT NULL CHECK(analysis_time>0),"
+            "state TEXT NOT NULL CHECK(state IN ('APPLIED','NONE','NOT_APPLICABLE','ANALYSIS_FAILED','INPUT_INVALID','SNAPSHOT_UNAVAILABLE')),"
+            "reason TEXT NOT NULL,correction_time_frame INTEGER NOT NULL,original_direction INTEGER NOT NULL,"
+            "corrected_direction INTEGER NOT NULL,is_judge INTEGER NOT NULL CHECK(is_judge IN (0,1)),"
+            "is_alert INTEGER NOT NULL CHECK(is_alert IN (0,1)),is_entry_evaluated INTEGER NOT NULL CHECK(is_entry_evaluated IN (0,1)),"
+            "is_entry INTEGER NOT NULL CHECK(is_entry IN (0,1)),entry_result TEXT NOT NULL,"
+            "original_panel TEXT NOT NULL,corrected_panel TEXT NOT NULL,"
+            "CHECK((state='APPLIED' AND length(original_panel)>0 AND length(corrected_panel)>0) OR "
+            "(state<>'APPLIED' AND original_panel='' AND corrected_panel='')),"
+            "UNIQUE(run_id,symbol_name,time_frame,bar_time))";
+        if (!DatabaseExecute(handle, "PRAGMA foreign_keys=ON")
+                || !DatabaseExecute(handle, runs) || !DatabaseExecute(handle, records)) {
+            this.close();
+            return false;
+        }
+
+        string links = "CREATE TABLE IF NOT EXISTS elliot_correction_observation_links ("
+            "correction_id INTEGER PRIMARY KEY REFERENCES elliot_correction_observations(id),"
+            "observation_database TEXT NOT NULL,observation_common INTEGER NOT NULL,"
+            "observation_run_uid TEXT NOT NULL,observation_run_id INTEGER NOT NULL,observation_id INTEGER NOT NULL,"
+            "snapshot_hash TEXT NOT NULL,analysis_ms INTEGER NOT NULL,correction_ms INTEGER NOT NULL)";
+        if (!DatabaseExecute(handle, links)) {
+            this.close();
+            return false;
+        }
+
+        int request = DatabasePrepare(handle, "INSERT INTO elliot_correction_runs "
+            "(run_uid,schema_version,symbol_name,time_frame,source_mode,source_server,strategy_version,"
+            "analysis_version,input_text,analysis_input_text,started_at,status) "
+            "VALUES (?,1,?,5,'TESTER',?,?,?,?,?,?,'OPEN')");
+        if (request == INVALID_HANDLE) {
+            this.close();
+            return false;
+        }
+
+        bool success = DatabaseBind(request, 0, fromRun.runUid)
+            && DatabaseBind(request, 1, fromSymbol)
+            && DatabaseBind(request, 2, fromRun.sourceServer)
+            && DatabaseBind(request, 3, fromRun.strategyVersion)
+            && DatabaseBind(request, 4, fromRun.analysisVersion)
+            && DatabaseBind(request, 5, fromRun.inputText)
+            && DatabaseBind(request, 6, fromRun.analysisInputText)
+            && DatabaseBind(request, 7, fromRun.startedAt)
+            && this.execute(request);
+        DatabaseFinalize(request);
+        if (!success) {
+            this.close();
+            return false;
+        }
+
+        request = DatabasePrepare(handle, "SELECT last_insert_rowid()");
+        success = request != INVALID_HANDLE && DatabaseRead(request)
+            && DatabaseColumnLong(request, 0, this.runId) && this.runId > 0;
+        if (request != INVALID_HANDLE) {
+            DatabaseFinalize(request);
+        }
+        if (!success) {
+            this.close();
+            return false;
+        }
+
+        this.writable = true;
+
+        return true;
+    }
+
+    /**
+     * 閲覧では既存ファイルだけを読み取り専用で開く。
+     */
+    bool openReader(const string fromFileName, const bool fromCommon) {
+        this.close();
+        this.database = new SqliteDatabase(fromFileName, fromCommon);
+        if (this.database == NULL || !this.database.openReadOnly()) {
+            this.close();
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 実行を閉じて接続を解放する。CLOSEDはテスト全期間の完了を意味しない。
+     */
+    void close() {
+        if (this.database != NULL) {
+            if (this.writable && this.runId > 0) {
+                DatabaseExecute(this.database.getHandle(), "UPDATE elliot_correction_runs SET status='CLOSED' WHERE id="
+                    + IntegerToString(this.runId));
+            }
+            delete this.database;
+            this.database = NULL;
+        }
+        this.writable = false;
+        this.runId = 0;
+    }
+
+    /**
+     * 開いている検証RunのIDを返す。
+     */
+    long getRunId() { return this.runId; }
+
+    /**
+     * 既存判定の結果を改変せず保存する。同じ足の再保存は最初の記録を維持する。
+     */
+    bool save(const ZigZagElliotCorrectionRecord &fromRecord) {
+        if (!this.writable || this.database == NULL || fromRecord.barTime <= 0
+                || fromRecord.analysisTime <= 0 || fromRecord.symbolName == "") {
+            return false;
+        }
+
+        string originalPayload = "";
+        string correctedPayload = "";
+        if (fromRecord.state == "APPLIED") {
+            if (fromRecord.original.symbolName != fromRecord.symbolName
+                    || fromRecord.corrected.symbolName != fromRecord.symbolName
+                    || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.original, originalPayload)
+                    || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.corrected, correctedPayload)) {
+                return false;
+            }
+        }
+
+        int request = DatabasePrepare(this.database.getHandle(), "INSERT INTO elliot_correction_observations "
+            "(run_id,symbol_name,time_frame,bar_time,analysis_time,state,reason,correction_time_frame,"
+            "original_direction,corrected_direction,is_judge,is_alert,is_entry_evaluated,is_entry,entry_result,"
+            "original_panel,corrected_panel) VALUES (?,?,5,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(run_id,symbol_name,time_frame,bar_time) DO NOTHING");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool success = DatabaseBind(request, 0, this.runId)
+            && DatabaseBind(request, 1, fromRecord.symbolName)
+            && DatabaseBind(request, 2, fromRecord.barTime)
+            && DatabaseBind(request, 3, fromRecord.analysisTime)
+            && DatabaseBind(request, 4, fromRecord.state)
+            && DatabaseBind(request, 5, fromRecord.reason)
+            && DatabaseBind(request, 6, fromRecord.correctionTimeFrame)
+            && DatabaseBind(request, 7, fromRecord.originalDirection)
+            && DatabaseBind(request, 8, fromRecord.correctedDirection)
+            && DatabaseBind(request, 9, (int)fromRecord.isJudge)
+            && DatabaseBind(request, 10, (int)fromRecord.isAlert)
+            && DatabaseBind(request, 11, (int)fromRecord.isEntryEvaluated)
+            && DatabaseBind(request, 12, (int)fromRecord.isEntry)
+            && DatabaseBind(request, 13, fromRecord.entryResult)
+            && DatabaseBind(request, 14, originalPayload)
+            && DatabaseBind(request, 15, correctedPayload)
+            && this.execute(request);
+        DatabaseFinalize(request);
+
+        return success;
+    }
+
+    /**
+     * 通常観測の保存後、補正記録と元観測への参照を同一トランザクションで保存する。
+     * 通常観測DBを変更せず、専用DB内の片側だけの保存を防ぐ。
+     */
+    bool saveObservation(const ZigZagElliotCorrectionRecord &fromRecord,
+            const string fromDatabase, const bool fromCommon, const string fromRunUid,
+            const long fromRunId, const long fromObservationId, const string fromHash,
+            const long fromAnalysisMs, const long fromCorrectionMs) {
+        if (!this.writable || this.database == NULL || fromRunId <= 0 || fromObservationId <= 0
+                || fromRunUid == "" || fromHash == "") {
+            return false;
+        }
+
+        int handle = this.database.getHandle();
+        if (!DatabaseTransactionBegin(handle)) {
+            return false;
+        }
+
+        bool success = this.save(fromRecord);
+        int request = INVALID_HANDLE;
+        if (success) {
+            request = DatabasePrepare(handle, "INSERT INTO elliot_correction_observation_links "
+                "(correction_id,observation_database,observation_common,observation_run_uid,observation_run_id,"
+                "observation_id,snapshot_hash,analysis_ms,correction_ms) "
+                "SELECT id,?1,?2,?3,?4,?5,?6,?7,?8 FROM elliot_correction_observations "
+                "WHERE run_id=?9 AND symbol_name=?10 AND time_frame=5 AND bar_time=?11 "
+                "ON CONFLICT(correction_id) DO NOTHING");
+            success = request != INVALID_HANDLE;
+        }
+        if (success) {
+            success = DatabaseBind(request, 0, fromDatabase) && DatabaseBind(request, 1, (int)fromCommon)
+                && DatabaseBind(request, 2, fromRunUid) && DatabaseBind(request, 3, fromRunId)
+                && DatabaseBind(request, 4, fromObservationId) && DatabaseBind(request, 5, fromHash)
+                && DatabaseBind(request, 6, fromAnalysisMs) && DatabaseBind(request, 7, fromCorrectionMs)
+                && DatabaseBind(request, 8, this.runId) && DatabaseBind(request, 9, fromRecord.symbolName)
+                && DatabaseBind(request, 10, fromRecord.barTime) && this.execute(request);
+        }
+        if (request != INVALID_HANDLE) {
+            DatabaseFinalize(request);
+        }
+        if (!success || !DatabaseTransactionCommit(handle)) {
+            DatabaseTransactionRollback(handle);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 銘柄・期間・状態に一致する一つのRunを選び、本文なしの時刻索引を読む。
+     * 日時はサーバー時刻、終了は指定時刻を含まない。0は制限なし。
+     */
+    bool loadIndex(const string fromSymbol, const long fromRunId, const datetime fromStart,
+            const datetime fromEnd, const bool fromAppliedOnly,
+            ZigZagElliotCorrectionIndex &fromItems[], long &fromSelectedRun) {
+        ArrayResize(fromItems, 0);
+        fromSelectedRun = 0;
+        if (this.database == NULL) {
+            return false;
+        }
+
+        string sql = "WITH candidates AS (SELECT o.id,o.run_id,o.bar_time,o.state FROM elliot_correction_observations o "
+            "JOIN elliot_correction_runs r ON r.id=o.run_id WHERE r.schema_version=1 AND r.source_mode='TESTER' "
+            "AND o.symbol_name=?1 AND o.time_frame=5 AND (?2=0 OR o.run_id=?2) "
+            "AND (?3=0 OR o.bar_time>=?3) AND (?4=0 OR o.bar_time<?4) AND (?5=0 OR o.state='APPLIED')) "
+            "SELECT id,run_id,bar_time,state FROM candidates WHERE run_id=(SELECT MAX(run_id) FROM candidates) ORDER BY bar_time,id";
+        int request = DatabasePrepare(this.database.getHandle(), sql);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool success = DatabaseBind(request, 0, fromSymbol) && DatabaseBind(request, 1, fromRunId)
+            && DatabaseBind(request, 2, fromStart) && DatabaseBind(request, 3, fromEnd)
+            && DatabaseBind(request, 4, (int)fromAppliedOnly);
+        int count = 0;
+        bool hasRow = false;
+        while (success) {
+            success = this.readNext(request, hasRow);
+            if (!success || !hasRow) {
+                break;
+            }
+
+            long barTime = 0;
+            string state;
+            if (ArrayResize(fromItems, count + 1, 1024) != count + 1
+                    || !DatabaseColumnLong(request, 0, fromItems[count].id)
+                    || !DatabaseColumnLong(request, 1, fromSelectedRun)
+                    || !DatabaseColumnLong(request, 2, barTime)
+                    || !DatabaseColumnText(request, 3, state)) {
+                success = false;
+                break;
+            }
+            fromItems[count].barTime = (datetime)barTime;
+            fromItems[count].applied = state == "APPLIED";
+            count++;
+        }
+
+        DatabaseFinalize(request);
+        if (!success) {
+            ArrayResize(fromItems, 0);
+            fromSelectedRun = 0;
+        }
+
+        return success;
+    }
+
+    /**
+     * 元観測のDB・Run・ID・ハッシュが一致する補正だけを復元する。
+     * @return 1は取得、0は記録なし、-1は形式不整合・読込失敗。
+     */
+    int loadObservation(const string fromDatabase, const bool fromCommon, const string fromRunUid,
+            const long fromRunId, const long fromObservationId, const string fromHash,
+            const string fromSymbol, const datetime fromBarTime, ZigZagElliotCorrectionRecord &fromRecord) {
+        ZeroMemory(fromRecord);
+        fromRecord.original.clear();
+        fromRecord.corrected.clear();
+        if (this.database == NULL || fromRunUid == "" || fromHash == "") {
+            return -1;
+        }
+
+        int request = DatabasePrepare(this.database.getHandle(),
+            "SELECT o.id FROM elliot_correction_observation_links l "
+            "JOIN elliot_correction_observations o ON o.id=l.correction_id "
+            "JOIN elliot_correction_runs r ON r.id=o.run_id "
+            "WHERE l.observation_database=? AND l.observation_common=? AND l.observation_run_uid=? "
+            "AND l.observation_run_id=? AND l.observation_id=? AND l.snapshot_hash=? "
+            "AND o.symbol_name=? AND o.bar_time=? AND o.time_frame=5 "
+            "AND r.schema_version=1 AND r.source_mode='TESTER' ORDER BY o.id DESC LIMIT 1");
+        if (request == INVALID_HANDLE) {
+            return -1;
+        }
+
+        bool success = DatabaseBind(request, 0, fromDatabase) && DatabaseBind(request, 1, (int)fromCommon)
+            && DatabaseBind(request, 2, fromRunUid) && DatabaseBind(request, 3, fromRunId)
+            && DatabaseBind(request, 4, fromObservationId) && DatabaseBind(request, 5, fromHash)
+            && DatabaseBind(request, 6, fromSymbol) && DatabaseBind(request, 7, (long)fromBarTime);
+        bool hasRow = false;
+        long id = 0;
+        if (success) {
+            success = this.readNext(request, hasRow);
+            if (success && hasRow) {
+                success = DatabaseColumnLong(request, 0, id);
+            }
+        }
+        DatabaseFinalize(request);
+        if (!success) {
+            return -1;
+        }
+
+        if (!hasRow) {
+            return 0;
+        }
+
+        if (!this.load(id, fromRecord) || fromRecord.symbolName != fromSymbol || fromRecord.barTime != fromBarTime) {
+            return -1;
+        }
+
+        return 1;
+    }
+
+    /**
+     * 選択した一件だけを読み、保存済みの前後パネルを復元する。
+     */
+    bool load(const long fromId, ZigZagElliotCorrectionRecord &fromRecord) {
+        ZeroMemory(fromRecord);
+        fromRecord.original.clear();
+        fromRecord.corrected.clear();
+        if (this.database == NULL) {
+            return false;
+        }
+
+        int request = DatabasePrepare(this.database.getHandle(), "SELECT id,symbol_name,bar_time,analysis_time,"
+            "state,reason,correction_time_frame,original_direction,corrected_direction,is_judge,is_alert,"
+            "is_entry_evaluated,is_entry,entry_result,original_panel,corrected_panel "
+            "FROM elliot_correction_observations WHERE id=?");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        long barTime = 0;
+        long analysisTime = 0;
+        int isJudge = 0;
+        int isAlert = 0;
+        int isEntryEvaluated = 0;
+        int isEntry = 0;
+        string originalPayload;
+        string correctedPayload;
+        bool success = DatabaseBind(request, 0, fromId) && DatabaseRead(request)
+            && DatabaseColumnLong(request, 0, fromRecord.id)
+            && DatabaseColumnText(request, 1, fromRecord.symbolName)
+            && DatabaseColumnLong(request, 2, barTime)
+            && DatabaseColumnLong(request, 3, analysisTime)
+            && DatabaseColumnText(request, 4, fromRecord.state)
+            && DatabaseColumnText(request, 5, fromRecord.reason)
+            && DatabaseColumnInteger(request, 6, fromRecord.correctionTimeFrame)
+            && DatabaseColumnInteger(request, 7, fromRecord.originalDirection)
+            && DatabaseColumnInteger(request, 8, fromRecord.correctedDirection)
+            && DatabaseColumnInteger(request, 9, isJudge)
+            && DatabaseColumnInteger(request, 10, isAlert)
+            && DatabaseColumnInteger(request, 11, isEntryEvaluated)
+            && DatabaseColumnInteger(request, 12, isEntry)
+            && DatabaseColumnText(request, 13, fromRecord.entryResult)
+            && DatabaseColumnText(request, 14, originalPayload)
+            && DatabaseColumnText(request, 15, correctedPayload);
+        DatabaseFinalize(request);
+        fromRecord.barTime = (datetime)barTime;
+        fromRecord.analysisTime = (datetime)analysisTime;
+        fromRecord.isJudge = isJudge == 1;
+        fromRecord.isAlert = isAlert == 1;
+        fromRecord.isEntryEvaluated = isEntryEvaluated == 1;
+        fromRecord.isEntry = isEntry == 1;
+        if (success && fromRecord.state == "APPLIED") {
+            success = ZigZagElliotCorrectionPanelCodec::decode(originalPayload, fromRecord.original)
+                && ZigZagElliotCorrectionPanelCodec::decode(correctedPayload, fromRecord.corrected)
+                && fromRecord.original.symbolName == fromRecord.symbolName
+                && fromRecord.corrected.symbolName == fromRecord.symbolName;
+        }
+        if (!success) {
+            fromRecord.original.clear();
+            fromRecord.corrected.clear();
+        }
+
+        return success;
+    }
+
+private:
+    /** 所有するSQLite接続。 */
+    SqliteDatabase *database;
+
+    /** 書込RunのID。 */
+    long runId;
+
+    /** 書込接続の場合true。 */
+    bool writable;
+
+    /**
+     * 観測DB・Alert DBを誤指定してもテーブルを追加しない。
+     */
+    bool isDedicatedDatabase(const int fromHandle) {
+        int request = DatabasePrepare(fromHandle,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT IN "
+            "('elliot_correction_runs','elliot_correction_observations','elliot_correction_observation_links','sqlite_sequence')");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        int count = -1;
+        bool success = DatabaseRead(request) && DatabaseColumnInteger(request, 0, count);
+        DatabaseFinalize(request);
+
+        return success && count == 0;
+    }
+
+    /**
+     * 更新SQLの正常終了と実行エラーを区別する。
+     */
+    bool execute(const int fromRequest) {
+        ResetLastError();
+        bool hasRow = DatabaseRead(fromRequest);
+        int error = GetLastError();
+
+        return hasRow || error == 0 || error == ERR_DATABASE_NO_MORE_DATA;
+    }
+
+    /**
+     * 読み取りの正常終端を判定する。
+     */
+    bool readNext(const int fromRequest, bool &fromHasRow) {
+        ResetLastError();
+        fromHasRow = DatabaseRead(fromRequest);
+        int error = GetLastError();
+
+        return fromHasRow || error == ERR_DATABASE_NO_MORE_DATA;
+    }
+};
+
+#endif // MSTNG_CORRECTION_DATABASE_MQH

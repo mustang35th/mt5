@@ -10,6 +10,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationSavedCorrection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationVisibleRangeCache.mqh>
@@ -18,7 +19,7 @@
 
 /**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
- * Run未指定時は最新Runへ追従し、マウス操作ではDBを参照せずキャッシュを使用する。
+ * Run未指定時は最新Runへ追従する。ホバーはキャッシュ、固定選択だけ補正DBを照会する。
  */
 class M5ObservationDisplayController {
 public:
@@ -27,6 +28,7 @@ public:
      */
     M5ObservationDisplayController() {
         this.drawer = NULL;
+        this.panel = NULL;
         this.sourceLogin = 0;
         this.matchedRecordCount = 0;
         this.supplementedRecordCount = 0;
@@ -239,6 +241,7 @@ public:
      * 通常チャートと同じパネルを保存観測の表示先として接続する。
      */
     void setPanel(DrawElliotPanel *fromPanel) {
+        this.panel = fromPanel;
         if (this.drawer != NULL) {
             this.drawer.setPanel(fromPanel);
         }
@@ -272,6 +275,7 @@ public:
      */
     void redraw() {
         if (this.drawer != NULL) {
+            this.updateSavedCorrection();
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
             this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
             DrawChartRedrawBatch::request(0);
@@ -290,17 +294,57 @@ public:
     }
 
     /**
-     * 自分の目印・詳細閉じるボタンだけを処理する。DBの追加取得は行わない。
+     * 自分の目印だけを選択し、次の描画でその一件の補正読込を許可する。
      */
     bool onObjectClick(const string fromObjectName) {
         if (this.drawer == NULL) {
             return false;
         }
 
-        return this.drawer.onObjectClick(fromObjectName, this.records, this.status, this.marketContext.digits);
+        bool selected = this.drawer.onObjectClick(fromObjectName, this.records, this.status, this.marketContext.digits);
+        if (selected) {
+            this.savedCorrection.invalidate();
+        }
+
+        return selected;
     }
 
 private:
+    /** 通常表示と共用するパネルへの非所有参照。 */
+    DrawElliotPanel *panel;
+
+    /** 選択中の保存観測だけの補正読込状態。 */
+    M5ObservationSavedCorrection savedCorrection;
+
+    /**
+     * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。
+     */
+    void updateSavedCorrection() {
+        if (this.panel == NULL || !this.panel.isSavedMode() || this.panel.getSavedAlertId() > 0) {
+            return;
+        }
+
+        datetime selectedTime = this.panel.getSavedTime();
+        int first = 0;
+        int last = ArraySize(this.records);
+        while (first < last) {
+            int middle = first + (last - first) / 2;
+            if (this.records[middle].barTime < selectedTime) {
+                first = middle + 1;
+            } else {
+                last = middle;
+            }
+        }
+
+        if (first >= ArraySize(this.records) || this.records[first].barTime != selectedTime) {
+            return;
+        }
+
+        this.savedCorrection.update(this.records[first], this.marketContext.symbolName,
+            this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
+            this.config.correctionHistoryDatabaseFileName, this.sourceMode == "TESTER", this.reader, this.panel);
+    }
+
     /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
     M5ObservationVisibleRangeCache visibleRangeCache;
 
@@ -373,6 +417,7 @@ private:
      * 参照元変更・時刻巻戻り時に接続と通貨強弱を破棄し、設定Runから読み直す。
      */
     void resetSource() {
+        this.savedCorrection.invalidate();
         this.reader.close();
         this.strengthLoader.reset();
         this.readState.setConnected(false);

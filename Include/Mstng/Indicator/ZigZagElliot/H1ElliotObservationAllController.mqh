@@ -23,6 +23,7 @@
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\ElliotHistoryPreparation.mqh>
@@ -100,6 +101,8 @@ public:
      * @param fromDatabaseRetrySeconds DB再接続間隔秒
      * @param fromTesterSaveStartTime TESTER観測保存開始サーバー時刻
      * @param fromQueueCapacity 保存待ちSnapshot最大数
+     * @param fromCorrectionEnabled TESTERのM5補正前後を収集する場合true
+     * @param fromCorrectionDatabaseFileName 補正前後の専用DBファイル名
      * @return 初期化結果
      */
     int initialize(
@@ -108,7 +111,9 @@ public:
         const int fromTimerSeconds,
         const int fromDatabaseRetrySeconds,
         const datetime fromTesterSaveStartTime,
-        const int fromQueueCapacity
+        const int fromQueueCapacity,
+        const bool fromCorrectionEnabled = false,
+        const string fromCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite"
     ) {
         this.destroy();
         this.status.reset();
@@ -133,6 +138,14 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
+        if (fromCorrectionEnabled && (!this.observationProfile.isM5() || !Util::isStrategyTester()
+                || fromCorrectionDatabaseFileName == "" || fromCorrectionDatabaseFileName == fromDatabaseFileName)) {
+            this.status.message = "補正収集はM5 TESTER専用です。観測DBと異なる補正DBを指定してください";
+
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
+        this.correctionCapture.configure(fromCorrectionEnabled, fromCorrectionDatabaseFileName, fromUseCommonFolder);
         this.databaseFileName = fromDatabaseFileName;
         this.databaseUseCommonFolder = fromUseCommonFolder;
         this.timerSeconds = fromTimerSeconds;
@@ -280,6 +293,7 @@ public:
             ));
         }
         this.snapshotQueue.Clear();
+        this.correctionCapture.close();
         this.releaseDatabase(false);
         this.writerLock.release();
 
@@ -318,6 +332,9 @@ public:
     }
 
 private:
+    /** M5だけが明示的に利用する共通補正の収集と保存。 */
+    M5ObservationCorrectionCapture correctionCapture;
+
     enum TargetSymbolCount {
         /** 必須対象通貨数。 */
         requiredTargetSymbolCount = 28
@@ -1424,9 +1441,8 @@ private:
             );
         }
 
-        delete elliotAll;
-
         if (!isBuilt) {
+            delete elliotAll;
             delete queueItem;
             this.symbolRetryCounts[fromIndex]++;
             this.setSymbolStatus(
@@ -1442,6 +1458,7 @@ private:
             // Builder完了までを計測し、FIFO・DB待ち時間は含めない。
             datetime finalBarTime = iTime(symbolName, PERIOD_M5, 0);
             if (finalBarTime != targetH1BarTime) {
+                delete elliotAll;
                 delete queueItem;
                 this.handleBoundaryChangedDuringAnalysis(
                     fromIndex, targetH1BarTime, finalBarTime
@@ -1460,6 +1477,15 @@ private:
             queueItem.snapshot.captureMetrics.captureElapsedMs =
                 (long)(captureFinishedTick - this.captureDetectedTicks[fromIndex]);
         }
+
+        // 通常観測と取得品質を先に固定し、補正の遅延で通常観測を捨てない。
+        if (this.correctionCapture.isEnabled()) {
+            queueItem.correction = this.correctionCapture.capture(elliotAll, (long)analysisElapsed);
+            if (queueItem.correction == NULL) {
+                this.logger.error(__FUNCTION__, "Correction snapshot allocation failed; original observation is retained");
+            }
+        }
+        delete elliotAll;
 
         queueItem.symbolName = symbolName;
         queueItem.anchorBarTime = targetH1BarTime;
@@ -1574,12 +1600,14 @@ private:
             }
 
             long expectedRunId = this.databaseRun.id;
-            queueItem.snapshot.observation.runId = expectedRunId;
+            if (!queueItem.observationSaved) {
+                queueItem.snapshot.observation.runId = expectedRunId;
+            }
 
-            bool isSaved = false;
-            if (this.observationProfile.isM5()) {
+            bool isSaved = queueItem.observationSaved;
+            if (!isSaved && this.observationProfile.isM5()) {
                 isSaved = this.observationPersistenceService.saveSnapshot(queueItem.snapshot);
-            } else {
+            } else if (!isSaved) {
                 isSaved = this.observationPersistenceService.saveSnapshot(
                     queueItem.snapshot.observation,
                     queueItem.snapshot.timeFrames
@@ -1606,6 +1634,33 @@ private:
                 this.releaseDatabase(false);
                 this.nextDatabaseRetryTime =
                     localTime + this.databaseRetrySeconds;
+
+                return;
+            }
+
+            if (!queueItem.observationSaved && queueItem.correction != NULL) {
+                int snapshotMatch = this.observationPersistenceService.compareStoredSnapshot(queueItem.snapshot.observation);
+                if (snapshotMatch < 0) {
+                    this.lastDatabaseMessage = "元観測の保存値を確認待ち";
+                    this.nextDatabaseRetryTime = localTime + this.databaseRetrySeconds;
+                    return;
+                }
+                if (snapshotMatch == 0) {
+                    this.logger.info(__FUNCTION__, "Stored observation differs from captured analysis; correction is not attached");
+                    delete queueItem.correction;
+                    queueItem.correction = NULL;
+                }
+            }
+
+            queueItem.observationSaved = true;
+            if (!this.correctionCapture.save(queueItem.correction, this.databaseRun, queueItem.snapshot,
+                    this.databaseFileName, this.databaseUseCommonFolder)) {
+                this.lastDatabaseMessage = "補正DB保存失敗、固定済みデータを再試行待ち";
+                this.nextDatabaseRetryTime = localTime + this.databaseRetrySeconds;
+                int correctionIndex = this.findSymbolIndex(queueItem.symbolName);
+                if (correctionIndex >= 0) {
+                    this.setSymbolStatus(correctionIndex, "DB", this.lastDatabaseMessage);
+                }
 
                 return;
             }
@@ -2111,7 +2166,7 @@ private:
         this.databaseRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
         this.databaseRun.programVersion = "1.06";
         if (this.observationProfile.isM5()) {
-            this.databaseRun.programVersion = "1.06";
+            this.databaseRun.programVersion = "1.08";
         }
         this.databaseRun.strategy = this.observationProfile.getStrategy();
         this.databaseRun.strategyVersion = this.observationProfile.getStrategyVersion();

@@ -104,6 +104,22 @@ def evaluate_predicate(expression, **values):
     return bool(visit(ast.parse(expression, mode="eval")))
 
 
+def expanded_readiness(source):
+    """Follow the current helper calls while preserving the original contract checks."""
+    result = body(source, "bool prepare(")
+    parameters = {"fromIndex": "i", "fromTimeFrame": "timeFrame", "fromRequestBars": "requestBars",
+                  "fromRequiredBars": "requiredBars", "fromMayRequest": "mayRequest",
+                  "fromSynchronized": "synchronized", "fromAvailableBars": "availableBars",
+                  "fromRequested": "requested"}
+    for name in ("checkTimeFrame", "applyTimeFrameResult"):
+        helper = body(source, "void " + name + "(")
+        helper = re.sub(r"\b(" + "|".join(parameters) + r")\b", lambda match: parameters[match[0]], helper)
+        result, count = re.subn(r"this\." + name + r"\([^;]+;", lambda match: helper, result)
+        if count != 1:
+            raise AssertionError("Expected one preparation helper call: " + name)
+    return result
+
+
 class ObservationWarmupContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -222,6 +238,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
             self.assertIn(assignment, reset)
             self.assertLess(prepare.index(cache), prepare.index(assignment))
             self.assertLess(prepare.index(assignment), prepare.index("for (int i = 0;"))
+        prepare = expanded_readiness(self.history)
         self.assertEqual(body(prepare, "if (!synchronized)").strip(),
                          "this.unsynchronizedMask |= 1 << i;")
         self.assertIn("this.missingMask |= 1 << i;", body(prepare, "if (!timeFrameReady)"))
@@ -349,7 +366,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
                 self.assertIn("ArrayResize(this." + name + ", 0)", clear)
 
     def test_common_checks_all_feet_without_first_failure_return(self):
-        readiness = body(self.history, "bool prepare(")
+        readiness = expanded_readiness(self.history)
         self.assertIn("this.getTimeFrameCount()", readiness)
         self.assertIn("this.getTimeFrame(i)", readiness)
         self.assertIn("this.getRequiredBars(timeFrame)", readiness)
@@ -365,7 +382,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertNotIn("this.ready = true", request)
 
     def test_sufficient_feet_are_excluded_from_history_change_text(self):
-        readiness = body(self.history, "bool prepare(")
+        readiness = expanded_readiness(self.history)
         sufficient = readiness.split("bool timeFrameReady =", 1)[1].split(";", 1)[0]
         for synced, bars, required, expected in ((True, 61, 61, True), (True, 60, 61, False),
                                                 (True, 206, 206, True), (True, 205, 206, False),

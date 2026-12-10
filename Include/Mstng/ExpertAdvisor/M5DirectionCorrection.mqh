@@ -1,0 +1,141 @@
+﻿//+------------------------------------------------------------------+
+//|                               M5DirectionCorrection.mqh          |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_M5_DIRECTION_CORRECTION_MQH
+#define MSTNG_M5_DIRECTION_CORRECTION_MQH
+
+#include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
+
+/**
+ * M5方向補正の結果。analysisは借用参照であり、呼出元が元分析・再分析領域を所有する。
+ */
+struct M5DirectionCorrectionResult {
+    /** NONE、REQUIRED、APPLIED、NOT_APPLICABLE、INPUT_INVALID、ANALYSIS_FAILED。 */
+    string state;
+
+    /** 既存M5判定と互換の拒否理由コード。 */
+    string reason;
+
+    /** 補正対象足。なしはPERIOD_CURRENT。 */
+    ENUM_TIMEFRAMES timeFrame;
+
+    /** 対象足の補正前方向。未取得は-1。 */
+    int originalDirection;
+
+    /** 補正後方向。未取得は-1。 */
+    int correctedDirection;
+
+    /** 採用可能な分析への借用参照。対象外・失敗時はNULL。 */
+    ElliotAll *analysis;
+
+    /**
+     * 判定前の状態へ戻す。
+     */
+    void clear() {
+        this.state = "INPUT_INVALID";
+        this.reason = "M5_JUDGMENT_INPUT_INVALID";
+        this.timeFrame = PERIOD_CURRENT;
+        this.originalDirection = -1;
+        this.correctedDirection = -1;
+        this.analysis = NULL;
+    }
+};
+
+/**
+ * 通常版M5・従来M5・観測収集で共有する片足方向補正。
+ * ENTRY判定、通知、回数加算、DB保存、分析領域の所有は行わない。
+ */
+class M5DirectionCorrection {
+public:
+    /**
+     * 補正対象を決定する。通常版はD1/H4/H1/M15、従来版はH4/H1。
+     * D1除外は既存の比較用戦略だけに使用し、D1自体の入力検証は維持する。
+     */
+    static void resolve(ElliotAll *fromOriginal, const MarketContext &fromMarket,
+            const bool fromD1ToM5Policy, const bool fromRequireD1,
+            M5DirectionCorrectionResult &fromResult) {
+        fromResult.clear();
+        if (fromMarket.timeFrame != PERIOD_M5 || fromOriginal == NULL
+                || !fromOriginal.isAnalysisSucceeded || fromOriginal.marketContext.timeFrame != PERIOD_M5
+                || fromOriginal.marketContext.symbolName != fromMarket.symbolName) {
+            return;
+        }
+
+        Mtf3In3HigherTimeFrameDecision decision;
+        Elliot *current = fromOriginal.getElliot(PERIOD_M5);
+        if (!decision.isDirectionStateValid(current, PERIOD_M5)
+                || (fromD1ToM5Policy && fromOriginal.elliotCurrent != current)) {
+            return;
+        }
+
+        ENUM_TIMEFRAMES frames[] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
+        int first = 0;
+        int last = 4;
+        if (!fromD1ToM5Policy) {
+            first = 1;
+            last = 3;
+        }
+        int mismatches = 0;
+        ENUM_TIMEFRAMES target = PERIOD_CURRENT;
+        for (int i = first; i < last; i++) {
+            Elliot *frame = fromOriginal.getElliot(frames[i]);
+            if (!decision.isDirectionStateValid(frame, frames[i])) {
+                return;
+            }
+
+            if (frame.isBuy != current.isBuy) {
+                if (frames[i] == PERIOD_D1 && !fromRequireD1) {
+                    continue;
+                }
+
+                mismatches++;
+                target = frames[i];
+            }
+        }
+
+        if (mismatches > 1) {
+            fromResult.state = "NOT_APPLICABLE";
+            fromResult.reason = "M5_CORRECTION_NOT_APPLICABLE";
+            return;
+        }
+
+        fromResult.reason = "";
+        if (mismatches == 0) {
+            fromResult.state = "NONE";
+            fromResult.analysis = fromOriginal;
+            return;
+        }
+
+        fromResult.state = "REQUIRED";
+        fromResult.timeFrame = target;
+        fromResult.originalDirection = (int)fromOriginal.getElliot(target).isBuy;
+        fromResult.correctedDirection = (int)current.isBuy;
+    }
+
+    /**
+     * 呼出元所有の領域で補正再分析する。失敗時は結果への参照を残さない。
+     */
+    static bool analyze(ElliotAll *fromOriginal, ElliotAll *fromCorrected,
+            M5DirectionCorrectionResult &fromResult) {
+        if (fromResult.state != "REQUIRED") {
+            return false;
+        }
+
+        fromResult.analysis = NULL;
+        if (fromCorrected == NULL || !fromCorrected.analyzeWithDirectionCorrection(
+                fromOriginal, fromResult.timeFrame, fromResult.correctedDirection == 1)) {
+            fromResult.state = "ANALYSIS_FAILED";
+            fromResult.reason = "M5_CORRECTION_ANALYSIS_FAILED";
+            return false;
+        }
+
+        fromResult.state = "APPLIED";
+        fromResult.reason = "";
+        fromResult.analysis = fromCorrected;
+
+        return true;
+    }
+};
+
+#endif // MSTNG_M5_DIRECTION_CORRECTION_MQH

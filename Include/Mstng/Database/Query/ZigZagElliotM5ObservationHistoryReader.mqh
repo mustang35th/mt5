@@ -54,6 +54,33 @@ public:
     }
 
     /**
+     * 選択キャッシュと同じ観測のRun UIDを取得する。変更された観測へ補正を混在させない。
+     */
+    bool loadCorrectionRunUid(const M5ObservationHistoryRecord &fromRecord,
+            const string fromSymbol, string &fromRunUid) {
+        fromRunUid = "";
+        if (this.database == NULL || fromRecord.id <= 0 || fromRecord.snapshotHash == "") {
+            return false;
+        }
+
+        int request = DatabasePrepare(this.database.getHandle(),
+            "SELECT r.run_uid FROM zigzag_elliot_observations o JOIN zigzag_elliot_alert_runs r ON r.id=o.run_id "
+            "WHERE o.id=? AND o.run_id=? AND o.symbol_name=? AND o.anchor_time_frame=5 "
+            "AND o.anchor_bar_time=? AND o.snapshot_hash=? AND o.source_mode='TESTER' AND r.source_mode='TESTER'");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool success = DatabaseBind(request, 0, fromRecord.id) && DatabaseBind(request, 1, fromRecord.runId)
+            && DatabaseBind(request, 2, fromSymbol) && DatabaseBind(request, 3, (long)fromRecord.barTime)
+            && DatabaseBind(request, 4, fromRecord.snapshotHash) && DatabaseRead(request)
+            && DatabaseColumnText(request, 0, fromRunUid) && fromRunUid != "";
+        DatabaseFinalize(request);
+
+        return success;
+    }
+
+    /**
      * このReaderが所有する接続だけを閉じる。
      */
     void close() {
@@ -440,6 +467,7 @@ private:
         sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_time", "f.");
         sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
         sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
+        sql += "," + this.optionalColumn(fromObservationColumns, "snapshot_hash", "o.");
         sql += " FROM selected o LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         sql += "ORDER BY o.anchor_bar_time,o.id,f.time_frame_order,f.id";
 
@@ -615,6 +643,13 @@ private:
 
         if (fromRecord.captureTime > 0 && fromRecord.captureTime < fromRecord.barTime) {
             fromError = "M5観測の取得時刻が基準足より前です。";
+
+            return false;
+        }
+
+        if (DatabaseColumnType(fromRequest, 56) != DATABASE_FIELD_TYPE_NULL
+                && !this.readTextValue(fromRequest, 56, fromRecord.snapshotHash)) {
+            fromError = "M5観測の保存ハッシュを取得できません。";
 
             return false;
         }

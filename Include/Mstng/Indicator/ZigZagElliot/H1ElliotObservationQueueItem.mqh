@@ -11,6 +11,7 @@
 
 #include <Object.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionItem.mqh>
 
 /**
  * DB保存待ちのH1・M5 Elliott観測Snapshotを表すキュー要素。
@@ -31,6 +32,12 @@ public:
     /** 固定済み観測Snapshot。 */
     ZigZagElliotObservationSnapshot snapshot;
 
+    /** M5補正の固定値。無効時はNULL。所有権を持つ。 */
+    M5ObservationCorrectionItem *correction;
+
+    /** 通常観測の保存が完了していれば、補正DB失敗時に通常側を再保存しない。 */
+    bool observationSaved;
+
     /**
      * 空のキュー要素として初期化する。
      */
@@ -39,6 +46,18 @@ public:
         this.anchorBarTime = 0;
         this.retryCount = 0;
         this.snapshot.clear();
+        this.correction = NULL;
+        this.observationSaved = false;
+    }
+
+    /**
+     * 固定済みの補正パネルを解放する。
+     */
+    ~H1ElliotObservationQueueItem() {
+        if (this.correction != NULL) {
+            delete this.correction;
+            this.correction = NULL;
+        }
     }
 };
 

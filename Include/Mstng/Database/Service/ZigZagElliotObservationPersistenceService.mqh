@@ -138,6 +138,33 @@ public:
         return isSaved;
     }
 
+    /**
+     * 補正との関連付け前に、保存済み観測が固定した元分析と同じか確認する。
+     * @return 一致1、不一致0、読込失敗-1。
+     */
+    int compareStoredSnapshot(const ZigZagElliotObservationEntity &fromEntity) {
+        int request = DatabasePrepare(this.databaseHandle,
+            "SELECT snapshot_hash FROM zigzag_elliot_observations WHERE id=? AND run_id=? "
+            "AND symbol_name=? AND anchor_bar_time=?");
+        if (request == INVALID_HANDLE) {
+            return -1;
+        }
+
+        string hash;
+        bool success = DatabaseBind(request, 0, fromEntity.id) && DatabaseBind(request, 1, fromEntity.runId)
+            && DatabaseBind(request, 2, fromEntity.symbolName) && DatabaseBind(request, 3, fromEntity.anchorBarTime)
+            && DatabaseRead(request) && DatabaseColumnText(request, 0, hash);
+        DatabaseFinalize(request);
+        if (!success) {
+            return -1;
+        }
+        if (hash != fromEntity.snapshotHash) {
+            return 0;
+        }
+
+        return 1;
+    }
+
 private:
     /** データベースハンドル。 */
     int databaseHandle;
