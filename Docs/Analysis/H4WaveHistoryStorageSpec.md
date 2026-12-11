@@ -1,6 +1,6 @@
 # H4波動履歴・値幅集計の保存仕様 V1
 
-設計日：2026-12-11。状態：基本設計を確定。初版のSQL・成果物保存処理を実装し、[USDJPY・3か月の再現検証](H4WaveHistoryStoragePilot20260701To20260930.md)と[3ペア・69か月の登録・再現検証](H4WaveHistoryStorage3Pairs20210101To20260930.md)に成功。共通期間への追加集計・残り25ペアへの展開は次工程。
+設計日：2026-12-11。状態：基本設計を確定。初版のSQL・成果物保存処理を実装し、[USDJPY・3か月の再現検証](H4WaveHistoryStoragePilot20260701To20260930.md)、[3ペア・69か月の登録・再現検証](H4WaveHistoryStorage3Pairs20210101To20260930.md)、[共通64か月の追加集計](H4WaveHistoryAggregation64Months20210601To20260930.md)、[欠測影響の追加除外比較](H4WaveHistoryGapComparison64Months20210601To20260930.md)に成功。[段階別の進捗計測](H4WaveHistoryImportProgress20261211.md)と[残り25ペアの正式DB登録](H4WaveHistoryStorage25Pairs20261211.md)も完了。全28ペアの共通期間集計を保存済み。
 
 ## 1. 採用する構成
 
@@ -170,6 +170,8 @@ flowchart LR
 追跡Runの再実行キーはsource binding、対象時間足、抽出・親追跡・副次波追跡・変換の実装ハッシュ、設定ハッシュ、完了／欠測ポリシー。集計Runは追跡Run・標本種別・採用実装・期間・分類時点・年別方式・欠測フィルターを含める。
 
 同一キーのREADYがあれば内容と入力ハッシュを比較して再利用し、`INSERT OR REPLACE`しない。同一キーで内容が違えば失敗とする。
+
+共通期間の追加は`aggregate_elliot_frame_wave_history.py`で行う。READYの追跡Runを明示し、元の全期間集計を設定ハッシュで特定する。追加集計の3標本種別を1トランザクションで保存し、元集計を更新しない。追加時は派生DB内の完了根拠・欠測・採否・統計を検証するINTERNALであり、元価格のSOURCE_REPLAYを再実行したとは記録しない。
 
 初版は検証済み成果物の登録から実装する。圧縮JSONLを順に読み、観測単位でまとめて保存する。中断したBUILDINGは同じ入力ハッシュで先頭から再読込し、確定済み範囲を照合して続行する。トラッカーの内部状態の途中復元は初版に含めない。イベント・初回完了・形状・採否を格納して最終検証した後にREADYへ切り替える。
 

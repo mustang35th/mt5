@@ -15,7 +15,8 @@ import json
 from pathlib import Path
 
 from aggregate_elliot_wave_history import COMPLETIONS, statistics, server_time
-from import_elliot_wave_history import canonical, connect_database, read_observations, verify_collection
+from elliot_wave_identity_database import connect_database, verify_collection
+from import_elliot_wave_history import canonical, read_observations
 from resolve_elliot_wave_candidates import resolve_candidates
 from study_elliot_subwaves import PilotTracker, extract, POLICY, TARGETS, summarize, intersects
 from track_elliot_wave_history import Tracker
