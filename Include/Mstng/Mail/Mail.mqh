@@ -8,6 +8,7 @@
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
+#include <Mstng\Draw\ElliotPanelH4RangeReference.mqh>
 #include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -89,6 +90,8 @@ public:
             selectedAnalysis = fromJudgment;
         }
 
+        body += "\n" + getH4WaveStatisticsBody(selectedAnalysis);
+
         if (fromSource.h1RangeWarning.enabled) {
             body = fromSource.h1RangeWarning.text() + "\n\n" + body;
         }
@@ -138,6 +141,42 @@ public:
 
 private:
     /**
+     * H4の採用分析の親区間と、パネル共通のEXCLUDE参考統計を末尾に一度だけ表示する。
+     * 補正メールでは採用した補正分析を使用し、参考値を売買閾値にしない。
+     */
+    static string getH4WaveStatisticsBody(ElliotAll *fromSelected) {
+        ElliotWaveStatistics statistics;
+        statistics.selectSymbol(fromSelected.marketContext.symbolName, PERIOD_H4);
+        string text = "H4値幅統計：" + fromSelected.marketContext.symbolName + "\n"
+            + statistics.getPeriodText() + " / 通常pips（JPY換算なし） / EXCLUDE\n"
+            + "全期間の参考統計（通知日時までの集計ではありません）。\n";
+        ElliotTableRowData row;
+        row.clear();
+        Elliot *elliot = fromSelected.getElliot(PERIOD_H4);
+        if (elliot != NULL) {
+            ElliotPanelParentAdapter::fill(elliot.getLatestWave(), row);
+        }
+
+        string labels[];
+        string tooltip;
+        ElliotPanelH4RangeReference::fill(row, statistics, "採用分析", labels, tooltip);
+        text += labels[0] + "｜" + labels[1] + "｜" + labels[2] + "｜" + labels[3] + "\n"
+            + "P50差は参考P50−現在値幅。予測・売買閾値ではありません。\n";
+        if (statistics.getStatus() != "") {
+            return text + statistics.getStatus() + "\n";
+        }
+
+        text += statistics.getQuality() + "\n";
+        string waves[] = {"1", "3", "5", "i", "iii", "v", "CHANGED"};
+        string names[] = {"親1", "親3", "親5", "副次形状i", "副次形状iii", "副次形状v", "副次・番号変更"};
+        for (int i = 0; i < 7; i++) {
+            text += getWaveStatisticsRow(statistics, i < 3, waves[i], names[i], true);
+        }
+
+        return text + "副次波は親番号の限定なし。番号変更は副次波ラベル・親キー変更を含む別枠。\n";
+    }
+
+    /**
      * 波動パネルと共通のH1値幅統計をメール末尾用に生成する。
      * パネルの開閉・選択状態には依存せず、副次波は親番号を限定しない全体を掲載する。
      *
@@ -154,14 +193,14 @@ private:
         }
 
         text += "全期間の参考統計（通知日時までの集計ではありません）。\n";
-        text += getH1WaveStatisticsRow(statistics, true, "1", "親1");
-        text += getH1WaveStatisticsRow(statistics, true, "3", "親3");
-        text += getH1WaveStatisticsRow(statistics, true, "5", "親5");
+        text += getWaveStatisticsRow(statistics, true, "1", "親1");
+        text += getWaveStatisticsRow(statistics, true, "3", "親3");
+        text += getWaveStatisticsRow(statistics, true, "5", "親5");
         text += "副次波：全体（親番号の限定なし）\n";
-        text += getH1WaveStatisticsRow(statistics, false, "i", "副次i");
-        text += getH1WaveStatisticsRow(statistics, false, "iii", "副次iii");
-        text += getH1WaveStatisticsRow(statistics, false, "v", "副次v");
-        text += getH1WaveStatisticsRow(statistics, false, "CHANGED", "副次・番号変更");
+        text += getWaveStatisticsRow(statistics, false, "i", "副次i");
+        text += getWaveStatisticsRow(statistics, false, "iii", "副次iii");
+        text += getWaveStatisticsRow(statistics, false, "v", "副次v");
+        text += getWaveStatisticsRow(statistics, false, "CHANGED", "副次・番号変更");
         text += "番号変更：副次波ラベル・親キー変更を含む別枠。\n";
 
         return text;
@@ -174,18 +213,25 @@ private:
      * @param fromParent 親波の場合true。
      * @param fromWave 集計上の波動キー。
      * @param fromLabel メールに表示する波動名。
-     * @return 件数・中央値・平均・P75の1行。
+     * @param fromShowP90 P90も含める場合true。H1の従来本文は省略を維持する。
+     * @return 件数・中央値・平均・P75と任意のP90の1行。
      */
-    static string getH1WaveStatisticsRow(
+    static string getWaveStatisticsRow(
         ElliotWaveStatistics &fromStatistics,
         const bool fromParent,
         const string fromWave,
-        const string fromLabel
+        const string fromLabel,
+        const bool fromShowP90 = false
     ) {
-        return fromLabel + "：件数 " + fromStatistics.getCell(fromParent, -1, fromWave, 0)
+        string text = fromLabel + "：件数 " + fromStatistics.getCell(fromParent, -1, fromWave, 0)
             + "｜中央値（P50） " + fromStatistics.getCell(fromParent, -1, fromWave, 1)
             + "｜平均 " + fromStatistics.getCell(fromParent, -1, fromWave, 2)
-            + "｜P75 " + fromStatistics.getCell(fromParent, -1, fromWave, 3) + "\n";
+            + "｜P75 " + fromStatistics.getCell(fromParent, -1, fromWave, 3);
+        if (fromShowP90) {
+            text += "｜P90 " + fromStatistics.getCell(fromParent, -1, fromWave, 4);
+        }
+
+        return text + "\n";
     }
 
     /**

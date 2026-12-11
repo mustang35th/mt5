@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_elliot_panel import API, live_fixture, panel_data_fixture, table_fixture
+from test_elliot_panel import API, live_fixture, panel_data_fixture, table_fixture, statistics_fixture, h4_reference_fixture, syntax
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
@@ -15,10 +15,15 @@ class ElliotParentMailTests(unittest.TestCase):
             ("getElliotBody", "ElliotAll fromElliotAll"),
             ("getAnalysisBody", "ElliotAll fromElliotAll,bool fromIncludePriceMovement=true"),
             ("getCorrectionBody", "ElliotAll fromSource,ElliotAll fromJudgment,int fromCorrectionTimeFrame"),
+            ("getH4WaveStatisticsBody", "ElliotAll fromSelected"),
+            ("getH1WaveStatisticsBody", "string fromSymbolName"),
+            ("getWaveStatisticsRow", "ElliotWaveStatistics fromStatistics,bool fromParent,string fromWave,string fromLabel,bool fromShowP90=false"),
         ):
             body = method(source, name).replace("::", ".").replace("NULL", "null")
             body = re.sub(r"\b(ElliotAll|Elliot|Wave|ZigZagPoint)\s*\*", r"\1 ", body)
             body = body.replace("ElliotTableRowData row;", "ElliotTableRowData row=new ElliotTableRowData();")
+            body = syntax(body).replace('string[] labels;', 'string[] labels=null;').replace('string tooltip;', 'string tooltip="";')
+            body = body.replace('labels, tooltip)', 'ref labels, ref tooltip)')
             methods += f"public static string {name}({args}) {{\n{body}\n}}\n"
         live = live_fixture().replace("public class Elliot {", """public class Elliot {
  public string buySellLabel="BUY";
@@ -30,7 +35,7 @@ class ElliotParentMailTests(unittest.TestCase):
 """)
         api = API.replace("public class TimeUtil {", "public class TimeUtil {public static string convertTimeFrameToString(int frame){return \"H1\";}")
         program = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                   + api + table_fixture() + panel_data_fixture() + live + r'''
+                   + api + table_fixture() + panel_data_fixture() + live + statistics_fixture() + h4_reference_fixture() + r'''
 public class LossCut {public string getText(){return "LOSS";}}
 public class MailFixture : MqlApi {
  public static string StringFormat(string format,params string[] values){
@@ -83,6 +88,17 @@ public class MailFixture : MqlApi {
   Check(correction.Substring(0,split).Contains("親：FE250.0%") && !correction.Substring(0,split).Contains("親：FE150.0%"),"corrected section uses corrected parent");
   Check(correction.Substring(split).Contains("親：FE150.0%") && !correction.Substring(split).Contains("親：FE250.0%"),"source section uses original parent");
   Check(getElliotBody(null)=="" && getElliotBody(All())=="","empty analysis handled");
+  var h4Source=All(Frame("H4",PERIOD_H4,Make(102)));
+  var h4Corrected=All(Frame("H4",PERIOD_H4,Make(103)));
+  string h4=getH4WaveStatisticsBody(h4Source);
+  Check(h4.Contains("H4値幅統計") && h4.Contains("EXCLUDE") && h4.Contains("P90"),"H4 scope and P90");
+  Check(h4.Contains("値幅 150.0p") && h4.Contains("参考P50 329.9p"),"H4 current parent uses parent3 statistics");
+  Check(getH4WaveStatisticsBody(h4Corrected).Contains("値幅 250.0p"),"chosen correction has own range");
+  Check(getH4WaveStatisticsBody(All()).Contains("値幅 —"),"no H4 does not use another timeframe");
+  Check(h4.Contains("通知日時までの集計ではありません") && h4.Contains("予測・売買閾値ではありません"),"reference scope");
+  Check(getH1WaveStatisticsBody("USDJPY").Contains("165.2") && !getH1WaveStatisticsBody("USDJPY").Contains("｜P90"),"legacy H1 mail preserved");
+  var unknownSymbol=All();unknownSymbol.marketContext.symbolName="XAUUSD";
+  Check(getH4WaveStatisticsBody(unknownSymbol).Contains("集計なし"),"unknown H4 symbol explicit");
   return "OK";
  }
 }

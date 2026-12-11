@@ -4,6 +4,7 @@
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Draw\DrawElliotTable.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelH4RangeReference.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -45,6 +46,7 @@ public:
         this.expanded = false;
         this.statisticsExpanded = true;
         this.statisticsParent = -1;
+        this.statisticsTimeFrame = PERIOD_H1;
         this.savedMode = false;
         this.liveComparisonEnabled = false;
         this.savedComparisonEnabled = false;
@@ -415,7 +417,7 @@ public:
 
         string hint = data.hint;
         if (this.statisticsExpanded && !layout.showStatistics) {
-            hint = "H1値幅統計を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
+            hint = "値幅統計を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
         } else if (this.expanded && !layout.showDetails) {
             hint = "詳細を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
         } else if (StringLen(hint) == 0) {
@@ -503,6 +505,18 @@ public:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
+        if (fromName == this.objectPrefix + "StatisticsFrameH1"
+                || fromName == this.objectPrefix + "StatisticsFrameH4") {
+            this.statisticsTimeFrame = PERIOD_H1;
+            if (fromName == this.objectPrefix + "StatisticsFrameH4") {
+                this.statisticsTimeFrame = PERIOD_H4;
+            }
+
+            this.draw();
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
         int statisticsParents[] = {-1, 1, 3, 5};
         for (int i = 0; i < 4; i++) {
             if (fromName == this.objectPrefix + "StatisticsParent" + IntegerToString(i)) {
@@ -543,11 +557,14 @@ public:
     }
 
 private:
-    /** 初期は開き、現在・保存の切替時にも維持するH1統計の開閉状態。 */
+    /** 初期は開き、現在・保存の切替時にも維持する統計の開閉状態。 */
     bool statisticsExpanded;
 
     /** 副次波の親番号。-1は全体、1・3・5は親番号別。 */
     int statisticsParent;
+
+    /** 統計欄のH1・H4選択。一覧の時間足選択とは独立する。 */
+    ENUM_TIMEFRAMES statisticsTimeFrame;
 
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
@@ -1032,25 +1049,43 @@ private:
     }
 
     /**
-     * 表示中の銘柄に対応するH1統計を、時間足選択とは独立して表示する。
+     * 表示中の銘柄のH1・H4統計を同じ表で切り替え、パネルの高さを維持する。
      */
     void drawStatistics(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
-        string title = "H1値幅統計 ▼";
-        if (this.statisticsExpanded) {
-            title = "H1値幅統計 ▲";
+        this.statistics.selectSymbol(fromData.symbolName, this.statisticsTimeFrame);
+        string frame = "H1";
+        string h1Label = "[H1]";
+        string h4Label = "H4";
+        if (this.statisticsTimeFrame == PERIOD_H4) {
+            frame = "H4";
+            h1Label = "H1";
+            h4Label = "[H4]";
         }
 
-        this.drawButton("StatisticsToggle", title, "H1・全期間参考統計の開閉。分析・売買判定には使用しません。",
+        string title = frame + "値幅統計 ▼";
+        if (this.statisticsExpanded) {
+            title = frame + "値幅統計 ▲";
+        }
+
+        this.drawButton("StatisticsToggle", title, "全期間参考統計の開閉。分析・売買判定には使用しません。",
             fromLayout.contentLeft, fromLayout.statisticsTop, 150, true);
-        this.drawText("StatisticsPeriod", ElliotWaveStatisticsData::getPeriodText() + " / pips / 全期間参考",
-            fromLayout.contentLeft + 158, fromLayout.statisticsTop + 3, fromLayout.contentWidth - 158, 9, clrSilver,
-            "元通貨ペアのpips。JPY換算ではありません。保存表示でも保存当時までの統計ではありません。");
+        this.drawButton("StatisticsFrameH1", h1Label, "H1の従来条件の統計を表示します。",
+            fromLayout.contentLeft + 156, fromLayout.statisticsTop, 42, true);
+        this.drawButton("StatisticsFrameH4", h4Label, "H4・EXCLUDEの統計を表示します。",
+            fromLayout.contentLeft + 202, fromLayout.statisticsTop, 42, true);
+        string period = this.statistics.getPeriodText() + " / pips / 全期間参考";
+        if (this.statisticsTimeFrame == PERIOD_H4) {
+            period = this.statistics.getPeriodText() + " / pips / EXCLUDE参考";
+        }
+
+        this.drawText("StatisticsPeriod", period,
+            fromLayout.contentLeft + 252, fromLayout.statisticsTop + 3, fromLayout.contentWidth - 252, 9, clrSilver,
+            "元通貨pips。保存当時までの統計ではありません。\n" + this.statistics.getQuality());
         if (!fromLayout.showStatistics) {
             return;
         }
 
         this.drawRangeRemaining(fromData, fromLayout);
-        this.statistics.selectSymbol(fromData.symbolName);
         if (this.statistics.getStatus() != "") {
             this.drawText("StatisticsStatus", fromData.symbolName + " / " + this.statistics.getStatus(),
                 fromLayout.contentLeft, fromLayout.statisticsTop + 56, fromLayout.contentWidth, 10, clrSilver);
@@ -1062,7 +1097,12 @@ private:
         int rightLeft = fromLayout.contentLeft + halfWidth + 12;
         this.drawText("StatisticsParentTitle", "親波", fromLayout.contentLeft,
             fromLayout.statisticsTop + 55, halfWidth, 10, clrWhiteSmoke);
-        this.drawText("StatisticsSubTitle", "副次波", rightLeft,
+        string subTitle = "副次波";
+        if (this.statisticsTimeFrame == PERIOD_H4) {
+            subTitle = "副次形状";
+        }
+
+        this.drawText("StatisticsSubTitle", subTitle, rightLeft,
             fromLayout.statisticsTop + 55, 64, 10, clrWhiteSmoke);
         string choices[] = {"全体", "親1", "親3", "親5"};
         int numbers[] = {-1, 1, 3, 5};
@@ -1084,26 +1124,46 @@ private:
     }
 
     /**
-     * 現在または保存時のH1値幅・閾値・残りを見出し直下へ一行で表示する。
-     * 表示用に組み立てた値だけを使い、全期間統計から保存閾値を作り直さない。
+     * H1は保存された値幅・閾値・残り、H4は表示中の親区間と参考P50との差を表示する。
+     * H4の全期間参考値を、保存当時の閾値や将来の伸び代として扱わない。
      */
     void drawRangeRemaining(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
-        string labels[4];
+        string labels[];
+        ArrayResize(labels, 4);
         labels[0] = fromData.h1RangeTargetText;
         labels[1] = "値幅 " + fromData.h1RangeValueText;
         labels[2] = "閾値 " + fromData.h1RangeThresholdText;
         labels[3] = fromData.h1RangeRemainingText;
+        string tooltip = fromData.h1RangeRemainingTooltip;
+        if (this.statisticsTimeFrame == PERIOD_H4) {
+            ElliotTableRowData row;
+            row.clear();
+            for (int i = 0; i < fromData.rowCount && i < 8; i++) {
+                if (fromData.frames[i].timeFrame == PERIOD_H4) {
+                    row = fromData.frames[i].row;
+                    break;
+                }
+            }
+
+            string source = "現在";
+            if (this.savedMode) {
+                source = "保存";
+            }
+
+            ElliotPanelH4RangeReference::fill(row, this.statistics, source, labels, tooltip);
+        }
+
         int positions[] = {0, 20, 45, 75, 100};
         for (int i = 0; i < 4; i++) {
             int left = fromLayout.contentLeft + fromLayout.contentWidth * positions[i] / 100;
             int width = fromLayout.contentWidth * (positions[i + 1] - positions[i]) / 100;
             color textColor = clrSilver;
-            if (i == 3) {
+            if (i == 3 && this.statisticsTimeFrame == PERIOD_H1) {
                 textColor = fromData.h1RangeRemainingColor;
             }
 
             this.drawText("StatisticsRemaining" + IntegerToString(i), labels[i], left,
-                fromLayout.statisticsTop + 29, width - 4, 10, textColor, fromData.h1RangeRemainingTooltip);
+                fromLayout.statisticsTop + 29, width - 4, 10, textColor, tooltip);
         }
     }
 

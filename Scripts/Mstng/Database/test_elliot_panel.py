@@ -256,7 +256,7 @@ public class TimeUtil {
 def statistics_fixture():
     """Run the embedded catalog and cache with only symbol/string API substitutions."""
     result = ""
-    for name in ("ElliotWaveStatisticsData", "ElliotWaveStatistics"):
+    for name in ("ElliotWaveStatisticsData", "ElliotH4WaveStatisticsData", "ElliotWaveStatistics"):
         source = (ROOT / "Include/Mstng/Analysis" / (name + ".mqh")).read_text(encoding="utf-8-sig")
         opening = re.search(r"\bclass " + name + r"\s*\{", source).end() - 1
         body = source[opening + 1:block_end(code_only(source), opening)]
@@ -282,6 +282,21 @@ def statistics_fixture():
     return result
 
 
+def h4_reference_fixture():
+    """Exercise the production reference formatter; substitute scalar/array APIs only."""
+    source = (DRAW / "ElliotPanelH4RangeReference.mqh").read_text(encoding="utf-8-sig")
+    body = syntax(method(source, "fill"))
+    body = body.replace("ArrayResize(fromLabels, 4)", "ArrayResize(ref fromLabels, 4)")
+    return r'''
+public class ElliotPanelH4RangeReference : MqlApi {
+    const double EMPTY_VALUE=2147483647;
+    static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }
+    static double StringToDouble(string value) { return double.Parse(value,CultureInfo.InvariantCulture); }
+    public static void fill(ElliotTableRowData fromRow,ElliotWaveStatistics fromStatistics,
+        string fromSource,ref string[] fromLabels,ref string fromTooltip) {
+''' + body + "}\n}\n"
+
+
 def panel_fixture():
     source = (DRAW / "DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
@@ -292,6 +307,9 @@ def panel_fixture():
         body = body[:destructor.start()] + body[finish + 1:]
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = syntax(body)
+    body = body.replace("string[] labels;", "string[] labels=null;")
+    body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
+    body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
@@ -315,7 +333,7 @@ def panel_fixture():
                 next_value = int(parts[1].strip())
             constants.append(f"public const int {parts[0].strip()}={next_value};")
             next_value += 1
-    return statistics_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
+    return statistics_fixture() + h4_reference_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
 
 
 def table_renderer_fixture():
@@ -368,6 +386,46 @@ def run_panel_csharp(source, script):
 
 
 class ElliotPanelViewTests(unittest.TestCase):
+    def test_h4_switch_reference_saved_missing_and_h1_restoration(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        ElliotPanelData live=Data("USDJPY");
+        live.frames[3].row.hasParentWave=true;live.frames[3].row.parentWaveIndex=1;live.frames[3].row.parentPipsDiff=100;
+        panel.updateLive(live);
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="165.2","H1 default preserved");
+        panel.onObjectClick("Panel-StatisticsFrameH4");
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="306.3","H4 native parent median");
+        Check(Text("Panel-StatisticsRemaining1")=="値幅 100.0p","current parent range");
+        Check(Text("Panel-StatisticsRemaining3")=="P50差 +206.3p","reference gap not forecast");
+        Check(Text("Panel-StatisticsSubRow0Cell1")=="48","EXCLUDE shape count");
+        Check(Text("Panel-StatisticsPeriod").Contains("EXCLUDE"),"filter visible");
+        Check(Objects["Panel-StatisticsRemaining3"].texts[OBJPROP_TOOLTIP].Contains("売買閾値ではありません"),"reference meaning");
+        panel.onObjectClick("Panel-StatisticsParent2");
+        ElliotWaveStatistics expected=new ElliotWaveStatistics();expected.selectSymbol("USDJPY",PERIOD_H4);
+        Check(Text("Panel-StatisticsSubRow0Cell2")==expected.getCell(false,3,"i",1),"H4 parent subset");
+        panel.showSaved(Data("USDJPY",true));
+        Check(Text("Panel-StatisticsRemaining1")=="値幅 —","old saved missing parent not filled from live");
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="306.3","saved keeps H4 selection");
+        panel.showLive();panel.onObjectClick("Panel-StatisticsFrameH1");
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="165.2","H1 restored after H4");
+        panel.onObjectClick("Panel-StatisticsFrameH4");
+        live.frames[3].row.parentPipsDiff=400;panel.updateLive(live);
+        Check(Text("Panel-StatisticsRemaining3")=="P50差 -93.7p","negative reference gap");
+        live.frames[3].row.parentWaveIndex=2;panel.updateLive(live);
+        Check(Text("Panel-StatisticsRemaining3")=="比較対象外","retracement not compared");
+        panel.updateLive(Data("XAUUSD"));
+        Check(Text("Panel-StatisticsStatus").Contains("集計なし"),"unsupported symbol not aliased");
+        panel.updateLive(Data("USDJPY.test"));
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="306.3","H4 suffix resolution");
+        panel.clear();Check(Objects.Count==0,"H4 buttons and tables cleaned");
+        return "PASS H4 panel";
+    }
+}
+'''
+        self.assertIn("PASS H4 panel", run_panel_csharp(source, "[PanelFixture]::Run()\n"))
+
     def test_statistics_switch_symbol_parent_and_collapse_without_stale_objects(self):
         source = self.panel_source() + PANEL_SETUP + r'''
     public static string Run() {
