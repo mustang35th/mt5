@@ -11,6 +11,7 @@
 #define MSTNG_H1_ELLIOT_OBSERVATION_ALL_STATUS_MQH
 
 #include <Mstng\Database\Entity\ZigZagElliotObservationCaptureMetricsEntity.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionStatus.mqh>
 
 enum H1ElliotObservationAllSymbolStatus {
     h1ElliotObservationAllSymbolStatusBase = 0,
@@ -32,6 +33,9 @@ enum H1ElliotObservationAllSymbolStatus {
  */
 class H1ElliotObservationAllStatus {
 public:
+    /** M5補正専用FIFOの現在状態と起動後累計。通常観測件数と分離する。 */
+    M5ObservationCorrectionStatus correction;
+
     /** 固定観測基準足の表示名。既存H1フィールド名は互換のため維持する。 */
     string anchorTimeFrameText;
 
@@ -133,6 +137,7 @@ public:
      * 全状態を初期化する。
      */
     void reset() {
+        this.correction.reset();
         this.anchorTimeFrameText = "H1";
         this.isRunning = false;
         this.isWriterActive = false;

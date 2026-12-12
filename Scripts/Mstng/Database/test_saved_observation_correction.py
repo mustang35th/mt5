@@ -28,7 +28,7 @@ class SavedObservationCorrectionTests(unittest.TestCase):
         newer = fixture.add_run(db, 'newer')
         fixture.add_record(db, newer)
         self.assertEqual(db.execute(query, args).fetchall(), [(identifier,)])
-        db.execute('UPDATE elliot_correction_runs SET schema_version=2 WHERE id=?', (run,))
+        db.execute('UPDATE elliot_correction_runs SET schema_version=99 WHERE id=?', (run,))
         self.assertEqual(db.execute(query, args).fetchall(), [])
         db.close()
 
@@ -130,6 +130,8 @@ public class CachedReader:MqlApi {
   if(cache.reads!=4)throw new Exception("different run reused");
   record.id=0;cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
   if(cache.reads!=4 || cache.comparison.available)throw new Exception("missing record retained pair");
+  record.id=5;cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  if(cache.reads!=5)throw new Exception("LIVE correction cannot load");
   return "PASS";
  }
 }

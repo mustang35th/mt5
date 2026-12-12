@@ -35,8 +35,11 @@ public:
     /** M5補正の固定値。無効時はNULL。所有権を持つ。 */
     M5ObservationCorrectionItem *correction;
 
-    /** 通常観測の保存が完了していれば、補正DB失敗時に通常側を再保存しない。 */
+    /** 通常観測の保存完了。保存後は補正専用FIFOへ所有権を移す。 */
     bool observationSaved;
+
+    /** 補正と関連付ける保存済み元観測のID・Run・ハッシュを照合済み。 */
+    bool correctionSourceVerified;
 
     /**
      * 空のキュー要素として初期化する。
@@ -48,6 +51,7 @@ public:
         this.snapshot.clear();
         this.correction = NULL;
         this.observationSaved = false;
+        this.correctionSourceVerified = false;
     }
 
     /**

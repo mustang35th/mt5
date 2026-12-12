@@ -119,7 +119,10 @@ public class Shared:Api {
         self.assertIn('元観測は保存します', helper)
         save = method(collector, 'drainSnapshotQueue')
         self.assertNotIn('M5DirectionCorrection::analyze', save)
-        self.assertLess(save.index('compareStoredSnapshot('), save.index('this.correctionCapture.save('))
+        self.assertNotIn('this.correctionCapture.save(', save)
+        correction = method(collector, 'drainCorrectionQueue')
+        self.assertLess(correction.index('compareStoredSnapshot('), correction.index('this.correctionCapture.save('))
+        self.assertNotIn('saveSnapshot(', correction)
 
 
 if __name__ == '__main__':

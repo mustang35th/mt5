@@ -90,7 +90,10 @@ public:
         this.detailColumnWidth = 180;
         if (this.captureQualityVisible) {
             this.detailRowHeight = 36;
-            this.detailPanelHeight = 433;
+            this.detailPanelHeight = 469;
+            this.summaryPanelHeight += 36;
+            this.separatorYDistance += 36;
+            this.detailFirstYDistance += 36;
         }
         this.fontName = "MS Gothic";
         this.titleFontSize = 11;
@@ -181,7 +184,7 @@ public:
             changed = true;
         }
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < this.getSummaryRowCount(); i++) {
             string summaryText = this.buildSummaryText(fromStatus, i);
             color summaryColor = this.getSummaryColor(fromStatus, i);
 
@@ -429,10 +432,10 @@ private:
     color lastHeaderColor;
 
     /** 前回集約表示文字列。 */
-    string lastSummaryTexts[6];
+    string lastSummaryTexts[8];
 
     /** 前回集約表示文字色。 */
-    color lastSummaryColors[6];
+    color lastSummaryColors[8];
 
     /** 前回通貨別表示文字列。 */
     string lastDetailTexts[28];
@@ -500,7 +503,7 @@ private:
             return false;
         }
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < this.getSummaryRowCount(); i++) {
             if (!this.createLabel(
                 this.getSummaryObjectName(i),
                 14,
@@ -753,6 +756,10 @@ private:
         H1ElliotObservationAllStatus &fromStatus,
         int fromRowIndex
     ) {
+        if (this.captureQualityVisible && fromRowIndex >= 6) {
+            return fromStatus.correction.getSummaryText(fromRowIndex - 6);
+        }
+
         if (fromRowIndex == 0) {
             string writerText = "PASSIVE";
             string databaseText = "WAIT";
@@ -1076,6 +1083,23 @@ private:
         H1ElliotObservationAllStatus &fromStatus,
         int fromRowIndex
     ) {
+        if (this.captureQualityVisible && fromRowIndex >= 6) {
+            if (!fromStatus.correction.enabled) {
+                return this.mutedColor;
+            }
+
+            if (fromStatus.correction.dropped > 0 || fromStatus.correction.captureFailures > 0
+                    || fromStatus.correction.skipped > 0) {
+                return this.errorColor;
+            }
+
+            if (fromStatus.correction.queued > 0) {
+                return this.databaseColor;
+            }
+
+            return this.okColor;
+        }
+
         if (fromRowIndex == 0 && !fromStatus.isDatabaseConnected) {
             return this.databaseColor;
         }
@@ -1296,6 +1320,17 @@ private:
     }
 
     /**
+     * M5は補正状態の2行を追加し、H1は従来の6行を維持する。
+     */
+    int getSummaryRowCount() {
+        if (this.captureQualityVisible) {
+            return 8;
+        }
+
+        return 6;
+    }
+
+    /**
      * 通貨別ラベルのオブジェクト名を取得する。
      *
      * @param fromIndex 通貨インデックス。
@@ -1323,7 +1358,7 @@ private:
         this.lastHeaderText = "";
         this.lastHeaderColor = clrNONE;
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < this.getSummaryRowCount(); i++) {
             this.lastSummaryTexts[i] = "";
             this.lastSummaryColors[i] = clrNONE;
         }

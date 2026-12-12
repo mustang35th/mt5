@@ -8,7 +8,7 @@
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 
 /**
- * 通常観測と同じFIFOへ固定する補正結果。無効時には確保しない。
+ * 分析時に固定する補正結果。通常観測の保存後は補正専用FIFOが保持する。
  */
 class M5ObservationCorrectionItem : public CObject {
 public:

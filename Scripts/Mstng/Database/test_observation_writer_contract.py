@@ -25,11 +25,16 @@ def body(source, signature):
     return source[start:position - 1]
 
 
-def execute_drain(source, *, is_m5, save_results, correction_results=None, resume=False, snapshot_match=1):
-    method = re.sub(
-        r"\b(?:datetime|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
-        r"let \1 =", body(source, "void drainSnapshotQueue()"),
-    )
+def execute_drain(source, *, is_m5, save_results, correction_results=None, resume=False,
+                  snapshot_match=1, capacity=672, add_failure=False, append_after_failure=False,
+                  frozen_records=None):
+    methods = {}
+    for name in ('drainSnapshotQueue', 'retainCorrectionSnapshot', 'drainCorrectionQueue'):
+        signature = ('bool ' if name == 'retainCorrectionSnapshot' else 'void ') + name + '('
+        methods[name] = re.sub(
+            r"\b(?:datetime|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
+            r"let \1 =", body(source, signature),
+        )
     harness = r"""
 const scenario = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 globalThis.NULL = null;
@@ -37,13 +42,14 @@ globalThis.TimeLocal = () => 1000;
 globalThis.TimeCurrent = () => 2000;
 globalThis.StringFormat = (...args) => args.join(' ');
 globalThis.__FUNCTION__ = 'drainSnapshotQueue';
-const symbols = ['EURUSD', 'GBPUSD', 'USDJPY'];
+const symbols = scenario.saveResults.map((_,index)=>['EURUSD', 'GBPUSD', 'USDJPY'][index]||'SYMBOL'+index);
 const items = scenario.saveResults.map((result, index) => ({
     symbolName: symbols[index],
-    anchorBarTime: 100 + index,
+    anchorBarTime: scenario.frozenRecords ? scenario.frozenRecords[index].barTime : 100 + index,
     retryCount: 0,
     observationSaved: false,
-    correction: scenario.correctionResults ? {frozen: index} : null,
+    correctionSourceVerified: false,
+    correction: scenario.correctionResults ? {frozen: index,record:scenario.frozenRecords?.[index]} : null,
     snapshot: {observation: {runId: 0}, timeFrames: [{synthetic: true}]},
 }));
 const requestedRuns = [];
@@ -54,12 +60,31 @@ const statuses = [];
 let saveIndex = 0;
 let correctionIndex = 0;
 const corrected = [];
+const correctedRecords = [];
+const correctionItems = [];
+const destroyed = [];
+let comparisons = 0;
+function dispose(item) {
+    if(destroyed.includes(item.anchorBarTime)) throw new Error('double delete');
+    destroyed.push(item.anchorBarTime);
+}
 const controller = {
+    status: {correction:{saved:0,saveFailures:0,verificationFailures:0,skipped:0,captureFailures:0,waitReason:''}},
     snapshotQueue: {
         Total: () => items.length,
         At: index => items[index],
-        Delete: index => { items.splice(index, 1); },
+        Delete: index => { dispose(items.splice(index, 1)[0]); },
+        Detach: index => items.splice(index, 1)[0],
     },
+    correctionQueue: {
+        Total: () => correctionItems.length,
+        At: index => correctionItems[index],
+        Add: item => {if(scenario.addFailure)return false;correctionItems.push(item);return true;},
+        Delete: index => {dispose(correctionItems.splice(index,1)[0]);},
+    },
+    queueCapacity: scenario.capacity,
+    correctionDroppedCount: 0,
+    nextCorrectionRetryTime: 0,
     databaseReady: true,
     databaseRun: {id: 2452},
     observationProfile: {isM5: () => scenario.isM5},
@@ -84,7 +109,10 @@ const controller = {
         this.databaseReady = false;
     },
     observationPersistenceService: {
-        compareStoredSnapshot() { return scenario.snapshotMatch; },
+        compareStoredSnapshot() {
+            const value=Array.isArray(scenario.snapshotMatch)?scenario.snapshotMatch[comparisons]:scenario.snapshotMatch;
+            comparisons++;return value;
+        },
         saveSnapshot(...args) {
             const observation = scenario.isM5 ? args[0].observation : args[0];
             requestedRuns.push(observation.runId);
@@ -98,16 +126,33 @@ const controller = {
     correctionCapture: { save(item) {
         if(!item) return true;
         corrected.push(item.frozen);
+        if(item.record)correctedRecords.push(JSON.parse(JSON.stringify(item.record)));
         return scenario.correctionResults[correctionIndex++] !== false;
     } },
 };
-new Function(scenario.method).call(controller);
+for(const [name,method] of Object.entries(scenario.methods)) {
+    controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
+}
+controller.drainSnapshotQueue();
+controller.drainCorrectionQueue();
+if(scenario.appendAfterFailure) {
+    symbols.push('AUDUSD');
+    items.push({symbolName:'AUDUSD',anchorBarTime:999,retryCount:0,observationSaved:false,
+                correctionSourceVerified:false,correction:{frozen:999},snapshot:{observation:{runId:0},timeFrames:[]}});
+    scenario.saveResults.push(2452);
+    controller.symbolQueuedCounts.push(1);controller.symbolRetryCounts.push(0);controller.lastSavedH1BarTimes.push(0);
+    controller.drainSnapshotQueue();controller.drainCorrectionQueue();
+}
 if(scenario.resume) {
-    controller.nextDatabaseRetryTime = 0;
-    new Function(scenario.method).call(controller);
+    controller.nextCorrectionRetryTime = 0;
+    controller.drainSnapshotQueue();controller.drainCorrectionQueue();
 }
 process.stdout.write(JSON.stringify({
+    correctionRemaining:correctionItems, nextCorrectionRetry:controller.nextCorrectionRetryTime,
+    correctionProgress:controller.status.correction,
+    dropped:controller.correctionDroppedCount, comparisons,destroyed,
     corrected,
+    correctedRecords,
     remaining: items,
     requestedRuns,
     overloads,
@@ -127,9 +172,11 @@ process.stdout.write(JSON.stringify({
 """
     completed = subprocess.run(
         [shutil.which("node"), "-e", harness],
-        input=json.dumps({"method": method.replace("delete queueItem.correction;", "queueItem.correction = null;"),
+        input=json.dumps({"methods": methods,
                           "isM5": is_m5, "saveResults": save_results,
-                          "correctionResults": correction_results, "resume": resume, "snapshotMatch": snapshot_match}),
+                          "correctionResults": correction_results, "resume": resume, "snapshotMatch": snapshot_match,
+                          "capacity":capacity, "addFailure":add_failure, "appendAfterFailure":append_after_failure,
+                          "frozenRecords":frozen_records}),
         text=True, encoding="utf-8", capture_output=True, timeout=10, check=True,
     )
     return json.loads(completed.stdout)
@@ -142,15 +189,68 @@ class ObservationWriterContractTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_correction_failure_keeps_frozen_head_and_does_not_resave_original(self):
-        failed = execute_drain(self.source, is_m5=True, save_results=[2452], correction_results=[False])
-        self.assertEqual(failed["savedCount"], 0)
-        self.assertTrue(failed["remaining"][0]["observationSaved"])
+        failed = execute_drain(self.source, is_m5=True, save_results=[2452,2452], correction_results=[False],
+                               append_after_failure=True)
+        self.assertEqual(failed["savedCount"], 3)
+        self.assertEqual(failed["remaining"], [])
+        self.assertEqual(failed["queued"], [0,0,0])
+        self.assertEqual(len(failed["correctionRemaining"]), 3)
+        self.assertTrue(failed["correctionRemaining"][0]["observationSaved"])
+        self.assertEqual(failed["corrected"], [0])
+        self.assertEqual(failed["nextRetry"], 0)
+        self.assertEqual(failed["nextCorrectionRetry"], 1030)
+        self.assertEqual(failed['correctionProgress']['saveFailures'],1)
+        self.assertEqual(failed['correctionProgress']['saved'],0)
+        self.assertEqual(failed['correctionProgress']['waitReason'],'補正DB再試行待ち')
         self.assertEqual(failed["releases"], [])
         retried = execute_drain(self.source, is_m5=True, save_results=[2452],
                                 correction_results=[False, True], resume=True)
         self.assertEqual(retried["requestedRuns"], [2452])
         self.assertEqual(retried["corrected"], [0, 0])
         self.assertEqual(retried["remaining"], [])
+        self.assertEqual(retried["correctionRemaining"], [])
+        self.assertEqual(retried["comparisons"], 1)
+        self.assertEqual(retried["destroyed"], [100])
+        self.assertEqual(retried['correctionProgress']['saveFailures'],1)
+        self.assertEqual(retried['correctionProgress']['saved'],1)
+        self.assertEqual(retried['correctionProgress']['waitReason'],'')
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_source_read_failure_is_retried_only_in_correction_queue(self):
+        failed = execute_drain(self.source,is_m5=True,save_results=[2452,2452],correction_results=[True],snapshot_match=-1)
+        self.assertEqual(failed['savedCount'],2)
+        self.assertEqual(failed['remaining'],[])
+        self.assertEqual(failed['corrected'],[])
+        self.assertEqual(failed['nextRetry'],0)
+        retried = execute_drain(self.source,is_m5=True,save_results=[2452],correction_results=[True],
+                                snapshot_match=[-1,1],resume=True)
+        self.assertEqual(retried['requestedRuns'],[2452])
+        self.assertEqual(retried['corrected'],[0])
+        self.assertEqual(retried['correctionRemaining'],[])
+        self.assertEqual(retried['correctionProgress']['verificationFailures'],1)
+        self.assertEqual(retried['correctionProgress']['saveFailures'],0)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_full_or_failed_queue_discards_new_corrections_only(self):
+        for capacity,add_failure in ((1,False),(672,True)):
+            result=execute_drain(self.source,is_m5=True,save_results=[2452,2452,2452],
+                                  correction_results=[False],capacity=capacity,add_failure=add_failure)
+            self.assertEqual(result['savedCount'],3)
+            self.assertEqual(result['remaining'],[])
+            self.assertEqual(result['dropped'],3 if add_failure else 2)
+            self.assertEqual(result['destroyed'],[100,101,102] if add_failure else [101,102])
+            self.assertEqual(result['releases'],[])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_recovery_batch_is_bounded_and_other_run_is_not_linked(self):
+        result=execute_drain(self.source,is_m5=True,save_results=[2452]*30,correction_results=[True]*30)
+        self.assertEqual(result['savedCount'],30)
+        self.assertEqual(len(result['corrected']),28)
+        self.assertEqual(len(result['correctionRemaining']),2)
+        old=execute_drain(self.source,is_m5=True,save_results=[2279,2452],correction_results=[True])
+        self.assertEqual(old['corrected'],[1])
+        self.assertEqual(old['comparisons'],1)
+        self.assertEqual(old['correctionProgress']['skipped'],1)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_different_stored_snapshot_is_never_linked_to_new_correction(self):
@@ -158,6 +258,9 @@ class ObservationWriterContractTest(unittest.TestCase):
                                correction_results=[True], snapshot_match=0)
         self.assertEqual(result["corrected"], [])
         self.assertEqual(result["savedCount"], 1)
+        self.assertEqual(result["correctionRemaining"], [])
+        self.assertEqual(result["destroyed"], [100])
+        self.assertEqual(result['correctionProgress']['skipped'],1)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
     def test_previous_run_snapshot_does_not_block_following_new_snapshots(self):

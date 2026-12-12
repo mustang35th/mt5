@@ -56,9 +56,7 @@ public:
             this.comparison.timeFrame = PERIOD_M5;
             this.comparison.barTime = fromRecord.barTime;
             this.comparison.reason = "補正記録なし";
-            if (!fromTester) {
-                this.comparison.reason = "補正記録なし：補正収集はTESTER専用です。";
-            } else if (fromRecord.id <= 0) {
+            if (fromRecord.id <= 0) {
                 this.comparison.reason = "補正記録なし：元観測が未収録です。";
             } else if (fromRecord.snapshotHash == "") {
                 this.comparison.reason = "補正記録なし：元観測の保存ハッシュがなく照合できません。";

@@ -37,7 +37,7 @@ public:
     ~M5ObservationCorrectionCapture() { this.close(); }
 
     /**
-     * TESTER限定の起動設定。Runは最初の保存で通常観測Runから作る。
+     * LIVE・TESTERの起動設定。Runは最初の保存で通常観測Runから作る。
      */
     void configure(const bool fromEnabled, const string fromFile, const bool fromCommon) {
         this.close();
@@ -50,6 +50,11 @@ public:
      * 機能が有効な場合true。
      */
     bool isEnabled() { return this.enabled; }
+
+    /**
+     * Run設定記録用に、起動時に固定した補正DB名を返す。
+     */
+    string getFileName() { return this.fileName; }
 
     /**
      * 元観測を変更せず、補正対象判定・再分析・前後表示値の固定を行う。
@@ -145,7 +150,9 @@ public:
             run.runUid += "_M5_CORRECTION";
             run.inputText += "|producer=M5_OBSERVATION_ALL|correction=M5_SHARED_V1|entry=NOT_EVALUATED";
             if (!this.database.openWriter(this.fileName, this.useCommon, "ALL", run)) {
-                this.logger.error(__FUNCTION__, "Observation correction database open failed; frozen record stays queued");
+                this.logger.error(__FUNCTION__, StringFormat(
+                    "Observation correction database open failed; check file/schema/source mode. file=%s mode=%s; frozen record stays queued",
+                    this.fileName, fromRun.sourceMode));
                 return false;
             }
         }

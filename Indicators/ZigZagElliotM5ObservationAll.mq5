@@ -5,7 +5,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.08"
+#property version   "1.11"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -14,6 +14,7 @@
 
 #include <Mstng\Draw\DrawH1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Util\Util.mqh>
 
 input group "01 保存先（M5専用DB）"
@@ -33,12 +34,13 @@ input int observationQueueCapacity = 672;
 input group "03 TESTER"
 /** 保存開始サーバー時刻。0は各通貨の初回成功から。JSTではない。 */
 input datetime observationTesterSaveStartTime = 0;
-/** TESTERで共通M5補正を収集する。ENTRY判定は行わない。 */
-input(name="M5補正前後も収集（TESTER専用）") bool observationCorrectionEnabled = false;
-/** 観測DBとは別の補正検証DB。Common設定を共用する。 */
-input(name="補正検証DBファイル名") string observationCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
+input group "04 補正保存先（常時収集）"
+/** LIVE補正DB。観測DB・TESTER補正DBとは分け、Common設定を共用する。 */
+input(name="LIVE補正DBファイル名") string observationCorrectionLiveDatabaseFileName = "mstng-zigzag-elliot-correction-live.sqlite";
+/** TESTER補正DB。既存SETの保存先指定を維持する。 */
+input(name="TESTER補正DBファイル名") string observationCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
 
-input group "04 状態表示"
+input group "05 状態表示"
 /** 実行状態パネルを表示する場合true。 */
 input bool statusPanelVisible = true;
 /** 28通貨の状態・直近取得品質を表示する場合true。 */
@@ -71,6 +73,15 @@ int OnInit() {
         Print("[ERROR] M5 Observation All requires tester M5 or lower; optimization is unsupported.");
         return INIT_PARAMETERS_INCORRECT;
     }
+
+    string correctionDatabase;
+    if (!M5ObservationCorrectionSettings::selectDatabase(observationDatabaseFileName,
+            observationCorrectionLiveDatabaseFileName, observationCorrectionDatabaseFileName,
+            Util::isStrategyTester(), correctionDatabase)) {
+        Print("[ERROR] M5 correction requires separate observation, LIVE and TESTER database paths.");
+        return INIT_PARAMETERS_INCORRECT;
+    }
+
     if (!SetIndexBuffer(0, gHiddenBuffer, INDICATOR_DATA)) {
         return INIT_FAILED;
     }
@@ -87,8 +98,8 @@ int OnInit() {
         observationDatabaseRetrySeconds,
         observationTesterSaveStartTime,
         observationQueueCapacity,
-        observationCorrectionEnabled,
-        observationCorrectionDatabaseFileName
+        true,
+        correctionDatabase
     );
     if (initializeResult != INIT_SUCCEEDED) {
         Print("[ERROR] M5 Observation All initialization failed. ",

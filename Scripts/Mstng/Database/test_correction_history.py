@@ -145,8 +145,8 @@ public class CodecTest:MqlApi {
         self.index_sql = sql_variable(method(source, 'loadIndex'), 'sql')
         return connection
 
-    def add_run(self, connection, uid, symbol='USDJPY'):
-        return connection.execute(self.run_sql, (uid, symbol, 'test-server', 'strategy', 'analysis', 'inputs', 'analysis-inputs', 100)).lastrowid
+    def add_run(self, connection, uid, symbol='USDJPY', mode='TESTER'):
+        return connection.execute(self.run_sql, (uid, symbol, mode, 'test-server', 'strategy', 'analysis', 'inputs', 'analysis-inputs', 100)).lastrowid
 
     def add_record(self, connection, run, bar=300, state='APPLIED', alert=0, entry=0, original='original', corrected='corrected'):
         if state != 'APPLIED':

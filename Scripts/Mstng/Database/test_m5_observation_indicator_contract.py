@@ -34,7 +34,11 @@ class ObservationIndicatorContractTest(unittest.TestCase):
         for name, value in expected.items():
             with self.subTest(name=name):
                 self.assertRegex(self.indicator, rf"input\s+\w+\s+{name}\s*=\s*{re.escape(value)};")
-        self.assertEqual(self.indicator.count("input group"), 4)
+        self.assertEqual(self.indicator.count("input group"), 5)
+        self.assertNotIn('observationCorrectionEnabled', self.indicator)
+        self.assertIn('observationCorrectionLiveDatabaseFileName = "mstng-zigzag-elliot-correction-live.sqlite"', self.indicator)
+        self.assertIn('observationCorrectionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite"', self.indicator)
+        self.assertRegex(self.indicator, r'observationQueueCapacity,\s*true,\s*correctionDatabase')
 
     def test_rejects_optimization_and_upper_tester_before_controller(self):
         creation = self.indicator.index("gObservationController = new")
@@ -61,7 +65,9 @@ class ObservationIndicatorContractTest(unittest.TestCase):
             value = int(re.search(rf"this\.{name} = (\d+)", constructor).group(1))
             self.assertEqual(value, previous + row_height)
         m5_height = re.findall(r"this.detailPanelHeight = (\d+)", constructor)[1]
-        self.assertEqual(int(m5_height), 415 + row_height)
+        self.assertEqual(int(m5_height), 415 + row_height * 3)
+        for name in ('summaryPanelHeight', 'separatorYDistance', 'detailFirstYDistance'):
+            self.assertIn(f'this.{name} += 36;', constructor)
         self.assertRegex(self.draw, r"if \(this.captureQualityVisible\)\s*\{\s*this.detailRowHeight = 36;")
 
     def test_history_summary_is_separate_from_analysis_and_fits_its_own_row(self):
@@ -75,9 +81,12 @@ class ObservationIndicatorContractTest(unittest.TestCase):
         self.assertNotIn("fromStatus.readyCount", history)
         self.assertIn("観測準備 %d/%d", body(summary, "if (fromRowIndex == 0)"))
         for signature in ("bool draw(", "bool create()", "void resetCache()"):
-            self.assertIn("for (int i = 0; i < 6; i++)", body(self.draw, signature))
-        self.assertIn("lastSummaryTexts[6]", self.draw)
-        self.assertIn("lastSummaryColors[6]", self.draw)
+            self.assertIn("for (int i = 0; i < this.getSummaryRowCount(); i++)", body(self.draw, signature))
+        self.assertIn("lastSummaryTexts[8]", self.draw)
+        self.assertIn("lastSummaryColors[8]", self.draw)
+        count = body(self.draw, 'int getSummaryRowCount()')
+        self.assertIn('return 8;', body(count, 'if (this.captureQualityVisible)'))
+        self.assertTrue(count.rstrip().endswith('return 6;'))
 
     def test_history_tooltip_reads_cached_state_and_keeps_existing_message(self):
         tooltip = body(self.draw, "string buildDetailTooltip(")

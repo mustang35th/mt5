@@ -1,6 +1,6 @@
 # M5補正検証の保存・履歴表示
 
-更新日：2026-12-10
+更新日：2026-12-12
 
 ZigZagElliotの既存M5判定で生成した補正前後を保存し、テスト終了後に共通の波動パネルで比較します。アラート・ENTRYが不成立でも、補正比較を取得できた判定は保存対象です。
 
@@ -37,7 +37,7 @@ Common設定がfalseの場合は実行したテスターエージェントの `M
 
 ## M5ObservationAllの補正も閲覧する
 
-`ZigZagElliotM5ObservationAll` v1.08の **M5補正前後も収集（TESTER専用）** を有効にすると、同じ形式の補正DBへ28通貨の記録を保存できます。通常版と共通の `M5DirectionCorrection` を使い、売買判定は呼びません。履歴パネルでは **観測専用：Judge・Alert・ENTRY 未判定** と表示します。
+`ZigZagElliotM5ObservationAll` v1.11では、LIVE・TESTERとも28通貨の補正を常時収集します。既定の補正DBはLIVEが`mstng-zigzag-elliot-correction-live.sqlite`、TESTERが`mstng-zigzag-elliot-correction-test.sqlite`です。閲覧側にも収集時と同じDB名を指定します。通常版と共通の `M5DirectionCorrection` を使い、売買判定は呼びません。履歴パネルでは **観測専用：Judge・Alert・ENTRY 未判定** と表示します。通常版ZigZagElliot自身の検証保存は引き続きM5 TESTER専用です。
 
 元の観測DBは別に保持し、`elliot_correction_observation_links` で元Run・観測ID・ハッシュと関連付けます。補正失敗・M5境界越えでは状態のみ記録します。詳しくは[M5ObservationAllの手順](ZigZagElliotM5ObservationAll.md)を参照してください。
 
@@ -46,7 +46,7 @@ Common設定がfalseの場合は実行したテスターエージェントの `M
 `ZigZagElliotM5ObservationAll`で補正収集した記録は、通常版`ZigZagElliot`の保存マーカーから確認できます。
 
 1. M1・M5・H1チャートの`ZigZagElliot`で **M5観測の保存波動を表示** をtrueにします。
-2. **M5観測DBファイル名**、**M5観測DBのCommonフォルダを使用** を収集時と合わせ、**TESTERのM5記録を表示（通常チャート）** をtrueにします。Runは既存の選択設定を使用します。
+2. **M5観測DBファイル名**、**M5観測DBのCommonフォルダを使用** を収集時と合わせます。TESTER記録を確認する場合は **TESTERのM5記録を表示（通常チャート）** をtrueにし、LIVE記録はLIVEの選択設定を使います。Runは既存の選択設定を使用します。
 3. **補正検証DBファイル名** に収集した専用DBを指定します。閲覧時のCommon区分はM5観測DBの設定を使用します。**M5テスター補正検証を保存** は閲覧だけならfalseのままで構いません。
 4. 保存マーカーをクリックすると **保存：元** が開きます。補正成功の記録では **補正後へ／元へ** で切り替えます。**現在へ** と60秒の自動復帰は従来どおりです。
 
@@ -87,7 +87,7 @@ H1値幅の集計表は共通パネルに組み込まれた統計定義を使用
 
 ## DB仕様・互換性
 
-- `elliot_correction_runs`：検証専用Run。スキーマ版1。
+- `elliot_correction_runs`：補正専用Run。新規Runはスキーマ版2でLIVE・TESTERを区別。旧版1のTESTER Runも読込可能。既存行やパネル形式は変更しません。同一DBへの異なる実行モードの追記は拒否します。
 - `elliot_correction_observations`：判定単位の状態・結果・前後パネル。`run_id, symbol_name, time_frame, bar_time` が一意。同じ足の重複保存では最初の記録を保持します。
 - 前後パネルと判定結果は1行のINSERTで原子的に保存します。片側だけの比較を作りません。
 - パネルは `ELLIOT_PANEL_V1` の長さ指定テキスト形式。日本語・改行・区切り文字を保持し、未知の版・途中切れ・余分なデータを拒否します。表示DTOの将来の項目追加は既存V1の列順を変えず、新版で扱います。

@@ -76,7 +76,7 @@ struct ZigZagElliotCorrectionIndex {
 };
 
 /**
- * テスター専用補正検証DB。通常アラートDB・シグナル回数とは独立する。
+ * LIVE・TESTERの補正DB。保存先ごとに実行モードを分離し、通常アラートDBとは独立する。
  * 前後のパネルと結果を一行で原子的に保存し、同じRun・銘柄・足を重複保存しない。
  */
 class ZigZagElliotCorrectionDatabase {
@@ -101,6 +101,10 @@ public:
     bool openWriter(const string fromFileName, const bool fromCommon,
             const string fromSymbol, const ZigZagElliotAlertRunEntity &fromRun) {
         this.close();
+        if (fromRun.sourceMode != "LIVE" && fromRun.sourceMode != "TESTER") {
+            return false;
+        }
+
         this.database = new SqliteDatabase(fromFileName, fromCommon);
         if (this.database == NULL || !this.database.open()) {
             this.close();
@@ -108,7 +112,7 @@ public:
         }
 
         int handle = this.database.getHandle();
-        if (!this.isDedicatedDatabase(handle)) {
+        if (!this.isDedicatedDatabase(handle) || !this.isSourceModeCompatible(handle, fromRun.sourceMode)) {
             this.close();
             return false;
         }
@@ -116,7 +120,7 @@ public:
         string runs = "CREATE TABLE IF NOT EXISTS elliot_correction_runs ("
             "id INTEGER PRIMARY KEY,run_uid TEXT NOT NULL UNIQUE,schema_version INTEGER NOT NULL,"
             "symbol_name TEXT NOT NULL,time_frame INTEGER NOT NULL CHECK(time_frame=5),"
-            "source_mode TEXT NOT NULL CHECK(source_mode='TESTER'),source_server TEXT NOT NULL,"
+            "source_mode TEXT NOT NULL CHECK(source_mode IN ('LIVE','TESTER')),source_server TEXT NOT NULL,"
             "strategy_version TEXT NOT NULL,analysis_version TEXT NOT NULL,"
             "input_text TEXT NOT NULL,analysis_input_text TEXT NOT NULL,"
             "started_at INTEGER NOT NULL,status TEXT NOT NULL)";
@@ -152,7 +156,7 @@ public:
         int request = DatabasePrepare(handle, "INSERT INTO elliot_correction_runs "
             "(run_uid,schema_version,symbol_name,time_frame,source_mode,source_server,strategy_version,"
             "analysis_version,input_text,analysis_input_text,started_at,status) "
-            "VALUES (?,1,?,5,'TESTER',?,?,?,?,?,?,'OPEN')");
+            "VALUES (?,2,?,5,?,?,?,?,?,?,?,'OPEN')");
         if (request == INVALID_HANDLE) {
             this.close();
             return false;
@@ -160,12 +164,13 @@ public:
 
         bool success = DatabaseBind(request, 0, fromRun.runUid)
             && DatabaseBind(request, 1, fromSymbol)
-            && DatabaseBind(request, 2, fromRun.sourceServer)
-            && DatabaseBind(request, 3, fromRun.strategyVersion)
-            && DatabaseBind(request, 4, fromRun.analysisVersion)
-            && DatabaseBind(request, 5, fromRun.inputText)
-            && DatabaseBind(request, 6, fromRun.analysisInputText)
-            && DatabaseBind(request, 7, fromRun.startedAt)
+            && DatabaseBind(request, 2, fromRun.sourceMode)
+            && DatabaseBind(request, 3, fromRun.sourceServer)
+            && DatabaseBind(request, 4, fromRun.strategyVersion)
+            && DatabaseBind(request, 5, fromRun.analysisVersion)
+            && DatabaseBind(request, 6, fromRun.inputText)
+            && DatabaseBind(request, 7, fromRun.analysisInputText)
+            && DatabaseBind(request, 8, fromRun.startedAt)
             && this.execute(request);
         DatabaseFinalize(request);
         if (!success) {
@@ -337,7 +342,8 @@ public:
         }
 
         string sql = "WITH candidates AS (SELECT o.id,o.run_id,o.bar_time,o.state FROM elliot_correction_observations o "
-            "JOIN elliot_correction_runs r ON r.id=o.run_id WHERE r.schema_version=1 AND r.source_mode='TESTER' "
+            "JOIN elliot_correction_runs r ON r.id=o.run_id WHERE ((r.schema_version=1 AND r.source_mode='TESTER') "
+            "OR (r.schema_version=2 AND r.source_mode IN ('LIVE','TESTER'))) "
             "AND o.symbol_name=?1 AND o.time_frame=5 AND (?2=0 OR o.run_id=?2) "
             "AND (?3=0 OR o.bar_time>=?3) AND (?4=0 OR o.bar_time<?4) AND (?5=0 OR o.state='APPLIED')) "
             "SELECT id,run_id,bar_time,state FROM candidates WHERE run_id=(SELECT MAX(run_id) FROM candidates) ORDER BY bar_time,id";
@@ -402,7 +408,8 @@ public:
             "WHERE l.observation_database=? AND l.observation_common=? AND l.observation_run_uid=? "
             "AND l.observation_run_id=? AND l.observation_id=? AND l.snapshot_hash=? "
             "AND o.symbol_name=? AND o.bar_time=? AND o.time_frame=5 "
-            "AND r.schema_version=1 AND r.source_mode='TESTER' ORDER BY o.id DESC LIMIT 1");
+            "AND ((r.schema_version=1 AND r.source_mode='TESTER') OR "
+            "(r.schema_version=2 AND r.source_mode IN ('LIVE','TESTER'))) ORDER BY o.id DESC LIMIT 1");
         if (request == INVALID_HANDLE) {
             return -1;
         }
@@ -509,6 +516,41 @@ private:
 
     /** 書込接続の場合true。 */
     bool writable;
+
+    /**
+     * 既存の専用DBへ異なる実行モードや未知の版を混在させない。既存V1はTESTERのみ。
+     */
+    bool isSourceModeCompatible(const int fromHandle, const string fromMode) {
+        int request = DatabasePrepare(fromHandle,
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='elliot_correction_runs'");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        int count = -1;
+        bool success = DatabaseRead(request) && DatabaseColumnInteger(request, 0, count);
+        DatabaseFinalize(request);
+        if (!success || count < 0) {
+            return false;
+        }
+
+        if (count == 0) {
+            return true;
+        }
+
+        request = DatabasePrepare(fromHandle, "SELECT COUNT(*) FROM elliot_correction_runs "
+            "WHERE source_mode<>? OR schema_version NOT IN (1,2) OR (schema_version=1 AND source_mode<>'TESTER')");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        count = -1;
+        success = DatabaseBind(request, 0, fromMode) && DatabaseRead(request)
+            && DatabaseColumnInteger(request, 0, count);
+        DatabaseFinalize(request);
+
+        return success && count == 0;
+    }
 
     /**
      * 観測DB・Alert DBを誤指定してもテーブルを追加しない。

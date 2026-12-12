@@ -166,6 +166,14 @@ class ObservationCollectorContractTest(unittest.TestCase):
                                '        }\n\n')
                     self.assertIn(m5_only, actual)
                     actual = actual.replace(m5_only, "", 1)
+                    correction_only = ('        if (this.correctionCapture.isEnabled()) {\n'
+                                       '            inputText += "|correction=M5_SHARED_V1|correctionDatabase=" + this.correctionCapture.getFileName();\n'
+                                       '        }\n')
+                    self.assertIn(correction_only, actual)
+                    actual = actual.replace(correction_only, "", 1)
+                    # H1 initialization rejects enabling correction, so its serialized input is unchanged.
+                    initialize = body(self.source, 'int initialize(')
+                    self.assertIn('fromCorrectionEnabled && (!this.observationProfile.isM5()', initialize)
                 self.assertEqual(hashlib.sha256(actual.encode()).hexdigest(), expected)
 
     def test_h1_event_paths_unchanged(self):

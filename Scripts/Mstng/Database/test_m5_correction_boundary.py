@@ -1,0 +1,192 @@
+"""Execute the production M5 capture body with controlled bar transitions.
+
+Analysis, panel builders and MT5 clock APIs are doubles. These tests verify
+capture control flow and real SQLite statements, not native LIVE scheduling.
+"""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+
+import test_correction_history as history
+from test_observation_writer_contract import ROOT, CONTROLLER, body, execute_drain
+
+
+CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationCorrectionCapture.mqh'
+
+
+def capture_scenarios(scenarios):
+    source = body(CAPTURE.read_text(encoding='utf-8-sig'), 'M5ObservationCorrectionItem *capture(')
+    source = source.replace('::', '.').replace('(int)', '').replace('(long)', '')
+    source = re.sub(r'\b(?:ulong|bool|M5ObservationCorrectionItem)\s+\*?(\w+)\s*=', r'let \1 =', source)
+    for kind in ('M5DirectionCorrectionResult', 'CurrencyStrengthExecutionInfo', 'JpyPipConversion'):
+        source = re.sub(r'\b' + kind + r' (\w+);', r'let \1 = new ' + kind + '();', source)
+    harness = r'''
+const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
+globalThis.NULL=null;globalThis.PERIOD_M5=5;
+class Panel {constructor(){this.clear();}clear(){this.rowCount=0;this.symbolName='';this.barTime=0;}}
+globalThis.M5ObservationCorrectionItem=class {
+ constructor(){this.record={original:new Panel(),corrected:new Panel()};}
+};
+globalThis.M5DirectionCorrectionResult=class {};
+globalThis.CurrencyStrengthExecutionInfo=class {reset(){}};
+globalThis.JpyPipConversion=class {};
+globalThis.ElliotAll=class {constructor(market){this.marketContext=market;}};
+globalThis.ZeroMemory=record=>{record.original.clear();record.corrected.clear();};
+globalThis.TimeUtil={convertTimeFrameToString:()=> 'H1'};
+let scenario,bar,clock,buildCalls,analyzeCalls;
+globalThis.GetTickCount64=()=>{clock+=10;return clock;};
+globalThis.iTime=(symbol,frame,shift)=>{
+ if(symbol!=='USDJPY'||frame!==5||shift!==0)throw new Error('wrong boundary reference');
+ return bar;
+};
+globalThis.M5DirectionCorrection={
+ resolve(original,market,policy,requireD1,result){
+  Object.assign(result,{state:scenario.state,reason:'resolved',timeFrame:16385,
+    originalDirection:0,correctedDirection:1});
+  if(scenario.stage==='resolve')bar=scenario.nextBar;
+ },
+ analyze(original,corrected,result){
+  analyzeCalls++;corrected.barTime=bar;result.analysis=corrected;
+  result.state=scenario.analysisFails?'ANALYSIS_FAILED':'APPLIED';
+  if(scenario.stage==='analysis')bar=scenario.nextBar;
+  return !scenario.analysisFails;
+ }
+};
+globalThis.JpyPipConversionCapture={capture(){if(scenario.stage==='conversion')bar=scenario.nextBar;}};
+globalThis.ElliotPanelLiveAdapter={build(analysis,strength,valid,label,panel){
+ buildCalls++;panel.rowCount=7;panel.symbolName='USDJPY';
+ panel.barTime=analysis.elliotCurrent?analysis.elliotCurrent.currentOhlcBarTime:analysis.barTime;
+ if(scenario.stage==='panel'+buildCalls)bar=scenario.nextBar;
+ return scenario.buildFails!==buildCalls;
+}};
+globalThis.ElliotPanelJpyAdapter={apply(){if(scenario.stage==='apply')bar=scenario.nextBar;}};
+const collector={enabled:true,corrected:null,releaseAnalysis(){this.corrected=null;},
+ capture:new Function('fromOriginal','fromAnalysisMs',input.source)};
+const outputs=[];
+for(scenario of input.scenarios){
+ const targetBar=scenario.targetBar===undefined?300:scenario.targetBar;
+ bar=scenario.startBar===undefined?targetBar:scenario.startBar;clock=0;buildCalls=0;analyzeCalls=0;
+ const original={marketContext:{symbolName:'USDJPY'},isAnalysisSucceeded:true,
+   elliotCurrent:{currentOhlcBarTime:targetBar},tradeTimeInfo:{serverTime:targetBar+1}};
+ const before=JSON.stringify(original);
+ const item=collector.capture(original,25);
+ outputs.push({item,buildCalls,analyzeCalls,unchanged:before===JSON.stringify(original)});
+}
+process.stdout.write(JSON.stringify(outputs));
+'''
+    result = subprocess.run([shutil.which('node'), '-e', harness],
+                            input=json.dumps({'source': source, 'scenarios': scenarios}),
+                            text=True, encoding='utf-8', capture_output=True, timeout=10, check=True)
+    return json.loads(result.stdout)
+
+
+@unittest.skipUnless(shutil.which('node'), 'Node.js required')
+class CorrectionBoundaryTests(unittest.TestCase):
+    def assert_boundary_failure(self, result):
+        record = result['item']['record']
+        self.assertTrue(result['unchanged'])
+        self.assertEqual(record['state'], 'ANALYSIS_FAILED')
+        self.assertIn('M5境界', record['reason'])
+        self.assertEqual((record['barTime'], record['analysisTime']), (300, 301))
+        self.assertEqual(record['entryResult'], 'OBSERVATION_ONLY')
+        for key in ('original', 'corrected'):
+            self.assertEqual(record[key]['rowCount'], 0)
+            self.assertEqual(record[key]['barTime'], 0)
+        self.assertEqual(result['item']['analysisMs'], 25)
+        self.assertGreaterEqual(result['item']['correctionMs'], 0)
+
+    def test_crossing_during_each_capture_stage_clears_both_panels(self):
+        stages = ('resolve', 'analysis', 'conversion', 'panel1', 'panel2', 'apply')
+        results = capture_scenarios([{'state': 'REQUIRED', 'stage': stage, 'nextBar': 600}
+                                     for stage in stages])
+        for stage, result in zip(stages, results):
+            with self.subTest(stage=stage):
+                self.assert_boundary_failure(result)
+
+    def test_unavailable_backward_and_already_changed_bar_are_rejected(self):
+        scenarios = [{'state': 'REQUIRED', 'stage': 'analysis', 'nextBar': bar} for bar in (0, 299, 900)]
+        scenarios.append({'state': 'REQUIRED', 'startBar': 600})
+        for result in capture_scenarios(scenarios):
+            self.assert_boundary_failure(result)
+
+    def test_same_bar_preserves_states_and_next_capture_recovers(self):
+        scenarios = [
+            {'state': 'REQUIRED', 'stage': 'panel2', 'nextBar': 600},
+            {'state': 'REQUIRED', 'targetBar': 600},
+            {'state': 'NONE'},
+            {'state': 'NOT_APPLICABLE'},
+            {'state': 'INPUT_INVALID'},
+            {'state': 'REQUIRED', 'analysisFails': True},
+            {'state': 'REQUIRED', 'buildFails': 2},
+        ]
+        results = capture_scenarios(scenarios)
+        self.assert_boundary_failure(results[0])
+        expected = ('APPLIED', 'NONE', 'NOT_APPLICABLE', 'INPUT_INVALID', 'ANALYSIS_FAILED', 'SNAPSHOT_UNAVAILABLE')
+        for result, state in zip(results[1:], expected):
+            with self.subTest(state=state):
+                record = result['item']['record']
+                self.assertEqual(record['state'], state)
+                self.assertTrue(result['unchanged'])
+                self.assertNotIn('M5境界', record['reason'])
+                self.assertEqual(record['original']['rowCount'], 7 if state == 'APPLIED' else 0)
+                self.assertEqual(record['corrected']['rowCount'], 7 if state == 'APPLIED' else 0)
+        self.assertEqual(results[2]['analyzeCalls'], 0)
+        self.assertEqual(results[3]['analyzeCalls'], 0)
+        self.assertEqual(results[1]['item']['record']['barTime'], 600)
+        self.assertEqual(results[1]['item']['record']['corrected']['barTime'], 600)
+
+    def test_no_correction_and_failed_analysis_still_check_boundary(self):
+        scenarios = [{'state': state, 'stage': 'resolve', 'nextBar': 600}
+                     for state in ('NONE', 'NOT_APPLICABLE', 'INPUT_INVALID')]
+        scenarios.append({'state': 'REQUIRED', 'analysisFails': True, 'stage': 'analysis', 'nextBar': 600})
+        for result in capture_scenarios(scenarios):
+            self.assert_boundary_failure(result)
+
+    def test_boundary_failure_sql_keeps_old_observation_link_and_no_panels(self):
+        record = capture_scenarios([{'state': 'REQUIRED', 'stage': 'panel2', 'nextBar': 600}])[0]['item']['record']
+        source = history.DATABASE.read_text(encoding='utf-8-sig')
+        for mode in ('LIVE', 'TESTER'):
+            with self.subTest(mode=mode):
+                fixture = history.CorrectionHistoryTests()
+                db = fixture.create_db()
+                try:
+                    db.execute(history.sql_variable(history.method(source, 'openWriter'), 'links'))
+                    run = fixture.add_run(db, 'boundary-' + mode, mode=mode)
+                    db.execute(fixture.save_sql, (run, record['symbolName'], record['barTime'], record['analysisTime'],
+                               record['state'], record['reason'], record['correctionTimeFrame'],
+                               record['originalDirection'], record['correctedDirection'], 0, 0, 0, 0,
+                               record['entryResult'], '', ''))
+                    link = history.sql_prepare(history.method(source, 'saveObservation'), 'INSERT INTO elliot_correction_observation_links ')
+                    db.execute(link, ('observations.sqlite', 1, 'original-run', 45, 67, 'frozen-hash', 25, 10,
+                                      run, record['symbolName'], record['barTime']))
+                    db.commit()
+                    saved = db.execute('SELECT bar_time,state,reason,original_panel,corrected_panel FROM elliot_correction_observations').fetchone()
+                    self.assertEqual(saved, (300, 'ANALYSIS_FAILED', record['reason'], '', ''))
+                    self.assertEqual(db.execute('SELECT observation_run_id,observation_id,snapshot_hash FROM elliot_correction_observation_links').fetchall(),
+                                     [(45, 67, 'frozen-hash')])
+                finally:
+                    db.close()
+
+    def test_queue_retry_preserves_boundary_failure_and_next_bar_observation(self):
+        captured = capture_scenarios([
+            {'state': 'REQUIRED', 'stage': 'panel2', 'nextBar': 600},
+            {'state': 'REQUIRED', 'targetBar': 600},
+        ])
+        records = [item['item']['record'] for item in captured]
+        result = execute_drain(CONTROLLER.read_text(encoding='utf-8-sig'), is_m5=True,
+                               save_results=[2452, 2452], correction_results=[False, True, True],
+                               frozen_records=records, resume=True)
+        self.assertEqual(result['savedCount'], 2)
+        self.assertEqual(result['savedBars'], [300, 600])
+        self.assertEqual(result['requestedRuns'], [2452, 2452])
+        self.assertEqual(result['correctedRecords'], [records[0], records[0], records[1]])
+        self.assertEqual(result['correctionProgress']['saveFailures'], 1)
+        self.assertEqual(result['correctionProgress']['saved'], 2)
+        self.assertEqual(result['remaining'], [])
+        self.assertEqual(result['correctionRemaining'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()
