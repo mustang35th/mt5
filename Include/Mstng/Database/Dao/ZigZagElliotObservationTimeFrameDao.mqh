@@ -16,6 +16,7 @@
 #include <Mstng\Database\Dao\ZigZagElliotObservationPreviousMotiveSubMigration.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationPriceMovementMigration.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -45,6 +46,10 @@ public:
     bool createTable(const bool fromCurrentSchemaOnly = false) {
         if (!this.isDatabaseReady(__FUNCTION__)) {
             return false;
+        }
+
+        for (int i = 0; i < ArraySize(this.insertRequests); i++) {
+            this.insertRequests[i].close();
         }
 
         string sql = "CREATE TABLE IF NOT EXISTS ";
@@ -249,9 +254,12 @@ public:
 
         fromEntity.id = 0;
 
-        string sql = this.buildInsertSql();
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        int slot = this.getInsertSlot(fromEntity);
+        int requestHandle = this.insertRequests[slot].getHandle();
+        if (requestHandle == INVALID_HANDLE) {
+            ResetLastError();
+            requestHandle = this.insertRequests[slot].prepare(this.databaseHandle, this.buildInsertSql());
+        }
 
         if (requestHandle == INVALID_HANDLE) {
             this.logger.error(
@@ -264,7 +272,7 @@ public:
 
         if (!this.bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.insertRequests[slot].close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
@@ -278,7 +286,7 @@ public:
             __FUNCTION__,
             "insert observation timeframe"
         );
-        DatabaseFinalize(requestHandle);
+        this.insertRequests[slot].finish(isExecuted && this.saveParentWave);
 
         if (!isExecuted) {
             return false;
@@ -288,6 +296,9 @@ public:
     }
 
 private:
+    /** 親波なし1種と、親波ありで比率種別・比率値の有無を分けた4種。 */
+    SqliteReusableRequest insertRequests[5];
+
     /** データベースハンドル。 */
     int databaseHandle;
 
@@ -302,6 +313,25 @@ private:
 
     /** ロガー。 */
     Logger logger;
+
+    /**
+     * 未バインドの親波列を常にSQL NULLに保つため、同じ列の組み合わせだけを再利用する。
+     */
+    int getInsertSlot(const ZigZagElliotObservationTimeFrameEntity &fromEntity) {
+        if (!this.saveParentWave || fromEntity.parentInfoStatus != "AVAILABLE") {
+            return 0;
+        }
+
+        int slot = 1;
+        if (fromEntity.parentRatioType != "") {
+            slot++;
+        }
+        if (fromEntity.parentRatioStatus == "AVAILABLE") {
+            slot += 2;
+        }
+
+        return slot;
+    }
 
     /**
      * 時間足別観測INSERT文を生成する。
@@ -884,7 +914,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -893,7 +923,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveLabel);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -902,7 +932,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentIsUptrend);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -911,7 +941,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentPipsDiff);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -924,7 +954,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE" && fromEntity.parentRatioType != "") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioType);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -933,7 +963,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE" && fromEntity.parentRatioStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatio);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -942,7 +972,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartTime);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -951,7 +981,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndTime);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -960,7 +990,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartRate);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
@@ -969,7 +999,7 @@ private:
             if (fromEntity.parentInfoStatus == "AVAILABLE") {
                 isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndRate);
             } else {
-                // 新規Prepareの未バインド値はSQL NULLのまま保存する。
+                // この組み合わせでは常に未バインド（SQL NULL）。
                 index++;
             }
         }
