@@ -25,6 +25,7 @@
 #include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationQueueItem.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\ElliotHistoryPreparation.mqh>
@@ -364,7 +365,20 @@ public:
         this.status.reset();
     }
 
+    /**
+     * M5の状態パネル更新後に巡回時間を確定する。
+     */
+    void finishM5Cycle(const ulong fromDisplayStart) {
+        string message = this.cycleTiming.finish(fromDisplayStart, this.testerMode);
+        if (message != "") {
+            this.logger.info(__FUNCTION__, message);
+        }
+    }
+
 private:
+    /** M5観測の巡回別計測。 */
+    M5ObservationCycleTiming cycleTiming;
+
     /** M5だけが明示的に利用する共通補正の収集と保存。 */
     M5ObservationCorrectionCapture correctionCapture;
 
@@ -586,6 +600,10 @@ private:
 
         if (this.shouldSkipM5TesterWarmup()) {
             return;
+        }
+
+        if (this.observationProfile.isM5()) {
+            this.cycleTiming.begin();
         }
 
         this.executing = true;
@@ -1380,7 +1398,10 @@ private:
             if (!fromDiscard) {
                 this.captureAnalysisAttempts[fromIndex]++;
             }
+            ulong analysisStart = GetMicrosecondCount();
             elliotAll.analyze(quoteTick);
+            this.cycleTiming.analysisUs += GetMicrosecondCount() - analysisStart;
+            this.cycleTiming.analyses++;
         } else {
             elliotAll.analyze();
         }
@@ -1472,6 +1493,7 @@ private:
             captureMetrics.hasAnalysisAttemptCount = true;
             captureMetrics.analysisAttemptCount = this.captureAnalysisAttempts[fromIndex];
 
+            ulong snapshotStart = GetMicrosecondCount();
             isBuilt = ZigZagElliotObservationSnapshotBuilder::build(
                 elliotAll,
                 snapshotRun,
@@ -1481,6 +1503,7 @@ private:
                 quoteTick,
                 captureMetrics
             );
+            this.cycleTiming.snapshotUs += GetMicrosecondCount() - snapshotStart;
         } else {
             isBuilt = ZigZagElliotObservationSnapshotBuilder::build(
                 elliotAll,
@@ -1529,7 +1552,9 @@ private:
 
         // 通常観測と取得品質を先に固定し、補正の遅延で通常観測を捨てない。
         if (this.correctionCapture.isEnabled()) {
+            ulong correctionStart = GetMicrosecondCount();
             queueItem.correction = this.correctionCapture.capture(elliotAll, (long)analysisElapsed);
+            this.cycleTiming.correctionUs += GetMicrosecondCount() - correctionStart;
             if (queueItem.correction == NULL) {
                 this.status.correction.captureFailures++;
                 this.logger.error(__FUNCTION__, "Correction snapshot allocation failed; original observation is retained");
@@ -1656,7 +1681,10 @@ private:
 
             bool isSaved = queueItem.observationSaved;
             if (!isSaved && this.observationProfile.isM5()) {
+                ulong saveStart = GetMicrosecondCount();
                 isSaved = this.observationPersistenceService.saveSnapshot(queueItem.snapshot);
+                this.cycleTiming.saveUs += GetMicrosecondCount() - saveStart;
+                this.cycleTiming.saves++;
             } else if (!isSaved) {
                 isSaved = this.observationPersistenceService.saveSnapshot(
                     queueItem.snapshot.observation,
@@ -1804,7 +1832,9 @@ private:
             }
 
             if (!queueItem.correctionSourceVerified) {
+                ulong verifyStart = GetMicrosecondCount();
                 int snapshotMatch = this.observationPersistenceService.compareStoredSnapshot(queueItem.snapshot.observation);
+                this.cycleTiming.verifyUs += GetMicrosecondCount() - verifyStart;
                 if (snapshotMatch < 0) {
                     this.status.correction.verificationFailures++;
                     this.status.correction.waitReason = "元観測照合待ち";
@@ -1823,8 +1853,12 @@ private:
                 queueItem.correctionSourceVerified = true;
             }
 
-            if (!this.correctionCapture.save(queueItem.correction, this.databaseRun, queueItem.snapshot,
-                    this.databaseFileName, this.databaseUseCommonFolder)) {
+            ulong correctionSaveStart = GetMicrosecondCount();
+            bool correctionSaved = this.correctionCapture.save(queueItem.correction, this.databaseRun, queueItem.snapshot,
+                this.databaseFileName, this.databaseUseCommonFolder);
+            this.cycleTiming.correctionSaveUs += GetMicrosecondCount() - correctionSaveStart;
+            this.cycleTiming.correctionSaves++;
+            if (!correctionSaved) {
                 this.status.correction.saveFailures++;
                 this.status.correction.waitReason = "補正DB再試行待ち";
                 this.nextCorrectionRetryTime = localTime + this.databaseRetrySeconds;
@@ -2174,10 +2208,12 @@ private:
      * @return 全7系列が同期済みかつ必要本数を満たす場合true。
      */
     bool isM5AnalysisSeriesReady(const int fromIndex) {
+        ulong historyStart = GetMicrosecondCount();
         bool historyReady = this.historyPreparations[fromIndex].prepare(
             this.observationTesterSaveStartTime
         );
 
+        this.cycleTiming.historyUs += GetMicrosecondCount() - historyStart;
         this.logM5HistoryStatus(
             fromIndex,
             this.historyPreparations[fromIndex].getMissingStatusText()

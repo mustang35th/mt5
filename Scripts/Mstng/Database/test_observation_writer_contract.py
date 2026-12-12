@@ -32,13 +32,15 @@ def execute_drain(source, *, is_m5, save_results, correction_results=None, resum
     for name in ('drainSnapshotQueue', 'retainCorrectionSnapshot', 'drainCorrectionQueue'):
         signature = ('bool ' if name == 'retainCorrectionSnapshot' else 'void ') + name + '('
         methods[name] = re.sub(
-            r"\b(?:datetime|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
+            r"\b(?:datetime|ulong|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
             r"let \1 =", body(source, signature),
         )
     harness = r"""
 const scenario = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 globalThis.NULL = null;
 globalThis.TimeLocal = () => 1000;
+let microseconds=0;
+globalThis.GetMicrosecondCount=()=>++microseconds;
 globalThis.TimeCurrent = () => 2000;
 globalThis.StringFormat = (...args) => args.join(' ');
 globalThis.__FUNCTION__ = 'drainSnapshotQueue';
@@ -69,6 +71,7 @@ function dispose(item) {
     destroyed.push(item.anchorBarTime);
 }
 const controller = {
+    cycleTiming:{saveUs:0,saves:0,verifyUs:0,correctionSaveUs:0,correctionSaves:0},
     status: {correction:{saved:0,saveFailures:0,verificationFailures:0,skipped:0,captureFailures:0,waitReason:''}},
     snapshotQueue: {
         Total: () => items.length,

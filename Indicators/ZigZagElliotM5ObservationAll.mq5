@@ -201,8 +201,11 @@ void updateStatusPanel() {
     if (gObservationController == NULL || gObservationStatusView == NULL) {
         return;
     }
+    ulong displayStart = GetMicrosecondCount();
     H1ElliotObservationAllStatus *status = gObservationController.getStatus();
-    if (status == NULL || gObservationStatusView.draw(status)) {
+    bool success = status == NULL || gObservationStatusView.draw(status);
+    gObservationController.finishM5Cycle(displayStart);
+    if (success) {
         return;
     }
     if (!gStatusDrawErrorLogged) {
