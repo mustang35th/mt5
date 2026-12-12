@@ -44,9 +44,9 @@ public:
             const bool fromGmo, const bool fromAutoOpen) {
         ZigZagElliotMonitorNotification::notify(fromMode, fromState.canonicalSymbolName, fromGmo, fromState.result);
         if (fromAutoOpen) {
-            fromState.chartStatus = "選定待ち";
+            fromState.chartStatus.set(ZIGZAG_MONITOR_CHART_WAIT);
         } else {
-            fromState.chartStatus = "自動表示OFF";
+            fromState.chartStatus.set(ZIGZAG_MONITOR_CHART_OFF);
         }
 
         fromState.displayDirty = true;

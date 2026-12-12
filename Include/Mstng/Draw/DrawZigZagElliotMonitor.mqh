@@ -979,7 +979,7 @@ private:
      */
     void drawChartStatusCells(const string fromRowPrefix, const int fromTop,
             ZigZagElliotMonitorSymbolState *fromState, const string fromTooltip) {
-        string chartText = fromState.chartStatus;
+        string chartText = fromState.chartStatus.getText();
         if (chartText == "") {
             chartText = "—";
             if (fromState.lastEntryTime > 0 || fromState.result.status == ZIGZAG_MONITOR_ENTRY) {

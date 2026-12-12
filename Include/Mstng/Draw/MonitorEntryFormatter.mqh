@@ -145,7 +145,7 @@ public:
                 + " JST\n直近成立：" + MonitorTimeFormatter::formatServerTime(fromState.lastEntryTime) + " SRV";
         }
 
-        text += "\n直近の表示処理結果（自動／手動）：" + fromState.chartStatus
+        text += "\n直近の表示処理結果（自動／手動）：" + fromState.chartStatus.getText()
             + "\n表示結果は処理時点の記録です。手動で閉じても保持します。";
         if (fromState.result.status == ZIGZAG_MONITOR_ENTRY) {
             text += "\n表示優先度：" + fromState.result.priority.getReason();

@@ -8,6 +8,19 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
 
+def with_chart_status(source):
+    """Use the production enum and its labels in the simulated terminal."""
+    raw = (MONITOR / 'ZigZagElliotMonitorChartStatus.mqh').read_text(encoding='utf-8-sig')
+    enum = raw[raw.index('enum ENUM_ZIGZAG_MONITOR_CHART_STATUS'):].split('};', 1)[0] + '}'
+    status = raw[raw.index('class ZigZagElliotMonitorChartStatus'):raw.rindex('};') + 1]
+    status = status.replace('public:', '').replace('private:', '').replace('::', '.').replace('const ', '')
+    status = re.sub(r'^    (?=(?:static )?(?:void|bool|string) \w+\()', '    public ', status, flags=re.M)
+    pos = source.index('public class ')
+    body = re.sub(r'\b(ZIGZAG_MONITOR_CHART_\w+)', r'ENUM_ZIGZAG_MONITOR_CHART_STATUS.\1',
+                  'public ' + status + '\n' + source[pos:])
+    return source[:pos] + 'public ' + enum + '\n' + body
+
+
 def selection_fixture(name='ZigZagElliotMonitorSelection'):
     source = (MONITOR / (name + '.mqh')).read_text(encoding='utf-8-sig')
     result = 'public class ' + name + ':Api {\n'
@@ -53,7 +66,7 @@ public class ZigZagElliotMonitorResult {
 }
 public class EvaluationState {public long barTime=60;public bool isProcessed(long time){return barTime==time;}}
 public class ZigZagElliotMonitorSymbolState {
- public string canonicalSymbolName,chartStatus="選定待ち";public bool displayDirty,quote=true;
+ public string canonicalSymbolName;public ZigZagElliotMonitorChartStatus chartStatus=new ZigZagElliotMonitorChartStatus();public bool displayDirty,quote=true;
  public double spread=1;public EvaluationState evaluationState=new EvaluationState();
  public ZigZagElliotMonitorResult result=new ZigZagElliotMonitorResult();
 }
@@ -88,8 +101,17 @@ public class Fixture:Api {
   c.evaluationState.barTime=60;
   Check(selection.select(states,evaluator,true)==2,"P75 category first then spread ratio");
   Check(selection.select(states,evaluator,true)==-1 && evaluator.calls==3,"select only once per M1");
-  selection.recordDisplay("USDJPY","上限");Check(selection.displayedSymbol=="","failed open not retained");
-  selection.recordDisplay("USDJPY","既存表示");c.spread=2;selection.reset();selection.begin(60,states);
+  foreach(ENUM_ZIGZAG_MONITOR_CHART_STATUS code in Enum.GetValues(typeof(ENUM_ZIGZAG_MONITOR_CHART_STATUS))){
+   selection.displayedSymbol="";
+   selection.recordDisplay("USDJPY",code);
+   string label=ZigZagElliotMonitorChartStatus.label(code);
+   bool opened=code==ZIGZAG_MONITOR_CHART_EXISTING||code==ZIGZAG_MONITOR_CHART_OPENED
+      ||code==ZIGZAG_MONITOR_CHART_TEMPLATE_ACCEPTED||code==ZIGZAG_MONITOR_CHART_TEMPLATE_FAILED;
+   Check(selection.displayedSymbol==(opened?"USDJPY":""),"display retention "+label);
+  }
+  selection.displayedSymbol="";
+  selection.recordDisplay("USDJPY",ZIGZAG_MONITOR_CHART_LIMIT);Check(selection.displayedSymbol=="","failed open not retained");
+  selection.recordDisplay("USDJPY",ZIGZAG_MONITOR_CHART_EXISTING);c.spread=2;selection.reset();selection.begin(60,states);
   Check(selection.select(states,evaluator,true)==0,"same cost retains displayed pair");
   selection.displayedSymbol="";selection.reset();selection.begin(60,states);
   Check(selection.select(states,evaluator,true)==2,"canonical name resolves ties independently of scan order");
@@ -103,8 +125,11 @@ public class Fixture:Api {
   Check(selection.select(states,evaluator,true)==-1 && selection.message.Contains("候補なし"),"no ENTRY no switch");
   selection.reset();selection.begin(60,states);a.result.completed=false;currentBar=120;
   Check(selection.select(states,evaluator,true)==-1,"minute boundary cannot select old results");
-  a.chartStatus="選定待ち";selection.begin(120,states);
-  Check(selection.message.Contains("未完了") && a.chartStatus=="前回M1見送り","incomplete round visibly expires");
+  a.chartStatus.set(ZIGZAG_MONITOR_CHART_WAIT);
+  b.chartStatus.set(ZIGZAG_MONITOR_CHART_TEMPLATE_FAILED,"手動 ");
+  selection.begin(120,states);
+  Check(b.chartStatus.getText()=="手動 テンプレ失敗","manual display retained");
+  Check(selection.message.Contains("未完了") && a.chartStatus.getText()=="前回M1見送り","incomplete round visibly expires");
   Check(selection.select(states,evaluator,true)==-1,"old results not reused in new round");
   currentBar=60;selection.reset();selection.begin(60,states);a.result.completed=true;
   foreach(var state in states){state.result.status=2;state.quote=false;}
@@ -123,7 +148,7 @@ public class Fixture:Api {
  }
 }
 '''
-        self.assertIn('PASS selection', run_csharp(source, '[Fixture]::Run()'))
+        self.assertIn('PASS selection', run_csharp(with_chart_status(source), '[Fixture]::Run()'))
 
 
 if __name__ == '__main__':

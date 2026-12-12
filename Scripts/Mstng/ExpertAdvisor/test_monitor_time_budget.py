@@ -3,7 +3,7 @@ import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
 from test_monitor_scan_cycle import scan_cycle_fixture
-from test_monitor_selection import selection_fixture, PRIORITY_API
+from test_monitor_selection import selection_fixture, PRIORITY_API, with_chart_status
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
@@ -55,7 +55,7 @@ public class ZigZagElliotMonitorResult {
  public void reset(){analysisAttempted=completed=isBuy=false;status=0;}
 }
 public class ZigZagElliotMonitorSymbolState {
- public string symbolName="USDJPY",canonicalSymbolName="USDJPY",chartStatus;
+ public string symbolName="USDJPY",canonicalSymbolName="USDJPY";public ZigZagElliotMonitorChartStatus chartStatus=new ZigZagElliotMonitorChartStatus();
  public Context marketContext=new Context();public ulong cost=10;
  public EvaluationState evaluationState=new EvaluationState();
  public bool baselineReady,lastEntryIsBuy,skip,heavy,displayDirty,complete=true;public int id,status;
@@ -77,7 +77,7 @@ public class Charts {
  public void beginChartListSharing(){begins++;sharing=true;}
  public void endChartListSharing(){ends++;sharing=false;}
  public int getOpenCount(){reads++;return opens;}
- public string openEntry(string name,ZigZagElliotMonitorResult result){opens++;return "opened";}
+ public ENUM_ZIGZAG_MONITOR_CHART_STATUS openEntry(string name,ZigZagElliotMonitorResult result){opens++;return ZIGZAG_MONITOR_CHART_OPENED;}
 }
 public class ZigZagElliotMonitorNotification {
  public static int calls;public static void notify(int mode,string name,bool gmo,ZigZagElliotMonitorResult result){calls++;}
@@ -164,7 +164,7 @@ public class Fixture : Api {
  }
 }
 '''
-        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+        self.assertIn('OK', run_csharp(with_chart_status(source), '[Fixture]::Run()'))
 
     def test_analysis_flag_lifetime(self):
         evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')

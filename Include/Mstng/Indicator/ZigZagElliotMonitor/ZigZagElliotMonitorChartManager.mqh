@@ -2,6 +2,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CHART_MANAGER_MQH
 
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartRegistry.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -58,21 +59,21 @@ public:
      * 成立結果を稼働中に一度だけ処理し、チャート表示の状態を返す。
      * 上限や失敗も処理済みとし、手動で閉じた同じシグナルを再起動しない。
      */
-    string openEntry(const string fromSymbolName, const ZigZagElliotMonitorResult &fromResult) {
+    ENUM_ZIGZAG_MONITOR_CHART_STATUS openEntry(const string fromSymbolName, const ZigZagElliotMonitorResult &fromResult) {
         if (Util::isStrategyTester()) {
-            return "テスター対象外";
+            return ZIGZAG_MONITOR_CHART_TESTER;
         }
 
         if (!this.initialized) {
-            return "未初期化";
+            return ZIGZAG_MONITOR_CHART_NOT_READY;
         }
 
         if (fromResult.status != ZIGZAG_MONITOR_ENTRY) {
-            return "対象外";
+            return ZIGZAG_MONITOR_CHART_NOT_ENTRY;
         }
 
         if (fromSymbolName == "" || fromResult.signalTime <= 0) {
-            return "入力不正";
+            return ZIGZAG_MONITOR_CHART_INVALID;
         }
 
         string direction = "SELL";
@@ -82,14 +83,14 @@ public:
 
         string signalKey = fromSymbolName + "|M1|" + IntegerToString((long)fromResult.signalTime) + "|" + direction;
         if (this.isSignalProcessed(signalKey)) {
-            return "処理済み";
+            return ZIGZAG_MONITOR_CHART_PROCESSED;
         }
 
         // 起動前に記録できなければ操作を止め、失敗の連打も防ぐ。
         if (!this.recordSignal(signalKey)) {
             this.initialized = false;
             this.logger.error(__FUNCTION__, "シグナルの管理領域を確保できません。チャート表示を停止します。");
-            return "管理失敗";
+            return ZIGZAG_MONITOR_CHART_MANAGEMENT_FAILED;
         }
 
         return this.openChart(fromSymbolName, false);
@@ -99,17 +100,17 @@ public:
      * 成立条件や自動表示設定に関係なく、指定通貨のM1を手動で前面表示する。
      * 自動表示の処理済みシグナルには触れず、閉じたチャートも再表示できる。
      */
-    string openManual(const string fromSymbolName) {
+    ENUM_ZIGZAG_MONITOR_CHART_STATUS openManual(const string fromSymbolName) {
         if (Util::isStrategyTester()) {
-            return "テスター対象外";
+            return ZIGZAG_MONITOR_CHART_TESTER;
         }
 
         if (!this.initialized) {
-            return "未初期化";
+            return ZIGZAG_MONITOR_CHART_NOT_READY;
         }
 
         if (fromSymbolName == "") {
-            return "入力不正";
+            return ZIGZAG_MONITOR_CHART_INVALID;
         }
 
         return this.openChart(fromSymbolName, true);
@@ -181,12 +182,12 @@ private:
      * @param fromForceBringToFront 設定に関係なく前面表示する場合true。
      * @return チャート表示の状態。
      */
-    string openChart(const string fromSymbolName, const bool fromForceBringToFront) {
+    ENUM_ZIGZAG_MONITOR_CHART_STATUS openChart(const string fromSymbolName, const bool fromForceBringToFront) {
         long chartIds[];
         if (!this.registry.loadChartIds(chartIds)) {
             this.logger.error(__FUNCTION__, "チャート一覧の参照に失敗しました。symbol=" + fromSymbolName
                 + " " + this.registry.getError());
-            return "参照失敗";
+            return ZIGZAG_MONITOR_CHART_LOOKUP_FAILED;
         }
 
         this.registry.removeClosedCharts(chartIds);
@@ -194,23 +195,23 @@ private:
         if (!this.registry.findExistingChart(chartIds, fromSymbolName, existingChartId)) {
             this.registry.invalidateChartList();
             this.logger.error(__FUNCTION__, "既存チャートの参照に失敗しました。symbol=" + fromSymbolName);
-            return "参照失敗";
+            return ZIGZAG_MONITOR_CHART_LOOKUP_FAILED;
         }
 
         if (existingChartId > 0) {
             this.bringToFront(existingChartId, fromForceBringToFront);
-            return "既存表示";
+            return ZIGZAG_MONITOR_CHART_EXISTING;
         }
 
         int openCount = this.registry.count();
         if (openCount >= this.config.maxOpenCharts) {
-            return "上限";
+            return ZIGZAG_MONITOR_CHART_LIMIT;
         }
 
         // 起動に成功した後で管理領域が不足しないよう、先に1件分を確保する。
         if (!this.registry.reserveOpen()) {
             this.logger.error(__FUNCTION__, "チャートの管理領域を確保できません。symbol=" + fromSymbolName);
-            return "管理失敗";
+            return ZIGZAG_MONITOR_CHART_MANAGEMENT_FAILED;
         }
 
         ResetLastError();
@@ -218,24 +219,24 @@ private:
         int errorCode = GetLastError();
         if (!this.registry.finishOpen(chartId)) {
             this.logger.error(__FUNCTION__, "ChartOpen失敗。symbol=" + fromSymbolName + " error=" + IntegerToString(errorCode));
-            return "起動失敗";
+            return ZIGZAG_MONITOR_CHART_OPEN_FAILED;
         }
 
-        string displayStatus = "表示済み";
+        ENUM_ZIGZAG_MONITOR_CHART_STATUS displayStatus = ZIGZAG_MONITOR_CHART_OPENED;
         if (this.config.templateName != "") {
             ResetLastError();
             if (ChartApplyTemplate(chartId, this.config.templateName)) {
                 // trueはチャートキューへの受付であり、適用完了の確認ではない。
-                displayStatus = "テンプレ受付";
+                displayStatus = ZIGZAG_MONITOR_CHART_TEMPLATE_ACCEPTED;
             } else {
                 errorCode = GetLastError();
                 this.logger.error(__FUNCTION__, "ChartApplyTemplate失敗。symbol=" + fromSymbolName + " error=" + IntegerToString(errorCode));
-                displayStatus = "テンプレ失敗";
+                displayStatus = ZIGZAG_MONITOR_CHART_TEMPLATE_FAILED;
             }
         }
 
         this.bringToFront(chartId, fromForceBringToFront);
-        this.logger.info(__FUNCTION__, "チャート表示。symbol=" + fromSymbolName + " chartId=" + IntegerToString(chartId) + " status=" + displayStatus);
+        this.logger.info(__FUNCTION__, "チャート表示。symbol=" + fromSymbolName + " chartId=" + IntegerToString(chartId) + " status=" + ZigZagElliotMonitorChartStatus::label(displayStatus));
 
         return displayStatus;
     }

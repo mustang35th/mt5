@@ -25,16 +25,16 @@ public:
         }
 
         ZigZagElliotMonitorSymbolState *selected = fromStates.At(selectedIndex);
-        string status = "起動直前の再確認で見送り";
+        ENUM_ZIGZAG_MONITOR_CHART_STATUS status = ZIGZAG_MONITOR_CHART_RECHECK_FAILED;
         if (fromEvaluator.prepareAutoDisplay(*selected, fromSelection.barTime)) {
             status = fromCharts.openEntry(selected.symbolName, selected.result);
-            selected.chartStatus = "優先 " + status;
+            selected.chartStatus.set(status, "優先 ");
             fromSelection.recordDisplay(selected.canonicalSymbolName, status);
         } else {
-            selected.chartStatus = status;
+            selected.chartStatus.set(status);
         }
 
-        fromSelection.message += " ・ " + status;
+        fromSelection.message += " ・ " + ZigZagElliotMonitorChartStatus::label(status);
         selected.displayDirty = true;
 
         return previous != fromSelection.message;

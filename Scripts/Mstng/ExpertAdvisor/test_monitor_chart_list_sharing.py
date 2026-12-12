@@ -3,6 +3,7 @@ import re
 import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp
+from test_monitor_selection import with_chart_status
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
@@ -27,11 +28,13 @@ class MonitorChartListSharingTests(unittest.TestCase):
             'findExistingChart': 'bool findExistingChart(long[] fromChartIds,string fromSymbolName,ref long fromChartId)',
             'isProtectedChart': 'bool isProtectedChart(long fromChartId)',
             'getOpenCount': 'int getOpenCount()',
-            'openChart': 'string openChart(string fromSymbolName,bool fromForceBringToFront)',
+            'openChart': 'ENUM_ZIGZAG_MONITOR_CHART_STATUS openResult(string fromSymbolName,bool fromForceBringToFront)',
         }
         methods = ''
         for name, signature in signatures.items():
             owner = source if name in ('openChart', 'getOpenCount') else registry
+            # The shared method extractor recognizes primitive return types only.
+            owner = owner.replace("ENUM_ZIGZAG_MONITOR_CHART_STATUS openChart(", "int openChart(")
             body = method(owner, name).replace('this.registry.', 'this.').replace('::', '.').replace('__FUNCTION__', '"test"')
             body = body.replace('ENUM_TIMEFRAMES', 'int')
             body = re.sub(r'long (\w+)\[\];', r'long[] \1 = new long[0];', body)
@@ -46,6 +49,7 @@ public class Util { public static bool tester;public static bool isStrategyTeste
 public class Config {public int maxOpenCharts=3;public string templateName="test.tpl";}
 public class Logger {public void error(string name,string message){}public void info(string name,string message){}}
 public class Manager {
+ public string openChart(string symbol,bool front){return ZigZagElliotMonitorChartStatus.label(openResult(symbol,front));}
  public const int PERIOD_M1=1,PERIOD_CURRENT=0,ERR_CHART_NOT_FOUND=4103;
  public bool initialized=true,chartListSharing,chartListReady;
  public long monitorChartId=1;
@@ -113,7 +117,7 @@ public class Fixture {
  }
 }
 '''
-        self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
+        self.assertIn('OK', run_csharp(with_chart_status(fixture), '[Fixture]::Run()'))
         self.assertIn('this.registry.reset(0);', method(source, 'destroy'))
         self.assertIn('this.endChartListSharing();', method(registry, 'reset'))
         for call in ('beginChartListSharing', 'endChartListSharing'):

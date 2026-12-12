@@ -4,6 +4,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorStrengthProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
@@ -43,7 +44,7 @@ public:
     bool lastEntryIsBuy;
 
     /** 条件判定と分離したチャート表示状態。 */
-    string chartStatus;
+    ZigZagElliotMonitorChartStatus chartStatus;
 
     /** 表示内容が変化し、可視行へ反映する必要がある場合true。 */
     bool displayDirty;
@@ -84,7 +85,7 @@ public:
         this.result.reset();
         this.lastEntryTime = 0;
         this.lastEntryIsBuy = false;
-        this.chartStatus = "—";
+        this.chartStatus.set(ZIGZAG_MONITOR_CHART_NONE);
         this.displayDirty = true;
         this.signalCount = NULL;
         this.strengthProvider = NULL;

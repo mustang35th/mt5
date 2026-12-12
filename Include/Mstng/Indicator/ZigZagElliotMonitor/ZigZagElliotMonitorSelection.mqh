@@ -58,8 +58,8 @@ public:
 
         for (int i = 0; i < fromStates.Total(); i++) {
             ZigZagElliotMonitorSymbolState *state = fromStates.At(i);
-            if (state != NULL && state.chartStatus == "選定待ち") {
-                state.chartStatus = "前回M1見送り";
+            if (state != NULL && state.chartStatus.isWaiting()) {
+                state.chartStatus.set(ZIGZAG_MONITOR_CHART_EXPIRED);
                 state.displayDirty = true;
             }
         }
@@ -98,11 +98,11 @@ public:
             entryCount++;
             state.displayDirty = true;
             if (!fromEvaluator.prepareAutoDisplay(*state, this.barTime)) {
-                state.chartStatus = "選定除外（気配・足・spread）";
+                state.chartStatus.set(ZIGZAG_MONITOR_CHART_EXCLUDED);
                 continue;
             }
 
-            state.chartStatus = "候補（非選定）";
+            state.chartStatus.set(ZIGZAG_MONITOR_CHART_CANDIDATE);
             if (bestIndex < 0) {
                 bestIndex = i;
                 continue;
@@ -128,7 +128,7 @@ public:
         ZigZagElliotMonitorSymbolState *best = fromStates.At(bestIndex);
         this.message = "優先 " + best.canonicalSymbolName + " ・ " + best.result.priority.getReason();
         if (!fromAutoOpen) {
-            best.chartStatus = "優先候補（自動表示OFF）";
+            best.chartStatus.set(ZIGZAG_MONITOR_CHART_BEST_OFF);
             this.message = "自動表示OFF ・ " + this.message;
             return -1;
         }
@@ -139,9 +139,8 @@ public:
     /**
      * 実際にチャートを確保できた場合だけ、次回同点時の維持対象にする。
      */
-    void recordDisplay(const string fromSymbol, const string fromStatus) {
-        if (fromStatus == "既存表示" || fromStatus == "表示済み"
-                || fromStatus == "テンプレ受付" || fromStatus == "テンプレ失敗") {
+    void recordDisplay(const string fromSymbol, const ENUM_ZIGZAG_MONITOR_CHART_STATUS fromStatus) {
+        if (ZigZagElliotMonitorChartStatus::hasChart(fromStatus)) {
             this.displayedSymbol = fromSymbol;
         }
     }

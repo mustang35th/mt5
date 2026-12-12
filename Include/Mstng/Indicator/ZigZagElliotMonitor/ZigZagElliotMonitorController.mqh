@@ -3,14 +3,14 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAutoDisplay.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultApplier.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAutoDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluator.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultApplier.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorScanCycle.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSelection.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
@@ -376,15 +376,15 @@ private:
             }
 
             if (state.symbolName == "") {
-                state.chartStatus = "手動 銘柄なし";
+                state.chartStatus.set(ZIGZAG_MONITOR_CHART_NO_SYMBOL, "手動 ");
             } else {
-                string status = this.chartManager.openManual(state.symbolName);
-                state.chartStatus = "手動 " + status;
+                ENUM_ZIGZAG_MONITOR_CHART_STATUS status = this.chartManager.openManual(state.symbolName);
+                state.chartStatus.set(status, "手動 ");
                 this.selection.recordDisplay(state.canonicalSymbolName, status);
             }
 
             this.logger.info(__FUNCTION__, "手動表示結果。symbol=" + state.canonicalSymbolName
-                + " actualSymbol=" + state.symbolName + " status=" + state.chartStatus);
+                + " actualSymbol=" + state.symbolName + " status=" + state.chartStatus.getText());
             this.updateView();
 
             return;
