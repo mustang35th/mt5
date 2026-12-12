@@ -5,6 +5,7 @@ added. The shared daily-range helper is expanded for the TodayRate comparison.
 """
 import hashlib
 import re
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -48,8 +49,15 @@ class AdoptedQuoteContractTest(unittest.TestCase):
             cls.rate, "void updateDailyRangeAndLabels(const int fromDigits)"
         )
 
-    def test_legacy_analyze_method_is_byte_unchanged(self):
-        self.assertEqual(fingerprint(method_body(self.elliot, "void analyze()")),
+    def test_legacy_analyze_unchanged_except_debug_guards(self):
+        body = method_body(self.elliot, "void analyze()")
+        # Only remove guards around the two debug calls. Keep the original fingerprint.
+        expanded, guards = re.subn(
+            r"        if \(this\.logger\.isDebugOutputEnabled\(\)\) \{\n"
+            r"            (this\.logger\.debug\([^\n]+\);)\n        \}",
+            r"        \1", body)
+        self.assertEqual(guards, 2)
+        self.assertEqual(fingerprint(expanded),
                          "6439dd4b770aa3d8cb42c0a3498f3825981e4c3a1aa09bcb76f134c0d260b726")
 
     def test_legacy_today_rate_update_still_uses_original_path(self):
@@ -62,8 +70,16 @@ class AdoptedQuoteContractTest(unittest.TestCase):
 
     def test_legacy_rate_body_unchanged_after_helper_expansion(self):
         body = method_body(self.rate, "void updateValues()")
+        daily = method_body(self.rate, "void updateDailyRange()")
+        labels = method_body(self.rate, "void updateLabels(")
+        helper = self.range_helper.replace(
+            "this.updateDailyRange();", textwrap.indent(daily, "    ").strip()
+        ).replace(
+            "this.updateLabels(fromDigits, isDailyRangeAvailable);",
+            labels.replace("fromDailyRangeAvailable", "isDailyRangeAvailable").strip()
+        )
         expanded = body.replace("this.updateDailyRangeAndLabels(digits);",
-                                self.range_helper.replace("fromDigits", "digits").strip())
+                                helper.replace("fromDigits", "digits").strip())
         self.assertEqual(fingerprint(expanded),
                          "3d393153600ef66ea78fcafbc9c10b3781139edcaf65bab1f2c91d77854ee822")
 

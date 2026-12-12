@@ -119,3 +119,47 @@ public struct Metrics {
  }
 }
 """, "[Row]::Check()")
+
+    def test_analysis_lifetime_is_per_symbol_and_empty_while_in_use(self):
+        src = read(IND / "H1ElliotObservationAllController.mqh")
+        methods = src[src.index("    ElliotAll *acquireAnalysis("):]
+        methods = methods[:methods.index("\n    }", methods.index("    void recycleAnalysis(")) + 6]
+        methods = methods.replace("const int", "int").replace("ElliotAll *", "ElliotAll ").replace("&fromContext", "fromContext")
+        methods = methods.replace("NULL", "null").replace("delete analysis;", "analysis.Dispose();")
+        methods = methods.replace("delete fromAnalysis;", "fromAnalysis.Dispose();")
+        run_csharp("""
+using System;
+public class MarketContext {
+ public string symbolName,timeFrameLabel="M5"; public int digits=3,timeFrame=5;
+}
+public class ElliotAll {
+ public MarketContext marketContext;public bool disposed=false;public int resets=0;
+ public ElliotAll(MarketContext market){marketContext=market;}
+ public void resetForAnalysis(){resets++;}
+ public void Dispose(){disposed=true;}
+}
+public class Fixture {
+ ElliotAll[] availableAnalyses=new ElliotAll[28];bool m5=true;
+ public bool isM5(){return m5;}
+""" + methods.replace("this.observationProfile.", "this.") + """
+ public void Run(){
+  var market=new MarketContext{symbolName="USDJPY"};
+  var first=acquireAnalysis(0,market);
+  recycleAnalysis(0,first);
+  if(first.resets!=1||acquireAnalysis(1,market)==first)throw new Exception("cross-symbol");
+  if(acquireAnalysis(0,market)!=first||availableAnalyses[0]!=null)throw new Exception("ownership");
+  first.Dispose();
+  var next=acquireAnalysis(0,market);
+  if(next==first)throw new Exception("failed object reused");
+  recycleAnalysis(0,next);
+  var other=acquireAnalysis(0,new MarketContext{symbolName="EURUSD",digits=5});
+  if(other==next||!next.disposed)throw new Exception("context change");
+  m5=false;recycleAnalysis(0,other);
+  if(!other.disposed||availableAnalyses[0]!=null)throw new Exception("H1 retained");
+ }
+}
+""", "(New-Object Fixture).Run()")
+        capture = src.split("void capturePendingObservation(", 1)[1].split("\n    }", 1)[0]
+        self.assertLess(capture.index("this.acquireAnalysis("), capture.index("setOscillatorHandlePool("))
+        self.assertLess(capture.index("this.correctionCapture.capture("), capture.index("this.recycleAnalysis("))
+        self.assertLess(src.index("delete this.availableAnalyses[i]"), src.index("delete this.oscillatorHandleManager"))

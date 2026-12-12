@@ -51,6 +51,10 @@ public:
     ) : observationProfile(fromAnchorTimeFrame) {
         this.symbolNameInfoAll = NULL;
         this.oscillatorHandleManager = NULL;
+        for (int i = 0; i < ArraySize(this.availableAnalyses); i++) {
+            this.availableAnalyses[i] = NULL;
+        }
+
         this.databaseContext = NULL;
         this.m5DatabaseContext = NULL;
         this.databaseRejected = false;
@@ -330,6 +334,12 @@ public:
         this.correctionCapture.close();
         this.releaseDatabase(false);
         this.writerLock.release();
+        for (int i = 0; i < ArraySize(this.availableAnalyses); i++) {
+            if (this.availableAnalyses[i] != NULL) {
+                delete this.availableAnalyses[i];
+                this.availableAnalyses[i] = NULL;
+            }
+        }
 
         if (this.oscillatorHandleManager != NULL) {
             delete this.oscillatorHandleManager;
@@ -407,6 +417,9 @@ private:
 
     /** 全対象シンボルの共有オシレーターハンドル管理。 */
     OscillatorHandleManager *oscillatorHandleManager;
+
+    /** 通常観測の固定後に初期化したM5分析領域。銘柄ごとに最大1件。 */
+    ElliotAll *availableAnalyses[28];
 
     /** インスタンス生成時に固定する観測基準足・保存契約。 */
     ZigZagElliotObservationProfile observationProfile;
@@ -1233,6 +1246,40 @@ private:
     }
 
     /**
+     * 所有権を呼出側へ移し、失敗時は従来どおり呼出側で破棄する。
+     * 異なる市場・時間足・価格桁数で作成した領域は使い回さない。
+     */
+    ElliotAll *acquireAnalysis(const int fromIndex, MarketContext &fromContext) {
+        ElliotAll *analysis = this.availableAnalyses[fromIndex];
+        this.availableAnalyses[fromIndex] = NULL;
+        if (analysis != NULL) {
+            if (analysis.marketContext.symbolName == fromContext.symbolName
+                    && analysis.marketContext.timeFrame == fromContext.timeFrame
+                    && analysis.marketContext.timeFrameLabel == fromContext.timeFrameLabel
+                    && analysis.marketContext.digits == fromContext.digits) {
+                return analysis;
+            }
+
+            delete analysis;
+        }
+
+        return new ElliotAll(fromContext);
+    }
+
+    /**
+     * 通常観測と補正情報の固定後に結果・ハンドル参照を消去し、次回のM5分析に備える。
+     */
+    void recycleAnalysis(const int fromIndex, ElliotAll *fromAnalysis) {
+        if (!this.observationProfile.isM5()) {
+            delete fromAnalysis;
+            return;
+        }
+
+        fromAnalysis.resetForAnalysis();
+        this.availableAnalyses[fromIndex] = fromAnalysis;
+    }
+
+    /**
      * 1通貨の分析待ちH1について分析し、固定SnapshotをFIFOへ追加する。
      *
      * @param fromIndex 対象通貨インデックス
@@ -1337,7 +1384,7 @@ private:
             return;
         }
 
-        ElliotAll *elliotAll = new ElliotAll(marketContext);
+        ElliotAll *elliotAll = this.acquireAnalysis(fromIndex, marketContext);
 
         if (elliotAll == NULL) {
             this.symbolRetryCounts[fromIndex]++;
@@ -1560,8 +1607,8 @@ private:
                 this.logger.error(__FUNCTION__, "Correction snapshot allocation failed; original observation is retained");
             }
         }
-        delete elliotAll;
 
+        this.recycleAnalysis(fromIndex, elliotAll);
         queueItem.symbolName = symbolName;
         queueItem.anchorBarTime = targetH1BarTime;
 
