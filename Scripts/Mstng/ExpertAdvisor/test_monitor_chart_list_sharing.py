@@ -10,7 +10,12 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 class MonitorChartListSharingTests(unittest.TestCase):
     def test_scope_mutation_failures_and_fresh_manual_access(self):
         source = (DIRECTORY / 'ZigZagElliotMonitorChartManager.mqh').read_text(encoding='utf-8-sig')
+        registry = (DIRECTORY / 'ZigZagElliotMonitorChartRegistry.mqh').read_text(encoding='utf-8-sig')
         signatures = {
+            'count': 'int count()',
+            'reserveOpen': 'bool reserveOpen()',
+            'finishOpen': 'bool finishOpen(long fromChartId)',
+            'getError': 'string getError()',
             'beginChartListSharing': 'void beginChartListSharing()',
             'endChartListSharing': 'void endChartListSharing()',
             'invalidateChartList': 'void invalidateChartList()',
@@ -26,7 +31,8 @@ class MonitorChartListSharingTests(unittest.TestCase):
         }
         methods = ''
         for name, signature in signatures.items():
-            body = method(source, name).replace('::', '.').replace('__FUNCTION__', '"test"')
+            owner = source if name in ('openChart', 'getOpenCount') else registry
+            body = method(owner, name).replace('this.registry.', 'this.').replace('::', '.').replace('__FUNCTION__', '"test"')
             body = body.replace('ENUM_TIMEFRAMES', 'int')
             body = re.sub(r'long (\w+)\[\];', r'long[] \1 = new long[0];', body)
             body = re.sub(r'(ArrayFree|ArrayResize|ArrayCopy)\(([^,\)]+)', r'\1(ref \2', body)
@@ -108,7 +114,10 @@ public class Fixture {
 }
 '''
         self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
-        self.assertIn('this.endChartListSharing();', method(source, 'destroy'))
+        self.assertIn('this.registry.reset(0);', method(source, 'destroy'))
+        self.assertIn('this.endChartListSharing();', method(registry, 'reset'))
+        for call in ('beginChartListSharing', 'endChartListSharing'):
+            self.assertIn(f'this.registry.{call}();', method(source, call))
 
 
 if __name__ == '__main__':
