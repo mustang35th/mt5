@@ -4,6 +4,8 @@
 #ifndef MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 #define MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 
+#include <Mstng\Draw\WaveDrawTiming.mqh>
+
 /**
  * 同一時間足の連続した文字描画で、取得済みの画面情報と計測用フォントを共用する。
  * 描画の開始ごとに生成し、途中で別の計測用フォントを設定する処理とは共用しない。
@@ -257,6 +259,7 @@ public:
      * @param fromContext 呼び出し間で別の計測用フォントを設定しない描画用情報。
      * @param fromHideRightOutsideAnchor 右端補正時、元の基準位置が画面右端以上なら非表示にする。
      * @param fromAdjustRightBoundary falseの場合、右画面外の除外だけ行い、表示時刻を補正しない。
+     * @param fromTiming エリオットラベルの文字計測を右端補正から分ける場合の計測先。
      * @return 補正不要、または境界内の表示時刻を取得できた場合true。
      */
     static bool fitTime(
@@ -269,7 +272,8 @@ public:
         const bool fromCenterAnchor,
         DrawChartTextContext &fromContext,
         const bool fromHideRightOutsideAnchor = false,
-        const bool fromAdjustRightBoundary = true
+        const bool fromAdjustRightBoundary = true,
+        WaveDrawTiming *fromTiming = NULL
     ) {
         if (fromReservedRightWidth <= 0 || fromText == "") {
             return true;
@@ -288,10 +292,13 @@ public:
             return true;
         }
 
+        WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
         uint textWidth = 0;
         uint textHeight = 0;
-        if (!fromContext.prepareFont(fromFont, fromFontSize)
-                || !TextGetSize(fromText, textWidth, textHeight) || textWidth == 0) {
+        bool measured = fromContext.prepareFont(fromFont, fromFontSize)
+            && TextGetSize(fromText, textWidth, textHeight) && textWidth > 0;
+        WaveDrawTiming::markLabel(fromTiming, waveLabelMeasure);
+        if (!measured) {
             return false;
         }
 

@@ -4,6 +4,7 @@ import unittest
 
 from test_elliot_panel import API, live_fixture, panel_data_fixture, table_fixture
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_wave_draw_timing import label_fixture
 
 
 def adapt(body):
@@ -29,7 +30,7 @@ class ElliotParentChartTests(unittest.TestCase):
  public string getTextSimple(){return "▲"+elliotLabel+(String.IsNullOrEmpty(subElliotLabel) ? "" : "."+subElliotLabel);}
 """)
         live = live.replace("public class StringUtil {", "public class StringUtil {public static string zeroPadding(int value,int length){return value.ToString().PadLeft(length,'0');}")
-        program = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
+        program = ("using System.Collections.Generic;using System.Linq;\n"
                    + API + table_fixture() + panel_data_fixture() + live + r'''
 public class ElliotChartParentLabel : MqlApi {
  public const int ELLIOT_PARENT_LATEST_POINT=0,ELLIOT_PARENT_LATEST_WAVE=1,ELLIOT_PARENT_VISIBLE_RANGE=2;
@@ -45,7 +46,7 @@ public class DrawChartTextContext {
  }
 }
 public class DrawChartTextBounds {
- public static bool fitTime(long time,double price,string text,string font,int size,int width,bool center,DrawChartTextContext context,bool outside,bool adjust){return true;}
+ public static bool fitTime(long time,double price,string text,string font,int size,int width,bool center,DrawChartTextContext context,bool outside,bool adjust,WaveDrawTiming timing){return true;}
 }
 public class Constant {public const string PREFIX="Legacy-";}
 public class DrawUtil {public static void setText(string name,string font,int color,int size,string text,long time,double price){}}
@@ -80,7 +81,7 @@ public class Fixture : MqlApi {
  public int formatted;
  public string getPointInfoText(ZigZagPoint point){formatted++;return "DETAIL "+point.getTextSimple();}
  public double getDrawPrice(long time,double price,double level,int size,int lane,DrawChartTextContext context){return price;}
- public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext){
+ public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
 ''' + draw + r'''
  }
  static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
@@ -202,7 +203,7 @@ public class Fixture : MqlApi {
  }
 }
 ''')
-        self.assertIn("OK", run_csharp(program, "[Fixture]::Run()"))
+        self.assertIn("OK", run_csharp(label_fixture(program), "[Fixture]::Run()"))
 
 
 if __name__ == "__main__":

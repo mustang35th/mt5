@@ -2,9 +2,15 @@
 import re
 import unittest
 
-from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
+from test_mtf3in3_factory_config import ROOT, class_fixture, method, run_csharp, syntax
 
 DRAW = ROOT / "Include/Mstng/Draw"
+
+
+def with_check_schedule(source):
+    schedule = (DRAW / "DrawObjectCheckSchedule.mqh").read_text(encoding="utf-8-sig")
+    body = class_fixture(schedule, "DrawObjectCheckSchedule").replace(" : MqlApi", "")
+    return source.replace("DrawObjectCheckSchedule checks(", "var checks=new DrawObjectCheckSchedule(") + body
 
 
 def methods(source, signatures):
@@ -39,6 +45,7 @@ public class Api {
  public const string __FUNCTION__="fixture";
  public static Dictionary<string,Item> chart=new Dictionary<string,Item>();
  public static List<string> order=new List<string>();
+ public static List<string> probes=new List<string>();
  public static int creates,deletes,moves,sets,finds,bulk,failProperty=-1,deleteCountdown=-1;
  public static bool failCreate,failMove,failResize,failBulk;
  public static ulong now=1;
@@ -53,7 +60,7 @@ public class Api {
   bulk++;if(failBulk){failBulk=false;return -1;}
   foreach(string name in order.ToArray()) if(name.StartsWith(prefix)){chart.Remove(name);order.Remove(name);}return 0;
  }
- public static int ObjectFind(int chartId,string name){finds++;return chart.ContainsKey(name)?0:-1;}
+ public static int ObjectFind(int chartId,string name){finds++;probes.Add(name);return chart.ContainsKey(name)?0:-1;}
  public static bool ObjectDelete(int chartId,string name){
   deletes++;if(deleteCountdown>=0 && deleteCountdown--==0)return false;
   order.Remove(name);return chart.Remove(name);
@@ -78,7 +85,7 @@ public class Api {
  public static bool ObjectSetString(int id,string name,int property,string value){return Set(name,property,0,value);}
  public static bool ObjectSetString(int id,string name,int property,int index,string value){return Set(name,property,index,value);}
  public static bool ObjectSetDouble(int id,string name,int property,int index,double value){return Set(name,property,index,value);}
- public static void ResetCounts(){creates=deletes=moves=sets=finds=bulk=0;}
+ public static void ResetCounts(){creates=deletes=moves=sets=finds=bulk=0;probes.Clear();}
  public static int Calls(){return creates+deletes+moves+sets+finds+bulk;}
  public static void Check(bool value,string message){if(!value)throw new Exception(message);}
 }
@@ -113,7 +120,7 @@ def fixture():
         ("setFibonacciExpansionDefaultLevels", "static void setFibonacciExpansionDefaultLevels(string objectName,int lineColor,int lineStyle,int lineSize,int chartId)"),
         ("setFibonacciExpansionLevel", "static void setFibonacciExpansionLevel(string objectName,int levelIndex,double levelValue,string levelText,int lineColor,int lineStyle,int lineSize,int chartId)"),
     ))
-    return API + value + cache + "public class Legacy : Api {\n" + legacy + "}\n"
+    return with_check_schedule(API + value + cache + "public class Legacy : Api {\n" + legacy + "}\n")
 
 
 SETUP = r'''
@@ -133,6 +140,54 @@ public class Fixture : Api {
 
 
 class WaveObjectCacheTests(unittest.TestCase):
+    def test_existence_checks_spread_over_draws_without_skipping_objects(self):
+        source = fixture() + SETUP + r'''
+ static void Many(Cache cache){
+  cache.begin();
+  for(int i=0;i<120;i++)cache.addText("Wave"+i,"MS Gothic",10,12,"M5 3",100+i,1);
+  Check(cache.apply(),"draw 120 labels");
+ }
+ public static string Run(){
+  foreach(int seconds in new[]{5,15,20,30}){
+   Cache cache=new Cache();now=55001;Many(cache);ResetCounts();
+   now=59999;Many(cache);Check(Calls()==0,"no check in same slot");
+   now=55001;
+   var seen=new HashSet<string>();
+   for(int i=0;i<60/seconds;i++){
+    now+=(ulong)seconds*1000;ResetCounts();Many(cache);
+    Check(finds==seconds*2 && Calls()==finds,"only due groups checked at "+seconds+" seconds");
+    foreach(string name in probes)Check(seen.Add(name),"duplicate probe in one cycle");
+    ResetCounts();Many(cache);Check(Calls()==0,"redraw does not repeat a slot");
+   }
+   Check(seen.SetEquals(order),"all names checked across minute wrap");
+   now+=180000;ResetCounts();Many(cache);Check(finds==120,"long pause checks each object once");
+   now--;ResetCounts();Many(cache);Check(finds==120,"clock rollback inside one slot");
+   cache.clear();
+  }
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_missing_object_and_interrupted_suffix_recreation(self):
+        source = fixture() + SETUP + r'''
+ public static string Run(){
+  Cache cache=new Cache();now=0;Check(Draw(cache),"first draw at tick zero");
+  chart.Remove(Name("Price"));order.Remove(Name("Price"));
+  now=10000;ResetCounts();Check(Draw(cache) && finds==2 && creates==0,"unrelated groups only");
+  now=15000;deleteCountdown=0;ResetCounts();Check(!Draw(cache),"suffix delete failure");
+  ResetCounts();Check(Draw(cache) && creates==2,"retry missing anchor without waiting for next cycle");
+  Ordered("Wave","Line","Price","FE");
+  now=20000;ResetCounts();Check(Draw(cache) && finds==1 && probes[0]==Name("FE"),"next group");
+  cache.invalidate(Name("Line"));ResetCounts();Check(Draw(cache) && creates==3,"manual edit still immediate");
+  Ordered("Wave","Line","Price","FE");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_parent_tooltip_changes_failure_retry_and_removal(self):
         source = fixture() + SETUP + r'''
  public static string Run(){

@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_WAVE_OBJECT_CACHE_MQH
 
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\DrawObjectCheckSchedule.mqh>
 
 /**
  * 波動文字・水平線・FEの描画要求と反映値を保持する。
@@ -55,7 +56,7 @@ struct DrawWaveObjectValue {
 
 /**
  * 描画順を保ち、波動文字・水平線・FEの変化した設定だけを送信する。
- * 構成変更位置以降は作り直し、通常更新では同期取得を行わない。
+ * 構成変更位置以降は作り直し、消失確認の同期取得は描画ごとに分散する。
  */
 class DrawWaveObjectCache {
 public:
@@ -160,19 +161,22 @@ public:
 
         int oldCount = ArraySize(this.applied);
         int count = ArraySize(this.requested);
+
         ulong nowTick = GetTickCount64();
-        bool verifyObjects = this.lastVerifyTick == 0 || nowTick < this.lastVerifyTick
-            || nowTick - this.lastVerifyTick >= 60000;
-        if (verifyObjects) {
-            this.lastVerifyTick = nowTick;
-        }
+        DrawObjectCheckSchedule checks(this.lastVerifyTick, nowTick);
+        this.lastVerifyTick = nowTick;
 
         int retainedCount = 0;
         while (retainedCount < oldCount && retainedCount < count) {
             if (!this.applied[retainedCount].valid
                     || this.applied[retainedCount].name != this.requested[retainedCount].name
-                    || this.applied[retainedCount].type != this.requested[retainedCount].type
-                    || (verifyObjects && ObjectFind(0, this.applied[retainedCount].name) < 0)) {
+                    || this.applied[retainedCount].type != this.requested[retainedCount].type) {
+                break;
+            }
+
+            if (checks.isDue(retainedCount) && ObjectFind(0, this.applied[retainedCount].name) < 0) {
+                // 後続の削除で失敗しても次回の描画で復旧を再試行する。
+                this.applied[retainedCount].valid = false;
                 break;
             }
 
@@ -187,7 +191,7 @@ public:
             this.applied[i].valid = false;
         }
 
-        if (ArrayResize(this.applied, count) != count) {
+        if (oldCount != count && ArrayResize(this.applied, count) != count) {
             return false;
         }
 
@@ -195,12 +199,14 @@ public:
         for (int i = 0; i < count; i++) {
             if (i >= retainedCount) {
                 this.applied[i] = this.requested[i];
-                this.applied[i].valid = false;
                 if (!this.create(this.requested[i])) {
+                    this.applied[i].valid = false;
                     succeeded = false;
-                    continue;
                 }
-            } else if (!this.update(this.applied[i], this.requested[i], false)) {
+                continue;
+            }
+
+            if (!this.update(this.applied[i], this.requested[i], false)) {
                 this.applied[i].valid = false;
                 succeeded = false;
                 continue;
@@ -245,7 +251,7 @@ private:
     /** 要求配列の準備に失敗した場合true。 */
     bool requestFailed;
 
-    /** 消失確認を最後に行った時刻。 */
+    /** 前回の差分反映時刻。経過した消失確認の組を求める。 */
     ulong lastVerifyTick;
 
     /** 今回の要求値。 */
@@ -366,7 +372,7 @@ private:
             }
         }
 
-        if (fromNext.type == OBJ_EXPANSION) {
+        if (fromNext.type == OBJ_EXPANSION && (colorChanged || sizeChanged || styleChanged)) {
             for (int i = 0; i < 5; i++) {
                 if ((colorChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELCOLOR, i, fromNext.drawColor))
                         || (sizeChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELWIDTH, i, fromNext.size))

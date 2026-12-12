@@ -39,6 +39,7 @@ public:
         ArrayInitialize(this.elapsed, 0);
         this.attempted = 0;
         this.visible = 0;
+        this.reusedPositions = 0;
     }
 
     /**
@@ -77,6 +78,13 @@ public:
     }
 
     /**
+     * 画面外を含め、座標変換を省略できた回数を数える。
+     */
+    void countReusedPosition() {
+        this.reusedPositions++;
+    }
+
+    /**
      * 外側のdrawMsを内訳と残余時間へ分解する。抑止されたログ用の文字列は作らない。
      * その他には色の組立・検索準備・失敗時の後始末・再描画要求などを含む。
      */
@@ -91,7 +99,7 @@ public:
             other = fromTotal - measured;
         }
 
-        return StringFormat(" drawLayoutMs=%.1f drawPrepareMs=%.1f drawRatesMs=%.1f drawPositionMs=%.1f drawLabelsMs=%.1f drawCleanupMs=%.1f drawPanelMs=%.1f drawHoverMs=%.1f drawOtherMs=%.1f markerAttempts=%d markersVisible=%d",
+        return StringFormat(" drawLayoutMs=%.1f drawPrepareMs=%.1f drawRatesMs=%.1f drawPositionMs=%.1f drawLabelsMs=%.1f drawCleanupMs=%.1f drawPanelMs=%.1f drawHoverMs=%.1f drawOtherMs=%.1f positionsReused=%d markerAttempts=%d markersVisible=%d",
             (double)this.elapsed[markerLayout] / 1000.0,
             (double)this.elapsed[markerPrepare] / 1000.0,
             (double)this.elapsed[markerRates] / 1000.0,
@@ -100,7 +108,7 @@ public:
             (double)this.elapsed[markerCleanup] / 1000.0,
             (double)this.elapsed[markerPanel] / 1000.0,
             (double)this.elapsed[markerHover] / 1000.0,
-            (double)other / 1000.0, this.attempted, this.visible);
+            (double)other / 1000.0, this.reusedPositions, this.attempted, this.visible);
     }
 
 private:
@@ -112,6 +120,9 @@ private:
 
     /** ラベル設定とヒット登録が成功した目印数。 */
     int visible;
+
+    /** キャッシュから取得できた座標の件数。 */
+    int reusedPositions;
 };
 
 #endif

@@ -26,6 +26,7 @@ public:
      */
     void clear() {
         ArrayFree(this.markerRates);
+        this.markerRatesReused = false;
         this.markerRateCount = 0;
         this.markerRateSymbol = "";
         this.markerRatePeriod = PERIOD_CURRENT;
@@ -46,6 +47,7 @@ public:
      */
     bool prepare(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
             const datetime fromStartTime, const datetime fromEndTime) {
+        this.markerRatesReused = false;
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
 
@@ -77,11 +79,14 @@ public:
                     }
 
                     this.markerRates[rateIndex] = latestRate[0];
+                    this.markerRatesReused = true;
 
                     return true;
                 }
                 // 前回取得時に最新足が不足していた場合は、範囲全体を取り直す。
             } else {
+                this.markerRatesReused = true;
+
                 return true;
             }
         }
@@ -109,6 +114,11 @@ public:
     }
 
     /**
+     * 前回の価格系列を再利用した場合だけtrue。最新足だけの更新を含む。
+     */
+    bool isSeriesReused() { return this.markerRatesReused; }
+
+    /**
      * 完全一致する時刻の安値を返す。履歴の隙間を近隣足で補わない。
      * @param fromLow 取得した安値。見つからない場合は0。
      * @return 対応する足を保持している場合true。
@@ -128,6 +138,9 @@ public:
 private:
     /** 描画内で共有するチャート足の時刻・安値。古い足から格納する。 */
     MqlRates markerRates[];
+
+    /** 今回の準備で価格系列を再利用した場合true。 */
+    bool markerRatesReused;
 
     /** 今回取得できたチャート足の本数。取得失敗時は0。 */
     int markerRateCount;

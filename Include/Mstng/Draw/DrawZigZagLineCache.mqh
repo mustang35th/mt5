@@ -2,6 +2,7 @@
 #define MSTNG_DRAW_ZIGZAG_LINE_CACHE_MQH
 
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\DrawObjectCheckSchedule.mqh>
 
 /**
  * ZigZag線の要求値または反映済みの値を保持する。
@@ -42,6 +43,7 @@ public:
      * 未描画状態で初期化する。
      */
     DrawZigZagLineCache() {
+        this.requestedCount = 0;
         this.initialized = false;
         this.requestFailed = false;
         this.lastVerifyTick = 0;
@@ -55,10 +57,10 @@ public:
     }
 
     /**
-     * 次回描画の要求を準備する。
+     * 要求配列の領域を保持し、今回の登録件数だけを初期化する。
      */
     void begin() {
-        ArrayResize(this.requested, 0);
+        this.requestedCount = 0;
         this.requestFailed = false;
         if (!this.initialized) {
             this.requestFailed = ObjectsDeleteAll(0, getPrefix(), 0, -1) < 0;
@@ -71,8 +73,8 @@ public:
      */
     void add(const string fromName, const datetime fromTime, const double fromPrice,
             const datetime fromEndTime, const double fromEndPrice, const color fromColor, const int fromWidth) {
-        int count = ArraySize(this.requested);
-        if (ArrayResize(this.requested, count + 1, 128) != count + 1) {
+        int count = this.requestedCount;
+        if (count >= ArraySize(this.requested) && ArrayResize(this.requested, count + 128) != count + 128) {
             this.requestFailed = true;
             return;
         }
@@ -85,6 +87,7 @@ public:
         this.requested[count].lineColor = fromColor;
         this.requested[count].width = fromWidth;
         this.requested[count].valid = true;
+        this.requestedCount++;
     }
 
     /**
@@ -97,19 +100,20 @@ public:
         }
 
         int oldCount = ArraySize(this.applied);
-        int count = ArraySize(this.requested);
+        int count = this.requestedCount;
         ulong nowTick = GetTickCount64();
-        bool verifyObjects = this.lastVerifyTick == 0 || nowTick < this.lastVerifyTick
-            || nowTick - this.lastVerifyTick >= 60000;
-        if (verifyObjects) {
-            this.lastVerifyTick = nowTick;
-        }
+        DrawObjectCheckSchedule checks(this.lastVerifyTick, nowTick);
+        this.lastVerifyTick = nowTick;
 
         int retainedCount = 0;
         while (retainedCount < oldCount && retainedCount < count) {
             if (!this.applied[retainedCount].valid
-                    || this.applied[retainedCount].name != this.requested[retainedCount].name
-                    || (verifyObjects && ObjectFind(0, this.applied[retainedCount].name) < 0)) {
+                    || this.applied[retainedCount].name != this.requested[retainedCount].name) {
+                break;
+            }
+
+            if (checks.isDue(retainedCount) && ObjectFind(0, this.applied[retainedCount].name) < 0) {
+                this.applied[retainedCount].valid = false;
                 break;
             }
 
@@ -120,28 +124,36 @@ public:
             if (!ObjectDelete(0, this.applied[i].name) && ObjectFind(0, this.applied[i].name) >= 0) {
                 return false;
             }
+
+            // 後続の削除・配列確保に失敗しても、削除済みの線を再利用しない。
+            this.applied[i].valid = false;
         }
 
-        if (ArrayResize(this.applied, count) != count) {
+        if (oldCount != count && ArrayResize(this.applied, count) != count) {
             return false;
         }
 
         bool succeeded = true;
-        for (int i = 0; i < count; i++) {
-            if (i >= retainedCount) {
-                this.applied[i] = this.requested[i];
-                this.applied[i].valid = false;
-                if (!this.create(this.requested[i])) {
-                    succeeded = false;
-                    continue;
-                }
-            } else if (!this.update(this.applied[i], this.requested[i])) {
+        for (int i = 0; i < retainedCount; i++) {
+            if (this.sameLine(this.applied[i], this.requested[i])) {
+                continue;
+            }
+
+            if (!this.update(this.applied[i], this.requested[i])) {
                 this.applied[i].valid = false;
                 succeeded = false;
                 continue;
             }
 
             this.applied[i] = this.requested[i];
+        }
+
+        for (int i = retainedCount; i < count; i++) {
+            this.applied[i] = this.requested[i];
+            if (!this.create(this.requested[i])) {
+                this.applied[i].valid = false;
+                succeeded = false;
+            }
         }
 
         return succeeded;
@@ -155,8 +167,9 @@ public:
             ObjectsDeleteAll(0, getPrefix(), 0, -1);
         }
 
-        ArrayResize(this.applied, 0);
-        ArrayResize(this.requested, 0);
+        ArrayFree(this.applied);
+        ArrayFree(this.requested);
+        this.requestedCount = 0;
         this.initialized = false;
         this.lastVerifyTick = 0;
     }
@@ -165,17 +178,29 @@ private:
     /** 初回の残存描画整理が完了した場合true。 */
     bool initialized;
 
-    /** 利用者による線削除を検出する、60秒周期の最終照合時刻。 */
+    /** 消失確認の対象を決める前回の差分反映時刻。 */
     ulong lastVerifyTick;
 
     /** 今回の描画順と要求値。 */
     DrawZigZagLineValue requested[];
+
+    /** 今回登録された線の件数。未使用の配列末尾は参照しない。 */
+    int requestedCount;
 
     /** 前回の描画順と反映済み値。 */
     DrawZigZagLineValue applied[];
 
     /** 今回の要求配列の準備に失敗した場合true。 */
     bool requestFailed;
+
+    /**
+     * 名前と順序を確認済みの線で、端点・色・幅がすべて同じか判定する。
+     */
+    bool sameLine(const DrawZigZagLineValue &fromPrevious, const DrawZigZagLineValue &fromNext) {
+        return fromPrevious.timeFrom == fromNext.timeFrom && fromPrevious.priceFrom == fromNext.priceFrom
+            && fromPrevious.timeTo == fromNext.timeTo && fromPrevious.priceTo == fromNext.priceTo
+            && fromPrevious.lineColor == fromNext.lineColor && fromPrevious.width == fromNext.width;
+    }
 
     /**
      * 既存と同じ背景・延長設定の線を作成する。

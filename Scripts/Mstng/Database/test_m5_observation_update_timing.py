@@ -81,15 +81,15 @@ public class Fixture : Api {
   draw.add(markerLabels,400000,500000);draw.add(markerLabels,500000,600000);
   draw.add(markerCleanup,600000,700000);draw.add(markerPanel,700000,800000);
   draw.add(markerHover,800000,900000);draw.add(markerHover,1000,999);
-  draw.countMarker(true);draw.countMarker(false);draw.countMarker(true);
+  draw.countMarker(true);draw.countMarker(false);draw.countMarker(true);draw.countReusedPosition();
   text=timing.finish(16000000,240001,3);
   Check(text.Contains("drawMs=1000.0"),"draw details remain inside draw total");
-  Check(text.EndsWith("drawLayoutMs=100.0 drawPrepareMs=100.0 drawRatesMs=100.0 drawPositionMs=100.0 drawLabelsMs=200.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawHoverMs=100.0 drawOtherMs=100.0 markerAttempts=3 markersVisible=2"),"accumulation, residual, failed attempts and rollback");
+  Check(text.EndsWith("drawLayoutMs=100.0 drawPrepareMs=100.0 drawRatesMs=100.0 drawPositionMs=100.0 drawLabelsMs=200.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawHoverMs=100.0 drawOtherMs=100.0 positionsReused=1 markerAttempts=3 markersVisible=2"),"accumulation, residual, failed attempts and rollback");
   timing.begin(17000000,false);timing.enter(observationDraw,17000000);
   draw=timing.getDrawTiming();draw.add(markerRates,0,999999);draw.countMarker(true);
   Check(timing.finish(17999999,300001,1)=="","fast draw does not log");
   timing.begin(18000000,false);text=timing.finish(19000000,300001,0);
-  Check(text.EndsWith("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 markerAttempts=0 markersVisible=0"),"no previous draw carried to early exit");
+  Check(text.EndsWith("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0"),"no previous draw carried to early exit");
   return "PASS";
  }
 }

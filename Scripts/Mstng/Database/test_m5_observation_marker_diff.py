@@ -4,7 +4,7 @@ import unittest
 
 from test_elliot_panel import API
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
-from test_m5_observation_marker_rates import rate_cache_fixture
+from test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
 from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
@@ -18,7 +18,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
-        methods = methods.replace("positionX, positionY) &&", "ref positionX, ref positionY) &&")
+        methods = position_syntax(methods)
         methods = methods.replace("this.shorten(", "shorten(")
         api = API.replace('return Objects.ContainsKey(name) ? 0 : -1;',
                           'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
@@ -64,8 +64,14 @@ public class Fixture : MqlApi {
  bool drawingSucceeded=true,failRates;
  ulong coordinateDelay;
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
- long SeriesInfoInteger(string symbol,int frame,int property){return 0;}
- ulong GetTickCount64(){return 0;}
+ long latest,failedPoint;
+ double latestLow=1;
+ ulong tick;
+ long SeriesInfoInteger(string symbol,int frame,int property){
+  if(latest==0)return 0;
+  return property==SERIES_LASTBAR_DATE ? latest : 1;
+ }
+ ulong GetTickCount64(){return tick;}
  string chartSymbol="EURUSD";
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  void updatePanelNavigation(M5ObservationHistoryRecord[] rows){}
@@ -74,13 +80,16 @@ public class Fixture : MqlApi {
  int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
   if(failRates)return -1;
   var values=new List<MqlRates>();int step=frame==PERIOD_H1 ? 3600 : 300;
-  for(long time=start;time<=end;time+=step)values.Add(new MqlRates{time=time});
+  for(long time=start;time<=end;time+=step)values.Add(new MqlRates{time=time,low=time==latest ? latestLow : 1});
   rates=values.ToArray();return rates.Length;
+ }
+ int CopyRates(string symbol,int frame,long start,int count,ref MqlRates[] rates){
+  return CopyRates(symbol,frame,start,start,ref rates);
  }
  bool ChartTimePriceToXY(long chart,int pane,long time,double price,ref int x,ref int y){
   Events.Add("position:"+time);
   Api.clock+=coordinateDelay;
-  x=30+(int)(time/300)+offset;y=80;return true;
+  x=30+(int)(time/300)+offset;y=(int)(80*price);return time!=failedPoint;
  }
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
@@ -164,6 +173,47 @@ public class Fixture : MqlApi {
   markerPositions.failAllocation=false;Check(draw(rows,"ready",5),"position allocation recovers");
   return "PASS";
  }
+ public string RunPositions(){
+  Objects.Clear();Width=1400;Height=900;
+  var rows=Enumerable.Range(0,391).Select(i=>new M5ObservationHistoryRecord{barTime=3600+300*i}).ToArray();
+  latest=rows.Last().barTime;
+  var timing=new M5ObservationDrawTiming();
+  Action<int> verify=expected=>{
+   ResetCounts();timing.reset();
+   Check(draw(rows,"ready",5,timing),"position draw");
+   Check(Events.Count(e=>e.StartsWith("position:"))==expected,"expected projections "+expected+" got "+Events.Count(e=>e.StartsWith("position:")));
+   Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-expected)+" "),"position reuse count");
+  };
+  verify(391);verify(0);
+  panel.saved=true;panel.time=3900;rows[0].correctionState="APPLIED";verify(0);
+  Check(Objects["Saved-Marker-3600"].texts[OBJPROP_TEXT]=="◆" && Objects["Saved-Marker-3900"].numbers[OBJPROP_COLOR]==clrGold,
+   "correction and selection refresh even on cached positions");
+  latestLow=0.75;verify(1);
+  Check(Events.Contains("position:"+latest) && markerYs[390]==72,"latest low updates only its own hit");
+  offset=8;markerPositionCache.settings[0]++;verify(391);
+  Check(markerXs[0]==50,"scroll moves hits");
+  for(int i=1;i<6;i++){markerPositionCache.settings[i]++;verify(391);}
+  for(int i=0;i<3;i++){markerPositionCache.prices[i]+=0.01;verify(391);}
+  Width--;verify(391);Height--;verify(391);verify(0);
+  tick=60000;verify(391);verify(0);
+  latest+=300;verify(391);verify(0);
+  chartSymbol="GBPJPY";verify(391);verify(0);
+  period=1;verify(391);verify(0);
+  markerPositionCache.failRead=true;verify(391);verify(391);
+  markerPositionCache.failRead=false;verify(391);verify(0);
+  markerPositionCache.failResize=true;verify(391);
+  markerPositionCache.failResize=false;verify(391);verify(0);
+  failedPoint=3900;Width++;verify(391);verify(1);
+  Check(markerCount==390 && !Objects.ContainsKey("Saved-Marker-3900"),"failed projection not retained");
+  failedPoint=0;verify(1);verify(0);
+  Check(markerCount==391,"retry restores projection and hit");
+  period=PERIOD_H1;rows=rows.Take(2).ToArray();rows[1].captureTime=4000;
+  invalidateHourRepresentatives();draw(rows,"ready",5);ResetCounts();draw(rows,"ready",5);
+  Check(!Events.Any(e=>e.StartsWith("position:")) && markerCount==1 && markerIndexes[0]==1,"cached H1 representative");
+  rows[0].captureTime=4100;invalidateHourRepresentatives();ResetCounts();draw(rows,"ready",5);
+  Check(Events.Contains("position:3600") && markerCount==1 && markerIndexes[0]==0,"new H1 representative");
+  return "PASS positions";
+ }
  public string RunPanelCache(){
   Objects.Clear();Width=1400;Height=900;ElliotPanelSavedAdapter.builds=0;
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
@@ -203,7 +253,8 @@ public class Fixture : MqlApi {
   return "PASS panel cache";
  }
 '''+rate_cache_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
-        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache()")
+        result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions()")
+        self.assertIn("PASS positions", result)
         self.assertIn("PASS panel cache", result)
 
 

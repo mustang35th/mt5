@@ -5,7 +5,7 @@
 #define MSTNG_WAVE_DRAW_TIMING_MQH
 
 /**
- * WaveDraw内で順番に完了する描画区間。
+ * WaveDrawの描画区間と、waveDrawElliot内で繰り返し集計する区間。
  */
 enum WaveDrawPhase {
     waveDrawFit,
@@ -21,6 +21,18 @@ enum WaveDrawPhase {
     waveDrawBidAsk,
     waveDrawBackground,
     waveDrawView,
+    waveLabelPrepare,
+    waveLabelLookup,
+    waveLabelPoint,
+    waveLabelText,
+    waveLabelParent,
+    waveLabelVertical,
+    waveLabelMeasure,
+    waveLabelRight,
+    waveLabelRegister,
+    waveLabelOther,
+    waveLabelHigher,
+    waveLabelCurrent,
     waveDrawPhaseCount
 };
 
@@ -52,6 +64,7 @@ public:
         ArrayInitialize(this.elapsed, 0);
         this.started = GetMicrosecondCount();
         this.previous = this.started;
+        this.labelPrevious = this.started;
     }
 
     /**
@@ -66,7 +79,52 @@ public:
         if (now >= fromTiming.previous) {
             fromTiming.elapsed[fromPhase] = now - fromTiming.previous;
         }
+
+        if (fromPhase == waveDrawZigZag) {
+            fromTiming.labelPrevious = now;
+        } else if (fromPhase == waveDrawElliot && now >= fromTiming.labelPrevious) {
+            fromTiming.elapsed[waveLabelOther] += now - fromTiming.labelPrevious;
+        }
         fromTiming.previous = now;
+    }
+
+    /**
+     * ラベル配置の区間を累積する。外側の波動描画の計測境界は動かさない。
+     *
+     * @return 時間足別の集計にも使用する区間終了時刻。計測無効なら0。
+     */
+    static ulong markLabel(WaveDrawTiming *fromTiming, const WaveDrawPhase fromPhase) {
+        if (fromTiming == NULL) {
+            return 0;
+        }
+
+        ulong now = GetMicrosecondCount();
+        if (now >= fromTiming.labelPrevious) {
+            fromTiming.elapsed[fromPhase] += now - fromTiming.labelPrevious;
+        }
+        fromTiming.labelPrevious = now;
+
+        return now;
+    }
+
+    /**
+     * setElliotの所要時間を現在足と上位足に分け、処理別の内訳とは別に集計する。
+     */
+    static void finishFrame(WaveDrawTiming *fromTiming, const ulong fromStart, const bool fromHigher) {
+        if (fromTiming == NULL) {
+            return;
+        }
+
+        ulong now = markLabel(fromTiming, waveLabelOther);
+        if (now < fromStart) {
+            return;
+        }
+
+        if (fromHigher) {
+            fromTiming.elapsed[waveLabelHigher] += now - fromStart;
+        } else {
+            fromTiming.elapsed[waveLabelCurrent] += now - fromStart;
+        }
     }
 
     /**
@@ -119,7 +177,20 @@ public:
             (double)this.peak[waveDrawClock] / 1000.0,
             (double)this.peak[waveDrawBidAsk] / 1000.0,
             (double)this.peak[waveDrawBackground] / 1000.0,
-            (double)this.peak[waveDrawView] / 1000.0);
+            (double)this.peak[waveDrawView] / 1000.0)
+            + StringFormat(" ElliotLabelDetail(prepareMs=%.1f lookupMs=%.1f pointMs=%.1f textMs=%.1f parentMs=%.1f verticalMs=%.1f measureMs=%.1f rightMs=%.1f registerMs=%.1f otherMs=%.1f higherMs=%.1f currentMs=%.1f)",
+                (double)this.peak[waveLabelPrepare] / 1000.0,
+                (double)this.peak[waveLabelLookup] / 1000.0,
+                (double)this.peak[waveLabelPoint] / 1000.0,
+                (double)this.peak[waveLabelText] / 1000.0,
+                (double)this.peak[waveLabelParent] / 1000.0,
+                (double)this.peak[waveLabelVertical] / 1000.0,
+                (double)this.peak[waveLabelMeasure] / 1000.0,
+                (double)this.peak[waveLabelRight] / 1000.0,
+                (double)this.peak[waveLabelRegister] / 1000.0,
+                (double)this.peak[waveLabelOther] / 1000.0,
+                (double)this.peak[waveLabelHigher] / 1000.0,
+                (double)this.peak[waveLabelCurrent] / 1000.0);
     }
 
 private:
@@ -128,6 +199,9 @@ private:
 
     /** 直前の計測境界。 */
     ulong previous;
+
+    /** ラベル配置の直前の計測境界。 */
+    ulong labelPrevious;
 
     /** 分析後の描画ならtrue。 */
     bool analysis;

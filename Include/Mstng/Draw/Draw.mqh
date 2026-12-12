@@ -184,7 +184,8 @@ public:
             fromClampElliotVertical,
             GetPointer(this.waveObjectCache),
             fromParentInfoVisible,
-            fromParentDisplayRange
+            fromParentDisplayRange,
+            fromTiming
         );
         WaveDrawTiming::mark(fromTiming, waveDrawElliot);
 

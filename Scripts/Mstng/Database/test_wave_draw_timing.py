@@ -18,8 +18,16 @@ def timing_fixture(path, name, enum):
     constants = ','.join(f'{key.strip()}={index}' for index, key in enumerate(values))
     body = csharp_class(path, name).replace(enum, 'int')
     body = re.sub(r'ulong (\w+)\[(\w+)\];', r'ulong[] \1=new ulong[\2];', body)
-    body = body.replace('static void mark(WaveDrawTiming *', 'public static void mark(WaveDrawTiming ')
+    body = re.sub(r'static (void|ulong) (\w+)\(WaveDrawTiming \*', r'public static \1 \2(WaveDrawTiming ', body)
     return ' public const int ' + constants + ';\n', body.replace('NULL', 'null')
+
+
+def label_fixture(program):
+    """Include the production timing class in extracted label drawing methods."""
+    phases, draw = timing_fixture(TIMING, 'WaveDrawTiming', 'WaveDrawPhase')
+    api = API.replace('public static ulong clock;', phases + 'public static ulong clock;')
+    program = re.sub(r'\b(waveLabel\w+)\b', r'Api.\1', program.replace('WaveDrawTiming::', 'WaveDrawTiming.'))
+    return api[:api.index('public class Api')] + program + api[api.index('public class Api'):] + draw
 
 
 class WaveDrawTimingTests(unittest.TestCase):
@@ -44,7 +52,9 @@ public class Fixture : Api {
   if(stats.record(stageWaveDraw,timing.total()))timing.keepPeak();
  }
  public string Run(){
-  WaveDrawTiming.mark(null,waveDrawCleanup);Check(reads==0,"disabled clock");
+  WaveDrawTiming.mark(null,waveDrawCleanup);
+  WaveDrawTiming.markLabel(null,waveLabelPoint);WaveDrawTiming.finishFrame(null,0,true);
+  Check(reads==0,"disabled clock");
   Draw(true,999999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
   Draw(true,1000000);
   Check(stats.takeLog(0).Contains("WaveDraw(count=1 maxMs=1000.0 ageMs=0)"),"threshold");
@@ -58,7 +68,7 @@ public class Fixture : Api {
   Check(stats.takeLog(60010).Contains("WaveDraw(count=4 maxMs=1600.0 ageMs=59980)"),"peak timestamp");
   text=timing.takeLog();
   Check(text.Contains("path=redraw fitMs=0.0") && text.Contains("zigzagMs=1590.0") &&
-        text.EndsWith("viewMs=10.0)"),"first maximum retained, no prior FIT");
+        text.Contains("viewMs=10.0) ElliotLabelDetail("),"first maximum retained, no prior FIT");
   Check(timing.takeLog()=="","duplicate details");
   Draw(true,2000000);timing.reset();stats.reset();
   Check(timing.takeLog()=="" && !stats.isLogDue(70000),"pending data after reset");
@@ -66,6 +76,44 @@ public class Fixture : Api {
  }
 }
 '''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_label_breakdown_and_frame_subtotals_follow_same_peak(self):
+        source = label_fixture(r'''
+public class Fixture : Api {
+ public string Run(){
+  var timing=new WaveDrawTiming();
+  timing.begin(false);
+  clock=100000;WaveDrawTiming.mark(timing,waveDrawZigZag);
+  clock+=10000;WaveDrawTiming.markLabel(timing,waveLabelPrepare);
+  for(int i=0;i<3;i++){
+   clock+=1000;ulong start=WaveDrawTiming.markLabel(timing,waveLabelLookup);
+   clock+=2000;WaveDrawTiming.markLabel(timing,waveLabelPoint);
+   clock+=3000;WaveDrawTiming.markLabel(timing,waveLabelText);
+   clock+=4000;WaveDrawTiming.markLabel(timing,waveLabelParent);
+   clock+=5000;WaveDrawTiming.markLabel(timing,waveLabelVertical);
+   clock+=6000;WaveDrawTiming.markLabel(timing,waveLabelRight);
+   clock+=7000;WaveDrawTiming.markLabel(timing,waveLabelMeasure);
+   clock+=8000;WaveDrawTiming.markLabel(timing,waveLabelRight);
+   clock+=9000;WaveDrawTiming.markLabel(timing,waveLabelRegister);
+   clock+=1000;WaveDrawTiming.finishFrame(timing,start,i<2);
+  }
+  clock+=4000;WaveDrawTiming.mark(timing,waveDrawElliot);
+  clock+=900000;WaveDrawTiming.mark(timing,waveDrawHorizontal);
+  Check(timing.total()==100000+152000+900000,"independent outer boundaries");
+  timing.keepPeak();timing.begin(true);
+  WaveDrawTiming.mark(timing,waveDrawZigZag);
+  clock+=5000;WaveDrawTiming.markLabel(timing,waveLabelPoint);
+  WaveDrawTiming.mark(timing,waveDrawElliot);
+  string text=timing.takeLog();
+  Check(text.Contains("elliotMs=152.0 horizontalMs=900.0"),"outer phase");
+  Check(text.EndsWith("ElliotLabelDetail(prepareMs=10.0 lookupMs=3.0 pointMs=6.0 textMs=9.0 parentMs=12.0 verticalMs=15.0 measureMs=21.0 rightMs=42.0 registerMs=27.0 otherMs=7.0 higherMs=90.0 currentMs=45.0)"),"nested phases");
+  timing.keepPeak();text=timing.takeLog();
+  Check(text.Contains("pointMs=5.0 textMs=0.0") && text.Contains("higherMs=0.0 currentMs=0.0"),"reset");
+  return "PASS";
+ }
+}
+''')
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
 
     def test_production_phase_boundaries_and_flush(self):

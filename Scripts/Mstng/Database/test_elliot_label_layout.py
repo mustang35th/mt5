@@ -3,6 +3,7 @@ import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_wave_draw_timing import label_fixture
 
 DRAW = ROOT / "Include/Mstng/Draw"
 
@@ -22,7 +23,6 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         price = price.replace("xPosition, yPosition)", "out xPosition, out yPosition)")
         price = re.sub(r"subWindow,\s*drawTime,\s*convertedPrice", "out subWindow,out drawTime,out convertedPrice", price)
         program = r'''
-using System;
 using datetime=System.Int64;
 public class Chart {
  public static int projections,measurements;
@@ -57,7 +57,7 @@ public class Fixture : Chart {
  double DrawPrice(long time,double price,double level,int fromFontSize,int fromEdgeLane,Context fromContext){
 ''' + price + r'''
  }
- bool Fit(ref long fromTime,double fromPrice,Context fromContext,bool fromAdjustRightBoundary=true){
+ bool Fit(ref long fromTime,double fromPrice,Context fromContext,bool fromAdjustRightBoundary=true,WaveDrawTiming fromTiming=null){
   int fromReservedRightWidth=100,fromFontSize=12;string fromText="wave",fromFont="font";
   bool fromHideRightOutsideAnchor=true,fromCenterAnchor=true;
 ''' + fit + r'''
@@ -87,14 +87,14 @@ public class Fixture : Chart {
  }
 }
 '''
-        self.assertIn("PASS", run_csharp(program, "(New-Object Fixture).Run()"))
+        self.assertIn("PASS", run_csharp(label_fixture(program), "(New-Object Fixture).Run()"))
 
     def test_production_draw_preserves_original_higher_to_current_order(self):
         source = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
         body = method(source, "draw").replace("::", ".").replace("NULL", "null")
         body = body.replace("Elliot *elliot", "Elliot elliot")
         program = r'''
-using System;using System.Collections.Generic;
+using System.Collections.Generic;
 public class Market {public int timeFrame=5;public string symbolName="USDJPY";}
 public class Elliot {public int index;public Elliot(int value){index=value;}}
 public class ElliotAll {
@@ -116,12 +116,14 @@ public class Fixture {
  public int getLayoutHigherTimeFrameDisplayCount(){return 3;}
  public void setLabel(){}public void setElliotTable(){}
  public static string IntegerToString(int value){return value.ToString();}
- public void setElliot(Elliot elliot,string name,int size,double up,double down,int lane){events.Add("wave"+elliot.index);}
+ public void setElliot(Elliot elliot,string name,int size,double up,double down,int lane,WaveDrawTiming timing){
+  events.Add("wave"+elliot.index);Api.clock+=(ulong)(elliot.index+1)*1000;
+ }
  public bool parentInfoVisible;public int parentDisplayRange;
  public class Constant {public const string PREFIX="Legacy-";}
  public static void ObjectsDeleteAll(int chart,string prefix,int window,int type){}
  public void draw(ElliotAll fromElliotAll,bool fromIsElliotInfoVisible,bool fromClampVertical,
- DrawWaveObjectCache fromWaveObjectCache,bool fromParentInfoVisible,int fromParentDisplayRange){
+ DrawWaveObjectCache fromWaveObjectCache,bool fromParentInfoVisible,int fromParentDisplayRange,WaveDrawTiming fromTiming=null){
 ''' + body + r'''
  }
  public static string Run(){
@@ -130,13 +132,16 @@ public class Fixture {
   if(String.Join(",",fixture.events)!="wave3,wave2,wave1,wave0")throw new Exception("original higher-first order");
   fixture.events.Clear();fixture.draw(all,true,false,null,false,2);
   if(String.Join(",",fixture.events)!="wave3,wave2,wave1,wave0")throw new Exception("parent hidden preserves original order");
-  fixture.events.Clear();all.missing=1;fixture.draw(all,true,false,null,true,2);
+  var timing=new WaveDrawTiming();timing.begin(true);WaveDrawTiming.mark(timing,Api.waveDrawZigZag);
+  fixture.events.Clear();all.missing=1;fixture.draw(all,true,false,null,true,2,timing);
   if(String.Join(",",fixture.events)!="wave3,wave2,wave0")throw new Exception("missing timeframe keeps original order");
+  WaveDrawTiming.mark(timing,Api.waveDrawElliot);timing.keepPeak();
+  if(!timing.takeLog().Contains("higherMs=7.0 currentMs=1.0"))throw new Exception("timeframe totals");
   return "OK";
  }
 }
 '''
-        self.assertIn("OK", run_csharp(program, "[Fixture]::Run()"))
+        self.assertIn("OK", run_csharp(label_fixture(program), "[Fixture]::Run()"))
 
 
 if __name__ == "__main__":

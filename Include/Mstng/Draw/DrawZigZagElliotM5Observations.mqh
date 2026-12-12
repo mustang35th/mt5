@@ -12,6 +12,7 @@
 #include <Mstng\Draw\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\MarkerHitIndex.mqh>
+#include <Mstng\Draw\MarkerPositionCache.mqh>
 #include <Mstng\Draw\MarkerPriceCache.mqh>
 
 /**
@@ -103,6 +104,7 @@ public:
         this.mouseY = -1;
         this.markerHits.clear();
         this.markerPositions.clear();
+        this.markerPositionCache.clear();
         this.markerPriceCache.clear();
         this.hourRepresentatives.clear();
         this.invalidateSavedPanel();
@@ -134,6 +136,7 @@ public:
         this.chartWidth = width;
         this.chartHeight = height;
         if (width <= 0 || height <= 0) {
+            this.markerPositionCache.clear();
             this.markerObjects.clear();
             this.clearHover();
 
@@ -167,7 +170,14 @@ public:
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
         string symbol = ChartSymbol(this.chartId);
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, period);
-        M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
+        if (ratesReady) {
+            this.markerPositionCache.prepare(this.chartId, width, height, recordCount,
+                this.markerPriceCache.isSeriesReused());
+        } else {
+            this.markerPositionCache.clear();
+        }
+        M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
         int selectedIndex = this.findRecordIndex(fromRecords, this.selectedTime);
         if (ratesReady && period != PERIOD_H1) {
             for (int i = 0; i < recordCount; i++) {
@@ -385,6 +395,9 @@ private:
     /** 今回の描画要求前に取得した配置座標。表示失敗した要素は当たり判定へ渡さない。 */
     MarkerHitIndex markerPositions;
 
+    /** 同じ価格系列・表示条件で成功したマーカー座標。 */
+    MarkerPositionCache markerPositionCache;
+
     /** 描画と前後移動で共用するH1代表観測一覧。 */
     H1ObservationRepresentativeCache hourRepresentatives;
 
@@ -547,7 +560,7 @@ private:
 
         ulong phaseStarted = GetMicrosecondCount();
         double low = 0.0;
-        if (!this.markerPriceCache.getLow(markerTime, low)) {
+        if (!this.markerPriceCache.getLow(markerTime, low) || low <= 0.0) {
             M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
 
             return false;
@@ -555,10 +568,20 @@ private:
 
         int positionX = 0;
         int positionY = 0;
-        bool positioned = low > 0.0 && ChartTimePriceToXY(this.chartId, 0, markerTime, low,
-            positionX, positionY) && positionX >= 5 && positionX < fromWidth - 6;
+        bool positioned = this.markerPositionCache.get(fromIndex, markerTime, low, positionX, positionY);
+        if (positioned) {
+            if (fromTiming != NULL) {
+                fromTiming.countReusedPosition();
+            }
+        } else {
+            positioned = ChartTimePriceToXY(this.chartId, 0, markerTime, low, positionX, positionY);
+            if (positioned) {
+                this.markerPositionCache.store(fromIndex, markerTime, low, positionX, positionY);
+            }
+        }
+
         M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
-        if (!positioned) {
+        if (!positioned || positionX < 5 || positionX >= fromWidth - 6) {
             return false;
         }
 

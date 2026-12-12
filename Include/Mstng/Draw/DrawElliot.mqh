@@ -14,6 +14,7 @@
 #include <Mstng\Draw\ElliotChartParentLabel.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
+#include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 
@@ -107,6 +108,7 @@ public:
      * @param fromWaveObjectCache 呼出し元が所有する差分キャッシュ。NULLは従来描画
      * @param fromParentInfoVisible 現在足・上位足の副次波に各時間足の親波情報を添える場合true
      * @param fromParentDisplayRange 親情報を表示する波動の範囲
+     * @param fromTiming 波動描画の計測先。NULLの場合は計測しない
      */
     void draw(
         ElliotAll *fromElliotAll,
@@ -114,7 +116,8 @@ public:
         bool fromClampVertical = false,
         DrawWaveObjectCache *fromWaveObjectCache = NULL,
         bool fromParentInfoVisible = false,
-        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT
+        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT,
+        WaveDrawTiming *fromTiming = NULL
     ) {
         this.elliotAll = fromElliotAll;
         this.clampVertical = fromClampVertical;
@@ -145,6 +148,7 @@ public:
             );
         }
 
+        WaveDrawTiming::markLabel(fromTiming, waveLabelPrepare);
         for (int higherIndex = this.layoutHigherTimeFrameDisplayCount;
                 higherIndex >= 0;
                 higherIndex--) {
@@ -154,6 +158,7 @@ public:
             );
 
             if (elliot == NULL) {
+                WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
                 continue;
             }
 
@@ -175,14 +180,17 @@ public:
             int edgeLane =
                 this.layoutHigherTimeFrameDisplayCount - higherIndex;
 
+            ulong frameStart = WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
             this.setElliot(
                 elliot,
                 "Elliot" + IntegerToString(higherIndex),
                 fontSizeIncrease,
                 upLevel,
                 downLevel,
-                edgeLane
+                edgeLane,
+                fromTiming
             );
+            WaveDrawTiming::finishFrame(fromTiming, frameStart, higherIndex > 0);
         }
 
         if (fromIsElliotInfoVisible) {
@@ -202,6 +210,7 @@ public:
      * @param upLevel 上方向オフセット
      * @param downLevel 下方向オフセット
      * @param fromEdgeLane 上下端で使用する表示レーン
+     * @param fromTiming 波動描画の計測先
      */
     void setElliot(
         Elliot &elliot,
@@ -209,7 +218,8 @@ public:
         int fromFontSize,
         double upLevel,
         double downLevel,
-        int fromEdgeLane
+        int fromEdgeLane,
+        WaveDrawTiming *fromTiming = NULL
     ) {
         //this.logger.setLevel(LOG_DEBUG);
         
@@ -237,7 +247,7 @@ public:
                 LogUtil::printZigZagPointList(this.logger, __FUNCTION__, wave.zigZagPointList);
             }*/
             
-            this.setWave(wave, fromName, fontSize, upLevel, downLevel, fromEdgeLane, drawContext);
+            this.setWave(wave, fromName, fontSize, upLevel, downLevel, fromEdgeLane, drawContext, fromTiming);
         }
         
         
@@ -649,6 +659,7 @@ protected:
      * @param downLevel 下方向オフセット
      * @param fromEdgeLane 上下端で使用する表示レーン
      * @param fromContext 同一時間足の描画中だけ共用する画面・フォント情報
+     * @param fromTiming 波動描画の計測先
      */
     void setWave(
         Wave &wave,
@@ -657,7 +668,8 @@ protected:
         double upLevel,
         double downLevel,
         int fromEdgeLane,
-        DrawChartTextContext &fromContext
+        DrawChartTextContext &fromContext,
+        WaveDrawTiming *fromTiming = NULL
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
@@ -696,12 +708,15 @@ protected:
             ZigZagPoint *zigZagPoint = zigZagPointList.At(i);
             
             if (zigZagPoint != NULL) {
+                WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
                 // 右画面外の基準点はfitTimeと同じ条件で除外し、文字列生成と上下位置の計算を省く。
                 int pointX = 0;
                 int pointY = 0;
                 bool positioned = fromContext.loadPoint(zigZagPoint.barTime, zigZagPoint.rate, pointX, pointY);
-                if (this.reservedRightWidth > 0 && positioned
-                        && fromContext.loadChartWidth() && pointX >= fromContext.chartWidth) {
+                bool outside = this.reservedRightWidth > 0 && positioned
+                    && fromContext.loadChartWidth() && pointX >= fromContext.chartWidth;
+                WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
+                if (outside) {
                     if (this.waveObjectCache == NULL) {
                         ObjectDelete(0, Constant::PREFIX + objectPrefix + StringUtil::zeroPadding(i, 2));
                     }
@@ -719,6 +734,7 @@ protected:
                 string tooltip = "";
                 if (this.parentInfoVisible && StringLen(zigZagPoint.subElliotLabel) > 0
                         && positioned && pointX >= 0 && fromContext.loadChartWidth() && pointX < fromContext.chartWidth) {
+                    WaveDrawTiming::markLabel(fromTiming, waveLabelText);
                     string parentSuffix = "";
                     string parentTooltip = "";
                     if (ElliotChartParentLabel::build(GetPointer(wave), i, this.parentDisplayRange,
@@ -729,6 +745,7 @@ protected:
                         }
                         text += " " + parentSuffix;
                     }
+                    WaveDrawTiming::markLabel(fromTiming, waveLabelParent);
                 }
 
                 if (wave.index == 0 && i == total - 1 && !wave.isConfirmed) {
@@ -763,6 +780,7 @@ protected:
                 string objectName = objectPrefix + StringUtil::zeroPadding(i, 2);
                 
                 datetime drawDatetime = zigZagPoint.barTime;
+                WaveDrawTiming::markLabel(fromTiming, waveLabelText);
                 double drawPrice = this.getDrawPrice(
                     drawDatetime,
                     zigZagPoint.rate,
@@ -772,9 +790,12 @@ protected:
                     fromContext
                 );
                 
-                if (!DrawChartTextBounds::fitTime(drawDatetime, drawPrice, text,
-                        drawProperties.elliotFontFace, fontSize, this.reservedRightWidth, true, fromContext,
-                        true, this.adjustRightBoundary)) {
+                WaveDrawTiming::markLabel(fromTiming, waveLabelVertical);
+                bool fits = DrawChartTextBounds::fitTime(drawDatetime, drawPrice, text,
+                    drawProperties.elliotFontFace, fontSize, this.reservedRightWidth, true, fromContext,
+                    true, this.adjustRightBoundary, fromTiming);
+                WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
+                if (!fits) {
                     if (this.waveObjectCache == NULL) {
                         ObjectDelete(0, Constant::PREFIX + objectName);
                     }
@@ -789,6 +810,7 @@ protected:
                     DrawUtil::setText(objectName, drawProperties.elliotFontFace, fontColor, fontSize, text, drawDatetime, drawPrice);
                     ObjectSetString(0, Constant::PREFIX + objectName, OBJPROP_TOOLTIP, tooltip);
                 }
+                WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
             }
         }
         

@@ -6,19 +6,48 @@ from test_m5_observation_history_reader import DRAWER, extracted_methods, run_cs
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
+def position_cache_fixture():
+    source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey"))
+    methods = methods.replace("ArrayFree(this.points)", "this.points=new MarkerProjection[0]")
+    methods = methods.replace("ArrayResize(this.points,", "ArrayResize(ref this.points,")
+    methods = methods.replace("ArraySize(this.points)", "this.points.Length")
+    methods = methods.replace("int fromX, int fromY) {", "ref int fromX, ref int fromY) {", 1)
+    methods = re.sub(r"(ChartGet(?:Integer|Double)\(.*?, 0, )(\w+)\)", r"\1out \2)", methods)
+    return r'''
+ MarkerPositionCache markerPositionCache=new MarkerPositionCache();
+ public class MarkerPositionCache {
+  struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
+  MarkerProjection[] points=new MarkerProjection[0];string viewKey="";
+  const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
+   CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;
+  public long[] settings={400,390,2,1,0,0};public double[] prices={10,1,2};
+  public bool failRead,failResize;
+  bool ChartGetInteger(long chart,int field,int window,out long value){value=settings[field];return !failRead;}
+  bool ChartGetDouble(long chart,int field,int window,out double value){value=prices[field-6];return !failRead;}
+  int ArrayResize(ref MarkerProjection[] data,int size){if(failResize)return -1;Array.Resize(ref data,size);return size;}
+  string StringFormat(string format,params object[] values){return string.Join("/",values);}
+''' + methods + "}\n"
+
+
+def position_syntax(methods):
+    return re.sub(r"((?:ChartTimePriceToXY|markerPositionCache\.get)\([^\n]+, )positionX, positionY\)",
+                  r"\1ref positionX, ref positionY)", methods)
+
+
 def rate_cache_fixture():
     """Run the production cache as a separate object; forward only terminal APIs."""
     source = DRAWER.with_name("MarkerPriceCache.mqh").read_text(encoding="utf-8-sig")
-    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong|int) (markerRate\w+);", source, re.M)
+    fields = re.findall(r"^    (string|ENUM_TIMEFRAMES|datetime|long|ulong|int|bool) (markerRate\w+);", source, re.M)
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "getLow", "findMarkerRateIndex"))
+    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "getLow", "findMarkerRateIndex"))
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
     methods = methods.replace("fromEndTime, this.markerRates)", "fromEndTime, ref this.markerRates)")
-    return r'''
+    return position_cache_fixture() + r'''
  MarkerPriceCache markerPriceCache;
  public Fixture(){markerPriceCache=new MarkerPriceCache(this);}
  public class MarkerPriceCache {
@@ -44,7 +73,7 @@ class MarkerRatesTests(unittest.TestCase):
                                     ("prepareMarkerRates", "prepareMarkerPosition", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
-        methods = methods.replace("positionX, positionY) &&", "ref positionX, ref positionY) &&")
+        methods = position_syntax(methods)
         methods = rate_cache_syntax(methods)
         source = r'''
 using System;
