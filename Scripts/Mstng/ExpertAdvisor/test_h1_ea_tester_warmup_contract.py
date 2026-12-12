@@ -698,8 +698,12 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         initialize = re.sub(r"\s+", "", code_only(method(indicator, "OnInit")))
         self.assertIn("config.m15H4MaxFibonacciExpansionPercent=m15H4MaxFibonacciExpansionPercent;", initialize)
         self.assertIn("config.m15H1MaxFibonacciExpansionPercent=m15H1MaxFibonacciExpansionPercent;", initialize)
-        self.assertNotIn("MathIsValidNumber(m15H4MaxFibonacciExpansionPercent)", initialize)
-        self.assertIn("MathIsValidNumber(m15H1MaxFibonacciExpansionPercent)", initialize)
+        validator = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh")
+        self.assertIn("ZigZagElliotConfigValidator::validateInputs(_Period,h1RangeWarningMode,"
+                      "h1RangeWarningJpyPips,m1CurrencyStrengthGapDirectionMode,m15H1MaxFibonacciExpansionPercent);",
+                      initialize)
+        self.assertNotIn("m15H4MaxFibonacciExpansionPercent", code_only(validator))
+        self.assertIn("MathIsValidNumber(fromH1MaxFe)", method(validator, "validateInputs"))
         controller = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh")
         self.assertIn("Mtf3In3AlertRunBuilder::build", method(controller, "setDatabaseRun"))
         recorded = re.sub(r"\s+", "", normal_run_input_body())

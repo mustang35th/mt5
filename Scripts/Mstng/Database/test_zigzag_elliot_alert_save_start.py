@@ -216,9 +216,14 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("TIME_DATE | TIME_SECONDS", formatter)
 
     def test_negative_start_rejected_only_for_enabled_tester_database(self):
-        initialize = method(self.main, "initialize")
+        main = method(self.main, "initialize")
+        self.assertIn("ZigZagElliotConfigValidator::validateSettings(this.config,!this.timerMode,", compact(main))
+        self.assertIn('if (error != "")', main)
+        self.assertIn("return INIT_PARAMETERS_INCORRECT;", main)
+        validator = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh"
+        initialize = method(validator.read_text(encoding="utf-8-sig"), "validateSettings")
         masked = code_only(initialize)
-        occurrence = re.search(r"this\.config\." + FIELD + r"\s*<\s*0", masked).start()
+        occurrence = re.search(r"fromConfig\." + FIELD + r"\s*<\s*0", masked).start()
         matching = []
         for match in re.finditer(r"if\s*\(", masked):
             opening = masked.index("{", match.end())
@@ -229,8 +234,8 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         condition, block = matching[0]
         self.assertIn("mtf3In3AlertDatabaseEnabled", condition)
         self.assertRegex(condition, FIELD + r"\s*<\s*0")
-        self.assertTrue("Util::isStrategyTester()" in condition or "!this.timerMode" in compact(condition))
-        self.assertIn("return INIT_PARAMETERS_INCORRECT;", block)
+        self.assertIn("fromTester", condition)
+        self.assertIn('return "ZigZagElliot tester database save start time is invalid.";', block)
 
 
 if __name__ == "__main__":

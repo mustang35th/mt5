@@ -30,6 +30,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
@@ -161,8 +162,10 @@ public:
         this.logger.setMarketContext(this.marketContext);
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
-        if (this.config.savedPanelAutoReturnSeconds < 0) {
-            this.logger.error(__FUNCTION__, "保存表示の自動復帰秒数は0以上で指定してください。");
+        string error = ZigZagElliotConfigValidator::validateSettings(
+            this.config, !this.timerMode, (bool)MQLInfoInteger(MQL_OPTIMIZATION));
+        if (error != "") {
+            this.logger.error(__FUNCTION__, error);
 
             return INIT_PARAMETERS_INCORRECT;
         }
@@ -175,102 +178,6 @@ public:
                     (string)this.timerMode
                 )
             );
-        }
-
-        if (!isH1W1ConfirmationModeValid(
-                this.config.h1W1ConfirmationMode
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                "H1 W1 confirmation mode is invalid."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!isH1DirectionAlignmentModeValid(
-                this.config.h1DirectionAlignmentMode
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                "H1 direction alignment mode is invalid."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!isH1Ema200ConfirmationModeValid(
-                this.config.h1Ema200ConfirmationMode
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                "H1 EMA200 confirmation mode is invalid."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!isElliotParentDisplayRangeValid(this.config.elliotParentDisplayRange)) {
-            this.logger.error(__FUNCTION__, "Elliott parent display range is invalid.");
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!isElliotHigherTimeFrameDisplayCountValid(
-                this.config.elliotHigherTimeFrameDisplayCount
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                "Elliott higher timeframe display count is invalid."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (this.config.currencyStrengthEnabled
-                && !CurrencyStrengthCalculationProfile
-                    ::isVoteWeightModeValid(
-                        this.config.currencyStrengthVoteWeightMode
-                    )) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength vote weight mode is invalid."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (this.config.mtf3In3AlertDatabaseEnabled
-                && this.config.mtf3In3AlertDatabaseFileName == "") {
-            this.logger.error(
-                __FUNCTION__,
-                "ZigZagElliot database file name is empty."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (Util::isStrategyTester()
-                && this.config.mtf3In3AlertDatabaseEnabled
-                && this.config.mtf3In3AlertTesterSaveStartTime < 0) {
-            this.logger.error(
-                __FUNCTION__,
-                "ZigZagElliot tester database save start time is invalid."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!this.timerMode
-                && this.config.mtf3In3AlertDatabaseEnabled
-                && !MQLInfoInteger(MQL_OPTIMIZATION)
-                && !this.config.mtf3In3AlertDatabaseUseCommonFolder) {
-            this.logger.error(
-                __FUNCTION__,
-                "ZigZagElliot database requires Common folder in Strategy Tester."
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
         }
 
         if (!this.historyReadiness.initialize(this.marketContext, this.timerMode)) {

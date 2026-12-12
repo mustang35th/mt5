@@ -174,6 +174,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -391,36 +392,13 @@ ZigZagElliotController *gController = NULL;
  * @return 初期化結果
  */
 int OnInit() {
-    if (h1RangeWarningMode < H1_RANGE_WARNING_FIXED_JPY || h1RangeWarningMode > H1_RANGE_WARNING_P90
-            || (h1RangeWarningMode == H1_RANGE_WARNING_FIXED_JPY
-                && (!MathIsValidNumber(h1RangeWarningJpyPips) || h1RangeWarningJpyPips <= 0
-                    || h1RangeWarningJpyPips == EMPTY_VALUE))) {
+    string error = ZigZagElliotConfigValidator::validateInputs(_Period, h1RangeWarningMode,
+        h1RangeWarningJpyPips, m1CurrencyStrengthGapDirectionMode, m15H1MaxFibonacciExpansionPercent);
+    if (error != "") {
         Logger logger(LOG_ERROR);
-        logger.error(__FUNCTION__, "H1 range warning threshold must be finite and positive");
+        logger.error(__FUNCTION__, error);
 
         return INIT_PARAMETERS_INCORRECT;
-    }
-
-    if (_Period == PERIOD_M1
-            && (m1CurrencyStrengthGapDirectionMode < M1_CURRENCY_STRENGTH_GAP_OFF
-                || m1CurrencyStrengthGapDirectionMode > M1_CURRENCY_STRENGTH_GAP_BOTH)) {
-        Logger logger(LOG_ERROR);
-        logger.error(__FUNCTION__, "invalid M1 currency strength gap direction mode");
-
-        return INIT_PARAMETERS_INCORRECT;
-    }
-
-    if (_Period == PERIOD_M15) {
-        Logger logger(LOG_ERROR);
-        if (!MathIsValidNumber(m15H1MaxFibonacciExpansionPercent)
-                || m15H1MaxFibonacciExpansionPercent == EMPTY_VALUE
-                || m15H1MaxFibonacciExpansionPercent < 0.0
-                || (m15H1MaxFibonacciExpansionPercent > 0.0
-                    && NormalizeDouble(m15H1MaxFibonacciExpansionPercent, 1) <= 0.0)) {
-            logger.error(__FUNCTION__,
-                "invalid M15 H1 FE limit: use 0 (disabled) or a finite positive value rounded to at least 0.1");
-            return INIT_PARAMETERS_INCORRECT;
-        }
     }
 
     ZigZagElliotConfig config;
