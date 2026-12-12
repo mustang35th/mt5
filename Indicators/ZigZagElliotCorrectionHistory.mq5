@@ -1,8 +1,8 @@
 ﻿//+------------------------------------------------------------------+
 //|                               ZigZagElliotCorrectionHistory.mq5   |
 //+------------------------------------------------------------------+
-#property version "1.00"
-#property description "M5テスターの補正検証を保存時の波動パネルで閲覧します。"
+#property version "1.01"
+#property description "M5の売買判定・観測専用の補正履歴を保存時の波動パネルで閲覧します。"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots 1
@@ -11,7 +11,7 @@
 #include <Mstng\Indicator\ZigZagElliotCorrectionHistory\ZigZagElliotCorrectionHistoryController.mqh>
 
 input group "01. 補正検証DB"
-/** M5テスターで作成した専用DB。 */
+/** 通常版または全通貨観測で作成した補正DB。 */
 input(name="補正検証DBファイル名") string correctionDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
 /** 収集時と同じCommon設定。 */
 input(name="Commonフォルダを使用") bool correctionDatabaseCommon = true;
@@ -19,6 +19,8 @@ input(name="Commonフォルダを使用") bool correctionDatabaseCommon = true;
 input(name="Run ID（0=条件に一致する最新Run）") long correctionRunId = 0;
 
 input group "02. 表示対象"
+/** Run IDが0の場合も収集種別で絞り込んでから最新Runを選択する。 */
+input(name="収集種別") ZigZagElliotCorrectionSource correctionSource = ELLIOT_CORRECTION_SOURCE_ALL;
 /** サーバー日時。0は開始制限なし。 */
 input(name="開始日時（サーバー時刻、0=制限なし）") datetime correctionStartTime = 0;
 /** 指定時刻を含まない。0は終了制限なし。 */
@@ -35,7 +37,8 @@ ZigZagElliotCorrectionHistoryController *gCorrectionHistory = NULL;
 int OnInit() {
     gCorrectionHistory = new ZigZagElliotCorrectionHistoryController();
     if (gCorrectionHistory == NULL || !gCorrectionHistory.initialize(correctionDatabaseFileName,
-            correctionDatabaseCommon, correctionRunId, correctionStartTime, correctionEndTime, correctionAppliedOnly)) {
+            correctionDatabaseCommon, correctionRunId, correctionStartTime, correctionEndTime,
+            correctionAppliedOnly, correctionSource)) {
         return INIT_FAILED;
     }
     if (!EventSetTimer(1)) {

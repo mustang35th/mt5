@@ -9,6 +9,15 @@
 #include <Mstng\Database\ZigZagElliotCorrectionPanelCodec.mqh>
 
 /**
+ * 補正履歴の収集種別。loadIndexのSQLに渡す値を固定する。
+ */
+enum ZigZagElliotCorrectionSource {
+    ELLIOT_CORRECTION_SOURCE_ALL = 0,          // すべて
+    ELLIOT_CORRECTION_SOURCE_JUDGMENT = 1,     // 売買判定（ZigZagElliot）
+    ELLIOT_CORRECTION_SOURCE_OBSERVATION = 2   // 観測専用（M5ObservationAll）
+};
+
+/**
  * 一つのM5判定と補正前後の表示値。補正なし・失敗時はパネルを保存しない。
  */
 struct ZigZagElliotCorrectionRecord {
@@ -329,23 +338,27 @@ public:
     }
 
     /**
-     * 銘柄・期間・状態に一致する一つのRunを選び、本文なしの時刻索引を読む。
+     * 銘柄・期間・状態・収集種別に一致する一つのRunを選び、本文なしの時刻索引を読む。
      * 日時はサーバー時刻、終了は指定時刻を含まない。0は制限なし。
      */
     bool loadIndex(const string fromSymbol, const long fromRunId, const datetime fromStart,
             const datetime fromEnd, const bool fromAppliedOnly,
-            ZigZagElliotCorrectionIndex &fromItems[], long &fromSelectedRun) {
+            ZigZagElliotCorrectionIndex &fromItems[], long &fromSelectedRun,
+            const ZigZagElliotCorrectionSource fromSource = ELLIOT_CORRECTION_SOURCE_ALL) {
         ArrayResize(fromItems, 0);
         fromSelectedRun = 0;
         if (this.database == NULL) {
             return false;
         }
 
+        // 売買判定の未成立と観測専用は区別する。旧DBでも利用できる保存済みの判定結果で絞り込む。
         string sql = "WITH candidates AS (SELECT o.id,o.run_id,o.bar_time,o.state FROM elliot_correction_observations o "
             "JOIN elliot_correction_runs r ON r.id=o.run_id WHERE ((r.schema_version=1 AND r.source_mode='TESTER') "
             "OR (r.schema_version=2 AND r.source_mode IN ('LIVE','TESTER'))) "
             "AND o.symbol_name=?1 AND o.time_frame=5 AND (?2=0 OR o.run_id=?2) "
-            "AND (?3=0 OR o.bar_time>=?3) AND (?4=0 OR o.bar_time<?4) AND (?5=0 OR o.state='APPLIED')) "
+            "AND (?3=0 OR o.bar_time>=?3) AND (?4=0 OR o.bar_time<?4) AND (?5=0 OR o.state='APPLIED') "
+            "AND (?6=0 OR (?6=1 AND o.entry_result<>'OBSERVATION_ONLY') "
+            "OR (?6=2 AND o.entry_result='OBSERVATION_ONLY'))) "
             "SELECT id,run_id,bar_time,state FROM candidates WHERE run_id=(SELECT MAX(run_id) FROM candidates) ORDER BY bar_time,id";
         int request = DatabasePrepare(this.database.getHandle(), sql);
         if (request == INVALID_HANDLE) {
@@ -354,7 +367,7 @@ public:
 
         bool success = DatabaseBind(request, 0, fromSymbol) && DatabaseBind(request, 1, fromRunId)
             && DatabaseBind(request, 2, fromStart) && DatabaseBind(request, 3, fromEnd)
-            && DatabaseBind(request, 4, (int)fromAppliedOnly);
+            && DatabaseBind(request, 4, (int)fromAppliedOnly) && DatabaseBind(request, 5, (int)fromSource);
         int count = 0;
         bool hasRow = false;
         while (success) {

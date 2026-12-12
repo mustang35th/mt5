@@ -21,6 +21,7 @@ public:
         this.panel = NULL;
         this.selected = -1;
         this.selectedRun = 0;
+        this.sourceFilter = ELLIOT_CORRECTION_SOURCE_ALL;
         this.corrected = true;
         this.recordReady = false;
         this.chartDirty = true;
@@ -41,7 +42,8 @@ public:
      * M5検証の保存値を現在チャートの銘柄で開く。Run 0は条件に合う最新Run。
      */
     bool initialize(const string fromFileName, const bool fromCommon, const long fromRunId,
-            const datetime fromStart, const datetime fromEnd, const bool fromAppliedOnly) {
+            const datetime fromStart, const datetime fromEnd, const bool fromAppliedOnly,
+            const ZigZagElliotCorrectionSource fromSource = ELLIOT_CORRECTION_SOURCE_ALL) {
         this.chartId = ChartID();
         this.symbolName = _Symbol;
         this.chartTimeFrame = (ENUM_TIMEFRAMES)_Period;
@@ -49,6 +51,7 @@ public:
         this.startTime = fromStart;
         this.endTime = fromEnd;
         this.appliedOnly = fromAppliedOnly;
+        this.sourceFilter = fromSource;
         this.originalAutoScroll = (bool)ChartGetInteger(this.chartId, CHART_AUTOSCROLL);
         this.prefix = "CorrectionHistory-" + IntegerToString((long)GetTickCount64()) + "-";
         this.logger.setLevel(LOG_INFO);
@@ -80,7 +83,7 @@ public:
             previousId = this.items[this.selected].id;
         }
         if (!this.database.loadIndex(this.symbolName, this.runFilter, this.startTime,
-                this.endTime, this.appliedOnly, this.items, this.selectedRun)) {
+                this.endTime, this.appliedOnly, this.items, this.selectedRun, this.sourceFilter)) {
             this.selected = -1;
             this.recordReady = false;
             this.navigationPending = false;
@@ -96,7 +99,7 @@ public:
         this.selected = -1;
         this.recordReady = false;
         this.navigationPending = false;
-        this.message = "条件に一致する検証記録がありません。Run・期間・補正成功のみの設定を確認してください。";
+        this.message = "条件に一致する検証記録がありません。収集種別・Run・期間・補正成功のみの設定を確認してください。";
         this.invalidateMarkers();
         if (ArraySize(this.items) > 0) {
             int target = 0;
@@ -251,6 +254,9 @@ private:
 
     /** 表示終了時刻。この時刻を含まない。 */
     datetime endTime;
+
+    /** 最新Run選択・再読込に使用する収集種別。 */
+    ZigZagElliotCorrectionSource sourceFilter;
 
     /** 補正成功だけを表示する場合true。 */
     bool appliedOnly;
@@ -524,7 +530,15 @@ private:
         ObjectSetInteger(this.chartId, statusName, OBJPROP_FONTSIZE, 9);
         ObjectSetInteger(this.chartId, statusName, OBJPROP_HIDDEN, true);
         ObjectSetString(this.chartId, statusName, OBJPROP_FONT, "MS Gothic");
-        string status = "補正検証 Run " + IntegerToString(this.selectedRun) + " / "
+
+        string sourceLabel = "すべて";
+        if (this.sourceFilter == ELLIOT_CORRECTION_SOURCE_JUDGMENT) {
+            sourceLabel = "売買判定";
+        } else if (this.sourceFilter == ELLIOT_CORRECTION_SOURCE_OBSERVATION) {
+            sourceLabel = "観測専用";
+        }
+
+        string status = "補正検証 [" + sourceLabel + "] Run " + IntegerToString(this.selectedRun) + " / "
             + IntegerToString(this.selected + 1) + "/" + IntegerToString(ArraySize(this.items));
         if (this.message != "") {
             status += " / " + this.message;

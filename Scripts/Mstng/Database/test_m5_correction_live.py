@@ -63,11 +63,13 @@ console.log('PASS');
                 try:
                     db.execute(history.sql_variable(method(source,'openWriter'),'links'))
                     run=fixture.add_run(db,'run',mode=mode)
-                    identifier=fixture.add_record(db,run)
+                    identifier=fixture.add_record(db,run,entry_result='OBSERVATION_ONLY')
                     self.assertEqual(db.execute('SELECT schema_version,source_mode FROM elliot_correction_runs').fetchall(),[(2,mode)])
                     self.assertEqual(db.execute(guard,(mode,)).fetchone()[0],0)
                     self.assertEqual(db.execute(guard,('LIVE' if mode=='TESTER' else 'TESTER',)).fetchone()[0],1)
-                    self.assertEqual([row[0] for row in db.execute(fixture.index_sql,('USDJPY',0,0,0,1))],[identifier])
+                    self.assertEqual([row[0] for row in db.execute(fixture.index_sql,('USDJPY',0,0,0,1,0))],[identifier])
+                    self.assertEqual([row[0] for row in db.execute(fixture.index_sql,('USDJPY',0,0,0,1,2))],[identifier])
+                    self.assertEqual(db.execute(fixture.index_sql,('USDJPY',0,0,0,1,1)).fetchall(),[])
                     db.execute('INSERT INTO elliot_correction_observation_links VALUES (?,?,?,?,?,?,?,?,?)',
                         (identifier,'obs.sqlite',1,'obs-run',8,9,'hash',10,20))
                     args=('obs.sqlite',1,'obs-run',8,9,'hash','USDJPY',300,mode)
@@ -78,7 +80,7 @@ console.log('PASS');
                     expected=[(identifier,)] if mode=='TESTER' else []
                     self.assertEqual(db.execute(link_query,args).fetchall(),expected)
                     if mode=='TESTER':
-                        self.assertEqual(len(db.execute(fixture.index_sql,('USDJPY',0,0,0,1)).fetchall()),1)
+                        self.assertEqual(len(db.execute(fixture.index_sql,('USDJPY',0,0,0,1,0)).fetchall()),1)
                     db.execute('UPDATE elliot_correction_runs SET schema_version=99')
                     self.assertEqual(db.execute(link_query,args).fetchall(),[])
                     self.assertEqual(db.execute(guard,(mode,)).fetchone()[0],1)

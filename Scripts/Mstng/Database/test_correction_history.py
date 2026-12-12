@@ -148,11 +148,11 @@ public class CodecTest:MqlApi {
     def add_run(self, connection, uid, symbol='USDJPY', mode='TESTER'):
         return connection.execute(self.run_sql, (uid, symbol, mode, 'test-server', 'strategy', 'analysis', 'inputs', 'analysis-inputs', 100)).lastrowid
 
-    def add_record(self, connection, run, bar=300, state='APPLIED', alert=0, entry=0, original='original', corrected='corrected'):
+    def add_record(self, connection, run, bar=300, state='APPLIED', alert=0, entry=0, original='original', corrected='corrected', entry_result=''):
         if state != 'APPLIED':
             original = corrected = ''
         return connection.execute(self.save_sql, (run, 'USDJPY', bar, bar+1, state, 'reason', 16385, 0, 1,
-                                                  0, alert, 0, entry, '', original, corrected)).lastrowid
+                                                  0, alert, 0, entry, entry_result, original, corrected)).lastrowid
 
     def test_actual_sql_atomic_pair_status_only_duplicates_and_run_selection(self):
         db = self.create_db()
@@ -169,12 +169,53 @@ public class CodecTest:MqlApi {
         self.assertEqual(db.execute("SELECT original_panel,corrected_panel FROM elliot_correction_observations WHERE state<>'APPLIED'").fetchall(), [('', ''), ('', '')])
         second = self.add_run(db, 'two')
         self.add_record(db, second, bar=1200)
-        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', 0, 0, 0, 1))], [1200])
-        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', first, 300, 900, 0))], [300, 600])
-        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', first, 0, 0, 1))], [300])
-        self.assertEqual(list(db.execute(self.index_sql, ('EURUSD', 0, 0, 0, 0))), [])
+        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', 0, 0, 0, 1, 0))], [1200])
+        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', first, 300, 900, 0, 0))], [300, 600])
+        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', first, 0, 0, 1, 0))], [300])
+        self.assertEqual(list(db.execute(self.index_sql, ('EURUSD', 0, 0, 0, 0, 0))), [])
         db.execute('UPDATE elliot_correction_runs SET schema_version=99 WHERE id=?', (second,))
-        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', 0, 0, 0, 1))], [300])
+        self.assertEqual([r[2] for r in db.execute(self.index_sql, ('USDJPY', 0, 0, 0, 1, 0))], [300])
+
+    def test_collection_source_filters_before_latest_run_and_respects_explicit_run(self):
+        db = self.create_db()
+        self.addCleanup(db.close)
+        judgment = self.add_run(db, 'judgment')
+        db.execute('UPDATE elliot_correction_runs SET schema_version=1 WHERE id=?', (judgment,))
+        self.add_record(db, judgment, bar=300)
+        self.add_record(db, judgment, bar=600, state='NONE', entry_result='FE rejected')
+        observation = self.add_run(db, 'observation', symbol='ALL')
+        self.add_record(db, observation, bar=300, entry_result='OBSERVATION_ONLY')
+        self.add_record(db, observation, bar=600, state='ANALYSIS_FAILED', entry_result='OBSERVATION_ONLY')
+
+        def rows(source, run=0, start=0, end=0, applied=1):
+            args = ('USDJPY', run, start, end, applied, source)
+            return [(row[1], row[2]) for row in db.execute(self.index_sql, args)]
+
+        self.assertEqual(rows(0), [(observation, 300)])
+        self.assertEqual(rows(1), [(judgment, 300)])
+        self.assertEqual(rows(2), [(observation, 300)])
+        self.assertEqual(rows(1, observation), [])
+        self.assertEqual(rows(2, judgment), [])
+        self.assertEqual(rows(1, judgment, applied=0), [(judgment, 300), (judgment, 600)])
+        self.assertEqual(rows(2, observation, start=600, applied=0), [(observation, 600)])
+        self.assertEqual(rows(2, start=600), [])
+        latest = self.add_run(db, 'new-judgment')
+        self.add_record(db, latest, bar=900, entry_result='entry')
+        self.assertEqual(rows(0), [(latest, 900)])
+        self.assertEqual(rows(1, end=900), [(judgment, 300)])
+        self.assertEqual(rows(2), [(observation, 300)])
+
+    def test_collection_source_input_reaches_reload_and_sql(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliotCorrectionHistory.mq5').read_text(encoding='utf-8-sig')
+        controller = VIEWER.read_text(encoding='utf-8-sig')
+        database = DATABASE.read_text(encoding='utf-8-sig')
+        self.assertIn('correctionSource = ELLIOT_CORRECTION_SOURCE_ALL;', indicator)
+        self.assertIn('correctionAppliedOnly, correctionSource)', indicator)
+        self.assertIn('this.sourceFilter = fromSource;', method(controller, 'initialize'))
+        self.assertIn('this.selectedRun, this.sourceFilter)', method(controller, 'reload'))
+        self.assertIn('DatabaseBind(request, 5, (int)fromSource)', method(database, 'loadIndex'))
+        for value, name in enumerate(('ALL', 'JUDGMENT', 'OBSERVATION')):
+            self.assertIn(f'ELLIOT_CORRECTION_SOURCE_{name} = {value}', database)
 
     def test_capture_keeps_real_results_filters_bars_and_recovers_save_failure(self):
         recorder = RECORDER.read_text(encoding='utf-8-sig')
