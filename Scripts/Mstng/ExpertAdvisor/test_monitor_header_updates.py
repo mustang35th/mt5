@@ -9,7 +9,7 @@ DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
 
 class MonitorHeaderUpdateTests(unittest.TestCase):
     def test_layout_header_invalidation_and_failure_retry(self):
-        source = DRAW.read_text(encoding='utf-8-sig').replace("this.layout.", "this.")
+        source = DRAW.read_text(encoding='utf-8-sig').replace("this.registry.", "this.").replace("this.layout.", "this.")
         layout = DRAW.with_name("ZigZagElliotMonitorLayout.mqh").read_text(encoding="utf-8-sig")
         fields = source[source.index('private:', source.index('class DrawZigZagElliotMonitor')):source.index('    bool enableMouseMove()')]
         int_fields = re.findall(r'^    int (\w+);', fields + layout, re.M)

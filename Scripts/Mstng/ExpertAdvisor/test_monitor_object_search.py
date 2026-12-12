@@ -4,7 +4,7 @@ import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp
 
-DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
+DRAW = ROOT / 'Include/Mstng/Draw/DrawMonitorObjectRegistry.mqh'
 
 
 class MonitorObjectSearchTests(unittest.TestCase):

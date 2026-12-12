@@ -24,7 +24,7 @@ def fixture():
         body = re.sub(r"this\.measure\(([^,]+), ([^,]+), width\)", r"this.measure(\1, \2, ref width)", body)
         result += "public " + signature + " {" + body + "}\n"
     result += "}\npublic class View {public bool rowDrawFailed;public DrawMonitorTextFitCache textFitCache=new DrawMonitorTextFitCache();\n"
-    source = (DRAW / "DrawZigZagElliotMonitor.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "DrawMonitorObjectRegistry.mqh").read_text(encoding="utf-8-sig")
     for name, signature in (
         ("measureTextWidth", "int measureTextWidth(string fromText,int fromFontSize)"),
         ("fitText", "string fitText(string fromText,int fromWidth,int fromFontSize)"),

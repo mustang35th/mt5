@@ -9,7 +9,7 @@ DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
 
 class MonitorRowUpdateTests(unittest.TestCase):
     def test_only_changed_rows_and_all_invalidation_paths(self):
-        body = syntax(method(DRAW.read_text(encoding='utf-8-sig'), 'drawChangedRows')).replace('this.layout.', 'this.')
+        body = syntax(method(DRAW.read_text(encoding='utf-8-sig'), 'drawChangedRows')).replace("this.registry.", "this.").replace('this.layout.', 'this.')
         body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
         body = body.replace('(int)this.detailView', 'Convert.ToInt32(this.detailView)')
         body = re.sub(r'ArrayResize\((this\.\w+),', r'ArrayResize(ref \1,', body)

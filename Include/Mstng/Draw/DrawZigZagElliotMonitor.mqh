@@ -3,7 +3,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Draw\DrawMonitorTextFitCache.mqh>
+#include <Mstng\Draw\DrawMonitorObjectRegistry.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitorSortCombo.mqh>
 #include <Mstng\Draw\MonitorEntryFormatter.mqh>
 #include <Mstng\Draw\MonitorStrengthFormatter.mqh>
@@ -14,60 +14,6 @@
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSort.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
-
-/**
- * 監視パネルの1オブジェクトへ反映済みの描画値を保持する。
- */
-struct DrawZigZagElliotMonitorObject {
-    /** 固有接頭辞を含むオブジェクト名。 */
-    string objectName;
-
-    /** オブジェクトを作成済みの場合true。 */
-    bool created;
-
-    /** 反映済みの左位置。 */
-    long positionX;
-
-    /** 反映済みの上位置。 */
-    long positionY;
-
-    /** 反映済みの幅。 */
-    long width;
-
-    /** 反映済みの高さ。 */
-    long height;
-
-    /** 反映済みのフォントサイズ。 */
-    long fontSize;
-
-    /** 反映済みの文字色または枠色。 */
-    long foreground;
-
-    /** 反映済みの背景色。 */
-    long background;
-
-    /** 反映済みの表示文字列。 */
-    string text;
-
-    /** 反映済みのツールチップ。 */
-    string tooltip;
-
-    /**
-     * 作成直後に全可変項目を設定できる状態へ戻す。
-     */
-    void reset() {
-        this.created = false;
-        this.positionX = -1;
-        this.positionY = -1;
-        this.width = -1;
-        this.height = -1;
-        this.fontSize = -1;
-        this.foreground = -1;
-        this.background = -1;
-        this.text = "未設定の描画値";
-        this.tooltip = "未設定の描画値";
-    }
-};
 
 /**
  * 選択した対象通貨のM1判定とチャート表示状況を、独立した固定パネルに表示する。
@@ -82,14 +28,14 @@ public:
         this.chartId = 0;
         this.objectPrefix = "";
         this.initialized = false;
-        this.changed = false;
+        this.registry.changed = false;
         this.requestedFontSize = 10;
         this.previousRowCount = 0;
         this.rowTargetBarTime = 0;
         this.rowLayoutKey = "";
         this.layout.layoutInputKey = "";
         this.headerKey = "";
-        this.rowDrawFailed = false;
+        this.registry.rowDrawFailed = false;
         this.mouseMoveOwned = false;
         this.detailView = false;
         this.targetMode = ZIGZAG_MONITOR_TARGET_GMO;
@@ -122,6 +68,7 @@ public:
         this.destroy();
         this.chartId = fromChartId;
         this.objectPrefix = fromPrefix;
+        this.registry.initialize(fromChartId, fromPrefix);
         this.titlePrefix = fromTerminalDisplayName;
         StringTrimLeft(this.titlePrefix);
         StringTrimRight(this.titlePrefix);
@@ -134,7 +81,7 @@ public:
         this.targetMode = ZIGZAG_MONITOR_TARGET_GMO;
         this.initialized = true;
         this.detailView = false;
-        if (!this.enableMouseMove() || this.ensureObject("Panel", OBJ_RECTANGLE_LABEL) < 0) {
+        if (!this.enableMouseMove() || !this.registry.ensurePanel()) {
             this.destroy();
 
             return false;
@@ -166,7 +113,7 @@ public:
             return false;
         }
 
-        this.changed = false;
+        this.registry.changed = false;
         this.targetMode = fromTargetMode;
         int indexes[];
         int confirmedCount = 0;
@@ -192,11 +139,11 @@ public:
         }
 
         if (emptyText != "") {
-            this.drawLabel("Empty", this.layout.contentLeft, this.layout.rowsTop + 4, this.layout.contentWidth,
+            this.registry.drawLabel("Empty", this.layout.contentLeft, this.layout.rowsTop + 4, this.layout.contentWidth,
                 this.layout.bodyFontSize, clrSilver, emptyText, emptyText);
         } else {
             // 空文字のラベルは既定文字が表示されるため、通常表示では削除する。
-            this.removeObject(this.objectPrefix + "Empty");
+            this.registry.removeObject(this.objectPrefix + "Empty");
         }
 
         string summary = "対象M1 " + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime)
@@ -264,15 +211,15 @@ public:
             cycleText = fromProgress.selectionMessage;
         }
 
-        this.drawLabel("Summary", this.layout.contentLeft, this.layout.footerTop, this.layout.contentWidth,
+        this.registry.drawLabel("Summary", this.layout.contentLeft, this.layout.footerTop, this.layout.contentWidth,
             this.layout.bodyFontSize, C'201,211,222', summary, summaryTooltip);
-        this.drawLabel("Activity", this.layout.contentLeft, this.layout.footerTop + 24, this.layout.contentWidth,
+        this.registry.drawLabel("Activity", this.layout.contentLeft, this.layout.footerTop + 24, this.layout.contentWidth,
             this.layout.bodyFontSize, activityColor, activityText, activityTooltip);
-        this.drawLabel("Cycle", this.layout.contentLeft, this.layout.footerTop + 48, this.layout.contentWidth,
+        this.registry.drawLabel("Cycle", this.layout.contentLeft, this.layout.footerTop + 48, this.layout.contentWidth,
             this.layout.bodyFontSize, C'153,167,184', cycleText, cycleTooltip);
         this.drawSortControls();
 
-        return this.changed;
+        return this.registry.changed;
     }
 
     /**
@@ -417,9 +364,9 @@ public:
         this.headerKey = "";
         if (this.detailView) {
             for (int i = 11; i < 14; i++) {
-                this.removeObject(this.objectPrefix + "Header" + IntegerToString(i));
+                this.registry.removeObject(this.objectPrefix + "Header" + IntegerToString(i));
                 for (int j = 0; j < this.previousRowCount; j++) {
-                    this.removeObject(this.objectPrefix + "Row" + IntegerToString(j) + "Column" + IntegerToString(i));
+                    this.registry.removeObject(this.objectPrefix + "Row" + IntegerToString(j) + "Column" + IntegerToString(i));
                 }
             }
         }
@@ -451,7 +398,6 @@ public:
      * 自身の固有接頭辞に一致するオブジェクトだけを削除する。
      */
     void destroy() {
-        this.textFitCache.clear();
         this.sortCombo.destroy();
         this.targetCombo.destroy();
         if (this.mouseMoveOwned) {
@@ -459,24 +405,22 @@ public:
             this.mouseMoveOwned = false;
         }
 
-        if (this.initialized && this.objectPrefix != "") {
-            ObjectsDeleteAll(this.chartId, this.objectPrefix, -1, -1);
-        }
-
-        ArrayResize(this.objects, 0);
+        this.registry.clear(this.initialized);
         ArrayResize(this.rowSymbols, 0);
         ArrayResize(this.rowActive, 0);
         this.rowTargetBarTime = 0;
         this.rowLayoutKey = "";
         this.layout.layoutInputKey = "";
         this.headerKey = "";
-        this.rowDrawFailed = false;
         this.previousRowCount = 0;
         this.initialized = false;
         this.objectPrefix = "";
     }
 
 private:
+    /** 監視一覧の描画要素と差分設定。 */
+    DrawMonitorObjectRegistry registry;
+
     /** 描画先チャートID。 */
     long chartId;
 
@@ -488,12 +432,6 @@ private:
 
     /** initializeに成功している場合true。 */
     bool initialized;
-
-    /** 今回のupdateで描画値を変更した場合true。 */
-    bool changed;
-
-    /** 名前の昇順で保持する反映済みオブジェクトとプロパティ値。 */
-    DrawZigZagElliotMonitorObject objects[];
 
     /** GMO対象の印を付けるための共通定義。 */
     SymbolNameInfoAll gmoSymbols;
@@ -519,9 +457,6 @@ private:
     /** 利用者が指定した基準フォントサイズ。 */
     int requestedFontSize;
 
-    /** フォントサイズ・列幅ごとの実測幅と省略結果。 */
-    DrawMonitorTextFitCache textFitCache;
-
     /** 前回描画した行数。 */
     int previousRowCount;
 
@@ -539,9 +474,6 @@ private:
 
     /** 最後に正常反映した見出しの配置・表示設定。 */
     string headerKey;
-
-    /** 現在描画中の行・見出しで作成・設定反映・文字計測に失敗した場合true。 */
-    bool rowDrawFailed;
 
     /** 一覧のレイアウトと前回計算時の入力。 */
     ZigZagElliotMonitorLayout layout;
@@ -646,9 +578,9 @@ private:
         int orderWidth = (int)MathMax(1, MathMin(116, (sortWidth - labelWidth - gap * 2) / 3));
         int comboWidth = (int)MathMax(0, MathMin(220, sortWidth - labelWidth - orderWidth - gap * 2));
         int comboLeft = sortLeft + labelWidth + gap;
-        this.drawLabel("TargetLabel", this.layout.contentLeft, this.layout.targetTop + 3, targetLabelWidth,
+        this.registry.drawLabel("TargetLabel", this.layout.contentLeft, this.layout.targetTop + 3, targetLabelWidth,
             this.layout.bodyFontSize, C'201,211,222', "監視対象", "監視する通貨ペア範囲を選びます。並び順とENTRY優先は維持します。");
-        this.drawLabel("SortLabel", sortLeft, this.layout.sortTop + 3, labelWidth,
+        this.registry.drawLabel("SortLabel", sortLeft, this.layout.sortTop + 3, labelWidth,
             this.layout.bodyFontSize, C'201,211,222', "並び順", "並び順を選択し、右のボタンで順序を切り替えます。");
         this.drawButton("SortDirectionButton", comboLeft + comboWidth + gap, this.layout.sortTop,
             orderWidth, this.getSortDirectionText(), C'42,75,116',
@@ -658,29 +590,29 @@ private:
         if (this.sortCombo.prepare(this.chartId, this.objectPrefix + "SortBox", comboLeft,
                 this.layout.sortTop, comboWidth, this.layout.bodyFontSize, this.sortOrder.getColumnIndex(), comboChanged,
                 false, true)) {
-            this.removeObject(this.objectPrefix + "SortComboError");
+            this.registry.removeObject(this.objectPrefix + "SortComboError");
         } else {
-            this.drawLabel("SortComboError", comboLeft, this.layout.sortTop + 3, comboWidth,
+            this.registry.drawLabel("SortComboError", comboLeft, this.layout.sortTop + 3, comboWidth,
                 this.layout.bodyFontSize, clrOrange, "選択欄を表示できません",
                 "並び順の選択欄を作成できません。画面幅を広げるか、列見出しをクリックして並べ替えてください。");
         }
 
         if (comboChanged) {
-            this.changed = true;
+            this.registry.changed = true;
         }
 
         if (this.targetCombo.prepare(this.chartId, this.objectPrefix + "PairBox", targetComboLeft,
                 this.layout.targetTop, targetComboWidth, this.layout.bodyFontSize, (int)this.targetMode, comboChanged,
                 true, true)) {
-            this.removeObject(this.objectPrefix + "TargetComboError");
+            this.registry.removeObject(this.objectPrefix + "TargetComboError");
         } else {
-            this.drawLabel("TargetComboError", targetComboLeft, this.layout.targetTop + 3, targetComboWidth,
+            this.registry.drawLabel("TargetComboError", targetComboLeft, this.layout.targetTop + 3, targetComboWidth,
                 this.layout.bodyFontSize, clrOrange, "選択欄を表示できません",
                 "監視対象の選択欄を作成できません。画面幅を広げて再確認してください。");
         }
 
         if (comboChanged) {
-            this.changed = true;
+            this.registry.changed = true;
         }
     }
 
@@ -733,9 +665,9 @@ private:
             return;
         }
 
-        bool previousFailure = this.rowDrawFailed;
-        this.rowDrawFailed = false;
-        this.drawRectangle("Panel", this.layout.panelLeft, this.layout.panelTop, this.layout.panelWidth,
+        bool previousFailure = this.registry.rowDrawFailed;
+        this.registry.rowDrawFailed = false;
+        this.registry.drawRectangle("Panel", this.layout.panelLeft, this.layout.panelTop, this.layout.panelWidth,
             this.layout.panelHeight, C'12,15,20', C'65,74,88');
 
         string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
@@ -762,7 +694,7 @@ private:
             entryPriorityColor = C'42,75,116';
         }
 
-        this.drawLabel("Title", this.layout.contentLeft, this.layout.panelTop + 11, this.layout.titleWidth,
+        this.registry.drawLabel("Title", this.layout.contentLeft, this.layout.panelTop + 11, this.layout.titleWidth,
             this.layout.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
         string viewText = "監視一覧";
         if (this.detailView) {
@@ -781,13 +713,13 @@ private:
                 + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
         this.drawColumnHeaders();
 
-        if (!this.rowDrawFailed && this.layout.layoutInputKey != "") {
+        if (!this.registry.rowDrawFailed && this.layout.layoutInputKey != "") {
             this.headerKey = key;
         } else {
             this.headerKey = "";
         }
 
-        this.rowDrawFailed = previousFailure || this.rowDrawFailed;
+        this.registry.rowDrawFailed = previousFailure || this.registry.rowDrawFailed;
     }
 
     /**
@@ -806,15 +738,15 @@ private:
             titles[10] = "GMMA C";
         }
 
-        this.drawRectangle("Header", this.layout.panelLeft + 1, this.layout.headerTop - 4,
+        this.registry.drawRectangle("Header", this.layout.panelLeft + 1, this.layout.headerTop - 4,
             (int)MathMax(1, this.layout.panelWidth - 2), 27, C'31,39,50', C'31,39,50');
-        this.drawLabel("HeaderNo", this.layout.contentLeft, this.layout.headerTop, this.layout.rowNumberWidth - 5,
+        this.registry.drawLabel("HeaderNo", this.layout.contentLeft, this.layout.headerTop, this.layout.rowNumberWidth - 5,
             this.layout.bodyFontSize, C'179,193,210', "NO", "現在の表示順で上から付けた行番号です。");
         for (int i = 0; i < count; i++) {
             string labelSuffix = "Header" + IntegerToString(i);
             string buttonSuffix = "SortHeader" + IntegerToString(i);
             if (i == 0 || i == 1 || i == 3 || i == 4 || (!this.detailView && i == 5)) {
-                this.removeObject(this.objectPrefix + labelSuffix);
+                this.registry.removeObject(this.objectPrefix + labelSuffix);
                 string title = titles[i];
                 color background = C'31,39,50';
                 if (this.sortOrder.getColumnIndex() == i) {
@@ -831,7 +763,7 @@ private:
                     (int)MathMax(1, this.layout.columnWidth[i] - 5), title, background,
                     this.getSortTooltip(i), 25);
             } else {
-                this.removeObject(this.objectPrefix + buttonSuffix);
+                this.registry.removeObject(this.objectPrefix + buttonSuffix);
                 string tooltip = titles[i];
                 if (this.detailView) {
                     if (i == 2) {
@@ -851,7 +783,7 @@ private:
                         + "\n前回M1・確認中の値は灰色で表示します。";
                 }
 
-                this.drawLabel(labelSuffix, this.layout.columnLeft[i], this.layout.headerTop,
+                this.registry.drawLabel(labelSuffix, this.layout.columnLeft[i], this.layout.headerTop,
                     this.layout.columnWidth[i] - 5, this.layout.bodyFontSize, C'179,193,210', titles[i], tooltip);
             }
         }
@@ -923,9 +855,9 @@ private:
                 continue;
             }
 
-            this.rowDrawFailed = false;
+            this.registry.rowDrawFailed = false;
             this.drawRow(i, state, fromProgress);
-            state.displayDirty = this.rowDrawFailed;
+            state.displayDirty = this.registry.rowDrawFailed;
             if (cacheReady) {
                 this.rowSymbols[i] = state.canonicalSymbolName;
                 this.rowActive[i] = active;
@@ -1017,13 +949,13 @@ private:
 
         datetime currentM5BarTime = (datetime)((long)fromProgress.targetBarTime
             - (long)fromProgress.targetBarTime % 300);
-        this.drawRectangle(rowPrefix + "Background", this.layout.panelLeft + 1, rowTop - 1,
+        this.registry.drawRectangle(rowPrefix + "Background", this.layout.panelLeft + 1, rowTop - 1,
             (int)MathMax(1, this.layout.panelWidth - 2), this.layout.rowHeight, rowColor, rowColor);
-        this.drawLabel(rowPrefix + "No", this.layout.contentLeft, rowTop + 2, this.layout.rowNumberWidth - 5,
+        this.registry.drawLabel(rowPrefix + "No", this.layout.contentLeft, rowTop + 2, this.layout.rowNumberWidth - 5,
             this.layout.bodyFontSize, C'158,170,185', IntegerToString(fromRowIndex + 1), tooltip);
-        this.drawLabel(rowPrefix + "Column0", this.layout.columnLeft[0], rowTop + 2,
+        this.registry.drawLabel(rowPrefix + "Column0", this.layout.columnLeft[0], rowTop + 2,
             this.layout.columnWidth[0] - 5, this.layout.bodyFontSize, clrWhiteSmoke, symbolText, tooltip);
-        this.drawLabel(rowPrefix + "Column1", this.layout.columnLeft[1], rowTop + 2,
+        this.registry.drawLabel(rowPrefix + "Column1", this.layout.columnLeft[1], rowTop + 2,
             this.layout.columnWidth[1] - 5, this.layout.bodyFontSize, statusColor, statusText, tooltip);
         if (this.detailView) {
             this.drawEntryDetailCells(rowPrefix, rowTop + 2, fromState.result, fresh, tooltip);
@@ -1063,10 +995,10 @@ private:
             }
         }
 
-        this.drawLabel(fromRowPrefix + "Column5", this.layout.columnLeft[5], fromTop,
+        this.registry.drawLabel(fromRowPrefix + "Column5", this.layout.columnLeft[5], fromTop,
             this.layout.columnWidth[5] - 5, this.layout.bodyFontSize, entryTimeColor,
             MonitorTimeFormatter::formatJapanTime(fromState.lastEntryTime), fromTooltip);
-        this.drawLabel(fromRowPrefix + "Column6", this.layout.columnLeft[6], fromTop,
+        this.registry.drawLabel(fromRowPrefix + "Column6", this.layout.columnLeft[6], fromTop,
             this.layout.columnWidth[6] - 5, this.layout.bodyFontSize, C'201,211,222', chartText, fromTooltip);
     }
 
@@ -1097,7 +1029,7 @@ private:
             }
         }
 
-        this.drawLabel(fromRowPrefix + "Column2", this.layout.columnLeft[2], fromTop,
+        this.registry.drawLabel(fromRowPrefix + "Column2", this.layout.columnLeft[2], fromTop,
             this.layout.columnWidth[2] - 5, this.layout.bodyFontSize, directionColor, direction,
             MonitorEntryFormatter::getDetailDirectionTooltip(fromResult.directions, direction) + "\n" + fromTooltip);
 
@@ -1143,7 +1075,7 @@ private:
             }
         }
 
-        this.drawLabel(fromRowPrefix + "Column" + IntegerToString(fromColumn), this.layout.columnLeft[fromColumn],
+        this.registry.drawLabel(fromRowPrefix + "Column" + IntegerToString(fromColumn), this.layout.columnLeft[fromColumn],
             fromTop, this.layout.columnWidth[fromColumn] - 5, this.layout.bodyFontSize, valueColor, text,
             fromDescription + "：" + detail + "\n" + fromTooltip);
     }
@@ -1184,7 +1116,7 @@ private:
             }
 
             int columnIndex = directionColumns[i];
-            this.drawLabel(fromRowPrefix + "Column" + IntegerToString(columnIndex),
+            this.registry.drawLabel(fromRowPrefix + "Column" + IntegerToString(columnIndex),
                 this.layout.columnLeft[columnIndex], fromTop, this.layout.columnWidth[columnIndex] - 5,
                 this.layout.bodyFontSize, directionColor, text,
                 MonitorEntryFormatter::getDirectionTooltip(fromState, directionInfo, timeFrames[i], fromActive,
@@ -1211,13 +1143,13 @@ private:
         if (!fromState.result.waves.analyzed || !fromState.result.waves.adopted
                 || cellWidth < this.layout.bodyFontSize * 8) {
             this.removeWaveParts(fromRowPrefix);
-            this.drawLabel(fromRowPrefix + "Column8", this.layout.columnLeft[8], fromTop,
+            this.registry.drawLabel(fromRowPrefix + "Column8", this.layout.columnLeft[8], fromTop,
                 cellWidth, this.layout.bodyFontSize, C'119,132,148', fullText, tooltip);
 
             return;
         }
 
-        this.removeObject(this.objectPrefix + fromRowPrefix + "Column8");
+        this.registry.removeObject(this.objectPrefix + fromRowPrefix + "Column8");
         bool corrected = fromState.result.waves.correctionTimeFrame != PERIOD_CURRENT;
         int correctionWidth = 0;
         if (corrected) {
@@ -1230,12 +1162,12 @@ private:
         int m1Width = waveWidth - m5Width;
         int separatorLeft = this.layout.columnLeft[8] + m5Width;
         int m1Left = separatorLeft + separatorWidth;
-        this.drawLabel(fromRowPrefix + "Column8M5", this.layout.columnLeft[8], fromTop,
+        this.registry.drawLabel(fromRowPrefix + "Column8M5", this.layout.columnLeft[8], fromTop,
             m5Width, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m5, fresh),
             MonitorWaveFormatter::getWaveText(fromState.result.waves.m5), tooltip);
-        this.drawLabel(fromRowPrefix + "Column8Separator", separatorLeft, fromTop,
+        this.registry.drawLabel(fromRowPrefix + "Column8Separator", separatorLeft, fromTop,
             separatorWidth, this.layout.bodyFontSize, C'119,132,148', "/", tooltip);
-        this.drawLabel(fromRowPrefix + "Column8M1", m1Left, fromTop,
+        this.registry.drawLabel(fromRowPrefix + "Column8M1", m1Left, fromTop,
             m1Width, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m1, fresh),
             MonitorWaveFormatter::getWaveText(fromState.result.waves.m1), tooltip);
         if (corrected) {
@@ -1244,10 +1176,10 @@ private:
                 correctionColor = clrGold;
             }
 
-            this.drawLabel(fromRowPrefix + "Column8Correction", m1Left + m1Width, fromTop,
+            this.registry.drawLabel(fromRowPrefix + "Column8Correction", m1Left + m1Width, fromTop,
                 correctionWidth, this.layout.bodyFontSize, correctionColor, "補", tooltip);
         } else {
-            this.removeObject(this.objectPrefix + fromRowPrefix + "Column8Correction");
+            this.registry.removeObject(this.objectPrefix + fromRowPrefix + "Column8Correction");
         }
     }
 
@@ -1286,7 +1218,7 @@ private:
         int rankWidth = cellWidth;
         int changeWidth = 0;
         if (fromState.result.strength.hasRanks(fromLongMedium)) {
-            int measuredWidth = this.measureTextWidth(text, this.layout.bodyFontSize);
+            int measuredWidth = this.registry.measureTextWidth(text, this.layout.bodyFontSize);
             if (measuredWidth >= 0) {
                 rankWidth = (int)MathMin(cellWidth, measuredWidth + 1);
                 changeWidth = cellWidth - rankWidth;
@@ -1300,12 +1232,12 @@ private:
             changeColor = C'119,132,148';
         }
 
-        this.drawLabel(suffix, this.layout.columnLeft[columnIndex], fromTop, rankWidth, this.layout.bodyFontSize, rankColor, text, tooltip);
+        this.registry.drawLabel(suffix, this.layout.columnLeft[columnIndex], fromTop, rankWidth, this.layout.bodyFontSize, rankColor, text, tooltip);
         if (changeWidth > 0) {
-            this.drawLabel(suffix + "Delta", this.layout.columnLeft[columnIndex] + rankWidth,
+            this.registry.drawLabel(suffix + "Delta", this.layout.columnLeft[columnIndex] + rankWidth,
                 fromTop, changeWidth, this.layout.bodyFontSize, changeColor, changeText, tooltip);
         } else {
-            this.removeObject(this.objectPrefix + suffix + "Delta");
+            this.registry.removeObject(this.objectPrefix + suffix + "Delta");
         }
     }
 
@@ -1322,217 +1254,13 @@ private:
     }
 
     /**
-     * ラベルと同じフォントの文字幅を返す。測定できない場合は-1。
-     */
-    int measureTextWidth(const string fromText, const int fromFontSize) {
-        int width = this.textFitCache.measureTextWidth(fromText, fromFontSize);
-        if (this.textFitCache.wasMeasurementFailed()) {
-            this.rowDrawFailed = true;
-        }
-
-        return width;
-    }
-
-    /**
-     * 全文を測定し、列幅に収まらない場合だけ末尾を省略する。
-     */
-    string fitText(const string fromText, const int fromWidth, const int fromFontSize) {
-        string text = this.textFitCache.fitMonitorText(fromText, fromWidth, fromFontSize);
-        if (this.textFitCache.wasMeasurementFailed()) {
-            this.rowDrawFailed = true;
-        }
-
-        return text;
-    }
-
-    /**
-     * 文字ラベルの可変項目だけを更新する。
-     */
-    void drawLabel(const string fromSuffix, const int fromLeft, const int fromTop,
-            const int fromWidth, const int fromFontSize, const color fromColor,
-            const string fromText, const string fromTooltip) {
-        int objectIndex = this.ensureObject(fromSuffix, OBJ_LABEL);
-        if (objectIndex < 0) {
-            return;
-        }
-
-        string objectName = this.objects[objectIndex].objectName;
-        this.setInteger(objectName, OBJPROP_XDISTANCE, fromLeft, this.objects[objectIndex].positionX);
-        this.setInteger(objectName, OBJPROP_YDISTANCE, fromTop, this.objects[objectIndex].positionY);
-        this.setInteger(objectName, OBJPROP_FONTSIZE, fromFontSize, this.objects[objectIndex].fontSize);
-        this.setInteger(objectName, OBJPROP_COLOR, fromColor, this.objects[objectIndex].foreground);
-        string text = this.fitText(fromText, fromWidth, fromFontSize);
-        if (text == "") {
-            text = " ";
-        }
-
-        this.setString(objectName, OBJPROP_TEXT, text, this.objects[objectIndex].text);
-        this.setString(objectName, OBJPROP_TOOLTIP, fromTooltip, this.objects[objectIndex].tooltip);
-    }
-
-    /**
-     * 背景矩形の位置・サイズ・色を必要な場合だけ更新する。
-     */
-    void drawRectangle(const string fromSuffix, const int fromLeft, const int fromTop,
-            const int fromWidth, const int fromHeight, const color fromBackground, const color fromBorder) {
-        int objectIndex = this.ensureObject(fromSuffix, OBJ_RECTANGLE_LABEL);
-        if (objectIndex < 0) {
-            return;
-        }
-
-        string objectName = this.objects[objectIndex].objectName;
-        this.setInteger(objectName, OBJPROP_XDISTANCE, fromLeft, this.objects[objectIndex].positionX);
-        this.setInteger(objectName, OBJPROP_YDISTANCE, fromTop, this.objects[objectIndex].positionY);
-        this.setInteger(objectName, OBJPROP_XSIZE, fromWidth, this.objects[objectIndex].width);
-        this.setInteger(objectName, OBJPROP_YSIZE, fromHeight, this.objects[objectIndex].height);
-        this.setInteger(objectName, OBJPROP_BGCOLOR, fromBackground, this.objects[objectIndex].background);
-        this.setInteger(objectName, OBJPROP_COLOR, fromBorder, this.objects[objectIndex].foreground);
-        this.setString(objectName, OBJPROP_TOOLTIP, "\n", this.objects[objectIndex].tooltip);
-    }
-
-    /**
      * ボタンの表示だけを更新する。押下状態の解除はイベント処理側が行う。
      */
     void drawButton(const string fromSuffix, const int fromLeft, const int fromTop,
             const int fromWidth, const string fromText, const color fromBackground, const string fromTooltip,
             const int fromHeight = 27) {
-        int objectIndex = this.ensureObject(fromSuffix, OBJ_BUTTON);
-        if (objectIndex < 0) {
-            return;
-        }
-
-        string objectName = this.objects[objectIndex].objectName;
-        this.setInteger(objectName, OBJPROP_XDISTANCE, fromLeft, this.objects[objectIndex].positionX);
-        this.setInteger(objectName, OBJPROP_YDISTANCE, fromTop, this.objects[objectIndex].positionY);
-        this.setInteger(objectName, OBJPROP_XSIZE, fromWidth, this.objects[objectIndex].width);
-        this.setInteger(objectName, OBJPROP_YSIZE, fromHeight, this.objects[objectIndex].height);
-        this.setInteger(objectName, OBJPROP_FONTSIZE, this.layout.bodyFontSize, this.objects[objectIndex].fontSize);
-        this.setInteger(objectName, OBJPROP_BGCOLOR, fromBackground, this.objects[objectIndex].background);
-        this.setInteger(objectName, OBJPROP_COLOR, clrWhite, this.objects[objectIndex].foreground);
-        this.setString(objectName, OBJPROP_TEXT, this.fitText(fromText, fromWidth - 8, this.layout.bodyFontSize),
-            this.objects[objectIndex].text);
-        this.setString(objectName, OBJPROP_TOOLTIP, fromTooltip, this.objects[objectIndex].tooltip);
-    }
-
-    /**
-     * 固定プロパティを新規作成時だけ設定して、反映値の保持位置を返す。
-     */
-    int ensureObject(const string fromSuffix, const ENUM_OBJECT fromType) {
-        string objectName = this.objectPrefix + fromSuffix;
-        int objectIndex = this.findObjectPosition(objectName);
-        int objectCount = ArraySize(this.objects);
-        bool registered = objectIndex < objectCount && this.objects[objectIndex].objectName == objectName;
-        if (registered && this.objects[objectIndex].created) {
-            return objectIndex;
-        }
-
-        if (!registered) {
-            if (ArrayResize(this.objects, objectCount + 1) != objectCount + 1) {
-                this.rowDrawFailed = true;
-
-                return -1;
-            }
-
-            for (int i = objectCount; i > objectIndex; i--) {
-                this.objects[i] = this.objects[i - 1];
-            }
-
-            this.objects[objectIndex].objectName = objectName;
-        }
-
-        this.objects[objectIndex].reset();
-        if (!ObjectCreate(this.chartId, objectName, fromType, 0, 0, 0)) {
-            this.rowDrawFailed = true;
-            return -1;
-        }
-
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_HIDDEN, true);
-        if (fromType == OBJ_RECTANGLE_LABEL) {
-            ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_TYPE, BORDER_FLAT);
-            ObjectSetInteger(this.chartId, objectName, OBJPROP_ZORDER, 0);
-        } else {
-            ObjectSetString(this.chartId, objectName, OBJPROP_FONT, "Meiryo");
-            ObjectSetInteger(this.chartId, objectName, OBJPROP_ZORDER, 2);
-            if (fromType == OBJ_LABEL) {
-                ObjectSetInteger(this.chartId, objectName, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-            } else {
-                ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-                ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, C'97,112,132');
-            }
-        }
-
-        this.objects[objectIndex].created = true;
-        this.changed = true;
-
-        return objectIndex;
-    }
-
-    /**
-     * 所有オブジェクト名を二分探索し、未登録なら-1を返す。
-     */
-    int findObject(const string fromObjectName) {
-        int objectIndex = this.findObjectPosition(fromObjectName);
-        if (objectIndex < ArraySize(this.objects) && this.objects[objectIndex].objectName == fromObjectName) {
-            return objectIndex;
-        }
-
-        return -1;
-    }
-
-    /**
-     * 名前の昇順一覧から一致位置、または新規挿入位置を返す。
-     */
-    int findObjectPosition(const string fromObjectName) {
-        int leftIndex = 0;
-        int rightIndex = ArraySize(this.objects);
-        while (leftIndex < rightIndex) {
-            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
-            if (StringCompare(this.objects[middleIndex].objectName, fromObjectName) < 0) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex;
-            }
-        }
-
-        return leftIndex;
-    }
-
-    /**
-     * 整数プロパティに差分がある場合だけ反映する。
-     */
-    void setInteger(const string fromObjectName, const ENUM_OBJECT_PROPERTY_INTEGER fromProperty,
-            const long fromValue, long &fromPrevious) {
-        if (fromValue == fromPrevious) {
-            return;
-        }
-
-        if (ObjectSetInteger(this.chartId, fromObjectName, fromProperty, fromValue)) {
-            fromPrevious = fromValue;
-            this.changed = true;
-        } else {
-            this.rowDrawFailed = true;
-        }
-    }
-
-    /**
-     * 文字列プロパティに差分がある場合だけ反映する。
-     */
-    void setString(const string fromObjectName, const ENUM_OBJECT_PROPERTY_STRING fromProperty,
-            const string fromValue, string &fromPrevious) {
-        if (fromValue == fromPrevious) {
-            return;
-        }
-
-        if (ObjectSetString(this.chartId, fromObjectName, fromProperty, fromValue)) {
-            fromPrevious = fromValue;
-            this.changed = true;
-        } else {
-            this.rowDrawFailed = true;
-        }
+        this.registry.drawButton(fromSuffix, fromLeft, fromTop, fromWidth, fromText, fromBackground,
+            fromTooltip, fromHeight, this.layout.bodyFontSize);
     }
 
     /**
@@ -1541,9 +1269,10 @@ private:
      */
     void removeHiddenChartButtons(CArrayObj &fromStates, const int &fromIndexes[]) {
         string buttonPrefix = this.objectPrefix + "Open";
-        int objectCount = ArraySize(this.objects);
+        int objectCount = this.registry.count();
         for (int i = 0; i < objectCount; i++) {
-            if (!this.objects[i].created || StringFind(this.objects[i].objectName, buttonPrefix) != 0) {
+            string buttonName = this.registry.getCreatedName(i, buttonPrefix);
+            if (buttonName == "") {
                 continue;
             }
 
@@ -1551,14 +1280,14 @@ private:
             for (int j = 0; j < this.layout.visibleRowCount; j++) {
                 ZigZagElliotMonitorSymbolState *state = fromStates.At(fromIndexes[j]);
                 if (state != NULL
-                        && this.objects[i].objectName == this.getChartButtonName(state.canonicalSymbolName)) {
+                        && buttonName == this.getChartButtonName(state.canonicalSymbolName)) {
                     visible = true;
                     break;
                 }
             }
 
             if (!visible) {
-                this.removeObject(this.objects[i].objectName);
+                this.registry.removeObject(buttonName);
             }
         }
     }
@@ -1570,10 +1299,10 @@ private:
      */
     void removeWaveParts(const string fromRowPrefix) {
         string wavePrefix = this.objectPrefix + fromRowPrefix + "Column8";
-        this.removeObject(wavePrefix + "M5");
-        this.removeObject(wavePrefix + "Separator");
-        this.removeObject(wavePrefix + "M1");
-        this.removeObject(wavePrefix + "Correction");
+        this.registry.removeObject(wavePrefix + "M5");
+        this.registry.removeObject(wavePrefix + "Separator");
+        this.registry.removeObject(wavePrefix + "M1");
+        this.registry.removeObject(wavePrefix + "Correction");
     }
 
     /**
@@ -1581,37 +1310,21 @@ private:
      */
     void removeRow(const int fromRowIndex) {
         string rowPrefix = this.objectPrefix + "Row" + IntegerToString(fromRowIndex);
-        this.removeObject(rowPrefix + "Background");
-        this.removeObject(rowPrefix + "No");
+        this.registry.removeObject(rowPrefix + "Background");
+        this.registry.removeObject(rowPrefix + "No");
         for (int i = 0; i < 7; i++) {
-            this.removeObject(rowPrefix + "Column" + IntegerToString(i));
+            this.registry.removeObject(rowPrefix + "Column" + IntegerToString(i));
         }
 
-        this.removeObject(rowPrefix + "Column8");
-        this.removeObject(rowPrefix + "Column3Delta");
-        this.removeObject(rowPrefix + "Column4Delta");
+        this.registry.removeObject(rowPrefix + "Column8");
+        this.registry.removeObject(rowPrefix + "Column3Delta");
+        this.registry.removeObject(rowPrefix + "Column4Delta");
         this.removeWaveParts("Row" + IntegerToString(fromRowIndex));
         for (int i = 9; i < 14; i++) {
-            this.removeObject(rowPrefix + "Column" + IntegerToString(i));
+            this.registry.removeObject(rowPrefix + "Column" + IntegerToString(i));
         }
     }
 
-    /**
-     * 所有一覧にある作成済みオブジェクトだけを削除する。
-     */
-    void removeObject(const string fromObjectName) {
-        int objectIndex = this.findObject(fromObjectName);
-        if (objectIndex < 0 || !this.objects[objectIndex].created) {
-            return;
-        }
-
-        if (ObjectDelete(this.chartId, fromObjectName)) {
-            this.objects[objectIndex].created = false;
-            this.changed = true;
-        } else {
-            this.rowDrawFailed = true;
-        }
-    }
 };
 
 #endif // MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_MQH

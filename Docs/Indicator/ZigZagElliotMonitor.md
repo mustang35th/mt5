@@ -14,6 +14,7 @@
 - `ChartRegistry` が巡回内のチャート一覧と起動IDの予約・解放を管理し、`ChartManager` が上限、シグナル重複防止、テンプレートと前面表示を担当します。
 - `MonitorWaveFormatter`・`MonitorStrengthFormatter`・`MonitorEntryFormatter` が波動・通貨強弱・判定内訳を整形し、時刻と所要時間は `MonitorTimeFormatter` を共用します。
 - `ZigZagElliotMonitorLayout` がチャート寸法、通貨数、文字サイズ、表示モード、DPIに応じて配置を計算します。再計算時は見出しのキャッシュを無効にします。
+- `DrawMonitorObjectRegistry` が要素の二分探索、生成と削除、プロパティの差分更新、文字幅の計測を担当します。行・見出しの再試行判定は一覧側に残します。
 ## 全通貨確認後の自動表示（v1.45）
 
 選択中の監視対象（全28・GMO18・GMO以外10）が、同じM1枠で全件判定を完了するまでチャートを開きません。待機・エラーは従来の間隔で再試行し、未完了のまま次のM1になった枠は見送ります。前のM1のENTRYを次の枠へ持ち越しません。
