@@ -5,12 +5,14 @@
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\DrawMonitorTextFitCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitorSortCombo.mqh>
+#include <Mstng\Draw\MonitorEntryFormatter.mqh>
+#include <Mstng\Draw\MonitorStrengthFormatter.mqh>
+#include <Mstng\Draw\MonitorTimeFormatter.mqh>
+#include <Mstng\Draw\MonitorWaveFormatter.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSort.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
-#include <Mstng\Util\TimeJapanUtil.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 監視パネルの1オブジェクトへ反映済みの描画値を保持する。
@@ -196,7 +198,7 @@ public:
             this.removeObject(this.objectPrefix + "Empty");
         }
 
-        string summary = "対象M1 " + this.formatServerTime(fromProgress.targetBarTime)
+        string summary = "対象M1 " + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime)
             + StringFormat(" SRV  ・ 判定済み %d / %d  ・ ENTRY %d",
                 fromProgress.completedCount, fromProgress.totalCount, fromProgress.entryCount);
         string progressCounts = StringFormat("待機 %d  ・ 未確認 %d  ・ エラー %d  ・ 確認中 %d",
@@ -220,7 +222,7 @@ public:
             activityColor = C'135,206,250';
         } else if (fromProgress.lastSymbol != "") {
             activityText = "直前 " + fromProgress.lastSymbol
-                + "（" + this.formatDuration(fromProgress.lastDurationMs) + "）";
+                + "（" + MonitorTimeFormatter::formatDuration(fromProgress.lastDurationMs) + "）";
         }
 
         if (fromMonitoring) {
@@ -237,7 +239,7 @@ public:
 
         string activityTooltip = activityText + "\n" + progressCounts
             + "\n直前の確認通貨：" + fromProgress.lastSymbol
-            + "\n直前の確認処理時間：" + this.formatDuration(fromProgress.lastDurationMs)
+            + "\n直前の確認処理時間：" + MonitorTimeFormatter::formatDuration(fromProgress.lastDurationMs)
             + "\n処理時間にはチャート表示処理を含めません。";
         activityText += "  ・ " + progressCounts;
         string openCountText = IntegerToString(fromOpenCount);
@@ -245,9 +247,9 @@ public:
             openCountText = "不明";
         }
 
-        string cycleText = "最終確認 " + this.formatJapanTime(fromLastEvaluationTime)
+        string cycleText = "最終確認 " + MonitorTimeFormatter::formatJapanTime(fromLastEvaluationTime)
             + StringFormat(" JST  ・ 表示 %s / %d枚", openCountText, fromMaxOpenCharts);
-        string cycleTooltip = cycleText + "\n最終確認：" + this.formatServerTime(fromLastEvaluationTime)
+        string cycleTooltip = cycleText + "\n最終確認：" + MonitorTimeFormatter::formatServerTime(fromLastEvaluationTime)
             + " SRV\n最後に判定・データ確認を試みた時刻です。";
         if (fromOpenCount < 0) {
             cycleTooltip += "\n管理チャート枚数を参照できません。";
@@ -1196,7 +1198,7 @@ private:
             symbolText += " [G]";
         }
 
-        string tooltip = this.buildTooltip(fromState, fromProgress);
+        string tooltip = MonitorEntryFormatter::buildTooltip(fromState, fromProgress, this.detailView);
         bool fresh = !active && fromProgress.targetBarTime > 0 && fromState.result.barTime == fromProgress.targetBarTime;
         if (this.detailView && fresh && fromState.result.details.judgeStep > MTF3IN3_JUDGE_WAVE) {
             string waveReason = "M5/M1 主波1・3・5";
@@ -1254,7 +1256,7 @@ private:
 
         this.drawLabel(fromRowPrefix + "Column5", this.columnLeft[5], fromTop,
             this.columnWidth[5] - 5, this.bodyFontSize, entryTimeColor,
-            this.formatJapanTime(fromState.lastEntryTime), fromTooltip);
+            MonitorTimeFormatter::formatJapanTime(fromState.lastEntryTime), fromTooltip);
         this.drawLabel(fromRowPrefix + "Column6", this.columnLeft[6], fromTop,
             this.columnWidth[6] - 5, this.bodyFontSize, C'201,211,222', chartText, fromTooltip);
     }
@@ -1288,15 +1290,15 @@ private:
 
         this.drawLabel(fromRowPrefix + "Column2", this.columnLeft[2], fromTop,
             this.columnWidth[2] - 5, this.bodyFontSize, directionColor, direction,
-            this.getDetailDirectionTooltip(fromResult.directions, direction) + "\n" + fromTooltip);
+            MonitorEntryFormatter::getDetailDirectionTooltip(fromResult.directions, direction) + "\n" + fromTooltip);
 
         this.drawEntryValue(fromRowPrefix, 9, fromTop, fromFresh,
             fromResult.details.gmmaTrendEvaluated(), fromResult.details.gmmaTrendMatched(),
-            this.formatRankGap(fromResult.details.gmmaTrendCount),
+            MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaTrendCount),
             "M1 GMMAトレンド参考値。判定はM5確定足・M1ともBUY＋2以上、SELL−2以下。色は両足の判定結果。", fromTooltip);
         this.drawEntryValue(fromRowPrefix, 10, fromTop, fromFresh,
             fromResult.details.gmmaCrossEvaluated(), fromResult.details.gmmaCrossMatched(),
-            this.formatRankGap(fromResult.details.gmmaCrossCount),
+            MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaCrossCount),
             "M1 GMMAクロス参考値。判定はM5確定足・M1ともBUY＋2以上、SELL−2以下。色は両足の判定結果。", fromTooltip);
 
         string zigZagText = "追加中";
@@ -1310,33 +1312,6 @@ private:
         this.drawEntryValue(fromRowPrefix, 5, fromTop, fromFresh,
             fromResult.details.spreadEvaluated(), fromResult.details.spreadMatched(),
             DoubleToString(fromResult.details.spreadPips, 1), "判定時のスプレッド（上限3 pips）", fromTooltip);
-    }
-
-    /**
-     * 判定内訳の方向セルに、採用方向と各時間足の元方向を表示する。
-     */
-    string getDetailDirectionTooltip(const ZigZagElliotMonitorDirectionSnapshot &fromDirections,
-            const string fromDirectionText) {
-        string tooltip = "採用した方向：" + fromDirectionText;
-        if (!fromDirections.analyzed) {
-            return tooltip + "\n元方向：未分析";
-        }
-
-        for (int i = 0; i < ArraySize(fromDirections.items); i++) {
-            string periodText = EnumToString(fromDirections.items[i].timeFrame);
-            StringReplace(periodText, "PERIOD_", "");
-            string text = "—";
-            if (fromDirections.items[i].available) {
-                text = "SELL";
-                if (fromDirections.items[i].isBuy) {
-                    text = "BUY";
-                }
-            }
-
-            tooltip += "\n" + periodText + " 元方向：" + text;
-        }
-
-        return tooltip;
     }
 
     /**
@@ -1403,72 +1378,9 @@ private:
             this.drawLabel(fromRowPrefix + "Column" + IntegerToString(columnIndex),
                 this.columnLeft[columnIndex], fromTop, this.columnWidth[columnIndex] - 5,
                 this.bodyFontSize, directionColor, text,
-                this.getDirectionTooltip(fromState, directionInfo, timeFrames[i], fromActive,
+                MonitorEntryFormatter::getDirectionTooltip(fromState, directionInfo, timeFrames[i], fromActive,
                     fromCurrentM1BarTime));
         }
-    }
-
-    /**
-     * 元分析の売買方向と、採用された方向補正を時刻・判定理由とともに説明する。
-     */
-    string getDirectionTooltip(ZigZagElliotMonitorSymbolState *fromState,
-            const ZigZagElliotMonitorDirectionInfo &fromDirection,
-            const ENUM_TIMEFRAMES fromTimeFrame, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
-        string timeFrameText = EnumToString(fromTimeFrame);
-        StringReplace(timeFrameText, "PERIOD_", "");
-        string text = fromState.canonicalSymbolName + " / " + timeFrameText + "方向"
-            + "\n一覧は補正前の元分析の売買方向を表示しています。";
-        bool available = fromState.result.directions.analyzed && fromDirection.available
-            && fromDirection.timeFrame == fromTimeFrame;
-        if (available) {
-            string originalDirection = "SELL";
-            if (fromDirection.isBuy) {
-                originalDirection = "BUY";
-            }
-
-            text += "\n元方向：" + originalDirection;
-            if (fromDirection.adoptedAvailable) {
-                string adoptedDirection = "SELL";
-                if (fromDirection.adoptedIsBuy) {
-                    adoptedDirection = "BUY";
-                }
-
-                text += "\n採用方向：" + adoptedDirection;
-                if (fromDirection.corrected && fromDirection.isBuy != fromDirection.adoptedIsBuy) {
-                    text += "\n補：" + originalDirection + " → " + adoptedDirection
-                        + " の方向補正が採用されています。表示色は元方向のままです。";
-                }
-            } else {
-                text += "\n採用方向：—（有効な情報なし）";
-            }
-        } else if (fromState.result.directions.analyzed) {
-            text += "\n元方向：—（未取得）";
-        } else {
-            text += "\n元方向：—（未分析）";
-        }
-
-        string reason = fromState.result.message;
-        if (reason == "") {
-            reason = fromState.result.shortMessage;
-        }
-
-        text += "\n分析対象M1：" + this.formatServerTime(fromState.result.directions.targetM1BarTime)
-            + " SRV / " + this.formatJapanTime(fromState.result.directions.targetM1BarTime) + " JST"
-            + "\n確認時刻：" + this.formatServerTime(fromState.result.evaluatedAtSrv)
-            + " SRV / " + this.formatJapanTime(fromState.result.evaluatedAtSrv) + " JST"
-            + "\n判定理由：" + reason;
-        if (fromState.result.directions.targetM1BarTime > 0
-                && fromState.result.directions.targetM1BarTime != fromCurrentM1BarTime) {
-            text += "\n前回のM1の保存値です。現在の対象M1："
-                + this.formatServerTime(fromCurrentM1BarTime) + " SRV";
-        }
-
-        if (fromActive) {
-            text += "\n現在確認中です。表示は保存済みの元分析で、今回の確認はまだ完了していません。";
-        }
-
-        return text;
     }
 
     /**
@@ -1479,8 +1391,8 @@ private:
             ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
             const datetime fromCurrentM1BarTime) {
         int cellWidth = (int)MathMax(0, this.columnWidth[8] - 5);
-        string tooltip = this.getWaveTooltip(fromState, fromActive, fromCurrentM1BarTime);
-        string fullText = this.getWaveCellText(fromState.result.waves);
+        string tooltip = MonitorWaveFormatter::getWaveTooltip(fromState, fromActive, fromCurrentM1BarTime);
+        string fullText = MonitorWaveFormatter::getWaveCellText(fromState.result.waves);
         if (this.detailView && !fromState.result.waves.analyzed) {
             fullText = "—";
         }
@@ -1510,13 +1422,13 @@ private:
         int separatorLeft = this.columnLeft[8] + m5Width;
         int m1Left = separatorLeft + separatorWidth;
         this.drawLabel(fromRowPrefix + "Column8M5", this.columnLeft[8], fromTop,
-            m5Width, this.bodyFontSize, this.getWaveColor(fromState.result.waves.m5, fresh),
-            this.getWaveText(fromState.result.waves.m5), tooltip);
+            m5Width, this.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m5, fresh),
+            MonitorWaveFormatter::getWaveText(fromState.result.waves.m5), tooltip);
         this.drawLabel(fromRowPrefix + "Column8Separator", separatorLeft, fromTop,
             separatorWidth, this.bodyFontSize, C'119,132,148', "/", tooltip);
         this.drawLabel(fromRowPrefix + "Column8M1", m1Left, fromTop,
-            m1Width, this.bodyFontSize, this.getWaveColor(fromState.result.waves.m1, fresh),
-            this.getWaveText(fromState.result.waves.m1), tooltip);
+            m1Width, this.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m1, fresh),
+            MonitorWaveFormatter::getWaveText(fromState.result.waves.m1), tooltip);
         if (corrected) {
             color correctionColor = C'119,132,148';
             if (fresh) {
@@ -1528,126 +1440,6 @@ private:
         } else {
             this.removeObject(this.objectPrefix + fromRowPrefix + "Column8Correction");
         }
-    }
-
-    /**
-     * 単一セルとツールチップで共用する波動一覧の全文を返す。
-     */
-    string getWaveCellText(const ZigZagElliotMonitorWaveSnapshot &fromWaves) {
-        if (!fromWaves.analyzed) {
-            return "未分析";
-        }
-
-        if (!fromWaves.adopted) {
-            return "未採用";
-        }
-
-        string text = this.getWaveText(fromWaves.m5) + " / " + this.getWaveText(fromWaves.m1);
-        if (fromWaves.correctionTimeFrame != PERIOD_CURRENT) {
-            text += " 補";
-        }
-
-        return text;
-    }
-
-    /**
-     * 波番号や補正波文字を変えず、実際の波動方向の矢印を付ける。
-     */
-    string getWaveText(const ZigZagElliotMonitorWaveInfo &fromWave) {
-        if (!fromWave.available || fromWave.mainLabel == "") {
-            return "—";
-        }
-
-        if (fromWave.isUptrend) {
-            return "▲" + fromWave.mainLabel;
-        }
-
-        return "▼" + fromWave.mainLabel;
-    }
-
-    /**
-     * 現在足の取得済み波動だけを方向色にし、過去・確認中・未取得は灰色にする。
-     */
-    color getWaveColor(const ZigZagElliotMonitorWaveInfo &fromWave, const bool fromFresh) {
-        if (!fromFresh || !fromWave.available || fromWave.mainLabel == "") {
-            return C'119,132,148';
-        }
-
-        if (fromWave.isUptrend) {
-            return clrAqua;
-        }
-
-        return clrHotPink;
-    }
-
-    /**
-     * 採用状態、両足の詳細、補正対象と分析時刻を説明する。
-     */
-    string getWaveTooltip(ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
-        string text = fromState.canonicalSymbolName + " / 波動 M5/M1"
-            + "\n表示：" + this.getWaveCellText(fromState.result.waves);
-        if (!fromState.result.waves.analyzed) {
-            text += "\n今回の波動分析結果はまだありません。";
-        } else if (!fromState.result.waves.adopted) {
-            text += "\n分析結果は判定へ採用されていません。";
-        } else {
-            text += this.getWaveDetails(fromState.result.waves.m5, "M5")
-                + this.getWaveDetails(fromState.result.waves.m1, "M1");
-            if (fromState.result.waves.correctionTimeFrame != PERIOD_CURRENT) {
-                string correctionTimeFrame = EnumToString(fromState.result.waves.correctionTimeFrame);
-                StringReplace(correctionTimeFrame, "PERIOD_", "");
-                text += "\n補正対象：" + correctionTimeFrame
-                    + "\n補正後に採用された分析の波動を表示しています。元方向の分析ではありません。";
-            } else {
-                text += "\n方向補正なしで採用された分析の波動です。";
-            }
-        }
-
-        text += "\n分析対象M1：" + this.formatServerTime(fromState.result.waves.targetM1BarTime)
-            + " SRV / " + this.formatJapanTime(fromState.result.waves.targetM1BarTime) + " JST"
-            + "\n確認時刻：" + this.formatServerTime(fromState.result.evaluatedAtSrv)
-            + " SRV / " + this.formatJapanTime(fromState.result.evaluatedAtSrv) + " JST";
-        if (fromState.result.waves.targetM1BarTime > 0
-                && fromState.result.waves.targetM1BarTime != fromCurrentM1BarTime) {
-            text += "\n前回の分析結果です。現在の対象M1："
-                + this.formatServerTime(fromCurrentM1BarTime) + " SRV";
-        }
-
-        if (fromActive) {
-            text += "\n現在確認中です。表示は保存済みの分析結果で、今回の確認はまだ完了していません。";
-        }
-
-        return text;
-    }
-
-    /**
-     * 1時間足の主波・副波、確定・補完状態とポイント時刻を全文で返す。
-     */
-    string getWaveDetails(const ZigZagElliotMonitorWaveInfo &fromWave, const string fromTimeFrame) {
-        if (!fromWave.available) {
-            return "\n" + fromTimeFrame + "：—（波動未取得）";
-        }
-
-        string subLabel = fromWave.subLabel;
-        if (subLabel == "") {
-            subLabel = "—";
-        }
-
-        string confirmation = "未確定";
-        if (fromWave.confirmed) {
-            confirmation = "確定";
-        }
-
-        string addedPoint = "なし";
-        if (fromWave.addedPoint) {
-            addedPoint = "あり";
-        }
-
-        return "\n" + fromTimeFrame + "：" + this.getWaveText(fromWave)
-            + " / 副波：" + subLabel + " / " + confirmation + " / 補完ポイント：" + addedPoint
-            + "\n" + fromTimeFrame + "ポイント：" + this.formatServerTime(fromWave.pointTime)
-            + " SRV / " + this.formatJapanTime(fromWave.pointTime) + " JST";
     }
 
     /**
@@ -1664,10 +1456,10 @@ private:
 
         string suffix = fromRowPrefix + "Column" + IntegerToString(columnIndex);
         int cellWidth = (int)MathMax(0, this.columnWidth[columnIndex] - 5);
-        string text = this.getStrengthText(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
-        string tooltip = this.getStrengthTooltip(fromState.result.strength, fromState.canonicalSymbolName,
+        string text = MonitorStrengthFormatter::getStrengthText(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
+        string tooltip = MonitorStrengthFormatter::getStrengthTooltip(fromState.result.strength, fromState.canonicalSymbolName,
             fromActive, fromLongMedium, fromCurrentM5BarTime);
-        string changeText = this.getStrengthChangeText(fromState.result.strength, fromLongMedium);
+        string changeText = MonitorStrengthFormatter::getStrengthChangeText(fromState.result.strength, fromLongMedium);
         bool showPullback = fromState.result.status == ZIGZAG_MONITOR_ENTRY;
         if (this.detailView) {
             showPullback = fromState.result.details.longMediumPullback && !fromPreviousEvaluation;
@@ -1692,8 +1484,8 @@ private:
             }
         }
 
-        color rankColor = this.getStrengthColor(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
-        color changeColor = this.getStrengthChangeColor(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
+        color rankColor = MonitorStrengthFormatter::getStrengthColor(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
+        color changeColor = MonitorStrengthFormatter::getStrengthChangeColor(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
         if (fromPreviousEvaluation) {
             rankColor = C'119,132,148';
             changeColor = C'119,132,148';
@@ -1709,250 +1501,6 @@ private:
     }
 
     /**
-     * 取得済みの順位差と、横ばいへ引き継いだ増減方向を表示する。
-     */
-    string getStrengthText(const ZigZagElliotMonitorStrengthSnapshot &fromStrength,
-            const bool fromLongMedium, const datetime fromCurrentM5BarTime) {
-        if (!fromStrength.hasRanks(fromLongMedium)) {
-            return "—";
-        }
-
-        string text = this.formatRankGap(fromStrength.getRankDifference(fromLongMedium));
-        if (fromStrength.isGapWaiting(fromLongMedium)) {
-            text += " 待";
-        } else {
-            int direction = fromStrength.getDirection(fromLongMedium);
-            if (direction == 1) {
-                text += " ↑";
-            } else if (direction == -1) {
-                text += " ↓";
-            } else {
-                text += " ?";
-            }
-        }
-
-        if (fromStrength.targetM5BarTime != fromCurrentM5BarTime) {
-            text = "前回 " + text;
-        }
-
-        return text;
-    }
-
-    /**
-     * 直近の変化時点の増減を括弧付きで返し、横ばいでも値を維持する。
-     */
-    string getStrengthChangeText(const ZigZagElliotMonitorStrengthSnapshot &fromStrength,
-            const bool fromLongMedium) {
-        if (!fromStrength.hasGapChange(fromLongMedium)) {
-            return "（—）";
-        }
-
-        int change = fromStrength.getGapChange(fromLongMedium);
-        return "（" + this.formatRankGap(change) + "）";
-    }
-
-    /**
-     * 増減数値の符号で色を選び、根拠不明・前回M5を灰色にする。
-     */
-    color getStrengthChangeColor(const ZigZagElliotMonitorStrengthSnapshot &fromStrength,
-            const bool fromLongMedium, const datetime fromCurrentM5BarTime) {
-        if (!fromStrength.hasGapChange(fromLongMedium)
-                || fromStrength.targetM5BarTime != fromCurrentM5BarTime) {
-            return C'158,170,185';
-        }
-
-        int change = fromStrength.getGapChange(fromLongMedium);
-        if (change > 0) {
-            return clrAqua;
-        }
-
-        if (change < 0) {
-            return clrHotPink;
-        }
-
-        return C'158,170,185';
-    }
-
-    /**
-     * 現在M5の順位差だけを正負の色で示し、未取得・同順位・前回値を灰色にする。
-     */
-    color getStrengthColor(const ZigZagElliotMonitorStrengthSnapshot &fromStrength,
-            const bool fromLongMedium, const datetime fromCurrentM5BarTime) {
-        if (!fromStrength.hasRanks(fromLongMedium)
-                || fromStrength.targetM5BarTime != fromCurrentM5BarTime) {
-            return C'158,170,185';
-        }
-
-        int difference = fromStrength.getRankDifference(fromLongMedium);
-        if (difference > 0) {
-            return clrAqua;
-        }
-
-        if (difference < 0) {
-            return clrHotPink;
-        }
-
-        return C'158,170,185';
-    }
-
-    /**
-     * 期間ごとの順位と増減根拠を、取得時刻・取得元とともに表示する。
-     * レコード更新時刻だけはDBに保存されたUTCとして扱う。
-     */
-    string getStrengthTooltip(const ZigZagElliotMonitorStrengthSnapshot &fromStrength,
-            const string fromSymbolName, const bool fromActive, const bool fromLongMedium,
-            const datetime fromCurrentM5BarTime) {
-        string periodLabel = "長中期";
-        int baseRank = fromStrength.pairRankInfo.baseLongMediumTermAverageRank;
-        int quoteRank = fromStrength.pairRankInfo.quoteLongMediumTermAverageRank;
-        CurrencyStrengthRankGapDirectionInfo gapInfo = fromStrength.longMediumGapDirection;
-        if (!fromLongMedium) {
-            periodLabel = "中短期";
-            baseRank = fromStrength.pairRankInfo.baseMediumShortTermAverageRank;
-            quoteRank = fromStrength.pairRankInfo.quoteMediumShortTermAverageRank;
-            gapInfo = fromStrength.mediumShortGapDirection;
-        }
-
-        string text = fromSymbolName + " / " + periodLabel;
-        bool ranksAvailable = fromStrength.hasRanks(fromLongMedium);
-        if (ranksAvailable) {
-            text += "\n一覧：" + this.getStrengthText(fromStrength, fromLongMedium, fromCurrentM5BarTime)
-                + this.getStrengthChangeText(fromStrength, fromLongMedium)
-                + StringFormat("\n基軸 %s：%d位 / 決済 %s：%d位",
-                fromStrength.pairRankInfo.baseCurrency, baseRank,
-                fromStrength.pairRankInfo.quoteCurrency, quoteRank)
-                + "\n現在の順位差：" + this.formatRankGap(fromStrength.getRankDifference(fromLongMedium))
-                + "（決済順位 − 基軸順位）";
-        } else if (fromStrength.queried) {
-            text += "\n現在順位：未取得";
-        } else {
-            text += "\n現在順位：未照会";
-        }
-
-        if (fromStrength.hasGapChange(fromLongMedium)) {
-            text += "\n直近変化の順位差：" + this.formatRankGap(gapInfo.lastChangeBeforeGap)
-                + " → " + this.formatRankGap(gapInfo.lastChangeAfterGap)
-                + " / 増減：" + this.getStrengthChangeText(fromStrength, fromLongMedium)
-                + "\n変化時刻：" + this.formatServerTime(gapInfo.directionChangedAt)
-                + " SRV / " + this.formatJapanTime(gapInfo.directionChangedAt) + " JST";
-        } else if (ranksAvailable) {
-            text += "\n直近変化の増減：—（根拠データ未取得・不整合、または履歴内に変化なし）";
-        }
-
-        text += "\n括弧内は最後に順位差が変化したM5の増減（変化後 − 変化前）。"
-            + "横ばいでは値を維持し、新しい変化で更新します。根拠不明は—です。";
-        string directionText = "未取得";
-        if (ranksAvailable) {
-            directionText = "不明";
-            if (fromStrength.isGapWaiting(fromLongMedium)) {
-                directionText = "取得待ち";
-            } else if (fromStrength.getDirection(fromLongMedium) == 1) {
-                directionText = "上昇";
-            } else if (fromStrength.getDirection(fromLongMedium) == -1) {
-                directionText = "下降";
-            }
-        }
-
-        text += "\n増減方向：" + directionText + "（横ばいは直近方向を引き継ぎ）";
-        text += "\n増減は参考表示です。エントリーは両期間の現在順位の方向一致だけで判定します。";
-        if (ranksAvailable && !fromStrength.hasGapChange(fromLongMedium)
-                && fromStrength.getDirection(fromLongMedium) != 0) {
-            text += "\n増減の根拠：" + this.formatServerTime(gapInfo.directionChangedAt) + " SRV";
-        }
-
-        text += "\n対象M5：" + this.formatServerTime(fromStrength.targetM5BarTime) + " SRV"
-            + " / " + this.formatJapanTime(fromStrength.targetM5BarTime) + " JST"
-            + "\n照会時刻：" + this.formatServerTime(fromStrength.retrievedAtSrv) + " SRV"
-            + " / " + this.formatJapanTime(fromStrength.retrievedAtSrv) + " JST";
-        if (ranksAvailable && fromStrength.pairRankInfo.updatedAt > 0) {
-            text += "\nレコード更新：" + this.formatServerTime(fromStrength.pairRankInfo.updatedAt) + " UTC";
-        }
-
-        if (ranksAvailable && (fromStrength.sourceMode == "LIVE" || fromStrength.sourceMode == "TESTER")) {
-            text += "\n現在順位の取得元：" + fromStrength.sourceMode
-                + "\n現在順位のDB：" + fromStrength.sourceFileName;
-        } else if (ranksAvailable) {
-            text += "\n現在順位の取得元：不明";
-        } else {
-            text += "\n現在順位の取得元：未取得";
-        }
-
-        text += "\n取得元表示は現在順位のもので、増減履歴全件の由来を示すものではありません。";
-        if (ranksAvailable && fromStrength.targetM5BarTime != fromCurrentM5BarTime) {
-            text += "\n前回のM5の保存値です。現在の対象M5："
-                + this.formatServerTime(fromCurrentM5BarTime) + " SRV";
-        }
-
-        if (fromActive) {
-            text += "\n現在確認中です。この通貨強弱は直前の確認データです。";
-        }
-
-        return text;
-    }
-
-    /**
-     * 順位差と変化時点の増減を、正負の符号付きで表示する。
-     */
-    string formatRankGap(const int fromGap) {
-        if (fromGap < 0) {
-            return "−" + IntegerToString(-fromGap);
-        }
-
-        return "+" + IntegerToString(fromGap);
-    }
-
-    /**
-     * 省略された説明と、サーバー時刻の判定根拠をツールチップへまとめる。
-     */
-    string buildTooltip(ZigZagElliotMonitorSymbolState *fromState,
-            const ZigZagElliotMonitorProgress &fromProgress) {
-        string text = fromState.canonicalSymbolName + " / " + fromState.symbolName;
-        if (this.detailView) {
-            if (fromState.result.details.reason != "") {
-                text += "\n判定内訳：" + fromState.result.details.reason;
-            }
-
-            if (fromState.result.details.signalCount > 0) {
-                text += "\n同一シグナルの確認回数：" + IntegerToString(fromState.result.details.signalCount);
-            }
-        }
-
-        text += "\n現在の対象M1：" + this.formatServerTime(fromProgress.targetBarTime) + " SRV"
-            + "\n直近の確認対象M1：" + this.formatServerTime(fromState.lastAttemptBarTime) + " SRV"
-            + "\n判定：" + fromState.result.message
-            + "\nM1判定足：" + this.formatServerTime(fromState.result.barTime) + " SRV"
-            + "\n強弱対象：" + this.formatServerTime(fromState.result.targetM5BarTime) + " SRV"
-            + "\n確認時刻：" + this.formatServerTime(fromState.result.evaluatedAtSrv) + " SRV"
-            + "\n確認処理時間：" + this.formatDuration(fromState.result.durationMs);
-        if (fromProgress.activeSymbol != ""
-                && (fromProgress.activeSymbol == fromState.canonicalSymbolName
-                    || fromProgress.activeSymbol == fromState.symbolName)) {
-            text += "\n現在確認中です。判定・処理時間は直前に完了した確認の記録です。";
-        } else if (fromState.result.evaluatedAtSrv > 0
-                && fromState.lastAttemptBarTime != fromProgress.targetBarTime) {
-            text += "\n前回の対象足の結果です。現在の対象M1の結果ではありません。";
-        }
-
-        if (fromState.lastEntryTime > 0) {
-            string direction = "SELL";
-            if (fromState.lastEntryIsBuy) {
-                direction = "BUY";
-            }
-
-            text += "\n直近成立 " + direction + "：" + this.formatJapanTime(fromState.lastEntryTime)
-                + " JST\n直近成立：" + this.formatServerTime(fromState.lastEntryTime) + " SRV";
-        }
-
-        text += "\n直近の表示処理結果（自動／手動）：" + fromState.chartStatus
-            + "\n表示結果は処理時点の記録です。手動で閉じても保持します。";
-        if (fromState.result.status == ZIGZAG_MONITOR_ENTRY) {
-            text += "\n表示優先度：" + fromState.result.priority.getReason();
-        }
-
-        return text;
-    }
-
-    /**
      * 共通定義のGMO対象だけに印を付ける。
      */
     bool isGmo(const string fromSymbolName) {
@@ -1962,39 +1510,6 @@ private:
         }
 
         return symbolInfo.isTarget;
-    }
-
-    /**
-     * サーバー時刻を共通ルールで日本時間へ変換して表示する。
-     */
-    string formatJapanTime(const datetime fromTime) {
-        if (fromTime <= 0) {
-            return "—";
-        }
-
-        return TimeUtil::formatYyyymmddhhmiss(TimeJapanUtil::getJapanTime(fromTime));
-    }
-
-    /**
-     * 根拠時刻を変換せずに表示する。
-     */
-    string formatServerTime(const datetime fromTime) {
-        if (fromTime <= 0) {
-            return "—";
-        }
-
-        return TimeUtil::formatYyyymmddhhmiss(fromTime);
-    }
-
-    /**
-     * 未計測を区別して確認処理のミリ秒を表示する。
-     */
-    string formatDuration(const double fromDurationMs) {
-        if (fromDurationMs < 0) {
-            return "未計測";
-        }
-
-        return StringFormat("%.1f ms", fromDurationMs);
     }
 
     /**
