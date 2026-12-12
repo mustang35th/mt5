@@ -297,6 +297,14 @@ public class ElliotPanelH4RangeReference : MqlApi {
 ''' + body + "}\n}\n"
 
 
+def controls_fixture(source):
+    opening = source.index("{", source.index("class ElliotPanelControls"))
+    body = syntax(source[opening + 1:block_end(code_only(source), opening)])
+    body = body.replace("public:", "").replace("bool fromRedraw)", "ref bool fromRedraw)")
+    body = re.sub(r"^    (?=(?:bool|int|void|ElliotPanelControls)\b)", "    public ", body, flags=re.M)
+    return "public class ElliotPanelControls : MqlApi {\n" + body + "}\n"
+
+
 def panel_fixture():
     source = (DRAW / "DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
@@ -320,7 +328,10 @@ def panel_fixture():
     # Count completed drawing passes at the header entry without replacing any
     # branch or chart-object operation in the production renderer.
     body = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", body)
-    enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + source
+    controls = (DRAW / "ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
+    body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
+    body += controls_fixture(controls)
+    enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
     for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_ACTION\s*\{([^}]+)\}", code_only(enum_source)):
         next_value = 0

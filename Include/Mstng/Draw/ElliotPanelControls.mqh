@@ -1,0 +1,250 @@
+﻿//+------------------------------------------------------------------+
+//|                                          ElliotPanelControls.mqh |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_ELLIOT_PANEL_CONTROLS_MQH
+#define MSTNG_ELLIOT_PANEL_CONTROLS_MQH
+
+#include <Mstng\Draw\ElliotPanelData.mqh>
+
+/**
+ * パネル内で完結する操作と、保存履歴側へ渡す移動操作を区別する。
+ */
+enum ENUM_ELLIOT_PANEL_ACTION {
+    ELLIOT_PANEL_ACTION_NONE,
+    ELLIOT_PANEL_ACTION_HANDLED,
+    ELLIOT_PANEL_ACTION_PREVIOUS,
+    ELLIOT_PANEL_ACTION_NEXT,
+    ELLIOT_PANEL_ACTION_CLOSED,
+    ELLIOT_PANEL_ACTION_ALTERNATE
+};
+
+/**
+ * 波動パネルの選択状態とボタン操作を管理する。
+ * 描画やチャート操作は呼び出し側で行い、履歴移動は操作結果として返す。
+ */
+class ElliotPanelControls {
+public:
+    /** 表示中の場合true。 */
+    bool visible;
+
+    /** 詳細を展開する場合true。 */
+    bool expanded;
+
+    /** 行番号ではなく時間足で保持する選択状態。 */
+    int selectedTimeFrame;
+
+    /** 保存データを表示する場合true。 */
+    bool savedMode;
+
+    /** 保存観測の補正後を選択している場合true。 */
+    bool savedCorrected;
+
+    /** 保存観測の移動条件。前後移動とマーカーの再選択では維持する。 */
+    int savedFilterIndex;
+
+    /** 保存観測の見出しに移動条件の選択肢を表示中の場合true。 */
+    bool savedFilterOpen;
+
+    /** 最新0、判定時の元1、判定時の補正後2。保存表示の状態とは独立する。 */
+    int liveAnalysisMode;
+
+    /** 初期は開き、現在・保存の切替時にも維持する統計の開閉状態。 */
+    bool statisticsExpanded;
+
+    /** 統計欄のH1・H4選択。一覧の時間足選択とは独立する。 */
+    ENUM_TIMEFRAMES statisticsTimeFrame;
+
+    /** 副次波の親番号。-1は全体、1・3・5は親番号別。 */
+    int statisticsParent;
+
+    /**
+     * 現在表示・一覧・H1全体の統計を初期値とする。
+     */
+    ElliotPanelControls() {
+        this.visible = true;
+        this.expanded = false;
+        this.selectedTimeFrame = PERIOD_M5;
+        this.savedMode = false;
+        this.savedCorrected = false;
+        this.savedFilterIndex = 0;
+        this.savedFilterOpen = false;
+        this.liveAnalysisMode = 0;
+        this.statisticsExpanded = true;
+        this.statisticsTimeFrame = PERIOD_H1;
+        this.statisticsParent = -1;
+    }
+
+    /**
+     * 保存表示を開始する。前後移動中は展開状態と移動条件を保持する。
+     */
+    void showSaved(const ElliotPanelData &fromData) {
+        if (!this.savedMode) {
+            this.expanded = true;
+        }
+        if (!fromData.allowLive || fromData.savedAlertId > 0) {
+            this.savedFilterIndex = 0;
+        }
+
+        this.savedFilterOpen = false;
+        this.savedCorrected = false;
+        this.savedMode = true;
+        this.visible = true;
+    }
+
+    /**
+     * 現在表示へ戻り、保存観測の移動条件と比較選択を初期化する。
+     */
+    void showLive() {
+        this.savedMode = false;
+        this.savedFilterIndex = 0;
+        this.savedFilterOpen = false;
+        this.liveAnalysisMode = 0;
+        this.visible = true;
+    }
+
+    /**
+     * 保存観測の前後移動条件を返す。0は全件、-1は補正成功、正数は補正対象足。
+     */
+    int getSavedCorrectionFilter() {
+        int filters[] = {0, -1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
+
+        return filters[this.savedFilterIndex];
+    }
+
+    /**
+     * 接頭辞を除いたボタン名で状態を更新する。
+     *
+     * @param fromRedraw 操作後にパネルの再描画が必要な場合true。
+     * @return ボタン以外はNONEを返し、呼び出し側で時間足の行選択を判定する。
+     */
+    ENUM_ELLIOT_PANEL_ACTION onButton(const string fromKey, const int fromPanelWidth,
+            const ElliotPanelData &fromSavedData, const bool fromHasSavedComparison,
+            const bool fromSavedAvailable, const bool fromLiveEnabled, const bool fromLiveAvailable,
+            bool &fromRedraw) {
+        fromRedraw = false;
+        if (fromHasSavedComparison && fromKey == "SavedFilter") {
+            if (fromPanelWidth < 320) {
+                this.savedFilterIndex = (this.savedFilterIndex + 1) % 6;
+            } else {
+                this.savedFilterOpen = !this.savedFilterOpen;
+            }
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (this.savedFilterOpen) {
+            this.savedFilterOpen = false;
+            if (fromHasSavedComparison) {
+                for (int i = 0; i < 6; i++) {
+                    if (fromKey == "SavedFilterOption" + IntegerToString(i)) {
+                        this.savedFilterIndex = i;
+                        fromRedraw = true;
+
+                        return ELLIOT_PANEL_ACTION_HANDLED;
+                    }
+                }
+            }
+        }
+
+        if (fromKey == "Close") {
+            this.visible = false;
+
+            return ELLIOT_PANEL_ACTION_CLOSED;
+        }
+
+        if (fromKey == "SavedOriginal" || fromKey == "SavedComparison") {
+            if (fromHasSavedComparison && fromSavedAvailable) {
+                this.savedCorrected = fromKey == "SavedComparison";
+                fromRedraw = true;
+            }
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "Live") {
+            if (this.savedMode && !fromSavedData.allowLive) {
+                if (fromSavedData.alternateLabel != "") {
+                    return ELLIOT_PANEL_ACTION_ALTERNATE;
+                }
+
+                return ELLIOT_PANEL_ACTION_HANDLED;
+            }
+
+            this.showLive();
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "Expand") {
+            this.expanded = !this.expanded;
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "ComparisonOriginal"
+                || fromKey == "ComparisonCorrected"
+                || fromKey == "ComparisonLatest") {
+            if (!this.savedMode && fromLiveEnabled) {
+                if (fromKey == "ComparisonLatest") {
+                    this.liveAnalysisMode = 0;
+                } else if (fromLiveAvailable) {
+                    this.liveAnalysisMode = 1;
+                    if (fromKey == "ComparisonCorrected") {
+                        this.liveAnalysisMode = 2;
+                    }
+                }
+
+                fromRedraw = true;
+            }
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "StatisticsToggle") {
+            this.statisticsExpanded = !this.statisticsExpanded;
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "StatisticsFrameH1"
+                || fromKey == "StatisticsFrameH4") {
+            this.statisticsTimeFrame = PERIOD_H1;
+            if (fromKey == "StatisticsFrameH4") {
+                this.statisticsTimeFrame = PERIOD_H4;
+            }
+
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        int statisticsParents[] = {-1, 1, 3, 5};
+        for (int i = 0; i < 4; i++) {
+            if (fromKey == "StatisticsParent" + IntegerToString(i)) {
+                this.statisticsParent = statisticsParents[i];
+                fromRedraw = true;
+
+                return ELLIOT_PANEL_ACTION_HANDLED;
+            }
+        }
+
+        if (fromKey == "Previous" || fromKey == "Next") {
+            if (this.savedMode && fromKey == "Previous" && fromSavedData.canPrevious) {
+                return ELLIOT_PANEL_ACTION_PREVIOUS;
+            }
+            if (this.savedMode && fromKey == "Next" && fromSavedData.canNext) {
+                return ELLIOT_PANEL_ACTION_NEXT;
+            }
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        return ELLIOT_PANEL_ACTION_NONE;
+    }
+};
+
+#endif // MSTNG_ELLIOT_PANEL_CONTROLS_MQH

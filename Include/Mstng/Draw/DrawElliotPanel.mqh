@@ -3,22 +3,11 @@
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Draw\DrawElliotTable.mqh>
+#include <Mstng\Draw\ElliotPanelControls.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelH4RangeReference.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
-
-/**
- * パネル内で完結する操作と、保存履歴側へ渡す移動操作を区別する。
- */
-enum ENUM_ELLIOT_PANEL_ACTION {
-    ELLIOT_PANEL_ACTION_NONE,
-    ELLIOT_PANEL_ACTION_HANDLED,
-    ELLIOT_PANEL_ACTION_PREVIOUS,
-    ELLIOT_PANEL_ACTION_NEXT,
-    ELLIOT_PANEL_ACTION_CLOSED,
-    ELLIOT_PANEL_ACTION_ALTERNATE
-};
 
 /**
  * 現在値と保存波動を一枚で切り替える「波動パネル」。
@@ -42,20 +31,9 @@ public:
         this.frontPending = false;
         this.previousPanelWidth = 0;
         this.previousPanelHeight = 0;
-        this.visible = true;
-        this.expanded = false;
-        this.statisticsExpanded = true;
-        this.statisticsParent = -1;
-        this.statisticsTimeFrame = PERIOD_H1;
-        this.savedMode = false;
         this.liveComparisonEnabled = false;
         this.savedComparisonEnabled = false;
-        this.savedCorrected = false;
-        this.savedFilterIndex = 0;
-        this.savedFilterOpen = false;
-        this.liveAnalysisMode = 0;
         this.savedAutoReturnSeconds = 0;
-        this.selectedTimeFrame = PERIOD_M5;
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
@@ -81,7 +59,7 @@ public:
      */
     bool updateLive(const ElliotPanelData &fromData) {
         this.liveData = fromData;
-        if (this.savedMode || !this.visible) {
+        if (this.controls.savedMode || !this.controls.visible) {
             return true;
         }
 
@@ -95,7 +73,7 @@ public:
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
         if (!fromData.available) {
-            this.liveAnalysisMode = 0;
+            this.controls.liveAnalysisMode = 0;
         }
     }
 
@@ -103,7 +81,7 @@ public:
      * 表示中の保存観測と一致する比較だけを使用する。
      */
     bool hasSavedComparison() {
-        return this.savedMode && this.savedComparisonEnabled && this.savedData.allowLive
+        return this.controls.savedMode && this.savedComparisonEnabled && this.savedData.allowLive
             && this.savedData.savedAlertId == 0 && this.savedData.savedTime == this.savedComparison.barTime
             && this.savedData.symbolName == this.savedComparison.symbolName;
     }
@@ -114,7 +92,7 @@ public:
     void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
         if (fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
                 || this.savedComparison.symbolName != fromData.symbolName || !fromData.available) {
-            this.savedCorrected = false;
+            this.controls.savedCorrected = false;
         }
 
         this.savedComparison = fromData;
@@ -126,7 +104,7 @@ public:
      */
     bool updateSaved(const ElliotPanelData &fromData) {
         this.savedData = fromData;
-        if (!this.savedMode || !this.visible) {
+        if (!this.controls.savedMode || !this.controls.visible) {
             return true;
         }
 
@@ -137,19 +115,9 @@ public:
      * 保存値へ切り替える。初回だけ詳細を展開し、前後移動では展開状態を保つ。
      */
     bool showSaved(const ElliotPanelData &fromData) {
-        if (!this.savedMode) {
-            this.expanded = true;
-        }
-        if (!fromData.allowLive || fromData.savedAlertId > 0) {
-            this.savedFilterIndex = 0;
-        }
-
-        this.savedFilterOpen = false;
+        this.controls.showSaved(fromData);
         this.savedComparisonEnabled = false;
-        this.savedCorrected = false;
         this.savedData = fromData;
-        this.savedMode = true;
-        this.visible = true;
 
         return this.draw();
     }
@@ -158,11 +126,7 @@ public:
      * 最新のキャッシュへ戻り、選択時間足と展開状態を維持する。
      */
     bool showLive() {
-        this.savedMode = false;
-        this.savedFilterIndex = 0;
-        this.savedFilterOpen = false;
-        this.liveAnalysisMode = 0;
-        this.visible = true;
+        this.controls.showLive();
 
         return this.draw();
     }
@@ -171,7 +135,7 @@ public:
      * パネルの表示・非表示を切り替える。
      */
     void setVisible(const bool fromVisible) {
-        this.visible = fromVisible;
+        this.controls.visible = fromVisible;
         this.draw();
     }
 
@@ -179,39 +143,37 @@ public:
      * 詳細欄の展開状態を設定する。
      */
     void setExpanded(const bool fromExpanded) {
-        this.expanded = fromExpanded;
+        this.controls.expanded = fromExpanded;
         this.draw();
     }
 
     /**
      * パネルの表示状態を返す。
      */
-    bool isVisible() { return this.visible; }
+    bool isVisible() { return this.controls.visible; }
 
     /**
      * 詳細欄の展開状態を返す。
      */
-    bool isExpanded() { return this.expanded; }
+    bool isExpanded() { return this.controls.expanded; }
 
     /**
      * 保存表示中の場合trueを返す。
      */
-    bool isSavedMode() { return this.savedMode; }
+    bool isSavedMode() { return this.controls.savedMode; }
 
     /**
      * 保存観測の前後移動条件を返す。0は全件、-1は補正成功、正数は補正対象足。
      */
     int getSavedCorrectionFilter() {
-        int filters[] = {0, -1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
-
-        return filters[this.savedFilterIndex];
+        return this.controls.getSavedCorrectionFilter();
     }
 
     /**
      * 現在用の分析行があり、保存表示から現在へ戻せる場合true。
      */
     bool canReturnToLive() {
-        return this.liveData.rowCount > 0 && (!this.savedMode || this.savedData.allowLive);
+        return this.liveData.rowCount > 0 && (!this.controls.savedMode || this.savedData.allowLive);
     }
 
     /**
@@ -241,7 +203,7 @@ public:
      * 選択された保存時刻を返す。現在表示中は0。
      */
     datetime getSavedTime() {
-        if (!this.savedMode) {
+        if (!this.controls.savedMode) {
             return 0;
         }
 
@@ -252,7 +214,7 @@ public:
      * 保存アラートの選択IDを返す。現在値・観測データの表示中は0。
      */
     long getSavedAlertId() {
-        if (!this.savedMode) {
+        if (!this.controls.savedMode) {
             return 0;
         }
 
@@ -262,7 +224,7 @@ public:
     /**
      * 選択時間足を返す。
      */
-    int getSelectedTimeFrame() { return this.selectedTimeFrame; }
+    int getSelectedTimeFrame() { return this.controls.selectedTimeFrame; }
 
     /**
      * 現在表示中の世代に使うオブジェクト接頭辞を返す。
@@ -310,7 +272,7 @@ public:
      * パネルの背後にある目印のホバーを抑止する。
      */
     bool containsPoint(const int fromX, const int fromY) {
-        return this.visible && this.panelWidth > 0 && this.panelHeight > 0
+        return this.controls.visible && this.panelWidth > 0 && this.panelHeight > 0
             && fromX >= this.panelLeft && fromX < this.panelLeft + this.panelWidth
             && fromY >= this.panelTop && fromY < this.panelTop + this.panelHeight;
     }
@@ -352,7 +314,7 @@ public:
         }
 
         this.drawPending = false;
-        if (!this.visible || StringLen(this.prefix) == 0) {
+        if (!this.controls.visible || StringLen(this.prefix) == 0) {
             this.clear();
 
             return true;
@@ -384,13 +346,13 @@ public:
 
         bool showParentComparison = data.showParentWave && selectedIndex >= 0
             && StringLen(data.frames[selectedIndex].row.subWave) > 0;
-        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.expanded, true, showParentComparison,
-            true, this.statisticsExpanded);
-        if (this.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
+        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.controls.expanded, true, showParentComparison,
+            true, this.controls.statisticsExpanded);
+        if (this.controls.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
             ElliotPanelLayout sideLayout;
             if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
                 sideLayout.calculate(data.rowCount, true, extraCount, true, true, showParentComparison,
-                    true, this.statisticsExpanded);
+                    true, this.controls.statisticsExpanded);
                 if (sideLayout.showDetails && (!layout.showStatistics || sideLayout.showStatistics)) {
                     layout = sideLayout;
                 }
@@ -443,15 +405,15 @@ public:
         }
 
         string hint = data.hint;
-        if (this.statisticsExpanded && !layout.showStatistics) {
+        if (this.controls.statisticsExpanded && !layout.showStatistics) {
             hint = "値幅統計を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
-        } else if (this.expanded && !layout.showDetails) {
+        } else if (this.controls.expanded && !layout.showDetails) {
             hint = "詳細を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
         } else if (StringLen(hint) == 0) {
             hint = "行をクリックして時間足を選択 / 詳細ボタンで展開・折り畳み";
         }
 
-        if (this.savedMode && this.savedAutoReturnSeconds > 0) {
+        if (this.controls.savedMode && this.savedAutoReturnSeconds > 0) {
             hint += " / " + IntegerToString(this.savedAutoReturnSeconds) + "秒無操作で現在へ戻ります";
         }
 
@@ -465,130 +427,27 @@ public:
      * 自分の操作を処理し、保存の前後移動だけを呼び出し側へ返す。
      */
     ENUM_ELLIOT_PANEL_ACTION onObjectClick(const string fromName) {
-        if (!this.visible || StringLen(this.objectPrefix) == 0 || StringFind(fromName, this.objectPrefix) != 0) {
+        if (!this.controls.visible || StringLen(this.objectPrefix) == 0 || StringFind(fromName, this.objectPrefix) != 0) {
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
-        if (this.hasSavedComparison() && fromName == this.objectPrefix + "SavedFilter") {
-            if (this.panelWidth < 320) {
-                this.savedFilterIndex = (this.savedFilterIndex + 1) % 6;
-            } else {
-                this.savedFilterOpen = !this.savedFilterOpen;
-            }
-            this.draw();
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        if (this.savedFilterOpen) {
-            this.savedFilterOpen = false;
-            if (this.hasSavedComparison()) {
-                for (int i = 0; i < 6; i++) {
-                    if (fromName == this.objectPrefix + "SavedFilterOption" + IntegerToString(i)) {
-                        this.savedFilterIndex = i;
-                        this.draw();
-
-                        return ELLIOT_PANEL_ACTION_HANDLED;
-                    }
-                }
-            }
-        }
-
-        if (fromName == this.objectPrefix + "Close") {
-            this.visible = false;
-            this.clear();
-
-            return ELLIOT_PANEL_ACTION_CLOSED;
-        }
-
-        if (fromName == this.objectPrefix + "SavedOriginal" || fromName == this.objectPrefix + "SavedComparison") {
-            if (this.hasSavedComparison() && this.savedComparison.available) {
-                this.savedCorrected = fromName == this.objectPrefix + "SavedComparison";
-                this.draw();
-            }
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        if (fromName == this.objectPrefix + "Live") {
-            if (this.savedMode && !this.savedData.allowLive) {
-                if (this.savedData.alternateLabel != "") {
-                    return ELLIOT_PANEL_ACTION_ALTERNATE;
-                }
-
-                return ELLIOT_PANEL_ACTION_HANDLED;
-            }
-
-            this.showLive();
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        if (fromName == this.objectPrefix + "Expand") {
-            this.expanded = !this.expanded;
-            this.draw();
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        if (fromName == this.objectPrefix + "ComparisonOriginal"
-                || fromName == this.objectPrefix + "ComparisonCorrected"
-                || fromName == this.objectPrefix + "ComparisonLatest") {
-            if (!this.savedMode && this.liveComparisonEnabled) {
-                if (fromName == this.objectPrefix + "ComparisonLatest") {
-                    this.liveAnalysisMode = 0;
-                } else if (this.liveComparison.available) {
-                    this.liveAnalysisMode = 1;
-                    if (fromName == this.objectPrefix + "ComparisonCorrected") {
-                        this.liveAnalysisMode = 2;
-                    }
-                }
-
-                this.draw();
-            }
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        if (fromName == this.objectPrefix + "StatisticsToggle") {
-            this.statisticsExpanded = !this.statisticsExpanded;
-            this.draw();
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        if (fromName == this.objectPrefix + "StatisticsFrameH1"
-                || fromName == this.objectPrefix + "StatisticsFrameH4") {
-            this.statisticsTimeFrame = PERIOD_H1;
-            if (fromName == this.objectPrefix + "StatisticsFrameH4") {
-                this.statisticsTimeFrame = PERIOD_H4;
-            }
-
-            this.draw();
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
-        }
-
-        int statisticsParents[] = {-1, 1, 3, 5};
-        for (int i = 0; i < 4; i++) {
-            if (fromName == this.objectPrefix + "StatisticsParent" + IntegerToString(i)) {
-                this.statisticsParent = statisticsParents[i];
-                this.draw();
-
-                return ELLIOT_PANEL_ACTION_HANDLED;
-            }
-        }
-
-        if (fromName == this.objectPrefix + "Previous" || fromName == this.objectPrefix + "Next") {
+        string key = StringSubstr(fromName, StringLen(this.objectPrefix));
+        if (key == "Previous" || key == "Next") {
             ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false);
-            if (this.savedMode && fromName == this.objectPrefix + "Previous" && this.savedData.canPrevious) {
-                return ELLIOT_PANEL_ACTION_PREVIOUS;
-            }
-            if (this.savedMode && fromName == this.objectPrefix + "Next" && this.savedData.canNext) {
-                return ELLIOT_PANEL_ACTION_NEXT;
+        }
+
+        bool redraw = false;
+        ENUM_ELLIOT_PANEL_ACTION action = this.controls.onButton(key, this.panelWidth, this.savedData,
+            this.hasSavedComparison(), this.savedComparison.available, this.liveComparisonEnabled,
+            this.liveComparison.available, redraw);
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            if (action == ELLIOT_PANEL_ACTION_CLOSED) {
+                this.clear();
+            } else if (redraw) {
+                this.draw();
             }
 
-            return ELLIOT_PANEL_ACTION_HANDLED;
+            return action;
         }
 
         ElliotPanelData data = this.getDisplayData();
@@ -597,8 +456,8 @@ public:
         for (int i = 0; i < rowCount; i++) {
             string rowPrefix = this.objectPrefix + "Row" + IntegerToString(data.frames[i].timeFrame) + "-";
             if (StringFind(fromName, rowPrefix) == 0) {
-                this.selectedTimeFrame = data.frames[i].timeFrame;
-                this.expanded = true;
+                this.controls.selectedTimeFrame = data.frames[i].timeFrame;
+                this.controls.expanded = true;
                 this.draw();
 
                 return ELLIOT_PANEL_ACTION_HANDLED;
@@ -609,14 +468,8 @@ public:
     }
 
 private:
-    /** 初期は開き、現在・保存の切替時にも維持する統計の開閉状態。 */
-    bool statisticsExpanded;
-
-    /** 副次波の親番号。-1は全体、1・3・5は親番号別。 */
-    int statisticsParent;
-
-    /** 統計欄のH1・H4選択。一覧の時間足選択とは独立する。 */
-    ENUM_TIMEFRAMES statisticsTimeFrame;
+    /** チャート描画に依存しないパネルの操作状態。 */
+    ElliotPanelControls controls;
 
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
@@ -678,35 +531,11 @@ private:
     /** 保存観測の補正状態を取得済みの場合true。記録なしも含む。 */
     bool savedComparisonEnabled;
 
-    /** 保存観測の補正後を選択している場合true。 */
-    bool savedCorrected;
-
-    /** 保存観測の移動条件。前後移動とマーカーの再選択では維持する。 */
-    int savedFilterIndex;
-
-    /** 保存観測の見出しに移動条件の選択肢を表示中の場合true。 */
-    bool savedFilterOpen;
-
     /** 通常版の現在パネルで比較操作を表示する場合true。 */
     bool liveComparisonEnabled;
 
-    /** 最新0、判定時の元1、判定時の補正後2。保存表示の状態とは独立する。 */
-    int liveAnalysisMode;
-
     /** 選択した保存時刻の表示用キャッシュ。 */
     ElliotPanelData savedData;
-
-    /** 表示中の場合true。 */
-    bool visible;
-
-    /** 詳細を展開する場合true。 */
-    bool expanded;
-
-    /** 保存データを表示する場合true。 */
-    bool savedMode;
-
-    /** 行番号ではなく時間足で保持する選択状態。 */
-    int selectedTimeFrame;
 
     /** 描画したパネルの左端。 */
     int panelLeft;
@@ -745,7 +574,7 @@ private:
                     replace = ObjectFind(this.chartId, name) < 0;
                 }
 
-                if (!replace && this.statisticsExpanded) {
+                if (!replace && this.controls.statisticsExpanded) {
                     replace = this.statisticsBackgroundsMissing();
                 }
             }
@@ -818,7 +647,7 @@ private:
         int rowCount = MathMax(0, MathMin(8, fromData.rowCount));
         int fallbackIndex = rowCount - 1;
         for (int i = 0; i < rowCount; i++) {
-            if (fromData.frames[i].timeFrame == this.selectedTimeFrame) {
+            if (fromData.frames[i].timeFrame == this.controls.selectedTimeFrame) {
                 return i;
             }
             if (fromData.frames[i].timeFrame == PERIOD_M5) {
@@ -827,7 +656,7 @@ private:
         }
 
         if (fallbackIndex >= 0) {
-            this.selectedTimeFrame = fromData.frames[fallbackIndex].timeFrame;
+            this.controls.selectedTimeFrame = fromData.frames[fallbackIndex].timeFrame;
         }
 
         return fallbackIndex;
@@ -839,7 +668,7 @@ private:
     void drawHeader(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
         string mode = "現在";
         color modeColor = clrAqua;
-        if (this.savedMode) {
+        if (this.controls.savedMode) {
             mode = "保存";
             modeColor = clrGold;
         }
@@ -853,19 +682,19 @@ private:
         int navigationLabelWidth = 0;
         int navigationOffset = 0;
         int titleWidth = fromLayout.titleWidth;
-        if (this.savedMode && fromLayout.panelWidth >= 480) {
+        if (this.controls.savedMode && fromLayout.panelWidth >= 480) {
             navigationLabelWidth = 112;
             if (fromLayout.headerHeight > 80) {
                 navigationOffset = navigationLabelWidth;
             } else {
                 titleWidth -= navigationLabelWidth;
             }
-        } else if (!this.savedMode && this.liveComparisonEnabled) {
+        } else if (!this.controls.savedMode && this.liveComparisonEnabled) {
             string originalLabel = "元";
             string correctedLabel = "補正後";
-            if (this.liveAnalysisMode == 1) {
+            if (this.controls.liveAnalysisMode == 1) {
                 originalLabel = "[元]";
-            } else if (this.liveAnalysisMode == 2) {
+            } else if (this.controls.liveAnalysisMode == 2) {
                 correctedLabel = "[補正後]";
             }
 
@@ -880,7 +709,7 @@ private:
             }
 
             string latestTooltip = "比較表示を終了し、最新の通常分析へ戻ります。";
-            if (this.liveAnalysisMode == 0) {
+            if (this.controls.liveAnalysisMode == 0) {
                 latestTooltip = "すでに最新の通常分析を表示しています。\n「元」「補正後」の表示中に戻るためのボタンです。";
             }
             this.drawButton("ComparisonOriginal", originalLabel, originalTooltip,
@@ -890,7 +719,7 @@ private:
                 fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
                 fromLayout.navigationWidth, this.liveComparison.available);
             this.drawButton("ComparisonLatest", "最新へ", latestTooltip,
-                fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, this.liveAnalysisMode != 0);
+                fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, this.controls.liveAnalysisMode != 0);
         }
 
         this.drawText("Title", title,
@@ -898,14 +727,14 @@ private:
         this.drawButton("Close", "×", "波動パネルを閉じる",
             fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
         string expandText = "詳細 ▼";
-        if (this.expanded) {
+        if (this.controls.expanded) {
             expandText = "一覧 ▲";
         }
 
         this.drawButton("Expand", expandText, "波動詳細パネル・通貨強弱パネル・追加指標の表示を切り替えます。",
             fromLayout.getExpandLeft(), fromLayout.getButtonTop(), 80, true);
 
-        if (this.savedMode) {
+        if (this.controls.savedMode) {
             if (navigationLabelWidth > 0 && !this.hasSavedComparison()) {
                 this.drawText("NavigationTitle", "履歴操作パネル",
                     fromLayout.navigationLeft + navigationOffset - navigationLabelWidth,
@@ -946,9 +775,9 @@ private:
                 timeWidth = MathMax(1, timeWidth - 112);
             }
             this.drawButton("SavedOriginal", "元波動", "保存時の元の波動を表示します。\n" + this.savedComparison.reason,
-                buttonLeft, buttonTop, 52, this.savedCorrected && this.savedComparison.available);
+                buttonLeft, buttonTop, 52, this.controls.savedCorrected && this.savedComparison.available);
             this.drawButton("SavedComparison", "補正後", tooltip, buttonLeft + 56, buttonTop, 52,
-                !this.savedCorrected && this.savedComparison.available);
+                !this.controls.savedCorrected && this.savedComparison.available);
 
             // 幅の狭いパネルでも前・次と比較ボタンの操作領域を維持する。
             int filterWidth = 118;
@@ -959,7 +788,7 @@ private:
                 filterTop = fromLayout.navigationTop;
                 filterWidth = 82;
             } else {
-                this.savedFilterOpen = false;
+                this.controls.savedFilterOpen = false;
                 filterTop = fromLayout.metadataTop;
                 filterWidth = 82;
                 metadataWidth -= filterWidth + 4;
@@ -970,7 +799,7 @@ private:
 
         this.drawText("Time", fromData.headerTime, timeLeft, fromLayout.timeTop,
             timeWidth, 12, clrWhite);
-        if (this.hasSavedComparison() && this.savedFilterOpen) {
+        if (this.hasSavedComparison() && this.controls.savedFilterOpen) {
             return;
         }
 
@@ -988,11 +817,11 @@ private:
      */
     void drawSavedFilter(const ElliotPanelLayout &fromLayout, const int fromTop, const int fromWidth) {
         string labels[] = {"全件", "補正成功", "D1補正", "H4補正", "H1補正", "M15補正"};
-        string label = labels[this.savedFilterIndex];
+        string label = labels[this.controls.savedFilterIndex];
         string tooltip = "前・次の移動条件を選択します。H1チャートでは各時間の代表記録が対象です。";
         if (fromLayout.panelWidth < 320) {
             tooltip = "クリックで前・次の条件を順に切り替えます。全件、補正成功、D1、H4、H1、M15の順です。";
-        } else if (this.savedFilterOpen) {
+        } else if (this.controls.savedFilterOpen) {
             label += " ▲";
         } else {
             label += " ▼";
@@ -1003,7 +832,7 @@ private:
 
         this.drawButton("SavedFilter", label, tooltip, fromLayout.contentLeft + fromLayout.contentWidth - fromWidth,
             fromTop, fromWidth, true);
-        if (!this.savedFilterOpen) {
+        if (!this.controls.savedFilterOpen) {
             return;
         }
 
@@ -1016,7 +845,7 @@ private:
             }
 
             this.drawButton("SavedFilterOption" + IntegerToString(i), choice, "前・次の移動対象：" + labels[i],
-                fromLayout.contentLeft + i * step, fromLayout.metadataTop, step - 3, i != this.savedFilterIndex);
+                fromLayout.contentLeft + i * step, fromLayout.metadataTop, step - 3, i != this.controls.savedFilterIndex);
         }
     }
 
@@ -1024,7 +853,7 @@ private:
      * 保存・判定時比較・最新の一枚を選ぶ。異なる時点の行や値幅を組み合わせない。
      */
     ElliotPanelData getDisplayData() {
-        if (this.savedMode) {
+        if (this.controls.savedMode) {
             if (!this.hasSavedComparison()) {
                 return this.savedData;
             }
@@ -1032,7 +861,7 @@ private:
             ElliotPanelData data = this.savedData;
             if (this.savedComparison.available) {
                 data = this.savedComparison.original;
-                if (this.savedCorrected) {
+                if (this.controls.savedCorrected) {
                     data = this.savedComparison.corrected;
                 }
                 // H1表示では従来どおりMN1～H1だけを残す。保存した前後値は変更しない。
@@ -1042,7 +871,7 @@ private:
                 }
             }
             data.title = "保存：元";
-            if (this.savedCorrected && this.savedComparison.available) {
+            if (this.controls.savedCorrected && this.savedComparison.available) {
                 data.title = "保存：補正後";
             }
             data.savedTime = this.savedData.savedTime;
@@ -1059,11 +888,11 @@ private:
             return data;
         }
 
-        if (this.liveComparison.available && this.liveAnalysisMode == 1) {
+        if (this.liveComparison.available && this.controls.liveAnalysisMode == 1) {
             return this.liveComparison.original;
         }
 
-        if (this.liveComparison.available && this.liveAnalysisMode == 2) {
+        if (this.liveComparison.available && this.controls.liveAnalysisMode == 2) {
             return this.liveComparison.corrected;
         }
 
@@ -1127,7 +956,7 @@ private:
             if (i % 2 == 1) {
                 layout.backgroundColor = C'31,38,49';
             }
-            if (fromData.frames[i].timeFrame == this.selectedTimeFrame) {
+            if (fromData.frames[i].timeFrame == this.controls.selectedTimeFrame) {
                 layout.backgroundColor = C'42,59,83';
             }
 
@@ -1135,7 +964,7 @@ private:
                 && fromData.frames[i].timeFrame == this.savedComparison.correctionTimeFrame;
             if (correctedRow) {
                 layout.backgroundColor = C'77,57,22';
-                if (fromData.frames[i].timeFrame == this.selectedTimeFrame) {
+                if (fromData.frames[i].timeFrame == this.controls.selectedTimeFrame) {
                     layout.backgroundColor = C'99,73,29';
                 }
             }
@@ -1170,18 +999,18 @@ private:
      * 表示中の銘柄のH1・H4統計を同じ表で切り替え、パネルの高さを維持する。
      */
     void drawStatistics(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
-        this.statistics.selectSymbol(fromData.symbolName, this.statisticsTimeFrame);
+        this.statistics.selectSymbol(fromData.symbolName, this.controls.statisticsTimeFrame);
         string frame = "H1";
         string h1Label = "[H1]";
         string h4Label = "H4";
-        if (this.statisticsTimeFrame == PERIOD_H4) {
+        if (this.controls.statisticsTimeFrame == PERIOD_H4) {
             frame = "H4";
             h1Label = "H1";
             h4Label = "[H4]";
         }
 
         string title = frame + "値幅統計 ▼";
-        if (this.statisticsExpanded) {
+        if (this.controls.statisticsExpanded) {
             title = frame + "値幅統計 ▲";
         }
 
@@ -1192,7 +1021,7 @@ private:
         this.drawButton("StatisticsFrameH4", h4Label, "H4・EXCLUDEの統計を表示します。",
             fromLayout.contentLeft + 202, fromLayout.statisticsTop, 42, true);
         string period = this.statistics.getPeriodText() + " / pips / 全期間参考";
-        if (this.statisticsTimeFrame == PERIOD_H4) {
+        if (this.controls.statisticsTimeFrame == PERIOD_H4) {
             period = this.statistics.getPeriodText() + " / pips / EXCLUDE参考";
         }
 
@@ -1216,7 +1045,7 @@ private:
         this.drawText("StatisticsParentTitle", "親波", fromLayout.contentLeft,
             fromLayout.statisticsTop + 55, halfWidth, 10, clrWhiteSmoke);
         string subTitle = "副次波";
-        if (this.statisticsTimeFrame == PERIOD_H4) {
+        if (this.controls.statisticsTimeFrame == PERIOD_H4) {
             subTitle = "副次形状";
         }
 
@@ -1226,7 +1055,7 @@ private:
         int numbers[] = {-1, 1, 3, 5};
         for (int i = 0; i < 4; i++) {
             string text = choices[i];
-            if (this.statisticsParent == numbers[i]) {
+            if (this.controls.statisticsParent == numbers[i]) {
                 text = "[" + text + "]";
             }
 
@@ -1236,7 +1065,7 @@ private:
         }
 
         this.drawStatisticsTable(true, -1, fromLayout.contentLeft, halfWidth, fromLayout.statisticsTop + 80);
-        this.drawStatisticsTable(false, this.statisticsParent, rightLeft, halfWidth, fromLayout.statisticsTop + 80);
+        this.drawStatisticsTable(false, this.controls.statisticsParent, rightLeft, halfWidth, fromLayout.statisticsTop + 80);
         this.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / 採用条件は各行の説明",
             fromLayout.contentLeft, fromLayout.statisticsTop + 204, fromLayout.contentWidth, 9, clrSilver);
     }
@@ -1253,7 +1082,7 @@ private:
         labels[2] = "閾値 " + fromData.h1RangeThresholdText;
         labels[3] = fromData.h1RangeRemainingText;
         string tooltip = fromData.h1RangeRemainingTooltip;
-        if (this.statisticsTimeFrame == PERIOD_H4) {
+        if (this.controls.statisticsTimeFrame == PERIOD_H4) {
             ElliotTableRowData row;
             row.clear();
             for (int i = 0; i < fromData.rowCount && i < 8; i++) {
@@ -1264,7 +1093,7 @@ private:
             }
 
             string source = "現在";
-            if (this.savedMode) {
+            if (this.controls.savedMode) {
                 source = "保存";
             }
 
@@ -1276,7 +1105,7 @@ private:
             int left = fromLayout.contentLeft + fromLayout.contentWidth * positions[i] / 100;
             int width = fromLayout.contentWidth * (positions[i + 1] - positions[i]) / 100;
             color textColor = clrSilver;
-            if (i == 3 && this.statisticsTimeFrame == PERIOD_H1) {
+            if (i == 3 && this.controls.statisticsTimeFrame == PERIOD_H1) {
                 textColor = fromData.h1RangeRemainingColor;
             }
 
