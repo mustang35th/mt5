@@ -687,6 +687,7 @@ protected:
             this.logger.debug(__FUNCTION__, StringFormat("total = %d", total));
         }
         
+        string objectPrefix = name + "_w" + StringUtil::zeroPadding(wave.index, 2) + "_i";
         for (int i = 1; i < total; i++) {  // ポイント0は対象外
             if (isDebugOutputEnabled) {
                 this.logger.debug(__FUNCTION__, StringFormat("i = %d", i));
@@ -695,6 +696,19 @@ protected:
             ZigZagPoint *zigZagPoint = zigZagPointList.At(i);
             
             if (zigZagPoint != NULL) {
+                // 右画面外の基準点はfitTimeと同じ条件で除外し、文字列生成と上下位置の計算を省く。
+                int pointX = 0;
+                int pointY = 0;
+                bool positioned = fromContext.loadPoint(zigZagPoint.barTime, zigZagPoint.rate, pointX, pointY);
+                if (this.reservedRightWidth > 0 && positioned
+                        && fromContext.loadChartWidth() && pointX >= fromContext.chartWidth) {
+                    if (this.waveObjectCache == NULL) {
+                        ObjectDelete(0, Constant::PREFIX + objectPrefix + StringUtil::zeroPadding(i, 2));
+                    }
+
+                    continue;
+                }
+
                 string timeFrameLabel = "";
                 
                 if (isUpper) {
@@ -703,16 +717,12 @@ protected:
                 
                 string text = timeFrameLabel + this.getPointInfoText(zigZagPoint);
                 string tooltip = "";
-                if (this.parentInfoVisible) {
+                if (this.parentInfoVisible && StringLen(zigZagPoint.subElliotLabel) > 0
+                        && positioned && pointX >= 0 && fromContext.loadChartWidth() && pointX < fromContext.chartWidth) {
                     string parentSuffix = "";
                     string parentTooltip = "";
-                    int pointX = 0;
-                    int pointY = 0;
-                    if (fromContext.loadChartWidth()
-                            && ChartTimePriceToXY(0, 0, zigZagPoint.barTime, zigZagPoint.rate, pointX, pointY)
-                            && pointX >= 0 && pointX < fromContext.chartWidth
-                            && ElliotChartParentLabel::build(GetPointer(wave), i, this.parentDisplayRange,
-                                parentSuffix, parentTooltip)) {
+                    if (ElliotChartParentLabel::build(GetPointer(wave), i, this.parentDisplayRange,
+                            parentSuffix, parentTooltip)) {
                         tooltip = text;
                         if (parentTooltip != "") {
                             tooltip += "\n" + parentTooltip;
@@ -750,8 +760,7 @@ protected:
                     level = downLevel;
                 }
                 
-                string elliotId = "_w" + StringUtil::zeroPadding(wave.index, 2) + "_i" + StringUtil::zeroPadding(i, 2);
-                string objectName = name + elliotId;
+                string objectName = objectPrefix + StringUtil::zeroPadding(i, 2);
                 
                 datetime drawDatetime = zigZagPoint.barTime;
                 double drawPrice = this.getDrawPrice(
@@ -828,7 +837,7 @@ protected:
        
         bool isConverted = false;
 
-        if (ChartTimePriceToXY(0, 0, time, price, xPosition, yPosition)) {
+        if (fromContext.loadPoint(time, price, xPosition, yPosition)) {
             if (ChartXYToTimePrice(
                     0,
                     xPosition,

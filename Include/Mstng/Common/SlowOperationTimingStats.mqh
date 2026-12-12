@@ -55,11 +55,12 @@ public:
      *
      * @param fromStage 計測区間
      * @param fromElapsedMicroseconds 計測した経過マイクロ秒
+     * @return この区間の未出力の最大値を更新した場合true
      */
-    void record(SlowOperationTimingStage fromStage, ulong fromElapsedMicroseconds) {
+    bool record(SlowOperationTimingStage fromStage, ulong fromElapsedMicroseconds) {
         int stageIndex = (int)fromStage;
         if (stageIndex < 0 || stageIndex >= stageTimingCount) {
-            return;
+            return false;
         }
 
         ulong thresholdMicroseconds = 1000000;
@@ -68,15 +69,19 @@ public:
         }
 
         if (fromElapsedMicroseconds < thresholdMicroseconds) {
-            return;
+            return false;
         }
 
         this.counts[stageIndex]++;
         this.pending = true;
-        if (fromElapsedMicroseconds > this.peakMicroseconds[stageIndex]) {
-            this.peakMicroseconds[stageIndex] = fromElapsedMicroseconds;
-            this.peakEndTicks[stageIndex] = GetTickCount64();
+        if (fromElapsedMicroseconds <= this.peakMicroseconds[stageIndex]) {
+            return false;
         }
+
+        this.peakMicroseconds[stageIndex] = fromElapsedMicroseconds;
+        this.peakEndTicks[stageIndex] = GetTickCount64();
+
+        return true;
     }
 
     /**

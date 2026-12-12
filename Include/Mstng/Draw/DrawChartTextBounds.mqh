@@ -33,6 +33,7 @@ public:
         this.chartWidthReady = false;
         this.chartHeightReady = false;
         this.priceRangeReady = false;
+        this.pointReady = false;
         this.fontReady = false;
         this.font = "";
         this.fontSize = 0;
@@ -87,6 +88,43 @@ public:
     }
 
     /**
+     * 親情報の表示判定と上下位置の計算に同じ波動点の座標を使う。
+     * 失敗した座標は保持せず、次の呼び出しで再取得する。
+     */
+    bool loadPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
+        if (!this.pointReady || this.pointTime != fromTime || this.pointPrice != fromPrice) {
+            this.pointReady = ChartTimePriceToXY(0, 0, fromTime, fromPrice, this.pointX, this.pointY);
+            if (!this.pointReady) {
+                return false;
+            }
+
+            this.pointTime = fromTime;
+            this.pointPrice = fromPrice;
+        }
+
+        fromX = this.pointX;
+        fromY = this.pointY;
+
+        return true;
+    }
+
+    /**
+     * 上下位置の補正で価格が変わっても同じ時刻のX座標は変わらない。
+     * 波動点の取得失敗時やEMAラベルでは表示価格から座標を取得する。
+     */
+    bool loadAnchorX(const datetime fromTime, const double fromPrice, int &fromX) {
+        if (this.pointReady && this.pointTime == fromTime) {
+            fromX = this.pointX;
+
+            return true;
+        }
+
+        int ignoredY = 0;
+
+        return ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, ignoredY);
+    }
+
+    /**
      * 同じ計測用フォントの設定を省略する。設定に失敗した場合は再試行する。
      *
      * @param fromFont フォント名。
@@ -118,6 +156,21 @@ private:
 
     /** 有効な表示価格範囲の取得済みフラグ。 */
     bool priceRangeReady;
+
+    /** 同一描画内の直前の波動点を座標変換できた場合true。 */
+    bool pointReady;
+
+    /** 波動点の時刻。 */
+    datetime pointTime;
+
+    /** 上下位置の補正前の価格。 */
+    double pointPrice;
+
+    /** 波動点の横位置。 */
+    int pointX;
+
+    /** 波動点の縦位置。 */
+    int pointY;
 
     /** 計測用フォントの設定済みフラグ。 */
     bool fontReady;
@@ -222,15 +275,8 @@ public:
             return true;
         }
 
-        uint textWidth = 0;
-        uint textHeight = 0;
         int originalX = 0;
-        int originalY = 0;
-        if (!fromContext.loadChartWidth()
-                || !fromContext.prepareFont(fromFont, fromFontSize)
-                || !TextGetSize(fromText, textWidth, textHeight)
-                || textWidth == 0
-                || !ChartTimePriceToXY(0, 0, fromTime, fromPrice, originalX, originalY)) {
+        if (!fromContext.loadChartWidth() || !fromContext.loadAnchorX(fromTime, fromPrice, originalX)) {
             return false;
         }
 
@@ -240,6 +286,13 @@ public:
 
         if (!fromAdjustRightBoundary) {
             return true;
+        }
+
+        uint textWidth = 0;
+        uint textHeight = 0;
+        if (!fromContext.prepareFont(fromFont, fromFontSize)
+                || !TextGetSize(fromText, textWidth, textHeight) || textWidth == 0) {
+            return false;
         }
 
         // フォントの描画端とピクセル変換の丸めに余裕を持たせる。

@@ -26,6 +26,21 @@ public:
         this.intervalSeconds = fromInitialSeconds;
         this.initialized = false;
         this.lastAttemptTick = 0;
+        this.liveSlot = -1;
+    }
+
+    /**
+     * 通常チャートを端末とChartIDから5秒中のいずれか1秒に割り当てる。
+     * 端末のデータパスは初期化時の計算だけに使い、保持・出力しない。
+     */
+    void setLiveSlot(const string fromTerminalPath, const long fromChartId) {
+        ulong mixed = (ulong)fromChartId % 1000003;
+        int length = StringLen(fromTerminalPath);
+        for (int i = 0; i < length; i++) {
+            mixed = (mixed * 131 + (ulong)StringGetCharacter(fromTerminalPath, i)) % 1000003;
+        }
+
+        this.liveSlot = (int)(mixed % 5);
     }
 
     /**
@@ -53,16 +68,22 @@ public:
     }
 
     /**
-     * 初回、または前回試行から設定間隔が経過した場合trueを返す。
-     * 時刻差は従来と同じ符号なし計算を使う。
+     * 初回は即時、以降は前回試行時点の直近の担当枠を基準に次の期限を判定する。
+     * 通常の分析間隔はすべて5秒の倍数。遅延後も過去の枠を連続実行しない。
      */
     bool isDue(const ulong fromNowTick) {
-        if (this.lastAttemptTick <= 0) {
+        if (this.lastAttemptTick == 0 || fromNowTick < this.lastAttemptTick) {
             return true;
         }
 
         ulong elapsedMilliseconds = fromNowTick - this.lastAttemptTick;
         ulong intervalMilliseconds = (ulong)this.intervalSeconds * 1000;
+        if (this.liveSlot >= 0 && this.initialized) {
+            // 同じPCの全端末で共通の単調時計を使い、実行の遅れを次回へ累積させない。
+            ulong slotMilliseconds = (ulong)this.liveSlot * 1000;
+            ulong sinceSlot = (this.lastAttemptTick % 5000 + 5000 - slotMilliseconds) % 5000;
+            intervalMilliseconds -= sinceSlot;
+        }
 
         return elapsedMilliseconds >= intervalMilliseconds;
     }
@@ -97,6 +118,9 @@ private:
 
     /** 前回試行開始の単調増加時刻。 */
     ulong lastAttemptTick;
+
+    /** 通常チャートの担当秒（0～4）。未設定・テスターは-1。 */
+    int liveSlot;
 };
 
 #endif

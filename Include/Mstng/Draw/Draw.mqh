@@ -18,6 +18,7 @@
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\ExpertAdvisor\Common\ExpertAdvisorBuySell.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorEma200.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorOscillator.mqh>
@@ -122,6 +123,7 @@ public:
      * @param fromDrawBackground 共通の背景判定を描画する場合true
      * @param fromParentInfoVisible 現在足・上位足の副次波に各時間足の親波情報を添える場合true
      * @param fromParentDisplayRange 親情報を表示する波動の範囲
+     * @param fromTiming 通常チャートの描画計測先。無効時はNULL
      */
     void drawAll(
         ElliotAll *fromElliotAll,
@@ -131,7 +133,8 @@ public:
         int fromElliotHigherTimeFrameDisplayCount = 2,
         bool fromDrawBackground = true,
         bool fromParentInfoVisible = false,
-        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT
+        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT,
+        WaveDrawTiming *fromTiming = NULL
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
@@ -140,6 +143,7 @@ public:
         // ZigZag線・波動文字・水平線・FEは固定接頭辞で保持し、残る一時描画だけ削除する。
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.invalidateBidAskLabels();
+        WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
         
         if (this.elliotAll.marketContext.timeFrame <= PERIOD_H1
                 || this.elliotAll.marketContext.timeFrame == PERIOD_H4
@@ -158,9 +162,11 @@ public:
         } else {
             this.clearRoundLines();
         }
-        
-        
+        WaveDrawTiming::mark(fromTiming, waveDrawRound);
+
         this.zigZagDraw.draw(this.elliotAll);
+        WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
+
         this.waveObjectCache.begin();
         
         
@@ -180,30 +186,38 @@ public:
             fromParentInfoVisible,
             fromParentDisplayRange
         );
-        
-        
+        WaveDrawTiming::mark(fromTiming, waveDrawElliot);
+
         DrawHorizontalLine drawHorizontalLine;
         
         drawHorizontalLine.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        WaveDrawTiming::mark(fromTiming, waveDrawHorizontal);
         
         DrawFiboExpansion drawFiboExpansion;
         
         drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        WaveDrawTiming::mark(fromTiming, waveDrawFe);
+
         if (!this.waveObjectCache.apply()) {
             this.logger.error(__FUNCTION__, "wave object drawing failed; retry on next draw");
         }
-        
-        
+        WaveDrawTiming::mark(fromTiming, waveDrawApply);
+
         this.drawTodayRate();
+        WaveDrawTiming::mark(fromTiming, waveDrawToday);
+
         this.drawTime();
+        WaveDrawTiming::mark(fromTiming, waveDrawClock);
         
         this.drawBidAsk(this.elliotAll.marketContext);
+        WaveDrawTiming::mark(fromTiming, waveDrawBidAsk);
         
         //this.drawMarketActivityAnalyzer();
         
         if (fromDrawBackground) {
             this.drawBgColor();
         }
+        WaveDrawTiming::mark(fromTiming, waveDrawBackground);
         
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
     }

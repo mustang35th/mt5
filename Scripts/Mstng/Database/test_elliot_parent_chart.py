@@ -38,7 +38,12 @@ public class ElliotChartParentLabel : MqlApi {
 ''' + build + r'''
  }
 }
-public class DrawChartTextContext {public int chartWidth=1000;public bool loadChartWidth(){return true;}}
+public class DrawChartTextContext {
+ public int chartWidth=1000;public bool loadChartWidth(){return true;}
+ public bool loadPoint(long time,double price,out int x,out int y){
+  return Fixture.ChartTimePriceToXY(0,0,time,price,out x,out y);
+ }
+}
 public class DrawChartTextBounds {
  public static bool fitTime(long time,double price,string text,string font,int size,int width,bool center,DrawChartTextContext context,bool outside,bool adjust){return true;}
 }
@@ -72,7 +77,8 @@ public class Fixture : MqlApi {
  }
  public static int Period(){return 1;}
  public static string StringFormat(string format,string value){return value;}
- public string getPointInfoText(ZigZagPoint point){return "DETAIL "+point.getTextSimple();}
+ public int formatted;
+ public string getPointInfoText(ZigZagPoint point){formatted++;return "DETAIL "+point.getTextSimple();}
  public double getDrawPrice(long time,double price,double level,int size,int lane,DrawChartTextContext context){return price;}
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext){
 ''' + draw + r'''
@@ -95,6 +101,11 @@ public class Fixture : MqlApi {
   wave.zigZagPointList.values[5].subElliotLabel="iii";
   var fixture=new Fixture();fixture.parentInfoVisible=false;Render(fixture,wave);
   var original=fixture.waveObjectCache.items.ToDictionary(pair=>pair.Key,pair=>pair.Value.text);
+  lastVisible=11800;fixture.formatted=0;Render(fixture,wave);
+  Check(fixture.formatted==3 && fixture.waveObjectCache.items.Count==3,"skip formatting right outside anchors");
+  fixture.reservedRightWidth=0;Render(fixture,wave);
+  Check(fixture.waveObjectCache.items.Count==5,"no clipping without a reserved region");
+  fixture.reservedRightWidth=100;lastVisible=long.MaxValue;
   fixture.parentInfoVisible=true;Render(fixture,wave);
   foreach(var pair in fixture.waveObjectCache.items){
    string expected=original[pair.Key];

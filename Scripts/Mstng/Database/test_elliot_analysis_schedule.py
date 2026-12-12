@@ -8,10 +8,13 @@ def analysis_schedule_fixture():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisSchedule.mqh').read_text(encoding='utf-8-sig')
     result = '''public class ElliotAnalysisSchedule {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15;
- int intervalSeconds=30;bool initialized;ulong lastAttemptTick;
+ int intervalSeconds=30,liveSlot=-1;bool initialized;ulong lastAttemptTick;
+ static int StringLen(string value){return value.Length;}
+ static int StringGetCharacter(string value,int index){return value[index];}
 '''
     for name, signature in (
         ('reset', 'void reset(int fromInitialSeconds)'),
+        ('setLiveSlot', 'void setLiveSlot(string fromTerminalPath,long fromChartId)'),
         ('prepare', 'void prepare(int fromTimeFrame)'),
         ('isDue', 'bool isDue(ulong fromNowTick)'),
         ('recordAttempt', 'void recordAttempt(ulong fromNowTick)'),
@@ -40,9 +43,59 @@ public class Fixture {
    Check(!schedule.isDue(due-1) && schedule.isDue(due),"exact deadline");
    schedule.recordAttempt(due);Check(!schedule.isDue(due+1),"failed attempt also consumes cadence");
    Check(schedule.getLastAttemptTick()==due,"diagnostic origin");
-   Check(schedule.isDue(1),"unsigned rollback behavior preserved");
+   Check(schedule.isDue(1),"clock rollback releases the next attempt");
   }
   schedule.reset(30);Check(schedule.isDue(1) && schedule.getLastAttemptTick()==0,"reset releases previous attempt");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+    def test_live_slots_cadence_late_attempt_and_terminal_distribution(self):
+        source = 'using System;\n' + analysis_schedule_fixture() + '''
+public class Fixture {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static ulong Next(ElliotAnalysisSchedule schedule,ulong start){
+  schedule.recordAttempt(start);
+  for(ulong tick=start+1000;tick<=start+30000;tick+=1000){
+   if(schedule.isDue(tick))return tick;
+  }
+  throw new Exception("longer than nominal interval");
+ }
+ public static string Run(){
+  var schedule=new ElliotAnalysisSchedule();
+  foreach(int frame in new[]{1,5,15,16385,16388,16408}){
+   for(int slot=0;slot<5;slot++){
+    schedule.reset(1);schedule.setLiveSlot("",slot);schedule.prepare(frame);
+    ulong interval=(ulong)schedule.getIntervalSeconds()*1000;
+    ulong first=54321;
+    Check(schedule.isDue(first),"initial analysis must not wait for slot");
+    schedule.recordAttempt(first);
+    ulong deadline=50000+(ulong)slot*1000+interval;
+    Check(!schedule.isDue(deadline-1) && schedule.isDue(deadline),"phase boundary");
+    Check(schedule.getLastAttemptTick()==first,"actual attempt tick retained");
+    Check(Next(schedule,deadline)==deadline+interval,"nominal interval after alignment");
+    ulong late=deadline+interval*4+4900;
+    Check(schedule.isDue(late),"late update");
+    schedule.recordAttempt(late);
+    Check(!schedule.isDue(late+1) && !schedule.isDue(late+interval-4901),"no catch-up burst");
+    Check(schedule.isDue(late+interval-4900),"slot restored after delay");
+    Check(schedule.isDue(1),"clock rollback");
+    schedule.reset(30);schedule.prepare(frame);
+    Check(Next(schedule,first)==first+interval,"reset clears live slot");
+   }
+  }
+  var terminals=new bool[5];var charts=new bool[5];
+  for(int i=0;i<50;i++){
+   schedule.reset(1);schedule.prepare(5);schedule.setLiveSlot("terminal-"+i,4001);
+   ulong next=Next(schedule,1000);terminals[next/1000%5]=true;
+   schedule.setLiveSlot("terminal-"+i,4001);
+   Check(Next(schedule,1000)==next,"repeatable for same chart");
+   schedule.setLiveSlot("terminal-0",4001+i);
+   charts[Next(schedule,1000)/1000%5]=true;
+  }
+  Check(Array.TrueForAll(terminals,v=>v) && Array.TrueForAll(charts,v=>v),"all five slots used");
   return "OK";
  }
 }

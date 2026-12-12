@@ -34,6 +34,9 @@ public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
  const int INIT_FAILED=1;const string __FUNCTION__="initialize";
+ const int TERMINAL_DATA_PATH=3;static int terminalReads;
+ static string TerminalInfoString(int field){Check(field==TERMINAL_DATA_PATH,"terminal key");terminalReads++;return "terminal-01";}
+ static long ChartID(){return 42;}
  bool timerMode,chartChangeBatchingEnabled;ElliotAnalysisSchedule analysisSchedule=new ElliotAnalysisSchedule();
  ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();Logger logger=new Logger();
  static ulong now=1000;static int fastCalls,slowCalls,kills;
@@ -53,6 +56,7 @@ public class Fixture {
   fastSuccess=false;Check(test.Start(true)==0 && !test.chartChangeBatchingEnabled && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
   slowSuccess=false;Check(test.Start(true)==INIT_FAILED && test.logger.errors==1,"both timers failing reports initialization failure");
   int before=fastCalls+slowCalls;Check(test.Start(false)==0 && !test.chartChangeBatchingEnabled && fastCalls+slowCalls==before,"tester does not register either timer");
+  Check(terminalReads==3,"one slot assignment per live startup, none in tester");
   Check(kills==5,"each lifecycle clears old timer");return "OK";
  }
 }
@@ -180,6 +184,14 @@ public class Fixture : Api {
   Check(controller.chartController.timerCalls==21 && controller.completions==21,"regular processing remains once per second");
   Check(controller.normalTimerEvent,"regular timer closes the gap even when analysis is not due");
   Check(controller.executions==2 && controller.analysisSchedule.getLastAttemptTick()==21000,"analysis retains 20-second interval after first attempt");
+  var phased=new Controller();phased.chartRedrawSchedule.reset(0);
+  phased.analysisSchedule.reset(1);phased.analysisSchedule.setLiveSlot("",3);
+  for(now=1000;now<=38000;now+=1000){
+   phased.onTimer();
+   if(now==1000 || now==18000 || now==38000)
+    Check(phased.analysisSchedule.getLastAttemptTick()==now,"immediate, aligned, then periodic");
+  }
+  Check(phased.executions==3 && phased.completions==38,"no extra callbacks or repeated attempts");
   now=22001;controller.chartRedrawSchedule.request(now);now=22100;controller.updateM5ObservationDisplay();
   int before=controller.m5ObservationDisplayController.m5Calls;controller.onTimer();
   Check(controller.m5ObservationDisplayController.m5Calls==before,"regular processing does not bypass pending M5 view");

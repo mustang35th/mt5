@@ -1,4 +1,5 @@
-"""Check that adding parent text preserves the original timeframe drawing order."""
+"""Check Elliott label order, shared point projections and right-edge positioning."""
+import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
@@ -7,6 +8,87 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 
 class ElliotLabelLayoutTests(unittest.TestCase):
+    def test_shared_point_coordinates_conversion_failure_and_right_edge(self):
+        source = (DRAW / "DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
+        draw = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        point = method(source, "loadPoint").replace("this.pointX, this.pointY)", "out this.pointX, out this.pointY)")
+        anchor = method(source, "loadAnchorX").replace("fromX, ignoredY)", "out fromX, out ignoredY)")
+        fit = method(source[source.rindex("static bool fitTime("):], "fitTime")
+        fit = fit.replace("fromPrice, originalX)", "fromPrice, out originalX)")
+        fit = fit.replace("fromText, textWidth, textHeight)", "fromText, out textWidth, out textHeight)")
+        fit = fit.replace("subwindow, adjustedTime, ignoredPrice)", "out subwindow, out adjustedTime, out ignoredPrice)")
+        fit = fit.replace("adjustedX, ignoredY)", "out adjustedX, out ignoredY)").replace("MathMax(", "Math.Max(")
+        price = method(draw[draw.index("double getDrawPrice(") + len("double "):], "getDrawPrice")
+        price = price.replace("xPosition, yPosition)", "out xPosition, out yPosition)")
+        price = re.sub(r"subWindow,\s*drawTime,\s*convertedPrice", "out subWindow,out drawTime,out convertedPrice", price)
+        program = r'''
+using System;
+using datetime=System.Int64;
+public class Chart {
+ public static int projections,measurements;
+ public static bool fail;
+ public static bool ChartTimePriceToXY(int chart,int window,long time,double price,out int x,out int y){
+  projections++;x=(int)time;y=(int)price;return !fail;
+ }
+ public static bool ChartXYToTimePrice(int chart,int x,int y,out int window,out long time,out double price){
+  window=0;time=x;price=y;return true;
+ }
+ public static bool TextGetSize(string text,out uint width,out uint height){
+  measurements++;width=100;height=12;return true;
+ }
+}
+public class Context : Chart {
+ bool pointReady;long pointTime;double pointPrice;int pointX,pointY;
+ public int chartWidth=1000,chartHeight=501;public double priceMin=0,priceMax=500;
+ public bool loadChartWidth(){return true;}public bool loadChartHeight(){return true;}
+ public bool loadPriceRange(){return true;}public bool prepareFont(string name,int size){return true;}
+ public bool loadPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
+  fromX=fromY=0;
+''' + point + r'''
+ }
+ public bool loadAnchorX(long fromTime,double fromPrice,out int fromX){
+''' + anchor + r'''
+ }
+}
+public class Fixture : Chart {
+ public Fixture drawProperties;public int fontPixelHeight=10,elliotPixelDistance=2;
+ public bool clampVertical=false;
+ double clampDrawPrice(double price,int size,int lane,Context context){return price;}
+ double DrawPrice(long time,double price,double level,int fromFontSize,int fromEdgeLane,Context fromContext){
+''' + price + r'''
+ }
+ bool Fit(ref long fromTime,double fromPrice,Context fromContext,bool fromAdjustRightBoundary=true){
+  int fromReservedRightWidth=100,fromFontSize=12;string fromText="wave",fromFont="font";
+  bool fromHideRightOutsideAnchor=true,fromCenterAnchor=true;
+''' + fit + r'''
+ }
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public string Run(){
+  drawProperties=this;var context=new Context();int x,y;
+  for(long i=1;i<=500;i++){
+   long time=i;
+   Check(context.loadPoint(time,200,out x,out y),"parent");
+   double price=DrawPrice(time,200,-1,12,0,context);
+   Check(price==188 && Fit(ref time,price,context) && time==i,"anchor and pixel offset");
+  }
+  Check(projections==500 && measurements==500,"one projection per point");
+  Check(context.loadPoint(500,250,out x,out y) && y==250 && projections==501,"price change");
+  long stamp=975;
+  Check(context.loadPoint(stamp,250,out x,out y) && Fit(ref stamp,238,context) && stamp==848,"center anchored edge");
+  stamp=1000;Check(!Fit(ref stamp,238,context) && measurements==501,"offscreen anchor");
+  stamp=975;Check(Fit(ref stamp,238,context,false) && stamp==975 && measurements==501,"history skips width");
+  fail=true;Check(!context.loadPoint(600,200,out x,out y),"failure");
+  Check(DrawPrice(600,200,-1,12,0,context)==212,"price range fallback");
+  stamp=600;Check(!Fit(ref stamp,212,context),"do not reuse stale projection");
+  fail=false;Check(Fit(ref stamp,212,context) && stamp==600,"retry on recovery");
+  int before=projections;var next=new Context();
+  Check(next.loadPoint(600,200,out x,out y) && projections==before+1,"fresh draw");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(program, "(New-Object Fixture).Run()"))
+
     def test_production_draw_preserves_original_higher_to_current_order(self):
         source = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
         body = method(source, "draw").replace("::", ".").replace("NULL", "null")

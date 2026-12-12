@@ -21,6 +21,7 @@
 #include <Mstng\Draw\DrawProcessingTime.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\Ema200Indicator.mqh>
 #include <Mstng\Indicator\GmmaIndicator.mqh>
@@ -346,6 +347,7 @@ public:
 
         ulong startMicroseconds = GetMicrosecondCount();
         string message = this.slowOperationTimes.takeLog(currentTick);
+        message += this.waveDrawTiming.takeLog();
         this.logger.info(__FUNCTION__, message);
         this.completeSlowOperation(stageLogOutput, startMicroseconds);
         this.slowOperationTimes.markLogCompleted(GetTickCount64());
@@ -423,26 +425,7 @@ public:
      * @param fromElliotAll Elliott分析結果
      */
     void drawAll(ElliotAll *fromElliotAll) {
-        if (fromElliotAll == NULL) {
-            return;
-        }
-
-        ulong startMicroseconds = this.startSlowOperation();
-        this.updateVerticalFit(fromElliotAll, true);
-        this.applyInitialVerticalFit(fromElliotAll);
-
-        this.draw.drawAll(
-            fromElliotAll,
-            this.elliotInfoVisible && this.elliotPanel == NULL,
-            this.isVerticalFitLabelClampEnabled(),
-            this.elliotInfoSimple,
-            this.elliotHigherTimeFrameDisplayCount,
-            !this.m1EntryBackgroundEnabled,
-            this.elliotParentInfoVisible,
-            this.elliotParentDisplayRange
-        );
-        this.updateHorizontalView(this.getHorizontalViewKey());
-        this.completeSlowOperation(stageWaveDraw, startMicroseconds);
+        this.redraw(fromElliotAll, true);
     }
 
     /**
@@ -627,6 +610,7 @@ public:
         this.m1EntryBackgroundBarTime = 0;
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
+        this.waveDrawTiming.reset();
         this.draw.clearInfoLabels();
         this.draw.clearRoundLines();
         this.processingTimeDraw.clear();
@@ -700,6 +684,9 @@ private:
 
     /** 未出力の遅延件数・最大経過時間。 */
     SlowOperationTimingStats slowOperationTimes;
+
+    /** 波動描画の今回分と、未出力の最大値に対応する内訳。 */
+    WaveDrawTiming waveDrawTiming;
 
     /** 全体描画。 */
     Draw draw;
@@ -865,16 +852,28 @@ private:
     }
 
     /**
-     * Elliott情報表の表示状態を反映して再描画する。
+     * 分析後の全体描画とチャート操作による再描画を同じ区間で計測する。
      *
      * @param fromElliotAll Elliott分析結果
+     * @param fromAnalysis 分析後に上下FITと初回調整を行う場合true
      */
-    void redraw(ElliotAll *fromElliotAll) {
+    void redraw(ElliotAll *fromElliotAll, const bool fromAnalysis = false) {
         if (fromElliotAll == NULL) {
             return;
         }
 
-        ulong startMicroseconds = this.startSlowOperation();
+        WaveDrawTiming *timing = NULL;
+        if (this.slowTimingEnabled) {
+            timing = GetPointer(this.waveDrawTiming);
+            timing.begin(fromAnalysis);
+        }
+
+        if (fromAnalysis) {
+            this.updateVerticalFit(fromElliotAll, true);
+            this.applyInitialVerticalFit(fromElliotAll);
+            WaveDrawTiming::mark(timing, waveDrawFit);
+        }
+
         this.draw.drawAll(
             fromElliotAll,
             this.elliotInfoVisible && this.elliotPanel == NULL,
@@ -883,10 +882,14 @@ private:
             this.elliotHigherTimeFrameDisplayCount,
             !this.m1EntryBackgroundEnabled,
             this.elliotParentInfoVisible,
-            this.elliotParentDisplayRange
+            this.elliotParentDisplayRange,
+            timing
         );
         this.updateHorizontalView(this.getHorizontalViewKey());
-        this.completeSlowOperation(stageWaveDraw, startMicroseconds);
+        WaveDrawTiming::mark(timing, waveDrawView);
+        if (timing != NULL && this.slowOperationTimes.record(stageWaveDraw, timing.total())) {
+            timing.keepPeak();
+        }
     }
 
     /**

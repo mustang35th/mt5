@@ -307,6 +307,7 @@ public:
 
         if (this.timerMode) {
             this.analysisSchedule.reset(1);
+            this.analysisSchedule.setLiveSlot(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
             this.chartRedrawSchedule.reset(GetTickCount64());
             this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
             if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.analysisSchedule.getIntervalSeconds())) {
