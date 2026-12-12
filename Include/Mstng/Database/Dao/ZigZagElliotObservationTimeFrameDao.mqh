@@ -52,6 +52,7 @@ public:
             this.insertRequests[i].close();
         }
 
+        this.idRequest.close();
         string sql = "CREATE TABLE IF NOT EXISTS ";
         sql += "zigzag_elliot_observation_timeframes (";
         sql += "id INTEGER PRIMARY KEY AUTOINCREMENT,";
@@ -298,6 +299,9 @@ public:
 private:
     /** 親波なし1種と、親波ありで比率種別・比率値の有無を分けた4種。 */
     SqliteReusableRequest insertRequests[5];
+
+    /** 各時間足のINSERT直後に読み取る採番用SQL。 */
+    SqliteReusableRequest idRequest;
 
     /** データベースハンドル。 */
     int databaseHandle;
@@ -1036,7 +1040,7 @@ private:
      */
     bool getLastInsertId(long &fromInsertId) {
         ResetLastError();
-        int requestHandle = DatabasePrepare(
+        int requestHandle = this.idRequest.prepare(
             this.databaseHandle,
             "SELECT last_insert_rowid()"
         );
@@ -1054,7 +1058,7 @@ private:
 
         if (!DatabaseRead(requestHandle)) {
             int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.idRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseRead failed. error=%d", readErrorCode)
@@ -1067,7 +1071,7 @@ private:
 
         if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
             int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.idRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
@@ -1076,7 +1080,7 @@ private:
             return false;
         }
 
-        DatabaseFinalize(requestHandle);
+        this.idRequest.finish(this.saveParentWave);
 
         if (fromInsertId <= 0) {
             this.logger.error(

@@ -13,6 +13,7 @@
 #include <Mstng\Database\Dao\ZigZagElliotObservationPipSizeMigration.mqh>
 #include <Mstng\Database\Dao\ZigZagElliotObservationSpreadMigration.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationEntity.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -27,6 +28,7 @@ public:
      */
     ZigZagElliotObservationDao(const int fromDatabaseHandle) {
         this.databaseHandle = fromDatabaseHandle;
+        this.reuseRequests = false;
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -40,6 +42,11 @@ public:
         if (!this.isDatabaseReady(__FUNCTION__)) {
             return false;
         }
+
+        this.insertRequest.close();
+        this.idRequest.close();
+        this.changesRequest.close();
+        this.reuseRequests = fromCurrentSchemaOnly;
 
         string sql = "CREATE TABLE IF NOT EXISTS zigzag_elliot_observations (";
         sql += "id INTEGER PRIMARY KEY AUTOINCREMENT,";
@@ -208,9 +215,11 @@ public:
             return false;
         }
 
-        string sql = this.buildInsertSql();
-        ResetLastError();
-        int requestHandle = DatabasePrepare(this.databaseHandle, sql);
+        int requestHandle = this.insertRequest.getHandle();
+        if (requestHandle == INVALID_HANDLE) {
+            ResetLastError();
+            requestHandle = this.insertRequest.prepare(this.databaseHandle, this.buildInsertSql());
+        }
 
         if (requestHandle == INVALID_HANDLE) {
             this.logger.error(
@@ -223,7 +232,7 @@ public:
 
         if (!this.bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.insertRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseBind failed. error=%d", bindErrorCode)
@@ -237,7 +246,7 @@ public:
             __FUNCTION__,
             "insert observation"
         );
-        DatabaseFinalize(requestHandle);
+        this.insertRequest.finish(isExecuted && this.reuseRequests);
 
         if (!isExecuted || !this.getChanges(fromIsInserted)) {
             return false;
@@ -346,6 +355,18 @@ public:
 private:
     /** データベースハンドル。 */
     int databaseHandle;
+
+    /** 用途検査済みM5接続だけで準備済みSQLを保持する。 */
+    bool reuseRequests;
+
+    /** 観測本体の固定19列。 */
+    SqliteReusableRequest insertRequest;
+
+    /** 直前のINSERTの変更件数。 */
+    SqliteReusableRequest changesRequest;
+
+    /** 新規観測の採番取得。 */
+    SqliteReusableRequest idRequest;
 
     /** ロガー。 */
     Logger logger;
@@ -557,7 +578,7 @@ private:
         fromIsInserted = false;
 
         ResetLastError();
-        int requestHandle = DatabasePrepare(
+        int requestHandle = this.changesRequest.prepare(
             this.databaseHandle,
             "SELECT changes()"
         );
@@ -575,7 +596,7 @@ private:
 
         if (!DatabaseRead(requestHandle)) {
             int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.changesRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseRead failed. error=%d", readErrorCode)
@@ -589,7 +610,7 @@ private:
 
         if (!DatabaseColumnLong(requestHandle, 0, changedCount)) {
             int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.changesRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
@@ -598,7 +619,7 @@ private:
             return false;
         }
 
-        DatabaseFinalize(requestHandle);
+        this.changesRequest.finish(this.reuseRequests);
 
         if (changedCount < 0 || changedCount > 1) {
             this.logger.error(
@@ -622,7 +643,7 @@ private:
      */
     bool getLastInsertId(long &fromInsertId) {
         ResetLastError();
-        int requestHandle = DatabasePrepare(
+        int requestHandle = this.idRequest.prepare(
             this.databaseHandle,
             "SELECT last_insert_rowid()"
         );
@@ -640,7 +661,7 @@ private:
 
         if (!DatabaseRead(requestHandle)) {
             int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.idRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseRead failed. error=%d", readErrorCode)
@@ -653,7 +674,7 @@ private:
 
         if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
             int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
+            this.idRequest.close();
             this.logger.error(
                 __FUNCTION__,
                 StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
@@ -662,7 +683,7 @@ private:
             return false;
         }
 
-        DatabaseFinalize(requestHandle);
+        this.idRequest.finish(this.reuseRequests);
 
         if (fromInsertId <= 0) {
             this.logger.error(

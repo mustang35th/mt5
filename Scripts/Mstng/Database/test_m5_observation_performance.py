@@ -1,8 +1,11 @@
 """M5収集の計測・再利用範囲を検証するソース契約。"""
 from pathlib import Path
+import re
+import sqlite3
 import unittest
 
-from test_m5_observation_history_reader import run_csharp
+from test_correction_history import sql_prepare
+from test_m5_observation_history_reader import method, run_csharp
 from test_zigzag_elliot_diagnostics import csharp_class
 
 
@@ -196,3 +199,31 @@ public class Fixture {
  }
 }
 """, "(New-Object Fixture).Run()")
+
+    def test_reused_statements_rebind_every_parameter_and_verify_current_hash(self):
+        service = read(MST / "Database/Service/ZigZagElliotObservationPersistenceService.mqh")
+        dao = read(MST / "Database/Dao/ZigZagElliotObservationDao.mqh")
+        correction = read(MST / "Database/ZigZagElliotCorrectionDatabase.mqh")
+        verify = method(service, "compareStoredSnapshot")
+        self.assertEqual(method(dao, "bindEntity").count("index++"), 19)
+        for body, count in [(verify, 4), (method(correction, "save"), 16),
+                            (method(correction, "saveObservation"), 11)]:
+            indexes = re.findall(r"DatabaseBind\(request,\s*(\d+),", body)
+            self.assertEqual(list(map(int, indexes)), list(range(count)))
+        self.assertLess(verify.index("DatabaseColumnText("), verify.index("this.verifyRequest.finish(success)"))
+        close = method(correction, "close")
+        for field in ["correctionRequest", "linkRequest"]:
+            self.assertLess(close.index(field + ".close()"), close.index("delete this.database"))
+        query = sql_prepare(verify, "SELECT snapshot_hash FROM zigzag_elliot_observations")
+        db = sqlite3.connect(":memory:")
+        try:
+            db.execute("CREATE TABLE zigzag_elliot_observations(id,run_id,symbol_name,anchor_bar_time,snapshot_hash)")
+            key = (1, 41, "USDJPY", 300)
+            db.execute("INSERT INTO zigzag_elliot_observations VALUES(?,?,?,?,?)", key + ("old",))
+            self.assertEqual(db.execute(query, key).fetchone(), ("old",))
+            for i, other in enumerate([2, 42, "EURJPY", 600]):
+                self.assertIsNone(db.execute(query, key[:i] + (other,) + key[i + 1:]).fetchone())
+            db.execute("UPDATE zigzag_elliot_observations SET snapshot_hash='new'")
+            self.assertEqual(db.execute(query, key).fetchone(), ("new",))
+        finally:
+            db.close()

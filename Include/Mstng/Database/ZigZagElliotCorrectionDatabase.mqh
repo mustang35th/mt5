@@ -6,6 +6,7 @@
 
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionPanelCodec.mqh>
 
 /**
@@ -221,6 +222,8 @@ public:
      * 実行を閉じて接続を解放する。CLOSEDはテスト全期間の完了を意味しない。
      */
     void close() {
+        this.correctionRequest.close();
+        this.linkRequest.close();
         if (this.database != NULL) {
             if (this.writable && this.runId > 0) {
                 DatabaseExecute(this.database.getHandle(), "UPDATE elliot_correction_runs SET status='CLOSED' WHERE id="
@@ -241,7 +244,7 @@ public:
     /**
      * 既存判定の結果を改変せず保存する。同じ足の再保存は最初の記録を維持する。
      */
-    bool save(const ZigZagElliotCorrectionRecord &fromRecord) {
+    bool save(const ZigZagElliotCorrectionRecord &fromRecord, const bool fromReuseRequest = false) {
         if (!this.writable || this.database == NULL || fromRecord.barTime <= 0
                 || fromRecord.analysisTime <= 0 || fromRecord.symbolName == "") {
             return false;
@@ -258,7 +261,7 @@ public:
             }
         }
 
-        int request = DatabasePrepare(this.database.getHandle(), "INSERT INTO elliot_correction_observations "
+        int request = this.correctionRequest.prepare(this.database.getHandle(), "INSERT INTO elliot_correction_observations "
             "(run_id,symbol_name,time_frame,bar_time,analysis_time,state,reason,correction_time_frame,"
             "original_direction,corrected_direction,is_judge,is_alert,is_entry_evaluated,is_entry,entry_result,"
             "original_panel,corrected_panel) VALUES (?,?,5,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
@@ -284,7 +287,7 @@ public:
             && DatabaseBind(request, 14, originalPayload)
             && DatabaseBind(request, 15, correctedPayload)
             && this.execute(request);
-        DatabaseFinalize(request);
+        this.correctionRequest.finish(success && fromReuseRequest);
 
         return success;
     }
@@ -307,10 +310,10 @@ public:
             return false;
         }
 
-        bool success = this.save(fromRecord);
+        bool success = this.save(fromRecord, true);
         int request = INVALID_HANDLE;
         if (success) {
-            request = DatabasePrepare(handle, "INSERT INTO elliot_correction_observation_links "
+            request = this.linkRequest.prepare(handle, "INSERT INTO elliot_correction_observation_links "
                 "(correction_id,observation_database,observation_common,observation_run_uid,observation_run_id,"
                 "observation_id,snapshot_hash,analysis_ms,correction_ms) "
                 "SELECT id,?1,?2,?3,?4,?5,?6,?7,?8 FROM elliot_correction_observations "
@@ -326,10 +329,10 @@ public:
                 && DatabaseBind(request, 8, this.runId) && DatabaseBind(request, 9, fromRecord.symbolName)
                 && DatabaseBind(request, 10, fromRecord.barTime) && this.execute(request);
         }
-        if (request != INVALID_HANDLE) {
-            DatabaseFinalize(request);
-        }
+        this.linkRequest.finish(success);
         if (!success || !DatabaseTransactionCommit(handle)) {
+            this.correctionRequest.close();
+            this.linkRequest.close();
             DatabaseTransactionRollback(handle);
             return false;
         }
@@ -532,6 +535,12 @@ private:
 
     /** 書込接続の場合true。 */
     bool writable;
+
+    /** 観測収集の補正本体INSERT。通常版は実行ごとに解放する。 */
+    SqliteReusableRequest correctionRequest;
+
+    /** 元観測と補正の関連付けINSERT。 */
+    SqliteReusableRequest linkRequest;
 
     /**
      * 既存の専用DBへ異なる実行モードや未知の版を混在させない。既存V1はTESTERのみ。

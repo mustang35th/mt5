@@ -15,6 +15,7 @@
 #include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationEntity.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
+#include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -152,7 +153,7 @@ public:
      * @return 一致1、不一致0、読込失敗-1。
      */
     int compareStoredSnapshot(const ZigZagElliotObservationEntity &fromEntity) {
-        int request = DatabasePrepare(this.databaseHandle,
+        int request = this.verifyRequest.prepare(this.databaseHandle,
             "SELECT snapshot_hash FROM zigzag_elliot_observations WHERE id=? AND run_id=? "
             "AND symbol_name=? AND anchor_bar_time=?");
         if (request == INVALID_HANDLE) {
@@ -163,7 +164,7 @@ public:
         bool success = DatabaseBind(request, 0, fromEntity.id) && DatabaseBind(request, 1, fromEntity.runId)
             && DatabaseBind(request, 2, fromEntity.symbolName) && DatabaseBind(request, 3, fromEntity.anchorBarTime)
             && DatabaseRead(request) && DatabaseColumnText(request, 0, hash);
-        DatabaseFinalize(request);
+        this.verifyRequest.finish(success);
         if (!success) {
             return -1;
         }
@@ -192,6 +193,9 @@ private:
 
     /** ロガー。 */
     Logger logger;
+
+    /** 補正保存直前の元観測照合。照合結果は再利用しない。 */
+    SqliteReusableRequest verifyRequest;
 
     /** 同一Run・M5基準足で連続して新規保存した件数。 */
     int savedGroupCount;
