@@ -286,6 +286,9 @@ bool currencyStrengthGapMailEnabled = true;
 /** 通貨強弱順位パネルを表示する場合true。 */
 input(name="順位パネルを表示") bool currencyStrengthRankVisible = true;
 
+/** メインチャート下部の長中期・中短期の順位差増減帯は非表示に固定する。 */
+const bool currencyStrengthRankDeltaBandVisible = false;
+
 /** 価格・時計・通貨強弱・操作ボタンで共用する右端からの余白。 */
 input(name="右側情報の右余白（px・最小10）") int currencyStrengthRankPanelXDistance = 10;
 
@@ -357,12 +360,7 @@ input(name="表示終了日（当日を含む、0=制限なし）") datetime dat
 /** DB表示をENTRY成立だけに限定する場合true。M1では設定によらずENTRYのみ。 */
 input(name="ENTRY成立のみ表示") bool databaseAlertDisplayEntryOnly = false;
 
-input group "08. 通貨強弱の順位差帯"
-
-/** 長中期・中短期の順位差の前足比をメインチャート下部に表示する。 */
-input(name="順位差の増減帯を表示（長中期・中短期）") bool currencyStrengthRankDeltaBandVisible = true;
-
-input group "09. M5観測の保存波動（M1／M5／H1）"
+input group "08. M5観測の保存波動（M1／M5／H1）"
 
 /** M5観測の目印・ツールチップ・クリック詳細を表示する場合true。 */
 input(name="M5観測の保存波動を表示") bool m5ObservationDisplayEnabled = true;
