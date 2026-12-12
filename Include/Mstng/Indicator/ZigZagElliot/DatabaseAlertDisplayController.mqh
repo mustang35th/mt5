@@ -254,38 +254,11 @@ public:
      * 実行モード・接続先・既知の判定時刻を、Run自動選択より先に絞り込む。
      */
     void update(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
-        if (this.drawer == NULL) {
+        if (!this.prepareMarkerRead(fromBarTime, fromKnownTime, fromSourceServer)) {
             return;
         }
 
-        if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
-            this.closeReader();
-            ArrayFree(this.markers);
-            this.resolvedRunId = 0;
-            this.lastBarTime = 0;
-            this.sourceServer = "";
-            this.drawer.clear();
-            this.reportError("DBアラート表示はサーバー名・現在時刻の取得待ちです。");
-            return;
-        }
-
-        bool contextChanged = this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
-            || fromBarTime < this.lastBarTime;
-        if (!contextChanged && this.lastBarTime == fromBarTime) {
-            if (this.entryVerticalLineEnabled) {
-                this.drawer.removeLiveEntryDuplicates(this.marketContext.timeFrame, fromBarTime);
-            }
-
-            return;
-        }
-
-        if (contextChanged) {
-            this.closeReader();
-            ArrayFree(this.markers);
-            this.resolvedRunId = 0;
-            this.lastUnavailableCount = -1;
-        }
-
+        // 前回の足から読込範囲を決め、失敗時も同じ足では再読込しない。
         ulong nowTick = GetTickCount64();
         datetime refreshTime = this.getMarkerRefreshTime(nowTick);
         datetime previousKnownTime = this.lastKnownTime;
@@ -293,56 +266,11 @@ public:
         this.lastBarTime = fromBarTime;
         this.lastKnownTime = fromKnownTime;
 
-        long runId = this.config.runId;
-        if (!this.allRuns && runId == 0 && this.resolvedRunId > 0) {
-            runId = this.resolvedRunId;
-        }
         long selectedRunId = 0;
-        datetime readStart = 0;
-        long maxId = 0;
-        long schemaVersion = -1;
-        ZigZagElliotAlertHistoryMarker loadedMarkers[];
-        string error = "";
-        bool success = this.ensureReader(error)
-            && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
-                this.config.entryOnly, this.sourceMode, this.sourceServer, fromKnownTime,
-                this.marketContext.timeFrame, this.allRuns, refreshTime, previousKnownTime,
-                this.markerReadState.getMaxId(), this.markerReadState.getSchemaVersion(), selectedRunId, loadedMarkers,
-                readStart, maxId, schemaVersion, error);
-        if (!success) {
-            this.closeReader();
-            this.reportError(error);
-            this.redraw(fromKnownTime);
-            return;
+        if (this.reloadMarkers(nowTick, refreshTime, previousKnownTime, selectedRunId)) {
+            this.updateMarkerStatus(selectedRunId, __FUNCTION__);
         }
 
-        if (!this.mergeMarkerChanges(loadedMarkers, readStart)) {
-            this.markerReadState.invalidate();
-            ArrayFree(this.markers);
-            this.reportError("DBアラート表示のメモリを確保できません。");
-            this.redraw(fromKnownTime);
-            return;
-        }
-
-        this.markerReadState.accept(maxId, schemaVersion, readStart, nowTick);
-
-        int unavailableCount = 0;
-        for (int i = 0; i < ArraySize(this.markers); i++) {
-            if (!this.markers[i].available) {
-                unavailableCount++;
-            }
-        }
-
-        if (this.lastError != "" || this.resolvedRunId != selectedRunId
-                || this.lastUnavailableCount != unavailableCount) {
-            this.logger.info(__FUNCTION__, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
-                selectedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
-                ArraySize(this.markers), unavailableCount, this.sourceMode, this.sourceServer));
-        }
-
-        this.lastError = "";
-        this.lastUnavailableCount = unavailableCount;
-        this.resolvedRunId = selectedRunId;
         this.redraw(fromKnownTime);
     }
 
@@ -430,6 +358,107 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /**
+     * 更新対象の足か確認し、サーバー変更・時刻巻戻し時は前の表示キャッシュを破棄する。
+     */
+    bool prepareMarkerRead(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
+        if (this.drawer == NULL) {
+            return false;
+        }
+
+        if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
+            this.closeReader();
+            ArrayFree(this.markers);
+            this.resolvedRunId = 0;
+            this.lastBarTime = 0;
+            this.sourceServer = "";
+            this.drawer.clear();
+            this.reportError("DBアラート表示はサーバー名・現在時刻の取得待ちです。");
+            return false;
+        }
+
+        bool contextChanged = this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
+            || fromBarTime < this.lastBarTime;
+        if (!contextChanged && this.lastBarTime == fromBarTime) {
+            if (this.entryVerticalLineEnabled) {
+                this.drawer.removeLiveEntryDuplicates(this.marketContext.timeFrame, fromBarTime);
+            }
+
+            return false;
+        }
+
+        if (contextChanged) {
+            this.closeReader();
+            ArrayFree(this.markers);
+            this.resolvedRunId = 0;
+            this.lastUnavailableCount = -1;
+        }
+
+        return true;
+    }
+
+    /**
+     * 対象Runの差分を読み込み、マーカー配列への反映に成功した場合だけ読込位置を確定する。
+     */
+    bool reloadMarkers(const ulong fromNowTick, const datetime fromRefreshTime,
+            const datetime fromPreviousKnownTime, long &fromSelectedRunId) {
+        long runId = this.config.runId;
+        if (!this.allRuns && runId == 0 && this.resolvedRunId > 0) {
+            runId = this.resolvedRunId;
+        }
+
+        datetime readStart = 0;
+        long maxId = 0;
+        long schemaVersion = -1;
+        ZigZagElliotAlertHistoryMarker loadedMarkers[];
+        string error = "";
+        bool success = this.ensureReader(error)
+            && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
+                this.config.entryOnly, this.sourceMode, this.sourceServer, this.lastKnownTime,
+                this.marketContext.timeFrame, this.allRuns, fromRefreshTime, fromPreviousKnownTime,
+                this.markerReadState.getMaxId(), this.markerReadState.getSchemaVersion(), fromSelectedRunId, loadedMarkers,
+                readStart, maxId, schemaVersion, error);
+        if (!success) {
+            this.closeReader();
+            this.reportError(error);
+            return false;
+        }
+
+        if (!this.mergeMarkerChanges(loadedMarkers, readStart)) {
+            this.markerReadState.invalidate();
+            ArrayFree(this.markers);
+            this.reportError("DBアラート表示のメモリを確保できません。");
+            return false;
+        }
+
+        this.markerReadState.accept(maxId, schemaVersion, readStart, fromNowTick);
+
+        return true;
+    }
+
+    /**
+     * 読込成功時のRunと表示値不足件数を記録し、状態の変化を通知する。
+     */
+    void updateMarkerStatus(const long fromSelectedRunId, const string fromMethod) {
+        int unavailableCount = 0;
+        for (int i = 0; i < ArraySize(this.markers); i++) {
+            if (!this.markers[i].available) {
+                unavailableCount++;
+            }
+        }
+
+        if (this.lastError != "" || this.resolvedRunId != fromSelectedRunId
+                || this.lastUnavailableCount != unavailableCount) {
+            this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
+                fromSelectedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
+                ArraySize(this.markers), unavailableCount, this.sourceMode, this.sourceServer));
+        }
+
+        this.lastError = "";
+        this.lastUnavailableCount = unavailableCount;
+        this.resolvedRunId = fromSelectedRunId;
+    }
 
     /**
      * 初回・失敗後だけ接続を開く。設定変更はinitializeで接続を解放してから反映する。
