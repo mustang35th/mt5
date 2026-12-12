@@ -15,7 +15,6 @@ class MonitorTimeBudgetTests(unittest.TestCase):
         body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
         body = body.replace('evaluate(*state,', 'evaluate(state,')
         body = body.replace('*this.selectedStates', 'this.selectedStates')
-        body = body.replace('prepareAutoDisplay(*selected,', 'prepareAutoDisplay(selected,')
         body = body.replace('__FUNCTION__', '"processNext"')
         body = body.replace('ZigZagElliotMonitorResult result;',
                             'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
@@ -24,6 +23,13 @@ class MonitorTimeBudgetTests(unittest.TestCase):
         applier = applier[applier.index("class ZigZagElliotMonitorResultApplier"):applier.rindex("};") + 1]
         applier = applier.replace("public:", "").replace("static ", "public static ")
         applier = applier.replace("ResultApplier {", "ResultApplier : Api {").replace("ENUM_ZIGZAG_MONITOR_NOTIFY", "int")
+        auto = syntax((MONITOR / "ZigZagElliotMonitorAutoDisplay.mqh").read_text(encoding="utf-8-sig"))
+        auto = auto[auto.index("class ZigZagElliotMonitorAutoDisplay"):auto.rindex("};") + 1]
+        auto = auto.replace("public:", "").replace("static bool", "public static bool")
+        auto = auto.replace("CArrayObj", "States").replace("ZigZagElliotMonitorEvaluator", "Evaluator")
+        auto = auto.replace("ZigZagElliotMonitorChartManager", "Charts")
+        auto = auto.replace("ZigZagElliotMonitorSymbolState *", "ZigZagElliotMonitorSymbolState ")
+        auto = auto.replace("prepareAutoDisplay(*selected,", "prepareAutoDisplay(selected,")
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -90,7 +96,7 @@ public class Evaluator : Api {
  }
 }
 public class Logger {public void info(string method,string message){}}
-''' + applier + r'''
+''' + applier + auto + r'''
 public class Controller : Api {
  public bool initialized=true,executing,monitoring=true,autoOpen=true;
  public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();

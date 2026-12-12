@@ -3,6 +3,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAutoDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultApplier.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
@@ -180,25 +181,8 @@ public:
                 this.scanCycle.finishEvaluation(result.analysisAttempted);
             }
 
-            string selectionMessage = this.selection.message;
-            int selectedIndex = this.selection.select(*this.selectedStates, this.evaluator, this.autoOpen);
-            if (selectedIndex >= 0) {
-                ZigZagElliotMonitorSymbolState *selected = this.selectedStates.At(selectedIndex);
-                // 比較後に足や気配が変わっていないか、起動直前にも確認する。
-                if (this.evaluator.prepareAutoDisplay(*selected, this.selection.barTime)) {
-                    string status = this.chartManager.openEntry(selected.symbolName, selected.result);
-                    selected.chartStatus = "優先 " + status;
-                    this.selection.recordDisplay(selected.canonicalSymbolName, status);
-                    this.selection.message += " ・ " + status;
-                } else {
-                    selected.chartStatus = "起動直前の再確認で見送り";
-                    this.selection.message += " ・ 起動直前の再確認で見送り";
-                }
-
-                selected.displayDirty = true;
-            }
-
-            if (selectionMessage != this.selection.message) {
+            if (ZigZagElliotMonitorAutoDisplay::update(*this.selectedStates, this.selection, this.evaluator,
+                    this.chartManager, this.autoOpen)) {
                 changed = true;
                 this.logger.info(__FUNCTION__, "M1表示選定 " + TimeToString(this.selection.barTime)
                     + " " + this.selection.message);
