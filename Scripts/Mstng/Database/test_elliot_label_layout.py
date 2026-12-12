@@ -4,8 +4,46 @@ import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 from test_wave_draw_timing import label_fixture
+from test_m5_observation_marker_rates import position_cache_fixture
 
 DRAW = ROOT / "Include/Mstng/Draw"
+
+
+
+def label_cache_fixture():
+    source = (DRAW / "ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
+    prepare = method(source, "begin")
+    prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
+    project = method(source, "project").replace("this.points.get(fromIndex, fromTime, fromPrice, fromX, fromY)",
+                                               "this.points.get(fromIndex, fromTime, fromPrice, ref fromX, ref fromY)")
+    project = project.replace("ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY)",
+                              "ChartTimePriceToXY(0, 0, fromTime, fromPrice, out fromX, out fromY)")
+    offset = method(source, "offsetPrice").replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
+    capacity = re.search(r'ElliotLabelOffset offsets\[(\d+)\]', source)[1]
+    marker = position_cache_fixture()
+    return r'''
+public class LabelPositions : Chart {
+''' + marker[marker.index(" public class MarkerPositionCache"):]+ r'''
+ struct ElliotLabelOffset {public bool ready;public int distance;public double price;}
+ public MarkerPositionCache points=new MarkerPositionCache();
+ ElliotLabelOffset[] offsets=new ElliotLabelOffset[''' + capacity + r'''];
+ long latestBar;int barCount,nextIndex;
+ public long latest=600,width=1000,height=501;public int count=10000;
+ const int _Symbol=1,_Period=5,CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
+ int ArraySize(ElliotLabelOffset[] values){return values.Length;}
+ long iTime(int symbol,int frame,int shift){return latest;}
+ int Bars(int symbol,int frame){return count;}
+ bool ChartGetInteger(int chart,int field,int window,out long value){value=field==1?width:height;return true;}
+ public void clear(){
+''' + method(source, "clear") + r'''}
+ public void begin(){
+''' + prepare + r'''}
+ public bool project(long fromTime,double fromPrice,ref int fromX,ref int fromY,ref int fromIndex){
+''' + project + r'''}
+ public bool offsetPrice(int fromIndex,int fromX,int fromY,int fromDistance,out double fromPrice){
+''' + offset + r'''}
+}
+'''
 
 
 class ElliotLabelLayoutTests(unittest.TestCase):
@@ -13,6 +51,11 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         source = (DRAW / "DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
         draw = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
         point = method(source, "loadPoint").replace("this.pointX, this.pointY)", "out this.pointX, out this.pointY)")
+        point = point.replace("NULL", "null").replace("this.pointX, this.pointY, this.pointIndex)",
+                                                       "ref this.pointX, ref this.pointY, ref this.pointIndex)")
+        offset = method(source, "loadOffsetPrice").replace("NULL", "null")
+        offset = offset.replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
+        offset = offset.replace("fromDistance, fromPrice)", "fromDistance, out fromPrice)")
         anchor = method(source, "loadAnchorX").replace("fromX, ignoredY)", "out fromX, out ignoredY)")
         fit = method(source[source.rindex("static bool fitTime("):], "fitTime")
         fit = fit.replace("fromPrice, originalX)", "fromPrice, out originalX)")
@@ -21,23 +64,30 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         fit = fit.replace("adjustedX, ignoredY)", "out adjustedX, out ignoredY)").replace("MathMax(", "Math.Max(")
         price = method(draw[draw.index("double getDrawPrice(") + len("double "):], "getDrawPrice")
         price = price.replace("xPosition, yPosition)", "out xPosition, out yPosition)")
-        price = re.sub(r"subWindow,\s*drawTime,\s*convertedPrice", "out subWindow,out drawTime,out convertedPrice", price)
+        price = price.replace("pixelDistance, convertedPrice)", "pixelDistance, out convertedPrice)")
         program = r'''
 using datetime=System.Int64;
 public class Chart {
- public static int projections,measurements;
+ public static int projections,measurements,inverse,subwindow;
+ public static bool failInverse;
  public static bool fail;
  public static bool ChartTimePriceToXY(int chart,int window,long time,double price,out int x,out int y){
   projections++;x=(int)time;y=(int)price;return !fail;
  }
  public static bool ChartXYToTimePrice(int chart,int x,int y,out int window,out long time,out double price){
-  window=0;time=x;price=y;return true;
+  inverse++;window=subwindow;time=x;price=y;return !failInverse;
  }
  public static bool TextGetSize(string text,out uint width,out uint height){
   measurements++;width=100;height=12;return true;
  }
 }
+''' + label_cache_fixture() + r'''
 public class Context : Chart {
+ public LabelPositions labelPositions;int pointIndex=-1;
+ public bool loadOffsetPrice(int fromDistance,out double fromPrice){
+  fromPrice=0;
+''' + offset + r'''}
+
  bool pointReady;long pointTime;double pointPrice;int pointX,pointY;
  public int chartWidth=1000,chartHeight=501;public double priceMin=0,priceMax=500;
  public bool loadChartWidth(){return true;}public bool loadChartHeight(){return true;}
@@ -63,6 +113,50 @@ public class Fixture : Chart {
 ''' + fit + r'''
  }
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ void DrawBatch(LabelPositions cache,int size,int expected,double level=-1,int expectedInverse=-1){
+  projections=inverse=0;
+  cache.begin();
+  var context=new Context{labelPositions=cache};
+  for(int i=1;i<=size;i++){
+   if(i==251)context=new Context{labelPositions=cache};
+   double price=DrawPrice(i,200,level,12,0,context);
+   Check(price==(level==-1?188:176),"unchanged vertical price");
+  }
+  Check(projections==expected && inverse==(expectedInverse<0?expected:expectedInverse),
+        "unexpected conversion calls "+projections+"/"+inverse+" expected "+expected+"/"+expectedInverse);
+ }
+ void CheckCache(){
+  var cache=new LabelPositions();
+  DrawBatch(cache,500,500);
+  DrawBatch(cache,500,0);
+  DrawBatch(cache,500,0,-2,500);
+  DrawBatch(cache,500,0,-2,0);
+  cache.points.settings[0]++;DrawBatch(cache,500,500);
+  cache.points.settings[2]++;DrawBatch(cache,500,500);
+  cache.points.prices[2]++;DrawBatch(cache,500,500);
+  cache.width++;DrawBatch(cache,500,500);
+  cache.height++;DrawBatch(cache,500,500);
+  cache.latest+=300;DrawBatch(cache,500,500);
+  cache.count++;DrawBatch(cache,500,500);
+  cache.clear();DrawBatch(cache,520,520);DrawBatch(cache,520,8);
+  cache.points.failRead=true;DrawBatch(cache,10,10);DrawBatch(cache,10,10);
+  cache.points.failRead=false;DrawBatch(cache,10,10);DrawBatch(cache,10,0);
+  cache.begin();var changed=new Context{labelPositions=cache};
+  Check(DrawPrice(1,240,-1,12,0,changed)==228 && projections==1 && inverse==1,"changed price");
+  Check(DrawPrice(222,200,-1,12,0,changed)==188 && projections==2 && inverse==2,"changed time");
+  cache.clear();failInverse=true;
+  DrawBatchFallback(cache,1,1);
+  failInverse=false;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
+  cache.clear();fail=true;DrawBatchFallback(cache,1,0);
+  fail=false;DrawBatch(cache,1,1);
+  cache.clear();subwindow=1;DrawBatch(cache,1,1);DrawBatch(cache,1,0,-1,1);
+  subwindow=0;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
+ }
+ void DrawBatchFallback(LabelPositions cache,int expected,int expectedInverse){
+  projections=inverse=0;cache.begin();
+  var context=new Context{labelPositions=cache};
+  Check(DrawPrice(1,200,-1,12,0,context)==212 && projections==expected && inverse==expectedInverse,"fallback");
+ }
  public string Run(){
   drawProperties=this;var context=new Context();int x,y;
   for(long i=1;i<=500;i++){
@@ -83,6 +177,7 @@ public class Fixture : Chart {
   fail=false;Check(Fit(ref stamp,212,context) && stamp==600,"retry on recovery");
   int before=projections;var next=new Context();
   Check(next.loadPoint(600,200,out x,out y) && projections==before+1,"fresh draw");
+  CheckCache();
   return "PASS";
  }
 }

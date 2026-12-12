@@ -179,6 +179,10 @@ public:
     void updateOnCalculate(bool fromTimerMode, int fromPrevCalculated = 0,
             int fromRatesTotal = 0, datetime fromCurrentBarTime = 0) {
         this.expireM1EntryBackground(fromCurrentBarTime);
+        if (fromPrevCalculated == 0) {
+            this.draw.clearLabelPositions();
+        }
+
         if (fromTimerMode && fromPrevCalculated == 0) {
             this.timeAxisFullUpdatePending = true;
         }

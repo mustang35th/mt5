@@ -4,6 +4,7 @@
 #ifndef MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 #define MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 
+#include <Mstng\Draw\ElliotLabelPositionCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 
 /**
@@ -12,6 +13,9 @@
  */
 class DrawChartTextContext {
 public:
+    /** 波動ラベルの描画間で共有する座標。その他の文字描画ではNULL。 */
+    ElliotLabelPositionCache *labelPositions;
+
     /** 取得済みのチャート幅。 */
     long chartWidth;
 
@@ -28,6 +32,8 @@ public:
      * 画面情報とフォントを未取得として初期化する。
      */
     DrawChartTextContext() {
+        this.labelPositions = NULL;
+        this.pointIndex = -1;
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.priceMin = 0.0;
@@ -95,7 +101,12 @@ public:
      */
     bool loadPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
         if (!this.pointReady || this.pointTime != fromTime || this.pointPrice != fromPrice) {
-            this.pointReady = ChartTimePriceToXY(0, 0, fromTime, fromPrice, this.pointX, this.pointY);
+            if (this.labelPositions != NULL) {
+                this.pointReady = this.labelPositions.project(fromTime, fromPrice, this.pointX, this.pointY, this.pointIndex);
+            } else {
+                this.pointReady = ChartTimePriceToXY(0, 0, fromTime, fromPrice, this.pointX, this.pointY);
+            }
+
             if (!this.pointReady) {
                 return false;
             }
@@ -108,6 +119,24 @@ public:
         fromY = this.pointY;
 
         return true;
+    }
+
+    /**
+     * 直前に取得した波動点を上下に移動し、端の補正前の価格を返す。
+     */
+    bool loadOffsetPrice(const int fromDistance, double &fromPrice) {
+        if (!this.pointReady) {
+            return false;
+        }
+
+        if (this.labelPositions != NULL) {
+            return this.labelPositions.offsetPrice(this.pointIndex, this.pointX, this.pointY, fromDistance, fromPrice);
+        }
+
+        int window = 0;
+        datetime time = 0;
+
+        return ChartXYToTimePrice(0, this.pointX, this.pointY + fromDistance, window, time, fromPrice);
     }
 
     /**
@@ -161,6 +190,9 @@ private:
 
     /** 同一描画内の直前の波動点を座標変換できた場合true。 */
     bool pointReady;
+
+    /** 描画間で座標を照合する添字。未使用の場合は-1。 */
+    int pointIndex;
 
     /** 波動点の時刻。 */
     datetime pointTime;

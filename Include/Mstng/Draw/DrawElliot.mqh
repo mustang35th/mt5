@@ -54,6 +54,7 @@ public:
     ) {
         this.logger.setLevel(LOG_INFO);
         this.waveObjectCache = NULL;
+        this.labelPositions = NULL;
         this.parentInfoVisible = false;
         this.parentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.clampVertical = false;
@@ -97,6 +98,13 @@ public:
      */
     void setReservedRightWidth(int fromWidth) {
         this.reservedRightWidth = (int)MathMax(0, fromWidth);
+    }
+
+    /**
+     * 描画元が保持する座標キャッシュを今回の波動ラベル描画に使用する。
+     */
+    void setLabelPositions(ElliotLabelPositionCache *fromPositions) {
+        this.labelPositions = fromPositions;
     }
 
     /**
@@ -239,6 +247,7 @@ public:
         //LogUtil::printWaveList(this.logger, __FUNCTION__, waveList);
 
         DrawChartTextContext drawContext;
+        drawContext.labelPositions = this.labelPositions;
         
         for (int i = 0; i < waveTotal; i++) {
             Wave *wave = waveList.At(i);
@@ -842,8 +851,6 @@ protected:
     ) {
         int xPosition = 0;
         int yPosition = 0;
-        int subWindow = 0;
-        datetime drawTime = 0;
         double convertedPrice = 0;
         double drawPrice = price;
     
@@ -860,14 +867,7 @@ protected:
         bool isConverted = false;
 
         if (fromContext.loadPoint(time, price, xPosition, yPosition)) {
-            if (ChartXYToTimePrice(
-                    0,
-                    xPosition,
-                    yPosition + pixelDistance,
-                    subWindow,
-                    drawTime,
-                    convertedPrice
-            )) {
+            if (fromContext.loadOffsetPrice(pixelDistance, convertedPrice)) {
                 drawPrice = convertedPrice;
                 isConverted = true;
             }
@@ -968,6 +968,9 @@ private:
 
     /** 描画呼出し中だけ借用する波動要素の差分キャッシュ。 */
     DrawWaveObjectCache *waveObjectCache;
+
+    /** 今回の描画中だけ借用する基準点・上下移動価格。 */
+    ElliotLabelPositionCache *labelPositions;
 
     /**
      * 計算済みの最新波動・オシレーターを、保存表と共通の表示用データへ写す。

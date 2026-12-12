@@ -174,6 +174,8 @@ public:
             fromSimpleElliotInfo,
             fromElliotHigherTimeFrameDisplayCount
         );
+        this.labelPositions.begin();
+        drawElliot.setLabelPositions(GetPointer(this.labelPositions));
         drawElliot.setReservedRightWidth(
             DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
         );
@@ -532,6 +534,14 @@ public:
      */
     void clearWaveObjects() {
         this.waveObjectCache.clear();
+        this.clearLabelPositions();
+    }
+
+    /**
+     * 価格履歴の再取得で時刻と画面位置の対応が変わった場合に破棄する。
+     */
+    void clearLabelPositions() {
+        this.labelPositions.clear();
     }
 
     /**
@@ -556,6 +566,9 @@ private:
 
     /** 波動文字・水平線・FEを描画順に保持する。 */
     DrawWaveObjectCache waveObjectCache;
+
+    /** 表示条件と分析点が変わらない波動ラベルの座標。 */
+    ElliotLabelPositionCache labelPositions;
 
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;
