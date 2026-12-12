@@ -55,6 +55,8 @@ class LivePanelComparisonTests(unittest.TestCase):
 
     def test_builder_copies_only_same_evaluation_and_reader_rejects_other_bar(self):
         builder = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLiveComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
+        live = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh').read_text(encoding='utf-8-sig')
+        pair = (BASE / 'Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
         body = panel.syntax(method(builder, 'build'))
         body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
         controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
@@ -67,11 +69,35 @@ public class Clock {public long serverTime=610;}
 public class Warning {public object conversion=new object();}
 public class ElliotAll {public bool isAnalysisSucceeded=true,buildOk=true;public Context marketContext=new Context();public Elliot elliotCurrent=new Elliot(),h1=new Elliot();public Clock tradeTimeInfo=new Clock();public Warning h1RangeWarning=new Warning();public object currencyStrengthExecutionInfo=new object();public string label="original";public Elliot getElliot(int frame){return h1;}}
 public class Strategy {public ElliotAll adopted;public int correction=16385;public bool pending;public bool isJudgmentPreparationPending(){return pending;}public ElliotAll getJudgmentElliotAll(){return adopted;}public int getCorrectionTimeFrame(){return correction;}public string getJudgmentAnalysisRejectReason(){return "direction mismatch";}}
-public class Config {}
-public class ZigZagElliotLivePanelBuilder {public static int builds;public static void Check(bool ok){if(!ok)throw new Exception("mixed capture inputs");}public static object strength,conversion;
- public static bool build(ElliotAll analysis,object ranks,Config config,int frame,object rate,ElliotPanelData data){
-  Check(ranks==strength&&rate==conversion);builds++;data.clear();data.headerTime=analysis.label;data.rowCount=1;return analysis.buildOk;
+public class Config {public bool currencyStrengthEnabled=true;public int currencyStrengthVoteWeightMode=1;}
+public class ElliotPanelLiveAdapter {
+ public static bool build(ElliotAll analysis,object ranks,bool enabled,string label,ElliotPanelData data){
+  if(ranks!=ZigZagElliotLivePanelBuilder.strength||!enabled||label!="加重")throw new Exception("mixed rank inputs");
+  data.clear();data.headerTime=analysis.label;data.rowCount=1;return analysis.buildOk;
  }
+}
+public class ElliotPanelJpyAdapter {
+ public static void apply(object rate,ElliotPanelData data,bool saved){
+  if(rate!=ZigZagElliotLivePanelBuilder.conversion||saved)throw new Exception("mixed conversion");
+  data.h1RangeRemainingText="converted";
+ }
+}
+public class ElliotPanelPairBuilder {
+ public static bool build(ElliotAll fromOriginal,ElliotAll fromCorrected,object fromStrength,bool fromStrengthEnabled,
+   string fromWeightLabel,object fromConversion,ElliotPanelData fromOriginalData,ElliotPanelData fromCorrectedData){
+''' + panel.syntax(method(pair, 'build')) + r'''}
+}
+public class ZigZagElliotLivePanelBuilder {
+ public static object strength,conversion;
+ const int CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;
+ static string getWeightLabel(Config fromConfig){
+''' + panel.syntax(method(live, 'getWeightLabel')) + r'''}
+ static void applyRangeWarning(ElliotAll analysis,Config config,int frame,object rate,ElliotPanelData data){
+  if(rate!=conversion||frame!=5||data.h1RangeRemainingText!="converted"||analysis.label!=data.headerTime)throw new Exception("wrong warning source");
+  data.h1RangeRemainingText=analysis.label;
+ }
+ public static bool buildPair(ElliotAll fromOriginal,ElliotAll fromCorrected,Config fromConfig,object fromConversion,ElliotPanelComparisonData fromData){
+''' + panel.syntax(method(live, 'buildPair')) + r'''}
 }
 public class Fixture:MqlApi {
  static ElliotPanelComparisonData panelComparison=new ElliotPanelComparisonData();
@@ -86,6 +112,7 @@ public class Fixture:MqlApi {
   var strategy=new Strategy{adopted=corrected};var data=new ElliotPanelComparisonData();var config=new Config();
   ZigZagElliotLivePanelBuilder.strength=original.currencyStrengthExecutionInfo;ZigZagElliotLivePanelBuilder.conversion=original.h1RangeWarning.conversion;
   build(original,strategy,config,data);Check(data.available&&data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","both snapshots copied even without entry flag");
+  Check(data.original.h1RangeRemainingText=="original"&&data.corrected.h1RangeRemainingText=="corrected","separate range warnings");
   Check(data.reason.Contains("SELL → BUY")&&data.original.title.Contains("元")&&data.corrected.title.Contains("補正後"),"direction and source labels");
   original.label="new latest";corrected.label="released";Check(data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","snapshot owns values");
   panelComparison=Clone(data);var output=new ElliotPanelComparisonData();original.tradeTimeInfo.serverTime=630;copy(original,ref output);

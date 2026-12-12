@@ -12,6 +12,7 @@
 #include <Mstng\Draw\ElliotPanelH1RangeWarningAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
+#include <Mstng\Draw\ElliotPanelPairBuilder.mqh>
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -36,17 +37,54 @@ public:
     static bool build(ElliotAll *fromAnalysis, const CurrencyStrengthExecutionInfo &fromStrength,
             const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
             const JpyPipConversion &fromConversion, ElliotPanelData &fromData) {
-        string weightLabel = "均等";
-        if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
-            weightLabel = "加重";
-        }
-
         if (!ElliotPanelLiveAdapter::build(fromAnalysis, fromStrength,
-                fromConfig.currencyStrengthEnabled, weightLabel, fromData)) {
+                fromConfig.currencyStrengthEnabled, getWeightLabel(fromConfig), fromData)) {
             return false;
         }
 
         ElliotPanelJpyAdapter::apply(fromConversion, fromData, false);
+        applyRangeWarning(fromAnalysis, fromConfig, fromTimeFrame, fromConversion, fromData);
+
+        return true;
+    }
+
+    /**
+     * 判定時の強弱と換算レートを共有し、H1値幅注意は元・補正後の波動ごとに求める。
+     */
+    static bool buildPair(ElliotAll *fromOriginal, ElliotAll *fromCorrected,
+            const ZigZagElliotConfig &fromConfig, const JpyPipConversion &fromConversion,
+            ElliotPanelComparisonData &fromData) {
+        if (!ElliotPanelPairBuilder::build(fromOriginal, fromCorrected, fromOriginal.currencyStrengthExecutionInfo,
+                fromConfig.currencyStrengthEnabled, getWeightLabel(fromConfig), fromConversion,
+                fromData.original, fromData.corrected)) {
+            return false;
+        }
+
+        ENUM_TIMEFRAMES timeFrame = fromOriginal.marketContext.timeFrame;
+        applyRangeWarning(fromOriginal, fromConfig, timeFrame, fromConversion, fromData.original);
+        applyRangeWarning(fromCorrected, fromConfig, timeFrame, fromConversion, fromData.corrected);
+
+        return true;
+    }
+
+private:
+    /**
+     * 通常表示と補正比較に共通の通貨強弱の重み付け名を返す。
+     */
+    static string getWeightLabel(const ZigZagElliotConfig &fromConfig) {
+        if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
+            return "加重";
+        }
+
+        return "均等";
+    }
+
+    /**
+     * H1以下のパネルへ、対象分析の値幅注意を反映する。
+     */
+    static void applyRangeWarning(ElliotAll *fromAnalysis, const ZigZagElliotConfig &fromConfig,
+            const ENUM_TIMEFRAMES fromTimeFrame, const JpyPipConversion &fromConversion,
+            ElliotPanelData &fromData) {
         if (fromTimeFrame <= PERIOD_H1) {
             bool isBuy = false;
             if (fromAnalysis != NULL && fromAnalysis.elliotCurrent != NULL) {
@@ -58,8 +96,6 @@ public:
                 fromConfig.h1RangeWarningJpyPips, isBuy, fromConversion, warning, fromConfig.h1RangeWarningMode);
             ElliotPanelH1RangeWarningAdapter::apply(warning, false, false, fromData);
         }
-
-        return true;
     }
 };
 

@@ -21,6 +21,10 @@ def capture_scenarios(scenarios):
     outcome = CAPTURE.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
     source = ('const M5CorrectionOutcome={apply(fromRecord,fromState,fromHasPair,fromObservation,fromReason,fromRejectReason){'
               + body(outcome, 'static void apply(') + '}};\n' + source)
+    pair = (ROOT / 'Include/Mstng/Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
+    source = ('const ElliotPanelPairBuilder={build(fromOriginal,fromCorrected,fromStrength,fromStrengthEnabled,'
+              'fromWeightLabel,fromConversion,fromOriginalData,fromCorrectedData){'
+              + body(pair, 'static bool build(') + '}};\n' + source)
     source = source.replace('::', '.').replace('(int)', '').replace('(long)', '')
     source = re.sub(r'\b(?:ulong|bool|string|M5ObservationCorrectionItem)\s+\*?(\w+)\s*=', r'let \1 =', source)
     for kind in ('M5DirectionCorrectionResult', 'CurrencyStrengthExecutionInfo', 'JpyPipConversion'):
@@ -59,6 +63,7 @@ globalThis.M5DirectionCorrection={
 };
 globalThis.JpyPipConversionCapture={capture(){if(scenario.stage==='conversion')bar=scenario.nextBar;}};
 globalThis.ElliotPanelLiveAdapter={build(analysis,strength,valid,label,panel){
+ if(valid||label!=='未取得')throw new Error('observation must not use live strength');
  buildCalls++;panel.rowCount=7;panel.symbolName='USDJPY';
  panel.barTime=analysis.elliotCurrent?analysis.elliotCurrent.currentOhlcBarTime:analysis.barTime;
  if(scenario.stage==='panel'+buildCalls)bar=scenario.nextBar;
@@ -123,10 +128,11 @@ class CorrectionBoundaryTests(unittest.TestCase):
             {'state': 'INPUT_INVALID'},
             {'state': 'REQUIRED', 'analysisFails': True},
             {'state': 'REQUIRED', 'buildFails': 2},
+            {'state': 'REQUIRED', 'buildFails': 1},
         ]
         results = capture_scenarios(scenarios)
         self.assert_boundary_failure(results[0])
-        expected = ('APPLIED', 'NONE', 'NOT_APPLICABLE', 'INPUT_INVALID', 'ANALYSIS_FAILED', 'SNAPSHOT_UNAVAILABLE')
+        expected = ('APPLIED', 'NONE', 'NOT_APPLICABLE', 'INPUT_INVALID', 'ANALYSIS_FAILED', 'SNAPSHOT_UNAVAILABLE', 'SNAPSHOT_UNAVAILABLE')
         for result, state in zip(results[1:], expected):
             with self.subTest(state=state):
                 record = result['item']['record']
@@ -138,8 +144,9 @@ class CorrectionBoundaryTests(unittest.TestCase):
         self.assertEqual([result['item']['record']['reason'] for result in results[1:]], [
             'H1 の分析方向をM5へ補正（観測専用）', '補正なし：対象上位足はM5と同方向です。',
             '補正対象外：逆方向の上位足が複数あります。', 'resolved',
-            '補正波動の再分析に失敗しました。', '補正前後の表示情報を固定できませんでした。',
+            '補正波動の再分析に失敗しました。', '補正前後の表示情報を固定できませんでした。', '補正前後の表示情報を固定できませんでした。',
         ])
+        self.assertEqual(results[-1]['buildCalls'], 1)
         self.assertEqual(results[2]['analyzeCalls'], 0)
         self.assertEqual(results[3]['analyzeCalls'], 0)
         self.assertEqual(results[1]['item']['record']['barTime'], 600)

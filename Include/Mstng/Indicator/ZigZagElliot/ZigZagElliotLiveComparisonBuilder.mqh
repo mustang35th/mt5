@@ -60,12 +60,7 @@ public:
             return;
         }
 
-        if (!ZigZagElliotLivePanelBuilder::build(fromOriginal, fromOriginal.currencyStrengthExecutionInfo,
-                fromConfig, fromOriginal.marketContext.timeFrame, fromConversion, fromData.original)
-                || !ZigZagElliotLivePanelBuilder::build(corrected, fromOriginal.currencyStrengthExecutionInfo,
-                    fromConfig, fromOriginal.marketContext.timeFrame, fromConversion, fromData.corrected)) {
-            fromData.original.clear();
-            fromData.corrected.clear();
+        if (!ZigZagElliotLivePanelBuilder::buildPair(fromOriginal, corrected, fromConfig, fromConversion, fromData)) {
             fromData.reason = "補正前後の波動を表示するための情報が不足しています。";
             return;
         }

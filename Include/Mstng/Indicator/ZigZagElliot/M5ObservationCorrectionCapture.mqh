@@ -4,8 +4,7 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 
-#include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
-#include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
+#include <Mstng\Draw\ElliotPanelPairBuilder.mqh>
 #include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
@@ -100,15 +99,10 @@ public:
             strength.reset();
             JpyPipConversion conversion;
             JpyPipConversionCapture::capture(item.record.symbolName, conversion);
-            hasPair = ElliotPanelLiveAdapter::build(fromOriginal, strength, false, "未取得", item.record.original)
-                && ElliotPanelLiveAdapter::build(result.analysis, strength, false, "未取得", item.record.corrected);
+            hasPair = ElliotPanelPairBuilder::build(fromOriginal, result.analysis, strength, false,
+                "未取得", conversion, item.record.original, item.record.corrected);
             if (hasPair) {
-                ElliotPanelJpyAdapter::apply(conversion, item.record.original, false);
-                ElliotPanelJpyAdapter::apply(conversion, item.record.corrected, false);
                 reason = TimeUtil::convertTimeFrameToString(result.timeFrame) + " の分析方向をM5へ補正（観測専用）";
-            } else {
-                item.record.original.clear();
-                item.record.corrected.clear();
             }
         }
 

@@ -46,7 +46,9 @@ def warning_adapter_fixture():
 class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_passes_selected_threshold_mode(self):
         builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
-        body = syntax(method(builder, "build")).replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
+        body = syntax(method(builder, "build"))
+        label = syntax(method(builder, "getWeightLabel"))
+        warning = syntax(method(builder, "applyRangeWarning")).replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
         source = r'''
 using System;
 public class Elliot {public bool isBuy=true;}
@@ -62,6 +64,10 @@ public class H1RangeWarningAnalyzer {public static void build(ElliotAll analysis
 public class ElliotPanelH1RangeWarningAdapter {public static void apply(H1RangeWarning warning,bool saved,bool original,ElliotPanelData data){data.receivedMode=warning.mode;}}
 public class Fixture {
  const int CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1,PERIOD_H1=16385;
+ static string getWeightLabel(ZigZagElliotConfig fromConfig){
+''' + label + r'''}
+ static void applyRangeWarning(ElliotAll fromAnalysis,ZigZagElliotConfig fromConfig,int fromTimeFrame,JpyPipConversion fromConversion,ElliotPanelData fromData){
+''' + warning + r'''}
  static bool build(ElliotAll fromAnalysis,CurrencyStrengthExecutionInfo fromStrength,ZigZagElliotConfig fromConfig,int fromTimeFrame,JpyPipConversion fromConversion,ElliotPanelData fromData){
 ''' + body + r'''}
  public static string Run(){
