@@ -651,7 +651,8 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # Bind the actual controller call argument, so querying Run0 directly
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
-        call = re.search(r"this\.reader\.selectRecords\(([^,]+,[^,]+,[^,]+,[^,]+),", method(source, "update"))
+        self.assertIn("this.readObservations(", code_only(method(source, "update")))
+        call = re.search(r"this\.reader\.selectRecords\(([^,]+,[^,]+,[^,]+,[^,]+),", method(source, "readObservations"))
         self.assertIsNotNone(call)
         requested_path = call[1].split(",")[3].strip().split(".")
         self.assertEqual(requested_path[0], "this")

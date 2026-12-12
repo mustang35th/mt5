@@ -201,16 +201,17 @@ public class Reader {
             body = body.replace('long barTimes[];', 'long[] barTimes=new long[0];')
             body = body.replace('startTime, endTime, limited)',
                                 'ref startTime, ref endTime, ref limited)')
-            body = body.replace('m5ObservationDisplayUseCommonFolder, error)',
-                                'm5ObservationDisplayUseCommonFolder, ref error)')
-            body = body.replace('knownTime, selectedRunId, saved, error,',
-                                'knownTime, ref selectedRunId, ref saved, ref error,')
-            body = body.replace('knownTime, barTimes)', 'knownTime, ref barTimes)')
-            body = body.replace('ArrayResize(this.records, count)', 'ArrayResize(ref this.records, count)')
-            body = body.replace('ArrayResize(previous, previousCount)', 'ArrayResize(ref previous, previousCount)')
+            body = body.replace('M5ObservationRefresh refresh;', 'var refresh = new M5ObservationRefresh();')
+            body = body.replace('readObservations(refresh, saved, error)',
+                                'readObservations(refresh, ref saved, ref error)')
+            body = body.replace('m5ObservationDisplayUseCommonFolder, fromError)',
+                                'm5ObservationDisplayUseCommonFolder, ref fromError)')
+            body = body.replace('fromRefresh.selectedRunId, fromSaved, fromError,',
+                                'ref fromRefresh.selectedRunId, ref fromSaved, ref fromError,')
+            body = body.replace('fromRefresh.knownTime, barTimes)', 'fromRefresh.knownTime, ref barTimes)')
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
             body = body.replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
-            body = body.replace('this.records, barTimes, saved,', 'ref this.records, barTimes, saved,')
+            body = body.replace('this.records, barTimes, fromSaved,', 'ref this.records, barTimes, fromSaved,')
             body = body.replace('this.matchedRecordCount, this.supplementedRecordCount);', 'ref this.matchedRecordCount, ref this.supplementedRecordCount);')
             return body
 
@@ -301,10 +302,16 @@ public class Fixture {
   Check(matchedRecordCount==matched && supplementedRecordCount==supplemented,"cached counts must match full recount on every draw");
  }
 '''
+        refresh = source[source.index('struct M5ObservationRefresh'):source.index('};', source.index('struct M5ObservationRefresh'))]
+        refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
+        fixture += re.sub(r'^    (?=(bool|long|ulong) )', '    public ', refresh, flags=re.M) + '}\n'
         fixture += record_updater_class()
         fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
+        fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
+        fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
+        fixture += 'bool applyObservations(M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool canReuseObservations(ulong fromNowTick,long fromDataVersion,bool fromInvalidated){' + adapt('canReuseObservations') + '}\n'
         fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
@@ -315,6 +322,24 @@ public class Fixture {
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  void Poll(){now+=15000;update();}
+ public string RunApplyRetry(){
+  Util.tester=false;update();int priorStrengths=strengths;
+  displayTimes=new long[0];reader.version++;Poll();
+  Check(connected && records.Length==0 && observationDataVersion==0 && readState.getObservationMaxId()==0
+   && readState.getLoadedStart()==0 && strengths==priorStrengths,"missing chart bars must not accept DB snapshot");
+  displayTimes=null;update(true);
+  Check(reader.reads==2,"failed chart read still respects scroll throttle");
+  now+=250;update(true);
+  Check(reader.reads==3 && records.Length==1 && observationDataVersion==reader.version
+   && strengths==priorStrengths+1,"same DB version retried after chart history recovery");
+  reader.version++;reader.run=2;failResizeAt=resizes+1;Poll();failResizeAt=0;
+  Check(connected && records.Length==0 && observationDataVersion==0 && readState.getObservationMaxId()==0
+   && strengths==priorStrengths+1,"failed replacement must not accept new run snapshot");
+  Poll();
+  Check(reader.reads==5 && records[0].runId==2 && observationDataVersion==reader.version
+   && strengths==priorStrengths+2,"new run recovered after replacement failure");
+  return "PASS apply retry";
+ }
  public string RunAllocationFailures(){
   Util.tester=false;update();var original=records;int matched=matchedRecordCount,supplemented=supplementedRecordCount;
   var times=new long[]{3000,3300};var saved=new M5ObservationHistoryRecord[0];
@@ -473,7 +498,8 @@ public class Fixture {
 }
 '''
         fixture += schedule_class() + read_state_class()
-        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).RunAllocationFailures()')
+        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
+        self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)
         self.assertIn('PASS display scheduling', result)

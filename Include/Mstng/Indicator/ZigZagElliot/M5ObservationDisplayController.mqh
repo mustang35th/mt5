@@ -20,6 +20,51 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
+ * 1回の保存M5観測更新で、読込条件と表示反映前の取得結果を受け渡す。
+ * 前回までの確定値はM5ObservationReadStateで管理する。
+ */
+struct M5ObservationRefresh {
+    /** 更新開始時の端末稼働時間。 */
+    ulong nowTick;
+
+    /** 表示可能な観測の上限となるサーバー時刻。 */
+    datetime knownTime;
+
+    /** 表示範囲の開始時刻。 */
+    datetime startTime;
+
+    /** 表示範囲の終了時刻（含まない）。 */
+    datetime endTime;
+
+    /** 表示枠を上限までに制限した場合true。 */
+    bool limited;
+
+    /** 表示範囲・参照元の変更または時刻巻戻りがあった場合true。 */
+    bool rangeInvalidated;
+
+    /** チャートの現在足が変わった場合true。 */
+    bool barChanged;
+
+    /** 差分読込の開始候補。全体取得は0。 */
+    datetime incrementalStart;
+
+    /** 読込開始前に確認した更新番号。 */
+    long dataVersion;
+
+    /** DB再読込を省略して既存の表示配列を使う場合true。 */
+    bool reused;
+
+    /** 通常観測の読込で決定したRun。 */
+    long selectedRunId;
+
+    /** 過去分の追加も考慮した実際の読込開始時刻。 */
+    datetime readStartTime;
+
+    /** 今回読み取った観測のID上限。 */
+    long maxId;
+};
+
+/**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
  * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
@@ -92,152 +137,23 @@ public:
             return;
         }
 
-        ulong nowTick = GetTickCount64();
-        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
-        datetime chartBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        datetime knownTime = TimeCurrent();
-        bool clockRewound = this.readState.getLastKnownTime() > knownTime;
-        bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
-        if (!this.shouldCheckVisibleRange(nowTick, fromViewChanged, barChanged, clockRewound)) {
-            return;
-        }
-
-        this.readState.markChecked(nowTick);
-        this.updateTiming.setPath("range");
-        this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
-        this.mouseMoveSubscription.acquire(ChartID());
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        datetime startTime = 0;
-        datetime endTime = 0;
-        bool limited = false;
-        if (knownTime <= 0 || !this.getVisibleRange(nowTick, chartBarTime,
-                fromViewChanged || clockRewound || Util::isStrategyTester(), startTime, endTime, limited)) {
-            this.clearDisplay("M5観測：チャート履歴の準備待ち");
-            this.readState.resetRange();
-            return;
-        }
-
-        bool rangeChanged = startTime != this.readState.getLoadedStart() || endTime != this.readState.getLoadedEnd();
-        bool sourceChanged = this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
-            || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
-        if (sourceChanged || clockRewound) {
-            this.resetSource();
-        }
-
-        bool refresh = this.shouldRefreshObservations(nowTick, fromViewChanged, rangeChanged,
-            sourceChanged, clockRewound, barChanged);
-        if (!refresh) {
-            if (fromViewChanged) {
-                this.redraw();
-            }
-
-            return;
-        }
-
-        // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
-        if (this.shouldDeferObservationRead(nowTick, barChanged, sourceChanged, clockRewound)) {
-            if (rangeChanged || sourceChanged) {
-                this.clearDisplay("M5観測：表示範囲を読込中");
-            }
-
-            return;
-        }
-
-        datetime incrementalStart = this.getIncrementalStart(nowTick, startTime, endTime,
-            sourceChanged || clockRewound || (fromViewChanged && rangeChanged));
-        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, startTime, endTime);
-        string error = "";
-        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
-        if (!this.readState.getConnected()) {
-            this.readState.invalidate();
-            this.readState.setConnected(this.reader.open(this.config.m5ObservationDisplayFileName,
-                this.config.m5ObservationDisplayUseCommonFolder, error));
-        }
-
-        // 読込前の番号を保存する。読込中のコミットは次回確認で再取得対象になる。
-        long dataVersion = this.reader.getDataVersion();
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        bool invalidated = rangeChanged || sourceChanged || clockRewound || barChanged;
-        if (this.canReuseObservations(nowTick, dataVersion, invalidated)) {
-            this.updateTiming.setPath("cache");
-            this.updateStrength(startTime, endTime, knownTime, false, endTime);
-            this.redraw();
+        M5ObservationRefresh refresh;
+        if (!this.prepareObservationRead(fromViewChanged, refresh)) {
             return;
         }
 
         M5ObservationHistoryRecord saved[];
-        if (dataVersion <= 0 || this.readState.getObservationDataVersion() <= 0) {
-            incrementalStart = 0;
-        }
-
-        long selectedRunId = this.readState.getResolvedRunId();
-        this.updateTiming.setPath("read-failed");
-        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
-        if (!this.readState.getConnected() || !this.reader.selectRecords(this.marketContext.symbolName,
-                this.sourceMode, this.sourceServer, this.config.m5ObservationDisplayRunId, startTime, endTime,
-                knownTime, selectedRunId, saved, error,
-                this.readState.getResolvedRunId(), incrementalStart, this.readState.getObservationMaxId())) {
-            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-            this.reader.close();
-            this.readState.setConnected(false);
+        string error = "";
+        if (!this.readObservations(refresh, saved, error)) {
             this.clearDisplay("M5観測：読取失敗 " + error);
             return;
         }
 
-        M5ObservationCorrectionMarkerReader::apply(saved, this.getCorrectionFile(),
-            this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
-            this.sourceMode, this.marketContext.symbolName);
-        this.updateTiming.enter(observationRecords, GetMicrosecondCount());
-        datetime readStartTime = this.reader.getLastReadStartTime();
-        this.updateTiming.setPath("full");
-        if (readStartTime > startTime) {
-            this.updateTiming.setPath("incremental");
-        }
-
-        this.drawer.invalidateHourRepresentatives();
-        long previousRunId = this.readState.getResolvedRunId();
-        this.readState.setRunId(selectedRunId);
-        datetime barTimes[];
-        int count = this.copyDisplayBarTimes(startTime, endTime, knownTime, barTimes);
-        if (count <= 0 || count > 2000) {
-            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
-            // コピー準備後は次のイベントで再読込できるようにする。
-            this.readState.resetRange();
+        if (refresh.reused) {
+            this.updateStrength(refresh.startTime, refresh.endTime, refresh.knownTime, false, refresh.endTime);
+        } else if (!this.applyObservations(refresh, saved)) {
             return;
         }
-
-        // 同じ足の並びでは、差分より前の重いレコードをコピー・初期化しない。
-        bool updateInPlace = readStartTime > startTime && !rangeChanged && !sourceChanged && !clockRewound
-            && previousRunId == selectedRunId && this.hasSameRecordTimes(barTimes);
-        ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
-            this.records, barTimes, saved, readStartTime, startTime, this.readState.getResolvedRunId(), updateInPlace,
-            this.matchedRecordCount, this.supplementedRecordCount);
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
-            this.clearDisplay("M5観測：差分表示の準備待ち");
-
-            return;
-        }
-        if (updateResult == M5_OBSERVATION_UPDATE_RECORDS_FAILED) {
-            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
-            this.readState.resetRange();
-
-            return;
-        }
-
-        this.readState.accept(dataVersion, this.reader.getLastReadMaxId(), readStartTime, startTime, nowTick);
-
-        datetime strengthApplyStart = startTime;
-        if (updateInPlace) {
-            strengthApplyStart = readStartTime;
-        }
-
-        this.drawer.invalidateSavedPanel(strengthApplyStart, endTime);
-        this.updateStrength(startTime, endTime, knownTime,
-            rangeChanged || sourceChanged || clockRewound || Util::isStrategyTester(), strengthApplyStart);
-
-        this.status = this.buildObservationStatus(limited);
 
         this.redraw();
     }
@@ -397,6 +313,190 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * 表示範囲と更新時刻を確認する。差分開始位置は前回の範囲を上書きする前に決める。
+     *
+     * @return 今回DBの更新確認へ進む場合はtrue。
+     */
+    bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh) {
+        ulong nowTick = GetTickCount64();
+        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
+        datetime chartBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        datetime knownTime = TimeCurrent();
+        bool clockRewound = this.readState.getLastKnownTime() > knownTime;
+        bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
+        if (!this.shouldCheckVisibleRange(nowTick, fromViewChanged, barChanged, clockRewound)) {
+            return false;
+        }
+
+        this.readState.markChecked(nowTick);
+        this.updateTiming.setPath("range");
+        this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
+        this.mouseMoveSubscription.acquire(ChartID());
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        datetime startTime = 0;
+        datetime endTime = 0;
+        bool limited = false;
+        if (knownTime <= 0 || !this.getVisibleRange(nowTick, chartBarTime,
+                fromViewChanged || clockRewound || Util::isStrategyTester(), startTime, endTime, limited)) {
+            this.clearDisplay("M5観測：チャート履歴の準備待ち");
+            this.readState.resetRange();
+            return false;
+        }
+
+        bool rangeChanged = startTime != this.readState.getLoadedStart() || endTime != this.readState.getLoadedEnd();
+        bool sourceChanged = this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
+            || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
+        if (sourceChanged || clockRewound) {
+            this.resetSource();
+        }
+
+        bool refresh = this.shouldRefreshObservations(nowTick, fromViewChanged, rangeChanged,
+            sourceChanged, clockRewound, barChanged);
+        if (!refresh) {
+            if (fromViewChanged) {
+                this.redraw();
+            }
+
+            return false;
+        }
+
+        // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
+        if (this.shouldDeferObservationRead(nowTick, barChanged, sourceChanged, clockRewound)) {
+            if (rangeChanged || sourceChanged) {
+                this.clearDisplay("M5観測：表示範囲を読込中");
+            }
+
+            return false;
+        }
+
+        fromRefresh.nowTick = nowTick;
+        fromRefresh.knownTime = knownTime;
+        fromRefresh.startTime = startTime;
+        fromRefresh.endTime = endTime;
+        fromRefresh.limited = limited;
+        fromRefresh.rangeInvalidated = rangeChanged || sourceChanged || clockRewound;
+        fromRefresh.barChanged = barChanged;
+        fromRefresh.incrementalStart = this.getIncrementalStart(nowTick, startTime, endTime,
+            sourceChanged || clockRewound || (fromViewChanged && rangeChanged));
+        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, startTime, endTime);
+
+        return true;
+    }
+
+    /**
+     * DB更新番号を確認し、再利用できない場合だけ通常観測と対応する補正状態を読む。
+     * 読込中のコミットを次回検出するため、取得前の更新番号を保持する。
+     *
+     * @return 既存配列を再利用できる場合と読込成功時はtrue。失敗時は接続を閉じる。
+     */
+    bool readObservations(M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[],
+            string &fromError) {
+        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
+        if (!this.readState.getConnected()) {
+            this.readState.invalidate();
+            this.readState.setConnected(this.reader.open(this.config.m5ObservationDisplayFileName,
+                this.config.m5ObservationDisplayUseCommonFolder, fromError));
+        }
+
+        fromRefresh.dataVersion = this.reader.getDataVersion();
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        fromRefresh.reused = this.canReuseObservations(fromRefresh.nowTick, fromRefresh.dataVersion,
+            fromRefresh.rangeInvalidated || fromRefresh.barChanged);
+        if (fromRefresh.reused) {
+            this.updateTiming.setPath("cache");
+
+            return true;
+        }
+
+        datetime incrementalStart = fromRefresh.incrementalStart;
+        if (fromRefresh.dataVersion <= 0 || this.readState.getObservationDataVersion() <= 0) {
+            incrementalStart = 0;
+        }
+
+        fromRefresh.selectedRunId = this.readState.getResolvedRunId();
+        this.updateTiming.setPath("read-failed");
+        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
+        if (!this.readState.getConnected() || !this.reader.selectRecords(this.marketContext.symbolName,
+                this.sourceMode, this.sourceServer, this.config.m5ObservationDisplayRunId,
+                fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
+                fromRefresh.selectedRunId, fromSaved, fromError,
+                this.readState.getResolvedRunId(), incrementalStart, this.readState.getObservationMaxId())) {
+            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+            this.reader.close();
+            this.readState.setConnected(false);
+
+            return false;
+        }
+
+        M5ObservationCorrectionMarkerReader::apply(fromSaved, this.getCorrectionFile(),
+            this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
+            this.sourceMode, this.marketContext.symbolName);
+        this.updateTiming.enter(observationRecords, GetMicrosecondCount());
+        fromRefresh.readStartTime = this.reader.getLastReadStartTime();
+        fromRefresh.maxId = this.reader.getLastReadMaxId();
+        this.updateTiming.setPath("full");
+        if (fromRefresh.readStartTime > fromRefresh.startTime) {
+            this.updateTiming.setPath("incremental");
+        }
+
+        return true;
+    }
+
+    /**
+     * 読み取った観測を表示足へ統合し、成功後にだけ差分情報を確定して通貨強弱を反映する。
+     * 表示足や配列の準備に失敗した場合は古い表示を消して次回の再取得に備える。
+     */
+    bool applyObservations(const M5ObservationRefresh &fromRefresh, const M5ObservationHistoryRecord &fromSaved[]) {
+        this.drawer.invalidateHourRepresentatives();
+        long previousRunId = this.readState.getResolvedRunId();
+        this.readState.setRunId(fromRefresh.selectedRunId);
+        datetime barTimes[];
+        int count = this.copyDisplayBarTimes(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, barTimes);
+        if (count <= 0 || count > 2000) {
+            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
+            // コピー準備後は次のイベントで再読込できるようにする。
+            this.readState.resetRange();
+
+            return false;
+        }
+
+        // 同じ足の並びでは、差分より前の重いレコードをコピー・初期化しない。
+        bool updateInPlace = fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
+            && previousRunId == fromRefresh.selectedRunId && this.hasSameRecordTimes(barTimes);
+        ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
+            this.records, barTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
+            fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
+            this.clearDisplay("M5観測：差分表示の準備待ち");
+
+            return false;
+        }
+        if (updateResult == M5_OBSERVATION_UPDATE_RECORDS_FAILED) {
+            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
+            this.readState.resetRange();
+
+            return false;
+        }
+
+        this.readState.accept(fromRefresh.dataVersion, fromRefresh.maxId, fromRefresh.readStartTime,
+            fromRefresh.startTime, fromRefresh.nowTick);
+
+        datetime strengthApplyStart = fromRefresh.startTime;
+        if (updateInPlace) {
+            strengthApplyStart = fromRefresh.readStartTime;
+        }
+
+        this.drawer.invalidateSavedPanel(strengthApplyStart, fromRefresh.endTime);
+        this.updateStrength(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
+            fromRefresh.rangeInvalidated || Util::isStrategyTester(), strengthApplyStart);
+        this.status = this.buildObservationStatus(fromRefresh.limited);
+
+        return true;
+    }
 
     /**
      * 保存Run・件数・表示足と範囲制限から、読込完了時の状態文を組み立てる。
