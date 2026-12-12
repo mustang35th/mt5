@@ -621,27 +621,25 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 source = self.read(path)
                 self.assertNotRegex(code_only(source), r"\bH1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode\s+\w+\s*=")
                 initialize = code_only(method(source, "OnInit"))
-                self.assertIn(f"{config_name}.applyH1EntryPolicy();", initialize)
                 self.assertNotRegex(initialize, rf"{config_name}\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode\s*=")
                 compact = re.sub(r"\s+", "", initialize)
                 if path == "Indicators/ZigZagElliot.mq5":
-                    self.assertLess(
-                        compact.index("config.h1Mn1AndW1Ema200Required=_Period==PERIOD_H1||_Period==PERIOD_M15;"),
-                        compact.index("config.applyH1EntryPolicy();"),
-                    )
-                    self.assertLess(
-                        compact.index("config.h1H4WaveRestrictionEnabled=_Period!=PERIOD_H1&&_Period!=PERIOD_M15;"),
-                        compact.index("config.applyH1EntryPolicy();"),
-                    )
-                    self.assertLess(
-                        compact.index("config.m5Mn1AndW1Ema200Required=false;"),
-                        compact.index("config.applyH1EntryPolicy();"),
-                    )
-                    self.assertLess(
-                        compact.index("config.m5D1ToM5EntryPolicyEnabled=_Period==PERIOD_M5;"),
-                        compact.index("config.applyH1EntryPolicy();"),
-                    )
+                    self.assertIn("ZigZagElliotTimeFramePolicy::apply(config,_Period,m1CurrencyStrengthEntryFilterEnabled,"
+                                  "m5CurrencyStrengthEntryFilterEnabled,m15CurrencyStrengthEntryFilterEnabled,"
+                                  "m5CurrencyStrengthMinimumRankDifference);", compact)
+                    policy = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotTimeFramePolicy.mqh")
+                    apply = re.sub(r"\s+", "", code_only(method(policy, "apply")))
+                    for assignment in (
+                        "h1Mn1AndW1Ema200Required=fromTimeFrame==PERIOD_H1||fromTimeFrame==PERIOD_M15",
+                        "h1H4WaveRestrictionEnabled=!fromConfig.h1Mn1AndW1Ema200Required",
+                        "m5Mn1AndW1Ema200Required=false",
+                        "m5D1ToM5EntryPolicyEnabled=fromTimeFrame==PERIOD_M5",
+                    ):
+                        self.assertLess(apply.index("fromConfig." + assignment + ";"),
+                                        apply.index("fromConfig.applyH1EntryPolicy();"))
+                    self.assertNotRegex(apply, r"fromConfig\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode=")
                 else:
+                    self.assertIn(f"{config_name}.applyH1EntryPolicy();", initialize)
                     self.assertNotIn("h1Mn1AndW1Ema200Required", compact)
                     self.assertNotIn("h1H4WaveRestrictionEnabled", compact)
                     self.assertNotIn("m5Mn1AndW1Ema200Required", compact)
@@ -716,11 +714,12 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         indicator = re.sub(r"\s+", "", code_only(self.read("Indicators/ZigZagElliot.mq5")))
         self.assertIn("boolm5CurrencyStrengthEntryFilterEnabled=true;", indicator)
         self.assertIn("constintm5CurrencyStrengthMinimumRankDifference=1;", indicator)
+        policy = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotTimeFramePolicy.mqh")
         self.assertIn(
-            "if(_Period==PERIOD_M5){"
-            "config.currencyStrengthEntryFilterEnabled=m5CurrencyStrengthEntryFilterEnabled;"
-            "config.m5CurrencyStrengthMinimumRankDifference=m5CurrencyStrengthMinimumRankDifference;}",
-            indicator,
+            "if(fromTimeFrame==PERIOD_M5){"
+            "fromConfig.currencyStrengthEntryFilterEnabled=fromM5Filter;"
+            "fromConfig.m5CurrencyStrengthMinimumRankDifference=fromM5MinimumRankDifference;}",
+            re.sub(r"\s+", "", code_only(method(policy, "apply"))),
         )
         strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh")))
         self.assertIn(

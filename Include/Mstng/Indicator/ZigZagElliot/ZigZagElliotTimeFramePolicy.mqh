@@ -1,0 +1,41 @@
+﻿//+------------------------------------------------------------------+
+//|                                  ZigZagElliotTimeFramePolicy.mqh |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_ZIGZAG_ELLIOT_TIME_FRAME_POLICY_MQH
+#define MSTNG_ZIGZAG_ELLIOT_TIME_FRAME_POLICY_MQH
+
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+
+/**
+ * 通常版のチャート時間足に応じて、波動・EMA200・通貨強弱の設定を適用する。
+ * List・Monitor・EAが使う共通設定の初期値には影響しない。
+ */
+class ZigZagElliotTimeFramePolicy {
+public:
+    /**
+     * 共通入力を設定した直後の新しい設定に、時間足固有の条件を反映する。
+     * M1・M5・M15以外は通貨強弱フィルターの共通入力を維持する。
+     */
+    static void apply(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
+            const bool fromM1Filter, const bool fromM5Filter, const bool fromM15Filter,
+            const int fromM5MinimumRankDifference) {
+        fromConfig.h1Mn1AndW1Ema200Required = fromTimeFrame == PERIOD_H1 || fromTimeFrame == PERIOD_M15;
+        fromConfig.h1H4WaveRestrictionEnabled = !fromConfig.h1Mn1AndW1Ema200Required;
+        fromConfig.m5Mn1AndW1Ema200Required = false;
+        fromConfig.m5D1ToM5EntryPolicyEnabled = fromTimeFrame == PERIOD_M5;
+        fromConfig.applyH1EntryPolicy();
+
+        fromConfig.m15CurrencyEma200DistanceEnabled = fromTimeFrame == PERIOD_M15;
+        fromConfig.m15LongMediumCurrencyStrengthEnabled = fromTimeFrame == PERIOD_M15;
+        if (fromTimeFrame == PERIOD_M1) {
+            fromConfig.currencyStrengthEntryFilterEnabled = fromM1Filter;
+        } else if (fromTimeFrame == PERIOD_M5) {
+            fromConfig.currencyStrengthEntryFilterEnabled = fromM5Filter;
+            fromConfig.m5CurrencyStrengthMinimumRankDifference = fromM5MinimumRankDifference;
+        } else if (fromTimeFrame == PERIOD_M15) {
+            fromConfig.currencyStrengthEntryFilterEnabled = fromM15Filter;
+        }
+    }
+};
+
+#endif // MSTNG_ZIGZAG_ELLIOT_TIME_FRAME_POLICY_MQH

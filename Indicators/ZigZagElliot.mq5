@@ -176,6 +176,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 input group "01. Alert出力"
@@ -431,36 +432,19 @@ int OnInit() {
     config.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
     config.m15H4MaxFibonacciExpansionPercent = m15H4MaxFibonacciExpansionPercent;
     config.m15H1MaxFibonacciExpansionPercent = m15H1MaxFibonacciExpansionPercent;
-    config.m15CurrencyEma200DistanceEnabled = _Period == PERIOD_M15;
     config.h1DisplayWaveEntryLimitEnabled =
         h1DisplayWaveEntryLimitEnabled;
-    config.h1Mn1AndW1Ema200Required =
-        _Period == PERIOD_H1 || _Period == PERIOD_M15;
-    config.h1H4WaveRestrictionEnabled =
-        _Period != PERIOD_H1 && _Period != PERIOD_M15;
-    config.m5Mn1AndW1Ema200Required = false;
-    config.m5D1ToM5EntryPolicyEnabled = _Period == PERIOD_M5;
-    config.applyH1EntryPolicy();
     config.currencyStrengthEnabled = currencyStrengthEnabled;
     config.currencyStrengthEntryFilterEnabled =
         currencyStrengthEntryFilterEnabled;
-    config.m15LongMediumCurrencyStrengthEnabled = _Period == PERIOD_M15;
     config.m5LongMediumGapDirectionEnabled = m5LongMediumGapDirectionEnabled;
     config.m15LongMediumGapDirectionEnabled = m15LongMediumGapDirectionEnabled;
     config.m1CurrencyStrengthGapDirectionMode = m1CurrencyStrengthGapDirectionMode;
     config.currencyStrengthGapMailEnabled = currencyStrengthGapMailEnabled;
-    if (_Period == PERIOD_M1) {
-        config.currencyStrengthEntryFilterEnabled = m1CurrencyStrengthEntryFilterEnabled;
-    }
 
-    if (_Period == PERIOD_M15) {
-        config.currencyStrengthEntryFilterEnabled = m15CurrencyStrengthEntryFilterEnabled;
-    }
-
-    if (_Period == PERIOD_M5) {
-        config.currencyStrengthEntryFilterEnabled = m5CurrencyStrengthEntryFilterEnabled;
-        config.m5CurrencyStrengthMinimumRankDifference = m5CurrencyStrengthMinimumRankDifference;
-    }
+    ZigZagElliotTimeFramePolicy::apply(config, _Period, m1CurrencyStrengthEntryFilterEnabled,
+        m5CurrencyStrengthEntryFilterEnabled, m15CurrencyStrengthEntryFilterEnabled,
+        m5CurrencyStrengthMinimumRankDifference);
 
     config.currencyStrengthRankVisible = currencyStrengthRankVisible;
     config.currencyStrengthRankDeltaBandVisible = currencyStrengthRankDeltaBandVisible;

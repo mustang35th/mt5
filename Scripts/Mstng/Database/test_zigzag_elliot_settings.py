@@ -58,3 +58,42 @@ public class Fixture {
 }
 '''
         self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
+    def test_time_frame_overrides_preserve_common_settings(self):
+        source = (DIRECTORY / 'ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+using System;
+public class Config {
+ public bool h1Mn1AndW1Ema200Required,h1H4WaveRestrictionEnabled,m5Mn1AndW1Ema200Required=true;
+ public bool m5D1ToM5EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled;
+ public bool currencyStrengthEntryFilterEnabled,policyApplied;
+ public int m5CurrencyStrengthMinimumRankDifference=4;
+ public void applyH1EntryPolicy(){policyApplied=h1Mn1AndW1Ema200Required;}
+}
+public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ static void Apply(Config fromConfig,int fromTimeFrame,bool fromM1Filter,bool fromM5Filter,
+                   bool fromM15Filter,int fromM5MinimumRankDifference){
+''' + method(source, 'apply') + r'''
+ }
+ public static string Run(){
+  foreach(int frame in new[]{1,5,15,16385,16388,16408}){
+   for(int mask=0;mask<16;mask++){
+    var c=new Config();c.currencyStrengthEntryFilterEnabled=(mask&1)!=0;
+    Apply(c,frame,(mask&2)!=0,(mask&4)!=0,(mask&8)!=0,1);
+    int bit=1;
+    if(frame==1){bit=2;}else if(frame==5){bit=4;}else if(frame==15){bit=8;}
+    bool high=frame==16385 || frame==15;
+    int minimum=4;if(frame==5){minimum=1;}
+    if(c.currencyStrengthEntryFilterEnabled!=((mask&bit)!=0) || c.m5CurrencyStrengthMinimumRankDifference!=minimum
+       || c.h1Mn1AndW1Ema200Required!=high || c.h1H4WaveRestrictionEnabled==high || c.policyApplied!=high
+       || c.m5Mn1AndW1Ema200Required || c.m5D1ToM5EntryPolicyEnabled!=(frame==5)
+       || c.m15CurrencyEma200DistanceEnabled!=(frame==15) || c.m15LongMediumCurrencyStrengthEnabled!=(frame==15))
+     throw new Exception("frame="+frame+" mask="+mask);
+   }
+  }
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
