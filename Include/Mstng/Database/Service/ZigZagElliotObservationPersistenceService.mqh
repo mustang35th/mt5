@@ -42,6 +42,7 @@ public:
         this.observationDao = fromObservationDao;
         this.timeFrameDao = fromTimeFrameDao;
         this.captureMetricsDao = NULL;
+        this.savedGroupCount = 0;
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -66,7 +67,15 @@ public:
         this.timeFrameDao = fromTimeFrameDao;
         this.observationProfile = fromProfile;
         this.captureMetricsDao = fromCaptureMetricsDao;
+        this.savedGroupCount = 0;
         this.logger.setLevel(LOG_INFO);
+    }
+
+    /**
+     * 途中終了や再接続時にも端数の成功件数を出力する。
+     */
+    ~ZigZagElliotObservationPersistenceService() {
+        this.flushSavedGroup();
     }
 
     /**
@@ -183,6 +192,58 @@ private:
 
     /** ロガー。 */
     Logger logger;
+
+    /** 同一Run・M5基準足で連続して新規保存した件数。 */
+    int savedGroupCount;
+
+    /** 集約中のRun。 */
+    long savedGroupRun;
+
+    /** 集約中の基準足時刻。 */
+    datetime savedGroupBar;
+
+    /** 集約中の最初の観測ID。 */
+    long firstSavedId;
+
+    /** 集約中の最後の観測ID。 */
+    long lastSavedId;
+
+    /**
+     * コミット済みの新規行だけを集約し、足・Run変更または28件で区切る。
+     */
+    void recordSavedObservation(const ZigZagElliotObservationEntity &fromObservation) {
+        if (this.savedGroupCount > 0 && (this.savedGroupRun != fromObservation.runId
+                || this.savedGroupBar != fromObservation.anchorBarTime)) {
+            this.flushSavedGroup();
+        }
+
+        if (this.savedGroupCount == 0) {
+            this.savedGroupRun = fromObservation.runId;
+            this.savedGroupBar = fromObservation.anchorBarTime;
+            this.firstSavedId = fromObservation.id;
+        }
+
+        this.lastSavedId = fromObservation.id;
+        this.savedGroupCount++;
+        if (this.savedGroupCount >= 28) {
+            this.flushSavedGroup();
+        }
+    }
+
+    /**
+     * M5の新規保存ログをまとめて出力する。失敗・競合は個別ログを維持する。
+     */
+    void flushSavedGroup() {
+        if (this.savedGroupCount == 0) {
+            return;
+        }
+
+        this.logger.info(__FUNCTION__, StringFormat(
+            "M5_OBS_SAVED runId=%I64d anchorBarTime=%s inserted=%d firstId=%I64d lastId=%I64d",
+            this.savedGroupRun, TimeToString(this.savedGroupBar, TIME_DATE | TIME_SECONDS),
+            this.savedGroupCount, this.firstSavedId, this.lastSavedId));
+        this.savedGroupCount = 0;
+    }
 
     /**
      * Profileに応じた親・子・取得品質を原子的に保存する。
@@ -347,16 +408,20 @@ private:
             return false;
         }
 
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "Observation snapshot saved. observationId=%I64d symbol=%s anchorBarTime=%s timeFrames=%d",
-                fromObservationEntity.id,
-                fromObservationEntity.symbolName,
-                fromObservationEntity.anchorBarTimeText,
-                timeFrameCount
-            )
-        );
+        if (this.observationProfile.isM5()) {
+            this.recordSavedObservation(fromObservationEntity);
+        } else {
+            this.logger.info(
+                __FUNCTION__,
+                StringFormat(
+                    "Observation snapshot saved. observationId=%I64d symbol=%s anchorBarTime=%s timeFrames=%d",
+                    fromObservationEntity.id,
+                    fromObservationEntity.symbolName,
+                    fromObservationEntity.anchorBarTimeText,
+                    timeFrameCount
+                )
+            );
+        }
 
         return true;
     }

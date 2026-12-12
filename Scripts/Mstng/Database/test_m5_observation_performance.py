@@ -163,3 +163,36 @@ public class Fixture {
         self.assertLess(capture.index("this.acquireAnalysis("), capture.index("setOscillatorHandlePool("))
         self.assertLess(capture.index("this.correctionCapture.capture("), capture.index("this.recycleAnalysis("))
         self.assertLess(src.index("delete this.availableAnalyses[i]"), src.index("delete this.oscillatorHandleManager"))
+
+    def test_saved_log_groups_only_committed_new_observations(self):
+        src = read(MST / "Database/Service/ZigZagElliotObservationPersistenceService.mqh")
+        write = src.split("bool saveSnapshotInternal(", 1)[1].split("\n    }", 1)[0]
+        self.assertLess(write.rindex("this.commitTransaction("), write.index("this.recordSavedObservation("))
+        self.assertIn("this.flushSavedGroup();", src.split("~ZigZagElliotObservationPersistenceService()", 1)[1].split("}", 1)[0])
+        methods = src[src.index("    void recordSavedObservation("):]
+        methods = methods[:methods.index("\n    }", methods.index("    void flushSavedGroup(")) + 6]
+        methods = methods.replace("const ZigZagElliotObservationEntity &", "Row ")
+        run_csharp("""
+using System;
+public class Row {public long id,runId,anchorBarTime;}
+public class Fixture {
+ int savedGroupCount;long savedGroupRun,savedGroupBar,firstSavedId,lastSavedId;
+ const int TIME_DATE=1,TIME_SECONDS=2;const string __FUNCTION__="log";
+ Fixture logger;string logs="";
+ string TimeToString(long time,int flags){return time.ToString();}
+ string StringFormat(string format,params object[] args){return string.Join(",",args);}
+ void info(string method,string message){logs+=message+";";}
+""" + methods + """
+ public void Run(){
+  logger=this;
+  var row=new Row{runId=4,anchorBarTime=100};
+  for(int i=1;i<=28;i++){row.id=i;recordSavedObservation(row);}
+  if(logs!="4,100,28,1,28;")throw new Exception("28");
+  row.id=29;recordSavedObservation(row);
+  row.id=30;row.anchorBarTime=400;recordSavedObservation(row);
+  row.id=31;row.runId=5;recordSavedObservation(row);
+  flushSavedGroup();flushSavedGroup();
+  if(logs!="4,100,28,1,28;4,100,1,29,29;4,400,1,30,30;5,400,1,31,31;")throw new Exception(logs);
+ }
+}
+""", "(New-Object Fixture).Run()")
