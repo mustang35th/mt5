@@ -156,6 +156,7 @@ public class CodecTest:MqlApi {
 
     def test_actual_sql_atomic_pair_status_only_duplicates_and_run_selection(self):
         db = self.create_db()
+        self.addCleanup(db.close)
         first = self.add_run(db, 'one')
         self.add_record(db, first, alert=0)
         self.add_record(db, first, original='changed')

@@ -295,6 +295,15 @@ struct M5ObservationHistoryRecord {
     /** 補正保存との照合に使う元観測のハッシュ。旧DBの未記録は空文字。 */
     string snapshotHash;
 
+    /** 対象Runまたは補完元RunのUID。旧DBで未取得の場合は空文字。 */
+    string runUid;
+
+    /** 元観測との照合が済んだ補正状態。記録なし・読込不可は空文字。 */
+    string correctionState;
+
+    /** 補正成功時の対象時間足。未取得の場合はPERIOD_CURRENT。 */
+    int correctionTimeFrame;
+
     /** 対象Runにない同時刻の観測を、設定が一致する過去Runから補完したか。 */
     bool isPreviousRun;
 
@@ -320,6 +329,9 @@ struct M5ObservationHistoryRecord {
         this.id = 0;
         this.runId = 0;
         this.snapshotHash = "";
+        this.runUid = "";
+        this.correctionState = "";
+        this.correctionTimeFrame = PERIOD_CURRENT;
         this.isPreviousRun = false;
         this.barTime = 0;
         this.jstTime = 0;

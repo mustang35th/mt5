@@ -20,13 +20,15 @@ public:
     /**
      * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
      * M1/M5は描画済み目印、H1は代表一覧を使い、未記録と同じH1足を除外する。
+     * @param fromFilter 0は全件、-1は補正成功、正数はその時間足の補正成功。
      * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
      * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
      */
     static void findAdjacent(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
             MarkerHitIndex &fromMarkers,
-            H1ObservationRepresentativeCache &fromHours, int &fromPreviousIndex, int &fromNextIndex) {
+            H1ObservationRepresentativeCache &fromHours, int &fromPreviousIndex, int &fromNextIndex,
+            const int fromFilter = 0) {
         fromPreviousIndex = -1;
         fromNextIndex = -1;
         if (fromTime <= 0) {
@@ -58,6 +60,10 @@ public:
                 continue;
             }
             if (fromRecords[recordIndex].id <= 0 || fromRecords[recordIndex].barTime <= 0) {
+                continue;
+            }
+            if (fromFilter != 0 && (fromRecords[recordIndex].correctionState != "APPLIED"
+                    || (fromFilter > 0 && fromRecords[recordIndex].correctionTimeFrame != fromFilter))) {
                 continue;
             }
 

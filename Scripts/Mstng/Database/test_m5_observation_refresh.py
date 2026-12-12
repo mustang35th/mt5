@@ -218,7 +218,13 @@ public class Reader {
 using System;
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
-public class Config {public string m5ObservationDisplayFileName="db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
+public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
+public class M5ObservationCorrectionMarkerReader {
+ public static void apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol){
+  if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
+ }
+ public void invalidate(){}
+}
 public struct M5ObservationHistoryRecord {
  public static int clears,idReads;long storedId;
  public long id {get{idReads++;return storedId;}set{storedId=value;}}
@@ -268,6 +274,7 @@ public class Fixture {
  bool connected {get{return readState.getConnected();}}
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
  Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
+ M5ObservationCorrectionMarkerReader savedCorrection=new M5ObservationCorrectionMarkerReader();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
  M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes,failResizeAt;
  int matchedRecordCount,supplementedRecordCount,idReadsAtDraw;
@@ -295,7 +302,7 @@ public class Fixture {
  }
 '''
         fixture += record_updater_class()
-        fixture += extracted_methods(source, ('buildObservationStatus', 'resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
+        fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -405,7 +412,8 @@ public class Fixture {
  }
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
-  Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ●対象Run・○過去Run・?記録なし","status includes run and counts");
+  Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし","status includes run and counts");
+  sourceMode="TESTER";Check(getCorrectionFile()=="test-db","normal chart with TESTER history");sourceMode="LIVE";
   marketContext.timeFrame=PERIOD_H1;
   Check(buildObservationStatus(true)==status+" / H1内の最後の保存観測を表示（表示範囲の新しいM5時刻2000枠まで）","H1 and limit guidance");
   readState.setRunId(0);

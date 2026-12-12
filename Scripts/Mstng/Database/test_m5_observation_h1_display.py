@@ -50,8 +50,9 @@ public class RangeFixture {
     def test_navigation_uses_hour_representatives_and_skips_missing_hours(self):
         source = r'''
 using System;
-public class M5ObservationHistoryRecord { public long id,barTime,captureTime; }
+public class M5ObservationHistoryRecord { public long id,barTime,captureTime;public string correctionState="";public int correctionTimeFrame; }
 public class Panel {
+ public int filter;public int getSavedCorrectionFilter(){return filter;}
  public long savedTime;public bool isSavedMode(){return true;}
  public long getSavedTime(){return savedTime;}public long getSavedAlertId(){return 0;}
 }
@@ -76,6 +77,15 @@ public class Fixture {
   int previousIndex=99,nextIndex=99;
   findAdjacentRecordIndexes(rows,panel.savedTime,ref previousIndex,ref nextIndex);
   Check(previousIndex==2 && nextIndex==47,"one H1 search returns representatives on both sides and skips current and empty hours");
+  rows[11].correctionState="APPLIED";rows[11].correctionTimeFrame=16388;
+  rows[47].correctionState="APPLIED";rows[47].correctionTimeFrame=15;
+  rows[60].correctionState="APPLIED";rows[60].correctionTimeFrame=16388;
+  panel.filter=16388;
+  findAdjacentRecordIndexes(rows,panel.savedTime,ref previousIndex,ref nextIndex);
+  Check(previousIndex==-1 && nextIndex==60,"H4 filter ignores non-representative match and skips M15");
+  panel.filter=-1;
+  Check(findAdjacentRecordIndex(rows,panel.savedTime,1)==47,"all corrections include M15 on H1 chart");
+  panel.filter=0;
   Check(findAdjacentRecordIndex(rows,panel.savedTime,-1)==2,"previous uses last capture, not last M5 timestamp");
   Check(findAdjacentRecordIndex(rows,panel.savedTime,1)==47,"next skips same hour and missing hour, using timestamp fallback");
   Check(navigatePanel(rows,-1,3) && panel.savedTime==rows[2].barTime,"previous selects marker representative");

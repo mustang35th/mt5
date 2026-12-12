@@ -30,6 +30,7 @@ using System;using System.Linq;using System.Globalization;using System.Collectio
 public class MqlRates { public long time; public double low=1; }
 public class HoverStub {public void clear(){}}
 public class M5ObservationHistoryRecord {
+ public string correctionState="";public int correctionTimeFrame;
  public long barTime,id=1,captureTime;public bool isPreviousRun;public int strength;public string strengthStatus="ready";
  public int[] frames={0,1,2,3,4,5,6};
 }
@@ -107,6 +108,12 @@ public class Fixture : MqlApi {
   panel.saved=false;rows[0].id=0;rows[1].isPreviousRun=true;
   Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="?" && second.texts[OBJPROP_TEXT]=="○","missing and previous run symbols");
   rows[0].id=2;Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="●","missing record arrives");
+  rows[0].correctionState="APPLIED";rows[1].correctionState="ANALYSIS_FAILED";
+  ResetCounts();Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="◆" && second.texts[OBJPROP_TEXT]=="×","correction overrides run shape");
+  Check(SetIntegerCalls==0 && CreateCalls==0 && DeleteCalls==0,"correction preserves marker color and object");
+  rows[0].id=0;rows[1].correctionState="NOT_APPLICABLE";
+  Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="?" && second.texts[OBJPROP_TEXT]=="○","missing and non-applicable markers");
+  rows[0].id=2;rows[0].correctionState="";
   ResetCounts();Check(draw(new[]{rows[1]},"ready",5),"trim window");
   Check(DeleteCalls==1 && !Objects.ContainsKey("Saved-Marker-3600") && ReferenceEquals(second,Objects["Saved-Marker-3900"]),"only departed marker removed");
   Check(markerIndexes[0]==0 && markerCount==1,"index changes with record array");

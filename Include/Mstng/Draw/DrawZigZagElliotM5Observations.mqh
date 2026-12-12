@@ -489,7 +489,8 @@ private:
     void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
             const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
         M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
-            this.markerHits, this.hourRepresentatives, fromPreviousIndex, fromNextIndex);
+            this.markerHits, this.hourRepresentatives, fromPreviousIndex, fromNextIndex,
+            this.panel.getSavedCorrectionFilter());
     }
 
     /**
@@ -584,7 +585,11 @@ private:
             text = "?";
             markerColor = clrDimGray;
         } else {
-            if (fromRecord.isPreviousRun) {
+            if (fromRecord.correctionState == "APPLIED") {
+                text = "◆";
+            } else if (fromRecord.correctionState == "ANALYSIS_FAILED") {
+                text = "×";
+            } else if (fromRecord.isPreviousRun) {
                 text = "○";
             }
 
@@ -654,6 +659,12 @@ private:
         this.findAdjacentRecordIndexes(fromRecords, this.savedPanelCache.data.savedTime, previousIndex, nextIndex);
         this.savedPanelCache.data.canPrevious = previousIndex >= 0;
         this.savedPanelCache.data.canNext = nextIndex >= 0;
+        if (this.panel.getSavedCorrectionFilter() != 0 && previousIndex < 0 && nextIndex < 0) {
+            this.savedPanelCache.data.hint = "前後に該当する補正なし / 条件を変更するか表示範囲を広げてください";
+
+            return;
+        }
+
         datetime previousTime = 0;
         datetime nextTime = 0;
         if (previousIndex >= 0) {

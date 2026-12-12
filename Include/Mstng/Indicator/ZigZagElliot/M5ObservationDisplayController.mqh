@@ -2,6 +2,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
@@ -19,7 +20,7 @@
 
 /**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
- * Run未指定時は最新Runへ追従する。ホバーはキャッシュ、固定選択だけ補正DBを照会する。
+ * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
 class M5ObservationDisplayController {
 public:
@@ -183,6 +184,9 @@ public:
             return;
         }
 
+        M5ObservationCorrectionMarkerReader::apply(saved, this.getCorrectionFile(),
+            this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
+            this.sourceMode, this.marketContext.symbolName);
         this.updateTiming.enter(observationRecords, GetMicrosecondCount());
         datetime readStartTime = this.reader.getLastReadStartTime();
         this.updateTiming.setPath("full");
@@ -317,6 +321,17 @@ private:
     M5ObservationSavedCorrection savedCorrection;
 
     /**
+     * 通常チャートでTESTERの履歴を見る場合も、選択した観測と同じモードを参照する。
+     */
+    string getCorrectionFile() {
+        if (this.sourceMode == "TESTER") {
+            return this.config.correctionHistoryDatabaseFileName;
+        }
+
+        return this.config.m5ObservationCorrectionLiveFileName;
+    }
+
+    /**
      * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。
      */
     void updateSavedCorrection() {
@@ -342,7 +357,7 @@ private:
 
         this.savedCorrection.update(this.records[first], this.marketContext.symbolName,
             this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
-            this.config.correctionHistoryDatabaseFileName, this.sourceMode == "TESTER", this.reader, this.panel);
+            this.getCorrectionFile(), this.sourceMode == "TESTER", this.reader, this.panel);
     }
 
     /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
@@ -399,7 +414,7 @@ private:
     string buildObservationStatus(const bool fromLimited) {
         string result = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
             + " / " + IntegerToString(this.matchedRecordCount) + "件（補完" + IntegerToString(this.supplementedRecordCount)
-            + "件） ●対象Run・○過去Run・?記録なし";
+            + "件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし";
         if (this.readState.getResolvedRunId() <= 0) {
             result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
         }

@@ -51,6 +51,8 @@ public:
         this.liveComparisonEnabled = false;
         this.savedComparisonEnabled = false;
         this.savedCorrected = false;
+        this.savedFilterIndex = 0;
+        this.savedFilterOpen = false;
         this.liveAnalysisMode = 0;
         this.savedAutoReturnSeconds = 0;
         this.selectedTimeFrame = PERIOD_M5;
@@ -98,13 +100,23 @@ public:
     }
 
     /**
-     * 選択した保存観測の比較値を保持する。現在表示・アラート保存表示とは独立する。
+     * 表示中の保存観測と一致する比較だけを使用する。
      */
-    void updateSavedComparison(const ElliotPanelComparisonData &fromData) {
-        if (!this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
+    bool hasSavedComparison() {
+        return this.savedMode && this.savedComparisonEnabled && this.savedData.allowLive
+            && this.savedData.savedAlertId == 0 && this.savedData.savedTime == this.savedComparison.barTime
+            && this.savedData.symbolName == this.savedComparison.symbolName;
+    }
+
+    /**
+     * 選択した保存観測の比較値を保持する。同時刻でもRunや保存内容が変われば元波動に戻す。
+     */
+    void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
+        if (fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
                 || this.savedComparison.symbolName != fromData.symbolName || !fromData.available) {
             this.savedCorrected = false;
         }
+
         this.savedComparison = fromData;
         this.savedComparisonEnabled = true;
     }
@@ -128,7 +140,11 @@ public:
         if (!this.savedMode) {
             this.expanded = true;
         }
+        if (!fromData.allowLive || fromData.savedAlertId > 0) {
+            this.savedFilterIndex = 0;
+        }
 
+        this.savedFilterOpen = false;
         this.savedComparisonEnabled = false;
         this.savedCorrected = false;
         this.savedData = fromData;
@@ -143,6 +159,8 @@ public:
      */
     bool showLive() {
         this.savedMode = false;
+        this.savedFilterIndex = 0;
+        this.savedFilterOpen = false;
         this.liveAnalysisMode = 0;
         this.visible = true;
 
@@ -179,6 +197,15 @@ public:
      * 保存表示中の場合trueを返す。
      */
     bool isSavedMode() { return this.savedMode; }
+
+    /**
+     * 保存観測の前後移動条件を返す。0は全件、-1は補正成功、正数は補正対象足。
+     */
+    int getSavedCorrectionFilter() {
+        int filters[] = {0, -1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
+
+        return filters[this.savedFilterIndex];
+    }
 
     /**
      * 現在用の分析行があり、保存表示から現在へ戻せる場合true。
@@ -442,6 +469,31 @@ public:
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
+        if (this.hasSavedComparison() && fromName == this.objectPrefix + "SavedFilter") {
+            if (this.panelWidth < 320) {
+                this.savedFilterIndex = (this.savedFilterIndex + 1) % 6;
+            } else {
+                this.savedFilterOpen = !this.savedFilterOpen;
+            }
+            this.draw();
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (this.savedFilterOpen) {
+            this.savedFilterOpen = false;
+            if (this.hasSavedComparison()) {
+                for (int i = 0; i < 6; i++) {
+                    if (fromName == this.objectPrefix + "SavedFilterOption" + IntegerToString(i)) {
+                        this.savedFilterIndex = i;
+                        this.draw();
+
+                        return ELLIOT_PANEL_ACTION_HANDLED;
+                    }
+                }
+            }
+        }
+
         if (fromName == this.objectPrefix + "Close") {
             this.visible = false;
             this.clear();
@@ -449,9 +501,9 @@ public:
             return ELLIOT_PANEL_ACTION_CLOSED;
         }
 
-        if (fromName == this.objectPrefix + "SavedComparison") {
+        if (fromName == this.objectPrefix + "SavedOriginal" || fromName == this.objectPrefix + "SavedComparison") {
             if (this.hasSavedComparison() && this.savedComparison.available) {
-                this.savedCorrected = !this.savedCorrected;
+                this.savedCorrected = fromName == this.objectPrefix + "SavedComparison";
                 this.draw();
             }
 
@@ -628,6 +680,12 @@ private:
 
     /** 保存観測の補正後を選択している場合true。 */
     bool savedCorrected;
+
+    /** 保存観測の移動条件。前後移動とマーカーの再選択では維持する。 */
+    int savedFilterIndex;
+
+    /** 保存観測の見出しに移動条件の選択肢を表示中の場合true。 */
+    bool savedFilterOpen;
 
     /** 通常版の現在パネルで比較操作を表示する場合true。 */
     bool liveComparisonEnabled;
@@ -872,12 +930,9 @@ private:
 
         int timeLeft = fromLayout.contentLeft;
         int timeWidth = fromLayout.contentWidth;
+        int metadataWidth = fromLayout.contentWidth;
         if (this.hasSavedComparison()) {
-            string label = "補正後へ";
-            if (this.savedCorrected) {
-                label = "元へ";
-            }
-            string tooltip = "保存時の補正前後を切り替えます。現在の判定・チャート線は変更しません。\n"
+            string tooltip = "保存時の補正後の波動を表示します。現在の判定・チャート線は変更しません。\n"
                 + this.savedComparison.reason;
             if (!this.savedComparison.available) {
                 tooltip = "切り替えできません。\n" + this.savedComparison.reason;
@@ -887,31 +942,82 @@ private:
             if (navigationLabelWidth == 0) {
                 buttonLeft = timeLeft;
                 buttonTop = fromLayout.timeTop;
-                timeLeft += 96;
-                timeWidth = MathMax(1, timeWidth - 96);
+                timeLeft += 112;
+                timeWidth = MathMax(1, timeWidth - 112);
             }
-            this.drawButton("SavedComparison", label, tooltip, buttonLeft, buttonTop, 96,
-                this.savedComparison.available);
+            this.drawButton("SavedOriginal", "元波動", "保存時の元の波動を表示します。\n" + this.savedComparison.reason,
+                buttonLeft, buttonTop, 52, this.savedCorrected && this.savedComparison.available);
+            this.drawButton("SavedComparison", "補正後", tooltip, buttonLeft + 56, buttonTop, 52,
+                !this.savedCorrected && this.savedComparison.available);
+
+            // 幅の狭いパネルでも前・次と比較ボタンの操作領域を維持する。
+            int filterWidth = 118;
+            int filterTop = fromLayout.timeTop;
+            if (fromLayout.panelWidth >= 480) {
+                timeWidth -= filterWidth + 4;
+            } else if (fromLayout.panelWidth >= 320) {
+                filterTop = fromLayout.navigationTop;
+                filterWidth = 82;
+            } else {
+                this.savedFilterOpen = false;
+                filterTop = fromLayout.metadataTop;
+                filterWidth = 82;
+                metadataWidth -= filterWidth + 4;
+            }
+
+            this.drawSavedFilter(fromLayout, filterTop, filterWidth);
         }
 
         this.drawText("Time", fromData.headerTime, timeLeft, fromLayout.timeTop,
             timeWidth, 12, clrWhite);
+        if (this.hasSavedComparison() && this.savedFilterOpen) {
+            return;
+        }
+
         string metadata = fromData.metadata;
         if (StringLen(fromData.status) > 0 && fromData.rowCount > 0) {
             metadata = fromData.status + " / " + metadata;
         }
 
         this.drawText("Metadata", metadata, fromLayout.contentLeft, fromLayout.metadataTop,
-            fromLayout.contentWidth, 9, clrSilver);
+            metadataWidth, 9, clrSilver);
     }
 
     /**
-     * 表示中の保存観測と一致する比較だけを使用する。
+     * 前・次の絞り込みを表示し、展開中だけメタデータの行を選択肢に使う。
      */
-    bool hasSavedComparison() {
-        return this.savedMode && this.savedComparisonEnabled && this.savedData.allowLive
-            && this.savedData.savedAlertId == 0 && this.savedData.savedTime == this.savedComparison.barTime
-            && this.savedData.symbolName == this.savedComparison.symbolName;
+    void drawSavedFilter(const ElliotPanelLayout &fromLayout, const int fromTop, const int fromWidth) {
+        string labels[] = {"全件", "補正成功", "D1補正", "H4補正", "H1補正", "M15補正"};
+        string label = labels[this.savedFilterIndex];
+        string tooltip = "前・次の移動条件を選択します。H1チャートでは各時間の代表記録が対象です。";
+        if (fromLayout.panelWidth < 320) {
+            tooltip = "クリックで前・次の条件を順に切り替えます。全件、補正成功、D1、H4、H1、M15の順です。";
+        } else if (this.savedFilterOpen) {
+            label += " ▲";
+        } else {
+            label += " ▼";
+        }
+        if (fromWidth >= 118) {
+            label = "移動 " + label;
+        }
+
+        this.drawButton("SavedFilter", label, tooltip, fromLayout.contentLeft + fromLayout.contentWidth - fromWidth,
+            fromTop, fromWidth, true);
+        if (!this.savedFilterOpen) {
+            return;
+        }
+
+        string choices[] = {"全件", "成功", "D1", "H4", "H1", "M15"};
+        int step = fromLayout.contentWidth / 6;
+        for (int i = 0; i < 6; i++) {
+            string choice = labels[i];
+            if (step < 70) {
+                choice = choices[i];
+            }
+
+            this.drawButton("SavedFilterOption" + IntegerToString(i), choice, "前・次の移動対象：" + labels[i],
+                fromLayout.contentLeft + i * step, fromLayout.metadataTop, step - 3, i != this.savedFilterIndex);
+        }
     }
 
     /**
@@ -1025,11 +1131,23 @@ private:
                 layout.backgroundColor = C'42,59,83';
             }
 
+            bool correctedRow = this.hasSavedComparison() && this.savedComparison.available
+                && fromData.frames[i].timeFrame == this.savedComparison.correctionTimeFrame;
+            if (correctedRow) {
+                layout.backgroundColor = C'77,57,22';
+                if (fromData.frames[i].timeFrame == this.selectedTimeFrame) {
+                    layout.backgroundColor = C'99,73,29';
+                }
+            }
+
             string rowPrefix = this.objectPrefix + "Row" + IntegerToString(fromData.frames[i].timeFrame) + "-";
             layout.tooltips[0] = "時間足：" + fromData.frames[i].row.timeFrameLabel + "\n値動き："
                 + ElliotTableFormatter::cellText(fromData.frames[i].row, 3, fromData.digits);
             if (fromData.frames[i].movementTooltip != "") {
                 layout.tooltips[0] += "\n" + fromData.frames[i].movementTooltip;
+            }
+            if (correctedRow) {
+                layout.tooltips[0] += "\n" + this.savedComparison.reason;
             }
 
             layout.jpyPipsText = fromData.frames[i].jpyPipsText;

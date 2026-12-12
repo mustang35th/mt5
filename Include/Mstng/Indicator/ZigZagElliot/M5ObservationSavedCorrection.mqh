@@ -27,6 +27,8 @@ public:
         this.observationId = -1;
         this.runId = 0;
         this.snapshotHash = "";
+        this.runUid = "";
+        this.correctionState = "";
         this.loadedTick = 0;
     }
 
@@ -45,11 +47,19 @@ public:
         ulong nowTick = GetTickCount64();
         bool changed = this.observationId != fromRecord.id || this.runId != fromRecord.runId
             || this.snapshotHash != fromRecord.snapshotHash || this.comparison.barTime != fromRecord.barTime
+            || this.runUid != fromRecord.runUid || this.correctionState != fromRecord.correctionState
             || this.comparison.symbolName != fromSymbol;
-        if (changed || nowTick - this.loadedTick >= 60000) {
+        bool reload = changed || nowTick - this.loadedTick >= 60000;
+        if (!reload && fromPanel.hasSavedComparison()) {
+            return;
+        }
+
+        if (reload) {
             this.observationId = fromRecord.id;
             this.runId = fromRecord.runId;
             this.snapshotHash = fromRecord.snapshotHash;
+            this.runUid = fromRecord.runUid;
+            this.correctionState = fromRecord.correctionState;
             this.loadedTick = nowTick;
             this.comparison.clear();
             this.comparison.symbolName = fromSymbol;
@@ -58,19 +68,20 @@ public:
             this.comparison.reason = "補正記録なし";
             if (fromRecord.id <= 0) {
                 this.comparison.reason = "補正記録なし：元観測が未収録です。";
-            } else if (fromRecord.snapshotHash == "") {
-                this.comparison.reason = "補正記録なし：元観測の保存ハッシュがなく照合できません。";
+            } else if (fromRecord.snapshotHash == "" || fromRecord.runUid == "") {
+                this.comparison.reason = "補正記録なし：元観測の保存ハッシュまたはRun UIDがなく照合できません。";
             } else {
+                string mode = "LIVE";
+                if (fromTester) {
+                    mode = "TESTER";
+                }
+
                 this.load(fromRecord, fromSymbol, fromObservationDatabase, fromCommon,
-                    fromCorrectionDatabase, fromReader);
+                    fromCorrectionDatabase, fromReader, mode);
             }
         }
-        if (changed) {
-            // 同時刻のRun・内容が変わった時も、前の補正後表示を持ち越さない。
-            ElliotPanelComparisonData empty;
-            fromPanel.updateSavedComparison(empty);
-        }
-        fromPanel.updateSavedComparison(this.comparison);
+
+        fromPanel.updateSavedComparison(this.comparison, changed);
     }
 
 private:
@@ -83,6 +94,12 @@ private:
     /** 表示キャッシュと補正保存を照合するハッシュ。 */
     string snapshotHash;
 
+    /** 過去Runによる補完を含めた元観測のRun UID。 */
+    string runUid;
+
+    /** 遅れて補正が保存された時に選択中の比較も更新する。 */
+    string correctionState;
+
     /** 同じ選択を確認した端末稼働時間。 */
     ulong loadedTick;
 
@@ -94,22 +111,23 @@ private:
      */
     void load(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
             const string fromObservationDatabase, const bool fromCommon,
-            const string fromCorrectionDatabase, ZigZagElliotM5ObservationHistoryReader &fromReader) {
-        string runUid = "";
-        if (!fromReader.loadCorrectionRunUid(fromRecord, fromSymbol, runUid)) {
+            const string fromCorrectionDatabase, ZigZagElliotM5ObservationHistoryReader &fromReader,
+            const string fromMode) {
+        string verifiedUid = "";
+        if (!fromReader.loadCorrectionRunUid(fromRecord, fromSymbol, verifiedUid, fromMode)) {
             this.comparison.reason = "補正情報の照合待ち：元観測のRun・保存内容を確認できません。";
             return;
         }
 
         ZigZagElliotCorrectionDatabase database;
         if (fromCorrectionDatabase == "" || !database.openReader(fromCorrectionDatabase, fromCommon)) {
-            this.comparison.reason = "補正DBを開けません。補正検証DBファイル名とCommon設定を確認してください。";
+            this.comparison.reason = fromMode + "補正DBを開けません。ファイル名とCommon設定を確認してください。";
             return;
         }
 
         ZigZagElliotCorrectionRecord record;
-        int result = database.loadObservation(fromObservationDatabase, fromCommon, runUid, fromRecord.runId,
-            fromRecord.id, fromRecord.snapshotHash, fromSymbol, fromRecord.barTime, record);
+        int result = database.loadObservation(fromObservationDatabase, fromCommon, verifiedUid, fromRecord.runId,
+            fromRecord.id, fromRecord.snapshotHash, fromSymbol, fromRecord.barTime, record, fromMode);
         database.close();
         if (result < 0) {
             this.comparison.reason = "補正DBの読込失敗：観測との関連情報または前後の保存値を復元できません。";
@@ -126,12 +144,18 @@ private:
             this.comparison.available = true;
             this.comparison.original = record.original;
             this.comparison.corrected = record.corrected;
+            this.comparison.correctionTimeFrame = record.correctionTimeFrame;
+            string original = "SELL";
+            if (record.originalDirection == 1) {
+                original = "BUY";
+            }
+
             string direction = "SELL";
             if (record.correctedDirection == 1) {
                 direction = "BUY";
             }
-            this.comparison.reason = TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)record.correctionTimeFrame)
-                + "を" + direction + "へ補正 / 観測専用：ENTRY未判定";
+            this.comparison.reason = "補正あり " + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)record.correctionTimeFrame)
+                + " " + original + " → " + direction + " / 観測専用：ENTRY未判定";
         } else if (record.state == "INPUT_INVALID") {
             this.comparison.reason = "補正判定不能：必要な時間足の分析方向が未取得です。";
         }

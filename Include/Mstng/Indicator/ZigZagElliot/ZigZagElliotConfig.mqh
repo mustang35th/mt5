@@ -62,8 +62,11 @@ public:
     /** M5テスターの補正検証を専用DBへ保存する場合true。 */
     bool correctionHistoryEnabled;
 
-    /** 補正検証専用DBのファイル名。 */
+    /** TESTERの補正保存・閲覧用DBのファイル名。 */
     string correctionHistoryDatabaseFileName;
+
+    /** LIVEのM5保存観測と比較する補正DBのファイル名。 */
+    string m5ObservationCorrectionLiveFileName;
 
     /** M5・M15・H1に保存済みDBアラートを表示する場合true。 */
     bool databaseAlertDisplayEnabled;
@@ -229,6 +232,7 @@ public:
         this.mtf3In3AlertTesterSaveStartTime = 0;
         this.correctionHistoryEnabled = false;
         this.correctionHistoryDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
+        this.m5ObservationCorrectionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
         this.databaseAlertDisplayEnabled = false;
         this.databaseAlertDisplayRunId = 0;
         this.databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;

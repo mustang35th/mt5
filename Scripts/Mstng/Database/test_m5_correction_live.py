@@ -70,8 +70,10 @@ console.log('PASS');
                     self.assertEqual([row[0] for row in db.execute(fixture.index_sql,('USDJPY',0,0,0,1))],[identifier])
                     db.execute('INSERT INTO elliot_correction_observation_links VALUES (?,?,?,?,?,?,?,?,?)',
                         (identifier,'obs.sqlite',1,'obs-run',8,9,'hash',10,20))
-                    args=('obs.sqlite',1,'obs-run',8,9,'hash','USDJPY',300)
+                    args=('obs.sqlite',1,'obs-run',8,9,'hash','USDJPY',300,mode)
                     self.assertEqual(db.execute(link_query,args).fetchall(),[(identifier,)])
+                    wrong_mode='LIVE' if mode=='TESTER' else 'TESTER'
+                    self.assertEqual(db.execute(link_query,args[:-1]+(wrong_mode,)).fetchall(),[])
                     db.execute('UPDATE elliot_correction_runs SET schema_version=1')
                     expected=[(identifier,)] if mode=='TESTER' else []
                     self.assertEqual(db.execute(link_query,args).fetchall(),expected)

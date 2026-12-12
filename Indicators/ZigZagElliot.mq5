@@ -166,7 +166,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.45"
+#property version   "3.46"
 #property indicator_chart_window
 
 #property indicator_buffers 7
@@ -206,8 +206,8 @@ datetime mtf3In3AlertTesterSaveStartTime = 0;
 /** M5テスターで既存補正判定を記録。LIVE・最適化では無効。 */
 input(name="M5テスター補正検証を保存") bool correctionHistoryEnabled = false;
 
-/** 補正収集・保存観測比較の専用DB。収集は上記、観測閲覧はM5観測DBのCommon設定を使う。 */
-input(name="補正検証DBファイル名") string correctionHistoryDatabaseFileName =
+/** TESTERの補正収集・保存観測比較の専用DB。既存SETと入力名を共用する。 */
+input(name="TESTER補正DBファイル名") string correctionHistoryDatabaseFileName =
     "mstng-zigzag-elliot-correction-test.sqlite";
 
 input group "03. H1・M15・M1エントリー追加条件"
@@ -378,6 +378,10 @@ input(name="TESTERのM5記録を表示（通常チャート）") bool m5Observat
 /** 0は銘柄・サーバー・モードが一致する最新Runへ読込ごとに追従する。 */
 input(name="M5観測Run ID（0=最新Run）") long m5ObservationDisplayRunId = 0;
 
+/** LIVEの保存観測に紐づく補正DB。閲覧時はM5観測DBのCommon設定を使う。 */
+input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFileName =
+    "mstng-zigzag-elliot-correction-live.sqlite";
+
 /** ZigZagElliot全体制御。 */
 ZigZagElliotController *gController = NULL;
 
@@ -444,6 +448,7 @@ int OnInit() {
     config.m5ObservationDisplayUseCommonFolder = m5ObservationDisplayUseCommonFolder;
     config.m5ObservationDisplayTesterData = m5ObservationDisplayTesterData;
     config.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
+    config.m5ObservationCorrectionLiveFileName = m5ObservationCorrectionLiveFileName;
     config.h1DirectionCorrectionEnabled = h1DirectionCorrectionEnabled;
     config.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
     config.m15H4MaxFibonacciExpansionPercent = m15H4MaxFibonacciExpansionPercent;

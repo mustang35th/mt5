@@ -16,7 +16,7 @@
 
 補正Runの新規保存は`schema_version=2`で、実際の`source_mode`（LIVE／TESTER）を保存します。同一DBに別モードや未知のRun版がある場合は追記を拒否し、補正キューで再試行します。通常観測は継続します。旧TESTER専用DBはテーブル再構築や過去行の変更をせず、TESTERとしてV2 Runを追記できます。既存V1行はTESTERのみ読み込み、新V2行はLIVE・TESTERを読み込みます。比較パネルの形式は引き続き`ELLIOT_PANEL_V1`です。
 
-閲覧は`ZigZagElliotCorrectionHistory`または通常版の保存M5マーカーを使用し、収集時の補正DB名を指定します。LIVEを確認するときは`mstng-zigzag-elliot-correction-live.sqlite`を指定してください。通常版の「補正検証DBファイル名」の既定値はTESTER用のままで、自動切替はしません。元観測のDB名・Common・Run UID/ID・観測ID・ハッシュによる厳密な関連付けを維持し、過去の未収集補正を後付けしません。
+閲覧は`ZigZagElliotCorrectionHistory`または通常版の保存M5マーカーを使用します。通常版v3.46以降は観測のLIVE／TESTERに合わせて補正DBを自動選択します。専用履歴では収集時の補正DB名を指定してください。通常版は元観測のDB名・Common・モード・Run UID/ID・観測ID・ハッシュを照合し、過去の未収集補正を後付けしません。[マーカーと波動パネルの操作](ZigZagElliotCorrectionHistory.md)も参照してください。
 
 保存先選択、誤った同一パスの拒否、LIVE／TESTERの実SQL保存・履歴照合、V1互換性、異なるモードと未知版の拒否などを自動テストしました。実LIVEでの28通貨長時間収集・実DB障害復旧・チャート操作は未確認です。以下v1.08～v1.10のTESTER限定・入力ONの記述は各版時点の履歴です。
 

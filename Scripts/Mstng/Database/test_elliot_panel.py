@@ -1504,6 +1504,7 @@ class ElliotPanelSavedTests(unittest.TestCase):
                   + conversion_fixture() + panel_jpy_fixture())
         source += r'''
 public class M5ObservationHistoryRecord {
+    public string correctionState="";public int correctionTimeFrame;
     public JpyPipConversion jpyConversion=new JpyPipConversion();
     public long id=1,runId=17,barTime=1795500000,jstTime=1795525200,captureTime=1795500012;
     public bool isPreviousRun;
@@ -1515,6 +1516,7 @@ public class M5ObservationHistoryRecord {
     }
 }
 public class SavedPanelStub : MqlApi {
+    public int getSavedCorrectionFilter(){return 0;}
     public int shows;public ElliotPanelData shown;
     public bool showSaved(ElliotPanelData data) { shows++;shown=Clone(data);return true; }
 }

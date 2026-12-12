@@ -57,7 +57,7 @@ public:
      * 選択キャッシュと同じ観測のRun UIDを取得する。変更された観測へ補正を混在させない。
      */
     bool loadCorrectionRunUid(const M5ObservationHistoryRecord &fromRecord,
-            const string fromSymbol, string &fromRunUid) {
+            const string fromSymbol, string &fromRunUid, const string fromMode) {
         fromRunUid = "";
         if (this.database == NULL || fromRecord.id <= 0 || fromRecord.snapshotHash == "") {
             return false;
@@ -66,15 +66,16 @@ public:
         int request = DatabasePrepare(this.database.getHandle(),
             "SELECT r.run_uid FROM zigzag_elliot_observations o JOIN zigzag_elliot_alert_runs r ON r.id=o.run_id "
             "WHERE o.id=? AND o.run_id=? AND o.symbol_name=? AND o.anchor_time_frame=5 "
-            "AND o.anchor_bar_time=? AND o.snapshot_hash=? AND o.source_mode='TESTER' AND r.source_mode='TESTER'");
+            "AND o.anchor_bar_time=? AND o.snapshot_hash=? AND o.source_mode=? AND r.source_mode=o.source_mode");
         if (request == INVALID_HANDLE) {
             return false;
         }
 
         bool success = DatabaseBind(request, 0, fromRecord.id) && DatabaseBind(request, 1, fromRecord.runId)
             && DatabaseBind(request, 2, fromSymbol) && DatabaseBind(request, 3, (long)fromRecord.barTime)
-            && DatabaseBind(request, 4, fromRecord.snapshotHash) && DatabaseRead(request)
-            && DatabaseColumnText(request, 0, fromRunUid) && fromRunUid != "";
+            && DatabaseBind(request, 4, fromRecord.snapshotHash) && DatabaseBind(request, 5, fromMode)
+            && DatabaseRead(request) && DatabaseColumnText(request, 0, fromRunUid)
+            && fromRunUid != "" && fromRunUid == fromRecord.runUid;
         DatabaseFinalize(request);
 
         return success;
@@ -186,7 +187,7 @@ public:
                 fromRequestedRunId, fromKnownTime, metricsColumns,
                 runId, analysisVersion, analysisHash, fromError);
         }
-        string signature = observationColumns + "|" + frameColumns + "|" + metricsColumns
+        string signature = this.runColumns + "|" + observationColumns + "|" + frameColumns + "|" + metricsColumns
             + "|" + analysisVersion + "|" + analysisHash;
         if (success && runId > 0) {
             datetime insertedStart = 0;
@@ -227,6 +228,9 @@ public:
     }
 
 private:
+    /** 旧DBで任意のRun UID列を判定するための列一覧。 */
+    string runColumns;
+
     /** 最後に正常取得した区間の開始時刻。 */
     datetime lastReadStartTime;
 
@@ -316,15 +320,14 @@ private:
      */
     bool inspectColumns(string &fromObservationColumns, string &fromFrameColumns,
             string &fromMetricsColumns, string &fromError) {
-        string runColumns = "";
-        if (!this.tableColumns("zigzag_elliot_alert_runs", runColumns, fromError)
+        if (!this.tableColumns("zigzag_elliot_alert_runs", this.runColumns, fromError)
                 || !this.tableColumns("zigzag_elliot_observations", fromObservationColumns, fromError)
                 || !this.tableColumns("zigzag_elliot_observation_timeframes", fromFrameColumns, fromError)
                 || !this.tableColumns("zigzag_elliot_observation_capture_metrics", fromMetricsColumns, fromError)) {
             return false;
         }
 
-        if (!this.hasColumns(runColumns,
+        if (!this.hasColumns(this.runColumns,
                 "id,schema_version,strategy,strategy_version,source_mode,source_server,analysis_version,analysis_input_hash,analysis_input_text")
                 || !this.hasColumns(fromObservationColumns,
                     "id,run_id,source_mode,source_server,symbol_name,anchor_time_frame,anchor_bar_time,capture_phase,analysis_version,analysis_input_hash,time_frame_count")
@@ -415,14 +418,15 @@ private:
     string buildRecordsSql(const string fromObservationColumns, const string fromFrameColumns,
             const string fromMetricsColumns) {
         string capture = this.captureExpression(fromMetricsColumns);
-        string sql = "WITH compatible_runs AS (SELECT r.id FROM zigzag_elliot_alert_runs r ";
+        string sql = "WITH compatible_runs AS (SELECT r.id," + this.optionalColumn(this.runColumns, "run_uid", "r.")
+            + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
         sql += "JOIN zigzag_elliot_alert_runs target ON target.id=?1 ";
         sql += "WHERE r.id<=target.id AND r.source_mode=?3 AND r.source_server=?4 ";
         sql += "AND r.schema_version=target.schema_version AND r.strategy=target.strategy ";
         sql += "AND r.strategy_version=target.strategy_version AND r.analysis_version=target.analysis_version ";
         sql += "AND r.analysis_input_hash=target.analysis_input_hash ";
         sql += "AND r.analysis_input_text=target.analysis_input_text), ";
-        sql += "candidates AS (SELECT o.*," + capture + " AS recorded_capture_time,";
+        sql += "candidates AS (SELECT o.*,r.original_run_uid," + capture + " AS recorded_capture_time,";
         sql += this.metricsCountExpression(fromMetricsColumns) + " AS recorded_metric_count ";
         sql += "FROM zigzag_elliot_observations o JOIN compatible_runs r ON r.id=o.run_id ";
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
@@ -468,6 +472,7 @@ private:
         sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
         sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
         sql += "," + this.optionalColumn(fromObservationColumns, "snapshot_hash", "o.");
+        sql += ",o.original_run_uid";
         sql += " FROM selected o LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
         sql += "ORDER BY o.anchor_bar_time,o.id,f.time_frame_order,f.id";
 
@@ -650,6 +655,13 @@ private:
         if (DatabaseColumnType(fromRequest, 56) != DATABASE_FIELD_TYPE_NULL
                 && !this.readTextValue(fromRequest, 56, fromRecord.snapshotHash)) {
             fromError = "M5観測の保存ハッシュを取得できません。";
+
+            return false;
+        }
+
+        if (DatabaseColumnType(fromRequest, 57) != DATABASE_FIELD_TYPE_NULL
+                && !this.readTextValue(fromRequest, 57, fromRecord.runUid)) {
+            fromError = "M5観測のRun UIDを取得できません。";
 
             return false;
         }

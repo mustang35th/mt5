@@ -393,7 +393,8 @@ public:
      */
     int loadObservation(const string fromDatabase, const bool fromCommon, const string fromRunUid,
             const long fromRunId, const long fromObservationId, const string fromHash,
-            const string fromSymbol, const datetime fromBarTime, ZigZagElliotCorrectionRecord &fromRecord) {
+            const string fromSymbol, const datetime fromBarTime, ZigZagElliotCorrectionRecord &fromRecord,
+            const string fromMode) {
         ZeroMemory(fromRecord);
         fromRecord.original.clear();
         fromRecord.corrected.clear();
@@ -401,13 +402,14 @@ public:
             return -1;
         }
 
+        // Runごとに観測の複合索引、関連情報の主キーの順で検索し、未収録時の全件走査を避ける。
         int request = DatabasePrepare(this.database.getHandle(),
-            "SELECT o.id FROM elliot_correction_observation_links l "
-            "JOIN elliot_correction_observations o ON o.id=l.correction_id "
-            "JOIN elliot_correction_runs r ON r.id=o.run_id "
-            "WHERE l.observation_database=? AND l.observation_common=? AND l.observation_run_uid=? "
+            "SELECT o.id FROM elliot_correction_runs r CROSS JOIN elliot_correction_observations o "
+            "CROSS JOIN elliot_correction_observation_links l "
+            "WHERE o.run_id=r.id AND l.correction_id=o.id "
+            "AND l.observation_database=? AND l.observation_common=? AND l.observation_run_uid=? "
             "AND l.observation_run_id=? AND l.observation_id=? AND l.snapshot_hash=? "
-            "AND o.symbol_name=? AND o.bar_time=? AND o.time_frame=5 "
+            "AND o.symbol_name=? AND o.bar_time=? AND o.time_frame=5 AND r.source_mode=? "
             "AND ((r.schema_version=1 AND r.source_mode='TESTER') OR "
             "(r.schema_version=2 AND r.source_mode IN ('LIVE','TESTER'))) ORDER BY o.id DESC LIMIT 1");
         if (request == INVALID_HANDLE) {
@@ -417,7 +419,8 @@ public:
         bool success = DatabaseBind(request, 0, fromDatabase) && DatabaseBind(request, 1, (int)fromCommon)
             && DatabaseBind(request, 2, fromRunUid) && DatabaseBind(request, 3, fromRunId)
             && DatabaseBind(request, 4, fromObservationId) && DatabaseBind(request, 5, fromHash)
-            && DatabaseBind(request, 6, fromSymbol) && DatabaseBind(request, 7, (long)fromBarTime);
+            && DatabaseBind(request, 6, fromSymbol) && DatabaseBind(request, 7, (long)fromBarTime)
+            && DatabaseBind(request, 8, fromMode);
         bool hasRow = false;
         long id = 0;
         if (success) {

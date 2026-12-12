@@ -54,6 +54,7 @@ using System.Text.RegularExpressions;
 '''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+r'''
 public struct MqlRates { public long time; public double low; }
 public class M5ObservationHistoryRecord {
+    public string correctionState="";
     public long barTime,id=1; public bool isPreviousRun;
     public int[] frames={0,1,2,3,4,5,6};
 }

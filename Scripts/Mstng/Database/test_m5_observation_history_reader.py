@@ -142,7 +142,7 @@ def extracted_methods(source, names):
         body = re.sub(r"\bcolor\b", "int", body)
         body = re.sub(r"\bENUM_ANCHOR_POINT\b", "int", body)
         body = body.replace("::", ".")
-        body = body.replace("this.hourRepresentatives, fromPreviousIndex, fromNextIndex)", "this.hourRepresentatives, ref fromPreviousIndex, ref fromNextIndex)")
+        body = body.replace("this.hourRepresentatives, fromPreviousIndex, fromNextIndex", "this.hourRepresentatives, ref fromPreviousIndex, ref fromNextIndex")
         body = re.sub(r"findAdjacentRecordIndexes\(([^,]+),([^,]+),([^,]+),([^)]*)\)",
                       r"findAdjacentRecordIndexes(\1,\2,ref \3,ref \4)", body)
         body = re.sub(r"\b(CurrencyStrengthPairRankPoint)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
@@ -457,6 +457,7 @@ def production_queries(observation_columns, frame_columns, metrics_columns):
     from test_jpy_pip_conversion import projection_fixture
     source = READER.read_text(encoding="utf-8-sig")
     adapted = "using System; public class QueryBuilder {\n"
+    adapted += 'public string runColumns=",run_uid,";\n'
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
     adapted += extracted_methods(source, ("hasColumns", "optionalColumn", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordsSql"))
@@ -496,6 +497,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertEqual(tuple(rows[-1][9:19]), ("3", 1, "i", "1", 0, 1, 1, 0, BASE_TIME - 300, 1.23456))
         self.assertEqual(rows[0][2:5], (BASE_TIME, BASE_TIME + 7 * 3600, BASE_TIME + 2))
         self.assertEqual(rows[0][56], f"snapshot-1-{BASE_TIME}-EURUSD")
+        self.assertEqual(rows[0][57], "history-1")
 
     def test_jpy_conversion_is_shared_by_all_frames_and_legacy_rows_stay_missing(self):
         from test_jpy_pip_conversion import migration_columns
@@ -1003,8 +1005,10 @@ using System;
 using System.Globalization;
 public class M5ObservationHistoryRecord {
     public long id,barTime,captureTime;
+    public string correctionState="";public int correctionTimeFrame;
 }
 public class PanelNavigationStub {
+    public int filter;public int getSavedCorrectionFilter(){return filter;}
     public long savedTime,savedAlertId;public bool savedMode=true;public int selectedTimeFrame=15;
     public bool isSavedMode() { return savedMode; }
     public long getSavedTime() { return savedTime; }
@@ -1051,6 +1055,20 @@ public class NavigationFixture {
         Check(previousIndex==-1 && nextIndex==3,"one search handles first record and missing neighbors");
         Check(findAdjacentRecordIndex(records,Bar+900,-1)==1,"previous uses nearest visible saved time, independent of array order");
         Check(findAdjacentRecordIndex(records,Bar+900,1)==5,"next uses nearest visible saved time");
+        records[0].correctionState="APPLIED";records[0].correctionTimeFrame=16385;
+        records[1].correctionState="APPLIED";records[1].correctionTimeFrame=15;
+        records[4].correctionState="APPLIED";records[4].correctionTimeFrame=16385;
+        records[5].correctionState="ANALYSIS_FAILED";records[5].correctionTimeFrame=16385;
+        panel.filter=-1;
+        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        Check(previousIndex==1 && nextIndex==0,"only applied visible markers, skipping failed and offscreen");
+        panel.filter=16385;
+        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        Check(previousIndex==-1 && nextIndex==0,"specific correction timeframe");
+        panel.filter=16408;
+        findAdjacentRecordIndexes(records,Bar+900,ref previousIndex,ref nextIndex);
+        Check(previousIndex==-1 && nextIndex==-1,"no match does not fall back to unfiltered observations");
+        panel.filter=0;
         Check(findAdjacentRecordIndex(records,Bar,1)==3,"missing and offscreen records skipped");
         Check(findAdjacentRecordIndex(records,Bar+1200,1)==0,"missing later slot skipped");
         Check(findAdjacentRecordIndex(records,Bar,-1)==-1,"oldest has no previous record");
@@ -1079,6 +1097,12 @@ public class NavigationFixture {
         Check(!navigatePanel(records,1,3) && panel.savedTime==Bar+1800 && showCalls==previousCalls,"newest edge leaves existing panel untouched");
         panel.savedTime=Bar+300;
         Check(navigatePanel(records,1,3) && panel.savedTime==Bar+900,"missing observation can navigate to saved neighbor");
+        panel.filter=16385;
+        Check(navigatePanel(records,1,3) && panel.savedTime==Bar+1800,"button uses filtered destination");
+        panel.filter=15;
+        Check(navigatePanel(records,-1,3) && panel.savedTime==Bar,"target filter changes previous destination");
+        panel.filter=0;
+        panel.savedTime=Bar+900;
         M5ObservationHistoryRecord[] refreshed={records[3],records[0],records[1]};
         markerIndexes=new int[]{0,1,2};markerCount=3;
         Check(navigatePanel(refreshed,-1,3) && panel.savedTime==Bar && shownRecords==refreshed,"refresh resolves observation by time despite different array indexes");
