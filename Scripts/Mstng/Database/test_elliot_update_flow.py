@@ -14,6 +14,8 @@ def update_methods():
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ulong fromStarted)'),
         ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,bool fromDebugEnabled,long fromDebugStart,string fromMethod)'),
         ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
+        ('deferAnalyzedBarIfNeeded', 'bool deferAnalyzedBarIfNeeded(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
+        ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,string fromState)'),
         ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,string fromState,string fromMethod)'),
         ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,bool fromSucceeded,string fromState,string fromMethod)'),
@@ -57,12 +59,13 @@ public class JpyPipConversionCapture : Api {public static void capture(string sy
 public class Chart : Api {
  public void completeSlowOperation(int stage,ulong started){}
  public void drawAll(ElliotAll value){events.Add("draw");}
- public bool isM1EntryBackgroundEnabled(){return true;}
+ public bool backgroundEnabled=true;
+ public bool isM1EntryBackgroundEnabled(){return backgroundEnabled;}
  public void updateM1EntryBackground(long bar,bool buy,bool preparing,bool entry){events.Add("background");}
 }
 public class M1EntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
 public class Alert : Api {
- public void setPanelJpyConversion(Conversion value){}
+ public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
  public M1EntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new M1EntryBackgroundResult();}
 }
 public class Config {public bool isGapDirectionEnabled(int frame){return Api.gap;}}
@@ -119,26 +122,33 @@ public class Fixture : Api {
   if(test==11)expired=true;
   if(test==13)timerMode=false;
   if(test==14)currencyStrengthController=null;
+  if(test==15)alertController=null;
+  if(test==16)chartController.backgroundEnabled=false;
+  if(test==17){gap=true;now=0;}
   execute();
   Check(comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
   int releases=events.FindAll(value=>value=="release").Count;
   Check(releases==((test==1||test==2)?0:1),"exactly one release for an opened batch");
-  bool completes=test==0||test==7||test>=8&&test<=13;
+  bool completes=test==0||test==7||test>=8&&test<=13||test>=15;
   Check(events.Contains("completeDraw")==completes,"draw completion coverage");
-  bool entry=test==0||test==12||test==13;
+  bool entry=test==0||test==12||test==13||test==16||test==17;
   Check(events.Contains("alert")==entry,"no duplicate or premature alert");
-  Check(lastProcessedBarTime==((entry||test==2||test==7||test==11)?1200:0),"processed bar only on intended paths");
+  Check(lastProcessedBarTime==((entry||test==2||test==7||test==11||test==15)?1200:0),"processed bar only on intended paths");
   Check(events.Contains("csv")== (test==13),"tester CSV only on a new completed bar");
   if(test==1)Check(events.Count==1 && events[0]=="status:False:準備中","no-bar exit");
   if(test==2)Check(events.Count==1 && events[0]=="progress","tester duplicate exit");
   if(test==5)Check(string.Join(",",events).EndsWith("retryLog,endFail,release,status:False:再試行"),"failure logging before release");
   if(test==8||test==9)Check(string.Join(",",events).EndsWith("completeDraw,release,status:False:順位更新待ち,endFail"),"deferred log after status");
   if(test==10||test==11)Check(events[events.Count-2]=="status:False:"+(test==10?"順位データ待ち":"順位待機期限終了"),"waiting outcome");
-  if(entry||test==7)Check(string.Join(",",events).EndsWith("completeDraw,release,endOk,status:True:"+(test==7?"通常更新":"新しい足")),"success log before status");
-  if(entry)Check(events.IndexOf("prepare")<events.IndexOf("analyze") && events.IndexOf("capture")<events.IndexOf("draw") && events.IndexOf("alert")<events.IndexOf("background"),"analysis and display ordering");
+  if(entry||test==7||test==15)Check(string.Join(",",events).EndsWith("completeDraw,release,endOk,status:True:"+(test==7?"通常更新":"新しい足")),"success log before status");
+  if(entry)Check(events.IndexOf("prepare")<events.IndexOf("analyze") && events.IndexOf("capture")<events.IndexOf("draw") && events.IndexOf("conversion")>=0 && events.IndexOf("conversion")<events.IndexOf("alert"),"analysis and alert ordering");
+  Check(events.Contains("background")== (entry && test!=16),"optional background");
+  if(events.Contains("background"))Check(events.IndexOf("alert")<events.IndexOf("background"),"background follows alert");
+  if(test==13)Check(events.IndexOf("csv")<events.IndexOf("conversion"),"CSV precedes alert");
+  if(test==17)Check(events.Contains("defer"),"missing clock falls back to current bar");
  }
  public static string Run(){
-  for(int i=0;i<=14;i++)new Fixture().RunCase(i);
+  for(int i=0;i<=17;i++)new Fixture().RunCase(i);
   var test=new Fixture();test.RunCase(5);events.Clear();timeReads=0;analysisOk=true;
   test.execute(true);Check(events.Contains("alert") && !events.Contains("readiness") && test.lastProcessedBarTime==1200,"same-bar retry and readiness forwarding");
   return "OK";

@@ -1372,32 +1372,9 @@ private:
             return;
         }
 
-        if (this.config.isGapDirectionEnabled(this.marketContext.timeFrame)) {
-            datetime evaluationTime = TimeCurrent();
-            if (evaluationTime <= 0) {
-                evaluationTime = fromCurrentBarTime;
-            }
-
-            datetime evaluationM5Time = (datetime)((long)evaluationTime - (long)evaluationTime % 300);
-            if (fromStartBarTime != fromCurrentBarTime
-                    || (fromExecutionInfo.targetM5BarTime > 0
-                        && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {
-                this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, false, "順位更新待ち", fromMethod);
-
-                return;
-            }
-
-            if (this.deferGapDirectionAlert(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo)) {
-                this.completeAnalysisDraw(fromCurrentBarTime);
-                string state = "順位データ待ち";
-                if (this.lastProcessedBarTime == fromCurrentBarTime) {
-                    state = "順位待機期限終了";
-                }
-
-                this.finishDeferredUpdate(fromStarted, state, fromMethod);
-
-                return;
-            }
+        if (this.deferAnalyzedBarIfNeeded(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
+                fromStarted, fromMethod)) {
+            return;
         }
 
         if (!this.timerMode) {
@@ -1405,19 +1382,68 @@ private:
         }
 
         this.logger.debug(fromMethod, "exec EA!!!");
-
-        if (this.alertController != NULL) {
-            bool showM1Background = this.chartController != NULL && this.chartController.isM1EntryBackgroundEnabled();
-            this.alertController.setPanelJpyConversion(this.liveJpyConversion);
-            M1EntryBackgroundResult background = this.alertController.execute(elliotAll, showM1Background);
-            if (showM1Background && elliotAll != NULL && elliotAll.elliotCurrent != NULL) {
-                this.chartController.updateM1EntryBackground(elliotAll.elliotCurrent.currentOhlcBarTime,
-                    background.isBuy, background.isPreparing, background.isEntry);
-            }
-        }
+        this.executeNewBarAlert(elliotAll);
 
         this.lastProcessedBarTime = fromCurrentBarTime;
         this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, true, "新しい足", fromMethod);
+    }
+
+    /**
+     * 分析中の足切替と順位の待機状態を確認し、見送り時は描画と計測を完了する。
+     *
+     * @return 今回のCSV出力・アラート実行を見送る場合true。
+     */
+    bool deferAnalyzedBarIfNeeded(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
+            const CurrencyStrengthExecutionInfo &fromExecutionInfo,
+            const ulong fromStarted, const string fromMethod) {
+        if (!this.config.isGapDirectionEnabled(this.marketContext.timeFrame)) {
+            return false;
+        }
+
+        datetime evaluationTime = TimeCurrent();
+        if (evaluationTime <= 0) {
+            evaluationTime = fromCurrentBarTime;
+        }
+
+        datetime evaluationM5Time = (datetime)((long)evaluationTime - (long)evaluationTime % 300);
+        if (fromStartBarTime != fromCurrentBarTime
+                || (fromExecutionInfo.targetM5BarTime > 0
+                    && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {
+            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, false, "順位更新待ち", fromMethod);
+
+            return true;
+        }
+
+        if (this.deferGapDirectionAlert(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo)) {
+            this.completeAnalysisDraw(fromCurrentBarTime);
+            string state = "順位データ待ち";
+            if (this.lastProcessedBarTime == fromCurrentBarTime) {
+                state = "順位待機期限終了";
+            }
+
+            this.finishDeferredUpdate(fromStarted, state, fromMethod);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * 新しい足のアラートを実行し、同じ判定結果をM1背景へ反映する。
+     */
+    void executeNewBarAlert(ElliotAll *fromElliotAll) {
+        if (this.alertController == NULL) {
+            return;
+        }
+
+        bool showM1Background = this.chartController != NULL && this.chartController.isM1EntryBackgroundEnabled();
+        this.alertController.setPanelJpyConversion(this.liveJpyConversion);
+        M1EntryBackgroundResult background = this.alertController.execute(fromElliotAll, showM1Background);
+        if (showM1Background && fromElliotAll != NULL && fromElliotAll.elliotCurrent != NULL) {
+            this.chartController.updateM1EntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime,
+                background.isBuy, background.isPreparing, background.isEntry);
+        }
     }
 
     /**
