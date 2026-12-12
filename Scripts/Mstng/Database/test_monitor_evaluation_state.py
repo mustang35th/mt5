@@ -22,6 +22,7 @@ def state_class():
 
 class MonitorEvaluationStateTests(unittest.TestCase):
     def test_retry_boundary_fixed_m5_missing_time_completion_and_reset(self):
+        guard = (MONITOR / 'ZigZagElliotMonitorEvaluationGuard.mqh').read_text(encoding='utf-8-sig')
         evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         state = (MONITOR / 'ZigZagElliotMonitorSymbolState.mqh').read_text(encoding='utf-8-sig')
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
@@ -53,9 +54,11 @@ public class Fixture {
  bool finish(State fromState,Result fromResult){
 '''+syntax(method(evaluator, 'finish'))+r'''}
  bool getFreshQuote(State fromState,MqlTick fromQuote){
-'''+syntax(method(evaluator, 'getFreshQuote'))+r'''}
+'''+syntax(method(guard, 'getFreshQuote'))+r'''}
  bool prepareAutoDisplay(State fromState,long fromBarTime){
-'''+syntax(method(evaluator, 'prepareAutoDisplay')).replace('MqlTick quote;', 'MqlTick quote = new MqlTick();')+r'''}
+'''+syntax(method(evaluator, 'prepareAutoDisplay')).replace('ZigZagElliotMonitorEvaluationGuard.prepareAutoDisplay(', 'checkDisplay(')+r'''}
+ bool checkDisplay(State fromState,long fromBarTime){
+'''+syntax(method(guard, 'prepareAutoDisplay')).replace('ZigZagElliotMonitorEvaluationGuard.', 'this.').replace('MqlTick quote;', 'MqlTick quote = new MqlTick();')+r'''}
  public string Run(){
   var state=new State();var timing=state.evaluationState;
   Check(timing.isRetryDue(0) && !timing.isProcessed(0) && timing.getEvaluationBarTime()==0 && timing.getTargetM5BarTime()==0,"initial values");
@@ -84,6 +87,7 @@ public class Fixture {
   m5=3600;server=3631;Check(!getFreshQuote(state,new MqlTick()),"stale quote rejects");
   server=3630;Check(getFreshQuote(state,new MqlTick()),"30-second boundary remains valid");
   state.result.completed=true;state.result.barTime=3600;state.result.status=2;quote.ask=150.03;
+  initialized=false;Check(!prepareAutoDisplay(state,3600),"not initialized");initialized=true;
   Check(prepareAutoDisplay(state,3600) && Math.Abs(state.result.priority.spreadPips-3)<0.000000001,"fresh exact 3pip spread passes");
   quote.ask=150.0301;Check(!prepareAutoDisplay(state,3600),"3.01pips not rounded down to pass");
   quote.ask=150.01;server=3631;Check(!prepareAutoDisplay(state,3600),"stale winning quote rejected");

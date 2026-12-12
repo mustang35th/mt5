@@ -12,6 +12,7 @@ def adapt(path, name):
     value = re.sub(r'\b(ElliotAll|ExpertAdvisorMTF_3in3)\s*\*', r'\1 ', value)
     value = re.sub(r'delete ([\w.]+);', r'\1.Dispose();', value)
     value = value.replace('datetime ', 'long ')
+    value = value.replace('ZigZagElliotMonitorEvaluationGuard.isEvaluationStable(', 'this.isEvaluationStable(')
     value = value.replace('SignalCount provisionalCount(fromState.marketContext);',
                           'SignalCount provisionalCount = new SignalCount(fromState.marketContext);')
     value = value.replace('JpyPipConversion conversion;', 'JpyPipConversion conversion = new JpyPipConversion();')

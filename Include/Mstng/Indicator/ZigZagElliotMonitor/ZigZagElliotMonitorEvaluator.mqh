@@ -7,10 +7,10 @@
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationGuard.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
-#include <Mstng\Util\RateUtil.mqh>
 
 /**
  * 1通貨ずつ通常版M1条件を評価し、分析資源への参照を残さず結果を返す。
@@ -112,7 +112,7 @@ public:
         }
 
         MqlTick quote;
-        if (!this.getFreshQuote(fromState, quote)) {
+        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
             fromResult.message = "最新気配・現在足の更新待ち";
             fromResult.shortMessage = "気配待ち";
 
@@ -144,7 +144,7 @@ public:
         }
 
         // データ取得中に別のM1へ移った場合は、古い順位で確定させない。
-        if (!this.getFreshQuote(fromState, quote)) {
+        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
             fromResult.message = "取得中に足が更新されました";
             fromResult.shortMessage = "足更新待ち";
 
@@ -184,7 +184,7 @@ public:
             return this.finish(fromState, fromResult);
         }
 
-        if (!this.getFreshQuote(fromState, quote)) {
+        if (!ZigZagElliotMonitorEvaluationGuard::getFreshQuote(fromState, quote)) {
             fromResult.message = "分析開始時の気配・足更新待ち";
             fromResult.shortMessage = "気配待ち";
 
@@ -214,29 +214,7 @@ public:
      * 再分析・シグナル回数加算は行わず、選定用スプレッドだけ更新する。
      */
     bool prepareAutoDisplay(ZigZagElliotMonitorSymbolState &fromState, const datetime fromBarTime) {
-        MqlTick quote;
-        if (!this.initialized || fromBarTime <= 0 || !fromState.result.completed
-                || fromState.result.barTime != fromBarTime || fromState.result.status != ZIGZAG_MONITOR_ENTRY
-                || fromState.evaluationState.getEvaluationBarTime() != fromBarTime
-                || !this.getFreshQuote(fromState, quote)) {
-            return false;
-        }
-
-        double pipSize = RateUtil::getPoint(fromState.marketContext)
-            * RateUtil::getPipInPoints(fromState.marketContext);
-        if (!MathIsValidNumber(pipSize) || pipSize <= 0.0) {
-            return false;
-        }
-
-        // 3pips超を丸めて通さないよう、表示用のpips丸めは行わない。
-        double spread = (quote.ask - quote.bid) / pipSize;
-        if (!MathIsValidNumber(spread) || spread < 0.0 || spread > 3.0 + 0.000000001) {
-            return false;
-        }
-
-        fromState.result.priority.spreadPips = spread;
-
-        return true;
+        return this.initialized && ZigZagElliotMonitorEvaluationGuard::prepareAutoDisplay(fromState, fromBarTime);
     }
 
 private:
@@ -265,31 +243,6 @@ private:
         fromState.evaluationState.complete(fromResult.completed, fromResult.barTime);
 
         return true;
-    }
-
-    /**
-     * 対象M1・M5が現在枠のままで、30秒以内の有効な気配があるか確認する。
-     */
-    bool getFreshQuote(ZigZagElliotMonitorSymbolState &fromState, MqlTick &fromQuote) {
-        datetime serverTime = TimeTradeServer();
-        if (serverTime <= 0) {
-            serverTime = TimeCurrent();
-        }
-
-        if (fromState.evaluationState.getEvaluationBarTime() <= 0 || serverTime < fromState.evaluationState.getEvaluationBarTime()
-                || serverTime >= fromState.evaluationState.getEvaluationBarTime() + 60
-                || (datetime)((long)serverTime - (long)serverTime % 300) != fromState.evaluationState.getTargetM5BarTime()
-                || iTime(fromState.symbolName, PERIOD_M1, 0) != fromState.evaluationState.getEvaluationBarTime()
-                || iTime(fromState.symbolName, PERIOD_M5, 0) != fromState.evaluationState.getTargetM5BarTime()
-                || !SymbolInfoTick(fromState.symbolName, fromQuote)) {
-            return false;
-        }
-
-        return MathIsValidNumber(fromQuote.bid) && MathIsValidNumber(fromQuote.ask)
-            && fromQuote.bid > 0.0 && fromQuote.ask >= fromQuote.bid
-            && fromQuote.time >= fromState.evaluationState.getEvaluationBarTime()
-            && fromQuote.time < fromState.evaluationState.getEvaluationBarTime() + 60
-            && fromQuote.time <= serverTime + 2 && serverTime - fromQuote.time <= 30;
     }
 
     /**
@@ -382,7 +335,7 @@ private:
                 || original.elliotCurrent.getLatestPoint2() == NULL) {
             fromResult.message = "波動・オシレーターの分析準備待ち";
             fromResult.shortMessage = "分析待ち";
-        } else if (!this.isEvaluationStable(fromState, original)) {
+        } else if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
             fromResult.message = "分析対象の足・気配の再確認待ち";
             fromResult.shortMessage = "再確認待ち";
         } else {
@@ -393,7 +346,7 @@ private:
             Mtf3In3AlertResult alertResult = strategy.getAlertResult();
 
             // 補正再分析も終了してから確認し、破棄する評価は本物の回数を消費しない。
-            if (!this.isEvaluationStable(fromState, original)) {
+            if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
                 fromResult.message = "判定中の足交代・気配不足（再確認待ち）";
                 fromResult.shortMessage = "再確認待ち";
             } else if (strategy.isJudgmentPreparationPending()) {
@@ -427,44 +380,6 @@ private:
         fromState.clearAnalysisResults();
     }
 
-    /**
-     * 対象M1・M5枠、最新気配の鮮度と元分析の参照・時刻を確認する。
-     * 同じ足の通常のティック変動は許容し、採用した開始時気配で判定する。
-     * 補正再分析の内部にある元OHLC照合は、既存クラスの規則を維持する。
-     */
-    bool isEvaluationStable(ZigZagElliotMonitorSymbolState &fromState,
-            ElliotAll *fromOriginal) {
-        MqlTick currentQuote;
-        if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded
-                || fromOriginal.marketContext.symbolName != fromState.symbolName
-                || fromOriginal.marketContext.timeFrame != PERIOD_M1
-                || fromOriginal.elliotCurrent == NULL
-                || fromOriginal.elliotCurrent != fromOriginal.getElliot(PERIOD_M1)
-                || !this.getFreshQuote(fromState, currentQuote)) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1
-        };
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromOriginal.getElliot(timeFrames[i]);
-            if (elliot == NULL || elliot.getLatestPoint() == NULL || elliot.getLatestWave() == NULL
-                    || elliot.marketContext.symbolName != fromState.symbolName
-                    || elliot.marketContext.timeFrame != timeFrames[i]
-                    || elliot.currentOhlcBarTime <= 0 || elliot.previousOhlcBarTime <= 0
-                    || elliot.previousOhlcBarTime >= elliot.currentOhlcBarTime) {
-                return false;
-            }
-
-            if ((timeFrames[i] == PERIOD_M1 && elliot.currentOhlcBarTime != fromState.evaluationState.getEvaluationBarTime())
-                    || (timeFrames[i] == PERIOD_M5 && elliot.currentOhlcBarTime != fromState.evaluationState.getTargetM5BarTime())) {
-                return false;
-            }
-        }
-
-        return this.getFreshQuote(fromState, currentQuote);
-    }
 };
 
 #endif // MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
