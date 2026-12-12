@@ -25,7 +25,7 @@ def syntax(source):
                     lambda match: "long" if match[1] == "datetime" else "int", source)
     source = source.replace("::", ".").replace("NULL", "null")
     source = re.sub(r"\bDrawChartObjectRegistry\s*\*", "DrawChartObjectRegistry ", source)
-    source = re.sub(r"\bdelete\s+(this\.\w+)\s*;", r"\1 = null;", source)
+    source = re.sub(r"\bdelete\s+(this\.(?:elements\.)?\w+)\s*;", r"\1 = null;", source)
     source = re.sub(r"\b(\w+)\s*&\s*(\w+)", r"\1 \2", source)
     source = re.sub(r"\b(\w+)\s+(\w+)\[\]\s*=\s*\{", r"\1[] \2 = new \1[] {", source)
     source = re.sub(r"\b(string|int|double|bool|long|Elliot\w+|M5\w+)\s+(\w+)\[\]", r"\1[] \2", source)
@@ -305,6 +305,18 @@ def controls_fixture(source):
     return "public class ElliotPanelControls : MqlApi {\n" + body + "}\n"
 
 
+def drawing_fixture(name):
+    source = (DRAW / (name + ".mqh")).read_text(encoding="utf-8-sig")
+    opening = source.index("{", source.index("class " + name))
+    body = syntax(source[opening + 1:block_end(code_only(source), opening)])
+    body = body.replace("public:", "").replace("private:", "")
+    body = re.sub(r"^    (?=(?:bool|void|string|DrawChartObjectRegistry)\b)", "    public ", body, flags=re.M)
+    body = body.replace("string[] labels;", "string[] labels=null;")
+    body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
+    body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
+    return "public class " + name + " : MqlApi {\n" + body + "}\n"
+
+
 def panel_fixture():
     source = (DRAW / "DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
@@ -315,9 +327,6 @@ def panel_fixture():
         body = body[:destructor.start()] + body[finish + 1:]
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = syntax(body)
-    body = body.replace("string[] labels;", "string[] labels=null;")
-    body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
-    body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
@@ -331,6 +340,7 @@ def panel_fixture():
     controls = (DRAW / "ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += controls_fixture(controls)
+    body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
     enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
     for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_ACTION\s*\{([^}]+)\}", code_only(enum_source)):
