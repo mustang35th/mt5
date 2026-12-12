@@ -7,6 +7,12 @@ import test_m5_observation_history_reader as observation
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
+def identity_fixture():
+    source = observation.READER.with_name('M5ObservationIdentity.mqh').read_text(encoding='utf-8-sig')
+    methods = observation.extracted_methods(source, ('matches', 'hasCorrectionKey'))
+    return 'public static class M5ObservationIdentity {\n' + methods + '}\n'
+
+
 class SavedObservationCorrectionTests(unittest.TestCase):
     def test_marker_query_limits_mode_range_and_source_without_loading_panels(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
@@ -44,7 +50,7 @@ using System;
 public class M5ObservationHistoryRecord {public long barTime,id,runId;public string runUid,snapshotHash;}
 public class Lookup {
  static int ArraySize<T>(T[] items){return items.Length;}
-''' + observation.record_search_fixture() + observation.extracted_methods(reader, ('findObservation',)) + r'''
+''' + identity_fixture() + observation.record_search_fixture() + observation.extracted_methods(reader, ('findObservation',)) + r'''
  public static string Run(){
   var rows=new M5ObservationHistoryRecord[2000];
   for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{
@@ -58,6 +64,9 @@ public class Lookup {
      findObservation(rows,300,1,"old",10,"changed")!=-1 ||
      findObservation(rows,299,1,"old",10,"hash")!=-1 ||
      findObservation(rows,600300,2,"new",2009,"hash")!=-1)throw new Exception("unrelated record");
+  rows[0].runUid="";
+  if(findObservation(rows,300,1,"",10,"hash")!=-1)throw new Exception("missing UID");
+  rows[0].runUid="old";
   rows[0].snapshotHash="";
   if(findObservation(rows,300,1,"old",10,"")!=-1)throw new Exception("missing hash");
   return "PASS";
@@ -263,11 +272,19 @@ public class CachedReader:MqlApi {
   record.correctionState="APPLIED";
   cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
   if(cache.reads!=6)throw new Exception("delayed correction did not invalidate comparison");
+  record.runUid="other";
+  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  if(cache.reads!=7)throw new Exception("changed UID reused");
+  record.runUid="";
+  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  int previousCopies=copies;
+  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  if(cache.reads!=7 || copies!=previousCopies)throw new Exception("missing UID should cache unavailable comparison");
   return "PASS";
  }
 }
 '''
-        self.assertIn('PASS', run_csharp(fixture, '[CachedReader]::Run()'))
+        self.assertIn('PASS', run_csharp(fixture + identity_fixture(), '[CachedReader]::Run()'))
         self.assertNotIn('analyze(', source)
 
 

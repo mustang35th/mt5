@@ -4,6 +4,7 @@
 #ifndef MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 #define MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 
+#include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
@@ -45,9 +46,9 @@ public:
         }
 
         ulong nowTick = GetTickCount64();
-        bool changed = this.observationId != fromRecord.id || this.runId != fromRecord.runId
-            || this.snapshotHash != fromRecord.snapshotHash || this.comparison.barTime != fromRecord.barTime
-            || this.runUid != fromRecord.runUid || this.correctionState != fromRecord.correctionState
+        bool changed = !M5ObservationIdentity::matches(fromRecord, this.runId, this.runUid,
+                this.observationId, this.snapshotHash)
+            || this.comparison.barTime != fromRecord.barTime || this.correctionState != fromRecord.correctionState
             || this.comparison.symbolName != fromSymbol;
         bool reload = changed || nowTick - this.loadedTick >= 60000;
         if (!reload && fromPanel.hasSavedComparison()) {
@@ -68,7 +69,7 @@ public:
             this.comparison.reason = "補正記録なし";
             if (fromRecord.id <= 0) {
                 this.comparison.reason = "補正記録なし：元観測が未収録です。";
-            } else if (fromRecord.snapshotHash == "" || fromRecord.runUid == "") {
+            } else if (!M5ObservationIdentity::hasCorrectionKey(fromRecord)) {
                 this.comparison.reason = "補正記録なし：元観測の保存ハッシュまたはRun UIDがなく照合できません。";
             } else {
                 string mode = "LIVE";

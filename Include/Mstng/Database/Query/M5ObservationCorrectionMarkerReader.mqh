@@ -4,6 +4,7 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
 
+#include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
@@ -106,10 +107,8 @@ private:
     static int findObservation(const M5ObservationHistoryRecord &fromRecords[], const datetime fromTime,
             const long fromRunId, const string fromUid, const long fromId, const string fromHash) {
         int first = M5ObservationRecordSearch::findRecordIndex(fromRecords, fromTime);
-        if (first < 0
-                || fromRecords[first].runId != fromRunId || fromRecords[first].id != fromId
-                || fromUid == "" || fromRecords[first].runUid != fromUid
-                || fromHash == "" || fromRecords[first].snapshotHash != fromHash) {
+        if (first < 0 || !M5ObservationIdentity::hasCorrectionKey(fromRecords[first])
+                || !M5ObservationIdentity::matches(fromRecords[first], fromRunId, fromUid, fromId, fromHash)) {
             return -1;
         }
 
