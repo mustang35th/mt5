@@ -1,0 +1,240 @@
+﻿//+------------------------------------------------------------------+
+//|                                  ElliotVerticalFitController.mqh |
+//+------------------------------------------------------------------+
+#ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
+#define MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
+
+#include <Mstng\Draw\DrawElliotButtons.mqh>
+#include <Mstng\Draw\DrawElliotVerticalFit.mqh>
+#include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
+
+/**
+ * Elliott上下FITの初回適用・表示範囲の更新・ボタン同期を管理する。
+ * 価格軸の計算と復元はDrawElliotVerticalFit、全体の再描画は呼び出し側が行う。
+ */
+class ElliotVerticalFitController {
+public:
+    /**
+     * 価格軸を変更せずに初期化する。
+     */
+    ElliotVerticalFitController() {
+        this.fit = NULL;
+        this.initialPending = true;
+    }
+
+    /**
+     * 解放時に価格軸を復元する。
+     */
+    ~ElliotVerticalFitController() {
+        this.destroy();
+    }
+
+    /**
+     * ラベル表示対象の上位足数を設定し、最初の分析成功を待つ。
+     */
+    bool initialize(const int fromHigherTimeFrameDisplayCount) {
+        this.destroy();
+        this.initialPending = true;
+        this.fit = new DrawElliotVerticalFit(this.isLabelClampMode(), fromHigherTimeFrameDisplayCount);
+
+        return this.fit != NULL;
+    }
+
+    /**
+     * ボタンに反映する上下FITの現在状態を返す。
+     */
+    bool isEnabled() {
+        return this.fit != NULL && this.fit.isEnabled();
+    }
+
+    /**
+     * ビジュアルテスターで上下FITが有効な場合にラベルを画面内へ収める。
+     */
+    bool isLabelClampEnabled() {
+        return this.isLabelClampMode() && this.isEnabled();
+    }
+
+    /**
+     * 分析時は表示範囲が同じでも再計算し、初回適用が必要なら続けて試行する。
+     */
+    void updateAfterAnalysis(ElliotAll *fromElliotAll, DrawElliotButtons &fromButtons, Logger &fromLogger) {
+        if (this.fit == NULL || fromElliotAll == NULL) {
+            return;
+        }
+
+        this.fit.update(fromElliotAll, true);
+        this.applyInitialVerticalFit(fromElliotAll, fromButtons, fromLogger);
+    }
+
+    /**
+     * タイマー待機中は初回適用を優先し、適用済みなら表示範囲の変更を確認する。
+     *
+     * @return 全体を再描画する場合true。
+     */
+    bool updateIdle(ElliotAll *fromElliotAll, DrawElliotButtons &fromButtons, Logger &fromLogger) {
+        if (this.applyInitialVerticalFit(fromElliotAll, fromButtons, fromLogger)) {
+            return true;
+        }
+
+        return this.updateView(fromElliotAll);
+    }
+
+    /**
+     * 表示範囲変更時は初回適用を行わず、既存の上下FITだけを更新する。
+     */
+    bool updateView(ElliotAll *fromElliotAll) {
+        return this.fit != NULL && fromElliotAll != NULL && this.fit.update(fromElliotAll, false);
+    }
+
+    /**
+     * ボタンの押下状態と上下FITが異なる場合だけ切り替える。
+     *
+     * @return 切り替えに成功し全体の再描画が必要な場合true。
+     */
+    bool syncVerticalFitButtonState(ElliotAll *fromElliotAll,
+            DrawElliotButtons &fromButtons, Logger &fromLogger) {
+        if (this.fit == NULL || fromElliotAll == NULL) {
+            return false;
+        }
+
+        string objectName = fromButtons.getElliotVerticalFitButtonName();
+        if (ObjectFind(0, objectName) < 0) {
+            return false;
+        }
+
+        long buttonStateValue = 0;
+        ResetLastError();
+        if (!ObjectGetInteger(
+                0,
+                objectName,
+                OBJPROP_STATE,
+                0,
+                buttonStateValue)) {
+            fromLogger.error(
+                __FUNCTION__,
+                StringFormat(
+                    "ObjectGetInteger OBJPROP_STATE failed. error=%d",
+                    GetLastError()
+                )
+            );
+
+            return false;
+        }
+
+        bool buttonState = (bool)buttonStateValue;
+        bool fitState = this.fit.isEnabled();
+
+        if (buttonState == fitState) {
+            return false;
+        }
+
+        fromLogger.info(
+            __FUNCTION__,
+            StringFormat(
+                "buttonState=%s fitState=%s",
+                (string)buttonState,
+                (string)fitState
+            )
+        );
+
+        return this.toggleVerticalFit(fromElliotAll, fromButtons, fromLogger);
+    }
+
+    /**
+     * 変更前の価格軸を復元して描画用インスタンスを解放する。
+     */
+    void destroy() {
+        if (this.fit != NULL) {
+            this.fit.restore();
+            delete this.fit;
+            this.fit = NULL;
+        }
+    }
+
+private:
+    /** このチャートの価格軸調整を担当する描画用インスタンス。 */
+    DrawElliotVerticalFit *fit;
+
+    /** 初回の分析成功後に上下FITを適用するまでtrue。 */
+    bool initialPending;
+
+    /**
+     * ビジュアルテスターでは価格軸の固定を避けてラベル位置を補正する。
+     */
+    bool isLabelClampMode() {
+        return Util::isStrategyTester() && MQLInfoInteger(MQL_VISUAL_MODE);
+    }
+
+    /**
+     * 初回の分析成功後に上下FITを有効化し、準備中なら次回も試行する。
+     */
+    bool applyInitialVerticalFit(ElliotAll *fromElliotAll,
+            DrawElliotButtons &fromButtons, Logger &fromLogger) {
+        if (!this.initialPending
+                || this.fit == NULL
+                || fromElliotAll == NULL
+                || !fromElliotAll.isAnalysisSucceeded) {
+            return false;
+        }
+
+        if (!this.fit.isEnabled()) {
+            if (!this.fit.enable(fromElliotAll)) {
+                fromLogger.debug(
+                    __FUNCTION__,
+                    "initial Elliott vertical fit is not ready. retry on next timer."
+                );
+
+                return false;
+            }
+        }
+
+        this.initialPending = false;
+        fromButtons.updateElliotVerticalFitButton(this.isEnabled());
+
+        return true;
+    }
+
+    /**
+     * ボタン操作で上下FITを切り替え、失敗時も実際の状態をボタンへ反映する。
+     */
+    bool toggleVerticalFit(ElliotAll *fromElliotAll,
+            DrawElliotButtons &fromButtons, Logger &fromLogger) {
+        if (this.fit.isEnabled()) {
+            if (!this.fit.restore()) {
+                fromLogger.error(
+                    __FUNCTION__,
+                    "Elliott vertical fit restore failed"
+                );
+                fromButtons.updateElliotVerticalFitButton(this.isEnabled());
+
+                return false;
+            }
+        } else {
+            if (!this.fit.enable(fromElliotAll)) {
+                fromLogger.error(
+                    __FUNCTION__,
+                    "Elliott vertical fit enable failed"
+                );
+                fromButtons.updateElliotVerticalFitButton(this.isEnabled());
+
+                return false;
+            }
+        }
+
+        fromButtons.updateElliotVerticalFitButton(this.isEnabled());
+        fromLogger.info(
+            __FUNCTION__,
+            StringFormat(
+                "enabled=%s labelClampMode=%s",
+                (string)this.fit.isEnabled(),
+                (string)this.isLabelClampMode()
+            )
+        );
+
+        return true;
+    }
+};
+
+#endif // MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH

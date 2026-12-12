@@ -17,7 +17,6 @@
 #include <Mstng\Draw\Draw.mqh>
 #include <Mstng\Draw\DrawElliotButtons.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Draw\DrawElliotVerticalFit.mqh>
 #include <Mstng\Draw\DrawProcessingTime.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
@@ -27,6 +26,7 @@
 #include <Mstng\Indicator\GmmaIndicator.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -50,14 +50,12 @@ public:
         this.japanTimeAxisView = NULL;
         this.timeAxisFullUpdatePending = false;
         this.lastTimeAxisFullUpdateTick = 0;
-        this.drawElliotVerticalFit = NULL;
         this.elliotHigherTimeFrameDisplayCount = 2;
         this.elliotParentInfoVisible = false;
         this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.elliotPanel = NULL;
         this.elliotInfoVisible = true;
         this.elliotInfoSimple = true;
-        this.initialVerticalFitPending = true;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.lastHorizontalViewKey = "";
     }
@@ -110,7 +108,6 @@ public:
             fromElliotHigherTimeFrameDisplayCount;
         this.elliotInfoVisible = true;
         this.elliotInfoSimple = true;
-        this.initialVerticalFitPending = true;
         this.infoRightDistance = fromInfoRightDistance;
         if (this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
             this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
@@ -151,19 +148,14 @@ public:
         this.japanTimeAxisView.create();
         this.timeAxisFullUpdatePending = false;
         this.lastTimeAxisFullUpdateTick = GetTickCount64();
-        this.drawElliotVerticalFit = new DrawElliotVerticalFit(
-            this.isVerticalFitLabelClampMode(),
-            this.elliotHigherTimeFrameDisplayCount
-        );
-
-        if (this.drawElliotVerticalFit == NULL) {
+        if (!this.verticalFit.initialize(this.elliotHigherTimeFrameDisplayCount)) {
             return false;
         }
 
         this.buttons.createElliotInfoButton(this.infoRightDistance, this.elliotInfoVisible);
         this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.elliotInfoSimple);
         this.buttons.createElliotVerticalFitButton(
-            this.infoRightDistance, this.drawElliotVerticalFit.isEnabled());
+            this.infoRightDistance, this.verticalFit.isEnabled());
 
         DrawProperties displayProperties;
         this.processingTimeDraw.initialize(
@@ -437,7 +429,7 @@ public:
     bool onChartChange(ElliotAll *fromElliotAll) {
         string viewKey = this.getHorizontalViewKey();
         bool horizontalChanged = viewKey != "" && viewKey != this.lastHorizontalViewKey;
-        bool verticalChanged = this.updateVerticalFit(fromElliotAll, false);
+        bool verticalChanged = this.verticalFit.updateView(fromElliotAll);
         if (!horizontalChanged && !verticalChanged) {
             return false;
         }
@@ -522,13 +514,7 @@ public:
      * @return 全体を再描画した場合true
      */
     bool updateIdle(ElliotAll *fromElliotAll) {
-        if (this.applyInitialVerticalFit(fromElliotAll)) {
-            this.redraw(fromElliotAll);
-
-            return true;
-        }
-
-        if (!this.updateVerticalFit(fromElliotAll, false)) {
+        if (!this.verticalFit.updateIdle(fromElliotAll, this.buttons, this.logger)) {
             return false;
         }
 
@@ -544,55 +530,13 @@ public:
      * @return 全体を再描画した場合true
      */
     bool syncVerticalFitButtonState(ElliotAll *fromElliotAll) {
-        if (this.drawElliotVerticalFit == NULL
-                || fromElliotAll == NULL) {
+        if (!this.verticalFit.syncVerticalFitButtonState(fromElliotAll, this.buttons, this.logger)) {
             return false;
         }
 
-        string objectName = this.buttons.getElliotVerticalFitButtonName();
+        this.redraw(fromElliotAll);
 
-        if (ObjectFind(0, objectName) < 0) {
-            return false;
-        }
-
-        long buttonStateValue = 0;
-
-        ResetLastError();
-
-        if (!ObjectGetInteger(
-                0,
-                objectName,
-                OBJPROP_STATE,
-                0,
-                buttonStateValue)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "ObjectGetInteger OBJPROP_STATE failed. error=%d",
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        bool buttonState = (bool)buttonStateValue;
-        bool fitState = this.drawElliotVerticalFit.isEnabled();
-
-        if (buttonState == fitState) {
-            return false;
-        }
-
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "buttonState=%s fitState=%s",
-                (string)buttonState,
-                (string)fitState
-            )
-        );
-
-        return this.toggleVerticalFit(fromElliotAll);
+        return true;
     }
 
     /**
@@ -640,12 +584,7 @@ public:
         this.timeAxisFullUpdatePending = false;
         this.lastTimeAxisFullUpdateTick = 0;
 
-        if (this.drawElliotVerticalFit != NULL) {
-            this.drawElliotVerticalFit.restore();
-            delete this.drawElliotVerticalFit;
-            this.drawElliotVerticalFit = NULL;
-        }
-
+        this.verticalFit.destroy();
         this.buttons.clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.draw.clearZigZagLines();
@@ -719,7 +658,7 @@ private:
     ulong lastTimeAxisFullUpdateTick;
 
     /** Elliott上下FIT。 */
-    DrawElliotVerticalFit *drawElliotVerticalFit;
+    ElliotVerticalFitController verticalFit;
 
     /** 波動ラベルを表示する上位時間足数。 */
     int elliotHigherTimeFrameDisplayCount;
@@ -735,9 +674,6 @@ private:
 
     /** Elliott情報を簡易表示する場合true。 */
     bool elliotInfoSimple;
-
-    /** 初回上下FITの適用待ちの場合true。 */
-    bool initialVerticalFitPending;
 
     /** 操作ボタンの描画と差分キャッシュ。 */
     DrawElliotButtons buttons;
@@ -840,18 +776,6 @@ private:
     }
 
     /**
-     * 上下FITの現在状態をボタンへ渡す。
-     */
-    void updateElliotVerticalFitButton() {
-        bool enabled = false;
-        if (this.drawElliotVerticalFit != NULL) {
-            enabled = this.drawElliotVerticalFit.isEnabled();
-        }
-
-        this.buttons.updateElliotVerticalFitButton(enabled);
-    }
-
-    /**
      * 分析後の全体描画とチャート操作による再描画を同じ区間で計測する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -869,15 +793,14 @@ private:
         }
 
         if (fromAnalysis) {
-            this.updateVerticalFit(fromElliotAll, true);
-            this.applyInitialVerticalFit(fromElliotAll);
+            this.verticalFit.updateAfterAnalysis(fromElliotAll, this.buttons, this.logger);
             WaveDrawTiming::mark(timing, waveDrawFit);
         }
 
         this.draw.drawAll(
             fromElliotAll,
             this.elliotInfoVisible && this.elliotPanel == NULL,
-            this.isVerticalFitLabelClampEnabled(),
+            this.verticalFit.isLabelClampEnabled(),
             this.elliotInfoSimple,
             this.elliotHigherTimeFrameDisplayCount,
             !this.m1EntryBackgroundEnabled,
@@ -890,133 +813,6 @@ private:
         if (timing != NULL && this.slowOperationTimes.record(stageWaveDraw, timing.total())) {
             timing.keepPeak();
         }
-    }
-
-    /**
-     * Visual Testerでラベルを上下端へ収めるか判定する。
-     *
-     * @return ラベルクランプを使用する場合true
-     */
-    bool isVerticalFitLabelClampMode() {
-        return Util::isStrategyTester()
-            && MQLInfoInteger(MQL_VISUAL_MODE);
-    }
-
-    /**
-     * Elliottラベルの上下端クランプが有効か判定する。
-     *
-     * @return 有効な場合true
-     */
-    bool isVerticalFitLabelClampEnabled() {
-        if (!this.isVerticalFitLabelClampMode()
-                || this.drawElliotVerticalFit == NULL) {
-            return false;
-        }
-
-        return this.drawElliotVerticalFit.isEnabled();
-    }
-
-    /**
-     * 初回のElliott分析成功後に上下FITを有効化する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @return 初回上下FITを適用した場合true
-     */
-    bool applyInitialVerticalFit(ElliotAll *fromElliotAll) {
-        if (!this.initialVerticalFitPending
-                || this.drawElliotVerticalFit == NULL
-                || fromElliotAll == NULL
-                || !fromElliotAll.isAnalysisSucceeded) {
-            return false;
-        }
-
-        if (!this.drawElliotVerticalFit.isEnabled()) {
-            if (!this.drawElliotVerticalFit.enable(fromElliotAll)) {
-                this.logger.debug(
-                    __FUNCTION__,
-                    "initial Elliott vertical fit is not ready. retry on next timer."
-                );
-
-                return false;
-            }
-        }
-
-        this.initialVerticalFitPending = false;
-        this.updateElliotVerticalFitButton();
-
-        return true;
-    }
-
-    /**
-     * Elliott上下FITの有効・無効を切り替える。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @return 再描画した場合true
-     */
-    bool toggleVerticalFit(ElliotAll *fromElliotAll) {
-        if (this.drawElliotVerticalFit == NULL
-                || fromElliotAll == NULL) {
-            this.updateElliotVerticalFitButton();
-
-            return false;
-        }
-
-        if (this.drawElliotVerticalFit.isEnabled()) {
-            if (!this.drawElliotVerticalFit.restore()) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "Elliott vertical fit restore failed"
-                );
-                this.updateElliotVerticalFitButton();
-
-                return false;
-            }
-        } else {
-            if (!this.drawElliotVerticalFit.enable(fromElliotAll)) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "Elliott vertical fit enable failed"
-                );
-                this.updateElliotVerticalFitButton();
-
-                return false;
-            }
-        }
-
-        this.updateElliotVerticalFitButton();
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "enabled=%s labelClampMode=%s",
-                (string)this.drawElliotVerticalFit.isEnabled(),
-                (string)this.isVerticalFitLabelClampMode()
-            )
-        );
-        this.redraw(fromElliotAll);
-
-        return true;
-    }
-
-    /**
-     * 表示範囲または分析結果に合わせて上下FITを更新する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @param fromForce 表示範囲が同じでも再計算する場合true
-     * @return 価格軸を更新した場合true
-     */
-    bool updateVerticalFit(
-        ElliotAll *fromElliotAll,
-        bool fromForce
-    ) {
-        if (this.drawElliotVerticalFit == NULL
-                || fromElliotAll == NULL) {
-            return false;
-        }
-
-        return this.drawElliotVerticalFit.update(
-            fromElliotAll,
-            fromForce
-        );
     }
 
     /**
