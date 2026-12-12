@@ -6,6 +6,7 @@
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -91,25 +92,15 @@ public:
         record.originalDirection = -1;
         record.correctedDirection = -1;
         record.correctionTimeFrame = (int)fromStrategy.getCorrectionTimeFrame();
-        record.reason = fromComparison.reason;
         ElliotAll *selected = fromStrategy.getJudgmentElliotAll();
         string rejectReason = fromStrategy.getJudgmentAnalysisRejectReason();
         bool hasPair = fromComparison.available && selected != NULL && selected != fromOriginal
             && record.correctionTimeFrame != PERIOD_CURRENT
             && fromComparison.symbolName == record.symbolName
             && fromComparison.timeFrame == PERIOD_M5 && fromComparison.barTime == barTime;
-        record.state = classify(hasPair, selected == fromOriginal,
+        string state = classify(hasPair, selected == fromOriginal,
             fromStrategy.isJudgmentPreparationPending(), rejectReason, selected != NULL);
-        if (record.state == "ANALYSIS_FAILED") {
-            record.reason = "補正後の波動分析に失敗しました。";
-        } else if (record.state == "INPUT_INVALID") {
-            record.reason = "補正判定に必要な元分析の方向・時間足情報が不正または不足しています。";
-        } else if (record.state == "NOT_APPLICABLE") {
-            record.reason = "逆方向の上位足が複数あるため、片足補正の対象外です。";
-        }
-        if (rejectReason != "") {
-            record.reason += " / " + rejectReason;
-        }
+        M5CorrectionOutcome::apply(record, state, hasPair, false, fromComparison.reason, rejectReason);
 
         Mtf3In3AlertResult result = fromStrategy.getAlertResult();
         record.isJudge = result.isJudge;

@@ -8,6 +8,7 @@
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionItem.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
@@ -87,36 +88,31 @@ public:
             }
         }
 
-        item.record.state = result.state;
-        item.record.reason = result.reason;
         item.record.correctionTimeFrame = (int)result.timeFrame;
         item.record.originalDirection = result.originalDirection;
         item.record.correctedDirection = result.correctedDirection;
-        if (result.state == "NONE") {
-            item.record.reason = "補正なし：対象上位足はM5と同方向です。";
-        } else if (result.state == "NOT_APPLICABLE") {
-            item.record.reason = "補正対象外：逆方向の上位足が複数あります。";
-        } else if (result.state == "ANALYSIS_FAILED") {
-            item.record.reason = "補正波動の再分析に失敗しました。";
-        } else if (result.state == "APPLIED") {
+
+        bool hasPair = false;
+        string reason = result.reason;
+        if (result.state == "APPLIED") {
             // 観測では通貨強弱・ENTRY条件を取得しない。表示時に現在値で補完しない。
             CurrencyStrengthExecutionInfo strength;
             strength.reset();
             JpyPipConversion conversion;
             JpyPipConversionCapture::capture(item.record.symbolName, conversion);
-            bool built = ElliotPanelLiveAdapter::build(fromOriginal, strength, false, "未取得", item.record.original)
+            hasPair = ElliotPanelLiveAdapter::build(fromOriginal, strength, false, "未取得", item.record.original)
                 && ElliotPanelLiveAdapter::build(result.analysis, strength, false, "未取得", item.record.corrected);
-            if (built) {
+            if (hasPair) {
                 ElliotPanelJpyAdapter::apply(conversion, item.record.original, false);
                 ElliotPanelJpyAdapter::apply(conversion, item.record.corrected, false);
-                item.record.reason = TimeUtil::convertTimeFrameToString(result.timeFrame) + " の分析方向をM5へ補正（観測専用）";
+                reason = TimeUtil::convertTimeFrameToString(result.timeFrame) + " の分析方向をM5へ補正（観測専用）";
             } else {
-                item.record.state = "SNAPSHOT_UNAVAILABLE";
-                item.record.reason = "補正前後の表示情報を固定できませんでした。";
                 item.record.original.clear();
                 item.record.corrected.clear();
             }
         }
+
+        M5CorrectionOutcome::apply(item.record, result.state, hasPair, true, reason, "");
         if (iTime(item.record.symbolName, PERIOD_M5, 0) != item.record.barTime) {
             item.record.state = "ANALYSIS_FAILED";
             item.record.reason = "補正処理中にM5境界が変化したため、補正結果を破棄しました。元観測は保存します。";

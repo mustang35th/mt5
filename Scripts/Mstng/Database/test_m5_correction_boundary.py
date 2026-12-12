@@ -18,8 +18,11 @@ CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationCorrectionCa
 
 def capture_scenarios(scenarios):
     source = body(CAPTURE.read_text(encoding='utf-8-sig'), 'M5ObservationCorrectionItem *capture(')
+    outcome = CAPTURE.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
+    source = ('const M5CorrectionOutcome={apply(fromRecord,fromState,fromHasPair,fromObservation,fromReason,fromRejectReason){'
+              + body(outcome, 'static void apply(') + '}};\n' + source)
     source = source.replace('::', '.').replace('(int)', '').replace('(long)', '')
-    source = re.sub(r'\b(?:ulong|bool|M5ObservationCorrectionItem)\s+\*?(\w+)\s*=', r'let \1 =', source)
+    source = re.sub(r'\b(?:ulong|bool|string|M5ObservationCorrectionItem)\s+\*?(\w+)\s*=', r'let \1 =', source)
     for kind in ('M5DirectionCorrectionResult', 'CurrencyStrengthExecutionInfo', 'JpyPipConversion'):
         source = re.sub(r'\b' + kind + r' (\w+);', r'let \1 = new ' + kind + '();', source)
     harness = r'''
@@ -132,6 +135,11 @@ class CorrectionBoundaryTests(unittest.TestCase):
                 self.assertNotIn('M5境界', record['reason'])
                 self.assertEqual(record['original']['rowCount'], 7 if state == 'APPLIED' else 0)
                 self.assertEqual(record['corrected']['rowCount'], 7 if state == 'APPLIED' else 0)
+        self.assertEqual([result['item']['record']['reason'] for result in results[1:]], [
+            'H1 の分析方向をM5へ補正（観測専用）', '補正なし：対象上位足はM5と同方向です。',
+            '補正対象外：逆方向の上位足が複数あります。', 'resolved',
+            '補正波動の再分析に失敗しました。', '補正前後の表示情報を固定できませんでした。',
+        ])
         self.assertEqual(results[2]['analyzeCalls'], 0)
         self.assertEqual(results[3]['analyzeCalls'], 0)
         self.assertEqual(results[1]['item']['record']['barTime'], 600)

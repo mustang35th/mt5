@@ -178,6 +178,7 @@ public class CodecTest:MqlApi {
 
     def test_capture_keeps_real_results_filters_bars_and_recovers_save_failure(self):
         recorder = RECORDER.read_text(encoding='utf-8-sig')
+        outcome = RECORDER.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
         capture = panel.syntax(method(recorder, 'capture'))
         capture = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', capture)
         capture = capture.replace('ZeroMemory(record);', '')
@@ -194,6 +195,10 @@ public class Mtf3In3AlertResult {public bool isJudge,isAlert,isEntryEvaluated,is
 public class Strategy {public ElliotAll selected;public bool pending;public string reject="";public Mtf3In3AlertResult result=new Mtf3In3AlertResult();public int getCorrectionTimeFrame(){return 16385;}public ElliotAll getJudgmentElliotAll(){return selected;}public string getJudgmentAnalysisRejectReason(){return reject;}public bool isJudgmentPreparationPending(){return pending;}public Mtf3In3AlertResult getAlertResult(){return result;}}
 public class Store:MqlApi {public bool fail;public List<ZigZagElliotCorrectionRecord> records=new List<ZigZagElliotCorrectionRecord>();public long getRunId(){return 1;}public bool save(ZigZagElliotCorrectionRecord record){if(fail)return false;records.Add(Clone(record));return true;}}
 public class Logger {public void info(string name,string text){}public void error(string name,string text){}}
+public class M5CorrectionOutcome {
+ public static void apply(ZigZagElliotCorrectionRecord fromRecord,string fromState,bool fromHasPair,bool fromObservation,string fromReason,string fromRejectReason){
+''' + method(outcome, 'apply') + r'''}
+}
 public class CaptureTest:MqlApi {
  bool enabled=true;long saveStart=600,lastSavedBar;int savedCount,failedCount;Store database=new Store();Logger logger=new Logger();
  const string __FUNCTION__="capture";const int TIME_DATE=1,TIME_SECONDS=2;
@@ -220,6 +225,7 @@ public class CaptureTest:MqlApi {
   capture(original,strategy,pair);Check(savedCount==2&&database.records[1].isAlert&&!database.records[1].isEntry&&database.records[1].entryResult=="FE rejected","retry retains actual rejection");
   original.elliotCurrent.currentOhlcBarTime=1200;pair.available=false;strategy.selected=null;strategy.reject="M5_CORRECTION_ANALYSIS_FAILED";
   capture(original,strategy,pair);Check(database.records[2].state=="ANALYSIS_FAILED"&&database.records[2].original.rowCount==0,"failure has no old panel");
+  Check(database.records[2].reason=="補正後の波動分析に失敗しました。 / M5_CORRECTION_ANALYSIS_FAILED","retain rejection code");
   original.elliotCurrent.currentOhlcBarTime=1500;enabled=false;capture(original,strategy,pair);Check(savedCount==3,"disabled path saves nothing");
  }
 }
