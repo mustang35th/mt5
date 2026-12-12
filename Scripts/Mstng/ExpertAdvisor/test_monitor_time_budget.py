@@ -19,6 +19,11 @@ class MonitorTimeBudgetTests(unittest.TestCase):
         body = body.replace('__FUNCTION__', '"processNext"')
         body = body.replace('ZigZagElliotMonitorResult result;',
                             'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
+        body = body.replace("(*state,", "(state,")
+        applier = syntax((MONITOR / "ZigZagElliotMonitorResultApplier.mqh").read_text(encoding="utf-8-sig"))
+        applier = applier[applier.index("class ZigZagElliotMonitorResultApplier"):applier.rindex("};") + 1]
+        applier = applier.replace("public:", "").replace("static ", "public static ")
+        applier = applier.replace("ResultApplier {", "ResultApplier : Api {").replace("ENUM_ZIGZAG_MONITOR_NOTIFY", "int")
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -85,6 +90,7 @@ public class Evaluator : Api {
  }
 }
 public class Logger {public void info(string method,string message){}}
+''' + applier + r'''
 public class Controller : Api {
  public bool initialized=true,executing,monitoring=true,autoOpen=true;
  public ZigZagElliotMonitorScanCycle scanCycle=new ZigZagElliotMonitorScanCycle();

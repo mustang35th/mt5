@@ -3,12 +3,12 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultApplier.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluator.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorScanCycle.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSelection.mqh>
@@ -167,33 +167,13 @@ public:
                     continue;
                 }
 
-                this.progress.activeSymbol = "";
-                this.progress.lastSymbol = state.canonicalSymbolName;
-                this.progress.lastDurationMs = result.durationMs;
-                state.result = result;
-                state.displayDirty = true;
+                bool entry = ZigZagElliotMonitorResultApplier::apply(*state, result, this.progress);
                 this.lastEvaluationTime = result.evaluatedAtSrv;
-                if (result.completed) {
-                    state.baselineReady = true;
-                }
-
-                if (result.status == ZIGZAG_MONITOR_ENTRY) {
-                    state.lastEntryTime = result.evaluatedAtSrv;
-                    state.lastEntryIsBuy = result.isBuy;
-
-                    // ENTRY通知は従来どおり行い、チャート選定は全件完了まで保留する。
+                if (entry) {
                     this.updateView(false, false);
                     bool isGmo = this.targetRegistry.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
-                    ZigZagElliotMonitorNotification::notify(this.config.entryNotificationMode,
-                        state.canonicalSymbolName, isGmo, result);
-
-                    if (!this.autoOpen) {
-                        state.chartStatus = "自動表示OFF";
-                    } else {
-                        state.chartStatus = "選定待ち";
-                    }
-
-                    state.displayDirty = true;
+                    ZigZagElliotMonitorResultApplier::notifyEntry(*state, this.config.entryNotificationMode,
+                        isGmo, this.autoOpen);
                 }
 
                 changed = true;
