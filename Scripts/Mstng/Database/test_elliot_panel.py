@@ -341,7 +341,7 @@ def panel_fixture():
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += controls_fixture(controls)
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
-    body += drawing_fixture("ElliotPanelDetailView")
+    body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
     enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
     for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_ACTION\s*\{([^}]+)\}", code_only(enum_source)):
@@ -1280,6 +1280,16 @@ public class SplitFormatterFixture {
         Check(Text("Panel-Title").Contains("保存") && Text("Panel-DetailTitle")=="波動詳細パネル｜M5","same panel switches title, rows and selected details");
         Check(Objects.ContainsKey("Panel-Previous") && Objects.ContainsKey("Panel-Next") && Objects.ContainsKey("Panel-Live"),"saved navigation and current button appear together");
         Check(Text("Panel-StrengthTitle").Contains("履歴") && Number("Panel-StrengthLongMedium3",OBJPROP_COLOR)==clrAqua && Number("Panel-StrengthLongMedium4",OBJPROP_COLOR)==clrHotPink,"saved strength source and independent gap/delta colors retained");
+        saved.strength.mediumShort.valid=true;saved.strength.mediumShort.comparable=false;
+        saved.strength.mediumShort.gap=-2;saved.strength.mediumShort.delta=3;
+        panel.updateSaved(saved);
+        Check(Text("Panel-StrengthMediumShort4")=="比較なし" && Number("Panel-StrengthMediumShort4",OBJPROP_COLOR)==clrSilver
+            && Number("Panel-StrengthMediumShort3",OBJPROP_COLOR)==clrHotPink,"missing comparison preserves gap only");
+        saved.strength.mediumShort.valid=false;panel.updateSaved(saved);
+        Check(Text("Panel-StrengthMediumShort3")=="未記録","missing period clears stale gap");
+        saved.strength.enabled=false;panel.updateSaved(saved);
+        Check(Text("Panel-StrengthStatus")=="通貨強弱OFF" && !Objects.ContainsKey("Panel-StrengthLongMedium3"),"disabled strength clears rows");
+        saved.strength.enabled=true;panel.updateSaved(saved);
         panel.onObjectClick("Panel-Row15-ElliotMainWave");
         int objectCount=Objects.Count;
         live.symbolName="LIVE-B";live.frames[7].row.mainWave="5";
