@@ -4,6 +4,7 @@
 #include <Mstng\Draw\DrawElliotTable.mqh>
 #include <Mstng\Draw\ElliotPanelControls.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelDetailView.mqh>
 #include <Mstng\Draw\ElliotPanelElements.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\ElliotPanelStatistics.mqh>
@@ -397,10 +398,10 @@ public:
         this.drawTable(data, layout);
         this.statistics.draw(data, layout, this.controls, this.elements);
         if (layout.showDetails) {
-            this.drawDetails(data.frames[selectedIndex], data.digits, layout);
+            this.details.drawDetails(data.frames[selectedIndex], data.digits, layout, this.elements);
             this.drawStrength(data.strength, layout);
             if (layout.extraCount > 0) {
-                this.drawExtras(data.frames[selectedIndex], layout);
+                this.details.drawExtras(data.frames[selectedIndex], layout, this.elements);
             }
         }
 
@@ -473,6 +474,9 @@ private:
 
     /** 現在の描画世代で各欄が共有する描画先。 */
     ElliotPanelElements elements;
+
+    /** 選択した時間足の詳細欄。 */
+    ElliotPanelDetailView details;
 
     /** H1・H4の統計欄。 */
     ElliotPanelStatistics statistics;
@@ -990,104 +994,6 @@ private:
     }
 
     /**
-     * 波動詳細パネルに選択した時間足を表示する。現在・保存とも値幅の次にJPY換算を追加する。
-     */
-    void drawDetails(const ElliotPanelFrame &fromFrame, const int fromDigits, const ElliotPanelLayout &fromLayout) {
-        this.elements.drawText("DetailTitle", "波動詳細パネル｜" + fromFrame.row.timeFrameLabel,
-            fromLayout.contentLeft, fromLayout.detailTop, 244, 11, clrWhiteSmoke);
-        this.elements.drawText("DetailMovement", "値動き：" + ElliotTableFormatter::cellText(fromFrame.row, 3, fromDigits),
-            fromLayout.contentLeft + 250, fromLayout.detailTop, fromLayout.contentWidth - 250,
-            10, clrSilver, fromFrame.movementTooltip);
-        if (fromLayout.parentComparisonHeight > 0) {
-            this.drawParentComparison(fromFrame, fromDigits, fromLayout);
-        }
-
-        string labels[] = {"主波", "副次波", "元波", "確定状態", "補完状態", "前推進波の副",
-            "F", "FE", "値幅", "ポイント価格", "ポイント時刻", "波動方向", "JPY換算"};
-        for (int i = 0; i < fromLayout.detailCount; i++) {
-            int position = i;
-            if (fromLayout.detailCount == 13 && i >= 9) {
-                position = i + 1;
-                if (i == 12) {
-                    position = 9;
-                }
-            }
-
-            string value = detailValue(fromFrame, i, fromDigits);
-            string tooltip = labels[i] + ": " + value;
-            if (i == 12) {
-                tooltip = fromFrame.jpyPipsTooltip;
-            }
-
-            color valueColor = clrWhiteSmoke;
-            if ((i == 8 || i == 12) && fromFrame.row.rangeWarningText != "") {
-                tooltip += "\n" + fromFrame.row.rangeWarningText;
-                if (fromFrame.row.rangeWarning) {
-                    valueColor = clrYellow;
-                }
-            }
-
-            this.elements.drawText("DetailLabel" + IntegerToString(i), labels[i], fromLayout.getDetailLeft(position),
-                fromLayout.getDetailRowTop(position), 100, 10, clrSilver, tooltip);
-            this.elements.drawText("DetailValue" + IntegerToString(i), value, fromLayout.getDetailValueLeft(position),
-                fromLayout.getDetailRowTop(position), fromLayout.getDetailValueWidth(), 10, valueColor, tooltip);
-        }
-    }
-
-    /**
-     * 親区間と従来の最新ポイント値を別行で表示する。
-     * 最新点のF/FEは従来の元ポイント列の値であり、副次波列で再計算した比率とは区別する。
-     */
-    void drawParentComparison(const ElliotPanelFrame &fromFrame, const int fromDigits,
-            const ElliotPanelLayout &fromLayout) {
-        string tooltip = ElliotTableFormatter::parentTooltip(fromFrame.row, fromDigits);
-        string summary = ElliotTableFormatter::parentSummaryText(fromFrame.row);
-        if (!fromFrame.row.hasParentWave) {
-            summary = ElliotTableFormatter::parentGroupText(fromFrame.row, 0);
-            tooltip = "同じ時間足の親波：" + summary;
-        }
-
-        color parentColor = clrSilver;
-        if (fromFrame.row.hasParentWave) {
-            tooltip += "\n起点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromFrame.row.parentStartTime)
-                + "\n終点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromFrame.row.parentEndTime);
-            if (fromFrame.row.parentIsUptrend == 1) {
-                parentColor = clrAqua;
-            } else if (fromFrame.row.parentIsUptrend == 0) {
-                parentColor = clrHotPink;
-            }
-        }
-
-        this.elements.drawText("ParentComparison", "親波    " + summary,
-            fromLayout.contentLeft, fromLayout.detailTop + 24, fromLayout.contentWidth, 10, parentColor, tooltip);
-        string latest = "最新点  " + fromFrame.row.mainWave;
-        if (StringLen(fromFrame.row.subWave) > 0) {
-            latest += "." + fromFrame.row.subWave;
-        }
-
-        latest += "  " + ElliotTableFormatter::elliotCellText(fromFrame.row, 7, fromDigits)
-            + "  /  " + ElliotTableFormatter::elliotCellText(fromFrame.row, 8, fromDigits);
-        this.elements.drawText("LatestComparison", latest, fromLayout.contentLeft, fromLayout.detailTop + 46,
-            fromLayout.contentWidth, 10, clrWhiteSmoke,
-            "従来の最新ポイント値。F/FEは元ポイント列の基準、値幅は直前ポイントとの差。\n" + latest);
-    }
-
-    /**
-     * 追加オシレーターを選択行の詳細末尾へ表示する。
-     */
-    void drawExtras(const ElliotPanelFrame &fromFrame, const ElliotPanelLayout &fromLayout) {
-        this.elements.drawText("ExtraTitle", "追加指標", fromLayout.contentLeft, fromLayout.extrasTop,
-            fromLayout.contentWidth, 10, clrWhiteSmoke);
-        for (int i = 0; i < fromLayout.extraCount; i++) {
-            this.elements.drawText("ExtraLabel" + IntegerToString(i), fromFrame.extraLabels[i],
-                fromLayout.getDetailLeft(i), fromLayout.getExtraRowTop(i), 100, 10, clrSilver);
-            this.elements.drawText("ExtraValue" + IntegerToString(i), fromFrame.extraValues[i],
-                fromLayout.getDetailValueLeft(i), fromLayout.getExtraRowTop(i),
-                fromLayout.getDetailValueWidth(), 10, fromFrame.extraColors[i]);
-        }
-    }
-
-    /**
      * 通貨強弱パネルに取得元と長中期・中短期の保存値または現在値を描画する。
      */
     void drawStrength(const ElliotPanelStrength &fromStrength, const ElliotPanelLayout &fromLayout) {
@@ -1160,114 +1066,6 @@ private:
             this.elements.drawText("Strength" + fromKey + IntegerToString(i), values[i],
                 fromLayout.getStrengthLeft(i), fromTop, fromLayout.getStrengthTextWidth(), 10, textColor);
         }
-    }
-
-    /**
-     * 保存の欠損と取得済みゼロを区別して詳細値を整形する。
-     */
-    static string detailValue(const ElliotPanelFrame &fromFrame, const int fromIndex, const int fromDigits) {
-        if (fromIndex == 12) {
-            return fromFrame.jpyPipsText;
-        }
-
-        if (!fromFrame.row.hasData) {
-            return "未記録";
-        }
-
-        if (fromIndex == 0) {
-            return recordedText(fromFrame.row.mainWave);
-        }
-        if (fromIndex == 1) {
-            if (StringLen(fromFrame.row.subWave) == 0) {
-                return "なし";
-            }
-
-            return fromFrame.row.subWave;
-        }
-        if (fromIndex == 2) {
-            return recordedText(fromFrame.row.originalWave);
-        }
-        if (fromIndex == 3) {
-            return stateText(fromFrame.row.isConfirmed, "確定", "未確定");
-        }
-        if (fromIndex == 4) {
-            return stateText(fromFrame.row.isAdded, "補完 ★", "通常");
-        }
-        if (fromIndex == 5) {
-            if (fromFrame.row.previousMotiveSubElliotIndex < 0) {
-                return "未記録";
-            }
-            if (fromFrame.row.previousMotiveSubElliotIndex == 0) {
-                return "なし";
-            }
-
-            return IntegerToString(fromFrame.row.previousMotiveSubElliotIndex) + "副";
-        }
-        if (fromIndex == 6) {
-            return numberText(fromFrame.row.pointFibonacciPercent, fromFrame.row.hasPointFibonacciPercent, 1, "%");
-        }
-        if (fromIndex == 7) {
-            return numberText(fromFrame.row.pointFibonacciExpansionPercent,
-                fromFrame.row.hasPointFibonacciExpansionPercent, 1, "%");
-        }
-        if (fromIndex == 8) {
-            return numberText(fromFrame.row.pointPipsDiff, fromFrame.row.hasPointPipsDiff, 1, " pips");
-        }
-        if (fromIndex == 9) {
-            return numberText(fromFrame.row.pointRate, fromFrame.row.hasPointRate, fromDigits, "");
-        }
-        if (fromIndex == 10) {
-            if (fromFrame.pointJstTime > 0) {
-                return "JST " + TimeUtil::formatYyyymmddhhmiss(fromFrame.pointJstTime);
-            }
-            if (fromFrame.pointTime > 0) {
-                return "SRV " + TimeUtil::formatYyyymmddhhmiss(fromFrame.pointTime);
-            }
-
-            return "未記録";
-        }
-        if (fromIndex == 11) {
-            return stateText(fromFrame.row.isUptrend, "上昇 ▲", "下降 ▼");
-        }
-
-        return "";
-    }
-
-    /**
-     * 未取得状態を維持した数値を返す。
-     */
-    static string numberText(const double fromValue, const bool fromHasValue,
-            const int fromDigits, const string fromSuffix) {
-        if (!fromHasValue) {
-            return "未記録";
-        }
-
-        return DoubleToString(fromValue, fromDigits) + fromSuffix;
-    }
-
-    /**
-     * 空または未設定のラベルを未記録へ変換する。
-     */
-    static string recordedText(const string fromText) {
-        if (StringLen(fromText) == 0) {
-            return "未記録";
-        }
-
-        return fromText;
-    }
-
-    /**
-     * 三状態のフラグを表示名へ変換する。
-     */
-    static string stateText(const int fromValue, const string fromTrue, const string fromFalse) {
-        if (fromValue == 1) {
-            return fromTrue;
-        }
-        if (fromValue == 0) {
-            return fromFalse;
-        }
-
-        return "未記録";
     }
 
     /**

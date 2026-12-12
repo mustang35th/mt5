@@ -341,6 +341,7 @@ def panel_fixture():
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += controls_fixture(controls)
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
+    body += drawing_fixture("ElliotPanelDetailView")
     enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
     for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_ACTION\s*\{([^}]+)\}", code_only(enum_source)):
@@ -1113,6 +1114,13 @@ public class EventFixture : MqlApi {
         Check(Text("Panel-Row5-ElliotJpyPips")=="-18.8p" && Objects["Panel-Row5-ElliotJpyPips"].texts[OBJPROP_TOOLTIP]=="Current USDJPY Bid 150","live JPY value and current-rate explanation reach list");
         panel.onObjectClick("Panel-Row5-ElliotJpyPips");
         Check(Text("Panel-DetailLabel12")=="JPY換算" && Text("Panel-DetailValue12")=="-18.8 pips","live row selection exposes the same conversion in details");
+        int[] order={0,1,2,3,4,5,6,7,8,12,9,10,11};
+        for(int i=1;i<order.Length;i++){
+            string previous="Panel-DetailLabel"+order[i-1],current="Panel-DetailLabel"+order[i];
+            Check(Number(previous,OBJPROP_YDISTANCE)<Number(current,OBJPROP_YDISTANCE)
+               || (Number(previous,OBJPROP_YDISTANCE)==Number(current,OBJPROP_YDISTANCE)
+                   && Number(previous,OBJPROP_XDISTANCE)<Number(current,OBJPROP_XDISTANCE)),"detail order "+i);
+        }
         string[] keys={"Direction","MainWave","SubWave","OriginalWave","Confirmed","Added","PreviousSub","Fibonacci","Pips","Price"};
         string[] values={"▼","3","iii","5","未確定","★","3","FE 161.8%","-12.5p","159.234"};
         string[] headers={"向","主","副","元","確定","補","前副","F／FE","pips","価格"};
