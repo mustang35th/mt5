@@ -1,6 +1,7 @@
 ﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 
+#include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\DrawCachedLabel.mqh>
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
@@ -178,7 +179,7 @@ public:
             this.markerPositionCache.clear();
         }
         M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
-        int selectedIndex = this.findRecordIndex(fromRecords, this.selectedTime);
+        int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
         if (ratesReady && period != PERIOD_H1) {
             for (int i = 0; i < recordCount; i++) {
                 bool positioned = this.prepareMarkerPosition(fromRecords[i], i, width, height, period, fromTiming);
@@ -270,7 +271,7 @@ public:
             return false;
         }
 
-        int recordIndex = this.findRecordIndex(fromRecords, recordTime);
+        int recordIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, recordTime);
         if (recordIndex < 0) {
             return false;
         }
@@ -441,34 +442,6 @@ private:
      */
     string markerName(const datetime fromTime) {
         return this.prefix + "Marker-" + IntegerToString((long)fromTime);
-    }
-
-    /**
-     * 時刻昇順の表示用観測配列から完全一致する時刻を二分探索する。
-     * 未記録枠も対象とし、対象なし・未選択時は-1を返す。
-     */
-    int findRecordIndex(const M5ObservationHistoryRecord &fromRecords[], const datetime fromTime) {
-        if (fromTime <= 0) {
-            return -1;
-        }
-
-        int leftIndex = 0;
-        int rightIndex = ArraySize(fromRecords) - 1;
-        while (leftIndex <= rightIndex) {
-            int middleIndex = leftIndex + (rightIndex - leftIndex) / 2;
-            datetime recordTime = fromRecords[middleIndex].barTime;
-            if (recordTime == fromTime) {
-                return middleIndex;
-            }
-
-            if (recordTime < fromTime) {
-                leftIndex = middleIndex + 1;
-            } else {
-                rightIndex = middleIndex - 1;
-            }
-        }
-
-        return -1;
     }
 
     /**

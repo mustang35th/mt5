@@ -5,7 +5,7 @@ import unittest
 from test_elliot_panel import API
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 from test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
-from test_m5_observation_history_reader import DRAWER, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
+from test_m5_observation_history_reader import DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "shorten",
-            "prepareMarkerSearch", "showRecord", "findRecordIndex", "clearHover"))
+            "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
@@ -252,7 +252,7 @@ public class Fixture : MqlApi {
   Check(ElliotPanelSavedAdapter.builds==before+1,"update start is inclusive");
   return "PASS panel cache";
  }
-'''+rate_cache_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
+'''+rate_cache_fixture()+record_search_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"
         result = run_csharp(source, "(New-Object Fixture).Run(); (New-Object Fixture).RunPanelCache(); (New-Object Fixture).RunPositions()")
         self.assertIn("PASS positions", result)
         self.assertIn("PASS panel cache", result)

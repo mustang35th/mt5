@@ -44,7 +44,7 @@ using System;
 public class M5ObservationHistoryRecord {public long barTime,id,runId;public string runUid,snapshotHash;}
 public class Lookup {
  static int ArraySize<T>(T[] items){return items.Length;}
-''' + observation.extracted_methods(reader, ('findObservation',)) + r'''
+''' + observation.record_search_fixture() + observation.extracted_methods(reader, ('findObservation',)) + r'''
  public static string Run(){
   var rows=new M5ObservationHistoryRecord[2000];
   for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{

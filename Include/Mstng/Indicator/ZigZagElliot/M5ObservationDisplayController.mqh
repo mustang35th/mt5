@@ -3,6 +3,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
+#include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
@@ -339,19 +340,8 @@ private:
             return;
         }
 
-        datetime selectedTime = this.panel.getSavedTime();
-        int first = 0;
-        int last = ArraySize(this.records);
-        while (first < last) {
-            int middle = first + (last - first) / 2;
-            if (this.records[middle].barTime < selectedTime) {
-                first = middle + 1;
-            } else {
-                last = middle;
-            }
-        }
-
-        if (first >= ArraySize(this.records) || this.records[first].barTime != selectedTime) {
+        int first = M5ObservationRecordSearch::findRecordIndex(this.records, this.panel.getSavedTime());
+        if (first < 0) {
             return;
         }
 

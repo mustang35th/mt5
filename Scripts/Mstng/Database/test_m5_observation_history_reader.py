@@ -152,6 +152,13 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def record_search_fixture():
+    source = READER.with_name("M5ObservationRecordSearch.mqh").read_text(encoding="utf-8-sig")
+    return ("public static class M5ObservationRecordSearch {"
+            "static int ArraySize<T>(T[] rows){return rows.Length;}"
+            + extracted_methods(source, ("findRecordIndex",)) + "}\n")
+
+
 def saved_panel_cache_fixture(data_type="ElliotPanelData"):
     forwarding = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
         "prepareSavedPanelData", "invalidateSavedPanel",
@@ -982,21 +989,23 @@ public class SearchFixture {
   for(int i=0;i<rows.Length;i++)rows[i]=new M5ObservationHistoryRecord{barTime=3600+i*300,id=i};
   foreach(int index in new[]{0,1,999,1998,1999}){
    M5ObservationHistoryRecord.reads=0;
-   Check(findRecordIndex(rows,3600+index*300)==index,"exact time including ID-zero slot");
+   Check(M5ObservationRecordSearch.findRecordIndex(rows,3600+index*300)==index,"exact time including ID-zero slot");
    Check(M5ObservationHistoryRecord.reads<=11,"2000 records require at most 11 timestamp reads");
   }
   foreach(long time in new long[]{300,3601,603600}){
    M5ObservationHistoryRecord.reads=0;
-   Check(findRecordIndex(rows,time)==-1 && M5ObservationHistoryRecord.reads<=11,"missing time never chooses nearby record");
+   Check(M5ObservationRecordSearch.findRecordIndex(rows,time)==-1 && M5ObservationHistoryRecord.reads<=11,"missing time never chooses nearby record");
   }
-  Check(findRecordIndex(rows,0)==-1 && findRecordIndex(rows,-1)==-1,"unselected and invalid time");
-  Check(findRecordIndex(new M5ObservationHistoryRecord[0],3600)==-1,"empty range");
+  Check(M5ObservationRecordSearch.findRecordIndex(rows,0)==-1 && M5ObservationRecordSearch.findRecordIndex(rows,-1)==-1,"unselected and invalid time");
+  Check(M5ObservationRecordSearch.findRecordIndex(new M5ObservationHistoryRecord[0],3600)==-1,"empty range");
+  var duplicate=new[]{rows[0],rows[1],rows[1],rows[1],rows[2]};
+  Check(M5ObservationRecordSearch.findRecordIndex(duplicate,3900)==1,"first matching record");
   var shifted=new[]{rows[999],rows[1999]};
-  Check(findRecordIndex(shifted,603300)==1,"changed range resolves new index by timestamp");
+  Check(M5ObservationRecordSearch.findRecordIndex(shifted,603300)==1,"changed range resolves new index by timestamp");
   return "PASS";
  }
 '''
-        source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), ("findRecordIndex",)) + "}"
+        source += record_search_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object SearchFixture).Run()"))
 
     def test_navigation_skips_missing_and_offscreen_records_and_keeps_selected_frame(self):
@@ -1131,9 +1140,9 @@ public class NavigationFixture {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName", "navigationGapText", "findRecordIndex",
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
         ))
-        adapted += methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
+        adapted += record_search_fixture() + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")
         self.assertRegex(output, r"PASS \d+ navigation assertions")
 
