@@ -11,7 +11,7 @@ from test_m5_observation_history_reader import DRAWER, record_search_fixture, ex
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "draw", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
+            "draw", "checkMarkerObjects", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "shorten",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
@@ -185,6 +185,27 @@ public class Fixture : MqlApi {
    Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-expected)+" "),"position reuse count");
   };
   verify(391);verify(0);
+  DrawChartObjectRegistry.registryTick+=15000;verify(0);
+  var audited=new HashSet<string>(Events.Where(e=>e.StartsWith("find:")));
+  Check(audited.Count==33 && Events.Count(e=>e.StartsWith("find:"))==33,"first slice bounds lookups including ensure");
+  ResetCounts();Check(!checkMarkerObjects() && Events.Count==0,"same tick does not advance audit");
+  for(int i=1;i<12;i++){
+   DrawChartObjectRegistry.registryTick+=1000;
+   ResetCounts();Check(!checkMarkerObjects(),"idle slice needs no redraw");
+   Check(Events.Count<=33,"bounded idle lookups");
+   foreach(string entry in Events.Where(e=>e.StartsWith("find:")))audited.Add(entry);
+  }
+  Check(audited.Count==392,"one sweep covers 391 markers and status");
+  string removed="Saved-Marker-"+rows.Last().barTime;
+  ObjectDelete(0,removed);bool missing=false;
+  for(int i=0;i<12 && !missing;i++){
+   DrawChartObjectRegistry.registryTick+=1000;
+   missing=checkMarkerObjects();
+  }
+  Check(missing,"missing last marker found without a DB redraw");
+  verify(0);Check(Objects.ContainsKey(removed) && CreateCalls==1 && markerCount==391,"immediate recovery during throttle");
+  DrawChartObjectRegistry.registryTick+=1000;verify(0);
+  Check(Events.Count(e=>e.StartsWith("find:"))<=33,"ensure does not rescan deferred markers");
   panel.saved=true;panel.time=3900;rows[0].correctionState="APPLIED";verify(0);
   Check(Objects["Saved-Marker-3600"].texts[OBJPROP_TEXT]=="◆" && Objects["Saved-Marker-3900"].numbers[OBJPROP_COLOR]==clrGold,
    "correction and selection refresh even on cached positions");

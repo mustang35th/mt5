@@ -236,6 +236,8 @@ public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
 public class Drawer {
  public int invalidations;public long panelInvalidStart,panelInvalidEnd;
+ public bool missing;public int checks;
+ public bool checkMarkerObjects(){checks++;return missing;}
  public void invalidateHourRepresentatives(){invalidations++;}
  public void invalidateSavedPanel(long start=0,long end=0){panelInvalidStart=start;panelInvalidEnd=end;}
 }
@@ -481,7 +483,11 @@ public class Fixture {
   now=3000;update(true);Check(reader.reads==2,"explicit chart range change immediate");
   reader.version++;ulong due=now;
   while(!AuxiliaryUpdateSchedule.isDue(due,lastAttemptTick,15000,ChartID(),1,false))due++;
-  now=due-1;update();Check(reader.reads==2,"no read before allocated frame");
+  int before=draws;
+  now=due-2001;update();Check(draws==before && drawer.checks==1,"idle audit without redraw");
+  drawer.missing=true;
+  now=due-1;update();Check(reader.reads==2 && draws==before+1 && drawer.checks==2,"restore missing labels without reading DB");
+  drawer.missing=false;
   now=due+1000;update();Check(reader.reads==3,"next timer checks changed DB");
   update();Check(reader.reads==3,"same-tick OnCalculate does not repeat");
   now+=1000;login++;update();Check(reader.reads==4,"source change bypasses regular frame");

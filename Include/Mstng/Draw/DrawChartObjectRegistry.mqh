@@ -45,13 +45,19 @@ public:
         this.cacheProperties = fromCacheProperties;
         this.currentIndex = -1;
         this.createdObjects = false;
+        this.auditIndex = 0;
+        this.auditTick = 0;
+        this.auditPrepared = false;
     }
 
     /**
      * 今回使用する名前の記録を開始する。
      */
     void begin(const long fromChartId, const bool fromHidden = false) {
+        this.auditPrepared = false;
         if (this.chartId != fromChartId) {
+            this.auditIndex = 0;
+            this.auditTick = 0;
             for (int i = 0; i < ArraySize(this.properties); i++) {
                 this.resetProperties(i);
             }
@@ -67,30 +73,54 @@ public:
     }
 
     /**
-     * 描画要求を送る前に、期限を迎えた既存要素の存在確認だけをまとめる。
-     * 欠落・設定失敗の要素はensureで再確認・復元し、未確認の存在を仮定しない。
+     * 期限を迎えた既存要素を描画前に確認する。分散時は描画のない回にも続きを確認する。
+     * 未作成・欠落・設定失敗の要素はensureで個別に確認する。
+     *
+     * @return 今回の確認で欠落を検出した場合true。
      */
-    void refreshExistingObjects() {
-        if (!this.cacheProperties) {
-            return;
+    bool refreshExistingObjects(const bool fromDistributed = false) {
+        int count = ArraySize(this.names);
+        if (!this.cacheProperties || count == 0) {
+            return false;
         }
 
         ulong currentTick = GetTickCount64();
-        for (int i = 0; i < ArraySize(this.names); i++) {
-            if (!this.properties[i].existenceReady) {
+        int limit = count;
+        if (fromDistributed && count > 32) {
+            // 15秒周期の再描画だけで全件を確認せず、通常の表示範囲確認に合わせて巡回する。
+            this.auditPrepared = true;
+            if (this.auditTick > 0 && currentTick >= this.auditTick && currentTick - this.auditTick < 1000) {
+                return false;
+            }
+
+            this.auditTick = currentTick;
+            limit = (count + 11) / 12;
+        }
+
+        bool missing = false;
+        for (int i = 0; i < limit; i++) {
+            if (this.auditIndex >= count) {
+                this.auditIndex = 0;
+            }
+
+            int index = this.auditIndex++;
+            if (!this.properties[index].existenceReady) {
                 continue;
             }
-            if (currentTick >= this.properties[i].lastExistenceCheckTick
-                    && currentTick - this.properties[i].lastExistenceCheckTick < (ulong)(5000 + i % 16 * 125)) {
+            if (currentTick >= this.properties[index].lastExistenceCheckTick
+                    && currentTick - this.properties[index].lastExistenceCheckTick < (ulong)(5000 + index % 16 * 125)) {
                 continue;
             }
 
-            if (ObjectFind(this.chartId, this.names[i]) >= 0) {
-                this.properties[i].lastExistenceCheckTick = currentTick;
+            if (ObjectFind(this.chartId, this.names[index]) >= 0) {
+                this.properties[index].lastExistenceCheckTick = currentTick;
             } else {
-                this.resetProperties(i);
+                this.resetProperties(index);
+                missing = true;
             }
         }
+
+        return missing;
     }
 
     /**
@@ -131,9 +161,9 @@ public:
         this.used[index] = true;
         ulong currentTick = GetTickCount64();
         if (this.cacheProperties && this.properties[index].existenceReady
-                && currentTick >= this.properties[index].lastExistenceCheckTick
-                && currentTick - this.properties[index].lastExistenceCheckTick
-                    < (ulong)(5000 + index % 16 * 125)) {
+                && (this.auditPrepared || (currentTick >= this.properties[index].lastExistenceCheckTick
+                    && currentTick - this.properties[index].lastExistenceCheckTick
+                        < (ulong)(5000 + index % 16 * 125)))) {
             this.currentIndex = index;
 
             return true;
@@ -255,6 +285,7 @@ public:
      * 描画されなかった要素だけを削除し、使用中の名前を残す。
      */
     bool finish() {
+        this.auditPrepared = false;
         bool success = true;
         int count = 0;
         for (int i = 0; i < ArraySize(this.names); i++) {
@@ -333,6 +364,9 @@ public:
         ArrayFree(this.properties);
         this.currentIndex = -1;
         this.createdObjects = false;
+        this.auditIndex = 0;
+        this.auditTick = 0;
+        this.auditPrepared = false;
     }
 
     /**
@@ -370,6 +404,15 @@ private:
 
     /** 今回の描画で新規作成・復元要求が成功した場合true。 */
     bool createdObjects;
+
+    /** 分散存在確認を再開する位置。 */
+    int auditIndex;
+
+    /** 前回の分散存在確認時刻（ミリ秒）。 */
+    ulong auditTick;
+
+    /** この描画では既存要素を分散確認に任せる場合true。 */
+    bool auditPrepared;
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];

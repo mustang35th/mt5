@@ -356,7 +356,7 @@ private:
         bool refresh = this.shouldRefreshObservations(nowTick, fromViewChanged, rangeChanged,
             sourceChanged, clockRewound, barChanged);
         if (!refresh) {
-            if (fromViewChanged) {
+            if (fromViewChanged || (!rangeChanged && this.drawer.checkMarkerObjects())) {
                 this.redraw();
             }
 

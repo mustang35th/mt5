@@ -112,6 +112,13 @@ public:
     }
 
     /**
+     * 表示範囲の確認時も保存マーカーの存在確認を進め、欠落時だけ再描画を要求する。
+     */
+    bool checkMarkerObjects() {
+        return this.markerObjects.refreshExistingObjects(true);
+    }
+
+    /**
      * 表示範囲のキャッシュだけを描画し、同じ時刻の目印は変更した設定だけを更新する。
      * 選択は同じM5時刻が残る場合に維持し、不要になった目印だけを削除する。
      *
@@ -201,7 +208,7 @@ public:
 
         // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
         phaseStarted = GetMicrosecondCount();
-        this.markerObjects.refreshExistingObjects();
+        this.checkMarkerObjects();
         M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         for (int i = 0; i < this.markerPositions.getCount(); i++) {
             int markerIndex = this.markerPositions.getRecordIndex(i);
