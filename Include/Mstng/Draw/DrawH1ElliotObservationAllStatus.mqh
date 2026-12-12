@@ -15,6 +15,90 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
+ * M5状態パネルの文字列生成に使った入力。表示の再作成時に無効化する。
+ */
+struct M5ObservationStatusRow {
+    /** 詳細の比較値が有効。 */
+    bool detailReady;
+
+    /** 銘柄。 */
+    string symbol;
+
+    /** 状態。 */
+    H1ElliotObservationAllSymbolStatus state;
+
+    /** 待機数。 */
+    int pending;
+
+    /** 再試行数。 */
+    int retries;
+
+    /** 履歴準備状態。 */
+    bool historyReady;
+
+    /** 詳細説明。 */
+    string message;
+
+    /** 取得品質の比較値が有効。 */
+    bool qualityReady;
+
+    /** 取得品質の対象足。 */
+    datetime barTime;
+
+    /** 同じ足でも再取得時は各項目の有無と値を確認する。 */
+    ZigZagElliotObservationCaptureMetricsEntity metrics;
+
+    /**
+     * 詳細の表示入力が変わった場合だけ記録する。
+     */
+    bool changeDetail(const H1ElliotObservationAllStatus &fromStatus, const int fromIndex) {
+        if (this.detailReady && this.symbol == fromStatus.symbolNames[fromIndex]
+                && this.state == fromStatus.symbolStatuses[fromIndex]
+                && this.pending == fromStatus.symbolPendingCounts[fromIndex]
+                && this.retries == fromStatus.symbolRetryCounts[fromIndex]
+                && this.historyReady == fromStatus.symbolHistoryReady[fromIndex]
+                && this.message == fromStatus.symbolMessages[fromIndex]) {
+            return false;
+        }
+
+        this.symbol = fromStatus.symbolNames[fromIndex];
+        this.state = fromStatus.symbolStatuses[fromIndex];
+        this.pending = fromStatus.symbolPendingCounts[fromIndex];
+        this.retries = fromStatus.symbolRetryCounts[fromIndex];
+        this.historyReady = fromStatus.symbolHistoryReady[fromIndex];
+        this.message = fromStatus.symbolMessages[fromIndex];
+        this.detailReady = true;
+
+        return true;
+    }
+
+    /**
+     * 直近の取得品質またはその対象足が変わった場合だけ記録する。
+     */
+    bool changeQuality(const datetime fromBarTime, const ZigZagElliotObservationCaptureMetricsEntity &fromMetrics) {
+        if (this.qualityReady && this.barTime == fromBarTime
+                && this.metrics.hasAnalysisElapsedMs == fromMetrics.hasAnalysisElapsedMs
+                && this.metrics.analysisElapsedMs == fromMetrics.analysisElapsedMs
+                && this.metrics.hasCaptureElapsedMs == fromMetrics.hasCaptureElapsedMs
+                && this.metrics.captureElapsedMs == fromMetrics.captureElapsedMs
+                && this.metrics.hasAnalysisAttemptCount == fromMetrics.hasAnalysisAttemptCount
+                && this.metrics.analysisAttemptCount == fromMetrics.analysisAttemptCount
+                && this.metrics.hasQuoteTickTimeMsc == fromMetrics.hasQuoteTickTimeMsc
+                && this.metrics.quoteTickTimeMsc == fromMetrics.quoteTickTimeMsc
+                && this.metrics.hasCaptureMarketTime == fromMetrics.hasCaptureMarketTime
+                && this.metrics.captureMarketTime == fromMetrics.captureMarketTime) {
+            return false;
+        }
+
+        this.barTime = fromBarTime;
+        this.metrics = fromMetrics;
+        this.qualityReady = true;
+
+        return true;
+    }
+};
+
+/**
  * 全28通貨H1／M5観測処理の実行状態を固定パネルへ描画するクラス。
  *
  * チャートオブジェクトは初回だけ生成し、状態が変化した場合だけ文字列と
@@ -152,6 +236,14 @@ public:
             }
         }
 
+        ArrayInitialize(this.statusCounts, 0);
+        for (int i = 0; i < 28; i++) {
+            int state = (int)fromStatus.symbolStatuses[i];
+            if (fromStatus.symbolNames[i] != "" && state >= 0 && state < ArraySize(this.statusCounts)) {
+                this.statusCounts[state]++;
+            }
+        }
+
         bool changed = false;
         color headerColor = this.getOverallColor(fromStatus);
         string headerText = this.buildHeaderText(fromStatus);
@@ -200,24 +292,27 @@ public:
 
         if (this.detailVisible) {
             for (int i = 0; i < 28; i++) {
-                string detailText = this.buildDetailText(fromStatus, i);
-                color detailColor = this.getDetailColor(fromStatus, i);
+                if (!this.captureQualityVisible || this.rowInputs[i].changeDetail(fromStatus, i)) {
+                    string detailText = this.buildDetailText(fromStatus, i);
+                    color detailColor = this.getDetailColor(fromStatus, i);
 
-                this.updateLabel(
-                    this.getDetailObjectName(i),
-                    detailText,
-                    detailColor,
-                    this.lastDetailTexts[i],
-                    this.lastDetailColors[i],
-                    changed
-                );
-                string detailTooltip = this.buildDetailTooltip(fromStatus, i);
-                if (this.lastDetailTooltips[i] != detailTooltip) {
-                    ObjectSetString(this.chartId, this.getDetailObjectName(i),
-                        OBJPROP_TOOLTIP, detailTooltip);
-                    this.lastDetailTooltips[i] = detailTooltip;
-                    changed = true;
+                    this.updateLabel(
+                        this.getDetailObjectName(i),
+                        detailText,
+                        detailColor,
+                        this.lastDetailTexts[i],
+                        this.lastDetailColors[i],
+                        changed
+                    );
+                    string detailTooltip = this.buildDetailTooltip(fromStatus, i);
+                    if (this.lastDetailTooltips[i] != detailTooltip) {
+                        ObjectSetString(this.chartId, this.getDetailObjectName(i),
+                            OBJPROP_TOOLTIP, detailTooltip);
+                        this.lastDetailTooltips[i] = detailTooltip;
+                        changed = true;
+                    }
                 }
+
                 if (this.captureQualityVisible) {
                     this.updateCaptureQuality(fromStatus, i, changed);
                 }
@@ -310,6 +405,12 @@ public:
 private:
     /** M5の取得品質を追加表示する場合true。 */
     bool captureQualityVisible;
+
+    /** 文字列の生成を省くための通貨別入力。 */
+    M5ObservationStatusRow rowInputs[28];
+
+    /** 見出し・色・集計行で共有する状態別件数。 */
+    int statusCounts[8];
 
     /** パネルの基準時間足表示。 */
     string anchorTimeFrameText;
@@ -808,14 +909,14 @@ private:
         if (fromRowIndex == 3) {
             return StringFormat(
                 "BASE %d | WAIT %d | RUN %d | RETRY %d | DB %d | OK %d | ERR %d | GAP %d",
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusBase),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusWait),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusRun),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusRetry),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusDatabase),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusOk),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusError),
-                fromStatus.getStatusCount(h1ElliotObservationAllSymbolStatusGap)
+                this.statusCounts[h1ElliotObservationAllSymbolStatusBase],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusWait],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusRun],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusRetry],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusDatabase],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusOk],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusError],
+                this.statusCounts[h1ElliotObservationAllSymbolStatusGap]
             );
         }
 
@@ -911,6 +1012,11 @@ private:
         const int fromIndex,
         bool &fromChanged
     ) {
+        if (!this.rowInputs[fromIndex].changeQuality(fromStatus.symbolCaptureMetricsBarTimes[fromIndex],
+                fromStatus.symbolCaptureMetrics[fromIndex])) {
+            return;
+        }
+
         string text = "-";
         string tooltip = "No captured M5 snapshot";
         datetime barTime = fromStatus.symbolCaptureMetricsBarTimes[fromIndex];
@@ -1004,16 +1110,12 @@ private:
             return "STOPPED";
         }
 
-        if (fromStatus.getStatusCount(
-            h1ElliotObservationAllSymbolStatusError
-        ) > 0) {
+        if (this.statusCounts[h1ElliotObservationAllSymbolStatusError] > 0) {
             return "ERROR";
         }
 
         if (fromStatus.gapCount > 0
-                || fromStatus.getStatusCount(
-            h1ElliotObservationAllSymbolStatusGap
-        ) > 0) {
+                || this.statusCounts[h1ElliotObservationAllSymbolStatusGap] > 0) {
             return "GAP";
         }
 
@@ -1025,19 +1127,13 @@ private:
             return "DB WAIT";
         }
 
-        if (fromStatus.getStatusCount(
-            h1ElliotObservationAllSymbolStatusRun
-        ) > 0) {
+        if (this.statusCounts[h1ElliotObservationAllSymbolStatusRun] > 0) {
             return "ANALYZING";
         }
 
         if (fromStatus.queueSize > 0
-                || fromStatus.getStatusCount(
-            h1ElliotObservationAllSymbolStatusRetry
-        ) > 0
-                || fromStatus.getStatusCount(
-            h1ElliotObservationAllSymbolStatusDatabase
-        ) > 0) {
+                || this.statusCounts[h1ElliotObservationAllSymbolStatusRetry] > 0
+                || this.statusCounts[h1ElliotObservationAllSymbolStatusDatabase] > 0) {
             return "WAITING";
         }
 
@@ -1364,6 +1460,8 @@ private:
         }
 
         for (int i = 0; i < 28; i++) {
+            this.rowInputs[i].detailReady = false;
+            this.rowInputs[i].qualityReady = false;
             this.lastDetailTexts[i] = "";
             this.lastDetailColors[i] = clrNONE;
             this.lastDetailTooltips[i] = "";

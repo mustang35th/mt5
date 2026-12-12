@@ -77,3 +77,45 @@ public class Fixture : Api {
         run_csharp(source, "(New-Object Fixture).Run()")
         self.assertEqual(dao.count("index++;"), 10)
         self.assertIn("this.insertRequests[slot].finish(isExecuted && this.saveParentWave)", dao)
+
+    def test_row_cache_recovers_on_recreate_and_same_bar_changes(self):
+        draw = read(MST / "Draw/DrawH1ElliotObservationAllStatus.mqh")
+        self.assertNotIn("fromStatus.getStatusCount(", draw)
+        self.assertIn("this.rowInputs[i].detailReady = false;", draw)
+        self.assertIn("this.rowInputs[i].qualityReady = false;", draw)
+        row = draw[draw.index("struct M5ObservationStatusRow"):].split("};", 1)[0]
+        row = row.replace("struct M5ObservationStatusRow", "public class Row")
+        row = row.replace("const ", "").replace("&from", "from").replace("datetime", "long")
+        row = row.replace("H1ElliotObservationAllSymbolStatus", "int")
+        row = row.replace("H1ElliotObservationAllStatus", "Status")
+        row = row.replace("ZigZagElliotObservationCaptureMetricsEntity", "Metrics")
+        row = row.replace("    bool change", "    public bool change")
+        run_csharp("""
+using System;
+public class Status {
+ public string[] symbolNames={"EURJPY"},symbolMessages={"Ready"};
+ public int[] symbolStatuses={5},symbolPendingCounts={0},symbolRetryCounts={0};
+ public bool[] symbolHistoryReady={true};
+}
+public struct Metrics {
+ public bool hasQuoteTickTimeMsc,hasCaptureMarketTime,hasAnalysisElapsedMs,hasCaptureElapsedMs,hasAnalysisAttemptCount;
+ public long quoteTickTimeMsc,captureMarketTime,analysisElapsedMs,captureElapsedMs,analysisAttemptCount;
+}
+""" + row + """
+ public static void Check(){
+  var row=new Row();var status=new Status();var metrics=new Metrics();
+  if(!row.changeDetail(status,0)||!row.changeQuality(1,metrics))throw new Exception("initial");
+  if(row.changeDetail(status,0)||row.changeQuality(1,metrics))throw new Exception("unchanged");
+  metrics.hasCaptureElapsedMs=true;
+  if(!row.changeQuality(1,metrics)||row.changeDetail(status,0))throw new Exception("missing vs zero");
+  metrics.captureElapsedMs=8;
+  if(!row.changeQuality(1,metrics)||!row.changeQuality(2,metrics))throw new Exception("quality");
+  status.symbolHistoryReady[0]=false;
+  if(!row.changeDetail(status,0)||row.changeQuality(2,metrics))throw new Exception("history");
+  status.symbolMessages[0]="changed";
+  if(!row.changeDetail(status,0))throw new Exception("tooltip");
+  row.detailReady=false;row.qualityReady=false;
+  if(!row.changeDetail(status,0)||!row.changeQuality(2,metrics))throw new Exception("recreate");
+ }
+}
+""", "[Row]::Check()")
