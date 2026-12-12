@@ -189,45 +189,13 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
-        if (this.config.databaseAlertDisplayEnabled
-                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
-                    || this.marketContext.timeFrame == PERIOD_H1)) {
-            this.databaseAlertDisplayController = new DatabaseAlertDisplayController();
-            if (this.databaseAlertDisplayController == NULL
-                    || !this.databaseAlertDisplayController.initialize(this.marketContext, this.config)) {
-                return INIT_PARAMETERS_INCORRECT;
-            }
-        }
-
-        if (this.config.m5ObservationDisplayEnabled
-                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5
-                    || this.marketContext.timeFrame == PERIOD_H1)) {
-            this.m5ObservationDisplayController = new M5ObservationDisplayController();
-            if (this.m5ObservationDisplayController == NULL
-                    || !this.m5ObservationDisplayController.initialize(this.marketContext, this.config)) {
-                this.logger.error(__FUNCTION__, "M5 observation display settings are invalid");
-                return INIT_PARAMETERS_INCORRECT;
-            }
+        if (!this.initializeDatabaseAlertDisplay() || !this.initializeObservationDisplay()) {
+            return INIT_PARAMETERS_INCORRECT;
         }
 
         SymbolSelect(this.marketContext.symbolName, true);
 
-        if (this.timerMode) {
-            this.analysisSchedule.reset(1);
-            this.analysisSchedule.setLiveSlot(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
-            this.chartRedrawSchedule.reset(GetTickCount64());
-            this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
-            if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.analysisSchedule.getIntervalSeconds())) {
-                this.logger.error(__FUNCTION__, "ZigZagElliot timer initialization failed");
-
-                return INIT_FAILED;
-            }
-        }
-
-        if (!this.timerMode && MQLInfoInteger(MQL_VISUAL_MODE)
-                && this.config.savedPanelAutoReturnSeconds > 0 && !EventSetTimer(1)) {
-            this.logger.error(__FUNCTION__, "ZigZagElliot panel timer initialization failed");
-
+        if (!this.initializeTimer()) {
             return INIT_FAILED;
         }
 
@@ -249,21 +217,8 @@ public:
         }
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        this.chartController.setElliotPanel(this.elliotPanel);
-        this.elliotPanel.setSavedAutoReturnSeconds(this.config.savedPanelAutoReturnSeconds);
-        if (this.databaseAlertDisplayController != NULL) {
-            this.databaseAlertDisplayController.setPanel(this.elliotPanel);
-        }
-
-        if (this.m5ObservationDisplayController != NULL) {
-            this.m5ObservationDisplayController.setPanel(this.elliotPanel);
-        }
-
-        ElliotPanelData waitingPanel;
-        waitingPanel.symbolName = this.marketContext.symbolName;
-        waitingPanel.digits = this.marketContext.digits;
-        waitingPanel.status = "分析データの準備待ち";
-        this.elliotPanel.updateLive(waitingPanel);
+        this.connectElliotPanel();
+        this.showWaitingPanel();
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
@@ -747,6 +702,93 @@ private:
         this.timingDiagnostics.record(fromCurrentTick);
         this.logger.info(__FUNCTION__, this.timingDiagnostics.build(this.updateTimingStats));
         this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
+    }
+
+    /**
+     * 対象時間足で保存アラートの表示が有効な場合だけ初期化する。
+     */
+    bool initializeDatabaseAlertDisplay() {
+        if (this.config.databaseAlertDisplayEnabled
+                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5
+                    || this.marketContext.timeFrame == PERIOD_M15 || this.marketContext.timeFrame == PERIOD_H1)) {
+            this.databaseAlertDisplayController = new DatabaseAlertDisplayController();
+            if (this.databaseAlertDisplayController == NULL
+                    || !this.databaseAlertDisplayController.initialize(this.marketContext, this.config)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 対象時間足で保存M5観測の表示が有効な場合だけ初期化する。
+     */
+    bool initializeObservationDisplay() {
+        if (this.config.m5ObservationDisplayEnabled
+                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5
+                    || this.marketContext.timeFrame == PERIOD_H1)) {
+            this.m5ObservationDisplayController = new M5ObservationDisplayController();
+            if (this.m5ObservationDisplayController == NULL
+                    || !this.m5ObservationDisplayController.initialize(this.marketContext, this.config)) {
+                this.logger.error(__FUNCTION__, "M5 observation display settings are invalid");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 通常時の描画・分析タイマーとビジュアルテスターの自動復帰タイマーを設定する。
+     */
+    bool initializeTimer() {
+        if (this.timerMode) {
+            this.analysisSchedule.reset(1);
+            this.analysisSchedule.setLiveSlot(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
+            this.chartRedrawSchedule.reset(GetTickCount64());
+            this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
+            if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.analysisSchedule.getIntervalSeconds())) {
+                this.logger.error(__FUNCTION__, "ZigZagElliot timer initialization failed");
+
+                return false;
+            }
+        }
+
+        if (!this.timerMode && MQLInfoInteger(MQL_VISUAL_MODE)
+                && this.config.savedPanelAutoReturnSeconds > 0 && !EventSetTimer(1)) {
+            this.logger.error(__FUNCTION__, "ZigZagElliot panel timer initialization failed");
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 現在表示と有効な保存表示に同じ波動パネルを接続する。
+     */
+    void connectElliotPanel() {
+        this.chartController.setElliotPanel(this.elliotPanel);
+        this.elliotPanel.setSavedAutoReturnSeconds(this.config.savedPanelAutoReturnSeconds);
+        if (this.databaseAlertDisplayController != NULL) {
+            this.databaseAlertDisplayController.setPanel(this.elliotPanel);
+        }
+
+        if (this.m5ObservationDisplayController != NULL) {
+            this.m5ObservationDisplayController.setPanel(this.elliotPanel);
+        }
+    }
+
+    /**
+     * 最初の分析が完了するまで銘柄と待機状態を表示する。
+     */
+    void showWaitingPanel() {
+        ElliotPanelData waitingPanel;
+        waitingPanel.symbolName = this.marketContext.symbolName;
+        waitingPanel.digits = this.marketContext.digits;
+        waitingPanel.status = "分析データの準備待ち";
+        this.elliotPanel.updateLive(waitingPanel);
     }
 
     /**

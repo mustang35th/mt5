@@ -272,8 +272,10 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         initialize = code_only(method(self.controller, "initialize"))
         positions = [initialize.index(token) for token in (
             "this.destroy()", "this.historyReadiness.initialize(",
-            "SymbolSelect(", "EventSetTimer(", "this.historyReadiness.requestHistory()",
-            "this.createControllers()",
+            "this.initializeDatabaseAlertDisplay()", "this.initializeObservationDisplay()",
+            "SymbolSelect(", "this.initializeTimer()", "this.historyReadiness.requestHistory()",
+            "this.createControllers()", "new DrawElliotPanel(", "ZigZagElliotDrawBatch drawBatch(",
+            "this.connectElliotPanel()", "this.showWaitingPanel()",
         )]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("this.historyReadiness.reset();", method(self.controller, "destroy"))

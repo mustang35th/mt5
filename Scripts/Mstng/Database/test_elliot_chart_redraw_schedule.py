@@ -1,7 +1,7 @@
 """Run production redraw scheduling and timer gates with a controlled clock."""
 import unittest
 
-from test_m5_observation_history_reader import ROOT, method, run_csharp, block_end, code_only
+from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 from test_elliot_analysis_schedule import analysis_schedule_fixture
 
@@ -23,17 +23,17 @@ def schedule_fixture():
 class ChartRedrawScheduleTests(unittest.TestCase):
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        initialize = method(controller, "initialize")
-        start = initialize.index("if (this.timerMode) {")
-        opening = initialize.index("{", start)
-        timer_block = initialize[start:block_end(code_only(initialize), opening) + 1]
+        timer_block = method(controller, "initializeTimer")
         shutdown = method(controller, "destroy").split("this.rankDeltaBandMouseMove.release();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
 public class ResetState {public void reset(){}public void clear(){}}
 public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
- const int INIT_FAILED=1;const string __FUNCTION__="initialize";
+ const int INIT_FAILED=1,MQL_VISUAL_MODE=1;const string __FUNCTION__="initializeTimer";
+ class Config {public int savedPanelAutoReturnSeconds=60;}
+ Config config=new Config();bool visual;
+ bool MQLInfoInteger(int field){return visual;}
  const int TERMINAL_DATA_PATH=3;static int terminalReads;
  static string TerminalInfoString(int field){Check(field==TERMINAL_DATA_PATH,"terminal key");terminalReads++;return "terminal-01";}
  static long ChartID(){return 42;}
@@ -47,8 +47,7 @@ public class Fixture {
  static void EventKillTimer(){kills++;}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  void Stop(){
-''' + shutdown + "}\nint Start(bool live){Stop();this.timerMode=live;" + timer_block + r'''
- return 0;
+''' + shutdown + "}\nint Start(bool live){Stop();this.timerMode=live;if(!initializeTimer()){return INIT_FAILED;}return 0;}\nbool initializeTimer(){" + timer_block + r'''
  }
  public static string Run(){
   var test=new Fixture();Check(test.Start(true)==0 && test.chartChangeBatchingEnabled && fastCalls==1 && slowCalls==0,"live fast timer");
@@ -57,7 +56,12 @@ public class Fixture {
   slowSuccess=false;Check(test.Start(true)==INIT_FAILED && test.logger.errors==1,"both timers failing reports initialization failure");
   int before=fastCalls+slowCalls;Check(test.Start(false)==0 && !test.chartChangeBatchingEnabled && fastCalls+slowCalls==before,"tester does not register either timer");
   Check(terminalReads==3,"one slot assignment per live startup, none in tester");
-  Check(kills==5,"each lifecycle clears old timer");return "OK";
+  Check(kills==5,"each lifecycle clears old timer");
+  test.visual=true;Check(test.Start(false)==INIT_FAILED && slowCalls==before-fastCalls+1,"visual timer failure");
+  slowSuccess=true;Check(test.Start(false)==0 && slowCalls==before-fastCalls+2,"visual timer starts");
+  test.config.savedPanelAutoReturnSeconds=0;
+  Check(test.Start(false)==0 && slowCalls==before-fastCalls+2,"disabled return does not set a timer");
+  return "OK";
  }
 }
 '''
