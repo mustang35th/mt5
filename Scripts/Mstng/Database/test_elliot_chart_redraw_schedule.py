@@ -96,32 +96,41 @@ public class Fixture {
         source = r'''
 using System;
 public class Api {
- public static ulong now;public static int position;
+ public static ulong now,elapsed;public static int position;
+ public static string trace="";
  public const int stageM5ObservationUpdate=1,stageChartEvent=2,stageLogOutput=3;
  public static ulong GetTickCount64(){return now;}
- public static ulong GetMicrosecondCount(){return now*1000;}
+ public static ulong GetMicrosecondCount(){return now*1000+elapsed;}
  public static long ChartID(){return 42;}
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
 }
 public class Util {public static bool isStrategyTester(){return false;}}
 public class AuxiliaryUpdateSchedule {public static bool isDue(ulong now,ulong last,int interval,long chart,int slot,bool tester){return now-last>=(ulong)interval;}}
-public class ZigZagElliotDrawBatch : IDisposable {public ZigZagElliotDrawBatch(object panel){}public void finish(){}public void Dispose(){}}
-public class Stats {public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){}}
+public class ZigZagElliotDrawBatch : Api, IDisposable {
+ public ZigZagElliotDrawBatch(object panel){}
+ public void finish(){trace+="finish ";elapsed+=17;}
+ public void Dispose(){}
+}
+public class Stats : Api {
+ public ulong auxiliary;
+ public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){trace+="attempt ";auxiliary=aux;}
+}
 public class Dependency : Api {
  public int timerCalls,viewCalls,lastView,m5Calls,bandCalls,cleanupCalls;
  public ulong startSlowOperation(){return GetMicrosecondCount();}
  public void completeSlowOperation(int stage,ulong started){}
  public void beginProcessingTimeUpdateBatch(){}
- public void updateOnTimer(bool mode){timerCalls++;}
- public void updateTimingStatus(Stats stats,int seconds,ulong tick){}
- public bool updateIdle(object data){return false;}
+ public bool redrawOnIdle;
+ public void updateOnTimer(bool mode){timerCalls++;trace+="aux ";elapsed+=23;}
+ public void updateTimingStatus(Stats stats,int seconds,ulong tick){trace+="label ";elapsed+=11;}
+ public bool updateIdle(object data){trace+="idle ";elapsed+=7;return redrawOnIdle;}
  public object getElliotAll(){return null;}
  public bool onChartChange(object data){viewCalls++;lastView=position;return true;}
  public void reposition(){}
  public void update(bool changed){m5Calls++;lastView=position;}
  public string completeUpdateTiming(ulong ended,ulong tick){return "";}
  public void info(string method,string text){}
- public void draw(object history){bandCalls++;lastView=position;}
+ public void draw(object history){bandCalls++;lastView=position;trace+="band ";elapsed+=5;}
  public void acquire(long chart){}
 }
 ''' + schedule_fixture() + analysis_schedule_fixture() + r'''
@@ -142,25 +151,26 @@ public class Controller : Api {
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
- void execute(){executions++;}
- void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed){completions++;}
- void completeRedraw(){redraws++;}
+ void execute(){executions++;trace+="execute ";elapsed+=31;}
+ void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed){
+  Check(label==11,"label timing excludes idle, draw completion and analysis");
+  if(executed){trace+="done-analysis";}else{trace+="done-idle";}
+  completions++;
+ }
+ void completeRedraw(){redraws++;trace+="redraw ";}
  void prepareDatabaseAlertDisplay(){}
  void beginCurrencyStrengthRedrawBatch(){}
  void endCurrencyStrengthRedrawBatch(){}
 '''
         for name, signature in (
             ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
-            ("isExecuteTimerElapsed", "bool isExecuteTimerElapsed()"),
+            ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
+            ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
             ("drawRankDeltaBand", "void drawRankDeltaBand()"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             if name == "onTimer":
-                opening = body.index("{", body.index("if (!this.isExecuteTimerElapsed())"))
-                end = block_end(code_only(body), opening)
-                part = body[opening:end].replace("labelStartMicroseconds", "idleLabelStart").replace("labelMicroseconds", "idleLabelTime")
-                body = body[:opening] + part + body[end:]
                 body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                                     "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
             source += "public " + signature + " {" + body + "}\n"
@@ -168,6 +178,15 @@ public class Controller : Api {
 }
 public class Fixture : Api {
  public static string Run(){
+  var timed=new Controller();timed.chartRedrawSchedule.reset(0);
+  now=10000;trace="";timed.onTimer();
+  Check(trace=="aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
+   "analysis timing includes due band, finishes drawing before measurement and skips idle");
+  timed.chartController.redrawOnIdle=true;now=11000;trace="";timed.onTimer();
+  Check(trace=="aux label idle redraw finish done-idle","waiting updates the label before idle redraw");
+  timed.analysisController=null;now=12000;trace="";timed.onTimer();
+  Check(trace=="aux label finish done-idle","waiting without analysis controller still completes timing");
+
   var controller=new Controller();controller.chartRedrawSchedule.reset(0);
   now=10;position=1;controller.chartRedrawSchedule.request(now);
   now=50;position=2;controller.chartRedrawSchedule.request(now);

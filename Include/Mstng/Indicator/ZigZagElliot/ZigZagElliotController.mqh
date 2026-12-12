@@ -566,49 +566,21 @@ public:
         }
 
         this.chartController.beginProcessingTimeUpdateBatch();
-        ulong auxiliaryStartMicroseconds = GetMicrosecondCount();
-        this.chartController.updateOnTimer(this.timerMode);
-        if (this.rankDeltaRibbon != NULL
-                && AuxiliaryUpdateSchedule::isDue(timerEntryTick, this.lastRankDeltaBandCheck,
-                    10000, ChartID(), 2, Util::isStrategyTester())) {
-            this.drawRankDeltaBand();
-        }
+        ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(timerEntryTick);
+        bool analysisAttempted = this.executeTimerAnalysisIfDue(timerEntryTick, auxiliaryMicroseconds);
 
-        ulong auxiliaryMicroseconds = GetMicrosecondCount() - auxiliaryStartMicroseconds;
-
-        this.analysisSchedule.prepare(this.marketContext.timeFrame);
-
-        if (!this.isExecuteTimerElapsed()) {
-            ulong labelStartMicroseconds = GetMicrosecondCount();
-            this.chartController.updateTimingStatus(
-                this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
-            ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
-
-            if (this.analysisController != NULL
-                    && this.chartController.updateIdle(
-                        this.analysisController.getElliotAll()
-                    )) {
-                this.completeRedraw();
-            }
-
-            drawBatch.finish();
-            this.completeTimerTiming(
-                timerEntryTick, timerStartMicroseconds, labelMicroseconds, false);
-
-            return;
-        }
-
-        this.analysisSchedule.recordAttempt(GetTickCount64());
-        this.updateTimingStats.beginAttempt(
-            timerEntryTick, this.analysisSchedule.getLastAttemptTick(), this.analysisSchedule.getIntervalSeconds(), auxiliaryMicroseconds);
-        this.execute();
         ulong labelStartMicroseconds = GetMicrosecondCount();
         this.chartController.updateTimingStatus(
             this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
         ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
+
+        if (!analysisAttempted && this.analysisController != NULL
+                && this.chartController.updateIdle(this.analysisController.getElliotAll())) {
+            this.completeRedraw();
+        }
+
         drawBatch.finish();
-        this.completeTimerTiming(
-            timerEntryTick, timerStartMicroseconds, labelMicroseconds, true);
+        this.completeTimerTiming(timerEntryTick, timerStartMicroseconds, labelMicroseconds, analysisAttempted);
     }
 
     /**
@@ -788,6 +760,42 @@ private:
 
     /** 初回の稼働中イベントで旧世代のDB描画を回収する場合true。 */
     bool databaseAlertCleanupPending;
+
+    /**
+     * 通常タイマーのチャート補助表示と、更新時刻を迎えた順位帯を描画する。
+     *
+     * @return 分析試行の診断へ渡す補助表示の所要時間（マイクロ秒）。
+     */
+    ulong updateTimerAuxiliary(const ulong fromEntryTick) {
+        ulong auxiliaryStartMicroseconds = GetMicrosecondCount();
+        this.chartController.updateOnTimer(this.timerMode);
+        if (this.rankDeltaRibbon != NULL
+                && AuxiliaryUpdateSchedule::isDue(fromEntryTick, this.lastRankDeltaBandCheck,
+                    10000, ChartID(), 2, Util::isStrategyTester())) {
+            this.drawRankDeltaBand();
+        }
+
+        return GetMicrosecondCount() - auxiliaryStartMicroseconds;
+    }
+
+    /**
+     * 補助表示の更新後に分析時刻を確認し、試行開始を記録してから分析する。
+     *
+     * @return 分析結果の成否にかかわらず、今回のタイマーで分析を試行した場合はtrue。
+     */
+    bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds) {
+        this.analysisSchedule.prepare(this.marketContext.timeFrame);
+        if (!this.analysisSchedule.isDue(GetTickCount64())) {
+            return false;
+        }
+
+        this.analysisSchedule.recordAttempt(GetTickCount64());
+        this.updateTimingStats.beginAttempt(fromEntryTick, this.analysisSchedule.getLastAttemptTick(),
+            this.analysisSchedule.getIntervalSeconds(), fromAuxiliaryMicroseconds);
+        this.execute();
+
+        return true;
+    }
 
     /**
      * 既存の処理時間表示を反映し、完了Timerの計測を保存する。
@@ -1131,13 +1139,6 @@ private:
      */
     void cleanupOrphanedObjects() {
         ZigZagElliotObjectCleanup::clear();
-    }
-
-    /**
-     * 分析実行の間隔を現在の単調増加時刻で確認する。
-     */
-    bool isExecuteTimerElapsed() {
-        return this.analysisSchedule.isDue(GetTickCount64());
     }
 
     /**
