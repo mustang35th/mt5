@@ -8,6 +8,7 @@
 #include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5CorrectionRecordBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionItem.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
@@ -71,11 +72,8 @@ public:
         }
 
         ulong started = GetTickCount64();
-        ZeroMemory(item.record);
-        item.record.symbolName = fromOriginal.marketContext.symbolName;
-        item.record.barTime = fromOriginal.elliotCurrent.currentOhlcBarTime;
-        item.record.analysisTime = fromOriginal.tradeTimeInfo.serverTime;
-        item.record.entryResult = "OBSERVATION_ONLY";
+        M5CorrectionRecordBuilder::initialize(fromOriginal, item.record);
+
         M5DirectionCorrectionResult result;
         M5DirectionCorrection::resolve(fromOriginal, fromOriginal.marketContext, true, true, result);
         if (result.state == "REQUIRED") {
@@ -87,9 +85,7 @@ public:
             }
         }
 
-        item.record.correctionTimeFrame = (int)result.timeFrame;
-        item.record.originalDirection = result.originalDirection;
-        item.record.correctedDirection = result.correctedDirection;
+        M5CorrectionRecordBuilder::applyObservation(item.record, result);
 
         bool hasPair = false;
         string reason = result.reason;
@@ -113,6 +109,7 @@ public:
             item.record.original.clear();
             item.record.corrected.clear();
         }
+
         item.analysisMs = fromAnalysisMs;
         item.correctionMs = (long)(GetTickCount64() - started);
 

@@ -18,6 +18,10 @@ CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationCorrectionCa
 
 def capture_scenarios(scenarios):
     source = body(CAPTURE.read_text(encoding='utf-8-sig'), 'M5ObservationCorrectionItem *capture(')
+    builder = CAPTURE.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
+    source = ('const M5CorrectionRecordBuilder={initialize(fromOriginal,fromRecord){'
+              + body(builder, 'static void initialize(') + '},applyObservation(fromRecord,fromResult){'
+              + body(builder, 'static void applyObservation(') + '}};\n' + source)
     outcome = CAPTURE.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
     source = ('const M5CorrectionOutcome={apply(fromRecord,fromState,fromHasPair,fromObservation,fromReason,fromRejectReason){'
               + body(outcome, 'static void apply(') + '}};\n' + source)
@@ -50,8 +54,12 @@ globalThis.iTime=(symbol,frame,shift)=>{
 };
 globalThis.M5DirectionCorrection={
  resolve(original,market,policy,requireD1,result){
-  Object.assign(result,{state:scenario.state,reason:'resolved',timeFrame:16385,
-    originalDirection:0,correctedDirection:1});
+  Object.assign(result,{state:scenario.state,reason:'',timeFrame:0,originalDirection:-1,correctedDirection:-1});
+  if(scenario.state==='REQUIRED'){
+   Object.assign(result,{timeFrame:16385,originalDirection:0,correctedDirection:1});
+  }else if(scenario.state==='INPUT_INVALID'){
+   result.reason='M5_JUDGMENT_INPUT_INVALID';
+  }
   if(scenario.stage==='resolve')bar=scenario.nextBar;
  },
  analyze(original,corrected,result){
@@ -137,13 +145,19 @@ class CorrectionBoundaryTests(unittest.TestCase):
             with self.subTest(state=state):
                 record = result['item']['record']
                 self.assertEqual(record['state'], state)
+                self.assertEqual(record['entryResult'], 'OBSERVATION_ONLY')
+                directions = (0, -1, -1)
+                if result['analyzeCalls']:
+                    directions = (16385, 0, 1)
+                self.assertEqual((record['correctionTimeFrame'], record['originalDirection'], record['correctedDirection']),
+                                 directions)
                 self.assertTrue(result['unchanged'])
                 self.assertNotIn('M5境界', record['reason'])
                 self.assertEqual(record['original']['rowCount'], 7 if state == 'APPLIED' else 0)
                 self.assertEqual(record['corrected']['rowCount'], 7 if state == 'APPLIED' else 0)
         self.assertEqual([result['item']['record']['reason'] for result in results[1:]], [
             'H1 の分析方向をM5へ補正（観測専用）', '補正なし：対象上位足はM5と同方向です。',
-            '補正対象外：逆方向の上位足が複数あります。', 'resolved',
+            '補正対象外：逆方向の上位足が複数あります。', 'M5_JUDGMENT_INPUT_INVALID',
             '補正波動の再分析に失敗しました。', '補正前後の表示情報を固定できませんでした。', '補正前後の表示情報を固定できませんでした。',
         ])
         self.assertEqual(results[-1]['buildCalls'], 1)

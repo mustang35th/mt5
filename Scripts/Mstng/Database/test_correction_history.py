@@ -179,11 +179,13 @@ public class CodecTest:MqlApi {
     def test_capture_keeps_real_results_filters_bars_and_recovers_save_failure(self):
         recorder = RECORDER.read_text(encoding='utf-8-sig')
         outcome = RECORDER.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
+        builder = RECORDER.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
+        initialize = method(builder, 'initialize').replace('ZeroMemory(fromRecord);', '')
+        judgment = panel.syntax(method(builder, 'applyJudgment')).replace('Elliot *', 'Elliot ')
+        judgment = re.sub(r'\(int\)(\w+\.isBuy)', r'Convert.ToInt32(\1)', judgment)
         capture = panel.syntax(method(recorder, 'capture'))
         capture = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', capture)
-        capture = capture.replace('ZeroMemory(record);', '')
         capture = capture.replace('ZigZagElliotCorrectionRecord record;', 'ZigZagElliotCorrectionRecord record=new ZigZagElliotCorrectionRecord();')
-        capture = re.sub(r'\(int\)(\w+\.isBuy)', r'Convert.ToInt32(\1)', capture)
         capture = re.sub(r'\(int\)(this\.savedCount)', r'\1', capture)
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
                   + panel.API + panel.table_fixture() + panel.panel_data_fixture() + record_fixture() + r'''
@@ -199,6 +201,13 @@ public class M5CorrectionOutcome {
  public static void apply(ZigZagElliotCorrectionRecord fromRecord,string fromState,bool fromHasPair,bool fromObservation,string fromReason,string fromRejectReason){
 ''' + method(outcome, 'apply') + r'''}
 }
+public class M5CorrectionRecordBuilder {
+ public static void initialize(ElliotAll fromOriginal,ZigZagElliotCorrectionRecord fromRecord){
+''' + initialize + r'''}
+ public static void applyJudgment(ZigZagElliotCorrectionRecord fromRecord,Mtf3In3AlertResult fromResult,
+   ElliotPanelComparisonData fromComparison,ElliotAll fromOriginal,ElliotAll fromSelected){
+''' + judgment + r'''}
+}
 public class CaptureTest:MqlApi {
  bool enabled=true;long saveStart=600,lastSavedBar;int savedCount,failedCount;Store database=new Store();Logger logger=new Logger();
  const string __FUNCTION__="capture";const int TIME_DATE=1,TIME_SECONDS=2;
@@ -212,10 +221,14 @@ public class CaptureTest:MqlApi {
  public static string Run(){var test=new CaptureTest();test.RunCases();return "PASS";}
  void RunCases(){
   var original=new ElliotAll();var strategy=new Strategy{selected=new ElliotAll()};
+  strategy.selected.elliotCurrent.isBuy=true;strategy.result.isJudge=true;
   var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",timeFrame=5,barTime=600};
   pair.original.symbolName="USDJPY";pair.corrected.symbolName="USDJPY";pair.original.headerTime="frozen";
   capture(original,strategy,pair);
   Check(savedCount==1&&!database.records[0].isAlert&&!database.records[0].isEntryEvaluated&&database.records[0].state=="APPLIED","non-alert correction saved without inventing entry evaluation");
+  var applied=database.records[0];
+  Check(applied.symbolName=="USDJPY"&&applied.barTime==600&&applied.analysisTime==610&&applied.isJudge,"original identity and judgment");
+  Check(applied.correctionTimeFrame==16385&&applied.originalDirection==0&&applied.correctedDirection==1,"actual frame directions");
   pair.original.headerTime="changed";Check(database.records[0].original.headerTime=="frozen","storage owns snapshot");
   capture(original,strategy,pair);Check(savedCount==1,"same bar captured once");
   original.elliotCurrent.currentOhlcBarTime=300;capture(original,strategy,pair);Check(savedCount==1,"save start respected");
@@ -225,6 +238,7 @@ public class CaptureTest:MqlApi {
   capture(original,strategy,pair);Check(savedCount==2&&database.records[1].isAlert&&!database.records[1].isEntry&&database.records[1].entryResult=="FE rejected","retry retains actual rejection");
   original.elliotCurrent.currentOhlcBarTime=1200;pair.available=false;strategy.selected=null;strategy.reject="M5_CORRECTION_ANALYSIS_FAILED";
   capture(original,strategy,pair);Check(database.records[2].state=="ANALYSIS_FAILED"&&database.records[2].original.rowCount==0,"failure has no old panel");
+  Check(database.records[2].originalDirection==-1&&database.records[2].correctedDirection==-1,"unavailable judgment directions remain unknown");
   Check(database.records[2].reason=="補正後の波動分析に失敗しました。 / M5_CORRECTION_ANALYSIS_FAILED","retain rejection code");
   original.elliotCurrent.currentOhlcBarTime=1500;enabled=false;capture(original,strategy,pair);Check(savedCount==3,"disabled path saves nothing");
  }

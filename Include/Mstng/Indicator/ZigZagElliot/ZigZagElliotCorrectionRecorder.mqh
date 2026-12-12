@@ -7,6 +7,7 @@
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5CorrectionRecordBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -85,12 +86,7 @@ public:
         }
 
         ZigZagElliotCorrectionRecord record;
-        ZeroMemory(record);
-        record.barTime = barTime;
-        record.analysisTime = fromOriginal.tradeTimeInfo.serverTime;
-        record.symbolName = fromOriginal.marketContext.symbolName;
-        record.originalDirection = -1;
-        record.correctedDirection = -1;
+        M5CorrectionRecordBuilder::initialize(fromOriginal, record);
         record.correctionTimeFrame = (int)fromStrategy.getCorrectionTimeFrame();
         ElliotAll *selected = fromStrategy.getJudgmentElliotAll();
         string rejectReason = fromStrategy.getJudgmentAnalysisRejectReason();
@@ -103,21 +99,7 @@ public:
         M5CorrectionOutcome::apply(record, state, hasPair, false, fromComparison.reason, rejectReason);
 
         Mtf3In3AlertResult result = fromStrategy.getAlertResult();
-        record.isJudge = result.isJudge;
-        record.isAlert = result.isAlert;
-        record.isEntryEvaluated = result.isEntryEvaluated;
-        record.isEntry = result.isEntry;
-        record.entryResult = result.entryResult;
-        if (record.state == "APPLIED") {
-            record.original = fromComparison.original;
-            record.corrected = fromComparison.corrected;
-            Elliot *originalFrame = fromOriginal.getElliot((ENUM_TIMEFRAMES)record.correctionTimeFrame);
-            Elliot *correctedFrame = selected.getElliot((ENUM_TIMEFRAMES)record.correctionTimeFrame);
-            if (originalFrame != NULL && correctedFrame != NULL) {
-                record.originalDirection = (int)originalFrame.isBuy;
-                record.correctedDirection = (int)correctedFrame.isBuy;
-            }
-        }
+        M5CorrectionRecordBuilder::applyJudgment(record, result, fromComparison, fromOriginal, selected);
 
         if (!this.database.save(record)) {
             this.failedCount++;
