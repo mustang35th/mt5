@@ -9,21 +9,24 @@ DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
 
 class MonitorHeaderUpdateTests(unittest.TestCase):
     def test_layout_header_invalidation_and_failure_retry(self):
-        source = DRAW.read_text(encoding='utf-8-sig')
+        source = DRAW.read_text(encoding='utf-8-sig').replace("this.layout.", "this.")
+        layout = DRAW.with_name("ZigZagElliotMonitorLayout.mqh").read_text(encoding="utf-8-sig")
         fields = source[source.index('private:', source.index('class DrawZigZagElliotMonitor')):source.index('    bool enableMouseMove()')]
-        int_fields = re.findall(r'^    int (\w+);', fields, re.M)
+        int_fields = re.findall(r'^    int (\w+);', fields + layout, re.M)
         methods = ''
         for name, signature in {
+            'updateLayout': 'bool updateLayout(long fromChartId, int fromStateCount, int fromFontSize, bool fromDetailView)',
             'prepareLayout': 'void prepareLayout(int fromStateCount)',
             'prepareDetailColumns': 'void prepareDetailColumns(int fromLeft, int fromTextWidth)',
             'drawPanelHeader': 'void drawPanelHeader(int fromStateCount, bool fromMonitoring, bool fromAutoOpen)',
             'handleViewClick': 'bool handleViewClick(string fromObjectName)',
         }.items():
-            body = method(source, name).replace('::', '.')
+            owner = layout if name in ("updateLayout", "prepareDetailColumns") else source
+            body = method(owner, name).replace('::', '.')
             body = re.sub(r"C'\d+,\d+,\d+'", '0', body)
             body = re.sub(r'\bcolor\b', 'int', body)
             body = re.sub(r'int (\w+)\[\d+\] =', r'int[] \1 =', body)
-            body = re.sub(r'\(int\)(this\.detailView|fromMonitoring|fromAutoOpen|this\.sortOrder\.isAscending\(\)|this\.sortOrder\.isEntryPriority\(\))', r'Convert.ToInt32(\1)', body)
+            body = re.sub(r'\(int\)(this\.detailView|fromDetailView|fromMonitoring|fromAutoOpen|this\.sortOrder\.isAscending\(\)|this\.sortOrder\.isEntryPriority\(\))', r'Convert.ToInt32(\1)', body)
             methods += 'public ' + signature + '{' + body + '}\n'
         fixture = r'''
 using System;
