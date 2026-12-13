@@ -752,11 +752,21 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 # The List file also contains the per-symbol state class.
                 source = source[source.index(f"class {name} {{"):]
                 initialize = code_only(method(source, "initialize"))
-                self.assertLess(initialize.index("this.config = fromConfig;"),
-                                initialize.index("this.config.applyH1EntryPolicy();"))
                 if name == "Mtf3In3AlertController":
+                    indicator = self.read("Indicators/ZigZagElliot.mq5")
+                    entry = code_only(method(indicator, "OnInit"))
+                    self.assertLess(entry.index("applyEntrySettings(config);"), entry.index("gController.initialize("))
+                    policy = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotTimeFramePolicy.mqh")
+                    self.assertEqual(code_only(method(policy, "apply")).count("fromConfig.applyH1EntryPolicy();"), 1)
+                    main = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh")
+                    self.assertNotIn("applyH1EntryPolicy(", code_only(main))
+                    self.assertNotIn("applyH1EntryPolicy(", code_only(source))
+                    self.assertLess(method(main, "initialize").index("this.config = fromConfig;"),
+                                    method(main, "initialize").index("this.createControllers()"))
+                    self.assertRegex(method(main, "createControllers"), r"this\.alertController\.initialize\(\s*this\.marketContext,\s*this\.config\s*\)")
                     call = "ZigZagElliotStrategyFactory::create(this.marketContext, this.config)"
-                    self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"), initialize.index(call))
+                    self.assertLess(initialize.index("this.config = fromConfig;"), initialize.index(call))
+                    self.assertLess(initialize.index(call), initialize.index("this.initializeDatabase();"))
                     factory = code_only(self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotStrategyFactory.mqh"))
                     for field in ("h1Mn1AndW1Ema200Required", "h1H4WaveRestrictionEnabled",
                                   "m5Mn1AndW1Ema200Required", "m5D1ToM5EntryPolicyEnabled",
@@ -766,6 +776,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertIn("ExpertAdvisorMtf3In3Factory::create(fromMarketContext,strategyConfig)",
                                   re.sub(r"\s+", "", factory))
                 else:
+                    self.assertLess(initialize.index("this.config = fromConfig;"),
+                                    initialize.index("this.config.applyH1EntryPolicy();"))
                     self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"),
                                     initialize.index("state.initialize(info.symbolName, this.config)"))
                     self.assertNotIn("h1Mn1AndW1Ema200Required", code_only(source))

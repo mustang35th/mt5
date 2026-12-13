@@ -167,7 +167,7 @@ public:
      * 市場コンテキストと設定を使用して初期化する。
      *
      * @param fromMarketContext 市場コンテキスト
-     * @param fromConfig インジケータ設定
+     * @param fromConfig ZigZagElliotTimeFramePolicyで時間足別の条件を確定した設定。
      * @return 初期化結果
      */
     int initialize(
@@ -179,9 +179,6 @@ public:
 
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
-        if (this.marketContext.timeFrame == PERIOD_H1) {
-            this.config.applyH1EntryPolicy();
-        }
         this.timerMode = !Util::isStrategyTester();
         this.testerProgress.reset(!this.timerMode, GetTickCount64(),
             this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);

@@ -67,7 +67,7 @@ public:
      * 市場コンテキストとアラート出力設定を使用して初期化する。
      *
      * @param fromMarketContext 市場コンテキスト
-     * @param fromConfig ZigZagElliot設定
+     * @param fromConfig 通常版で時間足別の条件を確定済みの設定。判定とRun記録で共用する。
      * @return 初期化に成功した場合true
      */
     bool initialize(
@@ -78,10 +78,6 @@ public:
 
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
-        if (this.marketContext.timeFrame == PERIOD_H1
-                || this.marketContext.timeFrame == PERIOD_M15) {
-            this.config.applyH1EntryPolicy();
-        }
         this.alertCsvEnabled = fromConfig.mtf3In3AlertCsvEnabled;
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
