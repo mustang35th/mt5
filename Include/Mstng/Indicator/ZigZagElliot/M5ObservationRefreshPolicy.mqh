@@ -12,6 +12,15 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Util\Util.mqh>
 
+/** 可視範囲の確認後に表示側で実行する処理。 */
+enum ENUM_M5_OBSERVATION_READ_ACTION {
+    M5_OBSERVATION_READ_SKIP,
+    M5_OBSERVATION_READ_REDRAW,
+    M5_OBSERVATION_READ_DEFER,
+    M5_OBSERVATION_READ_FETCH,
+    M5_OBSERVATION_READ_RESET
+};
+
 /**
  * 1回の保存M5観測更新で、読込条件と表示反映前の取得結果を受け渡す。
  * 前回までの確定値はM5ObservationReadStateで管理する。
@@ -71,6 +80,34 @@ public:
         return !(!fromViewChanged && (!fromBarChanged || !Util::isStrategyTester())
             && !fromClockRewound && fromState.getLastCheckTick() > 0
             && fromNowTick - fromState.getLastCheckTick() < M5_OBSERVATION_RANGE_CHECK_MS);
+    }
+
+    /**
+     * 表示操作・更新周期・参照元から今回の処理を決める。描画や接続の変更は呼出側が行う。
+     * 参照元の変更と時刻巻戻りはスクロール中でも再接続して読み直す。
+     */
+    static ENUM_M5_OBSERVATION_READ_ACTION resolveAction(M5ObservationReadState &fromState,
+            const M5ObservationRefresh &fromRefresh, const bool fromViewChanged, const bool fromRangeChanged,
+            const bool fromSourceChanged, const bool fromClockRewound) {
+        if (fromSourceChanged || fromClockRewound) {
+            return M5_OBSERVATION_READ_RESET;
+        }
+
+        if (!shouldRefreshObservations(fromState, fromRefresh.nowTick, fromViewChanged, fromRangeChanged,
+                fromSourceChanged, fromClockRewound, fromRefresh.barChanged)) {
+            if (fromViewChanged) {
+                return M5_OBSERVATION_READ_REDRAW;
+            }
+
+            return M5_OBSERVATION_READ_SKIP;
+        }
+
+        if (shouldDeferObservationRead(fromState, fromRefresh.nowTick, fromRefresh.barChanged,
+                fromSourceChanged, fromClockRewound)) {
+            return M5_OBSERVATION_READ_DEFER;
+        }
+
+        return M5_OBSERVATION_READ_FETCH;
     }
 
     /**

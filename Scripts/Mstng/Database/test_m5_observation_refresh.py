@@ -212,6 +212,7 @@ public class Reader {
             body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
             body = body.replace('prepareDisplayBarTimes(fromRefresh, barTimes)', 'prepareDisplayBarTimes(fromRefresh, ref barTimes)')
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
+            body = body.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
             body = body.replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
             body = body.replace('this.records, barTimes, fromSaved,', 'ref this.records, barTimes, fromSaved,')
             body = body.replace('this.matchedRecordCount, this.supplementedRecordCount);', 'ref this.matchedRecordCount, ref this.supplementedRecordCount);')
@@ -314,7 +315,10 @@ public class Fixture {
         rules = policy[policy.index('class M5ObservationRefreshPolicy'):policy.rindex('};') + 2]
         rules = rules.replace('public:', '').replace('    static ', '    public static ')
         rules = rules.replace('const ', '').replace(' &from', ' from').replace('::', '.').replace('datetime', 'long')
-        fixture += rules
+        actions = re.search(r'enum ENUM_M5_OBSERVATION_READ_ACTION\s*\{([^}]+)\}', policy)[1]
+        names = [name.strip() for name in actions.split(',')]
+        fixture += 'const int ' + ','.join(f'{name}={i}' for i, name in enumerate(names)) + ';\n'
+        fixture += rules.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
         fixture += observation_limit_fixture() + marker_symbol_fixture()
         display_source = DISPLAY.with_name('ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
         alerts = DISPLAY.with_name('DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
@@ -325,7 +329,7 @@ public class Fixture {
         fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'captureObservationAccount', 'resetSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
-        fixture += extracted_methods(source, ('hasObservationSourceChanged', 'shouldReadObservations')).replace('public bool ', 'bool ')
+        fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
         fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
@@ -520,6 +524,14 @@ public class Fixture {
   now+=1000;known-=300;update();Check(reader.reads==5,"clock rewind bypasses regular frame");
   Util.tester=true;now+=1000;bar+=60;update();Check(reader.reads==6,"tester bar change immediate");
   Util.tester=false;readState.markChecked(1000);readState.beginAttempt(1000,3600,3900,3000,4200);
+  var check=new M5ObservationRefresh{nowTick=1100};
+  Check(M5ObservationRefreshPolicy.resolveAction(readState,check,false,false,false,false)==M5_OBSERVATION_READ_SKIP,"unchanged");
+  Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,false,false,false)==M5_OBSERVATION_READ_REDRAW,"redraw only");
+  Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,false,false)==M5_OBSERVATION_READ_DEFER,"defer scroll");
+  Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,true,false)==M5_OBSERVATION_READ_RESET,"source overrides scroll");
+  Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,false,true)==M5_OBSERVATION_READ_RESET,"rewind overrides scroll");
+  check.nowTick=1250;
+  Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,false,false)==M5_OBSERVATION_READ_FETCH,"read after scroll delay");
   Check(!M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1999,false,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,2000,false,false,false),"visible check 999/1000ms boundary");
   Check(M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,true,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,false,false,true),"view and clock bypass check throttle");
   Check(M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1249,false,false,false) && !M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1250,false,false,false),"read 249/250ms boundary");

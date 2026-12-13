@@ -294,19 +294,33 @@ private:
 
         bool rangeChanged = fromRefresh.startTime != this.readState.getLoadedStart()
             || fromRefresh.endTime != this.readState.getLoadedEnd();
-        bool sourceChanged = this.hasObservationSourceChanged();
-        if (sourceChanged || clockRewound) {
-            this.resetSource();
-        }
+        ENUM_M5_OBSERVATION_READ_ACTION action = M5ObservationRefreshPolicy::resolveAction(this.readState,
+            fromRefresh, fromViewChanged, rangeChanged, this.hasObservationSourceChanged(), clockRewound);
+        if (action == M5_OBSERVATION_READ_SKIP || action == M5_OBSERVATION_READ_REDRAW) {
+            if (action == M5_OBSERVATION_READ_REDRAW || (!rangeChanged && this.drawer.checkMarkerObjects())) {
+                this.redraw();
+            }
 
-        if (!this.shouldReadObservations(fromRefresh, fromViewChanged, rangeChanged, sourceChanged, clockRewound)) {
             return false;
         }
 
+        if (action == M5_OBSERVATION_READ_DEFER) {
+            if (rangeChanged) {
+                this.clearDisplay("M5観測：表示範囲を読込中");
+            }
+
+            return false;
+        }
+
+        bool reset = action == M5_OBSERVATION_READ_RESET;
+        if (reset) {
+            this.resetSource();
+        }
+
         // 前回範囲を参照して差分開始を確定してから、今回の試行を記録する。
-        fromRefresh.rangeInvalidated = rangeChanged || sourceChanged || clockRewound;
+        fromRefresh.rangeInvalidated = rangeChanged || reset;
         fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
-            fromRefresh, sourceChanged || clockRewound, fromViewChanged, ArraySize(this.records));
+            fromRefresh, reset, fromViewChanged, ArraySize(this.records));
         this.readState.beginAttempt(nowTick, chartBarTime, knownTime, fromRefresh.startTime, fromRefresh.endTime);
 
         return true;
@@ -354,35 +368,6 @@ private:
     bool hasObservationSourceChanged() {
         return this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
             || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
-    }
-
-    /**
-     * 更新不要時の再描画と連続スクロール時の延期を処理し、読込を続ける場合だけtrueを返す。
-     */
-    bool shouldReadObservations(const M5ObservationRefresh &fromRefresh, const bool fromViewChanged,
-            const bool fromRangeChanged, const bool fromSourceChanged, const bool fromClockRewound) {
-        bool refresh = M5ObservationRefreshPolicy::shouldRefreshObservations(this.readState,
-            fromRefresh.nowTick, fromViewChanged, fromRangeChanged, fromSourceChanged,
-            fromClockRewound, fromRefresh.barChanged);
-        if (!refresh) {
-            if (fromViewChanged || (!fromRangeChanged && this.drawer.checkMarkerObjects())) {
-                this.redraw();
-            }
-
-            return false;
-        }
-
-        // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
-        if (M5ObservationRefreshPolicy::shouldDeferObservationRead(this.readState,
-                fromRefresh.nowTick, fromRefresh.barChanged, fromSourceChanged, fromClockRewound)) {
-            if (fromRangeChanged || fromSourceChanged) {
-                this.clearDisplay("M5観測：表示範囲を読込中");
-            }
-
-            return false;
-        }
-
-        return true;
     }
 
     /**
