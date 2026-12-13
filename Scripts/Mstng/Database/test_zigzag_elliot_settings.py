@@ -8,6 +8,37 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
 class SettingsTests(unittest.TestCase):
+    def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        analysis = (DIRECTORY / 'ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
+        for key in ('mtf3In3AlertCsvEnabled', 'testerAnalysisCsvEnabled'):
+            self.assertIn(f'const bool {key} = false;', indicator.splitlines())
+            self.assertIn(f'this.{key} = false;', config)
+            self.assertIn(f'fromConfig.{key} = {key};', method(indicator, 'applyAlertSettings'))
+        self.assertIn('this.testerAnalysisCsvEnabled = fromConfig.testerAnalysisCsvEnabled;',
+                      method(analysis, 'initialize'))
+        fixture = r'''
+public class Fixture {
+ bool timerMode, testerAnalysisCsvEnabled, fileInitialized;
+ int opens;
+ bool openFile(){opens++;fileInitialized=true;return true;}
+ bool initializeOutput(){
+''' + method(analysis, 'initializeOutput') + r'''
+ }
+ public static string Run(){
+  foreach(bool live in new[]{false,true}){
+   foreach(bool enabled in new[]{false,true}){
+    var test=new Fixture{timerMode=live,testerAnalysisCsvEnabled=enabled};
+    if(!test.initializeOutput() || !test.initializeOutput() || test.opens!=(!live && enabled ? 1 : 0))
+     throw new System.Exception("Unexpected CSV open count");
+   }
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
     def test_saved_display_time_frames(self):
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''

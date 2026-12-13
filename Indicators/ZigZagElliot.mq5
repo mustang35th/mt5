@@ -185,8 +185,11 @@ input group "01. Alert出力"
 input(name="メール検証ファイルを出力")
 bool mailValidationFileEnabled = false;
 
-/** MTF_3in3アラート検証CSVを出力する場合true。 */
-input(name="Alert検証CSVを出力") bool mtf3In3AlertCsvEnabled = true;
+/** MTF_3in3アラート検証CSVの出力は無効に固定する。 */
+const bool mtf3In3AlertCsvEnabled = false;
+
+/** テスター用Elliott分析CSVの出力は無効に固定する。 */
+const bool testerAnalysisCsvEnabled = false;
 
 input group "02. Alert DB"
 
@@ -394,6 +397,7 @@ void applyAlertSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     fromConfig.mailValidationFileEnabled = mailValidationFileEnabled;
     fromConfig.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
+    fromConfig.testerAnalysisCsvEnabled = testerAnalysisCsvEnabled;
 }
 
 /**

@@ -35,6 +35,7 @@ public:
         this.mailValidationFileEnabled = false;
         this.h1DisplayWaveEntryLimitEnabled = false;
         this.currencyStrengthEntryFilterEnabled = false;
+        this.testerAnalysisCsvEnabled = false;
         this.fileInitialized = false;
         this.logStartTimeFrame = PERIOD_D1;
     }
@@ -63,6 +64,7 @@ public:
 
         this.marketContext = fromMarketContext;
         this.timerMode = fromTimerMode;
+        this.testerAnalysisCsvEnabled = fromConfig.testerAnalysisCsvEnabled;
         this.analysisStartTimeFrame =
             ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame();
         this.logStartTimeFrame = PERIOD_D1;
@@ -182,7 +184,7 @@ public:
      * @return 初期化に成功した場合true
      */
     bool initializeOutput() {
-        if (this.timerMode || this.fileInitialized) {
+        if (this.timerMode || !this.testerAnalysisCsvEnabled || this.fileInitialized) {
             return true;
         }
 
@@ -195,7 +197,7 @@ public:
      * @return 書き込みに成功した場合true
      */
     bool writeCsv() {
-        if (this.timerMode || !this.fileInitialized) {
+        if (this.timerMode || !this.testerAnalysisCsvEnabled || !this.fileInitialized) {
             return true;
         }
 
@@ -276,6 +278,9 @@ private:
 
     /** 通貨強弱をエントリー条件として使用する場合true。 */
     bool currencyStrengthEntryFilterEnabled;
+
+    /** テスターでElliott分析CSVを出力する場合true。 */
+    bool testerAnalysisCsvEnabled;
 
     /** CSV初期化済みの場合true。 */
     bool fileInitialized;

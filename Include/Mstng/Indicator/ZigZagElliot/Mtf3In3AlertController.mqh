@@ -73,7 +73,7 @@ public:
         this.testerProgress = NULL;
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
-        this.alertCsvEnabled = true;
+        this.alertCsvEnabled = false;
     }
 
     /**

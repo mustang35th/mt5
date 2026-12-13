@@ -47,6 +47,9 @@ public:
     /** MTF_3in3アラート検証CSVを出力する場合true。 */
     bool mtf3In3AlertCsvEnabled;
 
+    /** テスターでElliott分析CSVを出力する場合true。 */
+    bool testerAnalysisCsvEnabled;
+
     /** MTF_3in3アラートをデータベースへ保存する場合true。 */
     bool mtf3In3AlertDatabaseEnabled;
 
@@ -224,7 +227,8 @@ public:
         this.h1RangeWarningMode = H1_RANGE_WARNING_P75;
         this.h1RangeWarningJpyPips = 100.0;
         this.mailValidationFileEnabled = false;
-        this.mtf3In3AlertCsvEnabled = true;
+        this.mtf3In3AlertCsvEnabled = false;
+        this.testerAnalysisCsvEnabled = false;
         this.mtf3In3AlertDatabaseEnabled = false;
         this.mtf3In3AlertDatabaseFileName =
             "mstng-zigzag-elliot-alert.sqlite";
