@@ -7,6 +7,7 @@
 #include <Mstng\Draw\ElliotPanelDetailView.mqh>
 #include <Mstng\Draw\ElliotPanelDisplayDataResolver.mqh>
 #include <Mstng\Draw\ElliotPanelElements.mqh>
+#include <Mstng\Draw\ElliotPanelHeaderView.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\ElliotPanelStatistics.mqh>
 #include <Mstng\Draw\ElliotPanelStrengthView.mqh>
@@ -377,7 +378,8 @@ public:
         this.elements.drawingSucceeded = true;
         this.elements.drawBackground("Background", this.panelLeft, this.panelTop,
             this.panelWidth, this.panelHeight, C'25,31,41', 30);
-        this.drawHeader(data, layout);
+        this.headerView.drawHeader(data, layout, this.elements, this.controls,
+            this.liveComparisonEnabled, this.liveComparison, this.hasSavedComparison(), this.savedComparison);
         if (layout.rowCount == 0) {
             string message = data.status;
             if (StringLen(message) == 0) {
@@ -476,6 +478,9 @@ private:
 
     /** 現在の描画世代で各欄が共有する描画先。 */
     ElliotPanelElements elements;
+
+    /** 波動パネルの見出しと履歴操作欄。 */
+    ElliotPanelHeaderView headerView;
 
     /** 選択した時間足の詳細欄。 */
     ElliotPanelDetailView details;
@@ -663,193 +668,6 @@ private:
         }
 
         return fallbackIndex;
-    }
-
-    /**
-     * 波動パネルの現在・保存見出しと、履歴操作パネルを描画する。
-     */
-    void drawHeader(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
-        string mode = "現在";
-        color modeColor = clrAqua;
-        if (this.controls.savedMode) {
-            mode = "保存";
-            modeColor = clrGold;
-        }
-
-        string title = "波動パネル｜" + mode + "｜" + fromData.symbolName;
-        if (fromData.title != "") {
-            title += " / " + fromData.title;
-        }
-
-        // 履歴操作の名前はボタンと同じ段に置き、狭い幅ではツールチップに残す。
-        int navigationLabelWidth = 0;
-        int navigationOffset = 0;
-        int titleWidth = fromLayout.titleWidth;
-        if (this.controls.savedMode && fromLayout.panelWidth >= 480) {
-            navigationLabelWidth = 112;
-            if (fromLayout.headerHeight > 80) {
-                navigationOffset = navigationLabelWidth;
-            } else {
-                titleWidth -= navigationLabelWidth;
-            }
-        } else if (!this.controls.savedMode && this.liveComparisonEnabled) {
-            string originalLabel = "元";
-            string correctedLabel = "補正後";
-            if (this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
-                originalLabel = "[元]";
-            } else if (this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
-                correctedLabel = "[補正後]";
-            }
-
-            string originalTooltip = "補正前の波動を表示します。\n「補正後」と同じ判定時点の情報です。";
-            string correctedTooltip = "売買方向を補正した波動を表示します。\n" + this.liveComparison.reason
-                + "\n補正されても、エントリー条件が成立したとは限りません。";
-            if (!this.liveComparison.available) {
-                originalTooltip = "「元」は現在使えません。\n" + this.liveComparison.reason
-                    + "\n補正前後の情報が揃った判定で使えます。";
-                correctedTooltip = "「補正後」は現在使えません。\n" + this.liveComparison.reason
-                    + "\n補正前後の情報が揃った判定で使えます。";
-            }
-
-            string latestTooltip = "比較表示を終了し、最新の通常分析へ戻ります。";
-            if (this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CURRENT) {
-                latestTooltip = "すでに最新の通常分析を表示しています。\n「元」「補正後」の表示中に戻るためのボタンです。";
-            }
-            this.elements.drawButton("ComparisonOriginal", originalLabel, originalTooltip,
-                fromLayout.getNavigationLeft(0), fromLayout.navigationTop,
-                fromLayout.navigationWidth, this.liveComparison.available);
-            this.elements.drawButton("ComparisonCorrected", correctedLabel, correctedTooltip,
-                fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
-                fromLayout.navigationWidth, this.liveComparison.available);
-            this.elements.drawButton("ComparisonLatest", "最新へ", latestTooltip,
-                fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT);
-        }
-
-        this.elements.drawText("Title", title,
-            fromLayout.contentLeft, fromLayout.getTitleTop(), titleWidth, 12, modeColor);
-        this.elements.drawButton("Close", "×", "波動パネルを閉じる",
-            fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
-        string expandText = "詳細 ▼";
-        if (this.controls.expanded) {
-            expandText = "一覧 ▲";
-        }
-
-        this.elements.drawButton("Expand", expandText, "波動詳細パネル・通貨強弱パネル・追加指標の表示を切り替えます。",
-            fromLayout.getExpandLeft(), fromLayout.getButtonTop(), 80, true);
-
-        if (this.controls.savedMode) {
-            if (navigationLabelWidth > 0 && !this.hasSavedComparison()) {
-                this.elements.drawText("NavigationTitle", "履歴操作パネル",
-                    fromLayout.navigationLeft + navigationOffset - navigationLabelWidth,
-                    fromLayout.navigationTop + 3, navigationLabelWidth - 6, 9, clrSilver,
-                    "履歴操作パネル：前・次で保存記録を選択し、現在表示や補正前後の表示を切り替えます。");
-            }
-
-            this.elements.drawButton("Previous", "◀ 前", "履歴操作パネル：表示範囲内の古い保存データへ移動します。",
-                fromLayout.getNavigationLeft(0) + navigationOffset, fromLayout.navigationTop,
-                fromLayout.navigationWidth, fromData.canPrevious);
-            this.elements.drawButton("Next", "次 ▶", "履歴操作パネル：表示範囲内の新しい保存データへ移動します。",
-                fromLayout.getNavigationLeft(1) + navigationOffset, fromLayout.navigationTop,
-                fromLayout.navigationWidth, fromData.canNext);
-            if (fromData.allowLive) {
-                this.elements.drawButton("Live", "現在へ", "履歴操作パネル：最新の分析結果へ戻ります。",
-                    fromLayout.getNavigationLeft(2) + navigationOffset, fromLayout.navigationTop, 78, true);
-            } else if (fromData.alternateLabel != "") {
-                this.elements.drawButton("Live", fromData.alternateLabel, "保存時の補正前・補正後を切り替えます。判定結果は変わりません。",
-                    fromLayout.getNavigationLeft(2) + navigationOffset, fromLayout.navigationTop, 78, true);
-            }
-        }
-
-        int timeLeft = fromLayout.contentLeft;
-        int timeWidth = fromLayout.contentWidth;
-        int metadataWidth = fromLayout.contentWidth;
-        if (this.hasSavedComparison()) {
-            string tooltip = "保存時の補正後の波動を表示します。現在の判定・チャート線は変更しません。\n"
-                + this.savedComparison.reason;
-            if (!this.savedComparison.available) {
-                tooltip = "切り替えできません。\n" + this.savedComparison.reason;
-            }
-            int buttonLeft = fromLayout.navigationLeft + navigationOffset - navigationLabelWidth;
-            int buttonTop = fromLayout.navigationTop;
-            if (navigationLabelWidth == 0) {
-                buttonLeft = timeLeft;
-                buttonTop = fromLayout.timeTop;
-                timeLeft += 112;
-                timeWidth = MathMax(1, timeWidth - 112);
-            }
-            this.elements.drawButton("SavedOriginal", "元波動", "保存時の元の波動を表示します。\n" + this.savedComparison.reason,
-                buttonLeft, buttonTop, 52, this.controls.savedCorrected && this.savedComparison.available);
-            this.elements.drawButton("SavedComparison", "補正後", tooltip, buttonLeft + 56, buttonTop, 52,
-                !this.controls.savedCorrected && this.savedComparison.available);
-
-            // 幅の狭いパネルでも前・次と比較ボタンの操作領域を維持する。
-            int filterWidth = 118;
-            int filterTop = fromLayout.timeTop;
-            if (fromLayout.panelWidth >= 480) {
-                timeWidth -= filterWidth + 4;
-            } else if (fromLayout.panelWidth >= 320) {
-                filterTop = fromLayout.navigationTop;
-                filterWidth = 82;
-            } else {
-                this.controls.savedFilterOpen = false;
-                filterTop = fromLayout.metadataTop;
-                filterWidth = 82;
-                metadataWidth -= filterWidth + 4;
-            }
-
-            this.drawSavedFilter(fromLayout, filterTop, filterWidth);
-        }
-
-        this.elements.drawText("Time", fromData.headerTime, timeLeft, fromLayout.timeTop,
-            timeWidth, 12, clrWhite);
-        if (this.hasSavedComparison() && this.controls.savedFilterOpen) {
-            return;
-        }
-
-        string metadata = fromData.metadata;
-        if (StringLen(fromData.status) > 0 && fromData.rowCount > 0) {
-            metadata = fromData.status + " / " + metadata;
-        }
-
-        this.elements.drawText("Metadata", metadata, fromLayout.contentLeft, fromLayout.metadataTop,
-            metadataWidth, 9, clrSilver);
-    }
-
-    /**
-     * 前・次の絞り込みを表示し、展開中だけメタデータの行を選択肢に使う。
-     */
-    void drawSavedFilter(const ElliotPanelLayout &fromLayout, const int fromTop, const int fromWidth) {
-        string labels[] = {"全件", "補正成功", "D1補正", "H4補正", "H1補正", "M15補正"};
-        string label = labels[this.controls.savedFilterIndex];
-        string tooltip = "前・次の移動条件を選択します。H1チャートでは各時間の代表記録が対象です。";
-        if (fromLayout.panelWidth < 320) {
-            tooltip = "クリックで前・次の条件を順に切り替えます。全件、補正成功、D1、H4、H1、M15の順です。";
-        } else if (this.controls.savedFilterOpen) {
-            label += " ▲";
-        } else {
-            label += " ▼";
-        }
-        if (fromWidth >= 118) {
-            label = "移動 " + label;
-        }
-
-        this.elements.drawButton("SavedFilter", label, tooltip, fromLayout.contentLeft + fromLayout.contentWidth - fromWidth,
-            fromTop, fromWidth, true);
-        if (!this.controls.savedFilterOpen) {
-            return;
-        }
-
-        string choices[] = {"全件", "成功", "D1", "H4", "H1", "M15"};
-        int step = fromLayout.contentWidth / 6;
-        for (int i = 0; i < 6; i++) {
-            string choice = labels[i];
-            if (step < 70) {
-                choice = choices[i];
-            }
-
-            this.elements.drawButton("SavedFilterOption" + IntegerToString(i), choice, "前・次の移動対象：" + labels[i],
-                fromLayout.contentLeft + i * step, fromLayout.metadataTop, step - 3, i != this.controls.savedFilterIndex);
-        }
     }
 
     /**
