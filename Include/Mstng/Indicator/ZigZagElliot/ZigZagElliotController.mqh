@@ -24,6 +24,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotPanelIdleReturn.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -1007,23 +1008,24 @@ private:
      * 通知後の統計・ラベル更新時間は計測に含めない。
      *
      * @param fromStartMicroseconds 更新開始時の経過マイクロ秒
-     * @param fromSucceeded 正常終了として集計する場合true
-     * @param fromState 更新内容または再試行状態
+     * @param fromResult 分析更新の終了理由
      */
-    void recordUpdateProcessingTime(ulong fromStartMicroseconds, bool fromSucceeded, string fromState) {
+    void recordUpdateProcessingTime(const ulong fromStartMicroseconds, const ElliotUpdateResult fromResult) {
         ulong elapsedMicroseconds = GetMicrosecondCount() - fromStartMicroseconds;
+        bool succeeded = ElliotUpdateStatus::isSuccess(fromResult);
+        string state = ElliotUpdateStatus::getText(fromResult);
 
         if (this.timerMode) {
             this.updateTimingStats.finishAttempt(
-                GetTickCount64(), elapsedMicroseconds, fromSucceeded, fromState);
+                GetTickCount64(), elapsedMicroseconds, succeeded, state);
         }
 
         if (this.chartController != NULL) {
-            this.chartController.recordProcessingTime(0, elapsedMicroseconds, fromSucceeded, fromState);
+            this.chartController.recordProcessingTime(0, elapsedMicroseconds, succeeded, state);
         }
 
-        string reason = fromState;
-        if (fromSucceeded) {
+        string reason = state;
+        if (succeeded) {
             reason = "";
         }
 
@@ -1062,16 +1064,16 @@ private:
     /**
      * 分析未完了の終了処理。保留描画を解除してから失敗状態を計測・通知する。
      */
-    void finishPendingUpdate(const ulong fromStarted, const string fromState) {
+    void finishPendingUpdate(const ulong fromStarted, const ElliotUpdateResult fromResult) {
         this.endCurrencyStrengthRedrawBatch();
-        this.recordUpdateProcessingTime(fromStarted, false, fromState);
+        this.recordUpdateProcessingTime(fromStarted, fromResult);
     }
 
     /**
      * 描画完了後の待機状態を通知し、その後に元の呼出元名で終了ログを記録する。
      */
-    void finishDeferredUpdate(const ulong fromStarted, const string fromState, const string fromMethod) {
-        this.recordUpdateProcessingTime(fromStarted, false, fromState);
+    void finishDeferredUpdate(const ulong fromStarted, const ElliotUpdateResult fromResult, const string fromMethod) {
+        this.recordUpdateProcessingTime(fromStarted, fromResult);
         LogUtil::printMethodEnd(this.logger, fromMethod, false);
     }
 
@@ -1080,16 +1082,16 @@ private:
      * completeAnalysisDrawが通貨強弱の保留描画も解除する。
      */
     void finishDrawnUpdate(const datetime fromBarTime, const ulong fromStarted,
-            const bool fromSucceeded, const string fromState, const string fromMethod) {
+            const ElliotUpdateResult fromResult, const string fromMethod) {
         this.completeAnalysisDraw(fromBarTime);
-        if (!fromSucceeded) {
-            this.finishDeferredUpdate(fromStarted, fromState, fromMethod);
+        if (!ElliotUpdateStatus::isSuccess(fromResult)) {
+            this.finishDeferredUpdate(fromStarted, fromResult, fromMethod);
 
             return;
         }
 
         LogUtil::printMethodEnd(this.logger, fromMethod, true);
-        this.recordUpdateProcessingTime(fromStarted, true, fromState);
+        this.recordUpdateProcessingTime(fromStarted, fromResult);
     }
 
     /**
@@ -1109,7 +1111,7 @@ private:
         );
 
         if (analysisStartBarTime == 0) {
-            this.recordUpdateProcessingTime(processingStartMicroseconds, false, "準備中");
+            this.recordUpdateProcessingTime(processingStartMicroseconds, updatePreparing);
 
             return;
         }
@@ -1182,13 +1184,13 @@ private:
     bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ulong fromStarted) {
         if (this.analysisController == NULL
                 || this.currencyStrengthController == NULL) {
-            this.finishPendingUpdate(fromStarted, "準備中");
+            this.finishPendingUpdate(fromStarted, updatePreparing);
 
             return false;
         }
 
         if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
-            this.finishPendingUpdate(fromStarted, "準備中");
+            this.finishPendingUpdate(fromStarted, updatePreparing);
 
             return false;
         }
@@ -1218,7 +1220,7 @@ private:
             );
             LogUtil::printMethodEnd(this.logger, fromMethod, false);
 
-            this.finishPendingUpdate(fromStarted, "再試行");
+            this.finishPendingUpdate(fromStarted, updateRetry);
 
             return 0;
         }
@@ -1234,7 +1236,7 @@ private:
 
         if (analysisEndBarTime == 0) {
             this.invalidateElliotPanelComparison();
-            this.finishPendingUpdate(fromStarted, "再試行");
+            this.finishPendingUpdate(fromStarted, updateRetry);
 
             return 0;
         }
@@ -1279,7 +1281,7 @@ private:
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
         if (this.lastProcessedBarTime == fromCurrentBarTime) {
-            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, true, "通常更新", fromMethod);
+            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNormal, fromMethod);
 
             return;
         }
@@ -1297,7 +1299,7 @@ private:
         this.executeNewBarAlert(elliotAll);
 
         this.lastProcessedBarTime = fromCurrentBarTime;
-        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, true, "新しい足", fromMethod);
+        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNewBar, fromMethod);
     }
 
     /**
@@ -1321,19 +1323,19 @@ private:
         if (fromStartBarTime != fromCurrentBarTime
                 || (fromExecutionInfo.targetM5BarTime > 0
                     && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {
-            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, false, "順位更新待ち", fromMethod);
+            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateRankRefreshWaiting, fromMethod);
 
             return true;
         }
 
         if (this.deferGapDirectionAlert(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo)) {
             this.completeAnalysisDraw(fromCurrentBarTime);
-            string state = "順位データ待ち";
+            ElliotUpdateResult result = updateRankDataWaiting;
             if (this.lastProcessedBarTime == fromCurrentBarTime) {
-                state = "順位待機期限終了";
+                result = updateRankExpired;
             }
 
-            this.finishDeferredUpdate(fromStarted, state, fromMethod);
+            this.finishDeferredUpdate(fromStarted, result, fromMethod);
 
             return true;
         }

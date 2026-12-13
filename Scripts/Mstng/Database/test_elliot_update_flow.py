@@ -1,4 +1,5 @@
 """Execute production update paths with recorded side effects and failure injection."""
+import re
 import unittest
 
 from test_elliot_panel import syntax
@@ -7,7 +8,12 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 def update_methods():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-    methods = ''
+    status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
+    enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
+    methods = '\nclass ElliotUpdateStatus {\n'
+    methods += 'public static bool isSuccess(ElliotUpdateResult fromResult){' + method(status, 'isSuccess') + '}\n'
+    methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
+    methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     for name, signature in (
         ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
@@ -16,12 +22,16 @@ def update_methods():
         ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('deferAnalyzedBarIfNeeded', 'bool deferAnalyzedBarIfNeeded(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
-        ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,string fromState)'),
-        ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,string fromState,string fromMethod)'),
-        ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,bool fromSucceeded,string fromState,string fromMethod)'),
+        ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,ElliotUpdateResult fromResult)'),
+        ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
+        ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
     ):
         methods += signature + '{' + syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ') + '}\n'
-    return methods
+    # C# requires the enum type on each member reference.
+    for key in enum[1].split(','):
+        name = key.strip()
+        methods = re.sub(r'\b' + name + r'\b', 'ElliotUpdateResult.' + name, methods)
+    return enum[0] + methods
 
 
 API = r'''
@@ -32,6 +42,7 @@ public class Api {
  public static bool ready=true,analysisOk=true,gap,waiting,expired;
  public const int stageStrengthUpdate=1,stageElliotAnalysis=2,TIME_SECONDS=1;
  public static ulong GetMicrosecondCount(){return 100;}
+ public static ulong GetTickCount64(){return 10;}
  public static long GetTickCount(){return 10;}
  public static long TimeCurrent(){return now;}
  public static long iTime(string symbol,int frame,int shift){return timeReads++==0?startBar:endBar;}
@@ -56,7 +67,11 @@ public class Analysis : Api {
 }
 public class Conversion : Api {public void clear(){events.Add("clear");}}
 public class JpyPipConversionCapture : Api {public static void capture(string symbol,Conversion value){events.Add("capture");}}
+public class Stats {
+ public void finishAttempt(ulong tick,ulong elapsed,bool ok,string state){}
+}
 public class Chart : Api {
+ public void recordProcessingTime(int index,ulong elapsed,bool ok,string state){events.Add("status:"+ok+":"+state);}
  public void completeSlowOperation(int stage,ulong started){}
  public void drawAll(ElliotAll value){events.Add("draw");}
  public bool backgroundEnabled=true;
@@ -140,8 +155,12 @@ public class Fixture : Api {
  void beginCurrencyStrengthRedrawBatch(){events.Add("begin");}
  void endCurrencyStrengthRedrawBatch(){events.Add("release");}
  void completeAnalysisDraw(long bar){events.Add("completeDraw");endCurrencyStrengthRedrawBatch();}
- void recordUpdateProcessingTime(ulong started,bool ok,string state){events.Add("status:"+ok+":"+state);}
- void logTesterProgress(string reason){events.Add("progress");}
+ Stats updateTimingStats=new Stats();
+ void logTesterProgress(string reason){
+  if(events.Count==0){events.Add("progress");return;}
+  string status=events[events.Count-1];
+  Check(status.StartsWith("status:True:")?reason=="":status=="status:False:"+reason,"tester reason follows status");
+ }
  bool deferGapDirectionAlert(long bar,long m5,CurrencyStrengthExecutionInfo info){
   events.Add("defer");if(expired)lastProcessedBarTime=bar;return waiting||expired;
  }
