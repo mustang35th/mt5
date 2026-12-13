@@ -2,6 +2,17 @@
 #define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 
 /**
+ * 同一のタイマー入口時刻で確定した画面変更と通常更新の実行予定。
+ */
+struct ElliotTimerTasks {
+    /** 保留中の画面変更を先に反映する場合true。 */
+    bool chartChangeDue;
+
+    /** 通常の1秒周期の処理も実行する場合true。 */
+    bool timerUpdateDue;
+};
+
+/**
  * 連続する画面変更を100ms単位でまとめ、通常タイマー処理は1秒周期に保つ。
  * 先頭の画面変更時刻を維持し、連続スクロール中も描画を先延ばしにしない。
  */
@@ -39,6 +50,17 @@ public:
      */
     bool isPending() {
         return this.pending;
+    }
+
+    /**
+     * タイマーの両処理を同じ時刻で判定する。代替タイマーでは通常更新だけを実行する。
+     * @return 画面変更または通常更新を実行する場合true。
+     */
+    bool resolveTimerTasks(const ulong fromNow, const bool fromBatching, ElliotTimerTasks &fromTasks) {
+        fromTasks.timerUpdateDue = !fromBatching || this.takeTimerUpdate(fromNow);
+        fromTasks.chartChangeDue = fromBatching && this.takeChartChange(fromNow);
+
+        return fromTasks.timerUpdateDue || fromTasks.chartChangeDue;
     }
 
     /**

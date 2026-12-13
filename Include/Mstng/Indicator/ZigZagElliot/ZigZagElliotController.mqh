@@ -256,46 +256,19 @@ public:
 
         ulong timerStartMicroseconds = GetMicrosecondCount();
         ulong timerEntryTick = GetTickCount64();
-        bool timerUpdateDue = true;
-        bool chartChangeDue = false;
-        if (this.chartChangeBatchingEnabled) {
-            timerUpdateDue = this.chartRedrawSchedule.takeTimerUpdate(timerEntryTick);
-            chartChangeDue = this.chartRedrawSchedule.takeChartChange(timerEntryTick);
-            if (!timerUpdateDue && !chartChangeDue) {
-                return;
-            }
+        ElliotTimerTasks tasks;
+        if (!this.chartRedrawSchedule.resolveTimerTasks(timerEntryTick, this.chartChangeBatchingEnabled, tasks)) {
+            return;
         }
 
-        this.normalTimerEvent = timerUpdateDue;
+        this.normalTimerEvent = tasks.timerUpdateDue;
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        if (chartChangeDue) {
+        if (tasks.chartChangeDue) {
             this.processChartChange();
         }
-        if (!timerUpdateDue) {
-            return;
+        if (tasks.timerUpdateDue) {
+            this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch);
         }
-
-        this.updateSavedDisplays();
-        if (this.chartController == NULL) {
-            return;
-        }
-
-        ZigZagElliotProcessingBatch processingBatch(this.chartController);
-        ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(timerEntryTick);
-        bool analysisAttempted = this.executeTimerAnalysisIfDue(timerEntryTick, auxiliaryMicroseconds);
-
-        ulong labelStartMicroseconds = GetMicrosecondCount();
-        this.chartController.updateTimingStatus(
-            this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
-        ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
-
-        if (!analysisAttempted && this.analysisController != NULL
-                && this.chartController.updateIdle(this.analysisController.getElliotAll())) {
-            this.completeRedraw();
-        }
-
-        drawBatch.finish();
-        this.completeTimerTiming(timerEntryTick, timerStartMicroseconds, labelMicroseconds, analysisAttempted, processingBatch);
     }
 
     /**
@@ -522,6 +495,33 @@ private:
         this.lastProcessedBarTime = 0;
         this.gapRequirements.reset();
         this.currencyStrengthWaitState.reset();
+    }
+
+    /**
+     * 通常更新を実行し、描画を反映してからタイマーの計測を完了する。
+     */
+    void executeTimerUpdate(const ulong fromEntryTick, const ulong fromStarted, ZigZagElliotDrawBatch &fromDrawBatch) {
+        this.updateSavedDisplays();
+        if (this.chartController == NULL) {
+            return;
+        }
+
+        ZigZagElliotProcessingBatch processingBatch(this.chartController);
+        ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(fromEntryTick);
+        bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds);
+
+        ulong labelStartMicroseconds = GetMicrosecondCount();
+        this.chartController.updateTimingStatus(
+            this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
+        ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
+
+        if (!analysisAttempted && this.analysisController != NULL
+                && this.chartController.updateIdle(this.analysisController.getElliotAll())) {
+            this.completeRedraw();
+        }
+
+        fromDrawBatch.finish();
+        this.completeTimerTiming(fromEntryTick, fromStarted, labelMicroseconds, analysisAttempted, processingBatch);
     }
 
     /**

@@ -10,10 +10,12 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 def schedule_fixture():
     source = (DIRECTORY / "ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
-    result = "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastTimerUpdate;\n"
+    result = "public class ElliotTimerTasks {public bool timerUpdateDue,chartChangeDue;}\n"
+    result += "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastTimerUpdate;\n"
     for name, signature in (
         ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
         ("isPending", "bool isPending()"), ("takeChartChange", "bool takeChartChange(ulong fromNow)"),
+        ("resolveTimerTasks", "bool resolveTimerTasks(ulong fromNow,bool fromBatching,ElliotTimerTasks fromTasks)"),
         ("takeTimerUpdate", "bool takeTimerUpdate(ulong fromNow)"),
     ):
         result += "public " + signature + " {" + method(source, name) + "}\n"
@@ -134,6 +136,12 @@ public class Fixture {
 public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
+  var both=new ElliotChartRedrawSchedule();both.reset(0);both.request(900);
+  var tasks=new ElliotTimerTasks();
+  Check(both.resolveTimerTasks(1000,true,tasks) && tasks.timerUpdateDue && tasks.chartChangeDue,"consume both at deadline");
+  Check(!both.resolveTimerTasks(1000,true,tasks) && !tasks.timerUpdateDue && !tasks.chartChangeDue,"no repeat");
+  both.request(1100);
+  Check(both.resolveTimerTasks(1200,false,tasks) && tasks.timerUpdateDue && !tasks.chartChangeDue && both.isPending(),"fallback skips scheduling");
   var schedule=new ElliotChartRedrawSchedule();schedule.reset(1000);
   Check(!schedule.takeChartChange(2000),"idle does not request drawing");
   schedule.request(1010);schedule.request(1040);schedule.request(1100);
@@ -254,6 +262,7 @@ public class Controller : Api {
 '''
         for name, signature in (
             ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
+            ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
@@ -262,9 +271,11 @@ public class Controller : Api {
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             if name == "processChartChange":
                 body = strength_batch_scope(body)
-            if name == "onTimer":
+            if name == "executeTimerUpdate":
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
                                     "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"
+            if name == "onTimer":
+                body = body.replace("ElliotTimerTasks tasks;", "var tasks=new ElliotTimerTasks();")
                 body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                                     "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
             source += "public " + signature + " {" + body + "}\n"
