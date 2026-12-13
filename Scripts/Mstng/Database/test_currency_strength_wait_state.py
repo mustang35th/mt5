@@ -145,8 +145,20 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(defer, alert)
         self.assertIn('fromExecutionInfo.targetM5BarTime != evaluationM5Time', execute[changed:defer])
         self.assertNotRegex(execute[analyze:defer], r'lastProcessedBarTime\s*=(?!=)')
+        reset = method(source, 'resetRuntimeState')
+        for state in ('updateTimingStats', 'timingDiagnostics', 'eventTiming', 'currencyStrengthWaitState'):
+            self.assertEqual(reset.count(f'this.{state}.reset();'), 1)
+        self.assertIn('this.normalTimerEvent = false;', reset)
+        self.assertIn('this.lastProcessedBarTime = 0;', reset)
+        self.assertNotIn('analysisSchedule', reset)
+        self.assertNotIn('historyReadiness', reset)
         for name in ('ZigZagElliotController', 'initialize', 'destroy'):
-            self.assertIn('this.currencyStrengthWaitState.reset()', method(source, name))
+            body = method(source, name)
+            self.assertEqual(body.count('this.resetRuntimeState();'), 1)
+            interval = 'this.analysisSchedule.getIntervalSeconds()' if name == 'destroy' else '30'
+            self.assertLess(body.index(f'this.analysisSchedule.reset({interval});'), body.index('this.resetRuntimeState();'))
+            if name != 'initialize':
+                self.assertLess(body.index('this.resetRuntimeState();'), body.index('this.historyReadiness.reset();'))
 
 
 if __name__ == '__main__':

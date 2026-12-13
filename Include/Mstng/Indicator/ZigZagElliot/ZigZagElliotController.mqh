@@ -147,12 +147,7 @@ public:
         this.timerMode = true;
         this.chartChangeBatchingEnabled = false;
         this.analysisSchedule.reset(30);
-        this.updateTimingStats.reset();
-        this.timingDiagnostics.reset();
-        this.eventTiming.reset();
-        this.normalTimerEvent = false;
-        this.lastProcessedBarTime = 0;
-        this.currencyStrengthWaitState.reset();
+        this.resetRuntimeState();
         this.historyReadiness.reset();
     }
 
@@ -183,12 +178,7 @@ public:
         this.testerProgress.reset(!this.timerMode, GetTickCount64(),
             this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
         this.analysisSchedule.reset(30);
-        this.updateTimingStats.reset();
-        this.timingDiagnostics.reset();
-        this.eventTiming.reset();
-        this.normalTimerEvent = false;
-        this.lastProcessedBarTime = 0;
-        this.currencyStrengthWaitState.reset();
+        this.resetRuntimeState();
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
@@ -487,12 +477,7 @@ public:
 
         this.databaseAlertCleanupPending = true;
         this.analysisSchedule.reset(this.analysisSchedule.getIntervalSeconds());
-        this.updateTimingStats.reset();
-        this.timingDiagnostics.reset();
-        this.eventTiming.reset();
-        this.normalTimerEvent = false;
-        this.lastProcessedBarTime = 0;
-        this.currencyStrengthWaitState.reset();
+        this.resetRuntimeState();
         this.historyReadiness.reset();
     }
 
@@ -574,6 +559,19 @@ private:
 
     /** 初回の稼働中イベントで旧世代のDB描画を回収する場合true。 */
     bool databaseAlertCleanupPending;
+
+    /**
+     * 生成・初期化・終了時に共通する診断と判定の実行状態を初期化する。
+     * 分析間隔と履歴準備は呼び出し元ごとに設定する。
+     */
+    void resetRuntimeState() {
+        this.updateTimingStats.reset();
+        this.timingDiagnostics.reset();
+        this.eventTiming.reset();
+        this.normalTimerEvent = false;
+        this.lastProcessedBarTime = 0;
+        this.currencyStrengthWaitState.reset();
+    }
 
     /**
      * 通常タイマーのチャート補助表示と、更新時刻を迎えた順位帯を描画する。
