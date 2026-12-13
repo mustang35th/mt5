@@ -291,7 +291,7 @@ public class Fixture {
  long[] displayTimes;
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
- string IntegerToString(long value){return value.ToString();}
+ static string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
  int copyDisplayBarTimes(long start,long end,long time,ref long[] times){
   if(displayTimes!=null){times=displayTimes;return times.Length;}
@@ -330,7 +330,11 @@ public class Fixture {
         self.assertIn('ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData)', method(source, 'initialize'))
         self.assertIn('this.captureObservationAccount();', method(source, 'initialize'))
         fixture += 'class ZigZagElliotDisplaySource {' + extracted_methods(display_source, ('resolveMode', 'isTesterMode')) + '}'
-        fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'captureObservationAccount', 'resetSource'))
+        display_status = DISPLAY.with_name('M5ObservationDisplayStatus.mqh').read_text(encoding='utf-8-sig')
+        names = ('build', 'waiting', 'loadingRange', 'waitingChart', 'waitingIncremental', 'waitingDisplay', 'readFailed')
+        formatter = extracted_methods(display_status, names).replace('ENUM_TIMEFRAMES', 'int').replace('::', '.')
+        fixture += 'class M5ObservationDisplayStatus {' + formatter + '}'
+        fixture += extracted_methods(source, ('getCorrectionFile', 'captureObservationAccount', 'resetSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
@@ -471,6 +475,9 @@ public class Fixture {
  }
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
+  Check(M5ObservationDisplayStatus.waiting()=="M5観測：読込待ち" && M5ObservationDisplayStatus.loadingRange()=="M5観測：表示範囲を読込中","waiting states");
+  Check(M5ObservationDisplayStatus.waitingChart()=="M5観測：チャート履歴の準備待ち" && M5ObservationDisplayStatus.waitingDisplay()=="M5観測：表示用チャート履歴の準備待ち","history states");
+  Check(M5ObservationDisplayStatus.waitingIncremental()=="M5観測：差分表示の準備待ち" && M5ObservationDisplayStatus.readFailed("db")=="M5観測：読取失敗 db","incremental and error states");
   Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし","status includes run and counts");
   foreach(bool tester in new[]{true,false}){
    Util.tester=tester;
@@ -482,9 +489,9 @@ public class Fixture {
    }
   }
   marketContext.timeFrame=PERIOD_H1;
-  Check(buildObservationStatus(true)==status+" / H1内の最後の保存観測を表示（表示範囲の新しいM5時刻2000枠まで）","H1 and limit guidance");
+  Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,matchedRecordCount,supplementedRecordCount,marketContext.timeFrame,true)==status+" / H1内の最後の保存観測を表示（表示範囲の新しいM5時刻2000枠まで）","H1 and limit guidance");
   readState.setRunId(0);
-  Check(buildObservationStatus(false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
+  Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,matchedRecordCount,supplementedRecordCount,marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
   readState.setRunId(1);marketContext.timeFrame=1;
   Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");

@@ -1,0 +1,82 @@
+﻿//+------------------------------------------------------------------+
+//|                                   M5ObservationDisplayStatus.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_STATUS_MQH
+#define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_STATUS_MQH
+
+#include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
+
+/**
+ * 保存M5観測の読込結果・準備待ち・失敗を表示用の文言に変換する。
+ */
+class M5ObservationDisplayStatus {
+public:
+    /**
+     * 保存Run・件数・表示足と範囲制限から、読込完了時の状態文を組み立てる。
+     */
+    static string build(const string fromMode, const long fromRunId, const int fromMatchedCount,
+            const int fromSupplementedCount, const ENUM_TIMEFRAMES fromTimeFrame, const bool fromLimited) {
+        string result = "M5保存 " + fromMode + " Run " + IntegerToString(fromRunId)
+            + " / " + IntegerToString(fromMatchedCount) + "件（補完" + IntegerToString(fromSupplementedCount)
+            + "件） " + M5ObservationMarkerSymbol::legend();
+        if (fromRunId <= 0) {
+            result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
+        }
+        if (fromTimeFrame == PERIOD_H1) {
+            result += " / H1内の最後の保存観測を表示";
+        }
+        if (fromLimited) {
+            result += "（表示範囲の新しいM5時刻" + IntegerToString(M5_OBSERVATION_MAX_SLOTS) + "枠まで）";
+        }
+
+        return result;
+    }
+
+    /**
+     * 読込待ちの表示を返す。
+     */
+    static string waiting() {
+        return "M5観測：読込待ち";
+    }
+
+    /**
+     * 表示範囲を読込中の表示を返す。
+     */
+    static string loadingRange() {
+        return "M5観測：表示範囲を読込中";
+    }
+
+    /**
+     * チャート履歴の準備待ちの表示を返す。
+     */
+    static string waitingChart() {
+        return "M5観測：チャート履歴の準備待ち";
+    }
+
+    /**
+     * 差分表示の準備待ちの表示を返す。
+     */
+    static string waitingIncremental() {
+        return "M5観測：差分表示の準備待ち";
+    }
+
+    /**
+     * 表示用チャート履歴の準備待ちの表示を返す。
+     */
+    static string waitingDisplay() {
+        return "M5観測：表示用チャート履歴の準備待ち";
+    }
+
+    /**
+     * 読取失敗時はDB側の理由をそのまま残す。
+     */
+    static string readFailed(const string fromError) {
+        return "M5観測：読取失敗 " + fromError;
+    }
+};
+
+#endif // MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_STATUS_MQH

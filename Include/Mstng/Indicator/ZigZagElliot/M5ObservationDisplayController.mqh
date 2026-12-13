@@ -8,9 +8,9 @@
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
-#include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
@@ -37,7 +37,7 @@ public:
         this.sourceLogin = 0;
         this.matchedRecordCount = 0;
         this.supplementedRecordCount = 0;
-        this.status = "M5観測：読込待ち";
+        this.status = M5ObservationDisplayStatus::waiting();
     }
 
     /**
@@ -97,7 +97,7 @@ public:
         M5ObservationHistoryRecord saved[];
         string error = "";
         if (!this.readObservations(refresh, saved, error)) {
-            this.clearDisplay("M5観測：読取失敗 " + error);
+            this.clearDisplay(M5ObservationDisplayStatus::readFailed(error));
             return;
         }
 
@@ -306,7 +306,7 @@ private:
 
         if (action == M5_OBSERVATION_READ_DEFER) {
             if (rangeChanged) {
-                this.clearDisplay("M5観測：表示範囲を読込中");
+                this.clearDisplay(M5ObservationDisplayStatus::loadingRange());
             }
 
             return false;
@@ -341,7 +341,7 @@ private:
         bool limited = false;
         if (fromRefresh.knownTime <= 0 || !this.getVisibleRange(fromRefresh.nowTick, fromChartBarTime,
                 fromForce || Util::isStrategyTester(), startTime, endTime, limited)) {
-            this.clearDisplay("M5観測：チャート履歴の準備待ち");
+            this.clearDisplay(M5ObservationDisplayStatus::waitingChart());
             this.readState.resetRange();
 
             return false;
@@ -446,12 +446,12 @@ private:
      */
     void handleRecordUpdateFailure(const ENUM_M5_OBSERVATION_UPDATE_RESULT fromResult) {
         if (fromResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
-            this.clearDisplay("M5観測：差分表示の準備待ち");
+            this.clearDisplay(M5ObservationDisplayStatus::waitingIncremental());
 
             return;
         }
 
-        this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
+        this.clearDisplay(M5ObservationDisplayStatus::waitingDisplay());
         this.readState.resetRange();
     }
 
@@ -470,27 +470,8 @@ private:
         this.drawer.invalidateSavedPanel(strengthApplyStart, fromRefresh.endTime);
         this.updateStrength(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
             fromRefresh.rangeInvalidated || Util::isStrategyTester(), strengthApplyStart);
-        this.status = this.buildObservationStatus(fromRefresh.limited);
-    }
-
-    /**
-     * 保存Run・件数・表示足と範囲制限から、読込完了時の状態文を組み立てる。
-     */
-    string buildObservationStatus(const bool fromLimited) {
-        string result = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
-            + " / " + IntegerToString(this.matchedRecordCount) + "件（補完" + IntegerToString(this.supplementedRecordCount)
-            + "件） " + M5ObservationMarkerSymbol::legend();
-        if (this.readState.getResolvedRunId() <= 0) {
-            result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
-        }
-        if (this.marketContext.timeFrame == PERIOD_H1) {
-            result += " / H1内の最後の保存観測を表示";
-        }
-        if (fromLimited) {
-            result += "（表示範囲の新しいM5時刻" + IntegerToString(M5_OBSERVATION_MAX_SLOTS) + "枠まで）";
-        }
-
-        return result;
+        this.status = M5ObservationDisplayStatus::build(this.sourceMode, this.readState.getResolvedRunId(),
+            this.matchedRecordCount, this.supplementedRecordCount, this.marketContext.timeFrame, fromRefresh.limited);
     }
 
     /**
