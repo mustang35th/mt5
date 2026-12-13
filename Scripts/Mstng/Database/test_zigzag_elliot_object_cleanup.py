@@ -34,12 +34,10 @@ public class Api {
 public class Constant {public const string PREFIX="owned-",PREFIX_FIXED="fixed-";}
 public class DrawZigZagLineCache {public static string getPrefix(){return "zigzag-";}}
 public class DrawWaveObjectCache {public static string getPrefix(){return "wave-";}}
-public class DatabaseAlertDisplayController {
- public static void cleanupOrphanedObjects(bool keep){if(keep)throw new Exception("shutdown cleanup must remove own orphaned alerts");Api.calls.Add("database:false");}
-}
 public class DrawZigZagElliotEntryLines {public static void clear(){Api.calls.Add("entry:clear");}}
 public class DrawChartRedrawBatch {public static void request(){Api.calls.Add("redraw");}}
 public class ZigZagElliotObjectCleanup : Api {
+ public static void clearOrphanedAlerts(bool keep){if(keep)throw new Exception("shutdown cleanup must remove own orphaned alerts");Api.calls.Add("database:false");}
  public static void clearOrphanedPanels(bool active){if(active)throw new Exception("shutdown expected");calls.Add("panel:false");}
  public static void clear(){
 ''' + body + r'''
@@ -104,6 +102,17 @@ public class Api {
 }
 public class DrawChartRedrawBatch:Api {public static void request(){redraw++;}}
 public class ZigZagElliotObjectCleanup:Api {
+ const int OBJ_TREND=5,OBJ_VLINE=6;
+ static string StringSubstr(string value,int start){return value.Substring(start);}
+ static bool clearOrphans(bool fromActiveInstance,string fromKeepPrefix,bool fromPanel){
+''' + adapted("clearOrphans") + r'''
+ }
+ static bool isDatabaseAlertObject(string fromName,int fromType){
+''' + adapted("isDatabaseAlertObject") + r'''
+ }
+ static bool clearOrphanedAlerts(bool fromActiveInstance,string fromKeepPrefix=""){
+''' + adapted("clearOrphanedAlerts") + r'''
+ }
  public static bool clearOrphanedPanels(bool fromActiveInstance,string fromKeepPrefix="") {
 ''' + adapted("clearOrphanedPanels") + r'''
  }
@@ -137,6 +146,20 @@ public class ZigZagElliotObjectCleanup:Api {
   Check(clearOrphanedPanels(false) && objects.Count==4,"last instance cleanup");
   Check(objects.ContainsKey("ZzePanel-manual-Title") && objects.ContainsKey("ZzePanel-33-") && objects.ContainsKey("ZzePanel-44-Line") && objects.ContainsKey("OtherPanel-Background"),"unrelated names and types kept");
   Check(clearOrphanedPanels(false) && objects.Count==4 && redraw==2,"idempotent cleanup");
+  objects["ZzeDbAlert-11-Marker-1"]=OBJ_LABEL;
+  objects["ZzeDbAlert-11-MarkerLink-2"]=OBJ_TREND;
+  objects["ZzeDbAlert-11-EntryLine-3"]=OBJ_VLINE;
+  objects["ZzeDbAlert-22-Marker-1"]=OBJ_LABEL;
+  objects["ZzeDbAlert-11-EntryLine-4"]=OBJ_LABEL;
+  objects["ZzeDbAlert-user-Marker-1"]=OBJ_LABEL;
+  objects["ZzePanel-11-Header"]=OBJ_LABEL;
+  indicators.Add("ZigZagElliot");indicators.Add("ZigZagElliot(2)");
+  Check(clearOrphanedAlerts(true) && objects.Count==11,"other alert instance protected");
+  indicators.RemoveAt(1);
+  Check(clearOrphanedAlerts(true,"ZzeDbAlert-22-") && objects.Count==8 && redraw==3,"three old alert types removed");
+  Check(objects.ContainsKey("ZzeDbAlert-22-Marker-1") && objects.ContainsKey("ZzeDbAlert-11-EntryLine-4")
+   && objects.ContainsKey("ZzeDbAlert-user-Marker-1") && objects.ContainsKey("ZzePanel-11-Header"),"owner, wrong type, manual name and panel protected");
+  Check(clearOrphanedAlerts(true) && objects.Count==7 && redraw==4,"disabled DB display allows empty prefix");
   return "OK";
  }
 }

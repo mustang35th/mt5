@@ -12,10 +12,9 @@
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagLineCache.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 
 /**
- * チャート終了時に残ったZigZagElliotの所有オブジェクトを削除する。
+ * ZigZagElliotの起動中・終了時に残った所有オブジェクトを削除する。
  * 各Controllerの解放後に呼び、固定名・接頭辞による最終削除を一箇所にまとめる。
  */
 class ZigZagElliotObjectCleanup {
@@ -24,7 +23,7 @@ public:
      * 初期化失敗や異常終了で残ったオブジェクトを、従来と同じ範囲・順序で削除する。
      */
     static void clear() {
-        DatabaseAlertDisplayController::cleanupOrphanedObjects(false);
+        ZigZagElliotObjectCleanup::clearOrphanedAlerts(false);
         ZigZagElliotObjectCleanup::clearOrphanedPanels(false);
         DrawZigZagElliotEntryLines::clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
@@ -59,7 +58,27 @@ public:
      * @return 回収完了または他インスタンス保護の場合true。確認・削除失敗はfalse。
      */
     static bool clearOrphanedPanels(const bool fromActiveInstance, const string fromKeepPrefix = "") {
-        if (fromActiveInstance && (ChartWindowFind() != 0 || StringLen(fromKeepPrefix) == 0)) {
+        if (fromActiveInstance && StringLen(fromKeepPrefix) == 0) {
+            return false;
+        }
+
+        return clearOrphans(fromActiveInstance, fromKeepPrefix, true);
+    }
+
+    /**
+     * DB表示が無効な場合も、単独稼働を確認した上で旧世代のアラートを回収する。
+     */
+    static bool clearOrphanedAlerts(const bool fromActiveInstance, const string fromKeepPrefix = "") {
+        return clearOrphans(fromActiveInstance, fromKeepPrefix, false);
+    }
+
+private:
+    /**
+     * 他インスタンスと現在の描画を保護し、対象の名前と型が一致した場合だけ削除する。
+     * @param fromPanel パネルを回収する場合true、DBアラートの場合false。
+     */
+    static bool clearOrphans(const bool fromActiveInstance, const string fromKeepPrefix, const bool fromPanel) {
+        if (fromActiveInstance && ChartWindowFind() != 0) {
             return false;
         }
 
@@ -85,6 +104,7 @@ public:
         if (fromActiveInstance && instanceCount == 0) {
             return false;
         }
+
         if (instanceCount > 1 || (!fromActiveInstance && instanceCount > 0)) {
             return true;
         }
@@ -104,8 +124,13 @@ public:
                 succeeded = false;
                 continue;
             }
-            if (!ZigZagElliotObjectCleanup::isPanelObjectName(name)
-                    || (fromKeepPrefix != "" && StringFind(name, fromKeepPrefix) == 0)) {
+
+            if (fromKeepPrefix != "" && StringFind(name, fromKeepPrefix) == 0) {
+                continue;
+            }
+
+            if ((fromPanel && !isPanelObjectName(name))
+                    || (!fromPanel && StringFind(name, "ZzeDbAlert-") != 0)) {
                 continue;
             }
 
@@ -115,7 +140,12 @@ public:
                 succeeded = false;
                 continue;
             }
-            if (objectType != OBJ_LABEL && objectType != OBJ_RECTANGLE_LABEL && objectType != OBJ_BUTTON) {
+
+            if (fromPanel) {
+                if (objectType != OBJ_LABEL && objectType != OBJ_RECTANGLE_LABEL && objectType != OBJ_BUTTON) {
+                    continue;
+                }
+            } else if (!isDatabaseAlertObject(name, objectType)) {
                 continue;
             }
 
@@ -134,7 +164,33 @@ public:
         return succeeded;
     }
 
-private:
+    /**
+     * 生成時の世代番号・種類・オブジェクト型がDB描画の命名形式に一致するか確認する。
+     */
+    static bool isDatabaseAlertObject(const string fromName, const ENUM_OBJECT fromType) {
+        int prefixLength = StringLen("ZzeDbAlert-");
+        int generationEnd = StringFind(fromName, "-", prefixLength);
+        if (generationEnd <= prefixLength) {
+            return false;
+        }
+
+        for (int i = prefixLength; i < generationEnd; i++) {
+            ushort character = StringGetCharacter(fromName, i);
+            if (character < '0' || character > '9') {
+                return false;
+            }
+        }
+
+        string suffix = StringSubstr(fromName, generationEnd + 1);
+
+        return (fromType == OBJ_LABEL && StringFind(suffix, "Marker-") == 0
+                && StringLen(suffix) > StringLen("Marker-"))
+            || (fromType == OBJ_TREND && StringFind(suffix, "MarkerLink-") == 0
+                && StringLen(suffix) > StringLen("MarkerLink-"))
+            || (fromType == OBJ_VLINE && StringFind(suffix, "EntryLine-") == 0
+                && StringLen(suffix) > StringLen("EntryLine-"));
+    }
+
     /**
      * 通常版のパネル名（ZzePanel-数値-要素名）だけを識別する。
      */
