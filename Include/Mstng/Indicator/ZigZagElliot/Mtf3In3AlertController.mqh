@@ -14,17 +14,13 @@
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
@@ -101,36 +97,7 @@ public:
             return false;
         }
 
-        ExpertAdvisorMtf3In3Config strategyConfig;
-        strategyConfig.isDrawArrow = true;
-        strategyConfig.h1W1ConfirmationMode = this.config.h1W1ConfirmationMode;
-        strategyConfig.h1DirectionAlignmentMode = this.config.h1DirectionAlignmentMode;
-        strategyConfig.h1Ema200ConfirmationMode = this.config.h1Ema200ConfirmationMode;
-        strategyConfig.h1DirectionCorrectionEnabled = this.config.h1DirectionCorrectionEnabled;
-        strategyConfig.m15H4MaxFibonacciExpansionPercent = this.config.m15H4MaxFibonacciExpansionPercent;
-        strategyConfig.m15H1MaxFibonacciExpansionPercent = this.config.m15H1MaxFibonacciExpansionPercent;
-        strategyConfig.h1Mn1AndW1Ema200Required = this.config.h1Mn1AndW1Ema200Required;
-        strategyConfig.h1H4WaveRestrictionEnabled = this.config.h1H4WaveRestrictionEnabled;
-        strategyConfig.m5Mn1AndW1Ema200Required = this.config.m5Mn1AndW1Ema200Required;
-        strategyConfig.m5D1ToM5EntryPolicyEnabled = this.config.m5D1ToM5EntryPolicyEnabled;
-        strategyConfig.m5CurrencyStrengthMinimumRankDifference = this.config.m5CurrencyStrengthMinimumRankDifference;
-        strategyConfig.m15CurrencyEma200DistanceEnabled = this.config.m15CurrencyEma200DistanceEnabled;
-        strategyConfig.m15LongMediumCurrencyStrengthEnabled = this.config.m15LongMediumCurrencyStrengthEnabled;
-        strategyConfig.m1M5AndM1WavePolicyEnabled = this.marketContext.timeFrame == PERIOD_M1;
-        strategyConfig.m1DirectionCorrectionEnabled = this.config.m1DirectionCorrectionEnabled;
-
-        if (this.marketContext.timeFrame == PERIOD_M5 && this.config.m5D1ToM5EntryPolicyEnabled) {
-            Mtf3In3M5Policy::apply(strategyConfig, true, this.config.m5CurrencyStrengthMinimumRankDifference);
-            this.expertAdvisorMtf3In3 = new ExpertAdvisorMtf3In3M5Indicator(
-                this.marketContext, strategyConfig.isDrawArrow);
-        } else if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.expertAdvisorMtf3In3 = new ExpertAdvisorMtf3In3M1Indicator(
-                this.marketContext, strategyConfig.isDrawArrow, strategyConfig.m1DirectionCorrectionEnabled, false);
-        } else {
-            this.expertAdvisorMtf3In3 = ExpertAdvisorMtf3In3Factory::create(
-                this.marketContext, strategyConfig);
-        }
-
+        this.expertAdvisorMtf3In3 = ZigZagElliotStrategyFactory::create(this.marketContext, this.config);
         if (this.expertAdvisorMtf3In3 == NULL) {
             this.logger.error(
                 __FUNCTION__,

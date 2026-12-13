@@ -110,25 +110,21 @@ def configuration_block(source):
     start = re.search(r"\bExpertAdvisorMtf3In3Config\s+strategyConfig\s*;", source).start()
     call = source.index("ExpertAdvisorMtf3In3Factory::create(", start)
     end = source.index(";", call) + 1
-    # The normal caller now selects its dedicated M5 class in an if/else.
-    guard = re.search(r"if\s*\(this\.expertAdvisorMtf3In3\s*==\s*NULL\)", source[end:])
-    if guard is not None:
-        end += guard.start()
     return syntax(source[start:end])
 
 
 def caller_fixture():
-    normal = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
+    normal = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotStrategyFactory.mqh").read_text(encoding="utf-8-sig")
     all_source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertAllController.mqh").read_text(encoding="utf-8-sig")
     monitor = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorEvaluator.mqh").read_text(encoding="utf-8-sig")
-    source = '''
+    source = class_fixture(normal.replace("ZigZagElliotConfig", "ExpertAdvisorMtf3In3Config"), "ZigZagElliotStrategyFactory")
+    source += '''
 public class NormalCaller : MqlApi {
-    MarketContext marketContext;ExpertAdvisorMtf3In3Config config;
-    ExpertAdvisorMTF_3in3 expertAdvisorMtf3In3;
     public ExpertAdvisorMTF_3in3 Run(MarketContext context,ExpertAdvisorMtf3In3Config input) {
-        this.marketContext=context;this.config=input;
+        return ZigZagElliotStrategyFactory.create(context,input);
+    }
+}
 '''
-    source += configuration_block(method(normal, "initialize")) + "\nreturn this.expertAdvisorMtf3In3; } }\n"
     source += '''
 public class ListCaller : MqlApi {
     ExpertAdvisorMTF_3in3 expertAdvisor;

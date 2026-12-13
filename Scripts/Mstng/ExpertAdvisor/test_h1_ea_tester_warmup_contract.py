@@ -755,19 +755,16 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 self.assertLess(initialize.index("this.config = fromConfig;"),
                                 initialize.index("this.config.applyH1EntryPolicy();"))
                 if name == "Mtf3In3AlertController":
-                    self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"),
-                                    initialize.index("ExpertAdvisorMtf3In3Factory::create("))
+                    call = "ZigZagElliotStrategyFactory::create(this.marketContext, this.config)"
+                    self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"), initialize.index(call))
+                    factory = code_only(self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotStrategyFactory.mqh"))
                     for field in ("h1Mn1AndW1Ema200Required", "h1H4WaveRestrictionEnabled",
                                   "m5Mn1AndW1Ema200Required", "m5D1ToM5EntryPolicyEnabled",
                                   "m5CurrencyStrengthMinimumRankDifference"):
-                        assignment = f"strategyConfig.{field} = this.config.{field};"
-                        self.assertIn(assignment, initialize)
-                        self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"),
-                                        initialize.index(assignment))
-                        self.assertLess(initialize.index(assignment),
-                                        initialize.index("ExpertAdvisorMtf3In3Factory::create("))
-                    self.assertIn("ExpertAdvisorMtf3In3Factory::create(this.marketContext,strategyConfig)",
-                                  re.sub(r"\s+", "", initialize))
+                        assignment = f"strategyConfig.{field} = fromConfig.{field};"
+                        self.assertLess(factory.index(assignment), factory.index("ExpertAdvisorMtf3In3Factory::create("))
+                    self.assertIn("ExpertAdvisorMtf3In3Factory::create(fromMarketContext,strategyConfig)",
+                                  re.sub(r"\s+", "", factory))
                 else:
                     self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"),
                                     initialize.index("state.initialize(info.symbolName, this.config)"))
