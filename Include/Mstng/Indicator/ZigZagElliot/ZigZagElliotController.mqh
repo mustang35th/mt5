@@ -13,11 +13,8 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
@@ -35,7 +32,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Log\LogUtil.mqh>
@@ -100,9 +97,6 @@ public:
      */
     ZigZagElliotController() {
         this.currencyStrengthController = NULL;
-        this.rankDeltaBandHistory = NULL;
-        this.rankDeltaRibbon = NULL;
-        this.lastRankDeltaBandCheck = 0;
         this.databaseAlertDisplayController = NULL;
         this.m5ObservationDisplayController = NULL;
         this.elliotPanel = NULL;
@@ -259,10 +253,7 @@ public:
         }
 
         if (fromId == CHARTEVENT_MOUSE_MOVE) {
-            if (this.rankDeltaRibbon != NULL) {
-                this.rankDeltaRibbon.handleMouseMove(fromMouseX, fromMouseY, this.rankDeltaBandHistory);
-            }
-
+            this.rankDeltaBand.onMouseMove(fromMouseX, fromMouseY);
             if (this.m5ObservationDisplayController != NULL) {
                 this.m5ObservationDisplayController.onMouseMove(fromMouseX, fromMouseY);
             }
@@ -309,20 +300,7 @@ public:
      * チャート足の時刻から帯を更新し、波動分析の待機中も順位の変化を反映する。
      */
     void updateRankDeltaBand(const int fromRatesTotal, const int fromPrevCalculated, const datetime &fromTime[]) {
-        if (this.rankDeltaBandHistory == NULL || this.rankDeltaRibbon == NULL) {
-            return;
-        }
-
-        int revision = this.rankDeltaBandHistory.getRevision();
-        if (!this.rankDeltaBandHistory.update(fromRatesTotal, fromPrevCalculated, fromTime, TimeCurrent())) {
-            return;
-        }
-
-        if (revision != this.rankDeltaBandHistory.getRevision()
-                || AuxiliaryUpdateSchedule::isDue(GetTickCount64(), this.lastRankDeltaBandCheck,
-                    10000, ChartID(), 2, Util::isStrategyTester())) {
-            this.drawRankDeltaBand();
-        }
+        this.rankDeltaBand.update(fromRatesTotal, fromPrevCalculated, fromTime, this.chartRedrawSchedule.isPending());
     }
 
     /**
@@ -474,18 +452,7 @@ public:
         this.chartChangeBatchingEnabled = false;
         this.chartRedrawSchedule.reset(0);
 
-        this.rankDeltaBandMouseMove.release();
-        if (this.rankDeltaRibbon != NULL) {
-            delete this.rankDeltaRibbon;
-            this.rankDeltaRibbon = NULL;
-        }
-
-        if (this.rankDeltaBandHistory != NULL) {
-            delete this.rankDeltaBandHistory;
-            this.rankDeltaBandHistory = NULL;
-        }
-
-        this.lastRankDeltaBandCheck = 0;
+        this.rankDeltaBand.destroy();
 
         if (this.m5ObservationDisplayController != NULL) {
             delete this.m5ObservationDisplayController;
@@ -554,17 +521,8 @@ private:
     /** 通貨強弱制御。 */
     CurrencyStrengthPairRankController *currencyStrengthController;
 
-    /** 長中期・中短期をまとめたチャート足ごとの順位差履歴。 */
-    ZigZagElliotRankDeltaBandHistory *rankDeltaBandHistory;
-
-    /** メインチャートの2段の順位差増減帯。 */
-    DrawCurrencyStrengthRankDeltaRibbon *rankDeltaRibbon;
-
-    /** 同一チャート内で共有するツールチップ用のマウス移動通知。 */
-    ChartMouseMoveSubscription rankDeltaBandMouseMove;
-
-    /** 最後に帯の表示位置とマウス通知を確認した時刻（ミリ秒）。 */
-    ulong lastRankDeltaBandCheck;
+    /** 順位差増減帯の履歴と描画制御。 */
+    ZigZagElliotRankDeltaBandController rankDeltaBand;
 
     /** Elliott分析制御。 */
     ElliotAnalysisController *analysisController;
@@ -631,11 +589,7 @@ private:
     ulong updateTimerAuxiliary(const ulong fromEntryTick) {
         ulong auxiliaryStartMicroseconds = GetMicrosecondCount();
         this.chartController.updateOnTimer(this.timerMode);
-        if (this.rankDeltaRibbon != NULL
-                && AuxiliaryUpdateSchedule::isDue(fromEntryTick, this.lastRankDeltaBandCheck,
-                    10000, ChartID(), 2, Util::isStrategyTester())) {
-            this.drawRankDeltaBand();
-        }
+        this.rankDeltaBand.onTimer(fromEntryTick, this.chartRedrawSchedule.isPending());
 
         return GetMicrosecondCount() - auxiliaryStartMicroseconds;
     }
@@ -845,50 +799,8 @@ private:
             this.config
         );
 
-        return this.initializeRankDeltaBand() && this.analysisController.initializeOutput();
-    }
-
-    /**
-     * 通常チャートとビジュアルテスターの表示に限り、順位差帯の履歴と描画を用意する。
-     */
-    bool initializeRankDeltaBand() {
-        if (!this.config.currencyStrengthEnabled || !this.config.currencyStrengthRankDeltaBandVisible
-                || (!this.timerMode && !MQLInfoInteger(MQL_VISUAL_MODE))) {
-            return true;
-        }
-
-        string baseCurrency = SymbolInfoString(this.marketContext.symbolName, SYMBOL_CURRENCY_BASE);
-        string quoteCurrency = SymbolInfoString(this.marketContext.symbolName, SYMBOL_CURRENCY_PROFIT);
-        if (baseCurrency == "" || quoteCurrency == "" || baseCurrency == quoteCurrency) {
-            return true;
-        }
-
-        this.rankDeltaBandHistory = new ZigZagElliotRankDeltaBandHistory(
-            this.config.currencyStrengthDatabaseFileName, this.config.currencyStrengthDatabaseSplitByYear,
-            this.config.currencyStrengthDatabaseUseCommonFolder, this.config.currencyStrengthDatabaseProfile,
-            this.config.currencyStrengthVoteWeightMode, !this.timerMode, baseCurrency, quoteCurrency,
-            this.config.currencyStrengthRefreshSeconds);
-        string suffix = StringFormat("%I64u", GetMicrosecondCount());
-        this.rankDeltaRibbon = new DrawCurrencyStrengthRankDeltaRibbon(ChartID(), suffix, baseCurrency, quoteCurrency);
-
-        return this.rankDeltaBandHistory != NULL && this.rankDeltaRibbon != NULL;
-    }
-
-    /**
-     * 表示範囲の変更や描画失敗を確認する。履歴のDB取得は行わない。
-     */
-    void drawRankDeltaBand() {
-        if (this.chartRedrawSchedule.isPending()) {
-            return;
-        }
-
-        if (this.rankDeltaRibbon == NULL || this.rankDeltaBandHistory == NULL) {
-            return;
-        }
-
-        this.lastRankDeltaBandCheck = GetTickCount64();
-        this.rankDeltaBandMouseMove.acquire(ChartID());
-        this.rankDeltaRibbon.draw(this.rankDeltaBandHistory);
+        return this.rankDeltaBand.initialize(this.marketContext.symbolName, this.config, this.timerMode)
+            && this.analysisController.initializeOutput();
     }
 
     /**
@@ -1505,7 +1417,7 @@ private:
 
         ulong startMicroseconds = this.chartController.startSlowOperation();
         this.beginCurrencyStrengthRedrawBatch();
-        this.drawRankDeltaBand();
+        this.rankDeltaBand.draw(this.chartRedrawSchedule.isPending());
         if (this.currencyStrengthController != NULL) {
             this.currencyStrengthController.reposition();
         }

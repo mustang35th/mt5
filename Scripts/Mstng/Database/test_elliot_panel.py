@@ -734,7 +734,7 @@ public class EventDependency : MqlApi {
     public DrawElliotPanel panel;public ElliotPanelData saved;
     public void redraw() { panel.draw();panel.draw();DrawChartRedrawBatch.request(); }
     public void onMouseMove(int x,int y) { DrawChartRedrawBatch.request(); }
-    public void handleMouseMove(int x,int y,object history) { DrawChartRedrawBatch.request(); }
+    public void draw(bool pending) { DrawChartRedrawBatch.request(); }
     public void syncElliotPanelState() { panel.draw(); }
     public void navigatePanel(int direction) { navigations++;if(!canNavigate)return;saved.savedTime+=direction*300;panel.showSaved(saved);redraw(); }
     public bool onObjectClick(string name) { clicks++;if(name!="Marker") return false;panel.showSaved(saved);redraw();return true; }
@@ -763,18 +763,16 @@ public class EventFixture : MqlApi {
         CHARTEVENT_OBJECT_DRAG=4,CHARTEVENT_OBJECT_CHANGE=5;
     const string stageChartEvent="event";
     DrawElliotPanel elliotPanel;
-    EventDependency rankDeltaRibbon,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
-    object rankDeltaBandHistory=null;
+    EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
     EventDependency databaseAlertDisplayController=null;
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
-        rankDeltaRibbon=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
+        rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
     }
     void prepareDatabaseAlertDisplay() {}
     void updateM5ObservationDisplay(bool fromViewChanged=false) { m5ObservationDisplayController.update(fromViewChanged); }
     void beginCurrencyStrengthRedrawBatch() {}
     void endCurrencyStrengthRedrawBatch() {}
-    void drawRankDeltaBand() { DrawChartRedrawBatch.request(); }
     void completeRedraw() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
 ''' + body + "}\nvoid processChartChange(){" + syntax(method(controller, "processChartChange")) + "}\n}\n" + PANEL_SETUP + r'''

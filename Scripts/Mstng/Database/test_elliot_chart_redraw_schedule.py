@@ -24,7 +24,7 @@ class ChartRedrawScheduleTests(unittest.TestCase):
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         timer_block = method(controller, "initializeTimer")
-        shutdown = method(controller, "destroy").split("this.rankDeltaBandMouseMove.release();")[0]
+        shutdown = method(controller, "destroy").split("this.rankDeltaBand.destroy();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
 public class ResetState {public void reset(){}public void clear(){}}
@@ -97,6 +97,15 @@ public class Fixture {
 
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
+        band_methods = ""
+        for name, signature in (
+            ("draw", "public void draw(bool fromPending)"),
+            ("onTimer", "public void onTimer(ulong fromEntryTick,bool fromPending)"),
+            ("isDue", "bool isDue(ulong fromTick)"),
+        ):
+            body = method(band, name).replace("NULL", "null").replace("::", ".")
+            band_methods += signature + "{" + body + "}\n"
         source = r'''
 using System;
 public class Api {
@@ -139,6 +148,12 @@ public class Dependency : Api {
 }
 ''' + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class MarketContext {public int timeFrame=5;}
+public class Band : Api {
+ public Dependency rankDeltaRibbon=new Dependency(),rankDeltaBandMouseMove=new Dependency();
+ object rankDeltaBandHistory=new object();
+ ulong lastRankDeltaBandCheck;
+''' + band_methods + r'''
+}
 public class Controller : Api {
  const string __FUNCTION__="updateM5ObservationDisplay";
  Dependency logger=new Dependency();
@@ -147,10 +162,9 @@ public class Controller : Api {
  public MarketContext marketContext=new MarketContext();
  public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
  public Dependency chartController=new Dependency(),analysisController=new Dependency(),
-  m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency(),
-  rankDeltaRibbon=new Dependency(),rankDeltaBandMouseMove=new Dependency();
- public object elliotPanel=new object(),rankDeltaBandHistory=new object(),databaseAlertDisplayController=new object();
- public ulong lastRankDeltaBandCheck;
+  m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency();
+ public Band rankDeltaBand=new Band();
+ public object elliotPanel=new object(),databaseAlertDisplayController=new object();
  public int executions,completions,redraws;
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
@@ -171,7 +185,6 @@ public class Controller : Api {
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
-            ("drawRankDeltaBand", "void drawRankDeltaBand()"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             if name == "onTimer":
@@ -194,13 +207,13 @@ public class Fixture : Api {
   var controller=new Controller();controller.chartRedrawSchedule.reset(0);
   now=10;position=1;controller.chartRedrawSchedule.request(now);
   now=50;position=2;controller.chartRedrawSchedule.request(now);
-  controller.updateM5ObservationDisplay();controller.drawRankDeltaBand();
-  Check(controller.m5ObservationDisplayController.m5Calls==0 && controller.rankDeltaRibbon.bandCalls==0,"tick-side display work deferred");
+  controller.updateM5ObservationDisplay();controller.rankDeltaBand.draw(controller.chartRedrawSchedule.isPending());
+  Check(controller.m5ObservationDisplayController.m5Calls==0 && controller.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"tick-side display work deferred");
   now=100;controller.onTimer();Check(controller.chartController.viewCalls==0 && controller.chartController.timerCalls==0,"not yet due");
   now=200;position=3;controller.onTimer();
   Check(!controller.normalTimerEvent,"chart-only timer remains inside the next gap");
   Check(controller.chartController.viewCalls==1 && controller.chartController.lastView==3,"timer draws latest viewport without a tick");
-  Check(controller.m5ObservationDisplayController.m5Calls==1 && controller.rankDeltaRibbon.bandCalls==1,"saved view and band each refresh once");
+  Check(controller.m5ObservationDisplayController.m5Calls==1 && controller.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"saved view and band each refresh once");
   for(now=300;now<=900;now+=100)controller.onTimer();
   Check(controller.chartController.timerCalls==0 && controller.executions==0,"100ms callbacks do not run regular updates");
   for(now=1000;now<=21000;now+=100)controller.onTimer();
