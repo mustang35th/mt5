@@ -352,6 +352,7 @@ def panel_fixture():
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
                       r"\1Clone(\2)\3", resolver)
     body += resolver + drawing_fixture("ElliotPanelHeaderView")
+    body += drawing_fixture("ElliotPanelMessage").replace("    static string ", "    public static string ")
     # Count completed drawing passes at the header entry without replacing any
     # branch or chart-object operation in the production renderer.
     body = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", body)
@@ -581,6 +582,30 @@ class ElliotPanelViewTests(unittest.TestCase):
 }
 '''
         self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ side detail assertions")
+
+    def test_message_priority_and_idle_return(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        var controls=new DrawElliotPanel.ElliotPanelControls();
+        var layout=new ElliotPanelLayout();
+        Check(DrawElliotPanel.ElliotPanelMessage.getMessage("",0)=="分析結果を待っています。","empty");
+        Check(DrawElliotPanel.ElliotPanelMessage.getMessage("準備中",0)=="準備中","status");
+        Check(DrawElliotPanel.ElliotPanelMessage.getMessage("準備中",1).Contains("一覧"),"small");
+        controls.statisticsExpanded=true;controls.expanded=true;controls.savedMode=true;
+        string hint=DrawElliotPanel.ElliotPanelMessage.getHint("移動",layout,controls,60);
+        Check(hint.StartsWith("値幅統計") && hint.EndsWith("60秒無操作で現在へ戻ります"),"statistics first");
+        layout.showStatistics=true;
+        Check(DrawElliotPanel.ElliotPanelMessage.getHint("移動",layout,controls,0).StartsWith("詳細"),"details second");
+        layout.showDetails=true;
+        Check(DrawElliotPanel.ElliotPanelMessage.getHint("移動",layout,controls,0)=="移動","disabled return");
+        controls.savedMode=false;
+        Check(DrawElliotPanel.ElliotPanelMessage.getHint("移動",layout,controls,60)=="移動","live");
+        Check(DrawElliotPanel.ElliotPanelMessage.getHint("",layout,controls,60).StartsWith("行をクリック"),"default");
+        return "PASS";
+    }
+}
+'''
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def layout_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"

@@ -9,6 +9,7 @@
 #include <Mstng\Draw\ElliotPanelElements.mqh>
 #include <Mstng\Draw\ElliotPanelHeaderView.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
+#include <Mstng\Draw\ElliotPanelMessage.mqh>
 #include <Mstng\Draw\ElliotPanelStatistics.mqh>
 #include <Mstng\Draw\ElliotPanelStrengthView.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -363,20 +364,13 @@ public:
             this.panelWidth, this.panelHeight, C'25,31,41', 30);
         this.headerView.drawHeader(data, layout, this.elements, this.controls,
             this.liveComparisonEnabled, this.liveComparison, this.hasSavedComparison(), this.savedComparison);
-        if (layout.rowCount == 0) {
-            string message = data.status;
-            if (StringLen(message) == 0) {
-                message = "分析結果を待っています。";
+        if (layout.rowCount == 0 || !layout.showTable) {
+            string key = "Small";
+            if (layout.rowCount == 0) {
+                key = "Empty";
             }
 
-            this.elements.drawText("Empty", message, layout.contentLeft, layout.getMessageTop(),
-                layout.contentWidth, 11, clrSilver);
-
-            return this.completeDraw();
-        }
-
-        if (!layout.showTable) {
-            this.elements.drawText("Small", "一覧を見るにはチャートを広げてください。",
+            this.elements.drawText(key, ElliotPanelMessage::getMessage(data.status, layout.rowCount),
                 layout.contentLeft, layout.getMessageTop(), layout.contentWidth, 11, clrSilver);
 
             return this.completeDraw();
@@ -392,19 +386,7 @@ public:
             }
         }
 
-        string hint = data.hint;
-        if (this.controls.statisticsExpanded && !layout.showStatistics) {
-            hint = "値幅統計を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
-        } else if (this.controls.expanded && !layout.showDetails) {
-            hint = "詳細を見るにはチャートを広げるか、サブウィンドウを縮めてください。";
-        } else if (StringLen(hint) == 0) {
-            hint = "行をクリックして時間足を選択 / 詳細ボタンで展開・折り畳み";
-        }
-
-        if (this.controls.savedMode && this.savedAutoReturnSeconds > 0) {
-            hint += " / " + IntegerToString(this.savedAutoReturnSeconds) + "秒無操作で現在へ戻ります";
-        }
-
+        string hint = ElliotPanelMessage::getHint(data.hint, layout, this.controls, this.savedAutoReturnSeconds);
         this.elements.drawText("Hint", hint, layout.contentLeft,
             layout.hintTop, layout.contentWidth, 9, clrSilver);
 
