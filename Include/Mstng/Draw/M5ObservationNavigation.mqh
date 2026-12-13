@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_NAVIGATION_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Draw\ElliotPanelCorrectionFilter.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\MarkerHitIndex.mqh>
 
@@ -62,8 +63,8 @@ public:
             if (fromRecords[recordIndex].id <= 0 || fromRecords[recordIndex].barTime <= 0) {
                 continue;
             }
-            if (fromFilter != 0 && (fromRecords[recordIndex].correctionState != "APPLIED"
-                    || (fromFilter > 0 && fromRecords[recordIndex].correctionTimeFrame != fromFilter))) {
+            if (!ElliotPanelCorrectionFilter::matches(fromFilter, fromRecords[recordIndex].correctionState,
+                    fromRecords[recordIndex].correctionTimeFrame)) {
                 continue;
             }
 

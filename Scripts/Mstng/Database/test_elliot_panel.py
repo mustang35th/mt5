@@ -299,6 +299,17 @@ public class ElliotPanelH4RangeReference : MqlApi {
 ''' + body + "}\n}\n"
 
 
+def correction_filter_fixture():
+    source = (DRAW / "ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
+    values = re.search(r"ELLIOT_PANEL_CORRECTION_FILTERS\[\] = (\{[^}]+\})", source)[1]
+    methods = extracted_methods(source, ("count", "valueAt", "isCompact", "label", "orderText"))
+    return ("public class ElliotPanelCorrectionFilter : MqlApi {"
+            "static int[] ELLIOT_PANEL_CORRECTION_FILTERS=" + values + ";"
+            "enum Period {PERIOD_D1=16408,PERIOD_H4=16388,PERIOD_H1=16385,PERIOD_M15=15}"
+            "static string EnumToString(int frame){return ((Period)frame).ToString();}"
+            + methods.replace("ENUM_TIMEFRAMES", "int") + "}\n")
+
+
 def controls_fixture(source):
     opening = source.index("{", source.index("class ElliotPanelControls"))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
@@ -344,7 +355,7 @@ def panel_fixture():
     body = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", body)
     controls = (DRAW / "ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
-    body += controls_fixture(controls)
+    body += correction_filter_fixture() + controls_fixture(controls)
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
     body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
     enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls

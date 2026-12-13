@@ -205,7 +205,9 @@ def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("findAdjacent", "gapText")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("int fromPreviousIndex", "ref int fromPreviousIndex").replace("int fromNextIndex", "ref int fromNextIndex")
+    filters = DRAWER.with_name("ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
     return ('public class M5ObservationNavigation {\n'
+            'class ElliotPanelCorrectionFilter {' + extracted_methods(filters, ("matches",)) + '}\n'
             'const int PERIOD_H1=16385;\n'
             'static int ArraySize<T>(T[] values){return values.Length;}\n'
             'static int MathMin(int first,int second){return Math.Min(first,second);}\n'

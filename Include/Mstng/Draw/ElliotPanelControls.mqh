@@ -4,6 +4,7 @@
 #ifndef MSTNG_ELLIOT_PANEL_CONTROLS_MQH
 #define MSTNG_ELLIOT_PANEL_CONTROLS_MQH
 
+#include <Mstng\Draw\ElliotPanelCorrectionFilter.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 
 /**
@@ -115,9 +116,7 @@ public:
      * 保存観測の前後移動条件を返す。0は全件、-1は補正成功、正数は補正対象足。
      */
     int getSavedCorrectionFilter() {
-        int filters[] = {0, -1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
-
-        return filters[this.savedFilterIndex];
+        return ElliotPanelCorrectionFilter::valueAt(this.savedFilterIndex);
     }
 
     /**
@@ -132,8 +131,8 @@ public:
             bool &fromRedraw) {
         fromRedraw = false;
         if (fromHasSavedComparison && fromKey == "SavedFilter") {
-            if (fromPanelWidth < 320) {
-                this.savedFilterIndex = (this.savedFilterIndex + 1) % 6;
+            if (ElliotPanelCorrectionFilter::isCompact(fromPanelWidth)) {
+                this.savedFilterIndex = (this.savedFilterIndex + 1) % ElliotPanelCorrectionFilter::count();
             } else {
                 this.savedFilterOpen = !this.savedFilterOpen;
             }
@@ -145,7 +144,7 @@ public:
         if (this.savedFilterOpen) {
             this.savedFilterOpen = false;
             if (fromHasSavedComparison) {
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < ElliotPanelCorrectionFilter::count(); i++) {
                     if (fromKey == "SavedFilterOption" + IntegerToString(i)) {
                         this.savedFilterIndex = i;
                         fromRedraw = true;

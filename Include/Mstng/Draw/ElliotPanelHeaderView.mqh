@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_HEADER_VIEW_MQH
 
 #include <Mstng\Draw\ElliotPanelControls.mqh>
+#include <Mstng\Draw\ElliotPanelCorrectionFilter.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelElements.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
@@ -97,7 +98,7 @@ public:
             int filterTop = fromLayout.timeTop;
             if (fromLayout.panelWidth >= 480) {
                 timeWidth -= filterWidth + 4;
-            } else if (fromLayout.panelWidth >= 320) {
+            } else if (!ElliotPanelCorrectionFilter::isCompact(fromLayout.panelWidth)) {
                 filterTop = fromLayout.navigationTop;
                 filterWidth = 82;
             } else {
@@ -197,11 +198,10 @@ private:
      */
     void drawSavedFilter(const ElliotPanelLayout &fromLayout, ElliotPanelElements &fromElements,
             const ElliotPanelControls &fromControls, const int fromTop, const int fromWidth) {
-        string labels[] = {"全件", "補正成功", "D1補正", "H4補正", "H1補正", "M15補正"};
-        string label = labels[fromControls.savedFilterIndex];
+        string label = ElliotPanelCorrectionFilter::label(fromControls.savedFilterIndex, false);
         string tooltip = "前・次の移動条件を選択します。H1チャートでは各時間の代表記録が対象です。";
-        if (fromLayout.panelWidth < 320) {
-            tooltip = "クリックで前・次の条件を順に切り替えます。全件、補正成功、D1、H4、H1、M15の順です。";
+        if (ElliotPanelCorrectionFilter::isCompact(fromLayout.panelWidth)) {
+            tooltip = "クリックで前・次の条件を順に切り替えます。" + ElliotPanelCorrectionFilter::orderText() + "の順です。";
         } else if (fromControls.savedFilterOpen) {
             label += " ▲";
         } else {
@@ -217,15 +217,16 @@ private:
             return;
         }
 
-        string choices[] = {"全件", "成功", "D1", "H4", "H1", "M15"};
-        int step = fromLayout.contentWidth / 6;
-        for (int i = 0; i < 6; i++) {
-            string choice = labels[i];
+        int count = ElliotPanelCorrectionFilter::count();
+        int step = fromLayout.contentWidth / count;
+        for (int i = 0; i < count; i++) {
+            string description = ElliotPanelCorrectionFilter::label(i, false);
+            string choice = description;
             if (step < 70) {
-                choice = choices[i];
+                choice = ElliotPanelCorrectionFilter::label(i, true);
             }
 
-            fromElements.drawButton("SavedFilterOption" + IntegerToString(i), choice, "前・次の移動対象：" + labels[i],
+            fromElements.drawButton("SavedFilterOption" + IntegerToString(i), choice, "前・次の移動対象：" + description,
                 fromLayout.contentLeft + i * step, fromLayout.metadataTop, step - 3, i != fromControls.savedFilterIndex);
         }
     }
