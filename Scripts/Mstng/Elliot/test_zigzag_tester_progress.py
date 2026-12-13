@@ -96,6 +96,43 @@ public class Test {
 '''
         self.assertRegex(run_csharp(fixture, '[Test]::Run()\n'), r'PASS \d+ progress assertions')
 
+    def test_progress_reason_preserves_existing_status_and_skips_unneeded_rank_checks(self):
+        controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        report = method(controller, 'logTesterProgress')
+        self.assertIn('this.resolveProgressReason(fromReason, warmingUp)', report)
+        self.assertIn('this.lastProcessedBarTime, warmingUp, reason,', report)
+        reason = method(controller, 'resolveProgressReason').replace('NULL', 'null')
+        fixture = r'''
+using System;
+public class Fixture {
+ class Settings {public bool currencyStrengthEnabled,currencyStrengthEntryFilterEnabled;}
+ Settings config=new Settings();
+ Fixture currencyStrengthController;
+ int checks;
+ bool exact;
+ bool hasExactEntryRanks(){checks++;return exact;}
+ string resolveProgressReason(string fromReason,bool fromWarmingUp){
+''' + reason + r'''
+ }
+ public string Run(){
+  for(int mask=0;mask<64;mask++){
+   bool warming=(mask&1)!=0;
+   string input=(mask&2)!=0 ? "再試行" : "";
+   config.currencyStrengthEnabled=(mask&4)!=0;
+   config.currencyStrengthEntryFilterEnabled=(mask&8)!=0;
+   currencyStrengthController=(mask&16)!=0 ? this : null;
+   exact=(mask&32)!=0;
+   checks=0;
+   string actual=resolveProgressReason(input,warming);
+   bool needed=(mask&31)==28;
+   string expected=needed && !exact ? "通貨強弱未取得・対象時刻不一致（当該足は判定済み）" : input;
+   if(actual!=expected || checks!=(needed ? 1 : 0))throw new Exception("progress reason "+mask);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
     def test_events_and_successful_save_are_wired_without_changing_decisions(self):
         controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
         alert = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')

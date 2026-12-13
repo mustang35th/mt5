@@ -973,24 +973,35 @@ private:
     /**
      * 既存イベントの終了状態をINFOへ出力する。待機状態は表示だけで判定を変更しない。
      */
-    void logTesterProgress(string fromReason) {
+    void logTesterProgress(const string fromReason) {
         if (this.timerMode) {
             return;
         }
 
         bool warmingUp = this.historyReadiness.isWarmingUp();
-        if (!warmingUp && fromReason == "" && this.config.currencyStrengthEnabled
-                && this.config.currencyStrengthEntryFilterEnabled && this.currencyStrengthController != NULL) {
-            if (!this.currencyStrengthController.hasExactEntryRanks()) {
-                fromReason = "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
-            }
-        }
-
+        string reason = this.resolveProgressReason(fromReason, warmingUp);
         string message = this.testerProgress.update(GetTickCount64(), TimeCurrent(),
-            this.lastProcessedBarTime, warmingUp, fromReason, this.historyReadiness.getProgressDetails());
+            this.lastProcessedBarTime, warmingUp, reason, this.historyReadiness.getProgressDetails());
         if (message != "") {
             this.logger.info(__FUNCTION__, message);
         }
+    }
+
+    /**
+     * 履歴準備中や終了理由がある場合は元の表示を優先する。
+     * 通貨強弱の取得状況は判定済みの足の進捗表示だけに使用する。
+     */
+    string resolveProgressReason(const string fromReason, const bool fromWarmingUp) const {
+        if (fromWarmingUp || fromReason != "" || !this.config.currencyStrengthEnabled
+                || !this.config.currencyStrengthEntryFilterEnabled || this.currencyStrengthController == NULL) {
+            return fromReason;
+        }
+
+        if (!this.currencyStrengthController.hasExactEntryRanks()) {
+            return "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
+        }
+
+        return fromReason;
     }
 
     /**
