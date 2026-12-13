@@ -5,6 +5,7 @@
 #include <Mstng\Draw\ElliotPanelControls.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelDetailView.mqh>
+#include <Mstng\Draw\ElliotPanelDisplayDataResolver.mqh>
 #include <Mstng\Draw\ElliotPanelElements.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\ElliotPanelStatistics.mqh>
@@ -856,48 +857,12 @@ private:
      */
     ElliotPanelData getDisplayData() {
         if (this.controls.savedMode) {
-            if (!this.hasSavedComparison()) {
-                return this.savedData;
-            }
-
-            ElliotPanelData data = this.savedData;
-            if (this.savedComparison.available) {
-                data = this.savedComparison.original;
-                if (this.controls.savedCorrected) {
-                    data = this.savedComparison.corrected;
-                }
-                // H1表示では従来どおりMN1～H1だけを残す。保存した前後値は変更しない。
-                if (this.savedData.rowCount == 5) {
-                    data.limitToH1();
-                }
-            }
-            data.title = "保存：元";
-            if (this.controls.savedCorrected && this.savedComparison.available) {
-                data.title = "保存：補正後";
-            }
-            data.savedTime = this.savedData.savedTime;
-            data.savedAlertId = 0;
-            data.allowLive = true;
-            data.alternateLabel = "";
-            data.canPrevious = this.savedData.canPrevious;
-            data.canNext = this.savedData.canNext;
-            data.headerTime = this.savedData.headerTime;
-            data.metadata = this.savedData.metadata;
-            data.status = this.savedComparison.reason;
-            data.hint = this.savedData.hint + " / " + this.savedComparison.reason;
-
-            return data;
+            return ElliotPanelDisplayDataResolver::resolveSaved(this.savedData, this.savedComparison,
+                this.hasSavedComparison(), this.controls.savedCorrected);
         }
 
-        if (this.liveComparison.available && this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
-            return this.liveComparison.original;
-        }
-
-        if (this.liveComparison.available && this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
-            return this.liveComparison.corrected;
-        }
-
-        return this.liveData;
+        return ElliotPanelDisplayDataResolver::resolveLive(this.liveData, this.liveComparison,
+            this.controls.liveAnalysisMode);
     }
 
     /**
