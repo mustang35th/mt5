@@ -40,6 +40,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
@@ -67,7 +68,7 @@ public:
         this.alertController = NULL;
         this.timerMode = true;
         this.chartChangeBatchingEnabled = false;
-        this.analysisSchedule.reset(30);
+        this.analysisSchedule.reset(ZZE_DEFAULT_ANALYSIS_SECONDS);
         this.resetRuntimeState();
         this.historyReadiness.reset();
     }
@@ -402,7 +403,7 @@ private:
         this.timerMode = !Util::isStrategyTester();
         this.testerProgress.reset(!this.timerMode, GetTickCount64(),
             this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
-        this.analysisSchedule.reset(30);
+        this.analysisSchedule.reset(ZZE_DEFAULT_ANALYSIS_SECONDS);
         this.resetRuntimeState();
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
@@ -640,10 +641,10 @@ private:
      */
     bool initializeTimer() {
         if (this.timerMode) {
-            this.analysisSchedule.reset(1);
+            this.analysisSchedule.reset(ZZE_TIMER_SECONDS);
             this.analysisSchedule.setLiveSlot(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
             this.chartRedrawSchedule.reset(GetTickCount64());
-            this.chartChangeBatchingEnabled = EventSetMillisecondTimer(100);
+            this.chartChangeBatchingEnabled = EventSetMillisecondTimer(ZZE_CHART_CHANGE_MS);
             if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.analysisSchedule.getIntervalSeconds())) {
                 this.logger.error(__FUNCTION__, "ZigZagElliot timer initialization failed");
 
@@ -652,7 +653,7 @@ private:
         }
 
         if (!this.timerMode && MQLInfoInteger(MQL_VISUAL_MODE)
-                && this.config.savedPanelAutoReturnSeconds > 0 && !EventSetTimer(1)) {
+                && this.config.savedPanelAutoReturnSeconds > 0 && !EventSetTimer(ZZE_PANEL_TIMER_SECONDS)) {
             this.logger.error(__FUNCTION__, "ZigZagElliot panel timer initialization failed");
 
             return false;

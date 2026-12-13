@@ -6,6 +6,8 @@
 #ifndef MSTNG_ELLIOT_ANALYSIS_SCHEDULE_MQH
 #define MSTNG_ELLIOT_ANALYSIS_SCHEDULE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
+
 /**
  * 分析の初回実行と時間足別の実行間隔を管理する。
  * 画面更新タイマーと独立し、成功・失敗によらず試行開始時刻を保持する。
@@ -16,7 +18,7 @@ public:
      * 従来の初期間隔30秒で初期化する。
      */
     ElliotAnalysisSchedule() {
-        this.reset(30);
+        this.reset(ZZE_DEFAULT_ANALYSIS_SECONDS);
     }
 
     /**
@@ -40,7 +42,7 @@ public:
             mixed = (mixed * 131 + (ulong)StringGetCharacter(fromTerminalPath, i)) % 1000003;
         }
 
-        this.liveSlot = (int)(mixed % 5);
+        this.liveSlot = (int)(mixed % ZZE_SLOT_SECONDS);
     }
 
     /**
@@ -51,16 +53,16 @@ public:
             return;
         }
 
-        this.intervalSeconds = 30;
+        this.intervalSeconds = ZZE_DEFAULT_ANALYSIS_SECONDS;
         switch (fromTimeFrame) {
             case PERIOD_M15:
-                this.intervalSeconds = 25;
+                this.intervalSeconds = ZZE_M15_ANALYSIS_SECONDS;
                 break;
             case PERIOD_M5:
-                this.intervalSeconds = 20;
+                this.intervalSeconds = ZZE_M5_ANALYSIS_SECONDS;
                 break;
             case PERIOD_M1:
-                this.intervalSeconds = 15;
+                this.intervalSeconds = ZZE_M1_ANALYSIS_SECONDS;
                 break;
         }
 
@@ -81,7 +83,9 @@ public:
         if (this.liveSlot >= 0 && this.initialized) {
             // 同じPCの全端末で共通の単調時計を使い、実行の遅れを次回へ累積させない。
             ulong slotMilliseconds = (ulong)this.liveSlot * 1000;
-            ulong sinceSlot = (this.lastAttemptTick % 5000 + 5000 - slotMilliseconds) % 5000;
+            ulong windowMilliseconds = (ulong)ZZE_SLOT_SECONDS * 1000;
+            ulong sinceSlot = (this.lastAttemptTick % windowMilliseconds + windowMilliseconds - slotMilliseconds)
+                % windowMilliseconds;
             intervalMilliseconds -= sinceSlot;
         }
 

@@ -156,7 +156,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         for name in ('ZigZagElliotController', 'initializeRuntime', 'destroy'):
             body = method(source, name)
             self.assertEqual(body.count('this.resetRuntimeState();'), 1)
-            interval = 'this.analysisSchedule.getIntervalSeconds()' if name == 'destroy' else '30'
+            interval = 'this.analysisSchedule.getIntervalSeconds()' if name == 'destroy' else 'ZZE_DEFAULT_ANALYSIS_SECONDS'
             self.assertLess(body.index(f'this.analysisSchedule.reset({interval});'), body.index('this.resetRuntimeState();'))
             if name != 'initializeRuntime':
                 self.assertLess(body.index('this.resetRuntimeState();'), body.index('this.historyReadiness.reset();'))

@@ -3,7 +3,7 @@ import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
-from test_elliot_analysis_schedule import analysis_schedule_fixture
+from test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
@@ -19,7 +19,7 @@ def schedule_fixture():
         ("takeTimerUpdate", "bool takeTimerUpdate(ulong fromNow)"),
     ):
         result += "public " + signature + " {" + method(source, name) + "}\n"
-    return result + "}\n"
+    return resolve_update_intervals(result) + "}\n"
 
 
 class ChartRedrawScheduleTests(unittest.TestCase):
@@ -87,7 +87,7 @@ public class Chart {
 
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        timer_block = method(controller, "initializeTimer")
+        timer_block = resolve_update_intervals(method(controller, "initializeTimer"))
         shutdown = method(controller, "destroy").split("this.rankDeltaBand.destroy();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}

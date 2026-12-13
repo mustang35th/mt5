@@ -1,6 +1,8 @@
 ﻿#ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 #define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
+
 /**
  * 同一のタイマー入口時刻で確定した画面変更と通常更新の実行予定。
  */
@@ -70,7 +72,7 @@ public:
         if (!this.pending) {
             return false;
         }
-        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < 100) {
+        if (fromNow >= this.pendingSince && fromNow - this.pendingSince < (ulong)ZZE_CHART_CHANGE_MS) {
             return false;
         }
 
@@ -91,11 +93,12 @@ public:
         }
 
         ulong elapsed = fromNow - this.lastTimerUpdate;
-        if (elapsed < 1000) {
+        ulong intervalMilliseconds = (ulong)ZZE_TIMER_SECONDS * 1000;
+        if (elapsed < intervalMilliseconds) {
             return false;
         }
 
-        this.lastTimerUpdate = fromNow - elapsed % 1000;
+        this.lastTimerUpdate = fromNow - elapsed % intervalMilliseconds;
 
         return true;
     }

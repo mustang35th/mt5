@@ -1,0 +1,34 @@
+﻿//+------------------------------------------------------------------+
+//|                                   ZigZagElliotUpdateInterval.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIG_ZAG_ELLIOT_UPDATE_INTERVAL_MQH
+#define MSTNG_ZIG_ZAG_ELLIOT_UPDATE_INTERVAL_MQH
+
+/** 画面変更をまとめる時間と高速タイマーの周期（ミリ秒）。 */
+const int ZZE_CHART_CHANGE_MS = 100;
+
+/** 通常タイマーの更新周期と代替タイマーの間隔（秒）。 */
+const int ZZE_TIMER_SECONDS = 1;
+
+/** ビジュアルテスターで自動復帰を確認する周期（秒）。 */
+const int ZZE_PANEL_TIMER_SECONDS = 1;
+
+/** 通常チャートの分析開始時刻を1秒ずつ分散する周期（秒）。 */
+const int ZZE_SLOT_SECONDS = 5;
+
+/** M1の分析間隔（秒）。 */
+const int ZZE_M1_ANALYSIS_SECONDS = 15;
+
+/** M5の分析間隔（秒）。 */
+const int ZZE_M5_ANALYSIS_SECONDS = 20;
+
+/** M15の分析間隔（秒）。 */
+const int ZZE_M15_ANALYSIS_SECONDS = 25;
+
+/** 分析の初期間隔およびその他の時間足の分析間隔（秒）。 */
+const int ZZE_DEFAULT_ANALYSIS_SECONDS = 30;
+
+#endif // MSTNG_ZIG_ZAG_ELLIOT_UPDATE_INTERVAL_MQH

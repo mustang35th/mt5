@@ -1,7 +1,15 @@
 """Exercise production analysis cadence independently of chart-event cadence."""
+import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+def resolve_update_intervals(code):
+    """Read production constants while keeping the expected deadlines independent."""
+    path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotUpdateInterval.mqh'
+    values = dict(re.findall(r'^const int (ZZE_\w+) = (\d+);', path.read_text(encoding='utf-8-sig'), re.M))
+    return re.sub(r'\bZZE_\w+\b', lambda match: values[match[0]], code)
 
 
 def analysis_schedule_fixture():
@@ -22,7 +30,7 @@ def analysis_schedule_fixture():
         ('getLastAttemptTick', 'ulong getLastAttemptTick()'),
     ):
         result += 'public ' + signature + '{' + method(source, name) + '}\n'
-    return result + '}\n'
+    return resolve_update_intervals(result) + '}\n'
 
 
 class AnalysisScheduleTests(unittest.TestCase):
