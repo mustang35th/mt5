@@ -323,7 +323,7 @@ public class Fixture {
         fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
         fixture += 'int findRecordStartIndex(long[] fromTimes,long fromStart){' + adapt('findRecordStartIndex') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
-        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'update'))[1]
+        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'refreshHistory'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}

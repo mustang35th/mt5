@@ -49,11 +49,14 @@ public class ProviderFixture {
 
     def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
         source = LOADER.read_text(encoding='utf-8-sig')
-        body = extracted_methods(source, ('update', 'reset'))
+        body = extracted_methods(source, ('update', 'reset', 'prepareStrength', 'ensureProvider',
+                                          'refreshHistory', 'handleRefreshFailure', 'applyHistory'))
+        body = body.replace('long fromApplyStart)', 'ref long fromApplyStart)')
+        body = body.replace('fromForce, strength, applyStart)', 'fromForce, strength, ref applyStart)')
         body = body.replace('M5ObservationHistoryStrength strength;',
                             'M5ObservationHistoryStrength strength=new M5ObservationHistoryStrength();')
         body = body.replace('fullRefresh, changedStart, changed, true)', 'fullRefresh, ref changedStart, ref changed, true)')
-        body = body.replace('fromRecords[i].strength = strength;', 'fromRecords[i].strength = copyStrength(strength);')
+        body = body.replace('fromRecords[i].strength = fromStrength;', 'fromRecords[i].strength = copyStrength(fromStrength);')
         body = body.replace('delete this.strengthProvider;', 'this.strengthProvider.Dispose();')
         constructor = method(source, 'M5ObservationStrengthLoader').replace('NULL', 'null')
         fixture = 'using System;\n' + strength_fixture() + r'''

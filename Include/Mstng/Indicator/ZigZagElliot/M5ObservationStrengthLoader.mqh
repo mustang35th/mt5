@@ -58,85 +58,18 @@ public:
             M5ObservationHistoryRecord &fromRecords[], const datetime fromStart, const datetime fromEnd,
             const datetime fromKnownTime, const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         M5ObservationHistoryStrength strength;
-        strength.clear();
-        strength.enabled = fromConfig.currencyStrengthEnabled;
-        strength.baseCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_BASE);
-        strength.quoteCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_PROFIT);
-        strength.weightLabel = "均等";
-        if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
-            strength.weightLabel = "加重";
-        }
-
         bool loaded = false;
         datetime applyStart = fromRecordsChangedStart;
         if (!this.strengthApplied || fromForce || Util::isStrategyTester()) {
             applyStart = 0;
         }
 
-        if (!strength.enabled) {
-            strength.status = "無効";
-        } else if (strength.baseCurrency == "" || strength.quoteCurrency == ""
-                || strength.baseCurrency == strength.quoteCurrency) {
-            strength.status = "対象外";
-        } else if (!CurrencyStrengthCalculationProfile::isVoteWeightModeValid(
-                fromConfig.currencyStrengthVoteWeightMode)) {
-            strength.status = "設定エラー";
-        } else {
-            if (this.strengthProvider == NULL) {
-                this.strengthProvider = new CurrencyStrengthRankDeltaHistoryProvider(
-                    fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-                    fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-                    fromConfig.currencyStrengthVoteWeightMode, Util::isStrategyTester(),
-                    strength.baseCurrency, strength.quoteCurrency);
-            }
-
-            datetime startTime = (datetime)MathMax(300, (long)fromStart - 300);
-            datetime targetTime = (datetime)MathMin((long)fromEnd - 300, (long)fromKnownTime / 300 * 300);
-            if (this.strengthProvider == NULL) {
-                strength.status = "取得失敗";
-            } else if (targetTime >= startTime) {
-                datetime changedStart = startTime;
-                bool changed = false;
-                ulong nowTick = GetTickCount64();
-                bool fullRefresh = fromForce || Util::isStrategyTester()
-                    || this.lastStrengthFullRefreshTick == 0
-                    || nowTick - this.lastStrengthFullRefreshTick >= 60000;
-                // 通常は末尾を再取得し、過去分の遅延保存・修正は定期全範囲読込で反映する。
-                loaded = this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed, true);
-                if (loaded && changed) {
-                    applyStart = (datetime)MathMin((long)applyStart, (long)changedStart);
-                }
-                if (loaded && fullRefresh) {
-                    this.lastStrengthFullRefreshTick = nowTick;
-                }
-
-                if (!loaded) {
-                    this.lastStrengthFullRefreshTick = 0;
-                    strength.status = this.strengthProvider.getStatusText();
-                    int retainedSuffix = StringFind(strength.status, "（前回履歴を保持）");
-                    if (retainedSuffix >= 0) {
-                        strength.status = StringSubstr(strength.status, 0, retainedSuffix);
-                    }
-
-                    this.strengthProvider.reopenDatabase();
-                }
-            }
+        if (this.prepareStrength(fromConfig, fromSymbolName, strength)) {
+            this.ensureProvider(fromConfig, strength);
+            loaded = this.refreshHistory(fromStart, fromEnd, fromKnownTime, fromForce, strength, applyStart);
         }
 
-        this.lastAppliedStartTime = fromEnd;
-        for (int i = 0; i < ArraySize(fromRecords); i++) {
-            if (loaded && fromRecords[i].barTime < applyStart) {
-                continue;
-            }
-
-            this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)fromRecords[i].barTime);
-            fromRecords[i].strength = strength;
-            if (loaded) {
-                applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
-                    fromRecords[i].barTime, fromRecords[i].strength);
-            }
-        }
-
+        this.applyHistory(fromRecords, strength, loaded, applyStart, fromEnd);
         this.strengthApplied = loaded;
     }
 
@@ -157,6 +90,123 @@ private:
 
     /** 正常な取得結果を表示配列へ反映済みの場合true。失敗後は全件反映する。 */
     bool strengthApplied;
+
+    /**
+     * 表示用の基本情報を設定し、取得対象外の場合は理由を残す。
+     */
+    bool prepareStrength(const ZigZagElliotConfig &fromConfig, const string fromSymbolName,
+            M5ObservationHistoryStrength &fromStrength) {
+        fromStrength.clear();
+        fromStrength.enabled = fromConfig.currencyStrengthEnabled;
+        fromStrength.baseCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_BASE);
+        fromStrength.quoteCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_PROFIT);
+        fromStrength.weightLabel = "均等";
+        if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
+            fromStrength.weightLabel = "加重";
+        }
+
+        if (!fromStrength.enabled) {
+            fromStrength.status = "無効";
+        } else if (fromStrength.baseCurrency == "" || fromStrength.quoteCurrency == ""
+                || fromStrength.baseCurrency == fromStrength.quoteCurrency) {
+            fromStrength.status = "対象外";
+        } else if (!CurrencyStrengthCalculationProfile::isVoteWeightModeValid(
+                fromConfig.currencyStrengthVoteWeightMode)) {
+            fromStrength.status = "設定エラー";
+        } else {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * 銘柄と設定に対応する履歴取得先を初回だけ生成する。
+     */
+    void ensureProvider(const ZigZagElliotConfig &fromConfig, const M5ObservationHistoryStrength &fromStrength) {
+        if (this.strengthProvider == NULL) {
+            this.strengthProvider = new CurrencyStrengthRankDeltaHistoryProvider(
+                fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
+                fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
+                fromConfig.currencyStrengthVoteWeightMode, Util::isStrategyTester(),
+                fromStrength.baseCurrency, fromStrength.quoteCurrency);
+        }
+    }
+
+    /**
+     * 比較用の直前M5から既知時刻までを取得し、履歴変更分も反映範囲に含める。
+     * @param fromApplyStart 観測または通貨強弱のうち先に変更された時刻。0は全件。
+     */
+    bool refreshHistory(const datetime fromStart, const datetime fromEnd, const datetime fromKnownTime,
+            const bool fromForce, M5ObservationHistoryStrength &fromStrength, datetime &fromApplyStart) {
+        if (this.strengthProvider == NULL) {
+            fromStrength.status = "取得失敗";
+
+            return false;
+        }
+
+        datetime startTime = (datetime)MathMax(300, (long)fromStart - 300);
+        datetime targetTime = (datetime)MathMin((long)fromEnd - 300, (long)fromKnownTime / 300 * 300);
+        if (targetTime < startTime) {
+            return false;
+        }
+
+        // 通常は末尾を再取得し、過去分の遅延保存・修正は定期全範囲読込で反映する。
+        datetime changedStart = startTime;
+        bool changed = false;
+        ulong nowTick = GetTickCount64();
+        bool fullRefresh = fromForce || Util::isStrategyTester()
+            || this.lastStrengthFullRefreshTick == 0
+            || nowTick - this.lastStrengthFullRefreshTick >= 60000;
+        if (!this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed, true)) {
+            this.handleRefreshFailure(fromStrength);
+
+            return false;
+        }
+
+        if (changed) {
+            fromApplyStart = (datetime)MathMin((long)fromApplyStart, (long)changedStart);
+        }
+        if (fullRefresh) {
+            this.lastStrengthFullRefreshTick = nowTick;
+        }
+
+        return true;
+    }
+
+    /**
+     * 前回履歴を表示しないため保持の案内を取り除き、次回の全件取得に備える。
+     */
+    void handleRefreshFailure(M5ObservationHistoryStrength &fromStrength) {
+        this.lastStrengthFullRefreshTick = 0;
+        fromStrength.status = this.strengthProvider.getStatusText();
+        int retainedSuffix = StringFind(fromStrength.status, "（前回履歴を保持）");
+        if (retainedSuffix >= 0) {
+            fromStrength.status = StringSubstr(fromStrength.status, 0, retainedSuffix);
+        }
+
+        this.strengthProvider.reopenDatabase();
+    }
+
+    /**
+     * 成功時は変更区間だけに反映し、未取得時は全観測の古い順位を消す。
+     */
+    void applyHistory(M5ObservationHistoryRecord &fromRecords[], const M5ObservationHistoryStrength &fromStrength,
+            const bool fromLoaded, const datetime fromApplyStart, const datetime fromEnd) {
+        this.lastAppliedStartTime = fromEnd;
+        for (int i = 0; i < ArraySize(fromRecords); i++) {
+            if (fromLoaded && fromRecords[i].barTime < fromApplyStart) {
+                continue;
+            }
+
+            this.lastAppliedStartTime = (datetime)MathMin((long)this.lastAppliedStartTime, (long)fromRecords[i].barTime);
+            fromRecords[i].strength = fromStrength;
+            if (fromLoaded) {
+                applyStrengthPoint(this.strengthProvider.points, this.strengthProvider.startIndex,
+                    fromRecords[i].barTime, fromRecords[i].strength);
+            }
+        }
+    }
 
     /**
      * 同時刻の履歴だけを割り当て、300秒前が欠けている場合は比較しない。
