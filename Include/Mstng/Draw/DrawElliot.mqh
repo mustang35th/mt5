@@ -11,9 +11,9 @@
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawPropertiesElliot.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\ElliotChartParentLabel.mqh>
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
+#include <Mstng\Draw\ElliotWaveLabelBuilder.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
@@ -733,59 +733,12 @@ protected:
                     continue;
                 }
 
-                string timeFrameLabel = "";
-                
-                if (isUpper) {
-                    timeFrameLabel = zigZagPoint.marketContext.timeFrameLabel + " ";
-                }
-                
-                string text = timeFrameLabel + this.getPointInfoText(zigZagPoint);
-                string tooltip = "";
-                if (this.parentInfoVisible && StringLen(zigZagPoint.subElliotLabel) > 0
-                        && positioned && pointX >= 0 && fromContext.loadChartWidth() && pointX < fromContext.chartWidth) {
-                    WaveDrawTiming::markLabel(fromTiming, waveLabelText);
-                    string parentSuffix = "";
-                    string parentTooltip = "";
-                    if (ElliotChartParentLabel::build(GetPointer(wave), i, this.parentDisplayRange,
-                            parentSuffix, parentTooltip)) {
-                        tooltip = text;
-                        if (parentTooltip != "") {
-                            tooltip += "\n" + parentTooltip;
-                        }
-                        text += " " + parentSuffix;
-                    }
-                    WaveDrawTiming::markLabel(fromTiming, waveLabelParent);
-                }
+                bool showParent = this.parentInfoVisible && StringLen(zigZagPoint.subElliotLabel) > 0
+                    && positioned && pointX >= 0 && fromContext.loadChartWidth() && pointX < fromContext.chartWidth;
+                ElliotWaveLabel label;
+                ElliotWaveLabelBuilder::build(wave, zigZagPoint, i, i == total - 1, isUpper, showParent,
+                    this.parentDisplayRange, this.drawProperties, upLevel, downLevel, fromTiming, label);
 
-                if (wave.index == 0 && i == total - 1 && !wave.isConfirmed) {
-                    text = wave.getConfirmedLabel() + text;
-                }
-
-                double level = 0;
-                color fontColor = White;
-                
-                if (wave.index == 0) {  // 最新波動
-                    if (zigZagPoint.isPeak) {
-                        fontColor = drawProperties.elliotUpColor;
-                    } else {
-                        fontColor = drawProperties.elliotDownColor;
-                    }
-                    
-                    if (i == total - 1 && !wave.isConfirmed) {  // 最新ポイント
-                        if (zigZagPoint.isPeak) {
-                            fontColor = drawProperties.elliotMikakuteiUpColor;
-                        } else {
-                            fontColor = drawProperties.elliotMikakuteiDownColor;
-                        }
-                    }
-                }
-                
-                if (zigZagPoint.isPeak) {
-                    level = 0 - upLevel;
-                } else {
-                    level = downLevel;
-                }
-                
                 string objectName = objectPrefix + StringUtil::zeroPadding(i, 2);
                 
                 datetime drawDatetime = zigZagPoint.barTime;
@@ -793,14 +746,14 @@ protected:
                 double drawPrice = this.getDrawPrice(
                     drawDatetime,
                     zigZagPoint.rate,
-                    level,
+                    label.level,
                     fontSize,
                     fromEdgeLane,
                     fromContext
                 );
                 
                 WaveDrawTiming::markLabel(fromTiming, waveLabelVertical);
-                bool fits = DrawChartTextBounds::fitTime(drawDatetime, drawPrice, text,
+                bool fits = DrawChartTextBounds::fitTime(drawDatetime, drawPrice, label.text,
                     drawProperties.elliotFontFace, fontSize, this.reservedRightWidth, true, fromContext,
                     true, this.adjustRightBoundary, fromTiming);
                 WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
@@ -814,10 +767,11 @@ protected:
 
                 if (this.waveObjectCache != NULL) {
                     this.waveObjectCache.addText(objectName, drawProperties.elliotFontFace,
-                        fontColor, fontSize, text, drawDatetime, drawPrice, tooltip);
+                        label.fontColor, fontSize, label.text, drawDatetime, drawPrice, label.tooltip);
                 } else {
-                    DrawUtil::setText(objectName, drawProperties.elliotFontFace, fontColor, fontSize, text, drawDatetime, drawPrice);
-                    ObjectSetString(0, Constant::PREFIX + objectName, OBJPROP_TOOLTIP, tooltip);
+                    DrawUtil::setText(objectName, drawProperties.elliotFontFace,
+                        label.fontColor, fontSize, label.text, drawDatetime, drawPrice);
+                    ObjectSetString(0, Constant::PREFIX + objectName, OBJPROP_TOOLTIP, label.tooltip);
                 }
                 WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
             }
@@ -1012,26 +966,6 @@ private:
      */
     string getPriceMovementTooltip(PriceMovementInfo &fromPriceMovement) {
         return ElliotPanelLiveAdapter::getPriceMovementTooltip(fromPriceMovement);
-    }
-
-    /**
-     * 情報表とチャート用に再カウント前の主波ラベルを含むポイント情報を取得する。
-     *
-     * @param fromPoint 表示対象ポイント
-     * @return 主波ラベルが変わった場合だけ元ラベルを併記した表示文字列
-     */
-    string getPointInfoText(ZigZagPoint *fromPoint) {
-        string text = fromPoint.getTextSimple();
-
-        if (!StringUtil::isEmpty(fromPoint.orgElliotLabel)
-                && fromPoint.orgElliotLabel != fromPoint.elliotLabel) {
-            text += "[" + fromPoint.orgElliotLabel + "]";
-        }
-        text += fromPoint.getTextFibonacci();
-        text += fromPoint.getTextPipsDiff();
-        text += fromPoint.getTextRate();
-
-        return text;
     }
 
     /**
