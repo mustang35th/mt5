@@ -26,6 +26,7 @@
 #include <Mstng\Indicator\GmmaIndicator.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotM1EntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -42,9 +43,6 @@ public:
     ElliotChartController() {
         this.buttons.reset();
         this.slowTimingEnabled = false;
-        this.m1EntryBackgroundEnabled = false;
-        this.m1EntryBackgroundBarTime = 0;
-        this.m1EntryBackgroundColor = clrNONE;
         this.gmmaIndicator = NULL;
         this.ema200Indicator = NULL;
         this.japanTimeAxisView = NULL;
@@ -95,12 +93,9 @@ public:
         bool isTester = Util::isStrategyTester();
         this.slowTimingEnabled = !isTester;
         this.marketContext = fromMarketContext;
-        this.m1EntryBackgroundEnabled = this.marketContext.timeFrame == PERIOD_M1
-            && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
-            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE));
-        if (this.m1EntryBackgroundEnabled) {
-            this.setM1EntryBackgroundColor(0, clrBlack);
-        }
+        this.m1EntryBackground.initialize(this.marketContext.symbolName,
+            this.marketContext.timeFrame == PERIOD_M1 && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
+            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE)));
 
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
@@ -178,7 +173,7 @@ public:
      */
     void updateOnCalculate(bool fromTimerMode, int fromPrevCalculated = 0,
             int fromRatesTotal = 0, datetime fromCurrentBarTime = 0) {
-        this.expireM1EntryBackground(fromCurrentBarTime);
+        this.m1EntryBackground.expire(fromCurrentBarTime);
         if (fromPrevCalculated == 0) {
             this.draw.clearLabelPositions();
         }
@@ -216,7 +211,7 @@ public:
      * @param fromTimerMode タイマー実行の場合true
      */
     void updateOnTimer(bool fromTimerMode) {
-        this.expireM1EntryBackground();
+        this.m1EntryBackground.expire();
         if (this.japanTimeAxisView != NULL) {
             const ulong fullUpdateIntervalMilliseconds = 60000;
             ulong currentTick = GetTickCount64();
@@ -370,7 +365,7 @@ public:
      * 通常版M1で、エントリー判定の背景色を画面に表示する場合true。
      */
     bool isM1EntryBackgroundEnabled() const {
-        return this.m1EntryBackgroundEnabled;
+        return this.m1EntryBackground.isEnabled();
     }
 
     /**
@@ -383,36 +378,7 @@ public:
      */
     void updateM1EntryBackground(const datetime fromBarTime, const bool fromIsBuy,
             const bool fromIsPreparing, const bool fromIsEntry) {
-        if (!this.m1EntryBackgroundEnabled) {
-            return;
-        }
-
-        datetime currentBarTime = iTime(this.marketContext.symbolName, PERIOD_M1, 0);
-        if (fromBarTime <= 0 || fromBarTime != currentBarTime) {
-            this.expireM1EntryBackground(currentBarTime);
-
-            return;
-        }
-
-        if (this.m1EntryBackgroundBarTime == fromBarTime
-                && (this.m1EntryBackgroundColor == clrMidnightBlue || this.m1EntryBackgroundColor == clrMaroon)) {
-            return;
-        }
-
-        color backgroundColor = clrBlack;
-        if (fromIsEntry) {
-            backgroundColor = clrMaroon;
-            if (fromIsBuy) {
-                backgroundColor = clrMidnightBlue;
-            }
-        } else if (fromIsPreparing) {
-            backgroundColor = C'64,0,0';
-            if (fromIsBuy) {
-                backgroundColor = C'12,12,56';
-            }
-        }
-
-        this.setM1EntryBackgroundColor(fromBarTime, backgroundColor);
+        this.m1EntryBackground.update(fromBarTime, fromIsBuy, fromIsPreparing, fromIsEntry);
     }
 
     /**
@@ -549,13 +515,7 @@ public:
     void destroy() {
         this.buttons.reset();
         this.elliotPanel = NULL;
-        if (this.m1EntryBackgroundEnabled) {
-            this.setM1EntryBackgroundColor(0, clrBlack);
-            this.m1EntryBackgroundEnabled = false;
-        }
-
-        this.m1EntryBackgroundColor = clrNONE;
-        this.m1EntryBackgroundBarTime = 0;
+        this.m1EntryBackground.destroy();
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
         this.waveDrawTiming.reset();
@@ -616,14 +576,8 @@ private:
     /** 通常チャートで遅延診断を記録する場合true。 */
     bool slowTimingEnabled;
 
-    /** 通常版M1でエントリー判定に連動して背景を管理する場合true。 */
-    bool m1EntryBackgroundEnabled;
-
-    /** 最後に背景を設定した判定対象M1足の開始時刻。 */
-    datetime m1EntryBackgroundBarTime;
-
-    /** 直近でチャートに設定したM1背景色。 */
-    color m1EntryBackgroundColor;
+    /** M1の判定背景と同一足のENTRY状態。 */
+    ElliotM1EntryBackground m1EntryBackground;
 
     /** 未出力の遅延件数・最大経過時間。 */
     SlowOperationTimingStats slowOperationTimes;
@@ -681,38 +635,6 @@ private:
 
     /** 操作ボタンの描画と差分キャッシュ。 */
     DrawElliotButtons buttons;
-
-    /**
-     * 新足に切り替わったら、次の判定を待つ間の背景を黒に戻す。
-     */
-    void expireM1EntryBackground(datetime fromCurrentBarTime = 0) {
-        if (!this.m1EntryBackgroundEnabled || this.m1EntryBackgroundColor == clrBlack) {
-            return;
-        }
-
-        if (fromCurrentBarTime == 0) {
-            fromCurrentBarTime = iTime(this.marketContext.symbolName, PERIOD_M1, 0);
-        }
-
-        if (this.m1EntryBackgroundBarTime != fromCurrentBarTime || this.m1EntryBackgroundColor == clrNONE) {
-            this.setM1EntryBackgroundColor(0, clrBlack);
-        }
-    }
-
-    /**
-     * 対象時刻を更新し、色が変わった場合だけチャートへ反映する。
-     */
-    void setM1EntryBackgroundColor(const datetime fromBarTime, const color fromColor) {
-        if (this.m1EntryBackgroundColor != fromColor) {
-            if (!ChartSetInteger(0, CHART_COLOR_BACKGROUND, fromColor)) {
-                return;
-            }
-
-            this.m1EntryBackgroundColor = fromColor;
-        }
-
-        this.m1EntryBackgroundBarTime = fromBarTime;
-    }
 
     /**
      * 横方向の表示条件が変わった場合だけ、取得済みEMAの文字位置を更新する。
@@ -807,7 +729,7 @@ private:
             this.verticalFit.isLabelClampEnabled(),
             this.elliotInfoSimple,
             this.elliotHigherTimeFrameDisplayCount,
-            !this.m1EntryBackgroundEnabled,
+            !this.m1EntryBackground.isEnabled(),
             this.elliotParentInfoVisible,
             this.elliotParentDisplayRange,
             timing
