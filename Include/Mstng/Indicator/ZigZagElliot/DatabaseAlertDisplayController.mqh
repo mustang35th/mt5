@@ -91,8 +91,7 @@ public:
         this.logger.setMarketContext(this.marketContext);
 
         string error = "";
-        if ((this.marketContext.timeFrame != PERIOD_M1 && this.marketContext.timeFrame != PERIOD_M5 && this.marketContext.timeFrame != PERIOD_M15
-                    && this.marketContext.timeFrame != PERIOD_H1)
+        if (!ZigZagElliotConfig::supportsDatabaseAlertDisplay(this.marketContext.timeFrame)
                 || (fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_SELECTED
                     && fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_ALL)) {
             this.reportError("DBアラート表示の時間足・Run対象を確認してください。");

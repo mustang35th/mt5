@@ -296,6 +296,21 @@ public:
     }
 
     /**
+     * 保存DBアラートを表示できる時間足か判定する。
+     */
+    static bool supportsDatabaseAlertDisplay(const ENUM_TIMEFRAMES fromTimeFrame) {
+        return fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M5
+            || fromTimeFrame == PERIOD_M15 || fromTimeFrame == PERIOD_H1;
+    }
+
+    /**
+     * 保存M5観測を表示できる時間足か判定する。
+     */
+    static bool supportsM5ObservationDisplay(const ENUM_TIMEFRAMES fromTimeFrame) {
+        return fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_H1;
+    }
+
+    /**
      * 通貨強弱のエントリー条件が有効な対象足で、長中期の増減条件を使用する。
      */
     bool isLongMediumGapDirectionEnabled(const ENUM_TIMEFRAMES fromTimeFrame) const {

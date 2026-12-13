@@ -8,6 +8,28 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
 class SettingsTests(unittest.TestCase):
+    def test_saved_display_time_frames(self):
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ static bool alerts(int fromTimeFrame){
+''' + method(config, 'supportsDatabaseAlertDisplay') + r'''
+ }
+ static bool observations(int fromTimeFrame){
+''' + method(config, 'supportsM5ObservationDisplay') + r'''
+ }
+ public static string Run(){
+  foreach(int frame in new[]{0,1,2,5,15,30,16385,16388,16408,32769,49153}){
+   bool common = frame==1 || frame==5 || frame==16385;
+   if(alerts(frame)!=(common || frame==15) || observations(frame)!=common)
+    throw new System.Exception("frame " + frame);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
     def test_input_modes_and_database_gates(self):
         source = (DIRECTORY / 'ZigZagElliotConfigValidator.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''

@@ -56,8 +56,7 @@ public:
      * 参照設定を保持する。DBが未作成でも通常の分析を停止させない。
      */
     bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig) {
-        if ((fromMarketContext.timeFrame != PERIOD_M1 && fromMarketContext.timeFrame != PERIOD_M5
-                    && fromMarketContext.timeFrame != PERIOD_H1)
+        if (!ZigZagElliotConfig::supportsM5ObservationDisplay(fromMarketContext.timeFrame)
                 || fromConfig.m5ObservationDisplayFileName == "" || fromConfig.m5ObservationDisplayRunId < 0) {
             return false;
         }

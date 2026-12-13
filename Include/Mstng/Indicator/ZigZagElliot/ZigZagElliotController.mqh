@@ -656,8 +656,7 @@ private:
      */
     bool initializeDatabaseAlertDisplay() {
         if (this.config.databaseAlertDisplayEnabled
-                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5
-                    || this.marketContext.timeFrame == PERIOD_M15 || this.marketContext.timeFrame == PERIOD_H1)) {
+                && ZigZagElliotConfig::supportsDatabaseAlertDisplay(this.marketContext.timeFrame)) {
             this.databaseAlertDisplayController = new DatabaseAlertDisplayController();
             if (this.databaseAlertDisplayController == NULL
                     || !this.databaseAlertDisplayController.initialize(this.marketContext, this.config)) {
@@ -673,8 +672,7 @@ private:
      */
     bool initializeObservationDisplay() {
         if (this.config.m5ObservationDisplayEnabled
-                && (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5
-                    || this.marketContext.timeFrame == PERIOD_H1)) {
+                && ZigZagElliotConfig::supportsM5ObservationDisplay(this.marketContext.timeFrame)) {
             this.m5ObservationDisplayController = new M5ObservationDisplayController();
             if (this.m5ObservationDisplayController == NULL
                     || !this.m5ObservationDisplayController.initialize(this.marketContext, this.config)) {
