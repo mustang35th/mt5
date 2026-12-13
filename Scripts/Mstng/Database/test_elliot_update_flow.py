@@ -143,6 +143,7 @@ public class Fixture {
 '''
         for name, args in (
             ('updateOnCalculate', 'bool fromTimerMode,int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
+            ('updateGmmaIndicator', 'int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
             ('updateEma200Indicator', 'bool fromTimerMode,bool fromResetBuffers,long fromCurrentBarTime'),
             ('recordIndicatorUpdate', 'int fromMetric,ulong fromElapsedMicroseconds,bool fromSucceeded,string fromMode'),
         ):
@@ -163,6 +164,59 @@ public class Fixture {
  }
 }'''
         self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_timer_updates_axis_remaining_and_ema_in_order(self):
+        from test_auxiliary_update_schedule import schedule_class
+
+        chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        source = 'using System;\n' + schedule_class() + r'''
+public class Fixture {
+ class Util {public static bool isStrategyTester(){return true;}}
+ class Axis {
+  public bool ok=true;
+  public void updateTimeAxis(bool force){trace+=force?"full ":"reuse ";}
+  public void updateRemainingTime(){trace+="remaining ";}
+  public bool isTimeAxisUpdateSucceeded(){return true;}
+  public bool isRemainingTimeUpdateSucceeded(){return ok;}
+  public string getLastUpdateMode(){return "通常";}
+ }
+ class Background {public void expire(){trace+="expire ";}}
+ Background m1EntryBackground=new Background();
+ Axis japanTimeAxisView=new Axis();
+ const int stageJapanTimeAxis=1,processingJapanTime=2;
+ bool timeAxisFullUpdatePending;
+ ulong lastTimeAxisFullUpdateTick,now=1000,clock;
+ static string trace;
+ long ChartID(){return 1;}
+ ulong GetTickCount64(){return now;}
+ ulong GetMicrosecondCount(){clock+=25;return clock;}
+ void recordSlowOperation(int id,ulong elapsed){if(id!=1 || elapsed!=25)throw new Exception("axis duration");}
+ void recordProcessingTime(int id,ulong elapsed,bool ok,string label){
+  if(id!=2 || elapsed!=25 || ok!=japanTimeAxisView.ok)throw new Exception("axis metric");
+  trace+=label+" ";
+ }
+ void updateEma200Indicator(bool timer){if(timer)trace+="ema";}
+ void updateJapanTimeAxis(){
+''' + syntax(method(chart, 'updateJapanTimeAxis')) + r'''
+ }
+ void updateOnTimer(bool fromTimerMode){
+''' + syntax(method(chart, 'updateOnTimer')) + r'''
+ }
+ void Check(string expected){
+  trace="";updateOnTimer(true);
+  if(trace!=expected || timeAxisFullUpdatePending)throw new Exception(trace);
+ }
+ public string Run(){
+  Check("expire full remaining 通常 ema");
+  now=60999;Check("expire reuse remaining 通常 ema");
+  now=61000;Check("expire full remaining 通常 ema");
+  now++;timeAxisFullUpdatePending=true;japanTimeAxisView.ok=false;
+  Check("expire full remaining 再試行 ema");
+  japanTimeAxisView=null;Check("expire ema");
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_analysis_and_chart_redraw_order(self):
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')

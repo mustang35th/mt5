@@ -183,18 +183,7 @@ public:
             this.timeAxisFullUpdatePending = true;
         }
 
-        if (this.gmmaIndicator != NULL) {
-            ulong startMicroseconds = GetMicrosecondCount();
-            bool isSucceeded = this.gmmaIndicator.update(
-                fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
-            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
-            this.recordSlowOperation(stageGmma, elapsedMicroseconds);
-            if (this.gmmaIndicator.wasUpdatePerformed()) {
-                this.recordIndicatorUpdate(processingGmma, elapsedMicroseconds, isSucceeded,
-                    this.gmmaIndicator.getLastUpdateMode());
-            }
-        }
-
+        this.updateGmmaIndicator(fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
         this.updateEma200Indicator(
             fromTimerMode, fromPrevCalculated == 0, fromCurrentBarTime);
     }
@@ -208,34 +197,7 @@ public:
      */
     void updateOnTimer(bool fromTimerMode) {
         this.m1EntryBackground.expire();
-        if (this.japanTimeAxisView != NULL) {
-            const ulong fullUpdateIntervalMilliseconds = 60000;
-            ulong currentTick = GetTickCount64();
-            bool forceTimeAxisUpdate = this.timeAxisFullUpdatePending
-                || AuxiliaryUpdateSchedule::isDue(currentTick, this.lastTimeAxisFullUpdateTick,
-                    fullUpdateIntervalMilliseconds, ChartID(), 3, Util::isStrategyTester());
-
-            ulong startMicroseconds = GetMicrosecondCount();
-            this.japanTimeAxisView.updateTimeAxis(forceTimeAxisUpdate);
-            this.japanTimeAxisView.updateRemainingTime();
-            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
-            this.recordSlowOperation(stageJapanTimeAxis, elapsedMicroseconds);
-            bool isSucceeded = this.japanTimeAxisView.isTimeAxisUpdateSucceeded()
-                && this.japanTimeAxisView.isRemainingTimeUpdateSucceeded();
-            string updateMode = this.japanTimeAxisView.getLastUpdateMode();
-            if (!isSucceeded) {
-                updateMode = "再試行";
-            }
-
-            this.recordProcessingTime(processingJapanTime, elapsedMicroseconds, isSucceeded, updateMode);
-
-            if (forceTimeAxisUpdate) {
-                // 取得・描画失敗後の再試行待ちはView側が保持する。
-                this.timeAxisFullUpdatePending = false;
-                this.lastTimeAxisFullUpdateTick = currentTick;
-            }
-        }
-
+        this.updateJapanTimeAxis();
         this.updateEma200Indicator(fromTimerMode);
     }
 
@@ -708,6 +670,57 @@ private:
         }
 
         this.recordProcessingTime(fromMetric, fromElapsedMicroseconds, fromSucceeded, updateMode);
+    }
+
+    /**
+     * 計算イベントでGMMAを更新し、実際に処理した場合だけ結果を集計する。
+     */
+    void updateGmmaIndicator(const int fromPrevCalculated, const int fromRatesTotal,
+            const datetime fromCurrentBarTime) {
+        if (this.gmmaIndicator != NULL) {
+            ulong startMicroseconds = GetMicrosecondCount();
+            bool isSucceeded = this.gmmaIndicator.update(
+                fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
+            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
+            this.recordSlowOperation(stageGmma, elapsedMicroseconds);
+            if (this.gmmaIndicator.wasUpdatePerformed()) {
+                this.recordIndicatorUpdate(processingGmma, elapsedMicroseconds, isSucceeded,
+                    this.gmmaIndicator.getLastUpdateMode());
+            }
+        }
+    }
+
+    /**
+     * 日本時間軸の定期確認と毎回の残り時間更新をまとめて計測する。
+     */
+    void updateJapanTimeAxis() {
+        if (this.japanTimeAxisView != NULL) {
+            const ulong fullUpdateIntervalMilliseconds = 60000;
+            ulong currentTick = GetTickCount64();
+            bool forceTimeAxisUpdate = this.timeAxisFullUpdatePending
+                || AuxiliaryUpdateSchedule::isDue(currentTick, this.lastTimeAxisFullUpdateTick,
+                    fullUpdateIntervalMilliseconds, ChartID(), 3, Util::isStrategyTester());
+
+            ulong startMicroseconds = GetMicrosecondCount();
+            this.japanTimeAxisView.updateTimeAxis(forceTimeAxisUpdate);
+            this.japanTimeAxisView.updateRemainingTime();
+            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
+            this.recordSlowOperation(stageJapanTimeAxis, elapsedMicroseconds);
+            bool isSucceeded = this.japanTimeAxisView.isTimeAxisUpdateSucceeded()
+                && this.japanTimeAxisView.isRemainingTimeUpdateSucceeded();
+            string updateMode = this.japanTimeAxisView.getLastUpdateMode();
+            if (!isSucceeded) {
+                updateMode = "再試行";
+            }
+
+            this.recordProcessingTime(processingJapanTime, elapsedMicroseconds, isSucceeded, updateMode);
+
+            if (forceTimeAxisUpdate) {
+                // 取得・描画失敗後の再試行待ちはView側が保持する。
+                this.timeAxisFullUpdatePending = false;
+                this.lastTimeAxisFullUpdateTick = currentTick;
+            }
+        }
     }
 
     /**
