@@ -249,6 +249,7 @@ public:
 
         DrawChartTextContext drawContext;
         drawContext.labelPositions = this.labelPositions;
+        drawContext.labelTimeFrame = elliot.marketContext.timeFrame;
         
         for (int i = 0; i < waveTotal; i++) {
             Wave *wave = waveList.At(i);

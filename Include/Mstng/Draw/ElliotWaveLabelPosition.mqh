@@ -66,9 +66,7 @@ public:
         }
 
         if (!isConverted && fromContext.loadPriceRange()) {
-            double pricePerPixel =
-                (fromContext.priceMax - fromContext.priceMin) / ((double)fromContext.chartHeight - 1.0);
-            drawPrice = fromPrice - (double)pixelDistance * pricePerPixel;
+            drawPrice = fromPrice - (double)pixelDistance * fromContext.pricePerPixel;
         }
 
         if (fromClampVertical) {
@@ -142,7 +140,7 @@ private:
             edgeInset = maxInset;
         }
 
-        double pricePerPixel = (priceMax - priceMin) / ((double)chartHeight - 1.0);
+        double pricePerPixel = fromContext.pricePerPixel;
         double topPrice = priceMax - edgeInset * pricePerPixel;
         double bottomPrice = priceMin + edgeInset * pricePerPixel;
 

@@ -16,6 +16,9 @@ public:
     /** 波動ラベルの描画間で共有する座標。その他の文字描画ではNULL。 */
     ElliotLabelPositionCache *labelPositions;
 
+    /** 波動点の参照元時間足。座標と上下移動量を時間足ごとに照合する。 */
+    ENUM_TIMEFRAMES labelTimeFrame;
+
     /** 取得済みのチャート幅。 */
     long chartWidth;
 
@@ -28,16 +31,21 @@ public:
     /** 取得済みの表示価格上限。 */
     double priceMax;
 
+    /** 表示価格範囲の取得に成功したときの1ピクセル当たりの価格幅。 */
+    double pricePerPixel;
+
     /**
      * 画面情報とフォントを未取得として初期化する。
      */
     DrawChartTextContext() {
         this.labelPositions = NULL;
+        this.labelTimeFrame = PERIOD_CURRENT;
         this.pointIndex = -1;
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.priceMin = 0.0;
         this.priceMax = 0.0;
+        this.pricePerPixel = 0.0;
         this.chartWidthReady = false;
         this.chartHeightReady = false;
         this.priceRangeReady = false;
@@ -78,18 +86,24 @@ public:
             return true;
         }
 
-        if (!this.loadChartHeight() || this.chartHeight <= 1) {
-            this.chartHeightReady = false;
+        if (this.labelPositions != NULL
+                && this.labelPositions.getPriceRange(this.chartHeight, this.priceMin, this.priceMax)) {
+            this.chartHeightReady = true;
+        } else {
+            if (!this.loadChartHeight() || this.chartHeight <= 1) {
+                this.chartHeightReady = false;
 
-            return false;
+                return false;
+            }
+
+            if (!ChartGetDouble(0, CHART_PRICE_MIN, 0, this.priceMin)
+                    || !ChartGetDouble(0, CHART_PRICE_MAX, 0, this.priceMax)
+                    || this.priceMax <= this.priceMin) {
+                return false;
+            }
         }
 
-        if (!ChartGetDouble(0, CHART_PRICE_MIN, 0, this.priceMin)
-                || !ChartGetDouble(0, CHART_PRICE_MAX, 0, this.priceMax)
-                || this.priceMax <= this.priceMin) {
-            return false;
-        }
-
+        this.pricePerPixel = (this.priceMax - this.priceMin) / ((double)this.chartHeight - 1.0);
         this.priceRangeReady = true;
 
         return true;
@@ -102,7 +116,8 @@ public:
     bool loadPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
         if (!this.pointReady || this.pointTime != fromTime || this.pointPrice != fromPrice) {
             if (this.labelPositions != NULL) {
-                this.pointReady = this.labelPositions.project(fromTime, fromPrice, this.pointX, this.pointY, this.pointIndex);
+                this.pointReady = this.labelPositions.project(fromTime, fromPrice,
+                    this.pointX, this.pointY, this.pointIndex, this.labelTimeFrame);
             } else {
                 this.pointReady = ChartTimePriceToXY(0, 0, fromTime, fromPrice, this.pointX, this.pointY);
             }

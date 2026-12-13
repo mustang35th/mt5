@@ -65,8 +65,18 @@ public:
                     mode = "TESTER";
                 }
 
-                this.load(fromRecord, fromSymbol, fromObservationDatabase, fromCommon,
-                    fromCorrectionDatabase, fromReader, mode);
+                int folder = 0;
+                if (fromCommon) {
+                    folder = FILE_COMMON;
+                }
+
+                // 補正DB未作成時は元観測の再照合と接続を省き、通常の再試行期限を待つ。
+                if (fromCorrectionDatabase == "" || !FileIsExist(fromCorrectionDatabase, folder)) {
+                    this.comparison.reason = mode + "補正DBが見つかりません。ファイル名とCommon設定を確認してください。";
+                } else {
+                    this.load(fromRecord, fromSymbol, fromObservationDatabase, fromCommon,
+                        fromCorrectionDatabase, fromReader, mode);
+                }
             }
         }
 
@@ -94,7 +104,7 @@ private:
         }
 
         ZigZagElliotCorrectionDatabase database;
-        if (fromCorrectionDatabase == "" || !database.openReader(fromCorrectionDatabase, fromCommon)) {
+        if (!database.openReader(fromCorrectionDatabase, fromCommon)) {
             this.comparison.reason = fromMode + "補正DBを開けません。ファイル名とCommon設定を確認してください。";
             return;
         }

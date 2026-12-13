@@ -12,7 +12,7 @@ public class Api {
  public static ulong clock;
  public static ulong GetMicrosecondCount(){return ++clock;}
  protected static M5ObservationDrawTiming GetPointer(M5ObservationDrawTiming value){return value;}
- public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7;
+ public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9;
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
   int index=0;return Regex.Replace(format,@"%\.1f|%s|%d",match=>{
@@ -36,7 +36,7 @@ class ObservationTimingTests(unittest.TestCase):
     def test_breakdown_early_exit_reset_and_log_throttle(self):
         timing = csharp_class(DIRECTORY / 'M5ObservationUpdateTiming.mqh', 'M5ObservationUpdateTiming')
         timing = timing.replace('M5ObservationTimingPhase', 'int')
-        timing = timing.replace('ulong elapsed[observationPhaseCount];', 'ulong[] elapsed=new ulong[8];')
+        timing = timing.replace('ulong elapsed[observationPhaseCount];', 'ulong[] elapsed=new ulong[10];')
         timing = timing.replace('(int)this.viewChanged', 'Convert.ToInt32(this.viewChanged)')
         timing = timing.replace('M5ObservationDrawTiming *getDrawTiming()', 'public M5ObservationDrawTiming getDrawTiming()')
         timing = timing.replace('M5ObservationDrawTiming drawTiming;', 'M5ObservationDrawTiming drawTiming=new M5ObservationDrawTiming();').replace('NULL', 'null')
@@ -47,10 +47,13 @@ public class Fixture : Api {
   var timing=new M5ObservationUpdateTiming();
   timing.enter(observationDraw,999);Check(timing.finish(1000,1,0)=="","inactive calls do not log");
   timing.begin(1000,true);timing.setPath("full");
-  timing.enter(observationDatabase,101000);timing.enter(observationRecords,301000);
+  timing.enter(observationDbOpen,101000);timing.enter(observationDatabase,111000);
+  timing.setQueryTimes(20000,30000,40000);
+  timing.enter(observationDbCorrection,251000);timing.enter(observationRecords,301000);
   timing.enter(observationStrength,601000);timing.enter(observationDraw,1001000);
   string text=timing.finish(1501000,2000,7);
   Check(text.StartsWith("M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7 seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=100.0"),"one update has disjoint exhaustive phases");
+  Check(text.Contains("dbOpenMs=10.0 dbRunMs=20.0 dbSqlMs=30.0 dbRestoreMs=40.0 dbCorrectionMs=50.0 dbOtherMs=50.0"),"database details sum to dbMs");
   Check(timing.finish(1601000,62000,7)=="","completion is idempotent");
   timing.begin(2000000,false);Check(timing.finish(2999999,62000,7)=="","fast update does not consume logging interval");
   timing.begin(3000000,false);timing.enter(observationDatabase,3100000);timing.setPath("read-failed");
@@ -58,6 +61,7 @@ public class Fixture : Api {
   timing.begin(5000000,false);timing.setPath("cache");timing.enter(observationStrength,5100000);
   text=timing.finish(6000000,62000,9);
   Check(text.Contains("totalMs=1000.0 prepareMs=100.0 dbMs=0.0 recordsMs=0.0 strengthMs=900.0 drawMs=0.0 path=cache viewChanged=0 records=9"),"60-second boundary and per-update reset");
+  Check(text.Contains("dbOpenMs=0.0 dbRunMs=0.0 dbSqlMs=0.0 dbRestoreMs=0.0 dbCorrectionMs=0.0 dbOtherMs=0.0"),"cached reads do not inherit database times");
   timing.begin(7000000,false);timing.enter(observationDatabase,7000000);timing.setPath("read-failed");
   text=timing.finish(8000000,1,0);
   Check(text.Contains("dbMs=1000.0") && text.Contains("path=read-failed"),"early failed read and clock rollback are reported");

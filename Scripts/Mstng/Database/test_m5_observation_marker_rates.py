@@ -2,13 +2,15 @@
 import re
 import unittest
 
-from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, extracted_methods, run_csharp, marker_hit_fixture
+from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, extracted_methods, method, run_csharp, marker_hit_fixture
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
 def position_cache_fixture():
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey"))
+    methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange"))
+    methods += 'public long getBarTime(int fromIndex){' + method(source, "getBarTime") + '}'
+    methods = methods.replace("double fromMinimum, double fromMaximum", "ref double fromMinimum, ref double fromMaximum")
     methods = methods.replace("ArrayFree(this.points)", "this.points=new MarkerProjection[0]")
     methods = methods.replace("ArrayResize(this.points,", "ArrayResize(ref this.points,")
     methods = methods.replace("ArraySize(this.points)", "this.points.Length")
@@ -18,7 +20,7 @@ def position_cache_fixture():
  MarkerPositionCache markerPositionCache=new MarkerPositionCache();
  public class MarkerPositionCache {
   struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
-  MarkerProjection[] points=new MarkerProjection[0];string viewKey="";
+  MarkerProjection[] points=new MarkerProjection[0];string viewKey="";double priceMinimum,priceMaximum;
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;
   public long[] settings={400,390,2,1,0,0};public double[] prices={10,1,2};

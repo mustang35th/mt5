@@ -219,6 +219,7 @@ private:
             return;
         }
 
+        this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
         this.savedCorrection.update(this.records[first], this.marketContext.symbolName,
             this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
             this.getCorrectionFile(), ZigZagElliotDisplaySource::isTesterMode(this.sourceMode),
@@ -402,8 +403,19 @@ private:
         source.useCommonFolder = this.config.m5ObservationDisplayUseCommonFolder;
         source.correctionFile = this.getCorrectionFile();
 
-        return M5ObservationDataLoader::read(source, this.reader, this.readState, this.updateTiming,
-            fromRefresh, fromSaved, fromError);
+        if (!M5ObservationDataLoader::read(source, this.reader, this.readState, this.updateTiming,
+                fromRefresh, fromSaved, fromError)) {
+            return false;
+        }
+
+        if (fromRefresh.reused && this.readState.beginCorrectionCheck(fromRefresh.nowTick)) {
+            this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
+            M5ObservationCorrectionMarkerReader::apply(this.records, source.correctionFile,
+                source.fileName, source.useCommonFolder, source.mode, source.symbol);
+            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
+        return true;
     }
 
     /**

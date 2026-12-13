@@ -59,7 +59,13 @@ public class StateFixture {
   Check(!state.canReuseObservations(1000,2,false,false),"attempt is not accepted data");
   state.accept(2,10,3000,3000,1000);
   Check(state.getIncrementalStart(16000,3000,4500,false,false,5)==3600,"previous M5 tail");
-  Check(state.canReuseObservations(60999,2,false,false) && !state.canReuseObservations(61000,2,false,false),"60 second boundary");
+  Check(state.canReuseObservations(61000,2,false,false) && state.canReuseObservations(300999,2,false,false)
+   && !state.canReuseObservations(301000,2,false,false),"unchanged full snapshot expires after five minutes");
+  Check(!state.beginCorrectionCheck(60999) && state.beginCorrectionCheck(61000)
+   && !state.beginCorrectionCheck(61001),"independent correction check interval");
+  state.beginAttempt(1000,3900,4200,3000,4500);
+  Check(!state.canReuseObservations(61000,2,false,false),"new M5 slot disables extension on H1 chart");
+  state.beginAttempt(1000,3900,3950,3000,4500);
   Check(state.getIncrementalStart(61000,3000,4500,false,false,5)==0
    && state.getIncrementalStart(999,3000,4500,false,false,5)==0,"expiry and clock rollback require full read");
   Check(state.getIncrementalStart(16000,2700,4500,false,false,5)==0
@@ -71,6 +77,8 @@ public class StateFixture {
   Check(!state.canReuseObservations(16000,3,false,false) && !state.canReuseObservations(16000,2,true,false)
    && !state.canReuseObservations(16000,2,false,true),"new version invalidation and tester disable reuse");
   state.accept(3,11,3600,3000,16000);
+  Check(state.canReuseObservations(60999,3,false,false) && !state.canReuseObservations(61000,3,false,false),
+   "changed DB must reconcile historical edits after 60 seconds");
   Check(state.getObservationDataVersion()==3 && state.getObservationMaxId()==11
    && state.getLastObservationFullRefreshTick()==1000,"incremental acceptance keeps full refresh deadline");
   state.invalidate();
@@ -228,7 +236,9 @@ public class Util {public static bool tester;public static bool isStrategyTester
 public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionMarkerReader {
+ public static int checks;
  public static void apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol){
+  checks++;
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
  }
  public void invalidate(){}
@@ -256,6 +266,9 @@ public class Reader {
  public void close(){}
  public bool open(string file,bool common,ref string error){opens++;return true;}
  public long getDataVersion(){return version;}
+ public ulong getRunMicroseconds(){return 10;}
+ public ulong getSqlMicroseconds(){return 20;}
+ public ulong getRestoreMicroseconds(){return 30;}
  public bool selectRecords(string symbol,string mode,string server,long requested,long start,long end,long known,
    ref long selected,ref M5ObservationHistoryRecord[] rows,ref string error,long cachedRun,long incrementalStart,long previousMaxId){
   reads++;if(duringRead!=null){duringRead();duringRead=null;}
@@ -269,8 +282,9 @@ public class Reader {
 }
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
- const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7;
- class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public void setPath(string path){}}
+ const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9;
+ class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public void setPath(string path){}
+ public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
  ulong now=1000,lastStrengthFullRefreshTick;
@@ -497,7 +511,11 @@ public class Fixture {
   Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");
-  Poll();Check(reader.reads==2,"60-second full reconciliation");
+  int corrections=M5ObservationCorrectionMarkerReader.checks;
+  for(int i=0;i<16;i++)Poll();
+  Check(reader.reads==1 && drawer.invalidations==1 && M5ObservationCorrectionMarkerReader.checks==corrections+4,
+   "only correction markers reload every minute while observations are unchanged");
+  Poll();Check(reader.reads==2,"five-minute full reconciliation");
   reader.version++;reader.run=2;Poll();Check(reader.reads==3 && resolvedRunId==2,"new run follows external commit");
   reader.version++;Poll();Check(reader.reads==4,"same-bar correction reloads");
   Check(drawer.invalidations==4,"each successful observation read invalidates H1 representatives");

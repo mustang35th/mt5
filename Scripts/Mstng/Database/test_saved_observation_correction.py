@@ -44,6 +44,47 @@ class SavedObservationCorrectionTests(unittest.TestCase):
         db.execute('UPDATE elliot_correction_runs SET schema_version=99')
         self.assertEqual(db.execute(sql, args).fetchall(), [])
 
+    def test_refresh_cached_markers_clears_removed_rows_without_touching_observations(self):
+        reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
+        methods = observation.extracted_methods(reader, ('apply', 'clearStates'))
+        # The production SQL is exercised separately against SQLite.
+        start = methods.index('DatabasePrepare(handle,')
+        methods = methods[:start] + '1' + methods[methods.index(';', start):]
+        methods = methods.replace('(int)fromCommon', 'Convert.ToInt32(fromCommon)')
+        code = r'''
+using System;
+public struct M5ObservationHistoryRecord {
+ public long id,barTime;public string correctionState;public int correctionTimeFrame,strength;
+}
+public class Refresh {
+ const int PERIOD_CURRENT=0,INVALID_HANDLE=-1,FILE_COMMON=1;
+ const uint DATABASE_OPEN_COMMON=2,DATABASE_OPEN_READONLY=1;
+ static int mode,opens;
+ static int ArraySize<T>(T[] rows){return rows.Length;}
+ static bool FileIsExist(string file,int folder){return mode!=0 && folder==FILE_COMMON;}
+ static int DatabaseOpen(string file,uint flags){opens++;return 1;}
+ static bool DatabaseBind(int request,int index,object value){return true;}
+ static void DatabaseFinalize(int request){}
+ static void DatabaseClose(int handle){}
+ static bool readStates(int request,M5ObservationHistoryRecord[] rows){
+  if(mode!=2){rows[0].correctionState="APPLIED";rows[0].correctionTimeFrame=60;}
+  return mode!=3;
+ }
+''' + methods + r'''
+ public static string Run(){
+  var rows=new[]{new M5ObservationHistoryRecord{id=8,barTime=300,strength=9}};
+  foreach(int step in new[]{1,2,1,0,3}){
+   mode=step;apply(rows,"correction","obs",true,"LIVE","USDJPY");
+   if(rows[0].correctionState!=(step==1?"APPLIED":"") || rows[0].correctionTimeFrame!=(step==1?60:0)
+     || rows[0].id!=8 || rows[0].strength!=9)throw new Exception("stale correction or damaged observation");
+  }
+  if(opens!=4)throw new Exception("missing correction file opened");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(code, '[Refresh]::Run()'))
+
     def test_marker_lookup_requires_exact_previous_run_and_snapshot(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
         code = r'''
@@ -240,6 +281,9 @@ public class Lookup {
 public class M5ObservationHistoryRecord {public long id,runId,barTime;public string snapshotHash="",runUid="uid",correctionState="";}
 public class ZigZagElliotM5ObservationHistoryReader {}
 public class CachedReader:MqlApi {
+ const int FILE_COMMON=1;
+ bool exists=true;int checks,lastFolder;
+ bool FileIsExist(string file,int folder){checks++;lastFolder=folder;return exists;}
  public static int copies;
  class M5ObservationCorrectionCacheState {
   long observationId,runId,barTime;string snapshotHash,runUid,correctionState,symbolName;ulong loadedTick;
@@ -300,8 +344,19 @@ public class CachedReader:MqlApi {
   record.barTime+=300;
   cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
   if(cache.reads!=10)throw new Exception("bar change reused previous selection");
+  if(cache.lastFolder!=FILE_COMMON)throw new Exception("common folder not checked");
+  cache.exists=false;cache.invalidate();int beforeChecks=cache.checks;
+  cache.update(record,"USDJPY","obs",false,"correction-live",false,reader,view);
+  if(cache.reads!=10 || cache.lastFolder!=0 || !cache.comparison.reason.Contains("見つかりません"))
+   throw new Exception("missing local DB should skip lookup and connection");
+  cache.exists=true;now+=59999;
+  cache.update(record,"USDJPY","obs",false,"correction-live",false,reader,view);
+  if(cache.checks!=beforeChecks+1 || cache.reads!=10)throw new Exception("missing file retry too early");
+  now++;
+  cache.update(record,"USDJPY","obs",false,"correction-live",false,reader,view);
+  if(cache.reads!=11)throw new Exception("created DB not detected");
   cache.update(record,"EURUSD","obs",true,"correction-live",false,reader,view);
-  if(cache.reads!=11)throw new Exception("symbol change reused previous selection");
+  if(cache.reads!=12)throw new Exception("symbol change reused previous selection");
   return "PASS";
  }
 }

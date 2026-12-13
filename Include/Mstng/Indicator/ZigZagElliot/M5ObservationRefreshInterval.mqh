@@ -22,6 +22,9 @@ const ulong M5_OBSERVATION_RANGE_CACHE_MS = 15000;
 /** 保存観測を差分読込から全件読込に切り替える間隔（ミリ秒）。 */
 const ulong M5_OBSERVATION_FULL_REFRESH_MS = 60000;
 
+/** 全範囲取得後にDB・対象M5とも変化がない場合の再照合間隔（ミリ秒）。 */
+const ulong M5_OBSERVATION_UNCHANGED_REFRESH_MS = 300000;
+
 /** 保存観測の通貨強弱を全件再取得する間隔（ミリ秒）。 */
 const ulong M5_OBSERVATION_STRENGTH_REFRESH_MS = 60000;
 

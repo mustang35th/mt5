@@ -26,6 +26,7 @@ public:
         this.lastReadStartTime = 0;
         this.lastReadMaxId = 0;
         this.lastReadSignature = "";
+        this.resetQueryTiming();
         this.logger.setLevel(LOG_INFO);
     }
 
@@ -115,6 +116,21 @@ public:
     }
 
     /**
+     * 直近の取得でRun選択に要したマイクロ秒を返す。
+     */
+    ulong getRunMicroseconds() const { return this.runMicroseconds; }
+
+    /**
+     * 観測SQLの準備・実行・走査・解放時間から保存値の復元時間を除いて返す。
+     */
+    ulong getSqlMicroseconds() const { return this.sqlMicroseconds; }
+
+    /**
+     * 親観測と時間足ごとの保存値の復元・検証に要したマイクロ秒を返す。
+     */
+    ulong getRestoreMicroseconds() const { return this.restoreMicroseconds; }
+
+    /**
      * 他接続のコミットで変わる更新番号を取得する。同じ接続の値同士でのみ比較する。
      * 取得失敗時は0を返し、利用側はキャッシュを使わず通常読込へ戻す。
      */
@@ -154,6 +170,7 @@ public:
         const long fromCachedRunId = 0, const datetime fromIncrementalStart = 0,
         const long fromPreviousMaxId = 0
     ) {
+        this.resetQueryTiming();
         ArrayFree(fromRecords);
         fromResolvedRunId = 0;
         fromError = "";
@@ -189,9 +206,11 @@ public:
         long maxId = 0;
         bool success = this.inspectColumns(observationColumns, frameColumns, metricsColumns, fromError);
         if (success) {
+            ulong runStarted = GetMicrosecondCount();
             success = this.selectRun(fromSymbol, fromSourceMode, fromSourceServer,
                 fromRequestedRunId, fromKnownTime, metricsColumns,
                 runId, analysisVersion, analysisHash, fromError);
+            this.runMicroseconds = GetMicrosecondCount() - runStarted;
         }
         string signature = this.runColumns + "|" + observationColumns + "|" + frameColumns + "|" + metricsColumns
             + "|" + analysisVersion + "|" + analysisHash;
@@ -205,10 +224,12 @@ public:
             }
         }
         if (success && runId > 0) {
+            ulong loadStarted = GetMicrosecondCount();
             success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
                 runId, readStartTime, fromEndTime, fromKnownTime,
                 observationColumns, frameColumns, metricsColumns,
                 analysisVersion, analysisHash, fromRecords, fromError);
+            this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
         }
 
         if (success) {
@@ -251,6 +272,24 @@ private:
 
     /** 読取失敗の診断ロガー。 */
     Logger logger;
+
+    /** Run選択の所要時間。 */
+    ulong runMicroseconds;
+
+    /** 保存値の復元を除いた観測SQLの所要時間。 */
+    ulong sqlMicroseconds;
+
+    /** 親観測・時間足行の復元と検証の累計時間。 */
+    ulong restoreMicroseconds;
+
+    /**
+     * 引数不正や読込失敗でも前回の計測値を返さないようにする。
+     */
+    void resetQueryTiming() {
+        this.runMicroseconds = 0;
+        this.sqlMicroseconds = 0;
+        this.restoreMicroseconds = 0;
+    }
 
     /**
      * Run・列・分析設定・ID上限が連続する時だけ差分を許可し、遅れて追加された時刻も含める。
@@ -555,8 +594,10 @@ private:
                 break;
             }
 
+            ulong restoreStarted = GetMicrosecondCount();
             success = this.appendRow(request, fromRunId, fromKnownTime,
                 fromAnalysisVersion, fromAnalysisHash, fromRecords, fromError);
+            this.restoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 
         DatabaseFinalize(request);

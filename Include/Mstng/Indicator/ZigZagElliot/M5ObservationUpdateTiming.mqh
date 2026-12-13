@@ -18,6 +18,8 @@ enum M5ObservationTimingPhase {
     observationSeries,
     observationChartRange,
     observationMouseSubscription,
+    observationDbOpen,
+    observationDbCorrection,
     observationPhaseCount
 };
 
@@ -43,6 +45,7 @@ public:
     void begin(const ulong fromMicroseconds, const bool fromViewChanged) {
         ArrayInitialize(this.elapsed, 0);
         this.drawTiming.reset();
+        this.setQueryTimes(0, 0, 0);
         this.started = fromMicroseconds;
         this.phaseStarted = fromMicroseconds;
         this.phase = observationPrepare;
@@ -65,6 +68,15 @@ public:
 
         this.phase = fromPhase;
         this.phaseStarted = fromMicroseconds;
+    }
+
+    /**
+     * 観測DBの読込区間に含まれるRun選択・観測SQL・保存値復元の内訳を保持する。
+     */
+    void setQueryTimes(const ulong fromRun, const ulong fromSql, const ulong fromRestore) {
+        this.runMicroseconds = fromRun;
+        this.sqlMicroseconds = fromSql;
+        this.restoreMicroseconds = fromRestore;
     }
 
     /**
@@ -104,11 +116,19 @@ public:
         this.logged = true;
         this.lastLogTick = fromTick;
 
+        ulong database = this.elapsed[observationDatabase] + this.elapsed[observationDbOpen]
+            + this.elapsed[observationDbCorrection];
+        ulong query = this.runMicroseconds + this.sqlMicroseconds + this.restoreMicroseconds;
+        ulong other = 0;
+        if (this.elapsed[observationDatabase] >= query) {
+            other = this.elapsed[observationDatabase] - query;
+        }
+
         return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f mouseMs=%.1f prepareOtherMs=%.1f",
             (double)(fromMicroseconds - this.started) / 1000.0,
             (double)(this.elapsed[observationPrepare] + this.elapsed[observationSeries]
                 + this.elapsed[observationChartRange] + this.elapsed[observationMouseSubscription]) / 1000.0,
-            (double)this.elapsed[observationDatabase] / 1000.0,
+            (double)database / 1000.0,
             (double)this.elapsed[observationRecords] / 1000.0,
             (double)this.elapsed[observationStrength] / 1000.0,
             (double)this.elapsed[observationDraw] / 1000.0,
@@ -117,6 +137,10 @@ public:
             (double)this.elapsed[observationChartRange] / 1000.0,
             (double)this.elapsed[observationMouseSubscription] / 1000.0,
             (double)this.elapsed[observationPrepare] / 1000.0)
+            + StringFormat(" dbOpenMs=%.1f dbRunMs=%.1f dbSqlMs=%.1f dbRestoreMs=%.1f dbCorrectionMs=%.1f dbOtherMs=%.1f",
+                (double)this.elapsed[observationDbOpen] / 1000.0, (double)this.runMicroseconds / 1000.0,
+                (double)this.sqlMicroseconds / 1000.0, (double)this.restoreMicroseconds / 1000.0,
+                (double)this.elapsed[observationDbCorrection] / 1000.0, (double)other / 1000.0)
             + this.drawTiming.format(this.elapsed[observationDraw]);
     }
 
@@ -144,6 +168,15 @@ private:
 
     /** 各区間の合計マイクロ秒。 */
     ulong elapsed[observationPhaseCount];
+
+    /** 観測DB区間のうちRun選択に要したマイクロ秒。 */
+    ulong runMicroseconds;
+
+    /** 観測DB区間のうち観測SQLに要したマイクロ秒。 */
+    ulong sqlMicroseconds;
+
+    /** 観測DB区間のうち保存値の復元に要したマイクロ秒。 */
+    ulong restoreMicroseconds;
 
     /** 更新経路。 */
     string path;

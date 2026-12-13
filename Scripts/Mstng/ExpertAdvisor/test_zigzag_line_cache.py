@@ -15,7 +15,8 @@ using System;
 using System.Collections.Generic;
 public class Constant {public const string PREFIX_FIXED="FixedMstng";}
 public struct DrawZigZagLineValue {
- public string name;public long timeFrom,timeTo;public double priceFrom,priceTo;
+ public string name,sourcePrefix;public int waveIndex,lineIndex;
+ public long timeFrom,timeTo,sourceTimeFrom,sourceTimeTo;public double priceFrom,priceTo;
  public int lineColor,width;public bool valid;
 }
 public class Line {public long first,last;public double start,end;public Dictionary<int,long> props=new Dictionary<int,long>();}
@@ -51,13 +52,14 @@ public class Api {
 }
 public class Cache : Api {
  public DrawZigZagLineValue[] requested=new DrawZigZagLineValue[0],applied=new DrawZigZagLineValue[0];
- public bool requestFailed,initialized;public ulong lastVerifyTick;public int requestedCount;
+ public bool requestFailed,initialized;public ulong lastVerifyTick;public int requestedCount,previousCount;
 '''
         text = PATH.read_text(encoding='utf-8-sig')
         for name, signature in (
             ('getPrefix', 'static string getPrefix()'),
             ('begin', 'void begin()'),
-            ('add', 'void add(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth)'),
+            ('reuse', 'bool reuse(string fromPrefix,int fromWaveIndex,int fromLineIndex,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth)'),
+            ('add', 'void add(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth,string fromPrefix="",int fromWaveIndex=0,int fromLineIndex=0,long fromSourceTime=0,long fromSourceEndTime=0)'),
             ('apply', 'bool apply()'),
             ('clear', 'void clear()'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
@@ -70,6 +72,59 @@ public class Cache : Api {
                 body = 'updates++;' + body
             source += 'public ' + signature + '{' + body + '}\n'
         source += r'''
+}
+public class StringUtil {
+ public static int padding;
+ public static string zeroPadding(int index,int size){padding++;return index.ToString("D"+size);}
+}
+public class Point {public long barTime;public double rate;}
+public class Context {public string symbolName="USDJPY";public int timeFrame=300;public double getPoint(){return 0.001;}}
+public class Lines : Api {
+ public Cache lines=new Cache();Context marketContext=new Context();
+ long latestBar,datetimeCacheSourceTime,datetimeCacheResult;
+ bool reuseUpper,datetimeMatched,datetimeCacheValid,datetimeCacheIsHigh;
+ int barCount,datetimeCacheTimeFrame;double datetimeCacheRate;
+ public int count=100,searches,highShift=9;public long latest=9000;public bool missing,gap;
+ public Point start=new Point{barTime=3000,rate=1},end=new Point{barTime=6000,rate=2};
+ const int TIME_DATE=1,TIME_MINUTES=2,TIME_SECONDS=4;const string __FUNCTION__="method";
+ Lines logger;
+ public Lines(){logger=this;invalidateHistory();}
+ void debug(string method,string text){}
+ void error(string method,string text){}
+ int GetLastError(){return 0;}
+ string StringFormat(string format,params object[] args){return "";}
+ string TimeToString(long time,int mode){return "";}
+ int PeriodSeconds(int frame){return frame;}
+ double MathAbs(double value){return Math.Abs(value);}
+ int Bars(string symbol,int frame){return count;}
+ int iBarShift(string symbol,int frame,long time,bool exact){searches++;return missing?-1:(int)((9000-time)/300);}
+ long iTime(string symbol,int frame,int shift){return shift==0?latest:9000-300*shift;}
+ double iHigh(string symbol,int frame,int shift){return shift==highShift?end.rate:gap?0:3;}
+ double iLow(string symbol,int frame,int shift){return shift==19?1:0.5;}
+ int getLineColor(bool buy,bool upper){return (buy?1:2)+(upper?4:0);}
+'''
+        draw = PATH.with_name('DrawZigZag.mqh').read_text(encoding='utf-8-sig')
+        base = PATH.with_name('DrawBase.mqh').read_text(encoding='utf-8-sig')
+        for file, name, signature in (
+            (draw, 'invalidateHistory', 'void invalidateHistory()'),
+            (draw, 'prepareUpperHistory', 'void prepareUpperHistory()'),
+            (draw, 'requestLine', 'void requestLine(string fromPrefix,int fromWaveIndex,int fromLineIndex,Point fromStartPoint,Point fromEndPoint,int fromLineSize,bool fromUpper=false,int fromTimeFrame=0,bool fromDebug=false,string fromMethod="")'),
+            (base, 'isBuy', 'bool isBuy(double rateFrom,double rateTo)'),
+            (base, 'isTargetHigh', 'bool isTargetHigh(bool isBuy,bool isFrom)'),
+            (base, 'isSameRate', 'bool isSameRate(double leftPrice,double rightPrice,Context fromMarketContext)'),
+            (base, 'getDatetime', 'long getDatetime(int fromTimeFrame,long fromDatetime,double fromRate,bool isBuy,bool isFrom)'),
+        ):
+            body = syntax(method(file, name)).replace('datetime ', 'long ').replace('ENUM_TIMEFRAMES ', 'int ').replace('color ', 'int ')
+            source += 'public ' + signature + '{' + body + '}\n'
+        source += r'''
+ public bool Render(int index=0,int width=3){
+  ResetCounts();StringUtil.padding=searches=0;datetimeCacheValid=false;
+  lines.begin();prepareUpperHistory();
+  requestLine("ZigZagM5",0,0,start,end,1);
+  requestLine("ZigZagMainM5",0,0,start,end,2);
+  requestLine("ZigZagM15",0,index,start,end,width,true,900);
+  return lines.apply();
+ }
 }
 public class Fixture : Api {
  static string Name(string value){return Cache.getPrefix()+value;}
@@ -123,6 +178,30 @@ public class Fixture : Api {
   Check(chart[Name(many[15])].first==110 && chart[Name(many[239])].end==3,"both changed anchors applied");
   Check(Draw(cache,new[]{many[0]}) && order.Count==1 && cache.requested.Length>=240,"unused request tail is ignored");
   cache.clear();Check(cache.requested.Length==0 && cache.applied.Length==0,"release storage");
+  var draw=new Lines();string upper=Name("ZigZagM15_i00_j00");
+  Check(draw.Render() && draw.searches==2 && StringUtil.padding==6,"initial source requests");
+  Ordered(new[]{"ZigZagM5_i00_j00","ZigZagMainM5_i00_j00","ZigZagM15_i00_j00"});
+  Check(chart[upper].first==3300 && chart[upper].last==6300,"upper times use actual extremes");
+  Check(draw.Render() && draw.searches==0 && StringUtil.padding==0 && creates+moves+sets+deletes==0,"reuse all requests");
+  draw.end.rate=2.5;Check(draw.Render() && draw.searches==2 && moves==3,"price edit");
+  draw.highShift=8;draw.invalidateHistory();
+  Check(draw.Render() && draw.searches==2 && moves==1 && chart[upper].last==6600,"same count history replacement");
+  draw.count++;Check(draw.Render() && draw.searches==2,"history count");
+  draw.latest+=300;Check(draw.Render() && draw.searches==2,"new chart bar");
+  draw.missing=true;draw.invalidateHistory();
+  Check(draw.Render() && chart[upper].last==6000,"fallback on missing history");
+  draw.missing=false;Check(draw.Render() && draw.searches==2 && chart[upper].last==6600,"missing history retries");
+  draw.gap=true;draw.invalidateHistory();Check(draw.Render() && draw.Render() && draw.searches==2,"partial history retries");
+  draw.gap=false;draw.highShift=99;Check(draw.Render() && draw.Render() && draw.searches==2,"unmatched price retries");
+  draw.end.barTime=8400;draw.highShift=0;
+  Check(draw.Render() && draw.Render() && draw.searches==2 && chart[upper].last==draw.latest,"forming bar is not reused");
+  draw.end.barTime=6000;draw.highShift=9;failMove=true;
+  Check(!draw.Render() && draw.Render() && draw.searches==0 && chart[upper].last==6300,"cached request still repairs failed move");
+  chart.Remove(upper);order.Remove(upper);now+=60000;
+  Check(draw.Render() && draw.searches==0 && creates==1 && chart.ContainsKey(upper),"cached request still repairs missing line");
+  Check(draw.Render(0,4) && sets==1 && chart[upper].props[OBJPROP_WIDTH]==4,"width change");
+  Check(draw.Render(1) && creates==1 && deletes==1 && !chart.ContainsKey(upper),"changed source index");
+  draw.lines.clear();
   return "OK";
  }
 }

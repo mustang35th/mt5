@@ -542,6 +542,7 @@ public:
      */
     void clearLabelPositions() {
         this.labelPositions.clear();
+        this.zigZagDraw.invalidateHistory();
     }
 
     /**

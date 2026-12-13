@@ -10,6 +10,15 @@
  * 基準点から指定ピクセルだけ上下に移動した価格。上下FITによる端の補正前に保持する。
  */
 struct ElliotLabelOffset {
+    /** 基準点の参照元時間足。 */
+    ENUM_TIMEFRAMES timeFrame;
+
+    /** 今回の描画で参照した基準点だけ次回に引き継ぐ。 */
+    bool used;
+
+    /** 同じ時刻の候補または空き領域の次の添字。末尾は-1。 */
+    int next;
+
     /** 逆変換に成功した場合true。 */
     bool ready;
 
@@ -21,7 +30,7 @@ struct ElliotLabelOffset {
 };
 
 /**
- * 同じチャートの波動ラベル座標を描画順に再利用する。
+ * 同じチャートの波動ラベル座標を時間足・時刻・価格で照合し、描画順が変わっても再利用する。
  * 表示範囲と基準点の照合は保存マーカーと共有し、追加領域は512点までに制限する。
  */
 class ElliotLabelPositionCache {
@@ -38,9 +47,13 @@ public:
      */
     void clear() {
         this.points.clear();
+        this.chartWidth = 0;
+        this.chartHeight = 0;
         this.latestBar = 0;
         this.barCount = 0;
         this.nextIndex = 0;
+        this.firstFree = -1;
+        ArrayInitialize(this.heads, -1);
     }
 
     /**
@@ -61,38 +74,74 @@ public:
 
         this.points.prepare(0, (int)width, (int)height, ArraySize(this.offsets),
             this.latestBar == latest && this.barCount == count);
+        this.chartWidth = (int)width;
+        this.chartHeight = (int)height;
+        ArrayInitialize(this.rowKeys, -1);
         this.latestBar = latest;
         this.barCount = count;
-        this.nextIndex = 0;
+        this.rebuildIndex();
     }
 
     /**
-     * 同じ描画順・時刻・価格を照合する。変換失敗時は保存せず次回再試行する。
+     * 時刻で候補を絞り、時間足・時刻・価格が一致した座標だけを使う。
+     * 変換失敗時は登録せず、空きがない場合も既存の候補を上書きしない。
      */
-    bool project(const datetime fromTime, const double fromPrice, int &fromX, int &fromY, int &fromIndex) {
-        fromIndex = this.nextIndex++;
-        if (fromIndex >= ArraySize(this.offsets)) {
-            fromIndex = -1;
-
+    bool project(const datetime fromTime, const double fromPrice, int &fromX, int &fromY, int &fromIndex,
+            const ENUM_TIMEFRAMES fromTimeFrame = PERIOD_CURRENT) {
+        fromIndex = -1;
+        if (fromTime <= 0) {
             return ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY);
         }
 
-        if (this.points.get(fromIndex, fromTime, fromPrice, fromX, fromY)) {
-            return true;
+        int bucket = (int)((long)fromTime % ArraySize(this.heads));
+        for (int i = this.heads[bucket]; i >= 0; i = this.offsets[i].next) {
+            if (this.offsets[i].timeFrame == fromTimeFrame && this.points.get(i, fromTime, fromPrice, fromX, fromY)) {
+                this.offsets[i].used = true;
+                fromIndex = i;
+
+                return true;
+            }
         }
 
-        this.offsets[fromIndex].ready = false;
         if (!ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY)) {
             return false;
         }
 
+        if (this.firstFree >= 0) {
+            fromIndex = this.firstFree;
+            this.firstFree = this.offsets[fromIndex].next;
+        } else if (this.nextIndex < ArraySize(this.offsets)) {
+            fromIndex = this.nextIndex++;
+        } else {
+            return true;
+        }
+
         this.points.store(fromIndex, fromTime, fromPrice, fromX, fromY);
+        this.offsets[fromIndex].timeFrame = fromTimeFrame;
+        this.offsets[fromIndex].used = true;
+        this.offsets[fromIndex].ready = false;
+        this.offsets[fromIndex].next = this.heads[bucket];
+        this.heads[bucket] = fromIndex;
 
         return true;
     }
 
     /**
-     * 基準点と移動量が一致した場合だけ逆変換を省略する。サブウィンドウの価格は保持しない。
+     * 各時間足の上下FITと逆変換失敗時の換算で同じ表示範囲を使う。
+     */
+    bool getPriceRange(long &fromHeight, double &fromMinimum, double &fromMaximum) {
+        if (this.chartHeight <= 1 || !this.points.getPriceRange(fromMinimum, fromMaximum)) {
+            return false;
+        }
+
+        fromHeight = this.chartHeight;
+
+        return true;
+    }
+
+    /**
+     * 前回と同じ基準点・移動量、または今回の描画で取得済みのメインチャート内の同じ行を再利用する。
+     * 画面外とサブウィンドウの価格は別の波動点と共有しない。
      */
     bool offsetPrice(const int fromIndex, const int fromX, const int fromY, const int fromDistance,
             double &fromPrice) {
@@ -103,13 +152,32 @@ public:
             return true;
         }
 
-        int window = 0;
-        datetime time = 0;
-        if (!ChartXYToTimePrice(0, fromX, fromY + fromDistance, window, time, fromPrice)) {
-            return false;
+        int targetY = fromY + fromDistance;
+        int slot = -1;
+        if (fromX >= 0 && fromX < this.chartWidth && targetY >= 0 && targetY < this.chartHeight) {
+            slot = targetY % ArraySize(this.rowKeys);
         }
 
-        if (tracked && window == 0) {
+        if (slot >= 0 && this.rowKeys[slot] == targetY) {
+            fromPrice = this.rowPrices[slot];
+        } else {
+            int window = 0;
+            datetime time = 0;
+            if (!ChartXYToTimePrice(0, fromX, targetY, window, time, fromPrice)) {
+                return false;
+            }
+
+            if (window != 0) {
+                return true;
+            }
+
+            if (slot >= 0) {
+                this.rowKeys[slot] = targetY;
+                this.rowPrices[slot] = fromPrice;
+            }
+        }
+
+        if (tracked) {
             this.offsets[fromIndex].ready = true;
             this.offsets[fromIndex].distance = fromDistance;
             this.offsets[fromIndex].price = fromPrice;
@@ -125,14 +193,53 @@ private:
     /** 基準点と同じ添字の逆変換結果。 */
     ElliotLabelOffset offsets[512];
 
+    /** 描画開始時のメインチャート幅。 */
+    int chartWidth;
+
+    /** 描画開始時のメインチャート高さ。 */
+    int chartHeight;
+
+    /** 今回の描画で逆変換した縦座標。衝突時は実際の座標で照合する。 */
+    int rowKeys[512];
+
+    /** 縦座標に対応する上下FIT適用前の価格。 */
+    double rowPrices[512];
+
     /** 前回描画時のチャート最新足。 */
     datetime latestBar;
 
     /** 前回描画時の価格系列の本数。 */
     int barCount;
 
-    /** 今回の描画で次に照合する位置。 */
+    /** 時刻から候補を探す索引。各時間足の秒数と共通因数を持たない素数で分散する。 */
+    int heads[521];
+
+    /** 前回未使用または表示条件変更で無効になった空き領域の先頭。 */
+    int firstFree;
+
+    /** 未割当領域の先頭。 */
     int nextIndex;
+
+    /**
+     * 前回使用した有効な点だけを索引へ戻す。未使用の位置は新しい波動点に割り当てる。
+     */
+    void rebuildIndex() {
+        ArrayInitialize(this.heads, -1);
+        this.firstFree = -1;
+        for (int i = this.nextIndex - 1; i >= 0; i--) {
+            datetime barTime = this.points.getBarTime(i);
+            if (barTime > 0 && this.offsets[i].used) {
+                int bucket = (int)((long)barTime % ArraySize(this.heads));
+                this.offsets[i].next = this.heads[bucket];
+                this.heads[bucket] = i;
+            } else {
+                this.offsets[i].next = this.firstFree;
+                this.firstFree = i;
+            }
+
+            this.offsets[i].used = false;
+        }
+    }
 };
 
 #endif // MSTNG_DRAW_ELLIOT_LABEL_POSITION_CACHE_MQH

@@ -35,6 +35,21 @@ struct DrawZigZagLineValue {
     /** 線幅。 */
     int width;
 
+    /** 再利用できる要求の種類と時間足を含む名前の接頭辞。空なら再計算する。 */
+    string sourcePrefix;
+
+    /** 元の波動の位置。 */
+    int waveIndex;
+
+    /** 波動内の線の位置。 */
+    int lineIndex;
+
+    /** 現在足の高値・安値へ位置合わせする前の始点時刻。 */
+    datetime sourceTimeFrom;
+
+    /** 現在足の高値・安値へ位置合わせする前の終点時刻。 */
+    datetime sourceTimeTo;
+
     /** 全プロパティを反映済みの場合true。 */
     bool valid;
 };
@@ -66,6 +81,7 @@ public:
      * 要求配列の領域を保持し、今回の登録件数だけを初期化する。
      */
     void begin() {
+        this.previousCount = this.requestedCount;
         this.requestedCount = 0;
         this.requestFailed = false;
         if (!this.initialized) {
@@ -75,10 +91,33 @@ public:
     }
 
     /**
+     * 同じ描画位置の元の線と一致すれば名前と変換後の両端をそのまま登録する。
+     * 反映失敗の再試行とオブジェクトの消失確認は引き続きapplyで行う。
+     */
+    bool reuse(const string fromPrefix, const int fromWaveIndex, const int fromLineIndex,
+            const datetime fromTime, const double fromPrice, const datetime fromEndTime,
+            const double fromEndPrice, const color fromColor, const int fromWidth) {
+        int index = this.requestedCount;
+        if (index >= this.previousCount || fromPrefix == "" || this.requested[index].sourcePrefix != fromPrefix
+                || this.requested[index].waveIndex != fromWaveIndex || this.requested[index].lineIndex != fromLineIndex
+                || this.requested[index].sourceTimeFrom != fromTime || this.requested[index].priceFrom != fromPrice
+                || this.requested[index].sourceTimeTo != fromEndTime || this.requested[index].priceTo != fromEndPrice
+                || this.requested[index].lineColor != fromColor || this.requested[index].width != fromWidth) {
+            return false;
+        }
+
+        this.requestedCount++;
+
+        return true;
+    }
+
+    /**
      * 描画順に線の要求値を登録する。解析オブジェクトへの参照は保持しない。
      */
     void add(const string fromName, const datetime fromTime, const double fromPrice,
-            const datetime fromEndTime, const double fromEndPrice, const color fromColor, const int fromWidth) {
+            const datetime fromEndTime, const double fromEndPrice, const color fromColor, const int fromWidth,
+            const string fromPrefix = "", const int fromWaveIndex = 0, const int fromLineIndex = 0,
+            const datetime fromSourceTime = 0, const datetime fromSourceEndTime = 0) {
         int count = this.requestedCount;
         if (count >= ArraySize(this.requested) && ArrayResize(this.requested, count + 128) != count + 128) {
             this.requestFailed = true;
@@ -92,6 +131,11 @@ public:
         this.requested[count].priceTo = fromEndPrice;
         this.requested[count].lineColor = fromColor;
         this.requested[count].width = fromWidth;
+        this.requested[count].sourcePrefix = fromPrefix;
+        this.requested[count].waveIndex = fromWaveIndex;
+        this.requested[count].lineIndex = fromLineIndex;
+        this.requested[count].sourceTimeFrom = fromSourceTime;
+        this.requested[count].sourceTimeTo = fromSourceEndTime;
         this.requested[count].valid = true;
         this.requestedCount++;
     }
@@ -189,6 +233,9 @@ private:
 
     /** 今回の描画順と要求値。 */
     DrawZigZagLineValue requested[];
+
+    /** 前回の要求が存在し、今回の入力と比較できる件数。 */
+    int previousCount;
 
     /** 今回登録された線の件数。未使用の配列末尾は参照しない。 */
     int requestedCount;

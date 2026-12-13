@@ -15,12 +15,14 @@
 class M5ObservationCorrectionMarkerReader {
 public:
     /**
-     * 時刻昇順の新規取得分に状態を付加する。過去Runの補完分も元のRunで照合する。
+     * 時刻昇順の新規取得分または再利用中の表示配列に状態を付加する。過去Runの補完分も元のRunで照合する。
      */
     static void apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
             const string fromSymbol) {
         int count = ArraySize(fromRecords);
+        // 既存配列への再照会でも、削除された補正や未作成DBの古い状態を残さない。
+        clearStates(fromRecords);
         if (count == 0 || fromFile == "") {
             return;
         }
@@ -56,16 +58,24 @@ public:
                 && readStates(request, fromRecords);
             DatabaseFinalize(request);
             if (!success) {
-                for (int i = 0; i < count; i++) {
-                    fromRecords[i].correctionState = "";
-                    fromRecords[i].correctionTimeFrame = PERIOD_CURRENT;
-                }
+                clearStates(fromRecords);
             }
         }
         DatabaseClose(handle);
     }
 
 private:
+    /**
+     * 通常観測や通貨強弱には触れず、補正マーカーの情報だけを初期化する。
+     */
+    static void clearStates(M5ObservationHistoryRecord &fromRecords[]) {
+        int count = ArraySize(fromRecords);
+        for (int i = 0; i < count; i++) {
+            fromRecords[i].correctionState = "";
+            fromRecords[i].correctionTimeFrame = PERIOD_CURRENT;
+        }
+    }
+
     /**
      * 一致する記録が複数ある場合は、詳細読込と同じく最大の補正IDを採用する。
      */

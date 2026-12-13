@@ -53,6 +53,9 @@ protected:
     /** 描画対象チャートの市場コンテキスト。 */
     MarketContext marketContext;
 
+    /** 直近の端点検索が欠損なしで価格と時刻を特定できた場合true。 */
+    bool datetimeMatched;
+
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
 
@@ -86,6 +89,7 @@ protected:
         bool isBuy,
         bool isFrom
     ) {
+        this.datetimeMatched = false;
         ENUM_TIMEFRAMES currentTimeFrame = this.marketContext.timeFrame;
 
         int fromPeriodSeconds = PeriodSeconds(fromTimeFrame);
@@ -127,6 +131,8 @@ protected:
             && this.datetimeCacheSourceTime == fromDatetime
             && this.datetimeCacheRate == fromRate
             && this.datetimeCacheIsHigh == isHigh) {
+            this.datetimeMatched = true;
+
             return this.datetimeCacheResult;
         }
 
@@ -176,6 +182,7 @@ protected:
                     this.datetimeCacheIsHigh = isHigh;
                     this.datetimeCacheResult = matchedDatetime;
                     this.datetimeCacheValid = true;
+                    this.datetimeMatched = true;
                 }
 
                 return matchedDatetime;

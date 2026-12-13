@@ -21,6 +21,7 @@ public:
      * デフォルトコンストラクタ。
      */
     DrawZigZag() {
+        this.invalidateHistory();
     }
 
     /**
@@ -30,6 +31,7 @@ public:
      */
     DrawZigZag(MarketContext &fromMarketContext) {
         this.initializeMarketContext(fromMarketContext);
+        this.invalidateHistory();
     }
 
     /**
@@ -44,6 +46,16 @@ public:
      */
     void clear() {
         this.lines.clear();
+        this.invalidateHistory();
+    }
+
+    /**
+     * 履歴の再計算後は、上位足の確定端点も現在足から再検索する。
+     */
+    void invalidateHistory() {
+        this.latestBar = 0;
+        this.barCount = 0;
+        this.reuseUpper = false;
     }
 
     /**
@@ -52,6 +64,11 @@ public:
      * @param fromElliotAll Elliot解析結果。
      */
     void draw(ElliotAll &fromElliotAll) {
+        if (this.marketContext.symbolName != fromElliotAll.marketContext.symbolName
+                || this.marketContext.timeFrame != fromElliotAll.marketContext.timeFrame) {
+            this.invalidateHistory();
+        }
+
         this.initializeMarketContext(fromElliotAll.marketContext);
         this.lines.begin();
 
@@ -68,6 +85,7 @@ public:
             Elliot *elliotHigher = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame, 1);
 
             if (elliotHigher != NULL) {
+                this.prepareUpperHistory();
                 this.draw(elliotHigher, true, ZigZagLineStyle::detailWidth(true), true);
             }
         }
@@ -80,6 +98,26 @@ public:
 private:
     /** 描画順と線の反映値を保持する所有キャッシュ。 */
     DrawZigZagLineCache lines;
+
+    /** 現在足系列の最新バー時刻。 */
+    datetime latestBar;
+
+    /** 前回確認した現在足系列の本数。 */
+    int barCount;
+
+    /** 同じ系列で確定した上位足の端点を再利用できる場合true。 */
+    bool reuseUpper;
+
+    /**
+     * 上位足の端点検索を省けるか、描画ごとに一度だけ現在足系列で確認する。
+     */
+    void prepareUpperHistory() {
+        datetime latest = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        int count = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        this.reuseUpper = latest > 0 && count > 0 && latest == this.latestBar && count == this.barCount;
+        this.latestBar = latest;
+        this.barCount = count;
+    }
 
     /**
      * ZigZagポイント間を結ぶラインを描画する。
@@ -126,42 +164,10 @@ private:
             int zigZagPointCount = zigZagPointList.Total();
 
             for (int j = 0; j < zigZagPointCount - 1; j++) {
-                string objectName;
-                StringConcatenate(
-                    objectName,
-                    preObjectName,
-                    "_i",
-                    StringUtil::zeroPadding(i, 2),
-                    "_j",
-                    StringUtil::zeroPadding(j, 2)
-                );
-
-                this.logger.debug(__FUNCTION__, objectName);
-
                 ZigZagPoint *zigZagPointFrom = zigZagPointList.At(j);
                 ZigZagPoint *zigZagPointTo = zigZagPointList.At(j + 1);
-
-                double rateFrom = zigZagPointFrom.rate;
-                double rateTo = zigZagPointTo.rate;
-                bool isBuy = this.isBuy(rateFrom, rateTo);
-                color lineColor = this.getLineColor(isBuy, isUpper);
-                datetime datetimeFrom = zigZagPointFrom.barTime;
-                datetime datetimeTo = zigZagPointTo.barTime;
-
-                if (isUpper) {
-                    datetimeFrom = this.getDatetime(elliot.marketContext.timeFrame, datetimeFrom, rateFrom, isBuy, true);
-                    datetimeTo = this.getDatetime(elliot.marketContext.timeFrame, datetimeTo, rateTo, isBuy, false);
-                }
-
-                this.lines.add(
-                    objectName,
-                    datetimeFrom,
-                    rateFrom,
-                    datetimeTo,
-                    rateTo,
-                    lineColor,
-                    lineSize
-                );
+                this.requestLine(preObjectName, i, j, zigZagPointFrom, zigZagPointTo, lineSize,
+                    isUpper, elliot.marketContext.timeFrame, isDebugOutputEnabled, __FUNCTION__);
             }
         }
 
@@ -199,14 +205,7 @@ private:
                 }
 
                 if (waveStartPoint != NULL) {
-                    this.drawElliotWaveStartLine(
-                        preObjectName,
-                        i,
-                        lineIndex,
-                        waveStartPoint,
-                        zigZagPointFrom,
-                        lineSize
-                    );
+                    this.requestLine(preObjectName, i, lineIndex, waveStartPoint, zigZagPointFrom, lineSize);
 
                     lineIndex++;
                 }
@@ -220,59 +219,51 @@ private:
                 if (latestPoint != NULL
                         && (latestPoint.barTime != waveStartPoint.barTime
                             || latestPoint.rate != waveStartPoint.rate)) {
-                    this.drawElliotWaveStartLine(
-                        preObjectName,
-                        i,
-                        lineIndex,
-                        waveStartPoint,
-                        latestPoint,
-                        lineSize
-                    );
+                    this.requestLine(preObjectName, i, lineIndex, waveStartPoint, latestPoint, lineSize);
                 }
             }
         }
     }
 
     /**
-     * 2つのElliottメイン波ポイント間を描画する。
-     *
-     * @param fromPreObjectName オブジェクト名プレフィックス。
-     * @param fromWaveIndex Wave一覧内のインデックス。
-     * @param fromLineIndex Wave内のラインインデックス。
-     * @param fromStartPoint ライン始点。
-     * @param fromEndPoint ライン終点。
-     * @param fromLineSize ライン幅。
+     * 詳細線・主波・上位足の要求を登録する。元の端点が変わらない線は名前生成を省略する。
+     * 上位足は現在足への変換が両端とも成功し、形成中の足を含まない場合だけ次回も使う。
      */
-    void drawElliotWaveStartLine(
-            string fromPreObjectName,
-            int fromWaveIndex,
-            int fromLineIndex,
-            ZigZagPoint &fromStartPoint,
-            ZigZagPoint &fromEndPoint,
-            int fromLineSize
-    ) {
-        string objectName;
-        StringConcatenate(
-            objectName,
-            fromPreObjectName,
-            "_i",
-            StringUtil::zeroPadding(fromWaveIndex, 2),
-            "_j",
-            StringUtil::zeroPadding(fromLineIndex, 2)
-        );
+    void requestLine(const string fromPrefix, const int fromWaveIndex, const int fromLineIndex,
+            ZigZagPoint &fromStartPoint, ZigZagPoint &fromEndPoint, const int fromLineSize,
+            const bool fromUpper = false, const ENUM_TIMEFRAMES fromTimeFrame = PERIOD_CURRENT,
+            const bool fromDebug = false, const string fromMethod = "") {
+        datetime startTime = fromStartPoint.barTime;
+        datetime endTime = fromEndPoint.barTime;
+        double startPrice = fromStartPoint.rate;
+        double endPrice = fromEndPoint.rate;
+        bool buy = this.isBuy(startPrice, endPrice);
+        color lineColor = this.getLineColor(buy, fromUpper);
+        if (!fromDebug && (!fromUpper || this.reuseUpper)
+                && this.lines.reuse(fromPrefix, fromWaveIndex, fromLineIndex, startTime, startPrice,
+                    endTime, endPrice, lineColor, fromLineSize)) {
+            return;
+        }
 
-        bool isBuy = this.isBuy(fromStartPoint.rate, fromEndPoint.rate);
-        color lineColor = this.getLineColor(isBuy, false);
+        string objectName = fromPrefix + "_i" + StringUtil::zeroPadding(fromWaveIndex, 2)
+            + "_j" + StringUtil::zeroPadding(fromLineIndex, 2);
+        if (fromDebug) {
+            this.logger.debug(fromMethod, objectName);
+        }
 
-        this.lines.add(
-            objectName,
-            fromStartPoint.barTime,
-            fromStartPoint.rate,
-            fromEndPoint.barTime,
-            fromEndPoint.rate,
-            lineColor,
-            fromLineSize
-        );
+        string reusablePrefix = fromPrefix;
+        if (fromUpper) {
+            startTime = this.getDatetime(fromTimeFrame, startTime, startPrice, buy, true);
+            bool startMatched = this.datetimeMatched;
+            endTime = this.getDatetime(fromTimeFrame, endTime, endPrice, buy, false);
+            if (!startMatched || !this.datetimeMatched || this.barCount <= 0
+                    || startTime >= this.latestBar || endTime >= this.latestBar) {
+                reusablePrefix = "";
+            }
+        }
+
+        this.lines.add(objectName, startTime, startPrice, endTime, endPrice, lineColor, fromLineSize,
+            reusablePrefix, fromWaveIndex, fromLineIndex, fromStartPoint.barTime, fromEndPoint.barTime);
     }
 
     /**

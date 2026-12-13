@@ -30,6 +30,8 @@ public:
         this.observationDataVersion = 0;
         this.observationMaxId = 0;
         this.lastObservationFullRefreshTick = 0;
+        this.fullSnapshotM5 = -1;
+        this.lastCorrectionCheckTick = 0;
     }
 
     /**
@@ -85,6 +87,11 @@ public:
         this.observationMaxId = fromMaxId;
         if (fromReadStart == fromStart) {
             this.lastObservationFullRefreshTick = fromNowTick;
+            this.fullSnapshotM5 = (long)this.lastKnownTime / 300;
+            this.lastCorrectionCheckTick = fromNowTick;
+        } else {
+            // 差分対象より前の修正・削除を拾うため、次の全範囲照合を延長しない。
+            this.fullSnapshotM5 = -1;
         }
     }
 
@@ -116,11 +123,30 @@ public:
      */
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
             const bool fromInvalidated, const bool fromTester) {
+        ulong interval = M5_OBSERVATION_FULL_REFRESH_MS;
+        if (this.lastKnownTime > 0 && this.fullSnapshotM5 == (long)this.lastKnownTime / 300) {
+            interval = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
+        }
+
         return !fromTester && !fromInvalidated && this.connected
             && fromDataVersion > 0 && fromDataVersion == this.observationDataVersion
             && this.lastObservationFullRefreshTick > 0
             && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < M5_OBSERVATION_FULL_REFRESH_MS;
+            && fromNowTick - this.lastObservationFullRefreshTick < interval;
+    }
+
+    /**
+     * 通常観測を再利用する場合も、補正DBだけの追加・修正・削除を独立して確認する。
+     */
+    bool beginCorrectionCheck(const ulong fromNowTick) {
+        if (fromNowTick >= this.lastCorrectionCheckTick
+                && fromNowTick - this.lastCorrectionCheckTick < M5_OBSERVATION_CORRECTION_CHECK_MS) {
+            return false;
+        }
+
+        this.lastCorrectionCheckTick = fromNowTick;
+
+        return true;
     }
 
     /**
@@ -211,6 +237,12 @@ private:
 
     /** 保存観測を全範囲取得した単調時計。 */
     ulong lastObservationFullRefreshTick;
+
+    /** 全範囲照合時の市場時刻が属するM5枠。差分反映後は延長不可。 */
+    long fullSnapshotM5;
+
+    /** 補正マーカーを全範囲で確認した単調時計。 */
+    ulong lastCorrectionCheckTick;
 };
 
 #endif // MSTNG_M5_OBSERVATION_READ_STATE_MQH

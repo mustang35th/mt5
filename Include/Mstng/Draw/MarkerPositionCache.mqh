@@ -62,6 +62,31 @@ public:
     }
 
     /**
+     * 今回の表示条件の照合に使用したメインチャートの価格範囲を返す。
+     */
+    bool getPriceRange(double &fromMinimum, double &fromMaximum) {
+        if (this.viewKey == "") {
+            return false;
+        }
+
+        fromMinimum = this.priceMinimum;
+        fromMaximum = this.priceMaximum;
+
+        return true;
+    }
+
+    /**
+     * 表示条件の照合後も有効な基準点の時刻を返す。未取得・無効化済みは0。
+     */
+    datetime getBarTime(const int fromIndex) const {
+        if (fromIndex < 0 || fromIndex >= ArraySize(this.points)) {
+            return 0;
+        }
+
+        return this.points[fromIndex].barTime;
+    }
+
+    /**
      * 同じ添字・時刻・安値の座標だけを返す。
      */
     bool get(const int fromIndex, const datetime fromTime, const double fromLow,
@@ -96,6 +121,12 @@ private:
     /** 前回の表示条件。 */
     string viewKey;
 
+    /** 表示条件の取得に成功したときの価格下限。 */
+    double priceMinimum;
+
+    /** 表示条件の取得に成功したときの価格上限。 */
+    double priceMaximum;
+
     /** 観測添字に対応する変換結果。 */
     MarkerProjection points[];
 
@@ -124,6 +155,9 @@ private:
                 || first < 0 || visible <= 0 || maximum <= minimum) {
             return "";
         }
+
+        this.priceMinimum = minimum;
+        this.priceMaximum = maximum;
 
         return StringFormat("%I64d/%d/%d/%I64d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d/%.17g/%.17g",
             fromChartId, fromWidth, fromHeight, first, visible, scale, shift, shiftSize,

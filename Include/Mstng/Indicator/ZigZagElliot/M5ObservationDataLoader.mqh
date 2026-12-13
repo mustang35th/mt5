@@ -55,7 +55,7 @@ public:
     static bool read(const M5ObservationReadSource &fromSource, ZigZagElliotM5ObservationHistoryReader &fromReader,
             M5ObservationReadState &fromState, M5ObservationUpdateTiming &fromTiming,
             M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[], string &fromError) {
-        fromTiming.enter(observationDatabase, GetMicrosecondCount());
+        fromTiming.enter(observationDbOpen, GetMicrosecondCount());
         if (!fromState.getConnected()) {
             fromState.invalidate();
             fromState.setConnected(fromReader.open(fromSource.fileName,
@@ -76,11 +76,18 @@ public:
         fromRefresh.selectedRunId = fromState.getResolvedRunId();
         fromTiming.setPath("read-failed");
         fromTiming.enter(observationDatabase, GetMicrosecondCount());
-        if (!fromState.getConnected() || !fromReader.selectRecords(fromSource.symbol,
+        bool success = false;
+        if (fromState.getConnected()) {
+            success = fromReader.selectRecords(fromSource.symbol,
                 fromSource.mode, fromSource.server, fromSource.runId,
                 fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
                 fromRefresh.selectedRunId, fromSaved, fromError,
-                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId())) {
+                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId());
+            fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
+                fromReader.getRestoreMicroseconds());
+        }
+
+        if (!success) {
             fromTiming.enter(observationPrepare, GetMicrosecondCount());
             fromReader.close();
             fromState.setConnected(false);
@@ -88,6 +95,7 @@ public:
             return false;
         }
 
+        fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
         M5ObservationCorrectionMarkerReader::apply(fromSaved, fromSource.correctionFile,
             fromSource.fileName, fromSource.useCommonFolder,
             fromSource.mode, fromSource.symbol);
