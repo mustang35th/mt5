@@ -19,6 +19,15 @@ enum ENUM_ELLIOT_PANEL_ACTION {
 };
 
 /**
+ * 現在パネルで表示する分析結果。保存観測の補正選択とは独立する。
+ */
+enum ENUM_ELLIOT_PANEL_ANALYSIS_MODE {
+    ELLIOT_PANEL_ANALYSIS_CURRENT,
+    ELLIOT_PANEL_ANALYSIS_ORIGINAL,
+    ELLIOT_PANEL_ANALYSIS_CORRECTED
+};
+
+/**
  * 波動パネルの選択状態とボタン操作を管理する。
  * 描画やチャート操作は呼び出し側で行い、履歴移動は操作結果として返す。
  */
@@ -45,8 +54,8 @@ public:
     /** 保存観測の見出しに移動条件の選択肢を表示中の場合true。 */
     bool savedFilterOpen;
 
-    /** 最新0、判定時の元1、判定時の補正後2。保存表示の状態とは独立する。 */
-    int liveAnalysisMode;
+    /** 最新、判定時の元、判定時の補正後のいずれか。 */
+    ENUM_ELLIOT_PANEL_ANALYSIS_MODE liveAnalysisMode;
 
     /** 初期は開き、現在・保存の切替時にも維持する統計の開閉状態。 */
     bool statisticsExpanded;
@@ -68,7 +77,7 @@ public:
         this.savedCorrected = false;
         this.savedFilterIndex = 0;
         this.savedFilterOpen = false;
-        this.liveAnalysisMode = 0;
+        this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
         this.statisticsExpanded = true;
         this.statisticsTimeFrame = PERIOD_H1;
         this.statisticsParent = -1;
@@ -98,7 +107,7 @@ public:
         this.savedMode = false;
         this.savedFilterIndex = 0;
         this.savedFilterOpen = false;
-        this.liveAnalysisMode = 0;
+        this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
         this.visible = true;
     }
 
@@ -189,11 +198,11 @@ public:
                 || fromKey == "ComparisonLatest") {
             if (!this.savedMode && fromLiveEnabled) {
                 if (fromKey == "ComparisonLatest") {
-                    this.liveAnalysisMode = 0;
+                    this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
                 } else if (fromLiveAvailable) {
-                    this.liveAnalysisMode = 1;
+                    this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_ORIGINAL;
                     if (fromKey == "ComparisonCorrected") {
-                        this.liveAnalysisMode = 2;
+                        this.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CORRECTED;
                     }
                 }
 

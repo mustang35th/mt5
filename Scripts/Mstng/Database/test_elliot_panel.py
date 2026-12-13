@@ -21,7 +21,7 @@ DRAW = ROOT / "Include/Mstng/Draw"
 def syntax(source):
     """Adapt MQL scalar/reference/array syntax without changing branches."""
     source = re.sub(r"\bconst\s+", "", source)
-    source = re.sub(r"\b(datetime|color|ENUM_ELLIOT_PANEL_ACTION|ENUM_TIMEFRAMES)\b",
+    source = re.sub(r"\b(datetime|color|ENUM_ELLIOT_PANEL_ACTION|ENUM_ELLIOT_PANEL_ANALYSIS_MODE|ENUM_TIMEFRAMES)\b",
                     lambda match: "long" if match[1] == "datetime" else "int", source)
     source = source.replace("::", ".").replace("NULL", "null")
     source = re.sub(r"\bDrawChartObjectRegistry\s*\*", "DrawChartObjectRegistry ", source)
@@ -344,7 +344,7 @@ def panel_fixture():
     body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
     enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
-    for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_ACTION\s*\{([^}]+)\}", code_only(enum_source)):
+    for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_(?:ACTION|ANALYSIS_MODE)\s*\{([^}]+)\}", code_only(enum_source)):
         next_value = 0
         for item in enum[1].split(","):
             item = item.strip()

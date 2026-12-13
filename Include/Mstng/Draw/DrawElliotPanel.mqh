@@ -75,7 +75,7 @@ public:
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
         if (!fromData.available) {
-            this.controls.liveAnalysisMode = 0;
+            this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
         }
     }
 
@@ -694,9 +694,9 @@ private:
         } else if (!this.controls.savedMode && this.liveComparisonEnabled) {
             string originalLabel = "元";
             string correctedLabel = "補正後";
-            if (this.controls.liveAnalysisMode == 1) {
+            if (this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
                 originalLabel = "[元]";
-            } else if (this.controls.liveAnalysisMode == 2) {
+            } else if (this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
                 correctedLabel = "[補正後]";
             }
 
@@ -711,7 +711,7 @@ private:
             }
 
             string latestTooltip = "比較表示を終了し、最新の通常分析へ戻ります。";
-            if (this.controls.liveAnalysisMode == 0) {
+            if (this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CURRENT) {
                 latestTooltip = "すでに最新の通常分析を表示しています。\n「元」「補正後」の表示中に戻るためのボタンです。";
             }
             this.elements.drawButton("ComparisonOriginal", originalLabel, originalTooltip,
@@ -721,7 +721,7 @@ private:
                 fromLayout.getNavigationLeft(1), fromLayout.navigationTop,
                 fromLayout.navigationWidth, this.liveComparison.available);
             this.elements.drawButton("ComparisonLatest", "最新へ", latestTooltip,
-                fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, this.controls.liveAnalysisMode != 0);
+                fromLayout.getNavigationLeft(2), fromLayout.navigationTop, 78, this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT);
         }
 
         this.elements.drawText("Title", title,
@@ -890,11 +890,11 @@ private:
             return data;
         }
 
-        if (this.liveComparison.available && this.controls.liveAnalysisMode == 1) {
+        if (this.liveComparison.available && this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
             return this.liveComparison.original;
         }
 
-        if (this.liveComparison.available && this.controls.liveAnalysisMode == 2) {
+        if (this.liveComparison.available && this.controls.liveAnalysisMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
             return this.liveComparison.corrected;
         }
 
