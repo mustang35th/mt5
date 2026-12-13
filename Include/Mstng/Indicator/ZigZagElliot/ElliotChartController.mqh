@@ -195,7 +195,7 @@ public:
                     updateMode = "再試行";
                 }
 
-                this.recordProcessingTime(2, elapsedMicroseconds, isSucceeded, updateMode);
+                this.recordProcessingTime(processingGmma, elapsedMicroseconds, isSucceeded, updateMode);
             }
         }
 
@@ -231,7 +231,7 @@ public:
                 updateMode = "再試行";
             }
 
-            this.recordProcessingTime(3, elapsedMicroseconds, isSucceeded, updateMode);
+            this.recordProcessingTime(processingJapanTime, elapsedMicroseconds, isSucceeded, updateMode);
 
             if (forceTimeAxisUpdate) {
                 // 取得・描画失敗後の再試行待ちはView側が保持する。
@@ -352,8 +352,9 @@ public:
      * @param fromSucceeded 正常終了として集計する場合true
      * @param fromState 更新内容または再試行状態
      */
-    void recordProcessingTime(int fromIndex, ulong fromElapsedMicroseconds, bool fromSucceeded, string fromState) {
-        if (fromIndex < 0 || fromIndex >= 4) {
+    void recordProcessingTime(const ProcessingTimeMetric fromIndex, ulong fromElapsedMicroseconds,
+            bool fromSucceeded, string fromState) {
+        if (fromIndex < 0 || fromIndex >= processingMetricCount) {
             return;
         }
 
@@ -523,7 +524,7 @@ public:
         this.draw.clearRoundLines();
         this.processingTimeDraw.clear();
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < processingMetricCount; i++) {
             this.processingTimes[i].reset();
         }
 
@@ -589,7 +590,7 @@ private:
     Draw draw;
 
     /** 更新処理・EMA200・GMMA・日本時間軸の独立した処理時間集計。 */
-    ProcessingTimeStats processingTimes[4];
+    ProcessingTimeStats processingTimes[processingMetricCount];
 
     /** 時計の下の処理時間表示。 */
     DrawProcessingTime processingTimeDraw;
@@ -763,7 +764,7 @@ private:
                     updateMode = "再試行";
                 }
 
-                this.recordProcessingTime(1, elapsedMicroseconds, isSucceeded, updateMode);
+                this.recordProcessingTime(processingEma200, elapsedMicroseconds, isSucceeded, updateMode);
             }
         }
     }

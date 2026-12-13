@@ -31,7 +31,9 @@ def update_methods():
     for key in enum[1].split(','):
         name = key.strip()
         methods = re.sub(r'\b' + name + r'\b', 'ElliotUpdateResult.' + name, methods)
-    return enum[0] + methods
+    stats = (ROOT / 'Include/Mstng/Common/ProcessingTimeStats.mqh').read_text(encoding='utf-8-sig')
+    metrics = re.search(r'enum ProcessingTimeMetric\s*\{([^}]+)\}', stats)[1].split(',')
+    return enum[0] + ''.join(f'const int {key.strip()}={i};' for i, key in enumerate(metrics)) + methods
 
 
 API = r'''
@@ -71,7 +73,7 @@ public class Stats {
  public void finishAttempt(ulong tick,ulong elapsed,bool ok,string state){}
 }
 public class Chart : Api {
- public void recordProcessingTime(int index,ulong elapsed,bool ok,string state){events.Add("status:"+ok+":"+state);}
+ public void recordProcessingTime(int index,ulong elapsed,bool ok,string state){Check(index==0,"analysis metric");events.Add("status:"+ok+":"+state);}
  public void completeSlowOperation(int stage,ulong started){}
  public void drawAll(ElliotAll value){events.Add("draw");}
  public bool backgroundEnabled=true;

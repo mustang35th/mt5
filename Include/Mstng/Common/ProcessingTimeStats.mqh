@@ -5,6 +5,17 @@
 #define MSTNG_COMMON_PROCESSING_TIME_STATS_MQH
 
 /**
+ * 処理時間の集計・表示で共有する計測項目。チャートのラベル番号とは独立する。
+ */
+enum ProcessingTimeMetric {
+    processingAnalysis,
+    processingEma200,
+    processingGmma,
+    processingJapanTime,
+    processingMetricCount
+};
+
+/**
  * 正常終了した直近20回の処理時間と、最後の実行状態を保持する。
  */
 class ProcessingTimeStats {

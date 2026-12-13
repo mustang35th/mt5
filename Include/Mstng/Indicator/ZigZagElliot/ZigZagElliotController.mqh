@@ -11,6 +11,7 @@
 
 #include <Mstng\Common\JpyPipConversion.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
@@ -981,7 +982,7 @@ private:
         }
 
         if (this.chartController != NULL) {
-            this.chartController.recordProcessingTime(0, elapsedMicroseconds, succeeded, state);
+            this.chartController.recordProcessingTime(processingAnalysis, elapsedMicroseconds, succeeded, state);
         }
 
         string reason = state;

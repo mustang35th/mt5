@@ -65,17 +65,17 @@ public:
      * 手動で削除されたラベルは、次の定期確認を伴う更新時に再作成する。
      * 通常チャートでは、丸め後の表示文字・色・説明が同じ場合は反映を追加しない。
      *
-     * @param fromIndex 更新処理0・EMA200 1・GMMA 2・日本時間軸3
+     * @param fromIndex 集計対象の処理
      * @param fromStats 表示する処理時間と実行状態
      * @return 集計の保持と、必要な描画要求に成功した場合true
      */
-    bool updateRow(int fromIndex, ProcessingTimeStats &fromStats) {
-        if (!this.initialized || fromIndex < 0 || fromIndex >= 4) {
+    bool updateRow(const ProcessingTimeMetric fromIndex, ProcessingTimeStats &fromStats) {
+        if (!this.initialized || fromIndex < 0 || fromIndex >= processingMetricCount) {
             return false;
         }
 
         // 画面に表示する更新処理だけ、桁幅をそろえた行と文字色を用意する。
-        if (fromIndex == 0) {
+        if (fromIndex == processingAnalysis) {
             string text = StringFormat("%s %7s %7s %7s", this.getRowLabel(fromIndex), "--", "--", "--");
             color textColor = clrSilver;
 
@@ -192,7 +192,7 @@ private:
     string updateText;
 
     /** 各処理の数値と失敗状態を1行にまとめた説明文字。 */
-    string metricTooltips[4];
+    string metricTooltips[processingMetricCount];
 
     /** 画面に残す更新処理行の文字色。 */
     color updateTextColor;
@@ -215,11 +215,11 @@ private:
      */
     void resetMetricCache() {
         ProcessingTimeStats emptyStats;
-        for (int i = 0; i < 4; i++) {
-            this.metricTooltips[i] = this.getTooltip(i, emptyStats);
+        for (int i = 0; i < processingMetricCount; i++) {
+            this.metricTooltips[i] = this.getTooltip((ProcessingTimeMetric)i, emptyStats);
         }
 
-        this.updateText = StringFormat("%s %7s %7s %7s", this.getRowLabel(0), "--", "--", "--");
+        this.updateText = StringFormat("%s %7s %7s %7s", this.getRowLabel(processingAnalysis), "--", "--", "--");
         this.updateTextColor = clrSilver;
     }
 
@@ -264,11 +264,11 @@ private:
     bool updateDisplay() {
         // 標準ツールチップの後半が省略されないよう、画面にない処理を先頭へ短くまとめる。
         string tooltip = "直近/平均/最大(ms・直近20回)";
-        for (int i = 1; i < 4; i++) {
+        for (int i = processingEma200; i < processingMetricCount; i++) {
             tooltip += "\n" + this.metricTooltips[i];
         }
 
-        tooltip += "\n" + this.metricTooltips[0];
+        tooltip += "\n" + this.metricTooltips[processingAnalysis];
 
         bool headerSucceeded = this.updateLabel(
             0,
@@ -287,15 +287,15 @@ private:
      * @param fromIndex 処理の行番号
      * @return 表示する行名
      */
-    string getRowLabel(int fromIndex) {
+    string getRowLabel(const ProcessingTimeMetric fromIndex) {
         switch (fromIndex) {
-            case 0:
+            case processingAnalysis:
                 return "更新処理  ";
-            case 1:
+            case processingEma200:
                 return "EMA200    ";
-            case 2:
+            case processingGmma:
                 return "GMMA      ";
-            case 3:
+            case processingJapanTime:
                 return "日本時間軸";
         }
 
@@ -309,7 +309,7 @@ private:
      * @param fromStats 処理時間と実行状態
      * @return マウスを重ねた際に表示する説明
      */
-    string getTooltip(int fromIndex, ProcessingTimeStats &fromStats) {
+    string getTooltip(const ProcessingTimeMetric fromIndex, ProcessingTimeStats &fromStats) {
         string rowLabel = this.getRowLabel(fromIndex);
         StringTrimRight(rowLabel);
         string text = rowLabel + " --/--/--";
