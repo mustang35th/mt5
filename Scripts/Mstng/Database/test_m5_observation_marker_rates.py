@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, marker_hit_fixture
+from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, extracted_methods, run_csharp, marker_hit_fixture
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
@@ -70,7 +70,7 @@ def rate_cache_syntax(methods):
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"),
-                                    ("prepareMarkerRates", "prepareMarkerPosition", "drawMarker"))
+                                    ("prepareMarkerRates", "prepareMarkerPosition", "getMarkerColor", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = position_syntax(methods)
@@ -80,7 +80,7 @@ using System;
 using System.Linq;
 using System.Globalization;
 using System.Text.RegularExpressions;
-'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+r'''
+'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+marker_symbol_fixture()+r'''
 public struct MqlRates { public long time; public double low; }
 public class M5ObservationHistoryRecord {
     public string correctionState="";
@@ -159,6 +159,13 @@ public class Fixture : Api {
         Check(lastStart==3600 && lastEnd==3600 && renderMarker(rows[2],2,100,100,PERIOD_H1));
         Check(convertedTime==3600 && lastName=="Marker-4200" && lastColor==4);
         selectedTime=3900;Check(renderMarker(rows[2],2,100,100,PERIOD_H1) && lastColor==clrGold);
+        Check(lastText=="●");
+        rows[2].isPreviousRun=true;
+        Check(renderMarker(rows[2],2,100,100,PERIOD_H1) && lastText=="○");
+        rows[2].correctionState="APPLIED";
+        Check(renderMarker(rows[2],2,100,100,PERIOD_H1) && lastText=="◆");
+        rows[2].correctionState="ANALYSIS_FAILED";
+        Check(renderMarker(rows[2],2,100,100,PERIOD_H1) && lastText=="×");
         selectedTime=0;rows[2].id=0;
         Check(renderMarker(rows[2],2,100,100,PERIOD_H1) && lastText=="?" && lastColor==clrDimGray);
         input[0].low=0;prepareMarkerRates(hourly,"EURUSD",PERIOD_H1);

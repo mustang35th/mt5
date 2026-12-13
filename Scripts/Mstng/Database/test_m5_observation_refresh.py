@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods
+from test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods, marker_symbol_fixture
 from test_auxiliary_update_schedule import schedule_class
 
 
@@ -313,6 +313,7 @@ public class Fixture {
         rules = rules.replace('public:', '').replace('    static ', '    public static ')
         rules = rules.replace('const ', '').replace(' &from', ' from').replace('::', '.').replace('datetime', 'long')
         fixture += rules
+        fixture += marker_symbol_fixture()
         fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'resetSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'

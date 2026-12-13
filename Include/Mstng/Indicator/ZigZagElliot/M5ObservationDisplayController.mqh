@@ -8,6 +8,7 @@
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
+#include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
@@ -457,7 +458,7 @@ private:
     string buildObservationStatus(const bool fromLimited) {
         string result = "M5保存 " + this.sourceMode + " Run " + IntegerToString(this.readState.getResolvedRunId())
             + " / " + IntegerToString(this.matchedRecordCount) + "件（補完" + IntegerToString(this.supplementedRecordCount)
-            + "件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし";
+            + "件） " + M5ObservationMarkerSymbol::legend();
         if (this.readState.getResolvedRunId() <= 0) {
             result = "M5観測：銘柄・サーバー・モードが一致する記録なし";
         }

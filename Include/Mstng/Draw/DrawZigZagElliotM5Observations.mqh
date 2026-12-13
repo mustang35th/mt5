@@ -10,6 +10,7 @@
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\M5ObservationDrawTiming.mqh>
+#include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\MarkerHitIndex.mqh>
@@ -566,38 +567,37 @@ private:
     }
 
     /**
+     * H1は同じ時間内の選択も強調し、通常色には表示足の波動を使う。
+     */
+    color getMarkerColor(const M5ObservationHistoryRecord &fromRecord, const ENUM_TIMEFRAMES fromPeriod) {
+        if (fromRecord.barTime == this.selectedTime
+                || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
+                    && this.selectedTime / 3600 == fromRecord.barTime / 3600)) {
+            return clrGold;
+        }
+
+        if (fromRecord.id <= 0) {
+            return clrDimGray;
+        }
+
+        int frameIndex = 6;
+        if (fromPeriod == PERIOD_H1) {
+            frameIndex = 4;
+        }
+
+        return waveColor(fromRecord.frames[frameIndex]);
+    }
+
+    /**
      * 取得済み座標へ差分設定を送り、成功した目印だけを当たり判定に登録する。
      * 座標変換を挟まないことで、直前の描画要求の完了待ちを繰り返さない。
      */
     bool drawMarker(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
             const int fromX, const int fromY, const ENUM_TIMEFRAMES fromPeriod,
             M5ObservationDrawTiming *fromTiming = NULL) {
-        int frameIndex = 6;
-        if (fromPeriod == PERIOD_H1) {
-            frameIndex = 4;
-        }
-
-        string text = "●";
-        color markerColor = clrSilver;
-        if (fromRecord.id <= 0) {
-            text = "?";
-            markerColor = clrDimGray;
-        } else {
-            if (fromRecord.correctionState == "APPLIED") {
-                text = "◆";
-            } else if (fromRecord.correctionState == "ANALYSIS_FAILED") {
-                text = "×";
-            } else if (fromRecord.isPreviousRun) {
-                text = "○";
-            }
-
-            markerColor = waveColor(fromRecord.frames[frameIndex]);
-        }
-        if (fromRecord.barTime == this.selectedTime
-                || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
-                    && this.selectedTime / 3600 == fromRecord.barTime / 3600)) {
-            markerColor = clrGold;
-        }
+        string text = M5ObservationMarkerSymbol::resolve(fromRecord.id,
+            fromRecord.correctionState, fromRecord.isPreviousRun);
+        color markerColor = this.getMarkerColor(fromRecord, fromPeriod);
 
         ulong phaseStarted = GetMicrosecondCount();
         bool labeled = this.drawLabel("Marker-" + IntegerToString((long)fromRecord.barTime), text,

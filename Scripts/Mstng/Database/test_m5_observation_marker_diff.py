@@ -5,13 +5,13 @@ import unittest
 from test_elliot_panel import API
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 from test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
-from test_m5_observation_history_reader import DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
+from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "draw", "checkMarkerObjects", "drawMarker", "drawLabel", "clear",
+            "draw", "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "shorten",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
@@ -26,7 +26,7 @@ class MarkerDiffTests(unittest.TestCase):
         api = api.replace('SetStringCalls++;', 'SetStringCalls++;Events.Add("write:"+name);')
         source = r'''
 using System;using System.Linq;using System.Globalization;using System.Collections.Generic;using System.Text.RegularExpressions;
-'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+api+registry_fixture()+cached_label_fixture()+r'''
+'''+TIMING_API[TIMING_API.index('public class Api'):]+draw_timing_class()+marker_symbol_fixture()+api+registry_fixture()+cached_label_fixture()+r'''
 public class MqlRates { public long time; public double low=1; }
 public class HoverStub {public void clear(){}}
 public class M5ObservationHistoryRecord {

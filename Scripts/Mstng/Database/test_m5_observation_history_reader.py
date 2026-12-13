@@ -152,6 +152,14 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def marker_symbol_fixture():
+    source = DRAWER.with_name("M5ObservationMarkerSymbol.mqh").read_text(encoding="utf-8-sig")
+    constants = re.findall(r'const string M5ObservationMarkerSymbol::(\w+ = "[^"]+";)', source)
+    return ("public static class M5ObservationMarkerSymbol {"
+            + "".join("const string " + item for item in constants)
+            + extracted_methods(source, ("resolve", "legend")) + "}")
+
+
 def record_search_fixture():
     source = READER.with_name("M5ObservationRecordSearch.mqh").read_text(encoding="utf-8-sig")
     return ("public static class M5ObservationRecordSearch {"
