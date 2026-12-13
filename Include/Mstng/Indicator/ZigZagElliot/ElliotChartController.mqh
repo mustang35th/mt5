@@ -321,6 +321,11 @@ public:
      * 通常表に代えて使う共通パネルを接続する。所有権は受け取らない。
      */
     void setElliotPanel(DrawElliotPanel *fromPanel) {
+        if (fromPanel == NULL && this.elliotPanel != NULL) {
+            this.elliotInfoVisible = this.elliotPanel.isVisible();
+            this.elliotInfoSimple = !this.elliotPanel.isExpanded();
+        }
+
         this.elliotPanel = fromPanel;
         this.syncElliotPanelState();
     }
@@ -333,10 +338,8 @@ public:
             return;
         }
 
-        this.elliotInfoVisible = this.elliotPanel.isVisible();
-        this.elliotInfoSimple = !this.elliotPanel.isExpanded();
-        this.buttons.updateElliotInfoButton(this.elliotInfoVisible);
-        this.buttons.updateElliotInfoModeButton(this.elliotInfoSimple);
+        this.buttons.updateElliotInfoButton(this.isElliotInfoVisible());
+        this.buttons.updateElliotInfoModeButton(this.isElliotInfoSimple());
     }
 
     /**
@@ -355,24 +358,26 @@ public:
         }
 
         if (fromObjectName == this.buttons.getElliotInfoModeButtonName()) {
-            this.elliotInfoSimple = !this.elliotInfoSimple;
             if (this.elliotPanel != NULL) {
-                this.elliotPanel.setExpanded(!this.elliotInfoSimple);
+                this.elliotPanel.setExpanded(!this.elliotPanel.isExpanded());
+            } else {
+                this.elliotInfoSimple = !this.elliotInfoSimple;
             }
 
-            this.buttons.updateElliotInfoModeButton(this.elliotInfoSimple);
+            this.buttons.updateElliotInfoModeButton(this.isElliotInfoSimple());
             this.redraw(fromElliotAll);
 
             return true;
         }
 
         if (fromObjectName == this.buttons.getElliotInfoButtonName()) {
-            this.elliotInfoVisible = !this.elliotInfoVisible;
             if (this.elliotPanel != NULL) {
-                this.elliotPanel.setVisible(this.elliotInfoVisible);
+                this.elliotPanel.setVisible(!this.elliotPanel.isVisible());
+            } else {
+                this.elliotInfoVisible = !this.elliotInfoVisible;
             }
 
-            this.buttons.updateElliotInfoButton(this.elliotInfoVisible);
+            this.buttons.updateElliotInfoButton(this.isElliotInfoVisible());
             this.redraw(fromElliotAll);
 
             return true;
@@ -531,10 +536,10 @@ private:
     /** 親情報を表示する波動の範囲。 */
     ElliotParentDisplayRange elliotParentDisplayRange;
 
-    /** Elliott情報表を表示する場合true。 */
+    /** 共通パネル未接続時の情報表の表示状態。 */
     bool elliotInfoVisible;
 
-    /** Elliott情報を簡易表示する場合true。 */
+    /** 共通パネル未接続時の情報表の簡易表示状態。 */
     bool elliotInfoSimple;
 
     /** 操作ボタンの描画と差分キャッシュ。 */
@@ -625,6 +630,28 @@ private:
     }
 
     /**
+     * 共通パネル接続中はパネル自身の表示状態を使う。
+     */
+    bool isElliotInfoVisible() {
+        if (this.elliotPanel != NULL) {
+            return this.elliotPanel.isVisible();
+        }
+
+        return this.elliotInfoVisible;
+    }
+
+    /**
+     * 共通パネル接続中は詳細欄を閉じた状態を簡易表示とする。
+     */
+    bool isElliotInfoSimple() {
+        if (this.elliotPanel != NULL) {
+            return !this.elliotPanel.isExpanded();
+        }
+
+        return this.elliotInfoSimple;
+    }
+
+    /**
      * 表示設定と上下FITの初期状態を操作ボタンへ反映する。
      */
     void initializeButtons() {
@@ -689,7 +716,7 @@ private:
             fromElliotAll,
             this.elliotInfoVisible && this.elliotPanel == NULL,
             this.verticalFit.isLabelClampEnabled(),
-            this.elliotInfoSimple,
+            this.isElliotInfoSimple(),
             this.elliotHigherTimeFrameDisplayCount,
             !this.m1EntryBackground.isEnabled(),
             this.elliotParentInfoVisible,

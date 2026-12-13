@@ -6,6 +6,48 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 class ElliotButtonAppearanceTests(unittest.TestCase):
+    def test_chart_toggles_follow_panel_even_after_external_change(self):
+        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        methods = ''
+        for name, signature in {
+            'setElliotPanel': 'void setElliotPanel(Fixture fromPanel)',
+            'syncElliotPanelState': 'void syncElliotPanelState()',
+            'isElliotInfoVisible': 'bool isElliotInfoVisible()',
+            'isElliotInfoSimple': 'bool isElliotInfoSimple()',
+            'onObjectClick': 'bool onObjectClick(string fromObjectName,object fromElliotAll=null)',
+        }.items():
+            methods += signature + '{' + method(source, name).replace('NULL', 'null') + '}\n'
+        fixture = r'''
+using System;
+public class Fixture {
+ Fixture elliotPanel,buttons;
+ bool elliotInfoVisible=true,elliotInfoSimple=true,visible=true,expanded,shown,simple;
+ string getElliotInfoButtonName(){return "show";}
+ string getElliotInfoModeButtonName(){return "mode";}
+ string getElliotVerticalFitButtonName(){return "fit";}
+ bool syncVerticalFitButtonState(object data){return false;}
+ void redraw(object data){}
+ bool isVisible(){return visible;} void setVisible(bool value){visible=value;}
+ bool isExpanded(){return expanded;} void setExpanded(bool value){expanded=value;}
+ void updateElliotInfoButton(bool value){shown=value;}
+ void updateElliotInfoModeButton(bool value){simple=value;}
+''' + methods + r'''
+ public static string Run(){
+  var chart=new Fixture();chart.buttons=chart;
+  var panel=new Fixture();chart.setElliotPanel(panel);
+  panel.visible=false;panel.expanded=true;
+  chart.onObjectClick("show");chart.onObjectClick("mode");
+  if(!panel.visible || panel.expanded || !chart.shown || !chart.simple)throw new Exception("panel");
+  panel.visible=false;panel.expanded=true;chart.syncElliotPanelState();
+  if(chart.shown || chart.simple)throw new Exception("sync");
+  chart.setElliotPanel(null);chart.onObjectClick("show");chart.onObjectClick("mode");
+  if(!chart.shown || !chart.simple || panel.visible || !panel.expanded)throw new Exception("detached");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
+
     def test_button_state_and_appearance_updates(self):
         source = (ROOT / 'Include/Mstng/Draw/DrawElliotButtons.mqh').read_text(encoding='utf-8-sig')
         methods = ''
