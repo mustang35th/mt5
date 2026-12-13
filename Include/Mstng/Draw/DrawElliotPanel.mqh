@@ -343,25 +343,8 @@ public:
         }
 
         int selectedIndex = this.resolveSelectedIndex(data);
-        int extraCount = 0;
-        if (selectedIndex >= 0) {
-            extraCount = data.frames[selectedIndex].extraCount;
-        }
-
-        bool showParentComparison = data.showParentWave && selectedIndex >= 0
-            && StringLen(data.frames[selectedIndex].row.subWave) > 0;
-        layout.calculate(data.rowCount, selectedIndex >= 0, extraCount, this.controls.expanded, true, showParentComparison,
-            true, this.controls.statisticsExpanded);
-        if (this.controls.expanded && !layout.showDetails && selectedIndex >= 0 && this.detailFallbackLeft > 0) {
-            ElliotPanelLayout sideLayout;
-            if (sideLayout.setChartSize(chartWidth, chartHeight, this.topOffset, this.detailFallbackLeft)) {
-                sideLayout.calculate(data.rowCount, true, extraCount, true, true, showParentComparison,
-                    true, this.controls.statisticsExpanded);
-                if (sideLayout.showDetails && (!layout.showStatistics || sideLayout.showStatistics)) {
-                    layout = sideLayout;
-                }
-            }
-        }
+        ElliotPanelLayout::calculatePanel(layout, data, selectedIndex, this.controls.expanded,
+            this.controls.statisticsExpanded, chartWidth, chartHeight, this.detailFallbackLeft);
 
         this.panelLeft = layout.panelLeft;
         this.panelTop = layout.panelTop;

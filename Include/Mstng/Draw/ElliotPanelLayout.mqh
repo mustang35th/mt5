@@ -1,6 +1,8 @@
 ﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_LAYOUT_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_LAYOUT_MQH
 
+#include <Mstng\Draw\ElliotPanelData.mqh>
+
 /**
  * 現在・保存の共通パネルの寸法と各領域の配置を計算する。
  * チャート操作や表示状態を持たず、setChartSize成功後にcalculateで内容の配置を決定する。
@@ -149,6 +151,41 @@ public:
         this.availableHeight = fromHeight - this.panelTop - 12;
 
         return this.panelWidth >= 160 && this.availableHeight >= 80;
+    }
+
+    /**
+     * 最小サイズ確認後に、選択行と展開状態から共通パネルの配置を確定する。
+     * 通常位置で表示できる統計を維持したまま詳細を出せる場合だけ、横の空き領域を使う。
+     * @param fromLayout setChartSizeで通常位置を設定済みの配置。
+     * @param fromFallbackLeft 代替配置の左端。0以下では通常位置を維持する。
+     */
+    static void calculatePanel(ElliotPanelLayout &fromLayout, const ElliotPanelData &fromData,
+            const int fromSelectedIndex, const bool fromExpanded, const bool fromStatisticsExpanded,
+            const int fromChartWidth, const int fromChartHeight, const int fromFallbackLeft) {
+        bool selected = fromSelectedIndex >= 0;
+        int extraCount = 0;
+        bool showParent = false;
+        if (selected) {
+            extraCount = fromData.frames[fromSelectedIndex].extraCount;
+            showParent = fromData.showParentWave && StringLen(fromData.frames[fromSelectedIndex].row.subWave) > 0;
+        }
+
+        fromLayout.calculate(fromData.rowCount, selected, extraCount, fromExpanded,
+            true, showParent, true, fromStatisticsExpanded);
+        if (!fromExpanded || fromLayout.showDetails || !selected || fromFallbackLeft <= 0) {
+            return;
+        }
+
+        ElliotPanelLayout sideLayout;
+        if (!sideLayout.setChartSize(fromChartWidth, fromChartHeight, fromLayout.panelTop, fromFallbackLeft)) {
+            return;
+        }
+
+        sideLayout.calculate(fromData.rowCount, true, extraCount, true,
+            true, showParent, true, fromStatisticsExpanded);
+        if (sideLayout.showDetails && (!fromLayout.showStatistics || sideLayout.showStatistics)) {
+            fromLayout = sideLayout;
+        }
     }
 
     /**

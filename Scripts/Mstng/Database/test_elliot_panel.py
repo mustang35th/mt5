@@ -100,6 +100,7 @@ def panel_layout_fixture():
                   r"\1public ", body, flags=re.M)
     body = re.sub(r"^(\s{4})((?:int|bool)(?:\[\])?\s+\w+(?:\s*=\s*[^;\n]+)?;)",
                   r"\1public \2", body, flags=re.M)
+    body = body.replace("calculatePanel(ElliotPanelLayout fromLayout,", "calculatePanel(ref ElliotPanelLayout fromLayout,")
     return "public class ElliotPanelLayout : MqlApi {\n" + body + "\n}\n"
 
 
@@ -342,6 +343,7 @@ def panel_fixture():
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
+    body = body.replace("ElliotPanelLayout.calculatePanel(layout,", "ElliotPanelLayout.calculatePanel(ref layout,")
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
@@ -582,7 +584,7 @@ class ElliotPanelViewTests(unittest.TestCase):
 
     def layout_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                + API + panel_layout_fixture())
+                + API + table_fixture() + panel_data_fixture() + panel_layout_fixture())
 
     def panel_source(self):
         return ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
