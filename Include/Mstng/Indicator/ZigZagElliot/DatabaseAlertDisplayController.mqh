@@ -133,20 +133,14 @@ public:
             return false;
         }
 
-        for (int i = ArraySize(this.markers) - 1; i >= 0; i--) {
-            if (!this.markers[i].available) {
-                continue;
-            }
+        string key = "";
+        string kind = ElliotAlertObjectName::resolveClick(fromName, this.objectPrefix, Constant::PREFIX_FIXED, key);
+        if (kind == "") {
+            return false;
+        }
 
-            string alertId = IntegerToString(this.markers[i].alertId);
-            string barTime = IntegerToString((long)this.markers[i].barTime);
-            string lineKey = ElliotAlertObjectName::lineKey(this.marketContext.timeFrame,
-                this.markers[i].side, this.markers[i].barTime);
-            if (fromName == this.objectPrefix + ElliotAlertObjectName::MARKER + alertId
-                    || fromName == this.objectPrefix + ElliotAlertObjectName::LINK + alertId
-                    || fromName == this.objectPrefix + ElliotAlertObjectName::ENTRY + lineKey
-                    || fromName == Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT + barTime
-                    || fromName == Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_ENTRY + lineKey) {
+        for (int i = ArraySize(this.markers) - 1; i >= 0; i--) {
+            if (this.markers[i].available && this.matchesMarker(i, kind, key)) {
                 this.showMarker(i);
 
                 return true;
@@ -269,6 +263,22 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /**
+     * ラベル・引出線はID、通常ラベルは時刻、縦線は時間足・方向・時刻で照合する。
+     */
+    bool matchesMarker(const int fromIndex, const string fromKind, const string fromKey) {
+        if (fromKind == ElliotAlertObjectName::MARKER) {
+            return fromKey == IntegerToString(this.markers[fromIndex].alertId);
+        }
+
+        if (fromKind == ElliotAlertObjectName::LIVE_TEXT) {
+            return fromKey == IntegerToString((long)this.markers[fromIndex].barTime);
+        }
+
+        return fromKey == ElliotAlertObjectName::lineKey(this.marketContext.timeFrame,
+            this.markers[fromIndex].side, this.markers[fromIndex].barTime);
+    }
 
     /**
      * 更新対象の足か確認し、サーバー変更・時刻巻戻し時は前の表示キャッシュを破棄する。

@@ -34,7 +34,14 @@ def alert_names_fixture():
             + ''.join(f'public const string {key}={value};' for key, value in names)
             + 'static string IntegerToString(long value){return value.ToString();}'
             + 'public static string lineKey(int fromTimeFrame,string fromSide,long fromBarTime){'
-            + method(source, 'lineKey') + '}}\n')
+            + method(source, 'lineKey') + '}'
+            + 'static int StringFind(string name,string prefix){return name.IndexOf(prefix,System.StringComparison.Ordinal);}'
+            + 'static int StringLen(string name){return name.Length;}'
+            + 'static string StringSubstr(string name,int index){return name.Substring(index);}'
+            + 'static bool extractKey(string fromName,string fromPrefix,ref string fromKey){'
+            + method(source, 'extractKey') + '}'
+            + 'public static string resolveClick(string fromName,string fromSavedPrefix,string fromLivePrefix,ref string fromKey){'
+            + method(source, 'resolveClick').replace(', fromKey)', ', ref fromKey)') + '}}\n')
 
 
 def fixture():

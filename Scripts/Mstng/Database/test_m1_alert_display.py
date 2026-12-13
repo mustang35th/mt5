@@ -77,12 +77,14 @@ class M1SelectionTests(unittest.TestCase):
 class M1DisplayBehaviorTests(unittest.TestCase):
     def test_clicks_and_navigation_use_saved_ids_and_skip_unavailable_rows(self):
         methods = ""
-        for name in ("onObjectClick", "navigatePanel", "findMarkerIndex", "findAdjacentMarkerIndex"):
+        for name in ("onObjectClick", "matchesMarker", "navigatePanel", "findMarkerIndex", "findAdjacentMarkerIndex"):
             signature = {"onObjectClick": "bool onObjectClick(string fromName)",
+                         "matchesMarker": "bool matchesMarker(int fromIndex,string fromKind,string fromKey)",
                          "navigatePanel": "bool navigatePanel(int fromDirection)",
                          "findMarkerIndex": "int findMarkerIndex(long fromAlertId)",
                          "findAdjacentMarkerIndex": "int findAdjacentMarkerIndex(int fromIndex,int fromDirection)"}[name]
             body = syntax(method(PANEL if name.startswith("find") else DISPLAY, name))
+            body = body.replace("Constant.PREFIX_FIXED, key)", "Constant.PREFIX_FIXED, ref key)")
             body = body.replace("fromMarkers", "this.markers")
             body = body.replace("this.savedPanel.findMarkerIndex(this.markers, ", "this.findMarkerIndex(")
             body = body.replace("this.savedPanel.findAdjacentMarkerIndex(this.markers, ", "this.findAdjacentMarkerIndex(")
@@ -104,6 +106,11 @@ public class Fixture {
     bool showMarker(int index) { if(fail) return false;shows++;panel.id=markers[index].alertId;return true; }
     static void Check(bool value,string message) { if(!value) throw new Exception(message); }
     public string Run() {
+        var original=markers;markers=null;
+        Check(!onObjectClick("Button") && !onObjectClick("Other-Marker-10") && !onObjectClick("Db-Marker-"),"skip unrelated names before array scan");
+        markers=original;
+        Check(!onObjectClick("Db-Marker-010") && !onObjectClick("Db-Marker-10x"),"exact key only");
+        Check(onObjectClick("Live-TextMTF_3in3300") && panel.id==13,"latest matching label wins");
         Check(onObjectClick("Db-MarkerLink-10") && panel.id==10,"link uses alert ID");
         Check(onObjectClick("Db-Marker-10") && panel.id==10,"marker uses alert ID");
         Check(!navigatePanel(-1) && navigatePanel(1) && panel.id==12,"skip unavailable and stop at edge");
