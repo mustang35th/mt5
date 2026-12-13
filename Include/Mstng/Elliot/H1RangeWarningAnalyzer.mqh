@@ -68,6 +68,25 @@ public:
         fromResult.evaluate();
     }
 
+    /**
+     * 同じ分析内で採用波・方向・統計方式を共有できる場合だけENTRYの値幅結果を再利用する。
+     * 通知とDB保存には通知用に取得した換算レートを残す。固定JPYは最新区間から計算する。
+     */
+    static void buildForNotification(ElliotAll *fromAdopted, const bool fromIsBuy,
+            const H1RangeWarning &fromEntry, const H1RangeWarning &fromSettings, H1RangeWarning &fromResult) {
+        if (fromEntry.enabled && fromSettings.enabled && fromEntry.mode == fromSettings.mode
+                && fromEntry.mode >= H1_RANGE_WARNING_P50 && fromEntry.mode <= H1_RANGE_WARNING_P90
+                && ((fromIsBuy && fromEntry.entryDirection == 1) || (!fromIsBuy && fromEntry.entryDirection == -1))) {
+            fromResult = fromEntry;
+            fromResult.conversion = fromSettings.conversion;
+
+            return;
+        }
+
+        build(fromAdopted, fromSettings.enabled, fromSettings.threshold, fromIsBuy,
+            fromSettings.conversion, fromResult, fromSettings.mode);
+    }
+
 private:
     /**
      * 親1・3・5の起点から終点までの値幅と、同じ銘柄・親番号の参考統計を取得する。

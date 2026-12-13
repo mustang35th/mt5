@@ -66,7 +66,7 @@ protected:
 
         return Mtf3In3IndicatorEntryFilter::isH1RangeAllowed(this.elliotAll, this.isBuy,
             policy.limitH1Range, policy.rangeMode, this.marketContext,
-            this.logger, fromRejectReason);
+            this.entryH1Range, this.logger, fromRejectReason);
     }
 };
 

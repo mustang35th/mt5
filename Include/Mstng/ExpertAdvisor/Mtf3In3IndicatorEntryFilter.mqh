@@ -66,30 +66,32 @@ public:
      * 初回シグナルの採用分析で、同方向のH1親波が統計閾値以上ならENTRYを見送る。
      * 注意表示の設定は使用しない。統計対象外・判定不能は許可し、判定不能時はログに残す。
      *
+     * @param fromRange 同一の採用分析で通知にも利用できる値幅判定結果。
      * @param fromRejectReason 見送り時にアラートDBへ保存する結果コード。
      */
     static bool isH1RangeAllowed(ElliotAll *fromAdopted, const bool fromIsBuy,
             const bool fromEnabled, const H1RangeWarningMode fromMode, const MarketContext &fromContext,
-            Logger &fromLogger, string &fromRejectReason) {
+            H1RangeWarning &fromRange, Logger &fromLogger, string &fromRejectReason) {
         fromRejectReason = "";
         if (!fromEnabled) {
+            fromRange.clear();
+
             return true;
         }
 
         JpyPipConversion conversion;
         conversion.clear();
-        H1RangeWarning range;
         H1RangeWarningAnalyzer::build(fromAdopted, true, 0.0, fromIsBuy, conversion,
-            range, fromMode);
-        if (range.status == "WARN") {
+            fromRange, fromMode);
+        if (fromRange.status == "WARN") {
             fromRejectReason = "H1_RANGE_REJECTED";
 
             return false;
         }
-        if (range.status == "UNKNOWN") {
+        if (fromRange.status == "UNKNOWN") {
             fromLogger.info(__FUNCTION__, StringFormat(
                 "%s H1 range filter symbol=%s wave=%d mode=%s status=UNKNOWN action=ALLOW",
-                fromContext.timeFrameLabel, fromContext.symbolName, range.parentWaveIndex, range.modeText()));
+                fromContext.timeFrameLabel, fromContext.symbolName, fromRange.parentWaveIndex, fromRange.modeText()));
         }
 
         return true;

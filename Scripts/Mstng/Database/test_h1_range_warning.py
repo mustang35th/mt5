@@ -26,6 +26,7 @@ def warning_fixture():
     result += "static string DoubleToString(double v,int n){return v.ToString(\"F\"+n,CultureInfo.InvariantCulture);}\n"
     result += "static string IntegerToString(int v){return v.ToString(CultureInfo.InvariantCulture);}\n"
     result += "public H1RangeWarning(){clear();}\n"
+    result += "public H1RangeWarning copy(){return (H1RangeWarning)MemberwiseClone();}\n"
     for name, kind in (("clear", "void"), ("evaluate", "void"), ("flag", "int"), ("text", "string"),
                        ("modeText", "string"), ("evaluateStatistics", "void")):
         body = warning_syntax(method(source.replace(") const", ")"), name))
@@ -33,6 +34,14 @@ def warning_fixture():
         body = body.replace("this.conversion.clear();", "this.conversion=new JpyPipConversion();")
         result += f"public {kind} {name}() {{"+body+"}\n"
     return result+"}\n"
+
+
+def notification_fixture(analyzer):
+    body = warning_syntax(method(analyzer, "buildForNotification"))
+    # MQL copies the result structure by value, while the C# fixture uses a class.
+    body = body.replace("fromResult = fromEntry;", "fromResult = fromEntry.copy();")
+    return ("public static void buildForNotification(ElliotAll fromAdopted,bool fromIsBuy,"
+            "H1RangeWarning fromEntry,H1RangeWarning fromSettings,ref H1RangeWarning fromResult){" + body + "}")
 
 
 def warning_adapter_fixture():
@@ -155,10 +164,10 @@ public class Fixture {
         decision = warning_syntax(method(shared, "isH1RangeAllowed"))
         decision = decision.replace("H1RangeWarningAnalyzer.", "Analyzer.")
         self.assertNotIn("H4_EMA200", decision)
-        for kind, variable in (("JpyPipConversion", "conversion"), ("H1RangeWarning", "range")):
-            decision = decision.replace(f"{kind} {variable};", f"{kind} {variable}=new {kind}();")
+        decision = decision.replace("JpyPipConversion conversion;", "JpyPipConversion conversion=new JpyPipConversion();")
         return """
  class Filter {
+  public H1RangeWarning entryH1Range=new H1RangeWarning();
   public bool ZZE_M1_H1_RANGE_FILTER_ENABLED=true,isBuy=true;
   public bool ZZE_M5_H1_RANGE_FILTER_ENABLED=true;
   public int ZZE_M1_H1_RANGE_FILTER_MODE=2,ZZE_M5_H1_RANGE_FILTER_MODE=2;
@@ -170,7 +179,7 @@ public class Fixture {
   void info(string name,string text){if(text.Contains("status=UNKNOWN"))unknown++;}
   static string StringFormat(string format,params object[] values){return format;}
   static bool isH1RangeAllowed(ElliotAll fromAdopted,bool fromIsBuy,bool fromEnabled,int fromMode,
-    MarketContext fromContext,Filter fromLogger,ref string fromRejectReason){""" + decision + """
+    MarketContext fromContext,H1RangeWarning fromRange,Filter fromLogger,ref string fromRejectReason){""" + decision + """
   }
   public bool allow(ref string fromRejectReason){""" + adapter("M1") + """
   }
@@ -178,12 +187,14 @@ public class Fixture {
 
     def test_statistics_use_whole_parent_native_pips_and_matching_wave(self):
         analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
-        methods = ""
+        methods = notification_fixture(analyzer) + "static int reads;"
         for name, signature in (
             ("build", "public static void build(ElliotAll fromAnalysis,bool fromEnabled,double fromThreshold,bool fromIsBuy,JpyPipConversion fromConversion,H1RangeWarning fromResult,int fromMode=0)"),
             ("fillStatistics", "static void fillStatistics(Wave fromWave,string fromSymbol,H1RangeWarning fromResult)"),
         ):
             body = warning_syntax(method(analyzer, name))
+            if name == "fillStatistics":
+                body = "reads++;" + body
             body = re.sub(r"\b(ElliotAll|Elliot|Wave|ZigZagPoint)\s*\*", r"\1 ", body)
             for kind, variable in (("ElliotParentWaveData", "parent"), ("ElliotWaveStatistics", "statistics")):
                 body = body.replace(f"{kind} {variable};", f"{kind} {variable}=new {kind}();")
@@ -210,8 +221,25 @@ public class Fixture {
   var warning=new H1RangeWarning();var rate=new JpyPipConversion();
   var filter=new Filter{elliotAll=analysis};string reason="old";
   Check(!filter.allow(ref reason) && reason=="H1_RANGE_REJECTED","M1 rejects adopted parent, independent of display settings");
+  var settings=new H1RangeWarning{enabled=true,mode=2};settings.conversion.rate=133;
+  int previous=reads;
+  buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
+  Check(reads==previous && warning.status=="WARN" && warning.threshold==238.2 && warning.pips==250,"same P75 reuses adopted parent");
+  Check(warning.conversion.rate==133 && filter.entryH1Range.conversion.rate!=133,"notification keeps its own quote");
+  settings.mode=3;
+  buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
+  Check(reads==previous+1 && warning.status=="CLEAR" && filter.entryH1Range.status=="WARN","P90 stays independent");
+  settings.mode=2;
+  buildForNotification(analysis,false,filter.entryH1Range,settings,ref warning);
+  Check(reads==previous+2 && warning.status=="CLEAR","opposite direction recomputes");
+  settings.enabled=false;
+  buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
+  Check(warning.status=="OFF","disabled warning does not inherit entry rejection");
   filter.ZZE_M1_H1_RANGE_FILTER_ENABLED=false;
-  Check(filter.allow(ref reason) && reason=="","disabled filter clears previous rejection");
+  Check(filter.allow(ref reason) && reason=="" && !filter.entryH1Range.enabled,"disabled filter clears previous rejection");
+  settings.enabled=true;previous=reads;
+  buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
+  Check(reads==previous+1 && warning.status=="WARN","disabled filter does not disable warning");
   Check(!filter.allowM5(ref reason) && reason=="H1_RANGE_REJECTED","M5 independent of M1 switch");
   filter.ZZE_M5_H1_RANGE_FILTER_ENABLED=false;
   Check(filter.allowM5(ref reason) && reason=="","M5 disabled");
@@ -277,6 +305,7 @@ public class Fixture {
         prepare = re.sub(r"\bElliotAll\s*\*", "ElliotAll ", prepare)
         prepare = prepare.replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
         prepare = prepare.replace("H1RangeWarningAnalyzer", "Analyzer")
+        prepare = prepare.replace("sourceAnalysis.h1RangeWarning, warning)", "sourceAnalysis.h1RangeWarning, ref warning)")
         source = "using System;using System.Globalization;\n"+conversion_fixture()+warning_fixture()+r'''
 public class Context {public int timeFrame=16385;public string symbolName="USDJPY";}
 public class ElliotWaveStatisticsData {public static string getPeriodText(){throw new Exception("legacy must not request statistics");}}
@@ -291,11 +320,12 @@ public class Analyzer {
  static double MathAbs(double value){return Math.Abs(value);}
  static void fillStatistics(Wave wave,string symbol,H1RangeWarning result){throw new Exception("legacy must not use statistics");}
  public static void build(ElliotAll fromAnalysis,bool fromEnabled,double fromThreshold,bool fromIsBuy,JpyPipConversion fromConversion,H1RangeWarning fromResult,int fromMode=0){
-'''+body+r'''}
+'''+body+'}'+notification_fixture(analyzer)+r'''
  public static string decorate(ElliotAll fromSource,ElliotAll selectedAnalysis,string body){
 '''+mail_block+r'''return body;}
 }
 public class Strategy {
+ public H1RangeWarning entryH1Range=new H1RangeWarning();
  public bool h1RangeWarningPreparationEnabled,isBuy;
  public ElliotAll source,elliotAll;
  public ElliotAll getSourceElliotAll(){return source;}
@@ -357,6 +387,8 @@ public class Fixture {
         controller = (BASE / "Indicator/ZigZagElliot/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
         mail = (BASE / "Mail/Mail.mqh").read_text(encoding="utf-8-sig")
         analyze = method(base, "analyze")
+        self.assertIn("this.entryH1Range.clear();", method(strategy, "resetStrategySpecificAnalysisOutcome"))
+        self.assertLess(analyze.index("this.resetStrategySpecificAnalysisOutcome();"), analyze.index("this.setEntry();"))
         self.assertLess(analyze.index("this.setEntry();"), analyze.index("this.prepareAlertNotification();"))
         self.assertLess(analyze.index("this.prepareAlertNotification();"), analyze.index("if (this.isDrawArrow)"))
         self.assertRegex(analyze, r"if \(this.isAlert\)\s*\{\s*this.prepareAlertNotification\(\);")

@@ -236,6 +236,9 @@ public:
     }
 
 protected:
+    /** 今回の採用分析で計算したENTRY用のH1親波統計。分析を跨いで使用しない。 */
+    H1RangeWarning entryH1Range;
+
     /** H1エントリーのEMA200確認モード。 */
     H1Ema200ConfirmationMode h1Ema200ConfirmationMode;
 
@@ -255,6 +258,10 @@ protected:
      * W1確認診断を今回の分析用の未判定状態へ初期化する。
      */
     virtual void resetStrategySpecificAnalysisOutcome() override {
+        if (this.entryH1Range.enabled) {
+            this.entryH1Range.clear();
+        }
+
         this.judgeStep = MTF3IN3_JUDGE_NOT_EVALUATED;
         this.resetTimeFrameDirectionAlignmentResult();
         this.resetTimeFrameHigherConfirmationResult();
@@ -274,9 +281,8 @@ protected:
         }
 
         H1RangeWarning warning;
-        H1RangeWarningAnalyzer::build(this.elliotAll, sourceAnalysis.h1RangeWarning.enabled,
-            sourceAnalysis.h1RangeWarning.threshold, this.isBuy, sourceAnalysis.h1RangeWarning.conversion,
-            warning, sourceAnalysis.h1RangeWarning.mode);
+        H1RangeWarningAnalyzer::buildForNotification(this.elliotAll, this.isBuy,
+            this.entryH1Range, sourceAnalysis.h1RangeWarning, warning);
         sourceAnalysis.h1RangeWarning = warning;
     }
 
