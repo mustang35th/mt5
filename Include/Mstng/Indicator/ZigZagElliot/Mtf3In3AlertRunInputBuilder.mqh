@@ -30,6 +30,49 @@ public:
     static string createInputText(const ZigZagElliotConfig &fromConfig,
             const ENUM_TIMEFRAMES fromTimeFrame, const datetime fromEffectiveSaveStartTime) {
         string inputText = "";
+        appendCommonSettings(inputText, fromConfig);
+
+        if (fromTimeFrame == PERIOD_M1) {
+            appendM1Settings(inputText, fromConfig);
+        }
+
+        if (fromTimeFrame == PERIOD_H1
+                || fromTimeFrame == PERIOD_M15) {
+            inputText += "|h1H4WaveRestrictionEnabled="
+                + (string)fromConfig.h1H4WaveRestrictionEnabled;
+        }
+
+        if (fromTimeFrame == PERIOD_M5) {
+            appendM5Settings(inputText, fromConfig);
+        }
+
+        appendH1Settings(inputText, fromConfig);
+
+        if (fromTimeFrame == PERIOD_M15) {
+            appendM15Settings(inputText, fromConfig);
+        }
+
+        appendStrengthSettings(inputText, fromConfig, fromTimeFrame);
+
+        inputText += "|mtf3In3AlertTesterSaveStartTime="
+            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                fromConfig.mtf3In3AlertTesterSaveStartTime
+            );
+        inputText += "|mtf3In3AlertEffectiveSaveStartTime="
+            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                fromEffectiveSaveStartTime
+            );
+
+        inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
+
+        return inputText;
+    }
+
+private:
+    /**
+     * 値幅注意・表示波の回数制限・方向補正の共通設定を追記する。
+     */
+    static void appendCommonSettings(string &inputText, const ZigZagElliotConfig &fromConfig) {
         inputText += "h1RangeWarningEnabled=" + (string)fromConfig.h1RangeWarningEnabled;
         inputText += "|h1RangeWarningJpyPips=" + DoubleToString(fromConfig.h1RangeWarningJpyPips, 8);
         inputText += "|h1RangeWarningMode=" + IntegerToString((int)fromConfig.h1RangeWarningMode);
@@ -43,61 +86,67 @@ public:
             + (string)fromConfig.h1DisplayWaveEntryLimitEnabled;
         inputText += "|h1DirectionCorrectionEnabled="
             + (string)fromConfig.h1DirectionCorrectionEnabled;
-        if (fromTimeFrame == PERIOD_M1) {
+    }
+
+    /**
+     * M1専用の波動・EMA200・値幅制限・順位差設定を追記する。
+     */
+    static void appendM1Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
+        ZigZagElliotEntryPolicy policy;
+        policy.loadM1();
+        inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
+        inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
+        string ema200Policy = getEma200Policy(policy.requireH4Ema200);
+        inputText += "|m1Ema200DirectionPolicy=" + ema200Policy;
+        inputText += "|m1Ema200SignalPolicy=" + ema200Policy;
+        inputText += "|m1H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
+        inputText += "|m1Ema200DistancePolicy=NONE";
+        inputText += "|m1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY";
+        inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
+        inputText += "|m1M5GmmaRequired=false";
+        inputText += getRangeFilterText("m1", policy.limitH1Range, policy.rangeMode);
+        inputText += "|m1CurrencyStrengthGapDirectionMode="
+            + IntegerToString((int)fromConfig.m1CurrencyStrengthGapDirectionMode);
+        if (fromConfig.isLongMediumGapDirectionEnabled(PERIOD_M1)) {
+            inputText += "|m1LongMediumPullback=MIN_GAP_4_LAST_ADVERSE_CHANGE_1";
+        }
+
+        inputText += "|m1DirectionCorrectionEnabled="
+            + (string)fromConfig.m1DirectionCorrectionEnabled;
+        if (fromConfig.m1DirectionCorrectionEnabled) {
+            inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED";
+        }
+    }
+
+    /**
+     * M5の適用ポリシーと通常版固有の判定条件を追記する。
+     */
+    static void appendM5Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
+        inputText += "|m5Mn1AndW1Ema200Required="
+            + (string)fromConfig.m5Mn1AndW1Ema200Required;
+        inputText += "|m5D1ToM5EntryPolicyEnabled="
+            + (string)fromConfig.m5D1ToM5EntryPolicyEnabled;
+        if (fromConfig.m5D1ToM5EntryPolicyEnabled) {
             ZigZagElliotEntryPolicy policy;
-            policy.loadM1();
-            inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
-            inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-            string ema200Policy = getEma200Policy(policy.requireH4Ema200);
-            inputText += "|m1Ema200DirectionPolicy=" + ema200Policy;
-            inputText += "|m1Ema200SignalPolicy=" + ema200Policy;
-            inputText += "|m1H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
-            inputText += "|m1Ema200DistancePolicy=NONE";
-            inputText += "|m1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY";
-            inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
-            inputText += "|m1M5GmmaRequired=false";
-            inputText += getRangeFilterText("m1", policy.limitH1Range, policy.rangeMode);
-            inputText += "|m1CurrencyStrengthGapDirectionMode="
-                + IntegerToString((int)fromConfig.m1CurrencyStrengthGapDirectionMode);
-            if (fromConfig.isLongMediumGapDirectionEnabled(PERIOD_M1)) {
-                inputText += "|m1LongMediumPullback=MIN_GAP_4_LAST_ADVERSE_CHANGE_1";
-            }
-
-            inputText += "|m1DirectionCorrectionEnabled="
-                + (string)fromConfig.m1DirectionCorrectionEnabled;
-            if (fromConfig.m1DirectionCorrectionEnabled) {
-                inputText += "|m1DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED";
-            }
+            policy.loadM5();
+            inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
+            inputText += "|m5Ema200ConfirmationMode=" + getEma200Policy(policy.requireH4Ema200);
+            inputText += "|m5H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
+            inputText += getRangeFilterText("m5", policy.limitH1Range, policy.rangeMode);
+            inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
+            inputText += "|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";
+            inputText += "|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
+            inputText += "|m5LongMediumStrengthCondition=DIRECTION_ONLY";
+            inputText += "|m5MediumShortStrengthCondition=DIRECTION_ONLY";
+            inputText += "|m5CurrencyStrengthMinimumRankDifference=1";
+            inputText += "|m5StrengthGapDirectionRequired=false";
         }
+    }
 
-        if (fromTimeFrame == PERIOD_H1
-                || fromTimeFrame == PERIOD_M15) {
-            inputText += "|h1H4WaveRestrictionEnabled="
-                + (string)fromConfig.h1H4WaveRestrictionEnabled;
-        }
-
-        if (fromTimeFrame == PERIOD_M5) {
-            inputText += "|m5Mn1AndW1Ema200Required="
-                + (string)fromConfig.m5Mn1AndW1Ema200Required;
-            inputText += "|m5D1ToM5EntryPolicyEnabled="
-                + (string)fromConfig.m5D1ToM5EntryPolicyEnabled;
-            if (fromConfig.m5D1ToM5EntryPolicyEnabled) {
-                ZigZagElliotEntryPolicy policy;
-                policy.loadM5();
-                inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
-                inputText += "|m5Ema200ConfirmationMode=" + getEma200Policy(policy.requireH4Ema200);
-                inputText += "|m5H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
-                inputText += getRangeFilterText("m5", policy.limitH1Range, policy.rangeMode);
-                inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
-                inputText += "|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";
-                inputText += "|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-                inputText += "|m5LongMediumStrengthCondition=DIRECTION_ONLY";
-                inputText += "|m5MediumShortStrengthCondition=DIRECTION_ONLY";
-                inputText += "|m5CurrencyStrengthMinimumRankDifference=1";
-                inputText += "|m5StrengthGapDirectionRequired=false";
-            }
-        }
-
+    /**
+     * すべての時間足のRunに残すH1の確認方式を追記する。
+     */
+    static void appendH1Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
         inputText += "|h1W1ConfirmationMode="
             + getH1W1ConfirmationModeText(
                 fromConfig.h1W1ConfirmationMode
@@ -110,25 +159,36 @@ public:
             + getH1Ema200ConfirmationModeText(
                 fromConfig.h1Ema200ConfirmationMode
             );
-        if (fromTimeFrame == PERIOD_M15) {
-            inputText += "|m15H4MaxFibonacciExpansionPercent="
-                + DoubleToString(fromConfig.m15H4MaxFibonacciExpansionPercent, 1);
-            inputText += "|m15H1MaxFibonacciExpansionPercent="
-                + DoubleToString(fromConfig.m15H1MaxFibonacciExpansionPercent, 1);
-            inputText += "|m15CurrencyEma200DistanceEnabled="
-                + (string)fromConfig.m15CurrencyEma200DistanceEnabled;
-            if (fromConfig.m15CurrencyEma200DistanceEnabled) {
-                inputText += "|m15Ema200DistancePolicy=QUOTE_JPY_50_OTHER_25_PIPS_BEFORE_COUNT";
-            }
-            inputText += "|m15LongMediumCurrencyStrengthEnabled="
-                + (string)fromConfig.m15LongMediumCurrencyStrengthEnabled;
-            if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
-                inputText += "|m15LongMediumStrengthCondition=RANK_DIFFERENCE_OR_DIRECTIONAL_EXTREME";
-                inputText += "|m15CurrencyStrengthMinimumRankDifference=2";
-                inputText += "|m15MediumShortStrengthCondition=NOT_REQUIRED";
-                inputText += "|m15StrengthExtremeRankException=true";
-            }
+    }
+
+    /**
+     * M15専用のFE・EMA200距離・通貨強弱条件を追記する。
+     */
+    static void appendM15Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
+        inputText += "|m15H4MaxFibonacciExpansionPercent="
+            + DoubleToString(fromConfig.m15H4MaxFibonacciExpansionPercent, 1);
+        inputText += "|m15H1MaxFibonacciExpansionPercent="
+            + DoubleToString(fromConfig.m15H1MaxFibonacciExpansionPercent, 1);
+        inputText += "|m15CurrencyEma200DistanceEnabled="
+            + (string)fromConfig.m15CurrencyEma200DistanceEnabled;
+        if (fromConfig.m15CurrencyEma200DistanceEnabled) {
+            inputText += "|m15Ema200DistancePolicy=QUOTE_JPY_50_OTHER_25_PIPS_BEFORE_COUNT";
         }
+        inputText += "|m15LongMediumCurrencyStrengthEnabled="
+            + (string)fromConfig.m15LongMediumCurrencyStrengthEnabled;
+        if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
+            inputText += "|m15LongMediumStrengthCondition=RANK_DIFFERENCE_OR_DIRECTIONAL_EXTREME";
+            inputText += "|m15CurrencyStrengthMinimumRankDifference=2";
+            inputText += "|m15MediumShortStrengthCondition=NOT_REQUIRED";
+            inputText += "|m15StrengthExtremeRankException=true";
+        }
+    }
+
+    /**
+     * 対象時間足の順位差条件と通貨強弱DB設定を追記する。
+     */
+    static void appendStrengthSettings(string &inputText, const ZigZagElliotConfig &fromConfig,
+            const ENUM_TIMEFRAMES fromTimeFrame) {
         if (fromConfig.isLongMediumGapDirectionEnabled(fromTimeFrame)) {
             inputText += "|longMediumGapDirectionEnabled=true";
             inputText += "|longMediumGapCompareSeconds=300";
@@ -157,21 +217,8 @@ public:
             + IntegerToString(
                 (int)fromConfig.currencyStrengthVoteWeightMode
             );
-        inputText += "|mtf3In3AlertTesterSaveStartTime="
-            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                fromConfig.mtf3In3AlertTesterSaveStartTime
-            );
-        inputText += "|mtf3In3AlertEffectiveSaveStartTime="
-            + Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                fromEffectiveSaveStartTime
-            );
-
-        inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
-
-        return inputText;
     }
 
-private:
     /**
      * H4確認の設定に対応するシグナル成立条件を返す。
      */

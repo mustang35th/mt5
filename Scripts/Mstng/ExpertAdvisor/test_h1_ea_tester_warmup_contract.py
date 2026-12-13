@@ -62,7 +62,12 @@ def method(source: str, name: str) -> str:
 def normal_run_input_body():
     """Keep existing policy assertions while normalizing only the moved input names."""
     source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig")
-    return method(source, "createInputText").replace("fromConfig.", "this.config.").replace(
+    body = method(source, "createInputText")
+    for name in ("Common", "M1", "M5", "H1", "M15", "Strength"):
+        helper = "append" + name + "Settings"
+        args = "inputText, fromConfig" + (", fromTimeFrame" if name == "Strength" else "")
+        body = body.replace(f"{helper}({args});", method(source, helper))
+    return body.replace("fromConfig.", "this.config.").replace(
         "fromTimeFrame", "this.marketContext.timeFrame")
 
 
