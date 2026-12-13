@@ -18,7 +18,7 @@ def update_methods():
         ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ulong fromStarted)'),
-        ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,bool fromDebugEnabled,long fromDebugStart,string fromMethod)'),
+        ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('deferAnalyzedBarIfNeeded', 'bool deferAnalyzedBarIfNeeded(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
@@ -27,6 +27,11 @@ def update_methods():
         ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
     ):
         methods += signature + '{' + syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}\n'
+    timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
+    methods += 'class ElliotAnalysisDebugTiming : Api {bool enabled;long startTime;'
+    for operation in ('begin', 'finish'):
+        methods += 'public void ' + operation + '(Logger fromLogger,string fromMethod){' + method(timing, operation) + '}'
+    methods += '}'
     # C# requires the enum type on each member reference.
     for key in enum[1].split(','):
         name = key.strip()
@@ -45,11 +50,15 @@ public class Api {
  public const int stageStrengthUpdate=1,stageElliotAnalysis=2,TIME_SECONDS=1;
  public static ulong GetMicrosecondCount(){return 100;}
  public static ulong GetTickCount64(){return 10;}
- public static long GetTickCount(){return 10;}
+ public static int tickReads;
+ public static long GetTickCount(){return 10+125*++tickReads;}
  public static long TimeCurrent(){return now;}
  public static long iTime(string symbol,int frame,int shift){return timeReads++==0?startBar:endBar;}
  public static string TimeToString(long time,int mode){return "time";}
- public static string StringFormat(string format,params object[] args){return format;}
+ public static string StringFormat(string format,params object[] args){
+  if(format.Contains("Total Elapsed Time"))Check((long)args[0]==125 && (double)args[1]==0.125,"elapsed units");
+  return format;
+ }
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message+": "+string.Join(",",events));}
 }
 public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;}
@@ -89,8 +98,16 @@ public class Config {public bool isGapDirectionEnabled(int frame){return Api.gap
 public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}}
 public class Schedule {public int getIntervalSeconds(){return 20;}}
 public class Logger : Api {
- public bool isDebugOutputEnabled(){return false;}
- public void debug(string method,string message){}
+ public bool enabled;
+ public bool isDebugOutputEnabled(){return enabled;}
+ public void debug(string method,string message){
+  if(message=="exec EA!!!")return;
+  Check(enabled && method=="execute","debug enabled and original method");
+  if(message.Contains("Start Time:"))events.Add("debugStart");
+  else if(message.Contains("End Time:"))events.Add("debugEnd");
+  else if(message.Contains("Total Elapsed Time:"))events.Add("debugElapsed");
+  else throw new Exception(message);
+ }
  public void info(string method,string message){events.Add("retryLog");}
 }
 public class LogUtil : Api {
@@ -260,6 +277,16 @@ public class Fixture : Api {
  }
  public static string Run(){
   for(int i=0;i<=17;i++)new Fixture().RunCase(i);
+  Check(tickReads==0,"disabled debug skips clock reads");
+  var debugCase=new Fixture();debugCase.logger.enabled=true;debugCase.RunCase(0);
+  Check(tickReads==2 && events.IndexOf("debugStart")>=0 && events.IndexOf("debugStart")<events.IndexOf("prepare")
+    && events.IndexOf("debugEnd")>events.IndexOf("draw") && events.IndexOf("debugElapsed")>events.IndexOf("debugEnd")
+    && events.IndexOf("debugElapsed")<events.IndexOf("alert"),"debug boundaries");
+  foreach(int failed in new[]{4,5,6}){
+   tickReads=0;debugCase=new Fixture();debugCase.logger.enabled=true;debugCase.RunCase(failed);
+   Check(tickReads==1 && events.Contains("debugStart") && !events.Contains("debugEnd")
+    && !events.Contains("debugElapsed"),"incomplete update logs start only");
+  }
   var test=new Fixture();test.RunCase(5);events.Clear();timeReads=0;analysisOk=true;
   test.execute(true);Check(events.Contains("alert") && !events.Contains("readiness") && test.lastProcessedBarTime==1200,"same-bar retry and readiness forwarding");
   return "OK";

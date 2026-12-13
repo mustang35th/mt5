@@ -20,6 +20,7 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
@@ -1123,20 +1124,8 @@ private:
 
         this.updateCurrencyStrengthForAnalysis();
 
-        bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
-        long startTime = 0;
-
-        if (isDebugOutputEnabled) {
-            startTime = GetTickCount();
-            this.logger.debug(
-                __FUNCTION__,
-                StringFormat(
-                    "▼▼▼▼▼　Start Time: %s (MS: %d)",
-                    TimeToString(TimeCurrent(), TIME_SECONDS),
-                    startTime
-                )
-            );
-        }
+        ElliotAnalysisDebugTiming debugTiming;
+        debugTiming.begin(this.logger, __FUNCTION__);
 
         if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, processingStartMicroseconds)) {
             return;
@@ -1150,11 +1139,12 @@ private:
             analysisStartBarTime, this.lastProcessedBarTime, executionInfo);
 
         datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
-            processingStartMicroseconds, isDebugOutputEnabled, startTime, __FUNCTION__);
+            processingStartMicroseconds, __FUNCTION__);
         if (analysisEndBarTime == 0) {
             return;
         }
 
+        debugTiming.finish(this.logger, __FUNCTION__);
         this.processAnalyzedBar(analysisStartBarTime, analysisEndBarTime,
             executionInfo, processingStartMicroseconds, __FUNCTION__);
     }
@@ -1199,8 +1189,7 @@ private:
      * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
      */
     datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const bool fromDebugEnabled,
-            const long fromDebugStart, const string fromMethod) {
+            const ulong fromStarted, const string fromMethod) {
         ulong analysisStartMicroseconds = GetMicrosecondCount();
         this.liveJpyConversion.clear();
         bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());
@@ -1241,27 +1230,6 @@ private:
 
         if (this.chartController != NULL) {
             this.chartController.drawAll(elliotAll);
-        }
-
-        if (fromDebugEnabled) {
-            long endTime = GetTickCount();
-            long elapsedTime = endTime - fromDebugStart;
-            this.logger.debug(
-                fromMethod,
-                StringFormat(
-                    "　　　　　　　End Time: %s (MS: %d)",
-                    TimeToString(TimeCurrent(), TIME_SECONDS),
-                    endTime
-                )
-            );
-            this.logger.debug(
-                fromMethod,
-                StringFormat(
-                    "▲▲▲▲▲　Total Elapsed Time: %d ms (%.3f seconds)",
-                    elapsedTime,
-                    (double)elapsedTime / 1000.0
-                )
-            );
         }
 
         return analysisEndBarTime;
