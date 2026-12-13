@@ -1,5 +1,6 @@
 """Exercise production H1 warning decisions, frozen storage and panel rendering."""
 import ast
+from contextlib import closing
 import re
 import sqlite3
 import unittest
@@ -352,7 +353,7 @@ public class Fixture {
             expression = body[body.index('string sql = ')+len('string sql = '):]
             expression = expression[:expression.index(';')]
             return "".join(ast.literal_eval(value) for value in re.findall(r'"(?:[^"\\]|\\.)*"', expression))
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("CREATE TABLE zigzag_elliot_alerts(id INTEGER PRIMARY KEY)")
             db.execute("INSERT INTO zigzag_elliot_alerts VALUES(1)")

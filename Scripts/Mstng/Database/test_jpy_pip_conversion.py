@@ -1,6 +1,7 @@
 """Verify frozen JPY pips, quote selection, legacy SQL and saved panel output."""
 
 import ast
+from contextlib import closing
 import re
 import sqlite3
 import unittest
@@ -204,7 +205,7 @@ public class Fixture {
 
     def test_migration_preserves_old_rows_and_saved_rate_is_write_once(self):
         for table in ("zigzag_elliot_alerts", "zigzag_elliot_observations"):
-            with self.subTest(table=table), sqlite3.connect(":memory:") as db:
+            with self.subTest(table=table), closing(sqlite3.connect(":memory:")) as db, db:
                 db.execute(f"CREATE TABLE {table}(id INTEGER PRIMARY KEY,payload TEXT)")
                 db.execute(f"INSERT INTO {table} VALUES(1,'old')")
                 db.execute("SAVEPOINT jpy_conversion_schema")

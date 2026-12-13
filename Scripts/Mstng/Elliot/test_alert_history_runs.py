@@ -1,5 +1,6 @@
 """Exercise production Run-list SQL in SQLite and selection logic with UI stubs."""
 import ast
+from contextlib import closing
 import re
 import sqlite3
 import unittest
@@ -15,7 +16,7 @@ class RunListTests(unittest.TestCase):
         body = method(READER.read_text(encoding='utf-8-sig'), 'getRunListSql')
         sql = ''.join(ast.literal_eval(value) for value in re.findall(
             r'\bsql\s*(?:\+=|=)\s*("(?:[^"\\]|\\.)*")\s*;', body))
-        with sqlite3.connect(':memory:') as database:
+        with closing(sqlite3.connect(':memory:')) as database, database:
             database.executescript('''
                 CREATE TABLE zigzag_elliot_alert_runs
                     (id INTEGER PRIMARY KEY,started_at_text TEXT,source_mode TEXT,strategy_version TEXT);
