@@ -199,19 +199,7 @@ public:
     M1EntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowM1Background = false) {
         this.panelComparison.clear();
         M1EntryBackgroundResult background = {};
-        if (
-            fromElliotAll == NULL
-            || this.expertAdvisorMtf3In3 == NULL
-            || this.signalCount == NULL
-        ) {
-            return background;
-        }
-
-        if (this.marketContext.timeFrame > PERIOD_H1) {
-            return background;
-        }
-
-        if (!fromElliotAll.isAnalysisSucceeded || fromElliotAll.elliotCurrent == NULL) {
+        if (!this.canAnalyze(fromElliotAll)) {
             return background;
         }
 
@@ -221,15 +209,10 @@ public:
             return background;
         }
 
-        fromElliotAll.h1RangeWarning.clear();
-        fromElliotAll.h1RangeWarning.enabled = this.config.h1RangeWarningEnabled;
-        fromElliotAll.h1RangeWarning.mode = this.config.h1RangeWarningMode;
-        fromElliotAll.h1RangeWarning.threshold = this.config.h1RangeWarningJpyPips;
-        if (this.config.h1RangeWarningEnabled) {
-            JpyPipConversionCapture::capture(this.marketContext.symbolName, fromElliotAll.h1RangeWarning.conversion);
-        }
-
+        this.prepareH1RangeWarning(fromElliotAll);
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
+
+        // アラート未成立でも、同じ判定時点の比較と補正記録を残す。
         ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
             this.config, this.panelConversion, this.panelComparison);
         this.correctionRecorder.capture(fromElliotAll, this.expertAdvisorMtf3In3, this.panelComparison);
@@ -255,25 +238,7 @@ public:
             background.isBuy = alertResult.isBuy;
         }
 
-        if (this.config.entryVerticalLineEnabled && alertResult.isEntry) {
-            if (!DrawZigZagElliotEntryLines::draw(this.marketContext,
-                    fromElliotAll.elliotCurrent.currentOhlcBarTime,
-                    fromElliotAll.tradeTimeInfo.serverTime,
-                    fromElliotAll.tradeTimeInfo.jstTime, alertResult.isBuy)) {
-                this.logger.error(__FUNCTION__, "entry vertical line drawing failed");
-            }
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
-                || this.marketContext.timeFrame == PERIOD_H1) {
-            string objectName = Constant::PREFIX_FIXED + "TextMTF_3in3"
-                + IntegerToString((int)fromElliotAll.elliotCurrent.currentOhlcBarTime);
-            if (!DrawZigZagElliotLiveAlertTooltip::apply(
-                    objectName, fromElliotAll, this.expertAdvisorMtf3In3.getJudgmentElliotAll(),
-                    alertResult, this.expertAdvisorMtf3In3.getCorrectionTimeFrame())) {
-                this.logger.error(__FUNCTION__, "normal alert tooltip update failed");
-            }
-        }
+        this.drawAlert(fromElliotAll, alertResult, __FUNCTION__);
 
         if (isDatabaseSaveAllowed) {
             this.snapshotWriter.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3,
@@ -281,18 +246,7 @@ public:
         }
 
         if (this.alertCsvEnabled) {
-            bool isWritten = Mtf3In3AlertCsvWriter::write(
-                fromElliotAll,
-                alertResult,
-                "ZIGZAG_ELLIOT"
-            );
-
-            if (!isWritten) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "MTF_3in3 alert validation CSV write failed"
-                );
-            }
+            this.writeAlertCsv(fromElliotAll, alertResult, __FUNCTION__);
         }
 
         return background;
@@ -379,6 +333,65 @@ private:
 
     /** 保存期間判定とスナップショット保存。DB接続はこのクラスが所有する。 */
     Mtf3In3AlertSnapshotWriter snapshotWriter;
+
+    /**
+     * シグナル回数を復元する前に、依存オブジェクトと分析結果を確認する。
+     */
+    bool canAnalyze(ElliotAll *fromElliotAll) {
+        if (fromElliotAll == NULL || this.expertAdvisorMtf3In3 == NULL || this.signalCount == NULL) {
+            return false;
+        }
+
+        return this.marketContext.timeFrame <= PERIOD_H1
+            && fromElliotAll.isAnalysisSucceeded && fromElliotAll.elliotCurrent != NULL;
+    }
+
+    /**
+     * 判定と通知に使うH1値幅注意の設定を準備する。表示用とは別に換算を取得する。
+     */
+    void prepareH1RangeWarning(ElliotAll *fromElliotAll) {
+        fromElliotAll.h1RangeWarning.clear();
+        fromElliotAll.h1RangeWarning.enabled = this.config.h1RangeWarningEnabled;
+        fromElliotAll.h1RangeWarning.mode = this.config.h1RangeWarningMode;
+        fromElliotAll.h1RangeWarning.threshold = this.config.h1RangeWarningJpyPips;
+        if (this.config.h1RangeWarningEnabled) {
+            JpyPipConversionCapture::capture(this.marketContext.symbolName, fromElliotAll.h1RangeWarning.conversion);
+        }
+    }
+
+    /**
+     * ENTRY縦線と対象時間足のツールチップを反映する。描画失敗時も保存へ進む。
+     */
+    void drawAlert(ElliotAll *fromElliotAll, const Mtf3In3AlertResult &fromResult, const string fromMethod) {
+        if (this.config.entryVerticalLineEnabled && fromResult.isEntry) {
+            if (!DrawZigZagElliotEntryLines::draw(this.marketContext,
+                    fromElliotAll.elliotCurrent.currentOhlcBarTime,
+                    fromElliotAll.tradeTimeInfo.serverTime,
+                    fromElliotAll.tradeTimeInfo.jstTime, fromResult.isBuy)) {
+                this.logger.error(fromMethod, "entry vertical line drawing failed");
+            }
+        }
+
+        if (this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
+                || this.marketContext.timeFrame == PERIOD_H1) {
+            string objectName = Constant::PREFIX_FIXED + "TextMTF_3in3"
+                + IntegerToString((int)fromElliotAll.elliotCurrent.currentOhlcBarTime);
+            if (!DrawZigZagElliotLiveAlertTooltip::apply(
+                    objectName, fromElliotAll, this.expertAdvisorMtf3In3.getJudgmentElliotAll(),
+                    fromResult, this.expertAdvisorMtf3In3.getCorrectionTimeFrame())) {
+                this.logger.error(fromMethod, "normal alert tooltip update failed");
+            }
+        }
+    }
+
+    /**
+     * DBの保存可否にかかわらず、有効な検証CSVへ判定結果を出力する。
+     */
+    void writeAlertCsv(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult, const string fromMethod) {
+        if (!Mtf3In3AlertCsvWriter::write(fromElliotAll, fromResult, "ZIGZAG_ELLIOT")) {
+            this.logger.error(fromMethod, "MTF_3in3 alert validation CSV write failed");
+        }
+    }
 
     /**
      * 初めて判定する起点・方向のアラート済み状態をDBから復元する。
