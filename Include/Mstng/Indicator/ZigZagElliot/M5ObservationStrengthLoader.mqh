@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDeltaHistoryProvider.mqh>
@@ -157,7 +158,7 @@ private:
         ulong nowTick = GetTickCount64();
         bool fullRefresh = fromForce || Util::isStrategyTester()
             || this.lastStrengthFullRefreshTick == 0
-            || nowTick - this.lastStrengthFullRefreshTick >= 60000;
+            || nowTick - this.lastStrengthFullRefreshTick >= M5_OBSERVATION_STRENGTH_REFRESH_MS;
         if (!this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed, true)) {
             this.handleRefreshFailure(fromStrength);
 

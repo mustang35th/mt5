@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods, marker_symbol_fixture, observation_limit_fixture
+from test_m5_observation_history_reader import resolve_refresh_intervals
 from test_auxiliary_update_schedule import schedule_class
 
 
@@ -22,7 +23,7 @@ def read_state_class():
     source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
     source = re.sub(r'^    (?=(?:(?:bool|long|ulong|void)\s+\w+|M5ObservationReadState)\()', '    public ', source, flags=re.M)
     source = source.replace('MathMin(', 'Math.Min(')
-    return source
+    return resolve_refresh_intervals(source)
 
 
 def record_updater_class():
@@ -510,7 +511,7 @@ public class Fixture {
 }
 '''
         fixture += schedule_class() + read_state_class()
-        result = run_csharp(fixture, '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
+        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)

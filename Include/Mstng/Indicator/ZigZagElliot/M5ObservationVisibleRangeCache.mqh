@@ -4,6 +4,8 @@
 #ifndef MSTNG_M5_OBSERVATION_VISIBLE_RANGE_CACHE_MQH
 #define MSTNG_M5_OBSERVATION_VISIBLE_RANGE_CACHE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
+
 /**
  * 同じチャート足・履歴本数の可視範囲を最大15秒保持する。
  * 表示変更は呼出側で強制更新し、イベントを受け取れない場合も期限で再確認する。
@@ -31,7 +33,8 @@ public:
             const bool fromForce, datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
         if (!this.valid || fromForce || fromBarTime <= 0 || fromBarCount <= 0
                 || fromBarTime != this.barTime || fromBarCount != this.barCount
-                || fromNowTick < this.capturedTick || fromNowTick - this.capturedTick >= 15000) {
+                || fromNowTick < this.capturedTick
+                || fromNowTick - this.capturedTick >= M5_OBSERVATION_RANGE_CACHE_MS) {
             return false;
         }
 

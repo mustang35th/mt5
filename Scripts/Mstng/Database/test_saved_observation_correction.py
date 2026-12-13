@@ -5,6 +5,7 @@ import test_elliot_panel as panel
 import test_correction_history as history
 import test_m5_observation_history_reader as observation
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_m5_observation_history_reader import resolve_refresh_intervals
 
 
 def identity_fixture():
@@ -305,7 +306,7 @@ public class CachedReader:MqlApi {
  }
 }
 '''
-        self.assertIn('PASS', run_csharp(fixture + identity_fixture(), '[CachedReader]::Run()'))
+        self.assertIn('PASS', run_csharp(resolve_refresh_intervals(fixture) + identity_fixture(), '[CachedReader]::Run()'))
         self.assertNotIn('analyze(', source)
 
 

@@ -3,6 +3,7 @@ import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
+from test_m5_observation_history_reader import resolve_refresh_intervals
 
 
 LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh'
@@ -189,7 +190,7 @@ public class Fixture {
  }
 }
 '''
-        self.assertIn('PASS strength loader lifecycle', run_csharp(fixture, '(New-Object Fixture).Run()'))
+        self.assertIn('PASS strength loader lifecycle', run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run()'))
 
 
 if __name__ == '__main__':

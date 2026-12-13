@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_CORRECTION_CACHE_STATE_MQH
 
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 
 /**
  * 選択中のM5観測の識別情報と、補正DBを再照会する時刻を管理する。
@@ -43,7 +44,7 @@ public:
      * 同じ観測でも前回の試行から60秒経過したら再確認する。
      */
     bool isExpired(const ulong fromNowTick) {
-        return fromNowTick - this.loadedTick >= 60000;
+        return fromNowTick - this.loadedTick >= M5_OBSERVATION_CORRECTION_CHECK_MS;
     }
 
     /**

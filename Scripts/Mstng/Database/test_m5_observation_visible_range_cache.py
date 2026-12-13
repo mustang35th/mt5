@@ -2,6 +2,7 @@
 import unittest
 
 from test_m5_observation_history_reader import method, run_csharp
+from test_m5_observation_history_reader import resolve_refresh_intervals
 from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 
@@ -66,7 +67,7 @@ public class Fixture {
  }
 }
 '''
-        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+        self.assertIn('PASS', run_csharp(resolve_refresh_intervals(source), '(New-Object Fixture).Run()'))
 
 
 if __name__ == '__main__':

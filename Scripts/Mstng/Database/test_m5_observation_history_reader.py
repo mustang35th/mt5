@@ -152,6 +152,14 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def resolve_refresh_intervals(code):
+    """Use production M5 intervals in the C# fixture, leaving test expectations independent."""
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationRefreshInterval.mqh"
+    source = path.read_text(encoding="utf-8-sig")
+    values = dict(re.findall(r"^const ulong (M5_OBSERVATION_\w+_MS) = (\d+);", source, re.M))
+    return re.sub(r"\bM5_OBSERVATION_\w+_MS\b", lambda match: values[match[0]], code)
+
+
 def observation_limit_fixture():
     source = READER.with_name("ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig")
     return "\n".join(re.findall(r"^const int M5_OBSERVATION_\w+ = [^;]+;", source, re.M)) + "\n"

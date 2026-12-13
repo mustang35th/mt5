@@ -9,6 +9,7 @@
 
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -69,7 +70,7 @@ public:
             const bool fromBarChanged, const bool fromClockRewound) {
         return !(!fromViewChanged && (!fromBarChanged || !Util::isStrategyTester())
             && !fromClockRewound && fromState.getLastCheckTick() > 0
-            && fromNowTick - fromState.getLastCheckTick() < 1000);
+            && fromNowTick - fromState.getLastCheckTick() < M5_OBSERVATION_RANGE_CHECK_MS);
     }
 
     /**
@@ -83,7 +84,8 @@ public:
 
         return (fromRangeChanged && (fromViewChanged || tester))
             || fromSourceChanged || fromClockRewound || fromState.getLastAttemptTick() == 0
-            || AuxiliaryUpdateSchedule::isDue(fromNowTick, fromState.getLastAttemptTick(), 15000, ChartID(), 1, tester)
+            || AuxiliaryUpdateSchedule::isDue(fromNowTick, fromState.getLastAttemptTick(),
+                M5_OBSERVATION_POLL_MS, ChartID(), 1, tester)
             || (tester && fromBarChanged);
     }
 
@@ -94,7 +96,7 @@ public:
             const bool fromBarChanged, const bool fromSourceChanged, const bool fromClockRewound) {
         return !fromBarChanged && !fromSourceChanged && !fromClockRewound
             && fromState.getLastAttemptTick() > 0
-            && fromNowTick - fromState.getLastAttemptTick() < 250;
+            && fromNowTick - fromState.getLastAttemptTick() < M5_OBSERVATION_SCROLL_RETRY_MS;
     }
 
     /**

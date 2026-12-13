@@ -7,6 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_STATE_MQH
 #define MSTNG_M5_OBSERVATION_READ_STATE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
+
 /**
  * 保存M5観測の読込対象・試行時刻・正常反映済みDB情報を保持する。
  * DB接続や表示配列は所有せず、差分読込と再利用の条件を管理する。
@@ -96,7 +98,7 @@ public:
                 || this.observationMaxId <= 0 || this.resolvedRunId <= 0 || fromRecordCount == 0
                 || fromStart < this.loadedStart || fromStart >= this.loadedEnd || fromEnd < this.loadedEnd
                 || this.lastObservationFullRefreshTick == 0 || fromNowTick < this.lastObservationFullRefreshTick
-                || fromNowTick - this.lastObservationFullRefreshTick >= 60000) {
+                || fromNowTick - this.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
             return 0;
         }
 
@@ -118,7 +120,7 @@ public:
             && fromDataVersion > 0 && fromDataVersion == this.observationDataVersion
             && this.lastObservationFullRefreshTick > 0
             && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < 60000;
+            && fromNowTick - this.lastObservationFullRefreshTick < M5_OBSERVATION_FULL_REFRESH_MS;
     }
 
     /**
