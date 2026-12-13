@@ -57,6 +57,15 @@ def scoped_class_fixture(source, name):
     return "public class " + name + " : MqlApi, IDisposable {\n" + body + "\n}\n"
 
 
+def strength_batch_scope(body):
+    """Map the local MQL batch lifetime to a C# using block, including early returns."""
+    declaration = "ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);"
+    if declaration not in body:
+        raise AssertionError("Missing currency strength redraw scope")
+    return body.replace(declaration, "using(var strengthBatch=new ZigZagElliotStrengthBatch("
+                        "this.currencyStrengthController, this.chartController)){") + "}"
+
+
 def redraw_batch_fixture():
     source = (DRAW / "DrawChartRedrawBatch.mqh").read_text(encoding="utf-8-sig")
     return scoped_class_fixture(source, "DrawChartRedrawBatch")
@@ -762,6 +771,8 @@ public class LayoutFixture : MqlApi {
             ("processObjectClick", "string fromObjectName"),
         ):
             handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
+            if name == "processChartChange":
+                handler = strength_batch_scope(handler)
             handlers += "void " + name + "(" + args + "){" + handler + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
@@ -825,8 +836,11 @@ public class EventFixture : MqlApi {
     }
     void prepareDatabaseAlertDisplay() {}
     void updateM5ObservationDisplay(bool fromViewChanged=false) { m5ObservationDisplayController.update(fromViewChanged); }
-    void beginCurrencyStrengthRedrawBatch() {}
-    void endCurrencyStrengthRedrawBatch() {}
+    class ZigZagElliotStrengthBatch : IDisposable {
+        public ZigZagElliotStrengthBatch(EventDependency strength,EventDependency chart){}
+        public void finish(){}
+        public void Dispose(){}
+    }
     void completeRedraw() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
 ''' + body + "}\n" + handlers + "}\n" + PANEL_SETUP + r'''

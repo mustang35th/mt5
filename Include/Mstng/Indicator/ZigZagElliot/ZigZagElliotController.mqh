@@ -128,6 +128,67 @@ private:
 };
 
 /**
+ * 通貨強弱の再描画をスコープ内で保留し、早期終了時にも必ず一度だけ解除する。
+ */
+class ZigZagElliotStrengthBatch {
+public:
+    /**
+     * 同じ区間の開始と終了に使う通貨強弱と計測先を借用する。
+     */
+    ZigZagElliotStrengthBatch(CurrencyStrengthPairRankController *fromStrength, ElliotChartController *fromChart) {
+        this.currencyStrengthController = fromStrength;
+        this.chartController = fromChart;
+        this.active = true;
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.beginRedrawBatch();
+        }
+    }
+
+    /**
+     * 明示的な解除を経由しない場合も保留を解除する。
+     */
+    ~ZigZagElliotStrengthBatch() {
+        this.finish();
+    }
+
+    /**
+     * ログや計測の前に保留を解除する。解除済みの場合は何もしない。
+     * @param fromForceRedraw 通貨強弱以外の変更でも再描画する場合true。
+     */
+    void finish(const bool fromForceRedraw = false) {
+        if (!this.active) {
+            return;
+        }
+
+        this.active = false;
+        ulong startMicroseconds = 0;
+        if (this.chartController != NULL) {
+            startMicroseconds = this.chartController.startSlowOperation();
+        }
+
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.endRedrawBatch(fromForceRedraw);
+        } else if (fromForceRedraw) {
+            DrawChartRedrawBatch::request(0);
+        }
+
+        if (this.chartController != NULL) {
+            this.chartController.completeSlowOperation(stageRedraw, startMicroseconds);
+        }
+    }
+
+private:
+    /** 通貨強弱の再描画制御。未初期化の場合はNULL。 */
+    CurrencyStrengthPairRankController *currencyStrengthController;
+
+    /** 再描画の計測先。 */
+    ElliotChartController *chartController;
+
+    /** 保留の解除と計測がまだ完了していない場合true。 */
+    bool active;
+};
+
+/**
  * ZigZagElliotインジケータのライフサイクルと実行順序を管理するクラス。
  */
 class ZigZagElliotController {
@@ -798,41 +859,10 @@ private:
     }
 
     /**
-     * 通貨強弱パネルの再描画要求を処理終了まで保留する。
-     */
-    void beginCurrencyStrengthRedrawBatch() {
-        if (this.currencyStrengthController != NULL) {
-            this.currencyStrengthController.beginRedrawBatch();
-        }
-    }
-
-    /**
-     * 通貨強弱パネルとチャートの再描画要求をまとめて反映する。
-     *
-     * @param fromForceRedraw パネル以外の変更でも再描画する場合true。
-     */
-    void endCurrencyStrengthRedrawBatch(bool fromForceRedraw = false) {
-        ulong startMicroseconds = 0;
-        if (this.chartController != NULL) {
-            startMicroseconds = this.chartController.startSlowOperation();
-        }
-
-        if (this.currencyStrengthController != NULL) {
-            this.currencyStrengthController.endRedrawBatch(fromForceRedraw);
-        } else if (fromForceRedraw) {
-            DrawChartRedrawBatch::request(0);
-        }
-
-        if (this.chartController != NULL) {
-            this.chartController.completeSlowOperation(stageRedraw, startMicroseconds);
-        }
-    }
-
-    /**
      * 分析・アラート描画後にDBラベルを更新し、固定パネルを最後に一度だけ手前へ戻す。
      * 分析開始時から保留した再描画要求もここでまとめて反映する。
      */
-    void completeAnalysisDraw(const datetime fromBarTime) {
+    void completeAnalysisDraw(const datetime fromBarTime, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (this.databaseAlertDisplayController != NULL) {
             ulong displayStartMicroseconds = GetMicrosecondCount();
             this.databaseAlertDisplayController.update(fromBarTime, TimeCurrent(), AccountInfoString(ACCOUNT_SERVER));
@@ -847,7 +877,7 @@ private:
             this.elliotPanel.draw();
         }
 
-        this.endCurrencyStrengthRedrawBatch(!Util::isStrategyTester());
+        fromStrengthBatch.finish(!Util::isStrategyTester());
     }
 
     /**
@@ -943,14 +973,14 @@ private:
      * 固定パネルを最前面へ戻してチャートを再描画する。
      */
     void completeRedraw() {
-        this.beginCurrencyStrengthRedrawBatch();
+        ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
         if (this.databaseAlertDisplayController != NULL) {
             this.databaseAlertDisplayController.redraw(TimeCurrent());
         }
 
         this.restorePanelOrder(false);
-        this.endCurrencyStrengthRedrawBatch(true);
+        strengthBatch.finish(true);
     }
 
     /**
@@ -1046,8 +1076,9 @@ private:
     /**
      * 分析未完了の終了処理。保留描画を解除してから失敗状態を計測・通知する。
      */
-    void finishPendingUpdate(const ulong fromStarted, const ElliotUpdateResult fromResult) {
-        this.endCurrencyStrengthRedrawBatch();
+    void finishPendingUpdate(const ulong fromStarted, const ElliotUpdateResult fromResult,
+            ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        fromStrengthBatch.finish();
         this.recordUpdateProcessingTime(fromStarted, fromResult);
     }
 
@@ -1064,8 +1095,8 @@ private:
      * completeAnalysisDrawが通貨強弱の保留描画も解除する。
      */
     void finishDrawnUpdate(const datetime fromBarTime, const ulong fromStarted,
-            const ElliotUpdateResult fromResult, const string fromMethod) {
-        this.completeAnalysisDraw(fromBarTime);
+            const ElliotUpdateResult fromResult, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        this.completeAnalysisDraw(fromBarTime, fromStrengthBatch);
         if (!ElliotUpdateStatus::isSuccess(fromResult)) {
             this.finishDeferredUpdate(fromStarted, fromResult, fromMethod);
 
@@ -1105,14 +1136,14 @@ private:
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
-        this.beginCurrencyStrengthRedrawBatch();
+        ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
         this.updateCurrencyStrengthForAnalysis();
 
         ElliotAnalysisDebugTiming debugTiming;
         debugTiming.begin(this.logger, __FUNCTION__);
 
-        if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, processingStartMicroseconds)) {
+        if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, processingStartMicroseconds, strengthBatch)) {
             return;
         }
 
@@ -1124,14 +1155,14 @@ private:
             analysisStartBarTime, this.lastProcessedBarTime, executionInfo);
 
         datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
-            processingStartMicroseconds, __FUNCTION__);
+            processingStartMicroseconds, __FUNCTION__, strengthBatch);
         if (analysisEndBarTime == 0) {
             return;
         }
 
         debugTiming.finish(this.logger, __FUNCTION__);
         this.processAnalyzedBar(analysisStartBarTime, analysisEndBarTime,
-            executionInfo, processingStartMicroseconds, __FUNCTION__);
+            executionInfo, processingStartMicroseconds, __FUNCTION__, strengthBatch);
     }
 
     /**
@@ -1151,17 +1182,19 @@ private:
      * 依存オブジェクトと履歴準備を確認し、未準備なら今回の更新を終了する。
      * @param fromAnalysisDataReady 同じイベント内の準備確認を再利用する場合true。
      * @param fromStarted 今回の更新計測の起点。
+     * @param fromStrengthBatch 分析未完了時に解除する再描画の保留。
      */
-    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ulong fromStarted) {
+    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ulong fromStarted,
+            ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (this.analysisController == NULL
                 || this.currencyStrengthController == NULL) {
-            this.finishPendingUpdate(fromStarted, updatePreparing);
+            this.finishPendingUpdate(fromStarted, updatePreparing, fromStrengthBatch);
 
             return false;
         }
 
         if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
-            this.finishPendingUpdate(fromStarted, updatePreparing);
+            this.finishPendingUpdate(fromStarted, updatePreparing, fromStrengthBatch);
 
             return false;
         }
@@ -1174,7 +1207,7 @@ private:
      * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
      */
     datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const string fromMethod) {
+            const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ulong analysisStartMicroseconds = GetMicrosecondCount();
         this.liveJpyConversion.clear();
         bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());
@@ -1190,7 +1223,7 @@ private:
             );
             LogUtil::printMethodEnd(this.logger, fromMethod, false);
 
-            this.finishPendingUpdate(fromStarted, updateRetry);
+            this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);
 
             return 0;
         }
@@ -1206,7 +1239,7 @@ private:
 
         if (analysisEndBarTime == 0) {
             this.invalidateElliotPanelComparison();
-            this.finishPendingUpdate(fromStarted, updateRetry);
+            this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);
 
             return 0;
         }
@@ -1226,17 +1259,17 @@ private:
      */
     void processAnalyzedBar(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const string fromMethod) {
+            const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
         if (this.lastProcessedBarTime == fromCurrentBarTime) {
-            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNormal, fromMethod);
+            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNormal, fromMethod, fromStrengthBatch);
 
             return;
         }
 
         if (this.deferAnalyzedBarIfNeeded(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
-                fromStarted, fromMethod)) {
+                fromStarted, fromMethod, fromStrengthBatch)) {
             return;
         }
 
@@ -1248,7 +1281,7 @@ private:
         this.executeNewBarAlert(elliotAll);
 
         this.lastProcessedBarTime = fromCurrentBarTime;
-        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNewBar, fromMethod);
+        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNewBar, fromMethod, fromStrengthBatch);
     }
 
     /**
@@ -1258,7 +1291,7 @@ private:
      */
     bool deferAnalyzedBarIfNeeded(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const string fromMethod) {
+            const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (!this.config.isGapDirectionEnabled(this.marketContext.timeFrame)) {
             return false;
         }
@@ -1272,7 +1305,7 @@ private:
         if (fromStartBarTime != fromCurrentBarTime
                 || (fromExecutionInfo.targetM5BarTime > 0
                     && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {
-            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateRankRefreshWaiting, fromMethod);
+            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateRankRefreshWaiting, fromMethod, fromStrengthBatch);
 
             return true;
         }
@@ -1288,7 +1321,7 @@ private:
             result = updateRankExpired;
         }
 
-        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, result, fromMethod);
+        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, result, fromMethod, fromStrengthBatch);
 
         return true;
     }
@@ -1422,7 +1455,7 @@ private:
         }
 
         ulong startMicroseconds = this.chartController.startSlowOperation();
-        this.beginCurrencyStrengthRedrawBatch();
+        ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
         this.rankDeltaBand.draw(this.chartRedrawSchedule.isPending());
         if (this.currencyStrengthController != NULL) {
             this.currencyStrengthController.reposition();
@@ -1433,7 +1466,7 @@ private:
             this.completeRedraw();
         }
 
-        this.endCurrencyStrengthRedrawBatch();
+        strengthBatch.finish();
         this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
     }
 };

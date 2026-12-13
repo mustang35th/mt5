@@ -160,7 +160,7 @@ public class Fixture {
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
-        from test_elliot_panel import scoped_class_fixture
+        from test_elliot_panel import scoped_class_fixture, strength_batch_scope
         batch = scoped_class_fixture(controller.replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         band_methods = ""
@@ -246,8 +246,11 @@ public class Controller : Api {
  }
  void completeRedraw(){redraws++;trace+="redraw ";}
  void prepareDatabaseAlertDisplay(){}
- void beginCurrencyStrengthRedrawBatch(){}
- void endCurrencyStrengthRedrawBatch(){}
+ class ZigZagElliotStrengthBatch : IDisposable {
+  public ZigZagElliotStrengthBatch(Dependency strength,Dependency chart){}
+  public void finish(){}
+  public void Dispose(){}
+ }
 '''
         for name, signature in (
             ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
@@ -257,6 +260,8 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
+            if name == "processChartChange":
+                body = strength_batch_scope(body)
             if name == "onTimer":
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
                                     "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"

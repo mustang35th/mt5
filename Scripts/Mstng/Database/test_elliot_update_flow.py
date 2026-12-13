@@ -2,8 +2,14 @@
 import re
 import unittest
 
-from test_elliot_panel import syntax
+from test_elliot_panel import scoped_class_fixture, strength_batch_scope, syntax
 from test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+def strength_batch_fixture():
+    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+    source = source.replace("CurrencyStrengthPairRankController *", "Strength ").replace("ElliotChartController *", "Chart ")
+    return scoped_class_fixture(source, "ZigZagElliotStrengthBatch").replace(": MqlApi,", ": Api,")
 
 
 def update_methods():
@@ -26,7 +32,13 @@ def update_methods():
         ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
         ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
     ):
-        methods += signature + '{' + syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}\n'
+        body = syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
+        if name == 'execute':
+            body = strength_batch_scope(body)
+        if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate', 'processAnalyzedBar',
+                    'deferAnalyzedBarIfNeeded', 'finishPendingUpdate', 'finishDrawnUpdate'):
+            signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
+        methods += signature + '{' + body + '}\n'
     timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
     methods += 'class ElliotAnalysisDebugTiming : Api {bool enabled;long startTime;'
     for operation in ('begin', 'finish'):
@@ -47,7 +59,7 @@ public class Api {
  public static List<string> events=new List<string>();
  public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;
  public static bool ready=true,analysisOk=true,gap,waiting,expired;
- public const int stageStrengthUpdate=1,stageElliotAnalysis=2,TIME_SECONDS=1;
+ public const int stageStrengthUpdate=1,stageElliotAnalysis=2,stageRedraw=3,TIME_SECONDS=1;
  public static ulong GetMicrosecondCount(){return 100;}
  public static ulong GetTickCount64(){return 10;}
  public static int tickReads;
@@ -63,7 +75,10 @@ public class Api {
 }
 public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;}
 public class CurrencyStrengthExecutionInfo {public long targetM5BarTime=1200;}
+public class DrawChartRedrawBatch : Api {public static void request(int id){events.Add("fallback");}}
 public class Strength : Api {
+ public void beginRedrawBatch(){events.Add("begin");}
+ public virtual void endRedrawBatch(bool force){events.Add("release");}
  public CurrencyStrengthExecutionInfo info=new CurrencyStrengthExecutionInfo();
  public void update(){events.Add("strength");}
  public CurrencyStrengthExecutionInfo getExecutionInfo(){return info;}
@@ -83,7 +98,11 @@ public class Stats {
 }
 public class Chart : Api {
  public void recordProcessingTime(int index,ulong elapsed,bool ok,string state){Check(index==0,"analysis metric");events.Add("status:"+ok+":"+state);}
- public void completeSlowOperation(int stage,ulong started){}
+ public int redrawMeasurements;
+ public ulong startSlowOperation(){return 10;}
+ public void completeSlowOperation(int stage,ulong started){
+  if(stage==stageRedraw){Check(started==10,"redraw timer");redrawMeasurements++;}
+ }
  public void drawAll(ElliotAll value){events.Add("draw");}
  public bool backgroundEnabled=true;
  public bool isM1EntryBackgroundEnabled(){return backgroundEnabled;}
@@ -220,9 +239,10 @@ public class Fixture {
 
     def test_analysis_and_chart_redraw_order(self):
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-        source = API + r'''
+        source = API + strength_batch_fixture() + r'''
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
-public class Layer : Api {
+public class Layer : Strength {
+ public override void endRedrawBatch(bool force){events.Add(force?"flush":"end");}
  public bool saved;
  public void update(long bar,long now,string server){events.Add("db");}
  public void redraw(long now){events.Add("labels");}
@@ -238,29 +258,44 @@ public class Layers : Api {
  Chart chartController=new Chart();
  Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
  Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
- void beginCurrencyStrengthRedrawBatch(){events.Add("begin");}
- void endCurrencyStrengthRedrawBatch(bool force){events.Add(force?"flush":"end");}
+ void drawAnalysis(){
+  using(var batch=new ZigZagElliotStrengthBatch(currencyStrengthController,chartController)){
+   completeAnalysisDraw(1200,batch);
+  }
+ }
  void updateElliotPanelLive(){events.Add("live");}
 '''
-        for name, args in (('completeAnalysisDraw', 'long fromBarTime'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('completeRedraw', '')):
-            source += 'void ' + name + '(' + args + '){' + syntax(method(controller, name)) + '}\n'
+        for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('completeRedraw', '')):
+            body = syntax(method(controller, name))
+            if name == 'completeRedraw':
+                body = strength_batch_scope(body)
+            source += 'void ' + name + '(' + args + '){' + body + '}\n'
         source += r'''
  public static string Run(){
-  var layers=new Layers();layers.elliotPanel.saved=true;layers.completeAnalysisDraw(1200);
-  Check(string.Join(",",events)=="db,strength,markers,front,live,saved,flush","saved analysis");
+  var layers=new Layers();layers.elliotPanel.saved=true;layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
   events.Clear();layers.completeRedraw();
   Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
-  events.Clear();layers.elliotPanel.saved=false;Util.tester=true;layers.completeAnalysisDraw(1200);
-  Check(string.Join(",",events)=="db,strength,markers,front,live,end","tester live analysis");
+  events.Clear();layers.elliotPanel.saved=false;Util.tester=true;layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,db,strength,markers,front,live,end","tester live analysis");
   events.Clear();layers.databaseAlertDisplayController=layers.currencyStrengthController=layers.elliotPanel=null;
-  layers.completeRedraw();Check(string.Join(",",events)=="begin,flush","disabled layers");
+  layers.completeRedraw();Check(string.Join(",",events)=="fallback","disabled layers request chart redraw");
+  events.Clear();
+  var strength=new Layer();var chart=new Chart();
+  using(var outer=new ZigZagElliotStrengthBatch(strength,chart)){
+   using(var inner=new ZigZagElliotStrengthBatch(strength,chart)){inner.finish(true);inner.finish();}
+  }
+  Check(string.Join(",",events)=="begin,begin,flush,end" && chart.redrawMeasurements==2,"nested scopes release and time exactly once");
+  events.Clear();
+  using(var batch=new ZigZagElliotStrengthBatch(null,null)){batch.finish(true);batch.finish(true);}
+  Check(string.Join(",",events)=="fallback","forced fallback is idempotent");
   return "OK";
  }
 }'''
         self.assertIn("OK", run_csharp(source, "[Layers]::Run()"))
 
     def test_failure_retry_completion_order_and_processed_bar(self):
-        source = API + r'''
+        source = API + strength_batch_fixture() + r'''
 public class Fixture : Api {
  const string __FUNCTION__="execute";
  MarketContext marketContext=new MarketContext();Config config=new Config();Logger logger=new Logger();
@@ -271,9 +306,7 @@ public class Fixture : Api {
  int comparisonInvalidations;
  void invalidateElliotPanelComparison(){comparisonInvalidations++;}
  bool isAnalysisDataReady(){events.Add("readiness");return ready;}
- void beginCurrencyStrengthRedrawBatch(){events.Add("begin");}
- void endCurrencyStrengthRedrawBatch(){events.Add("release");}
- void completeAnalysisDraw(long bar){events.Add("completeDraw");endCurrencyStrengthRedrawBatch();}
+ void completeAnalysisDraw(long bar,ZigZagElliotStrengthBatch batch){events.Add("completeDraw");batch.finish();}
  Stats updateTimingStats=new Stats();
  void logTesterProgress(string reason){
   if(events.Count==0){events.Add("progress");return;}
@@ -310,7 +343,9 @@ public class Fixture : Api {
   execute();
   Check(comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
   int releases=events.FindAll(value=>value=="release").Count;
-  Check(releases==((test==1||test==2)?0:1),"exactly one release for an opened batch");
+  int scopes=(test==1||test==2)?0:1;
+  Check(chartController.redrawMeasurements==scopes,"exactly one redraw measurement per scope");
+  Check(releases==(test==14?0:scopes) && events.FindAll(value=>value=="begin").Count==releases,"balanced strength batch");
   bool completes=test==0||test==7||test>=8&&test<=13||test>=15;
   Check(events.Contains("completeDraw")==completes,"draw completion coverage");
   bool entry=test==0||test==12||test==13||test==16||test==17;
