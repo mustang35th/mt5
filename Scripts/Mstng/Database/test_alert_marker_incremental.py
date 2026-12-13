@@ -118,12 +118,12 @@ class IncrementalSqlTests(unittest.TestCase):
 class IncrementalRuntimeTests(unittest.TestCase):
     def test_controller_updates_metadata_only_after_success_and_keeps_full_deadline(self):
         update = syntax(method(display_tests.DISPLAY, "update"))
-        update = update.replace("previousKnownTime, selectedRunId)", "previousKnownTime, ref selectedRunId)")
         for name, signature in (
             ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer)"),
             ("buildMarkerReadRequest", "void buildMarkerReadRequest(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadRequest fromRequest)"),
-            ("reloadMarkers", "bool reloadMarkers(ulong fromNowTick,long fromRefreshTime,long fromPreviousKnownTime,ref long fromSelectedRunId)"),
-            ("updateMarkerStatus", "void updateMarkerStatus(long fromSelectedRunId,string fromMethod)"),
+            ("reloadMarkers", "bool reloadMarkers(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadResult fromResult)"),
+            ("countUnavailableMarkers", "int countUnavailableMarkers()"),
+            ("acceptMarkerRead", "void acceptMarkerRead(AlertMarkerReadResult fromResult,ulong fromNowTick,string fromMethod)"),
         ):
             update += "}\n" + signature + "{" + syntax(method(display_tests.DISPLAY, name))
         update = qualify_actions(update)
@@ -133,8 +133,8 @@ class IncrementalRuntimeTests(unittest.TestCase):
         update = update.replace("(int)this.allRuns", "Convert.ToInt32(this.allRuns)")
         update = update.replace("this.config.useCommonFolder, error)", "this.config.useCommonFolder, ref error)")
         update = re.sub(r'(AlertMarkerRead\w+) (\w+);', r'\1 \2 = new \1();', update)
-        update = update.replace("ensureReader(result.error)", "ensureReader(ref result.error)")
-        update = update.replace("request, result, loadedMarkers)", "request, result, ref loadedMarkers)")
+        update = update.replace("ensureReader(fromResult.error)", "ensureReader(ref fromResult.error)")
+        update = update.replace("request, fromResult, loadedMarkers)", "request, fromResult, ref loadedMarkers)")
         update = update.replace("__FUNCTION__", '"update"')
         types = ""
         for name in ("AlertMarkerReadRequest", "AlertMarkerReadResult"):
@@ -161,7 +161,7 @@ public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public 
 public class Context {public string symbolName="USDJPY";public int timeFrame=60,digits=3;}
 public class Config {public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
 public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
-public class Logger {public void info(string name,string text){} }
+public class Logger {public int notices;public void info(string name,string text){notices++;} }
 public class Reader {
  public bool readMarkerChanges(AlertMarkerReadRequest fromRequest,AlertMarkerReadResult fromResult,
   ref ZigZagElliotAlertHistoryMarker[] fromMarkers){''' + adapter + r'''}
@@ -229,18 +229,24 @@ public class Fixture {
   tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
   update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
   Check(markers.Length==2 && markerReadState.getMaxId()==2 && markerReadState.fullReadTick==1000 && markerReadState.getSchemaVersion()==3,"delta retains prefix and deadline");
+  Check(logger.notices==1 && lastUnavailableCount==0,"unchanged status only logs initial read");
   tick=121000;reader.fail=true;reader.maximum=3;update(1320,1370,"A");
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==2 && markers.Length==2,"failed read preserves cache but invalidates reuse");
+  Check(lastError=="failed" && markerReadState.getResolvedRunId()==1 && logger.notices==1,"failure does not accept results");
   update(1320,1375,"A");Check(reader.calls==3 && redraws==3,"failed read still waits for next bar");
   reader.fail=false;tick=181000;update(1380,1430,"A");
   Check(reader.refresh==0 && markerReadState.fullReadTick==181000 && markers.Length==1,"retry full replaces prefix");
+  Check(lastError=="" && logger.notices==2,"recovery logged once and error cleared");
+  reader.rows[0].available=false;
   tick=781000;update(1440,1490,"A");Check(reader.refresh==0 && markerReadState.fullReadTick==781000,"full deadline");
+  Check(lastUnavailableCount==1 && logger.notices==3,"changed unavailable count logged");
   tick=782000;reader.rows=new ZigZagElliotAlertHistoryMarker[0];update(1440,1490,"B");
   Check(reader.refresh==0 && reader.requestedRun==0 && markers.Length==0,"server change clears cache and run");
   tick=783000;update(1200,1250,"B");Check(reader.refresh==0,"time rollback");
   update(0,0,"");Check(!markerReadState.cacheValid && markers.Length==0 && redraws==7,"unavailable context");
   reader.maximum=4;failAllocation=true;tick=784000;update(1260,1310,"B");
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==3 && markerReadState.fullReadTick==783000 && markers.Length==0 && redraws==8,"failed merge cannot accept read metadata");
+  Check(markerReadState.getResolvedRunId()==0 && lastError!="","failed merge does not switch Run");
   failAllocation=false;tick=785000;update(1320,1370,"B");
   Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.getMaxId()==4 && markerReadState.fullReadTick==785000,"merge failure retries full");
   update(1320,1360,"B");

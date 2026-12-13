@@ -183,9 +183,9 @@ public:
         datetime refreshTime = this.getMarkerRefreshTime(nowTick);
         datetime previousKnownTime = this.markerReadState.beginRead(fromBarTime, fromKnownTime, fromSourceServer);
 
-        long selectedRunId = 0;
-        if (this.reloadMarkers(nowTick, refreshTime, previousKnownTime, selectedRunId)) {
-            this.updateMarkerStatus(selectedRunId, __FUNCTION__);
+        AlertMarkerReadResult result;
+        if (this.reloadMarkers(refreshTime, previousKnownTime, result)) {
+            this.acceptMarkerRead(result, nowTick, __FUNCTION__);
         }
 
         this.redraw(fromKnownTime);
@@ -321,23 +321,23 @@ private:
     }
 
     /**
-     * 対象Runの差分を読み込み、マーカー配列への反映に成功した場合だけ読込位置を確定する。
+     * 対象Runの差分を取得し、マーカー配列への反映まで成功した場合だけtrueを返す。
+     * 読取失敗時は既存表示を残す。配列の確保に失敗した場合は不完全な配列を破棄する。
      */
-    bool reloadMarkers(const ulong fromNowTick, const datetime fromRefreshTime,
-            const datetime fromPreviousKnownTime, long &fromSelectedRunId) {
+    bool reloadMarkers(const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
+            AlertMarkerReadResult &fromResult) {
         AlertMarkerReadRequest request;
         this.buildMarkerReadRequest(fromRefreshTime, fromPreviousKnownTime, request);
 
-        AlertMarkerReadResult result;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
-        if (!this.ensureReader(result.error) || !this.reader.readMarkerChanges(request, result, loadedMarkers)) {
+        if (!this.ensureReader(fromResult.error) || !this.reader.readMarkerChanges(request, fromResult, loadedMarkers)) {
             this.closeReader();
-            this.reportError(result.error);
+            this.reportError(fromResult.error);
 
             return false;
         }
 
-        if (!this.mergeMarkerChanges(loadedMarkers, result.readStart)) {
+        if (!this.mergeMarkerChanges(loadedMarkers, fromResult.readStart)) {
             this.markerReadState.invalidate();
             ArrayFree(this.markers);
             this.reportError("DBアラート表示のメモリを確保できません。");
@@ -345,16 +345,13 @@ private:
             return false;
         }
 
-        fromSelectedRunId = result.resolvedRunId;
-        this.markerReadState.accept(result.maxId, result.schemaVersion, result.readStart, fromNowTick);
-
         return true;
     }
 
     /**
-     * 読込成功時のRunと表示値不足件数を記録し、状態の変化を通知する。
+     * 反映済みの配列から表示値不足の件数を求める。
      */
-    void updateMarkerStatus(const long fromSelectedRunId, const string fromMethod) {
+    int countUnavailableMarkers() {
         int unavailableCount = 0;
         for (int i = 0; i < ArraySize(this.markers); i++) {
             if (!this.markers[i].available) {
@@ -362,16 +359,25 @@ private:
             }
         }
 
-        if (this.lastError != "" || this.markerReadState.getResolvedRunId() != fromSelectedRunId
+        return unavailableCount;
+    }
+
+    /**
+     * 前回成功時のRun・件数と比較してから、今回の差分位置と表示状態をまとめて確定する。
+     */
+    void acceptMarkerRead(const AlertMarkerReadResult &fromResult, const ulong fromNowTick, const string fromMethod) {
+        int unavailableCount = this.countUnavailableMarkers();
+        if (this.lastError != "" || this.markerReadState.getResolvedRunId() != fromResult.resolvedRunId
                 || this.lastUnavailableCount != unavailableCount) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
-                fromSelectedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
+                fromResult.resolvedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
                 ArraySize(this.markers), unavailableCount, this.sourceMode, this.markerReadState.getSourceServer()));
         }
 
-        this.lastError = "";
+        this.markerReadState.accept(fromResult.maxId, fromResult.schemaVersion, fromResult.readStart, fromNowTick);
+        this.markerReadState.setResolvedRunId(fromResult.resolvedRunId);
         this.lastUnavailableCount = unavailableCount;
-        this.markerReadState.setResolvedRunId(fromSelectedRunId);
+        this.lastError = "";
     }
 
     /**
