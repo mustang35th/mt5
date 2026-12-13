@@ -1,4 +1,10 @@
-﻿#property strict
+﻿//+------------------------------------------------------------------+
+//|                                     M5EaTradePolicySmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#property strict
 
 #include <MstngM5Ea\Trade\M5EaTradePolicy.mqh>
 

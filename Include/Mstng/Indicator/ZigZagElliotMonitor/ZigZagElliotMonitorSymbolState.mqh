@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_SYMBOL_STATE_MQH
+﻿//+------------------------------------------------------------------+
+//|                               ZigZagElliotMonitorSymbolState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_SYMBOL_STATE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_SYMBOL_STATE_MQH
 
 #include <Mstng\Common\MarketContext.mqh>

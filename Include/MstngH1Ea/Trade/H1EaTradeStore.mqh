@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_TRADE_H1EATRADESTORE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                               H1EaTradeStore.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_TRADE_H1EATRADESTORE_MQH
 #define MSTNGH1EA_TRADE_H1EATRADESTORE_MQH
 
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_RUNTIME_MONITORSTATE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                             H1EaMonitorState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_RUNTIME_MONITORSTATE_MQH
 #define MSTNGH1EA_RUNTIME_MONITORSTATE_MQH
 
 /**

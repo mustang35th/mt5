@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_RUNTIME_RESTORATIONSTATE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         H1EaRestorationState.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_RUNTIME_RESTORATIONSTATE_MQH
 #define MSTNGH1EA_RUNTIME_RESTORATIONSTATE_MQH
 
 #include <Mstng\Database\Entity\H1EaRunEntity.mqh>

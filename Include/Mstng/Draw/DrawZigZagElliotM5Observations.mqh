@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
+﻿//+------------------------------------------------------------------+
+//|                               DrawZigZagElliotM5Observations.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_M5_OBSERVATIONS_MQH
 
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>

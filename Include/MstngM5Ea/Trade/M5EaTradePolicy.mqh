@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_TRADE_POLICY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              M5EaTradePolicy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_TRADE_POLICY_MQH
 #define MSTNGM5EA_TRADE_POLICY_MQH
 
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>

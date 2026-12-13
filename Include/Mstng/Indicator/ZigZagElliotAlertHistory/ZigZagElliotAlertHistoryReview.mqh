@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_REVIEW_MQH
+﻿//+------------------------------------------------------------------+
+//|                               ZigZagElliotAlertHistoryReview.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_REVIEW_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_REVIEW_MQH
 
 #include <Mstng\Database\Service\ZigZagElliotAlertReviewStore.mqh>

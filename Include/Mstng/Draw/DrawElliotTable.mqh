@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ELLIOT_TABLE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              DrawElliotTable.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_TABLE_MQH
 #define MSTNG_DRAW_ELLIOT_TABLE_MQH
 
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>

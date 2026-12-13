@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_ENTITY_H1_EA_DECISION_ENTITY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                           H1EaDecisionEntity.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_ENTITY_H1_EA_DECISION_ENTITY_MQH
 #define MSTNG_DATABASE_ENTITY_H1_EA_DECISION_ENTITY_MQH
 
 /**

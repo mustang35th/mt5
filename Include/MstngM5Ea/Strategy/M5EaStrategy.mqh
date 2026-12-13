@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_STRATEGY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                 M5EaStrategy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_STRATEGY_MQH
 #define MSTNGM5EA_STRATEGY_MQH
 
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>

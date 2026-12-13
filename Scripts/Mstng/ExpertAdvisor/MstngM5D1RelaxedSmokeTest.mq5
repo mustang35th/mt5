@@ -1,3 +1,9 @@
+//+------------------------------------------------------------------+
+//|                                    MstngM5D1RelaxedSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
 #property strict
 
 // Compile the real comparison entry point and its actual strategy adapter first.

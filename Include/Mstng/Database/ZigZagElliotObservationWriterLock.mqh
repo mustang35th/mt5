@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_ZIGZAG_ELLIOT_OBSERVATION_WRITER_LOCK_MQH
+﻿//+------------------------------------------------------------------+
+//|                            ZigZagElliotObservationWriterLock.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_ZIGZAG_ELLIOT_OBSERVATION_WRITER_LOCK_MQH
 #define MSTNG_DATABASE_ZIGZAG_ELLIOT_OBSERVATION_WRITER_LOCK_MQH
 
 /**

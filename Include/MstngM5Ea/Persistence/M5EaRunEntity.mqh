@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_PERSISTENCE_RUNENTITY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                M5EaRunEntity.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_PERSISTENCE_RUNENTITY_MQH
 #define MSTNGM5EA_PERSISTENCE_RUNENTITY_MQH
 
 /**

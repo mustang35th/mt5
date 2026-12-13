@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ZIGZAG_LINE_CACHE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                          DrawZigZagLineCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ZIGZAG_LINE_CACHE_MQH
 #define MSTNG_DRAW_ZIGZAG_LINE_CACHE_MQH
 
 #include <Mstng\Constant\Constant.mqh>

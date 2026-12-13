@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_EMA200_STYLE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                  Ema200Style.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_EMA200_STYLE_MQH
 #define MSTNG_EMA200_STYLE_MQH
 
 /**

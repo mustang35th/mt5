@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGEACOMMON_RUNTIME_EACLOCK_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                      EaClock.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGEACOMMON_RUNTIME_EACLOCK_MQH
 #define MSTNGEACOMMON_RUNTIME_EACLOCK_MQH
 
 #include <Mstng\Util\Util.mqh>

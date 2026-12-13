@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ELLIOT_ZIGZAG_PRICE_DATA_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              ZigZagPriceData.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_ZIGZAG_PRICE_DATA_MQH
 #define MSTNG_ELLIOT_ZIGZAG_PRICE_DATA_MQH
 
 #include <Mstng\Common\MarketContext.mqh>

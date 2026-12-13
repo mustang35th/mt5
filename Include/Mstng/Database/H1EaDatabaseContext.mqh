@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_H1_EA_DATABASE_CONTEXT_MQH
+﻿//+------------------------------------------------------------------+
+//|                                          H1EaDatabaseContext.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_H1_EA_DATABASE_CONTEXT_MQH
 #define MSTNG_DATABASE_H1_EA_DATABASE_CONTEXT_MQH
 
 #include <Mstng\Database\Dao\H1EaDecisionDao.mqh>

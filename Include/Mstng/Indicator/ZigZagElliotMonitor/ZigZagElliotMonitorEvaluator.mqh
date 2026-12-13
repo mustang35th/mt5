@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
+﻿//+------------------------------------------------------------------+
+//|                                 ZigZagElliotMonitorEvaluator.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>

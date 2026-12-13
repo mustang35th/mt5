@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_PERSISTENCE_DATABASECONTEXT_MQH
+﻿//+------------------------------------------------------------------+
+//|                                          M5EaDatabaseContext.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_PERSISTENCE_DATABASECONTEXT_MQH
 #define MSTNGM5EA_PERSISTENCE_DATABASECONTEXT_MQH
 
 #include <Mstng\Database\SqliteDatabase.mqh>

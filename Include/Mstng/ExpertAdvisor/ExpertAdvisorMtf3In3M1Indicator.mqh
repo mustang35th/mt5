@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_M1_INDICATOR_MQH
+﻿//+------------------------------------------------------------------+
+//|                              ExpertAdvisorMtf3In3M1Indicator.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_M1_INDICATOR_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_M1_INDICATOR_MQH
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1.mqh>

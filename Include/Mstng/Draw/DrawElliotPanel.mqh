@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              DrawElliotPanel.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
 #include <Mstng\Draw\ElliotPanelControls.mqh>

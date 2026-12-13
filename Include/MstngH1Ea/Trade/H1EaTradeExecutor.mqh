@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_TRADE_H1EATRADEEXECUTOR_MQH
+﻿//+------------------------------------------------------------------+
+//|                                            H1EaTradeExecutor.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_TRADE_H1EATRADEEXECUTOR_MQH
 #define MSTNGH1EA_TRADE_H1EATRADEEXECUTOR_MQH
 
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>

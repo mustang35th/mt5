@@ -1,3 +1,9 @@
+//+------------------------------------------------------------------+
+//|                                             MstngM5D1Relaxed.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
 #property strict
 #property version "1.05"
 #property description "テスター専用 / D1方向一致なし / その他はMstngM5Eaと共通"

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_RUNTIME_TEXTUTIL_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                 H1EaTextUtil.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_RUNTIME_TEXTUTIL_MQH
 #define MSTNGH1EA_RUNTIME_TEXTUTIL_MQH
 
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>

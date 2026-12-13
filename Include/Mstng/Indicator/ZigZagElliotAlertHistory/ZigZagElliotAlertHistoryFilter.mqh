@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_FILTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                               ZigZagElliotAlertHistoryFilter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_FILTER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_FILTER_MQH
 
 /**

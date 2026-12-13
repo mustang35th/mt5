@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         ElliotWaveStatistics.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_MQH
 #define MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_MQH
 
 #include <Mstng\Analysis\ElliotH4WaveStatisticsData.mqh>

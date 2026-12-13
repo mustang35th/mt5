@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_HISTORY_EMA200_MQH
+﻿//+------------------------------------------------------------------+
+//|                                    ZigZagElliotHistoryEma200.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_HISTORY_EMA200_MQH
 #define MSTNG_ZIGZAG_ELLIOT_HISTORY_EMA200_MQH
 
 #include <Mstng\Indicator\Ema200Style.mqh>

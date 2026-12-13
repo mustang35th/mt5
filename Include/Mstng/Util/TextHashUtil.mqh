@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_UTIL_TEXT_HASH_UTIL_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                 TextHashUtil.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_UTIL_TEXT_HASH_UTIL_MQH
 #define MSTNG_UTIL_TEXT_HASH_UTIL_MQH
 
 /**

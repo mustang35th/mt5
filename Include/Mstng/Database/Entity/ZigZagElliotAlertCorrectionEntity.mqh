@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_CORRECTION_ENTITY_MQH
+﻿//+------------------------------------------------------------------+
+//|                            ZigZagElliotAlertCorrectionEntity.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_CORRECTION_ENTITY_MQH
 #define MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_CORRECTION_ENTITY_MQH
 
 /**

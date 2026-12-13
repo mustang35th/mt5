@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_CONTROLLER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                               H1EaController.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_CONTROLLER_MQH
 #define MSTNGH1EA_CONTROLLER_MQH
 
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>

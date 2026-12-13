@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_INITIAL_STOP_LOSS_DECISION_MQH
+﻿//+------------------------------------------------------------------+
+//|                                  H1EaInitialStopLossDecision.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_INITIAL_STOP_LOSS_DECISION_MQH
 #define MSTNGH1EA_INITIAL_STOP_LOSS_DECISION_MQH
 
 #include <MstngEaCommon\Runtime\EaInitialStopLossDecision.mqh>

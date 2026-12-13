@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
+﻿//+------------------------------------------------------------------+
+//|                           ZigZagElliotAlertHistoryController.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>

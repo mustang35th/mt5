@@ -1,4 +1,10 @@
-﻿#property strict
+﻿//+------------------------------------------------------------------+
+//|                                    M15EaPersistenceSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#property strict
 #property version "1.00"
 
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>

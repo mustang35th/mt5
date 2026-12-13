@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_DELTA_CLEANUP_MQH
+﻿//+------------------------------------------------------------------+
+//|                         DrawCurrencyStrengthRankDeltaCleanup.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_DELTA_CLEANUP_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_RANK_DELTA_CLEANUP_MQH
 
 #include <Mstng\Constant\Constant.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
+﻿//+------------------------------------------------------------------+
+//|                     CurrencyStrengthRankGapDirectionProvider.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_PROVIDER_MQH
 
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>

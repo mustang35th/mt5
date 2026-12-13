@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_SCHEDULE_MQH
+﻿//+------------------------------------------------------------------+
+//|                          DrawCurrencyStrengthRankGapSchedule.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_SCHEDULE_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_SCHEDULE_MQH
 
 /**

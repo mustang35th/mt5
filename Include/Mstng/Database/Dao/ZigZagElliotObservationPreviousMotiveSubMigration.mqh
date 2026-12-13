@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZZE_OBSERVATION_PREVIOUS_MOTIVE_SUB_MIGRATION_MQH
+﻿//+------------------------------------------------------------------+
+//|            ZigZagElliotObservationPreviousMotiveSubMigration.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_OBSERVATION_PREVIOUS_MOTIVE_SUB_MIGRATION_MQH
 #define MSTNG_ZZE_OBSERVATION_PREVIOUS_MOTIVE_SUB_MIGRATION_MQH
 
 #include <Mstng\Log\Logger.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_GMMA_CONFIRMED_BAR_CACHE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                        GmmaConfirmedBarCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_GMMA_CONFIRMED_BAR_CACHE_MQH
 #define MSTNG_GMMA_CONFIRMED_BAR_CACHE_MQH
 
 /**

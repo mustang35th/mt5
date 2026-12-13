@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_SAVED_ADAPTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      ElliotPanelSavedAdapter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_PANEL_SAVED_ADAPTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_SAVED_ADAPTER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>

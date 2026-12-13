@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_STRATEGY_DECISION_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         H1EaStrategyDecision.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_STRATEGY_DECISION_MQH
 #define MSTNGH1EA_STRATEGY_DECISION_MQH
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>

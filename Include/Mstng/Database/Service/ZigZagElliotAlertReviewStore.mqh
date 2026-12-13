@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_REVIEW_STORE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                 ZigZagElliotAlertReviewStore.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_REVIEW_STORE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_REVIEW_STORE_MQH
 
 #include <Mstng\Database\SqliteDatabase.mqh>

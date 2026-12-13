@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_UTIL_ELLIOT_HISTORY_PREPARATION_MQH
+﻿//+------------------------------------------------------------------+
+//|                                     ElliotHistoryPreparation.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_UTIL_ELLIOT_HISTORY_PREPARATION_MQH
 #define MSTNG_UTIL_ELLIOT_HISTORY_PREPARATION_MQH
 
 #include <Mstng\Util\Util.mqh>

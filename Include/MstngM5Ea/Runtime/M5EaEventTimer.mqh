@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_RUNTIME_EVENTTIMER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                               M5EaEventTimer.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_RUNTIME_EVENTTIMER_MQH
 #define MSTNGM5EA_RUNTIME_EVENTTIMER_MQH
 
 #include <MstngEaCommon\Runtime\EaClock.mqh>

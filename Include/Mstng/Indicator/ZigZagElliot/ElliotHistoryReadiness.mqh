@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_INDICATOR_ELLIOT_HISTORY_READINESS_MQH
+﻿//+------------------------------------------------------------------+
+//|                                       ElliotHistoryReadiness.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_ELLIOT_HISTORY_READINESS_MQH
 #define MSTNG_INDICATOR_ELLIOT_HISTORY_READINESS_MQH
 
 #include <Mstng\Common\MarketContext.mqh>

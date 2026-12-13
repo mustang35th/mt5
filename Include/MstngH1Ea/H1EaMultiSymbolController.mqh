@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_MULTISYMBOLCONTROLLER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                    H1EaMultiSymbolController.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_MULTISYMBOLCONTROLLER_MQH
 #define MSTNGH1EA_MULTISYMBOLCONTROLLER_MQH
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
+﻿//+------------------------------------------------------------------+
+//|                ZigZagElliotAlertCorrectionTimeFrameMigration.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 #define MSTNG_DATABASE_DAO_ALERT_CORRECTION_TIME_FRAME_MIGRATION_MQH
 
 #include <Mstng\Log\Logger.mqh>

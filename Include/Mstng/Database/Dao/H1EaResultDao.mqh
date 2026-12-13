@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_DAO_H1EARESULTDAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                H1EaResultDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_DAO_H1EARESULTDAO_MQH
 #define MSTNG_DATABASE_DAO_H1EARESULTDAO_MQH
 
 #include <Mstng\Database\Dao\H1EaSql.mqh>

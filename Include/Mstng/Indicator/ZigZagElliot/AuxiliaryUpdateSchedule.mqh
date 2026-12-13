@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_AUXILIARY_UPDATE_SCHEDULE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      AuxiliaryUpdateSchedule.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_AUXILIARY_UPDATE_SCHEDULE_MQH
 #define MSTNG_AUXILIARY_UPDATE_SCHEDULE_MQH
 
 /**

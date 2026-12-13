@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_PRICE_HISTORY_SYMBOL_RESOLVER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                   PriceHistorySymbolResolver.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_PRICE_HISTORY_SYMBOL_RESOLVER_MQH
 #define MSTNG_PRICE_HISTORY_SYMBOL_RESOLVER_MQH
 
 /**

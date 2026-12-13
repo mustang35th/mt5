@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_UTIL_PRICE_HISTORY_RANGE_LOADER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      PriceHistoryRangeLoader.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_UTIL_PRICE_HISTORY_RANGE_LOADER_MQH
 #define MSTNG_UTIL_PRICE_HISTORY_RANGE_LOADER_MQH
 
 #include <Mstng\Util\TimeUtil.mqh>

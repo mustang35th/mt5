@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM15EA_CONTROLLER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              M15EaController.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM15EA_CONTROLLER_MQH
 #define MSTNGM15EA_CONTROLLER_MQH
 
 #include <MstngEaCommon\Runtime\EaClock.mqh>

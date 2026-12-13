@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_CONFIG_CONFIG_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                   H1EaConfig.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_CONFIG_CONFIG_MQH
 #define MSTNGH1EA_CONFIG_CONFIG_MQH
 
 #include <Mstng\Common\MarketContext.mqh>

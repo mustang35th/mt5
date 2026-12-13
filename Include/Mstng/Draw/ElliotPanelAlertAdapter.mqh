@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      ElliotPanelAlertAdapter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
 
 #include <Mstng\Draw\ElliotPanelData.mqh>

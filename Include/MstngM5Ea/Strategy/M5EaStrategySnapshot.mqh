@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_STRATEGY_SNAPSHOT_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         M5EaStrategySnapshot.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_STRATEGY_SNAPSHOT_MQH
 #define MSTNGM5EA_STRATEGY_SNAPSHOT_MQH
 
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>

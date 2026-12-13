@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_H4_RANGE_REFERENCE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                  ElliotPanelH4RangeReference.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_PANEL_H4_RANGE_REFERENCE_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_H4_RANGE_REFERENCE_MQH
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>

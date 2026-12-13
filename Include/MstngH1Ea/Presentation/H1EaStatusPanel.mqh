@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_PRESENTATION_STATUSPANEL_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              H1EaStatusPanel.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_PRESENTATION_STATUSPANEL_MQH
 #define MSTNGH1EA_PRESENTATION_STATUSPANEL_MQH
 
 #include <Mstng\Log\Logger.mqh>

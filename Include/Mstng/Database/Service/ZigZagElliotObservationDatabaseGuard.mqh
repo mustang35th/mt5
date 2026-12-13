@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZZE_OBSERVATION_DATABASE_GUARD_MQH
+﻿//+------------------------------------------------------------------+
+//|                         ZigZagElliotObservationDatabaseGuard.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_OBSERVATION_DATABASE_GUARD_MQH
 #define MSTNG_ZZE_OBSERVATION_DATABASE_GUARD_MQH
 
 #include <Mstng\Log\Logger.mqh>

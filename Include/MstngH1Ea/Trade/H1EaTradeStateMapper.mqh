@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_TRADE_H1EATRADESTATEMAPPER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         H1EaTradeStateMapper.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_TRADE_H1EATRADESTATEMAPPER_MQH
 #define MSTNGH1EA_TRADE_H1EATRADESTATEMAPPER_MQH
 
 #include <Mstng\Database\Entity\H1EaTradeEntity.mqh>

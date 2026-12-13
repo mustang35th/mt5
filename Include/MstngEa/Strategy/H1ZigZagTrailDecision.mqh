@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGEA_STRATEGY_H1ZIGZAGTRAILDECISION_MQH
+﻿//+------------------------------------------------------------------+
+//|                                        H1ZigZagTrailDecision.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGEA_STRATEGY_H1ZIGZAGTRAILDECISION_MQH
 #define MSTNGEA_STRATEGY_H1ZIGZAGTRAILDECISION_MQH
 
 #include <MstngEa\Domain\H1ZigZagTrailDecisionResult.mqh>

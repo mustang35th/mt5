@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_SERVICE_H1_EA_PERSISTENCE_SERVICE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                       H1EaPersistenceService.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_SERVICE_H1_EA_PERSISTENCE_SERVICE_MQH
 #define MSTNG_DATABASE_SERVICE_H1_EA_PERSISTENCE_SERVICE_MQH
 
 #include <Mstng\Database\H1EaDatabaseContext.mqh>

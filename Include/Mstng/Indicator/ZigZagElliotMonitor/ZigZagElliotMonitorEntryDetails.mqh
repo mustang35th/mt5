@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_ENTRY_DETAILS_MQH
+﻿//+------------------------------------------------------------------+
+//|                              ZigZagElliotMonitorEntryDetails.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_ENTRY_DETAILS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_ENTRY_DETAILS_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_RUNTIME_OPERATIONLOGGER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                          H1EaOperationLogger.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_RUNTIME_OPERATIONLOGGER_MQH
 #define MSTNGH1EA_RUNTIME_OPERATIONLOGGER_MQH
 
 #include <Mstng\Log\Logger.mqh>

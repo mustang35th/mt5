@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                     ZigZagElliotObservationCaptureMetricsDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
 #define MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
 
 #include <Mstng\Database\Entity\ZigZagElliotObservationCaptureMetricsEntity.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_COORDINATES_MQH
+﻿//+------------------------------------------------------------------+
+//|                       DrawCurrencyStrengthRankGapCoordinates.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_COORDINATES_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_RANK_GAP_COORDINATES_MQH
 
 /**

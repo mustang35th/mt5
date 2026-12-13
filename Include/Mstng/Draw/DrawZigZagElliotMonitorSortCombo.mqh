@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_SORT_COMBO_MQH
+﻿//+------------------------------------------------------------------+
+//|                             DrawZigZagElliotMonitorSortCombo.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_SORT_COMBO_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_SORT_COMBO_MQH
 
 #include <Controls\ComboBox.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_NAVIGATION_MQH
+﻿//+------------------------------------------------------------------+
+//|                        CurrencyStrengthRankHistoryNavigation.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_NAVIGATION_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_NAVIGATION_MQH
 
 #include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>

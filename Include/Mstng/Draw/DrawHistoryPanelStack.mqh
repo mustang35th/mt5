@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_HISTORY_PANEL_STACK_MQH
+﻿//+------------------------------------------------------------------+
+//|                                        DrawHistoryPanelStack.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_HISTORY_PANEL_STACK_MQH
 #define MSTNG_DRAW_HISTORY_PANEL_STACK_MQH
 
 /**

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM15EA_RUNTIME_INSTANCELOCK_MQH
+﻿//+------------------------------------------------------------------+
+//|                                            M15EaInstanceLock.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM15EA_RUNTIME_INSTANCELOCK_MQH
 #define MSTNGM15EA_RUNTIME_INSTANCELOCK_MQH
 
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_H1_POLICY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              Mtf3In3H1Policy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_H1_POLICY_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_H1_POLICY_MQH
 
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>

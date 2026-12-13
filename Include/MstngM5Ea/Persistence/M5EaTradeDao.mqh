@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_PERSISTENCE_TRADEDAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                 M5EaTradeDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_PERSISTENCE_TRADEDAO_MQH
 #define MSTNGM5EA_PERSISTENCE_TRADEDAO_MQH
 
 #include <MstngEaCommon\Runtime\EaTradeState.mqh>

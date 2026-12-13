@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGEACOMMON_RUNTIME_EATEXTUTIL_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                   EaTextUtil.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGEACOMMON_RUNTIME_EATEXTUTIL_MQH
 #define MSTNGEACOMMON_RUNTIME_EATEXTUTIL_MQH
 
 /**

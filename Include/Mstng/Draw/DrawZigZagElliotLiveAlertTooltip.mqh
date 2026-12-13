@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_LIVE_ALERT_TOOLTIP_MQH
+﻿//+------------------------------------------------------------------+
+//|                             DrawZigZagElliotLiveAlertTooltip.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_LIVE_ALERT_TOOLTIP_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_LIVE_ALERT_TOOLTIP_MQH
 
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>

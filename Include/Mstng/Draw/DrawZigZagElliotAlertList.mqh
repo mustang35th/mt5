@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_LIST_MQH
+﻿//+------------------------------------------------------------------+
+//|                                    DrawZigZagElliotAlertList.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_LIST_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_LIST_MQH
 
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>

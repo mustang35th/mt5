@@ -1,3 +1,9 @@
+//+------------------------------------------------------------------+
+//|                                   H1EaTradeExecutorSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
 #property strict
 
 #include <MstngH1Ea\Trade\H1EaTradeExecutor.mqh>

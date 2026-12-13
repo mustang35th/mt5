@@ -1,4 +1,10 @@
-﻿#property version "1.00"
+﻿//+------------------------------------------------------------------+
+//|                                        PriceHistoryPreloader.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#property version "1.00"
 #property script_show_inputs
 #property description "全28通貨ペアの価格履歴を順に準備し、不足した時間足をエキスパートログに表示します。"
 

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_TRADE_H1EAPROTECTIONPOLICY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         H1EaProtectionPolicy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_TRADE_H1EAPROTECTIONPOLICY_MQH
 #define MSTNGH1EA_TRADE_H1EAPROTECTIONPOLICY_MQH
 
 #include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>

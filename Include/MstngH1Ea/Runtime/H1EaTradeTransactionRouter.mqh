@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_RUNTIME_TRADETRANSACTIONROUTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                   H1EaTradeTransactionRouter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_RUNTIME_TRADETRANSACTIONROUTER_MQH
 #define MSTNGH1EA_RUNTIME_TRADETRANSACTIONROUTER_MQH
 
 /**

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                    ElliotChartRedrawSchedule.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 #define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>

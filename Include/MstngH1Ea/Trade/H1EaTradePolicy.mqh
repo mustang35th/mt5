@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_TRADE_POLICY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              H1EaTradePolicy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_TRADE_POLICY_MQH
 #define MSTNGH1EA_TRADE_POLICY_MQH
 
 #include <MstngEa\Strategy\H1ZigZagTrailDecision.mqh>

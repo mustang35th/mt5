@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_ENTITY_MQH
+﻿//+------------------------------------------------------------------+
+//|                  ZigZagElliotObservationCaptureMetricsEntity.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_ENTITY_MQH
 #define MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_ENTITY_MQH
 
 /**

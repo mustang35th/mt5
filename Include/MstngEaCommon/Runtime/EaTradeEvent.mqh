@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGEACOMMON_RUNTIME_EATRADEEVENT_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                 EaTradeEvent.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGEACOMMON_RUNTIME_EATRADEEVENT_MQH
 #define MSTNGEACOMMON_RUNTIME_EATRADEEVENT_MQH
 
 /**

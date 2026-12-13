@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_TEXT_FIT_CACHE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                             DrawTextFitCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_TEXT_FIT_CACHE_MQH
 #define MSTNG_DRAW_TEXT_FIT_CACHE_MQH
 
 /**

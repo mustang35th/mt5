@@ -1,3 +1,9 @@
+//+------------------------------------------------------------------+
+//|                                        H1EaDatabaseSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
 #property version "1.00"
 
 #include <Mstng\Database\Dao\H1EaDecisionDao.mqh>

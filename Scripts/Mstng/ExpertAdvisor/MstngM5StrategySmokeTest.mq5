@@ -1,4 +1,10 @@
-﻿#property strict
+﻿//+------------------------------------------------------------------+
+//|                                     MstngM5StrategySmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#property strict
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>

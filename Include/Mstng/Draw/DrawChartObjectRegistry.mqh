@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      DrawChartObjectRegistry.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 #define MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 
 /**

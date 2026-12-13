@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_TRADE_H1EADEALHISTORY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              H1EaDealHistory.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_TRADE_H1EADEALHISTORY_MQH
 #define MSTNGH1EA_TRADE_H1EADEALHISTORY_MQH
 
 #include <MstngEaCommon\Runtime\EaDealHistory.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM15EA_PERSISTENCE_TRADEEVENTDAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                           M15EaTradeEventDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM15EA_PERSISTENCE_TRADEEVENTDAO_MQH
 #define MSTNGM15EA_PERSISTENCE_TRADEEVENTDAO_MQH
 
 #include <MstngEaCommon\Runtime\EaTradeEvent.mqh>

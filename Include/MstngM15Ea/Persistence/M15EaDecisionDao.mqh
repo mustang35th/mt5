@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM15EA_PERSISTENCE_DECISIONDAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                             M15EaDecisionDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM15EA_PERSISTENCE_DECISIONDAO_MQH
 #define MSTNGM15EA_PERSISTENCE_DECISIONDAO_MQH
 
 #include <MstngM15Ea\Persistence\M15EaDecisionEntity.mqh>

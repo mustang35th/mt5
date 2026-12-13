@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGEACOMMON_RUNTIME_EATRADEPOLICY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                                EaTradePolicy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGEACOMMON_RUNTIME_EATRADEPOLICY_MQH
 #define MSTNGEACOMMON_RUNTIME_EATRADEPOLICY_MQH
 
 #include <Mstng\Elliot\Wave.mqh>

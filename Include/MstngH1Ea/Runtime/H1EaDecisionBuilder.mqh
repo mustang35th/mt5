@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_RUNTIME_DECISIONBUILDER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                          H1EaDecisionBuilder.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_RUNTIME_DECISIONBUILDER_MQH
 #define MSTNGH1EA_RUNTIME_DECISIONBUILDER_MQH
 
 #include <Mstng\Database\Entity\H1EaDecisionEntity.mqh>

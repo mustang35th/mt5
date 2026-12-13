@@ -1,3 +1,9 @@
+//+------------------------------------------------------------------+
+//|                                         M5EaD1RelaxedFactory.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
 #ifndef MSTNGM5EA_STRATEGY_D1_RELAXED_FACTORY_MQH
 #define MSTNGM5EA_STRATEGY_D1_RELAXED_FACTORY_MQH
 

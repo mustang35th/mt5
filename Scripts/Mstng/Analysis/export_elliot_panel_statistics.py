@@ -25,7 +25,14 @@ def build(source=SOURCE):
             return list(csv.DictReader(stream))
     rows=read('details.csv')+[row for row in read('subwaves-by-parent.csv') if row['period']=='COMMON']
     quality={row['symbol']:row for row in read('quality.csv')}
-    lines=['#ifndef MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_DATA_MQH',
+    lines=[
+        '//+------------------------------------------------------------------+',
+        f'//|{TARGET.name:>65} |',
+        '//|                                  Copyright 2026, MetaQuotes Ltd. |',
+        '//|                                             https://www.mql5.com |',
+        '//+------------------------------------------------------------------+',
+        '',
+        '#ifndef MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_DATA_MQH',
         '#define MSTNG_ANALYSIS_ELLIOT_WAVE_STATISTICS_DATA_MQH','',
         '/**',' * 検証済み28ペアのH1値幅統計。生成ファイルのため手修正しない。',
         ' * export_elliot_panel_statistics.pyで再生成し、使用するインジケーターを再コンパイルする。',

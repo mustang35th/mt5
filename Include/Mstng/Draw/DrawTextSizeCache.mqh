@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_TEXT_SIZE_CACHE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                            DrawTextSizeCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_TEXT_SIZE_CACHE_MQH
 #define MSTNG_DRAW_TEXT_SIZE_CACHE_MQH
 
 /**

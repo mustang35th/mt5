@@ -16,7 +16,14 @@ TARGET = ROOT/'Include/Mstng/Analysis/ElliotH4WaveStatisticsData.mqh'
 
 
 def build(root=ROOT):
-    lines = ['#ifndef MSTNG_ANALYSIS_ELLIOT_H4_WAVE_STATISTICS_DATA_MQH',
+    lines = [
+        '//+------------------------------------------------------------------+',
+        f'//|{TARGET.name:>65} |',
+        '//|                                  Copyright 2026, MetaQuotes Ltd. |',
+        '//|                                             https://www.mql5.com |',
+        '//+------------------------------------------------------------------+',
+        '',
+        '#ifndef MSTNG_ANALYSIS_ELLIOT_H4_WAVE_STATISTICS_DATA_MQH',
         '#define MSTNG_ANALYSIS_ELLIOT_H4_WAVE_STATISTICS_DATA_MQH','',
         '/**',' * 全28ペア・共通64か月のH4参考統計。生成ファイルのため手修正しない。',
         ' * export_h4_panel_statistics.pyで再生成する。親波は連続完了、副次波は形状。',

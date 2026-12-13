@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_EXPERT_ADVISOR_MTF3IN3_M5_POLICY_MQH
+﻿//+------------------------------------------------------------------+
+//|                                              Mtf3In3M5Policy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_EXPERT_ADVISOR_MTF3IN3_M5_POLICY_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3IN3_M5_POLICY_MQH
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>

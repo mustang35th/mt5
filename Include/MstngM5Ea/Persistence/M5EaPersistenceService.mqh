@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM5EA_PERSISTENCE_PERSISTENCESERVICE_MQH
+﻿//+------------------------------------------------------------------+
+//|                                       M5EaPersistenceService.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_PERSISTENCE_PERSISTENCESERVICE_MQH
 #define MSTNGM5EA_PERSISTENCE_PERSISTENCESERVICE_MQH
 
 #include <Mstng\Log\Logger.mqh>

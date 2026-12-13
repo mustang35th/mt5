@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_MQH
+﻿//+------------------------------------------------------------------+
+//|                                      DrawZigZagElliotMonitor.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_MONITOR_MQH
 
 #include <Arrays\ArrayObj.mqh>

@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         ElliotTableFormatter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
 #define MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
 
 #include <Mstng\Draw\ElliotTableRowData.mqh>

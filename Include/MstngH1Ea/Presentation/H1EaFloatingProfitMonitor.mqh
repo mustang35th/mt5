@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGH1EA_PRESENTATION_FLOATINGPROFITMONITOR_MQH
+﻿//+------------------------------------------------------------------+
+//|                                    H1EaFloatingProfitMonitor.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGH1EA_PRESENTATION_FLOATINGPROFITMONITOR_MQH
 #define MSTNGH1EA_PRESENTATION_FLOATINGPROFITMONITOR_MQH
 
 #include <Mstng\Database\Entity\H1EaRunEntity.mqh>

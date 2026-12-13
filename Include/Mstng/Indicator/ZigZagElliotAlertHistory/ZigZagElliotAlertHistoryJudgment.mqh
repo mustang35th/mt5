@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_JUDGMENT_MQH
+﻿//+------------------------------------------------------------------+
+//|                             ZigZagElliotAlertHistoryJudgment.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_JUDGMENT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_JUDGMENT_MQH
 
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>

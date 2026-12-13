@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_DATABASE_DAO_H1EATRADEEVENTDAO_MQH
+﻿//+------------------------------------------------------------------+
+//|                                            H1EaTradeEventDao.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_DAO_H1EATRADEEVENTDAO_MQH
 #define MSTNG_DATABASE_DAO_H1EATRADEEVENTDAO_MQH
 
 #include <Mstng\Database\Dao\H1EaSql.mqh>

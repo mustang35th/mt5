@@ -1,4 +1,10 @@
-﻿#ifndef MSTNG_MTF3_IN3_HIGHER_TIME_FRAME_DECISION_MQH
+﻿//+------------------------------------------------------------------+
+//|                               Mtf3In3HigherTimeFrameDecision.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_MTF3_IN3_HIGHER_TIME_FRAME_DECISION_MQH
 #define MSTNG_MTF3_IN3_HIGHER_TIME_FRAME_DECISION_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>

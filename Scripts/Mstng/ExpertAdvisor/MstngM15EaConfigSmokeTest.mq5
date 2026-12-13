@@ -1,4 +1,10 @@
-﻿#property strict
+﻿//+------------------------------------------------------------------+
+//|                                    MstngM15EaConfigSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#property strict
 
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 

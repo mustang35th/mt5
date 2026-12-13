@@ -1,4 +1,10 @@
-﻿#ifndef MSTNGM15EA_RUNTIME_DECISIONBUILDER_MQH
+﻿//+------------------------------------------------------------------+
+//|                                         M15EaDecisionBuilder.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM15EA_RUNTIME_DECISIONBUILDER_MQH
 #define MSTNGM15EA_RUNTIME_DECISIONBUILDER_MQH
 
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
