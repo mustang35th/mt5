@@ -11,11 +11,15 @@ from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, re
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "draw", "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
+            "draw", "prepareMarkerDraw", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
+            "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "shorten",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
+        methods = methods.replace("int fromPeriod, M5ObservationDrawTiming fromTiming)",
+                                  "ref int fromPeriod, M5ObservationDrawTiming fromTiming)", 1)
+        methods = methods.replace("prepareMarkerDraw(fromRecords, period,", "prepareMarkerDraw(fromRecords, ref period,")
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = position_syntax(methods)

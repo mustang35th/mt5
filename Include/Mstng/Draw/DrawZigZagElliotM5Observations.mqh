@@ -135,130 +135,26 @@ public:
             return false;
         }
 
-        this.markerHits.reset();
-        this.markerPositions.reset();
-        this.drawingSucceeded = true;
-        ulong phaseStarted = GetMicrosecondCount();
-        int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        int height = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLayout, phaseStarted);
-        this.chartWidth = width;
-        this.chartHeight = height;
-        if (width <= 0 || height <= 0) {
-            this.markerPositionCache.clear();
-            this.markerObjects.clear();
-            this.clearHover();
-
+        ENUM_TIMEFRAMES period = PERIOD_CURRENT;
+        if (!this.prepareMarkerDraw(fromRecords, period, fromTiming)) {
             return false;
         }
 
-        int recordCount = ArraySize(fromRecords);
-        if (!this.markerHits.reserve(recordCount) || !this.markerPositions.reserve(recordCount)) {
-            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
-            this.markerObjects.clear();
-            this.clearHover();
-
-            return false;
-        }
-
-        ENUM_TIMEFRAMES period = ChartPeriod(this.chartId);
-        if (period == PERIOD_H1 && !this.hourRepresentatives.prepare(fromRecords)) {
-            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
-            this.markerObjects.clear();
-            this.clearHover();
-
-            return false;
-        }
-
-        this.markerObjects.begin(this.chartId);
-        this.selectedTime = 0;
-        if (this.panel != NULL && this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0) {
-            this.selectedTime = this.panel.getSavedTime();
-        }
-
-        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
-        string symbol = ChartSymbol(this.chartId);
-        bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, period);
-        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
-        if (ratesReady) {
-            this.markerPositionCache.prepare(this.chartId, width, height, recordCount,
-                this.markerPriceCache.isSeriesReused());
-        } else {
-            this.markerPositionCache.clear();
-        }
-        M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
+        this.prepareMarkerPositions(fromRecords, period, fromTiming);
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
-        if (ratesReady) {
-            // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
-            bool hourly = period == PERIOD_H1;
-            int targetCount = recordCount;
-            if (hourly) {
-                targetCount = this.hourRepresentatives.getCount();
-            }
+        this.drawPreparedMarkers(fromRecords, period, fromTiming);
 
-            for (int i = 0; i < targetCount; i++) {
-                int markerIndex = i;
-                if (hourly) {
-                    markerIndex = this.hourRepresentatives.getRecordIndex(i);
-                }
-
-                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
-                    width, height, period, fromTiming);
-                if (!positioned && fromTiming != NULL) {
-                    fromTiming.countMarker(false);
-                }
-            }
-        }
-
-        // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
-        phaseStarted = GetMicrosecondCount();
-        this.checkMarkerObjects();
-        M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
-        for (int i = 0; i < this.markerPositions.getCount(); i++) {
-            int markerIndex = this.markerPositions.getRecordIndex(i);
-            bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
-                this.markerPositions.getX(i), this.markerPositions.getY(i), period, fromTiming);
-            if (fromTiming != NULL) {
-                fromTiming.countMarker(visible);
-            }
-        }
-
-        this.prepareMarkerSearch();
         string status = "M5保存: " + fromStatus;
-        int statusY = MathMax(20, height - 142);
-        phaseStarted = GetMicrosecondCount();
-        this.drawLabel("Status", this.shorten(status, MathMax(8, (width - 24) / 11)),
+        int statusY = MathMax(20, this.chartHeight - 142);
+        ulong phaseStarted = GetMicrosecondCount();
+        this.drawLabel("Status", this.shorten(status, MathMax(8, (this.chartWidth - 24) / 11)),
             12, statusY, 8, clrSilver, this.shorten(status, 159), 8);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         bool markersFinished = this.markerObjects.finish();
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
         this.drawingSucceeded = markersFinished && this.drawingSucceeded;
-        if (this.panel != NULL) {
-            this.panel.beginDrawBatch();
-            // 新規・復元した要素がある時だけ、パネルを再作成して手前へ戻す。
-            if (this.markerObjects.hasCreatedObjects()) {
-                this.panel.requestBringToFront();
-            }
 
-            if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
-                    && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
-                if (selectedIndex >= 0) {
-                    this.prepareSavedPanelData(fromRecords[selectedIndex], fromDigits);
-                }
-
-                this.updatePanelNavigation(fromRecords);
-                if (selectedIndex < 0) {
-                    this.savedPanelCache.data.hint += " / 選択時刻は表示範囲外、または読込待ち";
-                }
-
-                this.panel.updateSaved(this.savedPanelCache.data);
-            } else {
-                this.panel.draw();
-            }
-
-            this.panel.endDrawBatch();
-        }
-
+        this.syncSavedPanel(fromRecords, selectedIndex, fromDigits);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPanel, phaseStarted);
         this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true);
         M5ObservationDrawTiming::record(fromTiming, markerHover, phaseStarted);
@@ -488,6 +384,154 @@ private:
         M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
             this.markerHits, this.hourRepresentatives, fromPreviousIndex, fromNextIndex,
             this.panel.getSavedCorrectionFilter());
+    }
+
+    /**
+     * 描画領域と作業配列を確認し、表示足と選択状態を確定する。
+     * @param fromPeriod 以降の座標変換と表示に使う時間足。
+     */
+    bool prepareMarkerDraw(const M5ObservationHistoryRecord &fromRecords[],
+            ENUM_TIMEFRAMES &fromPeriod, M5ObservationDrawTiming *fromTiming) {
+        this.markerHits.reset();
+        this.markerPositions.reset();
+        this.drawingSucceeded = true;
+        ulong phaseStarted = GetMicrosecondCount();
+        int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int height = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLayout, phaseStarted);
+        this.chartWidth = width;
+        this.chartHeight = height;
+        if (width <= 0 || height <= 0) {
+            this.markerPositionCache.clear();
+            this.markerObjects.clear();
+            this.clearHover();
+
+            return false;
+        }
+
+        int recordCount = ArraySize(fromRecords);
+        if (!this.markerHits.reserve(recordCount) || !this.markerPositions.reserve(recordCount)) {
+            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
+            this.markerObjects.clear();
+            this.clearHover();
+
+            return false;
+        }
+
+        fromPeriod = ChartPeriod(this.chartId);
+        if (fromPeriod == PERIOD_H1 && !this.hourRepresentatives.prepare(fromRecords)) {
+            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
+            this.markerObjects.clear();
+            this.clearHover();
+
+            return false;
+        }
+
+        this.markerObjects.begin(this.chartId);
+        this.selectedTime = 0;
+        if (this.panel != NULL && this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0) {
+            this.selectedTime = this.panel.getSavedTime();
+        }
+
+        M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
+
+        return true;
+    }
+
+    /**
+     * チャートへの書き込み前に、価格と表示対象の座標をまとめて取得する。
+     */
+    void prepareMarkerPositions(const M5ObservationHistoryRecord &fromRecords[],
+            const ENUM_TIMEFRAMES fromPeriod, M5ObservationDrawTiming *fromTiming) {
+        int recordCount = ArraySize(fromRecords);
+        ulong phaseStarted = GetMicrosecondCount();
+        string symbol = ChartSymbol(this.chartId);
+        bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, fromPeriod);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
+        if (ratesReady) {
+            this.markerPositionCache.prepare(this.chartId, this.chartWidth, this.chartHeight, recordCount,
+                this.markerPriceCache.isSeriesReused());
+        } else {
+            this.markerPositionCache.clear();
+        }
+        M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
+
+        if (ratesReady) {
+            // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
+            bool hourly = fromPeriod == PERIOD_H1;
+            int targetCount = recordCount;
+            if (hourly) {
+                targetCount = this.hourRepresentatives.getCount();
+            }
+
+            for (int i = 0; i < targetCount; i++) {
+                int markerIndex = i;
+                if (hourly) {
+                    markerIndex = this.hourRepresentatives.getRecordIndex(i);
+                }
+
+                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
+                    this.chartWidth, this.chartHeight, fromPeriod, fromTiming);
+                if (!positioned && fromTiming != NULL) {
+                    fromTiming.countMarker(false);
+                }
+            }
+        }
+    }
+
+    /**
+     * 準備済みの目印を描画し、成功した目印から検索用の索引を作る。
+     */
+    void drawPreparedMarkers(const M5ObservationHistoryRecord &fromRecords[],
+            const ENUM_TIMEFRAMES fromPeriod, M5ObservationDrawTiming *fromTiming) {
+        // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
+        ulong phaseStarted = GetMicrosecondCount();
+        this.checkMarkerObjects();
+        M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
+        for (int i = 0; i < this.markerPositions.getCount(); i++) {
+            int markerIndex = this.markerPositions.getRecordIndex(i);
+            bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
+                this.markerPositions.getX(i), this.markerPositions.getY(i), fromPeriod, fromTiming);
+            if (fromTiming != NULL) {
+                fromTiming.countMarker(visible);
+            }
+        }
+
+        this.prepareMarkerSearch();
+    }
+
+    /**
+     * 差分描画の完了後にパネルの重なり順と保存観測の選択状態を反映する。
+     */
+    void syncSavedPanel(const M5ObservationHistoryRecord &fromRecords[],
+            const int fromSelectedIndex, const int fromDigits) {
+        if (this.panel == NULL) {
+            return;
+        }
+
+        this.panel.beginDrawBatch();
+        // 新規・復元した要素がある時だけ、パネルを再作成して手前へ戻す。
+        if (this.markerObjects.hasCreatedObjects()) {
+            this.panel.requestBringToFront();
+        }
+
+        if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
+                && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
+            if (fromSelectedIndex >= 0) {
+                this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
+            }
+
+            this.updatePanelNavigation(fromRecords);
+            if (fromSelectedIndex < 0) {
+                this.savedPanelCache.data.hint += " / 選択時刻は表示範囲外、または読込待ち";
+            }
+
+            this.panel.updateSaved(this.savedPanelCache.data);
+        } else {
+            this.panel.draw();
+        }
+
+        this.panel.endDrawBatch();
     }
 
     /**
