@@ -204,99 +204,23 @@ public:
             const int fromExtraCount, const bool fromExpanded, const bool fromSaved = false,
             const bool fromParentWave = false, const bool fromStatistics = false,
             const bool fromStatisticsExpanded = false) {
-        this.parentComparisonHeight = 0;
-        if (fromParentWave) {
-            this.parentComparisonHeight = 48;
-        }
-
-        this.detailCount = 12;
-        if (fromSaved) {
-            this.detailCount = 13;
-        }
-
-        this.rowCount = MathMax(0, MathMin(8, fromRowCount));
-        this.headerHeight = 80;
-        if (this.panelWidth < 760) {
-            this.headerHeight = 104;
-        }
-
-        this.rowHeight = 24;
-        this.groupHeaderHeight = 20;
-        this.detailRowHeight = 22;
-        this.detailColumns = 3;
-        if (this.panelWidth < 828) {
-            this.detailColumns = 2;
-        }
-
-        this.extraCount = 0;
-        if (fromHasSelection) {
-            this.extraCount = MathMax(0, MathMin(8, fromExtraCount));
-        }
-
-        int extraRows = (this.extraCount + this.detailColumns - 1) / this.detailColumns;
+        this.calculateBaseSizes(fromRowCount, fromHasSelection, fromExtraCount, fromSaved, fromParentWave);
         int detailRows = (this.detailCount + this.detailColumns - 1) / this.detailColumns;
-        int detailHeight = 28 + detailRows * this.detailRowHeight + 82 + this.parentComparisonHeight;
-        if (this.extraCount > 0) {
-            detailHeight += 20 + extraRows * this.detailRowHeight;
-        }
-
-        int listHeight = this.headerHeight + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight + 26;
-        int statisticsWanted = 0;
-        if (fromStatistics) {
-            statisticsWanted = 28;
-            if (fromStatisticsExpanded) {
-                statisticsWanted = 230;
-            }
-        }
+        int detailHeight = this.calculateDetailHeight(detailRows, false);
+        int listHeight = this.getListHeight();
+        int statisticsWanted = this.getStatisticsHeight(fromStatistics, fromStatisticsExpanded);
 
         if ((fromExpanded && listHeight + detailHeight + statisticsWanted > this.availableHeight)
                 || (fromStatisticsExpanded && listHeight + statisticsWanted > this.availableHeight)) {
             this.rowHeight = 20;
             this.detailRowHeight = 18;
-            detailHeight = 26 + detailRows * this.detailRowHeight + 76 + this.parentComparisonHeight;
-            if (this.extraCount > 0) {
-                detailHeight += 20 + extraRows * this.detailRowHeight;
-            }
-
-            listHeight = this.headerHeight + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight + 26;
+            detailHeight = this.calculateDetailHeight(detailRows, true);
+            listHeight = this.getListHeight();
         }
 
-        this.statisticsHeight = 0;
-        this.showStatistics = fromStatistics && fromStatisticsExpanded
-            && this.panelWidth >= 640 && listHeight + 230 <= this.availableHeight;
-        if (fromStatistics) {
-            this.statisticsHeight = 28;
-            if (this.showStatistics) {
-                this.statisticsHeight = 230;
-            }
-        }
-
-        listHeight += this.statisticsHeight;
-        this.showDetails = fromExpanded && fromHasSelection
-            && listHeight + detailHeight <= this.availableHeight && this.panelWidth >= 640;
-        int desiredHeight = listHeight;
-        if (this.showDetails) {
-            desiredHeight += detailHeight;
-        }
-
-        this.panelHeight = MathMin(this.availableHeight, MathMax(140, desiredHeight));
-        int requiredListHeight = this.headerHeight + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight
-            + 24 + this.statisticsHeight;
-        this.showTable = this.rowCount > 0 && this.panelWidth >= 640 && requiredListHeight <= this.panelHeight;
-
-        this.contentLeft = this.panelLeft + 12;
-        this.contentWidth = this.panelWidth - 24;
-        this.tableTop = this.panelTop + this.headerHeight;
-        this.statisticsTop = this.tableTop + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight + 8;
-        this.detailTop = this.statisticsTop + this.statisticsHeight;
-        this.strengthTop = this.detailTop + 24 + this.parentComparisonHeight + detailRows * this.detailRowHeight;
-        this.extrasTop = this.strengthTop + 76;
-        this.hintTop = this.panelTop + this.panelHeight - 20;
-        this.detailItemWidth = this.contentWidth / this.detailColumns;
-        this.strengthItemWidth = MathMin(620, this.contentWidth) / 5;
-
-        this.calculateHeader();
-        this.calculateTable();
+        this.resolveStatistics(fromStatistics, fromStatisticsExpanded, listHeight);
+        this.resolveVisibility(fromExpanded && fromHasSelection, listHeight + this.statisticsHeight, detailHeight);
+        this.calculateRegions(detailRows);
     }
 
     /**
@@ -380,6 +304,125 @@ public:
     int getStrengthRowTop(const int fromIndex) const { return this.strengthTop + 38 + fromIndex * 18; }
 
 private:
+    /**
+     * 表示行数と詳細の列数を決め、前回の圧縮状態を標準の行高へ戻す。
+     */
+    void calculateBaseSizes(const int fromRowCount, const bool fromHasSelection, const int fromExtraCount,
+            const bool fromSaved, const bool fromParentWave) {
+        this.parentComparisonHeight = 0;
+        if (fromParentWave) {
+            this.parentComparisonHeight = 48;
+        }
+
+        this.detailCount = 12;
+        if (fromSaved) {
+            this.detailCount = 13;
+        }
+
+        this.rowCount = MathMax(0, MathMin(8, fromRowCount));
+        this.headerHeight = 80;
+        if (this.panelWidth < 760) {
+            this.headerHeight = 104;
+        }
+
+        this.rowHeight = 24;
+        this.groupHeaderHeight = 20;
+        this.detailRowHeight = 22;
+        this.detailColumns = 3;
+        if (this.panelWidth < 828) {
+            this.detailColumns = 2;
+        }
+
+        this.extraCount = 0;
+        if (fromHasSelection) {
+            this.extraCount = MathMax(0, MathMin(8, fromExtraCount));
+        }
+    }
+
+    /**
+     * 親波の比較欄と追加指標を含めて、詳細表示に必要な高さを返す。
+     */
+    int calculateDetailHeight(const int fromDetailRows, const bool fromCompact) const {
+        int height = 28 + fromDetailRows * this.detailRowHeight + 82 + this.parentComparisonHeight;
+        if (fromCompact) {
+            height = 26 + fromDetailRows * this.detailRowHeight + 76 + this.parentComparisonHeight;
+        }
+
+        if (this.extraCount > 0) {
+            int extraRows = (this.extraCount + this.detailColumns - 1) / this.detailColumns;
+            height += 20 + extraRows * this.detailRowHeight;
+        }
+
+        return height;
+    }
+
+    /**
+     * 現在の行高で見出し・時間足一覧・余白に必要な高さを返す。
+     */
+    int getListHeight() const {
+        return this.headerHeight + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight + 26;
+    }
+
+    /**
+     * 統計欄の非表示・見出しのみ・展開時に必要な高さを返す。
+     */
+    int getStatisticsHeight(const bool fromStatistics, const bool fromExpanded) const {
+        if (!fromStatistics) {
+            return 0;
+        }
+
+        if (fromExpanded) {
+            return 230;
+        }
+
+        return 28;
+    }
+
+    /**
+     * 一覧と展開した統計欄が収まる場合だけ統計の明細を表示する。
+     */
+    void resolveStatistics(const bool fromStatistics, const bool fromExpanded, const int fromListHeight) {
+        this.showStatistics = fromStatistics && fromExpanded && this.panelWidth >= 640
+            && fromListHeight + this.getStatisticsHeight(true, true) <= this.availableHeight;
+        this.statisticsHeight = this.getStatisticsHeight(fromStatistics, this.showStatistics);
+    }
+
+    /**
+     * 統計欄を含む一覧の高さから詳細の表示可否、パネル全高、一覧の表示可否を決める。
+     */
+    void resolveVisibility(const bool fromShowDetails, const int fromListHeight, const int fromDetailHeight) {
+        this.showDetails = fromShowDetails
+            && fromListHeight + fromDetailHeight <= this.availableHeight && this.panelWidth >= 640;
+        int desiredHeight = fromListHeight;
+        if (this.showDetails) {
+            desiredHeight += fromDetailHeight;
+        }
+
+        this.panelHeight = MathMin(this.availableHeight, MathMax(140, desiredHeight));
+        int requiredListHeight = this.headerHeight + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight
+            + 24 + this.statisticsHeight;
+        this.showTable = this.rowCount > 0 && this.panelWidth >= 640 && requiredListHeight <= this.panelHeight;
+    }
+
+    /**
+     * 表示領域の確定後に各欄の座標と列幅を求める。
+     */
+    void calculateRegions(const int fromDetailRows) {
+        this.contentLeft = this.panelLeft + 12;
+        this.contentWidth = this.panelWidth - 24;
+        this.tableTop = this.panelTop + this.headerHeight;
+        this.statisticsTop = this.tableTop + this.groupHeaderHeight + (this.rowCount + 1) * this.rowHeight + 8;
+        this.detailTop = this.statisticsTop + this.statisticsHeight;
+        this.strengthTop = this.detailTop + 24 + this.parentComparisonHeight + fromDetailRows * this.detailRowHeight;
+        this.extrasTop = this.strengthTop + 76;
+        this.hintTop = this.panelTop + this.panelHeight - 20;
+        this.detailItemWidth = this.contentWidth / this.detailColumns;
+        this.strengthItemWidth = MathMin(620, this.contentWidth) / 5;
+
+        this.calculateHeader();
+        this.calculateTable();
+    }
+
     /**
      * 幅に応じてタイトル・操作ボタン・日時を一段または二段へ配置する。
      */
