@@ -386,6 +386,94 @@ input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFile
 ZigZagElliotController *gController = NULL;
 
 /**
+ * H1値幅注意と通知・CSV出力を反映する。
+ */
+void applyAlertSettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.h1RangeWarningEnabled = h1RangeWarningEnabled;
+    fromConfig.h1RangeWarningMode = h1RangeWarningMode;
+    fromConfig.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
+    fromConfig.mailValidationFileEnabled = mailValidationFileEnabled;
+    fromConfig.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
+}
+
+/**
+ * アラート・補正の保存先とDBアラートの表示条件を反映する。
+ */
+void applyDatabaseSettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.correctionHistoryEnabled = correctionHistoryEnabled;
+    fromConfig.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;
+    fromConfig.mtf3In3AlertDatabaseEnabled = mtf3In3AlertDatabaseEnabled;
+    fromConfig.mtf3In3AlertDatabaseFileName = mtf3In3AlertDatabaseFileName;
+    fromConfig.mtf3In3AlertDatabaseUseCommonFolder = mtf3In3AlertDatabaseUseCommonFolder;
+    fromConfig.mtf3In3AlertTesterSaveStartTime = mtf3In3AlertTesterSaveStartTime;
+    fromConfig.databaseAlertDisplayEnabled = databaseAlertDisplayEnabled;
+    fromConfig.databaseAlertDisplayRunId = databaseAlertDisplayRunId;
+    fromConfig.databaseAlertDisplayRunScope = databaseAlertDisplayRunScope;
+    fromConfig.databaseAlertDisplayStartDate = databaseAlertDisplayStartDate;
+    fromConfig.databaseAlertDisplayEndDate = databaseAlertDisplayEndDate;
+    fromConfig.databaseAlertDisplayEntryOnly = databaseAlertDisplayEntryOnly;
+}
+
+/**
+ * 保存M5観測の表示と補正DBの参照先を反映する。
+ */
+void applyObservationSettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.m5ObservationDisplayEnabled = m5ObservationDisplayEnabled;
+    fromConfig.m5ObservationDisplayFileName = m5ObservationDisplayFileName;
+    fromConfig.m5ObservationDisplayUseCommonFolder = m5ObservationDisplayUseCommonFolder;
+    fromConfig.m5ObservationDisplayTesterData = m5ObservationDisplayTesterData;
+    fromConfig.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
+    fromConfig.m5ObservationCorrectionLiveFileName = m5ObservationCorrectionLiveFileName;
+}
+
+/**
+ * 波動・通貨強弱の共通条件を設定し、続いてチャート時間足の判定条件を反映する。
+ */
+void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.h1DirectionCorrectionEnabled = h1DirectionCorrectionEnabled;
+    fromConfig.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
+    fromConfig.m15H4MaxFibonacciExpansionPercent = m15H4MaxFibonacciExpansionPercent;
+    fromConfig.m15H1MaxFibonacciExpansionPercent = m15H1MaxFibonacciExpansionPercent;
+    fromConfig.h1DisplayWaveEntryLimitEnabled = h1DisplayWaveEntryLimitEnabled;
+    fromConfig.currencyStrengthEnabled = currencyStrengthEnabled;
+    fromConfig.currencyStrengthEntryFilterEnabled = currencyStrengthEntryFilterEnabled;
+    fromConfig.m5LongMediumGapDirectionEnabled = m5LongMediumGapDirectionEnabled;
+    fromConfig.m15LongMediumGapDirectionEnabled = m15LongMediumGapDirectionEnabled;
+    fromConfig.m1CurrencyStrengthGapDirectionMode = m1CurrencyStrengthGapDirectionMode;
+    fromConfig.currencyStrengthGapMailEnabled = currencyStrengthGapMailEnabled;
+
+    ZigZagElliotTimeFramePolicy::apply(fromConfig, _Period, m1CurrencyStrengthEntryFilterEnabled,
+        m5CurrencyStrengthEntryFilterEnabled, m15CurrencyStrengthEntryFilterEnabled,
+        m5CurrencyStrengthMinimumRankDifference);
+}
+
+/**
+ * 通貨強弱の表示・更新間隔・参照DBを反映する。
+ */
+void applyStrengthSettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.currencyStrengthRankVisible = currencyStrengthRankVisible;
+    fromConfig.currencyStrengthRankDeltaBandVisible = currencyStrengthRankDeltaBandVisible;
+    fromConfig.currencyStrengthRankPanelXDistance = currencyStrengthRankPanelXDistance;
+    fromConfig.currencyStrengthRefreshSeconds = currencyStrengthRefreshSeconds;
+    fromConfig.currencyStrengthDatabaseProfile = currencyStrengthDatabaseProfile;
+    fromConfig.currencyStrengthVoteWeightMode = currencyStrengthVoteWeightMode;
+    fromConfig.currencyStrengthDatabaseFileName = currencyStrengthDatabaseFileName;
+    fromConfig.currencyStrengthDatabaseSplitByYear = currencyStrengthDatabaseSplitByYear;
+    fromConfig.currencyStrengthDatabaseUseCommonFolder = currencyStrengthDatabaseUseCommonFolder;
+}
+
+/**
+ * 波動ラベル・エントリー縦線・パネルの表示条件を反映する。
+ */
+void applyDisplaySettings(ZigZagElliotConfig &fromConfig) {
+    fromConfig.elliotParentInfoVisible = elliotParentInfoVisible;
+    fromConfig.elliotParentDisplayRange = elliotParentDisplayRange;
+    fromConfig.elliotHigherTimeFrameDisplayCount = elliotHigherTimeFrameDisplayCount;
+    fromConfig.entryVerticalLineEnabled = entryVerticalLineEnabled;
+    fromConfig.savedPanelAutoReturnSeconds = savedPanelAutoReturnSeconds;
+}
+
+/**
  * インジケータを初期化する。
  *
  * @return 初期化結果
@@ -401,71 +489,13 @@ int OnInit() {
     }
 
     ZigZagElliotConfig config;
-    config.h1RangeWarningEnabled = h1RangeWarningEnabled;
-    config.h1RangeWarningMode = h1RangeWarningMode;
-    config.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
-    config.mailValidationFileEnabled = mailValidationFileEnabled;
-    config.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
-    config.correctionHistoryEnabled = correctionHistoryEnabled;
-    config.correctionHistoryDatabaseFileName = correctionHistoryDatabaseFileName;
-    config.mtf3In3AlertDatabaseEnabled = mtf3In3AlertDatabaseEnabled;
-    config.mtf3In3AlertDatabaseFileName = mtf3In3AlertDatabaseFileName;
-    config.mtf3In3AlertDatabaseUseCommonFolder =
-        mtf3In3AlertDatabaseUseCommonFolder;
-    config.mtf3In3AlertTesterSaveStartTime =
-        mtf3In3AlertTesterSaveStartTime;
-    config.databaseAlertDisplayEnabled = databaseAlertDisplayEnabled;
-    config.databaseAlertDisplayRunId = databaseAlertDisplayRunId;
-    config.databaseAlertDisplayRunScope = databaseAlertDisplayRunScope;
-    config.databaseAlertDisplayStartDate = databaseAlertDisplayStartDate;
-    config.databaseAlertDisplayEndDate = databaseAlertDisplayEndDate;
-    config.databaseAlertDisplayEntryOnly = databaseAlertDisplayEntryOnly;
-    config.m5ObservationDisplayEnabled = m5ObservationDisplayEnabled;
-    config.m5ObservationDisplayFileName = m5ObservationDisplayFileName;
-    config.m5ObservationDisplayUseCommonFolder = m5ObservationDisplayUseCommonFolder;
-    config.m5ObservationDisplayTesterData = m5ObservationDisplayTesterData;
-    config.m5ObservationDisplayRunId = m5ObservationDisplayRunId;
-    config.m5ObservationCorrectionLiveFileName = m5ObservationCorrectionLiveFileName;
-    config.h1DirectionCorrectionEnabled = h1DirectionCorrectionEnabled;
-    config.m1DirectionCorrectionEnabled = m1DirectionCorrectionEnabled;
-    config.m15H4MaxFibonacciExpansionPercent = m15H4MaxFibonacciExpansionPercent;
-    config.m15H1MaxFibonacciExpansionPercent = m15H1MaxFibonacciExpansionPercent;
-    config.h1DisplayWaveEntryLimitEnabled =
-        h1DisplayWaveEntryLimitEnabled;
-    config.currencyStrengthEnabled = currencyStrengthEnabled;
-    config.currencyStrengthEntryFilterEnabled =
-        currencyStrengthEntryFilterEnabled;
-    config.m5LongMediumGapDirectionEnabled = m5LongMediumGapDirectionEnabled;
-    config.m15LongMediumGapDirectionEnabled = m15LongMediumGapDirectionEnabled;
-    config.m1CurrencyStrengthGapDirectionMode = m1CurrencyStrengthGapDirectionMode;
-    config.currencyStrengthGapMailEnabled = currencyStrengthGapMailEnabled;
+    applyAlertSettings(config);
+    applyDatabaseSettings(config);
+    applyObservationSettings(config);
+    applyEntrySettings(config);
+    applyStrengthSettings(config);
+    applyDisplaySettings(config);
 
-    ZigZagElliotTimeFramePolicy::apply(config, _Period, m1CurrencyStrengthEntryFilterEnabled,
-        m5CurrencyStrengthEntryFilterEnabled, m15CurrencyStrengthEntryFilterEnabled,
-        m5CurrencyStrengthMinimumRankDifference);
-
-    config.currencyStrengthRankVisible = currencyStrengthRankVisible;
-    config.currencyStrengthRankDeltaBandVisible = currencyStrengthRankDeltaBandVisible;
-    config.currencyStrengthRankPanelXDistance =
-        currencyStrengthRankPanelXDistance;
-    config.currencyStrengthRefreshSeconds =
-        currencyStrengthRefreshSeconds;
-    config.currencyStrengthDatabaseProfile =
-        currencyStrengthDatabaseProfile;
-    config.currencyStrengthVoteWeightMode =
-        currencyStrengthVoteWeightMode;
-    config.currencyStrengthDatabaseFileName =
-        currencyStrengthDatabaseFileName;
-    config.currencyStrengthDatabaseSplitByYear =
-        currencyStrengthDatabaseSplitByYear;
-    config.currencyStrengthDatabaseUseCommonFolder =
-        currencyStrengthDatabaseUseCommonFolder;
-    config.elliotParentInfoVisible = elliotParentInfoVisible;
-    config.elliotParentDisplayRange = elliotParentDisplayRange;
-    config.elliotHigherTimeFrameDisplayCount =
-        elliotHigherTimeFrameDisplayCount;
-    config.entryVerticalLineEnabled = entryVerticalLineEnabled;
-    config.savedPanelAutoReturnSeconds = savedPanelAutoReturnSeconds;
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();
 
