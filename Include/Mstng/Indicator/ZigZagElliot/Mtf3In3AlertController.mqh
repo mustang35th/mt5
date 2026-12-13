@@ -41,6 +41,24 @@ struct M1EntryBackgroundResult {
 
     /** 今回のM1足に新規ENTRYが発生した場合true。 */
     bool isEntry;
+
+    /**
+     * アラート未成立時の準備方向を反映する。方向なしは背景の対象外とする。
+     */
+    void applyPreparation(const int fromDirection) {
+        this.isPreparing = fromDirection != 0;
+        this.isBuy = fromDirection > 0;
+        this.isEntry = false;
+    }
+
+    /**
+     * アラート時の方向とENTRY結果を反映し、準備中の表示を解除する。
+     */
+    void applyAlert(const Mtf3In3AlertResult &fromResult) {
+        this.isPreparing = false;
+        this.isBuy = fromResult.isBuy;
+        this.isEntry = fromResult.isEntry;
+    }
 };
 
 /**
@@ -176,9 +194,7 @@ public:
 
         if (!this.expertAdvisorMtf3In3.isAlert) {
             if (fromShowM1Background) {
-                int direction = this.expertAdvisorMtf3In3.getM1BackgroundPreparationDirection();
-                background.isPreparing = direction != 0;
-                background.isBuy = direction > 0;
+                background.applyPreparation(this.expertAdvisorMtf3In3.getM1BackgroundPreparationDirection());
             }
 
             return background;
@@ -188,8 +204,7 @@ public:
             this.expertAdvisorMtf3In3.getAlertResult();
 
         if (fromShowM1Background) {
-            background.isEntry = alertResult.isEntry;
-            background.isBuy = alertResult.isBuy;
+            background.applyAlert(alertResult);
         }
 
         this.drawAlert(fromElliotAll, alertResult, __FUNCTION__);

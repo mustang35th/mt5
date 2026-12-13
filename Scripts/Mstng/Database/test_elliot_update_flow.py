@@ -137,6 +137,34 @@ public class LogUtil : Api {
 
 
 class UpdateFlowTests(unittest.TestCase):
+    def test_m1_background_preparation_and_alert_result(self):
+        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+public class Mtf3In3AlertResult { public bool isEntry,isBuy; }
+public class Fixture {
+ bool isEntry,isPreparing,isBuy;
+ void applyPreparation(int fromDirection){
+''' + method(source, 'applyPreparation') + r'''
+ }
+ void applyAlert(Mtf3In3AlertResult fromResult){
+''' + method(source, 'applyAlert') + r'''
+ }
+ void Check(bool buy,bool preparing,bool entry){
+  if(isBuy!=buy || isPreparing!=preparing || isEntry!=entry)throw new System.Exception("background state");
+ }
+ public string Run(){
+  Check(false,false,false);
+  foreach(int direction in new[]{1,-1,0}){
+   applyPreparation(direction);Check(direction>0,direction!=0,false);
+   applyAlert(new Mtf3In3AlertResult{isBuy=true,isEntry=false});Check(true,false,false);
+   applyAlert(new Mtf3In3AlertResult{isBuy=false,isEntry=true});Check(false,false,true);
+   applyAlert(new Mtf3In3AlertResult{isBuy=true,isEntry=true});Check(true,false,true);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+
     def test_indicator_update_skips_and_retry_labels(self):
         chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         source = r'''
