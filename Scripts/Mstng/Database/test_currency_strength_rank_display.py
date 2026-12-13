@@ -12,6 +12,9 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 def fixture():
     state = (DIRECTORY / 'CurrencyStrengthRankDisplayState.mqh').read_text(encoding='utf-8-sig')
     controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
+    requirements = (DIRECTORY / 'CurrencyStrengthGapRequirements.mqh').read_text(encoding='utf-8-sig')
+    requirements = syntax(requirements.split('struct CurrencyStrengthGapRequirements {')[1].split('};')[0])
+    requirements = re.sub(r'^    (void|bool) ', r'    public \1 ', requirements, flags=re.M)
     state = state.split('class CurrencyStrengthRankDisplayState {')[1].split('};')[0]
     state = re.sub(r'^    (void|bool) ', r'    public \1 ', state, flags=re.M)
     state = state.replace('public:', '').replace('private:', '')
@@ -39,8 +42,16 @@ public class CurrencyStrengthExecutionInfo {
 public class State {
 """ + syntax(state) + """
 }
+public class ZigZagElliotConfig {
+ public bool lm,ms,currencyStrengthEnabled=true,currencyStrengthGapMailEnabled;
+ public bool isLongMediumGapDirectionEnabled(int frame){return currencyStrengthEnabled && lm;}
+ public bool isMediumShortGapDirectionEnabled(int frame){return currencyStrengthEnabled && ms;}
+}
+public class CurrencyStrengthGapRequirements {
+""" + requirements + """
+}
 public class Fixture {
- bool gapDirectionEnabled, mediumShortGapDirectionEnabled, gapMailEnabled;
+ CurrencyStrengthGapRequirements gapRequirements=new CurrencyStrengthGapRequirements();
  Fixture gapDirectionProvider;
  int loaded;
  void load(CurrencyStrengthExecutionInfo info, params CurrencyStrengthRankGapDirectionInfo[] results){
@@ -59,8 +70,6 @@ public class Fixture {
     for name, args in [('updateFound', ''), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
         body = method(controller, name).replace('this.pairRankDraw.', '').replace('this.logger.', '')
         source += 'void ' + name + '(' + args + '){' + body.replace('__FUNCTION__', '""') + '}\n'
-    for name in ('needsGapDirection', 'needsMediumShortGapDirection'):
-        source += 'bool ' + name + '(){' + method(controller, name) + '}\n'
     source += 'void prepareGapDirection(ref CurrencyStrengthRankGapDirectionInfo fromResult, bool fromRequired){'
     source += method(controller, 'prepareGapDirection') + '}\n'
     update = syntax(method(controller, 'updateGapDirection')).replace('prepareGapDirection(', 'prepareGapDirection(ref ')
@@ -72,9 +81,14 @@ public class Fixture {
     return source + """
  public string Gaps(){
   for(int i=0;i<8;i++){
-   gapDirectionEnabled = (i&1)!=0;
-   mediumShortGapDirectionEnabled = (i&2)!=0;
-   gapMailEnabled = (i&4)!=0;
+   bool gapDirectionEnabled=(i&1)!=0, mediumShortGapDirectionEnabled=(i&2)!=0, gapMailEnabled=(i&4)!=0;
+   var config=new ZigZagElliotConfig{lm=gapDirectionEnabled,ms=mediumShortGapDirectionEnabled,currencyStrengthGapMailEnabled=gapMailEnabled};
+   config.currencyStrengthEnabled=false;
+   gapRequirements.initialize(config,1);
+   if(gapRequirements.needsHistory() || gapRequirements.needsWait())throw new Exception("disabled " + i);
+   config.currencyStrengthEnabled=true;
+   gapRequirements.initialize(config,1);
+   if(gapRequirements.needsWait()!=((i&3)!=0) || gapRequirements.needsHistory()!=(i>0))throw new Exception("history vs wait " + i);
    gapDirectionProvider = null;
    executionInfo = new CurrencyStrengthExecutionInfo();
    executionInfo.targetM5BarTime = 300;

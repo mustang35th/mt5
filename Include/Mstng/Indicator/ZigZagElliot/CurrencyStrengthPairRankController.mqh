@@ -15,6 +15,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -35,9 +36,6 @@ public:
         this.pairRankDraw = NULL;
         this.executionInfoProvider = NULL;
         this.gapDirectionProvider = NULL;
-        this.gapDirectionEnabled = false;
-        this.mediumShortGapDirectionEnabled = false;
-        this.gapMailEnabled = false;
         this.enabled = false;
         this.rankVisible = false;
         this.panelXDistance = 48;
@@ -74,9 +72,7 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
         this.enabled = fromConfig.currencyStrengthEnabled;
-        this.gapDirectionEnabled = fromConfig.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame);
-        this.mediumShortGapDirectionEnabled = fromConfig.isMediumShortGapDirectionEnabled(this.marketContext.timeFrame);
-        this.gapMailEnabled = this.enabled && fromConfig.currencyStrengthGapMailEnabled;
+        this.gapRequirements.initialize(fromConfig, this.marketContext.timeFrame);
         this.rankVisible = fromConfig.currencyStrengthRankVisible;
         this.panelXDistance =
             fromConfig.currencyStrengthRankPanelXDistance;
@@ -150,6 +146,13 @@ public:
         }
 
         this.updateFound();
+    }
+
+    /**
+     * 初期化時に決めた条件を分析側の待機判定へ渡す。
+     */
+    CurrencyStrengthGapRequirements getGapRequirements() const {
+        return this.gapRequirements;
     }
 
     /**
@@ -250,7 +253,6 @@ public:
             -1
         );
 
-        this.mediumShortGapDirectionEnabled = false;
         this.resetState();
     }
 
@@ -270,14 +272,8 @@ private:
     /** 増減フィルタまたはメール表示が有効な場合だけ作成する履歴取得先。 */
     CurrencyStrengthRankGapDirectionProvider *gapDirectionProvider;
 
-    /** 通貨強弱の既存条件へ長中期の増減方向を追加する場合true。 */
-    bool gapDirectionEnabled;
-
-    /** 通貨強弱の既存条件へ中短期の増減方向を追加する場合true。 */
-    bool mediumShortGapDirectionEnabled;
-
-    /** 長中期・中短期の増減情報をメール本文へ表示する場合true。 */
-    bool gapMailEnabled;
+    /** 履歴取得とエントリー待機の期間設定。 */
+    CurrencyStrengthGapRequirements gapRequirements;
 
     /** 最新の通貨強弱実行情報。 */
     CurrencyStrengthExecutionInfo executionInfo;
@@ -396,7 +392,7 @@ private:
             );
         }
 
-        if (this.needsGapDirection()) {
+        if (this.gapRequirements.needsHistory()) {
             this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
                 this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
                 this.databaseProfile, this.voteWeightMode, Util::isStrategyTester(),
@@ -405,20 +401,6 @@ private:
                 this.logger.error(__FUNCTION__, "currency strength gap direction provider allocation failed");
             }
         }
-    }
-
-    /**
-     * 増減フィルタまたはメール用に履歴の取得が必要か判定する。
-     */
-    bool needsGapDirection() const {
-        return this.gapDirectionEnabled || this.needsMediumShortGapDirection();
-    }
-
-    /**
-     * 長中期に加えて中短期の増減情報も取得するか判定する。
-     */
-    bool needsMediumShortGapDirection() const {
-        return this.mediumShortGapDirectionEnabled || this.gapMailEnabled;
     }
 
     /**
@@ -437,15 +419,15 @@ private:
      * 現在の分析順位を変更せず、必要な場合だけ過去M5から増減方向を付加する。
      */
     void updateGapDirection() {
-        this.executionInfo.longMediumGapDirectionFilterEnabled = this.gapDirectionEnabled;
-        this.executionInfo.mediumShortGapDirectionFilterEnabled = this.mediumShortGapDirectionEnabled;
-        this.executionInfo.gapDirectionMailEnabled = this.gapMailEnabled;
+        this.executionInfo.longMediumGapDirectionFilterEnabled = this.gapRequirements.longMediumEnabled;
+        this.executionInfo.mediumShortGapDirectionFilterEnabled = this.gapRequirements.mediumShortEnabled;
+        this.executionInfo.gapDirectionMailEnabled = this.gapRequirements.mailEnabled;
 
-        if (!this.needsGapDirection()) {
+        if (!this.gapRequirements.needsHistory()) {
             return;
         }
 
-        bool isMediumShortRequired = this.needsMediumShortGapDirection();
+        bool isMediumShortRequired = this.gapRequirements.needsMediumShortHistory();
         CurrencyStrengthRankGapDirectionInfo result;
         CurrencyStrengthRankGapDirectionInfo mediumShortResult;
         this.prepareGapDirection(result, true);
@@ -527,6 +509,7 @@ private:
      * 全状態を初期値へ戻す。
      */
     void resetState() {
+        this.gapRequirements.reset();
         this.baseCurrency = "";
         this.quoteCurrency = "";
         this.executionInfo.reset();

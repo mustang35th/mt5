@@ -29,12 +29,7 @@ public class CurrencyStrengthExecutionInfo {
  public long targetM5BarTime;
  public GapInfo longMediumGapDirection=new GapInfo(),mediumShortGapDirection=new GapInfo();
 }
-public class Config {
- public bool lm=true,ms=true;
- public bool isLongMediumGapDirectionEnabled(int frame){return lm;}
- public bool isMediumShortGapDirectionEnabled(int frame){return ms;}
-}
-public class Context {public int timeFrame=15;}
+public class Requirements {public bool longMediumEnabled=true,mediumShortEnabled=true;}
 public class CurrencyStrengthWaitState:Api {
  long gapWaitingChartBarTime,gapWaitingM5BarTime;
 '''
@@ -46,7 +41,7 @@ public class CurrencyStrengthWaitState:Api {
     source += '}\npublic class Fixture:Api {\n'
     source += r'''
  CurrencyStrengthWaitState currencyStrengthWaitState=new CurrencyStrengthWaitState();
- Config config=new Config();Context marketContext=new Context();long lastProcessedBarTime;
+ Requirements gapRequirements=new Requirements();long lastProcessedBarTime;
  CurrencyStrengthExecutionInfo Info(long time){
   var info=new CurrencyStrengthExecutionInfo();info.targetM5BarTime=time;
   info.longMediumGapDirection.targetM5BarTime=time;info.mediumShortGapDirection.targetM5BarTime=time;return info;
@@ -92,7 +87,7 @@ public class CurrencyStrengthWaitState:Api {
  }
  public string Readiness(){
   for(int mask=0;mask<4;mask++){
-   config.lm=(mask&1)!=0;config.ms=(mask&2)!=0;
+   gapRequirements.longMediumEnabled=(mask&1)!=0;gapRequirements.mediumShortEnabled=(mask&2)!=0;
    for(int fault=0;fault<7;fault++){
     currencyStrengthWaitState.reset();var info=Info(1800);
     if(fault==1)info.longMediumGapDirection.waiting=true;
@@ -101,14 +96,14 @@ public class CurrencyStrengthWaitState:Api {
     if(fault==4)info.mediumShortGapDirection.waiting=true;
     if(fault==5)info.mediumShortGapDirection.enabled=false;
     if(fault==6)info.mediumShortGapDirection.targetM5BarTime=1500;
-    bool expected=(fault>=1 && fault<=3 && config.lm) || (fault>=4 && config.ms);
+    bool expected=(fault>=1 && fault<=3 && gapRequirements.longMediumEnabled) || (fault>=4 && gapRequirements.mediumShortEnabled);
     Check((evaluateGapDirectionWait(1800,1800,info)==CURRENCY_STRENGTH_WAIT_PENDING)==expected,"only enabled period readiness gates judgment");
     Check(lastProcessedBarTime==0,"readiness checks do not consume chart bar");
    }
   }
-  currencyStrengthWaitState.reset();config.lm=config.ms=false;
+  currencyStrengthWaitState.reset();gapRequirements.longMediumEnabled=gapRequirements.mediumShortEnabled=false;
   Check(evaluateGapDirectionWait(1800,1800,Info(1500))==CURRENCY_STRENGTH_WAIT_PENDING,"execution target must match even with no period enabled");
-  currencyStrengthWaitState.reset();config.lm=config.ms=true;
+  currencyStrengthWaitState.reset();gapRequirements.longMediumEnabled=gapRequirements.mediumShortEnabled=true;
   var ready=Info(1800);ready.longMediumGapDirection.direction=0;ready.mediumShortGapDirection.direction=-1;
   Check(evaluateGapDirectionWait(1800,1800,ready)==CURRENCY_STRENGTH_WAIT_READY,"unknown or opposite direction proceeds to normal judgment");
   return "PASS wait readiness";

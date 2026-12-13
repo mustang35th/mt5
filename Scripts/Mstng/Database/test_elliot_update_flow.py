@@ -115,7 +115,7 @@ public class Alert : Api {
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
  public M1EntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new M1EntryBackgroundResult();}
 }
-public class Config {public bool isGapDirectionEnabled(int frame){return Api.gap;}}
+public class Requirements {public bool needsWait(){return Api.gap;}}
 public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}}
 public class Schedule {public int getIntervalSeconds(){return 20;}}
 public class Logger : Api {
@@ -328,7 +328,7 @@ public class Layers : Api {
         source = API + strength_batch_fixture() + r'''
 public class Fixture : Api {
  const string __FUNCTION__="execute";
- MarketContext marketContext=new MarketContext();Config config=new Config();Logger logger=new Logger();
+ MarketContext marketContext=new MarketContext();Requirements gapRequirements=new Requirements();Logger logger=new Logger();
  Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();

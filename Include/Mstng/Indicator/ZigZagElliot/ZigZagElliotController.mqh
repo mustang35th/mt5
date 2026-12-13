@@ -16,6 +16,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
@@ -403,6 +404,9 @@ private:
     /** テスター分析およびアラート処理済みの最新バー時刻。 */
     datetime lastProcessedBarTime;
 
+    /** 通貨強弱取得側と同じ設定で判定待ちの期間を決める。 */
+    CurrencyStrengthGapRequirements gapRequirements;
+
     /** 通貨強弱の固定対象M5と、準備完了・待機中・期限切れの管理。 */
     CurrencyStrengthWaitState currencyStrengthWaitState;
 
@@ -516,6 +520,7 @@ private:
         this.eventTiming.reset();
         this.normalTimerEvent = false;
         this.lastProcessedBarTime = 0;
+        this.gapRequirements.reset();
         this.currencyStrengthWaitState.reset();
     }
 
@@ -747,6 +752,7 @@ private:
         }
 
         this.currencyStrengthController.initialize(this.marketContext, this.config);
+        this.gapRequirements = this.currencyStrengthController.getGapRequirements();
 
         return true;
     }
@@ -1065,7 +1071,7 @@ private:
             this.currencyStrengthController.getExecutionInfo();
 
         // 初回の対象M5を分析前に固定し、分析中に枠を跨いでも判定時刻をずらさない。
-        this.currencyStrengthWaitState.prepare(this.config.isGapDirectionEnabled(this.marketContext.timeFrame),
+        this.currencyStrengthWaitState.prepare(this.gapRequirements.needsWait(),
             analysisStartBarTime, this.lastProcessedBarTime, executionInfo);
 
         datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
@@ -1206,7 +1212,7 @@ private:
     bool deferAnalyzedBarIfNeeded(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        if (!this.config.isGapDirectionEnabled(this.marketContext.timeFrame)) {
+        if (!this.gapRequirements.needsWait()) {
             return false;
         }
 
@@ -1268,8 +1274,7 @@ private:
             const CurrencyStrengthExecutionInfo &fromExecutionInfo) {
         ENUM_CURRENCY_STRENGTH_WAIT_RESULT result = this.currencyStrengthWaitState.evaluate(
             fromChartBarTime, fromM5BarTime, fromExecutionInfo,
-            this.config.isLongMediumGapDirectionEnabled(this.marketContext.timeFrame),
-            this.config.isMediumShortGapDirectionEnabled(this.marketContext.timeFrame));
+            this.gapRequirements.longMediumEnabled, this.gapRequirements.mediumShortEnabled);
         if (result == CURRENCY_STRENGTH_WAIT_EXPIRED) {
             this.lastProcessedBarTime = fromChartBarTime;
         }
