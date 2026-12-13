@@ -98,6 +98,9 @@ public class Fixture {
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
+        from test_elliot_panel import scoped_class_fixture
+        batch = scoped_class_fixture(controller.replace("ElliotChartController *", "Dependency "),
+                                     "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         band_methods = ""
         for name, signature in (
             ("draw", "public void draw(bool fromPending)"),
@@ -132,7 +135,9 @@ public class Dependency : Api {
  public int timerCalls,viewCalls,lastView,m5Calls,bandCalls,cleanupCalls;
  public ulong startSlowOperation(){return GetMicrosecondCount();}
  public void completeSlowOperation(int stage,ulong started){}
- public void beginProcessingTimeUpdateBatch(){}
+ public int begins,ends;
+ public void beginProcessingTimeUpdateBatch(){begins++;}
+ public void endProcessingTimeUpdateBatch(){ends++;}
  public bool redrawOnIdle;
  public void updateOnTimer(bool mode){timerCalls++;trace+="aux ";elapsed+=23;}
  public void updateTimingStatus(Stats stats,int seconds,ulong tick){trace+="label ";elapsed+=11;}
@@ -146,7 +151,7 @@ public class Dependency : Api {
  public void draw(object history){bandCalls++;lastView=position;trace+="band ";elapsed+=5;}
  public void acquire(long chart){}
 }
-''' + schedule_fixture() + analysis_schedule_fixture() + r'''
+''' + batch + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class MarketContext {public int timeFrame=5;}
 public class Band : Api {
  public Dependency rankDeltaRibbon=new Dependency(),rankDeltaBandMouseMove=new Dependency();
@@ -170,7 +175,9 @@ public class Controller : Api {
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
  void execute(){executions++;trace+="execute ";elapsed+=31;}
- void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed){
+ void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed,ZigZagElliotProcessingBatch batch){
+  Check(chartController.begins==chartController.ends+1,"batch open until label measurement");
+  batch.finish();
   Check(label==11,"label timing excludes idle, draw completion and analysis");
   if(executed){trace+="done-analysis";}else{trace+="done-idle";}
   completions++;
@@ -188,6 +195,8 @@ public class Controller : Api {
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             if name == "onTimer":
+                body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
+                                    "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"
                 body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                                     "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
             source += "public " + signature + " {" + body + "}\n"
@@ -195,6 +204,11 @@ public class Controller : Api {
 }
 public class Fixture : Api {
  public static string Run(){
+  var test=new Dependency();
+  using(var batch=new ZigZagElliotProcessingBatch(test)){}
+  Check(test.begins==1 && test.ends==1,"scope exit closes outstanding batch");
+  using(var batch=new ZigZagElliotProcessingBatch(test)){batch.finish();batch.finish();}
+  Check(test.begins==2 && test.ends==2,"explicit finish and disposal close once");
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
   Check(trace=="aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
@@ -227,6 +241,7 @@ public class Fixture : Api {
    if(now==1000 || now==18000 || now==38000)
     Check(phased.analysisSchedule.getLastAttemptTick()==now,"immediate, aligned, then periodic");
   }
+  Check(phased.chartController.begins==38 && phased.chartController.ends==38,"one flush per timer");
   Check(phased.executions==3 && phased.completions==38,"no extra callbacks or repeated attempts");
   now=22001;controller.chartRedrawSchedule.request(now);now=22100;controller.updateM5ObservationDisplay();
   int before=controller.m5ObservationDisplayController.m5Calls;controller.onTimer();

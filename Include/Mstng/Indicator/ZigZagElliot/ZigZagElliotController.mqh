@@ -90,6 +90,43 @@ private:
 };
 
 /**
+ * 計測ラベルの更新をイベント内でまとめ、早期終了時にも一度だけ反映する。
+ */
+class ZigZagElliotProcessingBatch {
+public:
+    /**
+     * チャートの準備完了後に計測ラベルの更新を保留する。
+     */
+    ZigZagElliotProcessingBatch(ElliotChartController *fromChart) {
+        this.chart = fromChart;
+        if (this.chart != NULL) {
+            this.chart.beginProcessingTimeUpdateBatch();
+        }
+    }
+
+    /**
+     * 履歴待ちなどで未反映のまま終了した場合も保留を解除する。
+     */
+    ~ZigZagElliotProcessingBatch() {
+        this.finish();
+    }
+
+    /**
+     * 計測区間を閉じる前に明示的に反映できるようにする。
+     */
+    void finish() {
+        if (this.chart != NULL) {
+            this.chart.endProcessingTimeUpdateBatch();
+            this.chart = NULL;
+        }
+    }
+
+private:
+    /** イベントの間だけ借用するチャート制御。 */
+    ElliotChartController *chart;
+};
+
+/**
  * ZigZagElliotインジケータのライフサイクルと実行順序を管理するクラス。
  */
 class ZigZagElliotController {
@@ -286,7 +323,7 @@ public:
         }
 
         ulong calculateStartMicroseconds = this.chartController.startSlowOperation();
-        this.chartController.beginProcessingTimeUpdateBatch();
+        ZigZagElliotProcessingBatch processingBatch(this.chartController);
 
         bool isAnalysisDataReady = false;
 
@@ -295,7 +332,6 @@ public:
 
             if (!isAnalysisDataReady) {
                 this.logTesterProgress("価格履歴待ち");
-                this.chartController.endProcessingTimeUpdateBatch();
 
                 // 表示バッファが未計算の間は処理済みとして返さない。
                 return 0;
@@ -307,7 +343,7 @@ public:
 
         if (this.timerMode) {
             this.chartController.drawBidAsk();
-            this.chartController.endProcessingTimeUpdateBatch();
+            processingBatch.finish();
             this.chartController.completeSlowOperation(stageCalculate, calculateStartMicroseconds);
 
             return fromRatesTotal;
@@ -321,8 +357,6 @@ public:
                 )) {
             this.completeRedraw();
         }
-
-        this.chartController.endProcessingTimeUpdateBatch();
 
         return fromRatesTotal;
     }
@@ -367,7 +401,7 @@ public:
             return;
         }
 
-        this.chartController.beginProcessingTimeUpdateBatch();
+        ZigZagElliotProcessingBatch processingBatch(this.chartController);
         ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(timerEntryTick);
         bool analysisAttempted = this.executeTimerAnalysisIfDue(timerEntryTick, auxiliaryMicroseconds);
 
@@ -382,7 +416,7 @@ public:
         }
 
         drawBatch.finish();
-        this.completeTimerTiming(timerEntryTick, timerStartMicroseconds, labelMicroseconds, analysisAttempted);
+        this.completeTimerTiming(timerEntryTick, timerStartMicroseconds, labelMicroseconds, analysisAttempted, processingBatch);
     }
 
     /**
@@ -583,11 +617,12 @@ private:
      * @param fromStartMicroseconds Timer入口の単調増加マイクロ秒
      * @param fromLabelMicroseconds 先に実行した更新診断ラベルの反映マイクロ秒
      * @param fromAnalysisExecuted 分析試行を含む場合true
+     * @param fromBatch 計測ラベルの反映時間を今回のTimerに含めるための更新管理。
      */
     void completeTimerTiming(ulong fromEntryTick, ulong fromStartMicroseconds,
-            ulong fromLabelMicroseconds, bool fromAnalysisExecuted) {
+            ulong fromLabelMicroseconds, bool fromAnalysisExecuted, ZigZagElliotProcessingBatch &fromBatch) {
         ulong labelStartMicroseconds = GetMicrosecondCount();
-        this.chartController.endProcessingTimeUpdateBatch();
+        fromBatch.finish();
         ulong endMicroseconds = GetMicrosecondCount();
         ulong endTick = GetTickCount64();
         ulong labelMicroseconds = fromLabelMicroseconds
