@@ -343,7 +343,7 @@ public class HistoryView:MqlApi {
 
     def test_capture_is_before_alert_return_and_never_reanalyzes(self):
         source = (BASE/'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
-        execute = method(source.replace('M1EntryBackgroundResult execute(', 'void execute('), 'execute')
+        execute = method(source.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
         self.assertLess(execute.index('this.correctionRecorder.capture('), execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
         recorder = RECORDER.read_text(encoding='utf-8-sig')

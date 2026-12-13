@@ -27,7 +27,7 @@
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartViewState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotM1EntryBackground.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -118,7 +118,7 @@ public:
      */
     void updateOnCalculate(bool fromTimerMode, int fromPrevCalculated = 0,
             int fromRatesTotal = 0, datetime fromCurrentBarTime = 0) {
-        this.m1EntryBackground.expire(fromCurrentBarTime);
+        this.entryBackground.expire(fromCurrentBarTime);
         if (fromPrevCalculated == 0) {
             this.draw.clearLabelPositions();
         }
@@ -140,7 +140,7 @@ public:
      * @param fromTimerMode タイマー実行の場合true
      */
     void updateOnTimer(bool fromTimerMode) {
-        this.m1EntryBackground.expire();
+        this.entryBackground.expire();
         this.updateJapanTimeAxis();
         this.updateEma200Indicator(fromTimerMode);
     }
@@ -265,10 +265,24 @@ public:
     }
 
     /**
-     * 通常版M1で、エントリー判定の背景色を画面に表示する場合true。
+     * 通常版M1・M5でエントリー判定の背景を表示する場合true。
+     */
+    bool isEntryBackgroundEnabled() const {
+        return this.entryBackground.isEnabled();
+    }
+
+    /**
+     * アラートと同じ判定結果を現在のチャート足に反映する。
+     */
+    void updateEntryBackground(const datetime fromBarTime, const ElliotEntryBackgroundResult &fromResult) {
+        this.entryBackground.update(fromBarTime, fromResult);
+    }
+
+    /**
+     * M1専用の呼び出しではM5を対象外とする。
      */
     bool isM1EntryBackgroundEnabled() const {
-        return this.m1EntryBackground.isEnabled();
+        return this.marketContext.timeFrame == PERIOD_M1 && this.isEntryBackgroundEnabled();
     }
 
     /**
@@ -281,7 +295,15 @@ public:
      */
     void updateM1EntryBackground(const datetime fromBarTime, const bool fromIsBuy,
             const bool fromIsPreparing, const bool fromIsEntry) {
-        this.m1EntryBackground.update(fromBarTime, fromIsBuy, fromIsPreparing, fromIsEntry);
+        if (!this.isM1EntryBackgroundEnabled()) {
+            return;
+        }
+
+        ElliotEntryBackgroundResult result = {};
+        result.isBuy = fromIsBuy;
+        result.isPreparing = fromIsPreparing;
+        result.isEntry = fromIsEntry;
+        this.updateEntryBackground(fromBarTime, result);
     }
 
     /**
@@ -424,7 +446,7 @@ public:
     void destroy() {
         this.buttons.reset();
         this.elliotPanel = NULL;
-        this.m1EntryBackground.destroy();
+        this.entryBackground.destroy();
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
         this.waveDrawTiming.reset();
@@ -485,8 +507,8 @@ private:
     /** 通常チャートで遅延診断を記録する場合true。 */
     bool slowTimingEnabled;
 
-    /** M1の判定背景と同一足のENTRY状態。 */
-    ElliotM1EntryBackground m1EntryBackground;
+    /** M1・M5共通の判定背景と同一足の確定状態。 */
+    ElliotEntryBackground entryBackground;
 
     /** 未出力の遅延件数・最大経過時間。 */
     SlowOperationTimingStats slowOperationTimes;
@@ -546,7 +568,7 @@ private:
     DrawElliotButtons buttons;
 
     /**
-     * チャートの表示条件、M1背景、情報欄の余白と親波表示を初期化する。
+     * チャートの表示条件、M1・M5背景、情報欄の余白と親波表示を初期化する。
      */
     void initializeDisplaySettings(MarketContext &fromMarketContext, const int fromElliotHigherTimeFrameDisplayCount,
             const int fromInfoRightDistance, const bool fromParentInfoVisible,
@@ -554,9 +576,10 @@ private:
         bool isTester = Util::isStrategyTester();
         this.slowTimingEnabled = !isTester;
         this.marketContext = fromMarketContext;
-        this.m1EntryBackground.initialize(this.marketContext.symbolName,
-            this.marketContext.timeFrame == PERIOD_M1 && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
-            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE)));
+        this.entryBackground.initialize(this.marketContext.symbolName,
+            (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5)
+            && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
+            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE)), this.marketContext.timeFrame);
 
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
@@ -718,7 +741,7 @@ private:
             this.verticalFit.isLabelClampEnabled(),
             this.isElliotInfoSimple(),
             this.elliotHigherTimeFrameDisplayCount,
-            !this.m1EntryBackground.isEnabled(),
+            !this.entryBackground.isEnabled(),
             this.elliotParentInfoVisible,
             this.elliotParentDisplayRange,
             timing

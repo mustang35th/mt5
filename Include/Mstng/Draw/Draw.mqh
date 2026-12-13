@@ -1103,7 +1103,7 @@ private:
      * 市場状況に応じた背景色を設定する。
      *
      * 上位足とEMA200条件が揃った場合に背景色を売買方向へ合わせる。
-     * 通常版M5では通貨強弱とGMMAを組み合わせ、準備・成立の2段階で表示する。
+     * 通常版M1・M5の画面ではElliotEntryBackgroundが判定結果を反映するため呼び出さない。
      * 条件を満たさない場合は黒背景を設定する。
      */
     void drawBgColor() {
@@ -1154,96 +1154,7 @@ private:
             }
         }
         
-        if (bgColor != clrBlack
-                && this.elliotAll.marketContext.timeFrame == PERIOD_M5
-                && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot") {
-            bgColor = this.getM5BackgroundColor(
-                isBuy,
-                this.elliotAll.currencyStrengthExecutionInfo
-            );
-        }
-
         DrawUtil::setBgColor(bgColor);
-        
-        //delete expertAdvisorOscillator;
-    }
-
-    /**
-     * 通貨強弱とGMMAの準備・成立状態に対応するM5背景色を取得する。
-     *
-     * 強弱の両期間とGMMAトレンド・クロスが売買方向と一致し、
-     * 長中期・中短期はそれぞれ順位差4以上または方向に合う1位・8位で達成とする。
-     * 少なくとも片方の期間が達成なら準備色とする。
-     * 両期間達成かつGMMA両カウントの絶対値が2以上なら成立色とする。
-     * 差0・GMMAの0・逆方向・欠損・時刻不一致は黒とする。
-     * エントリーフィルターの有効状態や最低順位差設定には連動しない。
-     *
-     * @param fromIsBuy 買い方向の場合true。
-     * @param fromExecutionInfo コピーせずに参照する取得済みの通貨強弱情報。
-     * @return BUYは濃紺系、SELLは暗赤系。未成立の場合は黒。
-     */
-    color getM5BackgroundColor(
-        const bool fromIsBuy,
-        const CurrencyStrengthExecutionInfo &fromExecutionInfo
-    ) {
-        if (fromExecutionInfo.targetM5BarTime <= 0
-                || !fromExecutionInfo.isExactM5Bar()
-                || !fromExecutionInfo.isDirectionAligned(fromIsBuy)) {
-            return clrBlack;
-        }
-
-        int gmmaTrendCount = this.elliotAll.elliotCurrent.oscillator.gmmaTrendCount;
-        int gmmaCrossCount = this.elliotAll.elliotCurrent.oscillator.gmmaCrossCount;
-        bool isGmmaAligned = gmmaTrendCount > 0 && gmmaCrossCount > 0;
-        bool isGmmaReady = gmmaTrendCount >= 2 && gmmaCrossCount >= 2;
-        if (!fromIsBuy) {
-            isGmmaAligned = gmmaTrendCount < 0 && gmmaCrossCount < 0;
-            isGmmaReady = gmmaTrendCount <= -2 && gmmaCrossCount <= -2;
-        }
-
-        if (!isGmmaAligned) {
-            return clrBlack;
-        }
-
-        bool isLongMediumReady = MathAbs(fromExecutionInfo.getLongMediumRankDifference()) >= 4;
-        if (!isLongMediumReady) {
-            if (fromIsBuy) {
-                isLongMediumReady = fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank == 1
-                    || fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank == 8;
-            } else {
-                isLongMediumReady = fromExecutionInfo.pairRankInfo.baseLongMediumTermAverageRank == 8
-                    || fromExecutionInfo.pairRankInfo.quoteLongMediumTermAverageRank == 1;
-            }
-        }
-
-        bool isMediumShortReady = MathAbs(fromExecutionInfo.getMediumShortRankDifference()) >= 4;
-        if (!isMediumShortReady) {
-            if (fromIsBuy) {
-                isMediumShortReady = fromExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank == 1
-                    || fromExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank == 8;
-            } else {
-                isMediumShortReady = fromExecutionInfo.pairRankInfo.baseMediumShortTermAverageRank == 8
-                    || fromExecutionInfo.pairRankInfo.quoteMediumShortTermAverageRank == 1;
-            }
-        }
-
-        if (isLongMediumReady && isMediumShortReady && isGmmaReady) {
-            if (fromIsBuy) {
-                return clrMidnightBlue;
-            }
-
-            return clrMaroon;
-        }
-
-        if (isLongMediumReady || isMediumShortReady) {
-            if (fromIsBuy) {
-                return C'12,12,56';
-            }
-
-            return C'64,0,0';
-        }
-
-        return clrBlack;
     }
 
     /*void drawMarketActivityAnalyzer() {

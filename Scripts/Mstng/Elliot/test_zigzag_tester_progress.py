@@ -144,7 +144,7 @@ public class Fixture {
         self.assertRegex(report, r'if\s*\(this.timerMode\)\s*\{\s*return;')
         self.assertIn('GetTickCount64()', report)
         self.assertNotIn('Database', report)
-        execute = method(alert.replace('M1EntryBackgroundResult execute(', 'bool execute('), 'execute')
+        execute = method(alert.replace('ElliotEntryBackgroundResult execute(', 'bool execute('), 'execute')
         self.assertIn('this.processAlert(', execute)
         self.assertIn('this.databaseSession.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.testerProgress)', method(alert, 'processAlert'))
         session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')

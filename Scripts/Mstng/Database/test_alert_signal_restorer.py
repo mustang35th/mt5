@@ -213,7 +213,7 @@ public class Session {
         session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.databaseSession.releaseDatabase()', destroy)
         self.assertNotIn('signalRestorer.reset', method(session, 'releaseDatabase'))
-        execute = method(source.replace('M1EntryBackgroundResult execute(', 'bool execute('), 'execute')
+        execute = method(source.replace('ElliotEntryBackgroundResult execute(', 'bool execute('), 'execute')
         self.assertLess(execute.index('this.restoreAlertSignalCount('), execute.index('this.expertAdvisorMtf3In3.analyze('))
         self.assertIn('sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy', execute)
 

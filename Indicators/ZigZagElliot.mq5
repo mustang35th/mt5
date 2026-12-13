@@ -21,6 +21,8 @@
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
  * ・H1値幅注意【設定可能・初期ON／P75】は表示・保存用。M1・M5のENTRY制限とは独立して設定する。
+ * ・通常版M1・M5の背景は準備（ZigZag・GMMA待ち）とENTRYを青／赤の濃淡で表示する。
+ *   H1値幅制限による見送りだけは暗いオレンジ、その他の見送り・未成立は黒。
  *
  * ■ H1エントリー条件
  *
@@ -179,7 +181,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.46"
+#property version   "3.47"
 #property indicator_chart_window
 
 #property indicator_buffers 7

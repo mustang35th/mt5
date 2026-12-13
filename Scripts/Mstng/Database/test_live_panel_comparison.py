@@ -174,7 +174,7 @@ public class Fixture:MqlApi {
 }
 ''')
         self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))
-        execute = method(controller.replace('M1EntryBackgroundResult execute(', 'void execute('), 'execute')
+        execute = method(controller.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
         self.assertLess(execute.index('ZigZagElliotLiveComparisonBuilder::build'), execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
         self.assertNotIn('analyzeWithDirectionCorrection', body)

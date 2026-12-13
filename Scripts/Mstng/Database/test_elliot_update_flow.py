@@ -134,13 +134,13 @@ public class Chart : Api {
  }
  public void drawAll(ElliotAll value){events.Add("draw");}
  public bool backgroundEnabled=true;
- public bool isM1EntryBackgroundEnabled(){return backgroundEnabled;}
- public void updateM1EntryBackground(long bar,bool buy,bool preparing,bool entry){events.Add("background");}
+ public bool isEntryBackgroundEnabled(){return backgroundEnabled;}
+ public void updateEntryBackground(long bar,ElliotEntryBackgroundResult result){events.Add("background");}
 }
-public class M1EntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
+public class ElliotEntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
 public class Alert : Api {
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
- public M1EntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new M1EntryBackgroundResult();}
+ public ElliotEntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new ElliotEntryBackgroundResult();}
 }
 public class Requirements {public bool longMediumEnabled,mediumShortEnabled=true; public bool needsWait(){return Api.gap;}}
 public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}
@@ -173,28 +173,97 @@ public class LogUtil : Api {
 
 
 class UpdateFlowTests(unittest.TestCase):
-    def test_m1_background_preparation_and_alert_result(self):
-        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+    def test_background_preparation_uses_judge_step_wave_and_original_signal(self):
+        source = (ROOT / 'Include/Mstng/ExpertAdvisor/ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
+        body = syntax(method(source, 'getBackgroundPreparationDirection'))
+        body = body.replace('Mtf3In3JudgeStep ', 'int ').replace('ElliotAll *', 'Fixture ').replace('ZigZagPoint *', 'Fixture ')
         fixture = r'''
-public class Mtf3In3AlertResult { public bool isEntry,isBuy; }
+using System;
 public class Fixture {
- bool isEntry,isPreparing,isBuy;
- void applyPreparation(int fromDirection){
+ const int PERIOD_M1=1,PERIOD_M5=5,MTF3IN3_JUDGE_ZIGZAG=1,MTF3IN3_JUDGE_GMMA_TREND=2,MTF3IN3_JUDGE_GMMA_CROSS=3;
+ Fixture marketContext,analysisSignalCount,source,elliotCurrent;
+ int timeFrame,blocked,count,entryCountResult=1;bool isBuy,wave;long barTime=300;
+ int getJudgeStep(){return blocked;}
+ bool isTimeFrameWaveConditionMatched(){return wave;}
+ Fixture getSourceElliotAll(){return source;}
+ Fixture getLatestPoint2(){return this;}
+ int getCount(long bar,bool buy){if(bar!=300 || !buy)throw new Exception("wrong source signal");return count;}
+ int prepare(){
+''' + body + r'''
+ }
+ void Check(int expected){if(prepare()!=expected)throw new Exception("preparation "+expected);}
+ public string Run(){
+  marketContext=analysisSignalCount=this;source=new Fixture{isBuy=true};source.elliotCurrent=source;
+  foreach(int frame in new[]{1,5}){
+   timeFrame=frame;isBuy=false;blocked=1;wave=false;count=0;Check(0);
+   wave=true;Check(-1);isBuy=true;Check(1);
+   blocked=2;Check(1);blocked=3;Check(1);count=1;Check(0);
+   count=0;blocked=0;Check(0);
+  }
+  timeFrame=15;blocked=1;Check(0);
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
+
+    def test_m1_m5_background_preparation_and_alert_result(self):
+        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotEntryBackground.mqh').read_text(encoding='utf-8-sig')
+        palette = re.findall(r"const color (ZZE_BACKGROUND_\w+) = C'(\d+),(\d+),(\d+)';", source)
+        constants = ''.join(f'const int {key}=({red}<<16)+({green}<<8)+{blue};' for key, red, green, blue in palette)
+        source = source.replace('color resolveColor(', 'int resolveColor(')
+        fixture = r'''
+using System;
+public class Mtf3In3AlertResult { public bool isAlert=true,isEntry,isBuy; public string entryResult; }
+public class ElliotEntryBackgroundResult {
+ public bool isEntry,isPreparing,isBuy,isH1RangeRejected;
+ public void applyPreparation(int fromDirection){
 ''' + method(source, 'applyPreparation') + r'''
  }
- void applyAlert(Mtf3In3AlertResult fromResult){
+ public void applyAlert(Mtf3In3AlertResult fromResult){
 ''' + method(source, 'applyAlert') + r'''
  }
- void Check(bool buy,bool preparing,bool entry){
-  if(isBuy!=buy || isPreparing!=preparing || isEntry!=entry)throw new System.Exception("background state");
+}
+public class Fixture {
+ const int clrBlack=0,clrMidnightBlue=1,clrMaroon=2,clrNONE=-1,CHART_COLOR_BACKGROUND=3;
+ string symbolName;bool enabled,decisionConfirmed;long barTime,now;int appliedColor=clrNONE,timeFrame,expected,writes;
+ long iTime(string symbol,int frame,int shift){
+  if(frame!=expected || shift!=0)throw new Exception("wrong timeframe");
+  return now;
  }
+ bool ChartSetInteger(int chart,int prop,int value){writes++;return true;}
+ void Check(bool ok){if(!ok)throw new Exception("frame "+expected+", time "+now+", color "+appliedColor);}
+''' + constants
+        for name, signature in (
+            ('initialize', 'void initialize(string fromSymbolName,bool fromEnabled,int fromTimeFrame)'),
+            ('update', 'void update(long fromBarTime,ElliotEntryBackgroundResult fromResult)'),
+            ('resolveColor', 'int resolveColor(ElliotEntryBackgroundResult fromResult)'),
+            ('apply', 'void apply(long fromBarTime,int fromColor,bool fromConfirmed=false)'),
+            ('expire', 'void expire(long fromCurrentBarTime=0)'),
+            ('destroy', 'void destroy()'),
+        ):
+            fixture += signature + '{' + syntax(method(source, name)) + '}'
+        fixture += r'''
  public string Run(){
-  Check(false,false,false);
-  foreach(int direction in new[]{1,-1,0}){
-   applyPreparation(direction);Check(direction>0,direction!=0,false);
-   applyAlert(new Mtf3In3AlertResult{isBuy=true,isEntry=false});Check(true,false,false);
-   applyAlert(new Mtf3In3AlertResult{isBuy=false,isEntry=true});Check(false,false,true);
-   applyAlert(new Mtf3In3AlertResult{isBuy=true,isEntry=true});Check(true,false,true);
+  var result=new ElliotEntryBackgroundResult();
+  foreach(int frame in new[]{1,5}){
+   expected=frame;now=600;initialize("USDJPY",true,frame);Check(appliedColor==clrBlack);
+   foreach(bool buy in new[]{true,false}){
+    result.applyPreparation(buy?1:-1);update(now,result);
+    Check(result.isPreparing && appliedColor==(buy?0x0c0c38:0x400000));
+    int before=writes;update(now,result);Check(writes==before);
+    result.applyAlert(new Mtf3In3AlertResult{isBuy=buy,entryResult="H1_RANGE_REJECTED"});
+    update(now,result);Check(!result.isPreparing && appliedColor==0x502800);
+    result.applyPreparation(0);update(now,result);Check(appliedColor==0x502800);
+    now+=60*frame;expire();Check(appliedColor==clrBlack);
+    result.applyAlert(new Mtf3In3AlertResult{isBuy=buy,entryResult="ELLIOT_LABEL_REJECTED"});
+    update(now,result);Check(appliedColor==clrBlack);
+    result.applyAlert(new Mtf3In3AlertResult{isAlert=false,entryResult="H1_RANGE_REJECTED"});
+    update(now,result);Check(appliedColor==clrBlack);
+    result.applyAlert(new Mtf3In3AlertResult{isBuy=buy,isEntry=true});
+    update(now,result);result.applyPreparation(1);update(now,result);Check(appliedColor==(buy?clrMidnightBlue:clrMaroon));
+    now+=60*frame;expire(now);update(now-60*frame,result);Check(appliedColor==clrBlack);
+   }
+   update(now,result);destroy();Check(appliedColor==clrNONE && !enabled);
   }
   return "PASS";
  }
@@ -216,7 +285,7 @@ public class Fixture {
  }
  Indicator ema200Indicator,gmmaIndicator;
  class Background {public void expire(long bar){}}
- Background m1EntryBackground=new Background();
+ Background entryBackground=new Background();
  class Draw {public void clearLabelPositions(){}}
  Draw draw=new Draw();bool timeAxisFullUpdatePending;
  ulong clock;ulong GetMicrosecondCount(){clock+=25;return clock;}
@@ -264,7 +333,7 @@ public class Fixture {
   public string getLastUpdateMode(){return "通常";}
  }
  class Background {public void expire(){trace+="expire ";}}
- Background m1EntryBackground=new Background();
+ Background entryBackground=new Background();
  Axis japanTimeAxisView=new Axis();
  const int stageJapanTimeAxis=1,processingJapanTime=2;
  bool timeAxisFullUpdatePending;

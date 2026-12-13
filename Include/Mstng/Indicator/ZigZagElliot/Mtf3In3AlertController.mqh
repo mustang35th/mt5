@@ -17,6 +17,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -28,38 +29,6 @@
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\Util.mqh>
-
-/**
- * 今回のM1アラート判定からチャート背景へ渡す表示状態。
- */
-struct M1EntryBackgroundResult {
-    /** 買い方向の場合true。 */
-    bool isBuy;
-
-    /** ZigZag確定またはGMMAの成立を待つ場合true。 */
-    bool isPreparing;
-
-    /** 今回のM1足に新規ENTRYが発生した場合true。 */
-    bool isEntry;
-
-    /**
-     * アラート未成立時の準備方向を反映する。方向なしは背景の対象外とする。
-     */
-    void applyPreparation(const int fromDirection) {
-        this.isPreparing = fromDirection != 0;
-        this.isBuy = fromDirection > 0;
-        this.isEntry = false;
-    }
-
-    /**
-     * アラート時の方向とENTRY結果を反映し、準備中の表示を解除する。
-     */
-    void applyAlert(const Mtf3In3AlertResult &fromResult) {
-        this.isPreparing = false;
-        this.isBuy = fromResult.isBuy;
-        this.isEntry = fromResult.isEntry;
-    }
-};
 
 /**
  * MTF_3in3アラート判定、シグナル回数および検証CSVを管理するクラス。
@@ -165,12 +134,12 @@ public:
      * MTF_3in3アラートを分析し、必要に応じて検証CSVを出力する。
      *
      * @param fromElliotAll Elliott分析結果
-     * @param fromShowM1Background M1の背景を表示する場合true。
-     * @return 同じ判定で決まったM1の背景表示状態。
+     * @param fromShowEntryBackground M1・M5の背景を表示する場合true。
+     * @return 同じ判定で決まったM1・M5の背景表示状態。
      */
-    M1EntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowM1Background = false) {
+    ElliotEntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowEntryBackground = false) {
         this.panelComparison.clear();
-        M1EntryBackgroundResult background = {};
+        ElliotEntryBackgroundResult background = {};
         if (!this.canAnalyze(fromElliotAll)) {
             return background;
         }
@@ -193,14 +162,14 @@ public:
             this.config.mtf3In3AlertDatabaseEnabled);
 
         if (!this.expertAdvisorMtf3In3.isAlert) {
-            if (fromShowM1Background) {
-                background.applyPreparation(this.expertAdvisorMtf3In3.getM1BackgroundPreparationDirection());
+            if (fromShowEntryBackground) {
+                background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
             }
 
             return background;
         }
 
-        this.processAlert(fromElliotAll, fromShowM1Background, isDatabaseSaveAllowed, background, __FUNCTION__);
+        this.processAlert(fromElliotAll, fromShowEntryBackground, isDatabaseSaveAllowed, background, __FUNCTION__);
 
         return background;
     }
@@ -307,12 +276,12 @@ private:
      * 成立したアラートの同じ判定結果を背景・描画・DB・CSVに順番に渡す。
      * DB保存期間外も描画とCSV出力は行い、ログには呼出元のメソッド名を残す。
      */
-    void processAlert(ElliotAll *fromElliotAll, const bool fromShowM1Background,
-            const bool fromDatabaseSaveAllowed, M1EntryBackgroundResult &fromBackground, const string fromMethod) {
+    void processAlert(ElliotAll *fromElliotAll, const bool fromShowEntryBackground,
+            const bool fromDatabaseSaveAllowed, ElliotEntryBackgroundResult &fromBackground, const string fromMethod) {
         Mtf3In3AlertResult alertResult =
             this.expertAdvisorMtf3In3.getAlertResult();
 
-        if (fromShowM1Background) {
+        if (fromShowEntryBackground) {
             fromBackground.applyAlert(alertResult);
         }
 

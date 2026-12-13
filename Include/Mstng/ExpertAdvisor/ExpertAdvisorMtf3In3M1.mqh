@@ -68,33 +68,7 @@ public:
      * @return 未消費のBUYは1、SELLは-1、準備対象外は0。
      */
     virtual int getM1BackgroundPreparationDirection() override {
-        Mtf3In3JudgeStep step = this.getJudgeStep();
-        if (step != MTF3IN3_JUDGE_ZIGZAG && step != MTF3IN3_JUDGE_GMMA_TREND
-                && step != MTF3IN3_JUDGE_GMMA_CROSS) {
-            return 0;
-        }
-
-        // ZigZagで止まった場合だけ、まだ評価されていないM5・M1の波動を確認する。
-        if (step == MTF3IN3_JUDGE_ZIGZAG && !this.isTimeFrameWaveConditionMatched()) {
-            return 0;
-        }
-
-        ElliotAll *sourceAnalysis = this.getSourceElliotAll();
-        if (sourceAnalysis == NULL || sourceAnalysis.elliotCurrent == NULL || this.analysisSignalCount == NULL) {
-            return 0;
-        }
-
-        ZigZagPoint *point = sourceAnalysis.elliotCurrent.getLatestPoint2();
-        if (point == NULL || point.barTime <= 0 || this.analysisSignalCount.getCount(
-                point.barTime, sourceAnalysis.elliotCurrent.isBuy) >= this.entryCountResult) {
-            return 0;
-        }
-
-        if (this.isBuy) {
-            return 1;
-        }
-
-        return -1;
+        return this.getBackgroundPreparationDirection();
     }
 
     /**

@@ -106,6 +106,45 @@ public:
     }
 
     /**
+     * M1・M5でZigZag確定またはGMMAを待つ未消費のシグナルだけを準備色にする。
+     * 波動条件は採用した分析、回数は補正前の基準ポイントと方向で確認する。
+     * @return BUYは1、SELLは-1、準備対象外は0。
+     */
+    int getBackgroundPreparationDirection() {
+        if (this.marketContext.timeFrame != PERIOD_M1 && this.marketContext.timeFrame != PERIOD_M5) {
+            return 0;
+        }
+
+        Mtf3In3JudgeStep step = this.getJudgeStep();
+        if (step != MTF3IN3_JUDGE_ZIGZAG && step != MTF3IN3_JUDGE_GMMA_TREND
+                && step != MTF3IN3_JUDGE_GMMA_CROSS) {
+            return 0;
+        }
+
+        // ZigZagで止まった場合だけ、まだ評価されていない対象時間足の波動条件を確認する。
+        if (step == MTF3IN3_JUDGE_ZIGZAG && !this.isTimeFrameWaveConditionMatched()) {
+            return 0;
+        }
+
+        ElliotAll *sourceAnalysis = this.getSourceElliotAll();
+        if (sourceAnalysis == NULL || sourceAnalysis.elliotCurrent == NULL || this.analysisSignalCount == NULL) {
+            return 0;
+        }
+
+        ZigZagPoint *point = sourceAnalysis.elliotCurrent.getLatestPoint2();
+        if (point == NULL || point.barTime <= 0 || this.analysisSignalCount.getCount(
+                point.barTime, sourceAnalysis.elliotCurrent.isBuy) >= this.entryCountResult) {
+            return 0;
+        }
+
+        if (this.isBuy) {
+            return 1;
+        }
+
+        return -1;
+    }
+
+    /**
      * 今回のM1エントリー判定で背景を準備色にする方向を取得する。
      *
      * @return BUYは1、SELLは-1、準備対象外は0。

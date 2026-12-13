@@ -1264,19 +1264,18 @@ private:
     }
 
     /**
-     * 新しい足のアラートを実行し、同じ判定結果をM1背景へ反映する。
+     * 新しい足のアラートを実行し、同じ判定結果をM1・M5背景へ反映する。
      */
     void executeNewBarAlert(ElliotAll *fromElliotAll) {
         if (this.alertController == NULL) {
             return;
         }
 
-        bool showM1Background = this.chartController != NULL && this.chartController.isM1EntryBackgroundEnabled();
+        bool showEntryBackground = this.chartController != NULL && this.chartController.isEntryBackgroundEnabled();
         this.alertController.setPanelJpyConversion(this.liveJpyConversion);
-        M1EntryBackgroundResult background = this.alertController.execute(fromElliotAll, showM1Background);
-        if (showM1Background && fromElliotAll != NULL && fromElliotAll.elliotCurrent != NULL) {
-            this.chartController.updateM1EntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime,
-                background.isBuy, background.isPreparing, background.isEntry);
+        ElliotEntryBackgroundResult background = this.alertController.execute(fromElliotAll, showEntryBackground);
+        if (showEntryBackground && fromElliotAll != NULL && fromElliotAll.elliotCurrent != NULL) {
+            this.chartController.updateEntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime, background);
         }
     }
 
