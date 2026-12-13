@@ -24,6 +24,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarDecision.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
@@ -376,8 +377,8 @@ private:
     /** 更新診断ログの文面と出力間隔を管理する。 */
     ZigZagElliotTimingDiagnostics timingDiagnostics;
 
-    /** テスター分析およびアラート処理済みの最新バー時刻。 */
-    datetime lastProcessedBarTime;
+    /** 通常更新とテスターで共有する処理済み足の状態。 */
+    ElliotBarProcessingState barProcessingState;
 
     /** 通貨強弱取得側と同じ設定で判定待ちの期間を決める。 */
     CurrencyStrengthGapRequirements gapRequirements;
@@ -494,7 +495,7 @@ private:
         this.timingDiagnostics.reset();
         this.eventTiming.reset();
         this.normalTimerEvent = false;
-        this.lastProcessedBarTime = 0;
+        this.barProcessingState.reset();
         this.gapRequirements.reset();
         this.currencyStrengthWaitState.reset();
     }
@@ -983,7 +984,7 @@ private:
         bool warmingUp = this.historyReadiness.isWarmingUp();
         string reason = this.resolveProgressReason(fromReason, warmingUp);
         string message = this.testerProgress.update(GetTickCount64(), TimeCurrent(),
-            this.lastProcessedBarTime, warmingUp, reason, this.historyReadiness.getProgressDetails());
+            this.barProcessingState.getLastProcessedTime(), warmingUp, reason, this.historyReadiness.getProgressDetails());
         if (message != "") {
             this.logger.info(__FUNCTION__, message);
         }
@@ -1062,7 +1063,7 @@ private:
             return;
         }
 
-        if (!this.timerMode && this.lastProcessedBarTime == analysisStartBarTime) {
+        if (!this.timerMode && this.barProcessingState.isProcessed(analysisStartBarTime)) {
             this.logTesterProgress("");
             return;
         }
@@ -1085,7 +1086,7 @@ private:
 
         // 初回の対象M5を分析前に固定し、分析中に枠を跨いでも判定時刻をずらさない。
         this.currencyStrengthWaitState.prepare(this.gapRequirements.needsWait(),
-            analysisStartBarTime, this.lastProcessedBarTime, executionInfo);
+            analysisStartBarTime, this.barProcessingState.getLastProcessedTime(), executionInfo);
 
         datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
             processingStartMicroseconds, __FUNCTION__, strengthBatch);
@@ -1202,7 +1203,7 @@ private:
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
-        ElliotUpdateResult result = ElliotBarDecision::resolve(this.lastProcessedBarTime == fromCurrentBarTime,
+        ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromCurrentBarTime),
             fromStartBarTime, fromCurrentBarTime, fromExecutionInfo, this.gapRequirements, this.currencyStrengthWaitState);
         if (result == updateNewBar) {
             if (!this.timerMode) {
@@ -1211,11 +1212,9 @@ private:
 
             this.logger.debug(fromMethod, "exec EA!!!");
             this.executeNewBarAlert(elliotAll);
-            this.lastProcessedBarTime = fromCurrentBarTime;
-        } else if (result == updateRankExpired) {
-            this.lastProcessedBarTime = fromCurrentBarTime;
         }
 
+        this.barProcessingState.finish(fromCurrentBarTime, result);
         this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, result, fromMethod, fromStrengthBatch);
     }
 

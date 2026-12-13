@@ -324,14 +324,14 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);", failure)
         retry = code_only(method(self.controller, "handleAnalysisFailure"))
         self.assertIn("this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);", retry)
-        self.assertNotIn("lastProcessedBarTime", retry)
+        self.assertNotIn("barProcessingState", retry)
         self.assertIn("fromStrengthBatch.finish();", method(self.controller, "finishPendingUpdate"))
         self.assertIn("return 0;", failure)
-        self.assertNotIn("lastProcessedBarTime", masked)
-        self.assertNotIn("lastProcessedBarTime", preparation)
-        self.assertIn("this.lastProcessedBarTime = fromCurrentBarTime;", method(self.controller, "processAnalyzedBar"))
+        self.assertNotIn("barProcessingState", masked)
+        self.assertNotIn("barProcessingState", preparation)
+        self.assertIn("this.barProcessingState.finish(fromCurrentBarTime, result);", method(self.controller, "processAnalyzedBar"))
         readiness_source = code_only(READINESS.read_text(encoding="utf-8-sig"))
-        for execution_state in ("lastProcessedBarTime", "gapWaitingChartBarTime", "gapWaitingM5BarTime", "CopyBuffer"):
+        for execution_state in ("barProcessingState", "gapWaitingChartBarTime", "gapWaitingM5BarTime", "CopyBuffer"):
             self.assertNotIn(execution_state, readiness_source)
 
 

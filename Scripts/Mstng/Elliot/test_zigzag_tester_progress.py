@@ -100,7 +100,7 @@ public class Test {
         controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
         report = method(controller, 'logTesterProgress')
         self.assertIn('this.resolveProgressReason(fromReason, warmingUp)', report)
-        self.assertIn('this.lastProcessedBarTime, warmingUp, reason,', report)
+        self.assertIn('this.barProcessingState.getLastProcessedTime(), warmingUp, reason,', report)
         reason = method(controller, 'resolveProgressReason').replace('NULL', 'null')
         fixture = r'''
 using System;

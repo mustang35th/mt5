@@ -52,6 +52,16 @@ def update_methods():
     for operation in ('begin', 'finish'):
         methods += 'public void ' + operation + '(Logger fromLogger,string fromMethod){' + method(timing, operation) + '}'
     methods += '}'
+    state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotBarProcessingState.mqh').read_text(encoding='utf-8-sig')
+    methods += 'class ElliotBarProcessingState {long lastProcessedTime;'
+    for name, signature in (
+        ('reset', 'void reset()'),
+        ('isProcessed', 'bool isProcessed(long fromBarTime)'),
+        ('finish', 'void finish(long fromBarTime,ElliotUpdateResult fromResult)'),
+        ('getLastProcessedTime', 'long getLastProcessedTime()'),
+    ):
+        methods += 'public ' + signature + '{' + syntax(method(state, name)) + '}\n'
+    methods += '}'
     # C# requires the enum type on each member reference.
     for key in enum[1].split(','):
         name = key.strip()
@@ -346,7 +356,7 @@ public class Fixture : Api {
  Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
- long lastProcessedBarTime;bool timerMode=true;
+ ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
  int comparisonInvalidations;
  void invalidateElliotPanelComparison(){comparisonInvalidations++;}
  bool isAnalysisDataReady(){events.Add("readiness");return ready;}
@@ -362,12 +372,12 @@ public class Fixture : Api {
   events.Clear();timeReads=0;startBar=endBar=1200;now=1250;
   ready=analysisOk=true;gap=waiting=expired=false;
   if(test==1)startBar=0;
-  if(test==2){timerMode=false;lastProcessedBarTime=1200;}
+  if(test==2){timerMode=false;barProcessingState.finish(1200,ElliotUpdateResult.updateNewBar);}
   if(test==3)analysisController=null;
   if(test==4)ready=false;
   if(test==5)analysisOk=false;
   if(test==6)endBar=0;
-  if(test==7)lastProcessedBarTime=1200;
+  if(test==7)barProcessingState.finish(1200,ElliotUpdateResult.updateNewBar);
   if(test>=8 && test<=12)gap=true;
   if(test==8)endBar=1500;
   if(test==9)currencyStrengthController.info.targetM5BarTime=900;
@@ -388,7 +398,7 @@ public class Fixture : Api {
   Check(events.Contains("completeDraw")==completes,"draw completion coverage");
   bool entry=test==0||test==12||test==13||test==16||test==17;
   Check(events.Contains("alert")==entry,"no duplicate or premature alert");
-  Check(lastProcessedBarTime==((entry||test==2||test==7||test==11||test==15)?1200:0),"processed bar only on intended paths");
+  Check(barProcessingState.getLastProcessedTime()==((entry||test==2||test==7||test==11||test==15)?1200:0),"processed bar only on intended paths");
   Check(events.Contains("csv")== (test==13),"tester CSV only on a new completed bar");
   if(test==1)Check(events.Count==1 && events[0]=="status:False:準備中","no-bar exit");
   if(test==2)Check(events.Count==1 && events[0]=="progress","tester duplicate exit");
@@ -416,8 +426,13 @@ public class Fixture : Api {
    Check(tickReads==1 && events.Contains("debugStart") && !events.Contains("debugEnd")
     && !events.Contains("debugElapsed"),"incomplete update logs start only");
   }
+  var expiredCase=new Fixture();expiredCase.RunCase(11);events.Clear();timeReads=0;expired=false;
+  expiredCase.execute(true);Check(!events.Contains("alert") && !events.Contains("defer"),"expired bar stays consumed");
+  expiredCase.barProcessingState.reset();
+  Check(expiredCase.barProcessingState.getLastProcessedTime()==0,"reset clears processed time");
+  events.Clear();timeReads=0;expiredCase.execute(true);Check(events.Contains("alert"),"same bar allowed after reset");
   var test=new Fixture();test.RunCase(5);events.Clear();timeReads=0;analysisOk=true;
-  test.execute(true);Check(events.Contains("alert") && !events.Contains("readiness") && test.lastProcessedBarTime==1200,"same-bar retry and readiness forwarding");
+  test.execute(true);Check(events.Contains("alert") && !events.Contains("readiness") && test.barProcessingState.getLastProcessedTime()==1200,"same-bar retry and readiness forwarding");
   return "OK";
  }
 }

@@ -125,7 +125,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         bar = method(source, 'processAnalyzedBar')
         self.assertLess(bar.index('ElliotBarDecision::resolve('), bar.index('this.analysisController.writeCsv()'))
         self.assertLess(bar.index('this.analysisController.writeCsv()'), bar.index('this.executeNewBarAlert('))
-        self.assertLess(bar.index('this.executeNewBarAlert('), bar.index('this.lastProcessedBarTime = fromCurrentBarTime;'))
+        self.assertLess(bar.index('this.executeNewBarAlert('), bar.index('this.barProcessingState.finish(fromCurrentBarTime, result);'))
         decision = (DIRECTORY / 'ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
         resolve = method(decision.replace('ElliotUpdateResult resolve(', 'int resolve('), 'resolve')
         self.assertNotIn('finishDrawnUpdate', resolve)
@@ -144,12 +144,11 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(defer, execute.index('this.analysisController.writeCsv()'))
         self.assertLess(defer, alert)
         self.assertIn('fromExecutionInfo.targetM5BarTime != evaluationM5Time', execute[changed:defer])
-        self.assertNotRegex(execute[analyze:defer], r'lastProcessedBarTime\s*=(?!=)')
+        self.assertNotIn('barProcessingState.finish(', execute[analyze:defer])
         reset = method(source, 'resetRuntimeState')
-        for state in ('updateTimingStats', 'timingDiagnostics', 'eventTiming', 'currencyStrengthWaitState'):
+        for state in ('updateTimingStats', 'timingDiagnostics', 'eventTiming', 'currencyStrengthWaitState', 'barProcessingState'):
             self.assertEqual(reset.count(f'this.{state}.reset();'), 1)
         self.assertIn('this.normalTimerEvent = false;', reset)
-        self.assertIn('this.lastProcessedBarTime = 0;', reset)
         self.assertNotIn('analysisSchedule', reset)
         self.assertNotIn('historyReadiness', reset)
         initialize = method(source, 'initialize')
