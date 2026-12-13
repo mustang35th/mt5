@@ -21,6 +21,68 @@ def schedule_fixture():
 
 
 class ChartRedrawScheduleTests(unittest.TestCase):
+    def test_view_changes_and_failed_capture_keep_last_valid_state(self):
+        state = (DIRECTORY / "ElliotChartViewState.mqh").read_text(encoding="utf-8-sig")
+        chart = (DIRECTORY / "ElliotChartController.mqh").read_text(encoding="utf-8-sig")
+        capture = method(state, "capture").replace(", 0, this.", ", 0, out this.")
+        change = method(chart, "onChartChange").replace("ElliotChartViewState view;", "var view=new ElliotChartViewState();")
+        source = r'''
+using System;
+public class ElliotChartViewState {
+ public bool valid;
+ long width,firstVisibleBar,visibleBars,scale,chartShift,scaleFix11,scalePointsPerBar,height,latestBarTime;
+ double shiftSize,minimumPrice,maximumPrice;
+ const int CHART_WIDTH_IN_PIXELS=0,CHART_FIRST_VISIBLE_BAR=1,CHART_VISIBLE_BARS=2,CHART_SCALE=3,
+  CHART_SHIFT=4,CHART_SCALEFIX_11=5,CHART_SCALE_PT_PER_BAR=6,CHART_HEIGHT_IN_PIXELS=7,
+  CHART_SHIFT_SIZE=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10;
+ public static double[] values={1000,20,100,3,0,0,0,500,10,100,110,3600};
+ public static int fail=-1;
+ bool ChartGetInteger(int id,int key,int window,out long value){value=(long)values[key];return key!=fail;}
+ bool ChartGetDouble(int id,int key,int window,out double value){value=values[key];return key!=fail;}
+ long iTime(string symbol,int period,int shift){return (long)values[11];}
+ public bool capture(string fromSymbol,int fromTimeFrame){
+''' + capture + r'''
+ }
+ public bool matches(ElliotChartViewState fromOther){
+''' + method(state, "matches") + r'''
+ }
+}
+public class Chart {
+ public string symbolName="USDJPY";public int timeFrame=5;
+ public Chart marketContext,ema200Indicator,verticalFit;
+ ElliotChartViewState lastHorizontalView=new ElliotChartViewState();
+ int labels,draws;bool vertical;
+ bool updateView(object data){return vertical;}
+ void refreshLabels(){labels++;}
+ void redraw(object data){draws++;}
+ void updateHorizontalView(ElliotChartViewState fromView){
+''' + method(chart, "updateHorizontalView").replace("NULL", "null") + r'''
+ }
+ bool onChartChange(object fromElliotAll){
+''' + change + r'''
+ }
+ void Check(bool expect,string reason){
+  int before=labels,oldDraws=draws;
+  if(onChartChange(null)!=(expect||vertical) || labels-before!=(expect?1:0)
+    || draws-oldDraws!=((expect||vertical)?1:0))throw new Exception(reason);
+ }
+ public string Run(){
+  marketContext=ema200Indicator=verticalFit=this;var v=ElliotChartViewState.values;
+  Check(true,"first");Check(false,"stable");v[7]++;v[8]++;v[9]++;v[10]++;Check(false,"normal scale");
+  v[4]=1;v[5]=1;Check(true,"enable shift and special scale");
+  for(int i=0;i<12;i++){v[i]+=i==9 ? 0.0000001 : 1;Check(true,"field "+i);Check(false,"stable "+i);}
+  v[0]=0;Check(false,"invalid width");v[0]=1001;Check(false,"last valid view retained");
+  v[2]++;ElliotChartViewState.fail=9;Check(false,"failed price read");
+  vertical=true;Check(false,"vertical only");vertical=false;
+  ElliotChartViewState.fail=-1;Check(true,"retry");
+  v[5]=0;Check(true,"points per bar only");v[7]++;Check(true,"height matters");
+  v[6]=0;v[4]=0;Check(true,"normal again");v[10]++;v[8]++;Check(false,"irrelevant");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "(New-Object Chart).Run()"))
+
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         timer_block = method(controller, "initializeTimer")

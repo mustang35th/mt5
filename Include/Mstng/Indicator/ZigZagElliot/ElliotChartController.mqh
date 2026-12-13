@@ -26,6 +26,7 @@
 #include <Mstng\Indicator\GmmaIndicator.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartViewState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotM1EntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -55,7 +56,7 @@ public:
         this.elliotInfoVisible = true;
         this.elliotInfoSimple = true;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
-        this.lastHorizontalViewKey = "";
+        this.lastHorizontalView.valid = false;
     }
 
     /**
@@ -111,7 +112,7 @@ public:
         this.elliotParentInfoVisible = fromParentInfoVisible;
         this.elliotParentDisplayRange = fromParentDisplayRange;
         this.draw.setInfoRightDistance(this.infoRightDistance);
-        this.lastHorizontalViewKey = "";
+        this.lastHorizontalView.valid = false;
 
         this.gmmaIndicator = new GmmaIndicator(this.marketContext);
 
@@ -393,15 +394,16 @@ public:
      * @return 全体を再描画した場合true
      */
     bool onChartChange(ElliotAll *fromElliotAll) {
-        string viewKey = this.getHorizontalViewKey();
-        bool horizontalChanged = viewKey != "" && viewKey != this.lastHorizontalViewKey;
+        ElliotChartViewState view;
+        bool horizontalChanged = view.capture(this.marketContext.symbolName, this.marketContext.timeFrame)
+            && !view.matches(this.lastHorizontalView);
         bool verticalChanged = this.verticalFit.updateView(fromElliotAll);
         if (!horizontalChanged && !verticalChanged) {
             return false;
         }
 
         if (horizontalChanged) {
-            this.updateHorizontalView(viewKey);
+            this.updateHorizontalView(view);
         }
 
         this.redraw(fromElliotAll);
@@ -594,7 +596,7 @@ private:
     int infoRightDistance;
 
     /** 波動ラベルを最後に配置した横方向の表示条件。 */
-    string lastHorizontalViewKey;
+    ElliotChartViewState lastHorizontalView;
 
     /** GMMA表示。 */
     GmmaIndicator *gmmaIndicator;
@@ -636,10 +638,10 @@ private:
      * 横方向の表示条件が変わった場合だけ、取得済みEMAの文字位置を更新する。
      * 通常の全描画と画面変更のどちらが先でも、ラベルの再配置を省略しない。
      *
-     * @param fromViewKey 今回の横方向の表示条件。
+     * @param fromView 今回の横方向の表示条件。
      */
-    void updateHorizontalView(const string fromViewKey) {
-        if (fromViewKey == "" || this.lastHorizontalViewKey == fromViewKey) {
+    void updateHorizontalView(const ElliotChartViewState &fromView) {
+        if (!fromView.valid || fromView.matches(this.lastHorizontalView)) {
             return;
         }
 
@@ -647,54 +649,7 @@ private:
             this.ema200Indicator.refreshLabels();
         }
 
-        this.lastHorizontalViewKey = fromViewKey;
-    }
-
-    /**
-     * 波動文字の横位置に影響する表示範囲・縮尺・右余白を取得する。
-     * 特殊縮尺の場合だけ、高さと価格範囲の変化も横方向の変更として扱う。
-     *
-     * @return 表示条件の識別子。取得できない場合は空文字。
-     */
-    string getHorizontalViewKey() {
-        long width = 0;
-        long firstVisibleBar = 0;
-        long visibleBars = 0;
-        long scale = 0;
-        long chartShift = 0;
-        long scaleFix11 = 0;
-        long scalePointsPerBar = 0;
-        double shiftSize = 0.0;
-        if (!ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0, width)
-                || !ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR, 0, firstVisibleBar)
-                || !ChartGetInteger(0, CHART_VISIBLE_BARS, 0, visibleBars)
-                || !ChartGetInteger(0, CHART_SCALE, 0, scale)
-                || !ChartGetInteger(0, CHART_SHIFT, 0, chartShift)
-                || !ChartGetInteger(0, CHART_SCALEFIX_11, 0, scaleFix11)
-                || !ChartGetInteger(0, CHART_SCALE_PT_PER_BAR, 0, scalePointsPerBar)
-                || width <= 0 || firstVisibleBar < 0 || visibleBars <= 0) {
-            return "";
-        }
-
-        if (chartShift != 0 && !ChartGetDouble(0, CHART_SHIFT_SIZE, 0, shiftSize)) {
-            return "";
-        }
-
-        long height = 0;
-        double minimumPrice = 0.0;
-        double maximumPrice = 0.0;
-        if ((scaleFix11 != 0 || scalePointsPerBar != 0)
-                && (!ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0, height)
-                    || !ChartGetDouble(0, CHART_PRICE_MIN, 0, minimumPrice)
-                    || !ChartGetDouble(0, CHART_PRICE_MAX, 0, maximumPrice))) {
-            return "";
-        }
-
-        datetime latestBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-
-        return StringFormat("%I64d/%I64d/%I64d/%I64d/%I64d/%.17g/%I64d/%I64d/%I64d/%.17g/%.17g/%I64d",
-            width, firstVisibleBar, visibleBars, scale, chartShift, shiftSize,
-            scaleFix11, scalePointsPerBar, height, minimumPrice, maximumPrice, (long)latestBarTime);
+        this.lastHorizontalView = fromView;
     }
 
     /**
@@ -730,7 +685,11 @@ private:
             this.elliotParentDisplayRange,
             timing
         );
-        this.updateHorizontalView(this.getHorizontalViewKey());
+        ElliotChartViewState view;
+        if (view.capture(this.marketContext.symbolName, this.marketContext.timeFrame)) {
+            this.updateHorizontalView(view);
+        }
+
         WaveDrawTiming::mark(timing, waveDrawView);
         if (timing != NULL && this.slowOperationTimes.record(stageWaveDraw, timing.total())) {
             timing.keepPeak();
