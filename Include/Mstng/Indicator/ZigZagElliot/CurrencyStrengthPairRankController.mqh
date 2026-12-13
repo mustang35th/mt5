@@ -110,42 +110,9 @@ public:
             return;
         }
 
-        datetime executionTime = TimeCurrent();
-
-        if (executionTime <= 0) {
-            executionTime = iTime(
-                this.marketContext.symbolName,
-                this.marketContext.timeFrame,
-                0
-            );
-        }
-
-        ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS executionStatus =
-            this.executionInfoProvider.load(
-                this.marketContext,
-                executionTime,
-                this.executionInfo,
-                this.marketContext.timeFrame == PERIOD_M1
-            );
-
+        ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS status = this.loadExecutionInfo();
         this.updateGapDirection();
-        if (!this.rankVisible || this.pairRankDraw == NULL) {
-            return;
-        }
-
-        if (executionStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
-            this.updateError();
-
-            return;
-        }
-
-        if (executionStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND) {
-            this.updateUnavailable(executionStatus);
-
-            return;
-        }
-
-        this.updateFound();
+        this.updateRankDisplay(status);
     }
 
     /**
@@ -313,6 +280,51 @@ private:
 
     /** 順位パネルの前回表示状態。 */
     CurrencyStrengthRankDisplayState displayState;
+
+    /**
+     * 現在時刻が未取得の場合は表示足の開始時刻で順位を照会する。
+     */
+    datetime resolveExecutionTime() {
+        datetime executionTime = TimeCurrent();
+        if (executionTime <= 0) {
+            executionTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        }
+
+        return executionTime;
+    }
+
+    /**
+     * パネルの表示状態に関係なく、分析・アラートで使う順位を取得する。
+     */
+    ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS loadExecutionInfo() {
+        datetime executionTime = this.resolveExecutionTime();
+
+        return this.executionInfoProvider.load(this.marketContext, executionTime,
+            this.executionInfo, this.marketContext.timeFrame == PERIOD_M1);
+    }
+
+    /**
+     * 順位パネルの表示が有効な場合だけ取得結果に応じて描画する。
+     */
+    void updateRankDisplay(const ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus) {
+        if (!this.rankVisible || this.pairRankDraw == NULL) {
+            return;
+        }
+
+        if (fromStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
+            this.updateError();
+
+            return;
+        }
+
+        if (fromStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND) {
+            this.updateUnavailable(fromStatus);
+
+            return;
+        }
+
+        this.updateFound();
+    }
 
     /**
      * 順位パネルを作成する。
