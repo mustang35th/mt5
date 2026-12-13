@@ -77,17 +77,20 @@ private:
     static void completePanelAction(const ENUM_ELLIOT_PANEL_ACTION fromAction, DrawElliotPanel *fromPanel,
             DatabaseAlertDisplayController *fromDatabaseAlerts, M5ObservationDisplayController *fromObservations,
             ElliotChartController *fromChart) {
+        int direction = 0;
+        if (fromAction == ELLIOT_PANEL_ACTION_PREVIOUS) {
+            direction = -1;
+        } else if (fromAction == ELLIOT_PANEL_ACTION_NEXT) {
+            direction = 1;
+        }
+
         if (fromDatabaseAlerts != NULL && fromPanel.getSavedAlertId() > 0) {
-            if (fromAction == ELLIOT_PANEL_ACTION_PREVIOUS) {
-                fromDatabaseAlerts.navigatePanel(-1);
-            } else if (fromAction == ELLIOT_PANEL_ACTION_NEXT) {
-                fromDatabaseAlerts.navigatePanel(1);
+            if (direction != 0) {
+                fromDatabaseAlerts.navigatePanel(direction);
             }
         } else if (fromObservations != NULL) {
-            if (fromAction == ELLIOT_PANEL_ACTION_PREVIOUS) {
-                fromObservations.navigatePanel(-1);
-            } else if (fromAction == ELLIOT_PANEL_ACTION_NEXT) {
-                fromObservations.navigatePanel(1);
+            if (direction != 0) {
+                fromObservations.navigatePanel(direction);
             } else {
                 fromObservations.redraw();
             }
