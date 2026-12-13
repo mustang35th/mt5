@@ -12,6 +12,7 @@
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagLineCache.mqh>
+#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 
 /**
  * ZigZagElliotの起動中・終了時に残った所有オブジェクトを削除する。
@@ -33,7 +34,7 @@ public:
         string prefixSuffixes[] = {
             "ZigZagElliotRound", "ZigZagElliotInfo", "ArrowMTF_3in3",
             "CurrencyStrengthPairRank", "Ema200Label", "JapanTimeAxis",
-            "ZigZagElliotProcessingTime", "TextMTF_3in3"
+            "ZigZagElliotProcessingTime", ElliotAlertObjectName::LIVE_TEXT
         };
         for (int i = 0; i < ArraySize(prefixSuffixes); i++) {
             ObjectsDeleteAll(0, Constant::PREFIX_FIXED + prefixSuffixes[i], 0, -1);
@@ -130,7 +131,7 @@ private:
             }
 
             if ((fromPanel && !isPanelObjectName(name))
-                    || (!fromPanel && StringFind(name, "ZzeDbAlert-") != 0)) {
+                    || (!fromPanel && StringFind(name, ElliotAlertObjectName::DB_PREFIX) != 0)) {
                 continue;
             }
 
@@ -168,7 +169,7 @@ private:
      * 生成時の世代番号・種類・オブジェクト型がDB描画の命名形式に一致するか確認する。
      */
     static bool isDatabaseAlertObject(const string fromName, const ENUM_OBJECT fromType) {
-        int prefixLength = StringLen("ZzeDbAlert-");
+        int prefixLength = StringLen(ElliotAlertObjectName::DB_PREFIX);
         int generationEnd = StringFind(fromName, "-", prefixLength);
         if (generationEnd <= prefixLength) {
             return false;
@@ -183,12 +184,12 @@ private:
 
         string suffix = StringSubstr(fromName, generationEnd + 1);
 
-        return (fromType == OBJ_LABEL && StringFind(suffix, "Marker-") == 0
-                && StringLen(suffix) > StringLen("Marker-"))
-            || (fromType == OBJ_TREND && StringFind(suffix, "MarkerLink-") == 0
-                && StringLen(suffix) > StringLen("MarkerLink-"))
-            || (fromType == OBJ_VLINE && StringFind(suffix, "EntryLine-") == 0
-                && StringLen(suffix) > StringLen("EntryLine-"));
+        return (fromType == OBJ_LABEL && StringFind(suffix, ElliotAlertObjectName::MARKER) == 0
+                && StringLen(suffix) > StringLen(ElliotAlertObjectName::MARKER))
+            || (fromType == OBJ_TREND && StringFind(suffix, ElliotAlertObjectName::LINK) == 0
+                && StringLen(suffix) > StringLen(ElliotAlertObjectName::LINK))
+            || (fromType == OBJ_VLINE && StringFind(suffix, ElliotAlertObjectName::ENTRY) == 0
+                && StringLen(suffix) > StringLen(ElliotAlertObjectName::ENTRY));
     }
 
     /**

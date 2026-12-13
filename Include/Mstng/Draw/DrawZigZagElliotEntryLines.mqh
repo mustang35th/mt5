@@ -4,6 +4,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
+#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 
 /**
  * ENTRY成立時の発生足と判定日時を固定縦線として保持する。
@@ -37,8 +38,7 @@ public:
             lineColor = clrDodgerBlue;
         }
 
-        string key = IntegerToString((int)fromMarketContext.timeFrame)
-            + side + IntegerToString((long)fromBarTime);
+        string key = ElliotAlertObjectName::lineKey(fromMarketContext.timeFrame, side, fromBarTime);
         string prefix = getPrefix();
         if (fromPrefix != "") {
             if (ObjectFind(fromChartId, prefix + key) >= 0) {
@@ -138,7 +138,7 @@ public:
 
         string sides[] = {"BUY", "SELL"};
         for (int i = 0; i < ArraySize(sides); i++) {
-            string key = IntegerToString((int)fromTimeFrame) + sides[i] + IntegerToString((long)fromBarTime);
+            string key = ElliotAlertObjectName::lineKey(fromTimeFrame, sides[i], fromBarTime);
             if (ObjectFind(fromChartId, getPrefix() + key) >= 0) {
                 ObjectDelete(fromChartId, fromPrefix + key);
             }
@@ -166,7 +166,7 @@ private:
      * @return ENTRY縦線専用の接頭辞。
      */
     static string getPrefix() {
-        return Constant::PREFIX_FIXED + "EntryLineMTF3in3";
+        return Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_ENTRY;
     }
 };
 

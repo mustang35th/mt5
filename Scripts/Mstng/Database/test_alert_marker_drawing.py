@@ -27,6 +27,16 @@ def adapt(body):
     return body
 
 
+def alert_names_fixture():
+    source = (DRAW / 'ElliotAlertObjectName.mqh').read_text(encoding='utf-8-sig')
+    names = re.findall(r'const string ElliotAlertObjectName::(\w+) = ("[^"]+");', source)
+    return ('public class ElliotAlertObjectName {'
+            + ''.join(f'public const string {key}={value};' for key, value in names)
+            + 'static string IntegerToString(long value){return value.ToString();}'
+            + 'public static string lineKey(int fromTimeFrame,string fromSide,long fromBarTime){'
+            + method(source, 'lineKey') + '}}\n')
+
+
 def fixture():
     markers = (DRAW / 'DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
     lines = (DRAW / 'DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
@@ -61,7 +71,7 @@ public class MqlApi {
  public static int ArrayBsearch(long[] values,long key){return Array.BinarySearch(values,key);}
  public static void ArrayInitialize(bool[] values,bool value){for(int i=0;i<values.Length;i++)values[i]=value;}
 ''')
-    result = 'using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'+api+registry_fixture()+r'''
+    result = 'using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'+api+registry_fixture()+alert_names_fixture()+r'''
 public class Constant {public const string PREFIX_FIXED="Fixed-";}
 public class MarketContext {
  public string symbolName,timeFrameLabel;public int timeFrame;

@@ -5,6 +5,7 @@ import re
 import sqlite3
 import unittest
 
+from test_alert_marker_drawing import alert_names_fixture
 from test_elliot_panel import syntax
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
@@ -103,6 +104,7 @@ public class Fixture {
     bool showMarker(int index) { if(fail) return false;shows++;panel.id=markers[index].alertId;return true; }
     static void Check(bool value,string message) { if(!value) throw new Exception(message); }
     public string Run() {
+        Check(onObjectClick("Db-MarkerLink-10") && panel.id==10,"link uses alert ID");
         Check(onObjectClick("Db-Marker-10") && panel.id==10,"marker uses alert ID");
         Check(!navigatePanel(-1) && navigatePanel(1) && panel.id==12,"skip unavailable and stop at edge");
         Check(navigatePanel(1) && panel.id==13,"different signals at same time stay navigable");
@@ -117,7 +119,7 @@ public class Fixture {
         return "PASS M1 click navigation";
     }
 ''' + methods + "}"
-        self.assertIn("PASS M1 click navigation", run_csharp(source, "(New-Object Fixture).Run()\n"))
+        self.assertIn("PASS M1 click navigation", run_csharp(source + alert_names_fixture(), "(New-Object Fixture).Run()\n"))
 
     def test_navigation_refresh_preserves_snapshot_and_other_panel_selection(self):
         methods = ""

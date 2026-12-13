@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
+#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -111,7 +112,7 @@ public:
             this.sourceMode = "TESTER";
         }
 
-        this.objectPrefix = "ZzeDbAlert-" + IntegerToString((long)GetMicrosecondCount()) + "-";
+        this.objectPrefix = ElliotAlertObjectName::DB_PREFIX + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotAlertMarkers(ChartID(), this.objectPrefix);
 
         return this.drawer != NULL;
@@ -140,12 +141,13 @@ public:
 
             string alertId = IntegerToString(this.markers[i].alertId);
             string barTime = IntegerToString((long)this.markers[i].barTime);
-            string lineKey = IntegerToString((int)this.marketContext.timeFrame) + this.markers[i].side + barTime;
-            if (fromName == this.objectPrefix + "Marker-" + alertId
-                    || fromName == this.objectPrefix + "MarkerLink-" + alertId
-                    || fromName == this.objectPrefix + "EntryLine-" + lineKey
-                    || fromName == Constant::PREFIX_FIXED + "TextMTF_3in3" + barTime
-                    || fromName == Constant::PREFIX_FIXED + "EntryLineMTF3in3" + lineKey) {
+            string lineKey = ElliotAlertObjectName::lineKey(this.marketContext.timeFrame,
+                this.markers[i].side, this.markers[i].barTime);
+            if (fromName == this.objectPrefix + ElliotAlertObjectName::MARKER + alertId
+                    || fromName == this.objectPrefix + ElliotAlertObjectName::LINK + alertId
+                    || fromName == this.objectPrefix + ElliotAlertObjectName::ENTRY + lineKey
+                    || fromName == Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT + barTime
+                    || fromName == Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_ENTRY + lineKey) {
                 this.showMarker(i);
 
                 return true;
@@ -212,7 +214,7 @@ public:
             return;
         }
 
-        this.drawer.draw(this.markers, Constant::PREFIX_FIXED + "TextMTF_3in3", fromKnownTime,
+        this.drawer.draw(this.markers, Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT, fromKnownTime,
             this.entryVerticalLineEnabled, true);
         this.savedPanel.updatePanelNavigation(this.markers, this.panel);
     }

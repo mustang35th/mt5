@@ -3,6 +3,7 @@
 
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
+#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 
 /**
@@ -56,9 +57,9 @@ public:
         }
 
         this.finishTooltipOverrides();
-        ObjectsDeleteAll(this.chartId, this.prefix + "Marker-");
-        ObjectsDeleteAll(this.chartId, this.prefix + "MarkerLink-");
-        DrawZigZagElliotEntryLines::clear(this.chartId, this.prefix + "EntryLine-");
+        ObjectsDeleteAll(this.chartId, this.prefix + ElliotAlertObjectName::MARKER);
+        ObjectsDeleteAll(this.chartId, this.prefix + ElliotAlertObjectName::LINK);
+        DrawZigZagElliotEntryLines::clear(this.chartId, this.prefix + ElliotAlertObjectName::ENTRY);
     }
 
     /**
@@ -70,7 +71,7 @@ public:
      */
     void drawEntryLines(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
             const datetime fromKnownTime, const bool fromEnabled) {
-        string entryLinePrefix = this.prefix + "EntryLine-";
+        string entryLinePrefix = this.prefix + ElliotAlertObjectName::ENTRY;
         this.entryObjects.begin(this.chartId);
         if (!fromEnabled) {
             this.entryObjects.finish();
@@ -122,7 +123,8 @@ public:
      * 同一足で遅れて成立した通常ENTRYとの重複だけを取り除く。
      */
     void removeLiveEntryDuplicates(const ENUM_TIMEFRAMES fromTimeFrame, const datetime fromBarTime) {
-        DrawZigZagElliotEntryLines::removeLiveDuplicates(this.chartId, this.prefix + "EntryLine-",
+        DrawZigZagElliotEntryLines::removeLiveDuplicates(this.chartId,
+            this.prefix + ElliotAlertObjectName::ENTRY,
             fromTimeFrame, fromBarTime);
     }
 
@@ -213,7 +215,7 @@ public:
             }
 
             this.reserve(textX, textY, width, height);
-            string name = this.prefix + "Marker-" + IntegerToString(fromMarkers[i].alertId);
+            string name = this.prefix + ElliotAlertObjectName::MARKER + IntegerToString(fromMarkers[i].alertId);
             if (!this.objects.ensure(name, OBJ_LABEL)) {
                 continue;
             }
@@ -561,7 +563,7 @@ private:
             return;
         }
 
-        string name = this.prefix + "MarkerLink-" + IntegerToString(fromMarker.alertId);
+        string name = this.prefix + ElliotAlertObjectName::LINK + IntegerToString(fromMarker.alertId);
         if (!this.objects.ensure(name, OBJ_TREND)
                 || !this.moveLinkPoint(name, 0, fromMarker.barTime, fromMarker.price)
                 || !this.moveLinkPoint(name, 1, displayTime, displayPrice)) {

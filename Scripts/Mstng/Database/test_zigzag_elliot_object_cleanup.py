@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_alert_marker_drawing import alert_names_fixture
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
@@ -69,7 +70,7 @@ public class Fixture : Api {
  }
 }
 '''
-        self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))
+        self.assertIn("OK", run_csharp(source + alert_names_fixture(), "(New-Object Fixture).Run()"))
 
     def test_orphan_panels_keep_live_instances_and_retry_api_failures(self):
         cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
@@ -164,7 +165,7 @@ public class ZigZagElliotObjectCleanup:Api {
  }
 }
 '''
-        self.assertIn("OK", run_csharp(source, "[ZigZagElliotObjectCleanup]::Run()"))
+        self.assertIn("OK", run_csharp(source + alert_names_fixture(), "[ZigZagElliotObjectCleanup]::Run()"))
 
 
 if __name__ == "__main__":

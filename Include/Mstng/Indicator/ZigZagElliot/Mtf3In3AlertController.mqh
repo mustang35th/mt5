@@ -13,6 +13,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
+#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
@@ -237,7 +238,7 @@ public:
         );
         ObjectsDeleteAll(
             0,
-            Constant::PREFIX_FIXED + "TextMTF_3in3",
+            Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT,
             0,
             -1
         );
@@ -320,7 +321,7 @@ private:
 
         if (this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
                 || this.marketContext.timeFrame == PERIOD_H1) {
-            string objectName = Constant::PREFIX_FIXED + "TextMTF_3in3"
+            string objectName = Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT
                 + IntegerToString((int)fromElliotAll.elliotCurrent.currentOhlcBarTime);
             if (!DrawZigZagElliotLiveAlertTooltip::apply(
                     objectName, fromElliotAll, this.expertAdvisorMtf3In3.getJudgmentElliotAll(),

@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawZigZagElliotAlertHistory.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertList.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
+#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConditions.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
@@ -324,9 +325,10 @@ public:
         }
 
         if (fromEventId == CHARTEVENT_OBJECT_CLICK
-                && StringFind(fromObjectName, this.prefix + "Marker-") == 0) {
+                && StringFind(fromObjectName, this.prefix + ElliotAlertObjectName::MARKER) == 0) {
             for (int i = 0; i < ArraySize(this.alertIds); i++) {
-                if (fromObjectName == this.prefix + "Marker-" + IntegerToString(this.alertIds[i])) {
+                if (fromObjectName == this.prefix + ElliotAlertObjectName::MARKER
+                        + IntegerToString(this.alertIds[i])) {
                     this.select(i);
                     return;
                 }
