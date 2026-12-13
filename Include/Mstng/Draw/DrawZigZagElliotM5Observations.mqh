@@ -662,89 +662,17 @@ private:
     }
 
     /**
-     * 保存有無を維持し、取得済みのゼロを未記録と混同しない。
-     */
-    static string numberText(const double fromValue, const bool fromHasValue,
-            const int fromDigits, const string fromSuffix = "") {
-        if (!fromHasValue) {
-            return "未記録";
-        }
-
-        return DoubleToString(fromValue, MathMax(0, MathMin(8, fromDigits))) + fromSuffix;
-    }
-
-    /**
-     * 空の保存ラベルを未記録として表示する。
-     */
-    static string recordedText(const string fromText) {
-        if (fromText == "") {
-            return "未記録";
-        }
-
-        return fromText;
-    }
-
-    /**
-     * 自分の名前でオブジェクトを生成し、ドラッグと一覧表示を無効にする。
-     */
-    bool createObject(const string fromName, const ENUM_OBJECT fromType) {
-        if (!ObjectCreate(this.chartId, fromName, fromType, 0, 0, 0)) {
-            this.drawingSucceeded = false;
-            return false;
-        }
-
-        bool success = ObjectSetInteger(this.chartId, fromName, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(this.chartId, fromName, OBJPROP_SELECTED, false)
-            && ObjectSetInteger(this.chartId, fromName, OBJPROP_HIDDEN, true);
-        this.drawingSucceeded = this.drawingSucceeded && success;
-
-        return success;
-    }
-
-    /**
-     * 固定画面座標の文字を表示する。
+     * 状態表示とマーカーは変更した設定だけを送信し、失敗時は次回再試行する。
      */
     bool drawLabel(const string fromKey, const string fromText, const int fromX, const int fromY,
             const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
             const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
         string name = this.prefix + fromKey;
-        if (fromKey == "Status" || StringFind(fromKey, "Marker-") == 0) {
-            bool cachedSuccess = this.drawCachedLabel(this.markerObjects, name, fromText, fromX, fromY,
-                fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
-            this.drawingSucceeded = this.drawingSucceeded && cachedSuccess;
-
-            return cachedSuccess;
-        }
-
-        if (!this.createObject(name, OBJ_LABEL)) {
-            return false;
-        }
-
-        bool success = ObjectSetInteger(this.chartId, name, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ANCHOR, fromAnchor)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_XDISTANCE, fromX)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_YDISTANCE, fromY)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, fromColor)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_FONTSIZE, fromSize)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, name, OBJPROP_ZORDER, fromZOrder)
-            && ObjectSetString(this.chartId, name, OBJPROP_FONT, "MS Gothic")
-            && ObjectSetString(this.chartId, name, OBJPROP_TEXT, fromText)
-            && ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, fromTooltip);
+        bool success = DrawCachedLabel::draw(this.markerObjects, name, fromText, fromX, fromY,
+            fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
         this.drawingSucceeded = this.drawingSucceeded && success;
 
         return success;
-    }
-
-    /**
-     * 指定レジストリで変更した設定だけを送信する。失敗した設定は次回再試行する。
-     */
-    bool drawCachedLabel(DrawChartObjectRegistry &fromObjects, const string fromName,
-            const string fromText, const int fromX, const int fromY,
-            const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
-            const ENUM_ANCHOR_POINT fromAnchor) {
-        return DrawCachedLabel::draw(fromObjects, fromName, fromText, fromX, fromY,
-            fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
     }
 
     /**
@@ -766,20 +694,6 @@ private:
         ElliotPanelSavedAdapter::fillTableRow(fromFrame, "", row);
 
         return ElliotTableFormatter::waveText(row, fromLimit);
-    }
-
-    /**
-     * 0・1・未記録の3状態を混同せず表示する。
-     */
-    static string stateText(const int fromState, const string fromTrue, const string fromFalse) {
-        if (fromState == 1) {
-            return fromTrue;
-        }
-        if (fromState == 0) {
-            return fromFalse;
-        }
-
-        return "未記録";
     }
 
     /**

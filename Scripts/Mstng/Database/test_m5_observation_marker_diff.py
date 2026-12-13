@@ -11,7 +11,7 @@ from test_m5_observation_history_reader import DRAWER, record_search_fixture, ex
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "draw", "checkMarkerObjects", "drawMarker", "drawLabel", "drawCachedLabel", "createObject", "clear",
+            "draw", "checkMarkerObjects", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "shorten",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
