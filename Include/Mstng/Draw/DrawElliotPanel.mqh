@@ -1,7 +1,6 @@
 ﻿#ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
-#include <Mstng\Draw\DrawElliotTable.mqh>
 #include <Mstng\Draw\ElliotPanelControls.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelDetailView.mqh>
@@ -12,7 +11,7 @@
 #include <Mstng\Draw\ElliotPanelMessage.mqh>
 #include <Mstng\Draw\ElliotPanelStatistics.mqh>
 #include <Mstng\Draw\ElliotPanelStrengthView.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
+#include <Mstng\Draw\ElliotPanelTableView.mqh>
 
 /**
  * 現在値と保存波動を一枚で切り替える「波動パネル」。
@@ -376,7 +375,8 @@ public:
             return this.completeDraw();
         }
 
-        this.drawTable(data, layout);
+        this.tableView.drawTable(this.chartId, data, layout, this.elements, this.controls.selectedTimeFrame,
+            this.hasSavedComparison(), this.savedComparison);
         this.statistics.draw(data, layout, this.controls, this.elements);
         if (layout.showDetails) {
             this.details.drawDetails(data.frames[selectedIndex], data.digits, layout, this.elements);
@@ -446,6 +446,9 @@ private:
 
     /** 波動パネルの見出しと履歴操作欄。 */
     ElliotPanelHeaderView headerView;
+
+    /** 時間足一覧の見出し・行・ツールチップ。 */
+    ElliotPanelTableView tableView;
 
     /** 選択した時間足の詳細欄。 */
     ElliotPanelDetailView details;
@@ -646,102 +649,6 @@ private:
 
         return ElliotPanelDisplayDataResolver::resolveLive(this.liveData, this.liveComparison,
             this.controls.liveAnalysisMode);
-    }
-
-    /**
-     * GMMA付きの一覧を2段見出しで描画し、幅に余裕がある場合はElliot列を項目別に表示する。
-     */
-    void drawTable(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
-        ElliotTableLayout layout;
-        layout.objects = this.elements.objects;
-        layout.originX = fromLayout.contentLeft;
-        layout.originY = fromLayout.tableTop;
-        layout.paddingX = 3;
-        layout.paddingY = 3;
-        layout.rowHeight = fromLayout.rowHeight;
-        layout.showBackground = true;
-        layout.showSeparators = false;
-        layout.clipText = true;
-        layout.splitElliot = fromLayout.splitElliot;
-        layout.columnVisible[3] = false;
-        layout.timeFrameHeader = "時間";
-        layout.showJpyPips = true;
-        layout.showParentWave = false;
-        layout.showParentGroup = true;
-        for (int i = 0; i < 3; i++) {
-            layout.parentColumnXs[i] = fromLayout.parentColumnXs[i];
-            layout.parentColumnWidths[i] = fromLayout.parentColumnWidths[i];
-        }
-
-        layout.showGmma = true;
-        layout.groupHeaderHeight = fromLayout.groupHeaderHeight;
-        layout.headerColor = clrWhiteSmoke;
-        layout.backgroundColor = C'38,47,62';
-        layout.backgroundZOrder = 31;
-        layout.textZOrder = 32;
-        for (int i = 0; i < 5; i++) {
-            layout.columnXs[i] = fromLayout.columnXs[i];
-            layout.columnWidths[i] = fromLayout.columnWidths[i];
-            layout.columnFontSizes[i] = fromLayout.tableFontSize;
-        }
-
-        // 32px内に「時間」の見出しとMN1を収める。
-        layout.columnFontSizes[0] = 10;
-
-        for (int i = 0; i < 2; i++) {
-            layout.gmmaColumnXs[i] = fromLayout.gmmaColumnXs[i];
-            layout.gmmaColumnWidths[i] = fromLayout.gmmaColumnWidths[i];
-        }
-
-        // EMA200は見出しだけ9ptにし、44px内に名称を省略せず表示する。
-        layout.columnFontSizes[2] = 9;
-        bool drawn = DrawElliotTable::drawHeader(this.chartId, this.elements.objectPrefix + "Header", layout);
-        layout.columnFontSizes[2] = fromLayout.tableFontSize;
-        this.elements.drawingSucceeded = drawn && this.elements.drawingSucceeded;
-        layout.showSeparators = true;
-        for (int i = 0; i < fromLayout.rowCount; i++) {
-            layout.originY = fromLayout.getTableRowTop(i);
-            layout.backgroundColor = C'25,31,41';
-            if (i % 2 == 1) {
-                layout.backgroundColor = C'31,38,49';
-            }
-            if (fromData.frames[i].timeFrame == this.controls.selectedTimeFrame) {
-                layout.backgroundColor = C'42,59,83';
-            }
-
-            bool correctedRow = this.hasSavedComparison() && this.savedComparison.available
-                && fromData.frames[i].timeFrame == this.savedComparison.correctionTimeFrame;
-            if (correctedRow) {
-                layout.backgroundColor = C'77,57,22';
-                if (fromData.frames[i].timeFrame == this.controls.selectedTimeFrame) {
-                    layout.backgroundColor = C'99,73,29';
-                }
-            }
-
-            string rowPrefix = this.elements.objectPrefix + "Row" + IntegerToString(fromData.frames[i].timeFrame) + "-";
-            layout.tooltips[0] = "時間足：" + fromData.frames[i].row.timeFrameLabel + "\n値動き："
-                + ElliotTableFormatter::cellText(fromData.frames[i].row, 3, fromData.digits);
-            if (fromData.frames[i].movementTooltip != "") {
-                layout.tooltips[0] += "\n" + fromData.frames[i].movementTooltip;
-            }
-            if (correctedRow) {
-                layout.tooltips[0] += "\n" + this.savedComparison.reason;
-            }
-
-            layout.jpyPipsText = fromData.frames[i].jpyPipsText;
-            layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
-            layout.parentTooltip = "同じ時間足の親波："
-                + ElliotTableFormatter::parentGroupText(fromData.frames[i].row, 0);
-            if (fromData.frames[i].row.hasParentWave && StringLen(fromData.frames[i].row.subWave) > 0) {
-                layout.parentTooltip = ElliotTableFormatter::parentTooltip(fromData.frames[i].row, fromData.digits)
-                    + "\n起点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromData.frames[i].row.parentStartTime)
-                    + "\n終点 SRV " + TimeUtil::formatYyyymmddhhmiss(fromData.frames[i].row.parentEndTime);
-            }
-
-            drawn = DrawElliotTable::drawRow(this.chartId, rowPrefix, fromData.frames[i].row,
-                fromData.digits, fromData.palette, layout);
-            this.elements.drawingSucceeded = drawn && this.elements.drawingSucceeded;
-        }
     }
 };
 
