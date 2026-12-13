@@ -42,22 +42,14 @@ public:
         }
 
         if (fromDatabaseAlerts != NULL && fromDatabaseAlerts.onObjectClick(fromObjectName)) {
-            if (fromChart != NULL) {
-                fromChart.syncElliotPanelState();
-            }
-
-            DrawChartRedrawBatch::request(0);
+            syncAndRedraw(fromChart, NULL);
 
             return true;
         }
 
         if (fromObservations != NULL && fromObservations.onObjectClick(fromObjectName)) {
             fromObservations.redraw();
-            if (fromChart != NULL) {
-                fromChart.syncElliotPanelState();
-            }
-
-            DrawChartRedrawBatch::request(0);
+            syncAndRedraw(fromChart, NULL);
 
             return true;
         }
@@ -101,11 +93,22 @@ private:
             }
         }
 
+        syncAndRedraw(fromChart, fromPanel);
+    }
+
+    /**
+     * 表示状態を同期し、操作後の再描画を要求する。
+     * @param fromPanelToDraw パネル側で描画が必要な場合の対象。マーカー選択時は描画済みのためNULL。
+     */
+    static void syncAndRedraw(ElliotChartController *fromChart, DrawElliotPanel *fromPanelToDraw) {
         if (fromChart != NULL) {
             fromChart.syncElliotPanelState();
         }
 
-        fromPanel.draw();
+        if (fromPanelToDraw != NULL) {
+            fromPanelToDraw.draw();
+        }
+
         DrawChartRedrawBatch::request(0);
     }
 };

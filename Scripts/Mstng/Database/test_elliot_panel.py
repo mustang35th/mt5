@@ -769,6 +769,7 @@ public class LayoutFixture : MqlApi {
         for name, signature in (
             ("onObjectClick", "bool onObjectClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart)"),
             ("returnToLive", "void returnToLive(DrawElliotPanel fromPanel,EventDependency fromObservations,EventDependency fromChart)"),
+            ("syncAndRedraw", "void syncAndRedraw(EventDependency fromChart,DrawElliotPanel fromPanelToDraw)"),
             ("completePanelAction", "void completePanelAction(int fromAction,DrawElliotPanel fromPanel,EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart)"),
         ):
             action = syntax(method(interaction, name))
