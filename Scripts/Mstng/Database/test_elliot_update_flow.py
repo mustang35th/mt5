@@ -26,7 +26,7 @@ def update_methods():
         ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
         ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
     ):
-        methods += signature + '{' + syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ') + '}\n'
+        methods += signature + '{' + syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}\n'
     # C# requires the enum type on each member reference.
     for key in enum[1].split(','):
         name = key.strip()
@@ -161,8 +161,11 @@ public class Fixture : Api {
   string status=events[events.Count-1];
   Check(status.StartsWith("status:True:")?reason=="":status=="status:False:"+reason,"tester reason follows status");
  }
- bool deferGapDirectionAlert(long bar,long m5,CurrencyStrengthExecutionInfo info){
-  events.Add("defer");if(expired)lastProcessedBarTime=bar;return waiting||expired;
+ const int CURRENCY_STRENGTH_WAIT_READY=0,CURRENCY_STRENGTH_WAIT_PENDING=1,CURRENCY_STRENGTH_WAIT_EXPIRED=2;
+ int evaluateGapDirectionWait(long bar,long m5,CurrencyStrengthExecutionInfo info){
+  events.Add("defer");
+  if(expired){lastProcessedBarTime=bar;return CURRENCY_STRENGTH_WAIT_EXPIRED;}
+  return waiting?CURRENCY_STRENGTH_WAIT_PENDING:CURRENCY_STRENGTH_WAIT_READY;
  }
 ''' + update_methods() + r'''
  void RunCase(int test){

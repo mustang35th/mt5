@@ -52,39 +52,39 @@ public class CurrencyStrengthWaitState:Api {
   info.longMediumGapDirection.targetM5BarTime=time;info.mediumShortGapDirection.targetM5BarTime=time;return info;
  }
 '''
-    source += 'bool deferGapDirectionAlert(long fromChartBarTime,long fromM5BarTime,CurrencyStrengthExecutionInfo fromExecutionInfo){' + adapt(method(controller, 'deferGapDirectionAlert')) + '}\n'
+    source += 'int evaluateGapDirectionWait(long fromChartBarTime,long fromM5BarTime,CurrencyStrengthExecutionInfo fromExecutionInfo){' + adapt(method(adapt(controller), 'evaluateGapDirectionWait')) + '}\n'
     source += r'''
  public string Lifecycle(){
   var info=Info(1800);info.longMediumGapDirection.waiting=true;
   currencyStrengthWaitState.prepare(true,1800,0,info);
-  Check(deferGapDirectionAlert(1800,1800,info) && lastProcessedBarTime==0,"same M5 pending does not consume chart bar");
+  Check(evaluateGapDirectionWait(1800,1800,info)==CURRENCY_STRENGTH_WAIT_PENDING && lastProcessedBarTime==0,"same M5 pending does not consume chart bar");
   info.longMediumGapDirection.waiting=false;
-  Check(!deferGapDirectionAlert(1800,1800,info) && lastProcessedBarTime==0,"data arrives within fixed slot");
+  Check(evaluateGapDirectionWait(1800,1800,info)==CURRENCY_STRENGTH_WAIT_READY && lastProcessedBarTime==0,"data arrives within fixed slot");
   // READY clears the target; a fresh preparation can use a different M5.
   info=Info(2100);currencyStrengthWaitState.prepare(true,1800,0,info);
-  Check(!deferGapDirectionAlert(1800,2100,info),"ready resets fixed target");
+  Check(evaluateGapDirectionWait(1800,2100,info)==CURRENCY_STRENGTH_WAIT_READY,"ready resets fixed target");
   info=Info(1800);currencyStrengthWaitState.prepare(true,1800,0,info);
   // Analysis fails before evaluate; its next attempt must keep the first target.
   info=Info(2100);currencyStrengthWaitState.prepare(true,1800,0,info);
-  Check(deferGapDirectionAlert(1800,2100,info) && lastProcessedBarTime==1800,"retry cannot shift target after analysis failure");
+  Check(evaluateGapDirectionWait(1800,2100,info)==CURRENCY_STRENGTH_WAIT_EXPIRED && lastProcessedBarTime==1800,"retry cannot shift target after analysis failure");
   info=Info(2700);currencyStrengthWaitState.prepare(true,2700,lastProcessedBarTime,info);
-  Check(!deferGapDirectionAlert(2700,2700,info),"next chart bar starts normally");
+  Check(evaluateGapDirectionWait(2700,2700,info)==CURRENCY_STRENGTH_WAIT_READY,"next chart bar starts normally");
   currencyStrengthWaitState.prepare(true,2700,lastProcessedBarTime,info);
-  info=Info(2400);Check(deferGapDirectionAlert(2700,2400,info) && lastProcessedBarTime==2700,"changed M5 including rewind expires");
+  info=Info(2400);Check(evaluateGapDirectionWait(2700,2400,info)==CURRENCY_STRENGTH_WAIT_EXPIRED && lastProcessedBarTime==2700,"changed M5 including rewind expires");
   currencyStrengthWaitState.prepare(true,3600,lastProcessedBarTime,Info(3600));
-  Check(!deferGapDirectionAlert(4500,4500,Info(4500)),"different chart bar discards old wait without expiry");
+  Check(evaluateGapDirectionWait(4500,4500,Info(4500))==CURRENCY_STRENGTH_WAIT_READY,"different chart bar discards old wait without expiry");
   currencyStrengthWaitState.prepare(true,4500,lastProcessedBarTime,Info(4500));
   currencyStrengthWaitState.reset();currencyStrengthWaitState.reset();
-  Check(!deferGapDirectionAlert(4500,4800,Info(4800)),"reset clears pinned M5");
+  Check(evaluateGapDirectionWait(4500,4800,Info(4800))==CURRENCY_STRENGTH_WAIT_READY,"reset clears pinned M5");
   clockReads=0;now=2099;currencyStrengthWaitState.prepare(true,5400,0,Info(0));
-  Check(clockReads==1 && !deferGapDirectionAlert(5400,1800,Info(1800)),"clock fallback floors M5");
+  Check(clockReads==1 && evaluateGapDirectionWait(5400,1800,Info(1800))==CURRENCY_STRENGTH_WAIT_READY,"clock fallback floors M5");
   now=0;currencyStrengthWaitState.prepare(true,5499,0,Info(0));
-  Check(!deferGapDirectionAlert(5499,5400,Info(5400)),"chart-time fallback floors M5");
+  Check(evaluateGapDirectionWait(5499,5400,Info(5400))==CURRENCY_STRENGTH_WAIT_READY,"chart-time fallback floors M5");
   clockReads=0;currencyStrengthWaitState.prepare(true,6000,0,Info(6299));
-  Check(clockReads==0 && !deferGapDirectionAlert(6000,6000,Info(6000)),"execution target has priority and floors M5");
+  Check(clockReads==0 && evaluateGapDirectionWait(6000,6000,Info(6000))==CURRENCY_STRENGTH_WAIT_READY,"execution target has priority and floors M5");
   currencyStrengthWaitState.prepare(false,6300,0,Info(0));
   currencyStrengthWaitState.prepare(true,6300,6300,Info(0));
-  Check(clockReads==0 && !deferGapDirectionAlert(6300,6600,Info(6600)),"disabled and already-processed preparation do not pin or read clock");
+  Check(clockReads==0 && evaluateGapDirectionWait(6300,6600,Info(6600))==CURRENCY_STRENGTH_WAIT_READY,"disabled and already-processed preparation do not pin or read clock");
   return "PASS wait lifecycle";
  }
  public string Readiness(){
@@ -99,15 +99,15 @@ public class CurrencyStrengthWaitState:Api {
     if(fault==5)info.mediumShortGapDirection.enabled=false;
     if(fault==6)info.mediumShortGapDirection.targetM5BarTime=1500;
     bool expected=(fault>=1 && fault<=3 && config.lm) || (fault>=4 && config.ms);
-    Check(deferGapDirectionAlert(1800,1800,info)==expected,"only enabled period readiness gates judgment");
+    Check((evaluateGapDirectionWait(1800,1800,info)==CURRENCY_STRENGTH_WAIT_PENDING)==expected,"only enabled period readiness gates judgment");
     Check(lastProcessedBarTime==0,"readiness checks do not consume chart bar");
    }
   }
   currencyStrengthWaitState.reset();config.lm=config.ms=false;
-  Check(deferGapDirectionAlert(1800,1800,Info(1500)),"execution target must match even with no period enabled");
+  Check(evaluateGapDirectionWait(1800,1800,Info(1500))==CURRENCY_STRENGTH_WAIT_PENDING,"execution target must match even with no period enabled");
   currencyStrengthWaitState.reset();config.lm=config.ms=true;
   var ready=Info(1800);ready.longMediumGapDirection.direction=0;ready.mediumShortGapDirection.direction=-1;
-  Check(!deferGapDirectionAlert(1800,1800,ready),"unknown or opposite direction proceeds to normal judgment");
+  Check(evaluateGapDirectionWait(1800,1800,ready)==CURRENCY_STRENGTH_WAIT_READY,"unknown or opposite direction proceeds to normal judgment");
   return "PASS wait readiness";
  }
 }
@@ -136,7 +136,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         prepare = execute.index('this.currencyStrengthWaitState.prepare(')
         analyze = execute.index('this.analysisController.analyze(')
         changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')
-        defer = execute.index('this.deferGapDirectionAlert(')
+        defer = execute.index('this.evaluateGapDirectionWait(')
         alert = execute.index('this.alertController.execute(')
         self.assertLess(prepare, analyze)
         self.assertLess(analyze, changed)

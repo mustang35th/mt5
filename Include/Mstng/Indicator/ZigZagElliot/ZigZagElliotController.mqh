@@ -1288,19 +1288,20 @@ private:
             return true;
         }
 
-        if (this.deferGapDirectionAlert(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo)) {
-            this.completeAnalysisDraw(fromCurrentBarTime);
-            ElliotUpdateResult result = updateRankDataWaiting;
-            if (this.lastProcessedBarTime == fromCurrentBarTime) {
-                result = updateRankExpired;
-            }
-
-            this.finishDeferredUpdate(fromStarted, result, fromMethod);
-
-            return true;
+        ENUM_CURRENCY_STRENGTH_WAIT_RESULT waitResult =
+            this.evaluateGapDirectionWait(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo);
+        if (waitResult == CURRENCY_STRENGTH_WAIT_READY) {
+            return false;
         }
 
-        return false;
+        ElliotUpdateResult result = updateRankDataWaiting;
+        if (waitResult == CURRENCY_STRENGTH_WAIT_EXPIRED) {
+            result = updateRankExpired;
+        }
+
+        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, result, fromMethod);
+
+        return true;
     }
 
     /**
@@ -1324,9 +1325,10 @@ private:
      * 必要な期間のデータ待ちだけを同じM5枠内で再確認し、M15の途中枠へ判定をずらさない。
      * 方向不明や不一致は判定済みとして通常のアラート経路へ渡す。
      *
-     * @return データ待ち、または待機枠を過ぎて今回の足を見送った場合true。
+     * @return 準備完了・データ待ち・期限切れのいずれか。期限切れの足だけを処理済みにする。
      */
-    bool deferGapDirectionAlert(const datetime fromChartBarTime, const datetime fromM5BarTime,
+    ENUM_CURRENCY_STRENGTH_WAIT_RESULT evaluateGapDirectionWait(const datetime fromChartBarTime,
+            const datetime fromM5BarTime,
             const CurrencyStrengthExecutionInfo &fromExecutionInfo) {
         ENUM_CURRENCY_STRENGTH_WAIT_RESULT result = this.currencyStrengthWaitState.evaluate(
             fromChartBarTime, fromM5BarTime, fromExecutionInfo,
@@ -1336,7 +1338,7 @@ private:
             this.lastProcessedBarTime = fromChartBarTime;
         }
 
-        return result != CURRENCY_STRENGTH_WAIT_READY;
+        return result;
     }
 
     /**
