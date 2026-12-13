@@ -9,10 +9,22 @@
 
 #include <Mstng\Common\H1RangeWarning.mqh>
 
+/** 通常版とMonitorでH4の実測EMA200方向一致をM1シグナルの必須条件にする。 */
+const bool ZZE_M1_H4_EMA200_FILTER_ENABLED = true;
+
 /** 通常版とMonitorのM1初回シグナルで、同方向のH1親波の値幅をENTRY条件に使う。 */
 const bool ZZE_M1_H1_RANGE_FILTER_ENABLED = true;
 
 /** 銘柄・親波番号ごとの通常pipsの上限。統計方式（P50・P75・P90）から選ぶ。 */
 const H1RangeWarningMode ZZE_M1_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P75;
+
+/** 通常版M5でH4の実測EMA200方向一致をシグナルの必須条件にする。 */
+const bool ZZE_M5_H4_EMA200_FILTER_ENABLED = true;
+
+/** 通常版M5の初回シグナルで、同方向のH1親波の値幅をENTRY条件に使う。 */
+const bool ZZE_M5_H1_RANGE_FILTER_ENABLED = true;
+
+/** 通常版M5の銘柄・親波番号別の閾値。M1とは独立して選択する。 */
+const H1RangeWarningMode ZZE_M5_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P75;
 
 #endif // MSTNG_ZIG_ZAG_ELLIOT_ENTRY_POLICY_MQH

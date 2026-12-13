@@ -31,7 +31,8 @@ public:
         fromResult.waves.capture(fromStrategy.getJudgmentElliotAll(), fromResult.barTime,
             fromStrategy.getCorrectionTimeFrame());
 
-        fromResult.details.capture(fromStrategy.getJudgmentElliotAll(), fromStrategy.getJudgeStep(),
+        Mtf3In3JudgeStep step = fromStrategy.getJudgeStep();
+        fromResult.details.capture(fromStrategy.getJudgmentElliotAll(), step,
             fromExecutionInfo.isMediumShortDirectionAligned(fromSignalIsBuy));
         fromResult.signalTime = fromSignalTime;
         fromResult.isBuy = fromSignalIsBuy;
@@ -39,6 +40,21 @@ public:
         fromResult.completed = true;
         fromResult.message = "M1エントリー条件未達";
         fromResult.shortMessage = "M1未達";
+
+        if (step == MTF3IN3_JUDGE_H4_EMA200_MISMATCH) {
+            fromResult.details.reason = "H4 EMA200が逆方向";
+            fromResult.shortMessage = "H4逆方向";
+        } else if (step == MTF3IN3_JUDGE_H4_EMA200_NONE) {
+            fromResult.details.reason = "H4 EMA200方向なし";
+            fromResult.shortMessage = "H4 NONE";
+        } else if (step == MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE) {
+            fromResult.details.reason = "H4 EMA200取得不可";
+            fromResult.shortMessage = "H4取得不可";
+        } else {
+            return;
+        }
+
+        fromResult.message = fromResult.details.reason + "のためシグナル未成立";
     }
 
     /**

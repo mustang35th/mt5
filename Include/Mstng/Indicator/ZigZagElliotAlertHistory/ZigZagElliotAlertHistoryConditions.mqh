@@ -68,6 +68,11 @@ public:
         text += "\nH1表示波の回数制限：" + flag(fromInputText, "h1DisplayWaveEntryLimitEnabled");
         text += "\nGMMA条件：" + describe(getValue(fromInputText, "m5GmmaCondition"));
 
+        string rangeFilter = flag(fromInputText, "m5H1RangeFilterEnabled");
+        if (rangeFilter != "未記録") {
+            text += "\nH1親波の値幅制限：" + rangeFilter + " / " + describe(getValue(fromInputText, "m5H1RangeFilterMode"));
+        }
+
         return text;
     }
 
@@ -78,6 +83,15 @@ private:
     static string describe(const string fromValue) {
         if (fromValue == "未記録" || fromValue == "保存値不正（重複）") {
             return fromValue;
+        }
+
+        if (fromValue == "H1_H4") {
+            return "H1・H4とも一致必須";
+        }
+
+        if (fromValue == "H1_RANGE_WARNING_P50" || fromValue == "H1_RANGE_WARNING_P75"
+                || fromValue == "H1_RANGE_WARNING_P90") {
+            return StringSubstr(fromValue, StringLen("H1_RANGE_WARNING_"));
         }
 
         if (fromValue == "H1_ONLY") {

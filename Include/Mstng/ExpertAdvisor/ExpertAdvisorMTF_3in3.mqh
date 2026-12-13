@@ -408,6 +408,17 @@ protected:
     }
 
     /**
+     * シグナル回数を加算する前にEMA200を確認し、最初の未達条件を返す。
+     */
+    virtual Mtf3In3JudgeStep evaluateEma200JudgeStep() {
+        if (!this.isTimeFrameEma200ConditionMatched()) {
+            return MTF3IN3_JUDGE_EMA200;
+        }
+
+        return MTF3IN3_JUDGE_PASSED;
+    }
+
+    /**
      * 時間足固有のEMA200方向条件を判定する。
      *
      * @return 時間足固有のEMA200方向条件を満たす場合true。
@@ -666,8 +677,9 @@ private:
             return gmmaStep;
         }
 
-        if (!this.isTimeFrameEma200ConditionMatched()) {
-            return MTF3IN3_JUDGE_EMA200;
+        Mtf3In3JudgeStep ema200Step = this.evaluateEma200JudgeStep();
+        if (ema200Step != MTF3IN3_JUDGE_PASSED) {
+            return ema200Step;
         }
 
         if (!this.isTimeFrameHigherConfirmationConditionMatched()) {

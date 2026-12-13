@@ -803,7 +803,9 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                         '+(string)this.config.m5D1ToM5EntryPolicyEnabled;'
                         'if(this.config.m5D1ToM5EntryPolicyEnabled){'
                         'inputText+="|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";'
-                        'inputText+="|m5Ema200ConfirmationMode=H1_ONLY";'
+                        'inputText+="|m5Ema200ConfirmationMode="+getEma200Policy(ZZE_M5_H4_EMA200_FILTER_ENABLED);'
+                        'inputText+="|m5H4Ema200FilterEnabled="+(string)ZZE_M5_H4_EMA200_FILTER_ENABLED;'
+                        'inputText+=getRangeFilterText("m5",ZZE_M5_H1_RANGE_FILTER_ENABLED,ZZE_M5_H1_RANGE_FILTER_MODE);'
                         'inputText+="|m5Wave3FibonacciExpansionLimitEnabled=false";'
                         'inputText+="|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";'
                         'inputText+="|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";'
@@ -834,7 +836,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 if name == "Mtf3In3AlertController":
                     self.assertIn(
                         'if(this.config.m5D1ToM5EntryPolicyEnabled){'
-                        'this.databaseRun.strategyVersion="MTF3IN3_M5_D1_WAVE_CORRECTION_EMA_H1_NO_FE_WAVES135_V43";}',
+                        'this.databaseRun.strategyVersion="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47";}',
                         re.sub(r"\s+", "", run_body),
                     )
 

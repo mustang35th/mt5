@@ -59,7 +59,7 @@ public:
         fromRun.strategy = "MTF_3in3";
         fromRun.strategyVersion = "MTF3IN3_V6";
         if (fromTimeFrame == PERIOD_M1) {
-            fromRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H1_RANGE_V44";
+            fromRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H4_EMA_SIGNAL_H1_RANGE_V46";
             if (fromConfig.m1DirectionCorrectionEnabled) {
                 fromRun.strategyVersion += "_CORRECTED";
             }
@@ -79,7 +79,7 @@ public:
                 fromRun.strategyVersion = "MTF3IN3_M5_MN1_W1_AND_V21";
             }
             if (fromConfig.m5D1ToM5EntryPolicyEnabled) {
-                fromRun.strategyVersion = "MTF3IN3_M5_D1_WAVE_CORRECTION_EMA_H1_NO_FE_WAVES135_V43";
+                fromRun.strategyVersion = "MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47";
             }
         }
         if (fromTimeFrame == PERIOD_M15) {

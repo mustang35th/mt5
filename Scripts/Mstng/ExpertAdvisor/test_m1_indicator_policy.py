@@ -82,6 +82,14 @@ public class Legacy : Api {
         base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
         decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
         gmma = (ROOT / 'Include/Mstng/Oscillator/Gmma.mqh').read_text(encoding='utf-8-sig')
+        common = (DIRECTORY / 'ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
+        shared = (DIRECTORY / 'Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
+        abstract = (DIRECTORY / 'AbstractExpertAdvisor.mqh').read_text(encoding='utf-8-sig')
+        result = (DIRECTORY / 'Mtf3In3AlertResult.mqh').read_text(encoding='utf-8-sig')
+        steps = re.search(r'enum Mtf3In3JudgeStep\s*\{([^}]+)\}', result)[1]
+        constants = ','.join(f'{name.strip()}={i}' for i, name in enumerate(steps.split(',')))
+        analyze = method(abstract, 'analyze')
+        count_block = analyze[analyze.index('if (this.isCurrencyStrengthEntryAllowed())'):analyze.index('if (this.isAlert)')]
 
         def wrap(text, name, signature):
             body = syntax(method(text.replace('Mtf3In3JudgeStep', 'int'), name))
@@ -105,14 +113,14 @@ using System;
 using System.Collections.Generic;
 public class Api {
  public const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,PERIOD_H4=16388,PERIOD_D1=16408;
- public const int MTF3IN3_JUDGE_GMMA_TREND=7,MTF3IN3_JUDGE_GMMA_CROSS=8,MTF3IN3_JUDGE_PASSED=11;
+ public const int ''' + constants + r''';
  public const string __FUNCTION__="GMMA";
  public static int ArraySize<T>(T[] values){return values.Length;}
  public static string StringFormat(string format,params object[] values){return String.Join("|",values);}
 }
 public class MarketContext {public int timeFrame;public string symbolName;
  public MarketContext(string symbol,int frame){symbolName=symbol;timeFrame=frame;}}
-public class Ema {public MarketContext marketContext;public bool isBuy=true,isSell=false;
+public class Ema {public MarketContext marketContext;public bool isBuy=true,isSell=false;public double ema200Shift1=150;
  public string label="BUY";public string getBuySellLabel(){return label;}}
 public class Oscillator {public MarketContext marketContext;public bool isBuy=true;
  public int gmmaTrendCount=2,gmmaCrossCount=2;public Ema ema200;}
@@ -148,6 +156,11 @@ public class Mtf3In3HigherTimeFrameDecision : Api {
             fixture += wrap(decision, name, signature)
         fixture += r'''
 }
+public class Mtf3In3IndicatorEntryFilter : Api {
+ const double EMPTY_VALUE=double.MaxValue;
+ static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+''' + wrap(shared, 'evaluateEma200', 'static int evaluateEma200(bool fromH1Matched,bool fromRequireH4,ElliotAll fromSource,string fromSymbol,bool fromIsBuy)') + r'''
+}
 public class Legacy : Api {
 '''+wrap(base, 'isD1DirectionCorrectionAllowed', 'virtual bool isD1DirectionCorrectionAllowed()')+r'''
 }
@@ -157,16 +170,44 @@ public class Strategy : Legacy {
  public GmmaHandlePool confirmedM5Gmma {get{return elliotAll.pool.gmma;}}
  public bool m5GmmaRequired=true;
  public Logger logger=new Logger();public string lastGmmaState="";
- public ElliotAll getSourceElliotAll(){return elliotAll;}
+ public ElliotAll original;
+ public ElliotAll getSourceElliotAll(){return original??elliotAll;}
+ const double EMPTY_VALUE=double.MaxValue;
+ static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+ public bool ZZE_M1_H4_EMA200_FILTER_ENABLED=true;
+ bool isUptrend {get{return isBuy;}}
+ bool isSpread(){return true;}
+ bool isTimeFrameAnalysisDirectionConditionMatched(){return true;}
+ bool isTimeFrameDirectionAlignmentConditionMatched(){return true;}
+ bool isTimeFrameZigZagConfirmedConditionMatched(){return true;}
+ bool isTimeFrameWaveConditionMatched(){return true;}
+ bool isTimeFrameHigherConfirmationConditionMatched(){return true;}
+ bool isCurrencyStrengthEntryAllowed(){return true;}
+ bool isJudge(){return evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED;}
+ bool isJudgeMatched,isAlert,isEntryEvaluated;
+ int signalCountResult,attempts;
+ string mailTitile,name="M1";
+ Strategy sourceElliotAll {get{return this;}}
+ int addCount(long time,bool buy){return ++attempts;}
+ void setCsvText(){}
+ void setStopLoss(){}
+ void setEntry(){Check(isAlert && isEntryEvaluated && signalCountResult==1,"first alert only");}
+ void nextBar(){
+  Strategy fromSignalCount=this;long sourceSignalTime=777;bool sourceIsBuy=isBuy;int entryCount=1;
+  isJudgeMatched=isAlert=isEntryEvaluated=false;signalCountResult=0;
+''' + syntax(count_block) + r'''
+ }
 '''
         for name, signature in (
                 ('isD1DirectionCorrectionAllowed', 'override bool isD1DirectionCorrectionAllowed()'),
                 ('isCurrencyStrengthDirectionOnly', 'bool isCurrencyStrengthDirectionOnly()'),
                 ('isTimeFrameEma200ConditionMatched', 'bool isTimeFrameEma200ConditionMatched()'),
+                ('evaluateEma200JudgeStep', 'int evaluateEma200JudgeStep()'),
                 ('evaluateGmmaJudgeStep', 'int evaluateGmmaJudgeStep()'),
                 ('isGmmaCountMatched', 'bool isGmmaCountMatched(int fromCount)'),
                 ('recordGmmaState', 'int recordGmmaState(string fromReason,int fromStep,int fromM5Trend,int fromM5Cross,int fromM1Trend,int fromM1Cross)')):
             fixture += wrap(source, name, signature)
+        fixture += wrap(common, 'evaluateJudgeStep', 'int evaluateJudgeStep()')
         fixture += wrap(base, 'resolveDirectionCorrectionTimeFrame',
                         'bool resolveDirectionCorrectionTimeFrame(ElliotAll fromOriginal,ref int fromCorrectionTimeFrame)')
         fixture += r'''
@@ -211,8 +252,47 @@ public class Strategy : Legacy {
   Check(Gmma.disposals==before+3,"local reader destroyed after every evaluation");
   current=new Strategy();current.elliotAll.pool=null;
   Check(current.evaluateGmmaJudgeStep()!=MTF3IN3_JUDGE_PASSED && current.lastGmmaState.Contains("M5_GMMA_UNAVAILABLE"),"missing pool blocks without private handles");
-  current=new Strategy();Check(current.isTimeFrameEma200ConditionMatched(),"BUY H1");
-  current.isBuy=false;Check(!current.isTimeFrameEma200ConditionMatched(),"opposite H1");
+  foreach(bool buy in new[]{true,false}){
+   current=new Strategy{isBuy=buy,original=new ElliotAll()};
+   var h1=current.elliotAll.getElliot(PERIOD_H1).oscillator.ema200;
+   h1.isBuy=buy;h1.isSell=!buy;h1.label=buy?"BUY":"SELL";
+   var h4=current.original.getElliot(PERIOD_H4).oscillator.ema200;
+   var corrected=current.elliotAll.getElliot(PERIOD_H4).oscillator.ema200;
+   corrected.isBuy=buy;corrected.isSell=!buy;corrected.label=h1.label;
+   h4.isBuy=!buy;h4.isSell=buy;h4.label=buy?"SELL":"BUY";
+   current.m5GmmaRequired=false;
+   var m1Signal=current.original.getElliot(PERIOD_M1).oscillator;
+   m1Signal.gmmaTrendCount=m1Signal.gmmaCrossCount=buy?2:-2;
+   Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_H4_EMA200_MISMATCH,"original H4 blocks despite corrected direction");
+   current.nextBar();
+   Check(!current.isAlert && !current.isEntryEvaluated && current.attempts==0,"H4 mismatch leaves first signal available");
+   current.ZZE_M1_H4_EMA200_FILTER_ENABLED=false;
+   Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED,"disabled H4 filter retains H1-only behavior");
+   current.ZZE_M1_H4_EMA200_FILTER_ENABLED=true;
+   h4.isBuy=buy;h4.isSell=!buy;h4.label=h1.label;
+   current.nextBar();
+   Check(current.isAlert && current.isEntryEvaluated && current.attempts==1,"first eligible bar after H4 aligns");
+   current.nextBar();
+   Check(!current.isAlert && !current.isEntryEvaluated && current.attempts==2,"no duplicate after first signal");
+   foreach(double price in new[]{140.0,150.0,160.0}){
+    h4.ema200Shift1=price;
+    Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED,"matching H4 allows any line order");
+   }
+   h4.isBuy=h4.isSell=false;h4.label="NONE";
+   Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_H4_EMA200_NONE,"valid NONE");
+   foreach(double price in new[]{0.0,double.NaN,EMPTY_VALUE}){
+    h4.ema200Shift1=price;
+    Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE,"empty EMA is not NONE");
+   }
+   h4.ema200Shift1=150;h4.isBuy=h4.isSell=true;
+   Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE,"inconsistent H4 flags");
+   h4.isBuy=buy;h4.isSell=!buy;h4.label=h1.label;h4.marketContext.symbolName="EURJPY";
+   Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE,"different symbol");
+   current.original.frames.Remove(PERIOD_H4);
+   Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE,"missing H4");
+  }
+  current=new Strategy();Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED,"BUY H1 and H4");
+  current.isBuy=false;Check(current.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_EMA200,"opposite H1 checked before H4");
   var ema=current.elliotAll.getElliot(PERIOD_H1).oscillator.ema200;ema.isBuy=false;ema.isSell=true;ema.label="SELL";
   Check(current.isTimeFrameEma200ConditionMatched(),"SELL H1");
   ema.isSell=false;ema.label="NONE";Check(!current.isTimeFrameEma200ConditionMatched(),"NONE blocks");
@@ -248,10 +328,17 @@ public class Strategy : Legacy {
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh').read_text(encoding='utf-8-sig')
         controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh').read_text(encoding='utf-8-sig')
-        for value in ('MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H1_RANGE_V44', 'm1Ema200DirectionPolicy=H1_ONLY',
+        policy = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
+        self.assertRegex(policy, r'const bool ZZE_M1_H4_EMA200_FILTER_ENABLED\s*=\s*true;')
+        self.assertNotIn('m1H4Ema200EntryPolicy=', controller)
+        for value in ('MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H4_EMA_SIGNAL_H1_RANGE_V46',
+                      'getEma200Policy(ZZE_M1_H4_EMA200_FILTER_ENABLED)', 'return "H1_ONLY"', 'return "H1_H4"',
+                      'm1Ema200DirectionPolicy=" + ema200Policy', 'm1Ema200SignalPolicy=" + ema200Policy',
+                      'm1H4Ema200FilterEnabled=',
                       'm1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY',
-                      'm1H1RangeFilterEnabled=', 'm1H1RangeFilterMode=', 'm1H1RangeFilterStatisticsPeriod=',
-                      'm1H1RangeFilterPolicy=ADOPTED_PARENT_135_SAME_DIRECTION_NATIVE_GTE_UNKNOWN_ALLOW',
+                      'getRangeFilterText("m1", ZZE_M1_H1_RANGE_FILTER_ENABLED, ZZE_M1_H1_RANGE_FILTER_MODE)',
+                      'H1RangeFilterEnabled=', 'H1RangeFilterMode=', 'H1RangeFilterStatisticsPeriod=',
+                      'H1RangeFilterPolicy=ADOPTED_PARENT_135_SAME_DIRECTION_NATIVE_GTE_UNKNOWN_ALLOW',
                       'm1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY', 'm1GmmaCondition=M1_TREND_CROSS_2', 'm1M5GmmaRequired=false',
                       'D1_OR_H4_OR_H1_OR_M15_ONE_WITH_M5_REQUIRED'):
             self.assertIn(value, controller)

@@ -54,17 +54,30 @@
 | 片足補正 | D1・H4・H1・M15の逆方向1足まで。固定で有効 | 同じ4足の逆方向1足まで。input初期ON。M5は元分析からM1と一致が必要 |
 | 主波 | M15・M5がそれぞれ第1・3・5波 | M5・M1がそれぞれ第1・3・5波 |
 | D1波動方向 | 採用したWaveの▲／▼も売買方向と一致 | 同左 |
-| EMA200 | H1のみ方向一致 | H1のみ方向一致 |
+| EMA200 | シグナル成立にはH1・H4の実測方向が売買方向と一致 | 同左 |
+| H1親波の値幅制限 | 初回シグナルの成立後、同方向の親1・3・5波が銘柄・親波番号別のP75以上なら見送り | 同左 |
 | GMMA | M5のトレンド・クロス継続値 | M1の既存分析値（shift=0）のトレンド・クロス継続値のみ。M5は対象外 |
 | GMMA閾値 | 買いは両方2以上、売りは両方−2以下 | 同左 |
-| 通貨強弱 | 長中期・中短期の両方で方向一致。input初期ON | 同左 |
+| 通貨強弱 | 長中期・中短期の両方で方向一致。input初期ON | 中短期のみ方向一致。input初期ON |
 | 最新ポイント | M5最新ポイントが追加点ではないこと | M1最新ポイントが追加点ではないこと |
 | スプレッド上限 | 5 pips | 3 pips |
 | 回数 | 初回シグナル。H1表示波の再ENTRY制限はinput初期OFF | 初回シグナル |
 
 D1はBuySell補正の対象にできます。その場合は再分析したD1 Waveの▲／▼を確認します。D1の波番号を第1・3・5波に限定する条件ではありません。M5・M1の対象主波は副次波の有無を問いません。A・C波は対象外です。
 
-M5・M1とも、H1以外のEMA200方向・EMA200距離・FE上限・通貨強弱の順位差の大きさ・端順位・順位差の増減方向はENTRY条件に使いません。通常版M5は第3波FE未取得だけでも拒否せず、実測値の表示・保存は継続します。M1ではM15の波番号も制限しません。
+通常版M1・M5とMonitorのM1では、[共通定数](../../Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh) でH4確認とH1値幅制限を時間足別に設定します。どちらも初期ONです。H4を補正した場合も元のEMA200を確認します。H1とH4の線の上下関係は問いません。
+
+| M1・M5で他のシグナル条件を満たした場合 | isAlert | isEntry | 初回の消費 | アラートDB（保存有効時） |
+|---|---|---|---|---|
+| H4が逆方向・NONE・取得不可 | false | false | なし | 保存なし |
+| H4一致で初回成立、H1親波の同方向値幅がP75以上 | true | false | あり | `H1_RANGE_REJECTED` |
+| H4一致で初回成立、値幅・回数制限を通過 | true | true | あり | `ENTRY` |
+
+H4で未成立の場合、次の対象足で同じ基準ポイント・売買方向でも初回シグナルになれます。H1値幅で見送った場合は、同じ基準ポイント・売買方向で再度ENTRY判定を行いません。M5でH1表示波の回数制限が有効な場合、値幅制限を通過してから登録します。
+
+値幅は採用したH1親波全体の通常pipsを使用します。対象外・統計不明は許可し、不明時はログに残します。全期間統計を使うため、統計期間内の過去検証には判定時点より後のデータが含まれます。
+
+M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ・端順位・順位差の増減方向はENTRY条件に使いません。通常版M5は第3波FE未取得だけでも拒否せず、実測値の表示・保存は継続します。M1ではM15の波番号も制限しません。
 
 実装参照：[Alert生成・設定適用](../../Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh)、[H1判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh)、[M15判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M15.mqh)、[通常版M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5Indicator.mqh)と[基底M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh)、[通常版M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1Indicator.mqh)と[基底M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh)。
 
@@ -74,7 +87,7 @@ M5・M1とも、H1以外のEMA200方向・EMA200距離・FE上限・通貨強弱
 |---|---|
 | [Monitor](ZigZagElliotMonitor.md) | M1固定。通常版と同じ`ExpertAdvisorMtf3In3M1Indicator`をM5 GMMAなしで生成。巡回・対象時刻固定・準備待ち・再試行・通知経路はMonitor固有なので、アラート時刻まで常に一致するとは限らない |
 | [List](ZigZagElliotList.md) | 一覧の抽出・並び替えとAlert収集は別機能。通常版のM1/M5専用判定を全モードで使うものではない。各一覧モードと生成設定を個別に確認する |
-| M5 EA・共通Factory | M5ポリシーを共有する箇所はあるが、共通M5クラスと通常版M5派生クラスは別。通常版固有のD1 Wave方向・FE条件外まで、共通ポリシー名だけで同一と判断しない |
+| M5 EA・共通Factory | M5ポリシーを共有する箇所はあるが、共通M5クラスと通常版M5派生クラスは別。通常版固有のD1 Wave方向・H4 EMA200・H1親波の値幅制限・FE条件外はEAに適用しない |
 | [AlertHistory](ZigZagElliotAlertHistory.md) | 保存したアラートを表示・検証する。表示中のデータは保存時の条件・分析であり、現行条件で判定し直した結果ではない |
 
 比較元：[Factory](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3Factory.mqh)、[M5共通生成設定](../../Include/Mstng/ExpertAdvisor/Mtf3In3M5Policy.mqh)、[Monitorの生成処理](../../Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorEvaluator.mqh)。
@@ -193,7 +206,7 @@ JPY換算は金額ではなく、円建ての1 pip価格幅（0.01円）へ値�
 
 ### H1値幅注意
 
-初期ON、閾値は100 JPY換算pipsです。H1最新ポイント間の絶対値幅が閾値以上、かつH1 Wave方向が売買方向と一致すると注意を表示・アラート保存します。H1ローソク足1本の高安差ではありません。注意の有無はENTRY成立・回数・通知条件を変えません。
+初期ONで、銘柄・親波番号別のP75を使用します。統計方式はH1親波全体の通常pips、固定方式は最新ポイント間のJPY換算pips（初期100）で比較します。売買と同方向で閾値以上なら注意を表示・アラート保存します。H1ローソク足1本の高安差ではありません。注意の有無はENTRY成立・回数・通知条件を変えません。
 
 現在パネルは現在分析、アラートは採用分析（補正時は補正後）で判定します。保存アラートでは保存時の注意を表示します。この注意機能のMonitor・List・EAへの有効化やM5観測DBへの注意判定追加はしていません。
 
@@ -223,11 +236,11 @@ M5観測は通常15秒周期の確認と60秒ごとの全範囲照合を基本�
 
 | 変更履歴に残る記述 | 現行の通常版 |
 |---|---|
-| M5のEMA200を5足／3足で確認、または条件外 | H1のみ必須 |
+| M5のEMA200を5足／3足で確認、またはH1のみ・条件外 | H1とH4の方向一致がシグナル条件 |
 | M5主波1・3・A・C、または1・3のみ | M15・M5とも1・3・5 |
 | M5第3波にFE上限 | 通常版は条件外。共通M5・EAと区別 |
 | M1でM5 GMMAも必須 | M1のみ。M5の表示・保存値は維持 |
-| M1はEMA200方向条件なし | H1のみ必須 |
+| M1はEMA200方向条件なし、またはH1のみ | H1とH4の方向一致がシグナル条件 |
 | M1/M5で順位差の下限・端順位・増減を要求 | 両期間の方向一致のみ。M15とは別 |
 | M5だけの保存観測・前後移動 | H1表示とH1代表単位の前後移動にも対応 |
 | 旧テスト186件不一致 | 旧期待値を更新済み。検証日・対象を検証記録で確認 |

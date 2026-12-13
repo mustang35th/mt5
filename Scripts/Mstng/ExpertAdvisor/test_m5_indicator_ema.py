@@ -79,16 +79,21 @@ public class Legacy : Api {
 '''
         self.assertIn('OK', run_csharp(fixture, '[Strategy]::Run()'))
 
-    def test_h1_direction_is_required_while_other_emas_and_fe_are_unrestricted(self):
+    def test_indicator_adds_h4_to_inherited_h1_without_distance_or_fe_limits(self):
         indicator = (DIRECTORY / 'ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
         base = (DIRECTORY / 'ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
         decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
-        self.assertNotIn('isTimeFrameEma200ConditionMatched', code_only(indicator))
+        shared = (DIRECTORY / 'Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
+        policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('const bool ZZE_M5_H4_EMA200_FILTER_ENABLED = true;', policy)
+        self.assertNotRegex(code_only(indicator), r'\bbool\s+isTimeFrameEma200ConditionMatched\(')
+        self.assertNotIn('Fibonacci', method(indicator, 'isTimeFrameEntryConditionMatched'))
         self.assertIn('ExpertAdvisorMtf3In3M5(fromMarketContext,fromIsDrawArrow,false,true,1)',
                       re.sub(r'\s+', '', code_only(indicator)))
 
         def adapted(source, name):
-            body = syntax(method(source, name))
+            body = syntax(method(source.replace('Mtf3In3JudgeStep', 'int'), name))
+            body = body.replace('Elliot *h4', 'Elliot h4')
             body = body.replace('Mtf3In3HigherTimeFrameDecision decision;',
                                 'Mtf3In3HigherTimeFrameDecision decision=new Mtf3In3HigherTimeFrameDecision();')
             body = body.replace('ENUM_TIMEFRAMES timeFrames[] =', 'int[] timeFrames =')
@@ -98,10 +103,15 @@ public class Legacy : Api {
 using System;
 public class Api {
  public const int PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,PERIOD_H4=16388,PERIOD_D1=16408;
+ public const int MTF3IN3_JUDGE_PASSED=0,MTF3IN3_JUDGE_EMA200=1,MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE=2,
+  MTF3IN3_JUDGE_H4_EMA200_NONE=3,MTF3IN3_JUDGE_H4_EMA200_MISMATCH=4;
+ public const double EMPTY_VALUE=double.MaxValue;
+ public static bool MathIsValidNumber(double v){return !double.IsNaN(v) && !double.IsInfinity(v);}
  public static int ArraySize<T>(T[] values){return values.Length;}
 }
-public class Context { public int timeFrame=Api.PERIOD_H1; }
+public class Context { public int timeFrame=Api.PERIOD_H1; public string symbolName="USDJPY"; }
 public class Ema {
+ public double ema200Shift1=150;
  public Context marketContext=new Context();
  public bool isBuy=true,isSell=false;
  public string label="BUY";
@@ -114,8 +124,9 @@ public class Elliot {
  public Context marketContext=new Context(); public Oscillator oscillator=new Oscillator();
 }
 public class Analysis {
- public Elliot h1=new Elliot();
- public Elliot getElliot(int frame){return frame==Api.PERIOD_H1 ? h1 : null;}
+ public bool isAnalysisSucceeded=true;
+ public Elliot h1=new Elliot(),h4;
+ public Elliot getElliot(int frame){return frame==Api.PERIOD_H1 ? h1 : frame==Api.PERIOD_H4 ? h4 : null;}
 }
 public class Mtf3In3HigherTimeFrameDecision : Api {
  public bool isEma200StateValid(Elliot fromElliot,int fromTimeFrame){
@@ -125,7 +136,15 @@ public class Mtf3In3HigherTimeFrameDecision : Api {
 ''' + adapted(decision, 'isEma200DirectionMatched') + r'''
  }
 }
+public class Mtf3In3IndicatorEntryFilter : Api {
+ public static int evaluateEma200(bool fromH1Matched,bool fromRequireH4,Analysis fromSource,string fromSymbol,bool fromIsBuy){
+''' + adapted(shared, 'evaluateEma200') + r'''
+ }
+}
 public class Strategy : Api {
+ public bool ZZE_M5_H4_EMA200_FILTER_ENABLED=true;
+ public Analysis original=new Analysis();
+ public Analysis getSourceElliotAll(){return original;}
  public Context marketContext=new Context{timeFrame=PERIOD_M5};
  public Analysis elliotAll=new Analysis();
  public bool isD1ToM5EntryPolicyEnabled=true,isBuy=true;
@@ -138,8 +157,8 @@ public class Strategy : Api {
  public bool isTimeFrameEma200DistanceRequired(){
 ''' + adapted(base, 'isTimeFrameEma200DistanceRequired') + r'''
  }
- public bool isTimeFrameEntryConditionMatched(ref string fromRejectReason){
-''' + adapted(indicator, 'isTimeFrameEntryConditionMatched') + r'''
+ public int evaluateEma200JudgeStep(){
+''' + adapted(indicator, 'evaluateEma200JudgeStep') + r'''
  }
  static void Check(bool value,string message){if(!value)throw new Exception(message);}
  public static string Run(){
@@ -165,8 +184,24 @@ public class Strategy : Api {
   ema.marketContext.timeFrame=PERIOD_H1;
   Check(strategy.isTimeFrameEma200ConditionMatched() && ema.label=="BUY","valid data retained");
   Check(!strategy.isTimeFrameEma200DistanceRequired(),"no distance limit");
-  string reason="old";
-  Check(strategy.isTimeFrameEntryConditionMatched(ref reason) && reason=="","FE remains unrestricted");
+  Check(strategy.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE,"missing original H4");
+  strategy.ZZE_M5_H4_EMA200_FILTER_ENABLED=false;
+  Check(strategy.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_PASSED,"disabled H4 keeps H1 gate");
+  strategy.ZZE_M5_H4_EMA200_FILTER_ENABLED=true;
+  var h4=strategy.original.h4=new Elliot();
+  var raw=h4.oscillator.ema200;
+  h4.marketContext.timeFrame=h4.oscillator.marketContext.timeFrame=raw.marketContext.timeFrame=PERIOD_H4;
+  foreach(bool side in new[]{true,false}){
+   strategy.isBuy=side;ema.isBuy=side;ema.isSell=!side;ema.label=side?"BUY":"SELL";
+   raw.isBuy=raw.isSell=false;raw.label="NONE";
+   Check(strategy.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_H4_EMA200_NONE,"H4 NONE");
+   raw.isBuy=!side;raw.isSell=side;raw.label=side?"SELL":"BUY";
+   Check(strategy.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_H4_EMA200_MISMATCH,"opposite original H4");
+   raw.isBuy=side;raw.isSell=!side;raw.label=ema.label;
+   Check(strategy.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_PASSED,"H1 and original H4 match");
+   ema.isBuy=!side;ema.isSell=side;ema.label=side?"SELL":"BUY";
+   Check(strategy.evaluateEma200JudgeStep()==MTF3IN3_JUDGE_EMA200,"H1 still required");
+  }
   strategy.elliotAll.h1=null;
   Check(!strategy.isTimeFrameEma200ConditionMatched(),"missing H1 rejects");
   strategy.elliotAll=null;

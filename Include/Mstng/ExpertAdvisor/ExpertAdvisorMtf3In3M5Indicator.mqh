@@ -2,10 +2,12 @@
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_M5_INDICATOR_MQH
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5.mqh>
+#include <Mstng\ExpertAdvisor\Mtf3In3IndicatorEntryFilter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 
 /**
- * 通常版ZigZagElliotのM5でH1 EMA200方向一致を要求し、第3波FEは条件外にする。
- * EMA200方向は基底クラスのH1限定判定を使用する。
+ * 通常版M5では基底クラスのH1 EMA200に続いてH4を確認し、初回成立後にH1親波の値幅を確認する。
+ * 第3波FEの上限・取得可否はENTRY条件に使用しない。
  * 採用したD1波動の上下方向が売買方向と一致することも要求する。
  * 分析値は変更せず、表示・保存には実測値を引き続き使用する。
  */
@@ -45,16 +47,20 @@ protected:
     }
 
     /**
-     * 第3波FEの上限・取得可否をENTRY条件に使用しない。
-     * 波動・方向・GMMA等の共通条件は基底クラスで判定する。
-     *
-     * @param fromRejectReason 条件外のため空文字列を設定する。
-     * @return 常にtrue。
+     * H1・H4のEMA200方向をシグナル回数の加算前に確認する。
+     */
+    virtual Mtf3In3JudgeStep evaluateEma200JudgeStep() override {
+        return Mtf3In3IndicatorEntryFilter::evaluateEma200(this.isTimeFrameEma200ConditionMatched(),
+            ZZE_M5_H4_EMA200_FILTER_ENABLED, this.getSourceElliotAll(), this.marketContext.symbolName, this.isBuy);
+    }
+
+    /**
+     * 初回シグナル成立後、採用したH1親波の値幅でENTRYを判定する。
      */
     virtual bool isTimeFrameEntryConditionMatched(string &fromRejectReason) override {
-        fromRejectReason = "";
-
-        return true;
+        return Mtf3In3IndicatorEntryFilter::isH1RangeAllowed(this.elliotAll, this.isBuy,
+            ZZE_M5_H1_RANGE_FILTER_ENABLED, ZZE_M5_H1_RANGE_FILTER_MODE, this.marketContext,
+            this.logger, fromRejectReason);
     }
 };
 

@@ -69,13 +69,13 @@ public class Fixture:MqlApi {
   tester=true;program="AnotherProgram";config.m1DirectionCorrectionEnabled=true;config.lm=true;config.ms=true;
   Builder.build(config,PERIOD_M1,500,run);
   Check(run.sourceMode=="TESTER"&&run.programVersion=="1.62"&&run.runUid=="T2000_43_123","second run mode and UID");
-  Check(run.strategyVersion=="MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H1_RANGE_V44_CORRECTED_BOTH_GAP_LM_PULLBACK","M1 corrected plus both gaps");
+  Check(run.strategyVersion=="MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H4_EMA_SIGNAL_H1_RANGE_V46_CORRECTED_BOTH_GAP_LM_PULLBACK","M1 corrected plus both gaps");
   Check(run.inputText=="frame=1|start=500"&&run.inputHash==TextHashUtil.createFnv1a64(run.inputText),"effective start forwarded");
   config.lm=false;Builder.build(config,PERIOD_M1,0,run);Check(run.strategyVersion.EndsWith("_MS_GAP_CARRY"),"M1 medium short suffix");
   config.ms=false;config.h1DirectionCorrectionEnabled=true;config.h1H4WaveRestrictionEnabled=false;
   Builder.build(config,PERIOD_H1,0,run);Check(run.strategyVersion=="MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19","H1 priority");
   config.m5Mn1AndW1Ema200Required=true;config.m5D1ToM5EntryPolicyEnabled=true;
-  Builder.build(config,PERIOD_M5,0,run);Check(run.strategyVersion=="MTF3IN3_M5_D1_WAVE_CORRECTION_EMA_H1_NO_FE_WAVES135_V43","M5 priority");
+  Builder.build(config,PERIOD_M5,0,run);Check(run.strategyVersion=="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47","M5 priority");
   config.m15CurrencyEma200DistanceEnabled=true;config.m15LongMediumCurrencyStrengthEnabled=true;config.lm=true;
   Builder.build(config,PERIOD_M15,0,run);Check(run.strategyVersion=="MTF3IN3_M15_LONG_MEDIUM_EXTREME_OR_V30_LM_GAP_CARRY_V31","M15 priority and suffix");
   config.lm=false;Builder.build(config,16388,0,run);Check(run.strategyVersion=="MTF3IN3_V6","default timeframe version resets");

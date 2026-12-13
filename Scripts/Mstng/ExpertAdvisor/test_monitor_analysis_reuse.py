@@ -11,7 +11,7 @@ def adapt(path, name):
     value = syntax(method(path.read_text(encoding='utf-8-sig'), name))
     value = re.sub(r'\b(ElliotAll|ExpertAdvisorMTF_3in3)\s*\*', r'\1 ', value)
     value = re.sub(r'delete ([\w.]+);', r'\1.Dispose();', value)
-    value = value.replace('datetime ', 'long ')
+    value = value.replace('datetime ', 'long ').replace('Mtf3In3JudgeStep ', 'int ')
     value = value.replace('ZigZagElliotMonitorEvaluationGuard.isEvaluationStable(', 'this.isEvaluationStable(')
     value = value.replace('SignalCount provisionalCount(fromState.marketContext);',
                           'SignalCount provisionalCount = new SignalCount(fromState.marketContext);')
@@ -27,6 +27,7 @@ using System;
 public class Api {
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
  public const int H1_RANGE_WARNING_P75=2;
+ public const int MTF3IN3_JUDGE_H4_EMA200_MISMATCH=8,MTF3IN3_JUDGE_H4_EMA200_NONE=9,MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE=10;
  public static int mode,stableCalls,captures;public static bool failStrategy;
  public static SignalCount GetPointer(SignalCount count){return count;}
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -81,11 +82,13 @@ public class ExpertAdvisorMTF_3in3 : Resource {
   source=original;original.borrower=this;counter=provisional;counter.addCount(777,true);
   corrected=new Resource();expertAdvisorEma200=new Resource();elliottWaveInfoList.items=8;outcome=true;lastGmmaState="previous";
  }
- public Mtf3In3AlertResult getAlertResult(){return new Mtf3In3AlertResult{isJudge=mode!=5,isEntry=mode!=6&&mode!=7,entryResult=mode==7?"H1_RANGE_REJECTED":""};}
+ public Mtf3In3AlertResult getAlertResult(){
+  return new Mtf3In3AlertResult{isJudge=mode!=5 && mode<8,isEntry=mode<6,entryResult=mode==7?"H1_RANGE_REJECTED":""};
+ }
  public bool isJudgmentPreparationPending(){return mode==4;}
  public object getJudgmentElliotAll(){return source;}
  public int getCorrectionTimeFrame(){return 1;}
- public int getJudgeStep(){return 1;}
+ public int getJudgeStep(){return mode>=8?mode:1;}
  public string getJudgmentAlertText(){return "ENTRY";}
  void resetAnalysisReferences(){source=null;counter=null;outcome=false;}
  void resetStrategySpecificAnalysisOutcome(){if(corrected!=null){corrected.Dispose();corrected=null;}}
@@ -169,6 +172,15 @@ public class Fixture : Api {
   mode=0;var afterSkip=Run(evaluator,filtered);
   Check(afterSkip.status==ZIGZAG_MONITOR_NOT_MATCHED && afterSkip.details.signalCount==2 && afterSkip.shortMessage=="確認済み","no late entry after range rejection");
   filtered.releaseAnalysisResources();
+  string[] shortReasons={"H4逆方向","H4 NONE","H4取得不可"};
+  for(int i=0;i<shortReasons.Length;i++){
+   filtered=new State("CHFJPY");mode=8+i;skipped=Run(evaluator,filtered);
+   Check(skipped.completed && skipped.status==ZIGZAG_MONITOR_NOT_MATCHED && skipped.details.signalCount==0
+     && filtered.signalCount.count==0 && skipped.shortMessage==shortReasons[i] && skipped.details.reason.Contains("H4 EMA200"),"H4 failure remains uncounted "+i);
+   mode=0;afterSkip=Run(evaluator,filtered);
+   Check(afterSkip.status==ZIGZAG_MONITOR_ENTRY && afterSkip.details.signalCount==1 && afterSkip.shortMessage=="ENTRY","H4 recovery can be first signal");
+   filtered.releaseAnalysisResources();
+  }
   var firstEntry=new State("CADJPY");var entry=Run(evaluator,firstEntry);
   Check(entry.completed && entry.status==ZIGZAG_MONITOR_ENTRY && entry.details.signalCount==1 && entry.shortMessage=="ENTRY" && entry.message=="ENTRY","first entry text");
   decisions.releaseAnalysisResources();firstEntry.releaseAnalysisResources();

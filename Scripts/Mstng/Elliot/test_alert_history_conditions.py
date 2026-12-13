@@ -48,6 +48,10 @@ public class Check : ZigZagElliotAlertHistoryConditions {
    +"|m5MediumShortStrengthCondition=DIRECTION_ONLY|m5StrengthGapDirectionRequired=false"
    +"|m5Wave3FibonacciExpansionLimitEnabled=false|h1DisplayWaveEntryLimitEnabled=true";
   string result=formatM5(current);
+  if(result.Contains("H1親波の値幅制限"))throw new Exception("legacy Run");
+  string latest=formatM5(current.Replace("H1_ONLY","H1_H4")+"|m5H1RangeFilterEnabled=true|m5H1RangeFilterMode=H1_RANGE_WARNING_P75");
+  Contains(latest,"EMA200方向：H1・H4とも一致必須");
+  Contains(latest,"H1親波の値幅制限：ON / P75");
   Contains(result,"波動：M15・M5が各第1・3・5波");
   Contains(result,"D1波動方向：未記録");
   Contains(formatM5(current+"|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY"),"D1波動方向：採用波動が買い▲・売り▼");
