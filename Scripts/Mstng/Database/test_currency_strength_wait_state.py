@@ -39,7 +39,7 @@ public class CurrencyStrengthWaitState:Api {
  long gapWaitingChartBarTime,gapWaitingM5BarTime;
 '''
     source += 'public CurrencyStrengthWaitState(){' + adapt(method(state, 'CurrencyStrengthWaitState')) + '}\n'
-    for match in re.finditer(r'^    (void|ENUM_CURRENCY_STRENGTH_WAIT_RESULT) (\w+)\(([^)]*)\)\s*\{', state, re.M):
+    for match in re.finditer(r'^    (static datetime|void|ENUM_CURRENCY_STRENGTH_WAIT_RESULT) (\w+)\(([^)]*)\)\s*\{', state, re.M):
         # The common extractor supports primitive return types; map this enum only.
         mapped = state.replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT evaluate(', 'int evaluate(')
         source += 'public ' + adapt(match[0].strip()) + adapt(method(mapped, match[2])) + '}\n'
@@ -55,6 +55,9 @@ public class CurrencyStrengthWaitState:Api {
     source += 'int evaluateGapDirectionWait(long fromChartBarTime,long fromM5BarTime,CurrencyStrengthExecutionInfo fromExecutionInfo){' + adapt(method(adapt(controller), 'evaluateGapDirectionWait')) + '}\n'
     source += r'''
  public string Lifecycle(){
+  Check(CurrencyStrengthWaitState.getM5BarTime(0)==0 && CurrencyStrengthWaitState.getM5BarTime(1799)==1500
+   && CurrencyStrengthWaitState.getM5BarTime(1800)==1800 && CurrencyStrengthWaitState.getM5BarTime(1801)==1800,
+   "M5 boundary before, at and after the new bar");
   var info=Info(1800);info.longMediumGapDirection.waiting=true;
   currencyStrengthWaitState.prepare(true,1800,0,info);
   Check(evaluateGapDirectionWait(1800,1800,info)==CURRENCY_STRENGTH_WAIT_PENDING && lastProcessedBarTime==0,"same M5 pending does not consume chart bar");

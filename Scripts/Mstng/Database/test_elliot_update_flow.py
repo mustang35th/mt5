@@ -19,6 +19,8 @@ def update_methods():
     methods = '\nclass ElliotUpdateStatus {\n'
     methods += 'public static bool isSuccess(ElliotUpdateResult fromResult){' + method(status, 'isSuccess') + '}\n'
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
+    wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
+    methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     for name, signature in (
         ('execute', 'void execute(bool fromAnalysisDataReady=false)'),

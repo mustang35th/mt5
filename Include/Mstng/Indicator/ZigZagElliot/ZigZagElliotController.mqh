@@ -1215,7 +1215,7 @@ private:
             evaluationTime = fromCurrentBarTime;
         }
 
-        datetime evaluationM5Time = (datetime)((long)evaluationTime - (long)evaluationTime % 300);
+        datetime evaluationM5Time = CurrencyStrengthWaitState::getM5BarTime(evaluationTime);
         if (fromStartBarTime != fromCurrentBarTime
                 || (fromExecutionInfo.targetM5BarTime > 0
                     && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {

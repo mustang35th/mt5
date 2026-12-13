@@ -37,6 +37,13 @@ public:
     }
 
     /**
+     * 対象時刻が属するM5の開始時刻を返す。入力時刻の選択は呼び出し元で行う。
+     */
+    static datetime getM5BarTime(const datetime fromTime) {
+        return (datetime)((long)fromTime - (long)fromTime % 300);
+    }
+
+    /**
      * 初期化・破棄・取得完了時に、固定した対象時刻を消去する。
      */
     void reset() {
@@ -63,7 +70,7 @@ public:
             }
 
             this.gapWaitingChartBarTime = fromChartBarTime;
-            this.gapWaitingM5BarTime = (datetime)((long)targetTime - (long)targetTime % 300);
+            this.gapWaitingM5BarTime = getM5BarTime(targetTime);
         }
     }
 
