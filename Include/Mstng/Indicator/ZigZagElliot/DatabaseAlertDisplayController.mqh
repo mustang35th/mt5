@@ -11,10 +11,10 @@
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版M1・M5・M15・H1の保存アラート表示を管理する。分析・判定・DB書込は行わない。
@@ -103,10 +103,7 @@ public:
             return false;
         }
 
-        this.sourceMode = "LIVE";
-        if (Util::isStrategyTester()) {
-            this.sourceMode = "TESTER";
-        }
+        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(false);
 
         this.objectPrefix = ElliotAlertObjectName::DB_PREFIX + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotAlertMarkers(ChartID(), this.objectPrefix);

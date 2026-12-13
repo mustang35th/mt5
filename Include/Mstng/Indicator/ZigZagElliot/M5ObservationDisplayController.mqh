@@ -19,6 +19,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationVisibleRangeCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -64,13 +65,8 @@ public:
         this.marketContext = fromMarketContext;
         this.visibleRangeCache.invalidate();
         this.config = fromConfig;
-        this.sourceMode = "LIVE";
-        if (Util::isStrategyTester() || this.config.m5ObservationDisplayTesterData) {
-            this.sourceMode = "TESTER";
-        }
-
-        this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
+        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData);
+        this.captureObservationAccount();
         this.readState.setRunId(this.config.m5ObservationDisplayRunId);
         string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
@@ -197,7 +193,7 @@ private:
      * 通常チャートでTESTERの履歴を見る場合も、選択した観測と同じモードを参照する。
      */
     string getCorrectionFile() {
-        if (this.sourceMode == "TESTER") {
+        if (ZigZagElliotDisplaySource::isTesterMode(this.sourceMode)) {
             return this.config.correctionHistoryDatabaseFileName;
         }
 
@@ -219,7 +215,8 @@ private:
 
         this.savedCorrection.update(this.records[first], this.marketContext.symbolName,
             this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
-            this.getCorrectionFile(), this.sourceMode == "TESTER", this.reader, this.panel);
+            this.getCorrectionFile(), ZigZagElliotDisplaySource::isTesterMode(this.sourceMode),
+            this.reader, this.panel);
     }
 
     /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
@@ -341,6 +338,14 @@ private:
         fromRefresh.limited = limited;
 
         return true;
+    }
+
+    /**
+     * 初期化時と参照元の再設定時に、観測と通貨強弱の参照口座を記録する。
+     */
+    void captureObservationAccount() {
+        this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
+        this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
     }
 
     /**
@@ -550,8 +555,7 @@ private:
         this.readState.setConnected(false);
         this.readState.setRunId(this.config.m5ObservationDisplayRunId);
 
-        this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
+        this.captureObservationAccount();
     }
 
     /**

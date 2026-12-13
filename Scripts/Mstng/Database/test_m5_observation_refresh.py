@@ -316,7 +316,13 @@ public class Fixture {
         rules = rules.replace('const ', '').replace(' &from', ' from').replace('::', '.').replace('datetime', 'long')
         fixture += rules
         fixture += observation_limit_fixture() + marker_symbol_fixture()
-        fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'resetSource'))
+        display_source = DISPLAY.with_name('ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
+        alerts = DISPLAY.with_name('DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'initialize'))
+        self.assertIn('ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData)', method(source, 'initialize'))
+        self.assertIn('this.captureObservationAccount();', method(source, 'initialize'))
+        fixture += 'class ZigZagElliotDisplaySource {' + extracted_methods(display_source, ('resolveMode', 'isTesterMode')) + '}'
+        fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'captureObservationAccount', 'resetSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged', 'shouldReadObservations')).replace('public bool ', 'bool ')
@@ -452,7 +458,15 @@ public class Fixture {
  public string Run(){
   update();Check(reader.reads==1 && resolvedRunId==1,"initial read");
   Check(status=="M5保存 LIVE Run 1 / 1件（補完0件） ◆補正・×分析失敗・●対象Run・○過去Run・?記録なし","status includes run and counts");
-  sourceMode="TESTER";Check(getCorrectionFile()=="test-db","normal chart with TESTER history");sourceMode="LIVE";
+  foreach(bool tester in new[]{true,false}){
+   Util.tester=tester;
+   Check(ZigZagElliotDisplaySource.resolveMode(false)==(tester?"TESTER":"LIVE"),"alert source follows runtime");
+   foreach(bool requested in new[]{true,false}){
+    sourceMode=ZigZagElliotDisplaySource.resolveMode(requested);
+    Check(sourceMode==((tester||requested)?"TESTER":"LIVE"),"observation source follows runtime or explicit request");
+    Check(getCorrectionFile()==((tester||requested)?"test-db":"live-db"),"correction source matches observation");
+   }
+  }
   marketContext.timeFrame=PERIOD_H1;
   Check(buildObservationStatus(true)==status+" / H1内の最後の保存観測を表示（表示範囲の新しいM5時刻2000枠まで）","H1 and limit guidance");
   readState.setRunId(0);
