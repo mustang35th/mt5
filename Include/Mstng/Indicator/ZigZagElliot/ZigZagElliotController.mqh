@@ -94,31 +94,11 @@ public:
 
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
-        this.timerMode = !Util::isStrategyTester();
-        this.testerProgress.reset(!this.timerMode, GetTickCount64(),
-            this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
-        this.analysisSchedule.reset(30);
-        this.resetRuntimeState();
-        this.logger.setLevel(LOG_INFO);
-        this.logger.setMarketContext(this.marketContext);
+        this.initializeRuntime();
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
-        string error = ZigZagElliotConfigValidator::validateSettings(
-            this.config, !this.timerMode, (bool)MQLInfoInteger(MQL_OPTIMIZATION));
-        if (error != "") {
-            this.logger.error(__FUNCTION__, error);
-
+        if (!this.validateInitializationSettings(__FUNCTION__)) {
             return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (this.logger.isDebugOutputEnabled()) {
-            this.logger.debug(
-                __FUNCTION__,
-                StringFormat(
-                    "timerMode = %s",
-                    (string)this.timerMode
-                )
-            );
         }
 
         if (!this.historyReadiness.initialize(this.marketContext, this.timerMode)) {
@@ -151,9 +131,7 @@ public:
             return INIT_FAILED;
         }
 
-        this.elliotPanel = new DrawElliotPanel(0,
-            "ZzePanel-" + IntegerToString((long)GetMicrosecondCount()) + "-");
-        if (this.elliotPanel == NULL) {
+        if (!this.createElliotPanel()) {
             return INIT_FAILED;
         }
 
@@ -349,41 +327,9 @@ public:
         this.chartRedrawSchedule.reset(0);
 
         this.rankDeltaBand.destroy();
-
-        if (this.m5ObservationDisplayController != NULL) {
-            delete this.m5ObservationDisplayController;
-            this.m5ObservationDisplayController = NULL;
-        }
-
-        if (this.databaseAlertDisplayController != NULL) {
-            delete this.databaseAlertDisplayController;
-            this.databaseAlertDisplayController = NULL;
-        }
-
-        if (this.alertController != NULL) {
-            delete this.alertController;
-            this.alertController = NULL;
-        }
-
-        if (this.chartController != NULL) {
-            delete this.chartController;
-            this.chartController = NULL;
-        }
-
-        if (this.elliotPanel != NULL) {
-            delete this.elliotPanel;
-            this.elliotPanel = NULL;
-        }
-
-        if (this.currencyStrengthController != NULL) {
-            delete this.currencyStrengthController;
-            this.currencyStrengthController = NULL;
-        }
-
-        if (this.analysisController != NULL) {
-            delete this.analysisController;
-            this.analysisController = NULL;
-        }
+        this.releaseSavedDisplays();
+        this.releaseAlertAndChart();
+        this.releaseStrengthAndAnalysis();
 
         this.cleanupOrphanedObjects();
 
@@ -471,6 +417,94 @@ private:
 
     /** 初回の稼働中イベントで旧世代のDB描画を回収する場合true。 */
     bool databaseAlertCleanupPending;
+
+    /**
+     * 設定を受け取った後に実行モード、テスター進捗、分析間隔とログを初期化する。
+     */
+    void initializeRuntime() {
+        this.timerMode = !Util::isStrategyTester();
+        this.testerProgress.reset(!this.timerMode, GetTickCount64(),
+            this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
+        this.analysisSchedule.reset(30);
+        this.resetRuntimeState();
+        this.logger.setLevel(LOG_INFO);
+        this.logger.setMarketContext(this.marketContext);
+    }
+
+    /**
+     * 履歴や表示の初期化前に設定を確認し、呼び出し元のメソッド名で記録する。
+     */
+    bool validateInitializationSettings(const string fromMethod) {
+        string error = ZigZagElliotConfigValidator::validateSettings(
+            this.config, !this.timerMode, (bool)MQLInfoInteger(MQL_OPTIMIZATION));
+        if (error != "") {
+            this.logger.error(fromMethod, error);
+
+            return false;
+        }
+
+        if (this.logger.isDebugOutputEnabled()) {
+            this.logger.debug(
+                fromMethod,
+                StringFormat(
+                    "timerMode = %s",
+                    (string)this.timerMode
+                )
+            );
+        }
+
+        return true;
+    }
+
+    /**
+     * 共有パネルを参照する保存M5観測とDBアラートの表示を先に解放する。
+     */
+    void releaseSavedDisplays() {
+        if (this.m5ObservationDisplayController != NULL) {
+            delete this.m5ObservationDisplayController;
+            this.m5ObservationDisplayController = NULL;
+        }
+
+        if (this.databaseAlertDisplayController != NULL) {
+            delete this.databaseAlertDisplayController;
+            this.databaseAlertDisplayController = NULL;
+        }
+    }
+
+    /**
+     * アラートとチャートを解放してから、両者の表示に使う共有パネルを解放する。
+     */
+    void releaseAlertAndChart() {
+        if (this.alertController != NULL) {
+            delete this.alertController;
+            this.alertController = NULL;
+        }
+
+        if (this.chartController != NULL) {
+            delete this.chartController;
+            this.chartController = NULL;
+        }
+
+        if (this.elliotPanel != NULL) {
+            delete this.elliotPanel;
+            this.elliotPanel = NULL;
+        }
+    }
+
+    /**
+     * 通貨強弱を解放し、チャートが参照していた分析用ハンドルを最後に解放する。
+     */
+    void releaseStrengthAndAnalysis() {
+        if (this.currencyStrengthController != NULL) {
+            delete this.currencyStrengthController;
+            this.currencyStrengthController = NULL;
+        }
+
+        if (this.analysisController != NULL) {
+            delete this.analysisController;
+            this.analysisController = NULL;
+        }
+    }
 
     /**
      * 生成・初期化・終了時に共通する診断と判定の実行状態を初期化する。
@@ -654,56 +688,77 @@ private:
      * @return すべて初期化できた場合true
      */
     bool createControllers() {
+        return this.createAnalysisController()
+            && this.createAlertController()
+            && this.createChartController()
+            && this.createStrengthController()
+            && this.rankDeltaBand.initialize(this.marketContext.symbolName, this.config, this.timerMode)
+            && this.analysisController.initializeOutput();
+    }
+
+    /**
+     * チャートと共有するハンドルプールを持つ分析処理を先に初期化する。
+     */
+    bool createAnalysisController() {
         this.analysisController = new ElliotAnalysisController();
 
-        if (this.analysisController == NULL
-                || !this.analysisController.initialize(
-                    this.marketContext,
-                    this.config,
-                    this.timerMode
-                )) {
-            return false;
-        }
+        return this.analysisController != NULL
+            && this.analysisController.initialize(this.marketContext, this.config, this.timerMode);
+    }
 
+    /**
+     * アラートの初期化に成功した場合だけテスター進捗を接続する。
+     */
+    bool createAlertController() {
         this.alertController = new Mtf3In3AlertController();
-
-        if (this.alertController == NULL
-                || !this.alertController.initialize(
-                    this.marketContext,
-                    this.config
-                )) {
+        if (this.alertController == NULL || !this.alertController.initialize(this.marketContext, this.config)) {
             return false;
         }
 
         this.alertController.setTesterProgress(GetPointer(this.testerProgress));
+
+        return true;
+    }
+
+    /**
+     * 初期化済みの分析用ハンドルと表示設定をチャートへ渡す。
+     */
+    bool createChartController() {
         this.chartController = new ElliotChartController();
 
-        if (this.chartController == NULL
-                || !this.chartController.initialize(
-                    this.marketContext,
-                    this.analysisController.getOscillatorHandlePool(),
-                    (int)this.config.elliotHigherTimeFrameDisplayCount,
-                    this.config.currencyStrengthRankPanelXDistance,
-                    this.config.elliotParentInfoVisible,
-                    this.config.elliotParentDisplayRange
-                )) {
-            return false;
-        }
+        return this.chartController != NULL
+            && this.chartController.initialize(
+                this.marketContext,
+                this.analysisController.getOscillatorHandlePool(),
+                (int)this.config.elliotHigherTimeFrameDisplayCount,
+                this.config.currencyStrengthRankPanelXDistance,
+                this.config.elliotParentInfoVisible,
+                this.config.elliotParentDisplayRange
+            );
+    }
 
-        this.currencyStrengthController =
-            new CurrencyStrengthPairRankController();
-
+    /**
+     * 順位帯の初期化に先立って通貨強弱の取得・表示を準備する。
+     */
+    bool createStrengthController() {
+        this.currencyStrengthController = new CurrencyStrengthPairRankController();
         if (this.currencyStrengthController == NULL) {
             return false;
         }
 
-        this.currencyStrengthController.initialize(
-            this.marketContext,
-            this.config
-        );
+        this.currencyStrengthController.initialize(this.marketContext, this.config);
 
-        return this.rankDeltaBand.initialize(this.marketContext.symbolName, this.config, this.timerMode)
-            && this.analysisController.initializeOutput();
+        return true;
+    }
+
+    /**
+     * 共有パネルを生成する。描画の保留と接続は初期化イベント側で行う。
+     */
+    bool createElliotPanel() {
+        this.elliotPanel = new DrawElliotPanel(0,
+            "ZzePanel-" + IntegerToString((long)GetMicrosecondCount()) + "-");
+
+        return this.elliotPanel != NULL;
     }
 
     /**

@@ -279,10 +279,18 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
             "this.destroy()", "this.historyReadiness.initialize(",
             "this.initializeDatabaseAlertDisplay()", "this.initializeObservationDisplay()",
             "SymbolSelect(", "this.initializeTimer()", "this.historyReadiness.requestHistory()",
-            "this.createControllers()", "new DrawElliotPanel(", "ZigZagElliotDrawBatch drawBatch(",
+            "this.createControllers()", "this.createElliotPanel()", "ZigZagElliotDrawBatch drawBatch(",
             "this.connectElliotPanel()", "this.showWaitingPanel()",
         )]
         self.assertEqual(positions, sorted(positions))
+        self.assertIn("new DrawElliotPanel(", method(self.controller, "createElliotPanel"))
+        create = code_only(method(self.controller, "createControllers"))
+        order = re.findall(r"this\.(\w+(?:\.\w+)?)\(", create)
+        self.assertEqual(order, [
+            "createAnalysisController", "createAlertController", "createChartController",
+            "createStrengthController", "rankDeltaBand.initialize", "analysisController.initializeOutput",
+        ])
+        self.assertEqual(create.count("&&"), len(order) - 1)
         self.assertIn("this.historyReadiness.reset();", method(self.controller, "destroy"))
         self.assertEqual(code_only(method(self.controller, "isAnalysisDataReady")).strip(),
                          "return this.historyReadiness.isReady(this.logger);")

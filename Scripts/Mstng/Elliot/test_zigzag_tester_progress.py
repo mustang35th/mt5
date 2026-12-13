@@ -102,7 +102,7 @@ public class Test {
         calculate = method(controller, 'onCalculate')
         self.assertIn('this.logTesterProgress("価格履歴待ち");', calculate)
         self.assertIn('this.logTesterProgress(reason);', method(controller, 'recordUpdateProcessingTime'))
-        self.assertIn('this.alertController.setTesterProgress(GetPointer(this.testerProgress));', method(controller, 'createControllers'))
+        self.assertIn('this.alertController.setTesterProgress(GetPointer(this.testerProgress));', method(controller, 'createAlertController'))
         report = method(controller, 'logTesterProgress')
         self.assertRegex(report, r'if\s*\(this.timerMode\)\s*\{\s*return;')
         self.assertIn('GetTickCount64()', report)

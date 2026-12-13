@@ -1275,7 +1275,9 @@ public class DrawElliotTable {
         self.assertRegex(output, r"PASS \d+ shared renderer assertions")
         live = code_only((ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig"))
         panel = code_only((ROOT / "Include/Mstng/Draw/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig"))
-        for source in (live, panel):
+        self.assertIn("this.tableView.drawTable(", panel)
+        table = code_only((ROOT / "Include/Mstng/Draw/ElliotPanelTableView.mqh").read_text(encoding="utf-8-sig"))
+        for source in (live, table):
             self.assertIn("DrawElliotTable::drawRow(", source)
             self.assertIn("DrawElliotTable::drawHeader(", source)
 

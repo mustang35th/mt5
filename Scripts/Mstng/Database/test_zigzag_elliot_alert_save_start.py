@@ -226,9 +226,11 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
 
     def test_negative_start_rejected_only_for_enabled_tester_database(self):
         main = method(self.main, "initialize")
-        self.assertIn("ZigZagElliotConfigValidator::validateSettings(this.config,!this.timerMode,", compact(main))
-        self.assertIn('if (error != "")', main)
-        self.assertIn("return INIT_PARAMETERS_INCORRECT;", main)
+        self.assertRegex(compact(main), r"if\(!this\.validateInitializationSettings\(__FUNCTION__\)\)\{returnINIT_PARAMETERS_INCORRECT;\}")
+        check = method(self.main, "validateInitializationSettings")
+        self.assertIn("ZigZagElliotConfigValidator::validateSettings(this.config,!this.timerMode,", compact(check))
+        self.assertRegex(check, r'if \(error != ""\)\s*\{\s*this\.logger\.error\(fromMethod, error\);\s*return false;')
+        self.assertTrue(check.strip().endswith("return true;"))
         validator = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh"
         initialize = method(validator.read_text(encoding="utf-8-sig"), "validateSettings")
         masked = code_only(initialize)

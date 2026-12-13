@@ -152,12 +152,15 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertIn('this.lastProcessedBarTime = 0;', reset)
         self.assertNotIn('analysisSchedule', reset)
         self.assertNotIn('historyReadiness', reset)
-        for name in ('ZigZagElliotController', 'initialize', 'destroy'):
+        initialize = method(source, 'initialize')
+        self.assertEqual(initialize.count('this.initializeRuntime();'), 1)
+        self.assertLess(initialize.index('this.initializeRuntime();'), initialize.index('this.historyReadiness.initialize('))
+        for name in ('ZigZagElliotController', 'initializeRuntime', 'destroy'):
             body = method(source, name)
             self.assertEqual(body.count('this.resetRuntimeState();'), 1)
             interval = 'this.analysisSchedule.getIntervalSeconds()' if name == 'destroy' else '30'
             self.assertLess(body.index(f'this.analysisSchedule.reset({interval});'), body.index('this.resetRuntimeState();'))
-            if name != 'initialize':
+            if name != 'initializeRuntime':
                 self.assertLess(body.index('this.resetRuntimeState();'), body.index('this.historyReadiness.reset();'))
 
 

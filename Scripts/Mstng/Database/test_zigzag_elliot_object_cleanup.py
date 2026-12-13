@@ -9,6 +9,52 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 
 class ObjectCleanupTests(unittest.TestCase):
+    def test_partial_initialization_and_repeated_shutdown(self):
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        owners = ["m5ObservationDisplayController", "databaseAlertDisplayController", "alertController",
+                  "chartController", "elliotPanel", "currencyStrengthController", "analysisController"]
+        methods = ""
+        for name in ("destroy", "releaseSavedDisplays", "releaseAlertAndChart", "releaseStrengthAndAnalysis"):
+            body = method(controller, name).replace("NULL", "null")
+            body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body)
+            methods += "void " + name + "() {" + body + "}\n"
+        fields = "".join("string " + field + ";\n" for field in owners)
+        setup = "".join(f'if((mask & {1 << i}) != 0){{this.{key}="{key}";expected.Add("{key}");}}\n'
+                        for i, key in enumerate(owners))
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Fixture {
+ class State {
+  public void reset(int n=0){} public void clear(){} public void destroy(){} public int getIntervalSeconds(){return 30;}
+ }
+ State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
+ State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
+ bool chartChangeBatchingEnabled,databaseAlertCleanupPending;
+ List<string> actual=new List<string>();
+ void EventKillTimer(){actual.Add("timer");}
+ void release(string name){actual.Add(name);}
+ void cleanupOrphanedObjects(){actual.Add("cleanup");}
+ void resetRuntimeState(){}
+''' + fields + methods + r'''
+ public string Run(){
+  for(int mask=0;mask<128;mask++){
+   actual.Clear();
+   var expected=new List<string>{"timer"};
+''' + setup + r'''
+   expected.AddRange(new[]{"cleanup","timer","cleanup"});
+   chartChangeBatchingEnabled=true;databaseAlertCleanupPending=false;
+   destroy();
+   if(chartChangeBatchingEnabled || !databaseAlertCleanupPending)throw new Exception("shutdown reset: "+mask);
+   destroy();
+   if(String.Join(",",actual)!=String.Join(",",expected))
+    throw new Exception("shutdown order or duplicate release: "+mask);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_owned_objects_removed_without_expanding_prefix_or_subwindow(self):
         cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
         body = method(cleanup, "clear").replace("::", ".")
