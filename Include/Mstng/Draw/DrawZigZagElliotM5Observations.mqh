@@ -144,11 +144,10 @@ public:
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
         this.drawPreparedMarkers(fromRecords, period, fromTiming);
 
-        string status = "M5保存: " + fromStatus;
         int statusY = MathMax(20, this.chartHeight - 142);
         ulong phaseStarted = GetMicrosecondCount();
-        this.drawLabel("Status", this.shorten(status, MathMax(8, (this.chartWidth - 24) / 11)),
-            12, statusY, 8, clrSilver, this.shorten(status, 159), 8);
+        this.drawLabel("Status", this.shorten(fromStatus, MathMax(8, (this.chartWidth - 24) / 11)),
+            12, statusY, 8, clrSilver, this.shorten(fromStatus, 159), 8);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         bool markersFinished = this.markerObjects.finish();
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);

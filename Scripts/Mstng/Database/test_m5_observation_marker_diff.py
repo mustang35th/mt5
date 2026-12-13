@@ -175,6 +175,11 @@ public class Fixture : MqlApi {
   Check(timing.format(1000000).EndsWith("markerAttempts=0 markersVisible=0"),"layout failure carries no prior marker counts");
   markerPositions.failAllocation=true;Check(!draw(rows,"ready",5) && markerCount==0,"position allocation failure clears stale hits");
   markerPositions.failAllocation=false;Check(draw(rows,"ready",5),"position allocation recovers");
+  foreach(string status in new[]{"M5保存 LIVE Run 1 / 1件（補完0件）", "M5観測：読込待ち", "M5観測：読取失敗 DB"}){
+   Check(draw(rows,status,5),"status redraw");
+   var label=Objects["Saved-Status"];
+   Check(label.texts[OBJPROP_TEXT]==status && label.texts[OBJPROP_TOOLTIP]==status,"single status heading: "+status);
+  }
   return "PASS";
  }
  public string RunPositions(){
