@@ -39,6 +39,7 @@ public class CurrencyStrengthExecutionInfo : Api {
             source += wrap(info, name, 'bool ' + name + '()')
         for name in ('getLongMediumRankDifference', 'getMediumShortRankDifference'):
             source += wrap(info, name, 'int ' + name + '()')
+        source += wrap(info, 'hasMediumShortRanksAt', 'bool hasMediumShortRanksAt(long fromTargetM5BarTime)')
         source += wrap(info, 'isDirectionAligned', 'bool isDirectionAligned(bool fromIsBuy)')
         source += wrap(info, 'isMediumShortDirectionAligned', 'bool isMediumShortDirectionAligned(bool fromIsBuy)')
         source += r'''

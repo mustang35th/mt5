@@ -177,6 +177,11 @@ public class Fixture:MqlApi {
         execute = method(controller.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
         self.assertLess(execute.index('ZigZagElliotLiveComparisonBuilder::build'), execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
+        self.assertLess(execute.index('this.correctionPending = false;'), execute.index('this.canAnalyze('))
+        pending = execute.index('this.correctionPending = this.expertAdvisorMtf3In3.isJudgmentPreparationPending();')
+        self.assertLess(execute.index('this.expertAdvisorMtf3In3.analyze('), pending)
+        self.assertLess(pending, execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
+        self.assertIn('return this.correctionPending;', method(controller, 'isJudgmentPreparationPending'))
         self.assertNotIn('analyzeWithDirectionCorrection', body)
 
 

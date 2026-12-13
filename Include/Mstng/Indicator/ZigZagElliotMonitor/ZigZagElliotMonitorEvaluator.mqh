@@ -10,7 +10,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationGuard.mqh>
@@ -294,11 +294,10 @@ private:
     }
 
     /**
-     * 通常版と同じM1のみのGMMA条件で、描画・メール経路なしの判定クラスを生成する。
+     * 通常版と共通のM1判定を矢印描画なしで生成する。
      */
     ExpertAdvisorMTF_3in3 *createStrategy(MarketContext &fromMarketContext) {
-        return new ExpertAdvisorMtf3In3M1Indicator(fromMarketContext, false,
-            this.config.entryConfig.m1DirectionCorrectionEnabled, false);
+        return ZigZagElliotStrategyFactory::createM1(fromMarketContext, this.config.entryConfig, false);
     }
 
     /**
@@ -374,6 +373,10 @@ private:
                             signalIsBuy, conversion, range, H1_RANGE_WARNING_P75);
                         fromResult.priority.capture(range);
                     }
+                } else {
+                    // 仮回数ではなく、通貨ごとの確定回数で消費済みシグナルを除外する。
+                    int direction = strategy.getBackgroundPreparationDirection(fromState.signalCount);
+                    ZigZagElliotMonitorResultBuilder::applyPreparation(direction, fromResult);
                 }
             }
 

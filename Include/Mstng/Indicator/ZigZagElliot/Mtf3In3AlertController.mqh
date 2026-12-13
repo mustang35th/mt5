@@ -43,6 +43,7 @@ public:
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
         this.alertCsvEnabled = false;
+        this.correctionPending = false;
     }
 
     /**
@@ -131,6 +132,13 @@ public:
     void clearPanelComparison() { this.panelComparison.clear(); }
 
     /**
+     * 今回の判定で補正対象が決まった後に再分析の準備ができなかった場合だけtrue。
+     */
+    bool isJudgmentPreparationPending() const {
+        return this.correctionPending;
+    }
+
+    /**
      * MTF_3in3アラートを分析し、必要に応じて検証CSVを出力する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -138,6 +146,7 @@ public:
      * @return 同じ判定で決まったM1・M5の背景表示状態。
      */
     ElliotEntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowEntryBackground = false) {
+        this.correctionPending = false;
         this.panelComparison.clear();
         ElliotEntryBackgroundResult background = {};
         if (!this.canAnalyze(fromElliotAll)) {
@@ -152,6 +161,7 @@ public:
 
         this.prepareH1RangeWarning(fromElliotAll);
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
+        this.correctionPending = this.expertAdvisorMtf3In3.isJudgmentPreparationPending();
 
         // アラート未成立でも、同じ判定時点の比較と補正記録を残す。
         ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
@@ -178,6 +188,7 @@ public:
      * シグナル回数とMTF_3in3固定描画オブジェクトを解放する。
      */
     void destroy() {
+        this.correctionPending = false;
         this.correctionRecorder.close();
         this.panelComparison.clear();
         this.panelConversion.clear();
@@ -211,6 +222,9 @@ public:
     }
 
 private:
+    /** 早期終了時に前回の補正待ちを再利用しないため、実行ごとに初期化する。 */
+    bool correctionPending;
+
     /** M5テスター専用の補正検証記録。 */
     ZigZagElliotCorrectionRecorder correctionRecorder;
 

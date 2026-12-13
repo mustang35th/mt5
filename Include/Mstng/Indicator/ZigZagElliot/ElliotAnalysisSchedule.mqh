@@ -28,6 +28,7 @@ public:
         this.intervalSeconds = fromInitialSeconds;
         this.initialized = false;
         this.lastAttemptTick = 0;
+        this.m1RetryPending = false;
         this.liveSlot = -1;
     }
 
@@ -79,8 +80,9 @@ public:
         }
 
         ulong elapsedMilliseconds = fromNowTick - this.lastAttemptTick;
-        ulong intervalMilliseconds = (ulong)this.intervalSeconds * 1000;
-        if (this.liveSlot >= 0 && this.initialized) {
+        ulong intervalMilliseconds = (ulong)this.getIntervalSeconds() * 1000;
+        // 再試行では担当秒への切り下げを行わず、前回試行からの最短間隔を守る。
+        if (!this.m1RetryPending && this.liveSlot >= 0 && this.initialized) {
             // 同じPCの全端末で共通の単調時計を使い、実行の遅れを次回へ累積させない。
             ulong slotMilliseconds = (ulong)this.liveSlot * 1000;
             ulong windowMilliseconds = (ulong)ZZE_SLOT_SECONDS * 1000;
@@ -97,12 +99,24 @@ public:
      */
     void recordAttempt(const ulong fromNowTick) {
         this.lastAttemptTick = fromNowTick;
+        this.m1RetryPending = false;
+    }
+
+    /**
+     * M1の順位・補正待ちが続いたときだけ、次の1回を短い間隔で再試行する。
+     */
+    void requestM1Retry() {
+        this.m1RetryPending = true;
     }
 
     /**
      * 診断と分析へ渡す実行間隔を返す。
      */
     int getIntervalSeconds() {
+        if (this.m1RetryPending) {
+            return ZZE_M1_RETRY_SECONDS;
+        }
+
         return this.intervalSeconds;
     }
 
@@ -119,6 +133,9 @@ private:
 
     /** 時間足別の間隔を確定済みの場合true。 */
     bool initialized;
+
+    /** 通常の分析間隔より早くM1の不足データを再確認する場合true。 */
+    bool m1RetryPending;
 
     /** 前回試行開始の単調増加時刻。 */
     ulong lastAttemptTick;

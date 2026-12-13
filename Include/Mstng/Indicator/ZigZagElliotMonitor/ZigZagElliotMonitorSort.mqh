@@ -261,7 +261,7 @@ private:
         }
 
         if (fromState.result.status == ZIGZAG_MONITOR_NOT_MATCHED) {
-            if (fromState.result.shortMessage == "M1未達") {
+            if (fromState.result.preparationDirection != 0 || fromState.result.shortMessage == "M1未達") {
                 return 1;
             }
 

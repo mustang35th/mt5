@@ -32,6 +32,7 @@ public class CurrencyStrengthExecutionInfo {
 '''
     result += methods(BASE / "Strength/CurrencyStrengthExecutionInfo.mqh",
                       [(name, "public bool " + name + "()") for name in names]
+                      + [("hasMediumShortRanksAt", "public bool hasMediumShortRanksAt(long fromTargetM5BarTime)")]
                       + [(name, "public bool " + name + "(bool fromIsBuy)") for name in ("isDirectionAligned", "isMediumShortDirectionAligned")]
                       + [(name, "public int " + name + "()") for name in ("getLongMediumRankDifference", "getMediumShortRankDifference")])
     return result + "}\n"
@@ -75,7 +76,9 @@ public class Provider {
   var strict=new CurrencyStrengthExecutionInfo();Check(provider.load(context,3600,strict,false)==2&&provider.queries==2,"M5/M15 strict validation cannot reuse relaxed cache");
   next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,3600,next,true)==1&&provider.queries==3,"strict error cache does not poison M1");
   provider.shortRank=0;next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,3900,next,true)==2,"missing medium-short still errors");
-  provider.shortRank=3;provider.longRank=1;next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,4200,next,false)==1&&next.isAvailable(),"complete ranks retain old behavior");
+  provider.shortRank=3;next=new CurrencyStrengthExecutionInfo();
+  Check(provider.load(context,3900,next,true)==1 && next.hasMediumShortRanksAt(3900) && !next.hasMediumShortRanksAt(3600),"same M5 recovers without waiting for cache expiry");
+  provider.longRank=1;next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,4200,next,false)==1&&next.isAvailable(),"complete ranks retain old behavior");
   return "PASS";
  }
 }

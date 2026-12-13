@@ -209,6 +209,14 @@ struct CurrencyStrengthExecutionInfo {
     }
 
     /**
+     * 通常版・MonitorのM1で、評価する足に対応するM5枠の中短期順位が揃ったか確認する。
+     * 同順位・逆方向も取得済みとして、方向の判定に進める。
+     */
+    bool hasMediumShortRanksAt(const datetime fromTargetM5BarTime) const {
+        return this.targetM5BarTime == fromTargetM5BarTime && this.isExactMediumShortM5Bar();
+    }
+
+    /**
      * 同時刻の中短期順位だけで売買方向を確認する。同順位は一致としない。
      */
     bool isMediumShortDirectionAligned(const bool fromIsBuy) const {

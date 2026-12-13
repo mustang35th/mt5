@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CONFIG_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
 
@@ -60,7 +61,7 @@ public:
         this.maxOpenCharts = 18;
         this.templateName = "";
         this.bringToFront = true;
-        this.retrySeconds = 5;
+        this.retrySeconds = ZZE_M1_RETRY_SECONDS;
         this.fontSize = 10;
         this.terminalDisplayName = "";
         this.entryConfig.m1DirectionCorrectionEnabled = true;

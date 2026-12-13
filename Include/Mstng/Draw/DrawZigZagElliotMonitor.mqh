@@ -16,6 +16,7 @@
 #include <Mstng\Draw\MonitorTimeFormatter.mqh>
 #include <Mstng\Draw\MonitorWaveFormatter.mqh>
 #include <Mstng\Draw\ZigZagElliotMonitorLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSort.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
@@ -779,9 +780,9 @@ private:
                     } else if (i == 6) {
                         tooltip = "M1の最新ZigZagポイントが追加途中かを確認します。";
                     } else if (i == 9) {
-                        tooltip = "表示値はM1のトレンド。判定はM5確定足とM1の両方でBUY＋2以上、SELL−2以下。色は両足の判定結果です。";
+                        tooltip = "M1のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。";
                     } else if (i == 10) {
-                        tooltip = "表示値はM1のクロス。判定はM5確定足とM1の両方でBUY＋2以上、SELL−2以下。色は両足の判定結果です。";
+                        tooltip = "M1のGMMAクロス。BUYは＋2以上、SELLは−2以下です。";
                     }
                 } else if (i == 2 || i >= 9) {
                     tooltip += "：補正前の元分析の売買方向です。BUYは水色、SELLはピンクです。"
@@ -802,7 +803,7 @@ private:
         string text = "通貨名で並べ替えます。初回選択はA→Zです。";
         if (fromColumnIndex == 1) {
             text = "判定状態で並べ替えます。初回選択は優先順です。"
-                + "\nENTRY→M1未達→確認済み→強弱未達→各種待機→エラーの順です。"
+                + "\nENTRY→M1未達（買い準備・売り準備を含む）→確認済み→強弱未達→各種待機→エラーの順です。"
                 + "\n前回→未確認は昇降とも末尾固定です。同判定は通貨名A→Zです。"
                 + "\n確認済みは同一シグナルの確認で、ENTRY成立済みとは限りません。"
                 + "\n確認中は保存済みの判定状態を並べ替えに使います。";
@@ -903,7 +904,13 @@ private:
         } else if (fromState.result.status == ZIGZAG_MONITOR_NOT_MATCHED) {
             statusText = "不成立";
             statusColor = C'158,170,185';
-            if (fromState.result.shortMessage == "M1未達") {
+            if (fromState.result.preparationDirection > 0) {
+                statusColor = clrAqua;
+                rowColor = ZZE_BACKGROUND_BUY_PREPARING;
+            } else if (fromState.result.preparationDirection < 0) {
+                statusColor = clrHotPink;
+                rowColor = ZZE_BACKGROUND_SELL_PREPARING;
+            } else if (fromState.result.shortMessage == "M1未達") {
                 statusColor = clrOrange;
             } else if (fromState.result.shortMessage == "確認済み") {
                 statusColor = C'201,211,222';
@@ -918,7 +925,11 @@ private:
         }
 
         if (this.detailView && fromState.result.details.reason != "") {
-            statusText = fromState.result.details.reason;
+            if (fromState.result.preparationDirection != 0) {
+                statusText += " / " + fromState.result.details.reason;
+            } else {
+                statusText = fromState.result.details.reason;
+            }
         }
 
         bool active = fromProgress.activeSymbol != ""
@@ -1042,11 +1053,11 @@ private:
         this.drawEntryValue(fromRowPrefix, 9, fromTop, fromFresh,
             fromResult.details.gmmaTrendEvaluated(), fromResult.details.gmmaTrendMatched(),
             MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaTrendCount),
-            "M1 GMMAトレンド参考値。判定はM5確定足・M1ともBUY＋2以上、SELL−2以下。色は両足の判定結果。", fromTooltip);
+            "M1のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
         this.drawEntryValue(fromRowPrefix, 10, fromTop, fromFresh,
             fromResult.details.gmmaCrossEvaluated(), fromResult.details.gmmaCrossMatched(),
             MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaCrossCount),
-            "M1 GMMAクロス参考値。判定はM5確定足・M1ともBUY＋2以上、SELL−2以下。色は両足の判定結果。", fromTooltip);
+            "M1のGMMAクロス。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
 
         string zigZagText = "追加中";
         if (fromResult.details.zigZagMatched()) {

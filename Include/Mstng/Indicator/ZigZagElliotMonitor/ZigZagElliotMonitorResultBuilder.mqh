@@ -58,6 +58,23 @@ public:
     }
 
     /**
+     * 判定済みのM1未達に準備方向を表示する。ENTRY・再試行・回数には影響させない。
+     */
+    static void applyPreparation(const int fromDirection, ZigZagElliotMonitorResult &fromResult) {
+        if (fromDirection == 0) {
+            return;
+        }
+
+        fromResult.preparationDirection = fromDirection;
+        fromResult.shortMessage = "売り準備";
+        if (fromDirection > 0) {
+            fromResult.shortMessage = "買い準備";
+        }
+
+        fromResult.message = fromResult.shortMessage + "（" + fromResult.details.reason + "）後続条件は未評価";
+    }
+
+    /**
      * isJudge成立時に呼出側で加算した回数を反映し、初回ENTRYまたは確認済みを表示する。
      * captureJudgment後に呼び、初回のH1値幅見送りは未達のまま理由を表示する。
      */

@@ -108,9 +108,10 @@ public:
     /**
      * M1・M5でZigZag確定またはGMMAを待つ未消費のシグナルだけを準備色にする。
      * 波動条件は採用した分析、回数は補正前の基準ポイントと方向で確認する。
+     * @param fromSignalCount Monitorは通貨ごとの確定回数を指定する。省略時は分析時の回数を使う。
      * @return BUYは1、SELLは-1、準備対象外は0。
      */
-    int getBackgroundPreparationDirection() {
+    int getBackgroundPreparationDirection(SignalCount *fromSignalCount = NULL) {
         if (this.marketContext.timeFrame != PERIOD_M1 && this.marketContext.timeFrame != PERIOD_M5) {
             return 0;
         }
@@ -126,13 +127,18 @@ public:
             return 0;
         }
 
+        SignalCount *signalCount = fromSignalCount;
+        if (signalCount == NULL) {
+            signalCount = this.analysisSignalCount;
+        }
+
         ElliotAll *sourceAnalysis = this.getSourceElliotAll();
-        if (sourceAnalysis == NULL || sourceAnalysis.elliotCurrent == NULL || this.analysisSignalCount == NULL) {
+        if (sourceAnalysis == NULL || sourceAnalysis.elliotCurrent == NULL || signalCount == NULL) {
             return 0;
         }
 
         ZigZagPoint *point = sourceAnalysis.elliotCurrent.getLatestPoint2();
-        if (point == NULL || point.barTime <= 0 || this.analysisSignalCount.getCount(
+        if (point == NULL || point.barTime <= 0 || signalCount.getCount(
                 point.barTime, sourceAnalysis.elliotCurrent.isBuy) >= this.entryCountResult) {
             return 0;
         }

@@ -106,7 +106,7 @@ public:
         fromInfo.longMediumGapDirectionFilterEnabled = false;
         fromInfo.mediumShortGapDirectionFilterEnabled = false;
         fromInfo.gapDirectionMailEnabled = false;
-        if (!fromInfo.isExactMediumShortM5Bar() || fromInfo.targetM5BarTime != fromTargetM5BarTime) {
+        if (!fromInfo.hasMediumShortRanksAt(fromTargetM5BarTime)) {
             return false;
         }
 

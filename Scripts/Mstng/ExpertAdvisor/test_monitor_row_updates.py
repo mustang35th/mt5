@@ -8,6 +8,46 @@ DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
 
 
 class MonitorRowUpdateTests(unittest.TestCase):
+    def test_preparation_colors_reason_and_previous_bar(self):
+        row = method(DRAW.read_text(encoding='utf-8-sig'), 'drawRow')
+        status = row[row.index('color rowColor'):row.index('string symbolText')]
+        status = re.sub(r"C'(\d+,\d+,\d+)'", r'"\1"', status.replace('color ', 'string '))
+        sort = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorSort.mqh'
+        priority = method(sort.read_text(encoding='utf-8-sig'), 'getJudgmentPriority')
+        source = r'''
+using System;
+public class Fixture {
+ const int ZIGZAG_MONITOR_ENTRY=2,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ERROR=3;
+ const string clrGold="gold",clrHotPink="pink",clrAqua="aqua",clrOrange="orange",clrRed="red";
+ const string ZZE_BACKGROUND_BUY_PREPARING="blue",ZZE_BACKGROUND_SELL_PREPARING="red";
+ string canonicalSymbolName="USDJPY",symbolName="USDJPY",activeSymbol="",shortMessage,reason="M1 ZigZag追加中";
+ int status=1,preparationDirection,evaluatedAtSrv=1,lastAttemptBarTime=60,targetBarTime=60;
+ bool detailView,isBuy=false,completed=true;
+ Fixture result,details;
+ int Priority(Fixture fromState){
+''' + priority + r'''
+ }
+ string Draw(Fixture fromState,Fixture fromProgress,int fromRowIndex=0){
+''' + status + r'''
+  return statusText+"|"+statusColor+"|"+rowColor;
+ }
+ void Check(string expected){
+  string actual=Draw(this,this);
+  if(actual!=expected || Priority(this)!=1)throw new Exception(actual);
+ }
+ public string Run(){
+  result=details=this;
+  preparationDirection=1;shortMessage="買い準備";Check("買い準備|aqua|blue");
+  preparationDirection=-1;shortMessage="売り準備";Check("売り準備|pink|red");
+  detailView=true;Check("売り準備 / M1 ZigZag追加中|pink|red");
+  detailView=false;targetBarTime=120;Check("前回 売り準備|119,132,148|12,15,20");
+  activeSymbol=symbolName;Check("確認中|135,206,250|24,42,57");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_only_changed_rows_and_all_invalidation_paths(self):
         body = syntax(method(DRAW.read_text(encoding='utf-8-sig'), 'drawChangedRows')).replace("this.registry.", "this.").replace('this.layout.', 'this.')
         body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')

@@ -39,6 +39,9 @@ struct ZigZagElliotMonitorResult {
     /** エントリー成立方向。 */
     bool isBuy;
 
+    /** 表示専用の準備方向。買いは1、売りは-1、対象外は0。 */
+    int preparationDirection;
+
     /** 元M1のシグナル基準時刻。 */
     datetime signalTime;
 
@@ -83,6 +86,7 @@ struct ZigZagElliotMonitorResult {
         this.completed = false;
         this.analysisAttempted = false;
         this.isBuy = false;
+        this.preparationDirection = 0;
         this.signalTime = 0;
         this.barTime = 0;
         this.targetM5BarTime = 0;

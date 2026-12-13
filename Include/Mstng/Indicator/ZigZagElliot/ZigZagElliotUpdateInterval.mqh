@@ -19,6 +19,9 @@ const int ZZE_PANEL_TIMER_SECONDS = 1;
 /** 通常チャートの分析開始時刻を1秒ずつ分散する周期（秒）。 */
 const int ZZE_SLOT_SECONDS = 5;
 
+/** 通常版・MonitorのM1で順位または補正の準備を待つときの最短再試行間隔（秒）。 */
+const int ZZE_M1_RETRY_SECONDS = 5;
+
 /** M1の分析間隔（秒）。 */
 const int ZZE_M1_ANALYSIS_SECONDS = 15;
 

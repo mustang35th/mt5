@@ -230,7 +230,8 @@ public:
         this.cachedSymbolName = fromMarketContext.symbolName;
         this.cachedKey = cacheKey;
         this.lastQueryTickCount = GetTickCount64();
-        this.cacheReady = true;
+        // 通常チャートのM1で未取得・時刻不一致を保持すると、再試行時も古い失敗を返してしまう。
+        this.cacheReady = !fromMediumShortOnly || runtimeTester || fromInfo.hasMediumShortRanksAt(targetM5BarTime);
 
         return fromInfo.status;
     }

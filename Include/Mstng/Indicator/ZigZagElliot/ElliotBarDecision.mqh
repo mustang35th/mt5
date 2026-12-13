@@ -19,15 +19,38 @@
 class ElliotBarDecision {
 public:
     /**
-     * 順位が必要な場合だけ分析中の足切替を確認し、同じ枠内で待機状態を更新する。
+     * 通常チャートのM1は足交代と中短期順位を確認し、従来の増減待ちとは独立に判定する。
      * 方向不明や不一致は取得済みとして通常のアラート判定に渡す。
      */
     static ElliotUpdateResult resolve(const bool fromProcessed, const datetime fromStartBarTime,
             const datetime fromCurrentBarTime, const CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const CurrencyStrengthGapRequirements &fromRequirements, CurrencyStrengthWaitState &fromWaitState) {
+            const CurrencyStrengthGapRequirements &fromRequirements, CurrencyStrengthWaitState &fromWaitState,
+            const bool fromLiveM1, const bool fromRequireRanks) {
         if (fromProcessed) {
             return updateNormal;
         }
+
+        if (fromLiveM1) {
+            datetime now = TimeTradeServer();
+            if (now <= 0) {
+                now = TimeCurrent();
+            }
+
+            if (fromStartBarTime != fromCurrentBarTime || now < fromCurrentBarTime) {
+                return updateRankRefreshWaiting;
+            }
+
+            // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
+            if (now >= fromCurrentBarTime + 60) {
+                return updateRankExpired;
+            }
+
+            datetime targetM5 = CurrencyStrengthWaitState::getM5BarTime(fromCurrentBarTime);
+            if (fromRequireRanks && !fromExecutionInfo.hasMediumShortRanksAt(targetM5)) {
+                return updateRankDataWaiting;
+            }
+        }
+
         if (!fromRequirements.needsWait()) {
             return updateNewBar;
         }

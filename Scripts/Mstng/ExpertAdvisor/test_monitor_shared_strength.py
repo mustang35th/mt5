@@ -60,8 +60,10 @@ public struct CurrencyStrengthExecutionInfo {
  public Pair pairRankInfo;public Rank[] currencyRankInfos;
  public void reset(){this=new CurrencyStrengthExecutionInfo();currencyRankInfos=new Rank[8];}
 '''
-        for name in ('hasAllCurrencyRanks', 'hasValidRanks', 'hasValidMediumShortRanks', 'isAvailable', 'isExactM5Bar'):
+        for name in ('hasAllCurrencyRanks', 'hasValidRanks', 'hasValidMediumShortRanks', 'isAvailable', 'isExactM5Bar', 'isExactMediumShortM5Bar'):
             source += 'public bool ' + name + '(){' + body(STRENGTH / 'CurrencyStrengthExecutionInfo.mqh', name) + '}\n'
+        source += ('public bool hasMediumShortRanksAt(long fromTargetM5BarTime){'
+                   + body(STRENGTH / 'CurrencyStrengthExecutionInfo.mqh', 'hasMediumShortRanksAt') + '}')
         source += r'''
 }
 public class Provider : Api {
@@ -131,6 +133,13 @@ public class Fixture : Api {
   Check(provider.queries==2,"medium-short mode has independent cache key");
   provider.load(new MarketContext("EURJPY"),3600,ref mediumShort,true);
   Check(provider.queries==2 && mediumShort.hasValidMediumShortRanks(),"medium-short mode shares complete ranks between pairs");
+  foreach(int offset in new[]{-300,0}){
+   provider=new Provider{resultStatus=offset==0?2:1,offset=offset};
+   provider.load(new MarketContext("USDJPY"),3600,ref mediumShort,true);
+   provider.resultStatus=1;provider.offset=0;
+   provider.load(new MarketContext("USDJPY"),3600,ref mediumShort,true);
+   Check(provider.queries==2 && mediumShort.hasMediumShortRanksAt(3600),"M1 stale or error must requery");
+  }
   return "OK";
  }
 }

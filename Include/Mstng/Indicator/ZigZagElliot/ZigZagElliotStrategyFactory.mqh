@@ -16,7 +16,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
- * 通常版の設定を判定用に変換し、対象時間足に応じて専用判定と共通判定を選択する。
+ * 通常版の時間足別判定を生成し、M1の生成処理をMonitorと共有する。
  */
 class ZigZagElliotStrategyFactory {
 public:
@@ -25,6 +25,10 @@ public:
      * @return 呼び出し元が解放する判定インスタンス。生成失敗時はNULL。
      */
     static ExpertAdvisorMTF_3in3 *create(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
+        if (fromMarketContext.timeFrame == PERIOD_M1) {
+            return ZigZagElliotStrategyFactory::createM1(fromMarketContext, fromConfig, true);
+        }
+
         ExpertAdvisorMtf3In3Config strategyConfig;
         strategyConfig.isDrawArrow = true;
         strategyConfig.h1W1ConfirmationMode = fromConfig.h1W1ConfirmationMode;
@@ -40,8 +44,6 @@ public:
         strategyConfig.m5CurrencyStrengthMinimumRankDifference = fromConfig.m5CurrencyStrengthMinimumRankDifference;
         strategyConfig.m15CurrencyEma200DistanceEnabled = fromConfig.m15CurrencyEma200DistanceEnabled;
         strategyConfig.m15LongMediumCurrencyStrengthEnabled = fromConfig.m15LongMediumCurrencyStrengthEnabled;
-        strategyConfig.m1M5AndM1WavePolicyEnabled = fromMarketContext.timeFrame == PERIOD_M1;
-        strategyConfig.m1DirectionCorrectionEnabled = fromConfig.m1DirectionCorrectionEnabled;
 
         if (fromMarketContext.timeFrame == PERIOD_M5 && fromConfig.m5D1ToM5EntryPolicyEnabled) {
             Mtf3In3M5Policy::apply(strategyConfig, true, fromConfig.m5CurrencyStrengthMinimumRankDifference);
@@ -50,12 +52,22 @@ public:
                 fromMarketContext, strategyConfig.isDrawArrow);
         }
 
-        if (fromMarketContext.timeFrame == PERIOD_M1) {
-            return new ExpertAdvisorMtf3In3M1Indicator(
-                fromMarketContext, strategyConfig.isDrawArrow, strategyConfig.m1DirectionCorrectionEnabled, false);
+        return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
+    }
+
+    /**
+     * 通常版・Monitor共通のM1判定を生成する。GMMAはM1のみ確認する。
+     * @param fromIsDrawArrow 通常版は矢印を描画し、Monitorは描画しない。
+     * @return 呼び出し元が解放する判定インスタンス。M1以外または生成失敗時はNULL。
+     */
+    static ExpertAdvisorMTF_3in3 *createM1(MarketContext &fromMarketContext,
+            const ZigZagElliotConfig &fromConfig, const bool fromIsDrawArrow) {
+        if (fromMarketContext.timeFrame != PERIOD_M1) {
+            return NULL;
         }
 
-        return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
+        return new ExpertAdvisorMtf3In3M1Indicator(
+            fromMarketContext, fromIsDrawArrow, fromConfig.m1DirectionCorrectionEnabled, false);
     }
 };
 

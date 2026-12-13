@@ -31,7 +31,7 @@ def update_methods():
     body = method(decision.replace('ElliotUpdateResult resolve(', 'int resolve('), 'resolve')
     methods += ('class ElliotBarDecision : Api {public static ElliotUpdateResult resolve(bool fromProcessed,'
                 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
-                'Requirements fromRequirements,WaitState fromWaitState){'
+                'Requirements fromRequirements,WaitState fromWaitState,bool fromLiveM1,bool fromRequireRanks){'
                 + syntax(body).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}}\n')
     methods += slow_operation_methods(source)
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
@@ -87,11 +87,13 @@ public class Api {
  public static List<string> events=new List<string>();
  public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;
  public static bool ready=true,analysisOk=true,gap,waiting,expired;
+ public const int PERIOD_M1=1;
  public const int stageStrengthUpdate=1,stageElliotAnalysis=2,stageRedraw=3,TIME_SECONDS=1;
  public static ulong GetMicrosecondCount(){return 100;}
  public static ulong GetTickCount64(){return 10;}
  public static int tickReads;
  public static long GetTickCount(){return 10+125*++tickReads;}
+ public static long TimeTradeServer(){return server;}public static long server;
  public static long TimeCurrent(){return now;}
  public static long iTime(string symbol,int frame,int shift){return timeReads++==0?startBar:endBar;}
  public static string TimeToString(long time,int mode){return "time";}
@@ -102,7 +104,10 @@ public class Api {
  public static void Check(bool ok,string message){if(!ok)throw new Exception(message+": "+string.Join(",",events));}
 }
 public class MarketContext {public string symbolName="USDJPY";public int timeFrame=5;}
-public class CurrencyStrengthExecutionInfo {public long targetM5BarTime=1200;}
+public class CurrencyStrengthExecutionInfo {
+ public long targetM5BarTime=1200;public bool ready=true;
+ public bool hasMediumShortRanksAt(long target){return ready && targetM5BarTime==target;}
+}
 public class DrawChartRedrawBatch : Api {public static void request(int id){events.Add("fallback");}}
 public class Strength : Api {
  public void beginRedrawBatch(){events.Add("begin");}
@@ -112,7 +117,7 @@ public class Strength : Api {
  public CurrencyStrengthExecutionInfo getExecutionInfo(){return info;}
 }
 public class Current {public long currentOhlcBarTime=1200;}
-public class ElliotAll {public Current elliotCurrent=new Current();}
+public class ElliotAll {public Current elliotCurrent=new Current();public bool isCurrencyStrengthEntryFilterEnabled=true;}
 public class Analysis : Api {
  public ElliotAll data=new ElliotAll();
  public bool analyze(CurrencyStrengthExecutionInfo info,int seconds){events.Add("analyze");return analysisOk;}
@@ -139,6 +144,8 @@ public class Chart : Api {
 }
 public class ElliotEntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
 public class Alert : Api {
+ public bool pending;
+ public bool isJudgmentPreparationPending(){return pending;}
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
  public ElliotEntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new ElliotEntryBackgroundResult();}
 }
@@ -151,7 +158,7 @@ public class WaitState : Api {public void prepare(bool gap,long start,long previ
   return waiting?CURRENCY_STRENGTH_WAIT_PENDING:CURRENCY_STRENGTH_WAIT_READY;
  }
 }
-public class Schedule {public int getIntervalSeconds(){return 20;}}
+public class Schedule {public int getIntervalSeconds(){return 20;}public int retries;public void requestM1Retry(){retries++;}}
 public class Logger : Api {
  public bool enabled;
  public bool isDebugOutputEnabled(){return enabled;}
@@ -175,7 +182,7 @@ public class LogUtil : Api {
 class UpdateFlowTests(unittest.TestCase):
     def test_background_preparation_uses_judge_step_wave_and_original_signal(self):
         source = (ROOT / 'Include/Mstng/ExpertAdvisor/ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
-        body = syntax(method(source, 'getBackgroundPreparationDirection'))
+        body = syntax(method(source, 'getBackgroundPreparationDirection')).replace('SignalCount *', 'Fixture ')
         body = body.replace('Mtf3In3JudgeStep ', 'int ').replace('ElliotAll *', 'Fixture ').replace('ZigZagPoint *', 'Fixture ')
         fixture = r'''
 using System;
@@ -188,7 +195,7 @@ public class Fixture {
  Fixture getSourceElliotAll(){return source;}
  Fixture getLatestPoint2(){return this;}
  int getCount(long bar,bool buy){if(bar!=300 || !buy)throw new Exception("wrong source signal");return count;}
- int prepare(){
+ int prepare(Fixture fromSignalCount=null){
 ''' + body + r'''
  }
  void Check(int expected){if(prepare()!=expected)throw new Exception("preparation "+expected);}
@@ -197,7 +204,11 @@ public class Fixture {
   foreach(int frame in new[]{1,5}){
    timeFrame=frame;isBuy=false;blocked=1;wave=false;count=0;Check(0);
    wave=true;Check(-1);isBuy=true;Check(1);
-   blocked=2;Check(1);blocked=3;Check(1);count=1;Check(0);
+   blocked=2;Check(1);blocked=3;Check(1);
+   var confirmed=new Fixture{count=1};
+   if(prepare(confirmed)!=0)throw new Exception("consumed monitor signal");
+   count=1;Check(0);confirmed.count=0;
+   if(prepare(confirmed)!=1 || count!=1 || confirmed.count!=0)throw new Exception("read only monitor count");
    count=0;blocked=0;Check(0);
   }
   timeFrame=15;blocked=1;Check(0);
@@ -497,7 +508,42 @@ public class Fixture : Api {
   if(test==13)Check(events.IndexOf("csv")<events.IndexOf("conversion"),"CSV precedes alert");
   if(test==17)Check(events.Contains("defer"),"missing clock falls back to current bar");
  }
+ void Attempt(long first,long last,long clock){
+  events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(true);
+ }
+ static void CheckM1Retry(){
+  ready=analysisOk=true;gap=waiting=expired=false;
+  var test=new Fixture();test.marketContext.timeFrame=1;
+  var ranks=test.currencyStrengthController.info;
+  ranks.ready=false;test.Attempt(1200,1200,1201);
+  Check(!events.Contains("alert") && events.Contains("status:False:順位データ待ち") &&
+   test.barProcessingState.getLastProcessedTime()==0 && test.analysisSchedule.retries==1,"missing M1 ranks wait");
+  ranks.ready=true;ranks.targetM5BarTime=900;test.Attempt(1200,1200,1206);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==2,"stale ranks wait");
+  ranks.targetM5BarTime=1200;test.alertController.pending=true;test.Attempt(1200,1200,1211);
+  Check(events.Contains("alert") && events.Contains("status:False:補正待ち") &&
+   test.barProcessingState.getLastProcessedTime()==0 && test.analysisSchedule.retries==3,"correction waits");
+  test.alertController.pending=false;test.Attempt(1200,1200,1216);
+  Check(events.Contains("alert") && test.barProcessingState.isProcessed(1200),"recovered on same bar");
+  test.Attempt(1200,1200,1231);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==3,"no duplicate after recovery");
+  test.Attempt(1260,1320,1320);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==4,"bar changed during analysis");
+  test.Attempt(1320,1320,1325);
+  Check(events.Contains("alert") && test.barProcessingState.isProcessed(1320),"new bar within same M5");
+  server=1501;int retries=test.analysisSchedule.retries;test.Attempt(1440,1440,1445);server=0;
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==retries && test.barProcessingState.isProcessed(1440),
+   "stale quotes cannot consume first signal or retry forever");
+  test.Attempt(1500,1500,1506);Check(!events.Contains("alert"),"new M5 cannot use old ranks");
+  ranks.targetM5BarTime=1500;test.Attempt(1500,1500,1511);
+  Check(events.Contains("alert") && test.barProcessingState.isProcessed(1500),"fresh M5 accepted");
+  ranks.ready=false;test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=false;
+  test.Attempt(1560,1560,1561);Check(test.barProcessingState.isProcessed(1560),"filter off skips wait");
+  test.timerMode=false;test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=true;test.alertController.pending=true;
+  test.Attempt(1620,1620,1621);Check(test.barProcessingState.isProcessed(1620) && events.Contains("csv"),"tester unchanged");
+ }
  public static string Run(){
+  CheckM1Retry();
   for(int i=0;i<=17;i++)new Fixture().RunCase(i);
   Check(tickReads==0,"disabled debug skips clock reads");
   var debugCase=new Fixture();debugCase.logger.enabled=true;debugCase.RunCase(0);

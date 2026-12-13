@@ -256,6 +256,8 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
                     var monitored=monitor.Run(context,input);
                     var displayed=normal.Run(context,input);
                     Check(monitored.GetType()==displayed.GetType(),"monitor and normal M1 share the current strategy class");
+                } else {
+                    Check(monitor.Run(context,input)==null,"monitor rejects non-M1 context: "+frame);
                 }
             }
             MarketContext h1=new MarketContext(PERIOD_H1);

@@ -16,7 +16,7 @@ def analysis_schedule_fixture():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisSchedule.mqh').read_text(encoding='utf-8-sig')
     result = '''public class ElliotAnalysisSchedule {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15;
- int intervalSeconds=30,liveSlot=-1;bool initialized;ulong lastAttemptTick;
+ int intervalSeconds=30,liveSlot=-1;bool initialized,m1RetryPending;ulong lastAttemptTick;
  static int StringLen(string value){return value.Length;}
  static int StringGetCharacter(string value,int index){return value[index];}
 '''
@@ -26,6 +26,7 @@ def analysis_schedule_fixture():
         ('prepare', 'void prepare(int fromTimeFrame)'),
         ('isDue', 'bool isDue(ulong fromNowTick)'),
         ('recordAttempt', 'void recordAttempt(ulong fromNowTick)'),
+        ('requestM1Retry', 'void requestM1Retry()'),
         ('getIntervalSeconds', 'int getIntervalSeconds()'),
         ('getLastAttemptTick', 'ulong getLastAttemptTick()'),
     ):
@@ -53,6 +54,17 @@ public class Fixture {
    Check(schedule.getLastAttemptTick()==due,"diagnostic origin");
    Check(schedule.isDue(1),"clock rollback releases the next attempt");
   }
+  schedule.reset(1);schedule.prepare(1);schedule.setLiveSlot("terminal",17);
+  schedule.recordAttempt(2501);schedule.requestM1Retry();
+  Check(schedule.getIntervalSeconds()==5,"retry interval for diagnostics");
+  Check(!schedule.isDue(7500) && schedule.isDue(7501),"M1 retry never rounded down to chart slot");
+  schedule.recordAttempt(7501);schedule.requestM1Retry();
+  Check(!schedule.isDue(12500) && schedule.isDue(12501),"repeat while waiting");
+  schedule.recordAttempt(12501);
+  Check(schedule.getIntervalSeconds()==15,"ordinary interval after retry starts");
+  Check(!schedule.isDue(17501) && schedule.isDue(27501),"normal cadence restored");
+  schedule.requestM1Retry();schedule.reset(1);schedule.prepare(5);schedule.recordAttempt(1000);
+  Check(!schedule.isDue(6000),"reset cancels pending retry");
   schedule.reset(30);Check(schedule.isDue(1) && schedule.getLastAttemptTick()==0,"reset releases previous attempt");
   return "OK";
  }

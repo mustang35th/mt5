@@ -551,9 +551,11 @@ private:
             return false;
         }
 
+        // 再試行の予約を解除する前に、今回の遅延計測に使う待機秒数を確定する。
+        int intervalSeconds = this.analysisSchedule.getIntervalSeconds();
         this.analysisSchedule.recordAttempt(GetTickCount64());
         this.updateTimingStats.beginAttempt(fromEntryTick, this.analysisSchedule.getLastAttemptTick(),
-            this.analysisSchedule.getIntervalSeconds(), fromAuxiliaryMicroseconds);
+            intervalSeconds, fromAuxiliaryMicroseconds);
         this.execute();
 
         return true;
@@ -1248,8 +1250,11 @@ private:
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
+        bool liveM1 = this.timerMode && this.marketContext.timeFrame == PERIOD_M1;
+        bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
         ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromCurrentBarTime),
-            fromStartBarTime, fromCurrentBarTime, fromExecutionInfo, this.gapRequirements, this.currencyStrengthWaitState);
+            fromStartBarTime, fromCurrentBarTime, fromExecutionInfo, this.gapRequirements, this.currencyStrengthWaitState,
+            liveM1, requireRanks);
         if (result == updateNewBar) {
             if (!this.timerMode) {
                 this.analysisController.writeCsv();
@@ -1257,6 +1262,15 @@ private:
 
             this.logger.debug(fromMethod, "exec EA!!!");
             this.executeNewBarAlert(elliotAll);
+            if (liveM1 && this.alertController != NULL && this.alertController.isJudgmentPreparationPending()) {
+                result = updateCorrectionWaiting;
+            }
+        }
+
+        // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
+        if (liveM1 && (result == updateRankDataWaiting || result == updateRankRefreshWaiting
+                || result == updateCorrectionWaiting)) {
+            this.analysisSchedule.requestM1Retry();
         }
 
         this.barProcessingState.finish(fromCurrentBarTime, result);

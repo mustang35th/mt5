@@ -86,6 +86,13 @@ public class ExpertAdvisorMTF_3in3 : Resource {
   return new Mtf3In3AlertResult{isJudge=mode!=5 && mode<8,isEntry=mode<6,entryResult=mode==7?"H1_RANGE_REJECTED":""};
  }
  public bool isJudgmentPreparationPending(){return mode==4;}
+ public int getBackgroundPreparationDirection(SignalCount confirmed){
+  Check(confirmed.persistent && stableCalls==2 && captures==3 && source!=null && mode!=4,"stable confirmed count only");
+  if(confirmed.count>0)return 0;
+  if(mode==11)return 1;
+  if(mode==12)return -1;
+  return 0;
+ }
  public object getJudgmentElliotAll(){return source;}
  public int getCorrectionTimeFrame(){return 1;}
  public int getJudgeStep(){return mode>=8?mode:1;}
@@ -98,9 +105,9 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  }
  public override void Dispose(){resetForAnalysis();base.Dispose();}
 }
-public class Capture:Api {public string reason;public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
+public class Capture:Api {public string reason="M1 GMMAクロス未達";public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
 public class ZigZagElliotMonitorResult {
- public int status;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
+ public int status,preparationDirection;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
  public Capture directions=new Capture(),waves=new Capture(),details=new Capture();
  public Priority priority=new Priority();
  public string Snapshot(){return status+"|"+completed+"|"+isBuy+"|"+signalTime+"|"+message+"|"+shortMessage+"|"+directions.value+"|"+waves.value+"|"+details.signalCount;}
@@ -120,6 +127,8 @@ public class ZigZagElliotMonitorResultBuilder:Api {
  public static void captureJudgment(ElliotAll fromOriginal,ExpertAdvisorMTF_3in3 fromStrategy,
   CurrencyStrengthExecutionInfo fromExecutionInfo,long fromSignalTime,bool fromSignalIsBuy,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
+ public static void applyPreparation(int fromDirection,ZigZagElliotMonitorResult fromResult){
+''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'applyPreparation') + r'''}
  public static void applySignalCount(ExpertAdvisorMTF_3in3 fromStrategy,Mtf3In3AlertResult fromAlertResult,
   int fromSignalCount,ZigZagElliotMonitorResult fromResult){
 ''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'applySignalCount') + r'''}
@@ -181,8 +190,19 @@ public class Fixture : Api {
    Check(afterSkip.status==ZIGZAG_MONITOR_ENTRY && afterSkip.details.signalCount==1 && afterSkip.shortMessage=="ENTRY","H4 recovery can be first signal");
    filtered.releaseAnalysisResources();
   }
-  var firstEntry=new State("CADJPY");var entry=Run(evaluator,firstEntry);
+  var firstEntry=new State("CADJPY");
+  foreach(int direction in new[]{1,-1}){
+   mode=direction>0?11:12;var ready=Run(evaluator,firstEntry);
+   Check(ready.completed && ready.status==ZIGZAG_MONITOR_NOT_MATCHED && ready.preparationDirection==direction
+     && ready.shortMessage==(direction>0?"買い準備":"売り準備") && ready.message.Contains("M1 GMMAクロス未達")
+     && ready.isBuy && firstEntry.signalCount.count==0,"preparation uses adopted direction without consuming original signal");
+  }
+  mode=4;var pending=Run(evaluator,firstEntry);
+  Check(!pending.completed && pending.preparationDirection==0 && pending.shortMessage=="補正待ち","pending correction clears preparation");
+  mode=0;var entry=Run(evaluator,firstEntry);
   Check(entry.completed && entry.status==ZIGZAG_MONITOR_ENTRY && entry.details.signalCount==1 && entry.shortMessage=="ENTRY" && entry.message=="ENTRY","first entry text");
+  mode=11;var consumed=Run(evaluator,firstEntry);
+  Check(consumed.preparationDirection==0 && consumed.shortMessage=="M1未達" && firstEntry.signalCount.count==1,"no preparation after entry");
   decisions.releaseAnalysisResources();firstEntry.releaseAnalysisResources();
   reused.releaseAnalysisResources();fresh.releaseAnalysisResources();other.releaseAnalysisResources();partial.releaseAnalysisResources();
   return "OK";
