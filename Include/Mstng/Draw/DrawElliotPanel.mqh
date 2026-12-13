@@ -867,9 +867,8 @@ private:
                     data = this.savedComparison.corrected;
                 }
                 // H1表示では従来どおりMN1～H1だけを残す。保存した前後値は変更しない。
-                if (this.savedData.rowCount == 5 && data.rowCount >= 5
-                        && data.frames[4].timeFrame == PERIOD_H1) {
-                    data.rowCount = 5;
+                if (this.savedData.rowCount == 5) {
+                    data.limitToH1();
                 }
             }
             data.title = "保存：元";

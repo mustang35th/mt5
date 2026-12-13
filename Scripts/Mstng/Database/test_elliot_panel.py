@@ -68,7 +68,7 @@ def panel_data_fixture():
     for found in re.finditer(r"\bstruct (\w+)\s*\{", source):
         name = found[1]
         body = source[found.end():block_end(code_only(source), found.end() - 1)]
-        fields = re.findall(r"^\s*(\w+)\s+(\w+)(?:\[(\d+)\])?;", body, re.M)
+        fields = re.findall(r"^    (\w+)\s+(\w+)(?:\[(\d+)\])?;", body, re.M)
         declaration = f"public class {name} : MqlApi {{\n"
         initialize = ""
         for kind, field, count in fields:
@@ -82,6 +82,8 @@ def panel_data_fixture():
                 default = '=""' if kind == "string" else f"=new {adapted}()" if complex_value else ""
                 declaration += f"public {adapted} {field}{default};\n"
         declaration += f"public {name}() {{ {initialize} clear(); }}\n"
+        if name == "ElliotPanelData":
+            declaration += "public bool limitToH1() {" + syntax(method(body, "limitToH1")) + "}\n"
         declaration += "public void clear() {" + syntax(method(body, "clear")) + "}\n}\n"
         result.append(declaration)
     return "\n".join(result)

@@ -245,6 +245,21 @@ struct ElliotPanelData {
     }
 
     /**
+     * MN1からH1までの表示行に絞る。H1のデータ欠損時も上位足は残す。
+     * @return H1の行が所定の位置にある場合true。行構成が異なる場合は変更しない。
+     */
+    bool limitToH1() {
+        const int h1Index = 4;
+        if (this.rowCount <= h1Index || this.frames[h1Index].timeFrame != PERIOD_H1) {
+            return false;
+        }
+
+        this.rowCount = h1Index + 1;
+
+        return true;
+    }
+
+    /**
      * 内容を未取得状態へ戻す。
      */
     void clear() {
