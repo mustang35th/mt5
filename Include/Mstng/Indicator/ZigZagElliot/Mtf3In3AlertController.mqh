@@ -200,22 +200,7 @@ public:
             return background;
         }
 
-        Mtf3In3AlertResult alertResult =
-            this.expertAdvisorMtf3In3.getAlertResult();
-
-        if (fromShowM1Background) {
-            background.applyAlert(alertResult);
-        }
-
-        this.drawAlert(fromElliotAll, alertResult, __FUNCTION__);
-
-        if (isDatabaseSaveAllowed) {
-            this.databaseSession.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.testerProgress);
-        }
-
-        if (this.alertCsvEnabled) {
-            this.writeAlertCsv(fromElliotAll, alertResult, __FUNCTION__);
-        }
+        this.processAlert(fromElliotAll, fromShowM1Background, isDatabaseSaveAllowed, background, __FUNCTION__);
 
         return background;
     }
@@ -315,6 +300,30 @@ private:
         fromElliotAll.h1RangeWarning.threshold = this.config.h1RangeWarningJpyPips;
         if (this.config.h1RangeWarningEnabled) {
             JpyPipConversionCapture::capture(this.marketContext.symbolName, fromElliotAll.h1RangeWarning.conversion);
+        }
+    }
+
+    /**
+     * 成立したアラートの同じ判定結果を背景・描画・DB・CSVに順番に渡す。
+     * DB保存期間外も描画とCSV出力は行い、ログには呼出元のメソッド名を残す。
+     */
+    void processAlert(ElliotAll *fromElliotAll, const bool fromShowM1Background,
+            const bool fromDatabaseSaveAllowed, M1EntryBackgroundResult &fromBackground, const string fromMethod) {
+        Mtf3In3AlertResult alertResult =
+            this.expertAdvisorMtf3In3.getAlertResult();
+
+        if (fromShowM1Background) {
+            fromBackground.applyAlert(alertResult);
+        }
+
+        this.drawAlert(fromElliotAll, alertResult, fromMethod);
+
+        if (fromDatabaseSaveAllowed) {
+            this.databaseSession.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.testerProgress);
+        }
+
+        if (this.alertCsvEnabled) {
+            this.writeAlertCsv(fromElliotAll, alertResult, fromMethod);
         }
     }
 
