@@ -277,6 +277,8 @@ public class Controller : Api {
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
+            ("startSlowOperation", "ulong startSlowOperation()"),
+            ("completeSlowOperation", "void completeSlowOperation(int fromStage,ulong fromStarted)"),
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")

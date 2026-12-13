@@ -12,6 +12,12 @@ def strength_batch_fixture():
     return scoped_class_fixture(source, "ZigZagElliotStrengthBatch").replace(": MqlApi,", ": Api,")
 
 
+def slow_operation_methods(source):
+    return ('ulong startSlowOperation(){' + syntax(method(source, 'startSlowOperation')) + '}'
+            + 'void completeSlowOperation(int fromStage,ulong fromStarted){'
+            + syntax(method(source, 'completeSlowOperation')) + '}')
+
+
 def update_methods():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
     status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
@@ -27,6 +33,7 @@ def update_methods():
                 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
                 'Requirements fromRequirements,WaitState fromWaitState){'
                 + syntax(body).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}}\n')
+    methods += slow_operation_methods(source)
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     for name, signature in (
         ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
@@ -120,7 +127,8 @@ public class Chart : Api {
  public int redrawMeasurements;
  public ulong startSlowOperation(){return 10;}
  public void completeSlowOperation(int stage,ulong started){
-  if(stage==stageRedraw){Check(started==10,"redraw timer");redrawMeasurements++;}
+  Check(started==10,"all timed stages use the chart clock");
+  if(stage==stageRedraw){redrawMeasurements++;}
  }
  public void drawAll(ElliotAll value){events.Add("draw");}
  public bool backgroundEnabled=true;
@@ -319,6 +327,7 @@ public class Layers : Api {
  }
  void updateElliotPanelLive(){events.Add("live");}
 '''
+        source += slow_operation_methods(controller)
         for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('redrawFixedLayers', ''), ('completeRedraw', '')):
             body = syntax(method(controller, name))
             if name == 'completeRedraw':
@@ -326,6 +335,9 @@ public class Layers : Api {
             source += 'void ' + name + '(' + args + '){' + body + '}\n'
         source += r'''
  public static string Run(){
+  var detached=new Layers();detached.chartController=null;
+  Check(detached.startSlowOperation()==0,"no timer without chart");
+  detached.completeSlowOperation(stageAlertDatabaseDisplay,0);
   var layers=new Layers();layers.elliotPanel.saved=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
   events.Clear();layers.completeRedraw();

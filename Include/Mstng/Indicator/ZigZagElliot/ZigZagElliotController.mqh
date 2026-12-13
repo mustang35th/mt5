@@ -787,11 +787,9 @@ private:
      */
     void completeAnalysisDraw(const datetime fromBarTime, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (this.databaseAlertDisplayController != NULL) {
-            ulong displayStartMicroseconds = GetMicrosecondCount();
+            ulong displayStartMicroseconds = this.startSlowOperation();
             this.databaseAlertDisplayController.update(fromBarTime, TimeCurrent(), AccountInfoString(ACCOUNT_SERVER));
-            if (this.chartController != NULL) {
-                this.chartController.completeSlowOperation(stageAlertDatabaseDisplay, displayStartMicroseconds);
-            }
+            this.completeSlowOperation(stageAlertDatabaseDisplay, displayStartMicroseconds);
         }
 
         this.restorePanelOrder(true);
@@ -962,6 +960,26 @@ private:
     }
 
     /**
+     * チャート未接続または遅延計測が無効なら開始時刻の取得を省く。
+     */
+    ulong startSlowOperation() {
+        if (this.chartController == NULL) {
+            return 0;
+        }
+
+        return this.chartController.startSlowOperation();
+    }
+
+    /**
+     * チャートが利用できる場合だけ同じ区間の遅延計測を終了する。
+     */
+    void completeSlowOperation(const SlowOperationTimingStage fromStage, const ulong fromStarted) {
+        if (this.chartController != NULL) {
+            this.chartController.completeSlowOperation(fromStage, fromStarted);
+        }
+    }
+
+    /**
      * 更新処理の所要時間と終了状態をチャートへ通知する。
      * 通知後の統計・ラベル更新時間は計測に含めない。
      *
@@ -1121,11 +1139,9 @@ private:
      */
     void updateCurrencyStrengthForAnalysis() {
         if (this.currencyStrengthController != NULL) {
-            ulong strengthStartMicroseconds = GetMicrosecondCount();
+            ulong strengthStartMicroseconds = this.startSlowOperation();
             this.currencyStrengthController.update();
-            if (this.chartController != NULL) {
-                this.chartController.completeSlowOperation(stageStrengthUpdate, strengthStartMicroseconds);
-            }
+            this.completeSlowOperation(stageStrengthUpdate, strengthStartMicroseconds);
         }
     }
 
@@ -1159,12 +1175,10 @@ private:
      */
     datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        ulong analysisStartMicroseconds = GetMicrosecondCount();
+        ulong analysisStartMicroseconds = this.startSlowOperation();
         this.liveJpyConversion.clear();
         bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());
-        if (this.chartController != NULL) {
-            this.chartController.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
-        }
+        this.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
 
         if (!analysisSucceeded) {
             this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);
@@ -1270,18 +1284,14 @@ private:
             return;
         }
 
-        ulong startMicroseconds = GetMicrosecondCount();
+        ulong startMicroseconds = this.startSlowOperation();
         this.m5ObservationDisplayController.update(fromViewChanged);
         string timing = this.m5ObservationDisplayController.completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());
-        if (this.chartController != NULL) {
-            this.chartController.completeSlowOperation(stageM5ObservationUpdate, startMicroseconds);
-        }
+        this.completeSlowOperation(stageM5ObservationUpdate, startMicroseconds);
         if (timing != "") {
-            ulong logStartMicroseconds = GetMicrosecondCount();
+            ulong logStartMicroseconds = this.startSlowOperation();
             this.logger.info(__FUNCTION__, timing);
-            if (this.chartController != NULL) {
-                this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
-            }
+            this.completeSlowOperation(stageLogOutput, logStartMicroseconds);
         }
     }
 
