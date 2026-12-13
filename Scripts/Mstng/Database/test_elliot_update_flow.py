@@ -101,6 +101,52 @@ public class LogUtil : Api {
 
 
 class UpdateFlowTests(unittest.TestCase):
+    def test_indicator_update_skips_and_retry_labels(self):
+        chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        source = r'''
+using System;
+public class Fixture {
+ const int processingEma200=1,processingGmma=2,stageEma200=11,stageGmma=12;
+ class Indicator {
+  public bool performed,ok;public string mode;
+  public bool update(bool timer,bool reset,long bar){return ok;}
+  public bool update(int previous,int total,long bar){return ok;}
+  public bool wasUpdatePerformed(){return performed;}
+  public string getLastUpdateMode(){if(!performed)throw new Exception("skipped mode");return mode;}
+ }
+ Indicator ema200Indicator,gmmaIndicator;
+ class Background {public void expire(long bar){}}
+ Background m1EntryBackground=new Background();
+ class Draw {public void clearLabelPositions(){}}
+ Draw draw=new Draw();bool timeAxisFullUpdatePending;
+ ulong clock;ulong GetMicrosecondCount(){clock+=25;return clock;}
+ int stage,metric;string state;bool success;
+ void recordSlowOperation(int id,ulong elapsed){if(elapsed!=25)throw new Exception("duration");stage=id;}
+ void recordProcessingTime(int id,ulong elapsed,bool ok,string label){metric=id;state=label;success=ok;}
+'''
+        for name, args in (
+            ('updateOnCalculate', 'bool fromTimerMode,int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
+            ('updateEma200Indicator', 'bool fromTimerMode,bool fromResetBuffers,long fromCurrentBarTime'),
+            ('recordIndicatorUpdate', 'int fromMetric,ulong fromElapsedMicroseconds,bool fromSucceeded,string fromMode'),
+        ):
+            source += 'void ' + name + '(' + args + '){' + syntax(method(chart, name)) + '}\n'
+        source += r'''
+ public string Run(){
+  for(int id=1;id<=2;id++){
+   var indicator=new Indicator();
+   ema200Indicator=id==1?indicator:null;gmmaIndicator=id==2?indicator:null;
+   for(int i=0;i<4;i++){
+    metric=stage=0;indicator.performed=i!=0;indicator.ok=i==3;indicator.mode=i==1?"準備中":"差分";
+    updateOnCalculate(true,0,100,300);
+    if(!timeAxisFullUpdatePending || stage!=10+id || metric!=(i==0?0:id))throw new Exception("metric or skip");
+    if(i!=0 && (success!=indicator.ok || state!=(i==2?"再試行":indicator.mode)))throw new Exception("mode");
+   }
+  }
+  return "OK";
+ }
+}'''
+        self.assertIn("OK", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_analysis_and_chart_redraw_order(self):
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
         source = API + r'''

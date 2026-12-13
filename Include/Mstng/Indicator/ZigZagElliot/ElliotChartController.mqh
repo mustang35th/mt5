@@ -188,14 +188,9 @@ public:
                 fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
             ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
             this.recordSlowOperation(stageGmma, elapsedMicroseconds);
-
             if (this.gmmaIndicator.wasUpdatePerformed()) {
-                string updateMode = this.gmmaIndicator.getLastUpdateMode();
-                if (!isSucceeded && updateMode != "準備中") {
-                    updateMode = "再試行";
-                }
-
-                this.recordProcessingTime(processingGmma, elapsedMicroseconds, isSucceeded, updateMode);
+                this.recordIndicatorUpdate(processingGmma, elapsedMicroseconds, isSucceeded,
+                    this.gmmaIndicator.getLastUpdateMode());
             }
         }
 
@@ -743,6 +738,20 @@ private:
     }
 
     /**
+     * 実際に更新したEMA200・GMMAの結果を集計する。
+     * 準備中の表示は維持し、それ以外の失敗は再試行として扱う。
+     */
+    void recordIndicatorUpdate(const ProcessingTimeMetric fromMetric, const ulong fromElapsedMicroseconds,
+            const bool fromSucceeded, const string fromMode) {
+        string updateMode = fromMode;
+        if (!fromSucceeded && updateMode != "準備中") {
+            updateMode = "再試行";
+        }
+
+        this.recordProcessingTime(fromMetric, fromElapsedMicroseconds, fromSucceeded, updateMode);
+    }
+
+    /**
      * EMA200表示を更新する。
      *
      * @param fromTimerMode タイマー実行の場合true
@@ -757,14 +766,9 @@ private:
                 fromTimerMode, fromResetBuffers, fromCurrentBarTime);
             ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
             this.recordSlowOperation(stageEma200, elapsedMicroseconds);
-
             if (this.ema200Indicator.wasUpdatePerformed()) {
-                string updateMode = this.ema200Indicator.getLastUpdateMode();
-                if (!isSucceeded && updateMode != "準備中") {
-                    updateMode = "再試行";
-                }
-
-                this.recordProcessingTime(processingEma200, elapsedMicroseconds, isSucceeded, updateMode);
+                this.recordIndicatorUpdate(processingEma200, elapsedMicroseconds, isSucceeded,
+                    this.ema200Indicator.getLastUpdateMode());
             }
         }
     }
