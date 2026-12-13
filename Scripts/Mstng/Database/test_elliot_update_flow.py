@@ -30,6 +30,7 @@ def update_methods():
         ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('deferAnalyzedBarIfNeeded', 'bool deferAnalyzedBarIfNeeded(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
+        ('handleAnalysisFailure', 'void handleAnalysisFailure(ulong fromStarted,string fromMethod,bool fromAnalysisNotReady)'),
         ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,ElliotUpdateResult fromResult)'),
         ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
         ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
@@ -38,7 +39,7 @@ def update_methods():
         if name == 'execute':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate', 'processAnalyzedBar',
-                    'deferAnalyzedBarIfNeeded', 'finishPendingUpdate', 'finishDrawnUpdate'):
+                    'deferAnalyzedBarIfNeeded', 'handleAnalysisFailure', 'finishPendingUpdate', 'finishDrawnUpdate'):
             signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
         methods += signature + '{' + body + '}\n'
     timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
@@ -385,6 +386,8 @@ public class Fixture : Api {
   if(test==1)Check(events.Count==1 && events[0]=="status:False:準備中","no-bar exit");
   if(test==2)Check(events.Count==1 && events[0]=="progress","tester duplicate exit");
   if(test==5)Check(string.Join(",",events).EndsWith("retryLog,endFail,release,status:False:再試行"),"failure logging before release");
+  if(test==6)Check(!events.Contains("retryLog") && !events.Contains("endFail")
+    && string.Join(",",events).EndsWith("release,status:False:再試行"),"missing time retries without analysis failure log");
   if(test==8||test==9)Check(string.Join(",",events).EndsWith("completeDraw,release,status:False:順位更新待ち,endFail"),"deferred log after status");
   if(test==10||test==11)Check(events[events.Count-2]=="status:False:"+(test==10?"順位データ待ち":"順位待機期限終了"),"waiting outcome");
   if(entry||test==7||test==15)Check(string.Join(",",events).EndsWith("completeDraw,release,endOk,status:True:"+(test==7?"通常更新":"新しい足")),"success log before status");

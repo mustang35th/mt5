@@ -321,7 +321,10 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIsNotNone(analysis)
         end = block_end(masked, analysis.end() - 1)
         failure = masked[analysis.end():end]
-        self.assertIn("this.finishPendingUpdate(", failure)
+        self.assertIn("this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);", failure)
+        retry = code_only(method(self.controller, "handleAnalysisFailure"))
+        self.assertIn("this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);", retry)
+        self.assertNotIn("lastProcessedBarTime", retry)
         self.assertIn("fromStrengthBatch.finish();", method(self.controller, "finishPendingUpdate"))
         self.assertIn("return 0;", failure)
         self.assertNotIn("lastProcessedBarTime", masked)

@@ -1136,14 +1136,7 @@ private:
         }
 
         if (!analysisSucceeded) {
-            this.invalidateElliotPanelComparison();
-            this.logger.info(
-                fromMethod,
-                "Elliott analysis is not ready. retry on next execution."
-            );
-            LogUtil::printMethodEnd(this.logger, fromMethod, false);
-
-            this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);
+            this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);
 
             return 0;
         }
@@ -1158,8 +1151,7 @@ private:
         );
 
         if (analysisEndBarTime == 0) {
-            this.invalidateElliotPanelComparison();
-            this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);
+            this.handleAnalysisFailure(fromStarted, fromMethod, false, fromStrengthBatch);
 
             return 0;
         }
@@ -1171,6 +1163,21 @@ private:
         }
 
         return analysisEndBarTime;
+    }
+
+    /**
+     * 分析結果または分析終了時の足時刻が得られない場合に、同じ足を再試行できる状態へ戻す。
+     * @param fromAnalysisNotReady 波動分析自体が未完了で、再試行ログを出力する場合true。
+     */
+    void handleAnalysisFailure(const ulong fromStarted, const string fromMethod, const bool fromAnalysisNotReady,
+            ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        this.invalidateElliotPanelComparison();
+        if (fromAnalysisNotReady) {
+            this.logger.info(fromMethod, "Elliott analysis is not ready. retry on next execution.");
+            LogUtil::printMethodEnd(this.logger, fromMethod, false);
+        }
+
+        this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);
     }
 
     /**
