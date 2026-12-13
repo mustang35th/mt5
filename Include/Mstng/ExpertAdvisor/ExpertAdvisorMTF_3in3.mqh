@@ -312,12 +312,6 @@ protected:
         ElliotAll *sourceAnalysis = this.getSourceElliotAll();
         sourceAnalysis.mailTitile = StringFormat("【%s】", this.alertText);
 
-        //this.elliotAll.mailTitile += this.marketContext.timeFrameLabel;
-        
-        /*if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.elliotAll.mailTitile = "*" + this.elliotAll.mailTitile;
-        }*/
-        
         Elliot *entryWaveElliot = this.elliotCurrent;
         if (entryWaveElliot == NULL || entryWaveElliot.getLatestPoint() == NULL) {
             this.entryResult = "ELLIOT_LABEL_REJECTED";
@@ -338,30 +332,18 @@ protected:
         this.maxCloseEma200DiffPipsResult = this.getTimeFrameMaxCloseEma200DiffPips();
         this.isEma200DistanceWithinResult = this.isTimeFrameEma200DistanceWithin();
 
-        if (!this.isEntryWaveResult) {
-            this.entryResult = "ELLIOT_LABEL_REJECTED";
-        } else if (!isTimeFrameEntryAllowed) {
-            if (StringUtil::isEmpty(timeFrameRejectReason)) {
-                this.entryResult = "TIME_FRAME_ENTRY_REJECTED";
-            } else {
-                this.entryResult = timeFrameRejectReason;
-            }
-        } else if (this.isTimeFrameEma200DistanceRequired()
-                && !this.isEma200DistanceWithinResult) {
-            this.entryResult = "EMA200_DISTANCE_REJECTED";
-        } else {
-            bool isEntryScopeRegistered = this.tryRegisterEntryScope();
+        string rejectReason = this.resolveEntryRejectReason(isTimeFrameEntryAllowed, timeFrameRejectReason);
+        if (rejectReason != "") {
+            this.entryResult = rejectReason;
+        } else if (this.tryRegisterEntryScope()) {
+            this.isEntry = true;
+            this.entryResult = "ENTRY";
 
-            if (isEntryScopeRegistered) {
-                this.isEntry = true;
-                this.entryResult = "ENTRY";
-
-                if (this.shouldSendMail()) {
-                    this.isSendMail = true;
-                }
+            if (this.shouldSendMail()) {
+                this.isSendMail = true;
             }
         }
-        
+
         if (this.logger.isDebugOutputEnabled()) {
             this.logger.debug(__FUNCTION__, StringFormat("isEntry = %s", (string)this.isEntry));
             this.logger.debug(__FUNCTION__, StringFormat("isSendMail = %s", (string)this.isSendMail));
@@ -822,6 +804,30 @@ private:
 
         this.w1ConfirmationResult.state = "NOT_EVALUATED";
         this.w1ConfirmationResult.isPassed = false;
+    }
+
+    /**
+     * 波動・時間足固有条件・EMA200距離の順に最初の見送り理由を返す。
+     * 空文字の場合だけ呼出側で表示波を登録し、登録失敗時の結果コードを保持する。
+     */
+    string resolveEntryRejectReason(const bool fromTimeFrameAllowed, const string fromTimeFrameReason) {
+        if (!this.isEntryWaveResult) {
+            return "ELLIOT_LABEL_REJECTED";
+        }
+
+        if (!fromTimeFrameAllowed) {
+            if (StringUtil::isEmpty(fromTimeFrameReason)) {
+                return "TIME_FRAME_ENTRY_REJECTED";
+            }
+
+            return fromTimeFrameReason;
+        }
+
+        if (this.isTimeFrameEma200DistanceRequired() && !this.isEma200DistanceWithinResult) {
+            return "EMA200_DISTANCE_REJECTED";
+        }
+
+        return "";
     }
 
     /**
