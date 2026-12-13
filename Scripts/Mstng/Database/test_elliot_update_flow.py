@@ -84,6 +84,47 @@ public class LogUtil : Api {
 
 
 class UpdateFlowTests(unittest.TestCase):
+    def test_analysis_and_chart_redraw_order(self):
+        controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        source = API + r'''
+public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
+public class Layer : Api {
+ public bool saved;
+ public void update(long bar,long now,string server){events.Add("db");}
+ public void redraw(long now){events.Add("labels");}
+ public void redrawOnTop(){events.Add("strength");}
+ public void redraw(){events.Add("markers");}
+ public void requestBringToFront(){events.Add("front");}
+ public bool isSavedMode(){return saved;}
+ public void draw(){events.Add("saved");}
+}
+public class Layers : Api {
+ const int ACCOUNT_SERVER=0,stageAlertDatabaseDisplay=0;
+ string AccountInfoString(int key){return "server";}
+ Chart chartController=new Chart();
+ Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
+ Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
+ void beginCurrencyStrengthRedrawBatch(){events.Add("begin");}
+ void endCurrencyStrengthRedrawBatch(bool force){events.Add(force?"flush":"end");}
+ void updateElliotPanelLive(){events.Add("live");}
+'''
+        for name, args in (('completeAnalysisDraw', 'long fromBarTime'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('completeRedraw', '')):
+            source += 'void ' + name + '(' + args + '){' + syntax(method(controller, name)) + '}\n'
+        source += r'''
+ public static string Run(){
+  var layers=new Layers();layers.elliotPanel.saved=true;layers.completeAnalysisDraw(1200);
+  Check(string.Join(",",events)=="db,strength,markers,front,live,saved,flush","saved analysis");
+  events.Clear();layers.completeRedraw();
+  Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
+  events.Clear();layers.elliotPanel.saved=false;Util.tester=true;layers.completeAnalysisDraw(1200);
+  Check(string.Join(",",events)=="db,strength,markers,front,live,end","tester live analysis");
+  events.Clear();layers.databaseAlertDisplayController=layers.currencyStrengthController=layers.elliotPanel=null;
+  layers.completeRedraw();Check(string.Join(",",events)=="begin,flush","disabled layers");
+  return "OK";
+ }
+}'''
+        self.assertIn("OK", run_csharp(source, "[Layers]::Run()"))
+
     def test_failure_retry_completion_order_and_processed_bar(self):
         source = API + r'''
 public class Fixture : Api {

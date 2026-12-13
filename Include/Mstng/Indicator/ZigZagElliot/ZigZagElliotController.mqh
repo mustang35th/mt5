@@ -858,24 +858,31 @@ private:
             }
         }
 
-        if (this.currencyStrengthController != NULL) {
-            this.currencyStrengthController.redrawOnTop();
-        }
-
-        if (this.m5ObservationDisplayController != NULL) {
-            this.m5ObservationDisplayController.redraw();
-        }
-
-        if (this.elliotPanel != NULL) {
-            this.elliotPanel.requestBringToFront();
-        }
-
+        this.restorePanelOrder(true);
         this.updateElliotPanelLive();
         if (this.elliotPanel != NULL && this.elliotPanel.isSavedMode()) {
             this.elliotPanel.draw();
         }
 
         this.endCurrencyStrengthRedrawBatch(!Util::isStrategyTester());
+    }
+
+    /**
+     * DBアラート描画後に通貨強弱、保存マーカー、波動パネルの順で重なりを戻す。
+     * 画面操作時は更新済みの保存マーカーを再描画しない。
+     */
+    void restorePanelOrder(const bool fromRedrawObservations) {
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.redrawOnTop();
+        }
+
+        if (fromRedrawObservations && this.m5ObservationDisplayController != NULL) {
+            this.m5ObservationDisplayController.redraw();
+        }
+
+        if (this.elliotPanel != NULL) {
+            this.elliotPanel.requestBringToFront();
+        }
     }
 
     /**
@@ -959,14 +966,7 @@ private:
             this.databaseAlertDisplayController.redraw(TimeCurrent());
         }
 
-        if (this.currencyStrengthController != NULL) {
-            this.currencyStrengthController.redrawOnTop();
-        }
-
-        if (this.elliotPanel != NULL) {
-            this.elliotPanel.requestBringToFront();
-        }
-
+        this.restorePanelOrder(false);
         this.endCurrencyStrengthRedrawBatch(true);
     }
 
