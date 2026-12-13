@@ -288,7 +288,39 @@ private:
             return false;
         }
 
-        this.readState.markChecked(nowTick);
+        fromRefresh.nowTick = nowTick;
+        fromRefresh.knownTime = knownTime;
+        fromRefresh.barChanged = barChanged;
+        if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || clockRewound)) {
+            return false;
+        }
+
+        bool rangeChanged = fromRefresh.startTime != this.readState.getLoadedStart()
+            || fromRefresh.endTime != this.readState.getLoadedEnd();
+        bool sourceChanged = this.hasObservationSourceChanged();
+        if (sourceChanged || clockRewound) {
+            this.resetSource();
+        }
+
+        if (!this.shouldReadObservations(fromRefresh, fromViewChanged, rangeChanged, sourceChanged, clockRewound)) {
+            return false;
+        }
+
+        // 前回範囲を参照して差分開始を確定してから、今回の試行を記録する。
+        fromRefresh.rangeInvalidated = rangeChanged || sourceChanged || clockRewound;
+        fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
+            fromRefresh, sourceChanged || clockRewound, fromViewChanged, ArraySize(this.records));
+        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, fromRefresh.startTime, fromRefresh.endTime);
+
+        return true;
+    }
+
+    /**
+     * マウス移動の購読を確認し、今回の表示範囲を取得する。履歴不足なら旧表示を消す。
+     */
+    bool prepareObservationRange(M5ObservationRefresh &fromRefresh, const datetime fromChartBarTime,
+            const bool fromForce) {
+        this.readState.markChecked(fromRefresh.nowTick);
         this.updateTiming.setPath("range");
         this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
         this.mouseMoveSubscription.acquire(ChartID());
@@ -296,24 +328,39 @@ private:
         datetime startTime = 0;
         datetime endTime = 0;
         bool limited = false;
-        if (knownTime <= 0 || !this.getVisibleRange(nowTick, chartBarTime,
-                fromViewChanged || clockRewound || Util::isStrategyTester(), startTime, endTime, limited)) {
+        if (fromRefresh.knownTime <= 0 || !this.getVisibleRange(fromRefresh.nowTick, fromChartBarTime,
+                fromForce || Util::isStrategyTester(), startTime, endTime, limited)) {
             this.clearDisplay("M5観測：チャート履歴の準備待ち");
             this.readState.resetRange();
+
             return false;
         }
 
-        bool rangeChanged = startTime != this.readState.getLoadedStart() || endTime != this.readState.getLoadedEnd();
-        bool sourceChanged = this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
-            || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
-        if (sourceChanged || clockRewound) {
-            this.resetSource();
-        }
+        fromRefresh.startTime = startTime;
+        fromRefresh.endTime = endTime;
+        fromRefresh.limited = limited;
 
+        return true;
+    }
+
+    /**
+     * 保存観測の参照先となるサーバーまたは口座が変わったか確認する。
+     */
+    bool hasObservationSourceChanged() {
+        return this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
+            || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
+    }
+
+    /**
+     * 更新不要時の再描画と連続スクロール時の延期を処理し、読込を続ける場合だけtrueを返す。
+     */
+    bool shouldReadObservations(const M5ObservationRefresh &fromRefresh, const bool fromViewChanged,
+            const bool fromRangeChanged, const bool fromSourceChanged, const bool fromClockRewound) {
         bool refresh = M5ObservationRefreshPolicy::shouldRefreshObservations(this.readState,
-            nowTick, fromViewChanged, rangeChanged, sourceChanged, clockRewound, barChanged);
+            fromRefresh.nowTick, fromViewChanged, fromRangeChanged, fromSourceChanged,
+            fromClockRewound, fromRefresh.barChanged);
         if (!refresh) {
-            if (fromViewChanged || (!rangeChanged && this.drawer.checkMarkerObjects())) {
+            if (fromViewChanged || (!fromRangeChanged && this.drawer.checkMarkerObjects())) {
                 this.redraw();
             }
 
@@ -322,24 +369,13 @@ private:
 
         // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
         if (M5ObservationRefreshPolicy::shouldDeferObservationRead(this.readState,
-                nowTick, barChanged, sourceChanged, clockRewound)) {
-            if (rangeChanged || sourceChanged) {
+                fromRefresh.nowTick, fromRefresh.barChanged, fromSourceChanged, fromClockRewound)) {
+            if (fromRangeChanged || fromSourceChanged) {
                 this.clearDisplay("M5観測：表示範囲を読込中");
             }
 
             return false;
         }
-
-        fromRefresh.nowTick = nowTick;
-        fromRefresh.knownTime = knownTime;
-        fromRefresh.startTime = startTime;
-        fromRefresh.endTime = endTime;
-        fromRefresh.limited = limited;
-        fromRefresh.rangeInvalidated = rangeChanged || sourceChanged || clockRewound;
-        fromRefresh.barChanged = barChanged;
-        fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
-            fromRefresh, sourceChanged || clockRewound, fromViewChanged, ArraySize(this.records));
-        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, startTime, endTime);
 
         return true;
     }
