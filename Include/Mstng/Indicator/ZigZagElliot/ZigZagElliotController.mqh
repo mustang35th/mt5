@@ -301,11 +301,7 @@ public:
     int onCalculate(const int fromRatesTotal, const int fromPrevCalculated = 0,
             const datetime fromCurrentBarTime = 0) {
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        if (this.m5ObservationDisplayController != NULL) {
-            this.updateM5ObservationDisplay();
-        }
-
-        this.prepareDatabaseAlertDisplay();
+        this.updateSavedDisplays();
         if (this.chartController == NULL) {
             return fromRatesTotal;
         }
@@ -380,11 +376,7 @@ public:
             return;
         }
 
-        if (this.m5ObservationDisplayController != NULL) {
-            this.updateM5ObservationDisplay();
-        }
-
-        this.prepareDatabaseAlertDisplay();
+        this.updateSavedDisplays();
         if (this.chartController == NULL) {
             return;
         }
@@ -1339,14 +1331,20 @@ private:
     }
 
     /**
+     * 保存観測の更新後に旧世代のアラートとパネルを回収する。
+     * @param fromViewChanged 表示範囲変更時は通常更新の保留中でも最新範囲を反映する。
+     */
+    void updateSavedDisplays(const bool fromViewChanged = false) {
+        this.updateM5ObservationDisplay(fromViewChanged);
+        this.prepareDatabaseAlertDisplay();
+    }
+
+    /**
      * M5保存情報の取得・整形・描画全体を、更新省略と失敗も含めて計測する。
      */
     void updateM5ObservationDisplay(bool fromViewChanged = false) {
-        if (this.chartRedrawSchedule.isPending() && !fromViewChanged) {
-            return;
-        }
-
-        if (this.m5ObservationDisplayController == NULL) {
+        if (this.m5ObservationDisplayController == NULL
+                || (!fromViewChanged && this.chartRedrawSchedule.isPending())) {
             return;
         }
 
@@ -1418,8 +1416,7 @@ private:
      * テスターとタイマー代替時は画面変更イベントから即時実行する。
      */
     void processChartChange() {
-        this.updateM5ObservationDisplay(true);
-        this.prepareDatabaseAlertDisplay();
+        this.updateSavedDisplays(true);
         if (this.chartController == NULL || this.analysisController == NULL) {
             return;
         }

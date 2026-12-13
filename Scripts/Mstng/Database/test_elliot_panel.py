@@ -757,6 +757,7 @@ public class LayoutFixture : MqlApi {
         for name, args in (
             ("requestChartChange", ""),
             ("processChartChange", ""),
+            ("updateSavedDisplays", "bool fromViewChanged=false"),
             ("processMouseMove", "int fromMouseX,int fromMouseY"),
             ("processObjectClick", "string fromObjectName"),
         ):

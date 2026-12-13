@@ -253,6 +253,7 @@ public class Controller : Api {
             ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
+            ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
