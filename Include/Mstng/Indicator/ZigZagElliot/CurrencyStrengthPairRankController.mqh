@@ -15,10 +15,10 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankInfo.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankQueryMode.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -138,7 +138,7 @@ public:
         }
 
         if (executionStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
-            this.updateError(executionStatus);
+            this.updateError();
 
             return;
         }
@@ -149,7 +149,7 @@ public:
             return;
         }
 
-        this.updateFound(executionStatus);
+        this.updateFound();
     }
 
     /**
@@ -315,44 +315,8 @@ private:
     /** 決済通貨。 */
     string quoteCurrency;
 
-    /** 前回表示した実行ID。 */
-    long lastRunId;
-
-    /** 前回表示した対象M5バー時刻。 */
-    datetime lastTargetM5BarTime;
-
-    /** 前回表示したM5バー時刻。 */
-    datetime lastM5BarTime;
-
-    /** 前回表示した更新時刻。 */
-    datetime lastUpdatedAt;
-
-    /** 前回表示したデータソース。 */
-    string lastSourceMode;
-
-    /** 前回表示した基軸通貨の長中期順位。 */
-    int baseLongMediumRank;
-
-    /** 前回表示した基軸通貨の中短期順位。 */
-    int baseMediumShortRank;
-
-    /** 前回表示した決済通貨の長中期順位。 */
-    int quoteLongMediumRank;
-
-    /** 前回表示した決済通貨の中短期順位。 */
-    int quoteMediumShortRank;
-
-    /** 有効な順位を表示済みの場合true。 */
-    bool rankAvailable;
-
-    /** 前回表示した実行状態。 */
-    ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS lastDisplayStatus;
-
-    /** 前回表示した長中期増減状態。 */
-    CurrencyStrengthRankGapDirectionInfo lastGapDirection;
-
-    /** 前回表示した中短期増減状態。 */
-    CurrencyStrengthRankGapDirectionInfo lastMediumShortGapDirection;
+    /** 順位パネルの前回表示状態。 */
+    CurrencyStrengthRankDisplayState displayState;
 
     /**
      * 順位パネルを作成する。
@@ -481,48 +445,10 @@ private:
     }
 
     /**
-     * 順位自体が同じでも、過去データの到着による増減状態の変化を検知する。
-     */
-    bool isGapDirectionChanged() const {
-        return (this.gapDirectionEnabled && this.isGapDirectionInfoChanged(
-                this.executionInfo.longMediumGapDirection, this.lastGapDirection))
-            || (this.mediumShortGapDirectionEnabled && this.isGapDirectionInfoChanged(
-                this.executionInfo.mediumShortGapDirection, this.lastMediumShortGapDirection));
-    }
-
-    /**
-     * 1期間の増減状態が前回表示時から変化したか判定する。
-     *
-     * @param fromCurrent 今回の増減状態。
-     * @param fromPrevious 前回表示した増減状態。
-     * @return 表示に使用する項目が変化した場合true。
-     */
-    bool isGapDirectionInfoChanged(const CurrencyStrengthRankGapDirectionInfo &fromCurrent,
-            const CurrencyStrengthRankGapDirectionInfo &fromPrevious) const {
-        return fromCurrent.enabled != fromPrevious.enabled
-            || fromCurrent.waiting != fromPrevious.waiting
-            || fromCurrent.currentAvailable != fromPrevious.currentAvailable
-            || fromCurrent.hasPrevious != fromPrevious.hasPrevious
-            || fromCurrent.direction != fromPrevious.direction
-            || fromCurrent.currentGap != fromPrevious.currentGap
-            || fromCurrent.previousGap != fromPrevious.previousGap
-            || fromCurrent.lastChangeAvailable != fromPrevious.lastChangeAvailable
-            || fromCurrent.lastChangeBeforeGap != fromPrevious.lastChangeBeforeGap
-            || fromCurrent.lastChangeAfterGap != fromPrevious.lastChangeAfterGap
-            || fromCurrent.targetM5BarTime != fromPrevious.targetM5BarTime
-            || fromCurrent.directionChangedAt != fromPrevious.directionChangedAt;
-    }
-
-    /**
      * エラー状態の表示を更新する。
-     *
-     * @param fromExecutionStatus 実行状態
      */
-    void updateError(
-        ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromExecutionStatus
-    ) {
-        if (this.lastDisplayStatus
-                != CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR
+    void updateError() {
+        if (!this.displayState.isErrorDisplayed()
                 && !this.pairRankDraw.drawError()) {
             this.logger.error(
                 __FUNCTION__,
@@ -532,7 +458,7 @@ private:
             return;
         }
 
-        this.lastDisplayStatus = fromExecutionStatus;
+        this.displayState.markError();
     }
 
     /**
@@ -543,8 +469,7 @@ private:
     void updateUnavailable(
         ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromExecutionStatus
     ) {
-        if (!this.rankAvailable
-                && this.lastDisplayStatus == fromExecutionStatus) {
+        if (this.displayState.isUnavailableDisplayed(fromExecutionStatus)) {
             return;
         }
 
@@ -559,43 +484,15 @@ private:
             return;
         }
 
-        this.resetRankCache();
-        this.lastDisplayStatus = fromExecutionStatus;
+        this.displayState.reset(fromExecutionStatus);
     }
 
     /**
      * 取得済み順位の変更を検知して表示を更新する。
-     *
-     * @param fromExecutionStatus 実行状態
      */
-    void updateFound(
-        ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromExecutionStatus
-    ) {
-        CurrencyStrengthPairRankInfo rankInfo;
-        rankInfo = this.executionInfo.pairRankInfo;
-        bool isChanged = !this.rankAvailable
-            || this.lastDisplayStatus
-                != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
-            || this.isGapDirectionChanged();
-
-        if (rankInfo.runId != this.lastRunId
-                || this.executionInfo.targetM5BarTime
-                    != this.lastTargetM5BarTime
-                || rankInfo.m5BarTime != this.lastM5BarTime
-                || rankInfo.updatedAt != this.lastUpdatedAt
-                || this.executionInfo.sourceMode != this.lastSourceMode
-                || rankInfo.baseLongMediumTermAverageRank
-                    != this.baseLongMediumRank
-                || rankInfo.baseMediumShortTermAverageRank
-                    != this.baseMediumShortRank
-                || rankInfo.quoteLongMediumTermAverageRank
-                    != this.quoteLongMediumRank
-                || rankInfo.quoteMediumShortTermAverageRank
-                    != this.quoteMediumShortRank) {
-            isChanged = true;
-        }
-
-        if (isChanged && !this.pairRankDraw.draw(this.executionInfo)) {
+    void updateFound() {
+        if (this.displayState.hasChanged(this.executionInfo)
+                && !this.pairRankDraw.draw(this.executionInfo)) {
             this.logger.error(
                 __FUNCTION__,
                 "currency strength rank draw failed"
@@ -604,23 +501,7 @@ private:
             return;
         }
 
-        this.lastRunId = rankInfo.runId;
-        this.lastTargetM5BarTime = this.executionInfo.targetM5BarTime;
-        this.lastM5BarTime = rankInfo.m5BarTime;
-        this.lastUpdatedAt = rankInfo.updatedAt;
-        this.lastSourceMode = this.executionInfo.sourceMode;
-        this.baseLongMediumRank =
-            rankInfo.baseLongMediumTermAverageRank;
-        this.baseMediumShortRank =
-            rankInfo.baseMediumShortTermAverageRank;
-        this.quoteLongMediumRank =
-            rankInfo.quoteLongMediumTermAverageRank;
-        this.quoteMediumShortRank =
-            rankInfo.quoteMediumShortTermAverageRank;
-        this.lastGapDirection = this.executionInfo.longMediumGapDirection;
-        this.lastMediumShortGapDirection = this.executionInfo.mediumShortGapDirection;
-        this.rankAvailable = true;
-        this.lastDisplayStatus = fromExecutionStatus;
+        this.displayState.accept(this.executionInfo);
     }
 
     /**
@@ -630,27 +511,7 @@ private:
         this.baseCurrency = "";
         this.quoteCurrency = "";
         this.executionInfo.reset();
-        this.resetRankCache();
-        this.lastDisplayStatus =
-            CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED;
-    }
-
-    /**
-     * 順位変更検知用キャッシュを初期値へ戻す。
-     */
-    void resetRankCache() {
-        this.lastRunId = 0;
-        this.lastTargetM5BarTime = 0;
-        this.lastM5BarTime = 0;
-        this.lastUpdatedAt = 0;
-        this.lastSourceMode = "";
-        this.baseLongMediumRank = 0;
-        this.baseMediumShortRank = 0;
-        this.quoteLongMediumRank = 0;
-        this.quoteMediumShortRank = 0;
-        this.lastGapDirection.reset();
-        this.lastMediumShortGapDirection.reset();
-        this.rankAvailable = false;
+        this.displayState.reset();
     }
 };
 
