@@ -213,7 +213,9 @@ public class Dependency : Api {
  public void updateTimingStatus(Stats stats,int seconds,ulong tick){trace+="label ";elapsed+=11;}
  public bool updateIdle(object data){trace+="idle ";elapsed+=7;return redrawOnIdle;}
  public object getElliotAll(){return null;}
- public bool onChartChange(object data){viewCalls++;lastView=position;return true;}
+ public bool redrawView=true;
+ public int strengthStarts,strengthEnds,forceRedraws;
+ public bool onChartChange(object data){viewCalls++;lastView=position;return redrawView;}
  public void reposition(){}
  public void update(bool changed){m5Calls++;lastView=position;}
  public string completeUpdateTiming(ulong ended,ulong tick){return "";}
@@ -252,16 +254,25 @@ public class Controller : Api {
   if(executed){trace+="done-analysis";}else{trace+="done-idle";}
   completions++;
  }
- void completeRedraw(){redraws++;trace+="redraw ";}
+ void redrawFixedLayers(){redraws++;trace+="redraw ";}
  void prepareDatabaseAlertDisplay(){}
  class ZigZagElliotStrengthBatch : IDisposable {
-  public ZigZagElliotStrengthBatch(Dependency strength,Dependency chart){}
-  public void finish(){}
-  public void Dispose(){}
+  Dependency chart;
+  public ZigZagElliotStrengthBatch(Dependency strength,Dependency chart){
+   this.chart=chart;chart.strengthStarts++;
+  }
+  public void finish(bool force=false){
+   if(chart==null)return;
+   chart.strengthEnds++;
+   if(force)chart.forceRedraws++;
+   chart=null;
+  }
+  public void Dispose(){finish();}
  }
 '''
         for name, signature in (
             ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
+            ("completeRedraw", "void completeRedraw()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
@@ -269,7 +280,7 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
-            if name == "processChartChange":
+            if name in ("processChartChange", "completeRedraw"):
                 body = strength_batch_scope(body)
             if name == "executeTimerUpdate":
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
@@ -288,6 +299,17 @@ public class Fixture : Api {
   Check(test.begins==1 && test.ends==1,"scope exit closes outstanding batch");
   using(var batch=new ZigZagElliotProcessingBatch(test)){batch.finish();batch.finish();}
   Check(test.begins==2 && test.ends==2,"explicit finish and disposal close once");
+  for(int i=0;i<8;i++){
+   var view=new Controller();var chart=view.chartController;
+   chart.redrawView=(i&1)!=0;
+   if((i&2)==0)view.elliotPanel=null;
+   if((i&4)==0)view.databaseAlertDisplayController=null;
+   view.processChartChange();
+   Check(chart.strengthStarts==1 && chart.strengthEnds==1,"single strength batch per chart change");
+   Check(chart.forceRedraws==(i==0?0:1) && view.redraws==chart.forceRedraws,"restore only changed or visible layers");
+   view.completeRedraw();
+   Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
+  }
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
   Check(trace=="aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,

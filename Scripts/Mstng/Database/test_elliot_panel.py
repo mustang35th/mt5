@@ -841,10 +841,11 @@ public class EventFixture : MqlApi {
     void updateM5ObservationDisplay(bool fromViewChanged=false) { m5ObservationDisplayController.update(fromViewChanged); }
     class ZigZagElliotStrengthBatch : IDisposable {
         public ZigZagElliotStrengthBatch(EventDependency strength,EventDependency chart){}
-        public void finish(){}
+        public void finish(bool force=false){}
         public void Dispose(){}
     }
-    void completeRedraw() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
+    void redrawFixedLayers() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
+    void completeRedraw() { redrawFixedLayers(); }
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
 ''' + body + "}\n" + handlers + "}\n" + PANEL_SETUP + r'''
     public static string Run() {

@@ -319,7 +319,7 @@ public class Layers : Api {
  }
  void updateElliotPanelLive(){events.Add("live");}
 '''
-        for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('completeRedraw', '')):
+        for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('redrawFixedLayers', ''), ('completeRedraw', '')):
             body = syntax(method(controller, name))
             if name == 'completeRedraw':
                 body = strength_batch_scope(body)

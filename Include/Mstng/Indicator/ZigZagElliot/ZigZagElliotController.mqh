@@ -913,12 +913,20 @@ private:
     void completeRedraw() {
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
+        this.redrawFixedLayers();
+        strengthBatch.finish(true);
+    }
+
+    /**
+     * 既存の描画保留区間内でDBアラートと固定パネルの重なり順を戻す。
+     * 通貨強弱の描画保留と解除は呼出側で一度だけ行う。
+     */
+    void redrawFixedLayers() {
         if (this.databaseAlertDisplayController != NULL) {
             this.databaseAlertDisplayController.redraw(TimeCurrent());
         }
 
         this.restorePanelOrder(false);
-        strengthBatch.finish(true);
     }
 
     /**
@@ -1343,11 +1351,12 @@ private:
         }
 
         bool isRedrawn = this.chartController.onChartChange(this.analysisController.getElliotAll());
-        if (isRedrawn || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL) {
-            this.completeRedraw();
+        bool restoreLayers = isRedrawn || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL;
+        if (restoreLayers) {
+            this.redrawFixedLayers();
         }
 
-        strengthBatch.finish();
+        strengthBatch.finish(restoreLayers);
         this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
     }
 };
