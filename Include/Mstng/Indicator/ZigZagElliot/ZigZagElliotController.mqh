@@ -867,13 +867,24 @@ private:
     }
 
     /**
-     * 処理済みクリックだけで待機時間を延長する。閉じたパネルや現在表示では解除する。
+     * 表示中の保存パネルだけを自動復帰の対象とし、それ以外では以前の待機を解除する。
+     */
+    bool prepareSavedPanelIdleReturn() {
+        if (this.elliotPanel == NULL || !this.elliotPanel.isVisible() || !this.elliotPanel.isSavedMode()) {
+            this.panelIdleReturn.reset();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 処理済みクリックだけで待機時間を延長する。
      */
     void recordSavedPanelInteraction() {
-        if (this.elliotPanel != NULL && this.elliotPanel.isVisible() && this.elliotPanel.isSavedMode()) {
+        if (this.prepareSavedPanelIdleReturn()) {
             this.panelIdleReturn.recordInteraction(GetTickCount64());
-        } else {
-            this.panelIdleReturn.reset();
         }
     }
 
@@ -881,9 +892,7 @@ private:
      * 無操作期限を過ぎ、現在データが準備できた場合だけ「現在へ」と同じ経路で復帰する。
      */
     void restoreLivePanelIfDue() {
-        if (this.elliotPanel == NULL || !this.elliotPanel.isVisible() || !this.elliotPanel.isSavedMode()) {
-            this.panelIdleReturn.reset();
-
+        if (!this.prepareSavedPanelIdleReturn()) {
             return;
         }
 

@@ -60,6 +60,7 @@ public class Controller {
  public object databaseAlertDisplayController,m5ObservationDisplayController,chartController;
  ElliotPanelIdleReturn panelIdleReturn=new ElliotPanelIdleReturn();
 '''
+        source += "bool prepareSavedPanelIdleReturn(){" + syntax(method(controller, "prepareSavedPanelIdleReturn")) + "}"
         for name in ("recordSavedPanelInteraction", "restoreLivePanelIfDue"):
             body = syntax(method(controller, name)).replace(
                 "ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
@@ -83,11 +84,17 @@ public class Controller {
   panel.showSaved(saved);controller.recordSavedPanelInteraction();
   panel.onObjectClick(panel.getObjectPrefix()+"Close");controller.recordSavedPanelInteraction();
   Controller.now=130000;controller.restoreLivePanelIfDue();Check(!panel.isVisible(),"closed panel stays closed");
-  panel.showSaved(saved);controller.config.savedPanelAutoReturnSeconds=0;controller.recordSavedPanelInteraction();
+  panel.showSaved(saved);controller.restoreLivePanelIfDue();Check(panel.isSavedMode(),"close clears previous timeout");
+  controller.recordSavedPanelInteraction();panel.showLive();controller.restoreLivePanelIfDue();
+  Controller.now+=60000;panel.showSaved(saved);controller.restoreLivePanelIfDue();
+  Check(panel.isSavedMode(),"manual return clears previous timeout");
+  controller.config.savedPanelAutoReturnSeconds=0;controller.recordSavedPanelInteraction();
   Controller.now=999999;controller.restoreLivePanelIfDue();Check(panel.isSavedMode(),"disabled setting retains saved view");
   saved.allowLive=false;panel.showSaved(saved);controller.config.savedPanelAutoReturnSeconds=30;controller.recordSavedPanelInteraction();
   Controller.now+=30000;controller.restoreLivePanelIfDue();Check(panel.isSavedMode(),"panels without live navigation never return");
-  controller.elliotPanel=null;controller.restoreLivePanelIfDue();
+  controller.elliotPanel=null;controller.restoreLivePanelIfDue();controller.recordSavedPanelInteraction();
+  saved.allowLive=true;controller.elliotPanel=panel;panel.showSaved(saved);controller.restoreLivePanelIfDue();
+  Check(panel.isSavedMode(),"missing panel cancels previous deadline");
   return "PASS";
  }
 }'''
