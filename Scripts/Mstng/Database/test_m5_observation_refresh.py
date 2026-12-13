@@ -209,7 +209,8 @@ public class Reader {
                                 'm5ObservationDisplayUseCommonFolder, ref fromError)')
             body = body.replace('fromRefresh.selectedRunId, fromSaved, fromError,',
                                 'ref fromRefresh.selectedRunId, ref fromSaved, ref fromError,')
-            body = body.replace('fromRefresh.knownTime, barTimes)', 'fromRefresh.knownTime, ref barTimes)')
+            body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
+            body = body.replace('prepareDisplayBarTimes(fromRefresh, barTimes)', 'prepareDisplayBarTimes(fromRefresh, ref barTimes)')
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
             body = body.replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
             body = body.replace('this.records, barTimes, fromSaved,', 'ref this.records, barTimes, fromSaved,')
@@ -321,6 +322,10 @@ public class Fixture {
         fixture += extracted_methods(source, ('hasObservationSourceChanged', 'shouldReadObservations')).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
         fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
+        fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
+        fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long fromPreviousRunId,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
+        fixture += 'void handleRecordUpdateFailure(int fromResult){' + adapt('handleRecordUpdateFailure') + '}\n'
+        fixture += 'void completeObservationUpdate(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'

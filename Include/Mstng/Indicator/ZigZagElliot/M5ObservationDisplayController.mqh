@@ -444,39 +444,73 @@ private:
         long previousRunId = this.readState.getResolvedRunId();
         this.readState.setRunId(fromRefresh.selectedRunId);
         datetime barTimes[];
-        int count = this.copyDisplayBarTimes(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, barTimes);
-        if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
-            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
-            // コピー準備後は次のイベントで再読込できるようにする。
-            this.readState.resetRange();
-
+        if (!this.prepareDisplayBarTimes(fromRefresh, barTimes)) {
             return false;
         }
 
-        // 同じ足の並びでは、差分より前の重いレコードをコピー・初期化しない。
-        bool updateInPlace = fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
-            && previousRunId == fromRefresh.selectedRunId && this.hasSameRecordTimes(barTimes);
+        bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, previousRunId, barTimes);
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
             this.records, barTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
             fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
+        if (updateResult != M5_OBSERVATION_UPDATE_OK) {
+            this.handleRecordUpdateFailure(updateResult);
+
+            return false;
+        }
+
+        this.completeObservationUpdate(fromRefresh, updateInPlace);
+
+        return true;
+    }
+
+    /**
+     * 表示足を取得する。履歴不足時は次のイベントで同じ範囲を再取得できるようにする。
+     */
+    bool prepareDisplayBarTimes(const M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
+        int count = this.copyDisplayBarTimes(fromRefresh.startTime, fromRefresh.endTime,
+            fromRefresh.knownTime, fromBarTimes);
+        if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
+            this.handleRecordUpdateFailure(M5_OBSERVATION_UPDATE_RECORDS_FAILED);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 同じRunで表示足の並びが変わらない差分読込だけ、既存配列を直接更新できる。
+     */
+    bool canUpdateRecordsInPlace(const M5ObservationRefresh &fromRefresh, const long fromPreviousRunId,
+            const datetime &fromBarTimes[]) {
+        return fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
+            && fromPreviousRunId == fromRefresh.selectedRunId && this.hasSameRecordTimes(fromBarTimes);
+    }
+
+    /**
+     * 前回配列の退避失敗では読込範囲を維持し、表示足・表示配列の準備失敗では再取得する。
+     */
+    void handleRecordUpdateFailure(const ENUM_M5_OBSERVATION_UPDATE_RESULT fromResult) {
+        if (fromResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
             this.clearDisplay("M5観測：差分表示の準備待ち");
 
-            return false;
-        }
-        if (updateResult == M5_OBSERVATION_UPDATE_RECORDS_FAILED) {
-            this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
-            this.readState.resetRange();
-
-            return false;
+            return;
         }
 
+        this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
+        this.readState.resetRange();
+    }
+
+    /**
+     * 更新に成功した読込位置を確定し、更新範囲に合わせて保存パネルと通貨強弱を反映する。
+     */
+    void completeObservationUpdate(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
         this.readState.accept(fromRefresh.dataVersion, fromRefresh.maxId, fromRefresh.readStartTime,
             fromRefresh.startTime, fromRefresh.nowTick);
 
         datetime strengthApplyStart = fromRefresh.startTime;
-        if (updateInPlace) {
+        if (fromUpdateInPlace) {
             strengthApplyStart = fromRefresh.readStartTime;
         }
 
@@ -484,8 +518,6 @@ private:
         this.updateStrength(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
             fromRefresh.rangeInvalidated || Util::isStrategyTester(), strengthApplyStart);
         this.status = this.buildObservationStatus(fromRefresh.limited);
-
-        return true;
     }
 
     /**
