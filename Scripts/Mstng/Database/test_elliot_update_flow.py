@@ -2,12 +2,12 @@
 import re
 import unittest
 
-from test_elliot_panel import scoped_class_fixture, strength_batch_scope, syntax
+from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope, syntax
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 def strength_batch_fixture():
-    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+    source = draw_scope_source()
     source = source.replace("CurrencyStrengthPairRankController *", "Strength ").replace("ElliotChartController *", "Chart ")
     return scoped_class_fixture(source, "ZigZagElliotStrengthBatch").replace(": MqlApi,", ": Api,")
 

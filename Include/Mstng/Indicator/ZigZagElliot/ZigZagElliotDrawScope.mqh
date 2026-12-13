@@ -1,0 +1,158 @@
+﻿//+------------------------------------------------------------------+
+//|                                        ZigZagElliotDrawScope.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_DRAW_SCOPE_MQH
+#define MSTNG_ZIGZAG_ELLIOT_DRAW_SCOPE_MQH
+
+#include <Mstng\Common\SlowOperationTimingStats.mqh>
+#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+
+/**
+ * 一つのイベントで発生したパネル更新とチャート再描画を、終了時に順番に反映する。
+ */
+class ZigZagElliotDrawBatch {
+public:
+    /**
+     * パネルの描画要求を保留する。チャート再描画はメンバーのスコープで保留する。
+     *
+     * @param fromPanel 共有パネル。未初期化の場合はNULL。
+     */
+    ZigZagElliotDrawBatch(DrawElliotPanel *fromPanel) {
+        this.panel = fromPanel;
+        if (this.panel != NULL) {
+            this.panel.beginDrawBatch();
+        }
+    }
+
+    /**
+     * 早期returnでもパネルを先に描画し、最後にチャートへ一度だけ反映する。
+     */
+    ~ZigZagElliotDrawBatch() {
+        this.finish();
+    }
+
+    /**
+     * 計測終了前に保留中の描画を反映する。複数回呼ばれても再描画しない。
+     */
+    void finish() {
+        if (this.panel != NULL) {
+            this.panel.endDrawBatch();
+            this.panel = NULL;
+        }
+
+        this.redrawBatch.finish();
+    }
+
+private:
+    /** イベント中だけ参照する共有パネル。 */
+    DrawElliotPanel *panel;
+
+    /** パネルの反映が済むまでチャート再描画を保留する。 */
+    DrawChartRedrawBatch redrawBatch;
+};
+
+/**
+ * 計測ラベルの更新をイベント内でまとめ、早期終了時にも一度だけ反映する。
+ */
+class ZigZagElliotProcessingBatch {
+public:
+    /**
+     * チャートの準備完了後に計測ラベルの更新を保留する。
+     */
+    ZigZagElliotProcessingBatch(ElliotChartController *fromChart) {
+        this.chart = fromChart;
+        if (this.chart != NULL) {
+            this.chart.beginProcessingTimeUpdateBatch();
+        }
+    }
+
+    /**
+     * 履歴待ちなどで未反映のまま終了した場合も保留を解除する。
+     */
+    ~ZigZagElliotProcessingBatch() {
+        this.finish();
+    }
+
+    /**
+     * 計測区間を閉じる前に明示的に反映できるようにする。
+     */
+    void finish() {
+        if (this.chart != NULL) {
+            this.chart.endProcessingTimeUpdateBatch();
+            this.chart = NULL;
+        }
+    }
+
+private:
+    /** イベントの間だけ借用するチャート制御。 */
+    ElliotChartController *chart;
+};
+
+/**
+ * 通貨強弱の再描画をスコープ内で保留し、早期終了時にも必ず一度だけ解除する。
+ */
+class ZigZagElliotStrengthBatch {
+public:
+    /**
+     * 同じ区間の開始と終了に使う通貨強弱と計測先を借用する。
+     */
+    ZigZagElliotStrengthBatch(CurrencyStrengthPairRankController *fromStrength, ElliotChartController *fromChart) {
+        this.currencyStrengthController = fromStrength;
+        this.chartController = fromChart;
+        this.active = true;
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.beginRedrawBatch();
+        }
+    }
+
+    /**
+     * 明示的な解除を経由しない場合も保留を解除する。
+     */
+    ~ZigZagElliotStrengthBatch() {
+        this.finish();
+    }
+
+    /**
+     * ログや計測の前に保留を解除する。解除済みの場合は何もしない。
+     * @param fromForceRedraw 通貨強弱以外の変更でも再描画する場合true。
+     */
+    void finish(const bool fromForceRedraw = false) {
+        if (!this.active) {
+            return;
+        }
+
+        this.active = false;
+        ulong startMicroseconds = 0;
+        if (this.chartController != NULL) {
+            startMicroseconds = this.chartController.startSlowOperation();
+        }
+
+        if (this.currencyStrengthController != NULL) {
+            this.currencyStrengthController.endRedrawBatch(fromForceRedraw);
+        } else if (fromForceRedraw) {
+            DrawChartRedrawBatch::request(0);
+        }
+
+        if (this.chartController != NULL) {
+            this.chartController.completeSlowOperation(stageRedraw, startMicroseconds);
+        }
+    }
+
+private:
+    /** 通貨強弱の再描画制御。未初期化の場合はNULL。 */
+    CurrencyStrengthPairRankController *currencyStrengthController;
+
+    /** 再描画の計測先。 */
+    ElliotChartController *chartController;
+
+    /** 保留の解除と計測がまだ完了していない場合true。 */
+    bool active;
+};
+
+#endif // MSTNG_ZIGZAG_ELLIOT_DRAW_SCOPE_MQH

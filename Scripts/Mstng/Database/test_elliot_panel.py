@@ -39,6 +39,10 @@ def syntax(source):
     return source
 
 
+def draw_scope_source():
+    return (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotDrawScope.mqh").read_text(encoding="utf-8-sig")
+
+
 def scoped_class_fixture(source, name):
     """Keep scope batching logic; map MQL automatic destruction to IDisposable."""
     opening = re.search(r"\bclass " + name + r"\s*\{", source).end() - 1
@@ -717,9 +721,8 @@ public class LayoutFixture : MqlApi {
         self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ tiny-chart selection assertions")
 
     def test_nested_batches_flush_latest_panel_once_before_one_chart_redraw(self):
-        controller = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         source = (self.panel_source() + redraw_batch_fixture()
-                  + scoped_class_fixture(controller, "ZigZagElliotDrawBatch") + PANEL_SETUP + r'''
+                  + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch") + PANEL_SETUP + r'''
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");ElliotPanelData data=Data("USDJPY");
         panel.updateLive(data);ResetCounts();
@@ -789,7 +792,7 @@ public class LayoutFixture : MqlApi {
             interaction_fixture += "public static " + signature + "{" + action + "}\n"
         interaction_fixture += "}\n"
         source = (self.panel_source() + redraw_batch_fixture() + schedule_fixture()
-                  + scoped_class_fixture(controller, "ZigZagElliotDrawBatch") + r'''
+                  + scoped_class_fixture(draw_scope_source(), "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
 public class EventDependency : MqlApi {
     public static string invalidatedName="";

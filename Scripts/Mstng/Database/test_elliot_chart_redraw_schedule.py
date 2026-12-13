@@ -160,8 +160,8 @@ public class Fixture {
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
-        from test_elliot_panel import scoped_class_fixture, strength_batch_scope
-        batch = scoped_class_fixture(controller.replace("ElliotChartController *", "Dependency "),
+        from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope
+        batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         band_methods = ""
         for name, signature in (
