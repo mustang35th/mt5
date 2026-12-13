@@ -187,19 +187,22 @@ public:
         }
         M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
-        if (ratesReady && period != PERIOD_H1) {
-            for (int i = 0; i < recordCount; i++) {
-                bool positioned = this.prepareMarkerPosition(fromRecords[i], i, width, height, period, fromTiming);
-                if (!positioned && fromTiming != NULL) {
-                    fromTiming.countMarker(false);
-                }
+        if (ratesReady) {
+            // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
+            bool hourly = period == PERIOD_H1;
+            int targetCount = recordCount;
+            if (hourly) {
+                targetCount = this.hourRepresentatives.getCount();
             }
-        }
 
-        if (ratesReady && period == PERIOD_H1) {
-            for (int i = 0; i < this.hourRepresentatives.getCount(); i++) {
-                int markerIndex = this.hourRepresentatives.getRecordIndex(i);
-                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex, width, height, period, fromTiming);
+            for (int i = 0; i < targetCount; i++) {
+                int markerIndex = i;
+                if (hourly) {
+                    markerIndex = this.hourRepresentatives.getRecordIndex(i);
+                }
+
+                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
+                    width, height, period, fromTiming);
                 if (!positioned && fromTiming != NULL) {
                     fromTiming.countMarker(false);
                 }
