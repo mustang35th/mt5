@@ -31,9 +31,6 @@ public:
         this.panel = NULL;
         this.objectPrefix = "";
         this.entryVerticalLineEnabled = false;
-        this.lastBarTime = 0;
-        this.lastKnownTime = 0;
-        this.resolvedRunId = 0;
         this.lastUnavailableCount = -1;
     }
 
@@ -188,10 +185,7 @@ public:
         // 前回の足から読込範囲を決め、失敗時も同じ足では再読込しない。
         ulong nowTick = GetTickCount64();
         datetime refreshTime = this.getMarkerRefreshTime(nowTick);
-        datetime previousKnownTime = this.lastKnownTime;
-        this.sourceServer = fromSourceServer;
-        this.lastBarTime = fromBarTime;
-        this.lastKnownTime = fromKnownTime;
+        datetime previousKnownTime = this.markerReadState.beginRead(fromBarTime, fromKnownTime, fromSourceServer);
 
         long selectedRunId = 0;
         if (this.reloadMarkers(nowTick, refreshTime, previousKnownTime, selectedRunId)) {
@@ -259,23 +253,11 @@ private:
     /** 表示終了日の翌日を含まない時刻。 */
     datetime endTime;
 
-    /** 最後にDB読込を試みた表示足バー。 */
-    datetime lastBarTime;
-
-    /** 最後にDB検索へ渡した既知時刻。 */
-    datetime lastKnownTime;
-
-    /** 自動選択後に保持するRun。 */
-    long resolvedRunId;
-
     /** 条件に一致する全Runを毎回読み取る場合true。 */
     bool allRuns;
 
     /** LIVEまたはTESTER。 */
     string sourceMode;
-
-    /** 検索対象サーバー。 */
-    string sourceServer;
 
     /** 重複ログを抑える直前のエラー。 */
     string lastError;
@@ -294,20 +276,16 @@ private:
             return false;
         }
 
-        if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
+        ENUM_DATABASE_ALERT_READ_ACTION action = this.markerReadState.prepare(fromBarTime, fromKnownTime, fromSourceServer);
+        if (action == DATABASE_ALERT_READ_WAIT) {
             this.closeReader();
             ArrayFree(this.markers);
-            this.resolvedRunId = 0;
-            this.lastBarTime = 0;
-            this.sourceServer = "";
             this.drawer.clear();
             this.reportError("DBアラート表示はサーバー名・現在時刻の取得待ちです。");
             return false;
         }
 
-        bool contextChanged = this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
-            || fromBarTime < this.lastBarTime;
-        if (!contextChanged && this.lastBarTime == fromBarTime) {
+        if (action == DATABASE_ALERT_READ_SKIP) {
             if (this.entryVerticalLineEnabled) {
                 this.drawer.removeLiveEntryDuplicates(this.marketContext.timeFrame, fromBarTime);
             }
@@ -315,10 +293,9 @@ private:
             return false;
         }
 
-        if (contextChanged) {
+        if (action == DATABASE_ALERT_READ_RESET) {
             this.closeReader();
             ArrayFree(this.markers);
-            this.resolvedRunId = 0;
             this.lastUnavailableCount = -1;
         }
 
@@ -330,11 +307,7 @@ private:
      */
     bool reloadMarkers(const ulong fromNowTick, const datetime fromRefreshTime,
             const datetime fromPreviousKnownTime, long &fromSelectedRunId) {
-        long runId = this.config.runId;
-        if (!this.allRuns && runId == 0 && this.resolvedRunId > 0) {
-            runId = this.resolvedRunId;
-        }
-
+        long runId = this.markerReadState.getReadRunId(this.allRuns, this.config.runId);
         datetime readStart = 0;
         long maxId = 0;
         long schemaVersion = -1;
@@ -342,8 +315,8 @@ private:
         string error = "";
         bool success = this.ensureReader(error)
             && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
-                this.config.entryOnly, this.sourceMode, this.sourceServer, this.lastKnownTime,
-                this.marketContext.timeFrame, this.allRuns, fromRefreshTime, fromPreviousKnownTime,
+                this.config.entryOnly, this.sourceMode, this.markerReadState.getSourceServer(),
+                this.markerReadState.getKnownTime(), this.marketContext.timeFrame, this.allRuns, fromRefreshTime, fromPreviousKnownTime,
                 this.markerReadState.getMaxId(), this.markerReadState.getSchemaVersion(), fromSelectedRunId, loadedMarkers,
                 readStart, maxId, schemaVersion, error);
         if (!success) {
@@ -375,16 +348,16 @@ private:
             }
         }
 
-        if (this.lastError != "" || this.resolvedRunId != fromSelectedRunId
+        if (this.lastError != "" || this.markerReadState.getResolvedRunId() != fromSelectedRunId
                 || this.lastUnavailableCount != unavailableCount) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
                 fromSelectedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
-                ArraySize(this.markers), unavailableCount, this.sourceMode, this.sourceServer));
+                ArraySize(this.markers), unavailableCount, this.sourceMode, this.markerReadState.getSourceServer()));
         }
 
         this.lastError = "";
         this.lastUnavailableCount = unavailableCount;
-        this.resolvedRunId = fromSelectedRunId;
+        this.markerReadState.setResolvedRunId(fromSelectedRunId);
     }
 
     /**
@@ -415,8 +388,8 @@ private:
      * 初回・失敗後・時計巻戻し・テスター・Run未確定では全体読込にする。
      */
     datetime getMarkerRefreshTime(const ulong fromNowTick) {
-        return this.markerReadState.getRefreshTime(fromNowTick, this.lastBarTime, this.sourceMode,
-            this.allRuns, this.resolvedRunId, this.marketContext.timeFrame);
+        return this.markerReadState.getRefreshTime(fromNowTick, this.sourceMode,
+            this.allRuns, this.marketContext.timeFrame);
     }
 
     /**

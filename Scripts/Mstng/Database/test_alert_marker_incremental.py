@@ -14,14 +14,21 @@ from test_m5_observation_history_reader import method, run_csharp
 def read_state_fixture():
     """Run production state transitions; expose fields only for test assertions."""
     source = (display_tests.BASE / 'Indicator/ZigZagElliot/DatabaseAlertReadState.mqh').read_text(encoding='utf-8-sig')
-    fields = re.findall(r'^    (bool|long|ulong) (\w+);', source, re.M)
-    result = 'public class DatabaseAlertReadState {\n'
-    result += ''.join('public ' + kind + ' ' + name + ';\n' for kind, name in fields)
+    fields = re.findall(r'^    (bool|long|ulong|string|datetime) (\w+);', source, re.M)
+    header = 'public ' + source[source.index('enum ENUM_DATABASE_ALERT_READ_ACTION'):source.index('};') + 1]
+    result = '\npublic class DatabaseAlertReadState {\n'
+    result += ''.join('public ' + syntax(kind) + ' ' + name + ';\n' for kind, name in fields)
     result += 'int PeriodSeconds(int frame){return frame;}\n'
     result += 'public DatabaseAlertReadState(){' + syntax(method(source, 'DatabaseAlertReadState')) + '}\n'
-    for match in re.finditer(r'^    (void|long|datetime) (\w+)\(([^)]*)\)\s*\{', source, re.M):
-        result += 'public ' + syntax(match[0].strip()) + syntax(method(source, match[2])) + '}\n'
-    return result + '}\n'
+    # The shared method extractor recognizes primitive return types.
+    mapped = source.replace('ENUM_DATABASE_ALERT_READ_ACTION prepare(', 'int prepare(')
+    for match in re.finditer(r'^    (void|long|datetime|string|ENUM_DATABASE_ALERT_READ_ACTION) (\w+)\(([^)]*)\)\s*\{', source, re.M):
+        result += 'public ' + syntax(match[0].strip()) + syntax(method(mapped, match[2])) + '}\n'
+    return header + qualify_actions(result) + '}\n'
+
+
+def qualify_actions(source):
+    return re.sub(r'\bDATABASE_ALERT_READ_(\w+)', r'ENUM_DATABASE_ALERT_READ_ACTION.DATABASE_ALERT_READ_\1', source)
 
 
 def change_sql():
@@ -118,6 +125,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
             ("updateMarkerStatus", "void updateMarkerStatus(long fromSelectedRunId,string fromMethod)"),
         ):
             update += "}\n" + signature + "{" + syntax(method(display_tests.DISPLAY, name))
+        update = qualify_actions(update)
         update = update.replace("ArrayFree(this.markers)", "ArrayFree(ref this.markers)")
         update = update.replace("ZigZagElliotAlertHistoryMarker loadedMarkers[];",
                                 "ZigZagElliotAlertHistoryMarker[] loadedMarkers=new ZigZagElliotAlertHistoryMarker[0];")
@@ -171,8 +179,7 @@ public class Fixture {
  bool entryVerticalLineEnabled=true,readerConnected;public bool allRuns;
  Panel panel=new Panel();PanelData savedPanelData=new PanelData();
  int findAdjacentMarkerIndex(int index,int direction){return -1;}
- string sourceServer="",sourceMode="LIVE",lastError="";
- long lastBarTime,lastKnownTime,resolvedRunId;
+ string sourceMode="LIVE",lastError="";
  public long startTime,endTime;int lastUnavailableCount=-1;
  ulong tick=1000;public int redraws;bool failAllocation;
  ZigZagElliotAlertHistoryMarker[] markers=new ZigZagElliotAlertHistoryMarker[0];
@@ -217,6 +224,8 @@ public class Fixture {
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==3 && markerReadState.fullReadTick==783000 && markers.Length==0 && redraws==8,"failed merge cannot accept read metadata");
   failAllocation=false;tick=785000;update(1320,1370,"B");
   Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.getMaxId()==4 && markerReadState.fullReadTick==785000,"merge failure retries full");
+  update(1320,1360,"B");
+  Check(reader.refresh==0 && reader.requestedRun==0 && reader.previousKnown==1370,"known time rollback on same bar");
   return "PASS";
  }
  public string RunConnection(){
@@ -256,7 +265,6 @@ public class Marker { public long alertId,barTime; }
 public class Fixture {
  DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
  bool allRuns;string sourceMode="LIVE";
- long lastBarTime=1200,resolvedRunId=1;
  Context marketContext=new Context();Marker[] markers=new Marker[0];bool failAllocation;
  int PeriodSeconds(int frame){return frame;}
  int ArraySize<T>(T[] values){return values.Length;}
@@ -267,16 +275,20 @@ public class Fixture {
  bool mergeMarkerChanges(Marker[] fromMarkers,long fromReadStart){
 '''+merge+r'''}
  public string Run(){
+  markerReadState.beginRead(1200,1250,"A");
+  markerReadState.setResolvedRunId(1);
+  Check(markerReadState.getReadRunId(false,0)==1 && markerReadState.getReadRunId(false,8)==8
+        && markerReadState.getReadRunId(true,0)==0,"automatic, fixed and all runs");
   markerReadState.accept(10,3,0,1000);
   Check(getMarkerRefreshTime(600999)==1140,"tail before fixed deadline");
   Check(getMarkerRefreshTime(601000)==0 && getMarkerRefreshTime(999)==0,"deadline and tick rollback");
   markerReadState.invalidate();Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerReadState.accept(10,3,0,1000);
   sourceMode="TESTER";Check(getMarkerRefreshTime(2000)==0,"tester full");sourceMode="LIVE";
-  resolvedRunId=0;Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
+  markerReadState.setResolvedRunId(0);Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
   Check(getMarkerRefreshTime(2000)==1140,"all runs can use delta");
-  lastBarTime=0;Check(getMarkerRefreshTime(2000)==0,"missing previous bar");
-  lastBarTime=60;Check(getMarkerRefreshTime(2000)==0,"no preceding positive bar");
-  lastBarTime=1200;marketContext.timeFrame=0;Check(getMarkerRefreshTime(2000)==0,"invalid period");marketContext.timeFrame=60;
+  markerReadState.lastBarTime=0;Check(getMarkerRefreshTime(2000)==0,"missing previous bar");
+  markerReadState.lastBarTime=60;Check(getMarkerRefreshTime(2000)==0,"no preceding positive bar");
+  markerReadState.lastBarTime=1200;marketContext.timeFrame=0;Check(getMarkerRefreshTime(2000)==0,"invalid period");marketContext.timeFrame=60;
   var first=new Marker{alertId=1,barTime=100};var old=new Marker{alertId=2,barTime=200};
   markers=new[]{first,old,new Marker{alertId=3,barTime=200}};
   var replacement=new Marker{alertId=4,barTime=200};

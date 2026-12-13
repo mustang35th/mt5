@@ -8,8 +8,18 @@
 #define MSTNG_DATABASE_ALERT_READ_STATE_MQH
 
 /**
- * 保存アラートの差分読込可否と、正常反映済みSnapshotの情報を保持する。
- * マーカー・DB接続・Run選択は所有せず、読込と反映の結果を呼出側から受け取る。
+ * 保存アラートの読込前に必要な処理。
+ */
+enum ENUM_DATABASE_ALERT_READ_ACTION {
+    DATABASE_ALERT_READ_WAIT,
+    DATABASE_ALERT_READ_SKIP,
+    DATABASE_ALERT_READ_RESET,
+    DATABASE_ALERT_READ_UPDATE
+};
+
+/**
+ * 保存アラートの読込条件と、正常反映済みのSnapshot情報を保持する。
+ * 同一足の再試行を防ぐため、読込を試みた時刻は成功時の情報と区別する。
  */
 class DatabaseAlertReadState {
 public:
@@ -17,10 +27,94 @@ public:
      * 一覧を未取得の状態にする。
      */
     DatabaseAlertReadState() {
+        this.lastBarTime = 0;
+        this.lastKnownTime = 0;
+        this.resolvedRunId = 0;
+        this.sourceServer = "";
         this.cacheValid = false;
         this.maxId = 0;
         this.schemaVersion = -1;
         this.fullReadTick = 0;
+    }
+
+    /**
+     * 参照元の変化を同一足判定より優先し、必要なら自動選択Runを解除する。
+     */
+    ENUM_DATABASE_ALERT_READ_ACTION prepare(const datetime fromBarTime, const datetime fromKnownTime,
+            const string fromSourceServer) {
+        if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
+            this.resolvedRunId = 0;
+            this.lastBarTime = 0;
+            this.sourceServer = "";
+            this.invalidate();
+
+            return DATABASE_ALERT_READ_WAIT;
+        }
+
+        if (this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
+                || fromBarTime < this.lastBarTime) {
+            this.resolvedRunId = 0;
+            this.invalidate();
+
+            return DATABASE_ALERT_READ_RESET;
+        }
+
+        if (this.lastBarTime == fromBarTime) {
+            return DATABASE_ALERT_READ_SKIP;
+        }
+
+        return DATABASE_ALERT_READ_UPDATE;
+    }
+
+    /**
+     * 読込範囲の決定後に今回の試行を記録し、差分検索用の前回既知時刻を返す。
+     */
+    datetime beginRead(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
+        datetime previousKnownTime = this.lastKnownTime;
+        this.sourceServer = fromSourceServer;
+        this.lastBarTime = fromBarTime;
+        this.lastKnownTime = fromKnownTime;
+
+        return previousKnownTime;
+    }
+
+    /**
+     * 全Run・指定Runの設定を優先し、自動選択時だけ前回のRunを引き継ぐ。
+     */
+    long getReadRunId(const bool fromAllRuns, const long fromConfiguredRunId) {
+        if (!fromAllRuns && fromConfiguredRunId == 0 && this.resolvedRunId > 0) {
+            return this.resolvedRunId;
+        }
+
+        return fromConfiguredRunId;
+    }
+
+    /**
+     * 検索対象のサーバーを返す。
+     */
+    string getSourceServer() {
+        return this.sourceServer;
+    }
+
+    /**
+     * 今回の検索に使う既知時刻を返す。
+     */
+    datetime getKnownTime() {
+        return this.lastKnownTime;
+    }
+
+    /**
+     * 前回反映したRunを返す。
+     */
+    long getResolvedRunId() {
+        return this.resolvedRunId;
+    }
+
+    /**
+     * 読込結果を反映したRunを次回の検索用に記録する。
+     */
+    void setResolvedRunId(const long fromRunId) {
+        this.resolvedRunId = fromRunId;
     }
 
     /**
@@ -63,25 +157,36 @@ public:
      * 通常は前回表示足から一つ前の足まで読み直し、10分経過後は全体照合する。
      * 初回・失敗後・時計巻戻し・テスター・Run未確定では0を返して全体読込にする。
      */
-    datetime getRefreshTime(const ulong fromNowTick, const datetime fromLastBarTime,
-            const string fromSourceMode, const bool fromAllRuns, const long fromResolvedRunId,
-            const ENUM_TIMEFRAMES fromTimeFrame) {
-        if (!this.cacheValid || fromSourceMode == "TESTER" || fromLastBarTime <= 0
-                || (!fromAllRuns && fromResolvedRunId <= 0)
+    datetime getRefreshTime(const ulong fromNowTick, const string fromSourceMode,
+            const bool fromAllRuns, const ENUM_TIMEFRAMES fromTimeFrame) {
+        if (!this.cacheValid || fromSourceMode == "TESTER" || this.lastBarTime <= 0
+                || (!fromAllRuns && this.resolvedRunId <= 0)
                 || fromNowTick < this.fullReadTick
                 || fromNowTick - this.fullReadTick >= 600000) {
             return 0;
         }
 
         int seconds = PeriodSeconds(fromTimeFrame);
-        if (seconds <= 0 || fromLastBarTime <= seconds) {
+        if (seconds <= 0 || this.lastBarTime <= seconds) {
             return 0;
         }
 
-        return fromLastBarTime - seconds;
+        return this.lastBarTime - seconds;
     }
 
 private:
+    /** 最後にDB読込を試みた表示足バー。 */
+    datetime lastBarTime;
+
+    /** 最後にDB検索へ渡した既知時刻。 */
+    datetime lastKnownTime;
+
+    /** 自動選択後に保持するRun。 */
+    long resolvedRunId;
+
+    /** 検索対象サーバー。 */
+    string sourceServer;
+
     /** 前回の一覧取得とキャッシュ反映が成功した場合true。 */
     bool cacheValid;
 
