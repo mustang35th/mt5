@@ -299,25 +299,34 @@ private:
     }
 
     /**
+     * 今回の検索設定と前回成功時の差分情報からマーカー読込条件を組み立てる。
+     * 今回の既知時刻はbeginRead後の値を使い、前回の既知時刻とは区別する。
+     */
+    void buildMarkerReadRequest(const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
+            AlertMarkerReadRequest &fromRequest) {
+        fromRequest.symbol = this.marketContext.symbolName;
+        fromRequest.runId = this.markerReadState.getReadRunId(this.allRuns, this.config.runId);
+        fromRequest.startTime = this.startTime;
+        fromRequest.endTime = this.endTime;
+        fromRequest.entryOnly = this.config.entryOnly;
+        fromRequest.sourceMode = this.sourceMode;
+        fromRequest.sourceServer = this.markerReadState.getSourceServer();
+        fromRequest.knownTime = this.markerReadState.getKnownTime();
+        fromRequest.timeFrame = this.marketContext.timeFrame;
+        fromRequest.allRuns = this.allRuns;
+        fromRequest.refreshTime = fromRefreshTime;
+        fromRequest.previousKnownTime = fromPreviousKnownTime;
+        fromRequest.previousMaxId = this.markerReadState.getMaxId();
+        fromRequest.previousSchemaVersion = this.markerReadState.getSchemaVersion();
+    }
+
+    /**
      * 対象Runの差分を読み込み、マーカー配列への反映に成功した場合だけ読込位置を確定する。
      */
     bool reloadMarkers(const ulong fromNowTick, const datetime fromRefreshTime,
             const datetime fromPreviousKnownTime, long &fromSelectedRunId) {
         AlertMarkerReadRequest request;
-        request.symbol = this.marketContext.symbolName;
-        request.runId = this.markerReadState.getReadRunId(this.allRuns, this.config.runId);
-        request.startTime = this.startTime;
-        request.endTime = this.endTime;
-        request.entryOnly = this.config.entryOnly;
-        request.sourceMode = this.sourceMode;
-        request.sourceServer = this.markerReadState.getSourceServer();
-        request.knownTime = this.markerReadState.getKnownTime();
-        request.timeFrame = this.marketContext.timeFrame;
-        request.allRuns = this.allRuns;
-        request.refreshTime = fromRefreshTime;
-        request.previousKnownTime = fromPreviousKnownTime;
-        request.previousMaxId = this.markerReadState.getMaxId();
-        request.previousSchemaVersion = this.markerReadState.getSchemaVersion();
+        this.buildMarkerReadRequest(fromRefreshTime, fromPreviousKnownTime, request);
 
         AlertMarkerReadResult result;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];

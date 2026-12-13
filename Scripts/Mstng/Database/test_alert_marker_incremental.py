@@ -121,6 +121,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
         update = update.replace("previousKnownTime, selectedRunId)", "previousKnownTime, ref selectedRunId)")
         for name, signature in (
             ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer)"),
+            ("buildMarkerReadRequest", "void buildMarkerReadRequest(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadRequest fromRequest)"),
             ("reloadMarkers", "bool reloadMarkers(ulong fromNowTick,long fromRefreshTime,long fromPreviousKnownTime,ref long fromSelectedRunId)"),
             ("updateMarkerStatus", "void updateMarkerStatus(long fromSelectedRunId,string fromMethod)"),
         ):
@@ -214,6 +215,16 @@ public class Fixture {
   reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=1,barTime=100}};
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==0 && markerReadState.getSchemaVersion()==-1,"initial state");
   update(1200,1250,"A");Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.fullReadTick==1000 && markers.Length==1,"initial full");
+  var request=new AlertMarkerReadRequest();
+  startTime=100;endTime=2000;
+  buildMarkerReadRequest(1140,1190,request);
+  Check(request.symbol=="USDJPY" && request.timeFrame==60 && request.sourceMode=="LIVE" && request.sourceServer=="A","source");
+  Check(request.runId==1 && !request.allRuns && request.entryOnly && request.startTime==100 && request.endTime==2000,"automatic Run and filters");
+  Check(request.refreshTime==1140 && request.previousKnownTime==1190 && request.knownTime==1250 &&
+   request.previousMaxId==1 && request.previousSchemaVersion==3,"snapshot and clock boundaries");
+  config.runId=42;buildMarkerReadRequest(0,0,request);Check(request.runId==42,"configured Run before cached Run");
+  config.runId=0;allRuns=true;buildMarkerReadRequest(0,0,request);Check(request.runId==0 && request.allRuns,"all Runs");
+  startTime=endTime=0;allRuns=false;
   update(1200,1255,"A");Check(reader.calls==1 && redraws==1,"same bar skips DB");
   tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
   update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
