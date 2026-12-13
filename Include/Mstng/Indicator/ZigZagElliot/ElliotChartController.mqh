@@ -91,73 +91,17 @@ public:
             return false;
         }
 
-        bool isTester = Util::isStrategyTester();
-        this.slowTimingEnabled = !isTester;
-        this.marketContext = fromMarketContext;
-        this.m1EntryBackground.initialize(this.marketContext.symbolName,
-            this.marketContext.timeFrame == PERIOD_M1 && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
-            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE)));
-
-        this.logger.setLevel(LOG_INFO);
-        this.logger.setMarketContext(this.marketContext);
-        this.elliotHigherTimeFrameDisplayCount =
-            fromElliotHigherTimeFrameDisplayCount;
-        this.elliotInfoVisible = true;
-        this.elliotInfoSimple = true;
-        this.infoRightDistance = fromInfoRightDistance;
-        if (this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
-            this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
-        }
-
-        this.elliotParentInfoVisible = fromParentInfoVisible;
-        this.elliotParentDisplayRange = fromParentDisplayRange;
-        this.draw.setInfoRightDistance(this.infoRightDistance);
-        this.lastHorizontalView.valid = false;
-
-        this.gmmaIndicator = new GmmaIndicator(this.marketContext);
-
-        if (this.gmmaIndicator == NULL) {
+        this.initializeDisplaySettings(fromMarketContext, fromElliotHigherTimeFrameDisplayCount,
+            fromInfoRightDistance, fromParentInfoVisible, fromParentDisplayRange);
+        if (!this.initializeGmma(fromOscillatorHandlePool)
+                || !this.initializeEma200(fromOscillatorHandlePool)
+                || !this.initializeJapanTimeAxis()
+                || !this.verticalFit.initialize(this.elliotHigherTimeFrameDisplayCount)) {
             return false;
         }
 
-        this.gmmaIndicator.init(fromOscillatorHandlePool);
-        this.ema200Indicator = new Ema200Indicator(this.marketContext);
-
-        if (this.ema200Indicator == NULL) {
-            return false;
-        }
-
-        this.ema200Indicator.init(fromOscillatorHandlePool);
-        this.ema200Indicator.setReservedRightWidth(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
-        );
-        this.japanTimeAxisView =
-            new JapanTimeAxisView(this.marketContext);
-
-        if (this.japanTimeAxisView == NULL) {
-            return false;
-        }
-
-        this.japanTimeAxisView.setRemainingXDistance(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance)
-        );
-        this.japanTimeAxisView.create();
-        this.timeAxisFullUpdatePending = false;
-        this.lastTimeAxisFullUpdateTick = GetTickCount64();
-        if (!this.verticalFit.initialize(this.elliotHigherTimeFrameDisplayCount)) {
-            return false;
-        }
-
-        this.buttons.createElliotInfoButton(this.infoRightDistance, this.elliotInfoVisible);
-        this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.elliotInfoSimple);
-        this.buttons.createElliotVerticalFitButton(
-            this.infoRightDistance, this.verticalFit.isEnabled());
-
-        DrawProperties displayProperties;
-        this.processingTimeDraw.initialize(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance),
-            displayProperties.elliotFontFace
-        );
+        this.initializeButtons();
+        this.initializeProcessingTimeDraw();
 
         return true;
     }
@@ -595,6 +539,111 @@ private:
 
     /** 操作ボタンの描画と差分キャッシュ。 */
     DrawElliotButtons buttons;
+
+    /**
+     * チャートの表示条件、M1背景、情報欄の余白と親波表示を初期化する。
+     */
+    void initializeDisplaySettings(MarketContext &fromMarketContext, const int fromElliotHigherTimeFrameDisplayCount,
+            const int fromInfoRightDistance, const bool fromParentInfoVisible,
+            const ElliotParentDisplayRange fromParentDisplayRange) {
+        bool isTester = Util::isStrategyTester();
+        this.slowTimingEnabled = !isTester;
+        this.marketContext = fromMarketContext;
+        this.m1EntryBackground.initialize(this.marketContext.symbolName,
+            this.marketContext.timeFrame == PERIOD_M1 && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
+            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE)));
+
+        this.logger.setLevel(LOG_INFO);
+        this.logger.setMarketContext(this.marketContext);
+        this.elliotHigherTimeFrameDisplayCount =
+            fromElliotHigherTimeFrameDisplayCount;
+        this.elliotInfoVisible = true;
+        this.elliotInfoSimple = true;
+        this.infoRightDistance = fromInfoRightDistance;
+        if (this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
+            this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
+        }
+
+        this.elliotParentInfoVisible = fromParentInfoVisible;
+        this.elliotParentDisplayRange = fromParentDisplayRange;
+        this.draw.setInfoRightDistance(this.infoRightDistance);
+        this.lastHorizontalView.valid = false;
+    }
+
+    /**
+     * 共有ハンドルを使用するGMMA表示を初期化する。
+     */
+    bool initializeGmma(OscillatorHandlePool *fromOscillatorHandlePool) {
+        this.gmmaIndicator = new GmmaIndicator(this.marketContext);
+
+        if (this.gmmaIndicator == NULL) {
+            return false;
+        }
+
+        this.gmmaIndicator.init(fromOscillatorHandlePool);
+
+        return true;
+    }
+
+    /**
+     * EMA200表示を初期化し、右側の情報欄と重ならない幅を確保する。
+     */
+    bool initializeEma200(OscillatorHandlePool *fromOscillatorHandlePool) {
+        this.ema200Indicator = new Ema200Indicator(this.marketContext);
+
+        if (this.ema200Indicator == NULL) {
+            return false;
+        }
+
+        this.ema200Indicator.init(fromOscillatorHandlePool);
+        this.ema200Indicator.setReservedRightWidth(
+            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
+        );
+
+        return true;
+    }
+
+    /**
+     * 日本時間軸を作成し、次回の全体更新の基準時刻を記録する。
+     */
+    bool initializeJapanTimeAxis() {
+        this.japanTimeAxisView =
+            new JapanTimeAxisView(this.marketContext);
+
+        if (this.japanTimeAxisView == NULL) {
+            return false;
+        }
+
+        this.japanTimeAxisView.setRemainingXDistance(
+            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance)
+        );
+        this.japanTimeAxisView.create();
+        this.timeAxisFullUpdatePending = false;
+        this.lastTimeAxisFullUpdateTick = GetTickCount64();
+
+        return true;
+    }
+
+    /**
+     * 表示設定と上下FITの初期状態を操作ボタンへ反映する。
+     */
+    void initializeButtons() {
+        this.buttons.createElliotInfoButton(this.infoRightDistance, this.elliotInfoVisible);
+        this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.elliotInfoSimple);
+        this.buttons.createElliotVerticalFitButton(
+            this.infoRightDistance, this.verticalFit.isEnabled());
+    }
+
+    /**
+     * 情報欄と同じ余白とフォントで処理時間表示を初期化する。
+     */
+    void initializeProcessingTimeDraw() {
+        DrawProperties displayProperties;
+        this.processingTimeDraw.initialize(
+            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance),
+            displayProperties.elliotFontFace
+        );
+    }
 
     /**
      * 横方向の表示条件が変わった場合だけ、取得済みEMAの文字位置を更新する。
