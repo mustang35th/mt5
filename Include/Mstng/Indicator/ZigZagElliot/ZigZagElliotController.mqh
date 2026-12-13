@@ -944,8 +944,8 @@ private:
         }
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        ZigZagElliotPanelInteraction::onObjectClick(this.elliotPanel.getObjectPrefix() + "Live", this.elliotPanel,
-            this.databaseAlertDisplayController, this.m5ObservationDisplayController, this.chartController);
+        ZigZagElliotPanelInteraction::returnToLive(this.elliotPanel,
+            this.m5ObservationDisplayController, this.chartController);
         this.panelIdleReturn.reset();
     }
 

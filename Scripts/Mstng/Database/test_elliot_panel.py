@@ -718,12 +718,16 @@ public class LayoutFixture : MqlApi {
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
         interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
-        interaction_body = syntax(method(interaction, "onObjectClick"))
-        interaction_body = re.sub(r"\bELLIOT_PANEL_ACTION_(\w+)\b", r"DrawElliotPanel.ELLIOT_PANEL_ACTION_\1", interaction_body)
-        interaction_fixture = """public class ZigZagElliotPanelInteraction : MqlApi {
-public static bool onObjectClick(string fromObjectName,DrawElliotPanel fromPanel,
-EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart) {
-""" + interaction_body + "}}\n"
+        interaction_fixture = "public class ZigZagElliotPanelInteraction : MqlApi {"
+        for name, signature in (
+            ("onObjectClick", "bool onObjectClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart)"),
+            ("returnToLive", "void returnToLive(DrawElliotPanel fromPanel,EventDependency fromObservations,EventDependency fromChart)"),
+            ("completePanelAction", "void completePanelAction(int fromAction,DrawElliotPanel fromPanel,EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart)"),
+        ):
+            action = syntax(method(interaction, name))
+            action = re.sub(r"\bELLIOT_PANEL_ACTION_(\w+)\b", r"DrawElliotPanel.ELLIOT_PANEL_ACTION_\1", action)
+            interaction_fixture += "public static " + signature + "{" + action + "}\n"
+        interaction_fixture += "}\n"
         source = (self.panel_source() + redraw_batch_fixture() + schedule_fixture()
                   + scoped_class_fixture(controller, "ZigZagElliotDrawBatch") + r'''
 public class ElliotAll {}
@@ -828,6 +832,17 @@ public class EventFixture : MqlApi {
             Check(ZigZagElliotPanelInteraction.onObjectClick("Panel-Previous",panel,alerts,observations,null),"failed alert navigation consumes click");
         }
         Check(panel.getSavedTime()==savedTime && observations.navigations==0,"failed navigation keeps selection without observation fallback");
+        ResetCounts();
+        alertData.allowLive=true;panel.showSaved(alertData);ResetCounts();
+        using(var batch=new ZigZagElliotDrawBatch(panel)) {
+            ZigZagElliotPanelInteraction.returnToLive(panel,observations,alerts);
+        }
+        Check(!panel.isSavedMode() && DrawPasses==1 && RedrawCalls==1,"idle return synchronizes in one drawing pass");
+        panel.showSaved(alertData);ResetCounts();
+        using(var batch=new ZigZagElliotDrawBatch(panel)) {
+            ZigZagElliotPanelInteraction.onObjectClick("Panel-Live",panel,alerts,observations,alerts);
+        }
+        Check(!panel.isSavedMode() && DrawPasses==1 && RedrawCalls==1,"manual return also synchronizes once");
         ResetCounts();
         Check(!ZigZagElliotPanelInteraction.onObjectClick("Other",panel,alerts,observations,null),"unhandled click falls through");
         Check(!ZigZagElliotPanelInteraction.onObjectClick("Other",null,null,null,null),"missing dependencies are safe");

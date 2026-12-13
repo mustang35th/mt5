@@ -35,28 +35,7 @@ public:
         if (fromPanel != NULL) {
             ENUM_ELLIOT_PANEL_ACTION action = fromPanel.onObjectClick(fromObjectName);
             if (action != ELLIOT_PANEL_ACTION_NONE) {
-                if (fromDatabaseAlerts != NULL && fromPanel.getSavedAlertId() > 0) {
-                    if (action == ELLIOT_PANEL_ACTION_PREVIOUS) {
-                        fromDatabaseAlerts.navigatePanel(-1);
-                    } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
-                        fromDatabaseAlerts.navigatePanel(1);
-                    }
-                } else if (fromObservations != NULL) {
-                    if (action == ELLIOT_PANEL_ACTION_PREVIOUS) {
-                        fromObservations.navigatePanel(-1);
-                    } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
-                        fromObservations.navigatePanel(1);
-                    } else {
-                        fromObservations.redraw();
-                    }
-                }
-
-                if (fromChart != NULL) {
-                    fromChart.syncElliotPanelState();
-                }
-
-                fromPanel.draw();
-                DrawChartRedrawBatch::request(0);
+                completePanelAction(action, fromPanel, fromDatabaseAlerts, fromObservations, fromChart);
 
                 return true;
             }
@@ -84,6 +63,50 @@ public:
         }
 
         return false;
+    }
+
+    /**
+     * 現在表示へ戻す。手動操作と同じ状態切替と表示同期を使う。
+     */
+    static void returnToLive(DrawElliotPanel *fromPanel, M5ObservationDisplayController *fromObservations,
+            ElliotChartController *fromChart) {
+        if (fromPanel == NULL || !fromPanel.canReturnToLive()) {
+            return;
+        }
+
+        fromPanel.showLive();
+        completePanelAction(ELLIOT_PANEL_ACTION_HANDLED, fromPanel, NULL, fromObservations, fromChart);
+    }
+
+private:
+    /**
+     * パネル操作後に移動先の履歴、マーカー選択とチャート表示を同期する。
+     */
+    static void completePanelAction(const ENUM_ELLIOT_PANEL_ACTION fromAction, DrawElliotPanel *fromPanel,
+            DatabaseAlertDisplayController *fromDatabaseAlerts, M5ObservationDisplayController *fromObservations,
+            ElliotChartController *fromChart) {
+        if (fromDatabaseAlerts != NULL && fromPanel.getSavedAlertId() > 0) {
+            if (fromAction == ELLIOT_PANEL_ACTION_PREVIOUS) {
+                fromDatabaseAlerts.navigatePanel(-1);
+            } else if (fromAction == ELLIOT_PANEL_ACTION_NEXT) {
+                fromDatabaseAlerts.navigatePanel(1);
+            }
+        } else if (fromObservations != NULL) {
+            if (fromAction == ELLIOT_PANEL_ACTION_PREVIOUS) {
+                fromObservations.navigatePanel(-1);
+            } else if (fromAction == ELLIOT_PANEL_ACTION_NEXT) {
+                fromObservations.navigatePanel(1);
+            } else {
+                fromObservations.redraw();
+            }
+        }
+
+        if (fromChart != NULL) {
+            fromChart.syncElliotPanelState();
+        }
+
+        fromPanel.draw();
+        DrawChartRedrawBatch::request(0);
     }
 };
 

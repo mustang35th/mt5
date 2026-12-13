@@ -50,7 +50,7 @@ public class Config {public int savedPanelAutoReturnSeconds=30;}
 public class ZigZagElliotDrawBatch {public ZigZagElliotDrawBatch(DrawElliotPanel panel){}}
 public class ZigZagElliotPanelInteraction {
  public static int calls;
- public static void onObjectClick(string name,DrawElliotPanel panel,object db,object obs,object chart){calls++;panel.onObjectClick(name);}
+ public static void returnToLive(DrawElliotPanel panel,object obs,object chart){calls++;panel.showLive();}
 }
 public class Controller {
  public static ulong now;
