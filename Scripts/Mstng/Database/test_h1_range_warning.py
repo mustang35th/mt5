@@ -146,6 +146,9 @@ public class Fixture {
             self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P75;")
             strategy = (BASE / f"ExpertAdvisor/ExpertAdvisorMtf3In3{frame}Indicator.mqh").read_text(encoding="utf-8-sig")
             body = warning_syntax(method(strategy, "isTimeFrameEntryConditionMatched"))
+            body = body.replace("ZigZagElliotEntryPolicy policy;", "").replace(f"policy.load{frame}();", "")
+            for field, value in re.findall(r"this\.(\w+)\s*=\s*(\w+);", method(policy, "load" + frame)):
+                body = body.replace("policy." + field, value)
             return body.replace("Mtf3In3IndicatorEntryFilter.", "").replace("this.logger, fromRejectReason", "this.logger, ref fromRejectReason")
 
         shared = (BASE / "ExpertAdvisor/Mtf3In3IndicatorEntryFilter.mqh").read_text(encoding="utf-8-sig")

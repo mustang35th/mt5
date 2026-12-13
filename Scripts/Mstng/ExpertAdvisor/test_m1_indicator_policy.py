@@ -83,6 +83,7 @@ public class Legacy : Api {
         decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
         gmma = (ROOT / 'Include/Mstng/Oscillator/Gmma.mqh').read_text(encoding='utf-8-sig')
         common = (DIRECTORY / 'ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
+        policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
         shared = (DIRECTORY / 'Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
         abstract = (DIRECTORY / 'AbstractExpertAdvisor.mqh').read_text(encoding='utf-8-sig')
         result = (DIRECTORY / 'Mtf3In3AlertResult.mqh').read_text(encoding='utf-8-sig')
@@ -93,6 +94,10 @@ public class Legacy : Api {
 
         def wrap(text, name, signature):
             body = syntax(method(text.replace('Mtf3In3JudgeStep', 'int'), name))
+            if name == 'evaluateEma200JudgeStep':
+                body = body.replace('ZigZagElliotEntryPolicy policy;', '').replace('policy.loadM1();', '')
+                for field, value in re.findall(r'this\.(\w+)\s*=\s*(\w+);', method(policy, 'loadM1')):
+                    body = body.replace('policy.' + field, value)
             body = re.sub(r'\b(Elliot|ElliotAll|OscillatorHandlePool)\s*\*', r'\1 ', body)
             body = body.replace('ENUM_TIMEFRAMES timeFrames[]', 'int[] timeFrames')
             body = body.replace('ENUM_TIMEFRAMES', 'int').replace('Mtf3In3JudgeStep', 'int')
@@ -332,11 +337,11 @@ public class Strategy : Legacy {
         self.assertRegex(policy, r'const bool ZZE_M1_H4_EMA200_FILTER_ENABLED\s*=\s*true;')
         self.assertNotIn('m1H4Ema200EntryPolicy=', controller)
         for value in ('MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H4_EMA_SIGNAL_H1_RANGE_V46',
-                      'getEma200Policy(ZZE_M1_H4_EMA200_FILTER_ENABLED)', 'return "H1_ONLY"', 'return "H1_H4"',
+                      'policy.loadM1();', 'getEma200Policy(policy.requireH4Ema200)', 'return "H1_ONLY"', 'return "H1_H4"',
                       'm1Ema200DirectionPolicy=" + ema200Policy', 'm1Ema200SignalPolicy=" + ema200Policy',
                       'm1H4Ema200FilterEnabled=',
                       'm1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY',
-                      'getRangeFilterText("m1", ZZE_M1_H1_RANGE_FILTER_ENABLED, ZZE_M1_H1_RANGE_FILTER_MODE)',
+                      'getRangeFilterText("m1", policy.limitH1Range, policy.rangeMode)',
                       'H1RangeFilterEnabled=', 'H1RangeFilterMode=', 'H1RangeFilterStatisticsPeriod=',
                       'H1RangeFilterPolicy=ADOPTED_PARENT_135_SAME_DIRECTION_NATIVE_GTE_UNKNOWN_ALLOW',
                       'm1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY', 'm1GmmaCondition=M1_TREND_CROSS_2', 'm1M5GmmaRequired=false',

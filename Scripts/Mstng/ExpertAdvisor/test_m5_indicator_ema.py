@@ -93,6 +93,10 @@ public class Legacy : Api {
 
         def adapted(source, name):
             body = syntax(method(source.replace('Mtf3In3JudgeStep', 'int'), name))
+            if name == 'evaluateEma200JudgeStep':
+                body = body.replace('ZigZagElliotEntryPolicy policy;', '').replace('policy.loadM5();', '')
+                for field, value in re.findall(r'this\.(\w+)\s*=\s*(\w+);', method(policy, 'loadM5')):
+                    body = body.replace('policy.' + field, value)
             body = body.replace('Elliot *h4', 'Elliot h4')
             body = body.replace('Mtf3In3HigherTimeFrameDecision decision;',
                                 'Mtf3In3HigherTimeFrameDecision decision=new Mtf3In3HigherTimeFrameDecision();')

@@ -44,17 +44,19 @@ public:
         inputText += "|h1DirectionCorrectionEnabled="
             + (string)fromConfig.h1DirectionCorrectionEnabled;
         if (fromTimeFrame == PERIOD_M1) {
+            ZigZagElliotEntryPolicy policy;
+            policy.loadM1();
             inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
             inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-            string ema200Policy = getEma200Policy(ZZE_M1_H4_EMA200_FILTER_ENABLED);
+            string ema200Policy = getEma200Policy(policy.requireH4Ema200);
             inputText += "|m1Ema200DirectionPolicy=" + ema200Policy;
             inputText += "|m1Ema200SignalPolicy=" + ema200Policy;
-            inputText += "|m1H4Ema200FilterEnabled=" + (string)ZZE_M1_H4_EMA200_FILTER_ENABLED;
+            inputText += "|m1H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
             inputText += "|m1Ema200DistancePolicy=NONE";
             inputText += "|m1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY";
             inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
             inputText += "|m1M5GmmaRequired=false";
-            inputText += getRangeFilterText("m1", ZZE_M1_H1_RANGE_FILTER_ENABLED, ZZE_M1_H1_RANGE_FILTER_MODE);
+            inputText += getRangeFilterText("m1", policy.limitH1Range, policy.rangeMode);
             inputText += "|m1CurrencyStrengthGapDirectionMode="
                 + IntegerToString((int)fromConfig.m1CurrencyStrengthGapDirectionMode);
             if (fromConfig.isLongMediumGapDirectionEnabled(PERIOD_M1)) {
@@ -80,10 +82,12 @@ public:
             inputText += "|m5D1ToM5EntryPolicyEnabled="
                 + (string)fromConfig.m5D1ToM5EntryPolicyEnabled;
             if (fromConfig.m5D1ToM5EntryPolicyEnabled) {
+                ZigZagElliotEntryPolicy policy;
+                policy.loadM5();
                 inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
-                inputText += "|m5Ema200ConfirmationMode=" + getEma200Policy(ZZE_M5_H4_EMA200_FILTER_ENABLED);
-                inputText += "|m5H4Ema200FilterEnabled=" + (string)ZZE_M5_H4_EMA200_FILTER_ENABLED;
-                inputText += getRangeFilterText("m5", ZZE_M5_H1_RANGE_FILTER_ENABLED, ZZE_M5_H1_RANGE_FILTER_MODE);
+                inputText += "|m5Ema200ConfirmationMode=" + getEma200Policy(policy.requireH4Ema200);
+                inputText += "|m5H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
+                inputText += getRangeFilterText("m5", policy.limitH1Range, policy.rangeMode);
                 inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
                 inputText += "|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";
                 inputText += "|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";

@@ -27,4 +27,37 @@ const bool ZZE_M5_H1_RANGE_FILTER_ENABLED = true;
 /** 通常版M5の銘柄・親波番号別の閾値。M1とは独立して選択する。 */
 const H1RangeWarningMode ZZE_M5_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P75;
 
+/**
+ * 通常版の売買判定とRun保存で共有する、時間足ごとのエントリー条件。
+ * Monitorは通常版M1と同じ設定を使用する。
+ */
+struct ZigZagElliotEntryPolicy {
+    /** シグナル成立前にH4実測EMA200の方向一致を要求する。 */
+    bool requireH4Ema200;
+
+    /** 初回成立後にH1親波の値幅を制限する。 */
+    bool limitH1Range;
+
+    /** H1親波の統計閾値方式。 */
+    H1RangeWarningMode rangeMode;
+
+    /**
+     * M1の判定・保存に使う全項目を設定する。
+     */
+    void loadM1() {
+        this.requireH4Ema200 = ZZE_M1_H4_EMA200_FILTER_ENABLED;
+        this.limitH1Range = ZZE_M1_H1_RANGE_FILTER_ENABLED;
+        this.rangeMode = ZZE_M1_H1_RANGE_FILTER_MODE;
+    }
+
+    /**
+     * M5の判定・保存に使う全項目を設定する。
+     */
+    void loadM5() {
+        this.requireH4Ema200 = ZZE_M5_H4_EMA200_FILTER_ENABLED;
+        this.limitH1Range = ZZE_M5_H1_RANGE_FILTER_ENABLED;
+        this.rangeMode = ZZE_M5_H1_RANGE_FILTER_MODE;
+    }
+};
+
 #endif // MSTNG_ZIG_ZAG_ELLIOT_ENTRY_POLICY_MQH

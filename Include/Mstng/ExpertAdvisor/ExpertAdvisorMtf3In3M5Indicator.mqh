@@ -50,16 +50,22 @@ protected:
      * H1・H4のEMA200方向をシグナル回数の加算前に確認する。
      */
     virtual Mtf3In3JudgeStep evaluateEma200JudgeStep() override {
+        ZigZagElliotEntryPolicy policy;
+        policy.loadM5();
+
         return Mtf3In3IndicatorEntryFilter::evaluateEma200(this.isTimeFrameEma200ConditionMatched(),
-            ZZE_M5_H4_EMA200_FILTER_ENABLED, this.getSourceElliotAll(), this.marketContext.symbolName, this.isBuy);
+            policy.requireH4Ema200, this.getSourceElliotAll(), this.marketContext.symbolName, this.isBuy);
     }
 
     /**
      * 初回シグナル成立後、採用したH1親波の値幅でENTRYを判定する。
      */
     virtual bool isTimeFrameEntryConditionMatched(string &fromRejectReason) override {
+        ZigZagElliotEntryPolicy policy;
+        policy.loadM5();
+
         return Mtf3In3IndicatorEntryFilter::isH1RangeAllowed(this.elliotAll, this.isBuy,
-            ZZE_M5_H1_RANGE_FILTER_ENABLED, ZZE_M5_H1_RANGE_FILTER_MODE, this.marketContext,
+            policy.limitH1Range, policy.rangeMode, this.marketContext,
             this.logger, fromRejectReason);
     }
 };
