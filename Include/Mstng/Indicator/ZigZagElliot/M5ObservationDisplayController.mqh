@@ -302,32 +302,44 @@ private:
             || fromRefresh.endTime != this.readState.getLoadedEnd();
         ENUM_M5_OBSERVATION_READ_ACTION action = M5ObservationRefreshPolicy::resolveAction(this.readState,
             fromRefresh, fromViewChanged, rangeChanged, this.hasObservationSourceChanged(), clockRewound);
-        if (action == M5_OBSERVATION_READ_SKIP || action == M5_OBSERVATION_READ_REDRAW) {
-            if (action == M5_OBSERVATION_READ_REDRAW || (!rangeChanged && this.drawer.checkMarkerObjects())) {
+        if (!this.applyObservationReadAction(action, rangeChanged)) {
+            return false;
+        }
+
+        // 前回範囲を参照して差分開始を確定してから、今回の試行を記録する。
+        bool reset = action == M5_OBSERVATION_READ_RESET;
+        fromRefresh.rangeInvalidated = rangeChanged || reset;
+        fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
+            fromRefresh, reset, fromViewChanged, ArraySize(this.records));
+        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, fromRefresh.startTime, fromRefresh.endTime);
+
+        return true;
+    }
+
+    /**
+     * 更新方針に従い、既存表示の再描画・読込延期・参照元の初期化を行う。
+     * @return 今回の読込試行を開始する場合だけtrue。
+     */
+    bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged) {
+        if (fromAction == M5_OBSERVATION_READ_SKIP || fromAction == M5_OBSERVATION_READ_REDRAW) {
+            if (fromAction == M5_OBSERVATION_READ_REDRAW || (!fromRangeChanged && this.drawer.checkMarkerObjects())) {
                 this.redraw();
             }
 
             return false;
         }
 
-        if (action == M5_OBSERVATION_READ_DEFER) {
-            if (rangeChanged) {
+        if (fromAction == M5_OBSERVATION_READ_DEFER) {
+            if (fromRangeChanged) {
                 this.clearDisplay(M5ObservationDisplayStatus::loadingRange());
             }
 
             return false;
         }
 
-        bool reset = action == M5_OBSERVATION_READ_RESET;
-        if (reset) {
+        if (fromAction == M5_OBSERVATION_READ_RESET) {
             this.resetSource();
         }
-
-        // 前回範囲を参照して差分開始を確定してから、今回の試行を記録する。
-        fromRefresh.rangeInvalidated = rangeChanged || reset;
-        fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
-            fromRefresh, reset, fromViewChanged, ArraySize(this.records));
-        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, fromRefresh.startTime, fromRefresh.endTime);
 
         return true;
     }
