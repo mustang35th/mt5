@@ -71,6 +71,13 @@ class LivePanelComparisonTests(unittest.TestCase):
         pair = (BASE / 'Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
         body = panel.syntax(method(builder, 'build'))
         body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
+        helpers = ''
+        for name, signature in (
+            ('canCompare', 'bool canCompare(ElliotAll fromOriginal,ElliotAll fromCorrected,int fromCorrectionTimeFrame,Strategy fromStrategy,ElliotPanelComparisonData fromData)'),
+            ('directionText', 'string directionText(bool fromIsBuy)'),
+            ('applyLabels', 'void applyLabels(Elliot fromOriginalFrame,Elliot fromCorrectedFrame,ElliotPanelComparisonData fromData)'),
+        ):
+            helpers += 'static ' + signature + '{' + panel.syntax(method(builder, name)) + '}\n'
         controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         read = panel.syntax(method(controller, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
@@ -116,7 +123,7 @@ public class Fixture:MqlApi {
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  static void build(ElliotAll fromOriginal,Strategy fromStrategy,Config fromConfig,ElliotPanelComparisonData fromData){
   object fromConversion=ZigZagElliotLivePanelBuilder.conversion;
-''' + body + r'''}
+''' + body + '}' + helpers + r'''
  static void copy(ElliotAll fromCurrent,ref ElliotPanelComparisonData fromData){
 ''' + read.replace('this.panelComparison', 'panelComparison') + r'''}
  public static string Run(){
@@ -144,6 +151,10 @@ public class Fixture:MqlApi {
   build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"failed correction rejected");
   corrected.isAnalysisSucceeded=true;corrected.buildOk=false;build(original,strategy,config,data);Check(!data.available&&data.original.rowCount==0&&data.corrected.rowCount==0,"partial build never published");
   corrected.buildOk=true;build(original,strategy,config,data);Check(data.available,"successful retry");
+  corrected.h1=null;build(original,strategy,config,data);
+  Check(!data.available&&data.original.rowCount==0&&data.corrected.rowCount==0&&data.reason.Contains("補正した時間足"),"missing correction frame clears both");
+  original.h1.isBuy=true;corrected.h1=new Elliot();build(original,strategy,config,data);
+  Check(data.available&&data.reason=="H1 BUY → SELL 補正"&&data.original.hint==data.corrected.hint,"reverse direction and shared hint");
   build(null,strategy,config,data);Check(!data.available&&data.barTime==0,"missing source clears pair");
   return "PASS";
  }
