@@ -131,10 +131,16 @@ class IncrementalRuntimeTests(unittest.TestCase):
                                 "ZigZagElliotAlertHistoryMarker[] loadedMarkers=new ZigZagElliotAlertHistoryMarker[0];")
         update = update.replace("(int)this.allRuns", "Convert.ToInt32(this.allRuns)")
         update = update.replace("this.config.useCommonFolder, error)", "this.config.useCommonFolder, ref error)")
-        update = update.replace("fromSelectedRunId, loadedMarkers,", "ref fromSelectedRunId, ref loadedMarkers,")
-        update = update.replace("readStart, maxId, schemaVersion, error)", "ref readStart, ref maxId, ref schemaVersion, ref error)")
+        update = re.sub(r'(AlertMarkerRead\w+) (\w+);', r'\1 \2 = new \1();', update)
+        update = update.replace("ensureReader(result.error)", "ensureReader(ref result.error)")
+        update = update.replace("request, result, loadedMarkers)", "request, result, ref loadedMarkers)")
         update = update.replace("__FUNCTION__", '"update"')
-        update = update.replace("ensureReader(error)", "ensureReader(ref error)")
+        types = ""
+        for name in ("AlertMarkerReadRequest", "AlertMarkerReadResult"):
+            fields = display_tests.READER.split("struct " + name + " {", 1)[1].split("};", 1)[0]
+            types += "public class " + name + " {" + re.sub(r"^    (\w+ \w+;)", r" public \1", syntax(fields), flags=re.M) + "}\n"
+        adapter = syntax(method(display_tests.READER, "readMarkerChanges"))
+        adapter = re.sub(r"\b(fromResult\.\w+|fromMarkers)\b", r"ref \1", adapter)
         ensure = syntax(method(display_tests.DISPLAY, "ensureReader")).replace("this.config.useCommonFolder, fromError)", "this.config.useCommonFolder, ref fromError)")
         close = syntax(method(display_tests.DISPLAY, "closeReader"))
         show = syntax(method(display_tests.DISPLAY, "showMarker"))
@@ -156,6 +162,8 @@ public class Config {public long runId=0;public bool entryOnly=true,useCommonFol
 public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
 public class Logger {public void info(string name,string text){} }
 public class Reader {
+ public bool readMarkerChanges(AlertMarkerReadRequest fromRequest,AlertMarkerReadResult fromResult,
+  ref ZigZagElliotAlertHistoryMarker[] fromMarkers){''' + adapter + r'''}
  public int opens,closes,snapshots;public bool connected,failOpen,failSnapshot;
  public int calls;public bool fail;public long refresh,requestedRun,previousKnown;public long maximum=1;
  public ZigZagElliotAlertHistoryMarker[] rows=new ZigZagElliotAlertHistoryMarker[0];
@@ -251,7 +259,7 @@ public class Fixture {
  }
 }
 '''
-        result = run_csharp(source + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection()")
+        result = run_csharp(source + types + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection()")
         self.assertIn("PASS connection", result)
 
     def test_refresh_policy_and_ordered_tail_replacement(self):

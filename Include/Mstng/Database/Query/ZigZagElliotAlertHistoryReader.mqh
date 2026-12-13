@@ -10,6 +10,73 @@
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 
 /**
+ * アラートマーカーの抽出条件と前回の差分読込位置。
+ */
+struct AlertMarkerReadRequest {
+    /** 銘柄。 */
+    string symbol;
+
+    /** 検索対象のRun。0は未指定。 */
+    long runId;
+
+    /** 表示期間の開始時刻。 */
+    datetime startTime;
+
+    /** 表示期間の終了時刻。 */
+    datetime endTime;
+
+    /** エントリーに限定する場合true。 */
+    bool entryOnly;
+
+    /** 保存元の実行モード。 */
+    string sourceMode;
+
+    /** 保存元のサーバー名。 */
+    string sourceServer;
+
+    /** 今回の参照可能時刻。 */
+    datetime knownTime;
+
+    /** 表示時間足。 */
+    ENUM_TIMEFRAMES timeFrame;
+
+    /** 全Runを対象とする場合true。 */
+    bool allRuns;
+
+    /** 差分読込の開始候補。0は全体照合。 */
+    datetime refreshTime;
+
+    /** 前回の参照可能時刻。 */
+    datetime previousKnownTime;
+
+    /** 前回取得した最大ID。 */
+    long previousMaxId;
+
+    /** 前回取得したスキーマバージョン。 */
+    long previousSchemaVersion;
+};
+
+/**
+ * 同一の読取トランザクションで取得したマーカーの読込結果。
+ */
+struct AlertMarkerReadResult {
+    /** 採用したRun。 */
+    long resolvedRunId;
+
+    /** 実際の読込開始時刻。0は全体照合。 */
+    datetime readStart;
+
+    /** 取得した最大ID。 */
+    long maxId;
+
+    /** 読込時のスキーマバージョン。 */
+    long schemaVersion;
+
+    /** 読込に失敗した場合のエラー内容。 */
+    string error;
+};
+
+/**
  * M1・M5・M15・H1の保存済み分析とアラートラベルを読み取り専用で取得する。
  * 元分析と補正分析は同じ読取トランザクションで検証する。
  */
@@ -407,6 +474,19 @@ public:
         }
 
         return success;
+    }
+
+    /**
+     * 通常チャートの読込条件を既存の検索処理へ渡す。マーカー配列は複製しない。
+     */
+    bool readMarkerChanges(const AlertMarkerReadRequest &fromRequest, AlertMarkerReadResult &fromResult,
+            ZigZagElliotAlertHistoryMarker &fromMarkers[]) {
+        return this.selectMarkerChanges(fromRequest.symbol, fromRequest.runId,
+            fromRequest.startTime, fromRequest.endTime, fromRequest.entryOnly,
+            fromRequest.sourceMode, fromRequest.sourceServer, fromRequest.knownTime,
+            fromRequest.timeFrame, fromRequest.allRuns, fromRequest.refreshTime, fromRequest.previousKnownTime,
+            fromRequest.previousMaxId, fromRequest.previousSchemaVersion, fromResult.resolvedRunId,
+            fromMarkers, fromResult.readStart, fromResult.maxId, fromResult.schemaVersion, fromResult.error);
     }
 
     /**

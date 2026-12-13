@@ -306,32 +306,41 @@ private:
      */
     bool reloadMarkers(const ulong fromNowTick, const datetime fromRefreshTime,
             const datetime fromPreviousKnownTime, long &fromSelectedRunId) {
-        long runId = this.markerReadState.getReadRunId(this.allRuns, this.config.runId);
-        datetime readStart = 0;
-        long maxId = 0;
-        long schemaVersion = -1;
+        AlertMarkerReadRequest request;
+        request.symbol = this.marketContext.symbolName;
+        request.runId = this.markerReadState.getReadRunId(this.allRuns, this.config.runId);
+        request.startTime = this.startTime;
+        request.endTime = this.endTime;
+        request.entryOnly = this.config.entryOnly;
+        request.sourceMode = this.sourceMode;
+        request.sourceServer = this.markerReadState.getSourceServer();
+        request.knownTime = this.markerReadState.getKnownTime();
+        request.timeFrame = this.marketContext.timeFrame;
+        request.allRuns = this.allRuns;
+        request.refreshTime = fromRefreshTime;
+        request.previousKnownTime = fromPreviousKnownTime;
+        request.previousMaxId = this.markerReadState.getMaxId();
+        request.previousSchemaVersion = this.markerReadState.getSchemaVersion();
+
+        AlertMarkerReadResult result;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
-        string error = "";
-        bool success = this.ensureReader(error)
-            && this.reader.selectMarkerChanges(this.marketContext.symbolName, runId, this.startTime, this.endTime,
-                this.config.entryOnly, this.sourceMode, this.markerReadState.getSourceServer(),
-                this.markerReadState.getKnownTime(), this.marketContext.timeFrame, this.allRuns, fromRefreshTime, fromPreviousKnownTime,
-                this.markerReadState.getMaxId(), this.markerReadState.getSchemaVersion(), fromSelectedRunId, loadedMarkers,
-                readStart, maxId, schemaVersion, error);
-        if (!success) {
+        if (!this.ensureReader(result.error) || !this.reader.readMarkerChanges(request, result, loadedMarkers)) {
             this.closeReader();
-            this.reportError(error);
+            this.reportError(result.error);
+
             return false;
         }
 
-        if (!this.mergeMarkerChanges(loadedMarkers, readStart)) {
+        if (!this.mergeMarkerChanges(loadedMarkers, result.readStart)) {
             this.markerReadState.invalidate();
             ArrayFree(this.markers);
             this.reportError("DBアラート表示のメモリを確保できません。");
+
             return false;
         }
 
-        this.markerReadState.accept(maxId, schemaVersion, readStart, fromNowTick);
+        fromSelectedRunId = result.resolvedRunId;
+        this.markerReadState.accept(result.maxId, result.schemaVersion, result.readStart, fromNowTick);
 
         return true;
     }
