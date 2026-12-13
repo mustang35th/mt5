@@ -132,6 +132,18 @@ public:
     }
 
     /**
+     * 最新の取得結果が対象M5と一致するか確認する。進捗表示のための順位配列の複製を避ける。
+     * 通常版M1は中短期を確認し、それ以外は両期間を確認する。
+     */
+    bool hasExactEntryRanks() const {
+        if (this.marketContext.timeFrame == PERIOD_M1) {
+            return this.executionInfo.isExactMediumShortM5Bar();
+        }
+
+        return this.executionInfo.isExactM5Bar();
+    }
+
+    /**
      * 順位パネルの再描画要求をまとめる処理を開始する。
      */
     void beginRedrawBatch() {

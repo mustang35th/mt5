@@ -33,6 +33,9 @@ public class Rank {
 }
 public class CurrencyStrengthExecutionInfo {
  public Rank pairRankInfo = new Rank();
+ public bool exactBoth,exactMediumShort;
+ public bool isExactM5Bar(){return exactBoth;}
+ public bool isExactMediumShortM5Bar(){return exactMediumShort;}
  public void reset(){targetM5BarTime=0;}
  public long targetM5BarTime;
  public string sourceMode;
@@ -89,7 +92,8 @@ public class Fixture {
     update = re.sub(r'CurrencyStrengthRankGapDirectionInfo (\w+);', r'var \1 = new CurrencyStrengthRankGapDirectionInfo();', update)
     source += 'void updateGapDirection(){' + update + '}\n'
     mapped = controller.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
-    for name, signature in [('update', 'void update()'), ('resolveExecutionTime', 'long resolveExecutionTime()'),
+    for name, signature in [('update', 'void update()'), ('hasExactEntryRanks', 'bool hasExactEntryRanks()'),
+                            ('resolveExecutionTime', 'long resolveExecutionTime()'),
                             ('loadExecutionInfo', 'int loadExecutionInfo()'), ('updateRankDisplay', 'void updateRankDisplay(int fromStatus)')]:
         source += signature + '{' + syntax(method(mapped, name)) + '}\n'
     source = source.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
@@ -98,6 +102,13 @@ public class Fixture {
     return source + """
  public string Updates(){
   executionInfoProvider=gapDirectionProvider=pairRankDraw=this;
+  executionInfo.exactMediumShort=true;
+  if(!hasExactEntryRanks())throw new Exception("M1 only needs medium-short");
+  marketContext.timeFrame=5;
+  if(hasExactEntryRanks())throw new Exception("M5 needs both");
+  executionInfo.exactBoth=true;
+  if(!hasExactEntryRanks())throw new Exception("M5 ready");
+  marketContext.timeFrame=1;
   gapRequirements.mediumShortEnabled=true;
   update();
   if(calls!=1 || !m1 || loaded!=2 || executionInfo.targetM5BarTime!=1250 || draws!=0)

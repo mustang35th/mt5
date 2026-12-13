@@ -827,13 +827,19 @@ private:
             return;
         }
 
-        CurrencyStrengthExecutionInfo strength = this.currencyStrengthController.getExecutionInfo();
+        ElliotAll *elliotAll = this.analysisController.getElliotAll();
+        if (elliotAll == NULL) {
+            return;
+        }
+
+        // 今回の波動分析に渡した順位をそのまま参照する。
+
         ElliotPanelData data;
-        if (ZigZagElliotLivePanelBuilder::build(this.analysisController.getElliotAll(), strength,
+        if (ZigZagElliotLivePanelBuilder::build(elliotAll, elliotAll.currencyStrengthExecutionInfo,
                 this.config, this.marketContext.timeFrame, this.liveJpyConversion, data)) {
             ElliotPanelComparisonData comparison;
             if (this.alertController != NULL) {
-                this.alertController.copyPanelComparison(this.analysisController.getElliotAll(), comparison);
+                this.alertController.copyPanelComparison(elliotAll, comparison);
             }
 
             this.elliotPanel.updateLiveComparison(comparison);
@@ -975,13 +981,7 @@ private:
         bool warmingUp = this.historyReadiness.isWarmingUp();
         if (!warmingUp && fromReason == "" && this.config.currencyStrengthEnabled
                 && this.config.currencyStrengthEntryFilterEnabled && this.currencyStrengthController != NULL) {
-            CurrencyStrengthExecutionInfo executionInfo = this.currencyStrengthController.getExecutionInfo();
-            bool ranksReady = executionInfo.isExactM5Bar();
-            if (this.marketContext.timeFrame == PERIOD_M1) {
-                ranksReady = executionInfo.isExactMediumShortM5Bar();
-            }
-
-            if (!ranksReady) {
+            if (!this.currencyStrengthController.hasExactEntryRanks()) {
                 fromReason = "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
             }
         }

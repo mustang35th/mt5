@@ -21,6 +21,19 @@ def correction_validator_fixture():
 
 
 class LivePanelComparisonTests(unittest.TestCase):
+    def test_live_panel_reuses_ranks_captured_for_analysis(self):
+        directory = BASE / 'Indicator/ZigZagElliot'
+        source = (directory / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        analysis = (directory / 'ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
+        self.assertEqual(source.count('this.currencyStrengthController.getExecutionInfo()'), 1)
+        self.assertIn('this.currencyStrengthController.getExecutionInfo()', method(source, 'execute'))
+        analyze = method(analysis, 'analyze')
+        self.assertLess(analyze.index('setCurrencyStrengthExecutionInfo('), analyze.index('this.elliotAll.analyze()'))
+        live = method(source, 'updateElliotPanelLive')
+        self.assertLess(live.index('if (elliotAll == NULL)'), live.index('elliotAll.currencyStrengthExecutionInfo'))
+        self.assertIn('build(elliotAll, elliotAll.currencyStrengthExecutionInfo,', live)
+        self.assertIn('copyPanelComparison(elliotAll, comparison)', live)
+
     def test_pair_switch_latest_refresh_saved_mode_and_expiry(self):
         source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
  public static string Run(){
