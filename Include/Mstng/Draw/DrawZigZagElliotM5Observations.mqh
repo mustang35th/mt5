@@ -490,14 +490,6 @@ private:
     }
 
     /**
-     * 前後の保存済み観測との間隔が5分を超える場合だけ、移動間隔を明示する。
-     */
-    static string navigationGapText(const datetime fromTime, const datetime fromPreviousTime,
-            const datetime fromNextTime) {
-        return M5ObservationNavigation::gapText(fromTime, fromPreviousTime, fromNextTime);
-    }
-
-    /**
      * 観測からマーカーの時刻範囲を求め、価格キャッシュを準備する。
      * H1は観測時刻を時間単位へ揃え、H1系列だけを取得する。
      */
@@ -659,45 +651,14 @@ private:
      * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
      */
     void updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[]) {
-        this.savedPanelCache.data.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
-        int previousIndex = -1;
-        int nextIndex = -1;
-        this.findAdjacentRecordIndexes(fromRecords, this.savedPanelCache.data.savedTime, previousIndex, nextIndex);
-        this.savedPanelCache.data.canPrevious = previousIndex >= 0;
-        this.savedPanelCache.data.canNext = nextIndex >= 0;
-        if (this.panel.getSavedCorrectionFilter() != 0 && previousIndex < 0 && nextIndex < 0) {
-            this.savedPanelCache.data.hint = "前後に該当する補正なし / 条件を変更するか表示範囲を広げてください";
+        M5ObservationNavigationResult navigation;
+        M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
+            ChartPeriod(this.chartId), this.markerHits, this.hourRepresentatives,
+            this.panel.getSavedCorrectionFilter(), navigation);
 
-            return;
-        }
-
-        datetime previousTime = 0;
-        datetime nextTime = 0;
-        if (previousIndex >= 0) {
-            previousTime = fromRecords[previousIndex].barTime;
-        }
-        if (nextIndex >= 0) {
-            nextTime = fromRecords[nextIndex].barTime;
-        }
-
-        datetime comparisonTime = this.savedPanelCache.data.savedTime;
-        if (ChartPeriod(this.chartId) == PERIOD_H1) {
-            comparisonTime = comparisonTime / 3600 * 3600;
-            previousTime = previousTime / 3600 * 3600;
-            nextTime = nextTime / 3600 * 3600;
-            this.savedPanelCache.data.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
-            string hourlyGap = navigationGapText(comparisonTime, previousTime, nextTime);
-            if (hourlyGap != "") {
-                this.savedPanelCache.data.hint += " / " + hourlyGap;
-            }
-
-            return;
-        }
-
-        string gap = navigationGapText(comparisonTime, previousTime, nextTime);
-        if (gap != "") {
-            this.savedPanelCache.data.hint = gap + " / M1は未収録";
-        }
+        this.savedPanelCache.data.canPrevious = navigation.canPrevious;
+        this.savedPanelCache.data.canNext = navigation.canNext;
+        this.savedPanelCache.data.hint = navigation.hint;
     }
 
     /**

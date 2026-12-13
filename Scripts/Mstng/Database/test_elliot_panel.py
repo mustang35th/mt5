@@ -1593,7 +1593,8 @@ public class M5ObservationHistoryRecord {
     }
 }
 public class SavedPanelStub : MqlApi {
-    public int getSavedCorrectionFilter(){return 0;}
+    public int filter;
+    public int getSavedCorrectionFilter(){return filter;}
     public int shows;public ElliotPanelData shown;
     public bool showSaved(ElliotPanelData data) { shows++;shown=Clone(data);return true; }
 }
@@ -1635,7 +1636,7 @@ public class SavedPanelFixture : MqlApi {
         ElliotPanelData shown=panel.shown;
         int periodReadsBefore=periodReads;
         updatePanelNavigation(records);
-        Check(periodReads-periodReadsBefore==2,"navigation update performs one candidate search plus one hint-period check");
+        Check(periodReads-periodReadsBefore==1,"navigation and hint share one period read");
         Check(panel.shows==1 && shown.symbolName=="USDJPY" && shown.digits==3 && shown.savedTime==record.barTime,"selected saved record reaches the shared panel");
         Check(shown.rowCount==7 && shown.frames[6].timeFrame==PERIOD_M5 && shown.frames[6].row.timeFrameLabel=="M5","seven saved frames retain timeframe identity without a fabricated M1");
         Check(shown.headerTime.StartsWith("観測 JST ") && shown.metadata.StartsWith("Run 17 / 取得 SRV ") && shown.metadata.Contains("Run 17") && shown.metadata.Contains("ID 1"),"observation and capture timestamps are distinct and source metadata retained");
@@ -1661,6 +1662,10 @@ public class SavedPanelFixture : MqlApi {
         Check(!panel.shown.frames[6].row.hasGmmaCrossCount && ElliotTableFormatter.gmmaCellText(panel.shown.frames[6].row,1)=="?","saved adapter preserves missing GMMA even when its stored numeric field is zero");
         markerCount=0;updatePanelNavigation(records);
         Check(!savedPanelCache.data.canPrevious && !savedPanelCache.data.canNext,"no drawn records disables both navigation directions without replacing snapshot");
+        panel.filter=-1;updatePanelNavigation(records);
+        Check(savedPanelCache.data.hint.Contains("前後に該当する補正なし"),"empty correction filter result explains disabled navigation");
+        panel.filter=0;updatePanelNavigation(records);
+        Check(savedPanelCache.data.hint.Contains("表示範囲内"),"unfiltered hint restored");
         record.id=0;showRecord(records,1,3);
         Check(panel.shown.rowCount==0 && panel.shown.status.Contains("記録はありません") && !panel.shown.frames[6].row.hasData,"missing observation clears prior saved table and details");
         currentPeriod=PERIOD_H1;record.id=1;markerCount=1;markerIndexes=new int[]{2};
@@ -1688,7 +1693,7 @@ public class SavedPanelFixture : MqlApi {
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationGapText",
+            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes",
         ))
         # Direct fixture mutations emulate the controller's observation replacement notifications.
         source = source.replace('showRecord(records,1,3);', 'invalidateSavedPanel();showRecord(records,1,3);')

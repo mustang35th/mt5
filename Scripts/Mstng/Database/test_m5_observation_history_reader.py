@@ -145,7 +145,7 @@ def extracted_methods(source, names):
         body = body.replace("this.hourRepresentatives, fromPreviousIndex, fromNextIndex", "this.hourRepresentatives, ref fromPreviousIndex, ref fromNextIndex")
         body = re.sub(r"findAdjacentRecordIndexes\(([^,]+),([^,]+),([^,]+),([^)]*)\)",
                       r"findAdjacentRecordIndexes(\1,\2,ref \3,ref \4)", body)
-        body = re.sub(r"\b(CurrencyStrengthPairRankPoint)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
+        body = re.sub(r"\b(CurrencyStrengthPairRankPoint|M5ObservationNavigationResult)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         body = re.sub(r"\b(ElliotTableRowData|ElliotTablePalette)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         result_type = "int" if signature[2] == "color" else signature[2]
         result.append("public " + (signature[1] or "") + result_type + " " + name + "(" + parameters + ") {" + body.replace("NULL", "null") + "}")
@@ -203,10 +203,14 @@ def marker_hit_fixture():
 
 def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("findAdjacent", "gapText")).replace("ENUM_TIMEFRAMES", "int")
+    methods = extracted_methods(source, ("findAdjacent", "gapText", "preparePanel")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("int fromPreviousIndex", "ref int fromPreviousIndex").replace("int fromNextIndex", "ref int fromNextIndex")
     filters = DRAWER.with_name("ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
-    return ('public class M5ObservationNavigation {\n'
+    methods = methods.replace("fromResult.previousIndex, fromResult.nextIndex",
+                              "ref fromResult.previousIndex, ref fromResult.nextIndex")
+    return ('public class M5ObservationNavigationResult {public int previousIndex,nextIndex;'
+            'public bool canPrevious,canNext; public string hint;}\n'
+            'public class M5ObservationNavigation {\n'
             'class ElliotPanelCorrectionFilter {' + extracted_methods(filters, ("matches",)) + '}\n'
             'const int PERIOD_H1=16385;\n'
             'static int ArraySize<T>(T[] values){return values.Length;}\n'
@@ -1134,16 +1138,16 @@ public class NavigationFixture {
         Check(onObjectClick(markerName(Bar),missing,"ready",3),"unrecorded marker can still open missing-data panel");
         panel=null;
         Check(!navigatePanel(refreshed,1,3) && !onObjectClick(markerName(Bar),refreshed,"ready",3),"unbound panel is safe");
-        Check(navigationGapText(Bar,0,Bar+300)=="","normal five-minute interval has no gap warning");
-        Check(navigationGapText(Bar+600,Bar,0)=="前まで 10分","previous gap remains visible");
-        Check(navigationGapText(Bar,0,Bar+600)=="次まで 10分","next gap remains visible");
-        Check(navigationGapText(Bar+900,Bar,Bar+1500)=="前まで 15分 / 次まで 10分","both gaps shown independently");
-        Check(navigationGapText(Bar+300,Bar,Bar+600)=="" && navigationGapText(Bar,0,0)=="","normal intervals and absent neighbors are not gaps");
+        Check(M5ObservationNavigation.gapText(Bar,0,Bar+300)=="","normal five-minute interval has no gap warning");
+        Check(M5ObservationNavigation.gapText(Bar+600,Bar,0)=="前まで 10分","previous gap remains visible");
+        Check(M5ObservationNavigation.gapText(Bar,0,Bar+600)=="次まで 10分","next gap remains visible");
+        Check(M5ObservationNavigation.gapText(Bar+900,Bar,Bar+1500)=="前まで 15分 / 次まで 10分","both gaps shown independently");
+        Check(M5ObservationNavigation.gapText(Bar+300,Bar,Bar+600)=="" && M5ObservationNavigation.gapText(Bar,0,0)=="","normal intervals and absent neighbors are not gaps");
         return "PASS "+checks+" navigation assertions";
     }
 '''
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName", "navigationGapText",
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName",
         ))
         adapted += record_search_fixture() + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")

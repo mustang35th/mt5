@@ -13,11 +13,78 @@
 #include <Mstng\Draw\MarkerHitIndex.mqh>
 
 /**
+ * 保存観測の移動先とパネルに表示する操作案内。
+ */
+struct M5ObservationNavigationResult {
+    /** 古い側の観測添字。対象なしは-1。 */
+    int previousIndex;
+
+    /** 新しい側の観測添字。対象なしは-1。 */
+    int nextIndex;
+
+    /** 前の観測へ移動できるか。 */
+    bool canPrevious;
+
+    /** 次の観測へ移動できるか。 */
+    bool canNext;
+
+    /** 移動間隔や補正条件の案内。 */
+    string hint;
+};
+
+/**
  * 保存観測の前後移動先と移動間隔の説明を求める。
  * M5の描画済み目印とH1代表一覧を使い、ボタン表示と実際の移動で共用する。
  */
 class M5ObservationNavigation {
 public:
+    /**
+     * 同じ時間足と補正条件で移動先とパネルの案内をまとめて求める。
+     */
+    static void preparePanel(const M5ObservationHistoryRecord &fromRecords[],
+            const datetime fromTime, const ENUM_TIMEFRAMES fromPeriod,
+            MarkerHitIndex &fromMarkers, H1ObservationRepresentativeCache &fromHours,
+            const int fromFilter, M5ObservationNavigationResult &fromResult) {
+        findAdjacent(fromRecords, fromTime, fromPeriod, fromMarkers, fromHours,
+            fromResult.previousIndex, fromResult.nextIndex, fromFilter);
+        fromResult.canPrevious = fromResult.previousIndex >= 0;
+        fromResult.canNext = fromResult.nextIndex >= 0;
+        if (fromFilter != 0 && !fromResult.canPrevious && !fromResult.canNext) {
+            fromResult.hint = "前後に該当する補正なし / 条件を変更するか表示範囲を広げてください";
+
+            return;
+        }
+
+        datetime previousTime = 0;
+        datetime nextTime = 0;
+        if (fromResult.canPrevious) {
+            previousTime = fromRecords[fromResult.previousIndex].barTime;
+        }
+        if (fromResult.canNext) {
+            nextTime = fromRecords[fromResult.nextIndex].barTime;
+        }
+
+        datetime comparisonTime = fromTime;
+        if (fromPeriod == PERIOD_H1) {
+            comparisonTime = comparisonTime / 3600 * 3600;
+            previousTime = previousTime / 3600 * 3600;
+            nextTime = nextTime / 3600 * 3600;
+            fromResult.hint = "前・次：H1足単位（読込範囲内） / 行選択で詳細";
+            string hourlyGap = gapText(comparisonTime, previousTime, nextTime);
+            if (hourlyGap != "") {
+                fromResult.hint += " / " + hourlyGap;
+            }
+
+            return;
+        }
+
+        fromResult.hint = "前・次：表示範囲内 / 行選択で詳細 / M1は未収録";
+        string gap = gapText(comparisonTime, previousTime, nextTime);
+        if (gap != "") {
+            fromResult.hint = gap + " / M1は未収録";
+        }
+    }
+
     /**
      * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
      * M1/M5は描画済み目印、H1は代表一覧を使い、未記録と同じH1足を除外する。
