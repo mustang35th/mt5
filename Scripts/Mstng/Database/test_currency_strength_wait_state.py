@@ -132,7 +132,9 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertEqual(bar.count('this.finishDrawnUpdate('), 1)
         bar = bar.replace('ElliotBarDecision::resolve(', resolve)
         bar = bar.replace('this.executeNewBarAlert(', method(source, 'executeNewBarAlert'))
-        execute = entry + method(source, 'analyzeAndDrawUpdate') + bar
+        update = method(source, 'analyzeAndDrawUpdate')
+        self.assertEqual(update.count('this.runWaveAnalysis(fromExecutionInfo)'), 1)
+        execute = entry + update.replace('this.runWaveAnalysis(fromExecutionInfo)', method(source, 'runWaveAnalysis')) + bar
         prepare = execute.index('this.currencyStrengthWaitState.prepare(')
         analyze = execute.index('this.analysisController.analyze(')
         changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')

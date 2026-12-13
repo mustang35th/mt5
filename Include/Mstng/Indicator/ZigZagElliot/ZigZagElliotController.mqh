@@ -1175,20 +1175,14 @@ private:
      */
     datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        ulong analysisStartMicroseconds = this.startSlowOperation();
-        this.liveJpyConversion.clear();
-        bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());
-        this.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
-
+        bool analysisSucceeded = this.runWaveAnalysis(fromExecutionInfo);
         if (!analysisSucceeded) {
             this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);
 
             return 0;
         }
 
-        ElliotAll *elliotAll =
-            this.analysisController.getElliotAll();
-
+        ElliotAll *elliotAll = this.analysisController.getElliotAll();
         datetime analysisEndBarTime = iTime(
             this.marketContext.symbolName,
             this.marketContext.timeFrame,
@@ -1201,13 +1195,33 @@ private:
             return 0;
         }
 
+        this.drawAnalyzedWaves(elliotAll);
+
+        return analysisEndBarTime;
+    }
+
+    /**
+     * 前回の換算値を破棄し、今回の通貨強弱を渡して波動分析を計測する。
+     * @return 波動分析が完了した場合true。
+     */
+    bool runWaveAnalysis(CurrencyStrengthExecutionInfo &fromExecutionInfo) {
+        ulong analysisStartMicroseconds = this.startSlowOperation();
+        this.liveJpyConversion.clear();
+        bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());
+        this.completeSlowOperation(stageElliotAnalysis, analysisStartMicroseconds);
+
+        return analysisSucceeded;
+    }
+
+    /**
+     * 分析と足時刻の取得が成功したときだけ換算値を固定し、波動を描画する。
+     */
+    void drawAnalyzedWaves(ElliotAll *fromElliotAll) {
         JpyPipConversionCapture::capture(this.marketContext.symbolName, this.liveJpyConversion);
 
         if (this.chartController != NULL) {
-            this.chartController.drawAll(elliotAll);
+            this.chartController.drawAll(fromElliotAll);
         }
-
-        return analysisEndBarTime;
     }
 
     /**
