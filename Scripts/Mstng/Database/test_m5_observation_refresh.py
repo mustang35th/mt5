@@ -283,7 +283,7 @@ public class Fixture {
  int matchedRecordCount,supplementedRecordCount,idReadsAtDraw;
  long[] displayTimes;
  ulong GetTickCount64(){return now;}long TimeCurrent(){return known;}long iTime(string symbol,int frame,int shift){return bar;}
- string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}long ChartID(){return 1;}
+ string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
  int copyDisplayBarTimes(long start,long end,long time,ref long[] times){
@@ -304,18 +304,21 @@ public class Fixture {
   Check(matchedRecordCount==matched && supplementedRecordCount==supplemented,"cached counts must match full recount on every draw");
  }
 '''
-        refresh = source[source.index('struct M5ObservationRefresh'):source.index('};', source.index('struct M5ObservationRefresh'))]
+        policy = DISPLAY.with_name('M5ObservationRefreshPolicy.mqh').read_text(encoding='utf-8-sig')
+        refresh = policy[policy.index('struct M5ObservationRefresh'):policy.index('};', policy.index('struct M5ObservationRefresh'))]
         refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
         fixture += re.sub(r'^    (?=(bool|long|ulong) )', '    public ', refresh, flags=re.M) + '}\n'
         fixture += record_updater_class()
-        fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'resetSource', 'shouldCheckVisibleRange', 'shouldRefreshObservations', 'shouldDeferObservationRead'))
+        rules = policy[policy.index('class M5ObservationRefreshPolicy'):policy.rindex('};') + 2]
+        rules = rules.replace('public:', '').replace('    static ', '    public static ')
+        rules = rules.replace('const ', '').replace(' &from', ' from').replace('::', '.').replace('datetime', 'long')
+        fixture += rules
+        fixture += extracted_methods(source, ('getCorrectionFile', 'buildObservationStatus', 'resetSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
-        fixture += 'long getIncrementalStart(ulong fromNowTick,long fromStart,long fromEnd,bool fromInvalidated){' + adapt('getIncrementalStart') + '}\n'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool applyObservations(M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
-        fixture += 'bool canReuseObservations(ulong fromNowTick,long fromDataVersion,bool fromInvalidated){' + adapt('canReuseObservations') + '}\n'
         fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
         fixture += 'int findRecordStartIndex(long[] fromTimes,long fromStart){' + adapt('findRecordStartIndex') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
@@ -494,11 +497,11 @@ public class Fixture {
   now+=1000;known-=300;update();Check(reader.reads==5,"clock rewind bypasses regular frame");
   Util.tester=true;now+=1000;bar+=60;update();Check(reader.reads==6,"tester bar change immediate");
   Util.tester=false;readState.markChecked(1000);readState.beginAttempt(1000,3600,3900,3000,4200);
-  Check(!shouldCheckVisibleRange(1999,false,false,false) && shouldCheckVisibleRange(2000,false,false,false),"visible check 999/1000ms boundary");
-  Check(shouldCheckVisibleRange(1001,true,false,false) && shouldCheckVisibleRange(1001,false,false,true),"view and clock bypass check throttle");
-  Check(shouldDeferObservationRead(1249,false,false,false) && !shouldDeferObservationRead(1250,false,false,false),"read 249/250ms boundary");
-  Check(!shouldDeferObservationRead(1001,true,false,false) && !shouldDeferObservationRead(1001,false,true,false)
-   && !shouldDeferObservationRead(1001,false,false,true),"bar source and clock bypass read throttle");
+  Check(!M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1999,false,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,2000,false,false,false),"visible check 999/1000ms boundary");
+  Check(M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,true,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,false,false,true),"view and clock bypass check throttle");
+  Check(M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1249,false,false,false) && !M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1250,false,false,false),"read 249/250ms boundary");
+  Check(!M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1001,true,false,false) && !M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1001,false,true,false)
+   && !M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1001,false,false,true),"bar source and clock bypass read throttle");
   return "PASS display scheduling";
  }
 }

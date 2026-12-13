@@ -8,61 +8,16 @@
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationSavedCorrection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationVisibleRangeCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
-
-/**
- * 1回の保存M5観測更新で、読込条件と表示反映前の取得結果を受け渡す。
- * 前回までの確定値はM5ObservationReadStateで管理する。
- */
-struct M5ObservationRefresh {
-    /** 更新開始時の端末稼働時間。 */
-    ulong nowTick;
-
-    /** 表示可能な観測の上限となるサーバー時刻。 */
-    datetime knownTime;
-
-    /** 表示範囲の開始時刻。 */
-    datetime startTime;
-
-    /** 表示範囲の終了時刻（含まない）。 */
-    datetime endTime;
-
-    /** 表示枠を上限までに制限した場合true。 */
-    bool limited;
-
-    /** 表示範囲・参照元の変更または時刻巻戻りがあった場合true。 */
-    bool rangeInvalidated;
-
-    /** チャートの現在足が変わった場合true。 */
-    bool barChanged;
-
-    /** 差分読込の開始候補。全体取得は0。 */
-    datetime incrementalStart;
-
-    /** 読込開始前に確認した更新番号。 */
-    long dataVersion;
-
-    /** DB再読込を省略して既存の表示配列を使う場合true。 */
-    bool reused;
-
-    /** 通常観測の読込で決定したRun。 */
-    long selectedRunId;
-
-    /** 過去分の追加も考慮した実際の読込開始時刻。 */
-    datetime readStartTime;
-
-    /** 今回読み取った観測のID上限。 */
-    long maxId;
-};
 
 /**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
@@ -327,7 +282,8 @@ private:
         datetime knownTime = TimeCurrent();
         bool clockRewound = this.readState.getLastKnownTime() > knownTime;
         bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
-        if (!this.shouldCheckVisibleRange(nowTick, fromViewChanged, barChanged, clockRewound)) {
+        if (!M5ObservationRefreshPolicy::shouldCheckVisibleRange(this.readState,
+                nowTick, fromViewChanged, barChanged, clockRewound)) {
             return false;
         }
 
@@ -353,8 +309,8 @@ private:
             this.resetSource();
         }
 
-        bool refresh = this.shouldRefreshObservations(nowTick, fromViewChanged, rangeChanged,
-            sourceChanged, clockRewound, barChanged);
+        bool refresh = M5ObservationRefreshPolicy::shouldRefreshObservations(this.readState,
+            nowTick, fromViewChanged, rangeChanged, sourceChanged, clockRewound, barChanged);
         if (!refresh) {
             if (fromViewChanged || (!rangeChanged && this.drawer.checkMarkerObjects())) {
                 this.redraw();
@@ -364,7 +320,8 @@ private:
         }
 
         // 連続スクロール中のクエリを間引き、別範囲の保存値を残さない。
-        if (this.shouldDeferObservationRead(nowTick, barChanged, sourceChanged, clockRewound)) {
+        if (M5ObservationRefreshPolicy::shouldDeferObservationRead(this.readState,
+                nowTick, barChanged, sourceChanged, clockRewound)) {
             if (rangeChanged || sourceChanged) {
                 this.clearDisplay("M5観測：表示範囲を読込中");
             }
@@ -379,8 +336,8 @@ private:
         fromRefresh.limited = limited;
         fromRefresh.rangeInvalidated = rangeChanged || sourceChanged || clockRewound;
         fromRefresh.barChanged = barChanged;
-        fromRefresh.incrementalStart = this.getIncrementalStart(nowTick, startTime, endTime,
-            sourceChanged || clockRewound || (fromViewChanged && rangeChanged));
+        fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
+            fromRefresh, sourceChanged || clockRewound, fromViewChanged, ArraySize(this.records));
         this.readState.beginAttempt(nowTick, chartBarTime, knownTime, startTime, endTime);
 
         return true;
@@ -403,18 +360,14 @@ private:
 
         fromRefresh.dataVersion = this.reader.getDataVersion();
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        fromRefresh.reused = this.canReuseObservations(fromRefresh.nowTick, fromRefresh.dataVersion,
-            fromRefresh.rangeInvalidated || fromRefresh.barChanged);
+        fromRefresh.reused = M5ObservationRefreshPolicy::canReuseObservations(this.readState, fromRefresh);
         if (fromRefresh.reused) {
             this.updateTiming.setPath("cache");
 
             return true;
         }
 
-        datetime incrementalStart = fromRefresh.incrementalStart;
-        if (fromRefresh.dataVersion <= 0 || this.readState.getObservationDataVersion() <= 0) {
-            incrementalStart = 0;
-        }
+        datetime incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(this.readState, fromRefresh);
 
         fromRefresh.selectedRunId = this.readState.getResolvedRunId();
         this.updateTiming.setPath("read-failed");
@@ -533,41 +486,6 @@ private:
     }
 
     /**
-     * 可視範囲の確認は1秒間隔とし、表示操作・時刻巻戻り・テスター新足は即時確認する。
-     */
-    bool shouldCheckVisibleRange(const ulong fromNowTick, const bool fromViewChanged,
-            const bool fromBarChanged, const bool fromClockRewound) {
-        return !(!fromViewChanged && (!fromBarChanged || !Util::isStrategyTester())
-            && !fromClockRewound && this.readState.getLastCheckTick() > 0
-            && fromNowTick - this.readState.getLastCheckTick() < 1000);
-    }
-
-    /**
-     * 初回・参照元変更・巻戻り・操作による範囲変更、または分散15秒周期で更新する。
-     * テスターは範囲または表示足が変わった場合にも更新する。
-     */
-    bool shouldRefreshObservations(const ulong fromNowTick, const bool fromViewChanged,
-            const bool fromRangeChanged, const bool fromSourceChanged,
-            const bool fromClockRewound, const bool fromBarChanged) {
-        bool tester = Util::isStrategyTester();
-
-        return (fromRangeChanged && (fromViewChanged || tester))
-            || fromSourceChanged || fromClockRewound || this.readState.getLastAttemptTick() == 0
-            || AuxiliaryUpdateSchedule::isDue(fromNowTick, this.readState.getLastAttemptTick(), 15000, ChartID(), 1, tester)
-            || (tester && fromBarChanged);
-    }
-
-    /**
-     * 足・参照元・時刻が変わらない連続スクロールでは、前回読込から250ms待つ。
-     */
-    bool shouldDeferObservationRead(const ulong fromNowTick, const bool fromBarChanged,
-            const bool fromSourceChanged, const bool fromClockRewound) {
-        return !fromBarChanged && !fromSourceChanged && !fromClockRewound
-            && this.readState.getLastAttemptTick() > 0
-            && fromNowTick - this.readState.getLastAttemptTick() < 250;
-    }
-
-    /**
      * 表示時刻が全件一致する場合だけ、既存配列の同じ位置を更新できる。
      * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
      */
@@ -581,24 +499,6 @@ private:
      */
     int findRecordStartIndex(const datetime &fromTimes[], const datetime fromStart) {
         return M5ObservationRecordUpdater::findRecordStartIndex(fromTimes, fromStart);
-    }
-
-    /**
-     * 同じ範囲または重なる前進範囲で、末尾M5と直前M5を再取得する。
-     * スクロール・巻戻し・再接続・60秒経過・テスターでは全体取得へ戻す。
-     */
-    datetime getIncrementalStart(const ulong fromNowTick, const datetime fromStart,
-            const datetime fromEnd, const bool fromInvalidated) {
-        return this.readState.getIncrementalStart(fromNowTick, fromStart, fromEnd, fromInvalidated,
-            Util::isStrategyTester(), ArraySize(this.records));
-    }
-
-    /**
-     * 同じ表示範囲・接続・更新番号の観測だけを、全範囲再照合まで再利用する。
-     */
-    bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
-            const bool fromInvalidated) {
-        return this.readState.canReuseObservations(fromNowTick, fromDataVersion, fromInvalidated, Util::isStrategyTester());
     }
 
     /**

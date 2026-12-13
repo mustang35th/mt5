@@ -1,0 +1,131 @@
+﻿//+------------------------------------------------------------------+
+//|                                   M5ObservationRefreshPolicy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
+#define MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
+
+#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
+#include <Mstng\Util\Util.mqh>
+
+/**
+ * 1回の保存M5観測更新で、読込条件と表示反映前の取得結果を受け渡す。
+ * 前回までの確定値はM5ObservationReadStateで管理する。
+ */
+struct M5ObservationRefresh {
+    /** 更新開始時の端末稼働時間。 */
+    ulong nowTick;
+
+    /** 表示可能な観測の上限となるサーバー時刻。 */
+    datetime knownTime;
+
+    /** 表示範囲の開始時刻。 */
+    datetime startTime;
+
+    /** 表示範囲の終了時刻（含まない）。 */
+    datetime endTime;
+
+    /** 表示枠を上限までに制限した場合true。 */
+    bool limited;
+
+    /** 表示範囲・参照元の変更または時刻巻戻りがあった場合true。 */
+    bool rangeInvalidated;
+
+    /** チャートの現在足が変わった場合true。 */
+    bool barChanged;
+
+    /** 差分読込の開始候補。全体取得は0。 */
+    datetime incrementalStart;
+
+    /** 読込開始前に確認した更新番号。 */
+    long dataVersion;
+
+    /** DB再読込を省略して既存の表示配列を使う場合true。 */
+    bool reused;
+
+    /** 通常観測の読込で決定したRun。 */
+    long selectedRunId;
+
+    /** 過去分の追加も考慮した実際の読込開始時刻。 */
+    datetime readStartTime;
+
+    /** 今回読み取った観測のID上限。 */
+    long maxId;
+};
+
+/**
+ * 保存M5観測の更新時期と読込範囲を決める。読込状態は参照だけに限定する。
+ */
+class M5ObservationRefreshPolicy {
+public:
+    /**
+     * 可視範囲の確認は1秒間隔とし、表示操作・時刻巻戻り・テスター新足は即時確認する。
+     */
+    static bool shouldCheckVisibleRange(M5ObservationReadState &fromState, const ulong fromNowTick,
+            const bool fromViewChanged,
+            const bool fromBarChanged, const bool fromClockRewound) {
+        return !(!fromViewChanged && (!fromBarChanged || !Util::isStrategyTester())
+            && !fromClockRewound && fromState.getLastCheckTick() > 0
+            && fromNowTick - fromState.getLastCheckTick() < 1000);
+    }
+
+    /**
+     * 初回・参照元変更・巻戻り・操作による範囲変更、または分散15秒周期で更新する。
+     * テスターは範囲または表示足が変わった場合にも更新する。
+     */
+    static bool shouldRefreshObservations(M5ObservationReadState &fromState, const ulong fromNowTick,
+            const bool fromViewChanged, const bool fromRangeChanged,
+            const bool fromSourceChanged, const bool fromClockRewound, const bool fromBarChanged) {
+        bool tester = Util::isStrategyTester();
+
+        return (fromRangeChanged && (fromViewChanged || tester))
+            || fromSourceChanged || fromClockRewound || fromState.getLastAttemptTick() == 0
+            || AuxiliaryUpdateSchedule::isDue(fromNowTick, fromState.getLastAttemptTick(), 15000, ChartID(), 1, tester)
+            || (tester && fromBarChanged);
+    }
+
+    /**
+     * 足・参照元・時刻が変わらない連続スクロールでは、前回読込から250ms待つ。
+     */
+    static bool shouldDeferObservationRead(M5ObservationReadState &fromState, const ulong fromNowTick,
+            const bool fromBarChanged, const bool fromSourceChanged, const bool fromClockRewound) {
+        return !fromBarChanged && !fromSourceChanged && !fromClockRewound
+            && fromState.getLastAttemptTick() > 0
+            && fromNowTick - fromState.getLastAttemptTick() < 250;
+    }
+
+    /**
+     * 前回の表示範囲を上書きする前に、差分取得できる先頭の時刻を決める。
+     */
+    static datetime getIncrementalStart(M5ObservationReadState &fromState, const M5ObservationRefresh &fromRefresh,
+            const bool fromSourceInvalidated, const bool fromViewChanged, const int fromRecordCount) {
+        bool invalidated = fromSourceInvalidated || (fromViewChanged && fromRefresh.rangeInvalidated);
+
+        return fromState.getIncrementalStart(fromRefresh.nowTick, fromRefresh.startTime, fromRefresh.endTime,
+            invalidated, Util::isStrategyTester(), fromRecordCount);
+    }
+
+    /**
+     * 足や範囲が変わった場合は、DB更新番号が同じでも再取得する。
+     */
+    static bool canReuseObservations(M5ObservationReadState &fromState, const M5ObservationRefresh &fromRefresh) {
+        return fromState.canReuseObservations(fromRefresh.nowTick, fromRefresh.dataVersion,
+            fromRefresh.rangeInvalidated || fromRefresh.barChanged, Util::isStrategyTester());
+    }
+
+    /**
+     * 新旧のDB更新番号が取得できない場合は全範囲の再取得を指示する。
+     */
+    static datetime resolveReadStart(M5ObservationReadState &fromState, const M5ObservationRefresh &fromRefresh) {
+        if (fromRefresh.dataVersion <= 0 || fromState.getObservationDataVersion() <= 0) {
+            return 0;
+        }
+
+        return fromRefresh.incrementalStart;
+    }
+};
+
+#endif // MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
