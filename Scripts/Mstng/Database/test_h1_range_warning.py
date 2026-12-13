@@ -139,6 +139,28 @@ public class Fixture {
 ''')
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
+    def m1_filter_fixture(self):
+        policy = (BASE / "Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+        self.assertRegex(policy, r"const bool ZZE_M1_H1_RANGE_FILTER_ENABLED\s*=\s*true;")
+        self.assertRegex(policy, r"const H1RangeWarningMode ZZE_M1_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P75;")
+        strategy = (BASE / "ExpertAdvisor/ExpertAdvisorMtf3In3M1Indicator.mqh").read_text(encoding="utf-8-sig")
+        decision = warning_syntax(method(strategy, "isTimeFrameEntryConditionMatched"))
+        decision = decision.replace("H1RangeWarningAnalyzer.", "Analyzer.")
+        for kind, variable in (("JpyPipConversion", "conversion"), ("H1RangeWarning", "range")):
+            decision = decision.replace(f"{kind} {variable};", f"{kind} {variable}=new {kind}();")
+        return """
+ class Filter {
+  public bool ZZE_M1_H1_RANGE_FILTER_ENABLED=true,isBuy=true;
+  public int ZZE_M1_H1_RANGE_FILTER_MODE=2;
+  public ElliotAll elliotAll;
+  MarketContext marketContext {get{return elliotAll.marketContext;}}
+  const string __FUNCTION__="isTimeFrameEntryConditionMatched";
+  public int unknown;
+  Filter logger {get{return this;}}
+  void info(string name,string text){if(text.Contains("status=UNKNOWN"))unknown++;}
+  string StringFormat(string format,params object[] values){return format;}
+  public bool allow(ref string fromRejectReason){""" + decision + "}}\n"
+
     def test_statistics_use_whole_parent_native_pips_and_matching_wave(self):
         analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
         methods = ""
@@ -159,7 +181,7 @@ public class Fixture {
                   + panel_tests.API + panel_tests.table_fixture() + panel_tests.panel_data_fixture() + live
                   + panel_tests.statistics_fixture() + conversion_fixture() + warning_fixture()
                   + "public class Analyzer:MqlApi {const double EMPTY_VALUE=double.MaxValue;static double MathAbs(double value){return Math.Abs(value);}static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}static double StringToDouble(string text){double value;return double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out value)?value:0;}\n"
-                  + methods + r'''
+                  + methods + self.m1_filter_fixture() + r'''
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  static Wave Make(int[] indices,double[] prices){
   var wave=new Wave();wave.zigZagPointList.values=new ZigZagPoint[indices.Length];
@@ -171,6 +193,15 @@ public class Fixture {
   analysis.h1.marketContext.symbolName="USDJPY";analysis.h1.marketContext.timeFrame=PERIOD_H1;
   analysis.h1.wave=Make(new int[]{0,1,1,1},new double[]{100,101,100.5,102.5});
   var warning=new H1RangeWarning();var rate=new JpyPipConversion();
+  var filter=new Filter{elliotAll=analysis};string reason="old";
+  Check(!filter.allow(ref reason) && reason=="H1_RANGE_REJECTED","M1 rejects adopted parent, independent of display settings");
+  filter.ZZE_M1_H1_RANGE_FILTER_ENABLED=false;
+  Check(filter.allow(ref reason) && reason=="","disabled filter clears previous rejection");
+  filter.ZZE_M1_H1_RANGE_FILTER_ENABLED=true;
+  filter.ZZE_M1_H1_RANGE_FILTER_MODE=3;Check(filter.allow(ref reason),"P90 allows 250 pips");
+  filter.ZZE_M1_H1_RANGE_FILTER_MODE=2;filter.isBuy=false;
+  Check(filter.allow(ref reason),"opposite direction remains eligible");
+  filter.isBuy=true;
   build(analysis,true,100,true,rate,warning,2);
   Check(warning.status=="WARN" && warning.pips==250 && warning.threshold==238.2 && warning.sampleCount==194,"parent 1 uses entire 250-pip range, not 7.7-pip last point");
   Check(!warning.hasJpyPips && warning.modeText()=="P75" && warning.text().Contains("JPY換算なし"),"native pips work without conversion");
@@ -180,12 +211,18 @@ public class Fixture {
   warning.pips=165.199;warning.evaluate();Check(warning.status=="CLEAR","comparison does not round live value");
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="CLEAR","opposite direction");
   foreach(var point in analysis.h1.wave.zigZagPointList.values)point.rate=300-point.rate;
+  filter.isBuy=false;Check(!filter.allow(ref reason),"sell parent rejected");filter.isBuy=true;
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="WARN" && warning.waveDirection==-1,"sell parent direction");
   analysis.h1.wave=Make(new int[]{0,1,2,3,3,3},new double[]{100,101,100.5,102,101.5,103.5});
   build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==3 && warning.pips==300 && warning.threshold==284.7 && warning.status=="WARN","parent 3 matching statistics");
   analysis.h1.wave=Make(new int[]{0,1,2,3,4,5},new double[]{100,101,100.5,103,102,105});
   build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==5 && warning.threshold==251.0 && warning.status=="WARN","parent 5 matching statistics");
+  analysis.h1.wave.point.rate=104.51;
+  Check(!filter.allow(ref reason),"251.0 pips at P75 rejected");
+  analysis.h1.wave.point.rate=104.50;
+  Check(filter.allow(ref reason) && reason=="","250.0 pips below P75 allowed");
   analysis.h1.wave=Make(new int[]{1,2},new double[]{103,100});
+  Check(filter.allow(ref reason) && filter.unknown==0,"out of scope does not log a data failure");
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="NOT_APPLICABLE" && warning.flag()==-1,"corrective parent excluded");
   analysis.h1.wave=Make(new int[]{1,3},new double[]{100,103});
   build(analysis,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && !warning.hasPips,"missing boundary not replaced with last leg");
@@ -195,6 +232,7 @@ public class Fixture {
   build(analysis,true,100,true,rate,warning,2);Check(warning.pips==200 && warning.p50==97.7 && warning.status=="WARN","non-JPY native pips and symbol data");
   analysis.marketContext.symbolName="XAUUSD";analysis.h1.marketContext.symbolName="XAUUSD";
   build(analysis,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && warning.sampleCount==0 && warning.threshold==0,"unsupported symbol never falls back to previous values or fixed threshold");
+  Check(filter.allow(ref reason) && filter.unknown==1 && reason=="","unknown statistics allow and log");
   build(analysis,false,100,true,rate,warning,2);Check(warning.status=="OFF","disabled statistics");
   build(null,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && warning.parentWaveIndex==-1,"missing analysis clears old data");
   return "PASS";

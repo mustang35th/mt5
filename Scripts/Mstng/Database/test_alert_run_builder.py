@@ -69,7 +69,7 @@ public class Fixture:MqlApi {
   tester=true;program="AnotherProgram";config.m1DirectionCorrectionEnabled=true;config.lm=true;config.ms=true;
   Builder.build(config,PERIOD_M1,500,run);
   Check(run.sourceMode=="TESTER"&&run.programVersion=="1.62"&&run.runUid=="T2000_43_123","second run mode and UID");
-  Check(run.strategyVersion=="MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42_CORRECTED_BOTH_GAP_LM_PULLBACK","M1 corrected plus both gaps");
+  Check(run.strategyVersion=="MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H1_RANGE_V44_CORRECTED_BOTH_GAP_LM_PULLBACK","M1 corrected plus both gaps");
   Check(run.inputText=="frame=1|start=500"&&run.inputHash==TextHashUtil.createFnv1a64(run.inputText),"effective start forwarded");
   config.lm=false;Builder.build(config,PERIOD_M1,0,run);Check(run.strategyVersion.EndsWith("_MS_GAP_CARRY"),"M1 medium short suffix");
   config.ms=false;config.h1DirectionCorrectionEnabled=true;config.h1H4WaveRestrictionEnabled=false;

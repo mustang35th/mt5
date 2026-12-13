@@ -59,7 +59,7 @@ public:
         fromRun.strategy = "MTF_3in3";
         fromRun.strategyVersion = "MTF3IN3_V6";
         if (fromTimeFrame == PERIOD_M1) {
-            fromRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_V42";
+            fromRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H1_RANGE_V44";
             if (fromConfig.m1DirectionCorrectionEnabled) {
                 fromRun.strategyVersion += "_CORRECTED";
             }

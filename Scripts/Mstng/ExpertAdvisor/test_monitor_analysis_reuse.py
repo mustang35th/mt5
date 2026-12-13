@@ -69,7 +69,7 @@ public class ElliotAll : Resource {
  public override void Dispose(){Check(borrower==null || borrower.disposed,"strategy destroyed before original");base.Dispose();}
 }
 public class OwnedList {public int items;public void Clear(){items=0;}}
-public class Mtf3In3AlertResult {public bool isJudge,isEntry;}
+public class Mtf3In3AlertResult {public string entryResult;public bool isJudge,isEntry;}
 public class ExpertAdvisorMTF_3in3 : Resource {
  public static int created;public MarketContext marketContext;public ElliotAll source;public SignalCount counter;
  public Resource corrected,expertAdvisorEma200;public OwnedList elliottWaveInfoList=new OwnedList();
@@ -81,7 +81,7 @@ public class ExpertAdvisorMTF_3in3 : Resource {
   source=original;original.borrower=this;counter=provisional;counter.addCount(777,true);
   corrected=new Resource();expertAdvisorEma200=new Resource();elliottWaveInfoList.items=8;outcome=true;lastGmmaState="previous";
  }
- public Mtf3In3AlertResult getAlertResult(){return new Mtf3In3AlertResult{isJudge=mode!=5,isEntry=mode!=6};}
+ public Mtf3In3AlertResult getAlertResult(){return new Mtf3In3AlertResult{isJudge=mode!=5,isEntry=mode!=6&&mode!=7,entryResult=mode==7?"H1_RANGE_REJECTED":""};}
  public bool isJudgmentPreparationPending(){return mode==4;}
  public object getJudgmentElliotAll(){return source;}
  public int getCorrectionTimeFrame(){return 1;}
@@ -95,7 +95,7 @@ public class ExpertAdvisorMTF_3in3 : Resource {
  }
  public override void Dispose(){resetForAnalysis();base.Dispose();}
 }
-public class Capture:Api {public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
+public class Capture:Api {public string reason;public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
 public class ZigZagElliotMonitorResult {
  public int status;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
  public Capture directions=new Capture(),waves=new Capture(),details=new Capture();
@@ -163,6 +163,12 @@ public class Fixture : Api {
   Check(unmatched.completed && unmatched.status==ZIGZAG_MONITOR_NOT_MATCHED && unmatched.details.signalCount==1 && unmatched.shortMessage=="M1未達","first judge without entry remains unmatched");
   mode=0;var repeated=Run(evaluator,decisions);
   Check(repeated.completed && repeated.status==ZIGZAG_MONITOR_NOT_MATCHED && repeated.details.signalCount==2 && repeated.shortMessage=="確認済み" && repeated.message=="同一シグナルは確認済み","later entry does not become first entry");
+  var filtered=new State("CHFJPY");mode=7;var skipped=Run(evaluator,filtered);
+  Check(skipped.completed && skipped.status==ZIGZAG_MONITOR_NOT_MATCHED && skipped.details.signalCount==1
+    && skipped.shortMessage=="H1値幅" && skipped.details.reason.Contains("H1親波"),"range rejection consumes first alert and explains it");
+  mode=0;var afterSkip=Run(evaluator,filtered);
+  Check(afterSkip.status==ZIGZAG_MONITOR_NOT_MATCHED && afterSkip.details.signalCount==2 && afterSkip.shortMessage=="確認済み","no late entry after range rejection");
+  filtered.releaseAnalysisResources();
   var firstEntry=new State("CADJPY");var entry=Run(evaluator,firstEntry);
   Check(entry.completed && entry.status==ZIGZAG_MONITOR_ENTRY && entry.details.signalCount==1 && entry.shortMessage=="ENTRY" && entry.message=="ENTRY","first entry text");
   decisions.releaseAnalysisResources();firstEntry.releaseAnalysisResources();

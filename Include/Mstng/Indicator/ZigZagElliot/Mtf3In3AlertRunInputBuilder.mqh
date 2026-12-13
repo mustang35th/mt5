@@ -11,6 +11,7 @@
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 
 /**
  * 通常版Runに保存する判定・DB設定を、既存の順序と書式で文字列へ変換する。
@@ -50,6 +51,10 @@ public:
             inputText += "|m1CurrencyStrengthCondition=MEDIUM_SHORT_DIRECTION_ONLY";
             inputText += "|m1GmmaCondition=M1_TREND_CROSS_2";
             inputText += "|m1M5GmmaRequired=false";
+            inputText += "|m1H1RangeFilterEnabled=" + (string)ZZE_M1_H1_RANGE_FILTER_ENABLED;
+            inputText += "|m1H1RangeFilterMode=" + EnumToString(ZZE_M1_H1_RANGE_FILTER_MODE);
+            inputText += "|m1H1RangeFilterPolicy=ADOPTED_PARENT_135_SAME_DIRECTION_NATIVE_GTE_UNKNOWN_ALLOW";
+            inputText += "|m1H1RangeFilterStatisticsPeriod=" + ElliotWaveStatisticsData::getPeriodText();
             inputText += "|m1CurrencyStrengthGapDirectionMode="
                 + IntegerToString((int)fromConfig.m1CurrencyStrengthGapDirectionMode);
             if (fromConfig.isLongMediumGapDirectionEnabled(PERIOD_M1)) {

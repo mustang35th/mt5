@@ -43,7 +43,7 @@ public:
 
     /**
      * isJudge成立時に呼出側で加算した回数を反映し、初回ENTRYまたは確認済みを表示する。
-     * captureJudgment後に呼び、初回でENTRYでない場合は未達表示を維持する。
+     * captureJudgment後に呼び、初回のH1値幅見送りは未達のまま理由を表示する。
      */
     static void applySignalCount(ExpertAdvisorMTF_3in3 *fromStrategy, const Mtf3In3AlertResult &fromAlertResult,
             const int fromSignalCount, ZigZagElliotMonitorResult &fromResult) {
@@ -52,6 +52,10 @@ public:
             fromResult.status = ZIGZAG_MONITOR_ENTRY;
             fromResult.message = fromStrategy.getJudgmentAlertText();
             fromResult.shortMessage = "ENTRY";
+        } else if (fromSignalCount == 1 && fromAlertResult.entryResult == "H1_RANGE_REJECTED") {
+            fromResult.details.reason = "同方向のH1親波が値幅閾値以上";
+            fromResult.message = "H1親波の値幅が閾値以上のためENTRY見送り";
+            fromResult.shortMessage = "H1値幅";
         } else if (fromSignalCount > 1) {
             fromResult.message = "同一シグナルは確認済み";
             fromResult.shortMessage = "確認済み";

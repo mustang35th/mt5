@@ -1,7 +1,9 @@
 ﻿#ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_M1_INDICATOR_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_M1_INDICATOR_MQH
 
+#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Oscillator\Gmma.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
@@ -93,6 +95,37 @@ protected:
 
         return decision.isEma200DirectionMatched(this.elliotAll.getElliot(PERIOD_H1),
             PERIOD_H1, this.isBuy);
+    }
+
+    /**
+     * 初回シグナルの確定後、採用したH1親波が同方向で閾値以上の場合だけENTRYを見送る。
+     * 表示用の注意設定とは独立し、統計対象外・判定不能の場合はシグナルを通す。
+     *
+     * @param fromRejectReason 見送り時にアラートDBへ保存する結果コード。
+     */
+    virtual bool isTimeFrameEntryConditionMatched(string &fromRejectReason) override {
+        fromRejectReason = "";
+        if (!ZZE_M1_H1_RANGE_FILTER_ENABLED) {
+            return true;
+        }
+
+        JpyPipConversion conversion;
+        conversion.clear();
+        H1RangeWarning range;
+        H1RangeWarningAnalyzer::build(this.elliotAll, true, 0.0, this.isBuy, conversion,
+            range, ZZE_M1_H1_RANGE_FILTER_MODE);
+        if (range.status == "WARN") {
+            fromRejectReason = "H1_RANGE_REJECTED";
+
+            return false;
+        }
+        if (range.status == "UNKNOWN") {
+            this.logger.info(__FUNCTION__, StringFormat(
+                "M1 H1 range filter symbol=%s wave=%d mode=%s status=UNKNOWN action=ALLOW",
+                this.marketContext.symbolName, range.parentWaveIndex, range.modeText()));
+        }
+
+        return true;
     }
 
     /**
