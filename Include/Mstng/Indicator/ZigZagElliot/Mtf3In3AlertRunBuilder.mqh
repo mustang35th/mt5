@@ -10,6 +10,7 @@
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunInputBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3StrategyVersion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\TextHashUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -57,53 +58,7 @@ public:
         }
 
         fromRun.strategy = "MTF_3in3";
-        fromRun.strategyVersion = "MTF3IN3_V6";
-        if (fromTimeFrame == PERIOD_M1) {
-            fromRun.strategyVersion = "MTF3IN3_M1_D1_WAVE_H1_EMA_GMMA_M1_ONLY_H4_EMA_SIGNAL_H1_RANGE_V46";
-            if (fromConfig.m1DirectionCorrectionEnabled) {
-                fromRun.strategyVersion += "_CORRECTED";
-            }
-        }
-
-        if (fromTimeFrame == PERIOD_H1
-                && fromConfig.h1DirectionCorrectionEnabled) {
-            fromRun.strategyVersion = "MTF3IN3_H1_CORRECTED_WAVES_V14";
-        }
-        if (fromTimeFrame == PERIOD_H1
-                && !fromConfig.h1H4WaveRestrictionEnabled) {
-            fromRun.strategyVersion = "MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19";
-        }
-        if (fromTimeFrame == PERIOD_M5) {
-            fromRun.strategyVersion = "MTF3IN3_M5_SPREAD5_V13";
-            if (fromConfig.m5Mn1AndW1Ema200Required) {
-                fromRun.strategyVersion = "MTF3IN3_M5_MN1_W1_AND_V21";
-            }
-            if (fromConfig.m5D1ToM5EntryPolicyEnabled) {
-                fromRun.strategyVersion = "MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47";
-            }
-        }
-        if (fromTimeFrame == PERIOD_M15) {
-            fromRun.strategyVersion = "MTF3IN3_M15_HIGHER_FE_V18";
-            if (!fromConfig.h1H4WaveRestrictionEnabled) {
-                fromRun.strategyVersion = "MTF3IN3_M15_H4_WAVE_UNRESTRICTED_V20";
-            }
-            if (fromConfig.m15CurrencyEma200DistanceEnabled) {
-                fromRun.strategyVersion = "MTF3IN3_M15_CURRENCY_EMA_DISTANCE_V25";
-            }
-            if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
-                fromRun.strategyVersion = "MTF3IN3_M15_LONG_MEDIUM_EXTREME_OR_V30";
-            }
-        }
-        if (fromTimeFrame == PERIOD_M1
-                && fromConfig.isMediumShortGapDirectionEnabled(fromTimeFrame)) {
-            if (fromConfig.isLongMediumGapDirectionEnabled(fromTimeFrame)) {
-                fromRun.strategyVersion += "_BOTH_GAP_LM_PULLBACK";
-            } else {
-                fromRun.strategyVersion += "_MS_GAP_CARRY";
-            }
-        } else if (fromConfig.isLongMediumGapDirectionEnabled(fromTimeFrame)) {
-            fromRun.strategyVersion += "_LM_GAP_CARRY_V31";
-        }
+        fromRun.strategyVersion = Mtf3In3StrategyVersion::resolve(fromConfig, fromTimeFrame);
 
         fromRun.analysisVersion =
             ZigZagElliotAnalysisProfile::getAnalysisVersion();

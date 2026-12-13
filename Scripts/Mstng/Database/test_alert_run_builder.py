@@ -16,6 +16,8 @@ class AlertRunBuilderTests(unittest.TestCase):
         declaration = "public class Run {" + "".join(
             "public " + ("long" if kind == "datetime" else kind) + " " + name + ";"
             for kind, name in fields) + "}\n"
+        version = (base / "Indicator/ZigZagElliot/Mtf3In3StrategyVersion.mqh").read_text(encoding="utf-8-sig")
+        resolve = syntax(method(version, "resolve"))
         body = syntax(method(builder, "build"))
         fixture = r'''
 using System;using System.Globalization;using System.Collections.Generic;
@@ -51,6 +53,10 @@ public class Mtf3In3AlertRunInputBuilder:MqlApi {
  public static string createInputText(Config config,int frame,long start){calls.Add("input");return "frame="+frame+"|start="+start;}
 }
 ''' + declaration + hash_class(UTILITY.read_text(encoding="utf-8-sig"), "TextHashUtil", "createFnv1a64", static=True) + r'''
+public class Mtf3In3StrategyVersion:MqlApi {
+ public static string resolve(Config fromConfig,int fromTimeFrame){
+''' + resolve + r'''}
+}
 public class Builder:MqlApi {public static void build(Config fromConfig,int fromTimeFrame,long fromEffectiveSaveStartTime,Run fromRun){
 ''' + body + r'''}}
 public class Fixture:MqlApi {

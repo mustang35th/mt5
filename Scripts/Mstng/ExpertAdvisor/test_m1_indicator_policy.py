@@ -332,7 +332,7 @@ public class Strategy : Legacy {
         self.assertRegex(normal, r'const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode\s*=\s*M1_CURRENCY_STRENGTH_GAP_OFF')
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh').read_text(encoding='utf-8-sig')
-        controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh').read_text(encoding='utf-8-sig')
+        controller += (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3StrategyVersion.mqh').read_text(encoding='utf-8-sig')
         policy = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
         self.assertRegex(policy, r'const bool ZZE_M1_H4_EMA200_FILTER_ENABLED\s*=\s*true;')
         self.assertNotIn('m1H4Ema200EntryPolicy=', controller)
