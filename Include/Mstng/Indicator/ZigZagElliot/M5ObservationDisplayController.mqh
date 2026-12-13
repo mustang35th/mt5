@@ -2,7 +2,6 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
@@ -10,6 +9,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
@@ -371,58 +371,21 @@ private:
     }
 
     /**
-     * DB更新番号を確認し、再利用できない場合だけ通常観測と対応する補正状態を読む。
-     * 読込中のコミットを次回検出するため、取得前の更新番号を保持する。
-     *
-     * @return 既存配列を再利用できる場合と読込成功時はtrue。失敗時は接続を閉じる。
+     * 今回の参照先を組み立て、設定Runと差分読込状態を分けて渡す。
      */
     bool readObservations(M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[],
             string &fromError) {
-        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
-        if (!this.readState.getConnected()) {
-            this.readState.invalidate();
-            this.readState.setConnected(this.reader.open(this.config.m5ObservationDisplayFileName,
-                this.config.m5ObservationDisplayUseCommonFolder, fromError));
-        }
+        M5ObservationReadSource source;
+        source.symbol = this.marketContext.symbolName;
+        source.mode = this.sourceMode;
+        source.server = this.sourceServer;
+        source.runId = this.config.m5ObservationDisplayRunId;
+        source.fileName = this.config.m5ObservationDisplayFileName;
+        source.useCommonFolder = this.config.m5ObservationDisplayUseCommonFolder;
+        source.correctionFile = this.getCorrectionFile();
 
-        fromRefresh.dataVersion = this.reader.getDataVersion();
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        fromRefresh.reused = M5ObservationRefreshPolicy::canReuseObservations(this.readState, fromRefresh);
-        if (fromRefresh.reused) {
-            this.updateTiming.setPath("cache");
-
-            return true;
-        }
-
-        datetime incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(this.readState, fromRefresh);
-
-        fromRefresh.selectedRunId = this.readState.getResolvedRunId();
-        this.updateTiming.setPath("read-failed");
-        this.updateTiming.enter(observationDatabase, GetMicrosecondCount());
-        if (!this.readState.getConnected() || !this.reader.selectRecords(this.marketContext.symbolName,
-                this.sourceMode, this.sourceServer, this.config.m5ObservationDisplayRunId,
-                fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
-                fromRefresh.selectedRunId, fromSaved, fromError,
-                this.readState.getResolvedRunId(), incrementalStart, this.readState.getObservationMaxId())) {
-            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-            this.reader.close();
-            this.readState.setConnected(false);
-
-            return false;
-        }
-
-        M5ObservationCorrectionMarkerReader::apply(fromSaved, this.getCorrectionFile(),
-            this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
-            this.sourceMode, this.marketContext.symbolName);
-        this.updateTiming.enter(observationRecords, GetMicrosecondCount());
-        fromRefresh.readStartTime = this.reader.getLastReadStartTime();
-        fromRefresh.maxId = this.reader.getLastReadMaxId();
-        this.updateTiming.setPath("full");
-        if (fromRefresh.readStartTime > fromRefresh.startTime) {
-            this.updateTiming.setPath("incremental");
-        }
-
-        return true;
+        return M5ObservationDataLoader::read(source, this.reader, this.readState, this.updateTiming,
+            fromRefresh, fromSaved, fromError);
     }
 
     /**

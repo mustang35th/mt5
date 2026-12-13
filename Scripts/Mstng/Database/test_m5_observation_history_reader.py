@@ -679,9 +679,15 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
         self.assertIn("this.readObservations(", code_only(method(source, "update")))
-        call = re.search(r"this\.reader\.selectRecords\(([^,]+,[^,]+,[^,]+,[^,]+),", method(source, "readObservations"))
+        loader = DISPLAY.with_name("M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")
+        request = method(source, "readObservations")
+        self.assertIn("M5ObservationDataLoader::read(source,", request)
+        call = re.search(r"fromReader\.selectRecords\(([^,]+,[^,]+,[^,]+,[^,]+),", method(loader, "read"))
         self.assertIsNotNone(call)
-        requested_path = call[1].split(",")[3].strip().split(".")
+        self.assertEqual(call[1].split(",")[3].strip(), "fromSource.runId")
+        assignment = re.search(r"source\.runId\s*=\s*([^;]+);", request)
+        self.assertIsNotNone(assignment)
+        requested_path = assignment[1].strip().split(".")
         self.assertEqual(requested_path[0], "this")
 
         def refresh(configured, resolved):

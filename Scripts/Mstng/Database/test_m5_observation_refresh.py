@@ -194,8 +194,10 @@ public class Reader {
     def test_production_refresh_skips_unchanged_but_recovers_on_changes_and_failure(self):
         source = DISPLAY.read_text(encoding='utf-8-sig')
 
+        loader = DISPLAY.with_name('M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
+
         def adapt(name):
-            body = method(source, name)
+            body = method(loader if name == 'read' else source, name)
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
@@ -205,10 +207,12 @@ public class Reader {
             body = body.replace('M5ObservationRefresh refresh;', 'var refresh = new M5ObservationRefresh();')
             body = body.replace('readObservations(refresh, saved, error)',
                                 'readObservations(refresh, ref saved, ref error)')
-            body = body.replace('m5ObservationDisplayUseCommonFolder, fromError)',
-                                'm5ObservationDisplayUseCommonFolder, ref fromError)')
+            body = body.replace('useCommonFolder, fromError)',
+                                'useCommonFolder, ref fromError)')
             body = body.replace('fromRefresh.selectedRunId, fromSaved, fromError,',
                                 'ref fromRefresh.selectedRunId, ref fromSaved, ref fromError,')
+            body = body.replace('fromRefresh, fromSaved, fromError)', 'fromRefresh, ref fromSaved, ref fromError)')
+            body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
             body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
             body = body.replace('prepareDisplayBarTimes(fromRefresh, barTimes)', 'prepareDisplayBarTimes(fromRefresh, ref barTimes)')
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
@@ -331,6 +335,12 @@ public class Fixture {
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
+        fields = re.findall(r'^\s*(string|long|bool) (\w+);', loader, re.M)
+        fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields) + '}\n'
+        fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
+                    'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationReadState fromState,'
+                    'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
+                    + adapt('read') + '}}\n')
         fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long fromPreviousRunId,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
