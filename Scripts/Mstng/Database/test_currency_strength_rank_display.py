@@ -32,6 +32,7 @@ public class CurrencyStrengthExecutionInfo {
  public Rank pairRankInfo = new Rank();
  public long targetM5BarTime;
  public string sourceMode;
+ public bool gapDirectionMailEnabled;
  public bool longMediumGapDirectionFilterEnabled, mediumShortGapDirectionFilterEnabled;
  public CurrencyStrengthRankGapDirectionInfo longMediumGapDirection, mediumShortGapDirection;
 }
@@ -39,6 +40,12 @@ public class State {
 """ + syntax(state) + """
 }
 public class Fixture {
+ bool gapDirectionEnabled, mediumShortGapDirectionEnabled, gapMailEnabled;
+ Fixture gapDirectionProvider;
+ int loaded;
+ void load(CurrencyStrengthExecutionInfo info, params CurrencyStrengthRankGapDirectionInfo[] results){
+  loaded = results.Length;
+ }
  State displayState = new State();
  CurrencyStrengthExecutionInfo executionInfo = new CurrencyStrengthExecutionInfo();
  string baseCurrency = "USD", quoteCurrency = "JPY";
@@ -52,10 +59,40 @@ public class Fixture {
     for name, args in [('updateFound', ''), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
         body = method(controller, name).replace('this.pairRankDraw.', '').replace('this.logger.', '')
         source += 'void ' + name + '(' + args + '){' + body.replace('__FUNCTION__', '""') + '}\n'
+    for name in ('needsGapDirection', 'needsMediumShortGapDirection'):
+        source += 'bool ' + name + '(){' + method(controller, name) + '}\n'
+    source += 'void prepareGapDirection(ref CurrencyStrengthRankGapDirectionInfo fromResult, bool fromRequired){'
+    source += method(controller, 'prepareGapDirection') + '}\n'
+    update = syntax(method(controller, 'updateGapDirection')).replace('prepareGapDirection(', 'prepareGapDirection(ref ')
+    update = re.sub(r'CurrencyStrengthRankGapDirectionInfo (\w+);', r'var \1 = new CurrencyStrengthRankGapDirectionInfo();', update)
+    source += 'void updateGapDirection(){' + update + '}\n'
     source = source.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
     for name, value in [('ERROR', -1), ('NOT_QUERIED', 0), ('FOUND', 3)]:
         source = source.replace('CURRENCY_STRENGTH_EXECUTION_STATUS_' + name, str(value))
     return source + """
+ public string Gaps(){
+  for(int i=0;i<8;i++){
+   gapDirectionEnabled = (i&1)!=0;
+   mediumShortGapDirectionEnabled = (i&2)!=0;
+   gapMailEnabled = (i&4)!=0;
+   gapDirectionProvider = null;
+   executionInfo = new CurrencyStrengthExecutionInfo();
+   executionInfo.targetM5BarTime = 300;
+   updateGapDirection();
+   var lm = executionInfo.longMediumGapDirection;
+   var ms = executionInfo.mediumShortGapDirection;
+   if(lm.waiting != (i>0) || ms.waiting != (i>=2) || lm.enabled != lm.waiting || ms.enabled != ms.waiting
+      || (lm.waiting && lm.targetM5BarTime!=300) || (ms.waiting && ms.targetM5BarTime!=300))
+    throw new Exception("waiting " + i);
+   gapDirectionProvider = this;
+   loaded = 0;
+   updateGapDirection();
+   if(loaded != Math.Min(i,2) || executionInfo.longMediumGapDirectionFilterEnabled != gapDirectionEnabled
+      || executionInfo.mediumShortGapDirectionFilterEnabled != mediumShortGapDirectionEnabled
+      || executionInfo.gapDirectionMailEnabled != gapMailEnabled)throw new Exception("load " + i);
+  }
+  return "PASS gaps";
+ }
  public string Run(){
   displayState.reset();
   executionInfo.mediumShortGapDirectionFilterEnabled = true;
@@ -79,3 +116,6 @@ public class Fixture {
 class RankDisplayTests(unittest.TestCase):
     def test_draw_retry_and_recovery(self):
         self.assertIn('PASS rank', run_csharp(fixture(), '(New-Object Fixture).Run()'))
+
+    def test_gap_filter_and_mail_combinations(self):
+        self.assertIn('PASS gaps', run_csharp(fixture(), '(New-Object Fixture).Gaps()'))

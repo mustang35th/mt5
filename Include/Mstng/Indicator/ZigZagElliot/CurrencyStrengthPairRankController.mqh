@@ -396,7 +396,7 @@ private:
             );
         }
 
-        if (this.gapDirectionEnabled || this.mediumShortGapDirectionEnabled || this.gapMailEnabled) {
+        if (this.needsGapDirection()) {
             this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
                 this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
                 this.databaseProfile, this.voteWeightMode, Util::isStrategyTester(),
@@ -408,29 +408,48 @@ private:
     }
 
     /**
+     * 増減フィルタまたはメール用に履歴の取得が必要か判定する。
+     */
+    bool needsGapDirection() const {
+        return this.gapDirectionEnabled || this.needsMediumShortGapDirection();
+    }
+
+    /**
+     * 長中期に加えて中短期の増減情報も取得するか判定する。
+     */
+    bool needsMediumShortGapDirection() const {
+        return this.mediumShortGapDirectionEnabled || this.gapMailEnabled;
+    }
+
+    /**
+     * 取得先が未準備でも必要な期間は対象M5時刻で待機させる。
+     */
+    void prepareGapDirection(CurrencyStrengthRankGapDirectionInfo &fromResult, const bool fromRequired) const {
+        fromResult.reset();
+        if (fromRequired) {
+            fromResult.enabled = true;
+            fromResult.waiting = true;
+            fromResult.targetM5BarTime = this.executionInfo.targetM5BarTime;
+        }
+    }
+
+    /**
      * 現在の分析順位を変更せず、必要な場合だけ過去M5から増減方向を付加する。
      */
     void updateGapDirection() {
         this.executionInfo.longMediumGapDirectionFilterEnabled = this.gapDirectionEnabled;
         this.executionInfo.mediumShortGapDirectionFilterEnabled = this.mediumShortGapDirectionEnabled;
         this.executionInfo.gapDirectionMailEnabled = this.gapMailEnabled;
-        if (!this.gapDirectionEnabled && !this.mediumShortGapDirectionEnabled && !this.gapMailEnabled) {
+
+        if (!this.needsGapDirection()) {
             return;
         }
 
-        bool isMediumShortRequired = this.mediumShortGapDirectionEnabled || this.gapMailEnabled;
+        bool isMediumShortRequired = this.needsMediumShortGapDirection();
         CurrencyStrengthRankGapDirectionInfo result;
-        result.reset();
-        result.enabled = true;
-        result.waiting = true;
-        result.targetM5BarTime = this.executionInfo.targetM5BarTime;
         CurrencyStrengthRankGapDirectionInfo mediumShortResult;
-        mediumShortResult.reset();
-        if (isMediumShortRequired) {
-            mediumShortResult.enabled = true;
-            mediumShortResult.waiting = true;
-            mediumShortResult.targetM5BarTime = this.executionInfo.targetM5BarTime;
-        }
+        this.prepareGapDirection(result, true);
+        this.prepareGapDirection(mediumShortResult, isMediumShortRequired);
 
         if (this.gapDirectionProvider != NULL) {
             if (isMediumShortRequired) {
