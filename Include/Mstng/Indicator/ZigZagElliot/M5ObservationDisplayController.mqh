@@ -4,6 +4,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
+#include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
@@ -83,7 +84,7 @@ public:
 
     /**
      * 表示変更時とチャートごとに分散した15秒周期で更新を確認する。
-     * 最大2000本、未変更なら再利用し、通常更新は末尾・追加IDの区間だけ取得する。
+     * 表示上限内で未変更なら再利用し、通常更新は末尾・追加IDの区間だけ取得する。
      * 観測・通貨強弱とも60秒ごとに全範囲を再照合し、過去分の修正も反映する。
      * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
      */
@@ -409,7 +410,7 @@ private:
         this.readState.setRunId(fromRefresh.selectedRunId);
         datetime barTimes[];
         int count = this.copyDisplayBarTimes(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, barTimes);
-        if (count <= 0 || count > 2000) {
+        if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
             this.clearDisplay("M5観測：表示用チャート履歴の準備待ち");
             // コピー準備後は次のイベントで再読込できるようにする。
             this.readState.resetRange();
@@ -466,7 +467,7 @@ private:
             result += " / H1内の最後の保存観測を表示";
         }
         if (fromLimited) {
-            result += "（表示範囲の新しいM5時刻2000枠まで）";
+            result += "（表示範囲の新しいM5時刻" + IntegerToString(M5_OBSERVATION_MAX_SLOTS) + "枠まで）";
         }
 
         return result;
@@ -528,8 +529,7 @@ private:
     }
 
     /**
-     * 可視チャート足の時刻をM5枠へ対応付け、最大2000枠に制限する。
-     * H1は1時間を分断せず最大166時間（1992枠）に制限する。
+     * 可視チャート足を上限内のM5枠へ対応付ける。H1は1時間を分断しない。
      * 通常更新は最大15秒再利用し、表示変更・新足・履歴変化では取り直す。
      */
     bool getVisibleRange(const ulong fromNowTick, const datetime fromBarTime, const bool fromForce,

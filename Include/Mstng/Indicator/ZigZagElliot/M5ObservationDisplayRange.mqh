@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_DISPLAY_RANGE_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 
 /**
@@ -17,8 +18,7 @@
 class M5ObservationDisplayRange {
 public:
     /**
-     * 可視チャート足の時刻をM5枠へ対応付け、最大2000枠に制限する。
-     * H1は1時間を分断せず最大166時間（1992枠）に制限する。
+     * 可視チャート足を上限内のM5枠へ対応付ける。H1は1時間を分断しない。
      * @param fromTiming 任意の更新計測。価格系列とチャート情報の取得時間を分離する。
      */
     static bool getVisibleRange(const MarketContext &fromMarketContext, datetime &fromStart, datetime &fromEnd, bool &fromLimited,
@@ -63,17 +63,17 @@ public:
         if (fromMarketContext.timeFrame == PERIOD_H1) {
             fromStart = oldest;
             fromEnd = newest + 3600;
-            fromLimited = fromEnd - fromStart > 166 * 3600;
+            fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_HOURS * 3600;
             if (fromLimited) {
-                fromStart = fromEnd - 166 * 3600;
+                fromStart = fromEnd - M5_OBSERVATION_MAX_HOURS * 3600;
             }
 
             return fromEnd > fromStart;
         }
 
-        fromLimited = fromEnd - fromStart > 2000 * 300;
+        fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_SLOTS * 300;
         if (fromLimited) {
-            fromStart = fromEnd - 2000 * 300;
+            fromStart = fromEnd - M5_OBSERVATION_MAX_SLOTS * 300;
         }
 
         return fromEnd > fromStart;
@@ -91,13 +91,18 @@ public:
 
         datetime hours[];
         int count = CopyTime(fromMarketContext.symbolName, PERIOD_H1, fromStart, fromEnd - 1, hours);
-        if (count <= 0 || count > 166 || ArrayResize(fromTimes, count * 12) != count * 12) {
+        if (count <= 0 || count > M5_OBSERVATION_MAX_HOURS) {
+            return -1;
+        }
+
+        int slotCount = count * M5_OBSERVATION_SLOTS_PER_HOUR;
+        if (ArrayResize(fromTimes, slotCount) != slotCount) {
             return -1;
         }
 
         int size = 0;
         for (int i = 0; i < count; i++) {
-            for (int j = 0; j < 12; j++) {
+            for (int j = 0; j < M5_OBSERVATION_SLOTS_PER_HOUR; j++) {
                 datetime barTime = hours[i] + j * 300;
                 if (barTime < fromEnd && barTime <= fromKnownTime) {
                     fromTimes[size] = barTime;

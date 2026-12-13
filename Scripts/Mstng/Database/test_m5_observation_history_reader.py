@@ -152,6 +152,11 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def observation_limit_fixture():
+    source = READER.with_name("ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig")
+    return "\n".join(re.findall(r"^const int M5_OBSERVATION_\w+ = [^;]+;", source, re.M)) + "\n"
+
+
 def marker_symbol_fixture():
     source = DRAWER.with_name("M5ObservationMarkerSymbol.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r'const string M5ObservationMarkerSymbol::(\w+ = "[^"]+";)', source)

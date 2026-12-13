@@ -573,8 +573,9 @@ private:
 
         int count = ArraySize(fromRecords);
         if (count == 0 || fromRecords[count - 1].id != observationId) {
-            if (count >= 2000) {
-                fromError = "表示範囲のM5観測が2000件を超えています。チャート表示範囲を狭めてください。";
+            if (count >= M5_OBSERVATION_MAX_SLOTS) {
+                fromError = "表示範囲のM5観測が" + IntegerToString(M5_OBSERVATION_MAX_SLOTS)
+                    + "件を超えています。チャート表示範囲を狭めてください。";
 
                 return false;
             }

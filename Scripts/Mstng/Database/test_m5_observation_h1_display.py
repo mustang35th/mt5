@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, run_csharp, hour_cache_fixture
+from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, run_csharp, hour_cache_fixture, observation_limit_fixture
 
 
 class M5ObservationH1Tests(unittest.TestCase):
@@ -26,14 +26,19 @@ public class RangeFixture {
  static int MathMax(int left,int right){return Math.Max(left,right);}
  bool getVisibleRange(Context fromMarketContext,ref long fromStart,ref long fromEnd,ref bool fromLimited){
 ''' + body + r'''}
+''' + observation_limit_fixture() + r'''
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
   var context=new Context();long start=0,end=0;bool limited=false;
   Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==600000 && end==900300,"M5 capped at 2000 slots");
+  oldest=newest-1999*300;
+  Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"exact M5 limit");
   first=1;visible=2;oldest=newest-300;
   Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"short range");
   context.timeFrame=PERIOD_H1;oldest=300000;newest=900000;
   Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==166*3600 && end==903600,"H1 capped at whole hours");
+  oldest=newest-165*3600;
+  Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"exact H1 limit");
   total=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no history");total=3000;
   first=-1;Check(!getVisibleRange(context,ref start,ref end,ref limited),"invalid first bar");first=1;
   visible=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no visible bars");visible=2;
@@ -195,7 +200,7 @@ public class Fixture {
         return "PASS";
     }
 '''
-        source += methods + "}"
+        source += observation_limit_fixture() + methods + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
 
