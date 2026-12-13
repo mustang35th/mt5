@@ -1,0 +1,198 @@
+﻿//+------------------------------------------------------------------+
+//|                                  Mtf3In3AlertDatabaseSession.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_DATABASE_SESSION_MQH
+#define MSTNG_INDICATOR_MTF3_IN3_ALERT_DATABASE_SESSION_MQH
+
+#include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Log\Logger.mqh>
+
+/**
+ * 通常版アラートの接続と保存済みRunを一組で管理する。
+ * シグナル回数の照合履歴は再接続をまたぐため、呼出元が保持する。
+ */
+class Mtf3In3AlertDatabaseSession {
+public:
+    /**
+     * 未接続の状態で開始する。
+     */
+    Mtf3In3AlertDatabaseSession() {
+        this.databaseContext = NULL;
+        ZeroMemory(this.databaseRun);
+    }
+
+    /**
+     * 初期化途中で終了した場合も接続を解放する。
+     */
+    ~Mtf3In3AlertDatabaseSession() {
+        this.releaseDatabase();
+    }
+
+    /**
+     * 初回接続前に保存開始日時を設定する。再試行ではこの設定を維持する。
+     */
+    void initialize(MarketContext &fromMarketContext, const datetime fromSaveStartTime) {
+        this.snapshotWriter.initialize(fromMarketContext, fromSaveStartTime);
+    }
+
+    /**
+     * Run登録まで完了した接続がある場合true。
+     */
+    bool isReady() const {
+        return this.databaseContext != NULL;
+    }
+
+    /**
+     * DB接続とRun登録を一度だけ行い、失敗時は未接続へ戻す。
+     */
+    bool open(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
+            Logger &fromLogger, const string fromMethod) {
+        if (!fromConfig.mtf3In3AlertDatabaseEnabled) {
+            return false;
+        }
+
+        if (MQLInfoInteger(MQL_OPTIMIZATION)) {
+            fromLogger.info(
+                fromMethod,
+                "ZigZagElliot database is disabled during optimization."
+            );
+
+            return false;
+        }
+
+        if (this.isReady()) {
+            return true;
+        }
+
+        this.databaseContext = new ZigZagElliotAlertDatabaseContext(
+            fromConfig.mtf3In3AlertDatabaseFileName,
+            fromConfig.mtf3In3AlertDatabaseUseCommonFolder,
+            false,
+            true
+        );
+
+        if (this.databaseContext == NULL || !this.databaseContext.open()) {
+            fromLogger.error(
+                fromMethod,
+                "ZigZagElliot database initialization failed"
+            );
+            this.releaseDatabase();
+
+            return false;
+        }
+
+        this.setDatabaseRun(fromConfig, fromTimeFrame);
+        ZigZagElliotAlertPersistenceService *persistenceService =
+            this.databaseContext.getPersistenceService();
+
+        if (persistenceService == NULL
+                || !persistenceService.saveRun(this.databaseRun)) {
+            fromLogger.error(
+                fromMethod,
+                "ZigZagElliot database run save failed"
+            );
+            this.releaseDatabase();
+
+            return false;
+        }
+
+        fromLogger.info(
+            fromMethod,
+            StringFormat(
+                "ZigZagElliot database is ready. runId=%I64d runUid=%s",
+                this.databaseRun.id,
+                this.databaseRun.runUid
+            )
+        );
+        fromLogger.info(
+            fromMethod,
+            StringFormat(
+                "ZigZagElliot database save policy. testerSaveStartTime=%s effectiveSaveStartTime=%s basis=SERVER_BAR_OPEN zero=UNRESTRICTED",
+                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                    fromConfig.mtf3In3AlertTesterSaveStartTime
+                ),
+                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                    this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
+                )
+            )
+        );
+
+        return true;
+    }
+
+    /**
+     * アラート成立の有無にかかわらず、分析した足の保存期間を確認する。
+     */
+    bool isSaveAllowed(ElliotAll *fromElliotAll, const bool fromEnabled) {
+        return this.snapshotWriter.isSaveAllowed(fromElliotAll, fromEnabled, this.isReady());
+    }
+
+    /**
+     * 登録済みRunと同じ接続でアラートを保存する。
+     */
+    void save(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult,
+            ExpertAdvisorMTF_3in3 *fromExpertAdvisor, ZigZagElliotTesterProgress *fromProgress) {
+        if (!this.isReady()) {
+            return;
+        }
+
+        this.snapshotWriter.save(fromElliotAll, fromResult, fromExpertAdvisor,
+            fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext, fromProgress);
+    }
+
+    /**
+     * 接続に対応するRunの口座情報で保存済みの回数を照合する。
+     */
+    bool restore(Mtf3In3AlertSignalRestorer &fromRestorer, const MarketContext &fromMarketContext,
+            SignalCount *fromSignalCount, const datetime fromReferenceTime, const bool fromIsBuy, Logger &fromLogger) {
+        if (!this.isReady()) {
+            return false;
+        }
+
+        return fromRestorer.restore(fromMarketContext, this.databaseRun, this.databaseContext.getPersistenceService(),
+            fromSignalCount, fromReferenceTime, fromIsBuy, fromLogger);
+    }
+
+    /**
+     * ZigZagElliotデータベース関連リソースを解放する。
+     */
+    void releaseDatabase() {
+        this.snapshotWriter.reset();
+        ZeroMemory(this.databaseRun);
+
+        if (this.databaseContext != NULL) {
+            this.databaseContext.close();
+            delete this.databaseContext;
+            this.databaseContext = NULL;
+        }
+    }
+
+private:
+    /** Run登録に失敗した場合も解放する所有接続。 */
+    ZigZagElliotAlertDatabaseContext *databaseContext;
+
+    /** 現在の接続に登録したRun。 */
+    ZigZagElliotAlertRunEntity databaseRun;
+
+    /** 保存期間の判定とスナップショット保存。 */
+    Mtf3In3AlertSnapshotWriter snapshotWriter;
+
+    /**
+     * 適用済みの保存開始日時と時間足からRunを組み立てる。
+     */
+    void setDatabaseRun(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
+        Mtf3In3AlertRunBuilder::build(fromConfig, fromTimeFrame,
+            this.snapshotWriter.getEffectiveDatabaseSaveStartTime(), this.databaseRun);
+    }
+};
+
+#endif // MSTNG_INDICATOR_MTF3_IN3_ALERT_DATABASE_SESSION_MQH

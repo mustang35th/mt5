@@ -702,8 +702,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                       initialize)
         self.assertNotIn("m15H4MaxFibonacciExpansionPercent", code_only(validator))
         self.assertIn("MathIsValidNumber(fromH1MaxFe)", method(validator, "validateInputs"))
-        controller = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh")
-        self.assertIn("Mtf3In3AlertRunBuilder::build", method(controller, "setDatabaseRun"))
+        session = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh")
+        self.assertIn("Mtf3In3AlertRunBuilder::build", method(session, "setDatabaseRun"))
         recorded = re.sub(r"\s+", "", normal_run_input_body())
         self.assertIn(
             'inputText+="|m15H4MaxFibonacciExpansionPercent="+DoubleToString(this.config.m15H4MaxFibonacciExpansionPercent,1);',
@@ -770,7 +770,9 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertNotIn("m5Mn1AndW1Ema200Required", code_only(source))
                     self.assertNotIn("m5D1ToM5EntryPolicyEnabled", code_only(source))
                 if name == "Mtf3In3AlertController":
-                    self.assertIn("Mtf3In3AlertRunBuilder::build", method(source, "setDatabaseRun"))
+                    session = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh")
+                    self.assertIn("this.databaseSession.open(this.config,", method(source, "initializeDatabase"))
+                    self.assertIn("Mtf3In3AlertRunBuilder::build", method(session, "setDatabaseRun"))
                     text = normal_run_input_body()
                     self.assertIn(
                         'if(this.marketContext.timeFrame==PERIOD_H1||this.marketContext.timeFrame==PERIOD_M15)'
@@ -802,8 +804,9 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                         text, rf'inputText\s*\+=\s*"\|h1{suffix}="\s*\+\s*'
                         rf"getH1{suffix}Text\(\s*this\.config\.h1{suffix}\s*\)\s*;",
                     )
-                run_body = method(source, "setDatabaseRun")
-                if name == "Mtf3In3AlertController":
+                if name == "Mtf3In3AlertAllController":
+                    run_body = method(source, "setDatabaseRun")
+                else:
                     run_source = self.read("Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh")
                     run_body = method(run_source, "build").replace("fromRun", "this.databaseRun").replace("fromConfig", "this.config").replace("fromTimeFrame", "this.marketContext.timeFrame")
                     run_body = run_body.replace("Mtf3In3AlertRunInputBuilder::createInputText(this.config, this.marketContext.timeFrame, fromEffectiveSaveStartTime)", "this.createInputText()")

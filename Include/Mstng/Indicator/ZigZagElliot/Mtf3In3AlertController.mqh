@@ -11,8 +11,6 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
-#include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -22,9 +20,8 @@
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonBuilder.mqh>
@@ -61,10 +58,6 @@ public:
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
         this.alertCsvEnabled = true;
-        this.databaseContext = NULL;
-        this.databaseReady = false;
-        this.snapshotWriter.reset();
-        ZeroMemory(this.databaseRun);
     }
 
     /**
@@ -150,7 +143,7 @@ public:
         }
 
         this.expertAdvisorMtf3In3.setH1RangeWarningPreparationEnabled(true);
-        this.snapshotWriter.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
+        this.databaseSession.initialize(this.marketContext, this.config.mtf3In3AlertTesterSaveStartTime);
         this.initializeDatabase();
         this.correctionRecorder.initialize(this.config, this.marketContext);
 
@@ -217,8 +210,8 @@ public:
             this.config, this.panelConversion, this.panelComparison);
         this.correctionRecorder.capture(fromElliotAll, this.expertAdvisorMtf3In3, this.panelComparison);
 
-        bool isDatabaseSaveAllowed = this.snapshotWriter.isSaveAllowed(fromElliotAll,
-            this.config.mtf3In3AlertDatabaseEnabled, this.databaseReady);
+        bool isDatabaseSaveAllowed = this.databaseSession.isSaveAllowed(fromElliotAll,
+            this.config.mtf3In3AlertDatabaseEnabled);
 
         if (!this.expertAdvisorMtf3In3.isAlert) {
             if (fromShowM1Background) {
@@ -241,8 +234,7 @@ public:
         this.drawAlert(fromElliotAll, alertResult, __FUNCTION__);
 
         if (isDatabaseSaveAllowed) {
-            this.snapshotWriter.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3,
-                fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext, this.testerProgress);
+            this.databaseSession.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.testerProgress);
         }
 
         if (this.alertCsvEnabled) {
@@ -260,7 +252,7 @@ public:
         this.panelComparison.clear();
         this.panelConversion.clear();
         this.testerProgress = NULL;
-        this.releaseDatabase();
+        this.databaseSession.releaseDatabase();
         this.signalRestorer.reset();
         DrawZigZagElliotEntryLines::clear();
 
@@ -322,17 +314,8 @@ private:
     /** ZigZagElliot設定。 */
     ZigZagElliotConfig config;
 
-    /** ZigZagElliotデータベース接続。 */
-    ZigZagElliotAlertDatabaseContext *databaseContext;
-
-    /** データベースへ保存済みの実行情報。 */
-    ZigZagElliotAlertRunEntity databaseRun;
-
-    /** データベースへ保存可能な場合true。 */
-    bool databaseReady;
-
-    /** 保存期間判定とスナップショット保存。DB接続はこのクラスが所有する。 */
-    Mtf3In3AlertSnapshotWriter snapshotWriter;
+    /** 通常版アラートの接続・Run・保存期間。 */
+    Mtf3In3AlertDatabaseSession databaseSession;
 
     /**
      * シグナル回数を復元する前に、依存オブジェクトと分析結果を確認する。
@@ -418,118 +401,20 @@ private:
             return true;
         }
 
-        if (!this.databaseReady && !this.initializeDatabase()) {
+        if (!this.databaseSession.isReady() && !this.initializeDatabase()) {
             this.logger.error(__FUNCTION__, "signal history unavailable; alert judgment deferred");
             return false;
         }
 
-        ZigZagElliotAlertPersistenceService *persistenceService =
-            this.databaseContext.getPersistenceService();
-
-        return this.signalRestorer.restore(this.marketContext, this.databaseRun, persistenceService,
-            this.signalCount, fromReferenceTime, fromIsBuy, this.logger);
+        return this.databaseSession.restore(this.signalRestorer, this.marketContext, this.signalCount,
+            fromReferenceTime, fromIsBuy, this.logger);
     }
 
     /**
-     * ZigZagElliotデータベースを開き、実行情報を保存する。
-     *
-     * 初期化に失敗した場合は、
-     * データベースだけを無効化する。
-     *
-     * @return 保存可能になった場合true
+     * 初回とアラート回数復元時の再試行に同じ起動設定を使う。
      */
     bool initializeDatabase() {
-        if (!this.config.mtf3In3AlertDatabaseEnabled) {
-            return false;
-        }
-
-        if (MQLInfoInteger(MQL_OPTIMIZATION)) {
-            this.logger.info(
-                __FUNCTION__,
-                "ZigZagElliot database is disabled during optimization."
-            );
-
-            return false;
-        }
-
-        this.databaseContext = new ZigZagElliotAlertDatabaseContext(
-            this.config.mtf3In3AlertDatabaseFileName,
-            this.config.mtf3In3AlertDatabaseUseCommonFolder,
-            false,
-            true
-        );
-
-        if (this.databaseContext == NULL || !this.databaseContext.open()) {
-            this.logger.error(
-                __FUNCTION__,
-                "ZigZagElliot database initialization failed"
-            );
-            this.releaseDatabase();
-
-            return false;
-        }
-
-        this.setDatabaseRun();
-        ZigZagElliotAlertPersistenceService *persistenceService =
-            this.databaseContext.getPersistenceService();
-
-        if (persistenceService == NULL
-                || !persistenceService.saveRun(this.databaseRun)) {
-            this.logger.error(
-                __FUNCTION__,
-                "ZigZagElliot database run save failed"
-            );
-            this.releaseDatabase();
-
-            return false;
-        }
-
-        this.databaseReady = true;
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "ZigZagElliot database is ready. runId=%I64d runUid=%s",
-                this.databaseRun.id,
-                this.databaseRun.runUid
-            )
-        );
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "ZigZagElliot database save policy. testerSaveStartTime=%s effectiveSaveStartTime=%s basis=SERVER_BAR_OPEN zero=UNRESTRICTED",
-                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                    this.config.mtf3In3AlertTesterSaveStartTime
-                ),
-                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                    this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
-                )
-            )
-        );
-
-        return true;
-    }
-
-    /**
-     * 現在の実行情報をデータベースEntityへ設定する。
-     */
-    void setDatabaseRun() {
-        Mtf3In3AlertRunBuilder::build(this.config, this.marketContext.timeFrame,
-            this.snapshotWriter.getEffectiveDatabaseSaveStartTime(), this.databaseRun);
-    }
-
-    /**
-     * ZigZagElliotデータベース関連リソースを解放する。
-     */
-    void releaseDatabase() {
-        this.databaseReady = false;
-        this.snapshotWriter.reset();
-        ZeroMemory(this.databaseRun);
-
-        if (this.databaseContext != NULL) {
-            this.databaseContext.close();
-            delete this.databaseContext;
-            this.databaseContext = NULL;
-        }
+        return this.databaseSession.open(this.config, this.marketContext.timeFrame, this.logger, __FUNCTION__);
     }
 };
 

@@ -93,6 +93,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         paths = {
             "indicator": "Indicators/ZigZagElliot.mq5",
             "config": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh",
+            "session": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh",
             "writer": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh",
             "run_input": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh",
@@ -144,21 +145,21 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("config." + FIELD + "=" + FIELD + ";", compact(method(self.indicator, "OnInit")))
         self.assertIn("this.config=fromConfig;", compact(method(self.controller, "initialize")))
         initialize = compact(method(self.controller, "initialize"))
-        self.assertIn("this.snapshotWriter.initialize(this.marketContext,this.config." + FIELD + ");", initialize)
-        self.assertLess(initialize.index("this.snapshotWriter.initialize("), initialize.index("this.initializeDatabase()"))
-        self.assertIn("this.snapshotWriter.reset();", method(self.controller, "releaseDatabase"))
+        self.assertIn("this.databaseSession.initialize(this.marketContext,this.config." + FIELD + ");", initialize)
+        self.assertLess(initialize.index("this.databaseSession.initialize("), initialize.index("this.initializeDatabase()"))
+        self.assertIn("this.snapshotWriter.reset();", method(self.session, "releaseDatabase"))
 
     def test_gate_only_wraps_database_after_analysis_and_leaves_csv_outside(self):
         execute = method(self.controller, "execute")
         normalized = compact(execute)
         analyze = normalized.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount);")
-        gate = normalized.index("this.snapshotWriter.isSaveAllowed(")
-        saved = execute.index("this.snapshotWriter.save(")
+        gate = normalized.index("this.databaseSession.isSaveAllowed(")
+        saved = execute.index("this.databaseSession.save(")
         self.assertLess(analyze, gate)
-        self.assertEqual(normalized.count("this.snapshotWriter.isSaveAllowed("), 1)
+        self.assertEqual(normalized.count("this.databaseSession.isSaveAllowed("), 1)
         blocks = enclosing_blocks(execute, saved)
         database_blocks = [item for item in blocks
-                           if "this.snapshotWriter.save(" in item[2]]
+                           if "this.databaseSession.save(" in item[2]]
         self.assertEqual(1, len(database_blocks))
         opening, end, block = database_blocks[0]
         condition = execute[execute.rfind("if", 0, opening):opening]
@@ -172,7 +173,11 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         for required in ("fromEnabled", "fromReady", "isAnalysisSucceeded"):
             self.assertIn(required, eligibility)
         self.assertIn("fromElliotAll.elliotCurrent!=NULL", compact(eligibility))
-        self.assertIn("this.config.mtf3In3AlertDatabaseEnabled,this.databaseReady", normalized)
+        self.assertIn("this.databaseSession.isSaveAllowed(fromElliotAll,this.config.mtf3In3AlertDatabaseEnabled)", normalized)
+        self.assertIn("this.snapshotWriter.isSaveAllowed(fromElliotAll,fromEnabled,this.isReady())",
+                      compact(method(self.session, "isSaveAllowed")))
+        self.assertIn("this.snapshotWriter.initialize(fromMarketContext,fromSaveStartTime);",
+                      compact(method(self.session, "initialize")))
         self.assertIn("isDatabaseSaveAllowed=this.isDatabaseSaveTimeReached(currentBarTime);", compact(gate_body))
         self.assertLess(gate, normalized.index("if(!this.expertAdvisorMtf3In3.isAlert)"))
         self.assertNotIn("return;", compact(block))
@@ -199,9 +204,9 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("fromEntity.currentBarTime = fromCurrentBarTime;", self.builder)
 
     def test_run_records_configured_effective_start_in_existing_input_hash(self):
-        wrapper = compact(method(self.controller, "setDatabaseRun"))
-        self.assertEqual(wrapper, "Mtf3In3AlertRunBuilder::build(this.config,"
-                         "this.marketContext.timeFrame,this.snapshotWriter.getEffectiveDatabaseSaveStartTime(),this.databaseRun);")
+        wrapper = compact(method(self.session, "setDatabaseRun"))
+        self.assertEqual(wrapper, "Mtf3In3AlertRunBuilder::build(fromConfig,"
+                         "fromTimeFrame,this.snapshotWriter.getEffectiveDatabaseSaveStartTime(),this.databaseRun);")
         input_text = method(self.run_input, "createInputText")
         self.assertIn(FIELD + "=", input_text)
         self.assertIn("mtf3In3AlertEffectiveSaveStartTime=", input_text)

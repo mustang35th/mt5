@@ -22,6 +22,7 @@ class AlertSignalRestorerTests(unittest.TestCase):
     def test_restore_once_zero_count_and_retry_failures(self):
         restorer = (DIRECTORY / 'Mtf3In3AlertSignalRestorer.mqh').read_text(encoding='utf-8-sig')
         controller = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
         helper = adapt(extracted_methods(restorer, ('reset', 'isRestored', 'restore', 'createSignalKey')))
         fixture = r'''
 using System;using System.Collections.Generic;
@@ -74,9 +75,12 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
  Config config=new Config();MarketContext marketContext=new MarketContext();Logger logger=new Logger();
  SignalCount signalCount=new SignalCount();Restorer signalRestorer=new Restorer();
  ZigZagElliotAlertRunEntity databaseRun=new ZigZagElliotAlertRunEntity();Context databaseContext=new Context();
+ Fixture databaseSession {get{return this;}}
+ bool isReady(){return databaseReady;}
  bool databaseReady=true,initializeFails;int opens;
  bool initializeDatabase(){opens++;databaseReady=!initializeFails;return databaseReady;}
 '''
+        fixture += 'bool restore(Restorer fromRestorer,MarketContext fromMarketContext,SignalCount fromSignalCount,long fromReferenceTime,bool fromIsBuy,Logger fromLogger){' + adapt(method(session, 'restore')) + '}\n'
         fixture += 'bool restoreAlertSignalCount(long fromReferenceTime,bool fromIsBuy){' + adapt(method(controller, 'restoreAlertSignalCount')) + '}\n'
         fixture += r'''
  public string Run(){
@@ -131,13 +135,84 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
         self.assertIn('PASS restoration lifecycle', output)
         self.assertIn('PASS restoration modes', output)
 
+    def test_session_releases_failures_and_retries_without_duplicate_runs(self):
+        session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+using System;
+public class Session {
+ const int MQL_OPTIMIZATION=1;
+ static bool optimizing;static int failure,opens,closes,saves;
+ static bool MQLInfoInteger(int key){return optimizing;}
+ static string StringFormat(string format,params object[] args){return format;}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ class Config {
+  public bool mtf3In3AlertDatabaseEnabled,mtf3In3AlertDatabaseUseCommonFolder=true;
+  public string mtf3In3AlertDatabaseFileName="fixture";public long mtf3In3AlertTesterSaveStartTime=300;
+ }
+ class Logger {public void error(string method,string text){}public void info(string method,string text){}}
+ class RunData {public int id;public string runUid;}
+ static void ZeroMemory(RunData run){run.id=0;run.runUid="";}
+ class Mtf3In3AlertSnapshotWriter {
+  public int resets;public void reset(){resets++;}
+  public long getEffectiveDatabaseSaveStartTime(){return 300;}
+  public static string formatDatabaseSaveStartTime(long time){return time.ToString();}
+ }
+ class Mtf3In3AlertRunBuilder {
+  public static void build(Config config,int frame,long start,RunData run){
+   Check(frame==5 && start==300 && run.id==0,"clean Run input");run.runUid="run-"+opens;
+  }
+ }
+ class ZigZagElliotAlertPersistenceService {
+  public bool saveRun(RunData run){saves++;run.id=saves;return failure!=3;}
+ }
+ class ZigZagElliotAlertDatabaseContext {
+  public ZigZagElliotAlertDatabaseContext(string file,bool common,bool a,bool b){
+   Check(file=="fixture" && common && !a && b,"connection settings");opens++;
+  }
+  public bool open(){return failure!=1;}
+  public void close(){closes++;}
+  public ZigZagElliotAlertPersistenceService getPersistenceService(){
+   return failure==2?null:new ZigZagElliotAlertPersistenceService();
+  }
+ }
+ ZigZagElliotAlertDatabaseContext databaseContext;RunData databaseRun=new RunData();
+ Mtf3In3AlertSnapshotWriter snapshotWriter=new Mtf3In3AlertSnapshotWriter();
+'''
+        for name, signature in (
+            ('open', 'bool open(Config fromConfig,int fromTimeFrame,Logger fromLogger,string fromMethod)'),
+            ('isReady', 'bool isReady()'),
+            ('setDatabaseRun', 'void setDatabaseRun(Config fromConfig,int fromTimeFrame)'),
+            ('releaseDatabase', 'void releaseDatabase()'),
+        ):
+            fixture += signature + '{' + adapt(method(session, name)) + '}\n'
+        fixture += r'''
+ public string Run(){
+  Config config=new Config();Logger logger=new Logger();
+  Check(!open(config,5,logger,"init") && opens==0,"disabled");
+  config.mtf3In3AlertDatabaseEnabled=true;optimizing=true;
+  Check(!open(config,5,logger,"init") && opens==0,"optimization");optimizing=false;
+  for(failure=1;failure<=3;failure++){
+   Check(!open(config,5,logger,"init") && !isReady(),"failed open, unavailable service or failed insert");
+   Check(closes==opens && databaseRun.id==0 && snapshotWriter.resets==failure,"failed session cleared");
+  }
+  failure=0;Check(open(config,5,logger,"init") && isReady() && databaseRun.id==2,"recovery");
+  Check(open(config,5,logger,"init") && opens==4 && saves==2,"one Run per connection");
+  releaseDatabase();releaseDatabase();Check(!isReady() && closes==4 && databaseRun.id==0,"idempotent close");
+  Check(open(config,5,logger,"init") && databaseRun.id==3 && databaseRun.runUid=="run-5","fresh Run after reopen");
+  releaseDatabase();Check(closes==opens,"all connections closed");return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Session).Run()'))
+
     def test_controller_resets_with_count_lifecycle_and_restores_before_analysis(self):
         source = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         destroy = method(source, 'destroy')
         self.assertLess(destroy.index('this.signalRestorer.reset()'), destroy.index('delete this.signalCount'))
         self.assertLess(method(source, 'initialize').index('this.destroy()'),
                         method(source, 'initialize').index('new SignalCount'))
-        self.assertNotIn('signalRestorer.reset', method(source, 'releaseDatabase'))
+        session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.databaseSession.releaseDatabase()', destroy)
+        self.assertNotIn('signalRestorer.reset', method(session, 'releaseDatabase'))
         execute = method(source.replace('M1EntryBackgroundResult execute(', 'bool execute('), 'execute')
         self.assertLess(execute.index('this.restoreAlertSignalCount('), execute.index('this.expertAdvisorMtf3In3.analyze('))
         self.assertIn('sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy', execute)
