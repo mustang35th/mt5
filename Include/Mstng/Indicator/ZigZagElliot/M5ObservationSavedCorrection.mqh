@@ -8,6 +8,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCacheState.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -25,12 +26,7 @@ public:
      * 明示的な再選択で再読込を許可する。前回の比較は次のupdateで置き換える。
      */
     void invalidate() {
-        this.observationId = -1;
-        this.runId = 0;
-        this.snapshotHash = "";
-        this.runUid = "";
-        this.correctionState = "";
-        this.loadedTick = 0;
+        this.cacheState.invalidate();
     }
 
     /**
@@ -46,22 +42,14 @@ public:
         }
 
         ulong nowTick = GetTickCount64();
-        bool changed = !M5ObservationIdentity::matches(fromRecord, this.runId, this.runUid,
-                this.observationId, this.snapshotHash)
-            || this.comparison.barTime != fromRecord.barTime || this.correctionState != fromRecord.correctionState
-            || this.comparison.symbolName != fromSymbol;
-        bool reload = changed || nowTick - this.loadedTick >= 60000;
+        bool changed = !this.cacheState.matches(fromRecord, fromSymbol);
+        bool reload = changed || this.cacheState.isExpired(nowTick);
         if (!reload && fromPanel.hasSavedComparison()) {
             return;
         }
 
         if (reload) {
-            this.observationId = fromRecord.id;
-            this.runId = fromRecord.runId;
-            this.snapshotHash = fromRecord.snapshotHash;
-            this.runUid = fromRecord.runUid;
-            this.correctionState = fromRecord.correctionState;
-            this.loadedTick = nowTick;
+            this.cacheState.beginAttempt(fromRecord, fromSymbol, nowTick);
             this.comparison.clear();
             this.comparison.symbolName = fromSymbol;
             this.comparison.timeFrame = PERIOD_M5;
@@ -86,23 +74,8 @@ public:
     }
 
 private:
-    /** 前回読込の元観測ID。 */
-    long observationId;
-
-    /** 前回読込の元Run ID。 */
-    long runId;
-
-    /** 表示キャッシュと補正保存を照合するハッシュ。 */
-    string snapshotHash;
-
-    /** 過去Runによる補完を含めた元観測のRun UID。 */
-    string runUid;
-
-    /** 遅れて補正が保存された時に選択中の比較も更新する。 */
-    string correctionState;
-
-    /** 同じ選択を確認した端末稼働時間。 */
-    ulong loadedTick;
+    /** 補正照会の対象と再試行期限。 */
+    M5ObservationCorrectionCacheState cacheState;
 
     /** 一件だけを保持する補正前後と状態説明。 */
     ElliotPanelComparisonData comparison;

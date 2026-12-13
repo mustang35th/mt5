@@ -230,15 +230,26 @@ public class Lookup {
     def test_comparison_reader_caches_selection_and_retries_without_reanalysis(self):
         path = ROOT/'Include/Mstng/Indicator/ZigZagElliot/M5ObservationSavedCorrection.mqh'
         source = path.read_text(encoding='utf-8-sig')
-        update = panel.syntax(method(source, 'update')).replace('this.load(', 'this.load(')
-        update = update.replace('DrawElliotPanel *', 'DrawElliotPanel ')
+        update = panel.syntax(method(source, 'update'))
+        state = path.with_name('M5ObservationCorrectionCacheState.mqh').read_text(encoding='utf-8-sig')
+        methods = observation.extracted_methods(state, ('invalidate', 'matches', 'isExpired', 'beginAttempt'))
+        invalidate = panel.syntax(method(source, 'invalidate'))
         fixture = panel.ElliotPanelViewTests().panel_source().replace(
             'this.savedComparison = Clone(fromData);', 'CachedReader.copies++; this.savedComparison = Clone(fromData);') + r'''
 public class M5ObservationHistoryRecord {public long id,runId,barTime;public string snapshotHash="",runUid="uid",correctionState="";}
 public class ZigZagElliotM5ObservationHistoryReader {}
 public class CachedReader:MqlApi {
  public static int copies;
- public long observationId=-1,runId;public string snapshotHash="",runUid="",correctionState="",modeRead="";public ulong loadedTick;
+ class M5ObservationCorrectionCacheState {
+  long observationId,runId,barTime;string snapshotHash,runUid,correctionState,symbolName;ulong loadedTick;
+''' + methods + r'''
+ }
+ M5ObservationCorrectionCacheState cacheState=new M5ObservationCorrectionCacheState();
+ string modeRead="";
+ public CachedReader(){invalidate();}
+ public void invalidate(){
+''' + invalidate + r'''
+ }
  public ElliotPanelComparisonData comparison=new ElliotPanelComparisonData();
  public static ulong now;public int reads;public static ulong GetTickCount64(){return now;}
  void load(M5ObservationHistoryRecord record,string symbol,string file,bool common,string correction,ZigZagElliotM5ObservationHistoryReader reader,string mode){reads++;modeRead=mode;comparison.reason="補正記録なし";}
@@ -280,6 +291,16 @@ public class CachedReader:MqlApi {
   int previousCopies=copies;
   cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
   if(cache.reads!=7 || copies!=previousCopies)throw new Exception("missing UID should cache unavailable comparison");
+  record.runUid="other";
+  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.invalidate();
+  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  if(cache.reads!=9)throw new Exception("explicit reselection must force a read");
+  record.barTime+=300;
+  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  if(cache.reads!=10)throw new Exception("bar change reused previous selection");
+  cache.update(record,"EURUSD","obs",true,"correction-live",false,reader,view);
+  if(cache.reads!=11)throw new Exception("symbol change reused previous selection");
   return "PASS";
  }
 }
