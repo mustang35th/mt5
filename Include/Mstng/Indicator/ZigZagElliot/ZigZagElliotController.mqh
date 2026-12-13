@@ -235,66 +235,26 @@ public:
         const int fromMouseY = 0
     ) {
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        if (fromId == CHARTEVENT_CHART_CHANGE) {
-            if (this.chartChangeBatchingEnabled) {
-                this.chartRedrawSchedule.request(GetTickCount64());
-            } else {
-                this.processChartChange();
-            }
-
-            return;
+        switch (fromId) {
+            case CHARTEVENT_CHART_CHANGE:
+                this.requestChartChange();
+                break;
+            case CHARTEVENT_OBJECT_DRAG:
+            case CHARTEVENT_OBJECT_CHANGE:
+                if (this.chartController != NULL) {
+                    this.chartController.invalidateWaveObject(fromObjectName);
+                }
+                break;
+            case CHARTEVENT_MOUSE_MOVE:
+                this.processMouseMove(fromMouseX, fromMouseY);
+                break;
+            case CHARTEVENT_OBJECT_CLICK:
+                this.processObjectClick(fromObjectName);
+                break;
+            default:
+                this.prepareDatabaseAlertDisplay();
+                break;
         }
-
-        if (fromId == CHARTEVENT_OBJECT_DRAG || fromId == CHARTEVENT_OBJECT_CHANGE) {
-            if (this.chartController != NULL) {
-                this.chartController.invalidateWaveObject(fromObjectName);
-            }
-
-            return;
-        }
-
-        if (fromId == CHARTEVENT_MOUSE_MOVE) {
-            this.rankDeltaBand.onMouseMove(fromMouseX, fromMouseY);
-            if (this.m5ObservationDisplayController != NULL) {
-                this.m5ObservationDisplayController.onMouseMove(fromMouseX, fromMouseY);
-            }
-
-            return;
-        }
-
-        if (fromId == CHARTEVENT_OBJECT_CLICK
-                && ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, this.elliotPanel,
-                    this.databaseAlertDisplayController, this.m5ObservationDisplayController,
-                    this.chartController)) {
-            this.recordSavedPanelInteraction();
-            return;
-        }
-
-        this.prepareDatabaseAlertDisplay();
-        if (this.chartController == NULL
-                || this.analysisController == NULL) {
-            return;
-        }
-
-        ElliotAll *elliotAll =
-            this.analysisController.getElliotAll();
-        bool isRedrawn = false;
-
-        if (fromId != CHARTEVENT_OBJECT_CLICK) {
-            return;
-        }
-
-        ulong startMicroseconds = this.chartController.startSlowOperation();
-        isRedrawn = this.chartController.onObjectClick(
-            fromObjectName,
-            elliotAll
-        );
-
-        if (isRedrawn) {
-            this.completeRedraw();
-        }
-
-        this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
     }
 
     /**
@@ -1404,6 +1364,54 @@ private:
                 this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
             }
         }
+    }
+
+    /**
+     * 連続する表示範囲の変更を集約し、タイマーが使えない場合は即時に処理する。
+     */
+    void requestChartChange() {
+        if (this.chartChangeBatchingEnabled) {
+            this.chartRedrawSchedule.request(GetTickCount64());
+
+            return;
+        }
+
+        this.processChartChange();
+    }
+
+    /**
+     * 順位帯と保存観測のホバーだけを更新し、保存パネルの待機期限は延長しない。
+     */
+    void processMouseMove(const int fromMouseX, const int fromMouseY) {
+        this.rankDeltaBand.onMouseMove(fromMouseX, fromMouseY);
+        if (this.m5ObservationDisplayController != NULL) {
+            this.m5ObservationDisplayController.onMouseMove(fromMouseX, fromMouseY);
+        }
+    }
+
+    /**
+     * パネルと保存マーカーで処理されなかったクリックだけを通常ボタンへ渡す。
+     */
+    void processObjectClick(const string fromObjectName) {
+        if (ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, this.elliotPanel,
+                this.databaseAlertDisplayController, this.m5ObservationDisplayController, this.chartController)) {
+            this.recordSavedPanelInteraction();
+
+            return;
+        }
+
+        this.prepareDatabaseAlertDisplay();
+        if (this.chartController == NULL || this.analysisController == NULL) {
+            return;
+        }
+
+        ElliotAll *elliotAll = this.analysisController.getElliotAll();
+        ulong startMicroseconds = this.chartController.startSlowOperation();
+        if (this.chartController.onObjectClick(fromObjectName, elliotAll)) {
+            this.completeRedraw();
+        }
+
+        this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
     }
 
     /**

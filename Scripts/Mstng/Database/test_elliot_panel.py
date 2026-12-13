@@ -710,11 +710,15 @@ public class LayoutFixture : MqlApi {
 
         controller = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(controller, "onChartEvent"))
-        body = re.sub(r"\bElliotAll\s*\*", "ElliotAll ", body)
-        body = re.sub(r"\bELLIOT_PANEL_ACTION_(\w+)\b", r"DrawElliotPanel.ELLIOT_PANEL_ACTION_\1", body)
-        body = body.replace("ulong startMicroseconds", "ulong chartStartMicroseconds", 1)
-        body = body.replace("completeSlowOperation(stageChartEvent, startMicroseconds)",
-                            "completeSlowOperation(stageChartEvent, chartStartMicroseconds)", 1)
+        handlers = ""
+        for name, args in (
+            ("requestChartChange", ""),
+            ("processChartChange", ""),
+            ("processMouseMove", "int fromMouseX,int fromMouseY"),
+            ("processObjectClick", "string fromObjectName"),
+        ):
+            handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
+            handlers += "void " + name + "(" + args + "){" + handler + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
         interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
@@ -742,7 +746,8 @@ public class EventDependency : MqlApi {
     public void syncElliotPanelState() { panel.draw(); }
     public void navigatePanel(int direction) { navigations++;if(!canNavigate)return;saved.savedTime+=direction*300;panel.showSaved(saved);redraw(); }
     public bool onObjectClick(string name) { clicks++;if(name!="Marker") return false;panel.showSaved(saved);redraw();return true; }
-    public bool onObjectClick(string name,ElliotAll data) { redraw();return true; }
+    public static int buttonClicks;
+    public bool onObjectClick(string name,ElliotAll data) { buttonClicks++;redraw();return true; }
     public bool onChartChange(ElliotAll data) { redraw();return true; }
     public void update(bool changed) { redraw(); }
     public void reposition() { DrawChartRedrawBatch.request(); }
@@ -779,7 +784,7 @@ public class EventFixture : MqlApi {
     void endCurrencyStrengthRedrawBatch() {}
     void completeRedraw() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
-''' + body + "}\nvoid processChartChange(){" + syntax(method(controller, "processChartChange")) + "}\n}\n" + PANEL_SETUP + r'''
+''' + body + "}\n" + handlers + "}\n" + PANEL_SETUP + r'''
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");panel.updateLive(Data("USDJPY"));
         EventFixture controller=new EventFixture(panel,Data("SAVED",true));
@@ -803,6 +808,10 @@ public class EventFixture : MqlApi {
         ResetCounts();controller.onChartEvent(99,"");
         Check(DrawPasses==0 && RedrawCalls==0,"unhandled event does not flush nonexistent work");
         Check(controller.savedInteractionCalls==3,"resize, hover and unrelated events do not extend idle time");
+        Check(EventDependency.buttonClicks==0,"panel and marker clicks never trigger ordinary buttons");
+        ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"ChartButton");
+        Check(EventDependency.buttonClicks==1 && controller.savedInteractionCalls==3 && DrawPasses==1 && RedrawCalls==1,
+            "ordinary button redraws once without extending saved timeout");
         controller.chartChangeBatchingEnabled=true;EventFixture.now=10;
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
         EventFixture.now=50;controller.onChartEvent(EventFixture.CHARTEVENT_CHART_CHANGE,"");
