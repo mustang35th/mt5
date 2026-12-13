@@ -218,6 +218,7 @@ public class CodecTest:MqlApi {
             self.assertIn(f'ELLIOT_CORRECTION_SOURCE_{name} = {value}', database)
 
     def test_capture_keeps_real_results_filters_bars_and_recovers_save_failure(self):
+        from test_live_panel_comparison import correction_validator_fixture
         recorder = RECORDER.read_text(encoding='utf-8-sig')
         outcome = RECORDER.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
         builder = RECORDER.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
@@ -229,7 +230,7 @@ public class CodecTest:MqlApi {
         capture = capture.replace('ZigZagElliotCorrectionRecord record;', 'ZigZagElliotCorrectionRecord record=new ZigZagElliotCorrectionRecord();')
         capture = re.sub(r'\(int\)(this\.savedCount)', r'\1', capture)
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
-                  + panel.API + panel.table_fixture() + panel.panel_data_fixture() + record_fixture() + r'''
+                  + panel.API + panel.table_fixture() + panel.panel_data_fixture() + record_fixture() + correction_validator_fixture() + r'''
 public class Context {public string symbolName="USDJPY";public int timeFrame=5;}
 public class Elliot {public long currentOhlcBarTime=600;public bool isBuy;}
 public class Clock {public long serverTime=610;}

@@ -16,6 +16,7 @@
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -130,11 +131,7 @@ public:
      */
     void copyPanelComparison(ElliotAll *fromCurrent, ElliotPanelComparisonData &fromData) {
         fromData.clear();
-        if (fromCurrent == NULL || !fromCurrent.isAnalysisSucceeded || fromCurrent.elliotCurrent == NULL
-                || this.panelComparison.symbolName != fromCurrent.marketContext.symbolName
-                || this.panelComparison.timeFrame != fromCurrent.marketContext.timeFrame
-                || this.panelComparison.barTime <= 0
-                || this.panelComparison.barTime != fromCurrent.elliotCurrent.currentOhlcBarTime) {
+        if (!ElliotCorrectionValidator::matchesBar(fromCurrent, this.panelComparison)) {
             return;
         }
 

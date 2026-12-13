@@ -8,6 +8,18 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 BASE = ROOT / 'Include/Mstng'
 
 
+def correction_validator_fixture():
+    source = (BASE / 'Indicator/ZigZagElliot/ElliotCorrectionValidator.mqh').read_text(encoding='utf-8-sig')
+    methods = ''
+    for name, args in (
+        ('isReady', 'ElliotAll fromAnalysis'),
+        ('matchesBar', 'ElliotAll fromAnalysis,ElliotPanelComparisonData fromData'),
+        ('matchesEvaluation', 'ElliotAll fromOriginal,ElliotAll fromCorrected,ElliotPanelComparisonData fromData'),
+    ):
+        methods += 'public static bool ' + name + '(' + args + '){' + panel.syntax(method(source, name)) + '}'
+    return 'public static class ElliotCorrectionValidator {' + methods + '}'
+
+
 class LivePanelComparisonTests(unittest.TestCase):
     def test_pair_switch_latest_refresh_saved_mode_and_expiry(self):
         source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
@@ -62,7 +74,7 @@ class LivePanelComparisonTests(unittest.TestCase):
         controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         read = panel.syntax(method(controller, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
-                  + panel.API + panel.table_fixture() + panel.panel_data_fixture() + r'''
+                  + panel.API + panel.table_fixture() + panel.panel_data_fixture() + correction_validator_fixture() + r'''
 public class Context {public string symbolName="USDJPY",timeFrameLabel="H1";public int timeFrame=5;}
 public class Elliot {public long currentOhlcBarTime=600;public bool isBuy;public Context marketContext=new Context();}
 public class Clock {public long serverTime=610;}
@@ -126,7 +138,11 @@ public class Fixture:MqlApi {
   strategy.pending=false;strategy.adopted=original;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("補正なし"),"no correction distinct");
   strategy.adopted=null;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("対象外"),"not adopted distinct");
   strategy.adopted=corrected;corrected.tradeTimeInfo.serverTime=611;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"different analysis instant rejected");
-  corrected.tradeTimeInfo.serverTime=610;corrected.buildOk=false;build(original,strategy,config,data);Check(!data.available&&data.original.rowCount==0&&data.corrected.rowCount==0,"partial build never published");
+  corrected.tradeTimeInfo.serverTime=610;corrected.elliotCurrent.currentOhlcBarTime=900;
+  build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"different corrected bar rejected");
+  corrected.elliotCurrent.currentOhlcBarTime=600;corrected.isAnalysisSucceeded=false;
+  build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"failed correction rejected");
+  corrected.isAnalysisSucceeded=true;corrected.buildOk=false;build(original,strategy,config,data);Check(!data.available&&data.original.rowCount==0&&data.corrected.rowCount==0,"partial build never published");
   corrected.buildOk=true;build(original,strategy,config,data);Check(data.available,"successful retry");
   build(null,strategy,config,data);Check(!data.available&&data.barTime==0,"missing source clears pair");
   return "PASS";

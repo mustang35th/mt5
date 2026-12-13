@@ -5,6 +5,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 
 /**
@@ -20,8 +21,7 @@ public:
             const ZigZagElliotConfig &fromConfig, const JpyPipConversion &fromConversion,
             ElliotPanelComparisonData &fromData) {
         fromData.clear();
-        if (fromOriginal == NULL || !fromOriginal.isAnalysisSucceeded || fromOriginal.elliotCurrent == NULL
-                || fromStrategy == NULL) {
+        if (!ElliotCorrectionValidator::isReady(fromOriginal) || fromStrategy == NULL) {
             return;
         }
 
@@ -50,12 +50,7 @@ public:
             return;
         }
 
-        if (!corrected.isAnalysisSucceeded || corrected.elliotCurrent == NULL || fromData.barTime <= 0
-                || corrected.marketContext.symbolName != fromData.symbolName
-                || corrected.marketContext.timeFrame != fromData.timeFrame
-                || corrected.elliotCurrent.currentOhlcBarTime != fromData.barTime
-                || fromOriginal.tradeTimeInfo.serverTime <= 0
-                || corrected.tradeTimeInfo.serverTime != fromOriginal.tradeTimeInfo.serverTime) {
+        if (!ElliotCorrectionValidator::matchesEvaluation(fromOriginal, corrected, fromData)) {
             fromData.reason = "比較する分析の時刻・銘柄などが不一致、または分析が未完了です。";
             return;
         }

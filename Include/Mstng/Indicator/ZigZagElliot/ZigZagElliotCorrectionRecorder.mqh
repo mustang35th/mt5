@@ -6,6 +6,7 @@
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionRecordBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
@@ -74,8 +75,7 @@ public:
      */
     void capture(ElliotAll *fromOriginal, ExpertAdvisorMTF_3in3 *fromStrategy,
             const ElliotPanelComparisonData &fromComparison) {
-        if (!this.enabled || fromOriginal == NULL || fromStrategy == NULL
-                || !fromOriginal.isAnalysisSucceeded || fromOriginal.elliotCurrent == NULL
+        if (!this.enabled || fromStrategy == NULL || !ElliotCorrectionValidator::isReady(fromOriginal)
                 || fromOriginal.marketContext.timeFrame != PERIOD_M5) {
             return;
         }
@@ -92,8 +92,7 @@ public:
         string rejectReason = fromStrategy.getJudgmentAnalysisRejectReason();
         bool hasPair = fromComparison.available && selected != NULL && selected != fromOriginal
             && record.correctionTimeFrame != PERIOD_CURRENT
-            && fromComparison.symbolName == record.symbolName
-            && fromComparison.timeFrame == PERIOD_M5 && fromComparison.barTime == barTime;
+            && ElliotCorrectionValidator::matchesBar(fromOriginal, fromComparison);
         string state = classify(hasPair, selected == fromOriginal,
             fromStrategy.isJudgmentPreparationPending(), rejectReason, selected != NULL);
         M5CorrectionOutcome::apply(record, state, hasPair, false, fromComparison.reason, rejectReason);
