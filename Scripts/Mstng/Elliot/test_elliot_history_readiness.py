@@ -132,7 +132,10 @@ def production_fixture():
     profile_body = syntax(method(profile, "getAnalysisStartTimeFrame"))
     source = API + "public class ZigZagElliotAnalysisProfile : MqlApi { public static int getAnalysisStartTimeFrame() {" + profile_body + "} }\n"
     source += class_fixture((ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig"), "ElliotTimeFrameRange")
-    source += class_fixture(READINESS.read_text(encoding="utf-8-sig"), "ElliotHistoryReadiness")
+    progress = DIRECTORY / "ElliotHistoryWarmUpProgress.mqh"
+    source += class_fixture(progress.read_text(encoding="utf-8-sig"), "ElliotHistoryWarmUpProgress")
+    source += class_fixture(READINESS.read_text(encoding="utf-8-sig"), "ElliotHistoryReadiness").replace(
+        "ElliotHistoryWarmUpProgress warmUpProgress;", "ElliotHistoryWarmUpProgress warmUpProgress=new ElliotHistoryWarmUpProgress();")
     return source
 
 
@@ -181,6 +184,8 @@ class ElliotHistoryReadinessTests(unittest.TestCase):
         BarCounts[PERIOD_MN1]=60;
         Check(!readiness.isReady(logger),"60 monthly bars are not sufficient");
         Check(Logs.Count==1 && Logs[0].Contains("progress=98%") && Logs[0].Contains("bottleneck=MN1") && Logs[0].Contains("bars=60/61"),"monthly threshold is 61 and contributes to minimum progress");
+        int reads=Reads();
+        Check(readiness.getProgressDetails().Contains("MN1 60/61") && Reads()==reads,"details reuse checked bars");
         Check(!readiness.isReady(logger) && Logs.Count==1,"unchanged progress is silent");
         BarCounts[PERIOD_MN1]=61;BarCounts[PERIOD_M1]=205;
         Check(!readiness.isReady(logger) && Logs.Last().Contains("bottleneck=M1") && Logs.Last().Contains("bars=205/206"),"other frames need 206 bars");

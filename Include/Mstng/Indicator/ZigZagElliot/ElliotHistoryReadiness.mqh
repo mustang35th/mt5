@@ -4,6 +4,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotHistoryWarmUpProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
@@ -56,8 +57,7 @@ public:
     void reset() {
         this.initialized = false;
         this.timerMode = true;
-        this.lastAnalysisWarmUpProgress = -1;
-        this.warmUpDetails = "必要本数を確認中";
+        this.warmUpProgress.reset();
         this.unsynchronizedTimeFrame = PERIOD_CURRENT;
         ArrayResize(this.analysisTimeFrames, 0);
         ArrayResize(this.seriesWarmUpRequested, 0);
@@ -83,7 +83,7 @@ public:
      * テスターの初回履歴準備がまだ完了していない場合trueを返す。
      */
     bool isWarmingUp() const {
-        return !this.timerMode && this.lastAnalysisWarmUpProgress < 100;
+        return !this.timerMode && this.warmUpProgress.isWarmingUp();
     }
 
     /**
@@ -94,7 +94,7 @@ public:
             return "価格系列の同期待ち=" + TimeUtil::convertTimeFrameToString(this.unsynchronizedTimeFrame);
         }
 
-        return this.warmUpDetails;
+        return this.warmUpProgress.getProgressDetails();
     }
 
     /**
@@ -174,26 +174,16 @@ public:
             return false;
         }
 
-        if (!this.isTesterAnalysisHistoryReady(fromLogger)) {
-            return false;
-        }
-
-        return true;
+        return this.timerMode || this.warmUpProgress.update(
+            this.marketContext.symbolName, this.analysisTimeFrames, fromLogger);
     }
 
 private:
-    /** 直近の必要本数確認で得た進捗の要約。 */
-    string warmUpDetails;
+    /** テスターで必要な価格バー数の確認と進捗通知。 */
+    ElliotHistoryWarmUpProgress warmUpProgress;
 
     /** 最初に見つかった未同期の時間足。未同期なしはPERIOD_CURRENT。 */
     ENUM_TIMEFRAMES unsynchronizedTimeFrame;
-
-    enum AnalysisWarmUpBarCount {
-        /** MN1のEMA60現在値と前値を取得するための必要本数。 */
-        monthlyAnalysisWarmUpBars = 61,
-        /** W1以下のEMA200最大shiftに安全余裕を加えた必要本数。 */
-        standardAnalysisWarmUpBars = 206
-    };
 
     /** 分析対象の市場コンテキスト。 */
     MarketContext marketContext;
@@ -204,9 +194,6 @@ private:
     /** 通常チャートのタイマー実行の場合true。 */
     bool timerMode;
 
-    /** 最後に通知したテスター分析履歴の進捗率。 */
-    int lastAnalysisWarmUpProgress;
-
     /** MN1から表示足までの分析対象時間足。 */
     ENUM_TIMEFRAMES analysisTimeFrames[];
 
@@ -215,155 +202,6 @@ private:
 
     /** 分析対象足ごとの未同期系列を再要求した表示足バー時刻。 */
     datetime seriesWarmUpRequestBarTimes[];
-
-    /**
-     * 時間足ごとのテスター分析開始に必要な価格バー数を取得する。
-     *
-     * @param fromTimeFrame 判定対象の時間足
-     * @return 分析開始に必要な価格バー数
-     */
-    int getRequiredAnalysisBars(ENUM_TIMEFRAMES fromTimeFrame) {
-        if (fromTimeFrame == PERIOD_MN1) {
-            return monthlyAnalysisWarmUpBars;
-        }
-
-        return standardAnalysisWarmUpBars;
-    }
-
-    /**
-     * テスターの全分析対象時間足に必要な価格バー数があるか判定する。
-     *
-     * 全時間足で最も低い達成率を進捗率とし、変化した場合だけINFOへ
-     * 出力する。インジケーターハンドルの計算完了は判定せず、必要本数
-     * 到達後のCopyBufferと既存再試行へ委ねる。
-     *
-     * @param fromLogger 呼び出し元のロガー。
-     * @return 全分析対象時間足の価格バー数が十分な場合true
-     */
-    bool isTesterAnalysisHistoryReady(Logger &fromLogger) {
-        if (this.timerMode) {
-            return true;
-        }
-
-        int total = ArraySize(this.analysisTimeFrames);
-        bool isReady = true;
-        int overallProgress = 100;
-        ENUM_TIMEFRAMES bottleneckTimeFrame = PERIOD_CURRENT;
-        int bottleneckProgressBars = 0;
-        int bottleneckAvailableBars = 0;
-        int bottleneckRequiredBars = 0;
-        int availableBarsByTimeFrame[];
-        ArrayResize(availableBarsByTimeFrame, total);
-
-        for (int i = 0; i < total; i++) {
-            ENUM_TIMEFRAMES timeFrame = this.analysisTimeFrames[i];
-            int requiredBars = this.getRequiredAnalysisBars(timeFrame);
-            int availableBars = Bars(
-                this.marketContext.symbolName,
-                timeFrame
-            );
-            availableBarsByTimeFrame[i] = availableBars;
-            int progressBars = availableBars;
-
-            if (progressBars < 0) {
-                progressBars = 0;
-            }
-
-            if (progressBars > requiredBars) {
-                progressBars = requiredBars;
-            }
-
-            int timeFrameProgress = progressBars * 100 / requiredBars;
-
-            if (bottleneckTimeFrame == PERIOD_CURRENT
-                    || (long)progressBars * bottleneckRequiredBars
-                        < (long)bottleneckProgressBars * requiredBars) {
-                bottleneckTimeFrame = timeFrame;
-                bottleneckProgressBars = progressBars;
-                bottleneckAvailableBars = availableBars;
-                bottleneckRequiredBars = requiredBars;
-            }
-
-            if (timeFrameProgress < overallProgress) {
-                overallProgress = timeFrameProgress;
-            }
-
-            if (availableBars < requiredBars) {
-                isReady = false;
-            }
-        }
-
-        if (overallProgress != this.lastAnalysisWarmUpProgress) {
-            string insufficientDetails = "";
-            string allBarDetails = "";
-
-            for (int i = 0; i < total; i++) {
-                ENUM_TIMEFRAMES timeFrame = this.analysisTimeFrames[i];
-                int requiredBars = this.getRequiredAnalysisBars(timeFrame);
-                int availableBars = availableBarsByTimeFrame[i];
-                string barDetails = StringFormat(
-                    "%s:%d/%d",
-                    TimeUtil::convertTimeFrameToString(timeFrame),
-                    availableBars,
-                    requiredBars
-                );
-
-                if (allBarDetails != "") {
-                    allBarDetails += ", ";
-                }
-
-                allBarDetails += barDetails;
-
-                if (availableBars < requiredBars) {
-                    if (insufficientDetails != "") {
-                        insufficientDetails += ", ";
-                    }
-
-                    insufficientDetails += barDetails;
-                }
-            }
-
-            this.warmUpDetails = StringFormat("履歴準備率=%d%% | 最低達成足=%s %d/%d | 不足=%s",
-                overallProgress, TimeUtil::convertTimeFrameToString(bottleneckTimeFrame),
-                bottleneckAvailableBars, bottleneckRequiredBars, insufficientDetails);
-
-            if (isReady) {
-                fromLogger.info(
-                    "ZigZagElliotController::isTesterAnalysisHistoryReady",
-                    StringFormat(
-                        "tester analysis history warm-up completed. simulatedTime=%s progress=100%% bars=%s",
-                        TimeToString(
-                            TimeCurrent(),
-                            TIME_DATE | TIME_MINUTES
-                        ),
-                        allBarDetails
-                    )
-                );
-            } else {
-                fromLogger.info(
-                    "ZigZagElliotController::isTesterAnalysisHistoryReady",
-                    StringFormat(
-                        "tester analysis history warm-up progress. simulatedTime=%s progress=%d%% bottleneck=%s bars=%d/%d insufficient=%s",
-                        TimeToString(
-                            TimeCurrent(),
-                            TIME_DATE | TIME_MINUTES
-                        ),
-                        overallProgress,
-                        TimeUtil::convertTimeFrameToString(
-                            bottleneckTimeFrame
-                        ),
-                        bottleneckAvailableBars,
-                        bottleneckRequiredBars,
-                        insufficientDetails
-                    )
-                );
-            }
-
-            this.lastAnalysisWarmUpProgress = overallProgress;
-        }
-
-        return isReady;
-    }
 
     /**
      * 未同期系列の再要求をまとめる表示足バー時刻を取得する。
