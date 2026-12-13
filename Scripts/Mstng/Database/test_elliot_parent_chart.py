@@ -56,6 +56,10 @@ public class ElliotWaveLabelBuilder : MqlApi {
 ''' + builder + r'''
  }
 }
+public class ElliotWaveLabelPosition {
+ public static double getDrawPrice(long time,double price,double level,int size,int lane,DrawChartTextContext context,
+     Properties properties,bool clamp,int higher){return price;}
+}
 public class DrawChartTextContext {
  public int chartWidth=1000;public bool loadChartWidth(){return true;}
  public bool loadPoint(long time,double price,out int x,out int y){
@@ -96,7 +100,7 @@ public class Fixture : MqlApi {
  public static int Period(){return 1;}
  public static string StringFormat(string format,string value){return value;}
  public static int formatted;
- public double getDrawPrice(long time,double price,double level,int size,int lane,DrawChartTextContext context){return price;}
+ public bool clampVertical;public int layoutHigherTimeFrameDisplayCount=3;
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
 ''' + draw + r'''
  }

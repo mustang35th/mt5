@@ -49,7 +49,7 @@ public class LabelPositions : Chart {
 class ElliotLabelLayoutTests(unittest.TestCase):
     def test_shared_point_coordinates_conversion_failure_and_right_edge(self):
         source = (DRAW / "DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
-        draw = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        draw = (DRAW / "ElliotWaveLabelPosition.mqh").read_text(encoding="utf-8-sig")
         point = method(source, "loadPoint").replace("this.pointX, this.pointY)", "out this.pointX, out this.pointY)")
         point = point.replace("NULL", "null").replace("this.pointX, this.pointY, this.pointIndex)",
                                                        "ref this.pointX, ref this.pointY, ref this.pointIndex)")
@@ -62,6 +62,7 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         fit = fit.replace("fromText, textWidth, textHeight)", "fromText, out textWidth, out textHeight)")
         fit = fit.replace("subwindow, adjustedTime, ignoredPrice)", "out subwindow, out adjustedTime, out ignoredPrice)")
         fit = fit.replace("adjustedX, ignoredY)", "out adjustedX, out ignoredY)").replace("MathMax(", "Math.Max(")
+        clamp = method(draw[draw.index("double clampDrawPrice(") + len("double "):], "clampDrawPrice")
         price = method(draw[draw.index("double getDrawPrice(") + len("double "):], "getDrawPrice")
         price = price.replace("xPosition, yPosition)", "out xPosition, out yPosition)")
         price = price.replace("pixelDistance, convertedPrice)", "pixelDistance, out convertedPrice)")
@@ -91,7 +92,8 @@ public class Context : Chart {
  bool pointReady;long pointTime;double pointPrice;int pointX,pointY;
  public int chartWidth=1000,chartHeight=501;public double priceMin=0,priceMax=500;
  public bool loadChartWidth(){return true;}public bool loadChartHeight(){return true;}
- public bool loadPriceRange(){return true;}public bool prepareFont(string name,int size){return true;}
+ public bool rangeReady=true;
+ public bool loadPriceRange(){return rangeReady;}public bool prepareFont(string name,int size){return true;}
  public bool loadPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
   fromX=fromY=0;
 ''' + point + r'''
@@ -102,9 +104,13 @@ public class Context : Chart {
 }
 public class Fixture : Chart {
  public Fixture drawProperties;public int fontPixelHeight=10,elliotPixelDistance=2;
- public bool clampVertical=false;
- double clampDrawPrice(double price,int size,int lane,Context context){return price;}
- double DrawPrice(long time,double price,double level,int fromFontSize,int fromEdgeLane,Context fromContext){
+ public bool clampVertical=false;public int elliotFontSize=10;
+ static double clampDrawPrice(double fromPrice,int fromFontSize,int fromEdgeLane,Context fromContext,
+     Fixture fromDrawProperties,int fromHigherCount){
+''' + clamp + r'''
+ }
+ double DrawPrice(long fromTime,double fromPrice,double fromLevel,int fromFontSize,int fromEdgeLane,Context fromContext){
+  Fixture fromDrawProperties=drawProperties;bool fromClampVertical=clampVertical;int fromHigherCount=3;
 ''' + price + r'''
  }
  bool Fit(ref long fromTime,double fromPrice,Context fromContext,bool fromAdjustRightBoundary=true,WaveDrawTiming fromTiming=null){
@@ -178,6 +184,16 @@ public class Fixture : Chart {
   int before=projections;var next=new Context();
   Check(next.loadPoint(600,200,out x,out y) && projections==before+1,"fresh draw");
   CheckCache();
+  clampVertical=true;
+  var edges=new Context();
+  Check(DrawPrice(1,500,1,12,0,edges)==492,"top edge inset");
+  Check(DrawPrice(1,0,-1,12,-1,edges)==8,"negative lane uses base inset");
+  Check(DrawPrice(1,500,1,12,2,edges)==456,"two higher lanes at top");
+  Check(DrawPrice(1,0,-1,12,2,edges)==44,"two higher lanes at bottom");
+  Check(DrawPrice(1,500,1,12,99,edges)==250,"inset capped at chart midpoint");
+  edges.rangeReady=false;
+  Check(DrawPrice(1,500,1,12,2,edges)==502,"missing range keeps converted price");
+  fail=true;Check(DrawPrice(2,500,1,12,2,edges)==500,"missing range and coordinates keep anchor");
   return "PASS";
  }
 }

@@ -14,6 +14,7 @@
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
 #include <Mstng\Draw\ElliotWaveLabelBuilder.mqh>
+#include <Mstng\Draw\ElliotWaveLabelPosition.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
@@ -743,15 +744,10 @@ protected:
                 
                 datetime drawDatetime = zigZagPoint.barTime;
                 WaveDrawTiming::markLabel(fromTiming, waveLabelText);
-                double drawPrice = this.getDrawPrice(
-                    drawDatetime,
-                    zigZagPoint.rate,
-                    label.level,
-                    fontSize,
-                    fromEdgeLane,
-                    fromContext
-                );
-                
+                double drawPrice = ElliotWaveLabelPosition::getDrawPrice(drawDatetime, zigZagPoint.rate,
+                    label.level, fontSize, fromEdgeLane, fromContext, this.drawProperties,
+                    this.clampVertical, this.layoutHigherTimeFrameDisplayCount);
+
                 WaveDrawTiming::markLabel(fromTiming, waveLabelVertical);
                 bool fits = DrawChartTextBounds::fitTime(drawDatetime, drawPrice, label.text,
                     drawProperties.elliotFontFace, fontSize, this.reservedRightWidth, true, fromContext,
@@ -779,138 +775,6 @@ protected:
         
         
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
-    }
-    
-    /**
-     * 矢印ラベル表示のための価格位置を算出する。
-     *
-     * チャート座標へ変換できない場合は、表示価格幅から1ピクセル当たりの
-     * 価格を算出して同じ上下オフセットを適用する。
-     *
-     * @param time 基準時間
-     * @param price 基準価格
-     * @param level レベルオフセット
-     * @param fromFontSize 文字サイズ
-     * @param fromEdgeLane 上下端で使用する表示レーン
-     * @param fromContext 同一時間足の描画中だけ共用する画面情報
-     * @return 調整後価格
-     */
-    double getDrawPrice(
-        const datetime time,
-        const double price,
-        const double level,
-        const int fromFontSize,
-        const int fromEdgeLane,
-        DrawChartTextContext &fromContext
-    ) {
-        int xPosition = 0;
-        int yPosition = 0;
-        double convertedPrice = 0;
-        double drawPrice = price;
-    
-        double distance = 0;
-        
-        if (level < 0) {
-            distance = level * (double)drawProperties.fontPixelHeight + level * drawProperties.elliotPixelDistance;
-        } else {
-       	    distance = (level - 1) * (double)drawProperties.fontPixelHeight + level * drawProperties.elliotPixelDistance;
-        }
-
-        int pixelDistance = (int)distance;
-       
-        bool isConverted = false;
-
-        if (fromContext.loadPoint(time, price, xPosition, yPosition)) {
-            if (fromContext.loadOffsetPrice(pixelDistance, convertedPrice)) {
-                drawPrice = convertedPrice;
-                isConverted = true;
-            }
-        }
-
-        if (!isConverted && fromContext.loadPriceRange()) {
-            double pricePerPixel =
-                (fromContext.priceMax - fromContext.priceMin) / ((double)fromContext.chartHeight - 1.0);
-            drawPrice = price - (double)pixelDistance * pricePerPixel;
-        }
-
-        if (this.clampVertical) {
-            return this.clampDrawPrice(drawPrice, fromFontSize, fromEdgeLane, fromContext);
-        }
-
-        return drawPrice;
-    }
-
-    /**
-     * ラベル中心価格をチャート上下端の表示レーン内へ収める。
-     *
-     * @param fromPrice 補正前価格
-     * @param fromFontSize 文字サイズ
-     * @param fromEdgeLane 上下端で使用する表示レーン
-     * @param fromContext 同一時間足の描画中だけ共用する画面情報
-     * @return 上下端へ収めた価格
-     */
-    double clampDrawPrice(
-        const double fromPrice,
-        const int fromFontSize,
-        const int fromEdgeLane,
-        DrawChartTextContext &fromContext
-    ) {
-        if (!fromContext.loadPriceRange()) {
-            return fromPrice;
-        }
-
-        int chartHeight = (int)fromContext.chartHeight;
-        double priceMin = fromContext.priceMin;
-        double priceMax = fromContext.priceMax;
-
-        int baseFontSize = drawProperties.elliotFontSize;
-
-        if (baseFontSize <= 0) {
-            return fromPrice;
-        }
-
-        double baseFontHeight = (double)drawProperties.fontPixelHeight;
-
-        if (baseFontHeight <= 0) {
-            baseFontHeight = (double)baseFontSize;
-        }
-
-        int edgeLane = fromEdgeLane;
-
-        if (edgeLane < 0) {
-            edgeLane = 0;
-        }
-
-        double labelHeight = baseFontHeight * (double)fromFontSize / (double)baseFontSize;
-        double maxFontSize = (double)(
-            baseFontSize + this.layoutHigherTimeFrameDisplayCount * 2
-        );
-        double maxLabelHeight = baseFontHeight * maxFontSize / (double)baseFontSize;
-        double edgeInset = labelHeight / 2.0 + (double)drawProperties.elliotPixelDistance;
-
-        edgeInset += (double)edgeLane * (
-            maxLabelHeight + (double)drawProperties.elliotPixelDistance
-        );
-
-        double maxInset = ((double)chartHeight - 1.0) / 2.0;
-
-        if (edgeInset > maxInset) {
-            edgeInset = maxInset;
-        }
-
-        double pricePerPixel = (priceMax - priceMin) / ((double)chartHeight - 1.0);
-        double topPrice = priceMax - edgeInset * pricePerPixel;
-        double bottomPrice = priceMin + edgeInset * pricePerPixel;
-
-        if (fromPrice > topPrice) {
-            return topPrice;
-        }
-
-        if (fromPrice < bottomPrice) {
-            return bottomPrice;
-        }
-
-        return fromPrice;
     }
 
 private:
