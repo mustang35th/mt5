@@ -23,6 +23,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
@@ -1201,68 +1202,21 @@ private:
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
-        if (this.lastProcessedBarTime == fromCurrentBarTime) {
-            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNormal, fromMethod, fromStrengthBatch);
+        ElliotUpdateResult result = ElliotBarDecision::resolve(this.lastProcessedBarTime == fromCurrentBarTime,
+            fromStartBarTime, fromCurrentBarTime, fromExecutionInfo, this.gapRequirements, this.currencyStrengthWaitState);
+        if (result == updateNewBar) {
+            if (!this.timerMode) {
+                this.analysisController.writeCsv();
+            }
 
-            return;
-        }
-
-        if (this.deferAnalyzedBarIfNeeded(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
-                fromStarted, fromMethod, fromStrengthBatch)) {
-            return;
-        }
-
-        if (!this.timerMode) {
-            this.analysisController.writeCsv();
-        }
-
-        this.logger.debug(fromMethod, "exec EA!!!");
-        this.executeNewBarAlert(elliotAll);
-
-        this.lastProcessedBarTime = fromCurrentBarTime;
-        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateNewBar, fromMethod, fromStrengthBatch);
-    }
-
-    /**
-     * 分析中の足切替と順位の待機状態を確認し、見送り時は描画と計測を完了する。
-     *
-     * @return 今回のCSV出力・アラート実行を見送る場合true。
-     */
-    bool deferAnalyzedBarIfNeeded(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
-            const CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        if (!this.gapRequirements.needsWait()) {
-            return false;
-        }
-
-        datetime evaluationTime = TimeCurrent();
-        if (evaluationTime <= 0) {
-            evaluationTime = fromCurrentBarTime;
-        }
-
-        datetime evaluationM5Time = CurrencyStrengthWaitState::getM5BarTime(evaluationTime);
-        if (fromStartBarTime != fromCurrentBarTime
-                || (fromExecutionInfo.targetM5BarTime > 0
-                    && fromExecutionInfo.targetM5BarTime != evaluationM5Time)) {
-            this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, updateRankRefreshWaiting, fromMethod, fromStrengthBatch);
-
-            return true;
-        }
-
-        ENUM_CURRENCY_STRENGTH_WAIT_RESULT waitResult =
-            this.evaluateGapDirectionWait(fromCurrentBarTime, evaluationM5Time, fromExecutionInfo);
-        if (waitResult == CURRENCY_STRENGTH_WAIT_READY) {
-            return false;
-        }
-
-        ElliotUpdateResult result = updateRankDataWaiting;
-        if (waitResult == CURRENCY_STRENGTH_WAIT_EXPIRED) {
-            result = updateRankExpired;
+            this.logger.debug(fromMethod, "exec EA!!!");
+            this.executeNewBarAlert(elliotAll);
+            this.lastProcessedBarTime = fromCurrentBarTime;
+        } else if (result == updateRankExpired) {
+            this.lastProcessedBarTime = fromCurrentBarTime;
         }
 
         this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, result, fromMethod, fromStrengthBatch);
-
-        return true;
     }
 
     /**
@@ -1280,25 +1234,6 @@ private:
             this.chartController.updateM1EntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime,
                 background.isBuy, background.isPreparing, background.isEntry);
         }
-    }
-
-    /**
-     * 必要な期間のデータ待ちだけを同じM5枠内で再確認し、M15の途中枠へ判定をずらさない。
-     * 方向不明や不一致は判定済みとして通常のアラート経路へ渡す。
-     *
-     * @return 準備完了・データ待ち・期限切れのいずれか。期限切れの足だけを処理済みにする。
-     */
-    ENUM_CURRENCY_STRENGTH_WAIT_RESULT evaluateGapDirectionWait(const datetime fromChartBarTime,
-            const datetime fromM5BarTime,
-            const CurrencyStrengthExecutionInfo &fromExecutionInfo) {
-        ENUM_CURRENCY_STRENGTH_WAIT_RESULT result = this.currencyStrengthWaitState.evaluate(
-            fromChartBarTime, fromM5BarTime, fromExecutionInfo,
-            this.gapRequirements.longMediumEnabled, this.gapRequirements.mediumShortEnabled);
-        if (result == CURRENCY_STRENGTH_WAIT_EXPIRED) {
-            this.lastProcessedBarTime = fromChartBarTime;
-        }
-
-        return result;
     }
 
     /**

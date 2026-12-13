@@ -21,6 +21,12 @@ def update_methods():
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
     wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
+    decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
+    body = method(decision.replace('ElliotUpdateResult resolve(', 'int resolve('), 'resolve')
+    methods += ('class ElliotBarDecision : Api {public static ElliotUpdateResult resolve(bool fromProcessed,'
+                'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
+                'Requirements fromRequirements,WaitState fromWaitState){'
+                + syntax(body).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}}\n')
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     for name, signature in (
         ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
@@ -28,7 +34,6 @@ def update_methods():
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ulong fromStarted)'),
         ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
-        ('deferAnalyzedBarIfNeeded', 'bool deferAnalyzedBarIfNeeded(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('handleAnalysisFailure', 'void handleAnalysisFailure(ulong fromStarted,string fromMethod,bool fromAnalysisNotReady)'),
         ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,ElliotUpdateResult fromResult)'),
@@ -39,7 +44,7 @@ def update_methods():
         if name == 'execute':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate', 'processAnalyzedBar',
-                    'deferAnalyzedBarIfNeeded', 'handleAnalysisFailure', 'finishPendingUpdate', 'finishDrawnUpdate'):
+                    'handleAnalysisFailure', 'finishPendingUpdate', 'finishDrawnUpdate'):
             signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
         methods += signature + '{' + body + '}\n'
     timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
@@ -59,6 +64,7 @@ def update_methods():
 API = r'''
 using System;using System.Collections.Generic;
 public class Api {
+ public const int CURRENCY_STRENGTH_WAIT_READY=0,CURRENCY_STRENGTH_WAIT_PENDING=1,CURRENCY_STRENGTH_WAIT_EXPIRED=2;
  public static List<string> events=new List<string>();
  public static long startBar=1200,endBar=1200,now=1250;public static int timeReads;
  public static bool ready=true,analysisOk=true,gap,waiting,expired;
@@ -116,8 +122,15 @@ public class Alert : Api {
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
  public M1EntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new M1EntryBackgroundResult();}
 }
-public class Requirements {public bool needsWait(){return Api.gap;}}
-public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}}
+public class Requirements {public bool longMediumEnabled,mediumShortEnabled=true; public bool needsWait(){return Api.gap;}}
+public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}
+ public int evaluate(long bar,long m5,CurrencyStrengthExecutionInfo info,bool lm,bool ms){
+  Check(!lm && ms,"requested periods forwarded");
+  events.Add("defer");
+  if(expired){return CURRENCY_STRENGTH_WAIT_EXPIRED;}
+  return waiting?CURRENCY_STRENGTH_WAIT_PENDING:CURRENCY_STRENGTH_WAIT_READY;
+ }
+}
 public class Schedule {public int getIntervalSeconds(){return 20;}}
 public class Logger : Api {
  public bool enabled;
@@ -343,12 +356,6 @@ public class Fixture : Api {
   if(events.Count==0){events.Add("progress");return;}
   string status=events[events.Count-1];
   Check(status.StartsWith("status:True:")?reason=="":status=="status:False:"+reason,"tester reason follows status");
- }
- const int CURRENCY_STRENGTH_WAIT_READY=0,CURRENCY_STRENGTH_WAIT_PENDING=1,CURRENCY_STRENGTH_WAIT_EXPIRED=2;
- int evaluateGapDirectionWait(long bar,long m5,CurrencyStrengthExecutionInfo info){
-  events.Add("defer");
-  if(expired){lastProcessedBarTime=bar;return CURRENCY_STRENGTH_WAIT_EXPIRED;}
-  return waiting?CURRENCY_STRENGTH_WAIT_PENDING:CURRENCY_STRENGTH_WAIT_READY;
  }
 ''' + update_methods() + r'''
  void RunCase(int test){
