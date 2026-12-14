@@ -17,6 +17,7 @@
 #include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelPosition.mqh>
 #include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\ElliotWaveLabelViewport.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
@@ -149,6 +150,7 @@ public:
         this.elliotAll = fromElliotAll;
         this.clampVertical = fromClampVertical;
         this.waveObjectCache = fromWaveObjectCache;
+        this.labelViewport.reset();
         this.parentInfoVisible = fromParentInfoVisible;
         this.parentDisplayRange = fromParentDisplayRange;
         if (this.waveObjectCache == NULL) {
@@ -749,6 +751,7 @@ protected:
             this.logger.debug(__FUNCTION__, StringFormat("total = %d", total));
         }
         
+        bool useViewport = this.reservedRightWidth > 0 && this.waveObjectCache != NULL;
         string objectPrefix = name + "_w" + StringUtil::zeroPadding(wave.index, 2) + "_i";
         for (int i = 1; i < total; i++) {  // ポイント0は対象外
             if (isDebugOutputEnabled) {
@@ -759,12 +762,26 @@ protected:
             
             if (zigZagPoint != NULL) {
                 WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
-                // 右画面外の基準点はfitTimeと同じ条件で除外し、文字列生成と上下位置の計算を省く。
                 int pointX = 0;
                 int pointY = 0;
-                bool positioned = fromContext.loadPoint(zigZagPoint.barTime, zigZagPoint.rate, pointX, pointY);
+                if (useViewport) {
+                    if (this.labelViewport.isOutsideRight(zigZagPoint.barTime)) {
+                        WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
+                        continue;
+                    }
+
+                    pointX = this.labelViewport.getLeftLimitX(zigZagPoint.barTime);
+                }
+
+                // 左側は実測済みの文字幅で再利用できない場合だけ、getDrawPriceで正確な座標を取得する。
+                bool positioned = pointX == 0
+                    && fromContext.loadPoint(zigZagPoint.barTime, zigZagPoint.rate, pointX, pointY);
                 bool outside = this.reservedRightWidth > 0 && positioned
                     && fromContext.loadChartWidth() && pointX >= fromContext.chartWidth;
+                if (useViewport && outside) {
+                    this.labelViewport.rememberRight(zigZagPoint.barTime);
+                }
+
                 WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
                 if (outside) {
                     if (this.waveObjectCache == NULL) {
@@ -784,9 +801,13 @@ protected:
                 
                 datetime drawDatetime = zigZagPoint.barTime;
                 WaveDrawTiming::markLabel(fromTiming, waveLabelText);
-                if (positioned && pointX < 0 && this.reservedRightWidth > 0 && this.waveObjectCache != NULL
+                if (useViewport && pointX < 0
                         && this.waveObjectCache.reuseLeftText(objectName, drawProperties.elliotFontFace,
                             label.fontColor, fontSize, label.text, drawDatetime, label.tooltip, pointX)) {
+                    if (positioned) {
+                        this.labelViewport.rememberLeft(drawDatetime, pointX);
+                    }
+
                     WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
                     continue;
                 }
@@ -826,6 +847,9 @@ protected:
     }
 
 private:
+    /** 今回の描画で確認した左右の画面外の基準点。 */
+    ElliotWaveLabelViewport labelViewport;
+
     /** 副次波ラベルに親情報を結合する場合true。 */
     bool parentInfoVisible;
 

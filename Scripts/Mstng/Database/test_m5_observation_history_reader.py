@@ -438,7 +438,7 @@ def registry_fixture(base="MqlApi"):
     public static ulong registryMicros;
     static ulong GetMicrosecondCount() { return registryMicros; }
     static ulong GetTickCount64() { return registryTick; }
-    static int ArrayResize(ref DrawChartObjectProperties[] values,int length) {
+    static int ArrayResize(ref DrawChartObjectProperties[] values,int length,int reserve=0) {
         int old=values.Length;Array.Resize(ref values,length);
         for(int i=old;i<length;i++) values[i]=new DrawChartObjectProperties();
         return length;
@@ -967,7 +967,10 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
 
     def test_direct_restore_reserves_capacity_and_keeps_record_boundaries(self):
         source = READER.read_text(encoding="utf-8-sig")
-        methods = extracted_methods(resolve_observation_columns(source), ("appendRow", "readFrame"))
+        methods = extracted_methods(resolve_observation_columns(source), ("loadRecords", "resizeRecords", "appendRow", "readFrame"))
+        methods = methods.replace("int fromCount,", "ref int fromCount,")
+        methods = methods.replace("fromAnalysisHash, fromRecords, count,", "fromAnalysisHash, fromRecords, ref count,")
+        methods = methods.replace("readNext(request, hasRow,", "readNext(request, ref hasRow,")
         methods = methods.replace("DATABASE_FIELD_TYPE_null", "DATABASE_FIELD_TYPE_NULL")
         methods = re.sub(r"readLongValue\(fromRequest, (\d+), (\w+)\)", r"readLongValue(fromRequest, \1, ref \2)", methods)
         fixture = r'''
@@ -981,28 +984,47 @@ public class M5ObservationHistoryRecord {
 public class AppendFixture {
 ''' + observation_limit_fixture() + r'''
     const int DATABASE_FIELD_TYPE_NULL=0;
-    int count,capacity,growths,order=6;
-    bool failAllocation;
+    int count,capacity,resizes,order=6;
+    bool failAllocation,failTrim;
+    const int INVALID_HANDLE=-1;
+    string markerSql="markers",recordsSql="records";
+    int currentId,remaining;
+    int prepare(string sql,string error){return 0;}
+    bool DatabaseBind(int request,int column,object value){return true;}
+    void databaseError(string operation,string error){}
+    void DatabaseFinalize(int request){}
+    ulong GetMicrosecondCount(){return 0;}
+    bool readNext(int request,ref bool hasRow,string error){
+        hasRow=remaining>0;
+        if(hasRow){currentId++;remaining--;}
+        return true;
+    }
+    bool load(int size,bool markers=true){
+        remaining=size;
+        return loadRecords("USDJPY","LIVE","server",1,1,9999,9999,"v","h",rows,"",markers,0);
+    }
     M5ObservationHistoryRecord[] rows=new M5ObservationHistoryRecord[M5_OBSERVATION_MAX_SLOTS];
-    int ArraySize(M5ObservationHistoryRecord[] values){return count;}
+    int ArraySize(M5ObservationHistoryRecord[] values){return capacity;}
     int MathMin(int a,int b){return Math.Min(a,b);}
     string IntegerToString(int value){return value.ToString();}
-    int ArrayResize(M5ObservationHistoryRecord[] values,int size,int reserve){
-        if(failAllocation)return -1;
-        if(size>capacity){growths++;capacity=size+reserve;}
-        values[size-1]=new M5ObservationHistoryRecord();
-        return count=size;
+    int ArrayResize(M5ObservationHistoryRecord[] values,int size){
+        resizes++;
+        if(failAllocation || (failTrim && size<capacity))return -1;
+        for(int i=capacity;i<size;i++)values[i]=new M5ObservationHistoryRecord();
+        return capacity=size;
     }
     int DatabaseColumnType(int id,int col){return order<0?0:1;}
     bool readLongValue(int id,int col,ref long value){
-        value=col==0?id:col==7?10+order:col==8?order:col==24 && order!=6?0:1;
+        value=col==0?(id==0?currentId:id):col==7?10+order:col==8?order:col==24 && order!=6?0:1;
         return true;
     }
     bool readParent(int id,long run,long known,string version,string hash,M5ObservationHistoryRecord row,string error,bool markersOnly){
-        row.id=id;row.barTime=id==3001?1:id;return id!=3000;
+        if(id==0)id=currentId;
+        if(row.id!=id)throw new Exception("verified ID not carried over");
+        row.barTime=id==3001?1:id;return id!=3000;
     }
     bool restoreFrame(int id,M5ObservationHistoryRecord.Frame frame,string error,bool markersOnly){frame.hasData=true;return true;}
-    bool add(int id){return appendRow(id,1,9999,"v","h",rows,"",true);}
+    bool add(int id){return appendRow(id,1,9999,"v","h",rows,ref count,"",true);}
     public string Run(){
         if(!add(1)||!add(2)||capacity!=2||add(2))throw new Exception("tail or duplicate frame");
         order=1;
@@ -1015,15 +1037,25 @@ public class AppendFixture {
         order=-1;
         for(int i=3;i<=2000;i++){
             if(!add(i)||rows[i-1].id!=i||rows[i-1].frames[1].hasData)throw new Exception("missing child");
-            if(i==1440 && growths!=7)throw new Exception("reserve growth");
+            if(i==1440 && resizes!=7)throw new Exception("reserve growth");
         }
         if(capacity!=2000||add(2001))throw new Exception("slot cap");
-        failAllocation=true;count=0;
+        failAllocation=true;count=capacity=0;
         if(add(1))throw new Exception("allocation failure");
         failAllocation=false;
         if(!add(1)||add(3001))throw new Exception("duplicate bar");
         count=0;
         if(add(3000))throw new Exception("invalid parent");
+        capacity=resizes=currentId=0;
+        if(!load(0)||capacity!=0||resizes!=0)throw new Exception("empty range");
+        if(!load(1440)||capacity!=1440||resizes!=8)throw new Exception("batch resize and trim");
+        if(!load(3)||capacity!=1443||rows[1439].id!=1440||rows[1440].id!=1441||rows[1442].id!=1443)
+            throw new Exception("append second range after trim");
+        if(!load(0)||capacity!=1443)throw new Exception("empty second range");
+        capacity=0;
+        if(!load(1,false)||capacity!=1||rows[0].id!=1444)throw new Exception("one detail");
+        failTrim=true;capacity=0;
+        if(load(3))throw new Exception("trim failure");
         return "PASS";
     }
 ''' + methods + "\n}"

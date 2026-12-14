@@ -32,7 +32,7 @@ struct ElliotLabelOffset {
 };
 
 /**
- * 同じチャートの波動ラベル座標を時間足・時刻・価格で照合し、描画順が変わっても再利用する。
+ * 同じチャートの波動点は時刻・価格で座標を共有し、上下移動後の価格は時間足別に保持する。
  * 表示範囲と基準点の照合は保存マーカーと共有し、追加領域は512点までに制限する。
  */
 class ElliotLabelPositionCache {
@@ -108,7 +108,7 @@ public:
     bool hasConversionFailure() const { return this.conversionFailed; }
 
     /**
-     * 時刻で候補を絞り、時間足・時刻・価格が一致した座標だけを使う。
+     * 同じ時刻・価格の基準点を探し、同じ時間足なら逆変換結果も再利用する。
      * 変換失敗時は登録せず、空きがない場合も既存の候補を上書きしない。
      */
     bool project(const datetime fromTime, const double fromPrice, int &fromX, int &fromY, int &fromIndex,
@@ -118,17 +118,26 @@ public:
             return this.projectPoint(fromTime, fromPrice, fromX, fromY);
         }
 
+        bool hasCoordinates = false;
         int bucket = (int)((long)fromTime % ArraySize(this.heads));
         for (int i = this.heads[bucket]; i >= 0; i = this.offsets[i].next) {
-            if (this.offsets[i].timeFrame == fromTimeFrame && this.points.get(i, fromTime, fromPrice, fromX, fromY)) {
-                this.offsets[i].used = true;
-                fromIndex = i;
-
-                return true;
+            if (!this.points.get(i, fromTime, fromPrice, fromX, fromY)) {
+                continue;
             }
+
+            // 別の時間足で座標が見つかっても、自分の上下移動量を持つ候補を優先する。
+            if (this.offsets[i].timeFrame != fromTimeFrame) {
+                hasCoordinates = true;
+                continue;
+            }
+
+            this.offsets[i].used = true;
+            fromIndex = i;
+
+            return true;
         }
 
-        if (!this.projectPoint(fromTime, fromPrice, fromX, fromY)) {
+        if (!hasCoordinates && !this.projectPoint(fromTime, fromPrice, fromX, fromY)) {
             return false;
         }
 

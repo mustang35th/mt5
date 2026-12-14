@@ -84,25 +84,56 @@ public class Context {public string symbolName="USDJPY";public int timeFrame=300
 public class Lines : Api {
  public Cache lines=new Cache();Context marketContext=new Context();
  long latestBar,datetimeCacheSourceTime,datetimeCacheResult;
- bool reuseUpper,datetimeMatched,datetimeCacheValid,datetimeCacheIsHigh;
+ public bool datetimeMatched;
+ long missingEndpointTime,endpointFirstBar;
+ bool endpointHistoryEmpty;
+ public int errors,historyChecks,lastError,shiftError=4401;
+ public long firstBar;
+ const int ERR_HISTORY_NOT_FOUND=4401,SERIES_FIRSTDATE=1,LOG_INFO=1;
+ bool reuseUpper,datetimeCacheValid,datetimeCacheIsHigh;
  int barCount,datetimeCacheTimeFrame;double datetimeCacheRate;
  public int count=100,searches,highShift=9;public long latest=9000;public bool missing,gap;
+ struct MqlRates {public double high,low;public long time;}
+ MqlRates[] endpointRates=new MqlRates[0];
+ public int copies,priceReads,timeReads,copyLimit=100,secondHigh=-1,lastStart,lastCount;
  public Point start=new Point{barTime=3000,rate=1},end=new Point{barTime=6000,rate=2};
  const int TIME_DATE=1,TIME_MINUTES=2,TIME_SECONDS=4;const string __FUNCTION__="method";
  Lines logger;
  public Lines(){logger=this;invalidateHistory();}
  void debug(string method,string text){}
- void error(string method,string text){}
- int GetLastError(){return 0;}
+ void error(string method,string text){errors++;}
+ void setLevel(int level){}
+ void setMarketContext(Context value){}
+ void ResetLastError(){lastError=0;}
+ int GetLastError(){return lastError;}
+ long SeriesInfoInteger(string symbol,int frame,int property){historyChecks++;return firstBar;}
  string StringFormat(string format,params object[] args){return "";}
  string TimeToString(long time,int mode){return "";}
  int PeriodSeconds(int frame){return frame;}
  double MathAbs(double value){return Math.Abs(value);}
  int Bars(string symbol,int frame){return count;}
- int iBarShift(string symbol,int frame,long time,bool exact){searches++;return missing?-1:(int)((9000-time)/300);}
- long iTime(string symbol,int frame,int shift){return shift==0?latest:9000-300*shift;}
- double iHigh(string symbol,int frame,int shift){return shift==highShift?end.rate:gap?0:3;}
- double iLow(string symbol,int frame,int shift){return shift==19?1:0.5;}
+ int iBarShift(string symbol,int frame,long time,bool exact){
+  searches++;
+  if(missing || time<firstBar){lastError=shiftError;return -1;}
+  return (int)((9000-time)/300);
+ }
+ long TimeAt(int shift){return shift==0?latest:9000-300*shift;}
+ double HighAt(int shift){return shift==highShift || shift==secondHigh?end.rate:gap?0:3;}
+ double LowAt(int shift){return shift==19?1:0.5;}
+ long iTime(string symbol,int frame,int shift){timeReads++;return TimeAt(shift);}
+ double iHigh(string symbol,int frame,int shift){priceReads++;return HighAt(shift);}
+ double iLow(string symbol,int frame,int shift){priceReads++;return LowAt(shift);}
+ int CopyRates(string symbol,int frame,int start,int size,ref MqlRates[] rates){
+  copies++;lastStart=start;lastCount=size;
+  if(copyLimit<0)return -1;
+  int copied=Math.Min(size,copyLimit);
+  Array.Resize(ref rates,copied);
+  for(int i=0;i<copied;i++){
+   int shift=start+copied-1-i;
+   rates[i]=new MqlRates{time=TimeAt(shift),high=HighAt(shift),low=LowAt(shift)};
+  }
+  return copied;
+ }
  int getLineColor(bool buy,bool upper){return (buy?1:2)+(upper?4:0);}
 '''
         draw = PATH.with_name('DrawZigZag.mqh').read_text(encoding='utf-8-sig')
@@ -111,16 +142,20 @@ public class Lines : Api {
             (draw, 'invalidateHistory', 'void invalidateHistory()'),
             (draw, 'prepareUpperHistory', 'void prepareUpperHistory()'),
             (draw, 'requestLine', 'void requestLine(string fromPrefix,int fromWaveIndex,int fromLineIndex,Point fromStartPoint,Point fromEndPoint,int fromLineSize,bool fromUpper=false,int fromTimeFrame=0,bool fromDebug=false,string fromMethod="")'),
+            (base, 'initializeMarketContext', 'void initializeMarketContext(Context fromMarketContext)'),
+            (base, 'recordMissingEndpoint', 'bool recordMissingEndpoint(long fromDatetime)'),
             (base, 'isBuy', 'bool isBuy(double rateFrom,double rateTo)'),
             (base, 'isTargetHigh', 'bool isTargetHigh(bool isBuy,bool isFrom)'),
-            (base, 'isSameRate', 'bool isSameRate(double leftPrice,double rightPrice,Context fromMarketContext)'),
+            (base, 'isSameRate', 'bool isSameRate(double leftPrice,double rightPrice,double fromPoint)'),
             (base, 'getDatetime', 'long getDatetime(int fromTimeFrame,long fromDatetime,double fromRate,bool isBuy,bool isFrom)'),
         ):
-            body = syntax(method(file, name)).replace('datetime ', 'long ').replace('ENUM_TIMEFRAMES ', 'int ').replace('color ', 'int ')
+            body = re.sub(r'\bdatetime\b', 'long', syntax(method(file, name)))
+            body = body.replace('ENUM_TIMEFRAMES ', 'int ').replace('color ', 'int ')
+            body = body.replace('required, this.endpointRates)', 'required, ref this.endpointRates)')
             source += 'public ' + signature + '{' + body + '}\n'
         source += r'''
  public bool Render(int index=0,int width=3){
-  ResetCounts();StringUtil.padding=searches=0;datetimeCacheValid=false;
+  ResetCounts();StringUtil.padding=searches=0;initializeMarketContext(marketContext);
   lines.begin();prepareUpperHistory();
   requestLine("ZigZagM5",0,0,start,end,1);
   requestLine("ZigZagMainM5",0,0,start,end,2);
@@ -188,6 +223,44 @@ public class Fixture : Api {
   Check(chart[Name(many[15])].first==110 && chart[Name(many[239])].end==3,"both changed anchors applied");
   Check(Draw(cache,new[]{many[0]}) && order.Count==1 && cache.requested.Length>=240,"unused request tail is ignored");
   cache.clear();Check(cache.requested.Length==0 && cache.applied.Length==0,"release storage");
+  var rates=new Lines();
+  rates.secondHigh=8;
+  Check(rates.getDatetime(900,6000,2,true,false)==6300 && rates.datetimeMatched,"oldest equal high wins");
+  Check(rates.copies==1 && rates.lastStart==8 && rates.lastCount==3 && rates.priceReads==0 && rates.timeReads==0,
+        "one bulk read replaces individual high and time reads");
+  Check(rates.getDatetime(900,6000,2,false,true)==6300 && rates.copies==1,"adjacent endpoint shares a successful match");
+  Check(rates.getDatetime(900,3000,1,false,false)==3300 && rates.copies==2 && rates.priceReads==0 && rates.timeReads==0,
+        "sell endpoint uses the low and copied time");
+  rates.copyLimit=1;
+  Check(rates.getDatetime(900,6000,2,true,false)==6300 && rates.priceReads==2 && rates.timeReads==1,
+        "partial copy cannot substitute a later matching high");
+  rates.copyLimit=-1;
+  Check(rates.getDatetime(900,3000,1,true,true)==3300 && rates.priceReads==4 && rates.timeReads==2,
+        "failed copy falls back without stale prices");
+  rates.copyLimit=100;rates.highShift=0;
+  Check(rates.getDatetime(900,8700,2.0004,true,false)==9000 && rates.lastStart==0 && rates.lastCount==2,
+        "forming interval stops at shift zero with original price tolerance");
+  Check(rates.getDatetime(900,8700,2.0006,true,false)==8700 && !rates.datetimeMatched,"unmatched price outside tolerance");
+  var history=new Lines{firstBar=6000};
+  Check(history.getDatetime(900,3000,1,true,true)==3000 && !history.datetimeMatched,"missing endpoint uses original time");
+  for(int i=1;i<=230;i++){
+   Check(history.getDatetime(900,3000-i,1,true,true)==3000-i && !history.datetimeMatched,"older endpoints stay unmatched");
+  }
+  Check(history.searches==1 && history.historyChecks==1 && history.errors==1,"probe and report older history once");
+  Check(history.getDatetime(900,6000,2,true,false)==6300 && history.datetimeMatched,"first available bar remains searchable");
+  history.firstBar=0;history.initializeMarketContext(new Context());
+  Check(history.getDatetime(900,3000,1,true,true)==3300 && history.datetimeMatched,"earlier history available next draw");
+  var unknown=new Lines{missing=true};
+  unknown.getDatetime(900,3000,1,true,true);
+  unknown.getDatetime(900,3000,2,true,false);
+  Check(unknown.searches==1 && !unknown.datetimeMatched,"same missing time across directions");
+  unknown.getDatetime(900,4500,2,true,false);
+  Check(unknown.searches==2 && unknown.errors==1 && unknown.historyChecks==1,"no guessed boundary for unknown start");
+  unknown.missing=false;
+  Check(unknown.getDatetime(900,6000,2,true,false)==6300 && unknown.datetimeMatched,"unrelated endpoint still resolves");
+  var other=new Lines{missing=true,shiftError=4403};
+  other.getDatetime(900,3000,1,true,true);other.getDatetime(900,3000,1,true,true);
+  Check(other.errors==2 && other.searches==2 && other.historyChecks==0,"other failures remain visible and retryable");
   var draw=new Lines();string upper=Name("ZigZagM15_i00_j00");
   Check(draw.Render() && draw.searches==2 && StringUtil.padding==6,"initial source requests");
   Ordered(new[]{"ZigZagM5_i00_j00","ZigZagMainM5_i00_j00","ZigZagM15_i00_j00"});
@@ -198,9 +271,10 @@ public class Fixture : Api {
   Check(draw.Render() && draw.searches==2 && moves==1 && chart[upper].last==6600,"same count history replacement");
   draw.count++;Check(draw.Render() && draw.searches==2,"history count");
   draw.latest+=300;Check(draw.Render() && draw.searches==2,"new chart bar");
-  draw.missing=true;draw.invalidateHistory();
-  Check(draw.Render() && chart[upper].last==6000,"fallback on missing history");
-  draw.missing=false;Check(draw.Render() && draw.searches==2 && chart[upper].last==6600,"missing history retries");
+  draw.missing=true;draw.count=0;draw.invalidateHistory();
+  Check(draw.Render() && draw.searches==1 && draw.errors==1 && chart[upper].first==3000
+        && chart[upper].last==6000,"empty history checks once and uses both source times");
+  draw.missing=false;draw.count=101;Check(draw.Render() && draw.searches==2 && chart[upper].last==6600,"missing history retries");
   draw.gap=true;draw.invalidateHistory();Check(draw.Render() && draw.Render() && draw.searches==2,"partial history retries");
   draw.gap=false;draw.highShift=99;Check(draw.Render() && draw.Render() && draw.searches==2,"unmatched price retries");
   draw.end.barTime=8400;draw.highShift=0;

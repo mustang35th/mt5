@@ -141,26 +141,34 @@ public:
     }
 
     /**
-     * 名前を使用中として記録し、存在しない要素だけを作成する。
+     * 名前を使用中として記録し、通常描画では存在しない要素だけを作成する。
+     * 非表示で組み立てる次世代の新規名は、個別の同期照会を挟まずshowで公開前に確認する。
      */
     bool ensure(const string fromName, const ENUM_OBJECT fromType) {
         this.currentIndex = -1;
         int index = this.findName(fromName);
         int count = ArraySize(this.names);
+        bool newHiddenObject = this.hidden && index < 0;
 
         if (index < 0) {
-            if (ArrayResize(this.names, count + 1) != count + 1) {
+            // 前面化では多数の要素を一度に追加するため、管理配列の領域を64件単位で確保する。
+            int reserve = 0;
+            if (newHiddenObject) {
+                reserve = 63;
+            }
+
+            if (ArrayResize(this.names, count + 1, reserve) != count + 1) {
                 return false;
             }
 
-            if (ArrayResize(this.used, count + 1) != count + 1) {
+            if (ArrayResize(this.used, count + 1, reserve) != count + 1) {
                 ArrayResize(this.names, count);
 
                 return false;
             }
 
             if (this.cacheProperties) {
-                if (ArrayResize(this.properties, count + 1) != count + 1) {
+                if (ArrayResize(this.properties, count + 1, reserve) != count + 1) {
                     ArrayResize(this.names, count);
                     ArrayResize(this.used, count);
 
@@ -186,7 +194,7 @@ public:
             return true;
         }
 
-        if (ObjectFind(this.chartId, fromName) >= 0) {
+        if (!newHiddenObject && ObjectFind(this.chartId, fromName) >= 0) {
             if (this.cacheProperties) {
                 this.properties[index].existenceReady = true;
                 this.properties[index].lastExistenceCheckTick = currentTick;

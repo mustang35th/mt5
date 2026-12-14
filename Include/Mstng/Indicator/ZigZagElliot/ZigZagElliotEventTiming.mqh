@@ -35,6 +35,27 @@ enum ZigZagElliotTimerPhase {
 };
 
 /**
+ * 通常タイマー間の最長の未計測区間と、すべてのOnTimerを対象にした最長の待ち時間。
+ * 単位はマイクロ秒。両者の区間は重なるため合算しない。
+ */
+struct ZigZagElliotGapDetail {
+    /** 計測イベントの終了から次の入口までの最長時間。 */
+    ulong quietMax;
+
+    /** 最長の未計測区間が終わった時刻。 */
+    ulong quietEnd;
+
+    /** 未計測区間の直前に終了したイベント。 */
+    ZigZagElliotEventType previousEvent;
+
+    /** 未計測区間の直後に開始したイベント。 */
+    ZigZagElliotEventType nextEvent;
+
+    /** OnTimerの処理終了から次のOnTimer入口までの最長時間。途中の他イベントも含む。 */
+    ulong timerWaitMax;
+};
+
+/**
  * イベント全体の遅延と、通常タイマー間の空白を同じ単調増加時計で対応付ける。
  * 空白は前回の通常Timer処理終了から今回のTimer入口まで。今回Timer自身は含めない。
  * 通常待機・他プログラム・端末内部の待機はunattributedMsに残し、原因を推定しない。
@@ -101,7 +122,7 @@ public:
         if (fromType < elliotTimerEvent || fromType >= elliotDiagnosticEvent) {
             return;
         }
-        if (fromEnd < fromStart || (this.hasTimer && fromStart < this.previousTimerEnd)) {
+        if (fromEnd < fromStart || (this.hasTimer && fromStart < this.windowLastEnd)) {
             this.timerActive = false;
             this.hasTimer = false;
             this.clearWindow();
@@ -130,6 +151,9 @@ public:
                 if (gap >= 5000000) {
                     this.gapCount++;
                     if (gap > this.peakGap) {
+                        // 通常Timerの直前に残った待ち時間も含めて、同じ空白の内訳を確定する。
+                        this.measureWait(fromType, fromStart);
+                        this.peakGapDetail = this.windowDetail;
                         this.peakGap = gap;
                         this.peakGapEnd = fromStart;
                         this.peakEntryInterval = fromStart - this.previousTimerStart;
@@ -213,6 +237,7 @@ public:
                 (double)unattributed / 1000.0, (double)this.peakEntryInterval / 1000.0,
                 (double)this.peakPreviousTimer / 1000.0, (double)this.peakCurrentTimer / 1000.0,
                 (double)age / 1000.0);
+            output += this.buildGapDetail(fromNow);
             for (int i = 0; i < elliotEventTypeCount; i++) {
                 if (this.gapCounts[i] > 0) {
                     output += StringFormat(" between%s(count=%I64d totalMs=%.1f maxMs=%.1f)",
@@ -276,6 +301,21 @@ private:
 
     /** 前回の通常タイマー処理終了時刻。マイクロ秒。 */
     ulong previousTimerEnd;
+
+    /** 直前のイベント種別。通常Timerの終了を起点にする。 */
+    ZigZagElliotEventType windowLastType;
+
+    /** 直前のイベントの終了時刻。 */
+    ulong windowLastEnd;
+
+    /** 早期終了・画面変更だけの回も含む直近のOnTimer終了時刻。 */
+    ulong windowLastTimerEnd;
+
+    /** 次の通常Timerまで計測中の待ち時間。 */
+    ZigZagElliotGapDetail windowDetail;
+
+    /** ログ出力待ちの最大空白に対応する待ち時間。 */
+    ZigZagElliotGapDetail peakGapDetail;
 
     /** 現在の空白区間内のイベント件数。 */
     ulong windowCounts[elliotEventTypeCount];
@@ -383,11 +423,58 @@ private:
     }
 
     /**
+     * 既存のイベント時刻から待ち時間を求める。同じ長さなら先に発生した区間を残す。
+     */
+    void measureWait(const ZigZagElliotEventType fromType, const ulong fromStart) {
+        ulong quiet = fromStart - this.windowLastEnd;
+        if (quiet > this.windowDetail.quietMax) {
+            this.windowDetail.quietMax = quiet;
+            this.windowDetail.quietEnd = fromStart;
+            this.windowDetail.previousEvent = this.windowLastType;
+            this.windowDetail.nextEvent = fromType;
+        }
+
+        if (fromType == elliotTimerEvent) {
+            ulong wait = fromStart - this.windowLastTimerEnd;
+            if (wait > this.windowDetail.timerWaitMax) {
+                this.windowDetail.timerWaitMax = wait;
+            }
+        }
+    }
+
+    /**
+     * ログ出力時だけ整形する。終了からの経過時間で他チャートとの時間帯を照合できる。
+     */
+    string buildGapDetail(const ulong fromNow) {
+        string detail = StringFormat(" GapDetail(timerWaitMaxMs=%.1f quietMaxMs=%.1f",
+            (double)this.peakGapDetail.timerWaitMax / 1000.0, (double)this.peakGapDetail.quietMax / 1000.0);
+        if (this.peakGapDetail.quietMax > 0) {
+            ulong age = 0;
+            if (fromNow >= this.peakGapDetail.quietEnd) {
+                age = fromNow - this.peakGapDetail.quietEnd;
+            }
+
+            detail += StringFormat(" after=%s before=%s quietEndAgeMs=%.1f",
+                this.eventName(this.peakGapDetail.previousEvent), this.eventName(this.peakGapDetail.nextEvent),
+                (double)age / 1000.0);
+        }
+
+        return detail + ")";
+    }
+
+    /**
      * 通常Timer間に完了したイベントを記録する。初回Timer前の処理は含めない。
      */
     void addWindow(const ZigZagElliotEventType fromType, const ulong fromStart, const ulong fromEnd) {
-        if (!this.hasTimer || fromEnd < fromStart || fromStart < this.previousTimerEnd) {
+        if (!this.hasTimer || fromEnd < fromStart || fromStart < this.windowLastEnd) {
             return;
+        }
+
+        this.measureWait(fromType, fromStart);
+        this.windowLastType = fromType;
+        this.windowLastEnd = fromEnd;
+        if (fromType == elliotTimerEvent) {
+            this.windowLastTimerEnd = fromEnd;
         }
 
         ulong elapsed = fromEnd - fromStart;
@@ -402,6 +489,10 @@ private:
      * 次の通常Timerまでの区間集計を空にする。
      */
     void clearWindow() {
+        this.windowLastType = elliotTimerEvent;
+        this.windowLastEnd = this.previousTimerEnd;
+        this.windowLastTimerEnd = this.previousTimerEnd;
+        ZeroMemory(this.windowDetail);
         ArrayInitialize(this.windowCounts, 0);
         ArrayInitialize(this.windowElapsed, 0);
         ArrayInitialize(this.windowMax, 0);
@@ -415,6 +506,7 @@ private:
         ArrayInitialize(this.slowMax, 0);
         this.gapCount = 0;
         this.peakGap = 0;
+        ZeroMemory(this.peakGapDetail);
         this.peakGapEnd = 0;
         this.peakEntryInterval = 0;
         this.peakPreviousTimer = 0;

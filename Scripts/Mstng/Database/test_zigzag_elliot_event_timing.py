@@ -7,7 +7,13 @@ from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 
 def event_timing_fixture():
-    source = csharp_class(DIRECTORY / 'ZigZagElliotEventTiming.mqh', 'ZigZagElliotEventTiming')
+    path = DIRECTORY / 'ZigZagElliotEventTiming.mqh'
+    text = path.read_text(encoding="utf-8-sig")
+    start = text.index("struct ZigZagElliotGapDetail")
+    detail = text[start:text.index("};", start) + 1]
+    detail = re.sub(r'^    (ulong|ZigZagElliotEventType) ', r'    public \1 ', detail, flags=re.M)
+    source = detail + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
+    source = re.sub(r'ZeroMemory\((this\.\w+)\);', r'\1 = new ZigZagElliotGapDetail();', source)
     source = source.replace('ZigZagElliotEventType', 'int').replace('ZigZagElliotTimerPhase', 'int')
     source = re.sub(r'ulong (\w+)\[timerPhaseCount\];', r'ulong[] \1=new ulong[timerPhaseCount];', source)
     source = re.sub(r'ulong (\w+)\[elliotEventTypeCount\];', r'ulong[] \1=new ulong[7];', source)
@@ -113,6 +119,7 @@ public class Fixture : Api {
   Check(log.Contains("gapCount=1 gapMs=6000.0 coveredMs=2700.0 unattributedMs=3300.0 entryIntervalMs=6200.0 previousTimerMs=200.0 currentTimerMs=300.0 gapAgeMs=300.0"),"gap excludes both adjacent timers");
   Check(log.Contains("betweenCalculate(count=1 totalMs=1500.0 maxMs=1500.0)"),"pre-first-timer calculation excluded");
   Check(log.Contains("betweenTimer(count=1 totalMs=400.0 maxMs=400.0)"),"partial timer belongs to gap");
+  Check(log.Contains("GapDetail(timerWaitMaxMs=2900.0 quietMaxMs=2500.0 after=Diagnostic before=Timer quietEndAgeMs=300.0)"),log);
   Check(log.Contains("betweenDiagnostic(count=1 totalMs=100.0 maxMs=100.0)"),"diagnostic cost is explicit");
   timing.recordDiagnostic(7500000,8000000);
   timing.record(elliotMouseEvent,8100000,9200000,false);
@@ -122,9 +129,45 @@ public class Fixture : Api {
   Check(timing.takeLog(67999999)=="","60 seconds measured after log completion");
   log=timing.takeLog(68000000);
   Check(log.Contains("gapCount=2 gapMs=6500.0 coveredMs=1600.0 unattributedMs=4900.0"),"maximum gap keeps its own snapshot");
+  Check(log.Contains("GapDetail(timerWaitMaxMs=6500.0 quietMaxMs=4800.0 after=MouseMove before=Timer quietEndAgeMs=54000.0)"),log);
   Check(log.Contains("betweenMouseMove(count=1 totalMs=1100.0") && !log.Contains("betweenClick("),"later smaller gap does not replace matching events");
   Check(log.Contains("Click(count=1 maxMs=1000.0)"),"slow event counts are independent of gap snapshot");
   Check(timing.takeLog(128000000)=="","no duplicate output");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_longest_unmeasured_interval_between_events_and_timer_wait(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : Api {
+ public string Run(){
+  var timing=new ZigZagElliotEventTiming();
+  timing.record(elliotTimerEvent,0,200000,true);
+  timing.record(elliotCalculateEvent,400000,500000,false);
+  timing.record(elliotChartChangeEvent,4600000,4900000,false);
+  timing.record(elliotTimerEvent,5100000,5200000,false);
+  timing.record(elliotTimerEvent,6200000,6400000,true);
+  string log=timing.takeLog(6500000);
+  Check(log.Contains("GapDetail(timerWaitMaxMs=4900.0 quietMaxMs=4100.0 after=Calculate before=ChartChange quietEndAgeMs=1900.0)"),log);
+  timing.reset();
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.record(elliotTimerEvent,5100000,5200000,true);
+  log=timing.takeLog(5200000);
+  Check(log.Contains("GapDetail(timerWaitMaxMs=5000.0 quietMaxMs=5000.0 after=Timer before=Timer quietEndAgeMs=100.0)"),log);
+  timing.reset();
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.record(elliotCalculateEvent,100000,5100000,false);
+  timing.record(elliotTimerEvent,5100000,5200000,true);
+  log=timing.takeLog(5200000);
+  Check(log.Contains("GapDetail(timerWaitMaxMs=5000.0 quietMaxMs=0.0)") && !log.Contains(" after="),log);
+  timing.reset();
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.record(elliotCalculateEvent,3000000,3100000,false);
+  timing.record(elliotTimerEvent,2000000,2100000,false);
+  timing.record(elliotTimerEvent,7100000,7200000,true);
+  Check(timing.takeLog(7200000)=="","clock rollback inside a gap discards the incomplete window");
   return "PASS";
  }
 }

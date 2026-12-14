@@ -69,11 +69,14 @@ protected:
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
         this.datetimeCacheValid = false;
+        this.missingEndpointTime = 0;
+        this.endpointFirstBar = 0;
+        this.endpointHistoryEmpty = false;
     }
 
     /**
      * 上位足で取得した価格が、現在足のどのバー時刻に対応するかを取得する。
-     * 同じ描画内では、直前に取得できた端点時刻を再利用する。
+     * 対象区間をまとめて取得し、同じ描画内では直前に取得できた端点時刻を再利用する。
      *
      * @param fromTimeFrame 元になった時間足
      * @param fromDatetime 元になったバー時刻
@@ -136,15 +139,27 @@ protected:
             return this.datetimeCacheResult;
         }
 
-        int shift = iBarShift(this.marketContext.symbolName, currentTimeFrame, fromDatetime, false);
+        // 履歴不足は今回の描画に限り再検索を省く。元時刻は照合成功として登録しない。
+        if (fromDatetime > 0 && (this.endpointHistoryEmpty || fromDatetime < this.endpointFirstBar
+                || fromDatetime == this.missingEndpointTime)) {
+            return fromDatetime;
+        }
 
+        ResetLastError();
+        int shift = iBarShift(this.marketContext.symbolName, currentTimeFrame, fromDatetime, false);
         if (shift < 0) {
+            int errorCode = GetLastError();
+            if (errorCode == ERR_HISTORY_NOT_FOUND && fromDatetime > 0
+                    && !this.recordMissingEndpoint(fromDatetime)) {
+                return fromDatetime;
+            }
+
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(
                     "iBarShift failed. fromDatetime=%s err=%d",
                     TimeToString(fromDatetime, TIME_DATE | TIME_MINUTES | TIME_SECONDS),
-                    GetLastError()
+                    errorCode
                 )
             );
 
@@ -157,23 +172,39 @@ protected:
             endIndex = 0;
         }
 
+        // CopyRatesの通常配列は古い足が先頭。部分取得時は添字を推定せず、従来のシフトで照合する。
+        int required = shift - endIndex + 1;
+        bool copied = CopyRates(this.marketContext.symbolName, currentTimeFrame, endIndex,
+            required, this.endpointRates) == required;
+        double point = this.marketContext.getPoint();
         bool canCacheDatetime = true;
 
-        for (int i = shift; i >= endIndex; i--) {
+        for (int i = 0; i < required; i++) {
             double rate = 0.0;
-
-            if (isHigh) {
-                rate = iHigh(this.marketContext.symbolName, currentTimeFrame, i);
+            if (copied) {
+                if (isHigh) {
+                    rate = this.endpointRates[i].high;
+                } else {
+                    rate = this.endpointRates[i].low;
+                }
+            } else if (isHigh) {
+                rate = iHigh(this.marketContext.symbolName, currentTimeFrame, shift - i);
             } else {
-                rate = iLow(this.marketContext.symbolName, currentTimeFrame, i);
+                rate = iLow(this.marketContext.symbolName, currentTimeFrame, shift - i);
             }
 
             if (rate == 0.0) {
                 canCacheDatetime = false;
             }
 
-            if (this.isSameRate(rate, fromRate, this.marketContext)) {
-                datetime matchedDatetime = iTime(this.marketContext.symbolName, currentTimeFrame, i);
+            if (this.isSameRate(rate, fromRate, point)) {
+                datetime matchedDatetime = 0;
+                if (copied) {
+                    matchedDatetime = this.endpointRates[i].time;
+                }
+                if (matchedDatetime <= 0) {
+                    matchedDatetime = iTime(this.marketContext.symbolName, currentTimeFrame, shift - i);
+                }
 
                 if (canCacheDatetime && matchedDatetime > 0) {
                     this.datetimeCacheTimeFrame = fromTimeFrame;
@@ -209,6 +240,18 @@ protected:
 
 private:
 
+    /** 端点検索の作業配列。領域だけを再利用し、形成中の足を含む価格は検索ごとに取得する。 */
+    MqlRates endpointRates[];
+
+    /** 今回の描画で直近に履歴不足となった端点の元時刻。未発生なら0。 */
+    datetime missingEndpointTime;
+
+    /** 履歴不足時に確認できた現在足系列の先頭時刻。不明なら0。 */
+    datetime endpointFirstBar;
+
+    /** 履歴不足時に現在足系列の本数も0だった場合true。 */
+    bool endpointHistoryEmpty;
+
     /** 同じ描画内で取得できた直前の端点時刻を保持している場合true。 */
     bool datetimeCacheValid;
 
@@ -226,6 +269,27 @@ private:
 
     /** 保持した端点に対応する現在足バー時刻。 */
     datetime datetimeCacheResult;
+
+    /**
+     * 最初の履歴不足時だけ現在足の範囲を確認する。先頭不明でも履歴があれば別時刻は検索する。
+     *
+     * @return この描画で最初の履歴不足をログに残す場合true
+     */
+    bool recordMissingEndpoint(const datetime fromDatetime) {
+        bool firstFailure = this.missingEndpointTime == 0;
+        this.missingEndpointTime = fromDatetime;
+        if (!firstFailure) {
+            return false;
+        }
+
+        this.endpointFirstBar = (datetime)SeriesInfoInteger(this.marketContext.symbolName,
+            this.marketContext.timeFrame, SERIES_FIRSTDATE);
+        if (this.endpointFirstBar <= 0) {
+            this.endpointHistoryEmpty = Bars(this.marketContext.symbolName, this.marketContext.timeFrame) == 0;
+        }
+
+        return true;
+    }
 
     /**
      * 対象とする価格が高値か安値かを判定する。
@@ -263,17 +327,15 @@ private:
      *
      * @param leftPrice 比較対象1
      * @param rightPrice 比較対象2
-     * @param fromMarketContext 比較対象の市場コンテキスト
+     * @param fromPoint 対象銘柄のポイント幅
      * @return 同一とみなせる場合true
      */
-    bool isSameRate(double leftPrice, double rightPrice, MarketContext &fromMarketContext) {
-        double point = fromMarketContext.getPoint();
-
-        if (point <= 0.0) {
+    bool isSameRate(double leftPrice, double rightPrice, const double fromPoint) {
+        if (fromPoint <= 0.0) {
             return leftPrice == rightPrice;
         }
 
-        if (MathAbs(leftPrice - rightPrice) < (point * 0.5)) {
+        if (MathAbs(leftPrice - rightPrice) < (fromPoint * 0.5)) {
             return true;
         }
 

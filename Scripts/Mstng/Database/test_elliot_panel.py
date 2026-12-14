@@ -1043,7 +1043,10 @@ public class EventFixture : MqlApi {
         self.assertRegex(run_panel_csharp(source, "[PanelFixture]::Run()\n"), r"PASS \d+ reuse assertions; objects=\d+; same-layout create=0 delete=0")
 
     def test_front_generation_is_published_before_retiring_old_view_and_failed_generation_recovers(self):
-        source = self.panel_source() + PANEL_SETUP + r'''
+        source = self.panel_source().replace(
+            "return Objects.ContainsKey(name) ? 0 : -1;",
+            'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
+        source += PANEL_SETUP + r'''
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");panel.updateLive(Data("USDJPY"));
         panel.onObjectClick("Panel-Row15-GmmaTrend");
@@ -1060,6 +1063,9 @@ public class EventFixture : MqlApi {
         string[] created=Events.Where(item=>item.StartsWith("create:",StringComparison.Ordinal)).Select(item=>item.Substring(7)).ToArray();
         string[] shown=Events.Where(item=>item.StartsWith("show:",StringComparison.Ordinal)).Select(item=>item.Substring(5)).ToArray();
         Check(created.SequenceEqual(shown),"new objects become visible in creation order with backgrounds before their contents");
+        Check(Events.Where(item=>item.StartsWith("find:")).SequenceEqual(new[]{"find:"+created.Last()}),
+              "only the final object is checked before publishing the new panel");
+        Check(Events.IndexOf("find:"+created.Last())<Events.IndexOf("show:"+shown.First()),"verify before showing");
         Check(CoveredTextNames(prefix).Length==0,"published generation has no labels or controls covered by later-visible opaque rectangles");
         int firstShow=Events.FindIndex(item=>item.StartsWith("show:",StringComparison.Ordinal));
         int lastShow=Events.FindLastIndex(item=>item.StartsWith("show:",StringComparison.Ordinal));
@@ -1082,7 +1088,16 @@ public class EventFixture : MqlApi {
         ObjectSetInteger(0,"Panel-Background",OBJPROP_TIMEFRAMES,OBJ_ALL_PERIODS);
         Check(CoveredTextNames(panel.getObjectPrefix()).Length>0,"fixture detects the observed regression when an opaque background is made visible last");
         Check(panel.requestBringToFront() && CoveredTextNames(panel.getObjectPrefix()).Length==0,"production generation order restores visible contents after the reproduced layering failure");
-        return "PASS "+checks+" generation assertions";
+        Check(panel.showSaved(Data("USDJPY",true)),"open saved panel");
+        oldPrefix=panel.getObjectPrefix();original=new Dictionary<string,ChartObject>(Objects);
+        panel.beginDrawBatch();panel.requestBringToFront();ResetCounts();
+        Check(panel.endDrawBatch() && panel.isSavedMode() && CreatedCount==original.Count,"saved generation");
+        Check(Events.Count(item=>item.StartsWith("find:"))==1 && CoveredTextNames(panel.getObjectPrefix()).Length==0,
+              "saved generation uses a single publication check");
+        ResetCounts();
+        Check(panel.draw() && CreatedCount==0 && DeletedCount==0 && Events.Contains("find:"+panel.getObjectPrefix()+"Background"),
+              "ordinary draw still checks the visible background");
+        return "PASS "+checks+" generation assertions; live="+count+"; saved="+original.Count;
     }
 }
 '''

@@ -14,6 +14,13 @@ def adapt(body):
     return body
 
 
+def viewport_fixture():
+    source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelViewport.mqh").read_text(encoding="utf-8-sig")
+    body = source[source.index("class ElliotWaveLabelViewport"):source.rindex("};") + 2]
+    body = body.replace("public:", "").replace("private:", "").replace("const ", "").replace("datetime ", "long ")
+    return re.sub(r"^    (?=(?:void|int|bool) \w+\()", "    public ", body, flags=re.M)
+
+
 def text_cache_fixture():
     source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelTextCache.mqh").read_text(encoding="utf-8-sig")
     body = adapt(source[source.index("struct ElliotWaveLabelText"):source.rindex("};") + 2])
@@ -213,7 +220,9 @@ public class Fixture {
 
     def test_combined_label_scope_endpoints_and_single_object_updates(self):
         build = adapt(method((ROOT / "Include/Mstng/Draw/ElliotChartParentLabel.mqh").read_text(encoding="utf-8-sig"), "build"))
-        draw = adapt(method((ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig"), "setWave"))
+        chart = (ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.labelViewport.reset()", method(chart, "draw"))
+        draw = adapt(method(chart, "setWave"))
         draw = draw.replace("CArrayObj *zigZagPointList = &(wave.zigZagPointList);", "PointList zigZagPointList=wave.zigZagPointList;")
         draw = draw.replace("(string)isUpper", "isUpper.ToString()").replace("color fontColor", "int fontColor").replace("datetime drawDatetime", "long drawDatetime")
         source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
@@ -235,7 +244,7 @@ public class Fixture {
 """)
         live = live.replace("public class StringUtil {", "public class StringUtil {public static bool isEmpty(string value){return String.IsNullOrEmpty(value);}public static string zeroPadding(int value,int length){return value.ToString().PadLeft(length,'0');}")
         program = ("using System.Collections.Generic;using System.Linq;\n"
-                   + API + table_fixture() + panel_data_fixture() + live + text_cache_fixture() + r'''
+                   + API + table_fixture() + panel_data_fixture() + live + text_cache_fixture() + viewport_fixture() + r'''
 public class ElliotChartParentLabel : MqlApi {
  public const int ELLIOT_PARENT_LATEST_POINT=0,ELLIOT_PARENT_LATEST_WAVE=1,ELLIOT_PARENT_VISIBLE_RANGE=2;
  public static bool isElliotParentDisplayRangeValid(int range){return range>=0 && range<=2;}
@@ -254,12 +263,20 @@ public class ElliotWaveLabelBuilder : MqlApi {
 }
 public class ElliotWaveLabelPosition {
  public static double getDrawPrice(long time,double price,double level,int size,int lane,DrawChartTextContext context,
-     Properties properties,bool clamp,int higher){Fixture.vertical++;return price;}
+     Properties properties,bool clamp,int higher){
+  int x,y;context.loadPoint(time,price,out x,out y);Fixture.vertical++;return price;
+ }
 }
 public class DrawChartTextContext {
  public int chartWidth=1000,measuredRightWidth;public bool loadChartWidth(){return true;}
+ long cachedTime;double cachedPrice;int cachedX,cachedY;
  public bool loadPoint(long time,double price,out int x,out int y){
-  return Fixture.ChartTimePriceToXY(0,0,time,price,out x,out y);
+  if(time!=cachedTime || price!=cachedPrice){
+   Fixture.projections++;
+   Fixture.ChartTimePriceToXY(0,0,time,price,out cachedX,out cachedY);
+   cachedTime=time;cachedPrice=price;
+  }
+  x=cachedX;y=cachedY;return true;
  }
 }
 public class DrawChartTextBounds {
@@ -271,7 +288,7 @@ public class Item {public int color;public string text,tooltip;public double pri
 public class DrawWaveObjectCache {
  public Dictionary<string,Item> items=new Dictionary<string,Item>();
  public bool reuseLeftText(string name,string font,int color,int size,string text,long time,string tooltip,int pointX){
-  if(pointX>=-52)return false;
+  if(pointX>=-Fixture.rightWidth)return false;
   addText(name,font,color,size,text,time,10,tooltip,52);return true;
  }
  public void addText(string name,string font,int color,int size,string text,long time,double price,string tooltip,int rightWidth){
@@ -301,7 +318,8 @@ public class Fixture : MqlApi {
  }
  public static int Period(){return 1;}
  public static string StringFormat(string format,string value){return value;}
- public static int formatted,leftX=-1,vertical,fits;
+ ElliotWaveLabelViewport labelViewport=new ElliotWaveLabelViewport();
+ public static int formatted,leftX=-1,vertical,fits,projections,rightWidth=52;
  public bool clampVertical;public int layoutHigherTimeFrameDisplayCount=3;
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
 ''' + draw + r'''
@@ -311,6 +329,8 @@ public class Fixture : MqlApi {
   string text="",tooltip="";return ElliotChartParentLabel.build(wave,pos,range,ref text,ref tooltip) ? text : "";
  }
  static void Render(Fixture fixture,Wave wave){
+  fixture.labelViewport.reset();
+  projections=0;
   fixture.waveObjectCache.items.Clear();
   if(fixture.labelTexts!=null)fixture.labelTexts.begin();
   fixture.setWave(wave,"Elliot0",12,0,1.5,3,new DrawChartTextContext());
@@ -349,8 +369,21 @@ public class Fixture : MqlApi {
   Check(vertical==3 && fits==3 && fixture.waveObjectCache.items.Count==5,"skip only fully hidden cached labels");
   leftX=-52;vertical=fits=0;Render(fixture,wave);
   Check(vertical==5 && fits==5,"scroll back to boundary recomputes positions");
-  firstVisible=0;leftX=-1;
+  // Across two frames the first pass measures both edges and the next only projects the visible point.
+  leftX=-53;lastVisible=11800;Render(fixture,wave);
+  Check(projections==4 && fixture.waveObjectCache.items.Count==3,"right cutoff skips the fifth point");
+  projections=0;fixture.setWave(wave,"Elliot1",12,0,1.5,2,new DrawChartTextContext());
+  Check(projections==1 && fixture.waveObjectCache.items.Count==6,"both edges reused across frames");
+  foreach(var item in fixture.waveObjectCache.items.Where(pair=>pair.Key.StartsWith("Elliot1"))){
+   var previous=fixture.waveObjectCache.items[item.Key.Replace("Elliot1","Elliot0")];
+   Check(previous.text==item.Value.text && previous.time==item.Value.time,"cached labels keep order and content");
+  }
+  rightWidth=53;projections=vertical=0;
+  fixture.setWave(wave,"Elliot2",12,0,1.5,1,new DrawChartTextContext());
+  Check(projections==3 && vertical==3,"wider left labels touching the edge need exact coordinates");
+  rightWidth=52;firstVisible=0;lastVisible=long.MaxValue;leftX=-1;
   fixture.parentInfoVisible=true;Render(fixture,wave);
+  Check(projections==5 && fixture.waveObjectCache.items.Count==5,"new draw discards both bounds");
   foreach(var pair in fixture.waveObjectCache.items){
    string expected=original[pair.Key];
    if(pair.Key=="Elliot0_w00_i05")expected+=" ［親 FE150.0% / 150.0p］";

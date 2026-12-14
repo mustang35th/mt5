@@ -218,6 +218,30 @@ public class Fixture : Chart {
   cache.clear();subwindow=1;DrawBatch(cache,1,1);DrawBatch(cache,1,0,-1,1);
   subwindow=0;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
  }
+ void CheckFrameCoordinates(){
+  var cache=new LabelPositions();
+  int[] frames={60,15,5,1};
+  for(int pass=0;pass<3;pass++){
+   if(pass==2)cache.points.settings[0]++;
+   cache.begin();projections=inverse=0;
+   for(int i=0;i<frames.Length;i++){
+    int index=pass==1 ? frames.Length-1-i : i;
+    var context=new Context{labelPositions=cache,labelTimeFrame=frames[index]};
+    int x,y;
+    Check(context.loadPoint(100,200,out x,out y) && x==100 && y==200,"shared anchor");
+    Check(DrawPrice(100,200,-1-index,12,0,context)==200-12*(index+1),"frame-specific offset");
+   }
+   Check(projections==(pass==1 ? 0 : 1) && inverse==(pass==1 ? 0 : 4),"one projection, four independent offsets per view");
+  }
+  cache.clear();cache.begin();projections=0;fail=true;
+  int xpos,ypos;
+  var first=new Context{labelPositions=cache,labelTimeFrame=60};
+  Check(!first.loadPoint(100,200,out xpos,out ypos),"projection failure");
+  fail=false;
+  var second=new Context{labelPositions=cache,labelTimeFrame=5};
+  Check(second.loadPoint(100,200,out xpos,out ypos) && projections==2,"retry failed projection in another frame");
+  Check(first.loadPoint(100,200,out xpos,out ypos) && projections==2,"use successful retry");
+ }
  void CheckReorderedPoints(){
   var cache=new LabelPositions();cache.begin();
   var context=new Context{labelPositions=cache,labelTimeFrame=5};
@@ -238,7 +262,7 @@ public class Fixture : Chart {
   Check(projections==0 && inverse==0,"deletion preserves other points");
   Check(DrawPrice(1,102,-1,12,0,context)==90 && projections==1,"changed price at same time");
   context=new Context{labelPositions=cache,labelTimeFrame=15};
-  Check(DrawPrice(1,101,-2,12,0,context)==77 && projections==2,"separate frame at same time and price");
+  Check(DrawPrice(1,101,-2,12,0,context)==77 && projections==1,"reuse XY across frames with a different offset");
   cache.begin();projections=inverse=0;
   context=new Context{labelPositions=cache,labelTimeFrame=5};
   Check(DrawPrice(1,101,-1,12,0,context)==89 && DrawPrice(1,102,-1,12,0,context)==90,"both prices survive");
@@ -246,6 +270,8 @@ public class Fixture : Chart {
   Check(DrawPrice(1,101,-2,12,0,context)==77 && projections==0 && inverse==0,"frame offset preserved");
   cache.clear();DrawBatch(cache,512,512);
   cache.begin();context=new Context{labelPositions=cache};projections=0;
+  var higher=new Context{labelPositions=cache,labelTimeFrame=15};
+  Check(DrawPrice(512,200,-2,12,0,higher)==176 && projections==0,"share XY when full without replacing the original offset");
   Check(DrawPrice(700,250,-1,12,0,context)==238,"direct fallback when full");
   for(int i=512;i>=2;i--)DrawPrice(i,200,-1,12,0,context);
   Check(projections==1,"full cache does not evict reordered points");
@@ -358,6 +384,7 @@ public class Fixture : Chart {
   int before=projections;var next=new Context();
   Check(next.loadPoint(600,200,out x,out y) && projections==before+1,"fresh draw");
   CheckCache();
+  CheckFrameCoordinates();
   CheckReorderedPoints();
   CheckSharedRows();
   clampVertical=true;
@@ -394,9 +421,11 @@ public class LogUtil {
  public static void printMethodEnd(Logger logger,string method,bool result){}
 }
 public class DrawWaveObjectCache {}
+public class Viewport {public int resets;public void reset(){resets++;}}
 public class DrawChartTextBounds {public static bool shouldAdjustRightBoundary(string symbol,int frame){return true;}}
 public class Fixture {
  public ElliotAll elliotAll;public DrawWaveObjectCache waveObjectCache;
+ public Viewport labelViewport=new Viewport();
  public bool clampVertical,adjustRightBoundary;public int layoutHigherTimeFrameDisplayCount,reservedRightWidth=100;
  public Logger logger=new Logger();public const string __FUNCTION__="draw";
  public List<string> events=new List<string>();
@@ -422,6 +451,7 @@ public class Fixture {
   var timing=new WaveDrawTiming();timing.begin(true);WaveDrawTiming.mark(timing,Api.waveDrawZigZag);
   fixture.events.Clear();all.missing=1;fixture.draw(all,true,false,null,true,2,timing);
   if(String.Join(",",fixture.events)!="wave3,wave2,wave0")throw new Exception("missing timeframe keeps original order");
+  if(fixture.labelViewport.resets!=3)throw new Exception("reset bounds once per draw");
   WaveDrawTiming.mark(timing,Api.waveDrawElliot);timing.keepPeak();
   if(!timing.takeLog().Contains("higherMs=7.0 currentMs=1.0"))throw new Exception("timeframe totals");
   return "OK";
