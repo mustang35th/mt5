@@ -52,6 +52,9 @@ struct M5ObservationRefresh {
     /** チャートの現在足が変わった場合true。 */
     bool barChanged;
 
+    /** 前回の読込試行よりサーバー時刻が戻った場合true。 */
+    bool clockRewound;
+
     /** 差分読込の開始候補。全体取得は0。 */
     datetime incrementalStart;
 
@@ -91,6 +94,19 @@ public:
         ulong offset = (ulong)(analysisSlot + 2) * 1000;
 
         return (windowIndex * windowMillis + offset) % M5_OBSERVATION_POLL_MS;
+    }
+
+    /**
+     * 今回の時刻と前回試行を比較し、可視範囲の取得に進むか決める。
+     * 表示範囲の強制取得と参照元の再接続で同じ巻戻り判定を使う。
+     */
+    static bool prepareCheck(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
+            const datetime fromChartBarTime, const bool fromViewChanged) {
+        fromRefresh.clockRewound = fromState.getLastKnownTime() > fromRefresh.knownTime;
+        fromRefresh.barChanged = fromState.getLastChartBarTime() != fromChartBarTime;
+
+        return shouldCheckVisibleRange(fromState, fromRefresh.nowTick, fromViewChanged,
+            fromRefresh.barChanged, fromRefresh.clockRewound);
     }
 
     /**
@@ -168,6 +184,19 @@ public:
 
         return fromState.getIncrementalStart(fromRefresh.nowTick, fromRefresh.startTime, fromRefresh.endTime,
             invalidated, Util::isStrategyTester(), fromRecordCount);
+    }
+
+    /**
+     * 前回の読込範囲が残っている間に、差分の開始候補と再利用する区間を決める。
+     * 接続を初期化した回は表示範囲が同じでも全体を読み直す。
+     */
+    static void prepareReadRange(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
+            const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
+            const bool fromViewChanged, const int fromRecordCount) {
+        bool reset = fromAction == M5_OBSERVATION_READ_RESET;
+        fromRefresh.rangeInvalidated = fromRangeChanged || reset;
+        fromRefresh.incrementalStart = getIncrementalStart(fromState, fromRefresh, reset, fromViewChanged, fromRecordCount);
+        prepareReuseRange(fromState, fromRefresh, fromViewChanged, reset);
     }
 
     /**

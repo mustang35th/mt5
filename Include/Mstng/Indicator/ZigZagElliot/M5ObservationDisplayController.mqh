@@ -300,19 +300,14 @@ private:
         this.updateTiming.enter(observationSeries, GetMicrosecondCount());
         datetime chartBarTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        datetime knownTime = TimeCurrent();
-        bool clockRewound = this.readState.getLastKnownTime() > knownTime;
-        bool barChanged = this.readState.getLastChartBarTime() != chartBarTime;
-        if (!M5ObservationRefreshPolicy::shouldCheckVisibleRange(this.readState,
-                nowTick, fromViewChanged, barChanged, clockRewound)) {
+        fromRefresh.knownTime = TimeCurrent();
+        fromRefresh.nowTick = nowTick;
+        fromRefresh.pollPhase = this.pollPhase;
+        if (!M5ObservationRefreshPolicy::prepareCheck(this.readState, fromRefresh, chartBarTime, fromViewChanged)) {
             return false;
         }
 
-        fromRefresh.nowTick = nowTick;
-        fromRefresh.pollPhase = this.pollPhase;
-        fromRefresh.knownTime = knownTime;
-        fromRefresh.barChanged = barChanged;
-        if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || clockRewound)) {
+        if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || fromRefresh.clockRewound)) {
             return false;
         }
 
@@ -323,18 +318,14 @@ private:
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
 
         ENUM_M5_OBSERVATION_READ_ACTION action = M5ObservationRefreshPolicy::resolveAction(this.readState,
-            fromRefresh, fromViewChanged, rangeChanged, sourceChanged, clockRewound);
+            fromRefresh, fromViewChanged, rangeChanged, sourceChanged, fromRefresh.clockRewound);
         if (!this.applyObservationReadAction(action, rangeChanged)) {
             return false;
         }
 
-        // 前回範囲を参照して差分開始を確定してから、今回の試行を記録する。
-        bool reset = action == M5_OBSERVATION_READ_RESET;
-        fromRefresh.rangeInvalidated = rangeChanged || reset;
-        fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
-            fromRefresh, reset, fromViewChanged, ArraySize(this.records));
-        M5ObservationRefreshPolicy::prepareReuseRange(this.readState, fromRefresh, fromViewChanged, reset);
-        this.readState.beginAttempt(nowTick, chartBarTime, knownTime, fromRefresh.startTime, fromRefresh.endTime);
+        M5ObservationRefreshPolicy::prepareReadRange(this.readState, fromRefresh, action, rangeChanged,
+            fromViewChanged, ArraySize(this.records));
+        this.readState.beginAttempt(nowTick, chartBarTime, fromRefresh.knownTime, fromRefresh.startTime, fromRefresh.endTime);
 
         return true;
     }

@@ -766,6 +766,12 @@ public class Fixture {
   Util.tester=true;now+=1000;bar+=60;update();Check(reader.reads==6,"tester bar change immediate");
   Util.tester=false;readState.markChecked(1000);readState.beginAttempt(1000,3600,3900,3000,4200);
   var check=new M5ObservationRefresh{nowTick=1100};
+  var rewind=new M5ObservationRefresh{nowTick=1001,knownTime=3899,startTime=3000,endTime=4200};
+  Check(M5ObservationRefreshPolicy.prepareCheck(readState,rewind,3600,false)
+    && rewind.clockRewound && !rewind.barChanged,"rewind bypasses time gate without bar change");
+  M5ObservationRefreshPolicy.prepareReadRange(readState,rewind,M5_OBSERVATION_READ_RESET,false,true,4);
+  Check(rewind.rangeInvalidated && rewind.incrementalStart==0 && !rewind.reuseRange.isAvailable()
+    && readState.getLastKnownTime()==3900,"reset disables reuse without advancing state");
   Check(M5ObservationRefreshPolicy.resolveAction(readState,check,false,false,false,false)==M5_OBSERVATION_READ_SKIP,"unchanged");
   Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,false,false,false)==M5_OBSERVATION_READ_REDRAW,"redraw only");
   Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,false,false)==M5_OBSERVATION_READ_DEFER,"defer scroll");
