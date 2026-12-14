@@ -29,10 +29,56 @@ class LivePanelComparisonTests(unittest.TestCase):
         self.assertIn('this.currencyStrengthController.getExecutionInfo()', method(source, 'execute'))
         analyze = method(analysis, 'analyze')
         self.assertLess(analyze.index('setCurrencyStrengthExecutionInfo('), analyze.index('this.elliotAll.analyze()'))
-        live = method(source, 'updateElliotPanelLive')
-        self.assertLess(live.index('if (elliotAll == NULL)'), live.index('elliotAll.currencyStrengthExecutionInfo'))
-        self.assertIn('build(elliotAll, elliotAll.currencyStrengthExecutionInfo,', live)
-        self.assertIn('copyPanelComparison(elliotAll, comparison)', live)
+        redraw = method(source, 'updateElliotPanelLive')
+        self.assertIn('this.analysisController.getElliotAll()', redraw)
+        self.assertIn('ZigZagElliotLivePanelController::update', redraw)
+        controller = (directory / 'ZigZagElliotLivePanelController.mqh').read_text(encoding='utf-8-sig')
+        live = method(controller, 'update')
+        self.assertLess(live.index('fromAnalysis == NULL'), live.index('fromAnalysis.currencyStrengthExecutionInfo'))
+        self.assertIn('build(fromAnalysis, fromAnalysis.currencyStrengthExecutionInfo,', live)
+        self.assertIn('copyPanelComparison(fromAnalysis, comparison)', live)
+
+    def test_apply_and_clear_live_comparison_order(self):
+        controller = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLivePanelController.mqh').read_text(encoding='utf-8-sig')
+        program = r'''
+using System;
+class ElliotPanelData {}
+class ElliotPanelComparisonData { public string reason; }
+class Analysis { public object currencyStrengthExecutionInfo=new object(); }
+class ZigZagElliotLivePanelBuilder {
+ public static bool build(Analysis analysis,object ranks,bool ready,int frame,int rate,ElliotPanelData data){
+  return ready && ranks==analysis.currencyStrengthExecutionInfo && frame==5 && rate==150;
+ }
+}
+public class Fixture {
+ static string events;
+ class Alerts {
+  public void copyPanelComparison(Analysis analysis,ElliotPanelComparisonData data){events+="copy ";data.reason="pair";}
+  public void clearPanelComparison(){events+="clear ";}
+ }
+ class Panel {
+  public void updateLiveComparison(ElliotPanelComparisonData data){events+=(data.reason??"empty")+" ";}
+  public void updateLive(ElliotPanelData data){events+="live ";}
+  public void draw(){events+="draw ";}
+ }
+ static void update(Panel fromPanel,Alerts fromAlerts,Analysis fromAnalysis,bool fromConfig,int fromTimeFrame,int fromConversion){
+''' + panel.syntax(method(controller, 'update')) + r'''
+ }
+ static void invalidateComparison(Panel fromPanel,Alerts fromAlerts){
+''' + panel.syntax(method(controller, 'invalidateComparison')) + r'''
+ }
+ public static string Run(){
+  var view=new Panel();var alerts=new Alerts();var analysis=new Analysis();
+  update(view,alerts,null,true,5,150);update(view,alerts,analysis,false,5,150);
+  update(view,alerts,analysis,true,5,150);update(view,null,analysis,true,5,150);
+  if(events!="copy pair live empty live ")throw new Exception(events);
+  events="";invalidateComparison(null,alerts);invalidateComparison(view,alerts);
+  return events;
+ }
+}
+'''
+        self.assertEqual('clear clear 通常の波動分析が完了していないため、比較表示を解除しました。 draw',
+                         run_csharp(program, '[Fixture]::Run()').strip())
 
     def test_pair_switch_latest_refresh_saved_mode_and_expiry(self):
         source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''

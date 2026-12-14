@@ -38,7 +38,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
@@ -855,40 +855,8 @@ private:
             return;
         }
 
-        ElliotAll *elliotAll = this.analysisController.getElliotAll();
-        if (elliotAll == NULL) {
-            return;
-        }
-
-        // 今回の波動分析に渡した順位をそのまま参照する。
-
-        ElliotPanelData data;
-        if (ZigZagElliotLivePanelBuilder::build(elliotAll, elliotAll.currencyStrengthExecutionInfo,
-                this.config, this.marketContext.timeFrame, this.liveJpyConversion, data)) {
-            ElliotPanelComparisonData comparison;
-            if (this.alertController != NULL) {
-                this.alertController.copyPanelComparison(elliotAll, comparison);
-            }
-
-            this.elliotPanel.updateLiveComparison(comparison);
-            this.elliotPanel.updateLive(data);
-        }
-    }
-
-    /**
-     * 分析失敗後に判定時比較を残さず、最新の通常表示へ戻す。
-     */
-    void invalidateElliotPanelComparison() {
-        if (this.alertController != NULL) {
-            this.alertController.clearPanelComparison();
-        }
-
-        if (this.elliotPanel != NULL) {
-            ElliotPanelComparisonData comparison;
-            comparison.reason = "通常の波動分析が完了していないため、比較表示を解除しました。";
-            this.elliotPanel.updateLiveComparison(comparison);
-            this.elliotPanel.draw();
-        }
+        ZigZagElliotLivePanelController::update(this.elliotPanel, this.alertController,
+            this.analysisController.getElliotAll(), this.config, this.marketContext.timeFrame, this.liveJpyConversion);
     }
 
     /**
@@ -1220,7 +1188,7 @@ private:
      */
     void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, const bool fromAnalysisNotReady,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        this.invalidateElliotPanelComparison();
+        ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
         if (fromAnalysisNotReady) {
             this.logger.info(fromUpdate.methodName, "Elliott analysis is not ready. retry on next execution.");
             LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);

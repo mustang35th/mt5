@@ -473,8 +473,11 @@ public class Fixture : Api {
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
  ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
- int comparisonInvalidations;
- void invalidateElliotPanelComparison(){comparisonInvalidations++;}
+ class Panel {public int comparisonInvalidations;}
+ Panel elliotPanel=new Panel();
+ class ZigZagElliotLivePanelController {
+  public static void invalidateComparison(Panel panel,Alert alerts){panel.comparisonInvalidations++;}
+ }
  bool isAnalysisDataReady(){events.Add("readiness");return ready;}
  void completeAnalysisDraw(long bar,ZigZagElliotStrengthBatch batch){events.Add("completeDraw");batch.finish();}
  Stats updateTimingStats=new Stats();
@@ -507,7 +510,7 @@ public class Fixture : Api {
   bool drawn=execute();
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
-  Check(comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
+  Check(elliotPanel.comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
   int releases=events.FindAll(value=>value=="release").Count;
   int scopes=(test==1||test==2)?0:1;
   Check(chartController.redrawMeasurements==scopes,"exactly one redraw measurement per scope");
