@@ -36,19 +36,22 @@ def update_methods():
                 + syntax(body).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}}\n')
     methods += slow_operation_methods(source)
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
+    update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
+    fields = re.findall(r'^    (\w+ \w+;)', update, re.M)
+    methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ') for field in fields) + '}\n'
     for name, signature in (
         ('execute', 'bool execute(bool fromAnalysisDataReady=false)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
-        ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ulong fromStarted)'),
-        ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
+        ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
+        ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll)'),
-        ('processAnalyzedBar', 'void processAnalyzedBar(long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
+        ('processAnalyzedBar', 'void processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
-        ('handleAnalysisFailure', 'void handleAnalysisFailure(ulong fromStarted,string fromMethod,bool fromAnalysisNotReady)'),
-        ('finishPendingUpdate', 'void finishPendingUpdate(ulong fromStarted,ElliotUpdateResult fromResult)'),
-        ('finishDeferredUpdate', 'void finishDeferredUpdate(ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
-        ('finishDrawnUpdate', 'void finishDrawnUpdate(long fromBarTime,ulong fromStarted,ElliotUpdateResult fromResult,string fromMethod)'),
+        ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate,bool fromAnalysisNotReady)'),
+        ('finishPendingUpdate', 'void finishPendingUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
+        ('finishDeferredUpdate', 'void finishDeferredUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
+        ('finishDrawnUpdate', 'void finishDrawnUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
         body = syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         if name == 'execute':

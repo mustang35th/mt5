@@ -127,7 +127,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         bar = method(source, 'processAnalyzedBar')
         self.assertLess(bar.index('ElliotBarDecision::resolve('), bar.index('this.analysisController.writeCsv()'))
         self.assertLess(bar.index('this.analysisController.writeCsv()'), bar.index('this.executeNewBarAlert('))
-        self.assertLess(bar.index('this.executeNewBarAlert('), bar.index('this.barProcessingState.finish(fromCurrentBarTime, result);'))
+        self.assertLess(bar.index('this.executeNewBarAlert('), bar.index('this.barProcessingState.finish(fromUpdate.endBarTime, result);'))
         decision = (DIRECTORY / 'ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
         resolve = method(decision.replace('ElliotUpdateResult resolve(', 'int resolve('), 'resolve')
         self.assertNotIn('finishDrawnUpdate', resolve)
@@ -135,8 +135,8 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         bar = bar.replace('ElliotBarDecision::resolve(', resolve)
         bar = bar.replace('this.executeNewBarAlert(', method(source, 'executeNewBarAlert'))
         update = method(source, 'analyzeAndDrawUpdate')
-        self.assertEqual(update.count('this.runWaveAnalysis(fromExecutionInfo)'), 1)
-        execute = entry + update.replace('this.runWaveAnalysis(fromExecutionInfo)', method(source, 'runWaveAnalysis')) + bar
+        self.assertEqual(update.count('this.runWaveAnalysis(fromUpdate.executionInfo)'), 1)
+        execute = entry + update.replace('this.runWaveAnalysis(fromUpdate.executionInfo)', method(source, 'runWaveAnalysis')) + bar
         prepare = execute.index('this.currencyStrengthWaitState.prepare(')
         analyze = execute.index('this.analysisController.analyze(')
         changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')

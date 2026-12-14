@@ -23,6 +23,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
@@ -1042,35 +1043,35 @@ private:
     /**
      * 分析未完了の終了処理。保留描画を解除してから失敗状態を計測・通知する。
      */
-    void finishPendingUpdate(const ulong fromStarted, const ElliotUpdateResult fromResult,
+    void finishPendingUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
         fromStrengthBatch.finish();
-        this.recordUpdateProcessingTime(fromStarted, fromResult);
+        this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
     }
 
     /**
      * 描画完了後の待機状態を通知し、その後に元の呼出元名で終了ログを記録する。
      */
-    void finishDeferredUpdate(const ulong fromStarted, const ElliotUpdateResult fromResult, const string fromMethod) {
-        this.recordUpdateProcessingTime(fromStarted, fromResult);
-        LogUtil::printMethodEnd(this.logger, fromMethod, false);
+    void finishDeferredUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
+        this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
+        LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
     }
 
     /**
      * 分析後の表示を反映し、成功と待機で従来のログ・計測順序を維持する。
      * completeAnalysisDrawが通貨強弱の保留描画も解除する。
      */
-    void finishDrawnUpdate(const datetime fromBarTime, const ulong fromStarted,
-            const ElliotUpdateResult fromResult, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        this.completeAnalysisDraw(fromBarTime, fromStrengthBatch);
+    void finishDrawnUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
+            ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);
         if (!ElliotUpdateStatus::isSuccess(fromResult)) {
-            this.finishDeferredUpdate(fromStarted, fromResult, fromMethod);
+            this.finishDeferredUpdate(fromUpdate, fromResult);
 
             return;
         }
 
-        LogUtil::printMethodEnd(this.logger, fromMethod, true);
-        this.recordUpdateProcessingTime(fromStarted, fromResult);
+        LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, true);
+        this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
     }
 
     /**
@@ -1083,54 +1084,53 @@ private:
      * @return 分析後の波動描画まで進んだ場合true。アラートの成立とは独立。
      */
     bool execute(bool fromAnalysisDataReady = false) {
-        ulong processingStartMicroseconds = GetMicrosecondCount();
-        datetime analysisStartBarTime = iTime(
+        ElliotAnalysisUpdate update;
+        update.started = GetMicrosecondCount();
+        update.startBarTime = iTime(
             this.marketContext.symbolName,
             this.marketContext.timeFrame,
             0
         );
 
-        if (analysisStartBarTime == 0) {
-            this.recordUpdateProcessingTime(processingStartMicroseconds, updatePreparing);
+        if (update.startBarTime == 0) {
+            this.recordUpdateProcessingTime(update.started, updatePreparing);
 
             return false;
         }
 
-        if (!this.timerMode && this.barProcessingState.isProcessed(analysisStartBarTime)) {
+        if (!this.timerMode && this.barProcessingState.isProcessed(update.startBarTime)) {
             this.logTesterProgress("");
 
             return false;
         }
 
-        LogUtil::printMethodStart(this.logger, __FUNCTION__);
+        update.methodName = __FUNCTION__;
+        LogUtil::printMethodStart(this.logger, update.methodName);
 
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
         this.updateCurrencyStrengthForAnalysis();
 
         ElliotAnalysisDebugTiming debugTiming;
-        debugTiming.begin(this.logger, __FUNCTION__);
+        debugTiming.begin(this.logger, update.methodName);
 
-        if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, processingStartMicroseconds, strengthBatch)) {
+        if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, update, strengthBatch)) {
             return false;
         }
 
-        CurrencyStrengthExecutionInfo executionInfo =
-            this.currencyStrengthController.getExecutionInfo();
+        update.executionInfo = this.currencyStrengthController.getExecutionInfo();
 
         // 初回の対象M5を分析前に固定し、分析中に枠を跨いでも判定時刻をずらさない。
         this.currencyStrengthWaitState.prepare(this.gapRequirements.needsWait(),
-            analysisStartBarTime, this.barProcessingState.getLastProcessedTime(), executionInfo);
+            update.startBarTime, this.barProcessingState.getLastProcessedTime(), update.executionInfo);
 
-        datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
-            processingStartMicroseconds, __FUNCTION__, strengthBatch);
-        if (analysisEndBarTime == 0) {
+        update.endBarTime = this.analyzeAndDrawUpdate(update, strengthBatch);
+        if (update.endBarTime == 0) {
             return false;
         }
 
-        debugTiming.finish(this.logger, __FUNCTION__);
-        this.processAnalyzedBar(analysisStartBarTime, analysisEndBarTime,
-            executionInfo, processingStartMicroseconds, __FUNCTION__, strengthBatch);
+        debugTiming.finish(this.logger, update.methodName);
+        this.processAnalyzedBar(update, strengthBatch);
 
         return true;
     }
@@ -1149,20 +1149,14 @@ private:
     /**
      * 依存オブジェクトと履歴準備を確認し、未準備なら今回の更新を終了する。
      * @param fromAnalysisDataReady 同じイベント内の準備確認を再利用する場合true。
-     * @param fromStarted 今回の更新計測の起点。
+     * @param fromUpdate 今回の計測開始時刻と分析対象の足。
      * @param fromStrengthBatch 分析未完了時に解除する再描画の保留。
      */
-    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ulong fromStarted,
+    bool prepareAnalysisUpdate(const bool fromAnalysisDataReady, const ElliotAnalysisUpdate &fromUpdate,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        if (this.analysisController == NULL
-                || this.currencyStrengthController == NULL) {
-            this.finishPendingUpdate(fromStarted, updatePreparing, fromStrengthBatch);
-
-            return false;
-        }
-
-        if (!fromAnalysisDataReady && !this.isAnalysisDataReady()) {
-            this.finishPendingUpdate(fromStarted, updatePreparing, fromStrengthBatch);
+        if (this.analysisController == NULL || this.currencyStrengthController == NULL
+                || (!fromAnalysisDataReady && !this.isAnalysisDataReady())) {
+            this.finishPendingUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
 
             return false;
         }
@@ -1174,13 +1168,12 @@ private:
      * 波動分析・JPY換算・描画を順に実行し、分析後の現在足時刻を返す。
      * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
      */
-    datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+    datetime analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         this.eventTiming.markTimer(timerUpdate);
-        bool analysisSucceeded = this.runWaveAnalysis(fromExecutionInfo);
+        bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);
         this.eventTiming.markTimer(timerAnalysis);
         if (!analysisSucceeded) {
-            this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);
+            this.handleAnalysisFailure(fromUpdate, true, fromStrengthBatch);
 
             return 0;
         }
@@ -1193,7 +1186,7 @@ private:
         );
 
         if (analysisEndBarTime == 0) {
-            this.handleAnalysisFailure(fromStarted, fromMethod, false, fromStrengthBatch);
+            this.handleAnalysisFailure(fromUpdate, false, fromStrengthBatch);
 
             return 0;
         }
@@ -1233,37 +1226,35 @@ private:
      * 分析結果または分析終了時の足時刻が得られない場合に、同じ足を再試行できる状態へ戻す。
      * @param fromAnalysisNotReady 波動分析自体が未完了で、再試行ログを出力する場合true。
      */
-    void handleAnalysisFailure(const ulong fromStarted, const string fromMethod, const bool fromAnalysisNotReady,
+    void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, const bool fromAnalysisNotReady,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
         this.invalidateElliotPanelComparison();
         if (fromAnalysisNotReady) {
-            this.logger.info(fromMethod, "Elliott analysis is not ready. retry on next execution.");
-            LogUtil::printMethodEnd(this.logger, fromMethod, false);
+            this.logger.info(fromUpdate.methodName, "Elliott analysis is not ready. retry on next execution.");
+            LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
         }
 
-        this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);
+        this.finishPendingUpdate(fromUpdate, updateRetry, fromStrengthBatch);
     }
 
     /**
      * 分析前後の足・順位対象時刻を確認し、新しい足だけCSV・アラートへ渡す。
      * 処理済み足の確定位置と、順位待機・期限終了時の扱いを維持する。
      */
-    void processAnalyzedBar(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
-            const CurrencyStrengthExecutionInfo &fromExecutionInfo,
-            const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+    void processAnalyzedBar(const ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
         bool liveM1 = this.timerMode && this.marketContext.timeFrame == PERIOD_M1;
         bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
-        ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromCurrentBarTime),
-            fromStartBarTime, fromCurrentBarTime, fromExecutionInfo, this.gapRequirements, this.currencyStrengthWaitState,
+        ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromUpdate.endBarTime),
+            fromUpdate.startBarTime, fromUpdate.endBarTime, fromUpdate.executionInfo, this.gapRequirements, this.currencyStrengthWaitState,
             liveM1, requireRanks);
         if (result == updateNewBar) {
             if (!this.timerMode) {
                 this.analysisController.writeCsv();
             }
 
-            this.logger.debug(fromMethod, "exec EA!!!");
+            this.logger.debug(fromUpdate.methodName, "exec EA!!!");
             this.executeNewBarAlert(elliotAll);
             if (liveM1 && this.alertController != NULL && this.alertController.isJudgmentPreparationPending()) {
                 result = updateCorrectionWaiting;
@@ -1275,8 +1266,8 @@ private:
             this.analysisSchedule.requestM1Retry();
         }
 
-        this.barProcessingState.finish(fromCurrentBarTime, result);
-        this.finishDrawnUpdate(fromCurrentBarTime, fromStarted, result, fromMethod, fromStrengthBatch);
+        this.barProcessingState.finish(fromUpdate.endBarTime, result);
+        this.finishDrawnUpdate(fromUpdate, result, fromStrengthBatch);
     }
 
     /**

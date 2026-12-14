@@ -1,0 +1,33 @@
+﻿//+------------------------------------------------------------------+
+//|                                         ElliotAnalysisUpdate.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_ANALYSIS_UPDATE_MQH
+#define MSTNG_ELLIOT_ANALYSIS_UPDATE_MQH
+
+#include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
+
+/**
+ * executeの1回分だけ保持する分析情報。
+ * 分析開始時の足と順位を固定し、描画後の判定でも同じ組み合わせを使う。
+ */
+struct ElliotAnalysisUpdate {
+    /** 処理時間を計測する起点。マイクロ秒。 */
+    ulong started;
+
+    /** 一連の更新でログに残す呼出元名。 */
+    string methodName;
+
+    /** 分析開始時の表示足時刻。 */
+    datetime startBarTime;
+
+    /** 分析終了時の表示足時刻。未取得の場合は0。 */
+    datetime endBarTime;
+
+    /** 分析前に取得した通貨強弱と対象時刻。 */
+    CurrencyStrengthExecutionInfo executionInfo;
+};
+
+#endif
