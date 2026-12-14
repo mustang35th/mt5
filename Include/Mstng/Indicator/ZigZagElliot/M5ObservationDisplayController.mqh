@@ -485,10 +485,11 @@ private:
 
     /**
      * 表示足を取得する。履歴不足時は次のイベントで同じ範囲を再取得できるようにする。
+     * H1ではH1系列から既知時刻までのM5枠を作り、始値テストで下位足を参照しない。
      */
     bool prepareDisplayBarTimes(const M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
-        int count = this.copyDisplayBarTimes(fromRefresh.startTime, fromRefresh.endTime,
-            fromRefresh.knownTime, fromBarTimes);
+        int count = M5ObservationDisplayRange::copyDisplayBarTimes(this.marketContext,
+            fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, fromBarTimes);
         if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
             this.handleRecordUpdateFailure(M5_OBSERVATION_UPDATE_RECORDS_FAILED);
 
@@ -500,10 +501,12 @@ private:
 
     /**
      * 同じRunで表示足の並びが変わらない差分読込だけ、既存配列を直接更新できる。
+     * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
      */
     bool canUpdateRecordsInPlace(const M5ObservationRefresh &fromRefresh, const datetime &fromBarTimes[]) {
         return fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
-            && this.readState.getResolvedRunId() == fromRefresh.selectedRunId && this.hasSameRecordTimes(fromBarTimes);
+            && this.readState.getResolvedRunId() == fromRefresh.selectedRunId
+            && M5ObservationRecordUpdater::hasSameRecordTimes(this.records, fromBarTimes);
     }
 
     /**
@@ -561,22 +564,6 @@ private:
     }
 
     /**
-     * 表示時刻が全件一致する場合だけ、既存配列の同じ位置を更新できる。
-     * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
-     */
-    bool hasSameRecordTimes(const datetime &fromTimes[]) {
-        return M5ObservationRecordUpdater::hasSameRecordTimes(this.records, fromTimes);
-    }
-
-    /**
-     * 時刻昇順の表示足から、差分開始時刻以上の最初の添字を求める。
-     * 対象がなければ配列件数を返す。
-     */
-    int findRecordStartIndex(const datetime &fromTimes[], const datetime fromStart) {
-        return M5ObservationRecordUpdater::findRecordStartIndex(fromTimes, fromStart);
-    }
-
-    /**
      * 通貨強弱の表示範囲と直前M5をまとめて読み、観測時刻へ厳密に対応付ける。
      * 失敗時は古いキャッシュを表示せず、波動とは独立した取得状態を残す。
      */
@@ -590,15 +577,6 @@ private:
         }
 
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-    }
-
-    /**
-     * H1ではH1価格系列からM5枠を作る。始値テストでも下位足を参照しない。
-     * 記録なしの枠も保持するが、既知時刻より後の枠は作らない。
-     */
-    int copyDisplayBarTimes(const datetime fromStart, const datetime fromEnd,
-            const datetime fromKnownTime, datetime &fromTimes[]) {
-        return M5ObservationDisplayRange::copyDisplayBarTimes(this.marketContext, fromStart, fromEnd, fromKnownTime, fromTimes);
     }
 
     /**

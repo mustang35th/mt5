@@ -287,6 +287,7 @@ public class Reader {
             body = body.replace('request, result, fromSaved, fromError)', 'request, ref result, ref fromSaved, ref fromError)')
             body = body.replace('fromRefresh, fromSaved, fromError)', 'fromRefresh, ref fromSaved, ref fromError)')
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
+            body = body.replace('M5ObservationDisplayRange.copyDisplayBarTimes(', 'this.copyDisplayBarTimes(')
             body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
             body = body.replace('prepareDisplayBarTimes(refresh, barTimes)', 'prepareDisplayBarTimes(refresh, ref barTimes)')
             body = body.replace('prepareDisplayBarTimes(fromRefresh, fromBarTimes)', 'prepareDisplayBarTimes(fromRefresh, ref fromBarTimes)')
@@ -406,7 +407,8 @@ public class Fixture {
  string AccountInfoString(int key){return server;}long AccountInfoInteger(int key){return login;}static long ChartID(){return 1;}
  static string IntegerToString(long value){return value.ToString();}
  bool getVisibleRange(ulong tick,long barTime,bool force,ref long start,ref long end,ref bool limited){start=rangeStart;end=rangeEnd;return true;}
- int copyDisplayBarTimes(long start,long end,long time,ref long[] times){
+ int copyDisplayBarTimes(Context context,long start,long end,long time,ref long[] times){
+  if(context!=marketContext)throw new Exception("display context");
   if(displayTimes!=null){times=displayTimes;return times.Length;}
   if(reader.data!=null){int count=(int)((Math.Min(end,time+1)-start+299)/300);times=new long[count];for(int i=0;i<count;i++)times[i]=start+300*i;return count;}
   times=new[]{start};return 1;
@@ -474,8 +476,6 @@ public class Fixture {
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
-        fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
-        fixture += 'int findRecordStartIndex(long[] fromTimes,long fromStart){' + adapt('findRecordStartIndex') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
         full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'refreshHistory'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
@@ -649,9 +649,9 @@ public class Fixture {
   reader.fail=false;reader.data=new[]{new M5ObservationHistoryRecord{id=3,barTime=3300,runId=1,isPreviousRun=true}};reader.version++;Poll();
   Check(matchedRecordCount==1 && supplementedRecordCount==1,"recovery starts fresh");
   long[] times={300,600,1200};
-  Check(findRecordStartIndex(times,0)==0 && findRecordStartIndex(times,600)==1
-   && findRecordStartIndex(times,900)==2 && findRecordStartIndex(times,1500)==3
-   && findRecordStartIndex(new long[0],300)==0,"changed suffix boundaries including missing times and empty array");
+  Check(M5ObservationRecordUpdater.findRecordStartIndex(times,0)==0 && M5ObservationRecordUpdater.findRecordStartIndex(times,600)==1
+   && M5ObservationRecordUpdater.findRecordStartIndex(times,900)==2 && M5ObservationRecordUpdater.findRecordStartIndex(times,1500)==3
+   && M5ObservationRecordUpdater.findRecordStartIndex(new long[0],300)==0,"changed suffix boundaries including missing times and empty array");
   return "PASS count changes";
  }
  public string Run(){
