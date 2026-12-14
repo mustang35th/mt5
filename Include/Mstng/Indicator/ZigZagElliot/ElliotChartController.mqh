@@ -319,9 +319,10 @@ public:
      * 表示範囲変更時に上下FITと描画を更新する。
      *
      * @param fromElliotAll Elliott分析結果
-     * @return 全体を再描画した場合true
+     * @param fromDeferRedraw 同じタイマーの分析に波動描画を任せる場合true。
+     * @return 表示変更による再描画が必要だった場合true。保留分を含む。
      */
-    bool onChartChange(ElliotAll *fromElliotAll) {
+    bool onChartChange(ElliotAll *fromElliotAll, const bool fromDeferRedraw = false) {
         ElliotChartViewState view;
         bool horizontalChanged = view.capture(this.marketContext.symbolName, this.marketContext.timeFrame)
             && !view.matches(this.lastHorizontalView);
@@ -334,9 +335,18 @@ public:
             this.updateHorizontalView(view);
         }
 
-        this.redraw(fromElliotAll);
+        if (!fromDeferRedraw) {
+            this.redraw(fromElliotAll);
+        }
 
         return true;
+    }
+
+    /**
+     * 表示範囲の更新後に分析描画できなかった場合、保留した波動を前回の結果で描き直す。
+     */
+    void redrawDeferredWaves(ElliotAll *fromElliotAll) {
+        this.redraw(fromElliotAll);
     }
 
     /**

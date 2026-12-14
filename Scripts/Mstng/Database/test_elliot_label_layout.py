@@ -50,8 +50,11 @@ public class LabelPositions : Chart {
  long iTime(int symbol,int frame,int shift){return latest;}
  int Bars(int symbol,int frame){return count;}
  bool ChartGetInteger(int chart,int field,int window,out long value){value=field==1?width:height;return true;}
+ public bool hasConversionFailure(){
+''' + method(source, "hasConversionFailure") + r'''}
  public void clear(){
 ''' + method(source, "clear") + r'''}
+ bool conversionFailed;
  int scaleMatches,firstRow,lastRow;
  double topPrice,rowStep;
  const int _Digits=3;

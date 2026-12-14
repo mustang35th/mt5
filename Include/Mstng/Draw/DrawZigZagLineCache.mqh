@@ -67,7 +67,6 @@ public:
         this.requestedCount = 0;
         this.initialized = false;
         this.requestFailed = false;
-        this.lastVerifyTick = 0;
     }
 
     /**
@@ -151,9 +150,6 @@ public:
 
         int oldCount = ArraySize(this.applied);
         int count = this.requestedCount;
-        ulong nowTick = GetTickCount64();
-        DrawObjectCheckSchedule checks(this.lastVerifyTick, nowTick);
-        this.lastVerifyTick = nowTick;
 
         int retainedCount = 0;
         while (retainedCount < oldCount && retainedCount < count) {
@@ -162,12 +158,18 @@ public:
                 break;
             }
 
-            if (checks.isDue(retainedCount) && ObjectFind(0, this.applied[retainedCount].name) < 0) {
-                this.applied[retainedCount].valid = false;
+            retainedCount++;
+        }
+
+        // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
+        this.checks.begin(retainedCount);
+        for (int index = this.checks.nextIndex(); index >= 0; index = this.checks.nextIndex()) {
+            if (ObjectFind(0, this.applied[index].name) < 0) {
+                this.applied[index].valid = false;
+                retainedCount = index;
+                this.checks.trim(retainedCount);
                 break;
             }
-
-            retainedCount++;
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
@@ -221,15 +223,15 @@ public:
         ArrayFree(this.requested);
         this.requestedCount = 0;
         this.initialized = false;
-        this.lastVerifyTick = 0;
+        this.checks.reset();
     }
 
 private:
     /** 初回の残存描画整理が完了した場合true。 */
     bool initialized;
 
-    /** 消失確認の対象を決める前回の差分反映時刻。 */
-    ulong lastVerifyTick;
+    /** 描画間で引き継ぐ消失確認の予定と再開位置。 */
+    DrawObjectCheckSchedule checks;
 
     /** 今回の描画順と要求値。 */
     DrawZigZagLineValue requested[];

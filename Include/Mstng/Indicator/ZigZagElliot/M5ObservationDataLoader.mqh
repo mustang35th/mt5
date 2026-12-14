@@ -73,6 +73,10 @@ public:
         }
 
         datetime incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
+        if (fromRefresh.dataVersion != fromState.getObservationDataVersion()) {
+            fromRefresh.reuseStart = 0;
+            fromRefresh.reuseEnd = 0;
+        }
 
         fromRefresh.selectedRunId = fromState.getResolvedRunId();
         fromTiming.setPath("read-failed");
@@ -83,7 +87,8 @@ public:
                 fromSource.mode, fromSource.server, fromSource.runId,
                 fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
                 fromRefresh.selectedRunId, fromSaved, fromError,
-                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId(), true);
+                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId(), true,
+                fromRefresh.reuseStart, fromRefresh.reuseEnd, fromRefresh.dataVersion);
             fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
                 fromReader.getRestoreMicroseconds());
         }
@@ -97,12 +102,22 @@ public:
         }
 
         fromRefresh.readStartTime = fromReader.getLastReadStartTime();
+        fromRefresh.maxId = fromReader.getLastReadMaxId();
+        if (fromReader.hasReusedRange()) {
+            // 補正DBは独立して変化するため、既存分と統合した後で全表示足を照合する。
+            fromTiming.setPath("range-delta");
+            fromTiming.enter(observationRecords, GetMicrosecondCount());
+
+            return true;
+        }
+
+        fromRefresh.reuseStart = 0;
+        fromRefresh.reuseEnd = 0;
         fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
         fromMarkers.apply(fromSaved, fromSource.correctionFile,
             fromSource.fileName, fromSource.useCommonFolder,
             fromSource.mode, fromSource.symbol, fromRefresh.readStartTime, fromRefresh.endTime, false);
         fromTiming.enter(observationRecords, GetMicrosecondCount());
-        fromRefresh.maxId = fromReader.getLastReadMaxId();
         fromTiming.setPath("full");
         if (fromRefresh.readStartTime > fromRefresh.startTime) {
             fromTiming.setPath("incremental");

@@ -23,6 +23,23 @@ public:
     static bool isDue(const ulong fromNowTick, const ulong fromLastTick,
             const ulong fromInterval, const long fromChartId, const int fromTaskIndex,
             const bool fromTester) {
+        // 隣接するChartIDも離れた枠へ割り当てる。
+        ulong phase = 0;
+        if (!fromTester && fromInterval > 0) {
+            ulong mixed = (((ulong)fromChartId % 1000003) * 7919
+                + (ulong)fromTaskIndex * 104729) % 1000003;
+            phase = mixed % fromInterval;
+        }
+
+        return isPhaseDue(fromNowTick, fromLastTick, fromInterval, phase, fromTester);
+    }
+
+    /**
+     * 事前に決めた周期内の更新時刻を通過したか、単調時計で判定する。
+     * @param fromPhase 周期の先頭から更新時刻までのミリ秒数（周期未満）。
+     */
+    static bool isPhaseDue(const ulong fromNowTick, const ulong fromLastTick,
+            const ulong fromInterval, const ulong fromPhase, const bool fromTester) {
         if (fromInterval == 0) {
             return false;
         }
@@ -35,14 +52,10 @@ public:
             return fromNowTick - fromLastTick >= fromInterval;
         }
 
-        // 隣接するChartIDも離れた枠へ割り当てる。時刻差には単調時計だけを使う。
-        ulong mixed = (((ulong)fromChartId % 1000003) * 7919
-            + (ulong)fromTaskIndex * 104729) % 1000003;
-        ulong phase = mixed % fromInterval;
         ulong remainder = fromLastTick % fromInterval;
-        ulong waitMilliseconds = fromInterval - remainder + phase;
-        if (remainder < phase) {
-            waitMilliseconds = phase - remainder;
+        ulong waitMilliseconds = fromInterval - remainder + fromPhase;
+        if (remainder < fromPhase) {
+            waitMilliseconds = fromPhase - remainder;
         }
 
         return fromNowTick - fromLastTick >= waitMilliseconds;

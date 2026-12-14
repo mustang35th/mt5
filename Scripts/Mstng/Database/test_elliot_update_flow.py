@@ -36,7 +36,7 @@ def update_methods():
     methods += slow_operation_methods(source)
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     for name, signature in (
-        ('execute', 'void execute(bool fromAnalysisDataReady=false)'),
+        ('execute', 'bool execute(bool fromAnalysisDataReady=false)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ulong fromStarted)'),
         ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo fromExecutionInfo,ulong fromStarted,string fromMethod)'),
@@ -485,7 +485,7 @@ public class Fixture : Api {
   if(test==15)alertController=null;
   if(test==16)chartController.backgroundEnabled=false;
   if(test==17){gap=true;now=0;}
-  execute();
+  bool drawn=execute();
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
   Check(comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
@@ -495,6 +495,7 @@ public class Fixture : Api {
   Check(releases==(test==14?0:scopes) && events.FindAll(value=>value=="begin").Count==releases,"balanced strength batch");
   bool completes=test==0||test==7||test>=8&&test<=13||test>=15;
   Check(events.Contains("completeDraw")==completes,"draw completion coverage");
+  Check(drawn==completes,"deferred view follows actual drawing, not alert status");
   bool entry=test==0||test==12||test==13||test==16||test==17;
   Check(events.Contains("alert")==entry,"no duplicate or premature alert");
   Check(barProcessingState.getLastProcessedTime()==((entry||test==2||test==7||test==11||test==15)?1200:0),"processed bar only on intended paths");

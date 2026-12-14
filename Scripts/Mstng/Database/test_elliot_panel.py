@@ -774,7 +774,7 @@ public class LayoutFixture : MqlApi {
         handlers = ""
         for name, args in (
             ("requestChartChange", ""),
-            ("processChartChange", ""),
+            ("processChartChange", "bool fromDeferWaves=false"),
             ("updateSavedDisplays", "bool fromViewChanged=false"),
             ("processMouseMove", "int fromMouseX,int fromMouseY"),
             ("processObjectClick", "string fromObjectName"),
@@ -782,7 +782,7 @@ public class LayoutFixture : MqlApi {
             handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
             if name == "processChartChange":
                 handler = strength_batch_scope(handler)
-            handlers += "void " + name + "(" + args + "){" + handler + "}\n"
+            handlers += ("bool " if name == "processChartChange" else "void ") + name + "(" + args + "){" + handler + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
         interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
@@ -813,7 +813,7 @@ public class EventDependency : MqlApi {
     public bool onObjectClick(string name) { clicks++;if(name!="Marker") return false;panel.showSaved(saved);redraw();return true; }
     public static int buttonClicks;
     public bool onObjectClick(string name,ElliotAll data) { buttonClicks++;redraw();return true; }
-    public bool onChartChange(ElliotAll data) { redraw();return true; }
+    public bool onChartChange(ElliotAll data,bool defer) { if(!defer)redraw();return true; }
     public void update(bool changed) { redraw(); }
     public void reposition() { DrawChartRedrawBatch.request(); }
     public ulong startSlowOperation() { return 1; }

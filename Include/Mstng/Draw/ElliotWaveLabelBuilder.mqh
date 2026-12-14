@@ -10,6 +10,7 @@
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\ElliotChartParentLabel.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
+#include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 
 /**
@@ -41,14 +42,14 @@ public:
             const bool fromLast, const bool fromUpper, const bool fromShowParent,
             const ElliotParentDisplayRange fromRange, const DrawProperties &fromProperties,
             const double fromUpLevel, const double fromDownLevel,
-            WaveDrawTiming *fromTiming, ElliotWaveLabel &fromLabel) {
-        fromLabel.text = "";
+            WaveDrawTiming *fromTiming, ElliotWaveLabel &fromLabel, ElliotWaveLabelTextCache *fromTexts = NULL) {
         fromLabel.tooltip = "";
-        if (fromUpper) {
-            fromLabel.text = fromPoint.marketContext.timeFrameLabel + " ";
+        if (fromTexts == NULL) {
+            fromLabel.text = ElliotWaveLabelTextCache::format(fromPoint, fromUpper);
+        } else {
+            fromLabel.text = fromTexts.resolve(fromPoint, fromUpper);
         }
 
-        fromLabel.text += getPointInfoText(fromPoint);
         if (fromShowParent) {
             WaveDrawTiming::markLabel(fromTiming, waveLabelText);
             string parentSuffix = "";
@@ -88,27 +89,6 @@ public:
                 fromLabel.fontColor = fromProperties.elliotDownColor;
             }
         }
-    }
-
-private:
-    /**
-     * チャート用に再カウント前の主波ラベルを含むポイント情報を取得する。
-     *
-     * @param fromPoint 表示対象ポイント
-     * @return 主波ラベルが変わった場合だけ元ラベルを併記した表示文字列
-     */
-    static string getPointInfoText(ZigZagPoint *fromPoint) {
-        string text = fromPoint.getTextSimple();
-
-        if (!StringUtil::isEmpty(fromPoint.orgElliotLabel)
-                && fromPoint.orgElliotLabel != fromPoint.elliotLabel) {
-            text += "[" + fromPoint.orgElliotLabel + "]";
-        }
-        text += fromPoint.getTextFibonacci();
-        text += fromPoint.getTextPipsDiff();
-        text += fromPoint.getTextRate();
-
-        return text;
     }
 };
 

@@ -23,7 +23,9 @@ public class Line {public long first,last;public double start,end;public Diction
 public class Api {
  public const int OBJ_TREND=1,OBJPROP_COLOR=1,OBJPROP_STYLE=2,OBJPROP_WIDTH=3,OBJPROP_BACK=4,OBJPROP_RAY_RIGHT=5,STYLE_SOLID=0;
  public static Dictionary<string,Line> chart=new Dictionary<string,Line>();public static List<string> order=new List<string>();
- public static int creates,deletes,moves,sets,finds,bulk;public static ulong now=1;
+ public static int creates,deletes,moves,sets,finds,bulk;public static ulong now=1,micros,findCost;
+ public static ulong GetMicrosecondCount(){return micros;}
+ public static void ArrayInitialize(int[] array,int value){for(int i=0;i<array.Length;i++)array[i]=value;}
  public static int resizes,updates,failAfter=-1;
  public static bool failCreate,failMove,failSet,failDelete,failResize;
  public static int ArraySize<T>(T[] values){return values.Length;}
@@ -33,7 +35,7 @@ public class Api {
  public static int ObjectsDeleteAll(int id,string prefix,int window,int type){
   bulk++;var names=new List<string>(order);foreach(string name in names)if(name.StartsWith(prefix)){chart.Remove(name);order.Remove(name);}return 0;
  }
- public static int ObjectFind(int id,string name){finds++;return chart.ContainsKey(name)?0:-1;}
+ public static int ObjectFind(int id,string name){finds++;micros+=findCost;return chart.ContainsKey(name)?0:-1;}
  public static bool ObjectDelete(int id,string name){deletes++;if(failDelete || (failAfter>=0 && failAfter--==0)){failDelete=false;return false;}order.Remove(name);return chart.Remove(name);}
  public static bool ObjectCreate(int id,string name,int type,int window,long first,double start,long last,double end){
   creates++;if(failCreate){failCreate=false;return false;}
@@ -52,7 +54,7 @@ public class Api {
 }
 public class Cache : Api {
  public DrawZigZagLineValue[] requested=new DrawZigZagLineValue[0],applied=new DrawZigZagLineValue[0];
- public bool requestFailed,initialized;public ulong lastVerifyTick;public int requestedCount,previousCount;
+ public bool requestFailed,initialized;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int requestedCount,previousCount;
 '''
         text = PATH.read_text(encoding='utf-8-sig')
         for name, signature in (
@@ -161,6 +163,14 @@ public class Fixture : Api {
   ResetCounts();now+=1000;Check(Draw(cache,initial) && finds==0,"no per-line existence probe during ordinary update");
   now+=60000;Check(Draw(cache,initial),"periodic recovery");Ordered(initial);
   chart.Remove(Name("detail"));order.Remove(Name("detail"));now=1;Check(Draw(cache,initial),"clock rollback verifies existence");Ordered(initial);
+  now+=60000;findCost=6000;ResetCounts();
+  Check(Draw(cache,initial,3) && finds==1 && moves==3,"slow probe does not defer line updates");
+  chart.Remove(Name("main"));order.Remove(Name("main"));ResetCounts();
+  Check(Draw(cache,initial,3) && creates==2,"next draw resumes at missing line");Ordered(initial);
+  ResetCounts();Check(Draw(cache,initial,3) && finds==0,"rebuilt lines no longer pending");
+  now+=60000;findCost=2500;ResetCounts();Check(Draw(cache,initial) && finds==2,"5ms boundary");
+  ResetCounts();Check(Draw(cache,initial) && finds==1,"finish remaining line in same slot");
+  findCost=0;
   Check(Draw(cache,new string[0]) && order.Count==0,"no waves removes old lines");
   Check(Draw(cache,initial),"restore");ObjectCreate(0,"OtherIndicator",1,0,1,1,2,2);
   cache.clear();Check(chart.Count==1 && chart.ContainsKey("OtherIndicator"),"cleanup touches only dedicated prefix");

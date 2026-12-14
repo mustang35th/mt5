@@ -30,6 +30,7 @@ public:
         this.observationDataVersion = 0;
         this.observationMaxId = 0;
         this.lastObservationFullRefreshTick = 0;
+        this.rangeReusable = false;
         this.fullSnapshotM5 = -1;
         this.lastCorrectionCheckTick = 0;
     }
@@ -73,6 +74,7 @@ public:
      * 接続変更・読込失敗時に差分再利用を解除する。試行時刻と全範囲照合時刻は保持する。
      */
     void invalidate() {
+        this.rangeReusable = false;
         this.observationDataVersion = 0;
         this.observationMaxId = 0;
     }
@@ -82,10 +84,19 @@ public:
      * 全範囲照合時刻は全体読込の場合だけ更新する。
      */
     void accept(const long fromDataVersion, const long fromMaxId, const datetime fromReadStart,
-            const datetime fromStart, const ulong fromNowTick) {
+            const datetime fromStart, const ulong fromNowTick, const bool fromReusedRange = false) {
         this.observationDataVersion = fromDataVersion;
         this.observationMaxId = fromMaxId;
-        if (fromReadStart == fromStart) {
+        if (fromReusedRange) {
+            // 連続スクロールでも最初の全範囲照合から60秒で必ず再取得する。
+            this.fullSnapshotM5 = -1;
+            this.lastCorrectionCheckTick = fromNowTick;
+
+            return;
+        }
+
+        this.rangeReusable = fromReadStart == fromStart;
+        if (this.rangeReusable) {
             this.lastObservationFullRefreshTick = fromNowTick;
             this.fullSnapshotM5 = (long)this.lastKnownTime / 300;
             this.lastCorrectionCheckTick = fromNowTick;
@@ -93,6 +104,21 @@ public:
             // 差分対象より前の修正・削除を拾うため、次の全範囲照合を延長しない。
             this.fullSnapshotM5 = -1;
         }
+    }
+
+    /**
+     * 操作時に再利用できる過去区間の終端を返す。通常の末尾差分後は過去の修正を見落とさないよう全件読む。
+     */
+    datetime getReusableEnd(const ulong fromNowTick) {
+        if (!this.rangeReusable || !this.connected || this.observationDataVersion <= 0
+                || this.resolvedRunId <= 0 || this.observationMaxId <= 0 || this.lastObservationFullRefreshTick == 0
+                || fromNowTick < this.lastObservationFullRefreshTick
+                || fromNowTick - this.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
+            return 0;
+        }
+
+        // 直前と形成中のM5は保存時刻の進行に備えて再取得する。
+        return (datetime)MathMin(this.loadedEnd, (long)this.lastKnownTime / 300 * 300 - 300);
     }
 
     /**
@@ -237,6 +263,9 @@ private:
 
     /** 保存観測を全範囲取得した単調時計。 */
     ulong lastObservationFullRefreshTick;
+
+    /** 全範囲取得後に通常の末尾差分を挟んでいない場合true。 */
+    bool rangeReusable;
 
     /** 全範囲照合時の市場時刻が属するM5枠。差分反映後は延長不可。 */
     long fullSnapshotM5;

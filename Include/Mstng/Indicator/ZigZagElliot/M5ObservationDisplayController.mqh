@@ -75,6 +75,7 @@ public:
         this.config = fromConfig;
         this.sourceMode = ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData);
         this.captureObservationAccount();
+        this.pollPhase = M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
         this.readState.setRunId(this.config.m5ObservationDisplayRunId);
         string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
@@ -103,6 +104,18 @@ public:
             return;
         }
 
+        datetime barTimes[];
+        if (refresh.reuseStart > 0) {
+            if (!this.prepareDisplayBarTimes(refresh, barTimes)) {
+                return;
+            }
+
+            if (!M5ObservationRecordUpdater::coversRange(this.records, barTimes, refresh.reuseStart, refresh.reuseEnd)) {
+                refresh.reuseStart = 0;
+                refresh.reuseEnd = 0;
+            }
+        }
+
         M5ObservationHistoryRecord saved[];
         string error = "";
         if (!this.readObservations(refresh, saved, error)) {
@@ -112,7 +125,7 @@ public:
 
         if (refresh.reused) {
             this.updateStrength(refresh.startTime, refresh.endTime, refresh.knownTime, false, refresh.endTime);
-        } else if (!this.applyObservations(refresh, saved)) {
+        } else if (!this.applyObservations(refresh, saved, barTimes)) {
             return;
         }
 
@@ -235,6 +248,9 @@ private:
     /** 保存観測更新1回の区間別所要時間。 */
     M5ObservationUpdateTiming updateTiming;
 
+    /** 初期化時に決めた定期読込の担当時刻（ミリ秒）。 */
+    ulong pollPhase;
+
     /** 表示対象の銘柄とチャート時間足。 */
     MarketContext marketContext;
 
@@ -299,6 +315,7 @@ private:
         }
 
         fromRefresh.nowTick = nowTick;
+        fromRefresh.pollPhase = this.pollPhase;
         fromRefresh.knownTime = knownTime;
         fromRefresh.barChanged = barChanged;
         if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || clockRewound)) {
@@ -322,6 +339,7 @@ private:
         fromRefresh.rangeInvalidated = rangeChanged || reset;
         fromRefresh.incrementalStart = M5ObservationRefreshPolicy::getIncrementalStart(this.readState,
             fromRefresh, reset, fromViewChanged, ArraySize(this.records));
+        M5ObservationRefreshPolicy::prepareReuseRange(this.readState, fromRefresh, fromViewChanged, reset);
         this.readState.beginAttempt(nowTick, chartBarTime, knownTime, fromRefresh.startTime, fromRefresh.endTime);
 
         return true;
@@ -442,19 +460,20 @@ private:
      * 読み取った観測を表示足へ統合し、成功後にだけ差分情報を確定して通貨強弱を反映する。
      * 表示足や配列の準備に失敗した場合は古い表示を消して次回の再取得に備える。
      */
-    bool applyObservations(const M5ObservationRefresh &fromRefresh, const M5ObservationHistoryRecord &fromSaved[]) {
+    bool applyObservations(const M5ObservationRefresh &fromRefresh, const M5ObservationHistoryRecord &fromSaved[],
+            datetime &fromBarTimes[]) {
         this.drawer.invalidateHourRepresentatives();
         long previousRunId = this.readState.getResolvedRunId();
         this.readState.setRunId(fromRefresh.selectedRunId);
-        datetime barTimes[];
-        if (!this.prepareDisplayBarTimes(fromRefresh, barTimes)) {
+        if (ArraySize(fromBarTimes) == 0 && !this.prepareDisplayBarTimes(fromRefresh, fromBarTimes)) {
             return false;
         }
 
-        bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, previousRunId, barTimes);
+        bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, previousRunId, fromBarTimes);
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
-            this.records, barTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
-            fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount);
+            this.records, fromBarTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
+            fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount,
+            fromRefresh.reuseStart, fromRefresh.reuseEnd);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult != M5_OBSERVATION_UPDATE_OK) {
             this.handleRecordUpdateFailure(updateResult);
@@ -509,8 +528,16 @@ private:
      * 更新に成功した読込位置を確定し、更新範囲に合わせて保存パネルと通貨強弱を反映する。
      */
     void completeObservationUpdate(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
+        if (fromRefresh.reuseStart > 0) {
+            this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
+            this.correctionMarkers.apply(this.records, this.getCorrectionFile(), this.config.m5ObservationDisplayFileName,
+                this.config.m5ObservationDisplayUseCommonFolder, this.sourceMode, this.marketContext.symbolName,
+                fromRefresh.startTime, fromRefresh.endTime, false);
+            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
         this.readState.accept(fromRefresh.dataVersion, fromRefresh.maxId, fromRefresh.readStartTime,
-            fromRefresh.startTime, fromRefresh.nowTick);
+            fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseStart > 0);
 
         datetime strengthApplyStart = fromRefresh.startTime;
         if (fromUpdateInPlace) {

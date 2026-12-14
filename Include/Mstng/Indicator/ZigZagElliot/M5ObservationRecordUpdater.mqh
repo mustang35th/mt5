@@ -32,10 +32,11 @@ public:
     static ENUM_M5_OBSERVATION_UPDATE_RESULT update(M5ObservationHistoryRecord &fromRecords[],
             const datetime &fromTimes[], const M5ObservationHistoryRecord &fromSaved[],
             const datetime fromReadStart, const datetime fromStart, const long fromRunId, const bool fromUpdateInPlace,
-            int &fromMatched, int &fromSupplemented) {
+            int &fromMatched, int &fromSupplemented, const datetime fromReuseStart = 0,
+            const datetime fromReuseEnd = 0) {
         int count = ArraySize(fromTimes);
         M5ObservationHistoryRecord previous[];
-        if (!fromUpdateInPlace && fromReadStart > fromStart) {
+        if (!fromUpdateInPlace && (fromReadStart > fromStart || fromReuseStart < fromReuseEnd)) {
             int previousCount = ArraySize(fromRecords);
             if (ArrayResize(previous, previousCount) != previousCount) {
                 return M5_OBSERVATION_UPDATE_PREVIOUS_FAILED;
@@ -76,8 +77,9 @@ public:
                 previousIndex++;
             }
 
-            if (fromTimes[i] < fromReadStart && previousIndex < ArraySize(previous)
-                    && previous[previousIndex].barTime == fromTimes[i]) {
+            bool retained = fromTimes[i] < fromReadStart
+                || (fromTimes[i] >= fromReuseStart && fromTimes[i] < fromReuseEnd);
+            if (retained && previousIndex < ArraySize(previous) && previous[previousIndex].barTime == fromTimes[i]) {
                 fromRecords[i] = previous[previousIndex];
             }
 
@@ -100,6 +102,26 @@ public:
         fromSupplemented = supplemented;
 
         return M5_OBSERVATION_UPDATE_OK;
+    }
+
+    /**
+     * 重複区間の表示足がすべて前回配列にあるか確認する。履歴補完で足が増えた場合は再取得する。
+     */
+    static bool coversRange(const M5ObservationHistoryRecord &fromRecords[], const datetime &fromTimes[],
+            const datetime fromStart, const datetime fromEnd) {
+        int first = findRecordStartIndex(fromTimes, fromStart);
+        int previous = 0;
+        for (int i = first; i < ArraySize(fromTimes) && fromTimes[i] < fromEnd; i++) {
+            while (previous < ArraySize(fromRecords) && fromRecords[previous].barTime < fromTimes[i]) {
+                previous++;
+            }
+
+            if (previous >= ArraySize(fromRecords) || fromRecords[previous].barTime != fromTimes[i]) {
+                return false;
+            }
+        }
+
+        return first < ArraySize(fromTimes) && fromTimes[first] < fromEnd;
     }
 
     /**

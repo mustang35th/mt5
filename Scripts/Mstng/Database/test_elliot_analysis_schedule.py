@@ -23,6 +23,7 @@ def analysis_schedule_fixture():
     for name, signature in (
         ('reset', 'void reset(int fromInitialSeconds)'),
         ('setLiveSlot', 'void setLiveSlot(string fromTerminalPath,long fromChartId)'),
+        ('resolveLiveSlot', 'static int resolveLiveSlot(string fromTerminalPath,long fromChartId)'),
         ('prepare', 'void prepare(int fromTimeFrame)'),
         ('isDue', 'bool isDue(ulong fromNowTick)'),
         ('recordAttempt', 'void recordAttempt(ulong fromNowTick)'),

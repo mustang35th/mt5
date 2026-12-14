@@ -14,7 +14,9 @@
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
 #include <Mstng\Draw\ElliotWaveLabelBuilder.mqh>
+#include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelPosition.mqh>
+#include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
@@ -56,6 +58,8 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.waveObjectCache = NULL;
         this.labelPositions = NULL;
+        this.labelTexts = NULL;
+        this.labelFrames = NULL;
         this.parentInfoVisible = false;
         this.parentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.clampVertical = false;
@@ -106,6 +110,20 @@ public:
      */
     void setLabelPositions(ElliotLabelPositionCache *fromPositions) {
         this.labelPositions = fromPositions;
+    }
+
+    /**
+     * 描画元が保持する本文キャッシュを今回の波動ラベル描画に使用する。
+     */
+    void setLabelTexts(ElliotWaveLabelTextCache *fromTexts) {
+        this.labelTexts = fromTexts;
+    }
+
+    /**
+     * 描画元が保持する時間足ごとの照合情報を借用する。
+     */
+    void setLabelFrames(ElliotWaveLabelFrameCache *fromFrames) {
+        this.labelFrames = fromFrames;
     }
 
     /**
@@ -247,6 +265,23 @@ public:
         
         //LogUtil::printWaveList(this.logger, __FUNCTION__, waveList);
 
+        bool trackFrame = this.labelFrames != NULL && this.labelTexts != NULL
+            && this.waveObjectCache != NULL && this.labelPositions != NULL && waveTotal > 0;
+        string layout = "";
+        int start = 0;
+        int textStart = 0;
+        if (trackFrame) {
+            layout = this.getFrameLayout(elliot, fromName, fontSize, upLevel, downLevel);
+            if (this.labelFrames.reuse(fromEdgeLane, layout, elliot, this.waveObjectCache, this.labelTexts)) {
+                LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
+
+                return;
+            }
+
+            start = this.waveObjectCache.requestCount();
+            textStart = this.labelTexts.position();
+        }
+
         DrawChartTextContext drawContext;
         drawContext.labelPositions = this.labelPositions;
         drawContext.labelTimeFrame = elliot.marketContext.timeFrame;
@@ -260,8 +295,12 @@ public:
             
             this.setWave(wave, fromName, fontSize, upLevel, downLevel, fromEdgeLane, drawContext, fromTiming);
         }
-        
-        
+
+        if (trackFrame && !this.labelPositions.hasConversionFailure()) {
+            this.labelFrames.remember(fromEdgeLane, layout, elliot, start, textStart,
+                this.waveObjectCache.requestCount() - start);
+        }
+
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
         
         //this.logger.setLevel(LOG_INFO);
@@ -739,7 +778,7 @@ protected:
                     && positioned && pointX >= 0 && fromContext.loadChartWidth() && pointX < fromContext.chartWidth;
                 ElliotWaveLabel label;
                 ElliotWaveLabelBuilder::build(wave, zigZagPoint, i, i == total - 1, isUpper, showParent,
-                    this.parentDisplayRange, this.drawProperties, upLevel, downLevel, fromTiming, label);
+                    this.parentDisplayRange, this.drawProperties, upLevel, downLevel, fromTiming, label, this.labelTexts);
 
                 string objectName = objectPrefix + StringUtil::zeroPadding(i, 2);
                 
@@ -798,6 +837,29 @@ private:
 
     /** 今回の描画中だけ借用する基準点・上下移動価格。 */
     ElliotLabelPositionCache *labelPositions;
+
+    /** 今回の描画中だけ借用する波動ラベル本文。 */
+    ElliotWaveLabelTextCache *labelTexts;
+
+    /** 今回の描画中だけ借用する時間足ごとの照合情報。 */
+    ElliotWaveLabelFrameCache *labelFrames;
+
+    /**
+     * 座標キャッシュの表示範囲とは別に、時間足ごとの配置と書式の入力を照合する。
+     */
+    string getFrameLayout(Elliot &fromElliot, const string fromName, const int fromFontSize,
+            const double fromUpLevel, const double fromDownLevel) {
+        return StringFormat("%s/%s/%d/%d/%.17g/%d/%d/%d/%d/%d/%d/%.17g/%.17g/%d/%d/%d/%d/%d/%d/%d/%d/%s",
+            fromName, fromElliot.marketContext.symbolName, (int)fromElliot.marketContext.timeFrame,
+            fromElliot.marketContext.digits, fromElliot.marketContext.getPoint(),
+            this.layoutHigherTimeFrameDisplayCount, this.reservedRightWidth, (int)this.adjustRightBoundary,
+            (int)this.clampVertical, (int)this.parentInfoVisible, (int)this.parentDisplayRange,
+            fromUpLevel, fromDownLevel, fromFontSize, this.drawProperties.fontPixelHeight,
+            this.drawProperties.elliotPixelDistance, this.drawProperties.elliotUpColor,
+            this.drawProperties.elliotDownColor, this.drawProperties.elliotMikakuteiUpColor,
+            this.drawProperties.elliotMikakuteiDownColor, this.drawProperties.elliotFontSize,
+            this.drawProperties.elliotFontFace);
+    }
 
     /**
      * 計算済みの最新波動・オシレーターを、保存表と共通の表示用データへ写す。

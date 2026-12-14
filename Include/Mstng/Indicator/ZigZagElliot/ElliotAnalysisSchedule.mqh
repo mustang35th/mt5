@@ -37,13 +37,20 @@ public:
      * 端末のデータパスは初期化時の計算だけに使い、保持・出力しない。
      */
     void setLiveSlot(const string fromTerminalPath, const long fromChartId) {
+        this.liveSlot = resolveLiveSlot(fromTerminalPath, fromChartId);
+    }
+
+    /**
+     * 分析と保存M5観測で基準にする通常チャートの担当秒を求める。
+     */
+    static int resolveLiveSlot(const string fromTerminalPath, const long fromChartId) {
         ulong mixed = (ulong)fromChartId % 1000003;
         int length = StringLen(fromTerminalPath);
         for (int i = 0; i < length; i++) {
             mixed = (mixed * 131 + (ulong)StringGetCharacter(fromTerminalPath, i)) % 1000003;
         }
 
-        this.liveSlot = (int)(mixed % ZZE_SLOT_SECONDS);
+        return (int)(mixed % ZZE_SLOT_SECONDS);
     }
 
     /**

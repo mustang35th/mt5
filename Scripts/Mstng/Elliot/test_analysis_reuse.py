@@ -89,11 +89,14 @@ public class ElliotAll : Resource {
 }
 public class Controller {
  const string __FUNCTION__="analyze";public Context marketContext=new Context("CHFJPY");Logger logger=new Logger();
- public Pool oscillatorHandlePool=new Pool();public ElliotAll elliotAll;public Csv elliotAllFile=new Csv();
+ public Pool oscillatorHandlePool=new Pool();public ElliotAll elliotAll,heldChartResult;public Csv elliotAllFile=new Csv();
  public bool fileInitialized,timerMode=true,mailValidationFileEnabled,h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled;
  public int analysisStartTimeFrame=49153;
 '''
         fixture += wrap(controller, 'analyze', 'bool analyze(ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
+        fixture += wrap(controller, 'canHoldChartResult', 'bool canHoldChartResult()')
+        fixture += wrap(controller, 'holdChartResult', 'void holdChartResult()')
+        fixture += wrap(controller, 'finishChartResult', 'void finishChartResult(bool fromDrawn)')
         fixture += wrap(controller, 'destroy', 'void destroy()')
         fixture += r'''
 }
@@ -126,6 +129,16 @@ public class Fixture {
   Check(reused.elliotAllFile.closes==1,"CSV closed once");
   reused.marketContext=new Context("USDJPY");reused.oscillatorHandlePool=new Pool();
   Check(reused.analyze(info,15) && reused.elliotAll!=root && reused.elliotAll.marketContext.symbolName=="USDJPY","reinitialization starts with new context");
+  var original=reused.elliotAll;
+  reused.holdChartResult();reused.finishChartResult(false);
+  Check(reused.elliotAll==original && !original.disposed,"no data restores previous result");
+  reused.holdChartResult();ElliotAll.failNext=true;Check(!reused.analyze(info,15),"failed replacement");
+  var failed=reused.elliotAll;reused.finishChartResult(false);
+  Check(failed.disposed && reused.elliotAll==original && original.isAnalysisSucceeded,"failed analysis rolled back");
+  reused.holdChartResult();ElliotAll.failNext=false;Check(reused.analyze(info,15),"successful replacement");
+  var replacement=reused.elliotAll;reused.finishChartResult(true);
+  Check(original.disposed && !replacement.disposed && reused.elliotAll==replacement,"release previous after drawing");
+  reused.holdChartResult();reused.destroy();Check(replacement.disposed && reused.heldChartResult==null,"release held result");
   reused.destroy();return "PASS analysis reuse lifecycle";
  }
 }

@@ -61,7 +61,7 @@ public class Chart {
  void updateHorizontalView(ElliotChartViewState fromView){
 ''' + method(chart, "updateHorizontalView").replace("NULL", "null") + r'''
  }
- bool onChartChange(object fromElliotAll){
+ bool onChartChange(object fromElliotAll,bool fromDeferRedraw=false){
 ''' + change + r'''
  }
  void Check(bool expect,string reason){
@@ -80,6 +80,11 @@ public class Chart {
   ElliotChartViewState.fail=-1;Check(true,"retry");
   v[5]=0;Check(true,"points per bar only");v[7]++;Check(true,"height matters");
   v[6]=0;v[4]=0;Check(true,"normal again");v[10]++;v[8]++;Check(false,"irrelevant");
+  int oldDraws=draws,oldLabels=labels;v[2]++;
+  if(!onChartChange(null,true)||draws!=oldDraws||labels!=oldLabels+1)throw new Exception("defer only waves");
+  Check(false,"horizontal state was captured");
+  vertical=true;
+  if(!onChartChange(null,true)||draws!=oldDraws)throw new Exception("deferred vertical change");
   return "OK";
  }
 }
@@ -222,7 +227,13 @@ public class Dependency : Api {
  public object getElliotAll(){return null;}
  public bool redrawView=true;
  public int strengthStarts,strengthEnds,forceRedraws;
- public bool onChartChange(object data){viewCalls++;lastView=position;return redrawView;}
+ public int waveDraws,holds,commits,rollbacks;
+ public bool canHold=true;
+ public bool canHoldChartResult(){return canHold;}
+ public void holdChartResult(){holds++;}
+ public void finishChartResult(bool drawn){if(drawn)commits++;else rollbacks++;}
+ public void redrawDeferredWaves(object data){waveDraws++;}
+ public bool onChartChange(object data,bool defer){viewCalls++;lastView=position;if(redrawView&&!defer)waveDraws++;return redrawView;}
  public void reposition(){}
  public void update(bool changed){m5Calls++;if(changed)changedCalls++;lastView=position;}
  public string completeUpdateTiming(ulong ended,ulong tick){return "";}
@@ -264,7 +275,8 @@ public class Controller : Api {
  public Dependency historyReadiness=new Dependency();
  bool isAnalysisDataReady(){return false;}
  void logTesterProgress(string message){}
- void execute(bool ready=false){executions++;trace+="execute ";elapsed+=31;}
+ public bool drawSuccess=true;
+ bool execute(bool ready=false){executions++;trace+="execute ";elapsed+=31;if(drawSuccess)chartController.waveDraws++;return drawSuccess;}
  void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed,ZigZagElliotProcessingBatch batch){
   Check(chartController.begins==chartController.ends+1,"batch open until label measurement");
   batch.finish();
@@ -291,11 +303,11 @@ public class Controller : Api {
 '''
         for name, signature in (
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
-            ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
+            ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
-            ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch)"),
+            ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch,bool fromDeferredWaves)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
-            ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds)"),
+            ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
             ("completeSlowOperation", "void completeSlowOperation(int fromStage,ulong fromStarted)"),
@@ -331,6 +343,19 @@ public class Fixture : Api {
    Check(chart.forceRedraws==(i==0?0:1) && view.redraws==chart.forceRedraws,"restore only changed or visible layers");
    view.completeRedraw();
    Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
+  }
+  foreach(bool success in new[]{true,false}){
+   var merged=new Controller();merged.chartRedrawSchedule.reset(0);
+   merged.drawSuccess=success;merged.chartRedrawSchedule.request(800);now=1000;merged.onTimer();
+   var analysis=merged.analysisController;var chart=merged.chartController;
+   Check(merged.executions==1 && chart.waveDraws==1 && chart.viewCalls==1,"one combined wave draw");
+   Check(analysis.holds==1 && analysis.commits==(success?1:0) && analysis.rollbacks==(success?0:1),"finish matching result");
+   Check(merged.m5ObservationDisplayController.changedCalls==1 && merged.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"retain chart layers");
+   Check(merged.analysisSchedule.getLastAttemptTick()==1000,"attempt tick");
+   merged.chartRedrawSchedule.request(1800);now=2000;merged.onTimer();
+   Check(merged.executions==1 && chart.waveDraws==2 && analysis.holds==1,"not due draws directly");
+   chart.redrawView=false;merged.chartRedrawSchedule.request(20800);now=21000;merged.onTimer();
+   Check(merged.executions==2 && analysis.holds==1 && chart.waveDraws==(success?3:2),"stable viewport reuses analysis object");
   }
   var live=new Controller();live.chartRedrawSchedule.reset(0);
   var saved=live.m5ObservationDisplayController;

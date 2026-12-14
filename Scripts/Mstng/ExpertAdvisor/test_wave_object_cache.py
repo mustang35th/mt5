@@ -9,8 +9,9 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def with_check_schedule(source):
     schedule = (DRAW / "DrawObjectCheckSchedule.mqh").read_text(encoding="utf-8-sig")
-    body = class_fixture(schedule, "DrawObjectCheckSchedule").replace(" : MqlApi", "")
-    return source.replace("DrawObjectCheckSchedule checks(", "var checks=new DrawObjectCheckSchedule(") + body
+    body = class_fixture(schedule, "DrawObjectCheckSchedule").replace(" : MqlApi", " : Api")
+    body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
+    return source + body
 
 
 def methods(source, signatures):
@@ -48,7 +49,9 @@ public class Api {
  public static List<string> probes=new List<string>();
  public static int creates,deletes,moves,sets,finds,bulk,failProperty=-1,deleteCountdown=-1;
  public static bool failCreate,failMove,failResize,failBulk;
- public static ulong now=1;
+ public static ulong now=1,micros,findCost;
+ public static ulong GetMicrosecondCount(){return micros;}
+ public static void ArrayInitialize(int[] array,int value){for(int i=0;i<array.Length;i++)array[i]=value;}
  public const int TERMINAL_SCREEN_DPI=1;
  public static int dpi=96;
  public static int TerminalInfoInteger(int property){return dpi;}
@@ -63,7 +66,7 @@ public class Api {
   bulk++;if(failBulk){failBulk=false;return -1;}
   foreach(string name in order.ToArray()) if(name.StartsWith(prefix)){chart.Remove(name);order.Remove(name);}return 0;
  }
- public static int ObjectFind(int chartId,string name){finds++;probes.Add(name);return chart.ContainsKey(name)?0:-1;}
+ public static int ObjectFind(int chartId,string name){finds++;micros+=findCost;probes.Add(name);return chart.ContainsKey(name)?0:-1;}
  public static bool ObjectDelete(int chartId,string name){
   deletes++;if(deleteCountdown>=0 && deleteCountdown--==0)return false;
   order.Remove(name);return chart.Remove(name);
@@ -105,10 +108,11 @@ def fixture():
     value += "}\n"
     cache = "public class Cache : Api {\n"
     cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
-    cache += "public bool initialized,requestFailed;public ulong lastVerifyTick;public int currentDpi;\n"
+    cache += "public bool initialized,requestFailed;public DrawObjectCheckSchedule checks=new DrawObjectCheckSchedule();public int currentDpi;\n"
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
         ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\",int fromRightWidth=0)"),
+        ("requestCount", "int requestCount()"), ("reuseTexts", "bool reuseTexts(int fromStart,int fromCount)"),
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
@@ -144,6 +148,31 @@ public class Fixture : Api {
 
 
 class WaveObjectCacheTests(unittest.TestCase):
+    def test_frame_replay_preserves_order_and_checks_missing_objects(self):
+        source = fixture() + SETUP + r'''
+ static void Labels(Cache cache){
+  cache.addText("H1","MS Gothic",10,14,"upper",100,1);
+  cache.addText("M5","MS Gothic",11,12,"current",200,2,"tip",51);
+ }
+ public static string Run(){
+  var cache=new Cache();cache.begin();Labels(cache);Check(cache.apply(),"initial");
+  cache.begin();ResetCounts();
+  Check(cache.reuseTexts(0,2) && cache.requestCount()==2 && cache.apply() && Calls()==0,"unchanged labels");
+  cache.begin();Check(!cache.reuseTexts(1,1) && !cache.reuseTexts(0,3) && cache.requestCount()==0,"wrong range");
+  failResize=true;Check(!cache.reuseTexts(0,2) && cache.requestCount()==0,"allocation fallback");
+  Labels(cache);Check(cache.apply(),"normal draw after fallback");
+  cache.begin();cache.invalidate(Name("M5"));Check(!cache.reuseTexts(0,2) && cache.requestCount()==0,"manual edit");
+  Labels(cache);Check(cache.apply(),"manual repair");
+  chart.Remove(Name("H1"));order.Remove(Name("H1"));now+=60000;cache.begin();ResetCounts();
+  Check(cache.reuseTexts(0,2) && cache.apply() && creates==2,"missing label recovered on replay");
+  Ordered("H1","M5");
+  dpi++;cache.begin();Check(!cache.reuseTexts(0,2),"DPI");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_only_matching_fully_hidden_labels_reuse_draw_order(self):
         source = fixture() + SETUP + r'''
  static bool Reuse(Cache cache,int x=-53,string name="Wave",string font="MS Gothic",int size=12,
@@ -202,6 +231,45 @@ class WaveObjectCacheTests(unittest.TestCase):
    now--;ResetCounts();Many(cache);Check(finds==120,"clock rollback inside one slot");
    cache.clear();
   }
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_probe_budget_keeps_updates_repair_and_fair_progress(self):
+        source = fixture() + SETUP + r'''
+ static void Many(Cache cache,int count){
+  cache.begin();
+  for(int i=0;i<count;i++)cache.addText("Wave"+i,"MS Gothic",10,12,"M5 3",100+i,1);
+  Check(cache.apply(),"draw labels");
+ }
+ public static string Run(){
+  Cache cache=new Cache();now=0;Check(Draw(cache),"initial");
+  now+=60000;findCost=2500;ResetCounts();
+  Check(Draw(cache,1) && finds==2 && moves==7,"5ms stops lookups only");
+  Check(probes.SequenceEqual(new[]{Name("Wave"),Name("Line")}),"first two slots");
+  chart.Remove(Name("Price"));order.Remove(Name("Price"));
+  ResetCounts();Check(Draw(cache,1) && probes[0]==Name("Price") && creates==2,"resume and repair suffix");
+  Ordered("Wave","Line","Price","FE");
+  ResetCounts();Check(Draw(cache,1) && finds==0,"recreated tail no longer pending");
+  findCost=7000;now+=60000;ResetCounts();
+  Check(Draw(cache,1) && finds==1,"first slow call still makes progress");
+  cache.invalidate(Name("Line"));ResetCounts();
+  Check(Draw(cache,1) && creates==3 && finds==0,"manual change wins over pending checks");
+  Ordered("Wave","Line","Price","FE");
+  cache.clear();Many(cache,36);
+  for(int i=0;i<36;i++){
+   now+=60000;ResetCounts();Many(cache,36);
+   Check(finds==1 && probes[0]==Name("Wave"+i),"new due slots cannot starve index "+i);
+  }
+  cache.clear();Many(cache,36);ResetCounts();Many(cache,36);
+  Check(finds==0,"clear discards remaining work");
+  now+=5000;ResetCounts();Many(cache,36);
+  Check(finds==1 && probes[0]==Name("Wave0"),"new slot starts at zero");
+  ResetCounts();Many(cache,36);Check(finds==1 && probes[0]==Name("Wave12"),"same slot resumes");
+  ResetCounts();Many(cache,5);Check(finds==0 && order.Count==5,"trim pending indices on shrink");
+  ResetCounts();Many(cache,36);Check(finds==0 && creates==31,"new elements do not inherit checks");
   return "OK";
  }
 }

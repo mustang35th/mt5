@@ -7,10 +7,14 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 def schedule_class():
     path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AuxiliaryUpdateSchedule.mqh'
-    body = re.sub(r'\bconst\s+', '', method(path.read_text(encoding='utf-8-sig'), 'isDue'))
+    source = path.read_text(encoding='utf-8-sig')
+    body = re.sub(r'\bconst\s+', '', method(source, 'isDue'))
+    phase = method(source, 'isPhaseDue')
     return ('public class AuxiliaryUpdateSchedule { public static bool isDue('
             'ulong fromNowTick,ulong fromLastTick,ulong fromInterval,long fromChartId,'
-            'int fromTaskIndex,bool fromTester){' + body + '} }\n')
+            'int fromTaskIndex,bool fromTester){' + body + '} '
+            'public static bool isPhaseDue(ulong fromNowTick,ulong fromLastTick,ulong fromInterval,'
+            'ulong fromPhase,bool fromTester){' + phase + '} }\n')
 
 
 class AuxiliaryScheduleTests(unittest.TestCase):

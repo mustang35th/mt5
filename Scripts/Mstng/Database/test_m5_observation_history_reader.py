@@ -1050,6 +1050,7 @@ using System;
 public class QueryCache {
     long schema=1,querySchemaVersion;
     public long lastReadStartTime,lastReadMaxId;
+    bool reusedRange;
     object database=new object();
     long detailRunId;
     string runColumns,columnSignature,runSql,recordsSql,markerSql,insertedRangeSql,lastReadSignature;
@@ -1070,8 +1071,8 @@ public class QueryCache {
         schema=2;
         if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
-        detailRunId=17;close();
-        if(detailRunId!=0||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
+        detailRunId=17;reusedRange=true;close();
+        if(reusedRange||detailRunId!=0||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
         schema=3;valid=false;
         if(prepareQueries("")||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");

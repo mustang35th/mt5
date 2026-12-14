@@ -49,6 +49,7 @@ public:
      * 初期化・履歴再取得時に基準点を破棄する。逆変換は基準点が一致した場合だけ再利用する。
      */
     void clear() {
+        this.conversionFailed = true;
         this.points.clear();
         this.scaleMatches = -1;
         this.chartWidth = 0;
@@ -86,7 +87,25 @@ public:
         this.latestBar = latest;
         this.barCount = count;
         this.rebuildIndex();
+        this.conversionFailed = false;
     }
+
+    /**
+     * 時間足単位の描画要求に使う表示範囲・価格系列を返す。取得失敗時は再利用しない。
+     */
+    string getFrameView() {
+        string key = this.points.getProjectionKey();
+        if (key == "" || this.latestBar <= 0 || this.barCount <= 0) {
+            return "";
+        }
+
+        return key + StringFormat("/%I64d/%d", (long)this.latestBar, this.barCount);
+    }
+
+    /**
+     * 変換の失敗や別ウィンドウの価格を含む描画結果は次回再計算する。
+     */
+    bool hasConversionFailure() const { return this.conversionFailed; }
 
     /**
      * 時刻で候補を絞り、時間足・時刻・価格が一致した座標だけを使う。
@@ -176,6 +195,7 @@ public:
             bool converted = ChartXYToTimePrice(0, fromX, targetY, window, time, fromPrice);
             WaveDrawTiming::finishConversion(this.timing, started, true);
             if (!converted || window != 0) {
+                this.conversionFailed = true;
                 if (slot >= 0) {
                     this.scaleMatches = -1;
                 }
@@ -200,6 +220,9 @@ public:
     }
 
 private:
+    /** 今回の描画中に座標を確定できなかった場合true。 */
+    bool conversionFailed;
+
     /** 描画ごとに渡される計測先。テスターなど計測無効時はNULL。 */
     WaveDrawTiming *timing;
 
@@ -323,6 +346,9 @@ private:
         ulong started = WaveDrawTiming::startConversion(this.timing);
         bool converted = ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY);
         WaveDrawTiming::finishConversion(this.timing, started, false);
+        if (!converted) {
+            this.conversionFailed = true;
+        }
 
         return converted;
     }

@@ -64,6 +64,11 @@ public:
     }
 
     /**
+     * 基準点の照合に使った表示条件を返す。取得失敗時は空文字列。
+     */
+    string getProjectionKey() const { return this.viewKey; }
+
+    /**
      * 今回の表示条件の照合に使用したメインチャートの価格範囲を返す。
      */
     bool getPriceRange(double &fromMinimum, double &fromMaximum) {

@@ -26,6 +26,7 @@ public:
         this.database = NULL;
         this.lastReadStartTime = 0;
         this.lastReadMaxId = 0;
+        this.reusedRange = false;
         this.clearQueryCache();
         this.resetQueryTiming();
         this.logger.setLevel(LOG_INFO);
@@ -93,6 +94,7 @@ public:
      * このReaderが所有する接続だけを閉じる。
      */
     void close() {
+        this.reusedRange = false;
         this.lastReadStartTime = 0;
         this.lastReadMaxId = 0;
         this.clearQueryCache();
@@ -108,6 +110,11 @@ public:
     datetime getLastReadStartTime() const {
         return this.lastReadStartTime;
     }
+
+    /**
+     * 直前の表示範囲変更で重複区間を取得対象から除いた場合true。
+     */
+    bool hasReusedRange() const { return this.reusedRange; }
 
     /**
      * 同じ読取Snapshot内で確認した観測IDの上限を返す。
@@ -155,8 +162,10 @@ public:
         const datetime fromKnownTime, long &fromResolvedRunId,
         M5ObservationHistoryRecord &fromRecords[], string &fromError,
         const long fromCachedRunId = 0, const datetime fromIncrementalStart = 0,
-        const long fromPreviousMaxId = 0, const bool fromMarkersOnly = false
+        const long fromPreviousMaxId = 0, const bool fromMarkersOnly = false,
+        const datetime fromReuseStart = 0, const datetime fromReuseEnd = 0, const long fromReuseVersion = 0
     ) {
+        this.reusedRange = false;
         this.resetQueryTiming();
         ArrayFree(fromRecords);
         fromResolvedRunId = 0;
@@ -188,6 +197,7 @@ public:
         string analysisVersion = "";
         string analysisHash = "";
         datetime readStartTime = fromStartTime;
+        bool reuse = false;
         long maxId = 0;
         bool success = this.prepareQueries(fromError);
         if (success) {
@@ -210,9 +220,29 @@ public:
         }
         if (success && runId > 0) {
             ulong loadStarted = GetMicrosecondCount();
-            success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
-                runId, readStartTime, fromEndTime, fromKnownTime,
-                analysisVersion, analysisHash, fromRecords, fromError, fromMarkersOnly, this.restoreMicroseconds);
+            // 同一の読取トランザクション内で再確認し、更新があれば重複区間も読み直す。
+            reuse = fromMarkersOnly && fromIncrementalStart == 0
+                && fromReuseStart >= fromStartTime && fromReuseStart < fromReuseEnd && fromReuseEnd <= fromEndTime
+                && fromCachedRunId == runId && signature == this.lastReadSignature
+                && fromPreviousMaxId > 0 && maxId == fromPreviousMaxId
+                && fromReuseVersion > 0 && this.getDataVersion() == fromReuseVersion;
+            if (reuse && fromStartTime < fromReuseStart) {
+                success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
+                    runId, fromStartTime, fromReuseStart, fromKnownTime,
+                    analysisVersion, analysisHash, fromRecords, fromError, true, this.restoreMicroseconds);
+            }
+
+            datetime remainingStart = readStartTime;
+            if (reuse) {
+                remainingStart = fromReuseEnd;
+            }
+
+            if (success && remainingStart < fromEndTime) {
+                success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
+                    runId, remainingStart, fromEndTime, fromKnownTime,
+                    analysisVersion, analysisHash, fromRecords, fromError, fromMarkersOnly, this.restoreMicroseconds);
+            }
+
             this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
         }
 
@@ -232,6 +262,7 @@ public:
         }
 
         fromResolvedRunId = runId;
+        this.reusedRange = reuse;
         this.lastReadStartTime = readStartTime;
         this.lastReadMaxId = maxId;
         this.lastReadSignature = signature;
@@ -323,6 +354,9 @@ private:
 
     /** 最後に正常取得した区間の開始時刻。 */
     datetime lastReadStartTime;
+
+    /** 直前の取得で既存の表示区間を再利用した場合true。 */
+    bool reusedRange;
 
     /** 読取Snapshotで確認した観測IDの上限。 */
     long lastReadMaxId;

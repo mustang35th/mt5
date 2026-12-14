@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -29,6 +30,9 @@ struct M5ObservationRefresh {
     /** 更新開始時の端末稼働時間。 */
     ulong nowTick;
 
+    /** 定期読込の周期内の担当時刻（ミリ秒）。 */
+    ulong pollPhase;
+
     /** 表示可能な観測の上限となるサーバー時刻。 */
     datetime knownTime;
 
@@ -49,6 +53,12 @@ struct M5ObservationRefresh {
 
     /** 差分読込の開始候補。全体取得は0。 */
     datetime incrementalStart;
+
+    /** 画面操作で再利用する重複範囲の先頭。再利用しない場合は0。 */
+    datetime reuseStart;
+
+    /** 重複範囲の終了時刻（含まない）。 */
+    datetime reuseEnd;
 
     /** 読込開始前に確認した更新番号。 */
     long dataVersion;
@@ -72,6 +82,20 @@ struct M5ObservationRefresh {
 class M5ObservationRefreshPolicy {
 public:
     /**
+     * 15秒周期のどの5秒枠を使うかをChartIDで分散し、分析担当秒から2秒ずらす。
+     * @return 周期の先頭から読込枠までのミリ秒数。
+     */
+    static ulong resolvePollPhase(const string fromTerminalPath, const long fromChartId) {
+        int analysisSlot = ElliotAnalysisSchedule::resolveLiveSlot(fromTerminalPath, fromChartId);
+        ulong windowMillis = (ulong)ZZE_SLOT_SECONDS * 1000;
+        ulong windowCount = M5_OBSERVATION_POLL_MS / windowMillis;
+        ulong windowIndex = (ulong)fromChartId % windowCount;
+        ulong offset = (ulong)(analysisSlot + 2) * 1000;
+
+        return (windowIndex * windowMillis + offset) % M5_OBSERVATION_POLL_MS;
+    }
+
+    /**
      * 可視範囲の確認は1秒間隔とし、表示操作・時刻巻戻り・テスター新足は即時確認する。
      */
     static bool shouldCheckVisibleRange(M5ObservationReadState &fromState, const ulong fromNowTick,
@@ -94,7 +118,7 @@ public:
         }
 
         if (!shouldRefreshObservations(fromState, fromRefresh.nowTick, fromViewChanged, fromRangeChanged,
-                fromSourceChanged, fromClockRewound, fromRefresh.barChanged)) {
+                fromSourceChanged, fromClockRewound, fromRefresh.barChanged, fromRefresh.pollPhase)) {
             if (fromViewChanged) {
                 return M5_OBSERVATION_READ_REDRAW;
             }
@@ -116,13 +140,14 @@ public:
      */
     static bool shouldRefreshObservations(M5ObservationReadState &fromState, const ulong fromNowTick,
             const bool fromViewChanged, const bool fromRangeChanged,
-            const bool fromSourceChanged, const bool fromClockRewound, const bool fromBarChanged) {
+            const bool fromSourceChanged, const bool fromClockRewound, const bool fromBarChanged,
+            const ulong fromPollPhase) {
         bool tester = Util::isStrategyTester();
 
         return (fromRangeChanged && (fromViewChanged || tester))
             || fromSourceChanged || fromClockRewound || fromState.getLastAttemptTick() == 0
-            || AuxiliaryUpdateSchedule::isDue(fromNowTick, fromState.getLastAttemptTick(),
-                M5_OBSERVATION_POLL_MS, ChartID(), 1, tester)
+            || AuxiliaryUpdateSchedule::isPhaseDue(fromNowTick, fromState.getLastAttemptTick(),
+                M5_OBSERVATION_POLL_MS, fromPollPhase, tester)
             || (tester && fromBarChanged);
     }
 
@@ -145,6 +170,25 @@ public:
 
         return fromState.getIncrementalStart(fromRefresh.nowTick, fromRefresh.startTime, fromRefresh.endTime,
             invalidated, Util::isStrategyTester(), fromRecordCount);
+    }
+
+    /**
+     * 手動で範囲が変わった場合だけ、前回と共通する確定済みの区間を候補にする。
+     */
+    static void prepareReuseRange(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
+            const bool fromViewChanged, const bool fromReset) {
+        fromRefresh.reuseStart = 0;
+        fromRefresh.reuseEnd = 0;
+        if (!fromViewChanged || !fromRefresh.rangeInvalidated || fromReset || Util::isStrategyTester()) {
+            return;
+        }
+
+        datetime start = (datetime)MathMax(fromRefresh.startTime, fromState.getLoadedStart());
+        datetime end = (datetime)MathMin(fromRefresh.endTime, fromState.getReusableEnd(fromRefresh.nowTick));
+        if (start > 0 && start < end) {
+            fromRefresh.reuseStart = start;
+            fromRefresh.reuseEnd = end;
+        }
     }
 
     /**

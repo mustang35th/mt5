@@ -14,7 +14,180 @@ def adapt(body):
     return body
 
 
+def text_cache_fixture():
+    source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelTextCache.mqh").read_text(encoding="utf-8-sig")
+    body = adapt(source[source.index("struct ElliotWaveLabelText"):source.rindex("};") + 2])
+    body = body.replace("struct ElliotWaveLabelText", "public struct ElliotWaveLabelText")
+    body = body.replace("class ElliotWaveLabelTextCache {", "public class ElliotWaveLabelTextCache : MqlApi {")
+    body = body.replace("public:", "").replace("private:", "").replace("const ", "")
+    body = body.replace("datetime ", "long ").replace("ElliotWaveLabelText &fromEntry", "ElliotWaveLabelText fromEntry")
+    body = body.replace("ElliotWaveLabelText entries[];", "ElliotWaveLabelText[] entries=new ElliotWaveLabelText[0];")
+    body = body.replace("ArrayResize(this.entries,", "ArrayResize(ref this.entries,")
+    body = body.replace("ArrayFree(this.entries)", "ArrayFree(ref this.entries)")
+    return re.sub(r"^    (?=(?:string |bool |double |int |long |static |void |ElliotWaveLabelTextCache\())",
+                  "    public ", body, flags=re.M)
+
+
 class ElliotParentChartTests(unittest.TestCase):
+    def test_reuse_only_complete_unchanged_frames(self):
+        folder = ROOT / "Include/Mstng/Draw"
+        owner = (folder / "Draw.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(owner, "drawAll"))
+        self.assertIn("this.labelFrames.clear()", method(owner, "drawAll"))
+        self.assertIn("this.labelFrames.clear()", method(owner, "clearLabelPositions"))
+        source = (folder / "ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
+        cache = adapt(source[source.index("struct ElliotLabelWaveState"):source.rindex("};") + 2])
+        cache = cache.replace("public:", "").replace("private:", "").replace("const ", "")
+        cache = cache.replace("datetime ", "long ").replace("Period()", "Fixture.Period()")
+        cache = cache.replace("class ElliotWaveLabelFrameCache {", "class ElliotWaveLabelFrameCache : MqlApi {")
+        cache = re.sub(r"(Elliot|ElliotLabelFrameState|ElliotWaveLabelTextCache|DrawWaveObjectCache) [*&]", r"\1 ", cache)
+        cache = cache.replace("ElliotLabelWaveState waves[];", "public ElliotLabelWaveState[] waves;")
+        cache = cache.replace("ElliotLabelFrameState frames[4];", "ElliotLabelFrameState[] frames=new ElliotLabelFrameState[4];")
+        cache = re.sub(r"Array(Free|Resize)\(this.frames", r"Array\1(ref this.frames", cache)
+        cache = re.sub(r"^    (?=(?:string |int |long |ulong |void |bool |double |ElliotWaveLabelFrameCache\())",
+                       "    public ", cache, flags=re.M)
+        source = (folder / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        frame = adapt(method(source, "setElliot"))
+        frame = frame.replace("CArrayObj *waveList = &(elliot.waveList);", "var waveList=elliot.waveList;")
+        frame = frame.replace("DrawChartTextContext drawContext;", "var drawContext=new DrawChartTextContext();")
+        layout = adapt(method(source, "getFrameLayout")).replace("(int)this.", "this.")
+        program = "using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
+        program += API + text_cache_fixture() + cache + r'''
+class StringUtil {public static bool isEmpty(string value){return String.IsNullOrEmpty(value);}}
+public class MarketContext {
+ public int timeFrame=1,digits=3;public string symbolName="USDJPY",timeFrameLabel="M1";
+ public double getPoint(){return 0.001;}
+}
+public class ZigZagPoint {
+ public MarketContext marketContext=new MarketContext();public Wave parentWave;
+ public bool isPeak,isAddedPoint;public long barTime;public int elliotIndex,orgElliotIndex;
+ public double rate,pipsDiff,fibonacciPercent,fibonacciExpansionPercent;
+ public string elliotLabel="3",subElliotLabel="i",orgElliotLabel="";
+ public string getTextSimple(){return elliotLabel;}public string getTextFibonacci(){return "";}
+ public string getTextRate(){return rate.ToString();}public string getTextPipsDiff(){return "";}
+}
+public class Elements<T>:List<T> {public int Total(){return Count;}public T At(int i){return this[i];}}
+public class Wave {
+ public MarketContext marketContext=new MarketContext();public int index;public bool isConfirmed=true;
+ public string trendLabel="▲";public Elements<ZigZagPoint> zigZagPointList=new Elements<ZigZagPoint>();
+}
+class Elliot {
+ public MarketContext marketContext=new MarketContext();public Elements<Wave> waveList=new Elements<Wave>();
+ public Elliot(int period){
+  marketContext.timeFrame=period;
+  var wave=new Wave{marketContext=marketContext};waveList.Add(wave);
+  for(int i=0;i<4;i++)wave.zigZagPointList.Add(new ZigZagPoint{rate=i+100,barTime=i*300+300,elliotIndex=i,marketContext=marketContext});
+ }
+}
+class DrawWaveObjectCache {
+ public int count;
+ public int requestCount(){return count;}
+ public bool reuseTexts(int first,int size){if(count!=first)return false;count+=size;return true;}
+}
+class Positions {public bool failed;public bool hasConversionFailure(){return failed;}}
+class DrawChartTextContext {public Positions labelPositions;public int labelTimeFrame;}
+class Logger {public bool isDebugOutputEnabled(){return false;}public void debug(string name,string value){}}
+class LogUtil {
+ public static void printMethodStart(Logger logger,string name){}
+ public static void printMethodEnd(Logger logger,string name,bool value){}
+}
+class Properties {
+ public string elliotFontFace="MS Gothic";
+ public int elliotFontSize=12,fontPixelHeight=16,elliotPixelDistance=2,elliotUpColor=1,elliotDownColor=2,
+  elliotMikakuteiUpColor=3,elliotMikakuteiDownColor=4;
+}
+public class Fixture {
+ Logger logger=new Logger();const string __FUNCTION__="setElliot";
+ Properties drawProperties=new Properties();Positions labelPositions=new Positions();
+ ElliotWaveLabelFrameCache labelFrames=new ElliotWaveLabelFrameCache();
+ ElliotWaveLabelTextCache labelTexts=new ElliotWaveLabelTextCache();DrawWaveObjectCache waveObjectCache=new DrawWaveObjectCache();
+ int layoutHigherTimeFrameDisplayCount=2,reservedRightWidth=100,parentDisplayRange=2;
+ bool adjustRightBoundary=true,clampVertical=false,parentInfoVisible=true;
+ public static int Period(){return 1;}
+ static string StringFormat(string fmt,params object[] args){return string.Join("/",args);}
+ string getFrameLayout(Elliot fromElliot,string fromName,int fromFontSize,double fromUpLevel,double fromDownLevel){
+''' + layout + r'''
+ }
+ void setElliot(Elliot elliot,string fromName,int fromFontSize,double upLevel,double downLevel,int fromEdgeLane,object fromTiming){
+''' + frame + r'''
+ }
+ string rebuilt="";bool clip;string view="normal";
+ void setWave(Wave wave,string name,int size,double up,double down,int lane,DrawChartTextContext ctx,object timing){
+  rebuilt+=name;
+  for(int i=1;i<wave.zigZagPointList.Count;i++){
+   labelTexts.resolve(wave.zigZagPointList[i],wave.marketContext.timeFrame>Period());
+   if(!clip || i!=1)waveObjectCache.count++;
+  }
+ }
+ Elliot higher=new Elliot(15),lower=new Elliot(1);
+ void Draw(string expected,bool omitHigher=false){
+  labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";
+  if(!omitHigher)setElliot(higher,"H",2,2,3,0,null);
+  setElliot(lower,"L",0,0,1.5,1,null);
+  if(expected!=rebuilt)throw new Exception("expected "+expected+" got "+rebuilt);
+  if(!clip && (waveObjectCache.count!=(omitHigher?3:6) || waveObjectCache.count!=labelTexts.position()))
+    throw new Exception("inconsistent request or text count");
+ }
+ public string Run(){
+  Draw("HL");Draw("");
+  var wave=lower.waveList[0];var point=wave.zigZagPointList[3];
+  point.rate++;Draw("L");Draw("");
+  point.isPeak=true;Draw("L");point.barTime++;Draw("L");point.elliotIndex++;Draw("L");
+  wave.isConfirmed=false;Draw("L");wave.zigZagPointList[0].rate++;Draw("L");
+  higher.waveList[0].zigZagPointList[1].fibonacciPercent++;Draw("H");Draw("");
+  view="scroll";Draw("HL");Draw("");clampVertical=true;Draw("HL");
+  parentInfoVisible=false;Draw("HL");drawProperties.elliotFontSize++;Draw("HL");Draw("");
+  Draw("L",true);Draw("HL");Draw("");
+  view="";Draw("HL");Draw("HL");view="normal";Draw("HL");Draw("");
+  labelFrames.clear();clip=true;Draw("HL");clip=false;Draw("HL");Draw("");
+  labelPositions.failed=true;point.rate++;Draw("L");labelPositions.failed=false;Draw("L");Draw("");
+  labelFrames.clear();Draw("HL");Draw("");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(program, "(New-Object Fixture).Run()"))
+
+    def test_cached_text_matches_point_formatting(self):
+        point = (ROOT / "Include/Mstng/Elliot/ZigZagPoint.mqh").read_text(encoding="utf-8-sig")
+        methods = "".join("public string " + name + "(){" + adapt(method(point, name)) + "}\n"
+                          for name in ("getTextFibonacci", "getTextPipsDiff", "getTextRate",
+                                       "getTextSimple", "getElliotLabel"))
+        program = "using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n" + API + text_cache_fixture() + r'''
+public class StringUtil {public static bool isEmpty(string value){return String.IsNullOrEmpty(value);}}
+public class Util {public static bool isEven(int index){return index%2==0;}}
+public class Wave {public string trendLabel="▲";}
+public class MarketContext {public int digits=3;public string timeFrameLabel="H1";}
+public class ZigZagPoint:MqlApi {
+ public long barTime;public bool isPeak;public int elliotIndex;
+ public Wave parentWave=new Wave();public MarketContext marketContext=new MarketContext();
+ public double fibonacciPercent=61.8,fibonacciExpansionPercent=123.4,pipsDiff=12.3,rate=151.234;
+ public bool isAddedPoint=true;public int orgElliotIndex=3;
+ public string elliotLabel="3",orgElliotLabel="5",subElliotLabel="iii";
+''' + methods + r'''
+}
+public class Fixture {
+ public static string Run(){
+  var cache=new ElliotWaveLabelTextCache();var point=new ZigZagPoint();
+  for(int pass=0;pass<2;pass++){
+   cache.begin();
+   string value=cache.resolve(point,true);
+   if(value!="H1 ★▲3.iii[5][FE123.4%]<12.3p>151.234")throw new Exception(value);
+  }
+  point.orgElliotIndex=2;point.isAddedPoint=false;point.parentWave.trendLabel="▼";
+  point.marketContext.digits=5;point.marketContext.timeFrameLabel="M15";point.subElliotLabel=null;
+  cache.begin();string changed=cache.resolve(point,true);
+  if(changed!="M15 ▼3[5][F61.8%]<12.3p>151.23400")throw new Exception(changed);
+  point.subElliotLabel="";cache.begin();
+  if(cache.resolve(point,true)!=ElliotWaveLabelTextCache.format(point,true))throw new Exception("subwave separator");
+  cache.begin();
+  if(cache.resolve(point,false)!=ElliotWaveLabelTextCache.format(point,false))throw new Exception("current timeframe");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(program, "[Fixture]::Run()"))
+
     def test_combined_label_scope_endpoints_and_single_object_updates(self):
         build = adapt(method((ROOT / "Include/Mstng/Draw/ElliotChartParentLabel.mqh").read_text(encoding="utf-8-sig"), "build"))
         draw = adapt(method((ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig"), "setWave"))
@@ -23,20 +196,23 @@ class ElliotParentChartTests(unittest.TestCase):
         source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
         builder = adapt(method(source, "build")).replace("GetPointer(fromWave)", "fromWave")
         builder = builder.replace("parentSuffix, parentTooltip)", "ref parentSuffix, ref parentTooltip)")
-        point_info = adapt(method(source, "getPointInfoText"))
+        owner = (ROOT / "Include/Mstng/Draw/Draw.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.labelTexts.begin()", method(owner, "drawAll"))
+        self.assertIn("drawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "drawAll"))
+        self.assertIn("this.labelTexts.clear()", method(owner, "clearLabelPositions"))
         draw = draw.replace("ElliotWaveLabel label;", "ElliotWaveLabel label=new ElliotWaveLabel();")
         draw = draw.replace("pointX, pointY)", "out pointX, out pointY)")
         live = live_fixture().replace("public class Wave {", """public class Wave {
- public int index;public string toString(){return "";}public string getConfirmedLabel(){return "【未】";}
+ public string trendLabel="▲";public int index;public string toString(){return "";}public string getConfirmedLabel(){return "【未】";}
 """)
         live = live.replace("public class ZigZagPoint {", """public class ZigZagPoint {
- public MarketContext marketContext=new MarketContext();public bool isPeak;
+ public Wave parentWave;public MarketContext marketContext=new MarketContext();public bool isPeak;
  public string getTextFibonacci(){return "";}public string getTextPipsDiff(){return "";}public string getTextRate(){return "";}
  public string getTextSimple(){Fixture.formatted++;return "DETAIL ▲"+elliotLabel+(String.IsNullOrEmpty(subElliotLabel) ? "" : "."+subElliotLabel);}
 """)
         live = live.replace("public class StringUtil {", "public class StringUtil {public static bool isEmpty(string value){return String.IsNullOrEmpty(value);}public static string zeroPadding(int value,int length){return value.ToString().PadLeft(length,'0');}")
         program = ("using System.Collections.Generic;using System.Linq;\n"
-                   + API + table_fixture() + panel_data_fixture() + live + r'''
+                   + API + table_fixture() + panel_data_fixture() + live + text_cache_fixture() + r'''
 public class ElliotChartParentLabel : MqlApi {
  public const int ELLIOT_PARENT_LATEST_POINT=0,ELLIOT_PARENT_LATEST_WAVE=1,ELLIOT_PARENT_VISIBLE_RANGE=2;
  public static bool isElliotParentDisplayRangeValid(int range){return range>=0 && range<=2;}
@@ -47,12 +223,9 @@ public class ElliotChartParentLabel : MqlApi {
 public class ElliotWaveLabel {public string text,tooltip;public int fontColor;public double level;}
 public class ElliotWaveLabelBuilder : MqlApi {
  const int White=99;
- static string getPointInfoText(ZigZagPoint fromPoint){
-''' + point_info + r'''
- }
  public static void build(Wave fromWave,ZigZagPoint fromPoint,int fromIndex,bool fromLast,bool fromUpper,
     bool fromShowParent,int fromRange,Properties fromProperties,double fromUpLevel,double fromDownLevel,
-    WaveDrawTiming fromTiming,ElliotWaveLabel fromLabel){
+    WaveDrawTiming fromTiming,ElliotWaveLabel fromLabel,ElliotWaveLabelTextCache fromTexts){
 ''' + builder + r'''
  }
 }
@@ -96,6 +269,7 @@ public class LogUtil {
 public class Fixture : MqlApi {
  public Logger logger=new Logger();public Properties drawProperties=new Properties();
  public DrawWaveObjectCache waveObjectCache=new DrawWaveObjectCache();
+ public ElliotWaveLabelTextCache labelTexts=new ElliotWaveLabelTextCache();
  public bool parentInfoVisible=true,adjustRightBoundary=true;public int parentDisplayRange=2,reservedRightWidth=100;
  public const string __FUNCTION__="setWave";
  public static long firstVisible=0,lastVisible=long.MaxValue;
@@ -115,6 +289,7 @@ public class Fixture : MqlApi {
  }
  static void Render(Fixture fixture,Wave wave){
   fixture.waveObjectCache.items.Clear();
+  if(fixture.labelTexts!=null)fixture.labelTexts.begin();
   fixture.setWave(wave,"Elliot0",12,0,1.5,3,new DrawChartTextContext());
  }
  public static string Run(){
@@ -127,6 +302,21 @@ public class Fixture : MqlApi {
   wave.zigZagPointList.values[5].subElliotLabel="iii";
   var fixture=new Fixture();fixture.parentInfoVisible=false;Render(fixture,wave);
   var original=fixture.waveObjectCache.items.ToDictionary(pair=>pair.Key,pair=>pair.Value.text);
+  Check(formatted==5,"five initial point labels");
+  formatted=0;Render(fixture,wave);
+  Check(formatted==0 && fixture.waveObjectCache.items.All(p=>original[p.Key]==p.Value.text),"unchanged draw reuses all five");
+  var testPoint=wave.zigZagPointList.values[2];
+  foreach(Action change in new Action[]{()=>testPoint.rate+=1,()=>testPoint.rate-=1,
+   ()=>testPoint.pipsDiff++,()=>testPoint.fibonacciPercent++,()=>testPoint.fibonacciExpansionPercent++,
+   ()=>testPoint.isAddedPoint=true,()=>testPoint.orgElliotIndex++,()=>testPoint.marketContext.digits++,
+   ()=>testPoint.elliotLabel="B",()=>testPoint.elliotLabel="2",()=>testPoint.orgElliotLabel="A",
+   ()=>testPoint.orgElliotLabel="",()=>testPoint.subElliotLabel=null,()=>testPoint.subElliotLabel="",
+   ()=>testPoint.parentWave=wave,()=>wave.trendLabel="▼",()=>testPoint.parentWave=null}){
+   change();formatted=0;Render(fixture,wave);
+   Check(formatted==1,"each input change invalidates only one label");
+  }
+  testPoint.marketContext.digits=3;testPoint.isAddedPoint=false;testPoint.orgElliotIndex=2;
+  fixture.labelTexts.clear();
   lastVisible=11800;formatted=0;Render(fixture,wave);
   Check(formatted==3 && fixture.waveObjectCache.items.Count==3,"skip formatting right outside anchors");
   fixture.reservedRightWidth=0;Render(fixture,wave);
@@ -164,7 +354,8 @@ public class Fixture : MqlApi {
   Render(fixture,wave);
   Check(fixture.waveObjectCache.items["Elliot0_w00_i05"].text.Contains("［親 FE150.0%"),
    "parent suffix returns only after subwaves return");
-  wave.isConfirmed=false;Render(fixture,wave);
+  formatted=0;wave.isConfirmed=false;Render(fixture,wave);
+  Check(formatted==0,"confirmation affects decoration only");
   Check(fixture.waveObjectCache.items["Elliot0_w00_i05"].text.StartsWith("【未】"),"unconfirmed prefix retained");
   Check(fixture.waveObjectCache.items["Elliot0_w00_i05"].color==4 && fixture.waveObjectCache.items["Elliot0_w00_i04"].color==2,"only last trough uses unconfirmed color");
   var endpoint=wave.zigZagPointList.values[5];endpoint.isPeak=true;endpoint.orgElliotLabel="1";Render(fixture,wave);
@@ -190,7 +381,9 @@ public class Fixture : MqlApi {
   wave.index=0;
   wave.zigZagPointList.values[1].subElliotLabel="i";wave.zigZagPointList.values[2].subElliotLabel="ii";
   Check(Build(wave,1,2).Contains("FE— / 100.0p") && Build(wave,2,2).Contains("FE— / 50.0p"),"first and retracement parents do not mislabel F as FE");
-  wave.zigZagPointList.values[1].rate=100;
+  formatted=0;wave.zigZagPointList.values[1].rate=100;
+  Render(fixture,wave);
+  Check(fixture.waveObjectCache.items["Elliot0_w00_i05"].text.Contains("FE? / 150.0p"),"different parent on reused point");
   Check(Build(wave,5,2).Contains("FE? / 150.0p"),"zero reference retains pips but unknown FE");
   wave.zigZagPointList.values[2]=null;
   Check(Build(wave,5,2)=="","missing parent interval adds no parent label");
@@ -233,6 +426,13 @@ public class Fixture : MqlApi {
   foreach(var point in wave.zigZagPointList.values)point.subElliotLabel=null;
   fixture.setWave(wave,"Elliot0",12,0,1.5,3,new DrawChartTextContext());
   Check(fixture.waveObjectCache.items.Values.All(item=>!item.text.Contains("［親") && item.tooltip==""),"higher subwaves disappearing clears parent suffix and tooltip");
+  var cache=fixture.labelTexts;cache.clear();
+  for(int i=0;i<513;i++)cache.resolve(testPoint,false);
+  cache.begin();formatted=0;
+  for(int i=0;i<513;i++)cache.resolve(testPoint,false);
+  Check(formatted==1,"overflow is rendered normally without growing the cache");
+  fixture.labelTexts=null;formatted=0;Render(fixture,wave);
+  Check(formatted==6,"standalone uncached draw");
   string text="stale",tooltip="stale";
   Check(!ElliotChartParentLabel.build(null,1,2,ref text,ref tooltip) && text=="" && tooltip=="","missing Wave clears outputs");
   Check(Build(wave,-1,2)=="" && Build(wave,99,2)=="" && Build(wave,5,99)=="","invalid range and indices rejected");

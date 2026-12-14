@@ -18,6 +18,8 @@
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
+#include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\ExpertAdvisor\Common\ExpertAdvisorBuySell.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorEma200.mqh>
@@ -176,6 +178,10 @@ public:
         );
         this.labelPositions.begin(fromTiming);
         drawElliot.setLabelPositions(GetPointer(this.labelPositions));
+        this.labelFrames.begin(this.labelPositions.getFrameView());
+        drawElliot.setLabelFrames(GetPointer(this.labelFrames));
+        this.labelTexts.begin();
+        drawElliot.setLabelTexts(GetPointer(this.labelTexts));
         drawElliot.setReservedRightWidth(
             DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
         );
@@ -202,6 +208,7 @@ public:
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
         if (!this.waveObjectCache.apply()) {
+            this.labelFrames.clear();
             this.logger.error(__FUNCTION__, "wave object drawing failed; retry on next draw");
         }
         WaveDrawTiming::mark(fromTiming, waveDrawApply);
@@ -542,6 +549,8 @@ public:
      */
     void clearLabelPositions() {
         this.labelPositions.clear();
+        this.labelTexts.clear();
+        this.labelFrames.clear();
         this.zigZagDraw.invalidateHistory();
     }
 
@@ -570,6 +579,12 @@ private:
 
     /** 表示条件と分析点が変わらない波動ラベルの座標。 */
     ElliotLabelPositionCache labelPositions;
+
+    /** 波動ラベルの書式化済み本文。 */
+    ElliotWaveLabelTextCache labelTexts;
+
+    /** 時間足ごとの波動ラベル要求の照合情報。 */
+    ElliotWaveLabelFrameCache labelFrames;
 
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;

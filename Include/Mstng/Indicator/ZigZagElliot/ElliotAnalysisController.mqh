@@ -29,6 +29,7 @@ public:
     ElliotAnalysisController() {
         this.oscillatorHandlePool = NULL;
         this.elliotAll = NULL;
+        this.heldChartResult = NULL;
         this.timerMode = true;
         this.analysisStartTimeFrame =
             ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame();
@@ -104,6 +105,44 @@ public:
         }
 
         return true;
+    }
+
+    /**
+     * 分析に失敗しても表示範囲を更新できる直前の成功結果がある場合true。
+     */
+    bool canHoldChartResult() {
+        return this.heldChartResult == NULL && this.elliotAll != NULL && this.elliotAll.isAnalysisSucceeded;
+    }
+
+    /**
+     * 画面変更と分析が重なった回だけ、再分析による初期化から直前の成功結果を保護する。
+     */
+    void holdChartResult() {
+        if (this.canHoldChartResult()) {
+            this.heldChartResult = this.elliotAll;
+            this.elliotAll = NULL;
+        }
+    }
+
+    /**
+     * 新しい描画が済めば旧結果を解放し、未描画なら失敗した分析を破棄して旧結果に戻す。
+     */
+    void finishChartResult(const bool fromDrawn) {
+        if (this.heldChartResult == NULL) {
+            return;
+        }
+
+        if (fromDrawn) {
+            delete this.heldChartResult;
+        } else {
+            if (this.elliotAll != NULL) {
+                delete this.elliotAll;
+            }
+
+            this.elliotAll = this.heldChartResult;
+        }
+
+        this.heldChartResult = NULL;
     }
 
     /**
@@ -232,6 +271,7 @@ public:
      * 分析結果、CSVおよびハンドルプールを解放する。
      */
     void destroy() {
+        this.finishChartResult(true);
         if (this.elliotAll != NULL) {
             delete this.elliotAll;
             this.elliotAll = NULL;
@@ -260,6 +300,9 @@ private:
 
     /** 最新のElliott分析結果。 */
     ElliotAll *elliotAll;
+
+    /** 画面変更を保留した分析中だけ所有する直前の成功結果。 */
+    ElliotAll *heldChartResult;
 
     /** テスター用Elliott分析CSV。 */
     ElliotAllFile elliotAllFile;

@@ -274,15 +274,23 @@ public:
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
         // 画面変更時はprocessChartChangeで最新範囲を反映するため、通常更新と重ねない。
+        bool deferredWaves = false;
         if (tasks.chartChangeDue) {
-            this.processChartChange();
+            bool analysisDue = false;
+            if (tasks.timerUpdateDue && this.analysisController != NULL) {
+                this.analysisSchedule.prepare(this.marketContext.timeFrame);
+                analysisDue = this.analysisSchedule.isDue(GetTickCount64())
+                    && this.analysisController.canHoldChartResult();
+            }
+
+            deferredWaves = this.processChartChange(analysisDue);
             this.eventTiming.markTimer(timerChartChange);
         } else if (tasks.timerUpdateDue) {
             this.updateSavedDisplays();
         }
 
         if (tasks.timerUpdateDue) {
-            this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch);
+            this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch, deferredWaves);
         } else {
             drawBatch.finish();
             this.eventTiming.markTimer(timerPanel);
@@ -518,7 +526,8 @@ private:
     /**
      * 通常更新を実行し、描画を反映してからタイマーの計測を完了する。
      */
-    void executeTimerUpdate(const ulong fromEntryTick, const ulong fromStarted, ZigZagElliotDrawBatch &fromDrawBatch) {
+    void executeTimerUpdate(const ulong fromEntryTick, const ulong fromStarted,
+            ZigZagElliotDrawBatch &fromDrawBatch, const bool fromDeferredWaves) {
         if (this.chartController == NULL) {
             return;
         }
@@ -526,7 +535,7 @@ private:
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
         ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(fromEntryTick);
         this.eventTiming.markTimer(timerAuxiliary);
-        bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds);
+        bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds, fromDeferredWaves);
         this.eventTiming.markTimer(timerUpdate);
 
         ulong labelStartMicroseconds = GetMicrosecondCount();
@@ -565,9 +574,10 @@ private:
      *
      * @return 分析結果の成否にかかわらず、今回のタイマーで分析を試行した場合はtrue。
      */
-    bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds) {
+    bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
+            const bool fromDeferredWaves) {
         this.analysisSchedule.prepare(this.marketContext.timeFrame);
-        if (!this.analysisSchedule.isDue(GetTickCount64())) {
+        if (!fromDeferredWaves && !this.analysisSchedule.isDue(GetTickCount64())) {
             return false;
         }
 
@@ -576,7 +586,20 @@ private:
         this.analysisSchedule.recordAttempt(GetTickCount64());
         this.updateTimingStats.beginAttempt(fromEntryTick, this.analysisSchedule.getLastAttemptTick(),
             intervalSeconds, fromAuxiliaryMicroseconds);
-        this.execute();
+        if (fromDeferredWaves) {
+            this.analysisController.holdChartResult();
+        }
+
+        bool drawn = this.execute();
+        if (fromDeferredWaves) {
+            this.analysisController.finishChartResult(drawn);
+            if (!drawn) {
+                this.eventTiming.markTimer(timerUpdate);
+                this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
+                this.completeRedraw();
+                this.eventTiming.markTimer(timerChartChange);
+            }
+        }
 
         return true;
     }
@@ -1105,8 +1128,9 @@ private:
      * 分析に失敗した場合は処理済み時刻を更新せず、同一バーで再試行する。
      *
      * @param fromAnalysisDataReady 同じイベント内でデータ準備確認済みの場合true
+     * @return 分析後の波動描画まで進んだ場合true。アラートの成立とは独立。
      */
-    void execute(bool fromAnalysisDataReady = false) {
+    bool execute(bool fromAnalysisDataReady = false) {
         ulong processingStartMicroseconds = GetMicrosecondCount();
         datetime analysisStartBarTime = iTime(
             this.marketContext.symbolName,
@@ -1117,12 +1141,13 @@ private:
         if (analysisStartBarTime == 0) {
             this.recordUpdateProcessingTime(processingStartMicroseconds, updatePreparing);
 
-            return;
+            return false;
         }
 
         if (!this.timerMode && this.barProcessingState.isProcessed(analysisStartBarTime)) {
             this.logTesterProgress("");
-            return;
+
+            return false;
         }
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
@@ -1135,7 +1160,7 @@ private:
         debugTiming.begin(this.logger, __FUNCTION__);
 
         if (!this.prepareAnalysisUpdate(fromAnalysisDataReady, processingStartMicroseconds, strengthBatch)) {
-            return;
+            return false;
         }
 
         CurrencyStrengthExecutionInfo executionInfo =
@@ -1148,12 +1173,14 @@ private:
         datetime analysisEndBarTime = this.analyzeAndDrawUpdate(executionInfo,
             processingStartMicroseconds, __FUNCTION__, strengthBatch);
         if (analysisEndBarTime == 0) {
-            return;
+            return false;
         }
 
         debugTiming.finish(this.logger, __FUNCTION__);
         this.processAnalyzedBar(analysisStartBarTime, analysisEndBarTime,
             executionInfo, processingStartMicroseconds, __FUNCTION__, strengthBatch);
+
+        return true;
     }
 
     /**
@@ -1398,11 +1425,12 @@ private:
     /**
      * 最新の表示範囲で保存表示・順位帯・通貨強弱・波動をまとめて更新する。
      * テスターとタイマー代替時は画面変更イベントから即時実行する。
+     * @return 波動の再描画を同じタイマーの分析に任せた場合true。
      */
-    void processChartChange() {
+    bool processChartChange(const bool fromDeferWaves = false) {
         this.updateSavedDisplays(true);
         if (this.chartController == NULL || this.analysisController == NULL) {
-            return;
+            return false;
         }
 
         ulong startMicroseconds = this.chartController.startSlowOperation();
@@ -1412,14 +1440,16 @@ private:
             this.currencyStrengthController.reposition();
         }
 
-        bool isRedrawn = this.chartController.onChartChange(this.analysisController.getElliotAll());
-        bool restoreLayers = isRedrawn || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL;
+        bool needsRedraw = this.chartController.onChartChange(this.analysisController.getElliotAll(), fromDeferWaves);
+        bool restoreLayers = needsRedraw || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL;
         if (restoreLayers) {
             this.redrawFixedLayers();
         }
 
         strengthBatch.finish(restoreLayers);
         this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
+
+        return fromDeferWaves && needsRedraw;
     }
 };
 

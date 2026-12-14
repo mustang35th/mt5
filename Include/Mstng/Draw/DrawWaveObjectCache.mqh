@@ -78,7 +78,6 @@ public:
     DrawWaveObjectCache() {
         this.initialized = false;
         this.requestFailed = false;
-        this.lastVerifyTick = 0;
     }
 
     /**
@@ -98,6 +97,39 @@ public:
             this.initialized = ObjectsDeleteAll(0, getPrefix(), 0, -1) >= 0;
             this.requestFailed = this.requestFailed || !this.initialized;
         }
+    }
+
+    /**
+     * 時間足の描画要求の先頭位置を返す。
+     */
+    int requestCount() const { return ArraySize(this.requested); }
+
+    /**
+     * 同じ順序で反映済みの波動文字だけを一括登録する。失敗時は通常の要求生成へ戻す。
+     */
+    bool reuseTexts(const int fromStart, const int fromCount) {
+        int end = fromStart + fromCount;
+        if (this.requestFailed || fromStart != ArraySize(this.requested) || fromCount <= 0
+                || end > ArraySize(this.applied) || this.currentDpi <= 0) {
+            return false;
+        }
+
+        for (int i = fromStart; i < end; i++) {
+            if (!this.applied[i].valid || this.applied[i].type != OBJ_TEXT
+                    || this.applied[i].textDpi != this.currentDpi) {
+                return false;
+            }
+        }
+
+        if (ArrayResize(this.requested, end, 128) != end) {
+            return false;
+        }
+
+        for (int i = fromStart; i < end; i++) {
+            this.requested[i] = this.applied[i];
+        }
+
+        return true;
     }
 
     /**
@@ -203,10 +235,6 @@ public:
         int oldCount = ArraySize(this.applied);
         int count = ArraySize(this.requested);
 
-        ulong nowTick = GetTickCount64();
-        DrawObjectCheckSchedule checks(this.lastVerifyTick, nowTick);
-        this.lastVerifyTick = nowTick;
-
         int retainedCount = 0;
         while (retainedCount < oldCount && retainedCount < count) {
             if (!this.applied[retainedCount].valid
@@ -215,13 +243,18 @@ public:
                 break;
             }
 
-            if (checks.isDue(retainedCount) && ObjectFind(0, this.applied[retainedCount].name) < 0) {
-                // 後続の削除で失敗しても次回の描画で復旧を再試行する。
-                this.applied[retainedCount].valid = false;
+            retainedCount++;
+        }
+
+        // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
+        this.checks.begin(retainedCount);
+        for (int index = this.checks.nextIndex(); index >= 0; index = this.checks.nextIndex()) {
+            if (ObjectFind(0, this.applied[index].name) < 0) {
+                this.applied[index].valid = false;
+                retainedCount = index;
+                this.checks.trim(retainedCount);
                 break;
             }
-
-            retainedCount++;
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
@@ -282,7 +315,7 @@ public:
         ArrayFree(this.applied);
         ArrayFree(this.requested);
         this.initialized = false;
-        this.lastVerifyTick = 0;
+        this.checks.reset();
     }
 
 private:
@@ -295,8 +328,8 @@ private:
     /** 要求配列の準備に失敗した場合true。 */
     bool requestFailed;
 
-    /** 前回の差分反映時刻。経過した消失確認の組を求める。 */
-    ulong lastVerifyTick;
+    /** 描画間で引き継ぐ消失確認の予定と再開位置。 */
+    DrawObjectCheckSchedule checks;
 
     /** 今回の要求値。 */
     DrawWaveObjectValue requested[];
