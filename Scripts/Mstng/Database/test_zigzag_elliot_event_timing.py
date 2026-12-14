@@ -8,11 +8,14 @@ from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 def event_timing_fixture():
     path = DIRECTORY / 'ZigZagElliotEventTiming.mqh'
-    text = path.read_text(encoding="utf-8-sig")
+    text = (DIRECTORY / "ZigZagElliotGapTiming.mqh").read_text(encoding="utf-8-sig")
     start = text.index("struct ZigZagElliotGapDetail")
     detail = text[start:text.index("};", start) + 1]
     detail = re.sub(r'^    (ulong|ZigZagElliotEventType) ', r'    public \1 ', detail, flags=re.M)
     source = detail + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
+    for name, field in (("ZigZagElliotTimerTiming", "timer"), ("ZigZagElliotGapTiming", "gaps")):
+        source += csharp_class(DIRECTORY / (name + ".mqh"), name)
+        source = source.replace(f"{name} {field};", f"{name} {field}=new {name}();")
     source = re.sub(r'ZeroMemory\((this\.\w+)\);', r'\1 = new ZigZagElliotGapDetail();', source)
     source = source.replace('ZigZagElliotEventType', 'int').replace('ZigZagElliotTimerPhase', 'int')
     source = re.sub(r'ulong (\w+)\[timerPhaseCount\];', r'ulong[] \1=new ulong[timerPhaseCount];', source)
