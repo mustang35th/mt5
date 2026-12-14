@@ -8,6 +8,7 @@
 #include <Mstng\Draw\ElliotLabelPositionIndex.mqh>
 #include <Mstng\Draw\ElliotLabelPriceScale.mqh>
 #include <Mstng\Draw\ElliotLabelRowPriceCache.mqh>
+#include <Mstng\Draw\ElliotLabelViewDiagnostics.mqh>
 #include <Mstng\Draw\MarkerPositionCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 
@@ -65,20 +66,15 @@ public:
             return;
         }
 
-        string previousKey = "";
-        long previousFirst = -1;
-        double previousMinimum = 0.0;
-        double previousMaximum = 0.0;
+        ElliotLabelViewDiagnostics diagnostics;
         if (this.timing != NULL) {
-            previousKey = this.points.getProjectionKey();
-            previousFirst = this.points.getFirstVisibleBar();
-            this.points.getPriceRange(previousMinimum, previousMaximum);
+            diagnostics.capture(this.points, this.latestBar, this.barCount);
         }
 
         this.points.prepare(0, (int)width, (int)height, ArraySize(this.offsets),
             this.latestBar == latest && this.barCount == count);
         if (this.timing != NULL) {
-            this.recordViewChange(previousKey, previousFirst, previousMinimum, previousMaximum, latest, count);
+            diagnostics.recordViewChange(this.points, latest, count, this.timing);
         }
 
         this.chartWidth = (int)width;
@@ -288,43 +284,6 @@ private:
 
     /** 前回描画時の価格系列の本数。 */
     int barCount;
-
-    /**
-     * 準備前後のキャッシュだけを比較する。表示条件と価格系列の変化は同時に記録する。
-     */
-    void recordViewChange(const string fromPreviousKey, const long fromFirst,
-            const double fromMinimum, const double fromMaximum, const datetime fromLatest, const int fromCount) {
-        double minimum = 0.0;
-        double maximum = 0.0;
-        if (!this.points.getPriceRange(minimum, maximum)) {
-            this.timing.labelCache.invalid = 1;
-
-            return;
-        }
-
-        if (fromPreviousKey == "") {
-            this.timing.labelCache.cold = 1;
-
-            return;
-        }
-
-        if (fromPreviousKey != this.points.getProjectionKey()) {
-            this.timing.labelCache.view = 1;
-        }
-        if (fromMinimum != minimum || fromMaximum != maximum) {
-            this.timing.labelCache.price = 1;
-        }
-        if (fromFirst != this.points.getFirstVisibleBar()) {
-            this.timing.labelCache.first = 1;
-        }
-
-        if (this.latestBar != fromLatest) {
-            this.timing.labelCache.bar = 1;
-        }
-        if (this.barCount != fromCount) {
-            this.timing.labelCache.bars = 1;
-        }
-    }
 
     /**
      * キャッシュ検索を含めず、基準点の座標変換だけを計測する。

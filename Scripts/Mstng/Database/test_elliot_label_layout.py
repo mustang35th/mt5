@@ -24,9 +24,13 @@ def label_cache_fixture():
     index_methods = extracted_methods(index, (
         "reset", "first", "nextCandidate", "markUsed", "retainFrame", "allocate", "rebuildIndex", "bucket", "link")).replace("ENUM_TIMEFRAMES", "int")
     prepare = direct_view_reads(method(source, "begin"))
-    prepare = prepare.replace("getPriceRange(previousMinimum, previousMaximum)", "getPriceRange(ref previousMinimum, ref previousMaximum)")
-    view_change = extracted_methods(source, ("recordViewChange", "retainFrame")).replace("ENUM_TIMEFRAMES", "int")
+    prepare = prepare.replace("ElliotLabelViewDiagnostics diagnostics;", "var diagnostics=new ViewDiagnostics();")
+    diagnostics = (DRAW / "ElliotLabelViewDiagnostics.mqh").read_text(encoding="utf-8-sig")
+    view_change = extracted_methods(diagnostics, ("capture", "recordViewChange"))
+    view_change = view_change.replace("getPriceRange(this.previousMinimum, this.previousMaximum)",
+                                      "getPriceRange(ref this.previousMinimum, ref this.previousMaximum)")
     view_change = view_change.replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
+    retain = extracted_methods(source, ("retainFrame",)).replace("ENUM_TIMEFRAMES", "int")
     prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
     project = method(source, "project").replace("this.points.get(i, fromTime, fromPrice, fromX, fromY)",
                                                "this.points.get(i, fromTime, fromPrice, ref fromX, ref fromY)")
@@ -103,7 +107,11 @@ public class LabelPositions : Chart {
 ''' + method(scale, "calculateRowPrice").replace("MathAbs(", "Math.Abs(") + r'''}
  }
  WaveDrawTiming timing;
+ class ViewDiagnostics {
+ string previousKey;long previousFirst,latestBar;int barCount;double previousMinimum,previousMaximum;
 ''' + view_change + r'''
+ }
+''' + retain + r'''
  bool projectPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
 ''' + point + r'''}
  public void begin(WaveDrawTiming fromTiming=null){
