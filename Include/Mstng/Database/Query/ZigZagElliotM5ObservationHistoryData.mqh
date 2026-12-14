@@ -187,6 +187,13 @@ struct M5ObservationHistoryFrame {
         this.pointFibonacciExpansionPercent = 0.0;
         this.hasPointFibonacciExpansionPercent = false;
         this.pointJstTime = 0;
+        this.clearParentWave();
+    }
+
+    /**
+     * 親波の保存値だけを未取得に戻し、同じ時間足の波動情報は維持する。
+     */
+    void clearParentWave() {
         this.hasParentWave = false;
         this.parentInfoStatus = "";
         this.parentWaveIndex = -1;

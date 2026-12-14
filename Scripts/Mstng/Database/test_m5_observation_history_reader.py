@@ -303,7 +303,7 @@ def run_csharp(source, script, payload=None):
     return completed.stdout
 
 
-def struct_fixture(source, name, reset="clear"):
+def struct_fixture(source, name, reset="clear", extra_methods=()):
     """Keep production scalar/nested DTO fields and unknown-value defaults."""
     opening = re.search(r"\bstruct " + name + r"\s*\{", source).end() - 1
     body = source[opening + 1:block_end(code_only(source), opening)]
@@ -317,6 +317,7 @@ def struct_fixture(source, name, reset="clear"):
         elif kind not in ("int", "long", "bool", "datetime", "double"):
             initial = "=new " + kind + "()"
         result += f"public {adapted} {field}{initial};\n"
+    result += extracted_methods(body, extra_methods)
     result += f"public {name}() {{ {reset}(); }}\npublic void {reset}() {{"
     result += method(body, reset) + "\n} }\n"
     return result
@@ -324,7 +325,7 @@ def struct_fixture(source, name, reset="clear"):
 
 def frame_fixture():
     source = READER.with_name("ZigZagElliotM5ObservationHistoryData.mqh").read_text(encoding="utf-8-sig")
-    return struct_fixture(source, "M5ObservationHistoryFrame")
+    return struct_fixture(source, "M5ObservationHistoryFrame", extra_methods=("clearParentWave",))
 
 
 def parent_fixture():

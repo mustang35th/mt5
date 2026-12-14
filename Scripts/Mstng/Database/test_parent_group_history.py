@@ -66,6 +66,12 @@ public class ReaderFixture {
         Check(ElliotTableFormatter.parentGroupText(row,0)=="▼3","direction is saved parent, not BUY");
         Check(ElliotTableFormatter.parentGroupText(row,1)=="FE0.0%" && ElliotTableFormatter.parentGroupText(row,2)=="0.0p","valid zero survives reader and adapter");
         Check(row.parentStartTime==1000 && row.parentEndTime==4600 && row.parentStartRate==150,"saved boundaries reach panel");
+        frame.clearParentWave();
+        Check(frame.hasData && frame.subWave=="iii" && frame.isBuy==1,"parent reset preserves wave");
+        Check(!frame.hasParentWave && !frame.hasParentRatio && frame.parentInfoStatus=="" && frame.parentWaveIndex==-1
+            && frame.parentWaveLabel=="" && frame.parentIsUptrend==-1 && frame.parentPipsDiff==0 && frame.parentRatio==0
+            && frame.parentStartTime==0 && frame.parentEndTime==0 && frame.parentStartRate==0 && frame.parentEndRate==0,
+            "parent reset clears all saved fields");
         columns[49]="UNAVAILABLE";columns[51]=null;
         Check(readParentWave(0,frame) && frame.hasParentWave && !frame.hasParentRatio,"ratio missing retains parent span");
         columns[45]=1L;columns[46]="1";columns[49]="NOT_APPLICABLE";columns[50]=null;

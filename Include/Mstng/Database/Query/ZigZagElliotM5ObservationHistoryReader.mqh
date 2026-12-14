@@ -889,18 +889,7 @@ private:
      * 任意の親波12列を保存値のまま読む。旧DB・旧行のNULLを現在値で補完しない。
      */
     bool readParentWave(const int fromRequest, M5ObservationHistoryFrame &fromFrame) {
-        fromFrame.parentInfoStatus = "";
-        fromFrame.hasParentWave = false;
-        fromFrame.hasParentRatio = false;
-        fromFrame.parentWaveIndex = -1;
-        fromFrame.parentWaveLabel = "";
-        fromFrame.parentIsUptrend = -1;
-        fromFrame.parentPipsDiff = 0.0;
-        fromFrame.parentRatio = 0.0;
-        fromFrame.parentStartTime = 0;
-        fromFrame.parentEndTime = 0;
-        fromFrame.parentStartRate = 0.0;
-        fromFrame.parentEndRate = 0.0;
+        fromFrame.clearParentWave();
         if (DatabaseColumnType(fromRequest, M5_OBS_COL_PARENT_STATUS) == DATABASE_FIELD_TYPE_NULL) {
             return true;
         }
