@@ -53,6 +53,20 @@ def read_data_fixture():
     return result
 
 
+def read_plan_fixture():
+    source = READER.with_name('M5ObservationReadPlan.mqh').read_text(encoding='utf-8-sig')
+    source = source[source.index('struct M5ObservationReadInterval'):source.rindex('};') + 2]
+    source = source.replace('private:', '').replace('datetime', 'long').replace('const ', '').replace(') const', ')')
+    source = source.replace(' &fromRequest', ' fromRequest').replace('struct M5ObservationReadPlan', 'class M5ObservationReadPlan')
+    source = source.replace('M5ObservationReadInterval ranges[2];',
+                            'public M5ObservationReadInterval[] ranges=new M5ObservationReadInterval[2];')
+    return re.sub(r'^    (?=(long|int|bool|void) )', '    public ', source, flags=re.M)
+
+
+def read_types_fixture():
+    return 'public ' + reuse_range_fixture() + read_data_fixture() + read_plan_fixture()
+
+
 def reuse_range_fixture():
     source = READER.with_name('M5ObservationReuseRange.mqh').read_text(encoding='utf-8-sig')
     source = source[source.index('struct M5ObservationReuseRange'):source.index('};')]
@@ -181,13 +195,17 @@ public class Fixture {
             self.assertEqual(tuple(db.execute(query, (future,) + args[1:]).fetchone()), (future, 0))
         finally:
             db.close()
-        body = method(source, 'resolveReadStart')
-        body = re.sub(r'\bdatetime\b', 'long', body)
-        fixture = '''using System;
+        fixture = 'using System;\n' + read_types_fixture() + '''
 public class Reader {
- string lastReadSignature="same";
  long resolveReadStart(long fromStart,long fromEnd,long fromIncrementalStart,long fromCachedRunId,long fromRunId,
- long fromPreviousMaxId,long fromMaxId,string fromSignature,long fromInsertedStart){''' + body + '''}
+ long fromPreviousMaxId,long fromMaxId,string fromSignature,long fromInsertedStart){
+  var request=new M5ObservationReadRequest {startTime=fromStart,endTime=fromEnd,incrementalStart=fromIncrementalStart,
+    cachedRunId=fromCachedRunId,previousMaxId=fromPreviousMaxId};
+  var plan=new M5ObservationReadPlan();
+  plan.prepare(request,fromRunId,fromMaxId,fromSignature=="same",fromInsertedStart);
+  Check(plan.count==1 && plan.ranges[0].startTime==plan.readStartTime && plan.ranges[0].endTime==fromEnd,"tail range");
+  return plan.readStartTime;
+ }
  static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
  public string Run(){
  Check(resolveReadStart(300,1800,1200,2,2,10,12,"same",0)==1200,"tail only");
@@ -197,6 +215,17 @@ public class Reader {
  Check(resolveReadStart(300,1800,1200,2,2,10,12,"changed",0)==300,"schema or profile full");
  Check(resolveReadStart(300,1800,0,2,2,10,12,"same",0)==300,"forced full");
  Check(resolveReadStart(300,1800,1200,2,2,0,12,"same",0)==300,"reconnect full");
+ var plan=new M5ObservationReadPlan();
+ var request=new M5ObservationReadRequest {startTime=300,endTime=1800,markersOnly=true,cachedRunId=2,
+    previousMaxId=10,reuseVersion=5,reuseRange=new M5ObservationReuseRange {startTime=300,endTime=1800}};
+ plan.prepare(request,2,10,true,0);
+ Check(plan.canReuseRange(request,2,10,true) && !plan.canReuseRange(request,2,11,true),"stable ids only");
+ plan.reuse(request);
+ Check(plan.count==0 && plan.reusedRange && plan.readStartTime==300,"fully covered");
+ request.reuseRange.startTime=600;request.reuseRange.endTime=1500;
+ plan.reuse(request);
+ Check(plan.count==2 && plan.ranges[0].startTime==300 && plan.ranges[0].endTime==600
+  && plan.ranges[1].startTime==1500 && plan.ranges[1].endTime==1800,"two disjoint ranges");
  return "PASS incremental boundaries";
  }}'''
         self.assertIn('PASS incremental boundaries', run_csharp(fixture, '(New-Object Reader).Run()'))
@@ -332,14 +361,15 @@ public class Reader {
   readStart=fromRequest.startTime;
   bool success=true;
   if(data!=null){
-   if(fromRequest.cachedRunId==selected && fromRequest.previousMaxId>0 && fromRequest.incrementalStart>readStart){
-    readStart=fromRequest.incrementalStart;if(insertedStart>0)readStart=Math.Min(readStart,insertedStart);
-   }
-   long runId=selected,readStartTime=readStart;
+   long runId=selected;
+   var plan=new M5ObservationReadPlan();
    string analysisVersion="",analysisHash="",fromError=error;
    string signature=profileChanged?"changed":"same";
    rows=new M5ObservationHistoryRecord[0];
+   bool sameSignature=signature==this.lastReadSignature;
+   plan.prepare(fromRequest, runId, maxId, sameSignature, insertedStart);
    READER_RANGE_LOAD
+   readStart=plan.readStartTime;reuse=plan.reusedRange;
   }else{
    rows=new[]{new M5ObservationHistoryRecord{id=1,barTime=readStart,runId=selected}};
   }
@@ -398,7 +428,7 @@ public class Fixture {
         refresh = policy[policy.index('struct M5ObservationRefresh'):policy.index('};', policy.index('struct M5ObservationRefresh'))]
         refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
         fixture += re.sub(r'^    (?=(bool|long|ulong|M5ObservationReuseRange) )', '    public ', refresh, flags=re.M) + '}\n'
-        fixture = fixture.replace('public class Reader {', 'public ' + reuse_range_fixture() + read_data_fixture() + 'public class Reader {')
+        fixture = fixture.replace('public class Reader {', read_types_fixture() + 'public class Reader {')
         fixture += record_updater_class()
         rules = policy[policy.index('class M5ObservationRefreshPolicy'):policy.rindex('};') + 2]
         rules = rules.replace('public:', '').replace('    static ', '    public static ')
@@ -748,7 +778,7 @@ public class Fixture {
                       method(source, 'initialize'))
         # Use the production transaction's split logic, substituting only the row source.
         select = method(READER.read_text(encoding='utf-8-sig'), 'readRecords')
-        split = select[select.index('reuse = fromRequest.markersOnly'):select.index('this.sqlMicroseconds =')]
+        split = select[select.index('if (plan.canReuseRange('):select.index('this.sqlMicroseconds =')]
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()

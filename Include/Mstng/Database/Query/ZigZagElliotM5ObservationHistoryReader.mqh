@@ -11,6 +11,7 @@
 #include <Mstng\Database\Query\M5ObservationColumn.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
+#include <Mstng\Database\Query\M5ObservationReadPlan.mqh>
 #include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
@@ -224,8 +225,8 @@ public:
         long runId = 0;
         string analysisVersion = "";
         string analysisHash = "";
-        datetime readStartTime = fromRequest.startTime;
-        bool reuse = false;
+        M5ObservationReadPlan plan = {};
+        plan.readStartTime = fromRequest.startTime;
         long maxId = 0;
         bool success = this.prepareQueries(fromError);
         if (success) {
@@ -237,41 +238,28 @@ public:
         }
 
         string signature = this.columnSignature + "|" + analysisVersion + "|" + analysisHash;
+        bool sameSignature = signature == this.lastReadSignature;
         if (success && runId > 0) {
             datetime insertedStart = 0;
             success = this.readInsertedRange(fromRequest.symbol, fromRequest.mode, fromRequest.server,
                 fromRequest.startTime, fromRequest.endTime, fromRequest.knownTime,
                 fromRequest.previousMaxId, maxId, insertedStart, fromError);
             if (success) {
-                readStartTime = this.resolveReadStart(fromRequest.startTime, fromRequest.endTime, fromRequest.incrementalStart,
-                    fromRequest.cachedRunId, runId, fromRequest.previousMaxId, maxId, signature, insertedStart);
+                plan.prepare(fromRequest, runId, maxId, sameSignature, insertedStart);
             }
         }
 
         if (success && runId > 0) {
             ulong loadStarted = GetMicrosecondCount();
-            // 同一の読取トランザクション内で再確認し、更新があれば重複区間も読み直す。
-            reuse = fromRequest.markersOnly && fromRequest.incrementalStart == 0
-                && fromRequest.reuseRange.startTime >= fromRequest.startTime
-                && fromRequest.reuseRange.startTime < fromRequest.reuseRange.endTime
-                && fromRequest.reuseRange.endTime <= fromRequest.endTime
-                && fromRequest.cachedRunId == runId && signature == this.lastReadSignature
-                && fromRequest.previousMaxId > 0 && maxId == fromRequest.previousMaxId
-                && fromRequest.reuseVersion > 0 && this.getDataVersion() == fromRequest.reuseVersion;
-            if (reuse && fromRequest.startTime < fromRequest.reuseRange.startTime) {
-                success = this.loadRecords(fromRequest.symbol, fromRequest.mode, fromRequest.server,
-                    runId, fromRequest.startTime, fromRequest.reuseRange.startTime, fromRequest.knownTime,
-                    analysisVersion, analysisHash, fromRecords, fromError, true, this.restoreMicroseconds);
+            // 同じ読取トランザクション内で、再利用候補がある場合だけ更新番号を再確認する。
+            if (plan.canReuseRange(fromRequest, runId, maxId, sameSignature)
+                    && this.getDataVersion() == fromRequest.reuseVersion) {
+                plan.reuse(fromRequest);
             }
 
-            datetime remainingStart = readStartTime;
-            if (reuse) {
-                remainingStart = fromRequest.reuseRange.endTime;
-            }
-
-            if (success && remainingStart < fromRequest.endTime) {
+            for (int i = 0; success && i < plan.count; i++) {
                 success = this.loadRecords(fromRequest.symbol, fromRequest.mode, fromRequest.server,
-                    runId, remainingStart, fromRequest.endTime, fromRequest.knownTime,
+                    runId, plan.ranges[i].startTime, plan.ranges[i].endTime, fromRequest.knownTime,
                     analysisVersion, analysisHash, fromRecords, fromError, fromRequest.markersOnly, this.restoreMicroseconds);
             }
 
@@ -294,8 +282,8 @@ public:
         }
 
         fromResult.resolvedRunId = runId;
-        fromResult.reusedRange = reuse;
-        fromResult.readStartTime = readStartTime;
+        fromResult.reusedRange = plan.reusedRange;
+        fromResult.readStartTime = plan.readStartTime;
         fromResult.maxId = maxId;
         this.lastResult = fromResult;
         this.lastReadSignature = signature;
@@ -462,26 +450,6 @@ private:
         this.runMicroseconds = 0;
         this.sqlMicroseconds = 0;
         this.restoreMicroseconds = 0;
-    }
-
-    /**
-     * Run・列・分析設定・ID上限が連続する時だけ差分を許可し、遅れて追加された時刻も含める。
-     */
-    datetime resolveReadStart(const datetime fromStart, const datetime fromEnd,
-            const datetime fromIncrementalStart, const long fromCachedRunId, const long fromRunId,
-            const long fromPreviousMaxId, const long fromMaxId, const string fromSignature,
-            const datetime fromInsertedStart) {
-        if (fromCachedRunId != fromRunId || fromPreviousMaxId <= 0 || fromMaxId < fromPreviousMaxId
-                || fromSignature != this.lastReadSignature
-                || fromIncrementalStart <= fromStart || fromIncrementalStart >= fromEnd) {
-            return fromStart;
-        }
-
-        if (fromInsertedStart > 0 && fromInsertedStart >= fromStart && fromInsertedStart < fromIncrementalStart) {
-            return fromInsertedStart;
-        }
-
-        return fromIncrementalStart;
     }
 
     /**
