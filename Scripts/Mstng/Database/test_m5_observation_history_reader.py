@@ -494,7 +494,8 @@ def resolve_observation_columns(source):
 
 def reader_value_methods(source, extra_names=()):
     """Keep validation branches; adapt references and stub only the MT5 column API."""
-    source = resolve_observation_columns(source)
+    columns = READER.with_name("M5ObservationColumnReader.mqh").read_text(encoding="utf-8-sig")
+    source = resolve_observation_columns(source).replace("M5ObservationColumnReader::", "") + columns
     names = ("readFrameDetails", "readOptionalFlag", "readOptionalInteger", "readOptionalSignedInteger", "readOptionalDouble",
              "readFlag", "readLongValue", "readDoubleValue", "readOptionalTime", "readTimeValue") + extra_names
     references = {"DatabaseColumnLong": [2], "DatabaseColumnDouble": [2], "DatabaseColumnText": [2]}
@@ -973,6 +974,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
             "begin", "getCount", "reserveNext", "accept", "needsTrim", "trim", "resizeRecords"))
         buffer_methods = re.sub(r"\b(ArraySize|ArrayResize|MathMin|IntegerToString)\(", r"owner.\1(", buffer_methods)
         methods = extracted_methods(resolve_observation_columns(source), ("loadRecords", "appendRow", "readFrame"))
+        methods = methods.replace("M5ObservationColumnReader.", "")
         methods = methods.replace("M5ObservationRecordBuffer buffer;", "var buffer=new M5ObservationRecordBuffer(this);")
         methods = methods.replace("readNext(request, hasRow,", "readNext(request, ref hasRow,")
         methods = methods.replace("DATABASE_FIELD_TYPE_null", "DATABASE_FIELD_TYPE_NULL")
