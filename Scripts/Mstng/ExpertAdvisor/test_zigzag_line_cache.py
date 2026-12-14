@@ -138,19 +138,23 @@ public class Lines : Api {
 '''
         draw = PATH.with_name('DrawZigZag.mqh').read_text(encoding='utf-8-sig')
         base = PATH.with_name('DrawBase.mqh').read_text(encoding='utf-8-sig')
+        resolver = PATH.with_name('ElliotEndpointTimeResolver.mqh').read_text(encoding='utf-8-sig')
         for file, name, signature in (
             (draw, 'invalidateHistory', 'void invalidateHistory()'),
             (draw, 'prepareUpperHistory', 'void prepareUpperHistory()'),
             (draw, 'requestLine', 'void requestLine(string fromPrefix,int fromWaveIndex,int fromLineIndex,Point fromStartPoint,Point fromEndPoint,int fromLineSize,bool fromUpper=false,int fromTimeFrame=0,bool fromDebug=false,string fromMethod="")'),
             (base, 'initializeMarketContext', 'void initializeMarketContext(Context fromMarketContext)'),
-            (base, 'recordMissingEndpoint', 'bool recordMissingEndpoint(long fromDatetime)'),
+            (resolver, 'reset', 'void reset()'),
+            (resolver, 'resolve', 'long resolve(Context fromContext,Lines fromLogger,string fromMethod,ref bool fromMatched,int fromTimeFrame,long fromDatetime,double fromRate,bool isBuy,bool isFrom)'),
+            (resolver, 'recordMissingEndpoint', 'bool recordMissingEndpoint(Context fromContext,long fromDatetime)'),
             (base, 'isBuy', 'bool isBuy(double rateFrom,double rateTo)'),
-            (base, 'isTargetHigh', 'bool isTargetHigh(bool isBuy,bool isFrom)'),
-            (base, 'isSameRate', 'bool isSameRate(double leftPrice,double rightPrice,double fromPoint)'),
+            (resolver, 'isTargetHigh', 'bool isTargetHigh(bool isBuy,bool isFrom)'),
+            (resolver, 'isSameRate', 'bool isSameRate(double leftPrice,double rightPrice,double fromPoint)'),
             (base, 'getDatetime', 'long getDatetime(int fromTimeFrame,long fromDatetime,double fromRate,bool isBuy,bool isFrom)'),
         ):
             body = re.sub(r'\bdatetime\b', 'long', syntax(method(file, name)))
             body = body.replace('ENUM_TIMEFRAMES ', 'int ').replace('color ', 'int ')
+            body = body.replace('this.endpointResolver.', 'this.').replace('this.datetimeMatched, fromTimeFrame', 'ref this.datetimeMatched, fromTimeFrame')
             body = body.replace('required, this.endpointRates)', 'required, ref this.endpointRates)')
             source += 'public ' + signature + '{' + body + '}\n'
         source += r'''
