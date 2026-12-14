@@ -14,6 +14,10 @@ def wrap(path, name, signature):
     body = body.replace('datetime ', 'long ').replace('ZigZagPoint *', 'ZigZagPoint ')
     body = re.sub(r'(double|long) (\w+)\[\];', r'\1[] \2=new \1[0];', body)
     body = re.sub(r'ArrayResize\(([^,]+),', r'ArrayResize(ref \1,', body)
+    body = body.replace('MqlRates older[];', 'MqlRates[] older=new MqlRates[0];')
+    body = body.replace('missing, older)', 'missing, ref older)')
+    body = body.replace('MqlRates combined[];', 'MqlRates[] combined=new MqlRates[0];')
+    body = body.replace('ArraySwap(this.rates, combined)', 'ArraySwap(ref this.rates, ref combined)')
     body = body.replace('ArrayFree(this.rates)', 'ArrayFree(ref this.rates)')
     for array in ('high', 'low', 'highs', 'lows', 'prices', 'this.rates'):
         body = body.replace(', ' + array + ')', ', ref ' + array + ')')
@@ -60,8 +64,12 @@ public class Api {
  }
  public static void ArrayFree<T>(ref T[] values){series.Remove(values);values=new T[0];}
  public static void ArrayInitialize<T>(T[] values,T value){for(int i=0;i<values.Length;i++)values[i]=value;}
+ public static int lastStart,lastSize;
+ public static bool ArraySwap(ref MqlRates[] first,ref MqlRates[] second){
+  var temp=first;first=second;second=temp;return true;
+ }
  public static int CopyRates(string symbol,int frame,int start,int count,ref MqlRates[] values){
-  rateCalls++;if(fail)return -1;int size=Math.Min(count,live.Length-start);if(partial>0)size=Math.Min(size,partial);
+  lastStart=start;lastSize=count;rateCalls++;if(fail)return -1;int size=Math.Min(count,live.Length-start);if(partial>0)size=Math.Min(size,partial);
   ArrayResize(ref values,size);Array.Copy(live,start,values,0,size);if(rollover)live[0].time+=60;return size;
  }
  static int CopyPrices(bool high,int start,int count,ref double[] values){
@@ -72,9 +80,14 @@ public class Api {
  public static int CopyLow(string symbol,int frame,int start,int count,ref double[] values){lowCalls++;return CopyPrices(false,start,count,ref values);}
 }
 public class ZigZagPriceData : Api {
- MqlRates[] rates=new MqlRates[0];MarketContext marketContext;int loadedCount,availableBars;
+ MqlRates[] rates=new MqlRates[0];MarketContext marketContext;int loadedCount,availableBars,requestedCount,originalCount;
+ bool observation;MqlRates currentBar,previousBar;string failure;
 '''
         for name, signature in [
+            ('beginObservation', 'void beginObservation(MqlRates fromCurrent,MqlRates fromPrevious)'),
+            ('isFrozen', 'bool isFrozen()'), ('getFailure','string getFailure()'),
+            ('extendHistory','bool extendHistory(int fromCount)'),
+            ('canCorrectRange', 'bool canCorrectRange(int fromStart,int fromCount)'),
             ('clear', 'void clear()'), ('load', 'int load(MarketContext fromMarketContext,int fromCount)'),
             ('matches', 'bool matches(MarketContext fromMarketContext)'), ('isCurrent', 'bool isCurrent()'),
             ('hasRange', 'bool hasRange(int fromStart,int fromCount)'),
@@ -137,6 +150,41 @@ public class Fixture : Api {
     Check(newCorrect.correctPoint(higher) && copies==highCalls+lowCalls && reads==timeCalls,"correction reuses both prices and times");Same(oldCorrect.orgZigZagPointList.point,newCorrect.orgZigZagPointList.point);
    }
   }
+  Reset(30);var frozen=new ZigZagPriceData();var first=live[0];var previous=live[1];
+  frozen.beginObservation(first,previous);
+  live[0].high+=2;live[1].low-=4;
+  var normal=new ZigZagLogic();var corrected=new ZigZagLogic();
+  Check(normal.calculate(20,frozen)==20 && frozen.isFrozen(),"observation freezes its prices");
+  double[] read=new double[0];ArraySetAsSeries(read,true);
+  frozen.copyPrices(true,0,2,ref read);Check(read[0]==first.high,"OHLC and ZigZag see same high");
+  frozen.copyPrices(false,0,2,ref read);Check(read[1]==previous.low,"previous bar retained");
+  live[0].high+=25;live[0].low-=35;live[6].high+=10;fail=true;
+  Check(corrected.calculate(20,frozen)==20 && rateCalls==1,"correction never reloads prices");
+  for(int j=0;j<20;j++)Check(normal.zigZagBuffer[j]==corrected.zigZagBuffer[j],"frozen ZigZag parity");
+  Check(frozen.load(Context(),15)==15 && frozen.load(Context(),21)==0 && frozen.getFailure()!="","different ranges");
+  Check(frozen.load(new MarketContext{symbolName="EURUSD",timeFrame=1},20)==0,"wrong symbol");
+  var outside=new Corrector{priceData=frozen};outside.orgZigZagPointList.point=new ZigZagPoint{isPeak=true};
+  Check(!outside.correctPoint(new ZigZagPoint{barTime=live[25].time,barTimeNext=live[20].time})
+    && highCalls==0 && lowCalls==0 && !frozen.hasRange(0,21),"failed extension preserves original range");
+  fail=false;Check(frozen.load(Context(),24)==24 && lastStart==20 && lastSize==4,"only older bars fetched");
+  Check(frozen.getTime(0)==first.time && frozen.getTime(23)==live[23].time,"extension series order");
+  frozen.copyPrices(true,0,24,ref read);
+  Check(read[23]==live[23].high && read[6]!=live[6].high && read[0]==first.high,"preserve frozen data");
+  Check(frozen.load(Context(),20)==20,"original count unchanged");
+  Check(outside.correctPoint(new ZigZagPoint{barTime=live[25].time,barTimeNext=live[20].time})
+    && lastStart==24 && lastSize==2 && highCalls==0 && lowCalls==0,"extend point correction once");
+  Check(!frozen.canCorrectRange(29,2) && !frozen.hasRange(0,27),"no future or unavailable history");
+  live[26].time=live[25].time;Check(frozen.load(Context(),27)==0 && !frozen.hasRange(0,27),"non-monotone join rejected");
+  live[26].time-=60;rollover=true;
+  Check(frozen.load(Context(),27)==0 && !frozen.hasRange(0,27),"rollover during extension");
+  rollover=false;live[0].time-=60;
+  extraBars=1;Check(frozen.load(Context(),20)==0,"history changed");extraBars=0;
+  live[0].time+=60;Check(frozen.load(Context(),20)==0,"rollover");
+  frozen.clear();Check(!frozen.isFrozen(),"observation released");
+  Reset(30);frozen.beginObservation(live[0],live[1]);live[0].time+=60;
+  Check(frozen.load(Context(),20)==0 && !frozen.isFrozen(),"rollover between OHLC and first load");
+  Reset(30);partial=15;frozen.beginObservation(live[0],live[1]);
+  Check(frozen.load(Context(),20)==15 && frozen.load(Context(),20)==15 && rateCalls==1,"same partial series");
   Reset(30);var cache=new ZigZagPriceData();Check(cache.load(Context(),20)==20,"load bounded range");
   var fallback=new Corrector{priceData=cache};fallback.orgZigZagPointList.point=new ZigZagPoint{isPeak=true};
   Check(fallback.correctPoint(new ZigZagPoint{barTime=live[25].time,barTimeNext=live[20].time}) && highCalls==1,"out-of-cache correction retains legacy fetch");

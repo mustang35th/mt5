@@ -12,6 +12,7 @@
 #include <Mstng\Elliot\FiboExpansionPriceInfo.mqh>
 #include <Mstng\Elliot\OhlcInfo.mqh>
 #include <Mstng\Elliot\WaveUtil.mqh>
+#include <Mstng\Elliot\ZigZagPriceData.mqh>
 
 // 内部用補助メモ:
 // - リカウント対象のポイント整列は、上位のZigZagPointと比較して
@@ -105,6 +106,7 @@ public:
     void setMarketContext(MarketContext &fromMarketContext) {
         this.waveList.Clear();
         this.zigZagPointList.Clear();
+        this.observationPrices.clear();
         this.currentOhlcBarTime = 0;
         this.previousOhlcBarTime = 0;
         this.currentOhlcInfo.clear();
@@ -134,9 +136,11 @@ public:
      *
      * @param elliotHigher 上位足分析結果。最上位足の場合はNULL
      * @param oscillatorHandlePool Oscillatorハンドルプール
+     * @param fromKeepPrices M5観測用に方向補正まで価格系列を保持する場合true。
      * @return 分析に成功した場合true
      */
-    bool analyze(Elliot *elliotHigher, OscillatorHandlePool *oscillatorHandlePool) {
+    bool analyze(Elliot *elliotHigher, OscillatorHandlePool *oscillatorHandlePool,
+            const bool fromKeepPrices = false) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         MqlRates rates[];
@@ -166,7 +170,13 @@ public:
             return false;
         }
         
-        bool isSucceeded = this.analyzeWaves(elliotHigher);
+        ZigZagPriceData *prices = NULL;
+        if (fromKeepPrices) {
+            this.observationPrices.beginObservation(rates[0], rates[1]);
+            prices = GetPointer(this.observationPrices);
+        }
+
+        bool isSucceeded = this.analyzeWaves(elliotHigher, prices);
 
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, isSucceeded);
 
@@ -174,10 +184,21 @@ public:
     }
 
     /**
+     * 方向補正で借用できる元観測の価格系列を返す。通常分析ではNULL。
+     */
+    ZigZagPriceData *getObservationPrices() {
+        if (!this.observationPrices.isFrozen()) {
+            return NULL;
+        }
+
+        return GetPointer(this.observationPrices);
+    }
+
+    /**
      * 元分析のOHLCとOscillatorを保持し、指定方向で波動だけを再分析する。
      *
-     * Oscillatorの実測方向は変更しない。波動内部の時系列参照は再取得されるため、
-     * 呼び出し側が分析前後の市場データの変化を確認する。
+     * Oscillatorの実測方向は変更しない。M5観測は元分析の固定系列を借用し、
+     * その他の分析では従来どおり価格を取得する。
      *
      * @param fromOriginal 元の時間足分析。自身と同じインスタンスは指定しない。
      * @param fromHigher 補正用分析の直上位足。最上位足の場合はNULL。
@@ -204,7 +225,7 @@ public:
         this.isBuy = fromIsBuy;
         this.buySellLabel = Constant::getBuySell(fromIsBuy);
 
-        bool isSucceeded = this.analyzeWaves(fromHigher);
+        bool isSucceeded = this.analyzeWaves(fromHigher, fromOriginal.getObservationPrices());
         if (isSucceeded && (this.getLatestWave() == NULL || this.getLatestPoint() == NULL)) {
             this.logger.error(__FUNCTION__, "corrected wave result is incomplete.");
             isSucceeded = false;
@@ -481,18 +502,23 @@ public:
     }
     
 private:
+    /** M5観測の元分析から方向補正まで保持し、再利用前に破棄する価格系列。 */
+    ZigZagPriceData observationPrices;
+
     /**
      * 設定済み方向と上位足から波動・FE・表示用ポイントを生成する。
      *
      * @param fromHigher 上位足分析結果。最上位足の場合はNULL。
+     * @param fromPrices 元観測と補正で共有する価格系列。通常分析ではNULL。
      * @return 波動分析に成功した場合true。
      */
-    bool analyzeWaves(Elliot *fromHigher) {
+    bool analyzeWaves(Elliot *fromHigher, ZigZagPriceData *fromPrices) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
         if (fromHigher == NULL) { // 最上位足
             ElliotHighest elliotHighest(this.marketContext, this.isBuy, this.buySellLabel);
 
+            elliotHighest.setObservationPrices(fromPrices);
             if (!elliotHighest.analyze()) {
                 this.logger.error(__FUNCTION__, "elliotHighest.analyze false");
                 LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
@@ -510,6 +536,7 @@ private:
         } else {
             ElliotWithHigherAll elliotWithHigherAll(this.marketContext, this.isBuy, this.buySellLabel);
 
+            elliotWithHigherAll.setObservationPrices(fromPrices);
             if (!elliotWithHigherAll.analyze(fromHigher)) {
                 this.logger.error(__FUNCTION__, "elliotWithHigherAll.analyze false");
 

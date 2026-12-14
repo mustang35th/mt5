@@ -166,7 +166,7 @@ private:
         
         ZigZagCorrector zigZagCorrector(this.marketContext);
         
-        if (!zigZagCorrector.correct(elliotHigher, this.zigZagPointList, GetPointer(this.priceData))) {
+        if (!zigZagCorrector.correct(elliotHigher, this.zigZagPointList, this.priceData)) {
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
 
             return false;

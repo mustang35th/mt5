@@ -26,7 +26,9 @@ public:
         fromRecord.reason = fromReason;
         if (fromRecord.state == "ANALYSIS_FAILED") {
             if (fromObservation) {
-                fromRecord.reason = "補正波動の再分析に失敗しました。";
+                if (fromReason == "") {
+                    fromRecord.reason = "補正波動の再分析に失敗しました。";
+                }
             } else {
                 fromRecord.reason = "補正後の波動分析に失敗しました。";
             }

@@ -47,7 +47,8 @@ public:
     /**
      * デフォルトコンストラクタ。
      */
-    ElliotBase() {        
+    ElliotBase() {
+        this.priceData = GetPointer(this.localPrices);
     }
 
     /**
@@ -144,14 +145,27 @@ public:
     void setMarketContext(MarketContext &fromMarketContext) {
         this.zigZagPointList.Clear();
         this.waveList.Clear();
-        this.priceData.clear();
+        this.localPrices.clear();
+        this.priceData = GetPointer(this.localPrices);
 
         this.initializeMarketContext(fromMarketContext);
     }
 
+    /**
+     * M5観測が所有する価格系列を今回の分析中だけ借用する。
+     */
+    void setObservationPrices(ZigZagPriceData *fromPrices) {
+        if (fromPrices != NULL) {
+            this.priceData = fromPrices;
+        }
+    }
+
 protected:
-    /** この時間足の波動分析だけで共有する価格系列。分析用オブジェクト終了時に解放する。 */
-    ZigZagPriceData priceData;
+    /** 通常分析専用の価格系列。 */
+    ZigZagPriceData localPrices;
+
+    /** 通常は自身の系列、M5観測では呼出側が保持する系列を参照する。 */
+    ZigZagPriceData *priceData;
 
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
@@ -659,7 +673,7 @@ protected:
         );
                 
         // ZigZagを更新する。
-        bool updateResult = zigZag.update(fromMaxBars, GetPointer(this.priceData));
+        bool updateResult = zigZag.update(fromMaxBars, this.priceData);
     
         if (!updateResult) {
             // ZigZagの更新に失敗した場合は解析できないため終了する。

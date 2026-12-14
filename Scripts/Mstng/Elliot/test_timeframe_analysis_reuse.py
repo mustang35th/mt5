@@ -45,6 +45,7 @@ public class Oscillator {public int value;public Ema ema200=new Ema();public voi
 public class Children {public List<Resource> items=new List<Resource>(16);public void Clear(){foreach(var value in items)value.Dispose();items.Clear();}}
 public class Elliot : Resource {
  public static int created;public MarketContext marketContext;public Logger logger=new Logger();
+ public Result observationPrices=new Result();
  public Children waveList=new Children(),zigZagPointList=new Children();public Oscillator oscillator=new Oscillator();
  public long currentOhlcBarTime,previousOhlcBarTime;public Result currentOhlcInfo=new Result(),previousOhlcInfo=new Result(),fiboExpansionPriceInfo=new Result();
  public bool isBuy;public string buySellLabel="";public int generation;
@@ -67,6 +68,8 @@ public class Elliot : Resource {
         methods = wrap(elliot, 'setMarketContext', 'void setMarketContext(MarketContext fromMarketContext)')
         methods += wrap(elliot, 'resetForAnalysis', 'void resetForAnalysis()')
         source = source.replace(' public bool analyze(Elliot higher,Resource pool){', methods + ' public bool analyze(Elliot higher,Resource pool){')
+        source = source.replace('public bool analyze(Elliot higher,Resource pool){',
+                                'public bool analyze(Elliot higher,Resource pool,bool fromKeepPrices){')
         source += r'''
 public class OwnedList {
  public List<Elliot> items=new List<Elliot>(8);public bool failAdd;
@@ -83,7 +86,7 @@ public class Root : Resource {
 '''
         source += wrap(root, 'recycleElliots', 'void recycleElliots()')
         source += wrap(root, 'acquireElliot', 'Elliot acquireElliot(MarketContext fromMarketContext)')
-        source += wrap(root, 'setElliot', 'Elliot setElliot(int fromTimeFrame)')
+        source += wrap(root, 'setElliot', 'Elliot setElliot(int fromTimeFrame,bool fromKeepPrices=false)')
         source += r'''
 }
 public class Fixture : Api {

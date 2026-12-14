@@ -81,6 +81,11 @@ public:
                 this.corrected = new ElliotAll(fromOriginal.marketContext);
             }
             if (!M5DirectionCorrection::analyze(fromOriginal, this.corrected, result)) {
+                result.reason = "補正分析領域を確保できません。";
+                if (this.corrected != NULL) {
+                    result.reason = this.corrected.getCorrectionFailureReason();
+                }
+
                 this.releaseAnalysis();
             }
         }

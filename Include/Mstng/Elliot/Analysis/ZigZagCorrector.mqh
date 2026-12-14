@@ -287,6 +287,12 @@ private:
         double prices[];
         ArraySetAsSeries(prices, true);
         int copiedCount = 0;
+        if (this.priceData != NULL && !this.priceData.canCorrectRange(rightIndex, requiredCount)) {
+            LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
+            return false;
+        }
+
         bool useSharedPrices = this.priceData != NULL && this.priceData.hasRange(rightIndex, requiredCount);
 
         if (useSharedPrices) {

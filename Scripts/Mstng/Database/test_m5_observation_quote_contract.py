@@ -118,7 +118,7 @@ class AdoptedQuoteContractTest(unittest.TestCase):
         sequence = ("this.isAnalysisSucceeded = false;",
                     "this.todayRate.update(this.marketContext, fromQuoteTick)",
                     "this.setTimeFrame(this.marketContext.timeFrame);",
-                    "this.setElliotAll();", "this.setTrendAlignDecision();",
+                    "this.setElliotAll(this.marketContext.timeFrame == PERIOD_M5);", "this.setTrendAlignDecision();",
                     "this.setHigherStochasticMainOrderDecision();",
                     "this.lossCut.setData(this.elliotCurrent, this.todayRate);")
         offsets = [body.index(step) for step in sequence]
@@ -127,7 +127,7 @@ class AdoptedQuoteContractTest(unittest.TestCase):
         self.assertIn("LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);", body)
         self.assertNotIn("this.todayRate.update(this.marketContext);", body)
         self.assertNotIn("SymbolInfoTick", body)
-        self.assertLess(body.index("return false;"), body.index("this.setElliotAll();"))
+        self.assertLess(body.index("return false;"), body.index("this.setElliotAll(this.marketContext.timeFrame == PERIOD_M5);"))
 
     def test_modified_headers_remain_utf8_with_bom(self):
         for relative in ("Elliot/ElliotAll.mqh", "Util/TodayRate.mqh"):

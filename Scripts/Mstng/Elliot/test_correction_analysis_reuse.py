@@ -18,6 +18,7 @@ def wrap(path, name, signature):
     body = method(source, name).replace('NULL', 'null').replace('::', '.')
     body = body.replace('__FUNCTION__', '"fixture"').replace('GetPointer(this)', 'this')
     body = re.sub(r'\b(Elliot|ElliotAll)\s*\*', r'\1 ', body)
+    body = body.replace('ZigZagPriceData *', 'ZigZagPriceData ')
     body = body.replace('ENUM_TIMEFRAMES', 'int').replace('uint startCount', 'int startCount')
     body = body.replace('int timeFrames[];', 'int[] timeFrames=new int[0];')
     body = body.replace('ArrayResize(timeFrames,', 'ArrayResize(ref timeFrames,')
@@ -27,6 +28,62 @@ def wrap(path, name, signature):
 
 
 class CorrectionReuseTests(unittest.TestCase):
+    def test_m5_frozen_prices_keep_bar_guard_and_regular_analysis_still_checks_ohlc(self):
+        root = ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh'
+        guard = wrap(root, 'areOriginalRatesUnchanged',
+                     'bool verify(ElliotAll fromOriginal,int[] fromTimeFrames,string fromPhase)')
+        guard = guard.replace('MqlRates rates[];', 'MqlRates[] rates=new MqlRates[2];')
+        source = r"""
+using System;
+public struct MqlRates { public long time;public double open,high,low,close; }
+public class MarketContext {public string symbolName="USDJPY";public int timeFrame=60;}
+public class TimeUtil {public static string convertTimeFrameToString(int frame){return "H1";}}
+public class Logger {
+ public bool isDebugOutputEnabled(){return false;}
+ public void debug(string name,string text){}public void error(string name,string text){}
+}
+public class ZigZagPriceData {
+ public bool current=true;
+ public bool matches(MarketContext context){return true;}
+ public bool isCurrent(){return current;}
+ public long getTime(int shift){return shift==0?7200:3600;}
+}
+public class Elliot {
+ public MarketContext marketContext=new MarketContext();
+ public ZigZagPriceData prices;
+ public ZigZagPriceData getObservationPrices(){return prices;}
+ public long currentOhlcBarTime=7200,previousOhlcBarTime=3600;
+ public MqlRates currentOhlcInfo=new MqlRates{close=100},previousOhlcInfo=new MqlRates{close=99};
+ public object getLatestWave(){return this;}public object getLatestPoint(){return this;}
+}
+public class ElliotAll {
+ MarketContext marketContext=new MarketContext();Logger logger=new Logger();string correctionFailureReason;
+ Elliot item=new Elliot();int calls;long previous=3600;bool fail;double latest=101;
+ Elliot getElliot(int frame){return item;}
+ int ArraySize(int[] frames){return frames.Length;}
+ void ArraySetAsSeries(MqlRates[] rates,bool series){}
+ long iTime(string symbol,int frame,int shift){return previous;}
+ int CopyRates(string symbol,int frame,int shift,int count,MqlRates[] rates){
+  calls++;rates[0]=new MqlRates{time=7200,close=latest};rates[1]=new MqlRates{time=previous,close=99};
+  return fail?0:2;
+ }
+ string StringFormat(string message,string text){return message;}
+ public string Run(){
+  int[] frames={60};
+  if(verify(this,frames,"補正前")||!correctionFailureReason.Contains("補正前 H1 のOHLC"))throw new Exception("regular movement");
+  latest=100;if(!verify(this,frames,"補正前"))throw new Exception("regular stable");
+  fail=true;if(verify(this,frames,"補正後")||!correctionFailureReason.Contains("補正後 H1 の照合用価格"))throw new Exception("copy failed");
+  item.prices=new ZigZagPriceData();latest=103;
+  if(!verify(this,frames,"補正後")||calls!=3)throw new Exception("frozen path queried new price");
+  previous=3500;
+  if(verify(this,frames,"補正後")||!correctionFailureReason.Contains("補正後 H1 の固定系列"))throw new Exception("previous bar");
+  previous=3600;item.prices.current=false;
+  if(verify(this,frames,"補正前")||calls!=3)throw new Exception("rollover or history");
+  return "OK";
+ }
+""" + guard + "}"
+        self.assertIn("OK", run_csharp(source, "(New-Object ElliotAll).Run()"))
+
     def test_correction_reuses_shells_and_replaces_inputs_and_parents(self):
         root = ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh'
         owner = ROOT / 'Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh'
@@ -50,7 +107,9 @@ public class Logger {public void error(string scope,string text){}}
 public class LogUtil {public static void printMethodStart(Logger log,string name){}public static void printMethodEnd(Logger log,string name,bool ok){}}
 public class TimeUtil {public static string convertTimeFrameToString(int frame){return frame.ToString();}}
 public class Resource : Api {public bool disposed;public virtual void Dispose(){Check(!disposed,"double disposal");disposed=true;}}
+public class ZigZagPriceData { public string getFailure(){return "";} }
 public class Elliot : Resource {
+ public ZigZagPriceData getObservationPrices(){return null;}
  public static int created;public MarketContext marketContext;public bool isBuy;public int input,generation;public Elliot parent;
  public Elliot(MarketContext context){marketContext=context;created++;}
  public void resetForAnalysis(){input=0;generation=0;isBuy=false;parent=null;}
@@ -71,7 +130,7 @@ public class OwnedList {
 }
 public class LossCut {public void setData(Elliot current,int rate){}}
 public class ElliotAll : Resource {
- public static int created;public int contextChanges,rateChecks,execTime;
+ public string correctionFailureReason;public static int created;public int contextChanges,rateChecks,execTime;
  public MarketContext marketContext;public Logger logger=new Logger();
  public OwnedList elliotList=new OwnedList(),reusableElliotList=new OwnedList();public Elliot elliotCurrent;
  public bool isAnalysisSucceeded,isTimer,isCurrencyStrengthEntryFilterEnabled,isH1DisplayWaveEntryLimitEnabled,isSendMail,isMailValidationFileEnabled;
@@ -82,7 +141,7 @@ public class ElliotAll : Resource {
  public Elliot getElliot(int frame){foreach(var item in elliotList.items)if(item.marketContext.timeFrame==frame)return item;return null;}
  public void setAnalysisStartTimeFrame(int frame){}public void setTimeFrame(int frame){}
  public void setTrendAlignDecision(){}public void setHigherStochasticMainOrderDecision(){}
- public bool areOriginalRatesUnchanged(ElliotAll original,int[] frames){rateChecks++;return rateChecks!=failRateCheck;}
+ public bool areOriginalRatesUnchanged(ElliotAll original,int[] frames,string phase){rateChecks++;return rateChecks!=failRateCheck;}
  public override void Dispose(){elliotList.Clear();reusableElliotList.Clear();base.Dispose();}
 '''
         for name, signature in (
@@ -135,7 +194,9 @@ public class Fixture : Api {
     }
    }
    failFrame=PERIOD_H1;Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false) && corrected.elliotCurrent==null && corrected.elliotList.Total()==0,"failed wave not published");
+   Check(corrected.correctionFailureReason.Contains("60 "),"failing wave frame retained");
    failFrame=0;serial++;Check(corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,true),"retry succeeds");
+   Check(corrected.correctionFailureReason=="","successful retry clears reason");
    failRateCheck=2;Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false) && !corrected.isAnalysisSucceeded && corrected.elliotList.Total()==0,"post-analysis price change rejected");
    failRateCheck=1;Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false) && corrected.elliotList.Total()==0,"pre-analysis price change rejected");failRateCheck=0;
    Check(corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,true),"recover after price change");

@@ -297,11 +297,12 @@ public:
             this.execTime = GetTickCount() - startCount;
             this.logger.error(__FUNCTION__, "adopted observation quote is invalid.");
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
+
             return false;
         }
 
         this.setTimeFrame(this.marketContext.timeFrame);
-        this.setElliotAll();
+        this.setElliotAll(this.marketContext.timeFrame == PERIOD_M5);
 
         this.setTrendAlignDecision();
         this.setHigherStochasticMainOrderDecision();
@@ -325,12 +326,19 @@ public:
     }
 
     /**
+     * 直近の方向補正が中断された段階と時間足を返す。成功時は空文字。
+     */
+    string getCorrectionFailureReason() {
+        return this.correctionFailureReason;
+    }
+
+    /**
      * 元分析の入力値を保持した別インスタンスへH1・M15・M5・M1用の補正波動を構築する。
      *
      * MN1から現在足まで元分析から独立したElliotを再利用する。H1はD1またはH4、M15はD1・H4・H1、M5・M1はD1・H4・H1・M15の
      * 分析方向だけを変更し、下位足を補正済みの親波動で再分析する。元分析は変更しない。
-     * 波動内部は時系列を再取得するため、前後の直近2足OHLCとバー時刻を確認する。
-     * 過去の全履歴を固定した再計算ではない。
+     * M5観測は元の価格系列で再分析し、足時刻・履歴本数を確認する。
+     * 通常版とEAは従来どおり再取得前後の直近2足のOHLCも照合する。
      *
      * @param fromOriginal 分析成功済みの元H1・M15・M5・M1分析。
      * @param fromCorrectionTimeFrame H1分析はD1またはH4、M15分析はD1・H4・H1、M5・M1分析はD1・H4・H1・M15。
@@ -342,7 +350,10 @@ public:
         const ENUM_TIMEFRAMES fromCorrectionTimeFrame,
         const bool fromIsBuy
     ) {
+        this.correctionFailureReason = "";
         if (fromOriginal == NULL || fromOriginal == GetPointer(this)) {
+            this.correctionFailureReason = "補正元の分析参照が不正です。";
+
             return false;
         }
 
@@ -364,6 +375,8 @@ public:
             }
         }
         if (!fromOriginal.isAnalysisSucceeded || !isCorrectionSupported) {
+            this.correctionFailureReason = "元分析が未完了、または補正対象外の時間足です。";
+
             return false;
         }
 
@@ -405,6 +418,7 @@ public:
             ArrayResize(timeFrames, 6);
         } else if (currentTimeFrame == PERIOD_M1) {
             if (ArrayResize(timeFrames, 8) != 8) {
+                this.correctionFailureReason = "M1補正の時間足配列を確保できません。";
                 this.logger.error(__FUNCTION__, "corrected M1 timeframe allocation failed.");
                 LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
                 return false;
@@ -414,7 +428,7 @@ public:
         }
 
         bool isSucceeded = this.areOriginalRatesUnchanged(
-            fromOriginal, timeFrames
+            fromOriginal, timeFrames, "補正前"
         );
 
         for (int i = 0; isSucceeded && i < ArraySize(timeFrames); i++) {
@@ -431,12 +445,21 @@ public:
 
             Elliot *elliot = this.acquireElliot(originalElliot.marketContext);
             if (elliot == NULL) {
+                this.correctionFailureReason = TimeUtil::convertTimeFrameToString(timeFrames[i])
+                    + " の補正分析領域を確保できません。";
                 this.logger.error(__FUNCTION__, "corrected Elliot allocation failed.");
                 isSucceeded = false;
                 break;
             }
 
             if (!elliot.analyzeFromSnapshot(originalElliot, elliotHigher, analysisIsBuy)) {
+                string detail = "波動再分析に失敗しました。";
+                ZigZagPriceData *prices = originalElliot.getObservationPrices();
+                if (prices != NULL && prices.getFailure() != "") {
+                    detail = prices.getFailure();
+                }
+
+                this.correctionFailureReason = TimeUtil::convertTimeFrameToString(timeFrames[i]) + " " + detail;
                 this.logger.error(__FUNCTION__, StringFormat(
                     "corrected wave analysis failed. timeFrame=%s",
                     TimeUtil::convertTimeFrameToString(timeFrames[i])
@@ -448,6 +471,8 @@ public:
 
             elliot.setParentElliot(elliot);
             if (!this.elliotList.Insert(elliot, 0)) {
+                this.correctionFailureReason = TimeUtil::convertTimeFrameToString(timeFrames[i])
+                    + " の補正結果を登録できません。";
                 this.logger.error(__FUNCTION__, "corrected Elliot insertion failed.");
                 delete elliot;
                 isSucceeded = false;
@@ -457,13 +482,16 @@ public:
 
         if (isSucceeded) {
             isSucceeded = this.areOriginalRatesUnchanged(
-                fromOriginal, timeFrames
+                fromOriginal, timeFrames, "補正後"
             );
         }
 
         if (isSucceeded) {
             this.elliotCurrent = this.getElliot(currentTimeFrame);
             isSucceeded = this.elliotCurrent != NULL;
+            if (!isSucceeded) {
+                this.correctionFailureReason = "補正後の基準足を取得できません。";
+            }
         }
 
         if (isSucceeded) {
@@ -797,6 +825,9 @@ public:
     
     
 private:
+    /** 直近の方向補正で最初に検出した失敗理由。 */
+    string correctionFailureReason;
+
     /** 結果を初期化して次回の通常分析に再利用する時間足別Elliot。最大8個を所有する。 */
     CArrayObj reusableElliotList;
 
@@ -824,15 +855,17 @@ private:
     TimeFrameInfoAll *timeFrameInfoAll;
 
     /**
-     * 元分析と直近2足のOHLCが一致し、再分析中にバーが切り替わっていないか確認する。
+     * 固定した観測系列は足と履歴の変化を、再取得する系列は直近2足のOHLCも確認する。
      *
      * @param fromOriginal 元分析。
      * @param fromTimeFrames 確認対象時間足。
+     * @param fromPhase 補正前または補正後。
      * @return 全時間足の入力値が一致する場合true。
      */
     bool areOriginalRatesUnchanged(
         ElliotAll *fromOriginal,
-        ENUM_TIMEFRAMES &fromTimeFrames[]
+        ENUM_TIMEFRAMES &fromTimeFrames[],
+        const string fromPhase
     ) {
         for (int i = 0; i < ArraySize(fromTimeFrames); i++) {
             Elliot *elliot = fromOriginal.getElliot(fromTimeFrames[i]);
@@ -840,21 +873,46 @@ private:
                     || elliot.marketContext.symbolName != this.marketContext.symbolName
                     || elliot.marketContext.timeFrame != fromTimeFrames[i]
                     || elliot.getLatestWave() == NULL || elliot.getLatestPoint() == NULL) {
+                this.correctionFailureReason = fromPhase + " " + TimeUtil::convertTimeFrameToString(fromTimeFrames[i])
+                    + " の元波動が不足しています。";
                 this.logger.error(__FUNCTION__, "original timeframe analysis is incomplete.");
                 return false;
+            }
+
+            ZigZagPriceData *prices = elliot.getObservationPrices();
+            if (prices != NULL) {
+                if (!prices.matches(elliot.marketContext) || !prices.isCurrent()
+                        || prices.getTime(0) != elliot.currentOhlcBarTime
+                        || prices.getTime(1) != elliot.previousOhlcBarTime
+                        || iTime(this.marketContext.symbolName, fromTimeFrames[i], 1) != elliot.previousOhlcBarTime) {
+                    this.correctionFailureReason = fromPhase + " " + TimeUtil::convertTimeFrameToString(fromTimeFrames[i])
+                        + " の固定系列と足時刻または履歴本数が一致しません。";
+
+                    return false;
+                }
+
+                continue;
             }
 
             MqlRates rates[];
             ArraySetAsSeries(rates, true);
             if (CopyRates(this.marketContext.symbolName, fromTimeFrames[i], 0, 2, rates) != 2) {
+                this.correctionFailureReason = fromPhase + " " + TimeUtil::convertTimeFrameToString(fromTimeFrames[i])
+                    + " の照合用価格を取得できません。";
                 this.logger.error(__FUNCTION__, "CopyRates failed while checking correction input.");
                 return false;
             }
 
             if (rates[0].time <= 0 || rates[1].time <= 0
                     || rates[0].time != elliot.currentOhlcBarTime
-                    || rates[1].time != elliot.previousOhlcBarTime
-                    || rates[0].open != elliot.currentOhlcInfo.open
+                    || rates[1].time != elliot.previousOhlcBarTime) {
+                this.correctionFailureReason = fromPhase + " " + TimeUtil::convertTimeFrameToString(fromTimeFrames[i])
+                    + " の足時刻が変わりました。";
+
+                return false;
+            }
+
+            if (rates[0].open != elliot.currentOhlcInfo.open
                     || rates[0].high != elliot.currentOhlcInfo.high
                     || rates[0].low != elliot.currentOhlcInfo.low
                     || rates[0].close != elliot.currentOhlcInfo.close
@@ -862,6 +920,8 @@ private:
                     || rates[1].high != elliot.previousOhlcInfo.high
                     || rates[1].low != elliot.previousOhlcInfo.low
                     || rates[1].close != elliot.previousOhlcInfo.close) {
+                this.correctionFailureReason = fromPhase + " " + TimeUtil::convertTimeFrameToString(fromTimeFrames[i])
+                    + " のOHLCが変わりました。";
                 if (this.logger.isDebugOutputEnabled()) {
                     this.logger.debug(__FUNCTION__, StringFormat(
                         "correction input changed. timeFrame=%s",
@@ -986,8 +1046,9 @@ private:
      *
      * 全対象時間足を生成できた場合にisAnalysisSucceededをtrueへ設定し、
      * 現在時間足に対応するelliotCurrentを保持する。
+     * @param fromKeepPrices M5観測の方向補正用に価格系列を残す場合true。
      */
-    void setElliotAll() {
+    void setElliotAll(const bool fromKeepPrices = false) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         CArrayObj *timeFrameInfoList = &(timeFrameInfoAll.timeFrameInfoList);
@@ -1015,7 +1076,7 @@ private:
             if (timeFrameInfo.isElliotTarget) {
                 countTarget++;
                 
-                Elliot *elliot = this.setElliot(timeFrameInfo.timeFrame);
+                Elliot *elliot = this.setElliot(timeFrameInfo.timeFrame, fromKeepPrices);
                 
                 if (elliot == NULL) {
                     break;
@@ -1043,9 +1104,10 @@ private:
      * 指定時間足のElliotを再利用または生成し、今回の直上位足と連携して分析する。
      *
      * @param fromTimeFrame 分析対象時間足
+     * @param fromKeepPrices 観測の価格系列を保持する場合true。
      * @return 生成したElliot。分析失敗時NULL。成功時の所有権は呼び出し側へ移る
      */
-    Elliot *setElliot(ENUM_TIMEFRAMES fromTimeFrame) {
+    Elliot *setElliot(ENUM_TIMEFRAMES fromTimeFrame, const bool fromKeepPrices) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         
         if (this.logger.isDebugOutputEnabled()) {
@@ -1066,7 +1128,7 @@ private:
         }
         
         
-        if (!elliot.analyze(elliotUppaer, oscillatorHandlePool)) {
+        if (!elliot.analyze(elliotUppaer, oscillatorHandlePool, fromKeepPrices)) {
             this.logger.error(__FUNCTION__, StringFormat("elliot.analyze false timeFrame = %s", TimeUtil::convertTimeFrameToString(fromTimeFrame)));
 
             delete elliot;

@@ -43,7 +43,8 @@ globalThis.M5ObservationCorrectionItem=class {
 globalThis.M5DirectionCorrectionResult=class {};
 globalThis.CurrencyStrengthExecutionInfo=class {reset(){}};
 globalThis.JpyPipConversion=class {};
-globalThis.ElliotAll=class {constructor(market){this.marketContext=market;}};
+globalThis.ElliotAll=class {constructor(market){this.marketContext=market;}
+ getCorrectionFailureReason(){return scenario.failureReason||'';}};
 globalThis.ZeroMemory=record=>{record.original.clear();record.corrected.clear();};
 globalThis.TimeUtil={convertTimeFrameToString:()=> 'H1'};
 let scenario,bar,clock,buildCalls,analyzeCalls;
@@ -165,6 +166,14 @@ class CorrectionBoundaryTests(unittest.TestCase):
         self.assertEqual(results[3]['analyzeCalls'], 0)
         self.assertEqual(results[1]['item']['record']['barTime'], 600)
         self.assertEqual(results[1]['item']['record']['corrected']['barTime'], 600)
+
+    def test_failure_reason_is_captured_before_release_and_boundary_takes_priority(self):
+        reason = '補正前 H1 のOHLCが変わりました。'
+        failed = dict(state='REQUIRED', analysisFails=True, failureReason=reason)
+        direct, changed = capture_scenarios([failed, dict(failed, stage='analysis', nextBar=600)])
+        self.assertEqual(direct['item']['record']['reason'], reason)
+        self.assertEqual(direct['item']['record']['state'], 'ANALYSIS_FAILED')
+        self.assert_boundary_failure(changed)
 
     def test_no_correction_and_failed_analysis_still_check_boundary(self):
         scenarios = [{'state': state, 'stage': 'resolve', 'nextBar': 600}

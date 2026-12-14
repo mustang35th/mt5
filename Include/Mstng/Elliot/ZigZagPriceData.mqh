@@ -11,7 +11,7 @@
 
 /**
  * 1回の時間足別波動分析で共有する価格系列。
- * ZigZag計算・補完・補正が同じ取得範囲を再利用し、分析をまたいで保持しない。
+ * M5観測では元波動と直後の方向補正で共有し、次の分析には持ち越さない。
  */
 class ZigZagPriceData {
 public:
@@ -29,6 +29,34 @@ public:
         ArrayFree(this.rates);
         this.loadedCount = 0;
         this.availableBars = 0;
+        this.observation = false;
+        this.requestedCount = 0;
+        this.originalCount = 0;
+        this.failure = "";
+    }
+
+    /**
+     * 観測のOHLCを取得した時点の直近2足を、波動計算にも使う。
+     */
+    void beginObservation(const MqlRates &fromCurrent, const MqlRates &fromPrevious) {
+        this.clear();
+        this.observation = true;
+        this.currentBar = fromCurrent;
+        this.previousBar = fromPrevious;
+    }
+
+    /**
+     * 元観測の波動計算に使用した価格が固定済みか返す。
+     */
+    bool isFrozen() {
+        return this.observation && this.loadedCount > 0;
+    }
+
+    /**
+     * 固定系列を参照できなかった理由を返す。
+     */
+    string getFailure() {
+        return this.failure;
     }
 
     /**
@@ -36,7 +64,30 @@ public:
      * @return 有効な取得本数。失敗時は0。
      */
     int load(MarketContext &fromMarketContext, int fromCount) {
-        this.clear();
+        if (this.isFrozen()) {
+            this.failure = "";
+            if (!this.matches(fromMarketContext) || !this.isCurrent()) {
+                this.failure = "固定した価格系列の銘柄・時間足または履歴が変わりました。";
+
+                return 0;
+            }
+
+            // 元分析が部分取得の場合も、同じ要求には同じ本数を返す。
+            if (fromCount == this.requestedCount) {
+                return this.originalCount;
+            }
+
+            if (!this.extendHistory(fromCount)) {
+                return 0;
+            }
+
+            return fromCount;
+        }
+
+        if (!this.observation) {
+            this.clear();
+        }
+
         this.marketContext = fromMarketContext;
         if (fromCount <= 0 || !ArraySetAsSeries(this.rates, true)) {
             return 0;
@@ -48,6 +99,20 @@ public:
             this.clear();
 
             return 0;
+        }
+
+        if (this.observation) {
+            if (copied < 2 || this.rates[0].time != this.currentBar.time
+                    || this.rates[1].time != this.previousBar.time) {
+                this.clear();
+
+                return 0;
+            }
+
+            this.rates[0] = this.currentBar;
+            this.rates[1] = this.previousBar;
+            this.requestedCount = fromCount;
+            this.originalCount = copied;
         }
 
         this.loadedCount = copied;
@@ -92,6 +157,23 @@ public:
     bool hasRange(int fromStart, int fromCount) {
         return fromStart >= 0 && fromCount > 0 && fromStart < this.loadedCount
             && fromCount <= this.loadedCount - fromStart;
+    }
+
+    /**
+     * 上位足のポイント補正で不足した過去の確定足も同じ系列に連結する。
+     */
+    bool canCorrectRange(const int fromStart, const int fromCount) {
+        if (!this.isFrozen() || this.hasRange(fromStart, fromCount)) {
+            return true;
+        }
+
+        if (fromStart < 0 || fromCount <= 0 || fromStart > this.availableBars - fromCount) {
+            this.failure = "上位足ポイントの補正区間が履歴の範囲外です。";
+
+            return false;
+        }
+
+        return this.extendHistory(fromStart + fromCount);
     }
 
     /**
@@ -156,6 +238,24 @@ private:
     /** この分析だけが所有する価格系列。添字0が最新足。 */
     MqlRates rates[];
 
+    /** M5観測から直後の方向補正まで同じ系列を使う場合true。 */
+    bool observation;
+
+    /** 元分析が要求した本数。 */
+    int requestedCount;
+
+    /** 初回の実取得本数。補正用に過去へ拡張しても変えない。 */
+    int originalCount;
+
+    /** 観測時点の現在足。 */
+    MqlRates currentBar;
+
+    /** 観測時点の直前足。 */
+    MqlRates previousBar;
+
+    /** 方向補正での固定系列の参照失敗理由。 */
+    string failure;
+
     /** 取得対象の市場。 */
     MarketContext marketContext;
 
@@ -164,6 +264,78 @@ private:
 
     /** 取得直後の履歴本数。 */
     int availableBars;
+
+    /**
+     * 方向補正で上位波の起点が遡った場合だけ、未取得の古い確定足を追加する。
+     * 取得済みの足は再照会せず、連結失敗時も元の系列を残す。
+     */
+    bool extendHistory(const int fromCount) {
+        if (fromCount <= 0 || fromCount > this.availableBars || !this.isCurrent()) {
+            this.failure = "補正に必要な履歴が不足、または足が切り替わりました。";
+
+            return false;
+        }
+
+        if (fromCount <= this.loadedCount) {
+            return true;
+        }
+
+        int missing = fromCount - this.loadedCount;
+        MqlRates older[];
+        if (!ArraySetAsSeries(older, true)
+                || CopyRates(this.marketContext.symbolName, this.marketContext.timeFrame,
+                    this.loadedCount, missing, older) != missing || !this.isCurrent()) {
+            this.failure = "補正に必要な過去の確定足を取得できません。";
+
+            return false;
+        }
+
+        datetime previousTime = this.rates[this.loadedCount - 1].time;
+        for (int i = 0; i < missing; i++) {
+            if (older[i].time <= 0 || older[i].time >= previousTime) {
+                this.failure = "追加した履歴の足時刻が不正です。";
+
+                return false;
+            }
+
+            previousTime = older[i].time;
+        }
+
+        // 系列の添字を明示して元観測の直後に古い足を連結する。
+        MqlRates combined[];
+        if (ArrayResize(combined, fromCount) != fromCount || !ArraySetAsSeries(combined, true)) {
+            this.failure = "価格系列の拡張領域を確保できません。";
+
+            return false;
+        }
+
+        for (int i = 0; i < this.loadedCount; i++) {
+            combined[i] = this.rates[i];
+        }
+
+        for (int i = 0; i < missing; i++) {
+            combined[this.loadedCount + i] = older[i];
+        }
+
+        if (!ArraySwap(this.rates, combined)) {
+            this.failure = "追加した履歴を価格系列に反映できません。";
+
+            return false;
+        }
+
+        if (!ArraySetAsSeries(this.rates, true) || this.rates[0].time != this.currentBar.time
+                || this.rates[fromCount - 1].time != previousTime) {
+            ArraySwap(this.rates, combined);
+            ArraySetAsSeries(this.rates, true);
+            this.failure = "拡張後の系列の並びが不正です。";
+
+            return false;
+        }
+
+        this.loadedCount = fromCount;
+
+        return true;
+    }
 };
 
 #endif
