@@ -20,7 +20,7 @@ def text_cache_fixture():
     body = body.replace("struct ElliotWaveLabelText", "public struct ElliotWaveLabelText")
     body = body.replace("class ElliotWaveLabelTextCache {", "public class ElliotWaveLabelTextCache : MqlApi {")
     body = body.replace("public:", "").replace("private:", "").replace("const ", "")
-    body = body.replace("datetime ", "long ").replace("ElliotWaveLabelText &fromEntry", "ElliotWaveLabelText fromEntry")
+    body = body.replace("datetime ", "long ")
     body = body.replace("ElliotWaveLabelText entries[];", "ElliotWaveLabelText[] entries=new ElliotWaveLabelText[0];")
     body = body.replace("ArrayResize(this.entries,", "ArrayResize(ref this.entries,")
     body = body.replace("ArrayFree(this.entries)", "ArrayFree(ref this.entries)")
@@ -196,6 +196,11 @@ public class Fixture {
   point.marketContext.digits=5;point.marketContext.timeFrameLabel="M15";point.subElliotLabel=null;
   cache.begin();string changed=cache.resolve(point,true);
   if(changed!="M15 ▼3[5][F61.8%]<12.3p>151.23400")throw new Exception(changed);
+  point.barTime+=300;point.isPeak=true;point.elliotIndex++;
+  if(cache.matchesPoint(0,point,true))throw new Exception("stale placement");
+  cache.begin();
+  if(cache.resolve(point,true)!=changed || !cache.matchesPoint(0,point,true))throw new Exception("placement refresh");
+  if(cache.matchesPoint(-1,point,true) || cache.matchesPoint(1,point,true))throw new Exception("invalid position");
   point.subElliotLabel="";cache.begin();
   if(cache.resolve(point,true)!=ElliotWaveLabelTextCache.format(point,true))throw new Exception("subwave separator");
   cache.begin();

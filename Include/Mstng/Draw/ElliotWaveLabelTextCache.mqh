@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_DRAW_ELLIOT_WAVE_LABEL_TEXT_CACHE_MQH
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_TEXT_CACHE_MQH
 
@@ -66,6 +67,59 @@ struct ElliotWaveLabelText {
 
     /** 親情報と未確定記号を追加する前の本文。 */
     string text;
+
+    /**
+     * 位置と親区間は本文を再利用する場合も最新値で照合する。
+     */
+    bool matchesPlacement(ZigZagPoint *fromPoint) const {
+        return this.barTime == fromPoint.barTime && this.peak == fromPoint.isPeak
+            && this.elliotIndex == fromPoint.elliotIndex;
+    }
+
+    /**
+     * 本文の更新とは独立して配置情報を記録する。
+     */
+    void capturePlacement(ZigZagPoint *fromPoint) {
+        this.barTime = fromPoint.barTime;
+        this.peak = fromPoint.isPeak;
+        this.elliotIndex = fromPoint.elliotIndex;
+    }
+
+    /**
+     * ポイントの簡易表示・再カウント前の波番号・F／FE・値幅・価格の入力を照合する。
+     */
+    bool matchesText(ZigZagPoint *fromPoint, const bool fromUpper, const string fromTrend) const {
+        return this.rate == fromPoint.rate && this.pipsDiff == fromPoint.pipsDiff
+            && this.digits == fromPoint.marketContext.digits
+            && this.orgElliotIndex == fromPoint.orgElliotIndex
+            && this.fibonacciPercent == fromPoint.fibonacciPercent
+            && this.fibonacciExpansionPercent == fromPoint.fibonacciExpansionPercent
+            && this.upper == fromUpper && (!fromUpper || this.timeFrameLabel == fromPoint.marketContext.timeFrameLabel)
+            && this.added == fromPoint.isAddedPoint && this.trendLabel == fromTrend
+            && this.elliotLabel == fromPoint.elliotLabel && this.orgElliotLabel == fromPoint.orgElliotLabel
+            && this.hasSubLabel == (fromPoint.subElliotLabel != NULL)
+            && this.subElliotLabel == fromPoint.subElliotLabel;
+    }
+
+    /**
+     * 本文が変わったときに限り、照合に使う入力値を記録する。
+     */
+    void captureText(ZigZagPoint *fromPoint, const bool fromUpper, const string fromTrend) {
+        this.upper = fromUpper;
+        this.timeFrameLabel = fromPoint.marketContext.timeFrameLabel;
+        this.digits = fromPoint.marketContext.digits;
+        this.added = fromPoint.isAddedPoint;
+        this.trendLabel = fromTrend;
+        this.elliotLabel = fromPoint.elliotLabel;
+        this.hasSubLabel = fromPoint.subElliotLabel != NULL;
+        this.subElliotLabel = fromPoint.subElliotLabel;
+        this.orgElliotLabel = fromPoint.orgElliotLabel;
+        this.orgElliotIndex = fromPoint.orgElliotIndex;
+        this.fibonacciPercent = fromPoint.fibonacciPercent;
+        this.fibonacciExpansionPercent = fromPoint.fibonacciExpansionPercent;
+        this.pipsDiff = fromPoint.pipsDiff;
+        this.rate = fromPoint.rate;
+    }
 };
 
 /**
@@ -112,19 +166,12 @@ public:
      * 本文に加え、配置・親区間に使用するポイント情報を照合する。
      */
     bool matchesPoint(const int fromIndex, ZigZagPoint *fromPoint, const bool fromUpper) {
-        if (fromIndex >= ArraySize(this.entries) || fromPoint == NULL
-                || this.entries[fromIndex].barTime != fromPoint.barTime
-                || this.entries[fromIndex].peak != fromPoint.isPeak
-                || this.entries[fromIndex].elliotIndex != fromPoint.elliotIndex) {
+        if (fromIndex < 0 || fromIndex >= ArraySize(this.entries) || fromPoint == NULL) {
             return false;
         }
 
-        string trend = "";
-        if (fromPoint.parentWave != NULL) {
-            trend = fromPoint.parentWave.trendLabel;
-        }
-
-        return matches(this.entries[fromIndex], fromPoint, fromUpper, trend);
+        return this.entries[fromIndex].matchesPlacement(fromPoint)
+            && this.entries[fromIndex].matchesText(fromPoint, fromUpper, getTrendLabel(fromPoint));
     }
 
     /**
@@ -136,38 +183,19 @@ public:
             return format(fromPoint, fromUpper);
         }
 
-        string trend = "";
-        if (fromPoint.parentWave != NULL) {
-            trend = fromPoint.parentWave.trendLabel;
-        }
-
         int count = ArraySize(this.entries);
         if (index > count || (index == count && ArrayResize(this.entries, index + 1, 31) != index + 1)) {
             // 確保失敗後は未設定の要素を作らず、次回の描画で再試行する。
             return format(fromPoint, fromUpper);
         }
 
-        this.entries[index].barTime = fromPoint.barTime;
-        this.entries[index].peak = fromPoint.isPeak;
-        this.entries[index].elliotIndex = fromPoint.elliotIndex;
-        if (index < count && matches(this.entries[index], fromPoint, fromUpper, trend)) {
+        this.entries[index].capturePlacement(fromPoint);
+        string trend = getTrendLabel(fromPoint);
+        if (index < count && this.entries[index].matchesText(fromPoint, fromUpper, trend)) {
             return this.entries[index].text;
         }
 
-        this.entries[index].upper = fromUpper;
-        this.entries[index].timeFrameLabel = fromPoint.marketContext.timeFrameLabel;
-        this.entries[index].digits = fromPoint.marketContext.digits;
-        this.entries[index].added = fromPoint.isAddedPoint;
-        this.entries[index].trendLabel = trend;
-        this.entries[index].elliotLabel = fromPoint.elliotLabel;
-        this.entries[index].hasSubLabel = fromPoint.subElliotLabel != NULL;
-        this.entries[index].subElliotLabel = fromPoint.subElliotLabel;
-        this.entries[index].orgElliotLabel = fromPoint.orgElliotLabel;
-        this.entries[index].orgElliotIndex = fromPoint.orgElliotIndex;
-        this.entries[index].fibonacciPercent = fromPoint.fibonacciPercent;
-        this.entries[index].fibonacciExpansionPercent = fromPoint.fibonacciExpansionPercent;
-        this.entries[index].pipsDiff = fromPoint.pipsDiff;
-        this.entries[index].rate = fromPoint.rate;
+        this.entries[index].captureText(fromPoint, fromUpper, trend);
         this.entries[index].text = format(fromPoint, fromUpper);
 
         return this.entries[index].text;
@@ -207,20 +235,14 @@ private:
     int nextIndex;
 
     /**
-     * ポイントの簡易表示・再カウント前の波番号・F／FE・値幅・価格の入力を照合する。
+     * 親Waveへの参照を保持せず、本文に付ける方向記号だけを取得する。
      */
-    static bool matches(const ElliotWaveLabelText &fromEntry, ZigZagPoint *fromPoint,
-            const bool fromUpper, const string fromTrend) {
-        return fromEntry.rate == fromPoint.rate && fromEntry.pipsDiff == fromPoint.pipsDiff
-            && fromEntry.digits == fromPoint.marketContext.digits
-            && fromEntry.orgElliotIndex == fromPoint.orgElliotIndex
-            && fromEntry.fibonacciPercent == fromPoint.fibonacciPercent
-            && fromEntry.fibonacciExpansionPercent == fromPoint.fibonacciExpansionPercent
-            && fromEntry.upper == fromUpper && (!fromUpper || fromEntry.timeFrameLabel == fromPoint.marketContext.timeFrameLabel)
-            && fromEntry.added == fromPoint.isAddedPoint && fromEntry.trendLabel == fromTrend
-            && fromEntry.elliotLabel == fromPoint.elliotLabel && fromEntry.orgElliotLabel == fromPoint.orgElliotLabel
-            && fromEntry.hasSubLabel == (fromPoint.subElliotLabel != NULL)
-            && fromEntry.subElliotLabel == fromPoint.subElliotLabel;
+    static string getTrendLabel(ZigZagPoint *fromPoint) {
+        if (fromPoint.parentWave == NULL) {
+            return "";
+        }
+
+        return fromPoint.parentWave.trendLabel;
     }
 };
 
