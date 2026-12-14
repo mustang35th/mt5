@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_chart_view_cache import direct_view_reads
-from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 from test_wave_draw_timing import label_fixture
 from test_m5_observation_marker_rates import position_cache_fixture
 
@@ -13,6 +13,10 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def label_cache_fixture():
     source = (DRAW / "ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
+    index = (DRAW / "ElliotLabelPositionIndex.mqh").read_text(encoding="utf-8-sig")
+    scale = (DRAW / "ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
+    index_methods = extracted_methods(index, (
+        "reset", "first", "nextCandidate", "markUsed", "allocate", "rebuildIndex", "bucket", "link"))
     prepare = direct_view_reads(method(source, "begin"))
     prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
     project = method(source, "project").replace("this.points.get(i, fromTime, fromPrice, fromX, fromY)",
@@ -23,30 +27,35 @@ def label_cache_fixture():
                               "ChartTimePriceToXY(0, 0, fromTime, fromPrice, out fromX, out fromY)")
     offset = method(source, "offsetPrice").replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
     offset = offset.replace("calculateRowPrice(targetY, fromPrice)", "calculateRowPrice(targetY, out fromPrice)")
-    prepare_scale = method(source, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
-    capacity = re.search(r'ElliotLabelOffset offsets\[(\d+)\]', source)[1]
+    prepare_scale = method(scale, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
+    capacity = re.search(r'ELLIOT_LABEL_POSITION_CAPACITY (\d+)', index)[1]
     slots = re.search(r'int rowKeys\[(\d+)\]', source)[1]
     price_range = method(source, "getPriceRange").replace("fromMinimum, fromMaximum)", "ref fromMinimum, ref fromMaximum)")
-    buckets = re.search(r'int heads\[(\d+)\]', source)[1]
+    buckets = re.search(r'int heads\[(\d+)\]', index)[1]
     marker = position_cache_fixture()
     return r'''
 public class LabelPositions : Chart {
 ''' + marker[marker.index(" public class MarkerPositionCache"):]+ r'''
- struct ElliotLabelOffset {public bool ready,used;public int distance,next,timeFrame;public double price;}
+ struct ElliotLabelOffset {public bool ready;public int distance,timeFrame;public double price;}
  public MarkerPositionCache points=new MarkerPositionCache();
  ElliotLabelOffset[] offsets=new ElliotLabelOffset[''' + capacity + r'''];
  const int slots=''' + slots + r''';
  int[] rowKeys=new int[slots];double[] rowPrices=new double[slots];
- long latestBar;int barCount,nextIndex,chartWidth,chartHeight,firstFree;
+ long latestBar;int barCount,chartWidth,chartHeight;
+ PositionIndex positionIndex=new PositionIndex();
+ class PositionIndex {
+ int nextIndex,firstFree;
+ int[] links=new int[''' + capacity + r'''];
+ bool[] used=new bool[''' + capacity + r'''];
  int[] heads=new int[''' + buckets + r'''];
- void rebuildIndex(){
-''' + method(source, "rebuildIndex") + r'''}
- void ArrayInitialize(int[] values,int value){for(int i=0;i<values.Length;i++)values[i]=value;}
+''' + index_methods + r'''
+ }
+ static void ArrayInitialize(int[] values,int value){for(int i=0;i<values.Length;i++)values[i]=value;}
  public bool getPriceRange(ref long fromHeight,ref double fromMinimum,ref double fromMaximum){
 ''' + price_range + r'''}
  public long latest=600,width=1000,height=501;public int count=10000;
  const int _Symbol=1,_Period=5,CHART_WIDTH_IN_PIXELS=1,CHART_HEIGHT_IN_PIXELS=2;
- int ArraySize<T>(T[] values){return values.Length;}
+ static int ArraySize<T>(T[] values){return values.Length;}
  long iTime(int symbol,int frame,int shift){return latest;}
  int Bars(int symbol,int frame){return count;}
  bool ChartGetInteger(int chart,int field,int window,out long value){value=field==1?width:height;return true;}
@@ -55,18 +64,24 @@ public class LabelPositions : Chart {
  public void clear(){
 ''' + method(source, "clear") + r'''}
  bool conversionFailed;
+ PriceScale priceScale=new PriceScale();
+ class PriceScale {
+ int chartHeight;
  int scaleMatches,firstRow,lastRow;
  double topPrice,rowStep;
  const int _Digits=3;
  const double _Point=0.001;
  bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
- void preparePriceScale(){
+ public void disable(){
+''' + method(scale, "disable") + r'''}
+ public void preparePriceScale(MarkerPositionCache fromPoints,int fromHeight){
 ''' + prepare_scale + r'''}
- void verifyRowPrice(int fromRow,double fromPrice){
-''' + method(source, "verifyRowPrice").replace("MathMin(", "Math.Min(").replace("MathMax(", "Math.Max(") + r'''}
- bool calculateRowPrice(int fromRow,out double fromPrice){
+ public void verifyRowPrice(int fromRow,double fromPrice){
+''' + method(scale, "verifyRowPrice").replace("MathMin(", "Math.Min(").replace("MathMax(", "Math.Max(") + r'''}
+ public bool calculateRowPrice(int fromRow,out double fromPrice){
   fromPrice=0;
-''' + method(source, "calculateRowPrice").replace("MathAbs(", "Math.Abs(") + r'''}
+''' + method(scale, "calculateRowPrice").replace("MathAbs(", "Math.Abs(") + r'''}
+ }
  WaveDrawTiming timing;
  bool projectPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
 ''' + point + r'''}
