@@ -466,8 +466,19 @@ def strength_fixture():
     ))
 
 
+def observation_columns():
+    source = READER.with_name("M5ObservationColumn.mqh").read_text(encoding="utf-8-sig")
+    return {name: int(value) for name, value in re.findall(r"(M5_OBS_COL_\w+)\s*=\s*(\d+)", source)}
+
+
+def resolve_observation_columns(source):
+    columns = observation_columns()
+    return re.sub(r"\bM5_OBS_COL_\w+\b", lambda match: str(columns[match[0]]), source)
+
+
 def reader_value_methods(source, extra_names=()):
     """Keep validation branches; adapt references and stub only the MT5 column API."""
+    source = resolve_observation_columns(source)
     names = ("readFrameDetails", "readOptionalFlag", "readOptionalInteger", "readOptionalSignedInteger", "readOptionalDouble",
              "readFlag", "readLongValue", "readDoubleValue", "readOptionalTime", "readTimeValue") + extra_names
     references = {"DatabaseColumnLong": [2], "DatabaseColumnDouble": [2], "DatabaseColumnText": [2]}
@@ -555,6 +566,20 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
     def rows(self, run=1, start=BASE_TIME, end=BASE_TIME + 300, known=BASE_TIME + 10000,
              symbol="EURUSD", mode="LIVE", server="Fixture-Server"):
         return self.database.execute(self.queries()["records"], (run, symbol, mode, server, start, end, known)).fetchall()
+
+    def test_projection_columns_match_saved_identity_and_detail_offsets(self):
+        columns = observation_columns()
+        queries = self.queries()
+        for query, prefix, size in (("markers", "MARKER", 27), ("records", "DETAIL", 58)):
+            cursor = self.database.execute(queries[query], (1, "EURUSD", "LIVE", "Fixture-Server",
+                                                            BASE_TIME, BASE_TIME + 300, BASE_TIME + 10000))
+            self.assertEqual(len(cursor.description), size)
+            self.assertEqual(columns[f"M5_OBS_COL_{prefix}_HASH"], size - 2)
+            self.assertEqual(columns[f"M5_OBS_COL_{prefix}_RUN_UID"], size - 1)
+            self.assertEqual(cursor.description[-1][0], "original_run_uid")
+        self.assertEqual(columns["M5_OBS_COL_JPY_START"], 38)
+        self.assertEqual(columns["M5_OBS_COL_PARENT_STATUS"], 44)
+        self.assertEqual(columns["M5_OBS_COL_PARENT_END_RATE"], 55)
 
     def test_markers_and_one_bar_details_share_run_cutoff_and_identity(self):
         self.allow_legacy_overlaps()
@@ -927,7 +952,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
 
     def test_direct_restore_reserves_capacity_and_keeps_record_boundaries(self):
         source = READER.read_text(encoding="utf-8-sig")
-        methods = extracted_methods(source, ("appendRow", "readFrame"))
+        methods = extracted_methods(resolve_observation_columns(source), ("appendRow", "readFrame"))
         methods = methods.replace("DATABASE_FIELD_TYPE_null", "DATABASE_FIELD_TYPE_NULL")
         methods = re.sub(r"readLongValue\(fromRequest, (\d+), (\w+)\)", r"readLongValue(fromRequest, \1, ref \2)", methods)
         fixture = r'''

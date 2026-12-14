@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
+#include <Mstng\Database\Query\M5ObservationColumn.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
@@ -678,7 +679,7 @@ private:
             const string fromAnalysisVersion, const string fromAnalysisHash,
             M5ObservationHistoryRecord &fromRecords[], string &fromError, const bool fromMarkersOnly) {
         long observationId = 0;
-        if (!this.readLongValue(fromRequest, 0, observationId) || observationId <= 0) {
+        if (!this.readLongValue(fromRequest, M5_OBS_COL_ID, observationId) || observationId <= 0) {
             fromError = "M5観測IDが不正です。";
 
             return false;
@@ -720,7 +721,7 @@ private:
             count++;
         }
 
-        if (DatabaseColumnType(fromRequest, 6) == DATABASE_FIELD_TYPE_NULL) {
+        if (DatabaseColumnType(fromRequest, M5_OBS_COL_FRAME_ID) == DATABASE_FIELD_TYPE_NULL) {
             return true;
         }
 
@@ -739,26 +740,26 @@ private:
         string capturePhase = "";
         string analysisVersion = "";
         string analysisHash = "";
-        if (!this.readLongValue(fromRequest, 0, fromRecord.id)
-                || !this.readLongValue(fromRequest, 1, fromRecord.runId)
+        if (!this.readLongValue(fromRequest, M5_OBS_COL_ID, fromRecord.id)
+                || !this.readLongValue(fromRequest, M5_OBS_COL_RUN_ID, fromRecord.runId)
                 || fromRecord.runId <= 0 || fromRecord.runId > fromRunId
-                || !this.readTimeValue(fromRequest, 2, fromRecord.barTime) || fromRecord.barTime <= 0
+                || !this.readTimeValue(fromRequest, M5_OBS_COL_BAR_TIME, fromRecord.barTime) || fromRecord.barTime <= 0
                 || fromRecord.barTime > fromKnownTime
-                || !this.readOptionalTime(fromRequest, 3, fromRecord.jstTime)
-                || !this.readOptionalTime(fromRequest, 4, fromRecord.captureTime)
+                || !this.readOptionalTime(fromRequest, M5_OBS_COL_JST_TIME, fromRecord.jstTime)
+                || !this.readOptionalTime(fromRequest, M5_OBS_COL_CAPTURE_TIME, fromRecord.captureTime)
                 || fromRecord.captureTime > fromKnownTime
-                || !this.readLongValue(fromRequest, 19, anchorTimeFrame) || anchorTimeFrame != PERIOD_M5
-                || !this.readTextValue(fromRequest, 20, capturePhase) || capturePhase != "BAR_OPEN_FIRST_SUCCESS"
-                || !this.readLongValue(fromRequest, 21, timeFrameCount) || timeFrameCount != 7
-                || !this.readTextValue(fromRequest, 22, analysisVersion) || analysisVersion != fromAnalysisVersion
-                || !this.readTextValue(fromRequest, 23, analysisHash) || analysisHash != fromAnalysisHash) {
+                || !this.readLongValue(fromRequest, M5_OBS_COL_ANCHOR_TIME_FRAME, anchorTimeFrame) || anchorTimeFrame != PERIOD_M5
+                || !this.readTextValue(fromRequest, M5_OBS_COL_CAPTURE_PHASE, capturePhase) || capturePhase != "BAR_OPEN_FIRST_SUCCESS"
+                || !this.readLongValue(fromRequest, M5_OBS_COL_FRAME_COUNT, timeFrameCount) || timeFrameCount != 7
+                || !this.readTextValue(fromRequest, M5_OBS_COL_ANALYSIS_VERSION, analysisVersion) || analysisVersion != fromAnalysisVersion
+                || !this.readTextValue(fromRequest, M5_OBS_COL_ANALYSIS_HASH, analysisHash) || analysisHash != fromAnalysisHash) {
             fromError = "M5観測の保存時刻・Run・分析情報が不正です。";
 
             return false;
         }
 
-        if (DatabaseColumnType(fromRequest, 5) != DATABASE_FIELD_TYPE_NULL
-                && (!this.readLongValue(fromRequest, 5, metricsCount) || metricsCount < 0 || metricsCount > 1)) {
+        if (DatabaseColumnType(fromRequest, M5_OBS_COL_METRICS_COUNT) != DATABASE_FIELD_TYPE_NULL
+                && (!this.readLongValue(fromRequest, M5_OBS_COL_METRICS_COUNT, metricsCount) || metricsCount < 0 || metricsCount > 1)) {
             fromError = "M5観測の取得品質行が重複または不正です。";
 
             return false;
@@ -771,9 +772,11 @@ private:
         }
 
         // 末尾2列の照合キーは詳細31列を省いた一覧でも取得する。
-        int hashColumn = 56;
+        int hashColumn = M5_OBS_COL_DETAIL_HASH;
+        int uidColumn = M5_OBS_COL_DETAIL_RUN_UID;
         if (fromMarkersOnly) {
-            hashColumn = 25;
+            hashColumn = M5_OBS_COL_MARKER_HASH;
+            uidColumn = M5_OBS_COL_MARKER_RUN_UID;
         }
 
         if (DatabaseColumnType(fromRequest, hashColumn) != DATABASE_FIELD_TYPE_NULL
@@ -783,8 +786,8 @@ private:
             return false;
         }
 
-        if (DatabaseColumnType(fromRequest, hashColumn + 1) != DATABASE_FIELD_TYPE_NULL
-                && !this.readTextValue(fromRequest, hashColumn + 1, fromRecord.runUid)) {
+        if (DatabaseColumnType(fromRequest, uidColumn) != DATABASE_FIELD_TYPE_NULL
+                && !this.readTextValue(fromRequest, uidColumn, fromRecord.runUid)) {
             fromError = "M5観測のRun UIDを取得できません。";
 
             return false;
@@ -792,7 +795,7 @@ private:
 
         fromRecord.isPreviousRun = fromRecord.runId < fromRunId;
         if (!fromMarkersOnly) {
-            JpyPipConversionDao::read(fromRequest, 38, fromRecord.jpyConversion);
+            JpyPipConversionDao::read(fromRequest, M5_OBS_COL_JPY_START, fromRecord.jpyConversion);
         }
 
         return true;
@@ -807,12 +810,12 @@ private:
         long timeFrame = 0;
         long order = 0;
         long anchorFlag = 0;
-        if (!this.readLongValue(fromRequest, 6, frameId) || frameId <= 0
-                || !this.readLongValue(fromRequest, 7, timeFrame)
-                || !this.readLongValue(fromRequest, 8, order) || order < 0 || order > 6
+        if (!this.readLongValue(fromRequest, M5_OBS_COL_FRAME_ID, frameId) || frameId <= 0
+                || !this.readLongValue(fromRequest, M5_OBS_COL_TIME_FRAME, timeFrame)
+                || !this.readLongValue(fromRequest, M5_OBS_COL_FRAME_ORDER, order) || order < 0 || order > 6
                 || fromRecord.frames[(int)order].timeFrame != timeFrame
                 || fromRecord.frames[(int)order].hasData
-                || !this.readLongValue(fromRequest, 24, anchorFlag)
+                || !this.readLongValue(fromRequest, M5_OBS_COL_ANCHOR_FLAG, anchorFlag)
                 || (order == 6 && anchorFlag != 1) || (order != 6 && anchorFlag != 0)) {
             fromError = "M5観測の時間足行が重複または不正です。";
 
@@ -828,13 +831,13 @@ private:
     bool restoreFrame(const int fromRequest, M5ObservationHistoryFrame &frame, string &fromError,
             const bool fromMarkersOnly) {
         long subIndex = 0;
-        if (!this.readTextValue(fromRequest, 9, frame.mainWave) || frame.mainWave == ""
-                || !this.readLongValue(fromRequest, 10, subIndex) || subIndex < 0
-                || !this.readTextValue(fromRequest, 11, frame.subWave)
-                || !this.readFlag(fromRequest, 13, frame.isUptrend)
-                || !this.readFlag(fromRequest, 14, frame.isBuy)
-                || !this.readFlag(fromRequest, 15, frame.isConfirmed)
-                || !this.readTimeValue(fromRequest, 17, frame.pointTime) || frame.pointTime <= 0) {
+        if (!this.readTextValue(fromRequest, M5_OBS_COL_MAIN_WAVE, frame.mainWave) || frame.mainWave == ""
+                || !this.readLongValue(fromRequest, M5_OBS_COL_SUB_INDEX, subIndex) || subIndex < 0
+                || !this.readTextValue(fromRequest, M5_OBS_COL_SUB_WAVE, frame.subWave)
+                || !this.readFlag(fromRequest, M5_OBS_COL_UP_TREND, frame.isUptrend)
+                || !this.readFlag(fromRequest, M5_OBS_COL_BUY, frame.isBuy)
+                || !this.readFlag(fromRequest, M5_OBS_COL_CONFIRMED, frame.isConfirmed)
+                || !this.readTimeValue(fromRequest, M5_OBS_COL_POINT_TIME, frame.pointTime) || frame.pointTime <= 0) {
             fromError = "M5観測の波動ラベル・方向・確定状態が不正です。";
 
             return false;
@@ -847,22 +850,22 @@ private:
 
             return false;
         }
-        if (DatabaseColumnType(fromRequest, 12) != DATABASE_FIELD_TYPE_NULL
-                && !this.readTextValue(fromRequest, 12, frame.originalWave)) {
+        if (DatabaseColumnType(fromRequest, M5_OBS_COL_ORIGINAL_WAVE) != DATABASE_FIELD_TYPE_NULL
+                && !this.readTextValue(fromRequest, M5_OBS_COL_ORIGINAL_WAVE, frame.originalWave)) {
             fromError = "M5観測の元主波ラベルが不正です。";
 
             return false;
         }
 
-        if (DatabaseColumnType(fromRequest, 16) != DATABASE_FIELD_TYPE_NULL
-                && !this.readFlag(fromRequest, 16, frame.isAdded)) {
+        if (DatabaseColumnType(fromRequest, M5_OBS_COL_ADDED) != DATABASE_FIELD_TYPE_NULL
+                && !this.readFlag(fromRequest, M5_OBS_COL_ADDED, frame.isAdded)) {
             fromError = "M5観測の補完ポイント状態が不正です。";
 
             return false;
         }
 
-        if (DatabaseColumnType(fromRequest, 18) != DATABASE_FIELD_TYPE_NULL) {
-            if (!this.readDoubleValue(fromRequest, 18, frame.pointRate) || frame.pointRate <= 0.0) {
+        if (DatabaseColumnType(fromRequest, M5_OBS_COL_POINT_RATE) != DATABASE_FIELD_TYPE_NULL) {
+            if (!this.readDoubleValue(fromRequest, M5_OBS_COL_POINT_RATE, frame.pointRate) || frame.pointRate <= 0.0) {
                 fromError = "M5観測のポイント価格が不正です。";
 
                 return false;
@@ -891,16 +894,16 @@ private:
      */
     bool readFrameDetails(const int fromRequest, M5ObservationHistoryFrame &fromFrame,
             string &fromError) {
-        if (!this.readOptionalFlag(fromRequest, 25, fromFrame.isEma200Buy)
-                || !this.readOptionalFlag(fromRequest, 26, fromFrame.isEma200Sell)) {
+        if (!this.readOptionalFlag(fromRequest, M5_OBS_COL_EMA200_BUY, fromFrame.isEma200Buy)
+                || !this.readOptionalFlag(fromRequest, M5_OBS_COL_EMA200_SELL, fromFrame.isEma200Sell)) {
             fromError = "M5観測のEMA200方向が不正です。";
 
             return false;
         }
 
-        if (!this.readOptionalFlag(fromRequest, 27, fromFrame.isPriceMovementValid)
-                || !this.readOptionalInteger(fromRequest, 28, 3, fromFrame.priceMovementLevel)
-                || !this.readOptionalDouble(fromRequest, 29, fromFrame.priceMovementActivityRatio,
+        if (!this.readOptionalFlag(fromRequest, M5_OBS_COL_MOVEMENT_VALID, fromFrame.isPriceMovementValid)
+                || !this.readOptionalInteger(fromRequest, M5_OBS_COL_MOVEMENT_LEVEL, 3, fromFrame.priceMovementLevel)
+                || !this.readOptionalDouble(fromRequest, M5_OBS_COL_ACTIVITY_RATIO, fromFrame.priceMovementActivityRatio,
                     fromFrame.hasPriceMovementActivityRatio)
                 || (fromFrame.hasPriceMovementActivityRatio && fromFrame.priceMovementActivityRatio < 0.0)) {
             fromError = "M5観測の値動き判定が不正です。";
@@ -908,23 +911,23 @@ private:
             return false;
         }
 
-        if (!this.readOptionalInteger(fromRequest, 30, INT_MAX, fromFrame.originalWaveIndex)
-                || !this.readOptionalInteger(fromRequest, 31, 3, fromFrame.previousMotiveSubElliotIndex)
+        if (!this.readOptionalInteger(fromRequest, M5_OBS_COL_ORIGINAL_INDEX, INT_MAX, fromFrame.originalWaveIndex)
+                || !this.readOptionalInteger(fromRequest, M5_OBS_COL_PREVIOUS_MOTIVE_SUB_INDEX, 3, fromFrame.previousMotiveSubElliotIndex)
                 || fromFrame.previousMotiveSubElliotIndex == 2
-                || !this.readOptionalDouble(fromRequest, 32, fromFrame.pointPipsDiff, fromFrame.hasPointPipsDiff)
-                || !this.readOptionalDouble(fromRequest, 33, fromFrame.pointFibonacciPercent,
+                || !this.readOptionalDouble(fromRequest, M5_OBS_COL_PIPS_DIFF, fromFrame.pointPipsDiff, fromFrame.hasPointPipsDiff)
+                || !this.readOptionalDouble(fromRequest, M5_OBS_COL_FIBONACCI, fromFrame.pointFibonacciPercent,
                     fromFrame.hasPointFibonacciPercent)
-                || !this.readOptionalDouble(fromRequest, 34, fromFrame.pointFibonacciExpansionPercent,
+                || !this.readOptionalDouble(fromRequest, M5_OBS_COL_FIBONACCI_EXPANSION, fromFrame.pointFibonacciExpansionPercent,
                     fromFrame.hasPointFibonacciExpansionPercent)
-                || !this.readOptionalTime(fromRequest, 35, fromFrame.pointJstTime)) {
+                || !this.readOptionalTime(fromRequest, M5_OBS_COL_POINT_JST_TIME, fromFrame.pointJstTime)) {
             fromError = "M5観測の元波動・値幅・フィボナッチ・日本時刻が不正です。";
 
             return false;
         }
 
-        if (!this.readOptionalSignedInteger(fromRequest, 36, fromFrame.gmmaTrendCount,
+        if (!this.readOptionalSignedInteger(fromRequest, M5_OBS_COL_GMMA_TREND, fromFrame.gmmaTrendCount,
                 fromFrame.hasGmmaTrendCount)
-                || !this.readOptionalSignedInteger(fromRequest, 37, fromFrame.gmmaCrossCount,
+                || !this.readOptionalSignedInteger(fromRequest, M5_OBS_COL_GMMA_CROSS, fromFrame.gmmaCrossCount,
                     fromFrame.hasGmmaCrossCount)) {
             fromError = "M5観測のGMMA継続数が不正です。";
 
@@ -950,11 +953,11 @@ private:
         fromFrame.parentEndTime = 0;
         fromFrame.parentStartRate = 0.0;
         fromFrame.parentEndRate = 0.0;
-        if (DatabaseColumnType(fromRequest, 44) == DATABASE_FIELD_TYPE_NULL) {
+        if (DatabaseColumnType(fromRequest, M5_OBS_COL_PARENT_STATUS) == DATABASE_FIELD_TYPE_NULL) {
             return true;
         }
 
-        if (!this.readTextValue(fromRequest, 44, fromFrame.parentInfoStatus)) {
+        if (!this.readTextValue(fromRequest, M5_OBS_COL_PARENT_STATUS, fromFrame.parentInfoStatus)) {
             return false;
         }
 
@@ -966,16 +969,16 @@ private:
         long direction = -1;
         string ratioStatus = "";
         if (fromFrame.parentInfoStatus != "AVAILABLE"
-                || !this.readLongValue(fromRequest, 45, waveIndex) || waveIndex < 1 || waveIndex > INT_MAX
-                || !this.readTextValue(fromRequest, 46, fromFrame.parentWaveLabel) || fromFrame.parentWaveLabel == ""
-                || !this.readLongValue(fromRequest, 47, direction) || direction < -1 || direction > 1
-                || !this.readDoubleValue(fromRequest, 48, fromFrame.parentPipsDiff) || fromFrame.parentPipsDiff < 0.0
-                || !this.readTextValue(fromRequest, 49, ratioStatus)
-                || !this.readTimeValue(fromRequest, 52, fromFrame.parentStartTime) || fromFrame.parentStartTime <= 0
-                || !this.readTimeValue(fromRequest, 53, fromFrame.parentEndTime)
+                || !this.readLongValue(fromRequest, M5_OBS_COL_PARENT_INDEX, waveIndex) || waveIndex < 1 || waveIndex > INT_MAX
+                || !this.readTextValue(fromRequest, M5_OBS_COL_PARENT_LABEL, fromFrame.parentWaveLabel) || fromFrame.parentWaveLabel == ""
+                || !this.readLongValue(fromRequest, M5_OBS_COL_PARENT_UP_TREND, direction) || direction < -1 || direction > 1
+                || !this.readDoubleValue(fromRequest, M5_OBS_COL_PARENT_PIPS, fromFrame.parentPipsDiff) || fromFrame.parentPipsDiff < 0.0
+                || !this.readTextValue(fromRequest, M5_OBS_COL_PARENT_RATIO_STATUS, ratioStatus)
+                || !this.readTimeValue(fromRequest, M5_OBS_COL_PARENT_START_TIME, fromFrame.parentStartTime) || fromFrame.parentStartTime <= 0
+                || !this.readTimeValue(fromRequest, M5_OBS_COL_PARENT_END_TIME, fromFrame.parentEndTime)
                 || fromFrame.parentEndTime <= fromFrame.parentStartTime
-                || !this.readDoubleValue(fromRequest, 54, fromFrame.parentStartRate) || fromFrame.parentStartRate <= 0.0
-                || !this.readDoubleValue(fromRequest, 55, fromFrame.parentEndRate) || fromFrame.parentEndRate <= 0.0) {
+                || !this.readDoubleValue(fromRequest, M5_OBS_COL_PARENT_START_RATE, fromFrame.parentStartRate) || fromFrame.parentStartRate <= 0.0
+                || !this.readDoubleValue(fromRequest, M5_OBS_COL_PARENT_END_RATE, fromFrame.parentEndRate) || fromFrame.parentEndRate <= 0.0) {
             return false;
         }
 
@@ -992,13 +995,13 @@ private:
                 expectedType = "F";
             }
 
-            if (!this.readTextValue(fromRequest, 50, ratioType) || ratioType != expectedType
+            if (!this.readTextValue(fromRequest, M5_OBS_COL_PARENT_RATIO_TYPE, ratioType) || ratioType != expectedType
                     || (ratioStatus != "AVAILABLE" && ratioStatus != "UNAVAILABLE")) {
                 return false;
             }
 
             if (ratioStatus == "AVAILABLE") {
-                if (!this.readDoubleValue(fromRequest, 51, fromFrame.parentRatio) || fromFrame.parentRatio < 0.0) {
+                if (!this.readDoubleValue(fromRequest, M5_OBS_COL_PARENT_RATIO, fromFrame.parentRatio) || fromFrame.parentRatio < 0.0) {
                     return false;
                 }
 
