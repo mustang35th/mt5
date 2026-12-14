@@ -36,7 +36,10 @@ class ElliotParentChartTests(unittest.TestCase):
         self.assertIn("this.labelFrames.clear()", method(owner, "drawAll"))
         self.assertIn("this.labelFrames.clear()", method(owner, "clearLabelPositions"))
         source = (folder / "ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
-        cache = adapt(source[source.index("struct ElliotLabelWaveState"):source.rindex("};") + 2])
+        cache = adapt(source[source.index("struct ElliotWaveLabelLayout"):source.rindex("};") + 2])
+        cache = cache.replace(") const {", ") {").replace("color ", "int ").replace("uint ", "int ")
+        cache = cache.replace("ElliotWaveLabelLayout &", "ElliotWaveLabelLayout ")
+        cache = cache.replace("ElliotWaveLabelLayout layout;", "public ElliotWaveLabelLayout layout;")
         cache = cache.replace("public:", "").replace("private:", "").replace("const ", "")
         cache = cache.replace("datetime ", "long ").replace("Period()", "Fixture.Period()")
         cache = cache.replace("class ElliotWaveLabelFrameCache {", "class ElliotWaveLabelFrameCache : MqlApi {")
@@ -50,7 +53,10 @@ class ElliotParentChartTests(unittest.TestCase):
         frame = adapt(method(source, "setElliot"))
         frame = frame.replace("CArrayObj *waveList = &(elliot.waveList);", "var waveList=elliot.waveList;")
         frame = frame.replace("DrawChartTextContext drawContext;", "var drawContext=new DrawChartTextContext();")
-        layout = adapt(method(source, "getFrameLayout")).replace("(int)this.", "this.")
+        frame = frame.replace("ElliotWaveLabelLayout layout;", "var layout=new ElliotWaveLabelLayout();")
+        frame = frame.replace("downLevel, layout);", "downLevel, out layout);")
+        layout = adapt(method(source, "getFrameLayout"))
+        self.assertNotIn("StringFormat", layout)
         program = "using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
         program += API + text_cache_fixture() + cache + r'''
 class StringUtil {public static bool isEmpty(string value){return String.IsNullOrEmpty(value);}}
@@ -105,7 +111,8 @@ public class Fixture {
  bool adjustRightBoundary=true,clampVertical=false,parentInfoVisible=true;
  public static int Period(){return 1;}
  static string StringFormat(string fmt,params object[] args){return string.Join("/",args);}
- string getFrameLayout(Elliot fromElliot,string fromName,int fromFontSize,double fromUpLevel,double fromDownLevel){
+ void getFrameLayout(Elliot fromElliot,string fromName,int fromFontSize,double fromUpLevel,double fromDownLevel,
+     out ElliotWaveLabelLayout fromLayout){
 ''' + layout + r'''
  }
  void setElliot(Elliot elliot,string fromName,int fromFontSize,double upLevel,double downLevel,int fromEdgeLane,object fromTiming){
@@ -129,6 +136,17 @@ public class Fixture {
     throw new Exception("inconsistent request or text count");
  }
  public string Run(){
+  ElliotWaveLabelLayout original;getFrameLayout(lower,"L",12,0,1.5,out original);
+  var fields=typeof(ElliotWaveLabelLayout).GetFields();
+  if(fields.Length!=22)throw new Exception("layout fields");
+  foreach(var field in fields){
+   object copy=original;object value=field.GetValue(copy);
+   if(value is int)field.SetValue(copy,(int)value+1);
+   else if(value is bool)field.SetValue(copy,!(bool)value);
+   else if(value is string)field.SetValue(copy,(string)value+"x");
+   else field.SetValue(copy,(double)value+0.001);
+   if(original.matches((ElliotWaveLabelLayout)copy))throw new Exception("layout missed "+field.Name);
+  }
   Draw("HL");Draw("");
   var wave=lower.waveList[0];var point=wave.zigZagPointList[3];
   point.rate++;Draw("L");Draw("");

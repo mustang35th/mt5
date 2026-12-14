@@ -267,11 +267,11 @@ public:
 
         bool trackFrame = this.labelFrames != NULL && this.labelTexts != NULL
             && this.waveObjectCache != NULL && this.labelPositions != NULL && waveTotal > 0;
-        string layout = "";
+        ElliotWaveLabelLayout layout;
         int start = 0;
         int textStart = 0;
         if (trackFrame) {
-            layout = this.getFrameLayout(elliot, fromName, fontSize, upLevel, downLevel);
+            this.getFrameLayout(elliot, fromName, fontSize, upLevel, downLevel, layout);
             if (this.labelFrames.reuse(fromEdgeLane, layout, elliot, this.waveObjectCache, this.labelTexts)) {
                 LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
@@ -847,18 +847,32 @@ private:
     /**
      * 座標キャッシュの表示範囲とは別に、時間足ごとの配置と書式の入力を照合する。
      */
-    string getFrameLayout(Elliot &fromElliot, const string fromName, const int fromFontSize,
-            const double fromUpLevel, const double fromDownLevel) {
-        return StringFormat("%s/%s/%d/%d/%.17g/%d/%d/%d/%d/%d/%d/%.17g/%.17g/%d/%d/%d/%d/%d/%d/%d/%d/%s",
-            fromName, fromElliot.marketContext.symbolName, (int)fromElliot.marketContext.timeFrame,
-            fromElliot.marketContext.digits, fromElliot.marketContext.getPoint(),
-            this.layoutHigherTimeFrameDisplayCount, this.reservedRightWidth, (int)this.adjustRightBoundary,
-            (int)this.clampVertical, (int)this.parentInfoVisible, (int)this.parentDisplayRange,
-            fromUpLevel, fromDownLevel, fromFontSize, this.drawProperties.fontPixelHeight,
-            this.drawProperties.elliotPixelDistance, this.drawProperties.elliotUpColor,
-            this.drawProperties.elliotDownColor, this.drawProperties.elliotMikakuteiUpColor,
-            this.drawProperties.elliotMikakuteiDownColor, this.drawProperties.elliotFontSize,
-            this.drawProperties.elliotFontFace);
+    void getFrameLayout(Elliot &fromElliot, const string fromName, const int fromFontSize,
+            const double fromUpLevel, const double fromDownLevel, ElliotWaveLabelLayout &fromLayout) {
+        fromLayout.name = fromName;
+        fromLayout.symbolName = fromElliot.marketContext.symbolName;
+        fromLayout.timeFrame = (int)fromElliot.marketContext.timeFrame;
+        fromLayout.digits = fromElliot.marketContext.digits;
+        fromLayout.point = fromElliot.marketContext.getPoint();
+
+        fromLayout.higherCount = this.layoutHigherTimeFrameDisplayCount;
+        fromLayout.rightWidth = this.reservedRightWidth;
+        fromLayout.adjustRightBoundary = this.adjustRightBoundary;
+        fromLayout.clampVertical = this.clampVertical;
+        fromLayout.parentVisible = this.parentInfoVisible;
+        fromLayout.parentRange = (int)this.parentDisplayRange;
+        fromLayout.upLevel = fromUpLevel;
+        fromLayout.downLevel = fromDownLevel;
+
+        fromLayout.fontSize = fromFontSize;
+        fromLayout.fontPixelHeight = this.drawProperties.fontPixelHeight;
+        fromLayout.pixelDistance = this.drawProperties.elliotPixelDistance;
+        fromLayout.upColor = this.drawProperties.elliotUpColor;
+        fromLayout.downColor = this.drawProperties.elliotDownColor;
+        fromLayout.pendingUpColor = this.drawProperties.elliotMikakuteiUpColor;
+        fromLayout.pendingDownColor = this.drawProperties.elliotMikakuteiDownColor;
+        fromLayout.baseFontSize = this.drawProperties.elliotFontSize;
+        fromLayout.fontFace = this.drawProperties.elliotFontFace;
     }
 
     /**

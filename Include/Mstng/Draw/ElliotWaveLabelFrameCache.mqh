@@ -3,12 +3,112 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_DRAW_ELLIOT_WAVE_LABEL_FRAME_CACHE_MQH
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_FRAME_CACHE_MQH
 
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
+
+/**
+ * 波動ラベルの配置・書式・親情報の比較に使用する時間足ごとの表示条件。
+ */
+struct ElliotWaveLabelLayout {
+    /** 名前の接頭辞。 */
+    string name;
+
+    /** 銘柄名。 */
+    string symbolName;
+
+    /** 表示時間足。 */
+    int timeFrame;
+
+    /** 価格の小数桁数。 */
+    int digits;
+
+    /** ポイント単位。 */
+    double point;
+
+    /** 上位足の表示数。 */
+    int higherCount;
+
+    /** 右側の予約幅。 */
+    int rightWidth;
+
+    /** 右端の位置補正。 */
+    bool adjustRightBoundary;
+
+    /** 上下FIT。 */
+    bool clampVertical;
+
+    /** 親情報の表示。 */
+    bool parentVisible;
+
+    /** 親情報の表示範囲。 */
+    int parentRange;
+
+    /** 高値側の位置。 */
+    double upLevel;
+
+    /** 安値側の位置。 */
+    double downLevel;
+
+    /** 時間足別の文字サイズ。 */
+    int fontSize;
+
+    /** 基準文字の高さ。 */
+    uint fontPixelHeight;
+
+    /** 文字間隔。 */
+    int pixelDistance;
+
+    /** 上昇色。 */
+    color upColor;
+
+    /** 下降色。 */
+    color downColor;
+
+    /** 未確定の上昇色。 */
+    color pendingUpColor;
+
+    /** 未確定の下降色。 */
+    color pendingDownColor;
+
+    /** 基準文字サイズ。 */
+    int baseFontSize;
+
+    /** フォント名。 */
+    string fontFace;
+
+    /**
+     * 前回と同じ配置と書式を使用できる場合true。
+     */
+    bool matches(const ElliotWaveLabelLayout &fromOther) const {
+        return this.name == fromOther.name
+            && this.symbolName == fromOther.symbolName
+            && this.timeFrame == fromOther.timeFrame
+            && this.digits == fromOther.digits
+            && this.point == fromOther.point
+            && this.higherCount == fromOther.higherCount
+            && this.rightWidth == fromOther.rightWidth
+            && this.adjustRightBoundary == fromOther.adjustRightBoundary
+            && this.clampVertical == fromOther.clampVertical
+            && this.parentVisible == fromOther.parentVisible
+            && this.parentRange == fromOther.parentRange
+            && this.upLevel == fromOther.upLevel
+            && this.downLevel == fromOther.downLevel
+            && this.fontSize == fromOther.fontSize
+            && this.fontPixelHeight == fromOther.fontPixelHeight
+            && this.pixelDistance == fromOther.pixelDistance
+            && this.upColor == fromOther.upColor
+            && this.downColor == fromOther.downColor
+            && this.pendingUpColor == fromOther.pendingUpColor
+            && this.pendingDownColor == fromOther.pendingDownColor
+            && this.baseFontSize == fromOther.baseFontSize
+            && this.fontFace == fromOther.fontFace;
+    }
+};
 
 /**
  * 本文キャッシュに含まれないWaveの構成と、親区間の基準になるポイント0。
@@ -41,7 +141,7 @@ struct ElliotLabelFrameState {
     ulong generation;
 
     /** 配置・書式・親情報の設定。 */
-    string layout;
+    ElliotWaveLabelLayout layout;
 
     /** 反映済みの要求の先頭。 */
     int start;
@@ -96,12 +196,12 @@ public:
     /**
      * 上位足の欠落や並びの変化も確認し、要求の一括登録に成功した場合だけ本文位置を進める。
      */
-    bool reuse(const int fromLane, const string fromLayout, Elliot &fromElliot,
+    bool reuse(const int fromLane, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
             DrawWaveObjectCache *fromObjects, ElliotWaveLabelTextCache *fromTexts) {
         if (this.view == "" || fromLane < 0 || fromLane >= ArraySize(this.frames)
                 || this.frames[fromLane].generation == 0
                 || this.frames[fromLane].generation + 1 != this.generation
-                || this.frames[fromLane].layout != fromLayout
+                || !this.frames[fromLane].layout.matches(fromLayout)
                 || this.frames[fromLane].start != fromObjects.requestCount()
                 || this.frames[fromLane].textStart != fromTexts.position()
                 || !matchesWaves(this.frames[fromLane], fromElliot, fromTexts)
@@ -118,7 +218,7 @@ public:
     /**
      * 全ポイントの描画要求を作成できた足だけを保存する。画面外の除外や計測失敗時は再試行する。
      */
-    void remember(const int fromLane, const string fromLayout, Elliot &fromElliot,
+    void remember(const int fromLane, const ElliotWaveLabelLayout &fromLayout, Elliot &fromElliot,
             const int fromStart, const int fromTextStart, const int fromCount) {
         int total = fromElliot.waveList.Total();
         if (this.view == "" || fromLane < 0 || fromLane >= ArraySize(this.frames)
