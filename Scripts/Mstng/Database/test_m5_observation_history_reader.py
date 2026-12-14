@@ -497,17 +497,15 @@ def reader_value_methods(source, extra_names=()):
 @lru_cache(maxsize=8)
 def production_queries(observation_columns, frame_columns, metrics_columns):
     from test_jpy_pip_conversion import projection_fixture
-    source = READER.read_text(encoding="utf-8-sig")
-    adapted = "using System; public class QueryBuilder {\n"
-    adapted += 'public string runColumns=",run_uid,";\n'
+    source = READER.with_name("M5ObservationSqlBuilder.mqh").read_text(encoding="utf-8-sig")
+    adapted = "using System; public class M5ObservationSqlBuilder {\n"
     adapted += "public static int StringFind(string value,string part) { return value.IndexOf(part,StringComparison.Ordinal); }\n"
     adapted += "public static int StringSplit(string value,char separator,out string[] result) { result=value.Split(separator);return result.Length; }\n"
     adapted += extracted_methods(source, ("hasColumns", "optionalColumn", "captureExpression", "metricsCountExpression", "buildRunSql", "buildRecordsSql"))
     adapted += "\n}" + projection_fixture()
     script = (
         "$inputData = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'input.json') | ConvertFrom-Json\n"
-        "$builder = New-Object QueryBuilder\n"
-        "@{ run = $builder.buildRunSql($inputData.metrics, $false); indexedRun = $builder.buildRunSql($inputData.metrics, $true); records = $builder.buildRecordsSql($inputData.observations, $inputData.frames, $inputData.metrics, $false); markers = $builder.buildRecordsSql($inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
+        "@{ run = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $false); indexedRun = [M5ObservationSqlBuilder]::buildRunSql($inputData.metrics, $true); records = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $false); markers = [M5ObservationSqlBuilder]::buildRecordsSql(',run_uid,', $inputData.observations, $inputData.frames, $inputData.metrics, $true) } | ConvertTo-Json -Compress\n"
     )
     return json.loads(run_csharp(adapted, script, dict(observations=observation_columns, frames=frame_columns, metrics=metrics_columns)))
 
@@ -1043,6 +1041,7 @@ public class DetailFixture {
     def test_query_cache_reuses_only_validated_schema_on_same_connection(self):
         source = READER.read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("prepareQueries", "clearQueryCache", "close"))
+        methods = methods.replace("M5ObservationSqlBuilder.", "this.")
         methods = methods.replace("ZeroMemory(this.lastResult);", "this.lastResult=new M5ObservationReadResult();")
         methods = methods.replace("delete this.database;", "").replace(
             "inspectColumns(observationColumns, frameColumns, metricsColumns,",
@@ -1066,7 +1065,7 @@ public class QueryCache {
     int indexChecks;
     bool hasRunIndex(){indexChecks++;return schema==2;}
     string buildRunSql(string metrics,bool indexed){builds++;return indexed?"indexed":metrics;}
-    string buildRecordsSql(string parent,string frame,string metrics,bool markers){builds++;return markers?"marker"+frame:frame;}
+    string buildRecordsSql(string runs,string parent,string frame,string metrics,bool markers){builds++;return markers?"marker"+frame:frame;}
     string buildInsertedRangeSql(){builds++;return "range";}
     public string Run(){
         if(!prepareQueries("")||!prepareQueries("")||inspections!=1||builds!=4||indexChecks!=1||runSql!="metrics")throw new Exception("cache hit");

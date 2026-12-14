@@ -154,7 +154,8 @@ public class Fixture {
         from test_m5_observation_guard_contract import sql_assignments
         from test_m5_observation_history_reader import create_database, add_run, add_observation, BASE_TIME
         source = READER.read_text(encoding='utf-8-sig')
-        query = next(sql_assignments(method(source, 'buildInsertedRangeSql')))
+        builder = READER.with_name('M5ObservationSqlBuilder.mqh').read_text(encoding='utf-8-sig')
+        query = next(sql_assignments(method(builder, 'buildInsertedRangeSql')))
         db = create_database()
         try:
             add_run(db)
