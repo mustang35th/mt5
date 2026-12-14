@@ -16,6 +16,7 @@
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertMarkerUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReaderSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDisplaySource.mqh>
@@ -33,7 +34,6 @@ public:
      * 未接続・未読込の状態を初期化する。
      */
     DatabaseAlertDisplayController() {
-        this.readerConnected = false;
         this.drawer = NULL;
         this.panel = NULL;
         this.objectPrefix = "";
@@ -217,11 +217,8 @@ private:
     /** 表示用検索条件。 */
     ZigZagElliotAlertHistoryConfig config;
 
-    /** 一覧・詳細で再利用する読取専用接続。トランザクションは各読込内で終了する。 */
-    ZigZagElliotAlertHistoryReader reader;
-
-    /** 読取接続の確立に成功し、まだ解放していない場合true。 */
-    bool readerConnected;
+    /** 一覧と詳細の読取接続と表示エラーの状態。 */
+    DatabaseAlertReaderSession session;
 
     /** 保存ラベル描画。 */
     DrawZigZagElliotAlertMarkers *drawer;
@@ -255,9 +252,6 @@ private:
 
     /** LIVEまたはTESTER。 */
     string sourceMode;
-
-    /** 重複ログを抑える直前のエラー。 */
-    string lastError;
 
     /** 直前の表示値不足件数。 */
     int lastUnavailableCount;
@@ -347,7 +341,8 @@ private:
         this.buildMarkerReadRequest(fromRefreshTime, fromPreviousKnownTime, request);
 
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
-        if (!this.ensureReader(fromResult.error) || !this.reader.readMarkerChanges(request, fromResult, loadedMarkers)) {
+        if (!this.session.ensureReader(this.config, fromResult.error)
+                || !this.session.getReader().readMarkerChanges(request, fromResult, loadedMarkers)) {
             this.closeReader();
             this.reportError(fromResult.error);
 
@@ -370,7 +365,7 @@ private:
      */
     void acceptMarkerRead(const AlertMarkerReadResult &fromResult, const ulong fromNowTick, const string fromMethod) {
         int unavailableCount = DatabaseAlertMarkerUpdater::countUnavailableMarkers(this.markers);
-        if (this.lastError != "" || this.markerReadState.getResolvedRunId() != fromResult.resolvedRunId
+        if (this.session.hasError() || this.markerReadState.getResolvedRunId() != fromResult.resolvedRunId
                 || this.lastUnavailableCount != unavailableCount) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
                 fromResult.resolvedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
@@ -380,29 +375,14 @@ private:
         this.markerReadState.accept(fromResult.maxId, fromResult.schemaVersion, fromResult.readStart, fromNowTick);
         this.markerReadState.setResolvedRunId(fromResult.resolvedRunId);
         this.lastUnavailableCount = unavailableCount;
-        this.lastError = "";
-    }
-
-    /**
-     * 初回・失敗後だけ接続を開く。設定変更はinitializeで接続を解放してから反映する。
-     */
-    bool ensureReader(string &fromError) {
-        fromError = "";
-        if (this.readerConnected) {
-            return true;
-        }
-
-        this.readerConnected = this.reader.open(this.config.databaseFileName, this.config.useCommonFolder, fromError);
-
-        return this.readerConnected;
+        this.session.clearError();
     }
 
     /**
      * 接続と列情報を解放し、次の一覧取得を全体照合へ戻す。表示キャッシュは変更しない。
      */
     void closeReader() {
-        this.reader.close();
-        this.readerConnected = false;
+        this.session.closeReader();
         this.markerReadState.invalidate();
     }
 
@@ -420,8 +400,8 @@ private:
      */
     bool showMarker(const int fromIndex) {
         string error = "";
-        if (!this.ensureReader(error)
-                || !this.savedPanel.loadAndShow(this.markers, fromIndex, this.reader,
+        if (!this.session.ensureReader(this.config, error)
+                || !this.savedPanel.loadAndShow(this.markers, fromIndex, this.session.getReader(),
                     this.panel, this.marketContext, error)) {
             this.closeReader();
             this.reportError(error);
@@ -429,7 +409,7 @@ private:
             return false;
         }
 
-        this.lastError = "";
+        this.session.clearError();
 
         return true;
     }
@@ -438,10 +418,7 @@ private:
      * 同じ表示エラーを毎バー記録しない。通常の分析は止めない。
      */
     void reportError(const string fromError) {
-        if (this.lastError != fromError) {
-            this.logger.info(__FUNCTION__, fromError);
-            this.lastError = fromError;
-        }
+        this.session.reportError(this.logger, __FUNCTION__, fromError);
     }
 };
 

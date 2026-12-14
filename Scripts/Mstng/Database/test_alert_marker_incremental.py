@@ -141,7 +141,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
         update = update.replace("(int)this.allRuns", "Convert.ToInt32(this.allRuns)")
         update = update.replace("this.config.useCommonFolder, error)", "this.config.useCommonFolder, ref error)")
         update = re.sub(r'(AlertMarkerRead\w+) (\w+);', r'\1 \2 = new \1();', update)
-        update = update.replace("ensureReader(fromResult.error)", "ensureReader(ref fromResult.error)")
+        update = update.replace("ensureReader(this.config, fromResult.error)", "ensureReader(this.config, ref fromResult.error)")
         update = update.replace("request, fromResult, loadedMarkers)", "request, fromResult, ref loadedMarkers)")
         update = update.replace("__FUNCTION__", '"update"')
         types = ""
@@ -150,7 +150,11 @@ class IncrementalRuntimeTests(unittest.TestCase):
             types += "public class " + name + " {" + re.sub(r"^    (\w+ \w+;)", r" public \1", syntax(fields), flags=re.M) + "}\n"
         adapter = syntax(method(display_tests.READER, "readMarkerChanges"))
         adapter = re.sub(r"\b(fromResult\.\w+|fromMarkers)\b", r"ref \1", adapter)
-        ensure = syntax(method(display_tests.DISPLAY, "ensureReader")).replace("this.config.useCommonFolder, fromError)", "this.config.useCommonFolder, ref fromError)")
+        session = (display_tests.BASE / "Indicator/ZigZagElliot/DatabaseAlertReaderSession.mqh").read_text(encoding="utf-8-sig")
+        # 抽出ヘルパーが認識できるよう、ポインター戻り値の宣言だけ置き換える。
+        session = session.replace("ZigZagElliotAlertHistoryReader *getReader(", "void getReader(")
+        ensure = syntax(method(session, "ensureReader")).replace("fromConfig.useCommonFolder, fromError)", "fromConfig.useCommonFolder, ref fromError)")
+        report = syntax(method(display_tests.DISPLAY, "reportError")).replace("__FUNCTION__", '"reportError"')
         close = syntax(method(display_tests.DISPLAY, "closeReader"))
         show = syntax(method(display_tests.DISPLAY, "showMarker"))
         show = show.replace("this.savedPanel.loadAndShow", "this.loadAndShow")
@@ -160,7 +164,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
         show = show.replace("this.panel, this.marketContext, error)", "this.panel, this.marketContext, ref error)")
         show += "} bool loadAndShow(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,Reader fromReader,Panel fromPanel,Context fromMarketContext,ref string fromError){" + load
         show = show.replace("ZigZagElliotAlertHistorySnapshot snapshot;", "ZigZagElliotAlertHistorySnapshot snapshot=new ZigZagElliotAlertHistorySnapshot();")
-        show = show.replace("ensureReader(error)", "ensureReader(ref error)").replace("snapshot, error)", "snapshot, ref error)")
+        show = show.replace("ensureReader(this.config, error)", "ensureReader(this.config, ref error)").replace("snapshot, error)", "snapshot, ref error)")
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
         merge = merge_body()
         count = syntax(method(UPDATER, "countUnavailableMarkers"))
@@ -170,7 +174,10 @@ public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public 
 public class Context {public string symbolName="USDJPY";public int timeFrame=60,digits=3;}
 public class Config {public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
 public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
-public class Logger {public int notices;public void info(string name,string text){notices++;} }
+public class Logger {
+ public int notices,errors;
+ public void info(string name,string text){if(name=="reportError")errors++;else notices++;}
+}
 public class Reader {
  public bool readMarkerChanges(AlertMarkerReadRequest fromRequest,AlertMarkerReadResult fromResult,
   ref ZigZagElliotAlertHistoryMarker[] fromMarkers){''' + adapter + r'''}
@@ -192,12 +199,25 @@ public class PanelData {public long savedAlertId;public bool allowLive,canPrevio
 public class Panel {public long selected;public void showSaved(PanelData data){selected=data.savedAlertId;}}
 public class ElliotPanelAlertAdapter {public static void build(ZigZagElliotAlertHistorySnapshot snapshot,bool value,int digits,PanelData data){data.savedAlertId=snapshot.id;}}
 public class Fixture {
- Drawer drawer=new Drawer();Reader reader=new Reader();Config config=new Config();Context marketContext=new Context();Logger logger=new Logger();
+ class Session {
+  public Reader reader=new Reader();public bool readerConnected;public string lastError="";
+  public bool ensureReader(Config fromConfig,ref string fromError){''' + ensure + r'''}
+  public Reader getReader(){''' + method(session,"getReader").replace("GetPointer(this.reader)","this.reader") + r'''}
+  public void closeReader(){''' + method(session,"closeReader") + r'''}
+  public bool hasError(){''' + method(session,"hasError") + r'''}
+  public void clearError(){''' + method(session,"clearError") + r'''}
+  public void reportError(Logger fromLogger,string fromMethod,string fromError){''' + method(session,"reportError") + r'''}
+ }
+ Session session=new Session();
+ Reader reader {get{return session.reader;}}
+ bool readerConnected {get{return session.readerConnected;}}
+ string lastError {get{return session.lastError;}}
+ Drawer drawer=new Drawer();Config config=new Config();Context marketContext=new Context();Logger logger=new Logger();
  DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
- bool entryVerticalLineEnabled=true,readerConnected;public bool allRuns;
+ bool entryVerticalLineEnabled=true;public bool allRuns;
  Panel panel=new Panel();PanelData savedPanelData=new PanelData();
  int findAdjacentMarkerIndex(int index,int direction){return -1;}
- string sourceMode="LIVE",lastError="";
+ string sourceMode="LIVE";
  public long startTime,endTime;int lastUnavailableCount=-1;
  ulong tick=1000;public int redraws;bool failAllocation;
  ZigZagElliotAlertHistoryMarker[] markers=new ZigZagElliotAlertHistoryMarker[0];
@@ -205,11 +225,9 @@ public class Fixture {
  int ArraySize<T>(T[] values){return values.Length;}
  void ArrayFree<T>(ref T[] values){values=new T[0];}
  int ArrayResize<T>(ref T[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
- void reportError(string error){lastError=error;}void redraw(long known){redraws++;}
+ void reportError(string fromError){''' + report + r'''}void redraw(long known){redraws++;}
  string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
- bool ensureReader(ref string fromError){
-'''+ensure+r'''}
  void closeReader(){
 '''+close+r'''}
  bool showMarker(int fromIndex){
@@ -244,6 +262,7 @@ public class Fixture {
   tick=121000;reader.fail=true;reader.maximum=3;update(1320,1370,"A");
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==2 && markers.Length==2,"failed read preserves cache but invalidates reuse");
   Check(lastError=="failed" && markerReadState.getResolvedRunId()==1 && logger.notices==1,"failure does not accept results");
+  reportError("failed");Check(logger.errors==1,"duplicate failure suppressed after close");
   update(1320,1375,"A");Check(reader.calls==3 && redraws==3,"failed read still waits for next bar");
   reader.fail=false;tick=181000;update(1380,1430,"A");
   Check(reader.refresh==0 && markerReadState.fullReadTick==181000 && markers.Length==1,"retry full replaces prefix");
