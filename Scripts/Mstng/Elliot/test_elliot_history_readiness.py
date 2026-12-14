@@ -316,7 +316,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         preparation = code_only(method(self.controller, "prepareAnalysisUpdate"))
         self.assertIn("if (this.analysisController == NULL || this.currencyStrengthController == NULL "
                       "|| (!fromAnalysisDataReady && !this.isAnalysisDataReady())) { "
-                      "this.finishPendingUpdate(fromUpdate, updatePreparing, fromStrengthBatch); return false;",
+                      "this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch); return false;",
                       " ".join(preparation.split()))
         masked = code_only(method(self.controller, "analyzeAndDrawUpdate"))
         self.assertIn("bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);", masked)
@@ -331,9 +331,9 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         failure = masked[analysis.end():end]
         self.assertIn("this.handleAnalysisFailure(fromUpdate, true, fromStrengthBatch);", failure)
         retry = code_only(method(self.controller, "handleAnalysisFailure"))
-        self.assertIn("this.finishPendingUpdate(fromUpdate, updateRetry, fromStrengthBatch);", retry)
+        self.assertIn("this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);", retry)
         self.assertNotIn("barProcessingState", retry)
-        self.assertIn("fromStrengthBatch.finish();", method(self.controller, "finishPendingUpdate"))
+        self.assertIn("fromStrengthBatch.finish();", method(self.controller, "finishAnalysisUpdate"))
         self.assertIn("return 0;", failure)
         self.assertNotIn("barProcessingState", masked)
         self.assertNotIn("barProcessingState", preparation)

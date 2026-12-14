@@ -974,37 +974,28 @@ private:
     }
 
     /**
-     * 分析未完了の終了処理。保留描画を解除してから失敗状態を計測・通知する。
+     * 通貨強弱の描画保留を解除し、計測とテスター進捗を各試行につき一度だけ更新する。
+     * 分析前・再試行時には描画を確定しない。分析失敗のログは失敗箇所で記録済み。
+     * 描画済みの場合は成功ログを計測前、順位・補正待ちの終了ログを計測後に記録する。
      */
-    void finishPendingUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
+    void finishAnalysisUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        fromStrengthBatch.finish();
-        this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
-    }
-
-    /**
-     * 描画完了後の待機状態を通知し、その後に元の呼出元名で終了ログを記録する。
-     */
-    void finishDeferredUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
-        this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
-        LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
-    }
-
-    /**
-     * 分析後の表示を反映し、成功と待機で従来のログ・計測順序を維持する。
-     * completeAnalysisDrawが通貨強弱の保留描画も解除する。
-     */
-    void finishDrawnUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
-            ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);
-        if (!ElliotUpdateStatus::isSuccess(fromResult)) {
-            this.finishDeferredUpdate(fromUpdate, fromResult);
-
-            return;
+        bool pending = fromResult == updatePreparing || fromResult == updateRetry;
+        if (pending) {
+            fromStrengthBatch.finish();
+        } else {
+            this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);
         }
 
-        LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, true);
+        bool succeeded = ElliotUpdateStatus::isSuccess(fromResult);
+        if (succeeded) {
+            LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, true);
+        }
+
         this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
+        if (!pending && !succeeded) {
+            LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
+        }
     }
 
     /**
@@ -1089,7 +1080,7 @@ private:
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (this.analysisController == NULL || this.currencyStrengthController == NULL
                 || (!fromAnalysisDataReady && !this.isAnalysisDataReady())) {
-            this.finishPendingUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
+            this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch);
 
             return false;
         }
@@ -1167,7 +1158,7 @@ private:
             LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
         }
 
-        this.finishPendingUpdate(fromUpdate, updateRetry, fromStrengthBatch);
+        this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);
     }
 
     /**
@@ -1200,7 +1191,7 @@ private:
         }
 
         this.barProcessingState.finish(fromUpdate.endBarTime, result);
-        this.finishDrawnUpdate(fromUpdate, result, fromStrengthBatch);
+        this.finishAnalysisUpdate(fromUpdate, result, fromStrengthBatch);
     }
 
     /**

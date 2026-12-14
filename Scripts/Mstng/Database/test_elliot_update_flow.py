@@ -49,15 +49,13 @@ def update_methods():
         ('processAnalyzedBar', 'void processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate,bool fromAnalysisNotReady)'),
-        ('finishPendingUpdate', 'void finishPendingUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
-        ('finishDeferredUpdate', 'void finishDeferredUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
-        ('finishDrawnUpdate', 'void finishDrawnUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
+        ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
         body = syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         if name == 'execute':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate', 'processAnalyzedBar',
-                    'handleAnalysisFailure', 'finishPendingUpdate', 'finishDrawnUpdate'):
+                    'handleAnalysisFailure', 'finishAnalysisUpdate'):
             signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
         methods += signature + '{' + body + '}\n'
     timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
@@ -529,6 +527,9 @@ public class Fixture : Api {
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
   Check(elliotPanel.comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
+  Check(events.FindAll(value=>value.StartsWith("status:")).Count==(test==2?0:1),"one status per attempted analysis");
+  if(test==3||test==4||test==14)Check(!events.Contains("endFail") && !events.Contains("endOk")
+    && events[events.Count-1]=="status:False:準備中","preparation skips end log");
   int releases=events.FindAll(value=>value=="release").Count;
   int scopes=(test==1||test==2)?0:1;
   Check(chartController.redrawMeasurements==scopes,"exactly one redraw measurement per scope");
@@ -572,7 +573,7 @@ public class Fixture : Api {
   ranks.ready=true;ranks.targetM5BarTime=900;test.Attempt(1200,1200,1206);
   Check(!events.Contains("alert") && test.analysisSchedule.retries==2,"stale ranks wait");
   ranks.targetM5BarTime=1200;test.alertController.pending=true;test.Attempt(1200,1200,1211);
-  Check(events.Contains("alert") && events.Contains("status:False:補正待ち") &&
+  Check(events.Contains("alert") && string.Join(",",events).EndsWith("completeDraw,release,status:False:補正待ち,endFail") &&
    test.barProcessingState.getLastProcessedTime()==0 && test.analysisSchedule.retries==3,"correction waits");
   test.alertController.pending=false;test.Attempt(1200,1200,1216);
   Check(events.Contains("alert") && test.barProcessingState.isProcessed(1200),"recovered on same bar");
