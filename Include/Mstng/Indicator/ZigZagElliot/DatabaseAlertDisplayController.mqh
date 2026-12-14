@@ -14,6 +14,7 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
+#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertMarkerUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -353,7 +354,7 @@ private:
             return false;
         }
 
-        if (!this.mergeMarkerChanges(loadedMarkers, fromResult.readStart)) {
+        if (!DatabaseAlertMarkerUpdater::mergeMarkerChanges(this.markers, loadedMarkers, fromResult.readStart)) {
             this.markerReadState.invalidate();
             ArrayFree(this.markers);
             this.reportError("DBアラート表示のメモリを確保できません。");
@@ -365,24 +366,10 @@ private:
     }
 
     /**
-     * 反映済みの配列から表示値不足の件数を求める。
-     */
-    int countUnavailableMarkers() {
-        int unavailableCount = 0;
-        for (int i = 0; i < ArraySize(this.markers); i++) {
-            if (!this.markers[i].available) {
-                unavailableCount++;
-            }
-        }
-
-        return unavailableCount;
-    }
-
-    /**
      * 前回成功時のRun・件数と比較してから、今回の差分位置と表示状態をまとめて確定する。
      */
     void acceptMarkerRead(const AlertMarkerReadResult &fromResult, const ulong fromNowTick, const string fromMethod) {
-        int unavailableCount = this.countUnavailableMarkers();
+        int unavailableCount = DatabaseAlertMarkerUpdater::countUnavailableMarkers(this.markers);
         if (this.lastError != "" || this.markerReadState.getResolvedRunId() != fromResult.resolvedRunId
                 || this.lastUnavailableCount != unavailableCount) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
@@ -426,31 +413,6 @@ private:
     datetime getMarkerRefreshTime(const ulong fromNowTick) {
         return this.markerReadState.getRefreshTime(fromNowTick, this.sourceMode,
             this.allRuns, this.marketContext.timeFrame);
-    }
-
-    /**
-     * 読み直す開始時刻より前だけを保持し、同時刻以降を取得結果で置き換える。
-     * 入力は時刻・ID順。M1の同一シグナル置換と直近行の削除も反映する。
-     */
-    bool mergeMarkerChanges(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const datetime fromReadStart) {
-        int retainedCount = 0;
-        if (fromReadStart > 0) {
-            while (retainedCount < ArraySize(this.markers)
-                    && this.markers[retainedCount].barTime < fromReadStart) {
-                retainedCount++;
-            }
-        }
-
-        int count = ArraySize(fromMarkers);
-        if (ArrayResize(this.markers, retainedCount + count) != retainedCount + count) {
-            return false;
-        }
-
-        for (int i = 0; i < count; i++) {
-            this.markers[retainedCount + i] = fromMarkers[i];
-        }
-
-        return true;
     }
 
     /**

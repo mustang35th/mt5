@@ -11,6 +11,13 @@ from test_elliot_panel import syntax
 from test_m5_observation_history_reader import method, run_csharp
 
 
+UPDATER = (display_tests.BASE / 'Indicator/ZigZagElliot/DatabaseAlertMarkerUpdater.mqh').read_text(encoding='utf-8-sig')
+
+
+def merge_body():
+    return syntax(method(UPDATER, "mergeMarkerChanges")).replace("ArrayResize(fromCurrent,", "ArrayResize(ref fromCurrent,")
+
+
 def read_state_fixture():
     """Run production state transitions; expose fields only for test assertions."""
     source = (display_tests.BASE / 'Indicator/ZigZagElliot/DatabaseAlertReadState.mqh').read_text(encoding='utf-8-sig')
@@ -122,11 +129,12 @@ class IncrementalRuntimeTests(unittest.TestCase):
             ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer)"),
             ("buildMarkerReadRequest", "void buildMarkerReadRequest(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadRequest fromRequest)"),
             ("reloadMarkers", "bool reloadMarkers(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadResult fromResult)"),
-            ("countUnavailableMarkers", "int countUnavailableMarkers()"),
             ("acceptMarkerRead", "void acceptMarkerRead(AlertMarkerReadResult fromResult,ulong fromNowTick,string fromMethod)"),
         ):
             update += "}\n" + signature + "{" + syntax(method(display_tests.DISPLAY, name))
         update = qualify_actions(update)
+        update = update.replace("DatabaseAlertMarkerUpdater.", "")
+        update = update.replace("mergeMarkerChanges(this.markers,", "mergeMarkerChanges(ref this.markers,")
         update = update.replace("ArrayFree(this.markers)", "ArrayFree(ref this.markers)")
         update = update.replace("ZigZagElliotAlertHistoryMarker loadedMarkers[];",
                                 "ZigZagElliotAlertHistoryMarker[] loadedMarkers=new ZigZagElliotAlertHistoryMarker[0];")
@@ -154,7 +162,8 @@ class IncrementalRuntimeTests(unittest.TestCase):
         show = show.replace("ZigZagElliotAlertHistorySnapshot snapshot;", "ZigZagElliotAlertHistorySnapshot snapshot=new ZigZagElliotAlertHistorySnapshot();")
         show = show.replace("ensureReader(error)", "ensureReader(ref error)").replace("snapshot, error)", "snapshot, ref error)")
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
-        merge = syntax(method(display_tests.DISPLAY, "mergeMarkerChanges")).replace("ArrayResize(this.markers,", "ArrayResize(ref this.markers,")
+        merge = merge_body()
+        count = syntax(method(UPDATER, "countUnavailableMarkers"))
         source = r'''
 using System;
 public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public bool available=true;}
@@ -209,7 +218,9 @@ public class Fixture {
 '''+update+r'''}
  long getMarkerRefreshTime(ulong fromNowTick){
 '''+refresh+r'''}
- bool mergeMarkerChanges(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromReadStart){
+ int countUnavailableMarkers(ZigZagElliotAlertHistoryMarker[] fromMarkers){
+'''+count+r'''}
+ bool mergeMarkerChanges(ref ZigZagElliotAlertHistoryMarker[] fromCurrent,ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromReadStart){
 '''+merge+r'''}
  public string Run(){
   reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=1,barTime=100}};
@@ -281,8 +292,7 @@ public class Fixture {
 
     def test_refresh_policy_and_ordered_tail_replacement(self):
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
-        merge = syntax(method(display_tests.DISPLAY, "mergeMarkerChanges"))
-        merge = merge.replace("ArrayResize(this.markers,", "ArrayResize(ref this.markers,")
+        merge = merge_body()
         source = r'''
 using System;
 public class Context { public int timeFrame=60; }
@@ -297,7 +307,7 @@ public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  long getMarkerRefreshTime(ulong fromNowTick){
 '''+refresh+r'''}
- bool mergeMarkerChanges(Marker[] fromMarkers,long fromReadStart){
+ bool mergeMarkerChanges(ref Marker[] fromCurrent,Marker[] fromMarkers,long fromReadStart){
 '''+merge+r'''}
  public string Run(){
   markerReadState.beginRead(1200,1250,"A");
@@ -317,11 +327,11 @@ public class Fixture {
   var first=new Marker{alertId=1,barTime=100};var old=new Marker{alertId=2,barTime=200};
   markers=new[]{first,old,new Marker{alertId=3,barTime=200}};
   var replacement=new Marker{alertId=4,barTime=200};
-  Check(mergeMarkerChanges(new[]{replacement},200) && markers.Length==2 && ReferenceEquals(markers[0],first) && markers[1].alertId==4,"whole boundary time replaced");
-  Check(mergeMarkerChanges(new Marker[0],200) && markers.Length==1,"empty tail removes old rows");
-  failAllocation=true;Check(!mergeMarkerChanges(new[]{replacement},0) && markers[0].alertId==1,"allocation failure");failAllocation=false;
-  Check(mergeMarkerChanges(new[]{replacement},0) && markers.Length==1 && markers[0].alertId==4,"full reconciliation");
-  Check(mergeMarkerChanges(new Marker[0],0) && markers.Length==0,"full empty");
+  Check(mergeMarkerChanges(ref markers,new[]{replacement},200) && markers.Length==2 && ReferenceEquals(markers[0],first) && markers[1].alertId==4,"whole boundary time replaced");
+  Check(mergeMarkerChanges(ref markers,new Marker[0],200) && markers.Length==1,"empty tail removes old rows");
+  failAllocation=true;Check(!mergeMarkerChanges(ref markers,new[]{replacement},0) && markers[0].alertId==1,"allocation failure");failAllocation=false;
+  Check(mergeMarkerChanges(ref markers,new[]{replacement},0) && markers.Length==1 && markers[0].alertId==4,"full reconciliation");
+  Check(mergeMarkerChanges(ref markers,new Marker[0],0) && markers.Length==0,"full empty");
   return "PASS";
  }
 }
