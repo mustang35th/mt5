@@ -121,10 +121,7 @@ public:
      * 操作時に再利用できる過去区間の終端を返す。通常の末尾差分後は過去の修正を見落とさないよう全件読む。
      */
     datetime getReusableEnd(const ulong fromNowTick) {
-        if (!this.rangeReusable || !this.connected || this.observationDataVersion <= 0
-                || this.resolvedRunId <= 0 || this.observationMaxId <= 0 || this.lastObservationFullRefreshTick == 0
-                || fromNowTick < this.lastObservationFullRefreshTick
-                || fromNowTick - this.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
+        if (!this.rangeReusable || this.observationDataVersion <= 0 || !this.canReuseSnapshot(fromNowTick)) {
             return 0;
         }
 
@@ -138,11 +135,8 @@ public:
      */
     datetime getIncrementalStart(const ulong fromNowTick, const datetime fromStart,
             const datetime fromEnd, const bool fromInvalidated, const bool fromTester, const int fromRecordCount) {
-        if (fromTester || fromInvalidated || !this.connected
-                || this.observationMaxId <= 0 || this.resolvedRunId <= 0 || fromRecordCount == 0
-                || fromStart < this.loadedStart || fromStart >= this.loadedEnd || fromEnd < this.loadedEnd
-                || this.lastObservationFullRefreshTick == 0 || fromNowTick < this.lastObservationFullRefreshTick
-                || fromNowTick - this.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
+        if (fromTester || fromInvalidated || fromRecordCount == 0 || !this.canReuseSnapshot(fromNowTick)
+                || fromStart < this.loadedStart || fromStart >= this.loadedEnd || fromEnd < this.loadedEnd) {
             return 0;
         }
 
@@ -283,6 +277,16 @@ private:
 
     /** 補正マーカーを全範囲で確認した単調時計。 */
     ulong lastCorrectionCheckTick;
+
+    /**
+     * 範囲再利用と末尾差分に共通する接続・確定Run・観測ID・全範囲照合期限を確認する。
+     * 同一範囲で更新番号に変化がない場合の延長判定は含めない。
+     */
+    bool canReuseSnapshot(const ulong fromNowTick) {
+        return this.connected && this.resolvedRunId > 0 && this.observationMaxId > 0
+            && this.lastObservationFullRefreshTick > 0 && fromNowTick >= this.lastObservationFullRefreshTick
+            && fromNowTick - this.lastObservationFullRefreshTick < M5_OBSERVATION_FULL_REFRESH_MS;
+    }
 };
 
 #endif // MSTNG_M5_OBSERVATION_READ_STATE_MQH

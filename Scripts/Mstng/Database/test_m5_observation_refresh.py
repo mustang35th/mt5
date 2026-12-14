@@ -77,7 +77,16 @@ public class StateFixture {
   Check(state.getLastAttemptTick()==1000 && state.getLastChartBarTime()==3900 && state.getLastKnownTime()==3950
    && state.getLoadedStart()==3000 && state.getLoadedEnd()==4500,"attempt records times and range together");
   Check(!state.canReuseObservations(1000,2,false,false),"attempt is not accepted data");
+  state.accept(0,10,3000,3000,1000);
+  Check(state.getReusableEnd(16000)==0 && state.getIncrementalStart(16000,3000,4500,false,false,5)==3600,
+   "only range reuse requires data version");
   state.accept(2,10,3000,3000,1000);
+  Check(state.getReusableEnd(60999)==3600 && state.getReusableEnd(61000)==0 && state.getReusableEnd(999)==0,
+   "range reuse expires and rejects clock rollback");
+  state.setRunId(0);
+  Check(state.getReusableEnd(16000)==0 && state.getIncrementalStart(16000,3000,4500,false,false,5)==0,
+   "both reuse paths require resolved Run");
+  state.setRunId(7);
   Check(state.getIncrementalStart(16000,3000,4500,false,false,5)==3600,"previous M5 tail");
   Check(state.canReuseObservations(61000,2,false,false) && state.canReuseObservations(300999,2,false,false)
    && !state.canReuseObservations(301000,2,false,false),"unchanged full snapshot expires after five minutes");
