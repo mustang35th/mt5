@@ -469,6 +469,7 @@ public class Fixture {
                     'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationReadState fromState,'
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
+        fixture += 'void applyObservationCorrections(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh){' + adapt('applyObservationCorrections') + '}\n'
         fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'

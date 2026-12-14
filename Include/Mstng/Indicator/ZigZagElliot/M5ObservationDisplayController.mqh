@@ -447,12 +447,19 @@ private:
         }
 
         if (fromRefresh.reused && this.readState.beginCorrectionCheck(fromRefresh.nowTick)) {
-            M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, this.correctionMarkers, this.records,
-                this.updateTiming);
-            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+            this.applyObservationCorrections(fromSource, fromRefresh);
         }
 
         return true;
+    }
+
+    /**
+     * 既存の観測へ補正を反映し、更新時間の計測を準備区間へ戻す。
+     */
+    void applyObservationCorrections(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh) {
+        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, this.correctionMarkers, this.records,
+            this.updateTiming);
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
     }
 
     /**
@@ -529,9 +536,7 @@ private:
     void completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const bool fromUpdateInPlace) {
         if (fromRefresh.reuseRange.isAvailable()) {
-            M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, this.correctionMarkers, this.records,
-                this.updateTiming);
-            this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+            this.applyObservationCorrections(fromSource, fromRefresh);
         }
 
         this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
