@@ -46,10 +46,10 @@ class SavedObservationCorrectionTests(unittest.TestCase):
 
     def test_refresh_cached_markers_clears_removed_rows_without_touching_observations(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
-        methods = observation.extracted_methods(reader, ('apply', 'clearStates'))
-        # The production SQL is exercised separately against SQLite.
-        start = methods.index('DatabasePrepare(handle,')
-        methods = methods[:start] + '1' + methods[methods.index(';', start):]
+        methods = observation.extracted_methods(reader, ('apply', 'clearStates', 'ensureConnected', 'close'))
+        # Exercise the actual connection and invalidation branches, substituting only the DB calls.
+        start = methods.index('DatabasePrepare(this.handle,')
+        methods = methods[:start] + 'prepare()' + methods[methods.index(';', start):]
         methods = methods.replace('(int)fromCommon', 'Convert.ToInt32(fromCommon)')
         code = r'''
 using System;
@@ -59,31 +59,51 @@ public struct M5ObservationHistoryRecord {
 public class Refresh {
  const int PERIOD_CURRENT=0,INVALID_HANDLE=-1,FILE_COMMON=1;
  const uint DATABASE_OPEN_COMMON=2,DATABASE_OPEN_READONLY=1;
- static int mode,opens;
+ int handle=INVALID_HANDLE,opens,closes,queries;
+ long dataVersion,startTime,endTime,version=1;
+ bool common,missing,removed,fail,commitDuringRead;
+ string fileName,observationFile,mode,symbol;
  static int ArraySize<T>(T[] rows){return rows.Length;}
- static bool FileIsExist(string file,int folder){return mode!=0 && folder==FILE_COMMON;}
- static int DatabaseOpen(string file,uint flags){opens++;return 1;}
+ bool FileIsExist(string file,int folder){return !missing;}
+ int DatabaseOpen(string file,uint flags){opens++;return opens;}
+ long readDataVersion(){return version;}
+ int prepare(){queries++;return 1;}
  static bool DatabaseBind(int request,int index,object value){return true;}
  static void DatabaseFinalize(int request){}
- static void DatabaseClose(int handle){}
- static bool readStates(int request,M5ObservationHistoryRecord[] rows){
-  if(mode!=2){rows[0].correctionState="APPLIED";rows[0].correctionTimeFrame=60;}
-  return mode!=3;
+ void DatabaseClose(int target){closes++;}
+ bool readStates(int request,M5ObservationHistoryRecord[] rows){
+  if(!removed){rows[0].correctionState="APPLIED";rows[0].correctionTimeFrame=60;}
+  if(commitDuringRead){version++;commitDuringRead=false;removed=true;}
+  return !fail;
  }
 ''' + methods + r'''
- public static string Run(){
-  var rows=new[]{new M5ObservationHistoryRecord{id=8,barTime=300,strength=9}};
-  foreach(int step in new[]{1,2,1,0,3}){
-   mode=step;apply(rows,"correction","obs",true,"LIVE","USDJPY");
-   if(rows[0].correctionState!=(step==1?"APPLIED":"") || rows[0].correctionTimeFrame!=(step==1?60:0)
-     || rows[0].id!=8 || rows[0].strength!=9)throw new Exception("stale correction or damaged observation");
-  }
-  if(opens!=4)throw new Exception("missing correction file opened");
+ M5ObservationHistoryRecord[] rows={new M5ObservationHistoryRecord{id=8,barTime=300,strength=9}};
+ void check(int expectedQueries,int expectedOpens,bool applied,bool retained=true,long start=300,
+            string file="correction",string source="obs",string pair="USDJPY",bool shared=true,string kind="LIVE"){
+  apply(rows,file,source,shared,kind,pair,start,900,retained);
+  if(queries!=expectedQueries || opens!=expectedOpens || rows[0].correctionState!=(applied?"APPLIED":"")
+    || rows[0].correctionTimeFrame!=(applied?60:0) || rows[0].id!=8 || rows[0].strength!=9)
+    throw new Exception("stale correction or unexpected DB work: "+queries+"/"+opens+" expected "+expectedQueries+"/"+expectedOpens);
+ }
+ public string Run(){
+  check(1,1,true,false);check(1,1,true);
+  version++;removed=true;check(2,1,false);check(2,1,false);
+  version++;removed=false;check(3,1,true);
+  rows[0].correctionState="";check(4,1,true,false);
+  check(5,1,true,false,600);check(6,1,true);
+  check(7,1,true,source:"other");check(8,1,true,pair:"EURUSD");
+  check(9,1,true,pair:"EURUSD",kind:"TESTER");
+  check(10,2,true,file:"second");check(11,3,true,shared:false);
+  missing=true;check(11,3,false);missing=false;check(12,4,true);
+  version++;fail=true;check(13,4,false);fail=false;check(14,5,true);
+  version=0;check(15,5,true);check(16,5,true);
+  version=9;commitDuringRead=true;check(17,5,true);check(18,5,false);
+  close();close();if(opens!=closes)throw new Exception("connection leak");
   return "PASS";
  }
 }
 '''
-        self.assertIn('PASS', run_csharp(code, '[Refresh]::Run()'))
+        self.assertIn('PASS', run_csharp(code, '(New-Object Refresh).Run()'))
 
     def test_marker_lookup_requires_exact_previous_run_and_snapshot(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')

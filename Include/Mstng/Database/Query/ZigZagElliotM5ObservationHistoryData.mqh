@@ -361,4 +361,14 @@ struct M5ObservationHistoryRecord {
     }
 };
 
+/**
+ * 選択された保存観測と一致する詳細だけを表示側に渡す。
+ */
+interface M5ObservationDetailSource {
+    /**
+     * 一覧取得後に観測が変わっていた場合はfalseを返す。
+     */
+    bool loadDetail(const M5ObservationHistoryRecord &fromMarker, M5ObservationHistoryRecord &fromDetail);
+};
+
 #endif // MSTNG_M5_OBSERVATION_HISTORY_DATA_MQH

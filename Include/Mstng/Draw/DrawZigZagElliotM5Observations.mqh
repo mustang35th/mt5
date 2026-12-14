@@ -61,6 +61,13 @@ public:
     }
 
     /**
+     * 選択時に使う詳細取得元を接続する。所有権は表示コントローラーに残す。
+     */
+    void setDetailSource(M5ObservationDetailSource *fromSource) {
+        this.savedPanelCache.setDetailSource(fromSource);
+    }
+
+    /**
      * 観測配列を更新する前に呼び、H1代表の添字を次の参照時に再構築する。
      * 通貨強弱だけの更新・描画・選択変更では無効化しない。
      */
@@ -168,7 +175,7 @@ public:
     }
 
     /**
-     * 保存マーカーの選択を共通パネルへ渡す。DBは参照しない。
+     * 保存マーカーの選択を共通パネルへ渡し、必要な場合だけ詳細を取得する。
      */
     bool onObjectClick(const string fromObjectName, const M5ObservationHistoryRecord &fromRecords[],
             const string fromStatus, const int fromDigits) {
@@ -708,6 +715,9 @@ private:
         this.savedPanelCache.data.canPrevious = navigation.canPrevious;
         this.savedPanelCache.data.canNext = navigation.canNext;
         this.savedPanelCache.data.hint = navigation.hint;
+        if (this.savedPanelCache.isDetailPending()) {
+            this.savedPanelCache.data.hint = "詳細取得待ち / " + navigation.hint;
+        }
     }
 
     /**

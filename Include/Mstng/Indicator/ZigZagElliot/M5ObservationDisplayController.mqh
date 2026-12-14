@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
@@ -77,6 +78,7 @@ public:
         string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
         if (this.drawer != NULL) {
+            this.drawer.setDetailSource(GetPointer(this.reader));
             this.mouseMoveSubscription.acquire(ChartID());
         }
 
@@ -241,6 +243,9 @@ private:
     /** 読み取り専用の観測DB接続。 */
     ZigZagElliotM5ObservationHistoryReader reader;
 
+    /** 表示配列と同じ期間の補正マーカーを照合する読取接続。 */
+    M5ObservationCorrectionMarkerReader correctionMarkers;
+
     /** Run・取得範囲・試行時刻・正常反映済みDB情報。 */
     M5ObservationReadState readState;
 
@@ -403,15 +408,18 @@ private:
         source.useCommonFolder = this.config.m5ObservationDisplayUseCommonFolder;
         source.correctionFile = this.getCorrectionFile();
 
-        if (!M5ObservationDataLoader::read(source, this.reader, this.readState, this.updateTiming,
-                fromRefresh, fromSaved, fromError)) {
+        if (!M5ObservationDataLoader::read(source, this.reader, this.correctionMarkers, this.readState,
+                this.updateTiming, fromRefresh, fromSaved, fromError)) {
+            this.correctionMarkers.close();
+
             return false;
         }
 
         if (fromRefresh.reused && this.readState.beginCorrectionCheck(fromRefresh.nowTick)) {
             this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
-            M5ObservationCorrectionMarkerReader::apply(this.records, source.correctionFile,
-                source.fileName, source.useCommonFolder, source.mode, source.symbol);
+            this.correctionMarkers.apply(this.records, source.correctionFile,
+                source.fileName, source.useCommonFolder, source.mode, source.symbol,
+                fromRefresh.startTime, fromRefresh.endTime, true);
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }
 
@@ -509,6 +517,7 @@ private:
      */
     void resetSource() {
         this.savedCorrection.invalidate();
+        this.correctionMarkers.close();
         this.reader.close();
         this.strengthLoader.reset();
         this.readState.setConnected(false);

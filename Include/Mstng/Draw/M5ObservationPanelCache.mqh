@@ -24,10 +24,28 @@ public:
      * 組み立て前の状態で初期化する。
      */
     M5ObservationPanelCache() {
+        this.detailSource = NULL;
+        this.detailPending = false;
         this.savedPanelReady = false;
         this.savedPanelSymbol = "";
         this.savedPanelPeriod = PERIOD_CURRENT;
         this.savedPanelDigits = 0;
+    }
+
+    /**
+     * 詳細取得元が変わった場合は次回に再構築する。
+     */
+    void setDetailSource(M5ObservationDetailSource *fromSource) {
+        this.detailSource = fromSource;
+        this.savedPanelReady = false;
+        this.detailPending = false;
+    }
+
+    /**
+     * 詳細を照合できず一覧の情報だけを表示しているか返す。
+     */
+    bool isDetailPending() {
+        return this.detailPending;
     }
 
     /**
@@ -42,7 +60,20 @@ public:
             return;
         }
 
-        ElliotPanelSavedAdapter::build(fromRecord, fromSymbol, fromDigits, this.data);
+        this.detailPending = false;
+        if (this.detailSource != NULL && fromRecord.id > 0) {
+            M5ObservationHistoryRecord detail;
+            if (this.detailSource.loadDetail(fromRecord, detail)) {
+                ElliotPanelSavedAdapter::build(detail, fromSymbol, fromDigits, this.data);
+            } else {
+                // 別の時刻や更新前の詳細を残さず、次の描画で再照合する。
+                this.detailPending = true;
+                ElliotPanelSavedAdapter::build(fromRecord, fromSymbol, fromDigits, this.data);
+            }
+        } else {
+            ElliotPanelSavedAdapter::build(fromRecord, fromSymbol, fromDigits, this.data);
+        }
+
         if (fromPeriod == PERIOD_H1) {
             ElliotPanelSavedAdapter::keepH1(this.data);
         }
@@ -50,7 +81,7 @@ public:
         this.savedPanelSymbol = fromSymbol;
         this.savedPanelPeriod = fromPeriod;
         this.savedPanelDigits = fromDigits;
-        this.savedPanelReady = true;
+        this.savedPanelReady = !this.detailPending;
     }
 
     /**
@@ -66,6 +97,12 @@ public:
     }
 
 private:
+    /** 一覧取得と同じ接続を使う詳細取得元。完全な観測を渡す場合は未設定。 */
+    M5ObservationDetailSource *detailSource;
+
+    /** 次の描画で詳細の取得を再試行する場合true。 */
+    bool detailPending;
+
     /** 選択観測と表示条件に対応する組み立て結果が有効な場合true。 */
     bool savedPanelReady;
 

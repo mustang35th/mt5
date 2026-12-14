@@ -15,18 +15,125 @@
 class M5ObservationCorrectionMarkerReader {
 public:
     /**
-     * 時刻昇順の新規取得分または再利用中の表示配列に状態を付加する。過去Runの補完分も元のRunで照合する。
+     * 表示ごとに独立した読取接続を管理する。
      */
-    static void apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
+    M5ObservationCorrectionMarkerReader() {
+        this.handle = INVALID_HANDLE;
+        this.dataVersion = 0;
+    }
+
+    /**
+     * 表示終了時に補正DBの接続を解放する。
+     */
+    ~M5ObservationCorrectionMarkerReader() {
+        this.close();
+    }
+
+    /**
+     * 接続をまたいで更新番号を比較しないよう、照合済みの状態も破棄する。
+     */
+    void close() {
+        if (this.handle != INVALID_HANDLE) {
+            DatabaseClose(this.handle);
+            this.handle = INVALID_HANDLE;
+        }
+
+        this.dataVersion = 0;
+    }
+
+    /**
+     * 新規取得分は必ず照合し、既存の表示配列だけは同じ対象範囲・更新番号なら結果を保持する。
+     * 差分読込の開始時刻は全範囲と異なるため、次の全範囲照合を省略しない。
+     */
+    void apply(M5ObservationHistoryRecord &fromRecords[], const string fromFile,
             const string fromObservationFile, const bool fromCommon, const string fromMode,
-            const string fromSymbol) {
+            const string fromSymbol, const datetime fromStart, const datetime fromEnd, const bool fromRetained) {
         int count = ArraySize(fromRecords);
-        // 既存配列への再照会でも、削除された補正や未作成DBの古い状態を残さない。
-        clearStates(fromRecords);
-        if (count == 0 || fromFile == "") {
+        if (count == 0 || fromFile == "" || !this.ensureConnected(fromFile, fromCommon)) {
+            this.close();
+            clearStates(fromRecords);
+
             return;
         }
 
+        // 照合中に別接続がコミットした変更は次の定期確認で検出する。
+        long version = this.readDataVersion();
+        if (fromRetained && version > 0 && version == this.dataVersion
+                && fromStart == this.startTime && fromEnd == this.endTime
+                && fromObservationFile == this.observationFile && fromMode == this.mode
+                && fromSymbol == this.symbol) {
+            return;
+        }
+
+        clearStates(fromRecords);
+
+        // Run別の既存索引で銘柄・時間足・時刻範囲を絞り、リンクは主キーで参照する。
+        int request = DatabasePrepare(this.handle,
+            "SELECT o.bar_time,l.observation_run_id,l.observation_run_uid,l.observation_id,l.snapshot_hash,o.state,o.correction_time_frame "
+            "FROM elliot_correction_runs r CROSS JOIN elliot_correction_observations o "
+            "CROSS JOIN elliot_correction_observation_links l "
+            "WHERE r.source_mode=? AND ((r.schema_version=1 AND r.source_mode='TESTER') OR r.schema_version=2) "
+            "AND o.run_id=r.id AND o.symbol_name=? AND o.time_frame=5 AND o.bar_time BETWEEN ? AND ? "
+            "AND l.correction_id=o.id AND l.observation_database=? AND l.observation_common=? ORDER BY o.id");
+        if (request == INVALID_HANDLE) {
+            this.close();
+
+            return;
+        }
+
+        bool success = DatabaseBind(request, 0, fromMode) && DatabaseBind(request, 1, fromSymbol)
+            && DatabaseBind(request, 2, (long)fromRecords[0].barTime)
+            && DatabaseBind(request, 3, (long)fromRecords[count - 1].barTime)
+            && DatabaseBind(request, 4, fromObservationFile) && DatabaseBind(request, 5, (int)fromCommon)
+            && readStates(request, fromRecords);
+        DatabaseFinalize(request);
+        if (!success) {
+            clearStates(fromRecords);
+            this.close();
+
+            return;
+        }
+
+        this.dataVersion = version;
+        this.startTime = fromStart;
+        this.endTime = fromEnd;
+        this.observationFile = fromObservationFile;
+        this.mode = fromMode;
+        this.symbol = fromSymbol;
+    }
+
+private:
+    /** 読み取り専用の補正DB接続。 */
+    int handle;
+
+    /** 接続中の補正DBファイル名。 */
+    string fileName;
+
+    /** 共通フォルダーを参照する場合true。 */
+    bool common;
+
+    /** 最後の照合開始時に取得した更新番号。0は再利用不可。 */
+    long dataVersion;
+
+    /** 前回の照合対象の開始時刻。 */
+    datetime startTime;
+
+    /** 前回の照合対象の終了時刻。 */
+    datetime endTime;
+
+    /** 照合元の通常観測DB。 */
+    string observationFile;
+
+    /** 照合したLIVEまたはTESTERの区分。 */
+    string mode;
+
+    /** 照合した銘柄。 */
+    string symbol;
+
+    /**
+     * ファイルの存在を確認し、同じ補正DBの接続だけを再利用する。
+     */
+    bool ensureConnected(const string fromFile, const bool fromCommon) {
         uint flags = DATABASE_OPEN_READONLY;
         int folder = 0;
         if (fromCommon) {
@@ -34,37 +141,40 @@ public:
             folder = FILE_COMMON;
         }
         if (!FileIsExist(fromFile, folder)) {
-            return;
+            return false;
         }
 
-        int handle = DatabaseOpen(fromFile, flags);
-        if (handle == INVALID_HANDLE) {
-            return;
+        if (this.handle != INVALID_HANDLE && this.fileName == fromFile && this.common == fromCommon) {
+            return true;
         }
 
-        // Run別の既存索引で銘柄・時間足・時刻範囲を絞り、リンクは主キーで参照する。
-        int request = DatabasePrepare(handle,
-            "SELECT o.bar_time,l.observation_run_id,l.observation_run_uid,l.observation_id,l.snapshot_hash,o.state,o.correction_time_frame "
-            "FROM elliot_correction_runs r CROSS JOIN elliot_correction_observations o "
-            "CROSS JOIN elliot_correction_observation_links l "
-            "WHERE r.source_mode=? AND ((r.schema_version=1 AND r.source_mode='TESTER') OR r.schema_version=2) "
-            "AND o.run_id=r.id AND o.symbol_name=? AND o.time_frame=5 AND o.bar_time BETWEEN ? AND ? "
-            "AND l.correction_id=o.id AND l.observation_database=? AND l.observation_common=? ORDER BY o.id");
-        if (request != INVALID_HANDLE) {
-            bool success = DatabaseBind(request, 0, fromMode) && DatabaseBind(request, 1, fromSymbol)
-                && DatabaseBind(request, 2, (long)fromRecords[0].barTime)
-                && DatabaseBind(request, 3, (long)fromRecords[count - 1].barTime)
-                && DatabaseBind(request, 4, fromObservationFile) && DatabaseBind(request, 5, (int)fromCommon)
-                && readStates(request, fromRecords);
-            DatabaseFinalize(request);
-            if (!success) {
-                clearStates(fromRecords);
-            }
-        }
-        DatabaseClose(handle);
+        this.close();
+        this.handle = DatabaseOpen(fromFile, flags);
+        this.fileName = fromFile;
+        this.common = fromCommon;
+
+        return this.handle != INVALID_HANDLE;
     }
 
-private:
+    /**
+     * 更新番号を取得できない場合は、今回も次回もSQLで照合する。
+     */
+    long readDataVersion() {
+        int request = DatabasePrepare(this.handle, "PRAGMA data_version");
+        if (request == INVALID_HANDLE) {
+            return 0;
+        }
+
+        long version = 0;
+        if (!DatabaseRead(request) || !DatabaseColumnLong(request, 0, version)) {
+            version = 0;
+        }
+
+        DatabaseFinalize(request);
+
+        return version;
+    }
+
     /**
      * 通常観測や通貨強弱には触れず、補正マーカーの情報だけを初期化する。
      */

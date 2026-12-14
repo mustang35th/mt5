@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_HISTORY_READER_MQH
 
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
+#include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -16,7 +17,7 @@
  * M5観測DBの保存波動を読み取り専用で取得する。
  * Run選択と7足取得は同一読取トランザクションで行い、再分析やDDLを実行しない。
  */
-class ZigZagElliotM5ObservationHistoryReader {
+class ZigZagElliotM5ObservationHistoryReader : public M5ObservationDetailSource {
 public:
     /**
      * 未接続状態を初期化する。
@@ -25,7 +26,7 @@ public:
         this.database = NULL;
         this.lastReadStartTime = 0;
         this.lastReadMaxId = 0;
-        this.lastReadSignature = "";
+        this.clearQueryCache();
         this.resetQueryTiming();
         this.logger.setLevel(LOG_INFO);
     }
@@ -94,7 +95,7 @@ public:
     void close() {
         this.lastReadStartTime = 0;
         this.lastReadMaxId = 0;
-        this.lastReadSignature = "";
+        this.clearQueryCache();
         if (this.database != NULL) {
             delete this.database;
             this.database = NULL;
@@ -139,28 +140,14 @@ public:
             return 0;
         }
 
-        string error = "";
-        int request = this.prepare("PRAGMA data_version", error);
-        if (request == INVALID_HANDLE) {
-            return 0;
-        }
-
-        long version = 0;
-        bool hasRow = false;
-        if (!this.readNext(request, hasRow, error) || !hasRow
-                || !this.readLongValue(request, 0, version)) {
-            version = 0;
-        }
-
-        DatabaseFinalize(request);
-
-        return version;
+        return this.readVersion("PRAGMA data_version");
     }
 
     /**
      * 指定Runを優先し、同じ分析設定の過去Runで欠損時刻を補った半開区間を取得する。
      * Run0は表示範囲によらず既知時刻までに記録がある最新Runを選ぶ。
-     * 同一バーの重複、形式不整合、2000件超過は一部表示せずエラーにする。
+     * 同一バーの重複、取得列の形式不整合、2000件超過は一部表示せずエラーにする。
+     * @param fromMarkersOnly 一覧とホバー用の列に限定し、詳細列の検証を選択時に行う。
      */
     bool selectRecords(
         const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
@@ -168,7 +155,7 @@ public:
         const datetime fromKnownTime, long &fromResolvedRunId,
         M5ObservationHistoryRecord &fromRecords[], string &fromError,
         const long fromCachedRunId = 0, const datetime fromIncrementalStart = 0,
-        const long fromPreviousMaxId = 0
+        const long fromPreviousMaxId = 0, const bool fromMarkersOnly = false
     ) {
         this.resetQueryTiming();
         ArrayFree(fromRecords);
@@ -191,29 +178,27 @@ public:
 
         ResetLastError();
         if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
+            this.clearQueryCache();
             this.databaseError("begin snapshot", fromError);
 
             return false;
         }
 
-        string observationColumns = "";
-        string frameColumns = "";
-        string metricsColumns = "";
         long runId = 0;
         string analysisVersion = "";
         string analysisHash = "";
         datetime readStartTime = fromStartTime;
         long maxId = 0;
-        bool success = this.inspectColumns(observationColumns, frameColumns, metricsColumns, fromError);
+        bool success = this.prepareQueries(fromError);
         if (success) {
             ulong runStarted = GetMicrosecondCount();
             success = this.selectRun(fromSymbol, fromSourceMode, fromSourceServer,
-                fromRequestedRunId, fromKnownTime, metricsColumns,
+                fromRequestedRunId, fromKnownTime,
                 runId, analysisVersion, analysisHash, fromError);
             this.runMicroseconds = GetMicrosecondCount() - runStarted;
         }
-        string signature = this.runColumns + "|" + observationColumns + "|" + frameColumns + "|" + metricsColumns
-            + "|" + analysisVersion + "|" + analysisHash;
+
+        string signature = this.columnSignature + "|" + analysisVersion + "|" + analysisHash;
         if (success && runId > 0) {
             datetime insertedStart = 0;
             success = this.readInsertedRange(fromSymbol, fromSourceMode, fromSourceServer,
@@ -227,8 +212,7 @@ public:
             ulong loadStarted = GetMicrosecondCount();
             success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
                 runId, readStartTime, fromEndTime, fromKnownTime,
-                observationColumns, frameColumns, metricsColumns,
-                analysisVersion, analysisHash, fromRecords, fromError);
+                analysisVersion, analysisHash, fromRecords, fromError, fromMarkersOnly, this.restoreMicroseconds);
             this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
         }
 
@@ -241,6 +225,7 @@ public:
         }
         if (!success) {
             DatabaseExecute(this.database.getHandle(), "ROLLBACK");
+            this.clearQueryCache();
             ArrayFree(fromRecords);
 
             return false;
@@ -250,11 +235,89 @@ public:
         this.lastReadStartTime = readStartTime;
         this.lastReadMaxId = maxId;
         this.lastReadSignature = signature;
+        this.detailRunId = runId;
+        this.detailSymbol = fromSymbol;
+        this.detailMode = fromSourceMode;
+        this.detailServer = fromSourceServer;
+        this.detailKnownTime = fromKnownTime;
+        this.detailAnalysisVersion = analysisVersion;
+        this.detailAnalysisHash = analysisHash;
+
+        return true;
+    }
+
+    /**
+     * 一覧と同じRun・既知時刻・分析条件で選択したM5時刻だけを復元する。
+     * 差分読込の位置・ID上限・計測値は変更しない。
+     */
+    bool loadDetail(const M5ObservationHistoryRecord &fromMarker, M5ObservationHistoryRecord &fromDetail) {
+        if (this.database == NULL || this.detailRunId <= 0 || fromMarker.id <= 0 || fromMarker.barTime <= 0) {
+            return false;
+        }
+
+        M5ObservationHistoryRecord records[];
+        string error = "";
+        ulong elapsed = 0;
+        if (!this.loadRecords(this.detailSymbol, this.detailMode, this.detailServer, this.detailRunId,
+                fromMarker.barTime, fromMarker.barTime + 1, this.detailKnownTime, this.detailAnalysisVersion,
+                this.detailAnalysisHash, records, error, false, elapsed) || ArraySize(records) != 1) {
+            return false;
+        }
+
+        if (!M5ObservationIdentity::matches(records[0], fromMarker.runId, fromMarker.runUid,
+                fromMarker.id, fromMarker.snapshotHash) || records[0].barTime != fromMarker.barTime
+                || records[0].jstTime != fromMarker.jstTime || records[0].captureTime != fromMarker.captureTime) {
+            return false;
+        }
+
+        fromDetail = records[0];
+        fromDetail.strength = fromMarker.strength;
+        fromDetail.correctionState = fromMarker.correctionState;
+        fromDetail.correctionTimeFrame = fromMarker.correctionTimeFrame;
 
         return true;
     }
 
 private:
+    /** 一覧の基準Run。過去Runからの補完もこのRunを基準に再照合する。 */
+    long detailRunId;
+
+    /** 一覧取得時の銘柄。 */
+    string detailSymbol;
+
+    /** 一覧取得時の実行モード。 */
+    string detailMode;
+
+    /** 一覧取得時のサーバー。 */
+    string detailServer;
+
+    /** 一覧取得時に参照できた最終時刻。 */
+    datetime detailKnownTime;
+
+    /** 一覧取得時の分析バージョン。 */
+    string detailAnalysisVersion;
+
+    /** 一覧取得時の分析設定ハッシュ。 */
+    string detailAnalysisHash;
+
+    /** SQLの生成時に確認した同一接続のスキーマ番号。0は再利用不可。 */
+    long querySchemaVersion;
+
+    /** 検証した4テーブルの列構成を連結した差分判定用の署名。 */
+    string columnSignature;
+
+    /** 列構成に対応するRun選択SQL。 */
+    string runSql;
+
+    /** 列構成に対応する親観測と7足の取得SQL。 */
+    string recordsSql;
+
+    /** 詳細パネル専用の列を除いたマーカー・ホバー用SQL。 */
+    string markerSql;
+
+    /** 新規観測の範囲とID上限の取得SQL。 */
+    string insertedRangeSql;
+
     /** 旧DBで任意のRun UID列を判定するための列一覧。 */
     string runColumns;
 
@@ -281,6 +344,71 @@ private:
 
     /** 親観測・時間足行の復元と検証の累計時間。 */
     ulong restoreMicroseconds;
+
+    /**
+     * 同じ接続の更新番号またはスキーマ番号を取得する。取得できない場合は再利用しない。
+     */
+    long readVersion(const string fromPragma) {
+        string error = "";
+        int request = this.prepare(fromPragma, error);
+        if (request == INVALID_HANDLE) {
+            return 0;
+        }
+
+        long version = 0;
+        bool hasRow = false;
+        if (!this.readNext(request, hasRow, error) || !hasRow
+                || !this.readLongValue(request, 0, version)) {
+            version = 0;
+        }
+
+        DatabaseFinalize(request);
+
+        return version;
+    }
+
+    /**
+     * 接続変更・読込失敗時に、列構成を前提にしたSQLと差分読込の署名を破棄する。
+     */
+    void clearQueryCache() {
+        this.querySchemaVersion = 0;
+        this.runColumns = "";
+        this.columnSignature = "";
+        this.runSql = "";
+        this.recordsSql = "";
+        this.markerSql = "";
+        this.detailRunId = 0;
+        this.insertedRangeSql = "";
+        this.lastReadSignature = "";
+    }
+
+    /**
+     * 読取トランザクション内で列構成を確認し、同じスキーマのSQL文字列だけを再利用する。
+     * 番号を確認できない場合は従来どおり列を検査し、次の読込でも再検査する。
+     */
+    bool prepareQueries(string &fromError) {
+        long schemaVersion = this.readVersion("PRAGMA main.schema_version");
+        if (schemaVersion > 0 && schemaVersion == this.querySchemaVersion) {
+            return true;
+        }
+
+        this.clearQueryCache();
+        string observationColumns = "";
+        string frameColumns = "";
+        string metricsColumns = "";
+        if (!this.inspectColumns(observationColumns, frameColumns, metricsColumns, fromError)) {
+            return false;
+        }
+
+        this.columnSignature = this.runColumns + "|" + observationColumns + "|" + frameColumns + "|" + metricsColumns;
+        this.runSql = this.buildRunSql(metricsColumns, this.hasRunIndex());
+        this.recordsSql = this.buildRecordsSql(observationColumns, frameColumns, metricsColumns, false);
+        this.markerSql = this.buildRecordsSql(observationColumns, frameColumns, metricsColumns, true);
+        this.insertedRangeSql = this.buildInsertedRangeSql();
+        this.querySchemaVersion = schemaVersion;
+
+        return true;
+    }
 
     /**
      * 引数不正や読込失敗でも前回の計測値を返さないようにする。
@@ -329,7 +457,7 @@ private:
     bool readInsertedRange(const string fromSymbol, const string fromMode, const string fromServer,
             const datetime fromStart, const datetime fromEnd, const datetime fromKnown,
             const long fromPreviousMaxId, long &fromMaxId, datetime &fromInsertedStart, string &fromError) {
-        int request = this.prepare(this.buildInsertedRangeSql(), fromError);
+        int request = this.prepare(this.insertedRangeSql, fromError);
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -437,9 +565,29 @@ private:
     }
 
     /**
-     * 表示範囲とは独立した互換Runの選択SQLを生成する。
+     * スキーマの確認時だけ、保存側のRun索引が全行を対象にrun_idで始まるか調べる。
+     * 旧DBや索引情報を取得できない環境では、索引を指定せずに検索する。
      */
-    string buildRunSql(const string fromMetricsColumns) {
+    bool hasRunIndex() {
+        int request = DatabasePrepare(this.database.getHandle(),
+            "SELECT 1 FROM pragma_index_list('zigzag_elliot_observations') i "
+            "JOIN pragma_index_info(i.name) c ON c.seqno=0 AND c.name='run_id' "
+            "WHERE i.name='idx_zigzag_elliot_observations_run_id' AND i.partial=0 LIMIT 1");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool found = DatabaseRead(request);
+        DatabaseFinalize(request);
+
+        return found;
+    }
+
+    /**
+     * 表示範囲とは独立した互換Runの選択SQLを生成する。
+     * 候補Runごとの存在確認では、同一銘柄の全期間を繰り返し走査しないようにする。
+     */
+    string buildRunSql(const string fromMetricsColumns, const bool fromUseRunIndex) {
         string capture = this.captureExpression(fromMetricsColumns);
         string sql = "SELECT r.id,r.analysis_version,r.analysis_input_hash FROM zigzag_elliot_alert_runs r ";
         sql += "WHERE r.source_mode=?2 AND r.source_server=?3 AND (?4=0 OR r.id=?4) ";
@@ -447,7 +595,12 @@ private:
         sql += "AND r.strategy_version='M5_OBSERVATION_ALL_V1' ";
         sql += "AND substr(r.analysis_input_text,1,26)='M5_OBSERVATION_PROFILE_V1|' ";
         sql += "AND r.analysis_version<>'' AND r.analysis_input_hash<>'' ";
-        sql += "AND EXISTS (SELECT 1 FROM zigzag_elliot_observations o WHERE o.run_id=r.id ";
+        sql += "AND EXISTS (SELECT 1 FROM zigzag_elliot_observations o ";
+        if (fromUseRunIndex) {
+            sql += "INDEXED BY idx_zigzag_elliot_observations_run_id ";
+        }
+
+        sql += "WHERE o.run_id=r.id ";
         sql += "AND o.symbol_name=?1 AND o.source_mode=r.source_mode AND o.source_server=r.source_server ";
         sql += "AND o.anchor_time_frame=5 AND o.anchor_bar_time>0 AND o.anchor_bar_time<=?5 ";
         sql += "AND (" + capture + " IS NULL OR " + capture + "<=?5)) ";
@@ -461,7 +614,7 @@ private:
      * 同じRun・時刻の重複は残して検査し、2001件目で表示上限超過を検出する。
      */
     string buildRecordsSql(const string fromObservationColumns, const string fromFrameColumns,
-            const string fromMetricsColumns) {
+            const string fromMetricsColumns, const bool fromMarkersOnly) {
         string capture = this.captureExpression(fromMetricsColumns);
         string sql = "WITH compatible_runs AS (SELECT r.id," + this.optionalColumn(this.runColumns, "run_uid", "r.")
             + " AS original_run_uid FROM zigzag_elliot_alert_runs r ";
@@ -471,55 +624,65 @@ private:
         sql += "AND r.strategy_version=target.strategy_version AND r.analysis_version=target.analysis_version ";
         sql += "AND r.analysis_input_hash=target.analysis_input_hash ";
         sql += "AND r.analysis_input_text=target.analysis_input_text), ";
-        sql += "candidates AS (SELECT o.*,r.original_run_uid," + capture + " AS recorded_capture_time,";
+
+        // 時刻ごとの最大Runを候補行に付け、同一Runの重複は検査用に残す。
+        sql += "candidates AS (SELECT o.id,o.run_id,o.anchor_bar_time,r.original_run_uid,";
+        sql += "MAX(o.run_id) OVER (PARTITION BY o.anchor_bar_time) AS preferred_run_id,";
+        sql += capture + " AS recorded_capture_time,";
         sql += this.metricsCountExpression(fromMetricsColumns) + " AS recorded_metric_count ";
         sql += "FROM zigzag_elliot_observations o JOIN compatible_runs r ON r.id=o.run_id ";
         sql += "WHERE o.symbol_name=?2 AND o.source_mode=?3 AND o.source_server=?4 ";
         sql += "AND o.anchor_bar_time>=?5 AND o.anchor_bar_time<?6 AND o.anchor_bar_time<=?7 ";
-        sql += "AND (" + capture + " IS NULL OR " + capture + "<=?7)), ";
-        sql += "preferred AS (SELECT anchor_bar_time,MAX(run_id) AS run_id FROM candidates GROUP BY anchor_bar_time), ";
-        sql += "selected AS (SELECT o.* FROM candidates o JOIN preferred p ";
-        sql += "ON p.anchor_bar_time=o.anchor_bar_time AND p.run_id=o.run_id ";
-        sql += "ORDER BY o.anchor_bar_time,o.id LIMIT 2001) ";
+        // 既知時刻は正の値。取得時刻が未記録の行も従来どおり候補に含める。
+        sql += "AND COALESCE(" + capture + ",0)<=?7), ";
+        sql += "selected AS (SELECT * FROM candidates WHERE run_id=preferred_run_id ";
+        sql += "ORDER BY anchor_bar_time,id LIMIT 2001) ";
+
+        // 件数を制限してから親観測の詳細と時間足を取得する。
         sql += "SELECT o.id,o.run_id,o.anchor_bar_time,";
         sql += this.optionalColumn(fromObservationColumns, "anchor_jst_time", "o.");
-        sql += ",o.recorded_capture_time,o.recorded_metric_count,f.id,f.time_frame,f.time_frame_order,";
+        sql += ",s.recorded_capture_time,s.recorded_metric_count,f.id,f.time_frame,f.time_frame_order,";
         sql += "f.latest_elliot_label,f.latest_sub_elliot_index,f.latest_sub_elliot_label,";
         sql += this.optionalColumn(fromFrameColumns, "latest_point_org_elliot_label", "f.");
         sql += ",f.is_wave_uptrend,f.is_buy,f.is_wave_confirmed,";
         sql += this.optionalColumn(fromFrameColumns, "latest_point_is_added", "f.");
         sql += ",f.latest_point_time,f.latest_point_rate,o.anchor_time_frame,o.capture_phase,";
-        sql += "o.time_frame_count,o.analysis_version,o.analysis_input_hash,f.is_anchor_time_frame,";
-        sql += this.optionalColumn(fromFrameColumns, "is_ema200_buy", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "is_ema200_sell", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "is_price_movement_valid", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "price_movement_level", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "price_movement_activity_ratio", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "latest_point_org_elliot_index", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "previous_motive_sub_elliot_index", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "latest_point_pips_diff", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "latest_point_fibonacci_percent", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "latest_point_fibonacci_expansion_percent", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "latest_point_jst_time", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "gmma_trend_count", "f.") + ",";
-        sql += this.optionalColumn(fromFrameColumns, "gmma_cross_count", "f.");
-        sql += "," + JpyPipConversionDao::projection(fromObservationColumns, "o.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_info_status", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_wave_index", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_wave_label", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_is_uptrend", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_pips_diff", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio_status", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio_type", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_time", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_time", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
-        sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
+        sql += "o.time_frame_count,o.analysis_version,o.analysis_input_hash,f.is_anchor_time_frame";
+        if (!fromMarkersOnly) {
+            sql += "," + this.optionalColumn(fromFrameColumns, "is_ema200_buy", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "is_ema200_sell", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "is_price_movement_valid", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "price_movement_level", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "price_movement_activity_ratio", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "latest_point_org_elliot_index", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "previous_motive_sub_elliot_index", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "latest_point_pips_diff", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "latest_point_fibonacci_percent", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "latest_point_fibonacci_expansion_percent", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "latest_point_jst_time", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "gmma_trend_count", "f.") + ",";
+            sql += this.optionalColumn(fromFrameColumns, "gmma_cross_count", "f.");
+            sql += "," + JpyPipConversionDao::projection(fromObservationColumns, "o.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_info_status", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_wave_index", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_wave_label", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_is_uptrend", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_pips_diff", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio_status", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio_type", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_ratio", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_time", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_time", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_start_rate", "f.");
+            sql += "," + this.optionalColumn(fromFrameColumns, "parent_end_rate", "f.");
+        }
+
         sql += "," + this.optionalColumn(fromObservationColumns, "snapshot_hash", "o.");
-        sql += ",o.original_run_uid";
-        sql += " FROM selected o LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
-        sql += "ORDER BY o.anchor_bar_time,o.id,f.time_frame_order,f.id";
+        sql += ",s.original_run_uid";
+        sql += " FROM selected s JOIN zigzag_elliot_observations o ON o.id=s.id ";
+        sql += "LEFT JOIN zigzag_elliot_observation_timeframes f ON f.observation_id=o.id ";
+        // 子行はreadFrameでtime_frame_orderの位置に格納するため、親観測の順序だけを指定する。
+        sql += "ORDER BY s.anchor_bar_time,s.id";
 
         return sql;
     }
@@ -528,9 +691,9 @@ private:
      * 最新の互換Runを一つ選ぶ。明示したRunが一致しない場合は他Runへ切り替えない。
      */
     bool selectRun(const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
-            const long fromRequestedRunId, const datetime fromKnownTime, const string fromMetricsColumns,
+            const long fromRequestedRunId, const datetime fromKnownTime,
             long &fromRunId, string &fromAnalysisVersion, string &fromAnalysisHash, string &fromError) {
-        int request = this.prepare(this.buildRunSql(fromMetricsColumns), fromError);
+        int request = this.prepare(this.runSql, fromError);
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -568,10 +731,16 @@ private:
      */
     bool loadRecords(const string fromSymbol, const string fromSourceMode, const string fromSourceServer,
             const long fromRunId, const datetime fromStartTime, const datetime fromEndTime,
-            const datetime fromKnownTime, const string fromObservationColumns, const string fromFrameColumns,
-            const string fromMetricsColumns, const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationHistoryRecord &fromRecords[], string &fromError) {
-        int request = this.prepare(this.buildRecordsSql(fromObservationColumns, fromFrameColumns, fromMetricsColumns), fromError);
+            const datetime fromKnownTime, const string fromAnalysisVersion, const string fromAnalysisHash,
+            M5ObservationHistoryRecord &fromRecords[], string &fromError,
+            const bool fromMarkersOnly, ulong &fromRestoreMicroseconds) {
+        int request = INVALID_HANDLE;
+        if (fromMarkersOnly) {
+            request = this.prepare(this.markerSql, fromError);
+        } else {
+            request = this.prepare(this.recordsSql, fromError);
+        }
+
         if (request == INVALID_HANDLE) {
             return false;
         }
@@ -596,8 +765,8 @@ private:
 
             ulong restoreStarted = GetMicrosecondCount();
             success = this.appendRow(request, fromRunId, fromKnownTime,
-                fromAnalysisVersion, fromAnalysisHash, fromRecords, fromError);
-            this.restoreMicroseconds += GetMicrosecondCount() - restoreStarted;
+                fromAnalysisVersion, fromAnalysisHash, fromRecords, fromError, fromMarkersOnly);
+            fromRestoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 
         DatabaseFinalize(request);
@@ -610,7 +779,7 @@ private:
      */
     bool appendRow(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
             const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+            M5ObservationHistoryRecord &fromRecords[], string &fromError, const bool fromMarkersOnly) {
         long observationId = 0;
         if (!this.readLongValue(fromRequest, 0, observationId) || observationId <= 0) {
             fromError = "M5観測IDが不正です。";
@@ -627,26 +796,30 @@ private:
                 return false;
             }
 
-            M5ObservationHistoryRecord record;
-            record.clear();
-            if (!this.readParent(fromRequest, fromRunId, fromKnownTime,
-                    fromAnalysisVersion, fromAnalysisHash, record, fromError)) {
-                return false;
+            // 直近2件の差分読込は小さく確保し、全範囲の復元では256件ずつ領域を追加する。
+            int reserve = 1;
+            if (count >= 2) {
+                reserve = MathMin(255, M5_OBSERVATION_MAX_SLOTS - count - 1);
             }
 
-            if (count > 0 && fromRecords[count - 1].barTime == record.barTime) {
-                fromError = "同じRun・M5時刻の観測が重複しています。";
-
-                return false;
-            }
-
-            if (ArrayResize(fromRecords, count + 1) != count + 1) {
+            if (ArrayResize(fromRecords, count + 1, reserve) != count + 1) {
                 fromError = "M5観測表示のメモリを確保できません。";
 
                 return false;
             }
 
-            fromRecords[count] = record;
+            fromRecords[count].clear();
+            if (!this.readParent(fromRequest, fromRunId, fromKnownTime,
+                    fromAnalysisVersion, fromAnalysisHash, fromRecords[count], fromError, fromMarkersOnly)) {
+                return false;
+            }
+
+            if (count > 0 && fromRecords[count - 1].barTime == fromRecords[count].barTime) {
+                fromError = "同じRun・M5時刻の観測が重複しています。";
+
+                return false;
+            }
+
             count++;
         }
 
@@ -654,7 +827,7 @@ private:
             return true;
         }
 
-        return this.readFrame(fromRequest, fromRecords[count - 1], fromError);
+        return this.readFrame(fromRequest, fromRecords[count - 1], fromError, fromMarkersOnly);
     }
 
     /**
@@ -662,7 +835,7 @@ private:
      */
     bool readParent(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
             const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationHistoryRecord &fromRecord, string &fromError) {
+            M5ObservationHistoryRecord &fromRecord, string &fromError, const bool fromMarkersOnly) {
         long anchorTimeFrame = 0;
         long timeFrameCount = 0;
         long metricsCount = 0;
@@ -700,22 +873,30 @@ private:
             return false;
         }
 
-        if (DatabaseColumnType(fromRequest, 56) != DATABASE_FIELD_TYPE_NULL
-                && !this.readTextValue(fromRequest, 56, fromRecord.snapshotHash)) {
+        // 末尾2列の照合キーは詳細31列を省いた一覧でも取得する。
+        int hashColumn = 56;
+        if (fromMarkersOnly) {
+            hashColumn = 25;
+        }
+
+        if (DatabaseColumnType(fromRequest, hashColumn) != DATABASE_FIELD_TYPE_NULL
+                && !this.readTextValue(fromRequest, hashColumn, fromRecord.snapshotHash)) {
             fromError = "M5観測の保存ハッシュを取得できません。";
 
             return false;
         }
 
-        if (DatabaseColumnType(fromRequest, 57) != DATABASE_FIELD_TYPE_NULL
-                && !this.readTextValue(fromRequest, 57, fromRecord.runUid)) {
+        if (DatabaseColumnType(fromRequest, hashColumn + 1) != DATABASE_FIELD_TYPE_NULL
+                && !this.readTextValue(fromRequest, hashColumn + 1, fromRecord.runUid)) {
             fromError = "M5観測のRun UIDを取得できません。";
 
             return false;
         }
 
         fromRecord.isPreviousRun = fromRecord.runId < fromRunId;
-        JpyPipConversionDao::read(fromRequest, 38, fromRecord.jpyConversion);
+        if (!fromMarkersOnly) {
+            JpyPipConversionDao::read(fromRequest, 38, fromRecord.jpyConversion);
+        }
 
         return true;
     }
@@ -723,11 +904,11 @@ private:
     /**
      * 保存された時間足と順序を検証し、欠損と重複を区別する。
      */
-    bool readFrame(const int fromRequest, M5ObservationHistoryRecord &fromRecord, string &fromError) {
+    bool readFrame(const int fromRequest, M5ObservationHistoryRecord &fromRecord, string &fromError,
+            const bool fromMarkersOnly) {
         long frameId = 0;
         long timeFrame = 0;
         long order = 0;
-        long subIndex = 0;
         long anchorFlag = 0;
         if (!this.readLongValue(fromRequest, 6, frameId) || frameId <= 0
                 || !this.readLongValue(fromRequest, 7, timeFrame)
@@ -741,9 +922,15 @@ private:
             return false;
         }
 
-        M5ObservationHistoryFrame frame;
-        frame.clear();
-        frame.timeFrame = (int)timeFrame;
+        return this.restoreFrame(fromRequest, fromRecord.frames[(int)order], fromError, fromMarkersOnly);
+    }
+
+    /**
+     * 親観測で初期化した時間足へ直接復元し、取得対象の検証後に取得済みとする。
+     */
+    bool restoreFrame(const int fromRequest, M5ObservationHistoryFrame &frame, string &fromError,
+            const bool fromMarkersOnly) {
+        long subIndex = 0;
         if (!this.readTextValue(fromRequest, 9, frame.mainWave) || frame.mainWave == ""
                 || !this.readLongValue(fromRequest, 10, subIndex) || subIndex < 0
                 || !this.readTextValue(fromRequest, 11, frame.subWave)
@@ -787,18 +974,17 @@ private:
             frame.hasPointRate = true;
         }
 
-        if (!this.readFrameDetails(fromRequest, frame, fromError)) {
+        if (!fromMarkersOnly && !this.readFrameDetails(fromRequest, frame, fromError)) {
             return false;
         }
 
-        if (!this.readParentWave(fromRequest, frame)) {
+        if (!fromMarkersOnly && !this.readParentWave(fromRequest, frame)) {
             fromError = "M5観測の親波区間・比率が不正です。";
 
             return false;
         }
 
         frame.hasData = true;
-        fromRecord.frames[(int)order] = frame;
 
         return true;
     }

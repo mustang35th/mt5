@@ -280,6 +280,16 @@ public class Fixture : MqlApi {
   draw(rows,"ready",3);Check(ElliotPanelSavedAdapter.builds==before,"separate cache invalidation is isolated");
   separate.prepare(rows[1],chartSymbol,period,3);
   Check(ElliotPanelSavedAdapter.builds==before+1,"update start is inclusive");
+  var details=new M5ObservationDetailSource();
+  savedPanelCache.setDetailSource(details);
+  draw(rows,"ready",3);draw(rows,"ready",3);
+  Check(details.calls==1 && savedPanelCache.data.id==rows[1].id+10,"selected detail cached");
+  details.fail=true;invalidateSavedPanel(3900,4200);draw(rows,"ready",3);
+  Check(details.calls==2 && savedPanelCache.isDetailPending() && savedPanelCache.data.id==rows[1].id,"failed detail replaces old values");
+  details.fail=false;draw(rows,"ready",3);
+  Check(details.calls==3 && !savedPanelCache.isDetailPending() && savedPanelCache.data.id==rows[1].id+10,"retry recovers");
+  rows[0].id=0;showRecord(rows,0,3);
+  Check(details.calls==3 && savedPanelCache.data.id==0,"missing marker skips detail query");
   return "PASS panel cache";
  }
 '''+rate_cache_fixture()+record_search_fixture()+methods+hour_cache_fixture()+saved_panel_cache_fixture("SavedData")+"}\n"

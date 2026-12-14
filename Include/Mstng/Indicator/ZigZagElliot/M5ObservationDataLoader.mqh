@@ -53,7 +53,8 @@ public:
      * @return 既存配列を再利用できる場合と読込成功時はtrue。失敗時は接続を閉じる。
      */
     static bool read(const M5ObservationReadSource &fromSource, ZigZagElliotM5ObservationHistoryReader &fromReader,
-            M5ObservationReadState &fromState, M5ObservationUpdateTiming &fromTiming,
+            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationReadState &fromState,
+            M5ObservationUpdateTiming &fromTiming,
             M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[], string &fromError) {
         fromTiming.enter(observationDbOpen, GetMicrosecondCount());
         if (!fromState.getConnected()) {
@@ -82,7 +83,7 @@ public:
                 fromSource.mode, fromSource.server, fromSource.runId,
                 fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
                 fromRefresh.selectedRunId, fromSaved, fromError,
-                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId());
+                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId(), true);
             fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
                 fromReader.getRestoreMicroseconds());
         }
@@ -95,12 +96,12 @@ public:
             return false;
         }
 
-        fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
-        M5ObservationCorrectionMarkerReader::apply(fromSaved, fromSource.correctionFile,
-            fromSource.fileName, fromSource.useCommonFolder,
-            fromSource.mode, fromSource.symbol);
-        fromTiming.enter(observationRecords, GetMicrosecondCount());
         fromRefresh.readStartTime = fromReader.getLastReadStartTime();
+        fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
+        fromMarkers.apply(fromSaved, fromSource.correctionFile,
+            fromSource.fileName, fromSource.useCommonFolder,
+            fromSource.mode, fromSource.symbol, fromRefresh.readStartTime, fromRefresh.endTime, false);
+        fromTiming.enter(observationRecords, GetMicrosecondCount());
         fromRefresh.maxId = fromReader.getLastReadMaxId();
         fromTiming.setPath("full");
         if (fromRefresh.readStartTime > fromRefresh.startTime) {

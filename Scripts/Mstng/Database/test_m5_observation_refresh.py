@@ -172,8 +172,9 @@ public class Reader {
         self.assertIn('PASS incremental boundaries', run_csharp(fixture, '(New-Object Reader).Run()'))
 
     def test_external_commits_include_same_bar_updates_deletes_and_new_runs(self):
-        sql = re.search(r'this.prepare\("([^"]+)"', method(
-            READER.read_text(encoding='utf-8-sig'), 'getDataVersion'))[1]
+        source = READER.read_text(encoding='utf-8-sig')
+        sql = re.search(r'this.readVersion\("([^"]+)"', method(source, 'getDataVersion'))[1]
+        schema_sql = re.search(r'this.readVersion\("([^"]+)"', method(source, 'prepareQueries'))[1]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'observations.sqlite'
             writer = sqlite3.connect(path)
@@ -181,6 +182,7 @@ public class Reader {
                                  'CREATE TABLE runs(id INTEGER PRIMARY KEY);')
             reader = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
             try:
+                schema = reader.execute(schema_sql).fetchone()[0]
                 version = reader.execute(sql).fetchone()[0]
                 self.assertEqual(version, reader.execute(sql).fetchone()[0])
                 for statement in ("INSERT INTO observations VALUES(1,'first')",
@@ -191,10 +193,14 @@ public class Reader {
                     writer.commit()
                     latest = reader.execute(sql).fetchone()[0]
                     self.assertNotEqual(version, latest)
+                    self.assertEqual(schema, reader.execute(schema_sql).fetchone()[0])
                     version = latest
                 writer.execute('INSERT INTO runs VALUES(3)')
                 writer.rollback()
                 self.assertEqual(version, reader.execute(sql).fetchone()[0])
+                writer.execute('ALTER TABLE observations ADD COLUMN optional_value INTEGER')
+                writer.commit()
+                self.assertNotEqual(schema, reader.execute(schema_sql).fetchone()[0])
             finally:
                 reader.close()
                 writer.close()
@@ -237,7 +243,9 @@ public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionMarkerReader {
  public static int checks;
- public static void apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol){
+ public void close(){}
+ public void apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
+                   long start,long end,bool retained){
   checks++;
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
  }
@@ -270,7 +278,8 @@ public class Reader {
  public ulong getSqlMicroseconds(){return 20;}
  public ulong getRestoreMicroseconds(){return 30;}
  public bool selectRecords(string symbol,string mode,string server,long requested,long start,long end,long known,
-   ref long selected,ref M5ObservationHistoryRecord[] rows,ref string error,long cachedRun,long incrementalStart,long previousMaxId){
+   ref long selected,ref M5ObservationHistoryRecord[] rows,ref string error,long cachedRun,long incrementalStart,long previousMaxId,bool markersOnly){
+  if(!markersOnly)throw new Exception("display loader must request markers only");
   reads++;if(duringRead!=null){duringRead();duringRead=null;}
   if(fail)return false;selected=requested==0?run:requested;readStart=start;
   if(data!=null){
@@ -299,6 +308,7 @@ public class Fixture {
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
  Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  M5ObservationCorrectionMarkerReader savedCorrection=new M5ObservationCorrectionMarkerReader();
+ M5ObservationCorrectionMarkerReader correctionMarkers=new M5ObservationCorrectionMarkerReader();
  Subscription mouseMoveSubscription=new Subscription();Reader reader=new Reader();
  M5ObservationHistoryRecord[] records=new M5ObservationHistoryRecord[0];int strengths,draws;static int resizes,failResizeAt;
  int matchedRecordCount,supplementedRecordCount,idReadsAtDraw;
@@ -357,7 +367,7 @@ public class Fixture {
         fields = re.findall(r'^\s*(string|long|bool) (\w+);', loader, re.M)
         fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields) + '}\n'
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
-                    'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationReadState fromState,'
+                    'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationReadState fromState,'
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
         fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
