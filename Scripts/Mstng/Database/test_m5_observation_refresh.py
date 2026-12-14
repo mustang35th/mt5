@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp, extracted_methods, marker_symbol_fixture, observation_limit_fixture
-from test_m5_observation_history_reader import resolve_refresh_intervals
+from test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 from test_auxiliary_update_schedule import schedule_class
 from test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
 
@@ -25,7 +25,7 @@ def read_state_class():
     source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
     source = re.sub(r'^    (?=(?:(?:bool|long|ulong|void)\s+\w+|M5ObservationReadState)\()', '    public ', source, flags=re.M)
     source = source.replace('MathMin(', 'Math.Min(')
-    return resolve_refresh_intervals(source)
+    return m5_bar_time_fixture() + resolve_refresh_intervals(source.replace("::", "."))
 
 
 def record_updater_class():

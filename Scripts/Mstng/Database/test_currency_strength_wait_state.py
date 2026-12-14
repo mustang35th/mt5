@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import syntax
-from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
@@ -16,7 +16,7 @@ def adapt(source):
 def fixture():
     state = (DIRECTORY / 'CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     constants = re.findall(r'(CURRENCY_STRENGTH_WAIT_\w+) = (\d+)', state)
-    source = 'using System;\npublic class Api {\n'
+    source = 'using System;\n' + m5_bar_time_fixture() + 'public class Api {\n'
     source += ''.join('public const int ' + name + '=' + value + ';\n' for name, value in constants)
     source += r'''
  public static long now;public static int clockReads;
@@ -49,6 +49,8 @@ public class CurrencyStrengthWaitState:Api {
   return currencyStrengthWaitState.evaluate(bar,m5,info,gapRequirements.longMediumEnabled,gapRequirements.mediumShortEnabled);
  }
  public string Lifecycle(){
+  Check(!M5BarTime.isBarTime(0) && !M5BarTime.isBarTime(1799) && M5BarTime.isBarTime(1800)
+   && M5BarTime.getPreviousBarTime(1800)==1500 && M5BarTime.getPreviousBarTime(300)==0,"exact M5 boundaries");
   Check(CurrencyStrengthWaitState.getM5BarTime(0)==0 && CurrencyStrengthWaitState.getM5BarTime(1799)==1500
    && CurrencyStrengthWaitState.getM5BarTime(1800)==1800 && CurrencyStrengthWaitState.getM5BarTime(1801)==1800,
    "M5 boundary before, at and after the new bar");

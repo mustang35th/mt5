@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
@@ -146,8 +147,8 @@ private:
             return false;
         }
 
-        datetime startTime = (datetime)MathMax(300, (long)fromStart - 300);
-        datetime targetTime = (datetime)MathMin((long)fromEnd - 300, (long)fromKnownTime / 300 * 300);
+        datetime startTime = (datetime)MathMax(M5BarTime::seconds(), M5BarTime::getPreviousBarTime(fromStart));
+        datetime targetTime = (datetime)MathMin(M5BarTime::getPreviousBarTime(fromEnd), M5BarTime::getBarTime(fromKnownTime));
         if (targetTime < startTime) {
             return false;
         }
@@ -222,7 +223,7 @@ private:
         fromStrength.barTime = 0;
         fromStrength.updatedAt = 0;
         fromStrength.status = "未記録";
-        if (fromTime <= 0 || fromTime % 300 != 0) {
+        if (!M5BarTime::isBarTime(fromTime)) {
             return;
         }
 
@@ -232,7 +233,8 @@ private:
             return;
         }
 
-        int previousIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex, fromTime - 300);
+        int previousIndex = CurrencyStrengthRankDeltaEvaluator::findIndex(fromPoints, fromStartIndex,
+            M5BarTime::getPreviousBarTime(fromTime));
         CurrencyStrengthPairRankPoint previous;
         previous.reset();
         if (previousIndex >= 0) {
@@ -258,7 +260,7 @@ private:
             const CurrencyStrengthPairRankPoint &fromPrevious, const bool fromHasPrevious,
             const bool fromLongMedium, M5ObservationHistoryStrengthPeriod &fromPeriod) {
         fromPeriod.clear();
-        if (fromCurrent.runId <= 0 || fromCurrent.m5BarTime <= 0 || fromCurrent.m5BarTime % 300 != 0
+        if (fromCurrent.runId <= 0 || !M5BarTime::isBarTime(fromCurrent.m5BarTime)
                 || (fromCurrent.sourceMode != "LIVE" && fromCurrent.sourceMode != "TESTER")) {
             return;
         }
@@ -282,7 +284,7 @@ private:
         fromPeriod.quoteRank = quoteRank;
         fromPeriod.gap = quoteRank - baseRank;
         if (!fromHasPrevious || fromPrevious.runId <= 0 || fromPrevious.sourceMode != fromCurrent.sourceMode
-                || fromPrevious.m5BarTime != fromCurrent.m5BarTime - 300
+                || fromPrevious.m5BarTime != M5BarTime::getPreviousBarTime(fromCurrent.m5BarTime)
                 || previousBaseRank < 1 || previousBaseRank > 8 || previousQuoteRank < 1 || previousQuoteRank > 8) {
             return;
         }

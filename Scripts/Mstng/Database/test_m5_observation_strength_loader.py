@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
-from test_m5_observation_history_reader import resolve_refresh_intervals
+from test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
 
 LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh'
@@ -60,7 +60,7 @@ public class ProviderFixture {
         body = body.replace('fromRecords[i].strength = fromStrength;', 'fromRecords[i].strength = copyStrength(fromStrength);')
         body = body.replace('delete this.strengthProvider;', 'this.strengthProvider.Dispose();')
         constructor = method(source, 'M5ObservationStrengthLoader').replace('NULL', 'null')
-        fixture = 'using System;\n' + strength_fixture() + r'''
+        fixture = 'using System;\n' + m5_bar_time_fixture() + strength_fixture() + r'''
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class CurrencyStrengthCalculationProfile {
  public static bool isVoteWeightModeValid(int mode){return mode==0 || mode==1;}

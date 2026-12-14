@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope, syntax
-from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
 def strength_batch_fixture():
@@ -22,7 +22,7 @@ def update_methods():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
     status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
     enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
-    methods = '\nclass ElliotUpdateStatus {\n'
+    methods = m5_bar_time_fixture() + '\nclass ElliotUpdateStatus {\n'
     methods += 'public static bool isSuccess(ElliotUpdateResult fromResult){' + method(status, 'isSuccess') + '}\n'
     methods += 'public static bool shouldRetryM1(ElliotUpdateResult fromResult){' + method(status, 'shouldRetryM1') + '}\n'
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'

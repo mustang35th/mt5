@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_STATE_MQH
 #define MSTNG_M5_OBSERVATION_READ_STATE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 
 /**
@@ -109,7 +110,7 @@ public:
         this.rangeReusable = fromReadStart == fromStart;
         if (this.rangeReusable) {
             this.lastObservationFullRefreshTick = fromNowTick;
-            this.fullSnapshotM5 = (long)this.lastKnownTime / 300;
+            this.fullSnapshotM5 = M5BarTime::getSlot(this.lastKnownTime);
             this.lastCorrectionCheckTick = fromNowTick;
         } else {
             // 差分対象より前の修正・削除を拾うため、次の全範囲照合を延長しない。
@@ -126,7 +127,9 @@ public:
         }
 
         // 直前と形成中のM5は保存時刻の進行に備えて再取得する。
-        return (datetime)MathMin(this.loadedEnd, (long)this.lastKnownTime / 300 * 300 - 300);
+        datetime tailStart = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
+
+        return (datetime)MathMin(this.loadedEnd, tailStart);
     }
 
     /**
@@ -140,8 +143,8 @@ public:
             return 0;
         }
 
-        datetime tailStart = (datetime)((long)this.lastKnownTime / 300 * 300 - 300);
-        tailStart = (datetime)MathMin(tailStart, this.loadedEnd - 300);
+        datetime tailStart = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
+        tailStart = (datetime)MathMin(tailStart, M5BarTime::getPreviousBarTime(this.loadedEnd));
         if (tailStart <= fromStart || tailStart >= fromEnd) {
             return 0;
         }
@@ -155,7 +158,7 @@ public:
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
             const bool fromInvalidated, const bool fromTester) {
         ulong interval = M5_OBSERVATION_FULL_REFRESH_MS;
-        if (this.lastKnownTime > 0 && this.fullSnapshotM5 == (long)this.lastKnownTime / 300) {
+        if (this.lastKnownTime > 0 && this.fullSnapshotM5 == M5BarTime::getSlot(this.lastKnownTime)) {
             interval = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
         }
 

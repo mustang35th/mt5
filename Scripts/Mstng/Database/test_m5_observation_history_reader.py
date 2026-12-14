@@ -152,6 +152,14 @@ def extracted_methods(source, names):
     return "\n".join(result)
 
 
+def m5_bar_time_fixture():
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5BarTime.mqh"
+    source = path.read_text(encoding="utf-8-sig")
+    body = source[source.index("public:") + len("public:"):source.rindex("};")]
+    body = body.replace("static ", "public static ").replace("const ", "").replace("datetime", "long")
+    return "public class M5BarTime {" + body.replace("::", ".") + "}\n"
+
+
 def resolve_refresh_intervals(code):
     """Use production M5 intervals in the C# fixture, leaving test expectations independent."""
     path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationRefreshInterval.mqh"
@@ -1214,7 +1222,7 @@ public class StrengthJoinFixture {
         adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
             "applyStrengthPoint", "fillStrengthPeriod",
         )) + "\n}"
-        output = run_csharp(adapted, "[StrengthJoinFixture]::Run()\n")
+        output = run_csharp(adapted + m5_bar_time_fixture(), "[StrengthJoinFixture]::Run()\n")
         self.assertRegex(output, r"PASS \d+ strength join assertions")
 
     def test_production_reader_distinguishes_missing_zero_and_invalid_fields(self):

@@ -7,6 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
 #define MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
@@ -40,7 +41,7 @@ public:
      * 対象時刻が属するM5の開始時刻を返す。入力時刻の選択は呼び出し元で行う。
      */
     static datetime getM5BarTime(const datetime fromTime) {
-        return (datetime)((long)fromTime - (long)fromTime % 300);
+        return M5BarTime::getBarTime(fromTime);
     }
 
     /**
