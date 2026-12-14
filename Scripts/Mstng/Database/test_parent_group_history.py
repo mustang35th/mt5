@@ -94,11 +94,24 @@ public class ReaderFixture {
             Available();columns[invalidColumns[i]]=invalidValues[i];
             Check(!readParentWave(0,frame),"invalid saved parent rejected: "+invalidColumns[i]);
         }
+        string error="";
+        Available();
+        columns[9]="3";columns[10]=1L;columns[11]="iii";columns[13]=1L;columns[14]=1L;columns[15]=1L;columns[17]=4600L;
+        object[] details=columns;
+        Array.Resize(ref columns,25);
+        frame.clear();
+        Check(restoreFrame(0,frame,ref error,true) && frame.hasData && frame.subWave=="iii" && !frame.hasParentWave,
+              "marker rows never read detail columns");
+        columns=details;
+        frame.clear();
+        Check(restoreFrame(0,frame,ref error,false) && frame.hasData && frame.hasParentWave && frame.parentWaveIndex==3,
+              "full rows restore parent wave");
+        columns[44]="BAD";frame.clear();
+        Check(!restoreFrame(0,frame,ref error,false) && !frame.hasData,"invalid parent does not commit frame");
         return "PASS "+checks+" saved parent assertions";
     }
 '''
-        source += history.reader_value_methods(history.READER.read_text(encoding="utf-8-sig"),
-                                               ("readParentWave", "readTextValue")) + "\n}"
+        source += history.reader_value_methods(("restoreFrame", "readParentWave", "readTextValue")) + "\n}"
         self.assertRegex(history.run_csharp(source, "(New-Object ReaderFixture).Run()\n"),
                          r"PASS \d+ saved parent assertions")
 

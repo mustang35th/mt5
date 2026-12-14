@@ -492,8 +492,9 @@ def resolve_observation_columns(source):
     return re.sub(r"\bM5_OBS_COL_\w+\b", lambda match: str(columns[match[0]]), source)
 
 
-def reader_value_methods(source, extra_names=()):
+def reader_value_methods(extra_names=()):
     """Keep validation branches; adapt references and stub only the MT5 column API."""
+    source = READER.with_name("M5ObservationFrameReader.mqh").read_text(encoding="utf-8-sig")
     columns = READER.with_name("M5ObservationColumnReader.mqh").read_text(encoding="utf-8-sig")
     source = resolve_observation_columns(source).replace("M5ObservationColumnReader::", "") + columns
     names = ("readFrameDetails", "readOptionalFlag", "readOptionalInteger", "readOptionalSignedInteger", "readOptionalDouble",
@@ -973,7 +974,9 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         buffer_methods = extracted_methods(buffer_source, (
             "begin", "getCount", "reserveNext", "accept", "needsTrim", "trim", "resizeRecords"))
         buffer_methods = re.sub(r"\b(ArraySize|ArrayResize|MathMin|IntegerToString)\(", r"owner.\1(", buffer_methods)
-        methods = extracted_methods(resolve_observation_columns(source), ("loadRecords", "appendRow", "readFrame"))
+        frames = READER.with_name("M5ObservationFrameReader.mqh").read_text(encoding="utf-8-sig")
+        methods = extracted_methods(resolve_observation_columns(source + frames), ("loadRecords", "appendRow", "readFrame"))
+        methods = methods.replace("M5ObservationFrameReader.", "").replace("static bool readFrame(", "bool readFrame(")
         methods = methods.replace("M5ObservationColumnReader.", "")
         methods = methods.replace("M5ObservationRecordBuffer buffer;", "var buffer=new M5ObservationRecordBuffer(this);")
         methods = methods.replace("readNext(request, hasRow,", "readNext(request, ref hasRow,")
@@ -1324,7 +1327,7 @@ public class DetailReaderFixture {
         return "PASS "+checks+" detail value assertions";
     }
 '''
-        adapted += reader_value_methods(READER.read_text(encoding="utf-8-sig")) + "\n}"
+        adapted += reader_value_methods() + "\n}"
         output = run_csharp(adapted, "(New-Object DetailReaderFixture).Run()\n")
         self.assertRegex(output, r"PASS \d+ detail value assertions")
 
