@@ -293,43 +293,11 @@ public:
         }
 
         this.pending = false;
-        string path = "redraw";
-        if (this.peakAnalysis) {
-            path = "analysis";
-        }
 
-        return StringFormat(" WaveDrawDetail(path=%s fitMs=%.1f cleanupMs=%.1f roundMs=%.1f zigzagMs=%.1f elliotMs=%.1f horizontalMs=%.1f feMs=%.1f applyMs=%.1f todayMs=%.1f clockMs=%.1f bidAskMs=%.1f backgroundMs=%.1f viewMs=%.1f)",
-            path, (double)this.peak[waveDrawFit] / 1000.0,
-            (double)this.peak[waveDrawCleanup] / 1000.0,
-            (double)this.peak[waveDrawRound] / 1000.0,
-            (double)this.peak[waveDrawZigZag] / 1000.0,
-            (double)this.peak[waveDrawElliot] / 1000.0,
-            (double)this.peak[waveDrawHorizontal] / 1000.0,
-            (double)this.peak[waveDrawFe] / 1000.0,
-            (double)this.peak[waveDrawApply] / 1000.0,
-            (double)this.peak[waveDrawToday] / 1000.0,
-            (double)this.peak[waveDrawClock] / 1000.0,
-            (double)this.peak[waveDrawBidAsk] / 1000.0,
-            (double)this.peak[waveDrawBackground] / 1000.0,
-            (double)this.peak[waveDrawView] / 1000.0)
-            + StringFormat(" ElliotLabelDetail(prepareMs=%.1f lookupMs=%.1f pointMs=%.1f textMs=%.1f parentMs=%.1f verticalMs=%.1f measureMs=%.1f rightMs=%.1f registerMs=%.1f otherMs=%.1f higherMs=%.1f currentMs=%.1f)",
-                (double)this.peak[waveLabelPrepare] / 1000.0,
-                (double)this.peak[waveLabelLookup] / 1000.0,
-                (double)this.peak[waveLabelPoint] / 1000.0,
-                (double)this.peak[waveLabelText] / 1000.0,
-                (double)this.peak[waveLabelParent] / 1000.0,
-                (double)this.peak[waveLabelVertical] / 1000.0,
-                (double)this.peak[waveLabelMeasure] / 1000.0,
-                (double)this.peak[waveLabelRight] / 1000.0,
-                (double)this.peak[waveLabelRegister] / 1000.0,
-                (double)this.peak[waveLabelOther] / 1000.0,
-                (double)this.peak[waveLabelHigher] / 1000.0,
-                (double)this.peak[waveLabelCurrent] / 1000.0)
+        return this.buildDrawLog()
+            + this.buildLabelLog()
             + this.buildCacheLog()
-            + StringFormat(" LabelConversion(projectCalls=%I64d projectMs=%.1f projectMaxMs=%.1f inverseCalls=%I64d inverseMs=%.1f inverseMaxMs=%.1f)",
-                this.peakProjection.calls, (double)this.peakProjection.total / 1000.0,
-                (double)this.peakProjection.maximum / 1000.0, this.peakInverse.calls,
-                (double)this.peakInverse.total / 1000.0, (double)this.peakInverse.maximum / 1000.0);
+            + this.buildConversionLog();
     }
 
 private:
@@ -371,6 +339,60 @@ private:
 
     /** 未出力の内訳がある場合true。 */
     bool pending;
+
+    /**
+     * 最大遅延を記録した波動描画の処理別内訳を返す。
+     */
+    string buildDrawLog() {
+        string path = "redraw";
+        if (this.peakAnalysis) {
+            path = "analysis";
+        }
+
+        return StringFormat(" WaveDrawDetail(path=%s fitMs=%.1f cleanupMs=%.1f roundMs=%.1f zigzagMs=%.1f elliotMs=%.1f horizontalMs=%.1f feMs=%.1f applyMs=%.1f todayMs=%.1f clockMs=%.1f bidAskMs=%.1f backgroundMs=%.1f viewMs=%.1f)",
+            path, (double)this.peak[waveDrawFit] / 1000.0,
+            (double)this.peak[waveDrawCleanup] / 1000.0,
+            (double)this.peak[waveDrawRound] / 1000.0,
+            (double)this.peak[waveDrawZigZag] / 1000.0,
+            (double)this.peak[waveDrawElliot] / 1000.0,
+            (double)this.peak[waveDrawHorizontal] / 1000.0,
+            (double)this.peak[waveDrawFe] / 1000.0,
+            (double)this.peak[waveDrawApply] / 1000.0,
+            (double)this.peak[waveDrawToday] / 1000.0,
+            (double)this.peak[waveDrawClock] / 1000.0,
+            (double)this.peak[waveDrawBidAsk] / 1000.0,
+            (double)this.peak[waveDrawBackground] / 1000.0,
+            (double)this.peak[waveDrawView] / 1000.0);
+    }
+
+    /**
+     * 同じ描画回のラベル配置と時間足別の所要時間を返す。
+     */
+    string buildLabelLog() {
+        return StringFormat(" ElliotLabelDetail(prepareMs=%.1f lookupMs=%.1f pointMs=%.1f textMs=%.1f parentMs=%.1f verticalMs=%.1f measureMs=%.1f rightMs=%.1f registerMs=%.1f otherMs=%.1f higherMs=%.1f currentMs=%.1f)",
+            (double)this.peak[waveLabelPrepare] / 1000.0,
+            (double)this.peak[waveLabelLookup] / 1000.0,
+            (double)this.peak[waveLabelPoint] / 1000.0,
+            (double)this.peak[waveLabelText] / 1000.0,
+            (double)this.peak[waveLabelParent] / 1000.0,
+            (double)this.peak[waveLabelVertical] / 1000.0,
+            (double)this.peak[waveLabelMeasure] / 1000.0,
+            (double)this.peak[waveLabelRight] / 1000.0,
+            (double)this.peak[waveLabelRegister] / 1000.0,
+            (double)this.peak[waveLabelOther] / 1000.0,
+            (double)this.peak[waveLabelHigher] / 1000.0,
+            (double)this.peak[waveLabelCurrent] / 1000.0);
+    }
+
+    /**
+     * 座標変換と逆変換の回数・合計時間・最大時間を返す。
+     */
+    string buildConversionLog() {
+        return StringFormat(" LabelConversion(projectCalls=%I64d projectMs=%.1f projectMaxMs=%.1f inverseCalls=%I64d inverseMs=%.1f inverseMaxMs=%.1f)",
+            this.peakProjection.calls, (double)this.peakProjection.total / 1000.0,
+            (double)this.peakProjection.maximum / 1000.0, this.peakInverse.calls,
+            (double)this.peakInverse.total / 1000.0, (double)this.peakInverse.maximum / 1000.0);
+    }
 
     /**
      * 対象の描画がある場合だけ、診断出力時にキャッシュ内訳を組み立てる。
