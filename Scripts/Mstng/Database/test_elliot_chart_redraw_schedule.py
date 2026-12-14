@@ -177,6 +177,9 @@ public class Fixture {
         from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
+        deferred = (DIRECTORY / "ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
+        batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
+                                      "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
         band_methods = ""
         for name, signature in (
             ("draw", "public void draw(bool fromPending)"),
@@ -316,6 +319,9 @@ public class Controller : Api {
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             if name in ("processChartChange", "completeRedraw"):
                 body = strength_batch_scope(body)
+            if name == "executeTimerAnalysisIfDue":
+                body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
+                                    "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromDeferredWaves)) {") + "}"
             if name in ("executeTimerUpdate", "onCalculate"):
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
                                     "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"
@@ -344,6 +350,17 @@ public class Fixture : Api {
    view.completeRedraw();
    Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
   }
+  var held=new Dependency();
+  using(var scope=new ElliotDeferredWaveRedraw(held,true)){}
+  Check(held.holds==1 && held.rollbacks==1 && held.commits==0,"abandoned analysis restores result");
+  using(var scope=new ElliotDeferredWaveRedraw(held,true)){
+   Check(scope.finish(false) && !scope.finish(false),"redraw restored result once");
+  }
+  Check(held.holds==2 && held.rollbacks==2,"disposal after restore is harmless");
+  var direct=new Controller();direct.chartRedrawSchedule.reset(0);direct.analysisController.canHold=false;
+  direct.chartRedrawSchedule.request(800);now=1000;direct.drawSuccess=false;direct.onTimer();
+  Check(direct.chartController.waveDraws==1 && direct.analysisController.holds==0 && direct.executions==1,
+   "without a previous result the chart draws directly");
   foreach(bool success in new[]{true,false}){
    var merged=new Controller();merged.chartRedrawSchedule.reset(0);
    merged.drawSuccess=success;merged.chartRedrawSchedule.request(800);now=1000;merged.onTimer();

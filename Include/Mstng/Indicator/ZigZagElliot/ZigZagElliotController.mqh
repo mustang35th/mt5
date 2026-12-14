@@ -27,6 +27,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotPanelIdleReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
@@ -276,14 +277,9 @@ public:
         // 画面変更時はprocessChartChangeで最新範囲を反映するため、通常更新と重ねない。
         bool deferredWaves = false;
         if (tasks.chartChangeDue) {
-            bool analysisDue = false;
-            if (tasks.timerUpdateDue && this.analysisController != NULL) {
-                this.analysisSchedule.prepare(this.marketContext.timeFrame);
-                analysisDue = this.analysisSchedule.isDue(GetTickCount64())
-                    && this.analysisController.canHoldChartResult();
-            }
-
-            deferredWaves = this.processChartChange(analysisDue);
+            bool canDefer = ElliotDeferredWaveRedraw::canDefer(tasks.timerUpdateDue, this.analysisController,
+                this.analysisSchedule, this.marketContext.timeFrame);
+            deferredWaves = this.processChartChange(canDefer);
             this.eventTiming.markTimer(timerChartChange);
         } else if (tasks.timerUpdateDue) {
             this.updateSavedDisplays();
@@ -586,19 +582,14 @@ private:
         this.analysisSchedule.recordAttempt(GetTickCount64());
         this.updateTimingStats.beginAttempt(fromEntryTick, this.analysisSchedule.getLastAttemptTick(),
             intervalSeconds, fromAuxiliaryMicroseconds);
-        if (fromDeferredWaves) {
-            this.analysisController.holdChartResult();
-        }
 
+        ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
         bool drawn = this.execute();
-        if (fromDeferredWaves) {
-            this.analysisController.finishChartResult(drawn);
-            if (!drawn) {
-                this.eventTiming.markTimer(timerUpdate);
-                this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
-                this.completeRedraw();
-                this.eventTiming.markTimer(timerChartChange);
-            }
+        if (waveRedraw.finish(drawn)) {
+            this.eventTiming.markTimer(timerUpdate);
+            this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
+            this.completeRedraw();
+            this.eventTiming.markTimer(timerChartChange);
         }
 
         return true;
