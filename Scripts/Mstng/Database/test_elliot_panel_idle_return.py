@@ -19,6 +19,21 @@ def idle_fixture():
     return result + "}"
 
 
+def auto_return_fixture():
+    source = (DIRECTORY / "ZigZagElliotPanelAutoReturn.mqh").read_text(encoding="utf-8-sig")
+    result = "public class ZigZagElliotPanelAutoReturn { ElliotPanelIdleReturn idle=new ElliotPanelIdleReturn();"
+    for name, signature in (
+        ("reset", "void reset()"),
+        ("prepare", "bool prepare(DrawElliotPanel fromPanel)"),
+        ("recordInteraction", "void recordInteraction(DrawElliotPanel fromPanel)"),
+        ("restoreIfDue", "void restoreIfDue(DrawElliotPanel fromPanel,int fromSeconds,object fromObservations,object fromChart)"),
+    ):
+        body = syntax(method(source, name)).replace("GetTickCount64()", "Controller.now")
+        body = body.replace("ZigZagElliotDrawBatch drawBatch(fromPanel);", "var drawBatch=new ZigZagElliotDrawBatch(fromPanel);")
+        result += "public " + signature + "{" + body + "}"
+    return result + "}"
+
+
 class PanelIdleReturnTests(unittest.TestCase):
     def test_deadline_extension_disable_reset_and_clock_rollback(self):
         source = "using System;" + idle_fixture() + r'''
@@ -27,6 +42,8 @@ public class Fixture {
  public static string Run(){
   var state=new ElliotPanelIdleReturn();
   Check(!state.isDue(99999,30),"no selection means no deadline");
+  state.recordInteraction(2500);
+  Check(!state.isDue(62499,60) && state.isDue(62500,60),"default 60-second boundary");
   state.recordInteraction(1000);
   Check(!state.isDue(30999,30) && state.isDue(31000,30),"exact deadline");
   Check(state.isDue(32000,30),"readiness wait does not consume deadline");
@@ -45,7 +62,7 @@ public class Fixture {
 
     def test_current_readiness_closed_panel_and_manual_return_path(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        source = ElliotPanelViewTests().panel_source() + idle_fixture() + r'''
+        source = ElliotPanelViewTests().panel_source() + idle_fixture() + auto_return_fixture() + r'''
 public class Config {public int savedPanelAutoReturnSeconds=30;}
 public class ZigZagElliotDrawBatch {public ZigZagElliotDrawBatch(DrawElliotPanel panel){}}
 public class ZigZagElliotPanelInteraction {
@@ -54,17 +71,13 @@ public class ZigZagElliotPanelInteraction {
 }
 public class Controller {
  public static ulong now;
- static ulong GetTickCount64(){return now;}
  public Config config=new Config();
  public DrawElliotPanel elliotPanel;
  public object databaseAlertDisplayController,m5ObservationDisplayController,chartController;
- ElliotPanelIdleReturn panelIdleReturn=new ElliotPanelIdleReturn();
+ ZigZagElliotPanelAutoReturn panelIdleReturn=new ZigZagElliotPanelAutoReturn();
 '''
-        source += "bool prepareSavedPanelIdleReturn(){" + syntax(method(controller, "prepareSavedPanelIdleReturn")) + "}"
         for name in ("recordSavedPanelInteraction", "restoreLivePanelIfDue"):
-            body = syntax(method(controller, name)).replace(
-                "ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
-                "var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel);")
+            body = syntax(method(controller, name))
             source += "public void " + name + "(){" + body + "}"
         source += "}" + PANEL_SETUP + r'''
  public static string Run(){

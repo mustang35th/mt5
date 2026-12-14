@@ -29,7 +29,6 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotPanelIdleReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
@@ -39,6 +38,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
@@ -337,7 +337,7 @@ public:
 
 private:
     /** 保存表示の最後の操作から現在表示へ戻るまでの待機状態。 */
-    ElliotPanelIdleReturn panelIdleReturn;
+    ZigZagElliotPanelAutoReturn panelIdleReturn;
 
     /** テスター専用の進捗出力と保存成功件数。 */
     ZigZagElliotTesterProgress testerProgress;
@@ -901,44 +901,18 @@ private:
     }
 
     /**
-     * 表示中の保存パネルだけを自動復帰の対象とし、それ以外では以前の待機を解除する。
-     */
-    bool prepareSavedPanelIdleReturn() {
-        if (this.elliotPanel == NULL || !this.elliotPanel.isVisible() || !this.elliotPanel.isSavedMode()) {
-            this.panelIdleReturn.reset();
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 処理済みクリックだけで待機時間を延長する。
+     * パネルまたは保存マーカーで処理済みのクリックを通知する。
      */
     void recordSavedPanelInteraction() {
-        if (this.prepareSavedPanelIdleReturn()) {
-            this.panelIdleReturn.recordInteraction(GetTickCount64());
-        }
+        this.panelIdleReturn.recordInteraction(this.elliotPanel);
     }
 
     /**
-     * 無操作期限を過ぎ、現在データが準備できた場合だけ「現在へ」と同じ経路で復帰する。
+     * タイマーから保存パネルの自動復帰を確認する。
      */
     void restoreLivePanelIfDue() {
-        if (!this.prepareSavedPanelIdleReturn()) {
-            return;
-        }
-
-        if (!this.panelIdleReturn.isDue(GetTickCount64(), this.config.savedPanelAutoReturnSeconds)
-                || !this.elliotPanel.canReturnToLive()) {
-            return;
-        }
-
-        ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        ZigZagElliotPanelInteraction::returnToLive(this.elliotPanel,
+        this.panelIdleReturn.restoreIfDue(this.elliotPanel, this.config.savedPanelAutoReturnSeconds,
             this.m5ObservationDisplayController, this.chartController);
-        this.panelIdleReturn.reset();
     }
 
     /**
