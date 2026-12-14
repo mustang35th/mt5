@@ -1,0 +1,58 @@
+﻿//+------------------------------------------------------------------+
+//|                                          ElliotTimerAnalysis.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_ELLIOT_TIMER_ANALYSIS_MQH
+#define MSTNG_ZZE_ELLIOT_TIMER_ANALYSIS_MQH
+
+#include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
+
+/**
+ * タイマー分析の開始判定・計測開始と、分析後の保留波動の確定をまとめる。
+ * 分析本体と復帰した波動の再描画は呼び出し元で行う。
+ */
+class ElliotTimerAnalysis {
+public:
+    /**
+     * 描画を保留済みの場合は必ず試行する。未到達の場合は計測を開始しない。
+     *
+     * @return 分析を開始する場合true。
+     */
+    static bool beginIfDue(ElliotAnalysisSchedule &fromSchedule, UpdateTimingStats &fromStats,
+            const ENUM_TIMEFRAMES fromTimeFrame, const ulong fromEntryTick,
+            const ulong fromAuxiliaryMicroseconds, const bool fromDeferredWaves) {
+        fromSchedule.prepare(fromTimeFrame);
+        if (!fromDeferredWaves && !fromSchedule.isDue(GetTickCount64())) {
+            return false;
+        }
+
+        // 再試行の予約を解除する前に、今回の遅延計測に使う待機秒数を確定する。
+        int intervalSeconds = fromSchedule.getIntervalSeconds();
+        fromSchedule.recordAttempt(GetTickCount64());
+        fromStats.beginAttempt(fromEntryTick, fromSchedule.getLastAttemptTick(),
+            intervalSeconds, fromAuxiliaryMicroseconds);
+
+        return true;
+    }
+
+    /**
+     * 描画成功時だけ分析時刻を更新し、保留中の波動を確定または復帰する。
+     *
+     * @return 復帰した波動の再描画が必要な場合true。
+     */
+    static bool finish(ElliotDeferredWaveRedraw &fromRedraw, ZigZagElliotEventTiming &fromTiming,
+            const bool fromDrawn) {
+        if (fromDrawn) {
+            fromTiming.recordAnalysis(TimeLocal());
+        }
+
+        return fromRedraw.finish(fromDrawn);
+    }
+};
+
+#endif // MSTNG_ZZE_ELLIOT_TIMER_ANALYSIS_MQH

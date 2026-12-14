@@ -30,6 +30,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
@@ -587,24 +588,14 @@ private:
      */
     bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
             const bool fromDeferredWaves) {
-        this.analysisSchedule.prepare(this.marketContext.timeFrame);
-        if (!fromDeferredWaves && !this.analysisSchedule.isDue(GetTickCount64())) {
+        if (!ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
+                this.marketContext.timeFrame, fromEntryTick, fromAuxiliaryMicroseconds, fromDeferredWaves)) {
             return false;
         }
 
-        // 再試行の予約を解除する前に、今回の遅延計測に使う待機秒数を確定する。
-        int intervalSeconds = this.analysisSchedule.getIntervalSeconds();
-        this.analysisSchedule.recordAttempt(GetTickCount64());
-        this.updateTimingStats.beginAttempt(fromEntryTick, this.analysisSchedule.getLastAttemptTick(),
-            intervalSeconds, fromAuxiliaryMicroseconds);
-
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
         bool drawn = this.execute();
-        if (drawn) {
-            this.eventTiming.recordAnalysis(TimeLocal());
-        }
-
-        if (waveRedraw.finish(drawn)) {
+        if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
             this.eventTiming.markTimer(timerUpdate);
             this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
             this.completeRedraw();

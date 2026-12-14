@@ -193,6 +193,7 @@ public class Fixture {
         from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
+        timer = (DIRECTORY / "ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
         deferred = (DIRECTORY / "ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
@@ -223,8 +224,8 @@ public class ZigZagElliotDrawBatch : Api, IDisposable {
  public void Dispose(){}
 }
 public class Stats : Api {
- public ulong auxiliary;
- public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){trace+="attempt ";auxiliary=aux;}
+ public ulong auxiliary;public int interval;
+ public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){trace+="attempt ";auxiliary=aux;interval=seconds;}
 }
 public class Dependency : Api {
  public int timerCalls,viewCalls,lastView,m5Calls,bandCalls,cleanupCalls;
@@ -274,7 +275,14 @@ public class Controller : Api {
  public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
  const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
   timerUpdate="update",timerStatus="status",timerPanel="panel",timerDiagnostics="diagnostics";
- long TimeLocal(){return (long)now/1000;}
+ static long TimeLocal(){return (long)now/1000;}
+ static class ElliotTimerAnalysis {
+  public static bool beginIfDue(ElliotAnalysisSchedule fromSchedule,Stats fromStats,int fromTimeFrame,
+      ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves){
+''' + method(timer, "beginIfDue") + r'''}
+  public static bool finish(ElliotDeferredWaveRedraw fromRedraw,TimerTrace fromTiming,bool fromDrawn){
+''' + method(timer, "finish") + r'''}
+ }
  public class TimerTrace {
   public int captures,successes;
   public void captureNormalTimer(long local,long delay){captures++;}
@@ -431,6 +439,12 @@ public class Fixture : Api {
   Check(trace=="aux label idle redraw finish done-idle","waiting updates the label before idle redraw");
   timed.analysisController=null;now=12000;trace="";timed.onTimer();
   Check(trace=="aux label finish done-idle","waiting without analysis controller still completes timing");
+
+  var retry=new Controller();retry.marketContext.timeFrame=1;
+  retry.analysisSchedule.prepare(1);retry.analysisSchedule.recordAttempt(1000);retry.analysisSchedule.requestM1Retry();
+  now=5999;Check(!retry.executeTimerAnalysisIfDue(now,0,false) && retry.updateTimingStats.interval==0,"early retry skips timing");
+  now=6000;Check(retry.executeTimerAnalysisIfDue(now,0,false) && retry.updateTimingStats.interval==5
+    && retry.analysisSchedule.getIntervalSeconds()==15,"sample retry interval before clearing reservation");
 
   var controller=new Controller();controller.chartRedrawSchedule.reset(0);
   now=10;position=1;controller.chartRedrawSchedule.request(now);
