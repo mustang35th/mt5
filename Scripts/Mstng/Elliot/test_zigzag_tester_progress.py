@@ -39,12 +39,15 @@ public class CArrayLong {
 '''
 
 
+def progress_fixture():
+    progress = (DIRECTORY / 'ZigZagElliotTesterProgress.mqh').read_text(encoding='utf-8-sig')
+    production = class_fixture(progress, 'ZigZagElliotTesterProgress')
+    return production.replace('CArrayLong savedIds;', 'CArrayLong savedIds = new CArrayLong();')
+
+
 class TesterProgressTests(unittest.TestCase):
     def test_clock_boundaries_phases_and_saved_counts(self):
-        production = class_fixture(
-            (DIRECTORY / 'ZigZagElliotTesterProgress.mqh').read_text(encoding='utf-8-sig'),
-            'ZigZagElliotTesterProgress')
-        production = production.replace('CArrayLong savedIds;', 'CArrayLong savedIds = new CArrayLong();')
+        production = progress_fixture()
         fixture = API + production + r'''
 public class Test {
  static int count;
@@ -99,11 +102,11 @@ public class Test {
     def test_progress_reason_preserves_existing_status_and_skips_unneeded_rank_checks(self):
         controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
         report = method(controller, 'logTesterProgress')
-        self.assertIn('this.resolveProgressReason(fromReason, warmingUp)', report)
         self.assertIn('this.barProcessingState.getLastProcessedTime(), warmingUp, reason,', report)
-        reason = method(controller, 'resolveProgressReason').replace('NULL', 'null')
-        fixture = r'''
-using System;
+        reason = report[report.index('bool ranksMissing'):report.index('string message')]
+        reason = reason.replace('NULL', 'null').replace('::', '.')
+        production = progress_fixture()
+        fixture = API + production + r'''
 public class Fixture {
  class Settings {public bool currencyStrengthEnabled,currencyStrengthEntryFilterEnabled;}
  Settings config=new Settings();
@@ -111,8 +114,9 @@ public class Fixture {
  int checks;
  bool exact;
  bool hasExactEntryRanks(){checks++;return exact;}
- string resolveProgressReason(string fromReason,bool fromWarmingUp){
+ string resolveProgressReason(string fromReason,bool warmingUp){
 ''' + reason + r'''
+  return reason;
  }
  public string Run(){
   for(int mask=0;mask<64;mask++){

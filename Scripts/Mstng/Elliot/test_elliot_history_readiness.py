@@ -314,9 +314,12 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertLess(execute.index("this.prepareAnalysisUpdate("), execute.index("this.analyzeAndDrawUpdate("))
         self.assertLess(execute.index("this.analyzeAndDrawUpdate("), execute.index("this.processAnalyzedBar("))
         preparation = code_only(method(self.controller, "prepareAnalysisUpdate"))
-        self.assertIn("if (!fromAnalysisDataReady && !this.isAnalysisDataReady())", preparation)
+        self.assertIn("if (this.analysisController == NULL || this.currencyStrengthController == NULL "
+                      "|| (!fromAnalysisDataReady && !this.isAnalysisDataReady())) { "
+                      "this.finishPendingUpdate(fromUpdate, updatePreparing, fromStrengthBatch); return false;",
+                      " ".join(preparation.split()))
         masked = code_only(method(self.controller, "analyzeAndDrawUpdate"))
-        self.assertIn("bool analysisSucceeded = this.runWaveAnalysis(fromExecutionInfo);", masked)
+        self.assertIn("bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);", masked)
         wave = code_only(method(self.controller, "runWaveAnalysis"))
         self.assertIn("bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());", wave)
         self.assertIn("return analysisSucceeded;", wave)
@@ -326,15 +329,15 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIsNotNone(analysis)
         end = block_end(masked, analysis.end() - 1)
         failure = masked[analysis.end():end]
-        self.assertIn("this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);", failure)
+        self.assertIn("this.handleAnalysisFailure(fromUpdate, true, fromStrengthBatch);", failure)
         retry = code_only(method(self.controller, "handleAnalysisFailure"))
-        self.assertIn("this.finishPendingUpdate(fromStarted, updateRetry, fromStrengthBatch);", retry)
+        self.assertIn("this.finishPendingUpdate(fromUpdate, updateRetry, fromStrengthBatch);", retry)
         self.assertNotIn("barProcessingState", retry)
         self.assertIn("fromStrengthBatch.finish();", method(self.controller, "finishPendingUpdate"))
         self.assertIn("return 0;", failure)
         self.assertNotIn("barProcessingState", masked)
         self.assertNotIn("barProcessingState", preparation)
-        self.assertIn("this.barProcessingState.finish(fromCurrentBarTime, result);", method(self.controller, "processAnalyzedBar"))
+        self.assertIn("this.barProcessingState.finish(fromUpdate.endBarTime, result);", method(self.controller, "processAnalyzedBar"))
         readiness_source = code_only(READINESS.read_text(encoding="utf-8-sig"))
         for execution_state in ("barProcessingState", "gapWaitingChartBarTime", "gapWaitingM5BarTime", "CopyBuffer"):
             self.assertNotIn(execution_state, readiness_source)

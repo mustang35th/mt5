@@ -962,29 +962,15 @@ private:
         }
 
         bool warmingUp = this.historyReadiness.isWarmingUp();
-        string reason = this.resolveProgressReason(fromReason, warmingUp);
+        bool ranksMissing = ZigZagElliotTesterProgress::needsRankStatus(fromReason, warmingUp,
+                this.config.currencyStrengthEnabled, this.config.currencyStrengthEntryFilterEnabled)
+            && this.currencyStrengthController != NULL && !this.currencyStrengthController.hasExactEntryRanks();
+        string reason = ZigZagElliotTesterProgress::resolveReason(fromReason, ranksMissing);
         string message = this.testerProgress.update(GetTickCount64(), TimeCurrent(),
             this.barProcessingState.getLastProcessedTime(), warmingUp, reason, this.historyReadiness.getProgressDetails());
         if (message != "") {
             this.logger.info(__FUNCTION__, message);
         }
-    }
-
-    /**
-     * 履歴準備中や終了理由がある場合は元の表示を優先する。
-     * 通貨強弱の取得状況は判定済みの足の進捗表示だけに使用する。
-     */
-    string resolveProgressReason(const string fromReason, const bool fromWarmingUp) const {
-        if (fromWarmingUp || fromReason != "" || !this.config.currencyStrengthEnabled
-                || !this.config.currencyStrengthEntryFilterEnabled || this.currencyStrengthController == NULL) {
-            return fromReason;
-        }
-
-        if (!this.currencyStrengthController.hasExactEntryRanks()) {
-            return "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
-        }
-
-        return fromReason;
     }
 
     /**

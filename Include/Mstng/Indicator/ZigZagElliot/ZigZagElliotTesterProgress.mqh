@@ -61,6 +61,25 @@ public:
     }
 
     /**
+     * 履歴準備や分析終了理由を優先し、判定済みの足だけ順位状態を確認する。
+     */
+    static bool needsRankStatus(const string fromReason, const bool fromWarmingUp,
+            const bool fromStrengthEnabled, const bool fromFilterEnabled) {
+        return !fromWarmingUp && fromReason == "" && fromStrengthEnabled && fromFilterEnabled;
+    }
+
+    /**
+     * 確認対象の順位が未取得なら進捗に理由を添える。足の処理状態は変更しない。
+     */
+    static string resolveReason(const string fromReason, const bool fromRanksMissing) {
+        if (fromRanksMissing) {
+            return "通貨強弱未取得・対象時刻不一致（当該足は判定済み）";
+        }
+
+        return fromReason;
+    }
+
+    /**
      * 初回・状態変更・実時間60秒経過時だけ1行のログを返す。
      * 処理日時や準備率の変化だけでは間隔を短縮しない。
      *
