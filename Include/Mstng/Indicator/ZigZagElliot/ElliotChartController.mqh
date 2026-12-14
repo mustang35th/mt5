@@ -28,6 +28,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartViewState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotJapanTimeAxisController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotPanelDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -49,9 +50,7 @@ public:
         this.elliotHigherTimeFrameDisplayCount = 2;
         this.elliotParentInfoVisible = false;
         this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
-        this.elliotPanel = NULL;
-        this.elliotInfoVisible = true;
-        this.elliotInfoSimple = true;
+        this.panelDisplay.reset();
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.lastHorizontalView.valid = false;
     }
@@ -350,12 +349,7 @@ public:
      * 通常表に代えて使う共通パネルを接続する。所有権は受け取らない。
      */
     void setElliotPanel(DrawElliotPanel *fromPanel) {
-        if (fromPanel == NULL && this.elliotPanel != NULL) {
-            this.elliotInfoVisible = this.elliotPanel.isVisible();
-            this.elliotInfoSimple = !this.elliotPanel.isExpanded();
-        }
-
-        this.elliotPanel = fromPanel;
+        this.panelDisplay.setPanel(fromPanel);
         this.syncElliotPanelState();
     }
 
@@ -363,12 +357,7 @@ public:
      * パネル内の開閉・展開操作を、既存チャートボタンへ反映する。
      */
     void syncElliotPanelState() {
-        if (this.elliotPanel == NULL) {
-            return;
-        }
-
-        this.buttons.updateElliotInfoButton(this.isElliotInfoVisible());
-        this.buttons.updateElliotInfoModeButton(this.isElliotInfoSimple());
+        this.panelDisplay.syncButtons(this.buttons);
     }
 
     /**
@@ -386,33 +375,13 @@ public:
             return this.syncVerticalFitButtonState(fromElliotAll);
         }
 
-        if (fromObjectName == this.buttons.getElliotInfoModeButtonName()) {
-            if (this.elliotPanel != NULL) {
-                this.elliotPanel.setExpanded(!this.elliotPanel.isExpanded());
-            } else {
-                this.elliotInfoSimple = !this.elliotInfoSimple;
-            }
-
-            this.buttons.updateElliotInfoModeButton(this.isElliotInfoSimple());
-            this.redraw(fromElliotAll);
-
-            return true;
+        if (!this.panelDisplay.onButtonClick(fromObjectName, this.buttons)) {
+            return false;
         }
 
-        if (fromObjectName == this.buttons.getElliotInfoButtonName()) {
-            if (this.elliotPanel != NULL) {
-                this.elliotPanel.setVisible(!this.elliotPanel.isVisible());
-            } else {
-                this.elliotInfoVisible = !this.elliotInfoVisible;
-            }
+        this.redraw(fromElliotAll);
 
-            this.buttons.updateElliotInfoButton(this.isElliotInfoVisible());
-            this.redraw(fromElliotAll);
-
-            return true;
-        }
-
-        return false;
+        return true;
     }
 
     /**
@@ -452,7 +421,7 @@ public:
      */
     void destroy() {
         this.buttons.reset();
-        this.elliotPanel = NULL;
+        this.panelDisplay.reset();
         this.entryBackground.destroy();
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
@@ -495,8 +464,8 @@ public:
     }
 
 private:
-    /** 通常版が所有する共通パネル。 */
-    DrawElliotPanel *elliotPanel;
+    /** 波動パネルと通常表の表示切り替え。 */
+    ElliotPanelDisplayState panelDisplay;
 
     /** 市場コンテキスト。 */
     MarketContext marketContext;
@@ -552,12 +521,6 @@ private:
     /** 親情報を表示する波動の範囲。 */
     ElliotParentDisplayRange elliotParentDisplayRange;
 
-    /** 共通パネル未接続時の情報表の表示状態。 */
-    bool elliotInfoVisible;
-
-    /** 共通パネル未接続時の情報表の簡易表示状態。 */
-    bool elliotInfoSimple;
-
     /** 操作ボタンの描画と差分キャッシュ。 */
     DrawElliotButtons buttons;
 
@@ -579,8 +542,6 @@ private:
         this.logger.setMarketContext(this.marketContext);
         this.elliotHigherTimeFrameDisplayCount =
             fromElliotHigherTimeFrameDisplayCount;
-        this.elliotInfoVisible = true;
-        this.elliotInfoSimple = true;
         this.infoRightDistance = fromInfoRightDistance;
         if (this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
             this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
@@ -626,33 +587,11 @@ private:
     }
 
     /**
-     * 共通パネル接続中はパネル自身の表示状態を使う。
-     */
-    bool isElliotInfoVisible() {
-        if (this.elliotPanel != NULL) {
-            return this.elliotPanel.isVisible();
-        }
-
-        return this.elliotInfoVisible;
-    }
-
-    /**
-     * 共通パネル接続中は詳細欄を閉じた状態を簡易表示とする。
-     */
-    bool isElliotInfoSimple() {
-        if (this.elliotPanel != NULL) {
-            return !this.elliotPanel.isExpanded();
-        }
-
-        return this.elliotInfoSimple;
-    }
-
-    /**
      * 表示設定と上下FITの初期状態を操作ボタンへ反映する。
      */
     void initializeButtons() {
-        this.buttons.createElliotInfoButton(this.infoRightDistance, this.elliotInfoVisible);
-        this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.elliotInfoSimple);
+        this.buttons.createElliotInfoButton(this.infoRightDistance, this.panelDisplay.isElliotInfoVisible());
+        this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.panelDisplay.isElliotInfoSimple());
         this.buttons.createElliotVerticalFitButton(
             this.infoRightDistance, this.verticalFit.isEnabled());
     }
@@ -710,9 +649,9 @@ private:
 
         this.draw.drawAll(
             fromElliotAll,
-            this.elliotInfoVisible && this.elliotPanel == NULL,
+            this.panelDisplay.shouldDrawTable(),
             this.verticalFit.isLabelClampEnabled(),
-            this.isElliotInfoSimple(),
+            this.panelDisplay.isElliotInfoSimple(),
             this.elliotHigherTimeFrameDisplayCount,
             !this.entryBackground.isEnabled(),
             this.elliotParentInfoVisible,
