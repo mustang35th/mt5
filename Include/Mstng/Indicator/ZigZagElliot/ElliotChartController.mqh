@@ -768,17 +768,24 @@ private:
     }
 
     /**
-     * 実際に更新したEMA200・GMMAの結果を集計する。
+     * EMA200・GMMAの遅延を同じ経過時間で記録し、実際に更新した回だけ処理時間を集計する。
      * 準備中の表示は維持し、それ以外の失敗は再試行として扱う。
      */
-    void recordIndicatorUpdate(const ProcessingTimeMetric fromMetric, const ulong fromElapsedMicroseconds,
-            const bool fromSucceeded, const string fromMode) {
-        string updateMode = fromMode;
+    template<typename IndicatorType>
+    void recordIndicatorUpdate(IndicatorType *fromIndicator, const SlowOperationTimingStage fromStage,
+            const ProcessingTimeMetric fromMetric, const ulong fromStarted, const bool fromSucceeded) {
+        ulong elapsedMicroseconds = GetMicrosecondCount() - fromStarted;
+        this.recordSlowOperation(fromStage, elapsedMicroseconds);
+        if (!fromIndicator.wasUpdatePerformed()) {
+            return;
+        }
+
+        string updateMode = fromIndicator.getLastUpdateMode();
         if (!fromSucceeded && updateMode != "準備中") {
             updateMode = "再試行";
         }
 
-        this.recordProcessingTime(fromMetric, fromElapsedMicroseconds, fromSucceeded, updateMode);
+        this.recordProcessingTime(fromMetric, elapsedMicroseconds, fromSucceeded, updateMode);
     }
 
     /**
@@ -790,12 +797,8 @@ private:
             ulong startMicroseconds = GetMicrosecondCount();
             bool isSucceeded = this.gmmaIndicator.update(
                 fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
-            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
-            this.recordSlowOperation(stageGmma, elapsedMicroseconds);
-            if (this.gmmaIndicator.wasUpdatePerformed()) {
-                this.recordIndicatorUpdate(processingGmma, elapsedMicroseconds, isSucceeded,
-                    this.gmmaIndicator.getLastUpdateMode());
-            }
+            this.recordIndicatorUpdate(this.gmmaIndicator, stageGmma, processingGmma,
+                startMicroseconds, isSucceeded);
         }
     }
 
@@ -845,12 +848,8 @@ private:
             ulong startMicroseconds = GetMicrosecondCount();
             bool isSucceeded = this.ema200Indicator.update(
                 fromTimerMode, fromResetBuffers, fromCurrentBarTime);
-            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
-            this.recordSlowOperation(stageEma200, elapsedMicroseconds);
-            if (this.ema200Indicator.wasUpdatePerformed()) {
-                this.recordIndicatorUpdate(processingEma200, elapsedMicroseconds, isSucceeded,
-                    this.ema200Indicator.getLastUpdateMode());
-            }
+            this.recordIndicatorUpdate(this.ema200Indicator, stageEma200, processingEma200,
+                startMicroseconds, isSucceeded);
         }
     }
 };

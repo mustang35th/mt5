@@ -303,13 +303,16 @@ public class Fixture {
  ulong clock;ulong GetMicrosecondCount(){clock+=25;return clock;}
  int stage,metric;string state;bool success;
  void recordSlowOperation(int id,ulong elapsed){if(elapsed!=25)throw new Exception("duration");stage=id;}
- void recordProcessingTime(int id,ulong elapsed,bool ok,string label){metric=id;state=label;success=ok;}
+ void recordProcessingTime(int id,ulong elapsed,bool ok,string label){
+  if(elapsed!=25 || stage!=id+10)throw new Exception("shared duration and stage");
+  metric=id;state=label;success=ok;
+ }
 '''
         for name, args in (
             ('updateOnCalculate', 'bool fromTimerMode,int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
             ('updateGmmaIndicator', 'int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
             ('updateEma200Indicator', 'bool fromTimerMode,bool fromResetBuffers,long fromCurrentBarTime'),
-            ('recordIndicatorUpdate', 'int fromMetric,ulong fromElapsedMicroseconds,bool fromSucceeded,string fromMode'),
+            ('recordIndicatorUpdate', 'Indicator fromIndicator,int fromStage,int fromMetric,ulong fromStarted,bool fromSucceeded'),
         ):
             source += 'void ' + name + '(' + args + '){' + syntax(method(chart, name)) + '}\n'
         source += r'''
@@ -320,6 +323,7 @@ public class Fixture {
    for(int i=0;i<4;i++){
     metric=stage=0;indicator.performed=i!=0;indicator.ok=i==3;indicator.mode=i==1?"準備中":"差分";
     updateOnCalculate(true,0,100,300);
+    if(clock!=50UL*(ulong)((id-1)*4+i+1))throw new Exception("two clock reads per update");
     if(!timeAxisFullUpdatePending || stage!=10+id || metric!=(i==0?0:id))throw new Exception("metric or skip");
     if(i!=0 && (success!=indicator.ok || state!=(i==2?"再試行":indicator.mode)))throw new Exception("mode");
    }
