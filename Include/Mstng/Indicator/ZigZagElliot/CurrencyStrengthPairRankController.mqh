@@ -15,6 +15,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -428,45 +429,10 @@ private:
     }
 
     /**
-     * 取得先が未準備でも必要な期間は対象M5時刻で待機させる。
-     */
-    void prepareGapDirection(CurrencyStrengthRankGapDirectionInfo &fromResult, const bool fromRequired) const {
-        fromResult.reset();
-        if (fromRequired) {
-            fromResult.enabled = true;
-            fromResult.waiting = true;
-            fromResult.targetM5BarTime = this.executionInfo.targetM5BarTime;
-        }
-    }
-
-    /**
-     * 現在の分析順位を変更せず、必要な場合だけ過去M5から増減方向を付加する。
+     * 順位取得先が未準備の場合も、同じ設定で増減方向の待機状態を反映する。
      */
     void updateGapDirection() {
-        this.executionInfo.longMediumGapDirectionFilterEnabled = this.gapRequirements.longMediumEnabled;
-        this.executionInfo.mediumShortGapDirectionFilterEnabled = this.gapRequirements.mediumShortEnabled;
-        this.executionInfo.gapDirectionMailEnabled = this.gapRequirements.mailEnabled;
-
-        if (!this.gapRequirements.needsHistory()) {
-            return;
-        }
-
-        bool isMediumShortRequired = this.gapRequirements.needsMediumShortHistory();
-        CurrencyStrengthRankGapDirectionInfo result;
-        CurrencyStrengthRankGapDirectionInfo mediumShortResult;
-        this.prepareGapDirection(result, true);
-        this.prepareGapDirection(mediumShortResult, isMediumShortRequired);
-
-        if (this.gapDirectionProvider != NULL) {
-            if (isMediumShortRequired) {
-                this.gapDirectionProvider.load(this.executionInfo, result, mediumShortResult);
-            } else {
-                this.gapDirectionProvider.load(this.executionInfo, result);
-            }
-        }
-
-        this.executionInfo.longMediumGapDirection = result;
-        this.executionInfo.mediumShortGapDirection = mediumShortResult;
+        CurrencyStrengthGapDirectionUpdater::apply(this.executionInfo, this.gapRequirements, this.gapDirectionProvider);
     }
 
     /**

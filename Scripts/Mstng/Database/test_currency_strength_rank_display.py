@@ -86,11 +86,14 @@ public class Fixture {
     for name, args in [('updateFound', ''), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
         body = method(controller, name).replace('this.pairRankDraw.', '').replace('this.logger.', '')
         source += 'void ' + name + '(' + args + '){' + body.replace('__FUNCTION__', '""') + '}\n'
-    source += 'void prepareGapDirection(ref CurrencyStrengthRankGapDirectionInfo fromResult, bool fromRequired){'
-    source += method(controller, 'prepareGapDirection') + '}\n'
-    update = syntax(method(controller, 'updateGapDirection')).replace('prepareGapDirection(', 'prepareGapDirection(ref ')
+    updater = (DIRECTORY / 'CurrencyStrengthGapDirectionUpdater.mqh').read_text(encoding='utf-8-sig')
+    source += 'static class CurrencyStrengthGapDirectionUpdater {'
+    source += 'static void prepareGapDirection(ref CurrencyStrengthRankGapDirectionInfo fromResult, bool fromRequired, long fromTargetM5BarTime){'
+    source += method(updater, 'prepareGapDirection') + '}\n'
+    update = syntax(method(updater, 'apply')).replace('prepareGapDirection(', 'prepareGapDirection(ref ')
     update = re.sub(r'CurrencyStrengthRankGapDirectionInfo (\w+);', r'var \1 = new CurrencyStrengthRankGapDirectionInfo();', update)
-    source += 'void updateGapDirection(){' + update + '}\n'
+    source += 'public static void apply(CurrencyStrengthExecutionInfo fromInfo,CurrencyStrengthGapRequirements fromRequirements,Fixture fromProvider){' + update + '}}\n'
+    source += 'void updateGapDirection(){' + syntax(method(controller, 'updateGapDirection')) + '}\n'
     mapped = controller.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
     for name, signature in [('update', 'void update()'), ('hasExactEntryRanks', 'bool hasExactEntryRanks()'),
                             ('resolveExecutionTime', 'long resolveExecutionTime()'),
