@@ -796,14 +796,17 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertIn("request.requestedRunId = fromSource.runId;", body)
         self.assertIn("request.cachedRunId = fromState.getResolvedRunId();", body)
         self.assertIn("fromReader.readRecords(request, result, fromSaved, fromError)", body)
-        assignment = re.search(r"source\.runId\s*=\s*([^;]+);", method(source, "update"))
+        read_source = DISPLAY.with_name("M5ObservationReadSource.mqh").read_text(encoding="utf-8-sig")
+        for name in ("update", "updateSavedCorrection"):
+            self.assertIn("source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);",
+                          code_only(method(source, name)))
+        assignment = re.search(r"this\.runId\s*=\s*([^;]+);", code_only(method(read_source, "prepare")))
         self.assertIsNotNone(assignment)
         requested_path = assignment[1].strip().split(".")
-        self.assertEqual(requested_path[0], "this")
+        self.assertEqual(requested_path[0], "fromConfig")
 
         def refresh(configured, resolved):
-            requested = {"config": {"m5ObservationDisplayRunId": configured},
-                         "resolvedRunId": resolved}
+            requested = {"m5ObservationDisplayRunId": configured, "resolvedRunId": resolved}
             for field in requested_path[1:]:
                 requested = requested[field]
             return self.resolve_run(requested=requested)

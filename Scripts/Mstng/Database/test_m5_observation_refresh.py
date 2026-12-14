@@ -451,7 +451,7 @@ public class Fixture {
         names = ('build', 'waiting', 'loadingRange', 'waitingChart', 'waitingIncremental', 'waitingDisplay', 'readFailed')
         formatter = extracted_methods(display_status, names).replace('ENUM_TIMEFRAMES', 'int').replace('::', '.')
         fixture += 'class M5ObservationDisplayStatus {' + formatter + '}'
-        fixture += extracted_methods(source, ('getCorrectionFile', 'captureObservationAccount', 'resetSource'))
+        fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged){' + adapt('applyObservationReadAction') + '}\n'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
@@ -459,7 +459,9 @@ public class Fixture {
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
         read_source = DISPLAY.with_name('M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
         fields = re.findall(r'^\s*(string|long|bool) (\w+);', read_source, re.M)
-        fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields) + '}\n'
+        fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields)
+        fixture += 'public void prepare(Config fromConfig,string fromSymbol,string fromMode,string fromServer){' + method(read_source, 'prepare') + '}'
+        fixture += 'public bool isTesterMode(){' + method(read_source, 'isTesterMode').replace('::', '.') + '}}\n'
         updater = DISPLAY.with_name('M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
         fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void apply(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
@@ -667,7 +669,12 @@ public class Fixture {
    foreach(bool requested in new[]{true,false}){
     sourceMode=ZigZagElliotDisplaySource.resolveMode(requested);
     Check(sourceMode==((tester||requested)?"TESTER":"LIVE"),"observation source follows runtime or explicit request");
-    Check(getCorrectionFile()==((tester||requested)?"test-db":"live-db"),"correction source matches observation");
+    var selected=new M5ObservationReadSource();
+    selected.prepare(config,"EURUSD",sourceMode,"server2");
+    Check(selected.symbol=="EURUSD" && selected.server=="server2" && selected.mode==sourceMode
+      && selected.runId==config.m5ObservationDisplayRunId && selected.fileName==config.m5ObservationDisplayFileName
+      && selected.useCommonFolder==config.m5ObservationDisplayUseCommonFolder,"read source matches settings");
+    Check(selected.isTesterMode()==(tester||requested) && selected.correctionFile==((tester||requested)?"test-db":"live-db"),"correction source matches observation");
    }
   }
   marketContext.timeFrame=PERIOD_H1;

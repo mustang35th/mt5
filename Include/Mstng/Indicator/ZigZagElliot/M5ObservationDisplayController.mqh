@@ -118,13 +118,7 @@ public:
         }
 
         M5ObservationReadSource source;
-        source.symbol = this.marketContext.symbolName;
-        source.mode = this.sourceMode;
-        source.server = this.sourceServer;
-        source.runId = this.config.m5ObservationDisplayRunId;
-        source.fileName = this.config.m5ObservationDisplayFileName;
-        source.useCommonFolder = this.config.m5ObservationDisplayUseCommonFolder;
-        source.correctionFile = this.getCorrectionFile();
+        source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
 
         M5ObservationHistoryRecord saved[];
         string error = "";
@@ -222,17 +216,6 @@ private:
     M5ObservationSavedCorrection savedCorrection;
 
     /**
-     * 通常チャートでTESTERの履歴を見る場合も、選択した観測と同じモードを参照する。
-     */
-    string getCorrectionFile() {
-        if (ZigZagElliotDisplaySource::isTesterMode(this.sourceMode)) {
-            return this.config.correctionHistoryDatabaseFileName;
-        }
-
-        return this.config.m5ObservationCorrectionLiveFileName;
-    }
-
-    /**
      * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。
      */
     void updateSavedCorrection() {
@@ -246,9 +229,10 @@ private:
         }
 
         this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
-        this.savedCorrection.update(this.records[first], this.marketContext.symbolName,
-            this.config.m5ObservationDisplayFileName, this.config.m5ObservationDisplayUseCommonFolder,
-            this.getCorrectionFile(), ZigZagElliotDisplaySource::isTesterMode(this.sourceMode),
+        M5ObservationReadSource source;
+        source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+        this.savedCorrection.update(this.records[first], source.symbol, source.fileName,
+            source.useCommonFolder, source.correctionFile, source.isTesterMode(),
             this.reader, this.panel);
     }
 
