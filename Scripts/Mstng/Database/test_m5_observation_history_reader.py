@@ -967,9 +967,12 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
 
     def test_direct_restore_reserves_capacity_and_keeps_record_boundaries(self):
         source = READER.read_text(encoding="utf-8-sig")
-        methods = extracted_methods(resolve_observation_columns(source), ("loadRecords", "resizeRecords", "appendRow", "readFrame"))
-        methods = methods.replace("int fromCount,", "ref int fromCount,")
-        methods = methods.replace("fromAnalysisHash, fromRecords, count,", "fromAnalysisHash, fromRecords, ref count,")
+        buffer_source = READER.with_name("M5ObservationRecordBuffer.mqh").read_text(encoding="utf-8-sig")
+        buffer_methods = extracted_methods(buffer_source, (
+            "begin", "getCount", "reserveNext", "accept", "needsTrim", "trim", "resizeRecords"))
+        buffer_methods = re.sub(r"\b(ArraySize|ArrayResize|MathMin|IntegerToString)\(", r"owner.\1(", buffer_methods)
+        methods = extracted_methods(resolve_observation_columns(source), ("loadRecords", "appendRow", "readFrame"))
+        methods = methods.replace("M5ObservationRecordBuffer buffer;", "var buffer=new M5ObservationRecordBuffer(this);")
         methods = methods.replace("readNext(request, hasRow,", "readNext(request, ref hasRow,")
         methods = methods.replace("DATABASE_FIELD_TYPE_null", "DATABASE_FIELD_TYPE_NULL")
         methods = re.sub(r"readLongValue\(fromRequest, (\d+), (\w+)\)", r"readLongValue(fromRequest, \1, ref \2)", methods)
@@ -984,7 +987,14 @@ public class M5ObservationHistoryRecord {
 public class AppendFixture {
 ''' + observation_limit_fixture() + r'''
     const int DATABASE_FIELD_TYPE_NULL=0;
-    int count,capacity,resizes,order=6;
+    public class M5ObservationRecordBuffer {
+        AppendFixture owner;
+        int count;
+        public M5ObservationRecordBuffer(AppendFixture fixture){owner=fixture;}
+''' + buffer_methods + r'''
+    }
+    M5ObservationRecordBuffer batch;
+    int capacity,resizes,order=6;
     bool failAllocation,failTrim;
     const int INVALID_HANDLE=-1;
     string markerSql="markers",recordsSql="records";
@@ -1024,14 +1034,15 @@ public class AppendFixture {
         row.barTime=id==3001?1:id;return id!=3000;
     }
     bool restoreFrame(int id,M5ObservationHistoryRecord.Frame frame,string error,bool markersOnly){frame.hasData=true;return true;}
-    bool add(int id){return appendRow(id,1,9999,"v","h",rows,ref count,"",true);}
+    bool add(int id){return appendRow(id,1,9999,"v","h",rows,batch,"",true);}
     public string Run(){
+        batch = new M5ObservationRecordBuffer(this);
         if(!add(1)||!add(2)||capacity!=2||add(2))throw new Exception("tail or duplicate frame");
         order=1;
-        if(!add(2)||count!=2||!rows[1].frames[1].hasData||rows[0].frames[1].hasData)throw new Exception("frame ownership");
+        if(!add(2)||batch.getCount()!=2||!rows[1].frames[1].hasData||rows[0].frames[1].hasData)throw new Exception("frame ownership");
         foreach(int slot in new[]{5,0,4,3,2}){
             order=slot;
-            if(!add(2)||count!=2)throw new Exception("unordered frame rejected");
+            if(!add(2)||batch.getCount()!=2)throw new Exception("unordered frame rejected");
         }
         foreach(var frame in rows[1].frames)if(!frame.hasData)throw new Exception("missing slot");
         order=-1;
@@ -1040,11 +1051,11 @@ public class AppendFixture {
             if(i==1440 && resizes!=7)throw new Exception("reserve growth");
         }
         if(capacity!=2000||add(2001))throw new Exception("slot cap");
-        failAllocation=true;count=capacity=0;
+        failAllocation=true;capacity=0;batch.begin(rows);
         if(add(1))throw new Exception("allocation failure");
         failAllocation=false;
         if(!add(1)||add(3001))throw new Exception("duplicate bar");
-        count=0;
+        batch=new M5ObservationRecordBuffer(this);
         if(add(3000))throw new Exception("invalid parent");
         capacity=resizes=currentId=0;
         if(!load(0)||capacity!=0||resizes!=0)throw new Exception("empty range");

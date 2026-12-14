@@ -12,6 +12,7 @@
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\M5ObservationReadPlan.mqh>
+#include <Mstng\Database\Query\M5ObservationRecordBuffer.mqh>
 #include <Mstng\Database\Query\M5ObservationSqlBuilder.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
@@ -602,7 +603,9 @@ private:
         }
 
         // 範囲差分の後半では前半の確定件数から追記する。
-        int count = ArraySize(fromRecords);
+        M5ObservationRecordBuffer buffer;
+        buffer.begin(fromRecords);
+
         bool hasRow = false;
         while (success) {
             if (!this.readNext(request, hasRow, fromError)) {
@@ -615,16 +618,16 @@ private:
 
             ulong restoreStarted = GetMicrosecondCount();
             success = this.appendRow(request, fromRunId, fromKnownTime,
-                fromAnalysisVersion, fromAnalysisHash, fromRecords, count, fromError, fromMarkersOnly);
+                fromAnalysisVersion, fromAnalysisHash, fromRecords, buffer, fromError, fromMarkersOnly);
             fromRestoreMicroseconds += GetMicrosecondCount() - restoreStarted;
         }
 
         DatabaseFinalize(request);
 
         // 未使用枠を次の読込区間や表示側に渡さない。縮小の時間も復元に含める。
-        if (success && count < ArraySize(fromRecords)) {
+        if (success && buffer.needsTrim(fromRecords)) {
             ulong trimStarted = GetMicrosecondCount();
-            success = this.resizeRecords(fromRecords, count, fromError);
+            success = buffer.trim(fromRecords, fromError);
             fromRestoreMicroseconds += GetMicrosecondCount() - trimStarted;
         }
 
@@ -632,24 +635,12 @@ private:
     }
 
     /**
-     * 復元用の配列をまとめて拡張し、読込完了時は実件数に揃える。
-     */
-    bool resizeRecords(M5ObservationHistoryRecord &fromRecords[], const int fromSize, string &fromError) {
-        if (ArrayResize(fromRecords, fromSize) != fromSize) {
-            fromError = "M5観測表示のメモリを確保できません。";
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * 親観測の切替時に上限・重複・保存メタデータを検証して7足を格納する。
      */
     bool appendRow(const int fromRequest, const long fromRunId, const datetime fromKnownTime,
             const string fromAnalysisVersion, const string fromAnalysisHash,
-            M5ObservationHistoryRecord &fromRecords[], int &fromCount, string &fromError, const bool fromMarkersOnly) {
+            M5ObservationHistoryRecord &fromRecords[], M5ObservationRecordBuffer &fromBuffer,
+            string &fromError, const bool fromMarkersOnly) {
         long observationId = 0;
         if (!this.readLongValue(fromRequest, M5_OBS_COL_ID, observationId) || observationId <= 0) {
             fromError = "M5観測IDが不正です。";
@@ -657,47 +648,33 @@ private:
             return false;
         }
 
-        if (fromCount == 0 || fromRecords[fromCount - 1].id != observationId) {
-            if (fromCount >= M5_OBSERVATION_MAX_SLOTS) {
-                fromError = "表示範囲のM5観測が" + IntegerToString(M5_OBSERVATION_MAX_SLOTS)
-                    + "件を超えています。チャート表示範囲を狭めてください。";
-
+        int count = fromBuffer.getCount();
+        if (count == 0 || fromRecords[count - 1].id != observationId) {
+            if (!fromBuffer.reserveNext(fromRecords, fromError)) {
                 return false;
             }
 
-            // 末尾差分は2件まで、以降は256件単位で拡張し、各観測での配列サイズ変更を避ける。
-            if (fromCount == ArraySize(fromRecords)) {
-                int capacity = 2;
-                if (fromCount >= 2) {
-                    capacity = MathMin(fromCount + 256, M5_OBSERVATION_MAX_SLOTS);
-                }
-
-                if (!this.resizeRecords(fromRecords, capacity, fromError)) {
-                    return false;
-                }
-            }
-
-            fromRecords[fromCount].clear();
-            fromRecords[fromCount].id = observationId;
+            fromRecords[count].clear();
+            fromRecords[count].id = observationId;
             if (!this.readParent(fromRequest, fromRunId, fromKnownTime,
-                    fromAnalysisVersion, fromAnalysisHash, fromRecords[fromCount], fromError, fromMarkersOnly)) {
+                    fromAnalysisVersion, fromAnalysisHash, fromRecords[count], fromError, fromMarkersOnly)) {
                 return false;
             }
 
-            if (fromCount > 0 && fromRecords[fromCount - 1].barTime == fromRecords[fromCount].barTime) {
+            if (count > 0 && fromRecords[count - 1].barTime == fromRecords[count].barTime) {
                 fromError = "同じRun・M5時刻の観測が重複しています。";
 
                 return false;
             }
 
-            fromCount++;
+            fromBuffer.accept();
         }
 
         if (DatabaseColumnType(fromRequest, M5_OBS_COL_FRAME_ID) == DATABASE_FIELD_TYPE_NULL) {
             return true;
         }
 
-        return this.readFrame(fromRequest, fromRecords[fromCount - 1], fromError, fromMarkersOnly);
+        return this.readFrame(fromRequest, fromRecords[fromBuffer.getCount() - 1], fromError, fromMarkersOnly);
     }
 
     /**
