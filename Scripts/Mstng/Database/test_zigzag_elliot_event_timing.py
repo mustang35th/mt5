@@ -12,11 +12,16 @@ def event_timing_fixture():
     start = text.index("struct ZigZagElliotGapDetail")
     detail = text[start:text.index("};", start) + 1]
     detail = re.sub(r'^    (ulong|long|int|datetime|ZigZagElliotEventType) ', r'    public \1 ', detail, flags=re.M)
-    source = detail + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
+    start = text.index("struct ZigZagElliotGapSnapshot")
+    snapshot = text[start:text.index("};", start) + 1].replace("struct ", "class ")
+    snapshot = re.sub(r'^    (ulong|ZigZagElliotGapDetail) ', r'    public \1 ', snapshot, flags=re.M)
+    source = detail + '\n' + snapshot + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
     for name, field in (("ZigZagElliotTimerTiming", "timer"), ("ZigZagElliotGapTiming", "gaps"),
                         ("ZigZagElliotGapActivity", "activity")):
         source += csharp_class(DIRECTORY / (name + ".mqh"), name)
         source = source.replace(f"{name} {field};", f"{name} {field}=new {name}();")
+    source = source.replace('ZigZagElliotGapSnapshot peak;', 'ZigZagElliotGapSnapshot peak=new ZigZagElliotGapSnapshot();')
+    source = source.replace('ZeroMemory(this.peak);', 'this.peak = new ZigZagElliotGapSnapshot();')
     source = re.sub(r'ZeroMemory\((this\.\w+)\);', r'\1 = new ZigZagElliotGapDetail();', source)
     source = source.replace('ZigZagElliotEventType', 'int').replace('ZigZagElliotTimerPhase', 'int')
     source = re.sub(r'ulong (\w+)\[timerPhaseCount\];', r'ulong[] \1=new ulong[timerPhaseCount];', source)
