@@ -418,7 +418,14 @@ public class Layers : Api {
  void updateElliotPanelLive(){events.Add("live");}
 '''
         source += slow_operation_methods(controller)
-        for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'), ('restorePanelOrder', 'bool fromRedrawObservations'), ('redrawFixedLayers', ''), ('completeRedraw', '')):
+        layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
+        source += 'class ZigZagElliotLayerController : Api {\n'
+        for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),
+                           ('redrawFixedLayers', 'Layer fromAlerts,Layer fromStrength,Layer fromPanel')):
+            source += 'public static void ' + name + '(' + args + '){' + syntax(method(layers, name)) + '}\n'
+        source += '}\n'
+        for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'),
+                           ('completeRedraw', '')):
             body = syntax(method(controller, name))
             if name == 'completeRedraw':
                 body = strength_batch_scope(body)
@@ -432,6 +439,10 @@ public class Layers : Api {
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
   events.Clear();layers.completeRedraw();
   Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
+  events.Clear();ZigZagElliotLayerController.restorePanelOrder(null,layers.m5ObservationDisplayController,null);
+  Check(string.Join(",",events)=="markers","independent observation layer");
+  events.Clear();ZigZagElliotLayerController.redrawFixedLayers(layers.databaseAlertDisplayController,null,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels,front","panel remains above alerts without strength");
   events.Clear();layers.elliotPanel.saved=false;Util.tester=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,end","tester live analysis");
   events.Clear();layers.databaseAlertDisplayController=layers.currencyStrengthController=layers.elliotPanel=null;

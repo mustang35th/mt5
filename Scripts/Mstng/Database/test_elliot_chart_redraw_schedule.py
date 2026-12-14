@@ -303,7 +303,7 @@ public class Controller : Api {
   if(executed){trace+="done-analysis";}else{trace+="done-idle";}
   completions++;
  }
- void redrawFixedLayers(){redraws++;trace+="redraw ";}
+ void redrawFixedLayers(object alerts,object strength,object panel){redraws++;trace+="redraw ";}
  void prepareDatabaseAlertDisplay(){logger.cleanupCalls++;}
  public int cleanupCount(){return logger.cleanupCalls;}
  class ZigZagElliotStrengthBatch : IDisposable {
@@ -335,6 +335,7 @@ public class Controller : Api {
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw"):
+                body = body.replace("ZigZagElliotLayerController.redrawFixedLayers(", "this.redrawFixedLayers(")
                 body = strength_batch_scope(body)
             if name == "executeTimerAnalysisIfDue":
                 body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",

@@ -783,6 +783,7 @@ public class LayoutFixture : MqlApi {
             handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
             handler = handler.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name == "processChartChange":
+                handler = handler.replace("ZigZagElliotLayerController.redrawFixedLayers(", "this.redrawFixedLayers(")
                 handler = strength_batch_scope(handler)
             handlers += ("bool " if name == "processChartChange" else "void ") + name + "(" + args + "){" + handler + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
@@ -855,8 +856,8 @@ public class EventFixture : MqlApi {
         public void finish(bool force=false){}
         public void Dispose(){}
     }
-    void redrawFixedLayers() { elliotPanel.draw();DrawChartRedrawBatch.request(); }
-    void completeRedraw() { redrawFixedLayers(); }
+    void redrawFixedLayers(object alerts,object strength,DrawElliotPanel panel) { panel.draw();DrawChartRedrawBatch.request(); }
+    void completeRedraw() { redrawFixedLayers(databaseAlertDisplayController,currencyStrengthController,elliotPanel); }
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
 ''' + body + "}\n" + handlers + "}\n" + PANEL_SETUP + r'''
     public static string Run() {

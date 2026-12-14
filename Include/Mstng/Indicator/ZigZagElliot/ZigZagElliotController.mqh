@@ -37,6 +37,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
@@ -816,31 +817,14 @@ private:
             this.completeSlowOperation(stageAlertDatabaseDisplay, displayStartMicroseconds);
         }
 
-        this.restorePanelOrder(true);
+        ZigZagElliotLayerController::restorePanelOrder(this.currencyStrengthController,
+            this.m5ObservationDisplayController, this.elliotPanel);
         this.updateElliotPanelLive();
         if (this.elliotPanel != NULL && this.elliotPanel.isSavedMode()) {
             this.elliotPanel.draw();
         }
 
         fromStrengthBatch.finish(!Util::isStrategyTester());
-    }
-
-    /**
-     * DBアラート描画後に通貨強弱、保存マーカー、波動パネルの順で重なりを戻す。
-     * 画面操作時は更新済みの保存マーカーを再描画しない。
-     */
-    void restorePanelOrder(const bool fromRedrawObservations) {
-        if (this.currencyStrengthController != NULL) {
-            this.currencyStrengthController.redrawOnTop();
-        }
-
-        if (fromRedrawObservations && this.m5ObservationDisplayController != NULL) {
-            this.m5ObservationDisplayController.redraw();
-        }
-
-        if (this.elliotPanel != NULL) {
-            this.elliotPanel.requestBringToFront();
-        }
     }
 
     /**
@@ -909,20 +893,9 @@ private:
     void completeRedraw() {
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
-        this.redrawFixedLayers();
+        ZigZagElliotLayerController::redrawFixedLayers(this.databaseAlertDisplayController,
+            this.currencyStrengthController, this.elliotPanel);
         strengthBatch.finish(true);
-    }
-
-    /**
-     * 既存の描画保留区間内でDBアラートと固定パネルの重なり順を戻す。
-     * 通貨強弱の描画保留と解除は呼出側で一度だけ行う。
-     */
-    void redrawFixedLayers() {
-        if (this.databaseAlertDisplayController != NULL) {
-            this.databaseAlertDisplayController.redraw(TimeCurrent());
-        }
-
-        this.restorePanelOrder(false);
     }
 
     /**
@@ -1385,7 +1358,8 @@ private:
         bool needsRedraw = this.chartController.onChartChange(this.analysisController.getElliotAll(), fromDeferWaves);
         bool restoreLayers = needsRedraw || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL;
         if (restoreLayers) {
-            this.redrawFixedLayers();
+            ZigZagElliotLayerController::redrawFixedLayers(this.databaseAlertDisplayController,
+                this.currencyStrengthController, this.elliotPanel);
         }
 
         strengthBatch.finish(restoreLayers);
