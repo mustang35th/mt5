@@ -287,6 +287,7 @@ public class Fixture {
 
     def test_indicator_update_skips_and_retry_labels(self):
         chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        auxiliary = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAuxiliaryDisplayController.mqh').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
 public class Fixture {
@@ -298,6 +299,7 @@ public class Fixture {
   public bool wasUpdatePerformed(){return performed;}
   public string getLastUpdateMode(){if(!performed)throw new Exception("skipped mode");return mode;}
  }
+ Fixture auxiliary {get{return this;}}
  Indicator ema200Indicator,gmmaIndicator;
  class Background {public void expire(long bar){}}
  Background entryBackground=new Background();
@@ -313,13 +315,16 @@ public class Fixture {
   metric=id;state=label;success=ok;
  }
 '''
+        args = 'bool fromTimerMode,int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'
+        calculate = syntax(method(chart, 'updateOnCalculate')).replace('GetPointer(this)', 'this')
+        source += 'void updateOnCalculate(' + args + '){' + calculate + '}\n'
         for name, args in (
-            ('updateOnCalculate', 'bool fromTimerMode,int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
+            ('updateOnCalculate', args),
             ('updateGmmaIndicator', 'int fromPrevCalculated,int fromRatesTotal,long fromCurrentBarTime'),
             ('updateEma200Indicator', 'bool fromTimerMode,bool fromResetBuffers,long fromCurrentBarTime'),
             ('recordIndicatorUpdate', 'Indicator fromIndicator,int fromStage,int fromMetric,ulong fromStarted,bool fromSucceeded'),
         ):
-            source += 'void ' + name + '(' + args + '){' + syntax(method(chart, name)) + '}\n'
+            source += 'void ' + name + '(Fixture fromTiming,' + args + '){' + syntax(method(auxiliary, name)) + '}\n'
         source += r'''
  public string Run(){
   for(int id=1;id<=2;id++){
@@ -344,6 +349,7 @@ public class Fixture {
         axis = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotJapanTimeAxisController.mqh').read_text(encoding='utf-8-sig')
 
         chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        auxiliary = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAuxiliaryDisplayController.mqh').read_text(encoding='utf-8-sig')
         source = 'using System;\n' + schedule_class() + r'''
 public class Fixture {
  class Util {public static bool isStrategyTester(){return true;}}
@@ -370,7 +376,11 @@ public class Fixture {
   if(id!=2 || elapsed!=25 || ok!=japanTimeAxisView.ok)throw new Exception("axis metric");
   trace+=label+" ";
  }
- void updateEma200Indicator(bool timer){if(timer)trace+="ema";}
+ Fixture auxiliary {get{return this;}}
+ void updateEma200Indicator(Fixture timing,bool timer){if(timer && timing==this)trace+="ema";}
+ void updateOnTimer(Fixture fromTiming,bool fromTimerMode){
+''' + syntax(method(auxiliary, 'updateOnTimer')) + r'''
+ }
  Fixture timeAxis {get{return this;}}
  void requestFullUpdate(){
 ''' + syntax(method(axis, 'requestFullUpdate')) + r'''

@@ -22,12 +22,10 @@
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Indicator\Ema200Indicator.mqh>
-#include <Mstng\Indicator\GmmaIndicator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartViewState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotJapanTimeAxisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotPanelDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -45,8 +43,6 @@ public:
     ElliotChartController() {
         this.buttons.reset();
         this.slowTimingEnabled = false;
-        this.gmmaIndicator = NULL;
-        this.ema200Indicator = NULL;
         this.elliotHigherTimeFrameDisplayCount = 2;
         this.elliotParentInfoVisible = false;
         this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
@@ -89,9 +85,7 @@ public:
 
         this.initializeDisplaySettings(fromMarketContext, fromElliotHigherTimeFrameDisplayCount,
             fromInfoRightDistance, fromParentInfoVisible, fromParentDisplayRange);
-        if (!this.initializeGmma(fromOscillatorHandlePool)
-                || !this.initializeEma200(fromOscillatorHandlePool)
-                || !this.timeAxis.initialize(this.marketContext, this.infoRightDistance)
+        if (!this.auxiliary.initialize(this.marketContext, fromOscillatorHandlePool, this.infoRightDistance)
                 || !this.verticalFit.initialize(this.elliotHigherTimeFrameDisplayCount)) {
             return false;
         }
@@ -119,13 +113,8 @@ public:
             this.draw.clearLabelPositions();
         }
 
-        if (fromTimerMode && fromPrevCalculated == 0) {
-            this.timeAxis.requestFullUpdate();
-        }
-
-        this.updateGmmaIndicator(fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
-        this.updateEma200Indicator(
-            fromTimerMode, fromPrevCalculated == 0, fromCurrentBarTime);
+        this.auxiliary.updateOnCalculate(GetPointer(this), fromTimerMode, fromPrevCalculated,
+            fromRatesTotal, fromCurrentBarTime);
     }
 
     /**
@@ -137,8 +126,7 @@ public:
      */
     void updateOnTimer(bool fromTimerMode) {
         this.entryBackground.expire();
-        this.timeAxis.update(GetPointer(this));
-        this.updateEma200Indicator(fromTimerMode);
+        this.auxiliary.updateOnTimer(GetPointer(this), fromTimerMode);
     }
 
     /**
@@ -434,20 +422,7 @@ public:
             this.processingTimes[i].reset();
         }
 
-        if (this.gmmaIndicator != NULL) {
-            this.gmmaIndicator.deinit();
-            delete this.gmmaIndicator;
-            this.gmmaIndicator = NULL;
-        }
-
-        if (this.ema200Indicator != NULL) {
-            this.ema200Indicator.deinit();
-            delete this.ema200Indicator;
-            this.ema200Indicator = NULL;
-        }
-
-        this.timeAxis.destroy();
-
+        this.auxiliary.destroy();
         this.verticalFit.destroy();
         this.buttons.clear();
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
@@ -500,14 +475,8 @@ private:
     /** 波動ラベルを最後に配置した横方向の表示条件。 */
     ElliotChartViewState lastHorizontalView;
 
-    /** GMMA表示。 */
-    GmmaIndicator *gmmaIndicator;
-
-    /** EMA200表示。 */
-    Ema200Indicator *ema200Indicator;
-
-    /** 日本時間軸の表示と定期更新。 */
-    ElliotJapanTimeAxisController timeAxis;
+    /** GMMA・EMA200・日本時間軸の補助表示。 */
+    ElliotAuxiliaryDisplayController auxiliary;
 
     /** Elliott上下FIT。 */
     ElliotVerticalFitController verticalFit;
@@ -554,39 +523,6 @@ private:
     }
 
     /**
-     * 共有ハンドルを使用するGMMA表示を初期化する。
-     */
-    bool initializeGmma(OscillatorHandlePool *fromOscillatorHandlePool) {
-        this.gmmaIndicator = new GmmaIndicator(this.marketContext);
-
-        if (this.gmmaIndicator == NULL) {
-            return false;
-        }
-
-        this.gmmaIndicator.init(fromOscillatorHandlePool);
-
-        return true;
-    }
-
-    /**
-     * EMA200表示を初期化し、右側の情報欄と重ならない幅を確保する。
-     */
-    bool initializeEma200(OscillatorHandlePool *fromOscillatorHandlePool) {
-        this.ema200Indicator = new Ema200Indicator(this.marketContext);
-
-        if (this.ema200Indicator == NULL) {
-            return false;
-        }
-
-        this.ema200Indicator.init(fromOscillatorHandlePool);
-        this.ema200Indicator.setReservedRightWidth(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
-        );
-
-        return true;
-    }
-
-    /**
      * 表示設定と上下FITの初期状態を操作ボタンへ反映する。
      */
     void initializeButtons() {
@@ -618,10 +554,7 @@ private:
             return;
         }
 
-        if (this.ema200Indicator != NULL) {
-            this.ema200Indicator.refreshLabels();
-        }
-
+        this.auxiliary.refreshEmaLabels();
         this.lastHorizontalView = fromView;
     }
 
@@ -666,59 +599,6 @@ private:
         WaveDrawTiming::mark(timing, waveDrawView);
         if (timing != NULL && this.slowOperationTimes.record(stageWaveDraw, timing.total())) {
             timing.keepPeak();
-        }
-    }
-
-    /**
-     * EMA200・GMMAの遅延を同じ経過時間で記録し、実際に更新した回だけ処理時間を集計する。
-     * 準備中の表示は維持し、それ以外の失敗は再試行として扱う。
-     */
-    template<typename IndicatorType>
-    void recordIndicatorUpdate(IndicatorType *fromIndicator, const SlowOperationTimingStage fromStage,
-            const ProcessingTimeMetric fromMetric, const ulong fromStarted, const bool fromSucceeded) {
-        ulong elapsedMicroseconds = GetMicrosecondCount() - fromStarted;
-        this.recordSlowOperation(fromStage, elapsedMicroseconds);
-        if (!fromIndicator.wasUpdatePerformed()) {
-            return;
-        }
-
-        string updateMode = fromIndicator.getLastUpdateMode();
-        if (!fromSucceeded && updateMode != "準備中") {
-            updateMode = "再試行";
-        }
-
-        this.recordProcessingTime(fromMetric, elapsedMicroseconds, fromSucceeded, updateMode);
-    }
-
-    /**
-     * 計算イベントでGMMAを更新し、実際に処理した場合だけ結果を集計する。
-     */
-    void updateGmmaIndicator(const int fromPrevCalculated, const int fromRatesTotal,
-            const datetime fromCurrentBarTime) {
-        if (this.gmmaIndicator != NULL) {
-            ulong startMicroseconds = GetMicrosecondCount();
-            bool isSucceeded = this.gmmaIndicator.update(
-                fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
-            this.recordIndicatorUpdate(this.gmmaIndicator, stageGmma, processingGmma,
-                startMicroseconds, isSucceeded);
-        }
-    }
-
-    /**
-     * EMA200表示を更新する。
-     *
-     * @param fromTimerMode タイマー実行の場合true
-     * @param fromResetBuffers 履歴再計算に伴い全バッファを初期化する場合true
-     * @param fromCurrentBarTime OnCalculateの最新足時刻。0の場合はEMA側で取得する
-     */
-    void updateEma200Indicator(bool fromTimerMode, bool fromResetBuffers = false,
-            const datetime fromCurrentBarTime = 0) {
-        if (this.ema200Indicator != NULL) {
-            ulong startMicroseconds = GetMicrosecondCount();
-            bool isSucceeded = this.ema200Indicator.update(
-                fromTimerMode, fromResetBuffers, fromCurrentBarTime);
-            this.recordIndicatorUpdate(this.ema200Indicator, stageEma200, processingEma200,
-                startMicroseconds, isSucceeded);
         }
     }
 };
