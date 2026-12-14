@@ -93,7 +93,17 @@ public class Chart {
 
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        timer_block = resolve_update_intervals(method(controller, "initializeTimer"))
+        timer_block = method(controller, "initializeTimer")
+        manager = (DIRECTORY / "ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
+        manager_code = "class ZigZagElliotTimerManager {bool batchingEnabled;"
+        for name, signature in (
+            ("ZigZagElliotTimerManager", "ZigZagElliotTimerManager()"),
+            ("start", "string start(bool fromTimerMode,int fromAutoReturnSeconds,ElliotAnalysisSchedule fromAnalysis,ElliotChartRedrawSchedule fromRedraw)"),
+            ("stop", "void stop(ElliotChartRedrawSchedule fromRedraw)"),
+            ("isBatchingEnabled", "bool isBatchingEnabled()"),
+        ):
+            manager_code += "public " + signature + "{" + resolve_update_intervals(method(manager, name)) + "}"
+        manager_code += "}"
         shutdown = method(controller, "destroy").split("this.rankDeltaBand.destroy();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
@@ -102,12 +112,14 @@ public class Fixture {
  ResetState panelIdleReturn=new ResetState(),liveJpyConversion=new ResetState();
  const int INIT_FAILED=1,MQL_VISUAL_MODE=1;const string __FUNCTION__="initializeTimer";
  class Config {public int savedPanelAutoReturnSeconds=60;}
- Config config=new Config();bool visual;
- bool MQLInfoInteger(int field){return visual;}
+ Config config=new Config();static bool visual;
+ static bool MQLInfoInteger(int field){return visual;}
  const int TERMINAL_DATA_PATH=3;static int terminalReads;
  static string TerminalInfoString(int field){Check(field==TERMINAL_DATA_PATH,"terminal key");terminalReads++;return "terminal-01";}
  static long ChartID(){return 42;}
- bool timerMode,chartChangeBatchingEnabled;ElliotAnalysisSchedule analysisSchedule=new ElliotAnalysisSchedule();
+''' + manager_code + r'''
+ ZigZagElliotTimerManager timerManager=new ZigZagElliotTimerManager();
+ bool timerMode;ElliotAnalysisSchedule analysisSchedule=new ElliotAnalysisSchedule();
  ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();Logger logger=new Logger();
  static ulong now=1000;static int fastCalls,slowCalls,kills;
  static bool fastSuccess=true,slowSuccess=true;
@@ -120,17 +132,21 @@ public class Fixture {
 ''' + shutdown + "}\nint Start(bool live){Stop();this.timerMode=live;if(!initializeTimer()){return INIT_FAILED;}return 0;}\nbool initializeTimer(){" + timer_block + r'''
  }
  public static string Run(){
-  var test=new Fixture();Check(test.Start(true)==0 && test.chartChangeBatchingEnabled && fastCalls==1 && slowCalls==0,"live fast timer");
-  test.chartRedrawSchedule.request(now);test.Stop();Check(!test.chartChangeBatchingEnabled && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
-  fastSuccess=false;Check(test.Start(true)==0 && !test.chartChangeBatchingEnabled && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
+  var test=new Fixture();Check(test.Start(true)==0 && test.timerManager.isBatchingEnabled() && fastCalls==1 && slowCalls==0,"live fast timer");
+  test.chartRedrawSchedule.request(now);test.Stop();Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"shutdown clears queued view");
+  fastSuccess=false;Check(test.Start(true)==0 && !test.timerManager.isBatchingEnabled() && slowCalls==1,"millisecond failure falls back to immediate events and one-second timer");
   slowSuccess=false;Check(test.Start(true)==INIT_FAILED && test.logger.errors==1,"both timers failing reports initialization failure");
-  int before=fastCalls+slowCalls;Check(test.Start(false)==0 && !test.chartChangeBatchingEnabled && fastCalls+slowCalls==before,"tester does not register either timer");
+  int before=fastCalls+slowCalls;Check(test.Start(false)==0 && !test.timerManager.isBatchingEnabled() && fastCalls+slowCalls==before,"tester does not register either timer");
   Check(terminalReads==3,"one slot assignment per live startup, none in tester");
   Check(kills==5,"each lifecycle clears old timer");
-  test.visual=true;Check(test.Start(false)==INIT_FAILED && slowCalls==before-fastCalls+1,"visual timer failure");
+  visual=true;Check(test.Start(false)==INIT_FAILED && slowCalls==before-fastCalls+1,"visual timer failure");
   slowSuccess=true;Check(test.Start(false)==0 && slowCalls==before-fastCalls+2,"visual timer starts");
   test.config.savedPanelAutoReturnSeconds=0;
   Check(test.Start(false)==0 && slowCalls==before-fastCalls+2,"disabled return does not set a timer");
+  fastSuccess=true;
+  Check(test.Start(true)==0 && test.timerManager.isBatchingEnabled() && fastCalls==4,"live timer restored after tester");
+  test.Stop();test.Stop();
+  Check(!test.timerManager.isBatchingEnabled() && !test.chartRedrawSchedule.isPending(),"repeat stop");
   return "OK";
  }
 }
@@ -317,6 +333,7 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
+            body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw"):
                 body = strength_batch_scope(body)
             if name == "executeTimerAnalysisIfDue":

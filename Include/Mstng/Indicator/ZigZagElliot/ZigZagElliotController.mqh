@@ -42,6 +42,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerManager.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Log\LogUtil.mqh>
@@ -70,7 +71,6 @@ public:
         this.chartController = NULL;
         this.alertController = NULL;
         this.timerMode = true;
-        this.chartChangeBatchingEnabled = false;
         this.analysisSchedule.reset(ZZE_DEFAULT_ANALYSIS_SECONDS);
         this.resetRuntimeState();
         this.historyReadiness.reset();
@@ -267,7 +267,7 @@ public:
         ulong timerStartMicroseconds = GetMicrosecondCount();
         ulong timerEntryTick = GetTickCount64();
         ElliotTimerTasks tasks;
-        if (!this.chartRedrawSchedule.resolveTimerTasks(timerEntryTick, this.chartChangeBatchingEnabled, tasks)) {
+        if (!this.chartRedrawSchedule.resolveTimerTasks(timerEntryTick, this.timerManager.isBatchingEnabled(), tasks)) {
             return;
         }
 
@@ -318,9 +318,7 @@ public:
     void destroy() {
         this.panelIdleReturn.reset();
         this.liveJpyConversion.clear();
-        EventKillTimer();
-        this.chartChangeBatchingEnabled = false;
-        this.chartRedrawSchedule.reset(0);
+        this.timerManager.stop(this.chartRedrawSchedule);
 
         this.rankDeltaBand.destroy();
         this.releaseSavedDisplays();
@@ -372,8 +370,8 @@ private:
     /** タイマー実行の場合true。 */
     bool timerMode;
 
-    /** 通常チャートで100msタイマーによる画面変更の集約が可能な場合true。 */
-    bool chartChangeBatchingEnabled;
+    /** 実行環境に応じたタイマーの登録と解除。 */
+    ZigZagElliotTimerManager timerManager;
 
     /** 画面変更と既存1秒更新を独立して管理する。 */
     ElliotChartRedrawSchedule chartRedrawSchedule;
@@ -678,21 +676,10 @@ private:
      * 通常時の描画・分析タイマーとビジュアルテスターの自動復帰タイマーを設定する。
      */
     bool initializeTimer() {
-        if (this.timerMode) {
-            this.analysisSchedule.reset(ZZE_TIMER_SECONDS);
-            this.analysisSchedule.setLiveSlot(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
-            this.chartRedrawSchedule.reset(GetTickCount64());
-            this.chartChangeBatchingEnabled = EventSetMillisecondTimer(ZZE_CHART_CHANGE_MS);
-            if (!this.chartChangeBatchingEnabled && !EventSetTimer(this.analysisSchedule.getIntervalSeconds())) {
-                this.logger.error(__FUNCTION__, "ZigZagElliot timer initialization failed");
-
-                return false;
-            }
-        }
-
-        if (!this.timerMode && MQLInfoInteger(MQL_VISUAL_MODE)
-                && this.config.savedPanelAutoReturnSeconds > 0 && !EventSetTimer(ZZE_PANEL_TIMER_SECONDS)) {
-            this.logger.error(__FUNCTION__, "ZigZagElliot panel timer initialization failed");
+        string error = this.timerManager.start(this.timerMode, this.config.savedPanelAutoReturnSeconds,
+            this.analysisSchedule, this.chartRedrawSchedule);
+        if (error != "") {
+            this.logger.error(__FUNCTION__, error);
 
             return false;
         }
@@ -1342,7 +1329,7 @@ private:
      * 連続する表示範囲の変更を集約し、タイマーが使えない場合は即時に処理する。
      */
     void requestChartChange() {
-        if (this.chartChangeBatchingEnabled) {
+        if (this.timerManager.isBatchingEnabled()) {
             this.chartRedrawSchedule.request(GetTickCount64());
 
             return;

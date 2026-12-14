@@ -780,6 +780,7 @@ public class LayoutFixture : MqlApi {
             ("processObjectClick", "string fromObjectName"),
         ):
             handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
+            handler = handler.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name == "processChartChange":
                 handler = strength_batch_scope(handler)
             handlers += ("bool " if name == "processChartChange" else "void ") + name + "(" + args + "){" + handler + "}\n"

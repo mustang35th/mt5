@@ -13,9 +13,13 @@ class ObjectCleanupTests(unittest.TestCase):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         owners = ["m5ObservationDisplayController", "databaseAlertDisplayController", "alertController",
                   "chartController", "elliotPanel", "currencyStrengthController", "analysisController"]
+        timer = (DIRECTORY / "ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
+        stop = method(timer, "stop").replace("fromRedraw", "this.chartRedrawSchedule")
+        stop = stop.replace("this.batchingEnabled", "this.chartChangeBatchingEnabled")
         methods = ""
         for name in ("destroy", "releaseSavedDisplays", "releaseAlertAndChart", "releaseStrengthAndAnalysis"):
             body = method(controller, name).replace("NULL", "null")
+            body = body.replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
             body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body)
             methods += "void " + name + "() {" + body + "}\n"
         fields = "".join("string " + field + ";\n" for field in owners)
