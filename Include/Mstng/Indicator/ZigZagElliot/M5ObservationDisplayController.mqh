@@ -105,14 +105,13 @@ public:
         }
 
         datetime barTimes[];
-        if (refresh.reuseStart > 0) {
+        if (refresh.reuseRange.isAvailable()) {
             if (!this.prepareDisplayBarTimes(refresh, barTimes)) {
                 return;
             }
 
-            if (!M5ObservationRecordUpdater::coversRange(this.records, barTimes, refresh.reuseStart, refresh.reuseEnd)) {
-                refresh.reuseStart = 0;
-                refresh.reuseEnd = 0;
+            if (!M5ObservationRecordUpdater::coversRange(this.records, barTimes, refresh.reuseRange)) {
+                refresh.reuseRange.clear();
             }
         }
 
@@ -473,7 +472,7 @@ private:
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
             this.records, fromBarTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
             fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount,
-            fromRefresh.reuseStart, fromRefresh.reuseEnd);
+            fromRefresh.reuseRange);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult != M5_OBSERVATION_UPDATE_OK) {
             this.handleRecordUpdateFailure(updateResult);
@@ -528,7 +527,7 @@ private:
      * 更新に成功した読込位置を確定し、更新範囲に合わせて保存パネルと通貨強弱を反映する。
      */
     void completeObservationUpdate(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
-        if (fromRefresh.reuseStart > 0) {
+        if (fromRefresh.reuseRange.isAvailable()) {
             this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
             this.correctionMarkers.apply(this.records, this.getCorrectionFile(), this.config.m5ObservationDisplayFileName,
                 this.config.m5ObservationDisplayUseCommonFolder, this.sourceMode, this.marketContext.symbolName,
@@ -537,7 +536,7 @@ private:
         }
 
         this.readState.accept(fromRefresh.dataVersion, fromRefresh.maxId, fromRefresh.readStartTime,
-            fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseStart > 0);
+            fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseRange.isAvailable());
 
         datetime strengthApplyStart = fromRefresh.startTime;
         if (fromUpdateInPlace) {

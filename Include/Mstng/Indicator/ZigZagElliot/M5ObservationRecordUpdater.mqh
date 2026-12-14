@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_RECORD_UPDATER_MQH
 #define MSTNG_M5_OBSERVATION_RECORD_UPDATER_MQH
 
+#include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 
 /**
@@ -32,11 +33,10 @@ public:
     static ENUM_M5_OBSERVATION_UPDATE_RESULT update(M5ObservationHistoryRecord &fromRecords[],
             const datetime &fromTimes[], const M5ObservationHistoryRecord &fromSaved[],
             const datetime fromReadStart, const datetime fromStart, const long fromRunId, const bool fromUpdateInPlace,
-            int &fromMatched, int &fromSupplemented, const datetime fromReuseStart = 0,
-            const datetime fromReuseEnd = 0) {
+            int &fromMatched, int &fromSupplemented, const M5ObservationReuseRange &fromRange) {
         int count = ArraySize(fromTimes);
         M5ObservationHistoryRecord previous[];
-        if (!fromUpdateInPlace && (fromReadStart > fromStart || fromReuseStart < fromReuseEnd)) {
+        if (!fromUpdateInPlace && (fromReadStart > fromStart || fromRange.isAvailable())) {
             int previousCount = ArraySize(fromRecords);
             if (ArrayResize(previous, previousCount) != previousCount) {
                 return M5_OBSERVATION_UPDATE_PREVIOUS_FAILED;
@@ -77,8 +77,7 @@ public:
                 previousIndex++;
             }
 
-            bool retained = fromTimes[i] < fromReadStart
-                || (fromTimes[i] >= fromReuseStart && fromTimes[i] < fromReuseEnd);
+            bool retained = fromTimes[i] < fromReadStart || fromRange.contains(fromTimes[i]);
             if (retained && previousIndex < ArraySize(previous) && previous[previousIndex].barTime == fromTimes[i]) {
                 fromRecords[i] = previous[previousIndex];
             }
@@ -108,10 +107,10 @@ public:
      * 重複区間の表示足がすべて前回配列にあるか確認する。履歴補完で足が増えた場合は再取得する。
      */
     static bool coversRange(const M5ObservationHistoryRecord &fromRecords[], const datetime &fromTimes[],
-            const datetime fromStart, const datetime fromEnd) {
-        int first = findRecordStartIndex(fromTimes, fromStart);
+            const M5ObservationReuseRange &fromRange) {
+        int first = findRecordStartIndex(fromTimes, fromRange.startTime);
         int previous = 0;
-        for (int i = first; i < ArraySize(fromTimes) && fromTimes[i] < fromEnd; i++) {
+        for (int i = first; i < ArraySize(fromTimes) && fromRange.contains(fromTimes[i]); i++) {
             while (previous < ArraySize(fromRecords) && fromRecords[previous].barTime < fromTimes[i]) {
                 previous++;
             }
@@ -121,7 +120,7 @@ public:
             }
         }
 
-        return first < ArraySize(fromTimes) && fromTimes[first] < fromEnd;
+        return first < ArraySize(fromTimes) && fromRange.contains(fromTimes[first]);
     }
 
     /**

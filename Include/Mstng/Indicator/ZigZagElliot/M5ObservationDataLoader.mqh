@@ -74,8 +74,7 @@ public:
 
         datetime incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
         if (fromRefresh.dataVersion != fromState.getObservationDataVersion()) {
-            fromRefresh.reuseStart = 0;
-            fromRefresh.reuseEnd = 0;
+            fromRefresh.reuseRange.clear();
         }
 
         fromRefresh.selectedRunId = fromState.getResolvedRunId();
@@ -88,7 +87,7 @@ public:
                 fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
                 fromRefresh.selectedRunId, fromSaved, fromError,
                 fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId(), true,
-                fromRefresh.reuseStart, fromRefresh.reuseEnd, fromRefresh.dataVersion);
+                fromRefresh.reuseRange.startTime, fromRefresh.reuseRange.endTime, fromRefresh.dataVersion);
             fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
                 fromReader.getRestoreMicroseconds());
         }
@@ -111,8 +110,7 @@ public:
             return true;
         }
 
-        fromRefresh.reuseStart = 0;
-        fromRefresh.reuseEnd = 0;
+        fromRefresh.reuseRange.clear();
         fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
         fromMarkers.apply(fromSaved, fromSource.correctionFile,
             fromSource.fileName, fromSource.useCommonFolder,

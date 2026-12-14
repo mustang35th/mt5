@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
 #define MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
 
+#include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
@@ -54,11 +55,8 @@ struct M5ObservationRefresh {
     /** 差分読込の開始候補。全体取得は0。 */
     datetime incrementalStart;
 
-    /** 画面操作で再利用する重複範囲の先頭。再利用しない場合は0。 */
-    datetime reuseStart;
-
-    /** 重複範囲の終了時刻（含まない）。 */
-    datetime reuseEnd;
+    /** 画面操作で再利用する前回の表示区間。 */
+    M5ObservationReuseRange reuseRange;
 
     /** 読込開始前に確認した更新番号。 */
     long dataVersion;
@@ -177,18 +175,14 @@ public:
      */
     static void prepareReuseRange(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
             const bool fromViewChanged, const bool fromReset) {
-        fromRefresh.reuseStart = 0;
-        fromRefresh.reuseEnd = 0;
         if (!fromViewChanged || !fromRefresh.rangeInvalidated || fromReset || Util::isStrategyTester()) {
+            fromRefresh.reuseRange.clear();
+
             return;
         }
 
-        datetime start = (datetime)MathMax(fromRefresh.startTime, fromState.getLoadedStart());
-        datetime end = (datetime)MathMin(fromRefresh.endTime, fromState.getReusableEnd(fromRefresh.nowTick));
-        if (start > 0 && start < end) {
-            fromRefresh.reuseStart = start;
-            fromRefresh.reuseEnd = end;
-        }
+        fromRefresh.reuseRange.prepare(fromRefresh.startTime, fromRefresh.endTime,
+            fromState.getLoadedStart(), fromState.getReusableEnd(fromRefresh.nowTick));
     }
 
     /**

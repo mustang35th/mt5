@@ -40,7 +40,15 @@ def record_updater_class():
     source = re.sub(r'\bint &(fromMatched|fromSupplemented)', r'ref int \1', source)
     source = source.replace('M5ObservationHistoryRecord previous[];', 'M5ObservationHistoryRecord[] previous=new M5ObservationHistoryRecord[0];')
     source = re.sub(r'ArrayResize\((previous|fromRecords),', r'ArrayResize(ref \1,', source)
-    return source
+    return source.replace('M5ObservationReuseRange &fromRange', 'M5ObservationReuseRange fromRange')
+
+
+def reuse_range_fixture():
+    source = READER.with_name('M5ObservationReuseRange.mqh').read_text(encoding='utf-8-sig')
+    source = source[source.index('struct M5ObservationReuseRange'):source.index('};')]
+    source = source.replace('datetime', 'long').replace('const ', '').replace(') const', ')')
+    source = source.replace('MathMax(', 'Math.Max(').replace('MathMin(', 'Math.Min(')
+    return re.sub(r'^    (?=(long|bool|void) )', '    public ', source, flags=re.M) + "}\n"
 
 
 class RefreshTests(unittest.TestCase):
@@ -361,7 +369,8 @@ public class Fixture {
         policy = DISPLAY.with_name('M5ObservationRefreshPolicy.mqh').read_text(encoding='utf-8-sig')
         refresh = policy[policy.index('struct M5ObservationRefresh'):policy.index('};', policy.index('struct M5ObservationRefresh'))]
         refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
-        fixture += re.sub(r'^    (?=(bool|long|ulong) )', '    public ', refresh, flags=re.M) + '}\n'
+        fixture += re.sub(r'^    (?=(bool|long|ulong|M5ObservationReuseRange) )', '    public ', refresh, flags=re.M) + '}\n'
+        fixture = fixture.replace('public class Reader {', 'public ' + reuse_range_fixture() + 'public class Reader {')
         fixture += record_updater_class()
         rules = policy[policy.index('class M5ObservationRefreshPolicy'):policy.rindex('};') + 2]
         rules = rules.replace('public:', '').replace('    static ', '    public static ')
@@ -431,13 +440,13 @@ public class Fixture {
   Util.tester=false;update();var original=records;int matched=matchedRecordCount,supplemented=supplementedRecordCount;
   var times=new long[]{3000,3300};var saved=new M5ObservationHistoryRecord[0];
   failResizeAt=resizes+1;
-  int result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented);
+  int result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented,new M5ObservationReuseRange());
   Check(result==M5_OBSERVATION_UPDATE_PREVIOUS_FAILED && Object.ReferenceEquals(original,records),"previous allocation failure preserves input");
   failResizeAt=resizes+2;
-  result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented);
+  result=M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented,new M5ObservationReuseRange());
   Check(result==M5_OBSERVATION_UPDATE_RECORDS_FAILED && Object.ReferenceEquals(original,records),"record allocation failure remains distinct");
   failResizeAt=0;
-  Check(M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented)==M5_OBSERVATION_UPDATE_OK
+  Check(M5ObservationRecordUpdater.update(ref records,times,saved,3300,3000,1,false,ref matched,ref supplemented,new M5ObservationReuseRange())==M5_OBSERVATION_UPDATE_OK
    && records.Length==2 && records[0].id==1 && records[1].id==0,"allocation retry preserves old prefix and missing tail");
   return "PASS allocation";
  }
@@ -525,6 +534,11 @@ public class Fixture {
   return "PASS view ranges";
  }
  public string RunViewGaps(){
+  var range=new M5ObservationReuseRange();
+  range.prepare(3000,4500,3300,4200);
+  Check(range.contains(3300) && range.contains(4199) && !range.contains(4200) && !range.contains(3299),"half-open overlap");
+  range.prepare(1200,3000,3000,4200);
+  Check(!range.isAvailable() && range.startTime==0 && range.endTime==0,"adjacent ranges reset both ends");
   Util.tester=false;reader.run=2;known=4200;rangeEnd=4500;
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=2700,runId=2},
     new M5ObservationHistoryRecord{id=2,barTime=3000,runId=1,isPreviousRun=true},
