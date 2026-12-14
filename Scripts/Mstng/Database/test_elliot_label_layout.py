@@ -108,7 +108,8 @@ public class LabelPositions : Chart {
 
 
 class ElliotLabelLayoutTests(unittest.TestCase):
-    def test_shared_point_coordinates_conversion_failure_and_right_edge(self):
+    def run_layout(self, checks):
+        """Build a fresh chart and counters for each independent set of assertions."""
         source = (DRAW / "DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
         draw = (DRAW / "ElliotWaveLabelPosition.mqh").read_text(encoding="utf-8-sig")
         point = method(source, "loadPoint").replace("this.pointX, this.pointY)", "out this.pointX, out this.pointY)")
@@ -204,7 +205,24 @@ public class Fixture : Chart {
   Check(projections==expected && inverse==expectedInverse,
         "unexpected conversion calls "+projections+"/"+inverse+" expected "+expected+"/"+expectedInverse);
  }
- void CheckCache(){
+ void DrawBatchFallback(LabelPositions cache,int expected,int expectedInverse){
+  projections=inverse=0;cache.begin();
+  var context=new Context{labelPositions=cache};
+  double scale=(cache.points.prices[2]-cache.points.prices[1])/(cache.height-1);
+  Check(DrawPrice(1,200,-1,12,0,context)==200+12*scale && projections==expected && inverse==expectedInverse,
+    "fallback uses the active chart price scale");
+ }
+ public string Run(){
+  drawProperties=this;
+''' + checks + r'''
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(label_fixture(program), "(New-Object Fixture).Run()"))
+
+    def test_view_changes_and_cache_diagnostics(self):
+        self.run_layout(r'''
   var cache=new LabelPositions();
   var timing=new WaveDrawTiming();timing.begin(true);cache.begin(timing);
   var measured=new Context{labelPositions=cache};
@@ -250,6 +268,11 @@ public class Fixture : Chart {
   cache.begin();var changed=new Context{labelPositions=cache};
   Check(DrawPrice(1,240,-1,12,0,changed)==228 && projections==1 && inverse==1,"changed price");
   Check(DrawPrice(222,200,-1,12,0,changed)==188 && projections==2 && inverse==2,"changed time");
+''')
+
+    def test_conversion_failures_and_recovery(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions();
   cache.clear();failInverse=true;
   DrawBatchFallback(cache,1,1);
   failInverse=false;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
@@ -257,8 +280,10 @@ public class Fixture : Chart {
   fail=false;DrawBatch(cache,1,1);
   cache.clear();subwindow=1;DrawBatch(cache,1,1);DrawBatch(cache,1,0,-1,1);
   subwindow=0;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
- }
- void CheckFrameCoordinates(){
+''')
+
+    def test_shared_coordinates_and_frame_offsets(self):
+        self.run_layout(r'''
   var cache=new LabelPositions();
   int[] frames={60,15,5,1};
   for(int pass=0;pass<3;pass++){
@@ -281,8 +306,10 @@ public class Fixture : Chart {
   var second=new Context{labelPositions=cache,labelTimeFrame=5};
   Check(second.loadPoint(100,200,out xpos,out ypos) && projections==2,"retry failed projection in another frame");
   Check(first.loadPoint(100,200,out xpos,out ypos) && projections==2,"use successful retry");
- }
- void CheckRetainedFrames(){
+''')
+
+    def test_retained_frames(self):
+        self.run_layout(r'''
   var cache=new LabelPositions();
   for(int pass=0;pass<6;pass++){
    if(pass==5)cache.points.settings[0]++;
@@ -322,8 +349,10 @@ public class Fixture : Chart {
   cache.begin();projections=inverse=0;
   higher=new Context{labelPositions=cache,labelTimeFrame=15};
   Check(DrawPrice(522,150,-1,12,0,higher)==138 && projections==1 && inverse==1,"free slot stays free");
- }
- void CheckReorderedPoints(){
+''')
+
+    def test_reordered_points_and_capacity(self):
+        self.run_layout(r'''
   var cache=new LabelPositions();cache.begin();
   var context=new Context{labelPositions=cache,labelTimeFrame=5};
   for(int i=1;i<=500;i++)DrawPrice(i,100+i%300,-1,12,0,context);
@@ -361,8 +390,10 @@ public class Fixture : Chart {
   cache.begin();context=new Context{labelPositions=cache};DrawPrice(700,250,-1,12,0,context);
   cache.begin();context=new Context{labelPositions=cache};DrawPrice(700,250,-1,12,0,context);
   Check(projections==2,"unused slot recovered next draw");
- }
- void CheckPriceScale(){
+''')
+
+    def test_price_scale_rounding_and_fallback(self):
+        self.run_layout(r'''
   var cache=new LabelPositions{height=470};
   cache.points.prices[1]=161.32;cache.points.prices[2]=161.51;
   axisTop=161.51;axisStep=(axisTop-161.32)/470;
@@ -408,8 +439,10 @@ public class Fixture : Chart {
    Check(inverse==7,"invalid range, failed API or subwindow disables scale");
   }
   axisStep=0;
- }
- void CheckPreviousRows(){
+''')
+
+    def test_previous_draw_measured_rows(self):
+        self.run_layout(r'''
   var cache=new LabelPositions{height=500};
   var timing=new WaveDrawTiming();
   double value;
@@ -470,8 +503,10 @@ public class Fixture : Chart {
    Check(inverse==6 && timing.labelCache.previousHits==0,"invalidated previous rows "+mode);
   }
   axisStep=0;
- }
- void CheckSharedRows(){
+''')
+
+    def test_shared_rows_and_collisions(self):
+        self.run_layout(r'''
   var cache=new LabelPositions{height=1025};cache.points.prices[1]=10;cache.points.prices[2]=522;
   cache.begin();inverse=0;
   var context=new Context{labelPositions=cache};
@@ -500,17 +535,11 @@ public class Fixture : Chart {
   Check(inverse==300,"mixed rows must convert once per distinct visible height");
   cache.points.failRead=true;cache.begin();context=new Context{labelPositions=cache};
   Check(context.loadPriceRange() && context.rangeReads==2 && context.pricePerPixel==1,"range failure falls back");
- }
- void DrawBatchFallback(LabelPositions cache,int expected,int expectedInverse){
-  projections=inverse=0;cache.begin();
-  var context=new Context{labelPositions=cache};
-  double scale=(cache.points.prices[2]-cache.points.prices[1])/(cache.height-1);
-  Check(DrawPrice(1,200,-1,12,0,context)==200+12*scale && projections==expected && inverse==expectedInverse,
-    "fallback uses the active chart price scale");
- }
- public string Run(){
-  CheckPriceScale();inverse=0;
-  drawProperties=this;var context=new Context();int x,y;
+''')
+
+    def test_anchor_projection_and_right_edge(self):
+        self.run_layout(r'''
+  var context=new Context();int x,y;
   for(long i=1;i<=500;i++){
    long time=i;
    Check(context.loadPoint(time,200,out x,out y),"parent");
@@ -532,12 +561,10 @@ public class Fixture : Chart {
   fail=false;Check(Fit(ref stamp,212,context) && stamp==600,"retry on recovery");
   int before=projections;var next=new Context();
   Check(next.loadPoint(600,200,out x,out y) && projections==before+1,"fresh draw");
-  CheckCache();
-  CheckFrameCoordinates();
-  CheckRetainedFrames();
-  CheckReorderedPoints();
-  CheckSharedRows();
-  CheckPreviousRows();
+''')
+
+    def test_vertical_clamp_and_missing_range(self):
+        self.run_layout(r'''
   clampVertical=true;
   var edges=new Context();
   Check(DrawPrice(1,500,1,12,0,edges)==492,"top edge inset");
@@ -548,11 +575,7 @@ public class Fixture : Chart {
   edges=new Context{rangeReady=false};
   Check(DrawPrice(1,500,1,12,2,edges)==502,"missing range keeps converted price");
   fail=true;Check(DrawPrice(2,500,1,12,2,edges)==500,"missing range and coordinates keep anchor");
-  return "PASS";
- }
-}
-'''
-        self.assertIn("PASS", run_csharp(label_fixture(program), "(New-Object Fixture).Run()"))
+''')
 
     def test_production_draw_preserves_original_higher_to_current_order(self):
         source = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
