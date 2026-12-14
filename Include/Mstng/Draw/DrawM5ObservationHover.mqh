@@ -12,6 +12,8 @@
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawElliotTable.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
+#include <Mstng\Draw\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\M5ObservationWaveFormatter.mqh>
 
 /**
  * 保存M5観測のホバー配置・差分描画・非表示を管理する。
@@ -123,14 +125,14 @@ public:
         if (ChartPeriod(this.chartId) == PERIOD_H1) {
             title = "MN1～H1波動［M5保存］ / " + ElliotPanelSavedAdapter::sourceText(fromRecord);
         }
-        this.drawLabel("HoverTitle", shorten(title, textLimit), left + 10, top + 8,
+        this.drawLabel("HoverTitle", ElliotTableFormatter::shorten(title, textLimit), left + 10, top + 8,
             9, clrWhiteSmoke, title, 31);
         string stamp = "SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.barTime);
         if (fromRecord.jstTime > 0) {
             stamp = "JST " + ElliotPanelSavedAdapter::timeText(fromRecord.jstTime);
         }
 
-        this.drawLabel("HoverTime", shorten(stamp, textLimit), left + 10, top + 28,
+        this.drawLabel("HoverTime", ElliotTableFormatter::shorten(stamp, textLimit), left + 10, top + 28,
             9, clrSilver, "\n", 31);
         if (panelHeight == 100) {
             string explanation = "7足表示にはチャートを広げてください";
@@ -141,11 +143,11 @@ public:
                 }
             }
 
-            this.drawLabel("HoverMessage", shorten(explanation, textLimit), left + 10, top + 50,
+            this.drawLabel("HoverMessage", ElliotTableFormatter::shorten(explanation, textLimit), left + 10, top + 50,
                 9, clrSilver, "\n", 31);
         } else {
             string capture = "取得 SRV " + ElliotPanelSavedAdapter::timeText(fromRecord.captureTime);
-            this.drawLabel("HoverCapture", shorten(capture, textLimit), left + 10, top + 46,
+            this.drawLabel("HoverCapture", ElliotTableFormatter::shorten(capture, textLimit), left + 10, top + 46,
                 8, clrSilver, "\n", 31);
             int firstFrame = 0;
             int frameEnd = 7;
@@ -155,9 +157,9 @@ public:
 
             for (int i = firstFrame; i < frameEnd; i++) {
                 string text = ElliotPanelSavedAdapter::frameName(i) + "  "
-                    + waveText(fromRecord.frames[i], textLimit - 6);
+                    + M5ObservationWaveFormatter::waveText(fromRecord.frames[i], textLimit - 6);
                 this.drawLabel("HoverFrame" + IntegerToString(i), text,
-                    left + 10, top + 66 + (i - firstFrame) * 18, 9, waveColor(fromRecord.frames[i]), "\n", 31);
+                    left + 10, top + 66 + (i - firstFrame) * 18, 9, M5ObservationWaveFormatter::waveColor(fromRecord.frames[i]), "\n", 31);
             }
 
             if (panelHeight >= 310) {
@@ -171,7 +173,7 @@ public:
             hint = "クリック詳細で通貨強弱を確認";
         }
 
-        this.drawLabel("HoverHint", shorten(hint, textLimit),
+        this.drawLabel("HoverHint", ElliotTableFormatter::shorten(hint, textLimit),
             left + 10, top + panelHeight - 21, 8, clrSilver, "\n", 31);
 
         bool hoverFinished = this.hoverObjects.finish();
@@ -409,38 +411,6 @@ private:
             const ENUM_ANCHOR_POINT fromAnchor) {
         return DrawCachedLabel::draw(fromObjects, fromName, fromText, fromX, fromY,
             fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
-    }
-
-    /**
-     * 保存済みWave方向を色へ変換し、未記録・方向不明は灰色にする。
-     */
-    static color waveColor(const M5ObservationHistoryFrame &fromFrame) {
-        ElliotTableRowData row;
-        ElliotPanelSavedAdapter::fillTableRow(fromFrame, "", row);
-        ElliotTablePalette palette;
-
-        return ElliotTableFormatter::waveColor(row, palette);
-    }
-
-    /**
-     * 主波・副次波を省略上限に収め、保存済みWave方向を前へ付ける。
-     */
-    static string waveText(const M5ObservationHistoryFrame &fromFrame, const int fromLimit) {
-        ElliotTableRowData row;
-        ElliotPanelSavedAdapter::fillTableRow(fromFrame, "", row);
-
-        return ElliotTableFormatter::waveText(row, fromLimit);
-    }
-
-    /**
-     * 上限を超えた文字列を省略記号付きで短縮する。上限0は全文を保持する。
-     */
-    static string shorten(const string fromText, const int fromLimit) {
-        if (fromLimit <= 0 || StringLen(fromText) <= fromLimit) {
-            return fromText;
-        }
-
-        return StringSubstr(fromText, 0, fromLimit - 1) + "…";
     }
 
     /**

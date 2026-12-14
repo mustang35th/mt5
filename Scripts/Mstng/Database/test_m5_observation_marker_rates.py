@@ -35,6 +35,7 @@ def position_cache_fixture():
 
 
 def position_syntax(methods):
+    methods = methods.replace("M5ObservationWaveFormatter.waveColor(", "waveColor(")
     return re.sub(r"((?:ChartTimePriceToXY|markerPositionCache\.get)\([^\n]+, )positionX, positionY\)",
                   r"\1ref positionX, ref positionY)", methods)
 

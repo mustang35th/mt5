@@ -10,8 +10,11 @@ class MarkerHoverTests(unittest.TestCase):
     def test_hover_reuses_objects_and_sweeps_obsolete_content(self):
         methods = syntax(extracted_methods(DRAWER.with_name("DrawM5ObservationHover.mqh").read_text(encoding="utf-8-sig"), (
             "draw", "clear", "containsPoint", "isDrawingSucceeded", "drawBackground", "drawLabel", "drawCachedLabel",
-            "shorten", "drawStrengthTable", "drawStrengthRow",
+            "drawStrengthTable", "drawStrengthRow",
             "strengthRankText", "strengthGapText", "strengthDeltaText", "strengthValueColor")))
+        methods = methods.replace("M5ObservationWaveFormatter.", "")
+        methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
+        methods += extracted_methods(DRAWER.with_name("ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
         methods = re.sub(r"ENUM_(?:OBJECT|ANCHOR_POINT)\b", "int", methods)
         source = "using System;using System.Linq;using System.Collections.Generic;using System.Globalization;\n"+API+registry_fixture()+cached_label_fixture()+strength_fixture()+r'''
 public class M5ObservationHistoryRecord {

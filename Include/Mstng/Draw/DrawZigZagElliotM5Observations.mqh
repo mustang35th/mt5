@@ -15,11 +15,13 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
+#include <Mstng\Draw\ElliotTableFormatter.mqh>
 #include <Mstng\Draw\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\M5ObservationPanelCache.mqh>
+#include <Mstng\Draw\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\MarkerHitIndex.mqh>
 #include <Mstng\Draw\MarkerPositionCache.mqh>
 #include <Mstng\Draw\MarkerPriceCache.mqh>
@@ -160,8 +162,8 @@ public:
 
         int statusY = MathMax(20, this.chartHeight - 142);
         ulong phaseStarted = GetMicrosecondCount();
-        this.drawLabel("Status", this.shorten(fromStatus, MathMax(8, (this.chartWidth - 24) / 11)),
-            12, statusY, 8, clrSilver, this.shorten(fromStatus, 159), 8);
+        this.drawLabel("Status", ElliotTableFormatter::shorten(fromStatus, MathMax(8, (this.chartWidth - 24) / 11)),
+            12, statusY, 8, clrSilver, ElliotTableFormatter::shorten(fromStatus, 159), 8);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         bool markersFinished = this.markerObjects.finish();
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
@@ -273,7 +275,7 @@ public:
         for (int i = 10; i >= 1; i--) {
             result = header;
             for (int j = 0; j < 7; j++) {
-                result += "\n" + ElliotPanelSavedAdapter::frameName(j) + " " + waveText(fromRecord.frames[j], i);
+                result += "\n" + ElliotPanelSavedAdapter::frameName(j) + " " + M5ObservationWaveFormatter::waveText(fromRecord.frames[j], i);
             }
 
             result += tail;
@@ -282,7 +284,7 @@ public:
             }
         }
 
-        return shorten(result, 159);
+        return ElliotTableFormatter::shorten(result, 159);
     }
 
 private:
@@ -643,7 +645,7 @@ private:
             frameIndex = 4;
         }
 
-        return waveColor(fromRecord.frames[frameIndex]);
+        return M5ObservationWaveFormatter::waveColor(fromRecord.frames[frameIndex]);
     }
 
     /**
@@ -734,38 +736,6 @@ private:
         this.drawingSucceeded = this.drawingSucceeded && success;
 
         return success;
-    }
-
-    /**
-     * 保存済みWave方向を色へ変換し、未記録・方向不明は灰色にする。
-     */
-    static color waveColor(const M5ObservationHistoryFrame &fromFrame) {
-        ElliotTableRowData row;
-        ElliotPanelSavedAdapter::fillTableRow(fromFrame, "", row);
-        ElliotTablePalette palette;
-
-        return ElliotTableFormatter::waveColor(row, palette);
-    }
-
-    /**
-     * 主波・副次波を省略上限に収め、保存済みWave方向を前へ付ける。
-     */
-    static string waveText(const M5ObservationHistoryFrame &fromFrame, const int fromLimit) {
-        ElliotTableRowData row;
-        ElliotPanelSavedAdapter::fillTableRow(fromFrame, "", row);
-
-        return ElliotTableFormatter::waveText(row, fromLimit);
-    }
-
-    /**
-     * 上限を超えた文字列を省略記号付きで短縮する。上限0は全文を保持する。
-     */
-    static string shorten(const string fromText, const int fromLimit) {
-        if (fromLimit <= 0 || StringLen(fromText) <= fromLimit) {
-            return fromText;
-        }
-
-        return StringSubstr(fromText, 0, fromLimit - 1) + "…";
     }
 };
 

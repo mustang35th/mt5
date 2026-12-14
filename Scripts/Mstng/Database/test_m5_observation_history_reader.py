@@ -1883,7 +1883,11 @@ public class TooltipFixture {
         return "PASS "+checks+" tooltip assertions";
     }
 '''
-        adapted += extracted_methods(source, ("formatTooltip", "waveText", "shorten"))
+        adapted += extracted_methods(source, ("formatTooltip",))
+        adapted += "\nstatic class M5ObservationWaveFormatter {\n"
+        formatter = DRAWER.with_name("M5ObservationWaveFormatter.mqh").read_text(encoding="utf-8-sig")
+        adapted += extracted_methods(formatter, ("waveText", "waveColor")).replace(
+            "ElliotTablePalette palette;", "ElliotTablePalette palette=new ElliotTablePalette();") + "\n}\n"
         adapted += "\nstatic class ElliotPanelSavedAdapter {\n"
         adapted += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
             "frameName", "fillTableRow", "timeText",

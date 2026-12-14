@@ -14,9 +14,11 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "prepareMarkerDraw", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
             "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
-            "prepareMarkerRates", "prepareMarkerPosition", "shorten",
+            "prepareMarkerRates", "prepareMarkerPosition",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
+        methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
+        methods += extracted_methods(DRAWER.with_name("ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = methods.replace("int fromPeriod, M5ObservationDrawTiming fromTiming)",
                                   "ref int fromPeriod, M5ObservationDrawTiming fromTiming)", 1)
@@ -24,7 +26,6 @@ class MarkerDiffTests(unittest.TestCase):
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = position_syntax(methods)
-        methods = methods.replace("this.shorten(", "shorten(")
         api = API.replace('return Objects.ContainsKey(name) ? 0 : -1;',
                           'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
         api = api.replace('SetIntegerCalls++;', 'SetIntegerCalls++;Events.Add("write:"+name);')

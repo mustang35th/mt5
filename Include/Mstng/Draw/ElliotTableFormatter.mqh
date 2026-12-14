@@ -551,6 +551,17 @@ public:
         return "判定不能";
     }
 
+    /**
+     * 上限を超えたラベルを省略記号付きで短縮する。0以下は全文を保持する。
+     */
+    static string shorten(const string fromText, const int fromLimit) {
+        if (fromLimit <= 0 || StringLen(fromText) <= fromLimit) {
+            return fromText;
+        }
+
+        return StringSubstr(fromText, 0, fromLimit - 1) + "…";
+    }
+
 private:
     /**
      * 指定したGMMA項目の取得状態を確認し、本数を返す。
@@ -767,17 +778,6 @@ private:
         }
 
         return "未記録";
-    }
-
-    /**
-     * 上限を超えたラベルを省略記号付きで短縮する。0以下は全文を保持する。
-     */
-    static string shorten(const string fromText, const int fromLimit) {
-        if (fromLimit <= 0 || StringLen(fromText) <= fromLimit) {
-            return fromText;
-        }
-
-        return StringSubstr(fromText, 0, fromLimit - 1) + "…";
     }
 };
 
