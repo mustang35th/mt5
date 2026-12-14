@@ -40,6 +40,21 @@ struct ZigZagElliotGapDetail {
 
     /** OnTimerの処理終了から次のOnTimer入口までの最長時間。途中の他イベントも含む。 */
     ulong timerWaitMax;
+
+    /** 前回の通常Timer入口の端末ローカル時刻。 */
+    datetime previousTimerLocal;
+
+    /** 今回の通常Timer入口より前に波動分析と描画が成功した端末ローカル時刻。 */
+    datetime previousAnalysisLocal;
+
+    /** 今回の通常Timer入口での予定超過ミリ秒。未確定時は-1。 */
+    long analysisOverdueMs;
+
+    /** 区間内に観測したティック出来高の増分。不明時は-1。 */
+    long tickDelta;
+
+    /** 区間内の最終計算時点で処理済み足より新しい表示足数。不明時は-1。 */
+    int pendingBars;
 };
 
 /**
@@ -55,6 +70,18 @@ public:
         this.previousTimerStart = 0;
         this.previousTimerEnd = 0;
         this.clearWindow();
+    }
+
+    /**
+     * 復帰時の分析で前回情報が上書きされる前に、現在の空白区間へ紐付ける。
+     */
+    void captureActivity(const datetime fromPreviousTimer, const datetime fromPreviousAnalysis,
+            const long fromOverdue, const long fromTickDelta, const int fromPendingBars) {
+        this.windowDetail.previousTimerLocal = fromPreviousTimer;
+        this.windowDetail.previousAnalysisLocal = fromPreviousAnalysis;
+        this.windowDetail.analysisOverdueMs = fromOverdue;
+        this.windowDetail.tickDelta = fromTickDelta;
+        this.windowDetail.pendingBars = fromPendingBars;
     }
 
     /**
@@ -158,6 +185,17 @@ public:
                 (double)this.peakPreviousTimer / 1000.0, (double)this.peakCurrentTimer / 1000.0,
                 (double)age / 1000.0);
             output += this.buildGapDetail(fromNow);
+            if (this.peakGapDetail.previousTimerLocal > 0) {
+                string previousAnalysis = "-";
+                if (this.peakGapDetail.previousAnalysisLocal > 0) {
+                    previousAnalysis = TimeToString(this.peakGapDetail.previousAnalysisLocal, TIME_DATE | TIME_SECONDS);
+                }
+
+                output += StringFormat(" GapActivity(prevTimerLocal=%s prevAnalysisLocal=%s analysisOverdueMs=%I64d tickDelta=%I64d pendingBars=%d)",
+                    TimeToString(this.peakGapDetail.previousTimerLocal, TIME_DATE | TIME_SECONDS), previousAnalysis,
+                    this.peakGapDetail.analysisOverdueMs, this.peakGapDetail.tickDelta, this.peakGapDetail.pendingBars);
+            }
+
             for (int i = 0; i < elliotEventTypeCount; i++) {
                 if (this.gapCounts[i] > 0) {
                     output += StringFormat(" between%s(count=%I64d totalMs=%.1f maxMs=%.1f)",

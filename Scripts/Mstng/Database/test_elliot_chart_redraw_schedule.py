@@ -274,7 +274,11 @@ public class Controller : Api {
  public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
  const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
   timerUpdate="update",timerStatus="status",timerPanel="panel",timerDiagnostics="diagnostics";
+ long TimeLocal(){return (long)now/1000;}
  public class TimerTrace {
+  public int captures,successes;
+  public void captureNormalTimer(long local,long delay){captures++;}
+  public void recordAnalysis(long local){successes++;}
   public string phases="";
   public void beginTimer(bool chart){phases=chart?"view ":"normal ";}
   public void markTimer(string phase){phases+=phase+" ";}
@@ -377,6 +381,7 @@ public class Fixture : Api {
   Check(held.holds==2 && held.rollbacks==2,"disposal after restore is harmless");
   var direct=new Controller();direct.chartRedrawSchedule.reset(0);direct.analysisController.canHold=false;
   direct.chartRedrawSchedule.request(800);now=1000;direct.drawSuccess=false;direct.onTimer();
+  Check(direct.eventTiming.successes==0,"failed attempt preserves previous analysis");
   Check(direct.chartController.waveDraws==1 && direct.analysisController.holds==0 && direct.executions==1,
    "without a previous result the chart draws directly");
   foreach(bool success in new[]{true,false}){
@@ -434,6 +439,7 @@ public class Fixture : Api {
   Check(controller.m5ObservationDisplayController.m5Calls==0 && controller.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"tick-side display work deferred");
   now=100;controller.onTimer();Check(controller.chartController.viewCalls==0 && controller.chartController.timerCalls==0,"not yet due");
   now=200;position=3;controller.onTimer();
+  Check(controller.eventTiming.captures==0,"view timer must not split activity");
   Check(!controller.normalTimerEvent,"chart-only timer remains inside the next gap");
   Check(controller.eventTiming.phases=="view saved chart panel ","chart-only timer phases");
   Check(controller.chartController.viewCalls==1 && controller.chartController.lastView==3,"timer draws latest viewport without a tick");
@@ -443,6 +449,7 @@ public class Fixture : Api {
   for(now=1000;now<=21000;now+=100)controller.onTimer();
   Check(controller.chartController.timerCalls==21 && controller.completions==21,"regular processing remains once per second");
   Check(controller.normalTimerEvent,"regular timer closes the gap even when analysis is not due");
+  Check(controller.eventTiming.captures==21 && controller.eventTiming.successes==2,"only normal timer and drawn analyses");
   Check(controller.executions==2 && controller.analysisSchedule.getLastAttemptTick()==21000,"analysis retains 20-second interval after first attempt");
   var phased=new Controller();phased.chartRedrawSchedule.reset(0);
   phased.analysisSchedule.reset(1);phased.analysisSchedule.setLiveSlot("",3);

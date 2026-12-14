@@ -11,6 +11,8 @@ def position_cache_fixture():
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange"))
     methods = direct_view_reads(methods)
+    methods += 'public long getFirstVisibleBar(){' + method(source, "getFirstVisibleBar") + '}'
+    methods += 'public string getProjectionKey(){' + method(source, "getProjectionKey") + '}'
     methods += 'public long getBarTime(int fromIndex){' + method(source, "getBarTime") + '}'
     methods = methods.replace("double fromMinimum, double fromMaximum", "ref double fromMinimum, ref double fromMaximum")
     methods = methods.replace("ArrayFree(this.points)", "this.points=new MarkerProjection[0]")
@@ -22,7 +24,7 @@ def position_cache_fixture():
  MarkerPositionCache markerPositionCache=new MarkerPositionCache();
  public class MarkerPositionCache {
   struct MarkerProjection {public long barTime;public double low;public int positionX,positionY;}
-  MarkerProjection[] points=new MarkerProjection[0];string viewKey="";double priceMinimum,priceMaximum;
+  MarkerProjection[] points=new MarkerProjection[0];string viewKey="";long firstVisibleBar;double priceMinimum,priceMaximum;
   const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_SCALE=2,CHART_SHIFT=3,
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SHIFT_SIZE=6,CHART_PRICE_MIN=7,CHART_PRICE_MAX=8;
   public long[] settings={400,390,2,1,0,0};public double[] prices={10,1,2};

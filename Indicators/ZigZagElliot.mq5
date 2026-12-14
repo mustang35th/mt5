@@ -610,6 +610,7 @@ int OnCalculate(
         currentBarTime = time[currentBarIndex];
     }
 
+    gController.recordLiveCalculation(rates_total, prev_calculated, currentBarTime, time, tick_volume);
     gController.updateRankDeltaBand(rates_total, prev_calculated, time);
 
     int calculated = gController.onCalculate(rates_total, prev_calculated, currentBarTime);

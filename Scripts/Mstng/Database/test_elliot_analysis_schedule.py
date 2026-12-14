@@ -26,6 +26,8 @@ def analysis_schedule_fixture():
         ('resolveLiveSlot', 'static int resolveLiveSlot(string fromTerminalPath,long fromChartId)'),
         ('prepare', 'void prepare(int fromTimeFrame)'),
         ('isDue', 'bool isDue(ulong fromNowTick)'),
+        ('getOverdueMilliseconds', 'long getOverdueMilliseconds(ulong fromNowTick)'),
+        ('getAttemptIntervalMilliseconds', 'ulong getAttemptIntervalMilliseconds()'),
         ('recordAttempt', 'void recordAttempt(ulong fromNowTick)'),
         ('requestM1Retry', 'void requestM1Retry()'),
         ('getIntervalSeconds', 'int getIntervalSeconds()'),
@@ -58,6 +60,7 @@ public class Fixture {
   schedule.reset(1);schedule.prepare(1);schedule.setLiveSlot("terminal",17);
   schedule.recordAttempt(2501);schedule.requestM1Retry();
   Check(schedule.getIntervalSeconds()==5,"retry interval for diagnostics");
+  Check(schedule.getOverdueMilliseconds(7501)==0 && schedule.getOverdueMilliseconds(8101)==600,"retry deadline");
   Check(!schedule.isDue(7500) && schedule.isDue(7501),"M1 retry never rounded down to chart slot");
   schedule.recordAttempt(7501);schedule.requestM1Retry();
   Check(!schedule.isDue(12500) && schedule.isDue(12501),"repeat while waiting");
@@ -66,6 +69,8 @@ public class Fixture {
   Check(!schedule.isDue(17501) && schedule.isDue(27501),"normal cadence restored");
   schedule.requestM1Retry();schedule.reset(1);schedule.prepare(5);schedule.recordAttempt(1000);
   Check(!schedule.isDue(6000),"reset cancels pending retry");
+  Check(schedule.getOverdueMilliseconds(1)==-1,"rollback delay unknown");
+  schedule.reset(30);Check(schedule.getOverdueMilliseconds(100)==-1,"no prior attempt");
   schedule.reset(30);Check(schedule.isDue(1) && schedule.getLastAttemptTick()==0,"reset releases previous attempt");
   return "OK";
  }
@@ -94,6 +99,8 @@ public class Fixture {
     Check(schedule.isDue(first),"initial analysis must not wait for slot");
     schedule.recordAttempt(first);
     ulong deadline=50000+(ulong)slot*1000+interval;
+    Check(schedule.getOverdueMilliseconds(deadline-1)==0 && schedule.getOverdueMilliseconds(deadline+321)==321,
+          "delay uses assigned slot without consuming it");
     Check(!schedule.isDue(deadline-1) && schedule.isDue(deadline),"phase boundary");
     Check(schedule.getLastAttemptTick()==first,"actual attempt tick retained");
     Check(Next(schedule,deadline)==deadline+interval,"nominal interval after alignment");

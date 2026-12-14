@@ -15,9 +15,14 @@ def label_cache_fixture():
     source = (DRAW / "ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
     index = (DRAW / "ElliotLabelPositionIndex.mqh").read_text(encoding="utf-8-sig")
     scale = (DRAW / "ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
+    source = source.replace("NULL", "null")
+    scale = scale.replace("NULL", "null")
     index_methods = extracted_methods(index, (
-        "reset", "first", "nextCandidate", "markUsed", "allocate", "rebuildIndex", "bucket", "link"))
+        "reset", "first", "nextCandidate", "markUsed", "retainFrame", "allocate", "rebuildIndex", "bucket", "link")).replace("ENUM_TIMEFRAMES", "int")
     prepare = direct_view_reads(method(source, "begin"))
+    prepare = prepare.replace("getPriceRange(previousMinimum, previousMaximum)", "getPriceRange(ref previousMinimum, ref previousMaximum)")
+    view_change = extracted_methods(source, ("recordViewChange", "canReuseRow", "retainFrame")).replace("ENUM_TIMEFRAMES", "int")
+    view_change = view_change.replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
     project = method(source, "project").replace("this.points.get(i, fromTime, fromPrice, fromX, fromY)",
                                                "this.points.get(i, fromTime, fromPrice, ref fromX, ref fromY)")
@@ -26,7 +31,7 @@ def label_cache_fixture():
     point = method(source, "projectPoint").replace("ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY)",
                               "ChartTimePriceToXY(0, 0, fromTime, fromPrice, out fromX, out fromY)")
     offset = method(source, "offsetPrice").replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
-    offset = offset.replace("calculateRowPrice(targetY, fromPrice)", "calculateRowPrice(targetY, out fromPrice)")
+    offset = offset.replace("calculateRowPrice(targetY, fromPrice,", "calculateRowPrice(targetY, out fromPrice,")
     prepare_scale = method(scale, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     capacity = re.search(r'ELLIOT_LABEL_POSITION_CAPACITY (\d+)', index)[1]
     slots = re.search(r'int rowKeys\[(\d+)\]', source)[1]
@@ -41,6 +46,8 @@ public class LabelPositions : Chart {
  ElliotLabelOffset[] offsets=new ElliotLabelOffset[''' + capacity + r'''];
  const int slots=''' + slots + r''';
  int[] rowKeys=new int[slots];double[] rowPrices=new double[slots];
+ int rowGeneration;int[] rowGenerations=new int[slots];bool[] rowMeasured=new bool[slots];
+ const int INT_MAX=int.MaxValue;
  long latestBar;int barCount,chartWidth,chartHeight;
  PositionIndex positionIndex=new PositionIndex();
  class PositionIndex {
@@ -68,21 +75,26 @@ public class LabelPositions : Chart {
  class PriceScale {
  int chartHeight;
  int scaleMatches,firstRow,lastRow;
- double topPrice,rowStep;
+ double bottomPrice,topPrice,rowStep;
  const int _Digits=3;
  const double _Point=0.001;
  bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
  public void disable(){
 ''' + method(scale, "disable") + r'''}
- public void preparePriceScale(MarkerPositionCache fromPoints,int fromHeight){
+ public bool hasVerifiedRows(){
+''' + method(scale, "hasVerifiedRows") + r'''}
+ public bool preparePriceScale(MarkerPositionCache fromPoints,int fromHeight){
 ''' + prepare_scale + r'''}
- public void verifyRowPrice(int fromRow,double fromPrice){
-''' + method(scale, "verifyRowPrice").replace("MathMin(", "Math.Min(").replace("MathMax(", "Math.Max(") + r'''}
- public bool calculateRowPrice(int fromRow,out double fromPrice){
+ public void verifyRowPrice(int fromRow,double fromPrice,WaveDrawTiming fromTiming){
+''' + method(scale, "verifyRowPrice") + r'''}
+ public void includeVerifiedRow(int fromRow){
+''' + method(scale, "includeVerifiedRow").replace("MathMin(", "Math.Min(").replace("MathMax(", "Math.Max(") + r'''}
+ public bool calculateRowPrice(int fromRow,out double fromPrice,WaveDrawTiming fromTiming){
   fromPrice=0;
 ''' + method(scale, "calculateRowPrice").replace("MathAbs(", "Math.Abs(") + r'''}
  }
  WaveDrawTiming timing;
+''' + view_change + r'''
  bool projectPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
 ''' + point + r'''}
  public void begin(WaveDrawTiming fromTiming=null){
@@ -199,14 +211,27 @@ public class Fixture : Chart {
   DrawPrice(1,200,-1,12,0,measured);
   DrawPrice(2,200,-1,12,0,measured);
   DrawPrice(1,200,-1,12,0,measured);
-  timing.keepPeak();
-  Check(timing.takeLog().Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"skip point and row cache hits");
+  timing.keepPeak();string detail=timing.takeLog();
+  Check(detail.Contains("LabelCache(cold=1 invalid=0 view=0") && detail.Contains("pointHits=1 offsetHits=1 rowHits=1"),"cache reuse");
+  Check(detail.Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"skip point and row cache hits");
   failInverse=true;timing.begin(false);cache.begin(timing);
   DrawPrice(3,250,-1,12,0,measured);
   failInverse=false;fail=true;
   DrawPrice(4,250,-1,12,0,measured);
-  fail=false;timing.keepPeak();
-  Check(timing.takeLog().Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"include failed calls");
+  fail=false;timing.keepPeak();detail=timing.takeLog();
+  Check(detail.Contains("projectFail=1 inverseFail=1"),"failed conversions");
+  Check(detail.Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"include failed calls");
+  cache.points.settings[0]++;cache.points.prices[2]++;cache.latest+=300;cache.count++;
+  timing.begin(true);cache.begin(timing);timing.keepPeak();
+  Check(timing.takeLog().Contains("cold=0 invalid=0 view=1 price=1 first=1 bar=1 bars=1"),"simultaneous changes");
+  cache.width++;timing.begin(true);cache.begin(timing);timing.keepPeak();
+  Check(timing.takeLog().Contains("cold=0 invalid=0 view=1 price=0 first=0 bar=0 bars=0"),"resize only");
+  cache.latest+=300;timing.begin(true);cache.begin(timing);timing.keepPeak();
+  Check(timing.takeLog().Contains("view=0 price=0 first=0 bar=1 bars=0"),"new bar at history limit");
+  cache.points.failRead=true;timing.begin(true);cache.begin(timing);
+  Check(timing.labelCache.invalid==1,"missing view");
+  cache.points.failRead=false;timing.begin(true);cache.begin(timing);
+  Check(timing.labelCache.cold==1,"recovered after missing view");
   cache.clear();
   DrawBatch(cache,500,500);
   DrawBatch(cache,500,0);
@@ -257,6 +282,47 @@ public class Fixture : Chart {
   Check(second.loadPoint(100,200,out xpos,out ypos) && projections==2,"retry failed projection in another frame");
   Check(first.loadPoint(100,200,out xpos,out ypos) && projections==2,"use successful retry");
  }
+ void CheckRetainedFrames(){
+  var cache=new LabelPositions();
+  for(int pass=0;pass<6;pass++){
+   if(pass==5)cache.points.settings[0]++;
+   cache.begin();projections=inverse=0;
+   if(pass>0 && pass<4){
+    cache.retainFrame(15);
+    Check(projections==0 && inverse==0,"no conversions during frame reuse");
+    continue;
+   }
+   var ctx=new Context{labelPositions=cache,labelTimeFrame=15};
+   for(int i=1;i<=300;i++){
+    int rate=30+i;
+    if(pass>=4 && i==300)rate++;
+    Check(DrawPrice(i,rate,-1,12,0,ctx)==rate-12,"retained point price");
+   }
+   int expected=pass==4?1:300;
+   Check(projections==expected && inverse==expected,"only changed point until view changes");
+  }
+
+  // Keep only one frame even when both have the same anchor and hash collisions.
+  cache.clear();cache.begin();
+  var higher=new Context{labelPositions=cache,labelTimeFrame=15};
+  var lower=new Context{labelPositions=cache,labelTimeFrame=5};
+  DrawPrice(1,100,-1,12,0,higher);
+  DrawPrice(522,150,-1,12,0,higher);
+  DrawPrice(1,100,-2,12,0,lower);
+  cache.begin();cache.retainFrame(15);
+  cache.begin();projections=inverse=0;
+  higher=new Context{labelPositions=cache,labelTimeFrame=15};
+  lower=new Context{labelPositions=cache,labelTimeFrame=5};
+  Check(DrawPrice(522,150,-1,12,0,higher)==138 && DrawPrice(1,100,-1,12,0,higher)==88
+    && projections==0 && inverse==0,"retain all chained higher points");
+  Check(DrawPrice(1,100,-2,12,0,lower)==76 && projections==0 && inverse==1,"dropped frame shares only XY");
+  cache.begin();higher=new Context{labelPositions=cache,labelTimeFrame=15};
+  DrawPrice(1,100,-1,12,0,higher);
+  cache.begin();cache.retainFrame(15);
+  cache.begin();projections=inverse=0;
+  higher=new Context{labelPositions=cache,labelTimeFrame=15};
+  Check(DrawPrice(522,150,-1,12,0,higher)==138 && projections==1 && inverse==1,"free slot stays free");
+ }
  void CheckReorderedPoints(){
   var cache=new LabelPositions();cache.begin();
   var context=new Context{labelPositions=cache,labelTimeFrame=5};
@@ -284,12 +350,14 @@ public class Fixture : Chart {
   context=new Context{labelPositions=cache,labelTimeFrame=15};
   Check(DrawPrice(1,101,-2,12,0,context)==77 && projections==0 && inverse==0,"frame offset preserved");
   cache.clear();DrawBatch(cache,512,512);
-  cache.begin();context=new Context{labelPositions=cache};projections=0;
+  var timing=new WaveDrawTiming();timing.begin(false);cache.begin(timing);
+  context=new Context{labelPositions=cache};projections=0;
   var higher=new Context{labelPositions=cache,labelTimeFrame=15};
   Check(DrawPrice(512,200,-2,12,0,higher)==176 && projections==0,"share XY when full without replacing the original offset");
   Check(DrawPrice(700,250,-1,12,0,context)==238,"direct fallback when full");
   for(int i=512;i>=2;i--)DrawPrice(i,200,-1,12,0,context);
   Check(projections==1,"full cache does not evict reordered points");
+  Check(timing.labelCache.full==2 && timing.labelCache.pointHits==512,"full cache and cross-frame hits");
   cache.begin();context=new Context{labelPositions=cache};DrawPrice(700,250,-1,12,0,context);
   cache.begin();context=new Context{labelPositions=cache};DrawPrice(700,250,-1,12,0,context);
   Check(projections==2,"unused slot recovered next draw");
@@ -298,7 +366,8 @@ public class Fixture : Chart {
   var cache=new LabelPositions{height=470};
   cache.points.prices[1]=161.32;cache.points.prices[2]=161.51;
   axisTop=161.51;axisStep=(axisTop-161.32)/470;
-  double value;cache.begin();inverse=0;
+  var timing=new WaveDrawTiming();timing.begin(true);
+  double value;cache.begin(timing);inverse=0;
   // USDJPY M5 main window. Check the two edges first, then the remaining rows.
   Check(cache.offsetPrice(-1,10,-12,12,out value) && value==161.510,"first row");
   Check(cache.offsetPrice(-1,10,481,-12,out value) && value==161.320,"last row");
@@ -307,7 +376,8 @@ public class Fixture : Chart {
   }
   Check(inverse==3,"three real samples suffice across the visible scale");
   Check(cache.offsetPrice(-1,-1,155,0,out value) && cache.offsetPrice(-1,10,471,0,out value) && inverse==5,"outside always uses API");
-  cache.begin();inverse=0;
+  Check(timing.labelCache.scaleHits==467 && timing.labelCache.sample==3 && timing.labelCache.outside==2,"scale and outside");
+  timing.begin(false);cache.begin(timing);inverse=0;
   for(int row=20;row<25;row++)cache.offsetPrice(-1,10,row,0,out value);
   Check(inverse==5,"clustered matches do not validate the scale");
   axisTop+=0.01;
@@ -316,13 +386,15 @@ public class Fixture : Chart {
   cache.offsetPrice(-1,10,310,0,out value);
   cache.offsetPrice(-1,10,320,0,out value);
   Check(inverse==8,"a mismatch disables interpolation until next draw");
+  Check(timing.labelCache.mismatch==1 && timing.labelCache.disabled==2 && timing.labelCache.sample==6,"mismatch fallback");
   cache.height=400;axisTop=1.2;axisStep=0.0005;
-  cache.points.prices[1]=1.0;cache.points.prices[2]=axisTop;cache.begin();inverse=0;
+  cache.points.prices[1]=1.0;cache.points.prices[2]=axisTop;timing.begin(false);cache.begin(timing);inverse=0;
   for(int row=0;row<=200;row+=100)cache.offsetPrice(-1,10,row,0,out value);
   Check(cache.offsetPrice(-1,10,102,0,out value) && value==1.149 && inverse==3,"new scale validated");
   Check(cache.offsetPrice(-1,10,101,0,out value) && inverse==4,"rounding boundary needs API");
   Check(cache.offsetPrice(-1,10,250,0,out value) && inverse==5,"extend the verified range only via API");
   Check(cache.offsetPrice(-1,10,230,0,out value) && inverse==5,"interpolate inside verified range");
+  Check(timing.labelCache.rounding==1 && timing.labelCache.sample==4 && timing.labelCache.scaleHits==2,"rounding fallback");
   cache.height=1024;axisStep=0.001;cache.points.prices[1]=0.176;cache.begin();inverse=0;
   foreach(int row in new[]{0,512,0,250})cache.offsetPrice(-1,10,row,0,out value);
   Check(inverse==4,"slot collisions cannot qualify two rows as three samples");
@@ -334,6 +406,68 @@ public class Fixture : Chart {
    failInverse=false;subwindow=0;
    for(int row=50;row<=300;row+=50)cache.offsetPrice(-1,10,row,0,out value);
    Check(inverse==7,"invalid range, failed API or subwindow disables scale");
+  }
+  axisStep=0;
+ }
+ void CheckPreviousRows(){
+  var cache=new LabelPositions{height=500};
+  var timing=new WaveDrawTiming();
+  double value;
+  axisTop=2;axisStep=0.002;
+  for(int pass=0;pass<3;pass++){
+   if(pass==1)cache.points.settings[0]++;
+   if(pass==2){cache.latest+=300;cache.count++;}
+   timing.begin(false);cache.begin(timing);inverse=0;
+   for(int row=0;row<300;row++){
+    Check(cache.offsetPrice(-1,10+pass,row,0,out value) && value==NormalizeDouble(2-row*0.002,3),"same vertical price");
+   }
+   Check(inverse==(pass==0?300:3),"three fresh checks after scroll or new bar");
+   Check(timing.labelCache.previousHits==(pass==0?0:297),"previous row count");
+   cache.offsetPrice(-1,42,50,0,out value);
+   Check(timing.labelCache.rowHits==timing.labelCache.previousHits+1,"same row counted only once as previous");
+   timing.keepPeak();
+   Check(timing.takeLog().Contains(pass==0?"previousHits=0)":"previousHits=297)"),"previous rows in peak log");
+  }
+  // A row not requested in the intervening draw must be measured again.
+  cache.begin();inverse=0;
+  for(int row=0;row<3;row++)cache.offsetPrice(-1,10,row,0,out value);
+  cache.begin();inverse=0;
+  for(int row=0;row<4;row++)cache.offsetPrice(-1,10,row,0,out value);
+  Check(inverse==4,"two draws old");
+
+  // Carried measurements must still delimit the range for interpolation.
+  cache=new LabelPositions{height=500};
+  for(int pass=0;pass<3;pass++){
+   cache.points.settings[0]++;
+   timing.begin(false);cache.begin(timing);inverse=0;
+   for(int i=0;i<300;i++){
+    int row=(i*37)%300;
+    Check(cache.offsetPrice(-1,10,row,0,out value) && value==NormalizeDouble(2-row*0.002,3),"mixed rows");
+   }
+   Check(inverse==(pass==0?12:3),"carried endpoints keep interpolation available");
+   Check(timing.labelCache.scaleHits==288 && timing.labelCache.previousHits==(pass==0?0:9),"only measured rows carried");
+  }
+
+  for(int mode=0;mode<8;mode++){
+   cache=new LabelPositions{height=500};
+   axisTop=2;axisStep=0.002;
+   cache.begin();
+   for(int row=0;row<6;row++)cache.offsetPrice(-1,10,row,0,out value);
+   if(mode==0)cache.points.prices[1]=0.5;
+   if(mode==1)cache.points.prices[2]=2.5;
+   if(mode==2)cache.height=400;
+   if(mode==3)cache.clear();
+   if(mode==4)cache.points.failRead=true;
+   axisTop=cache.points.prices[2];axisStep=(axisTop-cache.points.prices[1])/cache.height;
+   timing.begin(true);cache.begin(timing);inverse=0;
+   for(int row=0;row<6;row++){
+    failInverse=mode==5 && row==1;
+    subwindow=mode==6 && row==1?1:0;
+    if(mode==7 && row==1)axisTop+=0.1;
+    bool ok=cache.offsetPrice(-1,10,row,0,out value);
+    Check(ok==!failInverse && (!ok || value==NormalizeDouble(axisTop-row*axisStep,3)),"fresh price after invalidation");
+   }
+   Check(inverse==6 && timing.labelCache.previousHits==0,"invalidated previous rows "+mode);
   }
   axisStep=0;
  }
@@ -400,8 +534,10 @@ public class Fixture : Chart {
   Check(next.loadPoint(600,200,out x,out y) && projections==before+1,"fresh draw");
   CheckCache();
   CheckFrameCoordinates();
+  CheckRetainedFrames();
   CheckReorderedPoints();
   CheckSharedRows();
+  CheckPreviousRows();
   clampVertical=true;
   var edges=new Context();
   Check(DrawPrice(1,500,1,12,0,edges)==492,"top edge inset");

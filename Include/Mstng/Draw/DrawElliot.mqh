@@ -276,6 +276,7 @@ public:
         if (trackFrame) {
             this.getFrameLayout(elliot, fromName, fontSize, upLevel, downLevel, layout);
             if (this.labelFrames.reuse(fromEdgeLane, layout, elliot, this.waveObjectCache, this.labelTexts)) {
+                this.labelPositions.retainFrame(elliot.marketContext.timeFrame);
                 LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
                 return;

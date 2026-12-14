@@ -13,6 +13,23 @@
 #define ELLIOT_LABEL_POSITION_CAPACITY 512
 
 /**
+ * 基準点から指定ピクセルだけ上下に移動した価格。上下FITによる端の補正前に保持する。
+ */
+struct ElliotLabelOffset {
+    /** 基準点の参照元時間足。 */
+    ENUM_TIMEFRAMES timeFrame;
+
+    /** 逆変換に成功した場合true。 */
+    bool ready;
+
+    /** 基準点からの上下移動量。 */
+    int distance;
+
+    /** 逆変換後の価格。 */
+    double price;
+};
+
+/**
  * 波動点の時刻から候補を探し、前回の未使用枠を再利用する。
  */
 class ElliotLabelPositionIndex {
@@ -45,6 +62,20 @@ public:
      */
     void markUsed(const int fromIndex) {
         this.used[fromIndex] = true;
+    }
+
+    /**
+     * 描画要求を一括再利用した時間足の基準点を、個別描画時と同様に引き継ぐ。
+     * 空き枠には旧時間足が残るため、現在の索引につながる点だけを対象にする。
+     */
+    void retainFrame(const ENUM_TIMEFRAMES fromTimeFrame, const ElliotLabelOffset &fromOffsets[]) {
+        for (int i = 0; i < ArraySize(this.heads); i++) {
+            for (int j = this.heads[i]; j >= 0; j = this.links[j]) {
+                if (fromOffsets[j].timeFrame == fromTimeFrame) {
+                    this.markUsed(j);
+                }
+            }
+        }
     }
 
     /**

@@ -67,11 +67,82 @@ struct WaveCoordinateTiming {
 };
 
 /**
+ * 1回の波動描画内の座標再利用と逆変換の理由。表示条件の変化は重複して記録する。
+ */
+struct WaveLabelCacheStats {
+    /** 基準点キャッシュの準備を開始した場合true。 */
+    bool active;
+
+    /** 前回の有効な表示条件がない場合は1。 */
+    int cold;
+
+    /** 今回の表示条件またはキャッシュを準備できない場合は1。 */
+    int invalid;
+
+    /** 表示条件キーが変化した場合は1。価格範囲と先頭足の変化を含む。 */
+    int view;
+
+    /** 価格の上限または下限が変化した場合は1。 */
+    int price;
+
+    /** 左端の表示足番号が変化した場合は1。スクロール以外でも変化する。 */
+    int first;
+
+    /** 最新足時刻が変化した場合は1。 */
+    int bar;
+
+    /** 履歴本数が変化した場合は1。 */
+    int bars;
+
+    /** 他時間足との共有を含む基準点座標の再利用回数。 */
+    int pointHits;
+
+    /** 同一基準点と移動量で逆変換結果を再利用した回数。 */
+    int offsetHits;
+
+    /** 同じ縦座標の価格を再利用した回数。 */
+    int rowHits;
+
+    /** 行の再利用のうち、直前の描画から引き継いだ回数。 */
+    int previousHits;
+
+    /** 照合済みの換算式から価格を求めた回数。 */
+    int scaleHits;
+
+    /** 基準点の登録枠が満杯だった回数。 */
+    int full;
+
+    /** 基準点の座標取得に失敗した回数。 */
+    int projectFail;
+
+    /** 逆変換に失敗したかメイン窓の価格を取得できなかった回数。 */
+    int inverseFail;
+
+    /** 画面外のため直接逆変換した回数。 */
+    int outside;
+
+    /** 照合点数または照合範囲が足りず直接逆変換した回数。 */
+    int sample;
+
+    /** 丸め境界のため直接逆変換した回数。 */
+    int rounding;
+
+    /** 価格換算の無効化中に直接逆変換した回数。 */
+    int disabled;
+
+    /** MT5の逆変換結果と計算値が不一致になった回数。 */
+    int mismatch;
+};
+
+/**
  * 波動描画1回の内訳を計測する。遅延集計の最大値と同じ回だけを出力まで保持する。
  * チャートAPIの待ち時間を含み、画面への反映完了までは計測しない。
  */
 class WaveDrawTiming {
 public:
+    /** 時計を追加で読まず、ラベル配置時に加算する今回の内訳。 */
+    WaveLabelCacheStats labelCache;
+
     /**
      * 未出力の内訳がない状態で開始する。
      */
@@ -94,6 +165,7 @@ public:
         ArrayInitialize(this.elapsed, 0);
         ZeroMemory(this.projection);
         ZeroMemory(this.inverse);
+        ZeroMemory(this.labelCache);
         this.started = GetMicrosecondCount();
         this.previous = this.started;
         this.labelPrevious = this.started;
@@ -207,6 +279,7 @@ public:
 
         this.peakProjection = this.projection;
         this.peakInverse = this.inverse;
+        this.peakCache = this.labelCache;
         this.peakAnalysis = this.analysis;
         this.pending = true;
     }
@@ -252,6 +325,7 @@ public:
                 (double)this.peak[waveLabelOther] / 1000.0,
                 (double)this.peak[waveLabelHigher] / 1000.0,
                 (double)this.peak[waveLabelCurrent] / 1000.0)
+            + this.buildCacheLog()
             + StringFormat(" LabelConversion(projectCalls=%I64d projectMs=%.1f projectMaxMs=%.1f inverseCalls=%I64d inverseMs=%.1f inverseMaxMs=%.1f)",
                 this.peakProjection.calls, (double)this.peakProjection.total / 1000.0,
                 (double)this.peakProjection.maximum / 1000.0, this.peakInverse.calls,
@@ -259,6 +333,9 @@ public:
     }
 
 private:
+    /** 最大遅延と同じ描画回のキャッシュ内訳。 */
+    WaveLabelCacheStats peakCache;
+
     /** 今回の時刻・価格から画面座標への変換。 */
     WaveCoordinateTiming projection;
 
@@ -294,6 +371,22 @@ private:
 
     /** 未出力の内訳がある場合true。 */
     bool pending;
+
+    /**
+     * 対象の描画がある場合だけ、診断出力時にキャッシュ内訳を組み立てる。
+     */
+    string buildCacheLog() {
+        if (!this.peakCache.active) {
+            return "";
+        }
+
+        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d)",
+            this.peakCache.cold, this.peakCache.invalid, this.peakCache.view, this.peakCache.price,
+            this.peakCache.first, this.peakCache.bar, this.peakCache.bars, this.peakCache.pointHits,
+            this.peakCache.offsetHits, this.peakCache.rowHits, this.peakCache.scaleHits, this.peakCache.full,
+            this.peakCache.projectFail, this.peakCache.inverseFail, this.peakCache.outside, this.peakCache.sample,
+            this.peakCache.rounding, this.peakCache.disabled, this.peakCache.mismatch, this.peakCache.previousHits);
+    }
 };
 
 #endif // MSTNG_WAVE_DRAW_TIMING_MQH

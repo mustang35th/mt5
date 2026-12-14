@@ -4,6 +4,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_EVENT_TIMING_MQH
 #define MSTNG_ZIGZAG_ELLIOT_EVENT_TIMING_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotGapActivity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotGapTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerTiming.mqh>
 
@@ -26,10 +27,35 @@ public:
      */
     void reset() {
         this.timer.deactivate();
-        this.gaps.resetWindow();
+        this.resetWindow();
         this.logged = false;
         this.lastLogEnd = 0;
         this.clearPending();
+    }
+
+    /**
+     * 既存の計算イベントの入力から通常Timer待機中の出来高と未処理足を計測する。
+     */
+    void recordCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
+            const datetime &fromTimes[], const long &fromVolumes[], const datetime fromProcessed) {
+        this.activity.observe(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes, fromProcessed);
+    }
+
+    /**
+     * 画面変更だけのTimerでは区切らず、通常更新の直前の状態を保存する。
+     */
+    void captureNormalTimer(const datetime fromLocal, const long fromOverdue) {
+        this.gaps.captureActivity(this.lastTimerLocal, this.lastAnalysisLocal, fromOverdue,
+            this.activity.getTickDelta(), this.activity.getPendingBars());
+        this.lastTimerLocal = fromLocal;
+        this.activity.beginWindow();
+    }
+
+    /**
+     * 波動分析と描画まで進んだ場合だけ、次の空白診断の基準を更新する。
+     */
+    void recordAnalysis(const datetime fromLocal) {
+        this.lastAnalysisLocal = fromLocal;
     }
 
     /**
@@ -59,7 +85,7 @@ public:
 
         if (fromEnd < fromStart || this.gaps.isReversed(fromStart)) {
             this.timer.deactivate();
-            this.gaps.resetWindow();
+            this.resetWindow();
 
             return;
         }
@@ -147,6 +173,15 @@ public:
     }
 
 private:
+    /** 通常Timer間のチャート入力の変化。 */
+    ZigZagElliotGapActivity activity;
+
+    /** 前回の通常Timer開始時刻。 */
+    datetime lastTimerLocal;
+
+    /** 直近で波動分析と描画が成功した時刻。 */
+    datetime lastAnalysisLocal;
+
     /** タイマー内の区間別計測。 */
     ZigZagElliotTimerTiming timer;
 
@@ -164,6 +199,16 @@ private:
 
     /** 診断出力の終了時刻。マイクロ秒。 */
     ulong lastLogEnd;
+
+    /**
+     * 時計逆行後に直前の集計基準を引き継がない。出力待ちの最大空白は保持する。
+     */
+    void resetWindow() {
+        this.gaps.resetWindow();
+        this.activity.reset();
+        this.lastTimerLocal = 0;
+        this.lastAnalysisLocal = 0;
+    }
 
     /**
      * 出力済みの集計だけを消去し、途中の空白区間は保持する。

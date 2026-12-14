@@ -107,7 +107,11 @@ class DrawWaveObjectCache {
  public int requestCount(){return count;}
  public bool reuseTexts(int first,int size){if(count!=first)return false;count+=size;return true;}
 }
-class Positions {public bool failed;public bool hasConversionFailure(){return failed;}}
+class Positions {
+ public bool failed;public bool hasConversionFailure(){return failed;}
+ public string retained="";
+ public void retainFrame(int period){retained+=period==15?"H":period==1?"L":"?";}
+}
 class DrawChartTextContext {public Positions labelPositions;public int labelTimeFrame;}
 class Logger {public bool isDebugOutputEnabled(){return false;}public void debug(string name,string value){}}
 class LogUtil {
@@ -145,10 +149,12 @@ public class Fixture {
  }
  Elliot higher=new Elliot(15),lower=new Elliot(1);
  void Draw(string expected,bool omitHigher=false){
-  labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";
+  labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";labelPositions.retained="";
   if(!omitHigher)setElliot(higher,"H",2,2,3,0,null);
   setElliot(lower,"L",0,0,1.5,1,null);
   if(expected!=rebuilt)throw new Exception("expected "+expected+" got "+rebuilt);
+  string retained=(!omitHigher && !expected.Contains("H")?"H":"")+(!expected.Contains("L")?"L":"");
+  if(labelPositions.retained!=retained)throw new Exception("only reused frames retain points");
   if(!clip && (waveObjectCache.count!=(omitHigher?3:6) || waveObjectCache.count!=labelTexts.position()))
     throw new Exception("inconsistent request or text count");
  }

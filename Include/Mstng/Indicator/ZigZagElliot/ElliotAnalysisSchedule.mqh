@@ -86,19 +86,25 @@ public:
             return true;
         }
 
-        ulong elapsedMilliseconds = fromNowTick - this.lastAttemptTick;
-        ulong intervalMilliseconds = (ulong)this.getIntervalSeconds() * 1000;
-        // 再試行では担当秒への切り下げを行わず、前回試行からの最短間隔を守る。
-        if (!this.m1RetryPending && this.liveSlot >= 0 && this.initialized) {
-            // 同じPCの全端末で共通の単調時計を使い、実行の遅れを次回へ累積させない。
-            ulong slotMilliseconds = (ulong)this.liveSlot * 1000;
-            ulong windowMilliseconds = (ulong)ZZE_SLOT_SECONDS * 1000;
-            ulong sinceSlot = (this.lastAttemptTick % windowMilliseconds + windowMilliseconds - slotMilliseconds)
-                % windowMilliseconds;
-            intervalMilliseconds -= sinceSlot;
+        return fromNowTick - this.lastAttemptTick >= this.getAttemptIntervalMilliseconds();
+    }
+
+    /**
+     * 通常Timer入口での分析予定超過時間を返す。初回と時計逆行は比較できないため-1。
+     * 担当秒とM1再試行を含む期限を参照するだけで、次回の予定は変更しない。
+     */
+    long getOverdueMilliseconds(const ulong fromNowTick) {
+        if (this.lastAttemptTick == 0 || fromNowTick < this.lastAttemptTick) {
+            return -1;
         }
 
-        return elapsedMilliseconds >= intervalMilliseconds;
+        ulong elapsed = fromNowTick - this.lastAttemptTick;
+        ulong interval = this.getAttemptIntervalMilliseconds();
+        if (elapsed <= interval) {
+            return 0;
+        }
+
+        return (long)(elapsed - interval);
     }
 
     /**
@@ -149,6 +155,24 @@ private:
 
     /** 通常チャートの担当秒（0～4）。未設定・テスターは-1。 */
     int liveSlot;
+
+    /**
+     * 前回の試行開始から次回期限までの実際の間隔を判定と診断で共有する。
+     */
+    ulong getAttemptIntervalMilliseconds() {
+        ulong intervalMilliseconds = (ulong)this.getIntervalSeconds() * 1000;
+        // 再試行では担当秒への切り下げを行わず、前回試行からの最短間隔を守る。
+        if (!this.m1RetryPending && this.liveSlot >= 0 && this.initialized) {
+            // 同じPCの全端末で共通の単調時計を使い、実行の遅れを次回へ累積させない。
+            ulong slotMilliseconds = (ulong)this.liveSlot * 1000;
+            ulong windowMilliseconds = (ulong)ZZE_SLOT_SECONDS * 1000;
+            ulong sinceSlot = (this.lastAttemptTick % windowMilliseconds + windowMilliseconds - slotMilliseconds)
+                % windowMilliseconds;
+            intervalMilliseconds -= sinceSlot;
+        }
+
+        return intervalMilliseconds;
+    }
 };
 
 #endif

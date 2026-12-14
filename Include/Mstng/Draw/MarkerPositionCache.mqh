@@ -69,6 +69,17 @@ public:
     string getProjectionKey() const { return this.viewKey; }
 
     /**
+     * 直近の表示条件キーに含まれる先頭足番号を返す。無効時は-1。
+     */
+    long getFirstVisibleBar() const {
+        if (this.viewKey == "") {
+            return -1;
+        }
+
+        return this.firstVisibleBar;
+    }
+
+    /**
      * 今回の表示条件の照合に使用したメインチャートの価格範囲を返す。
      */
     bool getPriceRange(double &fromMinimum, double &fromMaximum) {
@@ -128,6 +139,9 @@ private:
     /** 前回の表示条件。 */
     string viewKey;
 
+    /** 表示条件キーの取得時に参照した先頭表示足番号。 */
+    long firstVisibleBar;
+
     /** 表示条件の取得に成功したときの価格下限。 */
     double priceMinimum;
 
@@ -163,6 +177,7 @@ private:
             return "";
         }
 
+        this.firstVisibleBar = first;
         this.priceMinimum = minimum;
         this.priceMaximum = maximum;
 

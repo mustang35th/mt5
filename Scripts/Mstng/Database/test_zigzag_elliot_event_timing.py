@@ -11,9 +11,10 @@ def event_timing_fixture():
     text = (DIRECTORY / "ZigZagElliotGapTiming.mqh").read_text(encoding="utf-8-sig")
     start = text.index("struct ZigZagElliotGapDetail")
     detail = text[start:text.index("};", start) + 1]
-    detail = re.sub(r'^    (ulong|ZigZagElliotEventType) ', r'    public \1 ', detail, flags=re.M)
+    detail = re.sub(r'^    (ulong|long|int|datetime|ZigZagElliotEventType) ', r'    public \1 ', detail, flags=re.M)
     source = detail + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
-    for name, field in (("ZigZagElliotTimerTiming", "timer"), ("ZigZagElliotGapTiming", "gaps")):
+    for name, field in (("ZigZagElliotTimerTiming", "timer"), ("ZigZagElliotGapTiming", "gaps"),
+                        ("ZigZagElliotGapActivity", "activity")):
         source += csharp_class(DIRECTORY / (name + ".mqh"), name)
         source = source.replace(f"{name} {field};", f"{name} {field}=new {name}();")
     source = re.sub(r'ZeroMemory\((this\.\w+)\);', r'\1 = new ZigZagElliotGapDetail();', source)
@@ -21,6 +22,10 @@ def event_timing_fixture():
     source = re.sub(r'ulong (\w+)\[timerPhaseCount\];', r'ulong[] \1=new ulong[timerPhaseCount];', source)
     source = re.sub(r'ulong (\w+)\[elliotEventTypeCount\];', r'ulong[] \1=new ulong[7];', source)
     source = source.replace('    static int chartEventType(', '    public static int chartEventType(')
+    source = source.replace("datetime ", "long ")
+    source = re.sub(r"long &(fromTimes|fromVolumes)\[\]", r"long[] \1", source)
+    source = re.sub(r"^    (?=(?:int|long) get(?:PendingBars|TickDelta)\()", "    public ", source, flags=re.M)
+    source = source.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
     return source
 
 
@@ -32,11 +37,16 @@ public class Api {
  public const int elliotTimerEvent=0,elliotCalculateEvent=1,elliotMouseEvent=2,elliotClickEvent=3,
   elliotChartChangeEvent=4,elliotOtherChartEvent=5,elliotDiagnosticEvent=6,elliotEventTypeCount=7;
  public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_CLICK=2,CHARTEVENT_OBJECT_CLICK=3,CHARTEVENT_CHART_CHANGE=4;
+ public const int TIME_DATE=1,TIME_SECONDS=4;
+ public static long[] seriesTimes,seriesVolumes;
+ public static bool Series(long[] values){return values==seriesTimes || values==seriesVolumes;}
+ public static int Size(long[] values){return values.Length;}
+ public static string TimeToString(long value,int format){return value.ToString();}
  public static ulong clock;
  public static ulong GetMicrosecondCount(){return clock;}
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
-  int index=0;return Regex.Replace(format,@"%I64d|%\.1f|%s",match=>{
+  int index=0;return Regex.Replace(format,@"%I64d|%\.1f|%s|%d",match=>{
    object value=args[index++];return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",CultureInfo.InvariantCulture):Convert.ToString(value,CultureInfo.InvariantCulture);
   });
  }
@@ -46,6 +56,77 @@ public class Api {
 
 
 class EventTimingTests(unittest.TestCase):
+    def test_activity_keeps_pre_recovery_snapshot_of_largest_gap(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : Api {
+ public string Run(){
+  var timing=new ZigZagElliotEventTiming();
+  timing.recordCalculation(2,0,120,new long[]{60,120},new long[]{50,7},60);
+  timing.captureNormalTimer(1000,-1);
+  timing.recordAnalysis(1001);
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.recordCalculation(2,2,120,new long[]{60,120},new long[]{50,10},120);
+  timing.record(elliotCalculateEvent,200000,300000,false);
+  timing.record(elliotTimerEvent,400000,450000,false);
+  seriesTimes=new long[]{180,120,60};
+  timing.recordCalculation(3,2,180,seriesTimes,new long[]{50,12,5},120);
+  timing.record(elliotCalculateEvent,500000,600000,false);
+  seriesVolumes=new long[]{2,6,12,50};
+  timing.recordCalculation(4,3,86400,new long[]{60,120,180,86400},seriesVolumes,120);
+  timing.record(elliotCalculateEvent,700000,800000,false);
+  timing.captureNormalTimer(1010,4321);
+  timing.recordAnalysis(1011);
+  timing.record(elliotTimerEvent,10000000,10100000,true);
+  timing.captureNormalTimer(1016,0);
+  timing.record(elliotTimerEvent,16000000,16100000,true);
+  string log=timing.takeLog(16100000);
+  Check(log.Contains("gapCount=2 gapMs=9900.0") && log.Contains("betweenCalculate(count=3"),log);
+  Check(log.Contains("GapActivity(prevTimerLocal=1000 prevAnalysisLocal=1001 analysisOverdueMs=4321 tickDelta=13 pendingBars=2)"),log);
+  timing.reset();
+  timing.captureNormalTimer(2000,-1);
+  timing.record(elliotTimerEvent,0,100000,true);
+  timing.captureNormalTimer(2006,-1);
+  timing.record(elliotTimerEvent,6000000,6100000,true);
+  log=timing.takeLog(6100000);
+  Check(log.Contains("prevTimerLocal=2000 prevAnalysisLocal=- analysisOverdueMs=-1 tickDelta=0 pendingBars=-1"),log);
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+    def test_activity_unknowns_and_new_baseline(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : Api {
+ public string Run(){
+  var activity=new ZigZagElliotGapActivity();
+  activity.reset();
+  var bars=new long[]{60,120};
+  activity.observe(2,0,120,bars,new long[]{1,8},0);
+  Check(activity.getTickDelta()==-1 && activity.getPendingBars()==-1,"missing baseline");
+  activity.beginWindow();
+  activity.observe(2,2,120,bars,new long[]{1,9},120);
+  Check(activity.getTickDelta()==1 && activity.getPendingBars()==0,"processed current bar");
+  activity.observe(2,2,120,bars,new long[]{1,2},120);
+  Check(activity.getTickDelta()==-1,"volume rollback");
+  activity.beginWindow();
+  activity.observe(2,0,120,bars,new long[]{1,99},60);
+  Check(activity.getTickDelta()==-1 && activity.getPendingBars()==1,"history reload");
+  activity.beginWindow();
+  seriesTimes=new long[]{240,180,120,60};
+  activity.observe(4,2,240,seriesTimes,new long[]{1,99,5,2},60);
+  Check(activity.getTickDelta()==-1 && activity.getPendingBars()==3,"multiple bars skipped");
+  activity.beginWindow();
+  activity.observe(4,4,240,seriesTimes,new long[0],30);
+  Check(activity.getTickDelta()==-1 && activity.getPendingBars()==-1,"missing processed bar and volume");
+  activity.observe(0,0,0,new long[0],new long[0],30);
+  Check(activity.getPendingBars()==-1,"missing chart series");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_timer_detail_uses_only_the_longest_timer_and_its_own_end_time(self):
         source = API + event_timing_fixture() + r'''
 public class Fixture : Api {
@@ -224,6 +305,9 @@ public class Fixture : Api {
         source = API + event_timing_fixture() + r'''
 public class Controller : Api {
  public ulong measured;public int lastType;public bool early;
+ public void recordLiveCalculation(int total,int previous,long bar,long[] times,long[] volumes){
+  Check(total==1 && bar==123 && volumes[0]==1,"chart input forwarded");
+ }
  public void updateRankDeltaBand(int total,int previous,long[] times){clock+=200000;}
  public int onCalculate(int total,int previous,long time){clock+=300000;clock+=400000;return early?0:total;}
  public void onTimer(){clock+=500000;}

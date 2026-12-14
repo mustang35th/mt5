@@ -196,6 +196,17 @@ public:
     }
 
     /**
+     * LIVEの通常Timer待機中に届いたチャート入力だけを診断へ渡す。
+     */
+    void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
+            const datetime &fromTimes[], const long &fromVolumes[]) {
+        if (this.timerMode) {
+            this.eventTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes,
+                fromVolumes, this.barProcessingState.getLastProcessedTime());
+        }
+    }
+
+    /**
      * OnCalculateイベントを処理する。
      *
      * @param fromRatesTotal 全バー数
@@ -274,6 +285,10 @@ public:
         }
 
         this.normalTimerEvent = tasks.timerUpdateDue;
+        if (tasks.timerUpdateDue) {
+            this.eventTiming.captureNormalTimer(TimeLocal(), this.analysisSchedule.getOverdueMilliseconds(timerEntryTick));
+        }
+
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
         // 画面変更時はprocessChartChangeで最新範囲を反映するため、通常更新と重ねない。
@@ -585,6 +600,10 @@ private:
 
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
         bool drawn = this.execute();
+        if (drawn) {
+            this.eventTiming.recordAnalysis(TimeLocal());
+        }
+
         if (waveRedraw.finish(drawn)) {
             this.eventTiming.markTimer(timerUpdate);
             this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
