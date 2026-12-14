@@ -1054,7 +1054,8 @@ private:
         }
 
         debugTiming.finish(this.logger, update.methodName);
-        this.processAnalyzedBar(update, strengthBatch);
+        ElliotUpdateResult result = this.processAnalyzedBar(update);
+        this.finishAnalysisUpdate(update, result, strengthBatch);
 
         return true;
     }
@@ -1163,9 +1164,9 @@ private:
 
     /**
      * 分析前後の足・順位対象時刻を確認し、新しい足だけCSV・アラートへ渡す。
-     * 処理済み足の確定位置と、順位待機・期限終了時の扱いを維持する。
+     * @return 再試行予約と処理済み時刻の判定に使った最終結果。
      */
-    void processAnalyzedBar(const ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+    ElliotUpdateResult processAnalyzedBar(const ElliotAnalysisUpdate &fromUpdate) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
         bool liveM1 = this.timerMode && this.marketContext.timeFrame == PERIOD_M1;
@@ -1174,15 +1175,7 @@ private:
             fromUpdate.startBarTime, fromUpdate.endBarTime, fromUpdate.executionInfo, this.gapRequirements, this.currencyStrengthWaitState,
             liveM1, requireRanks);
         if (result == updateNewBar) {
-            if (!this.timerMode) {
-                this.analysisController.writeCsv();
-            }
-
-            this.logger.debug(fromUpdate.methodName, "exec EA!!!");
-            this.executeNewBarAlert(elliotAll);
-            if (liveM1 && this.alertController != NULL && this.alertController.isJudgmentPreparationPending()) {
-                result = updateCorrectionWaiting;
-            }
+            result = this.processNewBar(elliotAll, fromUpdate.methodName, liveM1);
         }
 
         // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
@@ -1191,7 +1184,26 @@ private:
         }
 
         this.barProcessingState.finish(fromUpdate.endBarTime, result);
-        this.finishAnalysisUpdate(fromUpdate, result, fromStrengthBatch);
+
+        return result;
+    }
+
+    /**
+     * 判定可能な新規足だけを対象に、テスターのCSV出力後にアラートを実行する。
+     * LIVEのM1で補正が未準備の場合だけ同じ足の再判定を許可する。
+     */
+    ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod, const bool fromLiveM1) {
+        if (!this.timerMode) {
+            this.analysisController.writeCsv();
+        }
+
+        this.logger.debug(fromMethod, "exec EA!!!");
+        this.executeNewBarAlert(fromElliotAll);
+        if (fromLiveM1 && this.alertController != NULL && this.alertController.isJudgmentPreparationPending()) {
+            return updateCorrectionWaiting;
+        }
+
+        return updateNewBar;
     }
 
     /**

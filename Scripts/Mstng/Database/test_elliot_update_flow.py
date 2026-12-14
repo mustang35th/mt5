@@ -46,15 +46,17 @@ def update_methods():
         ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll)'),
-        ('processAnalyzedBar', 'void processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
+        ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
+        ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate,bool fromAnalysisNotReady)'),
         ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
-        body = syntax(method(source, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
+        mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
+        body = syntax(method(mapped, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         if name == 'execute':
             body = strength_batch_scope(body)
-        if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate', 'processAnalyzedBar',
+        if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate',
                     'handleAnalysisFailure', 'finishAnalysisUpdate'):
             signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
         methods += signature + '{' + body + '}\n'
@@ -593,6 +595,12 @@ public class Fixture : Api {
   test.Attempt(1560,1560,1561);Check(test.barProcessingState.isProcessed(1560),"filter off skips wait");
   test.timerMode=false;test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=true;test.alertController.pending=true;
   test.Attempt(1620,1620,1621);Check(test.barProcessingState.isProcessed(1620) && events.Contains("csv"),"tester unchanged");
+  test.timerMode=true;test.marketContext.timeFrame=5;retries=test.analysisSchedule.retries;
+  test.Attempt(1800,1800,1801);
+  Check(test.barProcessingState.isProcessed(1800) && test.analysisSchedule.retries==retries
+    && events.Contains("alert") && !events.Contains("csv"),"M5 ignores M1 correction retry");
+  test.Attempt(1800,1800,1810);
+  Check(!events.Contains("alert") && test.analysisSchedule.retries==retries,"no repeat M5 alert");
  }
  public static string Run(){
   CheckM1Retry();

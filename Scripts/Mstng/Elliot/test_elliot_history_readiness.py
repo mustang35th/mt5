@@ -337,7 +337,8 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("return 0;", failure)
         self.assertNotIn("barProcessingState", masked)
         self.assertNotIn("barProcessingState", preparation)
-        self.assertIn("this.barProcessingState.finish(fromUpdate.endBarTime, result);", method(self.controller, "processAnalyzedBar"))
+        mapped = self.controller.replace("ElliotUpdateResult processAnalyzedBar(", "int processAnalyzedBar(")
+        self.assertIn("this.barProcessingState.finish(fromUpdate.endBarTime, result);", method(mapped, "processAnalyzedBar"))
         readiness_source = code_only(READINESS.read_text(encoding="utf-8-sig"))
         for execution_state in ("barProcessingState", "gapWaitingChartBarTime", "gapWaitingM5BarTime", "CopyBuffer"):
             self.assertNotIn(execution_state, readiness_source)
