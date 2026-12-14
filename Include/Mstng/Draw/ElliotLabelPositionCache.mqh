@@ -190,13 +190,7 @@ public:
     bool offsetPrice(const int fromIndex, const int fromX, const int fromY, const int fromDistance,
             double &fromPrice) {
         bool tracked = fromIndex >= 0 && fromIndex < ArraySize(this.offsets);
-        if (tracked && this.offsets[fromIndex].ready && this.offsets[fromIndex].distance == fromDistance) {
-            if (this.timing != NULL) {
-                this.timing.labelCache.offsetHits++;
-            }
-
-            fromPrice = this.offsets[fromIndex].price;
-
+        if (tracked && this.tryOffsetPrice(fromIndex, fromDistance, fromPrice)) {
             return true;
         }
 
@@ -207,45 +201,16 @@ public:
         }
 
         bool reused = slot >= 0 && this.rows.tryRowPrice(slot, targetY, this.priceScale, this.timing, fromPrice);
-        if (!reused && slot >= 0 && this.priceScale.calculateRowPrice(targetY, fromPrice, this.timing)) {
-            if (this.timing != NULL) {
-                this.timing.labelCache.scaleHits++;
-            }
-
-            this.rows.store(slot, targetY, fromPrice, false);
-        } else if (!reused) {
-            if (this.timing != NULL && slot < 0) {
-                this.timing.labelCache.outside++;
-            }
-
-            int window = 0;
-            datetime time = 0;
-            ulong started = WaveDrawTiming::startConversion(this.timing);
-            bool converted = ChartXYToTimePrice(0, fromX, targetY, window, time, fromPrice);
-            WaveDrawTiming::finishConversion(this.timing, started, true);
-            if (!converted || window != 0) {
-                if (this.timing != NULL) {
-                    this.timing.labelCache.inverseFail++;
-                }
-
-                this.conversionFailed = true;
-                if (slot >= 0) {
-                    this.priceScale.disable();
-                }
-
+        if (!reused && !this.tryCalculatedPrice(slot, targetY, fromPrice)) {
+            bool cacheable = false;
+            bool converted = this.convertOffsetPrice(slot, fromX, targetY, fromPrice, cacheable);
+            if (!cacheable) {
                 return converted;
-            }
-
-            if (slot >= 0) {
-                this.priceScale.verifyRowPrice(targetY, fromPrice, this.timing);
-                this.rows.store(slot, targetY, fromPrice, true);
             }
         }
 
         if (tracked) {
-            this.offsets[fromIndex].ready = true;
-            this.offsets[fromIndex].distance = fromDistance;
-            this.offsets[fromIndex].price = fromPrice;
+            this.storeOffsetPrice(fromIndex, fromDistance, fromPrice);
         }
 
         return true;
@@ -284,6 +249,90 @@ private:
 
     /** 前回描画時の価格系列の本数。 */
     int barCount;
+
+    /**
+     * 同じ基準点と移動量で取得済みの価格を返す。
+     */
+    bool tryOffsetPrice(const int fromIndex, const int fromDistance, double &fromPrice) {
+        if (!this.offsets[fromIndex].ready || this.offsets[fromIndex].distance != fromDistance) {
+            return false;
+        }
+
+        if (this.timing != NULL) {
+            this.timing.labelCache.offsetHits++;
+        }
+
+        fromPrice = this.offsets[fromIndex].price;
+
+        return true;
+    }
+
+    /**
+     * 画面内の照合済み範囲だけを補間し、今回限りの行価格として保存する。
+     */
+    bool tryCalculatedPrice(const int fromSlot, const int fromTargetY, double &fromPrice) {
+        if (fromSlot < 0 || !this.priceScale.calculateRowPrice(fromTargetY, fromPrice, this.timing)) {
+            return false;
+        }
+
+        if (this.timing != NULL) {
+            this.timing.labelCache.scaleHits++;
+        }
+
+        this.rows.store(fromSlot, fromTargetY, fromPrice, false);
+
+        return true;
+    }
+
+    /**
+     * MT5で直接逆変換する。サブウィンドウの価格は呼出元に返すが再利用しない。
+     *
+     * @param fromCacheable メイン窓の価格を取得した場合だけtrue
+     * @return MT5の逆変換の成否
+     */
+    bool convertOffsetPrice(const int fromSlot, const int fromX, const int fromTargetY,
+            double &fromPrice, bool &fromCacheable) {
+        fromCacheable = false;
+        if (this.timing != NULL && fromSlot < 0) {
+            this.timing.labelCache.outside++;
+        }
+
+        int window = 0;
+        datetime time = 0;
+        ulong started = WaveDrawTiming::startConversion(this.timing);
+        bool converted = ChartXYToTimePrice(0, fromX, fromTargetY, window, time, fromPrice);
+        WaveDrawTiming::finishConversion(this.timing, started, true);
+        if (!converted || window != 0) {
+            if (this.timing != NULL) {
+                this.timing.labelCache.inverseFail++;
+            }
+
+            this.conversionFailed = true;
+            if (fromSlot >= 0) {
+                this.priceScale.disable();
+            }
+
+            return converted;
+        }
+
+        if (fromSlot >= 0) {
+            this.priceScale.verifyRowPrice(fromTargetY, fromPrice, this.timing);
+            this.rows.store(fromSlot, fromTargetY, fromPrice, true);
+        }
+
+        fromCacheable = true;
+
+        return true;
+    }
+
+    /**
+     * 上下FITを適用する前の価格を基準点ごとに保存する。
+     */
+    void storeOffsetPrice(const int fromIndex, const int fromDistance, const double fromPrice) {
+        this.offsets[fromIndex].ready = true;
+        this.offsets[fromIndex].distance = fromDistance;
+        this.offsets[fromIndex].price = fromPrice;
+    }
 
     /**
      * キャッシュ検索を含めず、基準点の座標変換だけを計測する。

@@ -38,9 +38,14 @@ def label_cache_fixture():
                               "this.projectPoint(fromTime, fromPrice, out fromX, out fromY)")
     point = method(source, "projectPoint").replace("ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY)",
                               "ChartTimePriceToXY(0, 0, fromTime, fromPrice, out fromX, out fromY)")
-    offset = method(source, "offsetPrice").replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
-    offset = offset.replace("calculateRowPrice(targetY, fromPrice,", "calculateRowPrice(targetY, out fromPrice,")
-    offset = "  fromPrice=0;\n" + offset.replace("this.timing, fromPrice)", "this.timing, ref fromPrice)")
+    offset = "  fromPrice=0;\n" + method(source, "offsetPrice")
+    offset = re.sub(r"((?:tryOffsetPrice|tryRowPrice|tryCalculatedPrice)\(.*?, )fromPrice\)", r"\1ref fromPrice)", offset)
+    offset = offset.replace("targetY, fromPrice, cacheable)", "targetY, ref fromPrice, ref cacheable)")
+    price_methods = extracted_methods(source, ("tryOffsetPrice", "tryCalculatedPrice", "convertOffsetPrice"))
+    price_methods = price_methods.replace("double fromPrice", "ref double fromPrice").replace("bool fromCacheable", "ref bool fromCacheable")
+    price_methods = price_methods.replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
+    price_methods = price_methods.replace("calculateRowPrice(fromTargetY, fromPrice,", "calculateRowPrice(fromTargetY, out fromPrice,")
+    price_methods += extracted_methods(source, ("storeOffsetPrice",))
     prepare_scale = method(scale, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     capacity = re.search(r'ELLIOT_LABEL_POSITION_CAPACITY (\d+)', index)[1]
     slots = re.search(r'int rowKeys\[(\d+)\]', rows)[1]
@@ -111,7 +116,7 @@ public class LabelPositions : Chart {
  string previousKey;long previousFirst,latestBar;int barCount;double previousMinimum,previousMaximum;
 ''' + view_change + r'''
  }
-''' + retain + r'''
+''' + retain + price_methods + r'''
  bool projectPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
 ''' + point + r'''}
  public void begin(WaveDrawTiming fromTiming=null){
