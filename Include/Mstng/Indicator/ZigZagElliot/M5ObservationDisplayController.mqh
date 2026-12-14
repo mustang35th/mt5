@@ -16,9 +16,11 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
@@ -115,16 +117,25 @@ public:
             }
         }
 
+        M5ObservationReadSource source;
+        source.symbol = this.marketContext.symbolName;
+        source.mode = this.sourceMode;
+        source.server = this.sourceServer;
+        source.runId = this.config.m5ObservationDisplayRunId;
+        source.fileName = this.config.m5ObservationDisplayFileName;
+        source.useCommonFolder = this.config.m5ObservationDisplayUseCommonFolder;
+        source.correctionFile = this.getCorrectionFile();
+
         M5ObservationHistoryRecord saved[];
         string error = "";
-        if (!this.readObservations(refresh, saved, error)) {
+        if (!this.readObservations(source, refresh, saved, error)) {
             this.clearDisplay(M5ObservationDisplayStatus::readFailed(error));
             return;
         }
 
         if (refresh.reused) {
             this.updateStrength(refresh.startTime, refresh.endTime, refresh.knownTime, false, refresh.endTime);
-        } else if (!this.applyObservations(refresh, saved, barTimes)) {
+        } else if (!this.applyObservations(source, refresh, saved, barTimes)) {
             return;
         }
 
@@ -424,20 +435,11 @@ private:
     }
 
     /**
-     * 今回の参照先を組み立て、設定Runと差分読込状態を分けて渡す。
+     * 設定Runと差分読込状態を分けて渡し、既存配列を再利用する場合は補正を定期確認する。
      */
-    bool readObservations(M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[],
-            string &fromError) {
-        M5ObservationReadSource source;
-        source.symbol = this.marketContext.symbolName;
-        source.mode = this.sourceMode;
-        source.server = this.sourceServer;
-        source.runId = this.config.m5ObservationDisplayRunId;
-        source.fileName = this.config.m5ObservationDisplayFileName;
-        source.useCommonFolder = this.config.m5ObservationDisplayUseCommonFolder;
-        source.correctionFile = this.getCorrectionFile();
-
-        if (!M5ObservationDataLoader::read(source, this.reader, this.correctionMarkers, this.readState,
+    bool readObservations(const M5ObservationReadSource &fromSource, M5ObservationRefresh &fromRefresh,
+            M5ObservationHistoryRecord &fromSaved[], string &fromError) {
+        if (!M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
                 this.updateTiming, fromRefresh, fromSaved, fromError)) {
             this.correctionMarkers.close();
 
@@ -445,10 +447,8 @@ private:
         }
 
         if (fromRefresh.reused && this.readState.beginCorrectionCheck(fromRefresh.nowTick)) {
-            this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
-            this.correctionMarkers.apply(this.records, source.correctionFile,
-                source.fileName, source.useCommonFolder, source.mode, source.symbol,
-                fromRefresh.startTime, fromRefresh.endTime, true);
+            M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, this.correctionMarkers, this.records,
+                this.updateTiming);
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }
 
@@ -459,8 +459,8 @@ private:
      * 読み取った観測を表示足へ統合し、成功後にだけ差分情報を確定して通貨強弱を反映する。
      * 表示足や配列の準備に失敗した場合は古い表示を消して次回の再取得に備える。
      */
-    bool applyObservations(const M5ObservationRefresh &fromRefresh, const M5ObservationHistoryRecord &fromSaved[],
-            datetime &fromBarTimes[]) {
+    bool applyObservations(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
+            const M5ObservationHistoryRecord &fromSaved[], datetime &fromBarTimes[]) {
         this.drawer.invalidateHourRepresentatives();
         long previousRunId = this.readState.getResolvedRunId();
         this.readState.setRunId(fromRefresh.selectedRunId);
@@ -480,7 +480,7 @@ private:
             return false;
         }
 
-        this.completeObservationUpdate(fromRefresh, updateInPlace);
+        this.completeObservationUpdate(fromSource, fromRefresh, updateInPlace);
 
         return true;
     }
@@ -526,12 +526,11 @@ private:
     /**
      * 更新に成功した読込位置を確定し、更新範囲に合わせて保存パネルと通貨強弱を反映する。
      */
-    void completeObservationUpdate(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
+    void completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
+            const bool fromUpdateInPlace) {
         if (fromRefresh.reuseRange.isAvailable()) {
-            this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
-            this.correctionMarkers.apply(this.records, this.getCorrectionFile(), this.config.m5ObservationDisplayFileName,
-                this.config.m5ObservationDisplayUseCommonFolder, this.sourceMode, this.marketContext.symbolName,
-                fromRefresh.startTime, fromRefresh.endTime, false);
+            M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, this.correctionMarkers, this.records,
+                this.updateTiming);
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }
 

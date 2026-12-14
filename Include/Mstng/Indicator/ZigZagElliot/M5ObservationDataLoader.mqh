@@ -11,35 +11,11 @@
 #include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
-
-/**
- * 1回の観測読込に使用する参照先。設定Runと前回解決したRunを区別する。
- */
-struct M5ObservationReadSource {
-    /** 対象銘柄。 */
-    string symbol;
-
-    /** LIVEまたはTESTER。 */
-    string mode;
-
-    /** 参照サーバー。 */
-    string server;
-
-    /** 設定Run。0は最新の対象Runに追従する。 */
-    long runId;
-
-    /** 観測DBのファイル名。 */
-    string fileName;
-
-    /** 共通フォルダーを参照する場合true。 */
-    bool useCommonFolder;
-
-    /** 同じモードの補正DBのファイル名。 */
-    string correctionFile;
-};
 
 /**
  * 表示側の接続を借りて保存M5観測と補正状態を取得する。
@@ -122,10 +98,7 @@ public:
         }
 
         fromRefresh.reuseRange.clear();
-        fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
-        fromMarkers.apply(fromSaved, fromSource.correctionFile,
-            fromSource.fileName, fromSource.useCommonFolder,
-            fromSource.mode, fromSource.symbol, fromRefresh.readStartTime, fromRefresh.endTime, false);
+        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
         fromTiming.enter(observationRecords, GetMicrosecondCount());
         fromTiming.setPath("full");
         if (fromRefresh.readStartTime > fromRefresh.startTime) {

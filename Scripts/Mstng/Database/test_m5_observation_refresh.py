@@ -240,8 +240,8 @@ public class Reader {
             body = body.replace('startTime, endTime, limited)',
                                 'ref startTime, ref endTime, ref limited)')
             body = body.replace('M5ObservationRefresh refresh;', 'var refresh = new M5ObservationRefresh();')
-            body = body.replace('readObservations(refresh, saved, error)',
-                                'readObservations(refresh, ref saved, ref error)')
+            body = body.replace('readObservations(source, refresh, saved, error)',
+                                'readObservations(source, refresh, ref saved, ref error)')
             body = body.replace('useCommonFolder, fromError)',
                                 'useCommonFolder, ref fromError)')
             body = body.replace('M5ObservationReadRequest request;', 'var request=new M5ObservationReadRequest();')
@@ -267,11 +267,11 @@ public class Context {public string symbolName="CHFJPY";public int timeFrame=1;}
 public class Config {public string m5ObservationDisplayFileName="db",correctionHistoryDatabaseFileName="test-db",m5ObservationCorrectionLiveFileName="live-db";public bool m5ObservationDisplayUseCommonFolder;public long m5ObservationDisplayRunId;}
 public class M5ObservationCorrectionMarkerReader {
  public static int checks;
- public int rowCount;
+ public int rowCount;public long appliedStart,appliedEnd;public bool kept;
  public void close(){}
  public void apply(M5ObservationHistoryRecord[] rows,string file,string source,bool common,string mode,string symbol,
                    long start,long end,bool retained){
-  checks++;rowCount=rows.Length;
+  checks++;rowCount=rows.Length;appliedStart=start;appliedEnd=end;kept=retained;
   if(file!=(mode=="TESTER"?"test-db":"live-db"))throw new Exception("incorrect correction database");
  }
  public void invalidate(){}
@@ -416,18 +416,24 @@ public class Fixture {
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
-        fields = re.findall(r'^\s*(string|long|bool) (\w+);', loader, re.M)
+        read_source = DISPLAY.with_name('M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
+        fields = re.findall(r'^\s*(string|long|bool) (\w+);', read_source, re.M)
         fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields) + '}\n'
+        updater = DISPLAY.with_name('M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
+        fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
+                    'public static void apply(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
+                    'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
+                    + method(updater, 'apply').replace('datetime ', 'long ') + '}}\n')
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationReadState fromState,'
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
-        fixture += 'bool readObservations(M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
+        fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long fromPreviousRunId,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
         fixture += 'void handleRecordUpdateFailure(int fromResult){' + adapt('handleRecordUpdateFailure') + '}\n'
-        fixture += 'void completeObservationUpdate(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
-        fixture += 'bool applyObservations(M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
+        fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
+        fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'bool hasSameRecordTimes(long[] fromTimes){' + adapt('hasSameRecordTimes') + '}\n'
         fixture += 'int findRecordStartIndex(long[] fromTimes,long fromStart){' + adapt('findRecordStartIndex') + '}\n'
@@ -489,6 +495,7 @@ public class Fixture {
   reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
   reader.insertedStart=3300;reader.version++;Poll();
   Check(reader.readStart==3300 && records[1].id==4,"late historical insert merges");
+  Check(!correctionMarkers.kept && correctionMarkers.appliedStart==3300 && correctionMarkers.appliedEnd==rangeEnd,"incremental corrections");
   Check(strengthApplyStart==3300,"late observation insertion invalidates strength from its time");
   reader.insertedStart=0;rangeStart=3300;rangeEnd=4500;known=4200;bar+=300;Poll();
   Check(reader.readStart==3600 && records[0].id==4 && records.Length==4,"forward range reuses overlapping prefix");
@@ -518,6 +525,7 @@ public class Fixture {
   rangeStart=start;rangeEnd=end;now+=1000;update(true);
   Check(reader.fetched==fetched && reader.queries==queries,reason+" fetched="+reader.fetched+" queries="+reader.queries);
   Check(records.Length==(end-start)/300 && strengthApplyStart==start && drawer.panelInvalidEnd==end,reason+" display range");
+  Check(!reader.reuse || (!correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd),reason+" full merged range");
   Check(correctionMarkers.rowCount==records.Length || !reader.reuse,reason+" corrections on merged records");
   int next=0;
   for(int i=0;i<records.Length;i++){
@@ -632,6 +640,7 @@ public class Fixture {
   Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");
   int corrections=M5ObservationCorrectionMarkerReader.checks;
   for(int i=0;i<16;i++)Poll();
+  Check(correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd,"retained corrections");
   Check(reader.reads==1 && drawer.invalidations==1 && M5ObservationCorrectionMarkerReader.checks==corrections+4,
    "only correction markers reload every minute while observations are unchanged");
   Poll();Check(reader.reads==2,"five-minute full reconciliation");
