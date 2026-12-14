@@ -34,6 +34,14 @@ public:
     }
 
     /**
+     * LIVEのM1で同じ足の再試行を予約する待機状態を返す。待機期限終了は含めない。
+     */
+    static bool shouldRetryM1(const ElliotUpdateResult fromResult) {
+        return fromResult == updateRankDataWaiting || fromResult == updateRankRefreshWaiting
+            || fromResult == updateCorrectionWaiting;
+    }
+
+    /**
      * チャートの処理時間表示とテスター進捗に渡す文言を返す。
      */
     static string getText(const ElliotUpdateResult fromResult) {

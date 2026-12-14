@@ -1310,8 +1310,7 @@ private:
         }
 
         // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
-        if (liveM1 && (result == updateRankDataWaiting || result == updateRankRefreshWaiting
-                || result == updateCorrectionWaiting)) {
+        if (liveM1 && ElliotUpdateStatus::shouldRetryM1(result)) {
             this.analysisSchedule.requestM1Retry();
         }
 

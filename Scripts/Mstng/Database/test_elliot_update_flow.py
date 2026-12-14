@@ -24,6 +24,7 @@ def update_methods():
     enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
     methods = '\nclass ElliotUpdateStatus {\n'
     methods += 'public static bool isSuccess(ElliotUpdateResult fromResult){' + method(status, 'isSuccess') + '}\n'
+    methods += 'public static bool shouldRetryM1(ElliotUpdateResult fromResult){' + method(status, 'shouldRetryM1') + '}\n'
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
     wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
@@ -518,6 +519,11 @@ public class Fixture : Api {
   events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(true);
  }
  static void CheckM1Retry(){
+  foreach(ElliotUpdateResult result in Enum.GetValues(typeof(ElliotUpdateResult))){
+   bool retry=result==ElliotUpdateResult.updateRankDataWaiting || result==ElliotUpdateResult.updateRankRefreshWaiting
+    || result==ElliotUpdateResult.updateCorrectionWaiting;
+   Check(ElliotUpdateStatus.shouldRetryM1(result)==retry,"retry decision: "+result);
+  }
   ready=analysisOk=true;gap=waiting=expired=false;
   var test=new Fixture();test.marketContext.timeFrame=1;
   var ranks=test.currencyStrengthController.info;
