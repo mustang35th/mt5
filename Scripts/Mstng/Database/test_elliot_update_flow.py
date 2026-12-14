@@ -302,7 +302,9 @@ public class Fixture {
  class Background {public void expire(long bar){}}
  Background entryBackground=new Background();
  class Draw {public void clearLabelPositions(){}}
- Draw draw=new Draw();bool timeAxisFullUpdatePending;
+ Draw draw=new Draw();
+ class Axis {public bool pending;public void requestFullUpdate(){pending=true;}}
+ Axis timeAxis=new Axis();
  ulong clock;ulong GetMicrosecondCount(){clock+=25;return clock;}
  int stage,metric;string state;bool success;
  void recordSlowOperation(int id,ulong elapsed){if(elapsed!=25)throw new Exception("duration");stage=id;}
@@ -327,7 +329,7 @@ public class Fixture {
     metric=stage=0;indicator.performed=i!=0;indicator.ok=i==3;indicator.mode=i==1?"準備中":"差分";
     updateOnCalculate(true,0,100,300);
     if(clock!=50UL*(ulong)((id-1)*4+i+1))throw new Exception("two clock reads per update");
-    if(!timeAxisFullUpdatePending || stage!=10+id || metric!=(i==0?0:id))throw new Exception("metric or skip");
+    if(!timeAxis.pending || stage!=10+id || metric!=(i==0?0:id))throw new Exception("metric or skip");
     if(i!=0 && (success!=indicator.ok || state!=(i==2?"再試行":indicator.mode)))throw new Exception("mode");
    }
   }
@@ -338,6 +340,8 @@ public class Fixture {
 
     def test_timer_updates_axis_remaining_and_ema_in_order(self):
         from test_auxiliary_update_schedule import schedule_class
+
+        axis = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotJapanTimeAxisController.mqh').read_text(encoding='utf-8-sig')
 
         chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         source = 'using System;\n' + schedule_class() + r'''
@@ -367,11 +371,15 @@ public class Fixture {
   trace+=label+" ";
  }
  void updateEma200Indicator(bool timer){if(timer)trace+="ema";}
- void updateJapanTimeAxis(){
-''' + syntax(method(chart, 'updateJapanTimeAxis')) + r'''
+ Fixture timeAxis {get{return this;}}
+ void requestFullUpdate(){
+''' + syntax(method(axis, 'requestFullUpdate')) + r'''
+ }
+ void update(Fixture fromTiming){
+''' + syntax(method(axis, 'update')) + r'''
  }
  void updateOnTimer(bool fromTimerMode){
-''' + syntax(method(chart, 'updateOnTimer')) + r'''
+''' + syntax(method(chart, 'updateOnTimer')).replace('GetPointer(this)', 'this') + r'''
  }
  void Check(string expected){
   trace="";updateOnTimer(true);
@@ -381,7 +389,7 @@ public class Fixture {
   Check("expire full remaining 通常 ema");
   now=60999;Check("expire reuse remaining 通常 ema");
   now=61000;Check("expire full remaining 通常 ema");
-  now++;timeAxisFullUpdatePending=true;japanTimeAxisView.ok=false;
+  now++;requestFullUpdate();japanTimeAxisView.ok=false;
   Check("expire full remaining 再試行 ema");
   japanTimeAxisView=null;Check("expire ema");
   return "PASS";

@@ -24,10 +24,10 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\Ema200Indicator.mqh>
 #include <Mstng\Indicator\GmmaIndicator.mqh>
-#include <Mstng\Indicator\JapanTimeAxisView.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartViewState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotJapanTimeAxisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -36,7 +36,7 @@
 /**
  * ZigZagElliotのチャート描画、補助表示、操作ボタンおよび上下FITを管理するクラス。
  */
-class ElliotChartController {
+class ElliotChartController : public ElliotAuxiliaryTiming {
 public:
     /**
      * 表示状態と保持ポインタを初期化する。
@@ -46,9 +46,6 @@ public:
         this.slowTimingEnabled = false;
         this.gmmaIndicator = NULL;
         this.ema200Indicator = NULL;
-        this.japanTimeAxisView = NULL;
-        this.timeAxisFullUpdatePending = false;
-        this.lastTimeAxisFullUpdateTick = 0;
         this.elliotHigherTimeFrameDisplayCount = 2;
         this.elliotParentInfoVisible = false;
         this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
@@ -95,7 +92,7 @@ public:
             fromInfoRightDistance, fromParentInfoVisible, fromParentDisplayRange);
         if (!this.initializeGmma(fromOscillatorHandlePool)
                 || !this.initializeEma200(fromOscillatorHandlePool)
-                || !this.initializeJapanTimeAxis()
+                || !this.timeAxis.initialize(this.marketContext, this.infoRightDistance)
                 || !this.verticalFit.initialize(this.elliotHigherTimeFrameDisplayCount)) {
             return false;
         }
@@ -124,7 +121,7 @@ public:
         }
 
         if (fromTimerMode && fromPrevCalculated == 0) {
-            this.timeAxisFullUpdatePending = true;
+            this.timeAxis.requestFullUpdate();
         }
 
         this.updateGmmaIndicator(fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
@@ -141,7 +138,7 @@ public:
      */
     void updateOnTimer(bool fromTimerMode) {
         this.entryBackground.expire();
-        this.updateJapanTimeAxis();
+        this.timeAxis.update(GetPointer(this));
         this.updateEma200Indicator(fromTimerMode);
     }
 
@@ -480,14 +477,7 @@ public:
             this.ema200Indicator = NULL;
         }
 
-        if (this.japanTimeAxisView != NULL) {
-            this.japanTimeAxisView.destroy();
-            delete this.japanTimeAxisView;
-            this.japanTimeAxisView = NULL;
-        }
-
-        this.timeAxisFullUpdatePending = false;
-        this.lastTimeAxisFullUpdateTick = 0;
+        this.timeAxis.destroy();
 
         this.verticalFit.destroy();
         this.buttons.clear();
@@ -547,14 +537,8 @@ private:
     /** EMA200表示。 */
     Ema200Indicator *ema200Indicator;
 
-    /** 日本時間軸表示。 */
-    JapanTimeAxisView *japanTimeAxisView;
-
-    /** 通常チャートの履歴再計算後、日本時間軸の強制更新待ちの場合true。 */
-    bool timeAxisFullUpdatePending;
-
-    /** 日本時間軸の強制更新を最後に試行した経過ミリ秒。 */
-    ulong lastTimeAxisFullUpdateTick;
+    /** 日本時間軸の表示と定期更新。 */
+    ElliotJapanTimeAxisController timeAxis;
 
     /** Elliott上下FIT。 */
     ElliotVerticalFitController verticalFit;
@@ -637,27 +621,6 @@ private:
         this.ema200Indicator.setReservedRightWidth(
             DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
         );
-
-        return true;
-    }
-
-    /**
-     * 日本時間軸を作成し、次回の全体更新の基準時刻を記録する。
-     */
-    bool initializeJapanTimeAxis() {
-        this.japanTimeAxisView =
-            new JapanTimeAxisView(this.marketContext);
-
-        if (this.japanTimeAxisView == NULL) {
-            return false;
-        }
-
-        this.japanTimeAxisView.setRemainingXDistance(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance)
-        );
-        this.japanTimeAxisView.create();
-        this.timeAxisFullUpdatePending = false;
-        this.lastTimeAxisFullUpdateTick = GetTickCount64();
 
         return true;
     }
@@ -799,39 +762,6 @@ private:
                 fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
             this.recordIndicatorUpdate(this.gmmaIndicator, stageGmma, processingGmma,
                 startMicroseconds, isSucceeded);
-        }
-    }
-
-    /**
-     * 日本時間軸の定期確認と毎回の残り時間更新をまとめて計測する。
-     */
-    void updateJapanTimeAxis() {
-        if (this.japanTimeAxisView != NULL) {
-            const ulong fullUpdateIntervalMilliseconds = 60000;
-            ulong currentTick = GetTickCount64();
-            bool forceTimeAxisUpdate = this.timeAxisFullUpdatePending
-                || AuxiliaryUpdateSchedule::isDue(currentTick, this.lastTimeAxisFullUpdateTick,
-                    fullUpdateIntervalMilliseconds, ChartID(), 3, Util::isStrategyTester());
-
-            ulong startMicroseconds = GetMicrosecondCount();
-            this.japanTimeAxisView.updateTimeAxis(forceTimeAxisUpdate);
-            this.japanTimeAxisView.updateRemainingTime();
-            ulong elapsedMicroseconds = GetMicrosecondCount() - startMicroseconds;
-            this.recordSlowOperation(stageJapanTimeAxis, elapsedMicroseconds);
-            bool isSucceeded = this.japanTimeAxisView.isTimeAxisUpdateSucceeded()
-                && this.japanTimeAxisView.isRemainingTimeUpdateSucceeded();
-            string updateMode = this.japanTimeAxisView.getLastUpdateMode();
-            if (!isSucceeded) {
-                updateMode = "再試行";
-            }
-
-            this.recordProcessingTime(processingJapanTime, elapsedMicroseconds, isSucceeded, updateMode);
-
-            if (forceTimeAxisUpdate) {
-                // 取得・描画失敗後の再試行待ちはView側が保持する。
-                this.timeAxisFullUpdatePending = false;
-                this.lastTimeAxisFullUpdateTick = currentTick;
-            }
         }
     }
 
