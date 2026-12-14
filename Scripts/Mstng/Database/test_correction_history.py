@@ -74,6 +74,7 @@ def codec_fixture():
     body = re.sub(r'\b(string|long) (\w+);', r'\1 \2 = default(\1);', body)
     body = re.sub(r'^    static ', '    public static ', body, flags=re.M)
     helpers = r'''
+ public static int StringGetCharacter(string text,int index){return text[index];}
  public static int StringFind(string text,string part,int start) {return text.IndexOf(part,start,StringComparison.Ordinal);}
  public new static long StringToInteger(string text) {long value;return long.TryParse(text,NumberStyles.Integer,CultureInfo.InvariantCulture,out value)?value:0;}
  public static double StringToDouble(string text) {double value;return double.TryParse(text,NumberStyles.Float,CultureInfo.InvariantCulture,out value)?value:0;}
@@ -114,6 +115,7 @@ public class CodecTest:MqlApi {
    frame.pointTime=1795500000;frame.jpyPipsText="125.0p";frame.jpyPipsTooltip="保存時: USDJPY\n未記録は—";
    frame.extraLabels[0]="親情報";frame.extraValues[0]="3:iii\tFE";frame.extraColors[0]=-1;
   }
+  original.frames[0].row.parentStartRate=1.25;
   string payload="";Check(ZigZagElliotCorrectionPanelCodec.encode(original,ref payload),"encode full panel");
   var restored=new ElliotPanelData();Check(ZigZagElliotCorrectionPanelCodec.decode(payload,ref restored),"decode full panel");
   Check(restored.title==original.title&&restored.frames[6].extraValues[0]=="3:iii\tFE","Japanese and delimiters retained");
@@ -122,6 +124,23 @@ public class CodecTest:MqlApi {
   Check(restored.strength.mediumShort.quoteRank==8&&restored.h1RangeRemainingText=="あと30.0p","strength and threshold frozen");
   Check(!restored.canNext&&restored.savedAlertId==0,"navigation rebuilt, not persisted");
   original.frames[0].row.mainWave="5";Check(restored.frames[0].row.mainWave=="3","independent values");
+  // USDCHF 2026-12-14 09:00 JST: the last decimal changes on conversion in MT5.
+  const string rate="0.7592200000000001";
+  string saved=payload.Replace("18:1.2500000000000000","18:"+rate);
+  Check(saved!=payload && ZigZagElliotCorrectionPanelCodec.decode(saved,ref restored),"accept saved decimal rounding");
+  Check(Math.Abs(restored.frames[0].row.parentStartRate-0.75922)<1e-14,"MN1 parent start restored");
+  foreach(string valid in new[]{rate,"-0.0000000000000000","-1.2500000000000000","0.0000000000000001"}){
+   int cursor=0;double value=99;
+   Check(ZigZagElliotCorrectionPanelCodec.readDouble(valid.Length+":"+valid,ref cursor,ref value),"valid decimal "+valid);
+   Check(value==double.Parse(valid,CultureInfo.InvariantCulture),"value retained");
+  }
+  foreach(string invalid in new[]{"","-","NaN","Infinity","-Infinity","1","1.0","1.000000000000000","1.00000000000000000",
+        "00.0000000000000000",".0000000000000000","-.0000000000000000","+1.0000000000000000"," 1.0000000000000000",
+        "1.000000000000000 ","1.00000000000000e2","-1.00000000000000-1","1,0000000000000000",
+        "1.000000000000000x","1.00000000000000.0",new string('9',309)+".0000000000000000"}){
+   string bad=saved.Replace("18:"+rate,invalid.Length+":"+invalid);
+   Check(!ZigZagElliotCorrectionPanelCodec.decode(bad,ref restored) && restored.rowCount==0,"reject malformed decimal "+invalid);
+  }
   foreach(string bad in new[]{payload.Substring(0,payload.Length-1),payload+"trailing",payload.Replace("ELLIOT_PANEL_V1","ELLIOT_PANEL_V9"),"-1:x","9999999:x","garbage:x"}){
    Check(!ZigZagElliotCorrectionPanelCodec.decode(bad,ref restored),"reject broken or unknown payload");
    Check(restored.rowCount==0,"failed decode never leaks partial data");

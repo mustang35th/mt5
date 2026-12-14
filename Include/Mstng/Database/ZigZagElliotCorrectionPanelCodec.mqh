@@ -390,7 +390,8 @@ private:
     }
 
     /**
-     * 保存した小数書式と有限値を確認する。
+     * V1の固定小数点表記（小数部16桁）と有限値を確認する。
+     * doubleへ変換すると末尾が丸められるため、書式は変換前の文字列で検証する。
      */
     static bool readDouble(const string fromPayload, int &fromCursor, double &fromValue) {
         string text;
@@ -398,9 +399,47 @@ private:
             return false;
         }
 
-        fromValue = StringToDouble(text);
+        int length = StringLen(text);
+        if (length < 18 || length > 327) {
+            return false;
+        }
 
-        return MathIsValidNumber(fromValue) && DoubleToString(fromValue, 16) == text;
+        int first = 0;
+        if (StringGetCharacter(text, 0) == '-') {
+            first = 1;
+        }
+
+        // 整数部は1～309桁。0以外は先頭のゼロを許可しない。
+        int point = length - 17;
+        if (point <= first || point - first > 309 || StringGetCharacter(text, point) != '.'
+                || (point - first > 1 && StringGetCharacter(text, first) == '0')) {
+            return false;
+        }
+
+        bool nonzero = false;
+        for (int i = first; i < length; i++) {
+            if (i == point) {
+                continue;
+            }
+
+            int digit = StringGetCharacter(text, i);
+            if (digit < '0' || digit > '9') {
+                return false;
+            }
+
+            if (digit != '0') {
+                nonzero = true;
+            }
+        }
+
+        double value = StringToDouble(text);
+        if (!MathIsValidNumber(value) || (value == 0.0 && nonzero)) {
+            return false;
+        }
+
+        fromValue = value;
+
+        return true;
     }
 };
 
