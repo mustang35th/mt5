@@ -17,11 +17,15 @@ def label_cache_fixture():
     scale = (DRAW / "ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("NULL", "null")
     scale = scale.replace("NULL", "null")
+    rows = (DRAW / "ElliotLabelRowPriceCache.mqh").read_text(encoding="utf-8-sig")
+    row_methods = extracted_methods(rows, ("clear", "begin", "slotFor", "tryRowPrice", "store", "canReuseRow"))
+    row_methods = row_methods.replace("ElliotLabelPriceScale ", "PriceScale ").replace("WaveDrawTiming *", "WaveDrawTiming ")
+    row_methods = row_methods.replace("double fromPrice) {", "ref double fromPrice) {").replace("NULL", "null")
     index_methods = extracted_methods(index, (
         "reset", "first", "nextCandidate", "markUsed", "retainFrame", "allocate", "rebuildIndex", "bucket", "link")).replace("ENUM_TIMEFRAMES", "int")
     prepare = direct_view_reads(method(source, "begin"))
     prepare = prepare.replace("getPriceRange(previousMinimum, previousMaximum)", "getPriceRange(ref previousMinimum, ref previousMaximum)")
-    view_change = extracted_methods(source, ("recordViewChange", "canReuseRow", "retainFrame")).replace("ENUM_TIMEFRAMES", "int")
+    view_change = extracted_methods(source, ("recordViewChange", "retainFrame")).replace("ENUM_TIMEFRAMES", "int")
     view_change = view_change.replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
     project = method(source, "project").replace("this.points.get(i, fromTime, fromPrice, fromX, fromY)",
@@ -32,9 +36,10 @@ def label_cache_fixture():
                               "ChartTimePriceToXY(0, 0, fromTime, fromPrice, out fromX, out fromY)")
     offset = method(source, "offsetPrice").replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
     offset = offset.replace("calculateRowPrice(targetY, fromPrice,", "calculateRowPrice(targetY, out fromPrice,")
+    offset = "  fromPrice=0;\n" + offset.replace("this.timing, fromPrice)", "this.timing, ref fromPrice)")
     prepare_scale = method(scale, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     capacity = re.search(r'ELLIOT_LABEL_POSITION_CAPACITY (\d+)', index)[1]
-    slots = re.search(r'int rowKeys\[(\d+)\]', source)[1]
+    slots = re.search(r'int rowKeys\[(\d+)\]', rows)[1]
     price_range = method(source, "getPriceRange").replace("fromMinimum, fromMaximum)", "ref fromMinimum, ref fromMaximum)")
     buckets = re.search(r'int heads\[(\d+)\]', index)[1]
     marker = position_cache_fixture()
@@ -44,10 +49,14 @@ public class LabelPositions : Chart {
  struct ElliotLabelOffset {public bool ready;public int distance,timeFrame;public double price;}
  public MarkerPositionCache points=new MarkerPositionCache();
  ElliotLabelOffset[] offsets=new ElliotLabelOffset[''' + capacity + r'''];
+ RowCache rows=new RowCache();
+ class RowCache {
  const int slots=''' + slots + r''';
  int[] rowKeys=new int[slots];double[] rowPrices=new double[slots];
  int rowGeneration;int[] rowGenerations=new int[slots];bool[] rowMeasured=new bool[slots];
  const int INT_MAX=int.MaxValue;
+''' + row_methods + r'''
+ }
  long latestBar;int barCount,chartWidth,chartHeight;
  PositionIndex positionIndex=new PositionIndex();
  class PositionIndex {

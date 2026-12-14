@@ -7,6 +7,7 @@
 #include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\ElliotLabelPositionIndex.mqh>
 #include <Mstng\Draw\ElliotLabelPriceScale.mqh>
+#include <Mstng\Draw\ElliotLabelRowPriceCache.mqh>
 #include <Mstng\Draw\MarkerPositionCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 
@@ -31,7 +32,7 @@ public:
         this.conversionFailed = true;
         this.points.clear();
         this.priceScale.disable();
-        this.rowGeneration = 0;
+        this.rows.clear();
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.latestBar = 0;
@@ -83,12 +84,8 @@ public:
         this.chartWidth = (int)width;
         this.chartHeight = (int)height;
         bool sameScale = this.priceScale.preparePriceScale(this.points, this.chartHeight);
-        if (!sameScale || this.rowGeneration == INT_MAX) {
-            ArrayInitialize(this.rowKeys, -1);
-            this.rowGeneration = 0;
-        }
+        this.rows.begin(sameScale);
 
-        this.rowGeneration++;
         this.latestBar = latest;
         this.barCount = count;
         this.positionIndex.rebuildIndex(this.points);
@@ -210,33 +207,17 @@ public:
         int targetY = fromY + fromDistance;
         int slot = -1;
         if (fromX >= 0 && fromX < this.chartWidth && targetY >= 0 && targetY < this.chartHeight) {
-            slot = targetY % ArraySize(this.rowKeys);
+            slot = this.rows.slotFor(targetY);
         }
 
-        if (slot >= 0 && this.canReuseRow(slot, targetY)) {
-            if (this.rowGenerations[slot] != this.rowGeneration) {
-                this.priceScale.includeVerifiedRow(targetY);
-                this.rowGenerations[slot] = this.rowGeneration;
-                if (this.timing != NULL) {
-                    this.timing.labelCache.previousHits++;
-                }
-            }
-
-            if (this.timing != NULL) {
-                this.timing.labelCache.rowHits++;
-            }
-
-            fromPrice = this.rowPrices[slot];
-        } else if (slot >= 0 && this.priceScale.calculateRowPrice(targetY, fromPrice, this.timing)) {
+        bool reused = slot >= 0 && this.rows.tryRowPrice(slot, targetY, this.priceScale, this.timing, fromPrice);
+        if (!reused && slot >= 0 && this.priceScale.calculateRowPrice(targetY, fromPrice, this.timing)) {
             if (this.timing != NULL) {
                 this.timing.labelCache.scaleHits++;
             }
 
-            this.rowKeys[slot] = targetY;
-            this.rowGenerations[slot] = this.rowGeneration;
-            this.rowMeasured[slot] = false;
-            this.rowPrices[slot] = fromPrice;
-        } else {
+            this.rows.store(slot, targetY, fromPrice, false);
+        } else if (!reused) {
             if (this.timing != NULL && slot < 0) {
                 this.timing.labelCache.outside++;
             }
@@ -261,10 +242,7 @@ public:
 
             if (slot >= 0) {
                 this.priceScale.verifyRowPrice(targetY, fromPrice, this.timing);
-                this.rowKeys[slot] = targetY;
-                this.rowGenerations[slot] = this.rowGeneration;
-                this.rowMeasured[slot] = true;
-                this.rowPrices[slot] = fromPrice;
+                this.rows.store(slot, targetY, fromPrice, true);
             }
         }
 
@@ -302,40 +280,14 @@ private:
     /** 描画開始時のメインチャート高さ。 */
     int chartHeight;
 
-    /** 高さと価格範囲が同じ描画の世代番号。 */
-    int rowGeneration;
-
-    /** 各行の価格を最後に使用した世代。 */
-    int rowGenerations[512];
-
-    /** MT5の実測値だけ次の描画へ引き継ぎ、補間値は今回の描画内に限る。 */
-    bool rowMeasured[512];
-
-    /** 逆変換した縦座標。衝突時は実際の座標で照合する。 */
-    int rowKeys[512];
-
-    /** 縦座標に対応する上下FIT適用前の価格。 */
-    double rowPrices[512];
+    /** メイン窓の行ごとの価格と描画世代。 */
+    ElliotLabelRowPriceCache rows;
 
     /** 前回描画時のチャート最新足。 */
     datetime latestBar;
 
     /** 前回描画時の価格系列の本数。 */
     int barCount;
-
-    /**
-     * 同じ描画内ではすぐに共有し、直前の描画分は現在の照合が有効な間だけ許可する。
-     */
-    bool canReuseRow(const int fromSlot, const int fromRow) {
-        if (this.rowKeys[fromSlot] != fromRow) {
-            return false;
-        }
-
-        int generation = this.rowGenerations[fromSlot];
-
-        return generation == this.rowGeneration
-            || (generation == this.rowGeneration - 1 && this.rowMeasured[fromSlot] && this.priceScale.hasVerifiedRows());
-    }
 
     /**
      * 準備前後のキャッシュだけを比較する。表示条件と価格系列の変化は同時に記録する。
