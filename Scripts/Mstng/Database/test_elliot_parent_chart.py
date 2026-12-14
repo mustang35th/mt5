@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import API, live_fixture, panel_data_fixture, table_fixture
-from test_m5_observation_history_reader import ROOT, method, run_csharp
+from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 from test_wave_draw_timing import label_fixture
 
 
@@ -12,6 +12,12 @@ def adapt(body):
     body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
     body = body.replace("ElliotTableRowData row;", "ElliotTableRowData row=new ElliotTableRowData();")
     return body
+
+
+def renderer_fixture():
+    source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelRenderer.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, ("draw", "removeUncached")).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ")
+    return "public class ElliotWaveLabelRenderer : MqlApi {\n" + methods + "\n}\n"
 
 
 def viewport_fixture():
@@ -248,7 +254,7 @@ public class Fixture {
 """)
         live = live.replace("public class StringUtil {", "public class StringUtil {public static bool isEmpty(string value){return String.IsNullOrEmpty(value);}public static string zeroPadding(int value,int length){return value.ToString().PadLeft(length,'0');}")
         program = ("using System.Collections.Generic;using System.Linq;\n"
-                   + API + table_fixture() + panel_data_fixture() + live + text_cache_fixture() + viewport_fixture() + r'''
+                   + API + table_fixture() + panel_data_fixture() + live + text_cache_fixture() + viewport_fixture() + renderer_fixture() + r'''
 public class ElliotChartParentLabel : MqlApi {
  public const int ELLIOT_PARENT_LATEST_POINT=0,ELLIOT_PARENT_LATEST_WAVE=1,ELLIOT_PARENT_VISIBLE_RANGE=2;
  public static bool isElliotParentDisplayRangeValid(int range){return range>=0 && range<=2;}
@@ -287,7 +293,11 @@ public class DrawChartTextBounds {
  public static bool fitTime(long time,double price,string text,string font,int size,int width,bool center,DrawChartTextContext context,bool outside,bool adjust,WaveDrawTiming timing){Fixture.fits++;context.measuredRightWidth=52;return true;}
 }
 public class Constant {public const string PREFIX="Legacy-";}
-public class DrawUtil {public static void setText(string name,string font,int color,int size,string text,long time,double price){}}
+public class DrawUtil : MqlApi {
+ public static void setText(string name,string font,int color,int size,string text,long time,double price){
+  var item=new ChartObject();item.texts[OBJPROP_TEXT]=text;Objects[Constant.PREFIX+name]=item;
+ }
+}
 public class Item {public int color;public string text,tooltip;public double price;public long time;}
 public class DrawWaveObjectCache {
  public Dictionary<string,Item> items=new Dictionary<string,Item>();
@@ -398,6 +408,19 @@ public class Fixture : MqlApi {
   var last=fixture.waveObjectCache.items["Elliot0_w00_i05"];
   Check(last.text=="DETAIL ▲3.iii ［親 FE150.0% / 150.0p］" && last.price==102 && last.time==19000,"combined text at original point anchor");
   Check(last.tooltip.Contains("DETAIL") && last.tooltip.Contains("起点 SRV") && last.tooltip.Contains("終点 SRV"),"point details and parent boundaries retained");
+  var direct=new Fixture();direct.waveObjectCache=null;
+  direct.setWave(wave,"Direct",12,0,1.5,3,new DrawChartTextContext());
+  string directName="Legacy-Direct_w00_i05";
+  Check(Objects[directName].texts[OBJPROP_TEXT]==last.text && Objects[directName].texts[OBJPROP_TOOLTIP]==last.tooltip,
+        "direct and cached parent labels agree");
+  ElliotWaveLabelRenderer.removeUncached(fixture.waveObjectCache,"Direct_w00_i05");
+  Check(Objects.ContainsKey(directName),"cache owns deferred removal");
+  lastVisible=18000;
+  direct.setWave(wave,"Direct",12,0,1.5,3,new DrawChartTextContext());
+  Check(!Objects.ContainsKey(directName) && Objects.ContainsKey("Legacy-Direct_w00_i04"),"direct right-edge removal");
+  ElliotWaveLabelRenderer.removeUncached(null,"Direct_w00_i04");
+  Check(!Objects.ContainsKey("Legacy-Direct_w00_i04"),"direct removal by full key");
+  lastVisible=long.MaxValue;
   string[] savedSubLabels=wave.zigZagPointList.values.Select(point=>point.subElliotLabel).ToArray();
   // Native unassigned string fields must be treated as absent, just like "".
   foreach(var point in wave.zigZagPointList.values)point.subElliotLabel=null;

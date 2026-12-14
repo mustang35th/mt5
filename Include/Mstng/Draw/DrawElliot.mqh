@@ -16,6 +16,7 @@
 #include <Mstng\Draw\ElliotWaveLabelBuilder.mqh>
 #include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelPosition.mqh>
+#include <Mstng\Draw\ElliotWaveLabelRenderer.mqh>
 #include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelViewport.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
@@ -767,10 +768,7 @@ protected:
                     this.reservedRightWidth, useViewport, fromContext, anchor);
                 WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
                 if (!candidate) {
-                    if (this.waveObjectCache == NULL) {
-                        ObjectDelete(0, Constant::PREFIX + objectPrefix + StringUtil::zeroPadding(i, 2));
-                    }
-
+                    ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, objectPrefix, i);
                     continue;
                 }
 
@@ -805,22 +803,12 @@ protected:
                     true, this.adjustRightBoundary, fromTiming);
                 WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
                 if (!fits) {
-                    if (this.waveObjectCache == NULL) {
-                        ObjectDelete(0, Constant::PREFIX + objectName);
-                    }
-
+                    ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, objectName);
                     continue;
                 }
 
-                if (this.waveObjectCache != NULL) {
-                    this.waveObjectCache.addText(objectName, drawProperties.elliotFontFace,
-                        label.fontColor, fontSize, label.text, drawDatetime, drawPrice, label.tooltip,
-                        fromContext.measuredRightWidth);
-                } else {
-                    DrawUtil::setText(objectName, drawProperties.elliotFontFace,
-                        label.fontColor, fontSize, label.text, drawDatetime, drawPrice);
-                    ObjectSetString(0, Constant::PREFIX + objectName, OBJPROP_TOOLTIP, label.tooltip);
-                }
+                ElliotWaveLabelRenderer::draw(this.waveObjectCache, objectName, drawProperties.elliotFontFace,
+                    fontSize, label, drawDatetime, drawPrice, fromContext.measuredRightWidth);
                 WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
             }
         }
