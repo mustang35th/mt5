@@ -9,6 +9,28 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 
 class ObjectCleanupTests(unittest.TestCase):
+    def test_retry_until_both_owners_are_checked(self):
+        cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        source = r'''
+public class Cleanup {
+ bool pending,alerts,panels;
+ string calls="";
+ bool clearOrphanedAlerts(bool active,string prefix){calls+=active?prefix:"?";return alerts;}
+ bool clearOrphanedPanels(bool active,string prefix){calls+=active?prefix:"?";return panels;}
+ void reset(){''' + method(cleanup,"reset") + r'''}
+ bool isPending(){''' + method(cleanup,"isPending") + r'''}
+ void collect(string fromAlertPrefix,string fromPanelPrefix){''' + method(cleanup,"collect") + r'''}
+ public string Run(){
+  reset();panels=true;collect("A","P");if(!isPending())return "alerts";
+  alerts=true;panels=false;collect("A","P");if(!isPending())return "panels";
+  panels=true;collect("A","P");if(isPending())return "complete";
+  collect("X","X");reset();collect("B","Q");
+  return calls;
+ }
+}
+'''
+        self.assertEqual("APAPAPBQ", run_csharp(source, "(New-Object Cleanup).Run()").strip())
+
     def test_partial_initialization_and_repeated_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         owners = ["m5ObservationDisplayController", "databaseAlertDisplayController", "alertController",
@@ -34,7 +56,9 @@ public class Fixture {
  }
  State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
  State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
- bool chartChangeBatchingEnabled,databaseAlertCleanupPending;
+ bool chartChangeBatchingEnabled;
+ class Cleanup {public bool pending;public void reset(){pending=true;}}
+ Cleanup savedObjectCleanup=new Cleanup();
  List<string> actual=new List<string>();
  void EventKillTimer(){actual.Add("timer");}
  void release(string name){actual.Add(name);}
@@ -47,9 +71,9 @@ public class Fixture {
    var expected=new List<string>{"timer"};
 ''' + setup + r'''
    expected.AddRange(new[]{"cleanup","timer","cleanup"});
-   chartChangeBatchingEnabled=true;databaseAlertCleanupPending=false;
+   chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
    destroy();
-   if(chartChangeBatchingEnabled || !databaseAlertCleanupPending)throw new Exception("shutdown reset: "+mask);
+   if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
    destroy();
    if(String.Join(",",actual)!=String.Join(",",expected))
     throw new Exception("shutdown order or duplicate release: "+mask);

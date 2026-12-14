@@ -308,7 +308,7 @@ public class Controller : Api {
   completions++;
  }
  void redrawFixedLayers(object alerts,object strength,object panel){redraws++;trace+="redraw ";}
- void prepareDatabaseAlertDisplay(){logger.cleanupCalls++;}
+ void cleanupSavedDisplaysIfPending(){logger.cleanupCalls++;}
  public int cleanupCount(){return logger.cleanupCalls;}
  class ZigZagElliotStrengthBatch : IDisposable {
   Dependency chart;

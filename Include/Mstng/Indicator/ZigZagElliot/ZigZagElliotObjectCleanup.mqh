@@ -21,6 +21,31 @@
 class ZigZagElliotObjectCleanup {
 public:
     /**
+     * 次回の稼働中イベントで旧世代の回収を開始する。
+     */
+    void reset() {
+        this.pending = true;
+    }
+
+    /**
+     * アラートまたはパネルに回収待ちが残っているかを返す。
+     */
+    bool isPending() const { return this.pending; }
+
+    /**
+     * 現在の所有者を残し、両方の確認が完了するまで次のイベントで再試行する。
+     */
+    void collect(const string fromAlertPrefix, const string fromPanelPrefix) {
+        if (!this.pending) {
+            return;
+        }
+
+        bool alertsCleaned = clearOrphanedAlerts(true, fromAlertPrefix);
+        bool panelsCleaned = clearOrphanedPanels(true, fromPanelPrefix);
+        this.pending = !alertsCleaned || !panelsCleaned;
+    }
+
+    /**
      * 初期化失敗や異常終了で残ったオブジェクトを、従来と同じ範囲・順序で削除する。
      */
     static void clear() {
@@ -74,6 +99,9 @@ public:
     }
 
 private:
+    /** 稼働中の旧アラート・旧パネルの回収待ち。 */
+    bool pending;
+
     /**
      * 他インスタンスと現在の描画を保護し、対象の名前と型が一致した場合だけ削除する。
      * @param fromPanel パネルを回収する場合true、DBアラートの場合false。

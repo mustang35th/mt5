@@ -68,7 +68,7 @@ public:
         this.databaseAlertDisplayController = NULL;
         this.m5ObservationDisplayController = NULL;
         this.elliotPanel = NULL;
-        this.databaseAlertCleanupPending = true;
+        this.savedObjectCleanup.reset();
         this.analysisController = NULL;
         this.chartController = NULL;
         this.alertController = NULL;
@@ -183,7 +183,7 @@ public:
                 this.processObjectClick(fromObjectName);
                 break;
             default:
-                this.prepareDatabaseAlertDisplay();
+                this.cleanupSavedDisplaysIfPending();
                 break;
         }
     }
@@ -219,7 +219,7 @@ public:
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         // 通常チャートはタイマーで保存観測を更新する。テスターは価格の進行に合わせる。
         if (this.timerMode) {
-            this.prepareDatabaseAlertDisplay();
+            this.cleanupSavedDisplaysIfPending();
         } else {
             this.updateSavedDisplays();
         }
@@ -344,7 +344,7 @@ public:
 
         this.cleanupOrphanedObjects();
 
-        this.databaseAlertCleanupPending = true;
+        this.savedObjectCleanup.reset();
         this.analysisSchedule.reset(this.analysisSchedule.getIntervalSeconds());
         this.resetRuntimeState();
         this.historyReadiness.reset();
@@ -429,8 +429,8 @@ private:
     /** 現在値と保存値を切り替える、単一のエリオットパネル。 */
     DrawElliotPanel *elliotPanel;
 
-    /** 初回の稼働中イベントで旧世代のDB描画を回収する場合true。 */
-    bool databaseAlertCleanupPending;
+    /** 旧世代のDBアラートとパネルの回収状態。 */
+    ZigZagElliotObjectCleanup savedObjectCleanup;
 
     /**
      * 設定を受け取った後に実行モード、テスター進捗、分析間隔とログを初期化する。
@@ -888,8 +888,8 @@ private:
     /**
      * DB表示の設定・履歴準備によらず、単独稼働を確認して旧世代のアラートとパネルを回収する。
      */
-    void prepareDatabaseAlertDisplay() {
-        if (!this.databaseAlertCleanupPending) {
+    void cleanupSavedDisplaysIfPending() {
+        if (!this.savedObjectCleanup.isPending()) {
             return;
         }
 
@@ -898,16 +898,12 @@ private:
             keepPrefix = this.databaseAlertDisplayController.getObjectPrefix();
         }
 
-        bool alertsCleaned = DatabaseAlertDisplayController::cleanupOrphanedObjects(true, keepPrefix);
         string panelPrefix = "";
         if (this.elliotPanel != NULL) {
             panelPrefix = this.elliotPanel.getOwnerPrefix();
         }
 
-        bool panelsCleaned = ZigZagElliotObjectCleanup::clearOrphanedPanels(true, panelPrefix);
-        if (alertsCleaned && panelsCleaned) {
-            this.databaseAlertCleanupPending = false;
-        }
+        this.savedObjectCleanup.collect(keepPrefix, panelPrefix);
     }
 
     /**
@@ -1252,7 +1248,7 @@ private:
      */
     void updateSavedDisplays(const bool fromViewChanged = false) {
         this.updateM5ObservationDisplay(fromViewChanged);
-        this.prepareDatabaseAlertDisplay();
+        this.cleanupSavedDisplaysIfPending();
         this.eventTiming.markTimer(timerSavedDisplay);
     }
 
@@ -1310,7 +1306,7 @@ private:
             return;
         }
 
-        this.prepareDatabaseAlertDisplay();
+        this.cleanupSavedDisplaysIfPending();
         if (this.chartController == NULL || this.analysisController == NULL) {
             return;
         }

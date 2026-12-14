@@ -849,7 +849,7 @@ public class EventFixture : MqlApi {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;
     }
-    void prepareDatabaseAlertDisplay() {}
+    void cleanupSavedDisplaysIfPending() {}
     void updateM5ObservationDisplay(bool fromViewChanged=false) { m5ObservationDisplayController.update(fromViewChanged); }
     class ZigZagElliotStrengthBatch : IDisposable {
         public ZigZagElliotStrengthBatch(EventDependency strength,EventDependency chart){}
