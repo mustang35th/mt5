@@ -7,6 +7,19 @@
 #ifndef MSTNG_DRAW_ELLIOT_WAVE_LABEL_VIEWPORT_MQH
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_VIEWPORT_MQH
 
+#include <Mstng\Draw\DrawChartTextBounds.mqh>
+
+/**
+ * 波動ラベルの基準点。左画面外の上限を実測座標と区別する。
+ */
+struct ElliotWaveLabelAnchor {
+    /** 基準点のX座標、または左側で再利用を判定する上限。 */
+    int pointX;
+
+    /** 基準点の座標変換に成功した場合だけtrue。 */
+    bool positioned;
+};
+
 /**
  * 1回の描画で実測した画面外の波動点を、同じチャートの全時間足で共有する。
  * 時刻順にX座標が増えることだけを利用し、休場や欠測をまたぐ時間差から距離を推定しない。
@@ -20,6 +33,43 @@ public:
         this.leftTime = 0;
         this.leftX = 0;
         this.rightTime = 0;
+    }
+
+    /**
+     * 右画面外と確定できる場合だけfalseを返す。変換失敗時は従来の配置処理に任せる。
+     * 左端の上限を使った場合は、文字を再利用できないときだけ後段で正確な座標を求める。
+     */
+    bool locate(const datetime fromTime, const double fromPrice, const int fromReservedRightWidth,
+            const bool fromUseViewport, DrawChartTextContext &fromContext, ElliotWaveLabelAnchor &fromAnchor) {
+        fromAnchor.pointX = 0;
+        fromAnchor.positioned = false;
+        if (fromUseViewport) {
+            if (this.isOutsideRight(fromTime)) {
+                return false;
+            }
+
+            fromAnchor.pointX = this.getLeftLimitX(fromTime);
+        }
+
+        int pointY = 0;
+        fromAnchor.positioned = fromAnchor.pointX == 0
+            && fromContext.loadPoint(fromTime, fromPrice, fromAnchor.pointX, pointY);
+        bool outside = fromReservedRightWidth > 0 && fromAnchor.positioned
+            && fromContext.loadChartWidth() && fromAnchor.pointX >= fromContext.chartWidth;
+        if (fromUseViewport && outside) {
+            this.rememberRight(fromTime);
+        }
+
+        return !outside;
+    }
+
+    /**
+     * 親情報を追加できるのは、画面内に実測した副次波の基準点だけ。
+     */
+    bool canShowParent(const bool fromEnabled, const string fromSubLabel,
+            const ElliotWaveLabelAnchor &fromAnchor, DrawChartTextContext &fromContext) const {
+        return fromEnabled && StringLen(fromSubLabel) > 0 && fromAnchor.positioned
+            && fromAnchor.pointX >= 0 && fromContext.loadChartWidth() && fromAnchor.pointX < fromContext.chartWidth;
     }
 
     /**

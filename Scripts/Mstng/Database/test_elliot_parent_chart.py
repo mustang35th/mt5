@@ -16,7 +16,11 @@ def adapt(body):
 
 def viewport_fixture():
     source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelViewport.mqh").read_text(encoding="utf-8-sig")
-    body = source[source.index("class ElliotWaveLabelViewport"):source.rindex("};") + 2]
+    body = source[source.index("struct ElliotWaveLabelAnchor"):source.rindex("};") + 2]
+    body = body.replace("struct ElliotWaveLabelAnchor", "public class ElliotWaveLabelAnchor")
+    body = body.replace("int pointX;", "public int pointX;").replace("bool positioned;", "public bool positioned;")
+    body = body.replace("class ElliotWaveLabelViewport {", "class ElliotWaveLabelViewport : MqlApi {")
+    body = body.replace("&from", "from").replace("fromAnchor.pointX, pointY)", "out fromAnchor.pointX, out pointY)")
     body = body.replace("public:", "").replace("private:", "").replace("const ", "").replace("datetime ", "long ")
     return re.sub(r"^    (?=(?:void|int|bool) \w+\()", "    public ", body, flags=re.M)
 
@@ -233,7 +237,7 @@ public class Fixture {
         self.assertIn("drawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "drawAll"))
         self.assertIn("this.labelTexts.clear()", method(owner, "clearLabelPositions"))
         draw = draw.replace("ElliotWaveLabel label;", "ElliotWaveLabel label=new ElliotWaveLabel();")
-        draw = draw.replace("pointX, pointY)", "out pointX, out pointY)")
+        draw = draw.replace("ElliotWaveLabelAnchor anchor;", "var anchor=new ElliotWaveLabelAnchor();")
         live = live_fixture().replace("public class Wave {", """public class Wave {
  public string trendLabel="▲";public int index;public string toString(){return "";}public string getConfirmedLabel(){return "【未】";}
 """)
