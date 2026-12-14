@@ -12,13 +12,13 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
-#include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
@@ -299,7 +299,8 @@ private:
             fromBackground.applyAlert(alertResult);
         }
 
-        this.drawAlert(fromElliotAll, alertResult, fromMethod);
+        Mtf3In3AlertDisplay::draw(this.marketContext, this.config.entryVerticalLineEnabled,
+            fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.logger, fromMethod);
 
         if (fromDatabaseSaveAllowed) {
             this.databaseSession.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.testerProgress);
@@ -307,31 +308,6 @@ private:
 
         if (this.alertCsvEnabled) {
             this.writeAlertCsv(fromElliotAll, alertResult, fromMethod);
-        }
-    }
-
-    /**
-     * ENTRY縦線と対象時間足のツールチップを反映する。描画失敗時も保存へ進む。
-     */
-    void drawAlert(ElliotAll *fromElliotAll, const Mtf3In3AlertResult &fromResult, const string fromMethod) {
-        if (this.config.entryVerticalLineEnabled && fromResult.isEntry) {
-            if (!DrawZigZagElliotEntryLines::draw(this.marketContext,
-                    fromElliotAll.elliotCurrent.currentOhlcBarTime,
-                    fromElliotAll.tradeTimeInfo.serverTime,
-                    fromElliotAll.tradeTimeInfo.jstTime, fromResult.isBuy)) {
-                this.logger.error(fromMethod, "entry vertical line drawing failed");
-            }
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_M5 || this.marketContext.timeFrame == PERIOD_M15
-                || this.marketContext.timeFrame == PERIOD_H1) {
-            string objectName = Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT
-                + IntegerToString((int)fromElliotAll.elliotCurrent.currentOhlcBarTime);
-            if (!DrawZigZagElliotLiveAlertTooltip::apply(
-                    objectName, fromElliotAll, this.expertAdvisorMtf3In3.getJudgmentElliotAll(),
-                    fromResult, this.expertAdvisorMtf3In3.getCorrectionTimeFrame())) {
-                this.logger.error(fromMethod, "normal alert tooltip update failed");
-            }
         }
     }
 

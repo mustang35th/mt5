@@ -171,6 +171,51 @@ class AlertMarkerDrawingTests(unittest.TestCase):
  drawer.clear();Check(Objects.Count==0,"teardown removes all owned objects");
 ''')
 
+    def test_live_alert_line_and_tooltip_are_independent_on_failure(self):
+        display = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDisplay.mqh').read_text(encoding='utf-8-sig')
+        source = r'''
+using System;
+public class Fixture {
+ const int PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60;
+ class Constant {public const string PREFIX_FIXED="fixed";}
+ class ElliotAlertObjectName {public const string LIVE_TEXT="live";}
+ class DrawZigZagElliotEntryLines {
+  public static bool draw(Fixture context,long bar,long server,long jst,bool buy){
+   if(bar!=123 || server!=456 || jst!=789 || !buy)throw new Exception("line arguments");
+   context.trace+="L";return false;
+  }
+ }
+ class DrawZigZagElliotLiveAlertTooltip {
+  public static bool apply(string name,Fixture data,Fixture judgment,Fixture result,int frame){
+   if(name!="fixedlive123" || judgment!=data || frame!=15)throw new Exception("tooltip arguments");
+   data.trace+="T";return false;
+  }
+ }
+ int timeFrame;bool isEntry,isBuy=true;
+ long currentOhlcBarTime=123,serverTime=456,jstTime=789;
+ string trace;
+ Fixture elliotCurrent {get{return this;}}
+ Fixture tradeTimeInfo {get{return this;}}
+ Fixture getJudgmentElliotAll(){return this;}
+ int getCorrectionTimeFrame(){return 15;}
+ string IntegerToString(int value){return value.ToString();}
+ void error(string method,string message){if(method!="execute")throw new Exception("log scope");trace+="!";}
+ void draw(Fixture fromMarketContext,bool fromEntryVerticalLineEnabled,Fixture fromElliotAll,
+           Fixture fromResult,Fixture fromStrategy,Fixture fromLogger,string fromMethod){
+''' + syntax(method(display, 'draw')) + r'''
+ }
+ public string Run(){
+  foreach(int frame in new[]{1,5,15,60,240})for(int mask=0;mask<4;mask++){
+   timeFrame=frame;isEntry=(mask&1)!=0;trace="";
+   draw(this,(mask&2)!=0,this,this,this,this,"execute");
+   string expected=(mask==3?"L!":"")+((frame==5 || frame==15 || frame==60)?"T!":"");
+   if(trace!=expected)throw new Exception("frame "+frame+" "+trace);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_live_duplicates_tooltip_ownership_and_first_entry(self):
         self.run_case(r'''
  var drawer=new Markers();var first=Mark(1,100);var second=Mark(2,100);second.serverTime=199;second.tip="second";
