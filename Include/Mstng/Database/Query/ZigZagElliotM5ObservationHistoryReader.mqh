@@ -299,13 +299,13 @@ public:
         fromResult.maxId = maxId;
         this.lastResult = fromResult;
         this.lastReadSignature = signature;
-        this.detailRunId = runId;
-        this.detailSymbol = fromRequest.symbol;
-        this.detailMode = fromRequest.mode;
-        this.detailServer = fromRequest.server;
-        this.detailKnownTime = fromRequest.knownTime;
-        this.detailAnalysisVersion = analysisVersion;
-        this.detailAnalysisHash = analysisHash;
+        this.detailContext.runId = runId;
+        this.detailContext.symbol = fromRequest.symbol;
+        this.detailContext.mode = fromRequest.mode;
+        this.detailContext.server = fromRequest.server;
+        this.detailContext.knownTime = fromRequest.knownTime;
+        this.detailContext.analysisVersion = analysisVersion;
+        this.detailContext.analysisHash = analysisHash;
 
         return true;
     }
@@ -315,16 +315,16 @@ public:
      * 差分読込の位置・ID上限・計測値は変更しない。
      */
     bool loadDetail(const M5ObservationHistoryRecord &fromMarker, M5ObservationHistoryRecord &fromDetail) {
-        if (this.database == NULL || this.detailRunId <= 0 || fromMarker.id <= 0 || fromMarker.barTime <= 0) {
+        if (this.database == NULL || this.detailContext.runId <= 0 || fromMarker.id <= 0 || fromMarker.barTime <= 0) {
             return false;
         }
 
         M5ObservationHistoryRecord records[];
         string error = "";
         ulong elapsed = 0;
-        if (!this.loadRecords(this.detailSymbol, this.detailMode, this.detailServer, this.detailRunId,
-                fromMarker.barTime, fromMarker.barTime + 1, this.detailKnownTime, this.detailAnalysisVersion,
-                this.detailAnalysisHash, records, error, false, elapsed) || ArraySize(records) != 1) {
+        if (!this.loadRecords(this.detailContext.symbol, this.detailContext.mode, this.detailContext.server, this.detailContext.runId,
+                fromMarker.barTime, fromMarker.barTime + 1, this.detailContext.knownTime, this.detailContext.analysisVersion,
+                this.detailContext.analysisHash, records, error, false, elapsed) || ArraySize(records) != 1) {
             return false;
         }
 
@@ -343,26 +343,8 @@ public:
     }
 
 private:
-    /** 一覧の基準Run。過去Runからの補完もこのRunを基準に再照合する。 */
-    long detailRunId;
-
-    /** 一覧取得時の銘柄。 */
-    string detailSymbol;
-
-    /** 一覧取得時の実行モード。 */
-    string detailMode;
-
-    /** 一覧取得時のサーバー。 */
-    string detailServer;
-
-    /** 一覧取得時に参照できた最終時刻。 */
-    datetime detailKnownTime;
-
-    /** 一覧取得時の分析バージョン。 */
-    string detailAnalysisVersion;
-
-    /** 一覧取得時の分析設定ハッシュ。 */
-    string detailAnalysisHash;
+    /** 一覧と同じ条件で詳細を復元するための情報。 */
+    M5ObservationDetailContext detailContext;
 
     /** SQLの生成時に確認した同一接続のスキーマ番号。0は再利用不可。 */
     long querySchemaVersion;
@@ -438,7 +420,7 @@ private:
         this.runSql = "";
         this.recordsSql = "";
         this.markerSql = "";
-        this.detailRunId = 0;
+        ZeroMemory(this.detailContext);
         this.insertedRangeSql = "";
         this.lastReadSignature = "";
     }

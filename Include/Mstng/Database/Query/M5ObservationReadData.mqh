@@ -70,4 +70,30 @@ struct M5ObservationReadResult {
     bool reusedRange;
 };
 
+/**
+ * 直近の一覧取得に成功した時点の詳細照合条件。マーカー固有のRunとは区別する。
+ */
+struct M5ObservationDetailContext {
+    /** 一覧の基準Run。過去Runからの補完もこのRunを基準に再照合する。 */
+    long runId;
+
+    /** 一覧取得時の銘柄。 */
+    string symbol;
+
+    /** 一覧取得時の実行モード。 */
+    string mode;
+
+    /** 一覧取得時のサーバー。 */
+    string server;
+
+    /** 一覧取得時に参照できた最終時刻。 */
+    datetime knownTime;
+
+    /** 一覧取得時の分析バージョン。 */
+    string analysisVersion;
+
+    /** 一覧取得時の分析設定ハッシュ。 */
+    string analysisHash;
+};
+
 #endif // MSTNG_M5_OBSERVATION_READ_DATA_MQH

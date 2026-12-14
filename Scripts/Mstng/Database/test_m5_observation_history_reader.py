@@ -466,6 +466,13 @@ def strength_fixture():
     ))
 
 
+def detail_context_fixture():
+    source = READER.with_name("M5ObservationReadData.mqh").read_text(encoding="utf-8-sig")
+    body = re.search(r"struct M5ObservationDetailContext \{([^}]+)\};", source)[1]
+    fields = re.sub(r"^    (?=(?:long|string) )", "    public ", body.replace("datetime", "long"), flags=re.M)
+    return "struct M5ObservationDetailContext {" + fields + "}\n"
+
+
 def observation_columns():
     source = READER.with_name("M5ObservationColumn.mqh").read_text(encoding="utf-8-sig")
     return {name: int(value) for name, value in re.findall(r"(M5_OBS_COL_\w+)\s*=\s*(\d+)", source)}
@@ -1019,7 +1026,7 @@ public class AppendFixture {
         identity = READER.with_name("M5ObservationIdentity.mqh").read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("loadDetail",)).replace(
             "M5ObservationHistoryRecord records[];", "M5ObservationHistoryRecord[] records;").replace(
-            "detailAnalysisHash, records,", "detailAnalysisHash, out records,").replace(
+            "detailContext.analysisHash, records,", "detailContext.analysisHash, out records,").replace(
             "fromDetail = records[0];", "fromDetail = records[0].copy();").replace(
             "M5ObservationHistoryRecord fromDetail", "ref M5ObservationHistoryRecord fromDetail")
         fixture = r"""
@@ -1035,8 +1042,10 @@ public class M5ObservationIdentity {
 }
 public class DetailFixture {
     object database=new object();
-    long detailRunId=2,detailKnownTime=305;
-    string detailSymbol="USDJPY",detailMode="LIVE",detailServer="server",detailAnalysisVersion="v",detailAnalysisHash="h";
+""" + detail_context_fixture() + r"""
+    M5ObservationDetailContext detailContext=new M5ObservationDetailContext {
+        runId=2,knownTime=305,symbol="USDJPY",mode="LIVE",server="server",analysisVersion="v",analysisHash="h"
+    };
     M5ObservationHistoryRecord[] rows={new M5ObservationHistoryRecord()};
     int ArraySize(M5ObservationHistoryRecord[] values){return values.Length;}
     bool loadRecords(string symbol,string mode,string server,long run,long start,long end,long known,
@@ -1067,6 +1076,7 @@ public class DetailFixture {
         source = READER.read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("prepareQueries", "clearQueryCache", "close"))
         methods = methods.replace("M5ObservationSqlBuilder.", "this.")
+        methods = methods.replace("ZeroMemory(this.detailContext);", "this.detailContext=new M5ObservationDetailContext();")
         methods = methods.replace("ZeroMemory(this.lastResult);", "this.lastResult=new M5ObservationReadResult();")
         methods = methods.replace("delete this.database;", "").replace(
             "inspectColumns(observationColumns, frameColumns, metricsColumns,",
@@ -1078,7 +1088,8 @@ public class QueryCache {
     struct M5ObservationReadResult { public bool reusedRange; }
     M5ObservationReadResult lastResult;
     object database=new object();
-    long detailRunId;
+''' + detail_context_fixture() + r'''
+    M5ObservationDetailContext detailContext;
     string runColumns,columnSignature,runSql,recordsSql,markerSql,insertedRangeSql,lastReadSignature;
     int inspections,builds;
     bool valid=true;
@@ -1097,8 +1108,12 @@ public class QueryCache {
         schema=2;
         if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
-        detailRunId=17;lastResult.reusedRange=true;close();
-        if(lastResult.reusedRange||detailRunId!=0||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
+        detailContext.runId=17;detailContext.symbol="EURUSD";detailContext.server="test";detailContext.mode="LIVE";
+        detailContext.knownTime=300;detailContext.analysisVersion="v";detailContext.analysisHash="hash";
+        lastResult.reusedRange=true;close();
+        if(detailContext.server!=null||detailContext.mode!=null||detailContext.knownTime!=0
+            ||detailContext.analysisVersion!=null||detailContext.analysisHash!=null)throw new Exception("stale detail context");
+        if(lastResult.reusedRange||detailContext.runId!=0||detailContext.symbol!=null||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
         schema=3;valid=false;
         if(prepareQueries("")||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");
