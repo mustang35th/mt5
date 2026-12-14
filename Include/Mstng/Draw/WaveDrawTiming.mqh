@@ -37,6 +37,36 @@ enum WaveDrawPhase {
 };
 
 /**
+ * 座標変換APIの実呼出しを集計する。失敗時の待ち時間も含める。
+ */
+struct WaveCoordinateTiming {
+    /** キャッシュで省略できなかった呼出回数。 */
+    long calls;
+
+    /** 合計マイクロ秒。 */
+    ulong total;
+
+    /** 1回の最大マイクロ秒。 */
+    ulong maximum;
+
+    /**
+     * 時計が巻き戻った場合は件数だけ記録する。
+     */
+    void record(const ulong fromStart, const ulong fromEnd) {
+        this.calls++;
+        if (fromEnd < fromStart) {
+            return;
+        }
+
+        ulong duration = fromEnd - fromStart;
+        this.total += duration;
+        if (duration > this.maximum) {
+            this.maximum = duration;
+        }
+    }
+};
+
+/**
  * 波動描画1回の内訳を計測する。遅延集計の最大値と同じ回だけを出力まで保持する。
  * チャートAPIの待ち時間を含み、画面への反映完了までは計測しない。
  */
@@ -62,6 +92,8 @@ public:
     void begin(const bool fromAnalysis) {
         this.analysis = fromAnalysis;
         ArrayInitialize(this.elapsed, 0);
+        ZeroMemory(this.projection);
+        ZeroMemory(this.inverse);
         this.started = GetMicrosecondCount();
         this.previous = this.started;
         this.labelPrevious = this.started;
@@ -128,6 +160,33 @@ public:
     }
 
     /**
+     * 計測無効時は時計を読まず、座標変換前の時刻を取得する。
+     */
+    static ulong startConversion(WaveDrawTiming *fromTiming) {
+        if (fromTiming == NULL) {
+            return 0;
+        }
+
+        return GetMicrosecondCount();
+    }
+
+    /**
+     * ラベルの計測境界を動かさず、基準点の変換と上下移動後の逆変換を分ける。
+     */
+    static void finishConversion(WaveDrawTiming *fromTiming, const ulong fromStart, const bool fromInverse) {
+        if (fromTiming == NULL) {
+            return;
+        }
+
+        ulong ended = GetMicrosecondCount();
+        if (fromInverse) {
+            fromTiming.inverse.record(fromStart, ended);
+        } else {
+            fromTiming.projection.record(fromStart, ended);
+        }
+    }
+
+    /**
      * 最後の計測境界までの合計マイクロ秒を返す。
      */
     ulong total() {
@@ -146,6 +205,8 @@ public:
             this.peak[i] = this.elapsed[i];
         }
 
+        this.peakProjection = this.projection;
+        this.peakInverse = this.inverse;
         this.peakAnalysis = this.analysis;
         this.pending = true;
     }
@@ -190,10 +251,26 @@ public:
                 (double)this.peak[waveLabelRegister] / 1000.0,
                 (double)this.peak[waveLabelOther] / 1000.0,
                 (double)this.peak[waveLabelHigher] / 1000.0,
-                (double)this.peak[waveLabelCurrent] / 1000.0);
+                (double)this.peak[waveLabelCurrent] / 1000.0)
+            + StringFormat(" LabelConversion(projectCalls=%I64d projectMs=%.1f projectMaxMs=%.1f inverseCalls=%I64d inverseMs=%.1f inverseMaxMs=%.1f)",
+                this.peakProjection.calls, (double)this.peakProjection.total / 1000.0,
+                (double)this.peakProjection.maximum / 1000.0, this.peakInverse.calls,
+                (double)this.peakInverse.total / 1000.0, (double)this.peakInverse.maximum / 1000.0);
     }
 
 private:
+    /** 今回の時刻・価格から画面座標への変換。 */
+    WaveCoordinateTiming projection;
+
+    /** 今回の上下移動後の座標から価格への逆変換。 */
+    WaveCoordinateTiming inverse;
+
+    /** 波動描画が最も遅かった回の基準点変換。 */
+    WaveCoordinateTiming peakProjection;
+
+    /** 波動描画が最も遅かった回の逆変換。 */
+    WaveCoordinateTiming peakInverse;
+
     /** 描画開始時刻。 */
     ulong started;
 

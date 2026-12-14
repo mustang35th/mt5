@@ -14,6 +14,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
@@ -287,7 +288,7 @@ private:
     bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh) {
         ulong nowTick = GetTickCount64();
         this.updateTiming.enter(observationSeries, GetMicrosecondCount());
-        datetime chartBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        datetime chartBarTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         datetime knownTime = TimeCurrent();
         bool clockRewound = this.readState.getLastKnownTime() > knownTime;
@@ -306,8 +307,12 @@ private:
 
         bool rangeChanged = fromRefresh.startTime != this.readState.getLoadedStart()
             || fromRefresh.endTime != this.readState.getLoadedEnd();
+        this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
+        bool sourceChanged = this.hasObservationSourceChanged();
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+
         ENUM_M5_OBSERVATION_READ_ACTION action = M5ObservationRefreshPolicy::resolveAction(this.readState,
-            fromRefresh, fromViewChanged, rangeChanged, this.hasObservationSourceChanged(), clockRewound);
+            fromRefresh, fromViewChanged, rangeChanged, sourceChanged, clockRewound);
         if (!this.applyObservationReadAction(action, rangeChanged)) {
             return false;
         }
@@ -328,7 +333,14 @@ private:
      */
     bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged) {
         if (fromAction == M5_OBSERVATION_READ_SKIP || fromAction == M5_OBSERVATION_READ_REDRAW) {
-            if (fromAction == M5_OBSERVATION_READ_REDRAW || (!fromRangeChanged && this.drawer.checkMarkerObjects())) {
+            bool redrawRequired = fromAction == M5_OBSERVATION_READ_REDRAW;
+            if (!redrawRequired && !fromRangeChanged) {
+                this.updateTiming.enter(observationMarkerCheck, GetMicrosecondCount());
+                redrawRequired = this.drawer.checkMarkerObjects();
+                this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+            }
+
+            if (redrawRequired) {
                 this.redraw();
             }
 
@@ -574,7 +586,7 @@ private:
     bool getVisibleRange(const ulong fromNowTick, const datetime fromBarTime, const bool fromForce,
             datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
         this.updateTiming.enter(observationSeries, GetMicrosecondCount());
-        int barCount = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
+        int barCount = DrawChartViewCache::barCount(this.marketContext.symbolName, this.marketContext.timeFrame);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (this.visibleRangeCache.tryGet(fromNowTick, fromBarTime, barCount, fromForce,
                 fromStart, fromEnd, fromLimited)) {

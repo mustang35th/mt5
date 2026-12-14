@@ -19,6 +19,22 @@ enum ZigZagElliotEventType {
 };
 
 /**
+ * 直前の計測点からの経過時間を加算するタイマー処理区間。
+ */
+enum ZigZagElliotTimerPhase {
+    timerSavedDisplay,
+    timerChartChange,
+    timerAuxiliary,
+    timerUpdate,
+    timerAnalysis,
+    timerWaveDraw,
+    timerStatus,
+    timerPanel,
+    timerDiagnostics,
+    timerPhaseCount
+};
+
+/**
  * イベント全体の遅延と、通常タイマー間の空白を同じ単調増加時計で対応付ける。
  * 空白は前回の通常Timer処理終了から今回のTimer入口まで。今回Timer自身は含めない。
  * 通常待機・他プログラム・端末内部の待機はunattributedMsに残し、原因を推定しない。
@@ -36,6 +52,7 @@ public:
      * 再初期化時に時刻・保留ログ・途中の空白区間を破棄する。
      */
     void reset() {
+        this.timerActive = false;
         this.hasTimer = false;
         this.previousTimerStart = 0;
         this.previousTimerEnd = 0;
@@ -43,6 +60,36 @@ public:
         this.lastLogEnd = 0;
         this.clearWindow();
         this.clearPending();
+    }
+
+    /**
+     * 実行対象のあるタイマーだけ区間計測を開始する。入口からここまではotherMsに含める。
+     */
+    void beginTimer(const bool fromChartChange) {
+        ArrayInitialize(this.timerElapsed, 0);
+        this.timerHasChartChange = fromChartChange;
+        this.timerActive = true;
+        this.timerPrevious = GetMicrosecondCount();
+    }
+
+    /**
+     * 直前の計測点から今回までを一つの区間にだけ加算する。
+     * タイマー外の共通処理では時計を参照しない。
+     */
+    void markTimer(const ZigZagElliotTimerPhase fromPhase) {
+        if (!this.timerActive) {
+            return;
+        }
+
+        ulong now = GetMicrosecondCount();
+        if (now < this.timerPrevious) {
+            this.timerActive = false;
+
+            return;
+        }
+
+        this.timerElapsed[fromPhase] += now - this.timerPrevious;
+        this.timerPrevious = now;
     }
 
     /**
@@ -55,6 +102,7 @@ public:
             return;
         }
         if (fromEnd < fromStart || (this.hasTimer && fromStart < this.previousTimerEnd)) {
+            this.timerActive = false;
             this.hasTimer = false;
             this.clearWindow();
 
@@ -66,7 +114,14 @@ public:
             this.slowCounts[fromType]++;
             if (elapsed > this.slowMax[fromType]) {
                 this.slowMax[fromType] = elapsed;
+                if (fromType == elliotTimerEvent) {
+                    this.keepTimer(fromEnd, fromNormalTimer);
+                }
             }
+        }
+
+        if (fromType == elliotTimerEvent) {
+            this.timerActive = false;
         }
 
         if (fromType == elliotTimerEvent && fromNormalTimer) {
@@ -133,6 +188,10 @@ public:
             }
         }
 
+        if (this.slowCounts[elliotTimerEvent] > 0) {
+            output += this.buildTimerDetail(fromNow);
+        }
+
         if (this.gapCount > 0) {
             ulong covered = 0;
             for (int i = 0; i < elliotEventTypeCount; i++) {
@@ -188,6 +247,27 @@ public:
     }
 
 private:
+    /** 今回のタイマーで区間計測中の場合true。 */
+    bool timerActive;
+
+    /** 今回のタイマーで画面変更を処理する場合true。 */
+    bool timerHasChartChange;
+
+    /** 直前の区間境界の時刻。マイクロ秒。 */
+    ulong timerPrevious;
+
+    /** 今回のタイマーの区間別経過時間。マイクロ秒。 */
+    ulong timerElapsed[timerPhaseCount];
+
+    /** 未出力の最大タイマーと同じ回の区間別経過時間。マイクロ秒。 */
+    ulong peakTimerElapsed[timerPhaseCount];
+
+    /** 最大タイマーの終了時刻。マイクロ秒。 */
+    ulong peakTimerEnd;
+
+    /** 最大タイマーで実行した更新の種別。 */
+    string peakTimerPath;
+
     /** 通常タイマーの終了を一度記録した場合true。 */
     bool hasTimer;
 
@@ -244,6 +324,63 @@ private:
 
     /** 診断出力の終了時刻。マイクロ秒。 */
     ulong lastLogEnd;
+
+    /**
+     * 最大Timerと同じ回だけを保存する。早期終了した回には前回の値を使わない。
+     */
+    void keepTimer(const ulong fromEnd, const bool fromNormalTimer) {
+        this.peakTimerEnd = fromEnd;
+        this.peakTimerPath = "early";
+        if (!this.timerActive) {
+            ArrayInitialize(this.peakTimerElapsed, 0);
+
+            return;
+        }
+
+        if (fromNormalTimer && this.timerHasChartChange) {
+            this.peakTimerPath = "combined";
+        } else if (fromNormalTimer) {
+            this.peakTimerPath = "normal";
+        } else {
+            this.peakTimerPath = "chart";
+        }
+
+        for (int i = 0; i < timerPhaseCount; i++) {
+            this.peakTimerElapsed[i] = this.timerElapsed[i];
+        }
+    }
+
+    /**
+     * ログ出力時にだけ内訳を整形し、入口・終了など区間外の時間を残差で示す。
+     */
+    string buildTimerDetail(const ulong fromNow) {
+        ulong age = 0;
+        if (fromNow >= this.peakTimerEnd) {
+            age = fromNow - this.peakTimerEnd;
+        }
+
+        ulong measured = 0;
+        for (int i = 0; i < timerPhaseCount; i++) {
+            measured += this.peakTimerElapsed[i];
+        }
+
+        ulong other = 0;
+        if (this.slowMax[elliotTimerEvent] >= measured) {
+            other = this.slowMax[elliotTimerEvent] - measured;
+        }
+
+        return StringFormat(" TimerDetail(path=%s ageMs=%.1f savedMs=%.1f chartMs=%.1f auxMs=%.1f updateMs=%.1f analysisMs=%.1f drawMs=%.1f statusMs=%.1f panelMs=%.1f diagnosticsMs=%.1f otherMs=%.1f)",
+            this.peakTimerPath, (double)age / 1000.0,
+            (double)this.peakTimerElapsed[timerSavedDisplay] / 1000.0,
+            (double)this.peakTimerElapsed[timerChartChange] / 1000.0,
+            (double)this.peakTimerElapsed[timerAuxiliary] / 1000.0,
+            (double)this.peakTimerElapsed[timerUpdate] / 1000.0,
+            (double)this.peakTimerElapsed[timerAnalysis] / 1000.0,
+            (double)this.peakTimerElapsed[timerWaveDraw] / 1000.0,
+            (double)this.peakTimerElapsed[timerStatus] / 1000.0,
+            (double)this.peakTimerElapsed[timerPanel] / 1000.0,
+            (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)other / 1000.0);
+    }
 
     /**
      * 通常Timer間に完了したイベントを記録する。初回Timer前の処理は含めない。

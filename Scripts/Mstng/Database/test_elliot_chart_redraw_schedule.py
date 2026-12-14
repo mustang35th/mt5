@@ -1,6 +1,7 @@
 """Run production redraw scheduling and timer gates with a controlled clock."""
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 from test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
@@ -26,7 +27,7 @@ class ChartRedrawScheduleTests(unittest.TestCase):
     def test_view_changes_and_failed_capture_keep_last_valid_state(self):
         state = (DIRECTORY / "ElliotChartViewState.mqh").read_text(encoding="utf-8-sig")
         chart = (DIRECTORY / "ElliotChartController.mqh").read_text(encoding="utf-8-sig")
-        capture = method(state, "capture").replace(", 0, this.", ", 0, out this.")
+        capture = direct_view_reads(method(state, "capture")).replace(", 0, this.", ", 0, out this.")
         change = method(chart, "onChartChange").replace("ElliotChartViewState view;", "var view=new ElliotChartViewState();")
         source = r'''
 using System;
@@ -184,7 +185,7 @@ using System;
 public class Api {
  public static ulong now,elapsed;public static int position;
  public static string trace="";
- public const int stageM5ObservationUpdate=1,stageChartEvent=2,stageLogOutput=3;
+ public const int stageM5ObservationUpdate=1,stageChartEvent=2,stageLogOutput=3,stageCalculate=4;
  public static ulong GetTickCount64(){return now;}
  public static ulong GetMicrosecondCount(){return now*1000+elapsed;}
  public static long ChartID(){return 42;}
@@ -203,6 +204,12 @@ public class Stats : Api {
 }
 public class Dependency : Api {
  public int timerCalls,viewCalls,lastView,m5Calls,bandCalls,cleanupCalls;
+ public int changedCalls,calculateCalls,quotes;
+ public bool warming;
+ public bool isWarmingUp(){return warming;}
+ public void updateOnCalculate(bool mode,int previous,int total,long bar){calculateCalls++;}
+ public void drawBidAsk(){quotes++;}
+ public bool syncVerticalFitButtonState(object data){return false;}
  public ulong startSlowOperation(){return GetMicrosecondCount();}
  public void completeSlowOperation(int stage,ulong started){}
  public int begins,ends;
@@ -217,7 +224,7 @@ public class Dependency : Api {
  public int strengthStarts,strengthEnds,forceRedraws;
  public bool onChartChange(object data){viewCalls++;lastView=position;return redrawView;}
  public void reposition(){}
- public void update(bool changed){m5Calls++;lastView=position;}
+ public void update(bool changed){m5Calls++;if(changed)changedCalls++;lastView=position;}
  public string completeUpdateTiming(ulong ended,ulong tick){return "";}
  public void info(string method,string text){}
  public void draw(object history){bandCalls++;lastView=position;trace+="band ";elapsed+=5;}
@@ -235,6 +242,14 @@ public class Controller : Api {
  const string __FUNCTION__="updateM5ObservationDisplay";
  Dependency logger=new Dependency();
  public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
+ const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
+  timerUpdate="update",timerStatus="status",timerPanel="panel",timerDiagnostics="diagnostics";
+ public class TimerTrace {
+  public string phases="";
+  public void beginTimer(bool chart){phases=chart?"view ":"normal ";}
+  public void markTimer(string phase){phases+=phase+" ";}
+ }
+ public TimerTrace eventTiming=new TimerTrace();
  public ElliotAnalysisSchedule analysisSchedule=new ElliotAnalysisSchedule();
  public MarketContext marketContext=new MarketContext();
  public ElliotChartRedrawSchedule chartRedrawSchedule=new ElliotChartRedrawSchedule();
@@ -246,7 +261,10 @@ public class Controller : Api {
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
- void execute(){executions++;trace+="execute ";elapsed+=31;}
+ public Dependency historyReadiness=new Dependency();
+ bool isAnalysisDataReady(){return false;}
+ void logTesterProgress(string message){}
+ void execute(bool ready=false){executions++;trace+="execute ";elapsed+=31;}
  void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed,ZigZagElliotProcessingBatch batch){
   Check(chartController.begins==chartController.ends+1,"batch open until label measurement");
   batch.finish();
@@ -255,7 +273,8 @@ public class Controller : Api {
   completions++;
  }
  void redrawFixedLayers(){redraws++;trace+="redraw ";}
- void prepareDatabaseAlertDisplay(){}
+ void prepareDatabaseAlertDisplay(){logger.cleanupCalls++;}
+ public int cleanupCount(){return logger.cleanupCalls;}
  class ZigZagElliotStrengthBatch : IDisposable {
   Dependency chart;
   public ZigZagElliotStrengthBatch(Dependency strength,Dependency chart){
@@ -271,6 +290,7 @@ public class Controller : Api {
  }
 '''
         for name, signature in (
+            ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
             ("onTimer", "void onTimer()"), ("processChartChange", "void processChartChange()"),
             ("completeRedraw", "void completeRedraw()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch)"),
@@ -284,10 +304,10 @@ public class Controller : Api {
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
             if name in ("processChartChange", "completeRedraw"):
                 body = strength_batch_scope(body)
-            if name == "executeTimerUpdate":
+            if name in ("executeTimerUpdate", "onCalculate"):
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
                                     "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"
-            if name == "onTimer":
+            if name in ("onTimer", "onCalculate"):
                 body = body.replace("ElliotTimerTasks tasks;", "var tasks=new ElliotTimerTasks();")
                 body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                                     "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
@@ -312,8 +332,34 @@ public class Fixture : Api {
    view.completeRedraw();
    Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
   }
+  var live=new Controller();live.chartRedrawSchedule.reset(0);
+  var saved=live.m5ObservationDisplayController;
+  int previous=0;
+  for(int i=0;i<1000;i++){
+   now=(ulong)i;
+   previous=live.onCalculate(100,previous,300);
+   Check(previous==100,"tick result");
+  }
+  Check(saved.m5Calls==0 && live.chartController.calculateCalls==1000 && live.chartController.quotes==1000,
+   "live ticks update quotes without polling observations");
+  Check(live.cleanupCount()==1000 && live.chartController.ends==1000,"preserve orphan cleanup and batch completion");
+  now=1000;live.onTimer();
+  Check(saved.m5Calls==1 && saved.changedCalls==0,"first regular timer loads saved observations");
+  now=1900;live.chartRedrawSchedule.request(now);
+  now=2000;live.onTimer();
+  Check(saved.m5Calls==2 && saved.changedCalls==1 && live.chartController.timerCalls==2 && live.cleanupCount()==1002,
+   "simultaneous timer and viewport update saved observations once using the latest view");
+  live.chartChangeBatchingEnabled=false;now=3000;live.onCalculate(101,100,600);live.onTimer();
+  Check(saved.m5Calls==3 && saved.changedCalls==1,"fallback timer owns the same periodic work");
+  var tester=new Controller();tester.timerMode=false;tester.historyReadiness.warming=true;
+  Check(tester.onCalculate(100,0,300)==0 && tester.m5ObservationDisplayController.m5Calls==1,"tester updates before warmup return");
+  tester.historyReadiness.warming=false;
+  Check(tester.onCalculate(101,100,600)==101 && tester.executions==1,"tester analysis follows prices");
+  tester.onTimer();
+  Check(tester.m5ObservationDisplayController.m5Calls==2 && tester.cleanupCount()==2,"visual timer never duplicates tester updates");
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
+  Check(timed.eventTiming.phases=="normal saved aux update status panel diagnostics ","normal timer phases");
   Check(trace=="aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
    "analysis timing includes due band, finishes drawing before measurement and skips idle");
   timed.chartController.redrawOnIdle=true;now=11000;trace="";timed.onTimer();
@@ -329,6 +375,7 @@ public class Fixture : Api {
   now=100;controller.onTimer();Check(controller.chartController.viewCalls==0 && controller.chartController.timerCalls==0,"not yet due");
   now=200;position=3;controller.onTimer();
   Check(!controller.normalTimerEvent,"chart-only timer remains inside the next gap");
+  Check(controller.eventTiming.phases=="view saved chart panel ","chart-only timer phases");
   Check(controller.chartController.viewCalls==1 && controller.chartController.lastView==3,"timer draws latest viewport without a tick");
   Check(controller.m5ObservationDisplayController.m5Calls==1 && controller.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"saved view and band each refresh once");
   for(now=300;now<=900;now+=100)controller.onTimer();

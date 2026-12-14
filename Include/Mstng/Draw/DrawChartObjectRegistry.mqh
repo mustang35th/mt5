@@ -80,6 +80,7 @@ public:
 
     /**
      * 期限を迎えた既存要素を描画前に確認する。分散時は描画のない回にも続きを確認する。
+     * 分散時はObjectFindの完了ごとに経過時間を確認し、5msに達したら次の要素から次回に持ち越す。
      * 未作成・欠落・設定失敗の要素はensureで個別に確認する。
      *
      * @return 今回の確認で欠落を検出した場合true。
@@ -92,15 +93,20 @@ public:
 
         ulong currentTick = GetTickCount64();
         int limit = count;
-        if (fromDistributed && count > 32) {
-            // 15秒周期の再描画だけで全件を確認せず、通常の表示範囲確認に合わせて巡回する。
+        ulong startedMicros = 0;
+        if (fromDistributed) {
+            // 持ち越した既存要素を同じ描画のensureで再確認しない。
             this.auditPrepared = true;
             if (this.auditTick > 0 && currentTick >= this.auditTick && currentTick - this.auditTick < 1000) {
                 return false;
             }
 
-            this.auditTick = currentTick;
-            limit = (count + 11) / 12;
+            if (count > 32) {
+                this.auditTick = currentTick;
+                limit = (count + 11) / 12;
+            }
+
+            startedMicros = GetMicrosecondCount();
         }
 
         bool missing = false;
@@ -123,6 +129,11 @@ public:
             } else {
                 this.resetProperties(index);
                 missing = true;
+            }
+
+            if (fromDistributed && i + 1 < limit && GetMicrosecondCount() - startedMicros >= 5000) {
+                this.auditTick = currentTick;
+                break;
             }
         }
 
@@ -294,6 +305,7 @@ public:
         this.auditPrepared = false;
         bool success = true;
         int count = 0;
+        int nextAuditIndex = this.auditIndex;
         for (int i = 0; i < ArraySize(this.names); i++) {
             bool keep = this.used[i];
             if (!keep && ObjectFind(this.chartId, this.names[i]) >= 0
@@ -309,10 +321,13 @@ public:
                 }
 
                 count++;
+            } else if (i < this.auditIndex) {
+                nextAuditIndex--;
             }
         }
 
         if (count != ArraySize(this.names)) {
+            this.auditIndex = nextAuditIndex;
             ArrayFree(this.nameIndexes);
         }
 

@@ -203,7 +203,13 @@ public:
     int onCalculate(const int fromRatesTotal, const int fromPrevCalculated = 0,
             const datetime fromCurrentBarTime = 0) {
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        this.updateSavedDisplays();
+        // 通常チャートはタイマーで保存観測を更新する。テスターは価格の進行に合わせる。
+        if (this.timerMode) {
+            this.prepareDatabaseAlertDisplay();
+        } else {
+            this.updateSavedDisplays();
+        }
+
         if (this.chartController == NULL) {
             return fromRatesTotal;
         }
@@ -266,11 +272,20 @@ public:
 
         this.normalTimerEvent = tasks.timerUpdateDue;
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
+        this.eventTiming.beginTimer(tasks.chartChangeDue);
+        // 画面変更時はprocessChartChangeで最新範囲を反映するため、通常更新と重ねない。
         if (tasks.chartChangeDue) {
             this.processChartChange();
+            this.eventTiming.markTimer(timerChartChange);
+        } else if (tasks.timerUpdateDue) {
+            this.updateSavedDisplays();
         }
+
         if (tasks.timerUpdateDue) {
             this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch);
+        } else {
+            drawBatch.finish();
+            this.eventTiming.markTimer(timerPanel);
         }
     }
 
@@ -504,14 +519,15 @@ private:
      * 通常更新を実行し、描画を反映してからタイマーの計測を完了する。
      */
     void executeTimerUpdate(const ulong fromEntryTick, const ulong fromStarted, ZigZagElliotDrawBatch &fromDrawBatch) {
-        this.updateSavedDisplays();
         if (this.chartController == NULL) {
             return;
         }
 
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
         ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(fromEntryTick);
+        this.eventTiming.markTimer(timerAuxiliary);
         bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds);
+        this.eventTiming.markTimer(timerUpdate);
 
         ulong labelStartMicroseconds = GetMicrosecondCount();
         this.chartController.updateTimingStatus(
@@ -523,8 +539,12 @@ private:
             this.completeRedraw();
         }
 
+        this.eventTiming.markTimer(timerStatus);
         fromDrawBatch.finish();
+        this.eventTiming.markTimer(timerPanel);
+
         this.completeTimerTiming(fromEntryTick, fromStarted, labelMicroseconds, analysisAttempted, processingBatch);
+        this.eventTiming.markTimer(timerDiagnostics);
     }
 
     /**
@@ -1177,7 +1197,9 @@ private:
      */
     datetime analyzeAndDrawUpdate(CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const ulong fromStarted, const string fromMethod, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        this.eventTiming.markTimer(timerUpdate);
         bool analysisSucceeded = this.runWaveAnalysis(fromExecutionInfo);
+        this.eventTiming.markTimer(timerAnalysis);
         if (!analysisSucceeded) {
             this.handleAnalysisFailure(fromStarted, fromMethod, true, fromStrengthBatch);
 
@@ -1197,7 +1219,9 @@ private:
             return 0;
         }
 
+        this.eventTiming.markTimer(timerUpdate);
         this.drawAnalyzedWaves(elliotAll);
+        this.eventTiming.markTimer(timerWaveDraw);
 
         return analysisEndBarTime;
     }
@@ -1300,6 +1324,7 @@ private:
     void updateSavedDisplays(const bool fromViewChanged = false) {
         this.updateM5ObservationDisplay(fromViewChanged);
         this.prepareDatabaseAlertDisplay();
+        this.eventTiming.markTimer(timerSavedDisplay);
     }
 
     /**

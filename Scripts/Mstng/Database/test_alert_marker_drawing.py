@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_elliot_panel import API, syntax
 from test_m5_observation_history_reader import ROOT, method, registry_fixture, run_csharp
 
@@ -10,7 +11,7 @@ DRAW = ROOT / 'Include/Mstng/Draw'
 
 
 def adapt(body):
-    body = syntax(body)
+    body = syntax(direct_view_reads(body))
     body = re.sub(r'\b(ENUM_OBJECT_PROPERTY_INTEGER|ENUM_TIMEFRAMES)\b', 'int', body)
     body = body.replace('GetPointer(this.entryObjects)', 'this.entryObjects')
     body = re.sub(r'Array(Resize|Free)\(([\w.]+)', r'Array\1(ref \2', body)

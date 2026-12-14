@@ -58,23 +58,28 @@ public class ElliotWaveLabelBuilder : MqlApi {
 }
 public class ElliotWaveLabelPosition {
  public static double getDrawPrice(long time,double price,double level,int size,int lane,DrawChartTextContext context,
-     Properties properties,bool clamp,int higher){return price;}
+     Properties properties,bool clamp,int higher){Fixture.vertical++;return price;}
 }
 public class DrawChartTextContext {
- public int chartWidth=1000;public bool loadChartWidth(){return true;}
+ public int chartWidth=1000,measuredRightWidth;public bool loadChartWidth(){return true;}
  public bool loadPoint(long time,double price,out int x,out int y){
   return Fixture.ChartTimePriceToXY(0,0,time,price,out x,out y);
  }
 }
 public class DrawChartTextBounds {
- public static bool fitTime(long time,double price,string text,string font,int size,int width,bool center,DrawChartTextContext context,bool outside,bool adjust,WaveDrawTiming timing){return true;}
+ public static bool fitTime(long time,double price,string text,string font,int size,int width,bool center,DrawChartTextContext context,bool outside,bool adjust,WaveDrawTiming timing){Fixture.fits++;context.measuredRightWidth=52;return true;}
 }
 public class Constant {public const string PREFIX="Legacy-";}
 public class DrawUtil {public static void setText(string name,string font,int color,int size,string text,long time,double price){}}
 public class Item {public int color;public string text,tooltip;public double price;public long time;}
 public class DrawWaveObjectCache {
  public Dictionary<string,Item> items=new Dictionary<string,Item>();
- public void addText(string name,string font,int color,int size,string text,long time,double price,string tooltip){
+ public bool reuseLeftText(string name,string font,int color,int size,string text,long time,string tooltip,int pointX){
+  if(pointX>=-52)return false;
+  addText(name,font,color,size,text,time,10,tooltip,52);return true;
+ }
+ public void addText(string name,string font,int color,int size,string text,long time,double price,string tooltip,int rightWidth){
+  if(rightWidth!=52)throw new Exception("measured right width not forwarded");
   items[name]=new Item{color=color,text=text,tooltip=tooltip,price=price,time=time};
  }
 }
@@ -95,11 +100,11 @@ public class Fixture : MqlApi {
  public const string __FUNCTION__="setWave";
  public static long firstVisible=0,lastVisible=long.MaxValue;
  public static bool ChartTimePriceToXY(int chart,int window,long time,double rate,out int xpos,out int ypos){
-  xpos=time<firstVisible ? -1 : time>lastVisible ? 1000 : 500;ypos=100;return true;
+  xpos=time<firstVisible ? leftX : time>lastVisible ? 1000 : 500;ypos=100;return true;
  }
  public static int Period(){return 1;}
  public static string StringFormat(string format,string value){return value;}
- public static int formatted;
+ public static int formatted,leftX=-1,vertical,fits;
  public bool clampVertical;public int layoutHigherTimeFrameDisplayCount=3;
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
 ''' + draw + r'''
@@ -127,6 +132,11 @@ public class Fixture : MqlApi {
   fixture.reservedRightWidth=0;Render(fixture,wave);
   Check(fixture.waveObjectCache.items.Count==5,"no clipping without a reserved region");
   fixture.reservedRightWidth=100;lastVisible=long.MaxValue;
+  firstVisible=11800;leftX=-53;vertical=fits=0;Render(fixture,wave);
+  Check(vertical==3 && fits==3 && fixture.waveObjectCache.items.Count==5,"skip only fully hidden cached labels");
+  leftX=-52;vertical=fits=0;Render(fixture,wave);
+  Check(vertical==5 && fits==5,"scroll back to boundary recomputes positions");
+  firstVisible=0;leftX=-1;
   fixture.parentInfoVisible=true;Render(fixture,wave);
   foreach(var pair in fixture.waveObjectCache.items){
    string expected=original[pair.Key];

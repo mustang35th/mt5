@@ -427,6 +427,8 @@ def registry_fixture(base="MqlApi"):
     body = body.replace("this.properties[count] = this.properties[i];", "this.properties[count] = this.properties[i].Copy();")
     helpers = """
     public static ulong registryTick=1000;
+    public static ulong registryMicros;
+    static ulong GetMicrosecondCount() { return registryMicros; }
     static ulong GetTickCount64() { return registryTick; }
     static int ArrayResize(ref DrawChartObjectProperties[] values,int length) {
         int old=values.Length;Array.Resize(ref values,length);

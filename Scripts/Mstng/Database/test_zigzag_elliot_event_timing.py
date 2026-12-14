@@ -8,7 +8,8 @@ from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 def event_timing_fixture():
     source = csharp_class(DIRECTORY / 'ZigZagElliotEventTiming.mqh', 'ZigZagElliotEventTiming')
-    source = source.replace('ZigZagElliotEventType', 'int')
+    source = source.replace('ZigZagElliotEventType', 'int').replace('ZigZagElliotTimerPhase', 'int')
+    source = re.sub(r'ulong (\w+)\[timerPhaseCount\];', r'ulong[] \1=new ulong[timerPhaseCount];', source)
     source = re.sub(r'ulong (\w+)\[elliotEventTypeCount\];', r'ulong[] \1=new ulong[7];', source)
     source = source.replace('    static int chartEventType(', '    public static int chartEventType(')
     return source
@@ -17,6 +18,8 @@ def event_timing_fixture():
 API = r'''
 using System;using System.Globalization;using System.Text.RegularExpressions;
 public class Api {
+ public const int timerSavedDisplay=0,timerChartChange=1,timerAuxiliary=2,timerUpdate=3,timerAnalysis=4,
+  timerWaveDraw=5,timerStatus=6,timerPanel=7,timerDiagnostics=8,timerPhaseCount=9;
  public const int elliotTimerEvent=0,elliotCalculateEvent=1,elliotMouseEvent=2,elliotClickEvent=3,
   elliotChartChangeEvent=4,elliotOtherChartEvent=5,elliotDiagnosticEvent=6,elliotEventTypeCount=7;
  public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_CLICK=2,CHARTEVENT_OBJECT_CLICK=3,CHARTEVENT_CHART_CHANGE=4;
@@ -34,6 +37,61 @@ public class Api {
 
 
 class EventTimingTests(unittest.TestCase):
+    def test_timer_detail_uses_only_the_longest_timer_and_its_own_end_time(self):
+        source = API + event_timing_fixture() + r'''
+public class Fixture : Api {
+ public string Run(){
+  var timing=new ZigZagElliotEventTiming();
+  clock=0;timing.beginTimer(false);
+  clock=850000;timing.markTimer(timerSavedDisplay);
+  timing.record(elliotTimerEvent,0,999999,true);
+  Check(timing.takeLog(999999)=="","subsecond timer stays quiet");
+  clock=1000000;timing.beginTimer(true);
+  clock+=600000;timing.markTimer(timerSavedDisplay);
+  clock+=300000;timing.markTimer(timerChartChange);
+  clock+=100000;timing.markTimer(timerPanel);
+  timing.record(elliotTimerEvent,1000000,clock,false);
+  string log=timing.takeLog(clock);
+  Check(log.Contains("Timer(count=1 maxMs=1000.0) TimerDetail(path=chart ageMs=0.0 savedMs=600.0 chartMs=300.0")
+    && log.Contains("panelMs=100.0 diagnosticsMs=0.0 otherMs=0.0)"),"exact threshold and chart-only panel");
+  timing.recordDiagnostic(clock,clock);
+  clock=3000000;timing.beginTimer(false);
+  clock+=500000;timing.markTimer(timerUpdate);
+  timing.record(elliotTimerEvent,3000000,4100000,true);
+  clock=5010000;timing.beginTimer(true);
+  clock+=400000;timing.markTimer(timerSavedDisplay);
+  clock+=100000;timing.markTimer(timerChartChange);
+  clock+=20000;timing.markTimer(timerAuxiliary);
+  clock+=20000;timing.markTimer(timerUpdate);
+  clock+=140000;timing.markTimer(timerAnalysis);
+  clock+=500000;timing.markTimer(timerWaveDraw);
+  clock+=40000;timing.markTimer(timerUpdate);
+  clock+=50000;timing.markTimer(timerStatus);
+  clock+=80000;timing.markTimer(timerPanel);
+  clock+=10000;timing.markTimer(timerDiagnostics);
+  timing.record(elliotTimerEvent,5000000,6400000,true);
+  clock=7000000;timing.beginTimer(false);
+  clock+=990000;timing.markTimer(timerAnalysis);
+  timing.record(elliotTimerEvent,7000000,8200000,true);
+  Check(timing.takeLog(61999999)=="","wait for log window");
+  log=timing.takeLog(62000000);
+  Check(log.Contains("Timer(count=3 maxMs=1400.0) TimerDetail(path=combined ageMs=55600.0 savedMs=400.0 chartMs=100.0 auxMs=20.0 updateMs=60.0 analysisMs=140.0 drawMs=500.0 statusMs=50.0 panelMs=80.0 diagnosticsMs=10.0 otherMs=40.0)"),log);
+  timing.reset();clock=0;timing.beginTimer(false);
+  clock=1000000;timing.markTimer(timerAnalysis);
+  timing.record(elliotTimerEvent,0,clock,true);
+  Check(timing.takeLog(clock).Contains("TimerDetail(path=normal"),"normal timer");
+  timing.markTimer(timerPanel);
+  timing.record(elliotTimerEvent,2000000,3000000,false);
+  log=timing.takeLog(61000000);
+  Check(log.Contains("TimerDetail(path=early") && log.Contains("analysisMs=0.0") && log.Contains("otherMs=1000.0"),"no stale detail on early return");
+  timing.record(elliotCalculateEvent,62000000,64000000,false);
+  Check(!timing.takeLog(121000000).Contains("TimerDetail"),"other events never inherit timer detail");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_gap_snapshot_throttle_and_unmeasured_time(self):
         source = API + event_timing_fixture() + r'''
 public class Fixture : Api {

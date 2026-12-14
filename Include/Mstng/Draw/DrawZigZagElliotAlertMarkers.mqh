@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_MARKERS_MQH
 
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
@@ -156,8 +157,8 @@ public:
         this.objects.begin(this.chartId);
         this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled);
 
-        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
-        int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
+        int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         if (chartWidth <= 20 || chartHeight <= 40) {
             this.objects.finish();
             this.finishTooltipOverrides();

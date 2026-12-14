@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_elliot_panel import API
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 from test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
@@ -15,7 +16,7 @@ class MarkerDiffTests(unittest.TestCase):
             "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "shorten",
             "prepareMarkerSearch", "showRecord", "clearHover"))
-        methods = methods.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
+        methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = methods.replace("int fromPeriod, M5ObservationDrawTiming fromTiming)",
                                   "ref int fromPeriod, M5ObservationDrawTiming fromTiming)", 1)
@@ -55,7 +56,7 @@ public class ElliotPanelSavedAdapter {
  public static void keepH1(SavedData data){}
 }
 public class Fixture : MqlApi {
- const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7;
+ const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9;
  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
  public long chartId=0,selectedTime,hoverTime;
@@ -158,21 +159,21 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5),"reuse after clear");
   var timing=new M5ObservationDrawTiming();
   Check(draw(rows,"ready",5,timing),"instrumented draw");
-  Check(timing.format(1000000).EndsWith("markerAttempts=1 markersVisible=1"),"H1 only counts representatives");
+  Check(timing.format(1000000).Contains("markerAttempts=1 markersVisible=1 drawWidthMs="),"H1 only counts representatives");
   period=5;offset=-10000;timing.reset();draw(rows,"ready",5,timing);
-  Check(timing.format(1000000).EndsWith("markerAttempts=2 markersVisible=0"),"offscreen attempts are counted");
+  Check(timing.format(1000000).Contains("markerAttempts=2 markersVisible=0 drawWidthMs="),"offscreen attempts are counted");
   failRates=true;timing.reset();draw(rows,"waiting",5,timing);
-  Check(timing.format(1000000).EndsWith("markerAttempts=0 markersVisible=0"),"failed rates attempt no markers");
+  Check(timing.format(1000000).Contains("markerAttempts=0 markersVisible=0 drawWidthMs="),"failed rates attempt no markers");
   failRates=false;offset=0;timing.reset();coordinateDelay=200000;Api.clock=0;draw(rows,"ready",5,timing);
-  Check(timing.format(1000000).EndsWith("markerAttempts=2 markersVisible=2"),"M5 counts successful hits");
+  Check(timing.format(1000000).Contains("markerAttempts=2 markersVisible=2 drawWidthMs="),"M5 counts successful hits");
   Check(timing.format(Api.clock).Contains("drawPositionMs=400.0"),"two delayed coordinate calls accumulate in the position phase");
   timing.reset();offset=-10000;Api.clock=0;draw(rows,"ready",5,timing);
   Check(timing.format(Api.clock).Contains("drawPositionMs=400.0"),"offscreen coordinate calls retain their elapsed time");
   timing.reset();offset=0;Api.clock=0;FailSetName="Saved-Marker-3600";FailSetProperty=OBJPROP_COLOR;
   Check(!draw(rows,"ready",5,timing),"instrumented failed label is still propagated");
-  Check(timing.format(Api.clock).EndsWith("markerAttempts=2 markersVisible=1"),"failed labels do not count as visible hits");
+  Check(timing.format(Api.clock).Contains("markerAttempts=2 markersVisible=1 drawWidthMs="),"failed labels do not count as visible hits");
   FailSetName="";Width=0;timing.reset();draw(rows,"ready",5,timing);Width=1400;
-  Check(timing.format(1000000).EndsWith("markerAttempts=0 markersVisible=0"),"layout failure carries no prior marker counts");
+  Check(timing.format(1000000).Contains("markerAttempts=0 markersVisible=0 drawWidthMs="),"layout failure carries no prior marker counts");
   markerPositions.failAllocation=true;Check(!draw(rows,"ready",5) && markerCount==0,"position allocation failure clears stale hits");
   markerPositions.failAllocation=false;Check(draw(rows,"ready",5),"position allocation recovers");
   foreach(string status in new[]{"M5保存 LIVE Run 1 / 1件（補完0件）", "M5観測：読込待ち", "M5観測：読取失敗 DB"}){

@@ -446,6 +446,9 @@ public class Layers : Api {
         source = API + strength_batch_fixture() + r'''
 public class Fixture : Api {
  const string __FUNCTION__="execute";
+ const string timerUpdate="update",timerAnalysis="analysis",timerWaveDraw="draw";
+ class TimerTrace { public string phases="";public void markTimer(string phase){phases+=phase+" ";} }
+ TimerTrace eventTiming=new TimerTrace();
  MarketContext marketContext=new MarketContext();Requirements gapRequirements=new Requirements();Logger logger=new Logger();
  Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
@@ -483,6 +486,8 @@ public class Fixture : Api {
   if(test==16)chartController.backgroundEnabled=false;
   if(test==17){gap=true;now=0;}
   execute();
+  if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
+  if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
   Check(comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
   int releases=events.FindAll(value=>value=="release").Count;
   int scopes=(test==1||test==2)?0:1;

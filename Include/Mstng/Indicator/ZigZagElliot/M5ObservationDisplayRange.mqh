@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 
 /**
@@ -27,13 +28,17 @@ public:
             fromTiming.enter(observationSeries, GetMicrosecondCount());
         }
 
-        int total = Bars(fromMarketContext.symbolName, fromMarketContext.timeFrame);
+        int total = DrawChartViewCache::barCount(fromMarketContext.symbolName, fromMarketContext.timeFrame);
         if (fromTiming != NULL) {
             fromTiming.enter(observationChartRange, GetMicrosecondCount());
         }
 
-        int first = (int)ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR);
-        int visible = (int)ChartGetInteger(0, CHART_VISIBLE_BARS);
+        int first = (int)DrawChartViewCache::getInteger(0, CHART_FIRST_VISIBLE_BAR);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationVisibleBars, GetMicrosecondCount());
+        }
+
+        int visible = (int)DrawChartViewCache::getInteger(0, CHART_VISIBLE_BARS);
         if (fromTiming != NULL) {
             fromTiming.enter(observationPrepare, GetMicrosecondCount());
         }
@@ -48,8 +53,8 @@ public:
             fromTiming.enter(observationSeries, GetMicrosecondCount());
         }
 
-        datetime oldest = iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, first);
-        datetime newest = iTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, last);
+        datetime oldest = DrawChartViewCache::barTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, first);
+        datetime newest = DrawChartViewCache::barTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, last);
         if (fromTiming != NULL) {
             fromTiming.enter(observationPrepare, GetMicrosecondCount());
         }

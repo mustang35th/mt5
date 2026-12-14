@@ -4,6 +4,7 @@
 #ifndef MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 #define MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\ElliotLabelPositionCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 
@@ -18,6 +19,9 @@ public:
 
     /** 波動点の参照元時間足。座標と上下移動量を時間足ごとに照合する。 */
     ENUM_TIMEFRAMES labelTimeFrame;
+
+    /** 直前のfitTimeで実測したアンカーから右端までの幅。未計測は0。 */
+    int measuredRightWidth;
 
     /** 取得済みのチャート幅。 */
     long chartWidth;
@@ -41,6 +45,7 @@ public:
         this.labelPositions = NULL;
         this.labelTimeFrame = PERIOD_CURRENT;
         this.pointIndex = -1;
+        this.measuredRightWidth = 0;
         this.chartWidth = 0;
         this.chartHeight = 0;
         this.priceMin = 0.0;
@@ -60,7 +65,7 @@ public:
      */
     bool loadChartWidth() {
         if (!this.chartWidthReady) {
-            this.chartWidthReady = ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0, this.chartWidth);
+            this.chartWidthReady = DrawChartViewCache::getInteger(0, CHART_WIDTH_IN_PIXELS, 0, this.chartWidth);
         }
 
         return this.chartWidthReady;
@@ -71,7 +76,7 @@ public:
      */
     bool loadChartHeight() {
         if (!this.chartHeightReady) {
-            this.chartHeightReady = ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0, this.chartHeight)
+            this.chartHeightReady = DrawChartViewCache::getInteger(0, CHART_HEIGHT_IN_PIXELS, 0, this.chartHeight)
                 && this.chartHeight > 0;
         }
 
@@ -96,8 +101,8 @@ public:
                 return false;
             }
 
-            if (!ChartGetDouble(0, CHART_PRICE_MIN, 0, this.priceMin)
-                    || !ChartGetDouble(0, CHART_PRICE_MAX, 0, this.priceMax)
+            if (!DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0, this.priceMin)
+                    || !DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0, this.priceMax)
                     || this.priceMax <= this.priceMin) {
                 return false;
             }
@@ -248,7 +253,7 @@ public:
         const string fromSymbolName,
         const ENUM_TIMEFRAMES fromTimeFrame
     ) {
-        datetime latestBarTime = iTime(fromSymbolName, fromTimeFrame, 0);
+        datetime latestBarTime = DrawChartViewCache::barTime(fromSymbolName, fromTimeFrame, 0);
         DrawChartTextContext drawContext;
         if (latestBarTime <= 0 || !drawContext.loadChartWidth() || drawContext.chartWidth <= 0
                 || !drawContext.loadPriceRange()) {
@@ -322,6 +327,7 @@ public:
         const bool fromAdjustRightBoundary = true,
         WaveDrawTiming *fromTiming = NULL
     ) {
+        fromContext.measuredRightWidth = 0;
         if (fromReservedRightWidth <= 0 || fromText == "") {
             return true;
         }
@@ -357,6 +363,7 @@ public:
             leftWidth = (int)textWidth / 2 + 2;
         }
 
+        fromContext.measuredRightWidth = rightWidth;
         int maximumX = (int)fromContext.chartWidth - fromReservedRightWidth - rightWidth;
         if (originalX <= maximumX) {
             return true;

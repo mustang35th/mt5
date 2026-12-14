@@ -49,6 +49,9 @@ public class Api {
  public static int creates,deletes,moves,sets,finds,bulk,failProperty=-1,deleteCountdown=-1;
  public static bool failCreate,failMove,failResize,failBulk;
  public static ulong now=1;
+ public const int TERMINAL_SCREEN_DPI=1;
+ public static int dpi=96;
+ public static int TerminalInfoInteger(int property){return dpi;}
  public static int ArraySize<T>(T[] values){return values.Length;}
  public static int ArrayResize<T>(ref T[] values,int count,int reserve=0){
   if(failResize){failResize=false;return -1;}Array.Resize(ref values,count);return count;}
@@ -102,10 +105,11 @@ def fixture():
     value += "}\n"
     cache = "public class Cache : Api {\n"
     cache += "public DrawWaveObjectValue[] requested=new DrawWaveObjectValue[0],applied=new DrawWaveObjectValue[0];\n"
-    cache += "public bool initialized,requestFailed;public ulong lastVerifyTick;\n"
+    cache += "public bool initialized,requestFailed;public ulong lastVerifyTick;public int currentDpi;\n"
     cache += methods(text, (
         ("getPrefix", "static string getPrefix()"), ("begin", "void begin()"),
-        ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\")"),
+        ("addText", "void addText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,double fromPrice,string fromTooltip=\"\",int fromRightWidth=0)"),
+        ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply()"),
@@ -140,6 +144,40 @@ public class Fixture : Api {
 
 
 class WaveObjectCacheTests(unittest.TestCase):
+    def test_only_matching_fully_hidden_labels_reuse_draw_order(self):
+        source = fixture() + SETUP + r'''
+ static bool Reuse(Cache cache,int x=-53,string name="Wave",string font="MS Gothic",int size=12,
+                   int color=10,string text="wave",long time=100,string tip=""){
+  return cache.reuseLeftText(name,font,color,size,text,time,tip,x);
+ }
+ static void Tail(Cache cache){
+  cache.addLine("Line",100,1,200,2,10,STYLE_SOLID,3);
+  cache.addExpansion("FE",100,1,200,2,300,1.5,10,STYLE_DOT,1);
+  Check(cache.apply(),"apply");Ordered("Wave","Line","FE");
+ }
+ public static string Run(){
+  Cache cache=new Cache();cache.begin();Check(!Reuse(cache),"no previous label");
+  cache.addText("Wave","MS Gothic",10,12,"wave",100,1);Tail(cache);
+  cache.begin();Check(!Reuse(cache,-1000),"unmeasured label");
+  cache.addText("Wave","MS Gothic",10,12,"wave",100,1,"",52);Tail(cache);
+  dpi=144;cache.begin();Check(!Reuse(cache),"dpi change");
+  dpi=96;cache.begin();ResetCounts();
+  Check(!Reuse(cache,-52) && !Reuse(cache,-1) && !Reuse(cache,0),"boundary or visible");
+  Check(!Reuse(cache,name:"Other") && !Reuse(cache,font:"Other") && !Reuse(cache,size:13)
+      && !Reuse(cache,color:11) && !Reuse(cache,text:"new") && !Reuse(cache,time:101)
+      && !Reuse(cache,tip:"updated"),"changed label");
+  Check(Reuse(cache) && !Reuse(cache),"same slot only");Tail(cache);
+  Check(Calls()==0,"no moves or suffix recreation");
+  cache.begin();Check(!Reuse(cache,-51),"partially visible");
+  cache.addText("Wave","MS Gothic",10,12,"wave",100,2,"",52);Tail(cache);
+  Check(moves==1 && creates==0 && deletes==0,"position restored in place");
+  cache.invalidate(Name("Wave"));cache.begin();Check(!Reuse(cache),"invalidated label");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
     def test_existence_checks_spread_over_draws_without_skipping_objects(self):
         source = fixture() + SETUP + r'''
  static void Many(Cache cache){

@@ -20,12 +20,16 @@ enum M5ObservationTimingPhase {
     observationMouseSubscription,
     observationDbOpen,
     observationDbCorrection,
+    observationSourceCheck,
+    observationMarkerCheck,
+    observationVisibleBars,
     observationPhaseCount
 };
 
 /**
  * 保存観測更新1回の内訳を保持し、1秒以上の更新を最大60秒に1回報告する。
  * prepareMsはseriesMs・chartRangeMs・mouseMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
+ * 参照元と非描画時のマーカー確認はprepareOtherMs、先頭足と可視本数はchartRangeMsの内数。
  * 描画は要求を送るまでの時間。呼出元で後から実行するパネル描画・再描画は含めない。
  */
 class M5ObservationUpdateTiming {
@@ -116,6 +120,9 @@ public:
         this.logged = true;
         this.lastLogTick = fromTick;
 
+        ulong prepareOther = this.elapsed[observationPrepare] + this.elapsed[observationSourceCheck]
+            + this.elapsed[observationMarkerCheck];
+        ulong chartRange = this.elapsed[observationChartRange] + this.elapsed[observationVisibleBars];
         ulong database = this.elapsed[observationDatabase] + this.elapsed[observationDbOpen]
             + this.elapsed[observationDbCorrection];
         ulong query = this.runMicroseconds + this.sqlMicroseconds + this.restoreMicroseconds;
@@ -126,17 +133,22 @@ public:
 
         return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f mouseMs=%.1f prepareOtherMs=%.1f",
             (double)(fromMicroseconds - this.started) / 1000.0,
-            (double)(this.elapsed[observationPrepare] + this.elapsed[observationSeries]
-                + this.elapsed[observationChartRange] + this.elapsed[observationMouseSubscription]) / 1000.0,
+            (double)(prepareOther + this.elapsed[observationSeries]
+                + chartRange + this.elapsed[observationMouseSubscription]) / 1000.0,
             (double)database / 1000.0,
             (double)this.elapsed[observationRecords] / 1000.0,
             (double)this.elapsed[observationStrength] / 1000.0,
             (double)this.elapsed[observationDraw] / 1000.0,
             this.path, (int)this.viewChanged, fromRecordCount,
             (double)this.elapsed[observationSeries] / 1000.0,
-            (double)this.elapsed[observationChartRange] / 1000.0,
+            (double)chartRange / 1000.0,
             (double)this.elapsed[observationMouseSubscription] / 1000.0,
-            (double)this.elapsed[observationPrepare] / 1000.0)
+            (double)prepareOther / 1000.0)
+            + StringFormat(" sourceCheckMs=%.1f markerCheckMs=%.1f firstBarMs=%.1f visibleBarsMs=%.1f",
+                (double)this.elapsed[observationSourceCheck] / 1000.0,
+                (double)this.elapsed[observationMarkerCheck] / 1000.0,
+                (double)this.elapsed[observationChartRange] / 1000.0,
+                (double)this.elapsed[observationVisibleBars] / 1000.0)
             + StringFormat(" dbOpenMs=%.1f dbRunMs=%.1f dbSqlMs=%.1f dbRestoreMs=%.1f dbCorrectionMs=%.1f dbOtherMs=%.1f",
                 (double)this.elapsed[observationDbOpen] / 1000.0, (double)this.runMicroseconds / 1000.0,
                 (double)this.sqlMicroseconds / 1000.0, (double)this.restoreMicroseconds / 1000.0,

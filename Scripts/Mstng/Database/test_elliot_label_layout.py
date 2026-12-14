@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 from test_wave_draw_timing import label_fixture
 from test_m5_observation_marker_rates import position_cache_fixture
@@ -12,13 +13,17 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def label_cache_fixture():
     source = (DRAW / "ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
-    prepare = method(source, "begin")
+    prepare = direct_view_reads(method(source, "begin"))
     prepare = re.sub(r'(ChartGetInteger\(.*?, 0, )(\w+)\)', r'\1out \2)', prepare)
     project = method(source, "project").replace("this.points.get(i, fromTime, fromPrice, fromX, fromY)",
                                                "this.points.get(i, fromTime, fromPrice, ref fromX, ref fromY)")
-    project = project.replace("ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY)",
+    project = project.replace("this.projectPoint(fromTime, fromPrice, fromX, fromY)",
+                              "this.projectPoint(fromTime, fromPrice, out fromX, out fromY)")
+    point = method(source, "projectPoint").replace("ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY)",
                               "ChartTimePriceToXY(0, 0, fromTime, fromPrice, out fromX, out fromY)")
     offset = method(source, "offsetPrice").replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
+    offset = offset.replace("calculateRowPrice(targetY, fromPrice)", "calculateRowPrice(targetY, out fromPrice)")
+    prepare_scale = method(source, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     capacity = re.search(r'ElliotLabelOffset offsets\[(\d+)\]', source)[1]
     slots = re.search(r'int rowKeys\[(\d+)\]', source)[1]
     price_range = method(source, "getPriceRange").replace("fromMinimum, fromMaximum)", "ref fromMinimum, ref fromMaximum)")
@@ -47,7 +52,22 @@ public class LabelPositions : Chart {
  bool ChartGetInteger(int chart,int field,int window,out long value){value=field==1?width:height;return true;}
  public void clear(){
 ''' + method(source, "clear") + r'''}
- public void begin(){
+ int scaleMatches,firstRow,lastRow;
+ double topPrice,rowStep;
+ const int _Digits=3;
+ const double _Point=0.001;
+ bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+ void preparePriceScale(){
+''' + prepare_scale + r'''}
+ void verifyRowPrice(int fromRow,double fromPrice){
+''' + method(source, "verifyRowPrice").replace("MathMin(", "Math.Min(").replace("MathMax(", "Math.Max(") + r'''}
+ bool calculateRowPrice(int fromRow,out double fromPrice){
+  fromPrice=0;
+''' + method(source, "calculateRowPrice").replace("MathAbs(", "Math.Abs(") + r'''}
+ WaveDrawTiming timing;
+ bool projectPoint(long fromTime,double fromPrice,out int fromX,out int fromY){
+''' + point + r'''}
+ public void begin(WaveDrawTiming fromTiming=null){
 ''' + prepare + r'''}
  public bool project(long fromTime,double fromPrice,ref int fromX,ref int fromY,ref int fromIndex,int fromTimeFrame=0){
 ''' + project + r'''}
@@ -67,7 +87,7 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         offset = method(source, "loadOffsetPrice").replace("NULL", "null")
         offset = offset.replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
         offset = offset.replace("fromDistance, fromPrice)", "fromDistance, out fromPrice)")
-        price_range = method(source, "loadPriceRange").replace("NULL", "null")
+        price_range = direct_view_reads(method(source, "loadPriceRange")).replace("NULL", "null")
         price_range = price_range.replace("this.chartHeight, this.priceMin, this.priceMax)", "ref this.chartHeight, ref this.priceMin, ref this.priceMax)")
         price_range = re.sub(r'(ChartGetDouble\(.*?, 0, )(this\.\w+)\)', r'\1out \2)', price_range)
         anchor = method(source, "loadAnchorX").replace("fromX, ignoredY)", "out fromX, out ignoredY)")
@@ -85,12 +105,16 @@ using datetime=System.Int64;
 public class Chart {
  public static int projections,measurements,inverse,subwindow;
  public static bool failInverse;
+ public static double axisTop,axisStep;
+ public static double NormalizeDouble(double value,int digits){return Math.Round(value,digits,MidpointRounding.AwayFromZero);}
  public static bool fail;
  public static bool ChartTimePriceToXY(int chart,int window,long time,double price,out int x,out int y){
-  projections++;x=(int)time;y=(int)price;return !fail;
+  Api.clock+=2000;projections++;x=(int)time;y=(int)price;return !fail;
  }
  public static bool ChartXYToTimePrice(int chart,int x,int y,out int window,out long time,out double price){
-  inverse++;window=subwindow;time=x;price=y;return !failInverse;
+  Api.clock+=3000;inverse++;window=subwindow;time=x;price=y;
+  if(axisStep>0)price=NormalizeDouble(axisTop-y*axisStep,3);
+  return !failInverse;
  }
  public static bool TextGetSize(string text,out uint width,out uint height){
   measurements++;width=100;height=12;return true;
@@ -104,7 +128,7 @@ public class Context : Chart {
 ''' + offset + r'''}
 
  bool pointReady;long pointTime;double pointPrice;int pointX,pointY;
- public int chartWidth=1000;public long chartHeight=501;public double priceMin=0,priceMax=500,pricePerPixel;
+ public int chartWidth=1000,measuredRightWidth;public long chartHeight=501;public double priceMin=0,priceMax=500,pricePerPixel;
  public bool loadChartWidth(){return true;}public bool loadChartHeight(){return chartHeightReady=rangeReady;}
  const int CHART_PRICE_MIN=1,CHART_PRICE_MAX=2;
  public bool rangeReady=true,priceRangeReady,chartHeightReady;public int rangeReads;
@@ -152,6 +176,20 @@ public class Fixture : Chart {
  }
  void CheckCache(){
   var cache=new LabelPositions();
+  var timing=new WaveDrawTiming();timing.begin(true);cache.begin(timing);
+  var measured=new Context{labelPositions=cache};
+  DrawPrice(1,200,-1,12,0,measured);
+  DrawPrice(2,200,-1,12,0,measured);
+  DrawPrice(1,200,-1,12,0,measured);
+  timing.keepPeak();
+  Check(timing.takeLog().Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"skip point and row cache hits");
+  failInverse=true;timing.begin(false);cache.begin(timing);
+  DrawPrice(3,250,-1,12,0,measured);
+  failInverse=false;fail=true;
+  DrawPrice(4,250,-1,12,0,measured);
+  fail=false;timing.keepPeak();
+  Check(timing.takeLog().Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"include failed calls");
+  cache.clear();
   DrawBatch(cache,500,500);
   DrawBatch(cache,500,0);
   DrawBatch(cache,500,0,-2,1);
@@ -212,6 +250,49 @@ public class Fixture : Chart {
   cache.begin();context=new Context{labelPositions=cache};DrawPrice(700,250,-1,12,0,context);
   Check(projections==2,"unused slot recovered next draw");
  }
+ void CheckPriceScale(){
+  var cache=new LabelPositions{height=470};
+  cache.points.prices[1]=161.32;cache.points.prices[2]=161.51;
+  axisTop=161.51;axisStep=(axisTop-161.32)/470;
+  double value;cache.begin();inverse=0;
+  // USDJPY M5 main window. Check the two edges first, then the remaining rows.
+  Check(cache.offsetPrice(-1,10,-12,12,out value) && value==161.510,"first row");
+  Check(cache.offsetPrice(-1,10,481,-12,out value) && value==161.320,"last row");
+  for(int row=1;row<469;row++){
+   Check(cache.offsetPrice(-1,55,row-12,12,out value) && value==NormalizeDouble(161.51-0.19*row/470,3),"all rows");
+  }
+  Check(inverse==3,"three real samples suffice across the visible scale");
+  Check(cache.offsetPrice(-1,-1,155,0,out value) && cache.offsetPrice(-1,10,471,0,out value) && inverse==5,"outside always uses API");
+  cache.begin();inverse=0;
+  for(int row=20;row<25;row++)cache.offsetPrice(-1,10,row,0,out value);
+  Check(inverse==5,"clustered matches do not validate the scale");
+  axisTop+=0.01;
+  cache.offsetPrice(-1,10,300,0,out value);
+  axisTop-=0.01;
+  cache.offsetPrice(-1,10,310,0,out value);
+  cache.offsetPrice(-1,10,320,0,out value);
+  Check(inverse==8,"a mismatch disables interpolation until next draw");
+  cache.height=400;axisTop=1.2;axisStep=0.0005;
+  cache.points.prices[1]=1.0;cache.points.prices[2]=axisTop;cache.begin();inverse=0;
+  for(int row=0;row<=200;row+=100)cache.offsetPrice(-1,10,row,0,out value);
+  Check(cache.offsetPrice(-1,10,102,0,out value) && value==1.149 && inverse==3,"new scale validated");
+  Check(cache.offsetPrice(-1,10,101,0,out value) && inverse==4,"rounding boundary needs API");
+  Check(cache.offsetPrice(-1,10,250,0,out value) && inverse==5,"extend the verified range only via API");
+  Check(cache.offsetPrice(-1,10,230,0,out value) && inverse==5,"interpolate inside verified range");
+  cache.height=1024;axisStep=0.001;cache.points.prices[1]=0.176;cache.begin();inverse=0;
+  foreach(int row in new[]{0,512,0,250})cache.offsetPrice(-1,10,row,0,out value);
+  Check(inverse==4,"slot collisions cannot qualify two rows as three samples");
+  cache.height=400;axisStep=0.0005;cache.points.prices[1]=1.0;
+  for(int mode=0;mode<3;mode++){
+   cache.points.failRead=mode==0;cache.begin();inverse=0;
+   failInverse=mode==1;if(mode==2){subwindow=1;}
+   cache.offsetPrice(-1,10,0,0,out value);
+   failInverse=false;subwindow=0;
+   for(int row=50;row<=300;row+=50)cache.offsetPrice(-1,10,row,0,out value);
+   Check(inverse==7,"invalid range, failed API or subwindow disables scale");
+  }
+  axisStep=0;
+ }
  void CheckSharedRows(){
   var cache=new LabelPositions{height=1025};cache.points.prices[1]=10;cache.points.prices[2]=522;
   cache.begin();inverse=0;
@@ -250,6 +331,7 @@ public class Fixture : Chart {
     "fallback uses the active chart price scale");
  }
  public string Run(){
+  CheckPriceScale();inverse=0;
   drawProperties=this;var context=new Context();int x,y;
   for(long i=1;i<=500;i++){
    long time=i;
@@ -261,8 +343,11 @@ public class Fixture : Chart {
   Check(context.loadPoint(500,250,out x,out y) && y==250 && projections==501,"price change");
   long stamp=975;
   Check(context.loadPoint(stamp,250,out x,out y) && Fit(ref stamp,238,context) && stamp==848,"center anchored edge");
+  Check(context.measuredRightWidth==52,"measured half width includes rounding margin");
   stamp=1000;Check(!Fit(ref stamp,238,context) && measurements==501,"offscreen anchor");
-  stamp=975;Check(Fit(ref stamp,238,context,false) && stamp==975 && measurements==501,"history skips width");
+  Check(context.measuredRightWidth==0,"hidden label cannot inherit previous width");
+  stamp=500;Check(Fit(ref stamp,238,context) && context.measuredRightWidth==52,"new measured label");
+  stamp=975;Check(Fit(ref stamp,238,context,false) && stamp==975 && measurements==502 && context.measuredRightWidth==0,"history skips width");
   fail=true;Check(!context.loadPoint(600,200,out x,out y),"failure");
   Check(DrawPrice(600,200,-1,12,0,context)==212,"price range fallback");
   stamp=600;Check(!Fit(ref stamp,212,context),"do not reuse stale projection");

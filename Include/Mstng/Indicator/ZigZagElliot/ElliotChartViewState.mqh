@@ -7,6 +7,8 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_ELLIOT_CHART_VIEW_STATE_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_ELLIOT_CHART_VIEW_STATE_MQH
 
+#include <Mstng\Draw\DrawChartViewCache.mqh>
+
 /**
  * 波動とEMAのラベルを横方向に配置したときのチャート条件。
  * 取得に失敗した場合は前回の正常値を更新せず、次回の取得で再判定する。
@@ -61,29 +63,29 @@ struct ElliotChartViewState {
         this.minimumPrice = 0.0;
         this.maximumPrice = 0.0;
 
-        if (!ChartGetInteger(0, CHART_WIDTH_IN_PIXELS, 0, this.width)
-                || !ChartGetInteger(0, CHART_FIRST_VISIBLE_BAR, 0, this.firstVisibleBar)
-                || !ChartGetInteger(0, CHART_VISIBLE_BARS, 0, this.visibleBars)
-                || !ChartGetInteger(0, CHART_SCALE, 0, this.scale)
-                || !ChartGetInteger(0, CHART_SHIFT, 0, this.chartShift)
-                || !ChartGetInteger(0, CHART_SCALEFIX_11, 0, this.scaleFix11)
-                || !ChartGetInteger(0, CHART_SCALE_PT_PER_BAR, 0, this.scalePointsPerBar)
+        if (!DrawChartViewCache::getInteger(0, CHART_WIDTH_IN_PIXELS, 0, this.width)
+                || !DrawChartViewCache::getInteger(0, CHART_FIRST_VISIBLE_BAR, 0, this.firstVisibleBar)
+                || !DrawChartViewCache::getInteger(0, CHART_VISIBLE_BARS, 0, this.visibleBars)
+                || !DrawChartViewCache::getInteger(0, CHART_SCALE, 0, this.scale)
+                || !DrawChartViewCache::getInteger(0, CHART_SHIFT, 0, this.chartShift)
+                || !DrawChartViewCache::getInteger(0, CHART_SCALEFIX_11, 0, this.scaleFix11)
+                || !DrawChartViewCache::getInteger(0, CHART_SCALE_PT_PER_BAR, 0, this.scalePointsPerBar)
                 || this.width <= 0 || this.firstVisibleBar < 0 || this.visibleBars <= 0) {
             return false;
         }
 
-        if (this.chartShift != 0 && !ChartGetDouble(0, CHART_SHIFT_SIZE, 0, this.shiftSize)) {
+        if (this.chartShift != 0 && !DrawChartViewCache::getDouble(0, CHART_SHIFT_SIZE, 0, this.shiftSize)) {
             return false;
         }
 
         if ((this.scaleFix11 != 0 || this.scalePointsPerBar != 0)
-                && (!ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS, 0, this.height)
-                    || !ChartGetDouble(0, CHART_PRICE_MIN, 0, this.minimumPrice)
-                    || !ChartGetDouble(0, CHART_PRICE_MAX, 0, this.maximumPrice))) {
+                && (!DrawChartViewCache::getInteger(0, CHART_HEIGHT_IN_PIXELS, 0, this.height)
+                    || !DrawChartViewCache::getDouble(0, CHART_PRICE_MIN, 0, this.minimumPrice)
+                    || !DrawChartViewCache::getDouble(0, CHART_PRICE_MAX, 0, this.maximumPrice))) {
             return false;
         }
 
-        this.latestBarTime = iTime(fromSymbol, fromTimeFrame, 0);
+        this.latestBarTime = DrawChartViewCache::barTime(fromSymbol, fromTimeFrame, 0);
         this.valid = true;
 
         return true;

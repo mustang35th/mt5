@@ -56,6 +56,12 @@ struct DrawWaveObjectValue {
     /** 文字のフォント。 */
     string font;
 
+    /** アンカーから右端までの実測幅。未計測は0。 */
+    int rightWidth;
+
+    /** 文字幅の計測時の画面DPI。 */
+    int textDpi;
+
     /** 全設定の送信に成功した場合true。 */
     bool valid;
 };
@@ -86,6 +92,7 @@ public:
      * 次回の描画要求を準備する。
      */
     void begin() {
+        this.currentDpi = (int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
         this.requestFailed = ArrayResize(this.requested, 0) != 0;
         if (!this.initialized) {
             this.initialized = ObjectsDeleteAll(0, getPrefix(), 0, -1) >= 0;
@@ -98,7 +105,7 @@ public:
      */
     void addText(const string fromName, const string fromFont, const color fromColor,
             const int fromSize, const string fromText, const datetime fromTime, const double fromPrice,
-            const string fromTooltip = "") {
+            const string fromTooltip = "", const int fromRightWidth = 0) {
         DrawWaveObjectValue value;
         ZeroMemory(value);
         value.name = getPrefix() + fromName;
@@ -108,9 +115,37 @@ public:
         value.size = fromSize;
         value.text = fromText;
         value.tooltip = fromTooltip;
+        value.rightWidth = fromRightWidth;
+        value.textDpi = this.currentDpi;
         value.timeFrom = fromTime;
         value.priceFrom = fromPrice;
         this.add(value);
+    }
+
+    /**
+     * 前回と同じ波動文字が左端まで届かない場合、前回の配置を描画順ごと維持する。
+     * 画面に一部でも戻ったときは通常の上下位置と右端の計算に戻す。
+     *
+     * @return 前回の要求を再登録した場合true。
+     */
+    bool reuseLeftText(const string fromName, const string fromFont, const color fromColor,
+            const int fromSize, const string fromText, const datetime fromTime, const string fromTooltip,
+            const int fromPointX) {
+        int index = ArraySize(this.requested);
+        if (index >= ArraySize(this.applied) || !this.applied[index].valid
+                || this.applied[index].type != OBJ_TEXT || this.applied[index].rightWidth <= 0
+                || fromPointX >= -this.applied[index].rightWidth
+                || this.currentDpi <= 0 || this.applied[index].textDpi != this.currentDpi
+                || this.applied[index].timeFrom != fromTime || this.applied[index].size != fromSize
+                || this.applied[index].drawColor != fromColor || this.applied[index].font != fromFont
+                || this.applied[index].name != getPrefix() + fromName
+                || this.applied[index].text != fromText || this.applied[index].tooltip != fromTooltip) {
+            return false;
+        }
+
+        this.add(this.applied[index]);
+
+        return true;
     }
 
     /**
@@ -251,6 +286,9 @@ public:
     }
 
 private:
+    /** 今回の描画で文字幅の照合に使う画面DPI。 */
+    int currentDpi;
+
     /** 初回の残存要素の削除が完了した場合true。 */
     bool initialized;
 

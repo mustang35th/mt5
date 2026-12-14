@@ -745,6 +745,13 @@ protected:
                 
                 datetime drawDatetime = zigZagPoint.barTime;
                 WaveDrawTiming::markLabel(fromTiming, waveLabelText);
+                if (positioned && pointX < 0 && this.reservedRightWidth > 0 && this.waveObjectCache != NULL
+                        && this.waveObjectCache.reuseLeftText(objectName, drawProperties.elliotFontFace,
+                            label.fontColor, fontSize, label.text, drawDatetime, label.tooltip, pointX)) {
+                    WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
+                    continue;
+                }
+
                 double drawPrice = ElliotWaveLabelPosition::getDrawPrice(drawDatetime, zigZagPoint.rate,
                     label.level, fontSize, fromEdgeLane, fromContext, this.drawProperties,
                     this.clampVertical, this.layoutHigherTimeFrameDisplayCount);
@@ -764,7 +771,8 @@ protected:
 
                 if (this.waveObjectCache != NULL) {
                     this.waveObjectCache.addText(objectName, drawProperties.elliotFontFace,
-                        label.fontColor, fontSize, label.text, drawDatetime, drawPrice, label.tooltip);
+                        label.fontColor, fontSize, label.text, drawDatetime, drawPrice, label.tooltip,
+                        fromContext.measuredRightWidth);
                 } else {
                     DrawUtil::setText(objectName, drawProperties.elliotFontFace,
                         label.fontColor, fontSize, label.text, drawDatetime, drawPrice);

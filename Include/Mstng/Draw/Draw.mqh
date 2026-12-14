@@ -174,7 +174,7 @@ public:
             fromSimpleElliotInfo,
             fromElliotHigherTimeFrameDisplayCount
         );
-        this.labelPositions.begin();
+        this.labelPositions.begin(fromTiming);
         drawElliot.setLabelPositions(GetPointer(this.labelPositions));
         drawElliot.setReservedRightWidth(
             DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12

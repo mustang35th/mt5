@@ -8,6 +8,7 @@ separately with MetaEditor.
 import re
 import unittest
 
+from test_chart_view_cache import chart_view_fixture
 from test_m5_observation_history_reader import (
     ROOT, block_end, code_only, method, run_csharp, table_fixture, extracted_methods,
     table_layout_fixture, frame_fixture, strength_fixture, DRAWER, SAVED_ADAPTER, parent_fixture,
@@ -52,6 +53,7 @@ def scoped_class_fixture(source, name):
     body = re.sub(r"\bDrawElliotPanel\s*\*", "DrawElliotPanel ", body)
     body = re.sub(r"\bDrawChartRedrawBatch\s+(\w+)\s*;",
                   r"DrawChartRedrawBatch \1 = new DrawChartRedrawBatch();", body)
+    body = body.replace("DrawChartViewCache viewCache;", "DrawChartViewCache viewCache=new DrawChartViewCache();")
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|" + name + r")\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
@@ -387,7 +389,7 @@ def panel_fixture():
                 next_value = int(parts[1].strip())
             constants.append(f"public const int {parts[0].strip()}={next_value};")
             next_value += 1
-    return statistics_fixture() + h4_reference_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
+    return chart_view_fixture() + statistics_fixture() + h4_reference_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
 
 
 def table_renderer_fixture():
@@ -726,7 +728,10 @@ public class LayoutFixture : MqlApi {
     public static string Run() {
         DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");ElliotPanelData data=Data("USDJPY");
         panel.updateLive(data);ResetCounts();
+        ChartViewApi.integerCalls=0;
         using(ZigZagElliotDrawBatch outer=new ZigZagElliotDrawBatch(panel)) {
+            DrawChartViewCache.getInteger(0,CHART_WIDTH_IN_PIXELS);
+            DrawChartViewCache.getInteger(0,CHART_HEIGHT_IN_PIXELS);
             data.frames[6].row.mainWave="4";panel.updateLive(data);panel.draw();DrawChartRedrawBatch.request();
             using(ZigZagElliotDrawBatch inner=new ZigZagElliotDrawBatch(panel)) {
                 data.frames[6].row.mainWave="5";panel.updateLive(data);panel.draw();DrawChartRedrawBatch.request(42);
@@ -742,6 +747,7 @@ public class LayoutFixture : MqlApi {
         Check(DrawPasses==1 && RedrawCalls==1,"destruction after explicit finish does not redraw again");
         ResetCounts();EarlyReturn(panel);
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"early return flushes pending panel and redraw requests in order");
+        Check(ChartViewApi.integerCalls==4,"outer and early return each fetch sizes once including deferred panel draw");
         ResetCounts();using(ZigZagElliotDrawBatch empty=new ZigZagElliotDrawBatch(panel)) {}
         Check(DrawPasses==0 && RedrawCalls==0,"an event without changes performs no rendering");
         ResetCounts();using(DrawChartRedrawBatch batch=new DrawChartRedrawBatch()) {
@@ -816,6 +822,9 @@ public class EventDependency : MqlApi {
 }
 ''' + interaction_fixture + r'''
 public class EventFixture : MqlApi {
+    const int timerSavedDisplay=0;
+    class TimerTrace { public void markTimer(int phase){} }
+    TimerTrace eventTiming=new TimerTrace();
     public static ulong now;
     public int savedInteractionCalls;
     void recordSavedPanelInteraction() { savedInteractionCalls++; }

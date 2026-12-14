@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, extracted_methods, method, run_csharp, marker_hit_fixture
 from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
@@ -9,6 +10,7 @@ from test_m5_observation_update_timing import TIMING_API, draw_timing_class
 def position_cache_fixture():
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange"))
+    methods = direct_view_reads(methods)
     methods += 'public long getBarTime(int fromIndex){' + method(source, "getBarTime") + '}'
     methods = methods.replace("double fromMinimum, double fromMaximum", "ref double fromMinimum, ref double fromMaximum")
     methods = methods.replace("ArrayFree(this.points)", "this.points=new MarkerProjection[0]")

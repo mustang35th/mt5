@@ -9,6 +9,7 @@
 #ifndef __DRAW_ELLIOT_VERTICAL_FIT_MQH__
 #define __DRAW_ELLIOT_VERTICAL_FIT_MQH__
 
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
@@ -188,6 +189,7 @@ public:
             return true;
         }
 
+        DrawChartViewCache::invalidate();
         bool isRestored = true;
 
         if (!ChartSetInteger(this.chartId, CHART_SCALEFIX, false)) {
@@ -414,9 +416,9 @@ private:
             bool fromChartViewReady = false
     ) {
         if (!fromChartViewReady) {
-            toFirstVisibleBar = (int)ChartGetInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
-            toVisibleBars = (int)ChartGetInteger(this.chartId, CHART_VISIBLE_BARS, 0);
-            toChartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+            toFirstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
+            toVisibleBars = (int)DrawChartViewCache::getInteger(this.chartId, CHART_VISIBLE_BARS, 0);
+            toChartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         }
 
         if (toFirstVisibleBar < 0 || toVisibleBars <= 0 || toChartHeight <= 0) {
@@ -657,7 +659,8 @@ private:
             return false;
         }
 
-        double currentMin = ChartGetDouble(this.chartId, CHART_PRICE_MIN, 0);
+        double currentMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
+        DrawChartViewCache::invalidate();
 
         if (!ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false)) {
             this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX_11 failed");
@@ -716,11 +719,11 @@ private:
      * @return 変化した場合true
      */
     bool isChartViewChanged(int &toFirstVisibleBar, int &toVisibleBars, int &toChartHeight) {
-        toFirstVisibleBar = (int)ChartGetInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
-        toVisibleBars = (int)ChartGetInteger(this.chartId, CHART_VISIBLE_BARS, 0);
-        toChartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        double priceMin = ChartGetDouble(this.chartId, CHART_PRICE_MIN, 0);
-        double priceMax = ChartGetDouble(this.chartId, CHART_PRICE_MAX, 0);
+        toFirstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
+        toVisibleBars = (int)DrawChartViewCache::getInteger(this.chartId, CHART_VISIBLE_BARS, 0);
+        toChartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        double priceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
+        double priceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
 
         if (toFirstVisibleBar != this.lastFirstVisibleBar
                 || toVisibleBars != this.lastVisibleBars
@@ -759,8 +762,8 @@ private:
         this.lastFirstVisibleBar = fromFirstVisibleBar;
         this.lastVisibleBars = fromVisibleBars;
         this.lastChartHeight = fromChartHeight;
-        this.lastPriceMin = ChartGetDouble(this.chartId, CHART_PRICE_MIN, 0);
-        this.lastPriceMax = ChartGetDouble(this.chartId, CHART_PRICE_MAX, 0);
+        this.lastPriceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
+        this.lastPriceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
         this.lastPoint = SymbolInfoDouble(fromElliotAll.marketContext.symbolName, SYMBOL_POINT);
     }
 

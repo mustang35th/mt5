@@ -11,6 +11,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\DrawCachedLabel.mqh>
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\ElliotPanelSavedAdapter.mqh>
@@ -408,9 +409,10 @@ private:
         this.markerPositions.reset();
         this.drawingSucceeded = true;
         ulong phaseStarted = GetMicrosecondCount();
-        int width = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        int height = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        int width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLayout, phaseStarted);
+        int height = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerHeight, phaseStarted);
         this.chartWidth = width;
         this.chartHeight = height;
         if (width <= 0 || height <= 0) {
@@ -499,7 +501,7 @@ private:
         // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
         ulong phaseStarted = GetMicrosecondCount();
         this.checkMarkerObjects();
-        M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
+        M5ObservationDrawTiming::record(fromTiming, markerCheck, phaseStarted);
         for (int i = 0; i < this.markerPositions.getCount(); i++) {
             int markerIndex = this.markerPositions.getRecordIndex(i);
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,

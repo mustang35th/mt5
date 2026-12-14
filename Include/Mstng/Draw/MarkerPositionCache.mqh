@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_MARKER_POSITION_CACHE_MQH
 #define MSTNG_DRAW_MARKER_POSITION_CACHE_MQH
 
+#include <Mstng\Draw\DrawChartViewCache.mqh>
+
 /**
  * 変換に成功した基準点。表示範囲判定と上下位置補正を行う前の座標を保持する。
  */
@@ -143,15 +145,15 @@ private:
         double shiftSize = 0.0;
         double minimum = 0.0;
         double maximum = 0.0;
-        if (!ChartGetInteger(fromChartId, CHART_FIRST_VISIBLE_BAR, 0, first)
-                || !ChartGetInteger(fromChartId, CHART_VISIBLE_BARS, 0, visible)
-                || !ChartGetInteger(fromChartId, CHART_SCALE, 0, scale)
-                || !ChartGetInteger(fromChartId, CHART_SHIFT, 0, shift)
-                || !ChartGetInteger(fromChartId, CHART_SCALEFIX_11, 0, scaleFix)
-                || !ChartGetInteger(fromChartId, CHART_SCALE_PT_PER_BAR, 0, scalePoints)
-                || (shift != 0 && !ChartGetDouble(fromChartId, CHART_SHIFT_SIZE, 0, shiftSize))
-                || !ChartGetDouble(fromChartId, CHART_PRICE_MIN, 0, minimum)
-                || !ChartGetDouble(fromChartId, CHART_PRICE_MAX, 0, maximum)
+        if (!DrawChartViewCache::getInteger(fromChartId, CHART_FIRST_VISIBLE_BAR, 0, first)
+                || !DrawChartViewCache::getInteger(fromChartId, CHART_VISIBLE_BARS, 0, visible)
+                || !DrawChartViewCache::getInteger(fromChartId, CHART_SCALE, 0, scale)
+                || !DrawChartViewCache::getInteger(fromChartId, CHART_SHIFT, 0, shift)
+                || !DrawChartViewCache::getInteger(fromChartId, CHART_SCALEFIX_11, 0, scaleFix)
+                || !DrawChartViewCache::getInteger(fromChartId, CHART_SCALE_PT_PER_BAR, 0, scalePoints)
+                || (shift != 0 && !DrawChartViewCache::getDouble(fromChartId, CHART_SHIFT_SIZE, 0, shiftSize))
+                || !DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MIN, 0, minimum)
+                || !DrawChartViewCache::getDouble(fromChartId, CHART_PRICE_MAX, 0, maximum)
                 || first < 0 || visible <= 0 || maximum <= minimum) {
             return "";
         }

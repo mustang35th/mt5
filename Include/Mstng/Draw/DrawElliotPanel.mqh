@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\ElliotPanelControls.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelDetailView.mqh>
@@ -334,8 +335,8 @@ public:
 
         this.previousPanelWidth = this.panelWidth;
         this.previousPanelHeight = this.panelHeight;
-        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        int chartHeight = (int)ChartGetInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         ElliotPanelLayout layout;
         bool sizeAvailable = layout.setChartSize(chartWidth,
             chartHeight - this.bottomReservedHeight, this.topOffset);

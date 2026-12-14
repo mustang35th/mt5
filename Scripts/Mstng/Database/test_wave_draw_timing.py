@@ -17,6 +17,10 @@ def timing_fixture(path, name, enum):
     values = re.search(r'enum ' + enum + r'\s*\{([^}]+)\}', source)[1].split(',')
     constants = ','.join(f'{key.strip()}={index}' for index, key in enumerate(values))
     body = csharp_class(path, name).replace(enum, 'int')
+    if name == 'WaveDrawTiming':
+        stats = source[source.index('struct WaveCoordinateTiming'):source.index('};', source.index('struct WaveCoordinateTiming')) + 1]
+        stats = re.sub(r'^    (long|ulong|void) ', r'    public \1 ', stats, flags=re.M).replace('const ulong', 'ulong')
+        body = stats + '\n' + re.sub(r'ZeroMemory\((this\.\w+)\);', r'\1 = new WaveCoordinateTiming();', body)
     body = re.sub(r'ulong (\w+)\[(\w+)\];', r'ulong[] \1=new ulong[\2];', body)
     body = re.sub(r'static (void|ulong) (\w+)\(WaveDrawTiming \*', r'public static \1 \2(WaveDrawTiming ', body)
     return ' public const int ' + constants + ';\n', body.replace('NULL', 'null')
@@ -54,6 +58,7 @@ public class Fixture : Api {
  public string Run(){
   WaveDrawTiming.mark(null,waveDrawCleanup);
   WaveDrawTiming.markLabel(null,waveLabelPoint);WaveDrawTiming.finishFrame(null,0,true);
+  WaveDrawTiming.finishConversion(null,WaveDrawTiming.startConversion(null),false);
   Check(reads==0,"disabled clock");
   Draw(true,999999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
   Draw(true,1000000);
@@ -88,10 +93,14 @@ public class Fixture : Api {
   clock+=10000;WaveDrawTiming.markLabel(timing,waveLabelPrepare);
   for(int i=0;i<3;i++){
    clock+=1000;ulong start=WaveDrawTiming.markLabel(timing,waveLabelLookup);
-   clock+=2000;WaveDrawTiming.markLabel(timing,waveLabelPoint);
+   ulong projection=WaveDrawTiming.startConversion(timing);
+   clock+=(ulong)(i+1)*500;WaveDrawTiming.finishConversion(timing,projection,false);
+   clock+=2000-(ulong)(i+1)*500;WaveDrawTiming.markLabel(timing,waveLabelPoint);
    clock+=3000;WaveDrawTiming.markLabel(timing,waveLabelText);
    clock+=4000;WaveDrawTiming.markLabel(timing,waveLabelParent);
-   clock+=5000;WaveDrawTiming.markLabel(timing,waveLabelVertical);
+   ulong inverse=WaveDrawTiming.startConversion(timing);
+   clock+=4000;WaveDrawTiming.finishConversion(timing,inverse,true);
+   clock+=1000;WaveDrawTiming.markLabel(timing,waveLabelVertical);
    clock+=6000;WaveDrawTiming.markLabel(timing,waveLabelRight);
    clock+=7000;WaveDrawTiming.markLabel(timing,waveLabelMeasure);
    clock+=8000;WaveDrawTiming.markLabel(timing,waveLabelRight);
@@ -107,8 +116,10 @@ public class Fixture : Api {
   WaveDrawTiming.mark(timing,waveDrawElliot);
   string text=timing.takeLog();
   Check(text.Contains("elliotMs=152.0 horizontalMs=900.0"),"outer phase");
-  Check(text.EndsWith("ElliotLabelDetail(prepareMs=10.0 lookupMs=3.0 pointMs=6.0 textMs=9.0 parentMs=12.0 verticalMs=15.0 measureMs=21.0 rightMs=42.0 registerMs=27.0 otherMs=7.0 higherMs=90.0 currentMs=45.0)"),"nested phases");
+  Check(text.Contains("ElliotLabelDetail(prepareMs=10.0 lookupMs=3.0 pointMs=6.0 textMs=9.0 parentMs=12.0 verticalMs=15.0 measureMs=21.0 rightMs=42.0 registerMs=27.0 otherMs=7.0 higherMs=90.0 currentMs=45.0)"),"nested phases");
+  Check(text.EndsWith("LabelConversion(projectCalls=3 projectMs=3.0 projectMaxMs=1.5 inverseCalls=3 inverseMs=12.0 inverseMaxMs=4.0)"),"same peak, totals and maximum per call");
   timing.keepPeak();text=timing.takeLog();
+  Check(text.EndsWith("LabelConversion(projectCalls=0 projectMs=0.0 projectMaxMs=0.0 inverseCalls=0 inverseMs=0.0 inverseMaxMs=0.0)"),"conversion reset");
   Check(text.Contains("pointMs=5.0 textMs=0.0") && text.Contains("higherMs=0.0 currentMs=0.0"),"reset");
   return "PASS";
  }
@@ -119,6 +130,7 @@ public class Fixture : Api {
     def test_production_phase_boundaries_and_flush(self):
         controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         draw = method((DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig'), 'drawAll')
+        self.assertIn('this.labelPositions.begin(fromTiming)', draw)
         self.assertIn('this.redraw(fromElliotAll, true)', method(controller, 'drawAll'))
         redraw = method(controller, 'redraw')
         self.assertIn('if (this.slowTimingEnabled)', redraw)

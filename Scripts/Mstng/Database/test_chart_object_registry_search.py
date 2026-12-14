@@ -41,6 +41,46 @@ public class Fixture : MqlApi {
 ''')
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
+    def test_distributed_audit_resumes_after_time_budget_and_compaction(self):
+        api = API.replace('public class MqlApi {',
+                          'public class MqlApi { public static ulong Cost; public static List<string> Finds=new List<string>();')
+        api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;',
+                          'Finds.Add(name);DrawChartObjectRegistry.registryMicros+=Cost;return Objects.ContainsKey(name) ? 0 : -1;')
+        source = ('using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n'
+                  + api + registry_fixture() + r'''
+public class Fixture : MqlApi {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static void Expect(string names){
+  Check(String.Join(",",Finds)==names,"expected "+names+" got "+String.Join(",",Finds));Finds.Clear();
+ }
+ public static string Run(){
+  var registry=new DrawChartObjectRegistry(true);registry.begin(0);
+  foreach(string name in new[]{"A","B","C","D"})registry.ensure(name,OBJ_LABEL);
+  registry.finish();ObjectDelete(0,"B");Finds.Clear();
+  DrawChartObjectRegistry.registryTick+=8000;Cost=2500;
+  Check(registry.refreshExistingObjects(true),"missing on the 5ms boundary");Expect("A,B");
+  registry.begin(0);Check(!registry.refreshExistingObjects(true),"no second slice on redraw");
+  foreach(string name in new[]{"B","C","D","E"})Check(registry.ensure(name,OBJ_LABEL),"ensure "+name);
+  Expect("B,E");Check(Objects.ContainsKey("B"),"missing restored during redraw");
+  registry.finish();Expect("A");
+  DrawChartObjectRegistry.registryTick+=999;registry.refreshExistingObjects(true);Expect("");
+  DrawChartObjectRegistry.registryTick++;Cost=7000;
+  registry.refreshExistingObjects(true);Expect("C");
+  DrawChartObjectRegistry.registryTick+=1000;registry.refreshExistingObjects(true);Expect("D");
+  DrawChartObjectRegistry.registryTick+=8000;registry.refreshExistingObjects();Expect("E,B,C,D");
+
+  registry.clear();registry.begin(0);
+  for(int i=0;i<48;i++)registry.ensure("M"+i,OBJ_LABEL);
+  registry.finish();Finds.Clear();DrawChartObjectRegistry.registryTick+=8000;
+  Cost=2499;registry.refreshExistingObjects(true);Expect("M0,M1,M2");
+  DrawChartObjectRegistry.registryTick+=1000;Cost=0;
+  registry.refreshExistingObjects(true);Expect("M3,M4,M5,M6");
+  return "OK";
+ }
+}
+''')
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
     def test_search_order_compaction_and_failure_recovery(self):
         api = API.replace('return String.CompareOrdinal(left,right);',
                           'Comparisons++;return String.CompareOrdinal(left,right);')

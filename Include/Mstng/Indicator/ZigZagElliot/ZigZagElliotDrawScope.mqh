@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
@@ -46,12 +47,16 @@ public:
             this.panel = NULL;
         }
 
+        this.viewCache.finish();
         this.redrawBatch.finish();
     }
 
 private:
     /** イベント中だけ参照する共有パネル。 */
     DrawElliotPanel *panel;
+
+    /** パネルの反映まで同じチャートの表示情報を共有する。 */
+    DrawChartViewCache viewCache;
 
     /** パネルの反映が済むまでチャート再描画を保留する。 */
     DrawChartRedrawBatch redrawBatch;

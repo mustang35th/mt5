@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, run_csharp, hour_cache_fixture, observation_limit_fixture
 
 
@@ -9,13 +10,13 @@ class M5ObservationH1Tests(unittest.TestCase):
     def test_visible_range_limits_and_invalid_chart_history(self):
         from test_m5_observation_history_reader import method
         path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayRange.mqh"
-        body = method(path.read_text(encoding="utf-8-sig"), "getVisibleRange").replace("datetime", "long").replace("NULL", "null")
+        body = direct_view_reads(method(path.read_text(encoding="utf-8-sig"), "getVisibleRange")).replace("datetime", "long").replace("NULL", "null")
         fixture = r'''
 using System;
 public class Context {public string symbolName="USDJPY";public int timeFrame=5;}
 public class RangeFixture {
  const int PERIOD_H1=16385,CHART_FIRST_VISIBLE_BAR=1,CHART_VISIBLE_BARS=2;
- const int observationPrepare=0,observationSeries=5,observationChartRange=6;
+ const int observationPrepare=0,observationSeries=5,observationChartRange=6,observationVisibleBars=12;
  class Timing {public int phase;public void enter(int next,ulong time){phase=next;}}
  Timing fromTiming=new Timing();ulong GetMicrosecondCount(){return 0;}
  int total=3000,first=2500,visible=2501;long newest=900000,oldest=150000;

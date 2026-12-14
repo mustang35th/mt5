@@ -1,4 +1,5 @@
 """Exercise production display refresh flow and SQLite change detection."""
+from test_chart_view_cache import direct_view_reads
 from pathlib import Path
 import re
 import sqlite3
@@ -211,7 +212,7 @@ public class Reader {
         loader = DISPLAY.with_name('M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
         def adapt(name):
-            body = method(loader if name == 'read' else source, name)
+            body = direct_view_reads(method(loader if name == 'read' else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
@@ -291,7 +292,7 @@ public class Reader {
 }
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
- const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9;
+ const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11;
  class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public void setPath(string path){}
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}

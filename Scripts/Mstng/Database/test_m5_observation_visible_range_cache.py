@@ -1,6 +1,7 @@
 """Exercise production visible-range caching with controlled time and chart history."""
 import unittest
 
+from test_chart_view_cache import direct_view_reads
 from test_m5_observation_history_reader import method, run_csharp
 from test_m5_observation_history_reader import resolve_refresh_intervals
 from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
@@ -14,7 +15,7 @@ class VisibleRangeCacheTests(unittest.TestCase):
         cache = cache.replace('datetime', 'long')
         body = method((DIRECTORY / 'M5ObservationDisplayController.mqh').read_text(
             encoding='utf-8-sig'), 'getVisibleRange')
-        body = body.replace('::', '.').replace('GetPointer(this.updateTiming)', 'this.updateTiming')
+        body = direct_view_reads(body).replace('::', '.').replace('GetPointer(this.updateTiming)', 'this.updateTiming')
         body = body.replace('fromStart, fromEnd, fromLimited)', 'ref fromStart, ref fromEnd, ref fromLimited)')
         body = body.replace('fromStart, fromEnd, fromLimited,', 'ref fromStart, ref fromEnd, ref fromLimited,')
         body = body.replace('barCount, ref fromStart, ref fromEnd, ref fromLimited);',
