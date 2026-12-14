@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DATA_LOADER_MQH
 
 #include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
+#include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
@@ -72,22 +73,31 @@ public:
             return true;
         }
 
-        datetime incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
         if (fromRefresh.dataVersion != fromState.getObservationDataVersion()) {
             fromRefresh.reuseRange.clear();
         }
 
-        fromRefresh.selectedRunId = fromState.getResolvedRunId();
+        M5ObservationReadRequest request;
+        request.symbol = fromSource.symbol;
+        request.mode = fromSource.mode;
+        request.server = fromSource.server;
+        request.requestedRunId = fromSource.runId;
+        request.startTime = fromRefresh.startTime;
+        request.endTime = fromRefresh.endTime;
+        request.knownTime = fromRefresh.knownTime;
+        request.cachedRunId = fromState.getResolvedRunId();
+        request.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
+        request.previousMaxId = fromState.getObservationMaxId();
+        request.markersOnly = true;
+        request.reuseRange = fromRefresh.reuseRange;
+        request.reuseVersion = fromRefresh.dataVersion;
+
         fromTiming.setPath("read-failed");
         fromTiming.enter(observationDatabase, GetMicrosecondCount());
+        M5ObservationReadResult result = {};
         bool success = false;
         if (fromState.getConnected()) {
-            success = fromReader.selectRecords(fromSource.symbol,
-                fromSource.mode, fromSource.server, fromSource.runId,
-                fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
-                fromRefresh.selectedRunId, fromSaved, fromError,
-                fromState.getResolvedRunId(), incrementalStart, fromState.getObservationMaxId(), true,
-                fromRefresh.reuseRange.startTime, fromRefresh.reuseRange.endTime, fromRefresh.dataVersion);
+            success = fromReader.readRecords(request, result, fromSaved, fromError);
             fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
                 fromReader.getRestoreMicroseconds());
         }
@@ -100,9 +110,10 @@ public:
             return false;
         }
 
-        fromRefresh.readStartTime = fromReader.getLastReadStartTime();
-        fromRefresh.maxId = fromReader.getLastReadMaxId();
-        if (fromReader.hasReusedRange()) {
+        fromRefresh.selectedRunId = result.resolvedRunId;
+        fromRefresh.readStartTime = result.readStartTime;
+        fromRefresh.maxId = result.maxId;
+        if (result.reusedRange) {
             // 補正DBは独立して変化するため、既存分と統合した後で全表示足を照合する。
             fromTiming.setPath("range-delta");
             fromTiming.enter(observationRecords, GetMicrosecondCount());

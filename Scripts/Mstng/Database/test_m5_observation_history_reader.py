@@ -751,9 +751,10 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         loader = DISPLAY.with_name("M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")
         request = method(source, "readObservations")
         self.assertIn("M5ObservationDataLoader::read(source,", request)
-        call = re.search(r"fromReader\.selectRecords\(([^,]+,[^,]+,[^,]+,[^,]+),", method(loader, "read"))
-        self.assertIsNotNone(call)
-        self.assertEqual(call[1].split(",")[3].strip(), "fromSource.runId")
+        body = method(loader, "read")
+        self.assertIn("request.requestedRunId = fromSource.runId;", body)
+        self.assertIn("request.cachedRunId = fromState.getResolvedRunId();", body)
+        self.assertIn("fromReader.readRecords(request, result, fromSaved, fromError)", body)
         assignment = re.search(r"source\.runId\s*=\s*([^;]+);", request)
         self.assertIsNotNone(assignment)
         requested_path = assignment[1].strip().split(".")
@@ -1042,6 +1043,7 @@ public class DetailFixture {
     def test_query_cache_reuses_only_validated_schema_on_same_connection(self):
         source = READER.read_text(encoding="utf-8-sig")
         methods = extracted_methods(source, ("prepareQueries", "clearQueryCache", "close"))
+        methods = methods.replace("ZeroMemory(this.lastResult);", "this.lastResult=new M5ObservationReadResult();")
         methods = methods.replace("delete this.database;", "").replace(
             "inspectColumns(observationColumns, frameColumns, metricsColumns,",
             "inspectColumns(ref observationColumns, ref frameColumns, ref metricsColumns,")
@@ -1049,8 +1051,8 @@ public class DetailFixture {
 using System;
 public class QueryCache {
     long schema=1,querySchemaVersion;
-    public long lastReadStartTime,lastReadMaxId;
-    bool reusedRange;
+    struct M5ObservationReadResult { public bool reusedRange; }
+    M5ObservationReadResult lastResult;
     object database=new object();
     long detailRunId;
     string runColumns,columnSignature,runSql,recordsSql,markerSql,insertedRangeSql,lastReadSignature;
@@ -1071,8 +1073,8 @@ public class QueryCache {
         schema=2;
         if(!prepareQueries("")||recordsSql!="frame2"||markerSql!="markerframe2"||builds!=8||indexChecks!=2||runSql!="indexed"||columnSignature!="runs|parent|frame2|metrics")
             throw new Exception("schema changed");
-        detailRunId=17;reusedRange=true;close();
-        if(reusedRange||detailRunId!=0||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
+        detailRunId=17;lastResult.reusedRange=true;close();
+        if(lastResult.reusedRange||detailRunId!=0||!prepareQueries("")||inspections!=3||builds!=12)throw new Exception("same version after reopen");
         schema=3;valid=false;
         if(prepareQueries("")||recordsSql!=""||markerSql!=""||runSql!=""||insertedRangeSql!=""||lastReadSignature!="")
             throw new Exception("invalid schema");

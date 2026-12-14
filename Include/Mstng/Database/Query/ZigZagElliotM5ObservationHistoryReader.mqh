@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
+#include <Mstng\Database\Query\M5ObservationReadData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -24,9 +25,7 @@ public:
      */
     ZigZagElliotM5ObservationHistoryReader() {
         this.database = NULL;
-        this.lastReadStartTime = 0;
-        this.lastReadMaxId = 0;
-        this.reusedRange = false;
+        ZeroMemory(this.lastResult);
         this.clearQueryCache();
         this.resetQueryTiming();
         this.logger.setLevel(LOG_INFO);
@@ -94,9 +93,7 @@ public:
      * このReaderが所有する接続だけを閉じる。
      */
     void close() {
-        this.reusedRange = false;
-        this.lastReadStartTime = 0;
-        this.lastReadMaxId = 0;
+        ZeroMemory(this.lastResult);
         this.clearQueryCache();
         if (this.database != NULL) {
             delete this.database;
@@ -108,19 +105,19 @@ public:
      * 最後に正常取得した半開区間の開始時刻を返す。
      */
     datetime getLastReadStartTime() const {
-        return this.lastReadStartTime;
+        return this.lastResult.readStartTime;
     }
 
     /**
      * 直前の表示範囲変更で重複区間を取得対象から除いた場合true。
      */
-    bool hasReusedRange() const { return this.reusedRange; }
+    bool hasReusedRange() const { return this.lastResult.reusedRange; }
 
     /**
      * 同じ読取Snapshot内で確認した観測IDの上限を返す。
      */
     long getLastReadMaxId() const {
-        return this.lastReadMaxId;
+        return this.lastResult.maxId;
     }
 
     /**
@@ -165,10 +162,39 @@ public:
         const long fromPreviousMaxId = 0, const bool fromMarkersOnly = false,
         const datetime fromReuseStart = 0, const datetime fromReuseEnd = 0, const long fromReuseVersion = 0
     ) {
-        this.reusedRange = false;
+        M5ObservationReadRequest request;
+        request.symbol = fromSymbol;
+        request.mode = fromSourceMode;
+        request.server = fromSourceServer;
+        request.requestedRunId = fromRequestedRunId;
+        request.startTime = fromStartTime;
+        request.endTime = fromEndTime;
+        request.knownTime = fromKnownTime;
+        request.cachedRunId = fromCachedRunId;
+        request.incrementalStart = fromIncrementalStart;
+        request.previousMaxId = fromPreviousMaxId;
+        request.markersOnly = fromMarkersOnly;
+        request.reuseRange.startTime = fromReuseStart;
+        request.reuseRange.endTime = fromReuseEnd;
+        request.reuseVersion = fromReuseVersion;
+
+        M5ObservationReadResult result;
+        bool success = this.readRecords(request, result, fromRecords, fromError);
+        fromResolvedRunId = result.resolvedRunId;
+
+        return success;
+    }
+
+    /**
+     * 設定Runの解決と通常観測の取得を同じ読取トランザクションで実行する。
+     * 失敗時は今回の取得結果と観測配列を空にする。
+     */
+    bool readRecords(const M5ObservationReadRequest &fromRequest, M5ObservationReadResult &fromResult,
+            M5ObservationHistoryRecord &fromRecords[], string &fromError) {
+        this.lastResult.reusedRange = false;
         this.resetQueryTiming();
         ArrayFree(fromRecords);
-        fromResolvedRunId = 0;
+        ZeroMemory(fromResult);
         fromError = "";
         if (this.database == NULL || !this.database.isOpen()) {
             fromError = "M5観測DBが開かれていません。";
@@ -176,10 +202,10 @@ public:
             return false;
         }
 
-        if (fromSymbol == "" || fromSourceServer == ""
-                || (fromSourceMode != "LIVE" && fromSourceMode != "TESTER")
-                || fromRequestedRunId < 0 || fromStartTime < 0
-                || fromEndTime <= fromStartTime || fromKnownTime <= 0) {
+        if (fromRequest.symbol == "" || fromRequest.server == ""
+                || (fromRequest.mode != "LIVE" && fromRequest.mode != "TESTER")
+                || fromRequest.requestedRunId < 0 || fromRequest.startTime < 0
+                || fromRequest.endTime <= fromRequest.startTime || fromRequest.knownTime <= 0) {
             fromError = "M5観測の通貨・実行元・Run・日時範囲が不正です。";
 
             return false;
@@ -196,14 +222,14 @@ public:
         long runId = 0;
         string analysisVersion = "";
         string analysisHash = "";
-        datetime readStartTime = fromStartTime;
+        datetime readStartTime = fromRequest.startTime;
         bool reuse = false;
         long maxId = 0;
         bool success = this.prepareQueries(fromError);
         if (success) {
             ulong runStarted = GetMicrosecondCount();
-            success = this.selectRun(fromSymbol, fromSourceMode, fromSourceServer,
-                fromRequestedRunId, fromKnownTime,
+            success = this.selectRun(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                fromRequest.requestedRunId, fromRequest.knownTime,
                 runId, analysisVersion, analysisHash, fromError);
             this.runMicroseconds = GetMicrosecondCount() - runStarted;
         }
@@ -211,36 +237,40 @@ public:
         string signature = this.columnSignature + "|" + analysisVersion + "|" + analysisHash;
         if (success && runId > 0) {
             datetime insertedStart = 0;
-            success = this.readInsertedRange(fromSymbol, fromSourceMode, fromSourceServer,
-                fromStartTime, fromEndTime, fromKnownTime, fromPreviousMaxId, maxId, insertedStart, fromError);
+            success = this.readInsertedRange(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                fromRequest.startTime, fromRequest.endTime, fromRequest.knownTime,
+                fromRequest.previousMaxId, maxId, insertedStart, fromError);
             if (success) {
-                readStartTime = this.resolveReadStart(fromStartTime, fromEndTime, fromIncrementalStart,
-                    fromCachedRunId, runId, fromPreviousMaxId, maxId, signature, insertedStart);
+                readStartTime = this.resolveReadStart(fromRequest.startTime, fromRequest.endTime, fromRequest.incrementalStart,
+                    fromRequest.cachedRunId, runId, fromRequest.previousMaxId, maxId, signature, insertedStart);
             }
         }
+
         if (success && runId > 0) {
             ulong loadStarted = GetMicrosecondCount();
             // 同一の読取トランザクション内で再確認し、更新があれば重複区間も読み直す。
-            reuse = fromMarkersOnly && fromIncrementalStart == 0
-                && fromReuseStart >= fromStartTime && fromReuseStart < fromReuseEnd && fromReuseEnd <= fromEndTime
-                && fromCachedRunId == runId && signature == this.lastReadSignature
-                && fromPreviousMaxId > 0 && maxId == fromPreviousMaxId
-                && fromReuseVersion > 0 && this.getDataVersion() == fromReuseVersion;
-            if (reuse && fromStartTime < fromReuseStart) {
-                success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
-                    runId, fromStartTime, fromReuseStart, fromKnownTime,
+            reuse = fromRequest.markersOnly && fromRequest.incrementalStart == 0
+                && fromRequest.reuseRange.startTime >= fromRequest.startTime
+                && fromRequest.reuseRange.startTime < fromRequest.reuseRange.endTime
+                && fromRequest.reuseRange.endTime <= fromRequest.endTime
+                && fromRequest.cachedRunId == runId && signature == this.lastReadSignature
+                && fromRequest.previousMaxId > 0 && maxId == fromRequest.previousMaxId
+                && fromRequest.reuseVersion > 0 && this.getDataVersion() == fromRequest.reuseVersion;
+            if (reuse && fromRequest.startTime < fromRequest.reuseRange.startTime) {
+                success = this.loadRecords(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                    runId, fromRequest.startTime, fromRequest.reuseRange.startTime, fromRequest.knownTime,
                     analysisVersion, analysisHash, fromRecords, fromError, true, this.restoreMicroseconds);
             }
 
             datetime remainingStart = readStartTime;
             if (reuse) {
-                remainingStart = fromReuseEnd;
+                remainingStart = fromRequest.reuseRange.endTime;
             }
 
-            if (success && remainingStart < fromEndTime) {
-                success = this.loadRecords(fromSymbol, fromSourceMode, fromSourceServer,
-                    runId, remainingStart, fromEndTime, fromKnownTime,
-                    analysisVersion, analysisHash, fromRecords, fromError, fromMarkersOnly, this.restoreMicroseconds);
+            if (success && remainingStart < fromRequest.endTime) {
+                success = this.loadRecords(fromRequest.symbol, fromRequest.mode, fromRequest.server,
+                    runId, remainingStart, fromRequest.endTime, fromRequest.knownTime,
+                    analysisVersion, analysisHash, fromRecords, fromError, fromRequest.markersOnly, this.restoreMicroseconds);
             }
 
             this.sqlMicroseconds = GetMicrosecondCount() - loadStarted - this.restoreMicroseconds;
@@ -261,16 +291,17 @@ public:
             return false;
         }
 
-        fromResolvedRunId = runId;
-        this.reusedRange = reuse;
-        this.lastReadStartTime = readStartTime;
-        this.lastReadMaxId = maxId;
+        fromResult.resolvedRunId = runId;
+        fromResult.reusedRange = reuse;
+        fromResult.readStartTime = readStartTime;
+        fromResult.maxId = maxId;
+        this.lastResult = fromResult;
         this.lastReadSignature = signature;
         this.detailRunId = runId;
-        this.detailSymbol = fromSymbol;
-        this.detailMode = fromSourceMode;
-        this.detailServer = fromSourceServer;
-        this.detailKnownTime = fromKnownTime;
+        this.detailSymbol = fromRequest.symbol;
+        this.detailMode = fromRequest.mode;
+        this.detailServer = fromRequest.server;
+        this.detailKnownTime = fromRequest.knownTime;
         this.detailAnalysisVersion = analysisVersion;
         this.detailAnalysisHash = analysisHash;
 
@@ -352,14 +383,8 @@ private:
     /** 旧DBで任意のRun UID列を判定するための列一覧。 */
     string runColumns;
 
-    /** 最後に正常取得した区間の開始時刻。 */
-    datetime lastReadStartTime;
-
-    /** 直前の取得で既存の表示区間を再利用した場合true。 */
-    bool reusedRange;
-
-    /** 読取Snapshotで確認した観測IDの上限。 */
-    long lastReadMaxId;
+    /** 既存の取得メソッドから参照する読込結果。 */
+    M5ObservationReadResult lastResult;
 
     /** 列構成・分析設定の変更を検知する署名。 */
     string lastReadSignature;

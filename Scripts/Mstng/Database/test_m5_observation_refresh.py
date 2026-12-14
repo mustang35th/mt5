@@ -43,6 +43,16 @@ def record_updater_class():
     return source.replace('M5ObservationReuseRange &fromRange', 'M5ObservationReuseRange fromRange')
 
 
+def read_data_fixture():
+    source = READER.with_name('M5ObservationReadData.mqh').read_text(encoding='utf-8-sig')
+    result = ''
+    for name, body in re.findall(r'struct (M5ObservationRead\w+) \{([^}]+)\};', source):
+        fields = re.sub(r'^    (?=(?:long|string|bool|M5ObservationReuseRange) )', '    public ',
+                        body.replace('datetime', 'long'), flags=re.M)
+        result += 'public struct ' + name + '{' + fields + '}\n'
+    return result
+
+
 def reuse_range_fixture():
     source = READER.with_name('M5ObservationReuseRange.mqh').read_text(encoding='utf-8-sig')
     source = source[source.index('struct M5ObservationReuseRange'):source.index('};')]
@@ -233,8 +243,9 @@ public class Reader {
                                 'readObservations(refresh, ref saved, ref error)')
             body = body.replace('useCommonFolder, fromError)',
                                 'useCommonFolder, ref fromError)')
-            body = body.replace('fromRefresh.selectedRunId, fromSaved, fromError,',
-                                'ref fromRefresh.selectedRunId, ref fromSaved, ref fromError,')
+            body = body.replace('M5ObservationReadRequest request;', 'var request=new M5ObservationReadRequest();')
+            body = body.replace('M5ObservationReadResult result = {};', 'var result=new M5ObservationReadResult();')
+            body = body.replace('request, result, fromSaved, fromError)', 'request, ref result, ref fromSaved, ref fromError)')
             body = body.replace('fromRefresh, fromSaved, fromError)', 'fromRefresh, ref fromSaved, ref fromError)')
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
             body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
@@ -300,23 +311,30 @@ public class Reader {
  public ulong getRunMicroseconds(){return 10;}
  public ulong getSqlMicroseconds(){return 20;}
  public ulong getRestoreMicroseconds(){return 30;}
- public bool selectRecords(string symbol,string mode,string server,long requested,long start,long end,long known,
-   ref long selected,ref M5ObservationHistoryRecord[] rows,ref string error,long cachedRun,long incrementalStart,long previousMaxId,bool markersOnly,long fromReuseStart,long fromReuseEnd,long fromReuseVersion){
-  if(!markersOnly)throw new Exception("display loader must request markers only");
+ public bool readRecords(M5ObservationReadRequest fromRequest,ref M5ObservationReadResult result,
+    ref M5ObservationHistoryRecord[] rows,ref string error){
+  result=new M5ObservationReadResult();
+  if(!fromRequest.markersOnly)throw new Exception("display loader must request markers only");
   reuse=false;queries=0;fetched=0;
   reads++;if(duringRead!=null){duringRead();duringRead=null;}
-  if(fail)return false;selected=requested==0?run:requested;readStart=start;
+  if(fail)return false;
+  long selected=fromRequest.requestedRunId==0?run:fromRequest.requestedRunId;
+  readStart=fromRequest.startTime;
+  bool success=true;
   if(data!=null){
-   if(cachedRun==selected && previousMaxId>0 && incrementalStart>start){readStart=incrementalStart;if(insertedStart>0)readStart=Math.Min(readStart,insertedStart);}
-   long fromStartTime=start,fromEndTime=end,fromKnownTime=known,fromCachedRunId=cachedRun,fromPreviousMaxId=previousMaxId;
-   long fromIncrementalStart=incrementalStart,runId=selected,readStartTime=readStart;
-   string fromSymbol=symbol,fromSourceMode=mode,fromSourceServer=server,analysisVersion="",analysisHash="",fromError=error;
+   if(fromRequest.cachedRunId==selected && fromRequest.previousMaxId>0 && fromRequest.incrementalStart>readStart){
+    readStart=fromRequest.incrementalStart;if(insertedStart>0)readStart=Math.Min(readStart,insertedStart);
+   }
+   long runId=selected,readStartTime=readStart;
+   string analysisVersion="",analysisHash="",fromError=error;
    string signature=profileChanged?"changed":"same";
-   bool fromMarkersOnly=markersOnly,success=true;rows=new M5ObservationHistoryRecord[0];
+   rows=new M5ObservationHistoryRecord[0];
    READER_RANGE_LOAD
-   return success;
+  }else{
+   rows=new[]{new M5ObservationHistoryRecord{id=1,barTime=readStart,runId=selected}};
   }
-  rows=new[]{new M5ObservationHistoryRecord{id=1,barTime=start,runId=selected}};return true;
+  result.resolvedRunId=selected;result.readStartTime=readStart;result.maxId=maxId;result.reusedRange=reuse;
+  return success;
  }
 }
 public class Fixture {
@@ -370,7 +388,7 @@ public class Fixture {
         refresh = policy[policy.index('struct M5ObservationRefresh'):policy.index('};', policy.index('struct M5ObservationRefresh'))]
         refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
         fixture += re.sub(r'^    (?=(bool|long|ulong|M5ObservationReuseRange) )', '    public ', refresh, flags=re.M) + '}\n'
-        fixture = fixture.replace('public class Reader {', 'public ' + reuse_range_fixture() + 'public class Reader {')
+        fixture = fixture.replace('public class Reader {', 'public ' + reuse_range_fixture() + read_data_fixture() + 'public class Reader {')
         fixture += record_updater_class()
         rules = policy[policy.index('class M5ObservationRefreshPolicy'):policy.rindex('};') + 2]
         rules = rules.replace('public:', '').replace('    static ', '    public static ')
@@ -710,8 +728,8 @@ public class Fixture {
         self.assertIn('M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID())',
                       method(source, 'initialize'))
         # Use the production transaction's split logic, substituting only the row source.
-        select = method(READER.read_text(encoding='utf-8-sig'), 'selectRecords')
-        split = select[select.index('reuse = fromMarkersOnly'):select.index('this.sqlMicroseconds =')]
+        select = method(READER.read_text(encoding='utf-8-sig'), 'readRecords')
+        split = select[select.index('reuse = fromRequest.markersOnly'):select.index('this.sqlMicroseconds =')]
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()
