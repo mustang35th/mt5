@@ -462,13 +462,11 @@ private:
     bool applyObservations(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const M5ObservationHistoryRecord &fromSaved[], datetime &fromBarTimes[]) {
         this.drawer.invalidateHourRepresentatives();
-        long previousRunId = this.readState.getResolvedRunId();
-        this.readState.setRunId(fromRefresh.selectedRunId);
         if (ArraySize(fromBarTimes) == 0 && !this.prepareDisplayBarTimes(fromRefresh, fromBarTimes)) {
             return false;
         }
 
-        bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, previousRunId, fromBarTimes);
+        bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, fromBarTimes);
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
             this.records, fromBarTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
             fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount,
@@ -503,10 +501,9 @@ private:
     /**
      * 同じRunで表示足の並びが変わらない差分読込だけ、既存配列を直接更新できる。
      */
-    bool canUpdateRecordsInPlace(const M5ObservationRefresh &fromRefresh, const long fromPreviousRunId,
-            const datetime &fromBarTimes[]) {
+    bool canUpdateRecordsInPlace(const M5ObservationRefresh &fromRefresh, const datetime &fromBarTimes[]) {
         return fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
-            && fromPreviousRunId == fromRefresh.selectedRunId && this.hasSameRecordTimes(fromBarTimes);
+            && this.readState.getResolvedRunId() == fromRefresh.selectedRunId && this.hasSameRecordTimes(fromBarTimes);
     }
 
     /**
@@ -534,8 +531,8 @@ private:
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }
 
-        this.readState.accept(fromRefresh.dataVersion, fromRefresh.maxId, fromRefresh.readStartTime,
-            fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseRange.isAvailable());
+        this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
+            fromRefresh.readStartTime, fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseRange.isAvailable());
 
         datetime strengthApplyStart = fromRefresh.startTime;
         if (fromUpdateInPlace) {

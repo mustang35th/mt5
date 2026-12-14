@@ -80,6 +80,17 @@ public:
     }
 
     /**
+     * 表示配列への反映が完了したRunと差分取得位置を同時に確定する。
+     * 表示足取得や配列確保が失敗したときは呼び出さず、前回の確定Runを維持する。
+     */
+    void acceptSnapshot(const long fromRunId, const long fromDataVersion, const long fromMaxId,
+            const datetime fromReadStart, const datetime fromStart, const ulong fromNowTick,
+            const bool fromReusedRange) {
+        this.resolvedRunId = fromRunId;
+        this.accept(fromDataVersion, fromMaxId, fromReadStart, fromStart, fromNowTick, fromReusedRange);
+    }
+
+    /**
      * 表示配列への正常反映後に、読込前の更新番号とSnapshotのID上限を確定する。
      * 全範囲照合時刻は全体読込の場合だけ更新する。
      */

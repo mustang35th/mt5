@@ -430,7 +430,7 @@ public class Fixture {
                     + adapt('read') + '}}\n')
         fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
-        fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long fromPreviousRunId,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
+        fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
         fixture += 'void handleRecordUpdateFailure(int fromResult){' + adapt('handleRecordUpdateFailure') + '}\n'
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
@@ -445,20 +445,20 @@ public class Fixture {
  void Poll(){now+=15000;update();}
  public string RunApplyRetry(){
   Util.tester=false;update();int priorStrengths=strengths;
-  displayTimes=new long[0];reader.version++;Poll();
+  displayTimes=new long[0];reader.version++;reader.run=3;Poll();
   Check(connected && records.Length==0 && observationDataVersion==0 && readState.getObservationMaxId()==0
-   && readState.getLoadedStart()==0 && strengths==priorStrengths,"missing chart bars must not accept DB snapshot");
+   && resolvedRunId==1 && readState.getLoadedStart()==0 && strengths==priorStrengths,"missing chart bars must not accept DB snapshot");
   displayTimes=null;update(true);
   Check(reader.reads==2,"failed chart read still respects scroll throttle");
   now+=250;update(true);
   Check(reader.reads==3 && records.Length==1 && observationDataVersion==reader.version
-   && strengths==priorStrengths+1,"same DB version retried after chart history recovery");
+   && resolvedRunId==3 && strengths==priorStrengths+1,"same DB version retried after chart history recovery");
   reader.version++;reader.run=2;failResizeAt=resizes+1;Poll();failResizeAt=0;
   Check(connected && records.Length==0 && observationDataVersion==0 && readState.getObservationMaxId()==0
-   && strengths==priorStrengths+1,"failed replacement must not accept new run snapshot");
+   && resolvedRunId==3 && strengths==priorStrengths+1,"failed replacement must not accept new run snapshot");
   Poll();
   Check(reader.reads==5 && records[0].runId==2 && observationDataVersion==reader.version
-   && strengths==priorStrengths+2,"new run recovered after replacement failure");
+   && resolvedRunId==2 && strengths==priorStrengths+2,"new run recovered after replacement failure");
   return "PASS apply retry";
  }
  public string RunAllocationFailures(){
