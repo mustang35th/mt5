@@ -26,7 +26,7 @@ def syntax(source):
                     lambda match: "long" if match[1] == "datetime" else "int", source)
     source = source.replace("::", ".").replace("NULL", "null")
     source = re.sub(r"\bDrawChartObjectRegistry\s*\*", "DrawChartObjectRegistry ", source)
-    source = re.sub(r"\bdelete\s+(this\.(?:elements\.)?\w+)\s*;", r"\1 = null;", source)
+    source = re.sub(r"\bdelete\s+((?:this\.(?:elements\.)?|fromElements\.)\w+)\s*;", r"\1 = null;", source)
     source = re.sub(r"\b(\w+)\s*&\s*(\w+)", r"\1 \2", source)
     source = re.sub(r"\b(\w+)\s+(\w+)\[\]\s*=\s*\{", r"\1[] \2 = new \1[] {", source)
     source = re.sub(r"\b(string|int|double|bool|long|Elliot\w+|M5\w+)\s+(\w+)\[\]", r"\1[] \2", source)
@@ -375,6 +375,7 @@ def panel_fixture():
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
+    body += drawing_fixture("ElliotPanelGeneration").replace("    ElliotPanelGeneration()", "    public ElliotPanelGeneration()")
     body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
     enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []

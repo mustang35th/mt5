@@ -13,6 +13,7 @@
 #include <Mstng\Draw\ElliotPanelDetailView.mqh>
 #include <Mstng\Draw\ElliotPanelDisplayDataResolver.mqh>
 #include <Mstng\Draw\ElliotPanelElements.mqh>
+#include <Mstng\Draw\ElliotPanelGeneration.mqh>
 #include <Mstng\Draw\ElliotPanelHeaderView.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\ElliotPanelMessage.mqh>
@@ -35,11 +36,8 @@ public:
         this.prefix = fromPrefix;
         this.elements.objectPrefix = fromPrefix;
         this.elements.objects = new DrawChartObjectRegistry(true);
-        this.previousObjects = NULL;
-        this.previousObjectPrefix = "";
         this.drawBatchDepth = 0;
         this.drawPending = false;
-        this.frontPending = false;
         this.previousPanelWidth = 0;
         this.previousPanelHeight = 0;
         this.liveComparisonEnabled = false;
@@ -274,7 +272,7 @@ public:
      * 後から作成されたチャート要素より手前へ、完成した次世代を配置する。
      */
     bool requestBringToFront() {
-        this.frontPending = true;
+        this.generation.requestFront();
 
         return this.draw();
     }
@@ -292,24 +290,8 @@ public:
      * 描画オブジェクトだけを消す。キャッシュと操作状態は維持する。
      */
     void clear() {
-        if (this.elements.objects != NULL) {
-            this.elements.objects.clear();
-        }
-        if (this.previousObjects != NULL) {
-            this.previousObjects.clear();
-            delete this.previousObjects;
-            this.previousObjects = NULL;
-        }
-
-        // 個別削除の失敗や管理外になった旧世代も、自分の接頭辞に限って回収する。
-        if (StringLen(this.prefix) > 0) {
-            ObjectsDeleteAll(this.chartId, this.prefix, 0, -1);
-        }
-
-        this.elements.objectPrefix = this.prefix;
-        this.previousObjectPrefix = "";
+        this.generation.clear(this.elements, this.chartId, this.prefix);
         this.drawPending = false;
-        this.frontPending = false;
         this.panelWidth = 0;
         this.panelHeight = 0;
     }
@@ -484,20 +466,14 @@ private:
     /** このパネルだけが所有する接頭辞。 */
     string prefix;
 
-    /** 新世代が完成するまで保持する旧世代。 */
-    DrawChartObjectRegistry *previousObjects;
-
-    /** 新世代の作成に失敗した場合に戻す接頭辞。 */
-    string previousObjectPrefix;
+    /** 旧表示を維持した描画世代の切替。 */
+    ElliotPanelGeneration generation;
 
     /** 描画を保留する更新区間の深さ。 */
     int drawBatchDepth;
 
     /** 更新区間の終了時に描画する場合true。 */
     bool drawPending;
-
-    /** 新しい世代で前面へ配置する場合true。 */
-    bool frontPending;
 
     /** 新世代の作成に失敗した場合に戻す表示幅。 */
     int previousPanelWidth;
@@ -539,16 +515,9 @@ private:
      * 背景を追加する時と前面化する時だけ、旧表示を残して次世代を準備する。
      */
     bool prepareObjects(const ElliotPanelData &fromData, const int fromRowCount, const bool fromShowTable) {
-        if (this.elements.objects == NULL) {
-            this.elements.objects = new DrawChartObjectRegistry(true);
-            if (this.elements.objects == NULL) {
-                return false;
-            }
-        }
-
         bool replace = false;
-        if (!this.elements.objects.isEmpty()) {
-            replace = this.frontPending || ObjectFind(this.chartId, this.elements.objectPrefix + "Background") < 0;
+        if (this.elements.objects != NULL && !this.elements.objects.isEmpty()) {
+            replace = this.generation.needsFront() || ObjectFind(this.chartId, this.elements.objectPrefix + "Background") < 0;
             if (!replace && fromShowTable) {
                 replace = ObjectFind(this.chartId, this.elements.objectPrefix + "HeaderBackground") < 0;
                 for (int i = 0; i < fromRowCount && !replace; i++) {
@@ -563,60 +532,21 @@ private:
             }
         }
 
-        if (replace) {
-            DrawChartObjectRegistry *replacement = new DrawChartObjectRegistry(true);
-            if (replacement == NULL) {
-                return false;
-            }
-
-            this.previousObjects = this.elements.objects;
-            this.previousObjectPrefix = this.elements.objectPrefix;
-            this.elements.objects = replacement;
-            this.elements.objectPrefix = this.prefix + "L1-";
-            if (this.previousObjectPrefix == this.elements.objectPrefix) {
-                this.elements.objectPrefix = this.prefix + "L0-";
-            }
-        }
-
-        this.elements.objects.begin(this.chartId, replace);
-
-        return true;
+        return this.generation.begin(this.elements, this.chartId, this.prefix, replace);
     }
 
     /**
-     * 不要な要素だけを回収し、完成した新世代がある場合だけ旧世代を解放する。
+     * 世代切替に失敗した場合は旧表示のサイズに戻し、再描画を予約する。
      */
     bool completeDraw() {
-        bool success = this.elements.drawingSucceeded;
-        if (success) {
-            success = this.elements.objects.finish();
-        }
-
-        if (this.previousObjects != NULL) {
-            if (success) {
-                success = this.elements.objects.show();
-            }
-            if (success) {
-                this.previousObjects.clear();
-                delete this.previousObjects;
-                this.previousObjects = NULL;
-                this.previousObjectPrefix = "";
-            } else {
-                this.elements.objects.clear();
-                delete this.elements.objects;
-                this.elements.objects = this.previousObjects;
-                this.previousObjects = NULL;
-                this.elements.objectPrefix = this.previousObjectPrefix;
-                this.previousObjectPrefix = "";
+        bool replacing = this.generation.isReplacing();
+        bool success = this.generation.complete(this.elements);
+        if (!success) {
+            if (replacing) {
                 this.panelWidth = this.previousPanelWidth;
                 this.panelHeight = this.previousPanelHeight;
-                this.frontPending = true;
             }
-        }
 
-        if (success) {
-            this.frontPending = false;
-        } else {
             this.drawPending = true;
         }
 
