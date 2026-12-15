@@ -140,7 +140,9 @@ public class Fixture {
         ):
             helpers += 'static ' + signature + '{' + panel.syntax(method(builder, name)) + '}\n'
         controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
-        read = panel.syntax(method(controller, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
+        state = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLiveComparisonState.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.comparisonState.copyPanelComparison(fromCurrent, fromData)', method(controller, 'copyPanelComparison'))
+        read = panel.syntax(method(state, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
                   + panel.API + panel.table_fixture() + panel.panel_data_fixture() + correction_validator_fixture() + r'''
 public class Context {public string symbolName="USDJPY",timeFrameLabel="H1";public int timeFrame=5;}
@@ -221,7 +223,12 @@ public class Fixture:MqlApi {
 ''')
         self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))
         execute = method(controller.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
-        self.assertIn('ZigZagElliotLiveComparisonBuilder::build', method(controller, 'captureCorrection'))
+        self.assertIn('ZigZagElliotLiveComparisonBuilder::build', method(state, 'build'))
+        self.assertIn('this.comparisonState.build(', method(controller, 'captureCorrection'))
+        self.assertLess(execute.index('this.comparisonState.clear()'), execute.index('this.canAnalyze('))
+        self.assertNotIn('panelConversion.clear()', method(state, 'clear'))
+        self.assertIn('this.panelConversion.clear()', method(state, 'reset'))
+        self.assertIn('this.comparisonState.reset()', method(controller, 'destroy'))
         self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!judgment.result.isAlert)'))
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
         self.assertLess(execute.index('this.correctionPending = false;'), execute.index('this.canAnalyze('))

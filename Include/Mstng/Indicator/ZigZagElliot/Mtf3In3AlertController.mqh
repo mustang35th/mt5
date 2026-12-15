@@ -15,7 +15,6 @@
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
@@ -23,7 +22,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -112,25 +111,20 @@ public:
     /**
      * 同じ分析更新で取得した表示用レートを渡す。H1値幅注意OFFでもJPY列を保持する。
      */
-    void setPanelJpyConversion(const JpyPipConversion &fromConversion) { this.panelConversion = fromConversion; }
+    void setPanelJpyConversion(const JpyPipConversion &fromConversion) { this.comparisonState.setConversion(fromConversion); }
 
     /**
      * 同じ銘柄・時間足・対象足の比較値だけを現在パネルへコピーする。
      * 足内の最新分析とは時刻が異なり得るため、元・補正後の組を丸ごと返す。
      */
     void copyPanelComparison(ElliotAll *fromCurrent, ElliotPanelComparisonData &fromData) {
-        fromData.clear();
-        if (!ElliotCorrectionValidator::matchesBar(fromCurrent, this.panelComparison)) {
-            return;
-        }
-
-        fromData = this.panelComparison;
+        this.comparisonState.copyPanelComparison(fromCurrent, fromData);
     }
 
     /**
      * 通常分析失敗時に古い比較値を失効させる。
      */
-    void clearPanelComparison() { this.panelComparison.clear(); }
+    void clearPanelComparison() { this.comparisonState.clear(); }
 
     /**
      * 今回の判定で補正対象が決まった後に再分析の準備ができなかった場合だけtrue。
@@ -148,7 +142,7 @@ public:
      */
     ElliotEntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowEntryBackground = false) {
         this.correctionPending = false;
-        this.panelComparison.clear();
+        this.comparisonState.clear();
         ElliotEntryBackgroundResult background = {};
         if (!this.canAnalyze(fromElliotAll)) {
             return background;
@@ -194,8 +188,7 @@ public:
     void destroy() {
         this.correctionPending = false;
         this.correctionRecorder.close();
-        this.panelComparison.clear();
-        this.panelConversion.clear();
+        this.comparisonState.reset();
         this.testerProgress = NULL;
         this.databaseSession.releaseDatabase();
         this.signalRestorer.reset();
@@ -232,11 +225,8 @@ private:
     /** M5テスター専用の補正検証記録。 */
     ZigZagElliotCorrectionRecorder correctionRecorder;
 
-    /** 最新の判定時点だけを保持する表示専用の元・補正後。 */
-    ElliotPanelComparisonData panelComparison;
-
-    /** 判定時の表示用JPY換算。警告・DB保存に渡すレートとは独立する。 */
-    JpyPipConversion panelConversion;
+    /** 判定時点の補正比較と表示用換算。 */
+    ZigZagElliotLiveComparisonState comparisonState;
 
     /** 呼び出し元が所有する進捗。保存判定には使用しない。 */
     ZigZagElliotTesterProgress *testerProgress;
@@ -294,9 +284,8 @@ private:
      * アラート未成立でも、再分析せずに同じ判定時点の比較データと補正記録を残す。
      */
     void captureCorrection(ElliotAll *fromElliotAll, const ZigZagElliotJudgmentResult &fromJudgment) {
-        ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, fromJudgment,
-            this.config, this.panelConversion, this.panelComparison);
-        this.correctionRecorder.capture(fromElliotAll, fromJudgment, this.panelComparison);
+        this.comparisonState.build(fromElliotAll, fromJudgment, this.config);
+        this.correctionRecorder.capture(fromElliotAll, fromJudgment, this.comparisonState.panelComparison);
     }
 
     /**

@@ -368,7 +368,7 @@ public class HistoryView:MqlApi {
         self.assertLess(execute.index('this.captureCorrection('), execute.index('this.databaseSession.isSaveAllowed('))
         self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!judgment.result.isAlert)'))
         self.assertEqual(comparison.count('this.correctionRecorder.capture('), 1)
-        self.assertLess(comparison.index('ZigZagElliotLiveComparisonBuilder::build('), comparison.index('this.correctionRecorder.capture('))
+        self.assertLess(comparison.index('this.comparisonState.build('), comparison.index('this.correctionRecorder.capture('))
         self.assertNotIn('.analyze(', comparison)
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
         recorder = RECORDER.read_text(encoding='utf-8-sig')
