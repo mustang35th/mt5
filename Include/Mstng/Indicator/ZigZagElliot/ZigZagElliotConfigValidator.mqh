@@ -43,10 +43,45 @@ public:
      */
     static string validateSettings(const ZigZagElliotConfig &fromConfig, const bool fromTester,
             const bool fromOptimization) {
+        string error = validatePanelSettings(fromConfig);
+        if (error != "") {
+            return error;
+        }
+
+        error = validateH1Settings(fromConfig);
+        if (error != "") {
+            return error;
+        }
+
+        error = validateWaveDisplaySettings(fromConfig);
+        if (error != "") {
+            return error;
+        }
+
+        error = validateStrengthSettings(fromConfig);
+        if (error != "") {
+            return error;
+        }
+
+        return validateDatabaseSettings(fromConfig, fromTester, fromOptimization);
+    }
+
+private:
+    /**
+     * 保存パネルの自動復帰秒数を確認する。
+     */
+    static string validatePanelSettings(const ZigZagElliotConfig &fromConfig) {
         if (fromConfig.savedPanelAutoReturnSeconds < 0) {
             return "保存表示の自動復帰秒数は0以上で指定してください。";
         }
 
+        return "";
+    }
+
+    /**
+     * H1の週足確認・方向一致・EMA200確認モードを確認する。
+     */
+    static string validateH1Settings(const ZigZagElliotConfig &fromConfig) {
         if (!isH1W1ConfirmationModeValid(fromConfig.h1W1ConfirmationMode)) {
             return "H1 W1 confirmation mode is invalid.";
         }
@@ -59,6 +94,13 @@ public:
             return "H1 EMA200 confirmation mode is invalid.";
         }
 
+        return "";
+    }
+
+    /**
+     * 親情報と上位足ラベルの表示範囲を確認する。
+     */
+    static string validateWaveDisplaySettings(const ZigZagElliotConfig &fromConfig) {
         if (!isElliotParentDisplayRangeValid(fromConfig.elliotParentDisplayRange)) {
             return "Elliott parent display range is invalid.";
         }
@@ -67,11 +109,26 @@ public:
             return "Elliott higher timeframe display count is invalid.";
         }
 
+        return "";
+    }
+
+    /**
+     * 通貨強弱の使用時に投票方式を確認する。
+     */
+    static string validateStrengthSettings(const ZigZagElliotConfig &fromConfig) {
         if (fromConfig.currencyStrengthEnabled
                 && !CurrencyStrengthCalculationProfile::isVoteWeightModeValid(fromConfig.currencyStrengthVoteWeightMode)) {
             return "currency strength vote weight mode is invalid.";
         }
 
+        return "";
+    }
+
+    /**
+     * DB有効時に保存先とテスター用の制約を確認する。
+     */
+    static string validateDatabaseSettings(const ZigZagElliotConfig &fromConfig, const bool fromTester,
+            const bool fromOptimization) {
         if (fromConfig.mtf3In3AlertDatabaseEnabled
                 && fromConfig.mtf3In3AlertDatabaseFileName == "") {
             return "ZigZagElliot database file name is empty.";

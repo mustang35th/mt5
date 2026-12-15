@@ -243,7 +243,10 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertRegex(check, r'if \(error != ""\)\s*\{\s*this\.logger\.error\(fromMethod, error\);\s*return false;')
         self.assertTrue(check.strip().endswith("return true;"))
         validator = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh"
-        initialize = method(validator.read_text(encoding="utf-8-sig"), "validateSettings")
+        source = validator.read_text(encoding="utf-8-sig")
+        self.assertIn("return validateDatabaseSettings(fromConfig, fromTester, fromOptimization);",
+                      method(source, "validateSettings"))
+        initialize = method(source, "validateDatabaseSettings")
         masked = code_only(initialize)
         occurrence = re.search(r"fromConfig\." + FIELD + r"\s*<\s*0", masked).start()
         matching = []

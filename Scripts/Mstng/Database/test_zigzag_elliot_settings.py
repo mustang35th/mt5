@@ -146,6 +146,21 @@ public class Fixture {
  static string Input(int fromTimeFrame,int fromWarningMode,double fromJpyPips,int fromGapMode,double fromH1MaxFe){
 ''' + method(source, 'validateInputs') + r'''
  }
+ static string validatePanelSettings(Config fromConfig){
+''' + method(source, 'validatePanelSettings').replace('::', '.') + r'''
+ }
+ static string validateH1Settings(Config fromConfig){
+''' + method(source, 'validateH1Settings').replace('::', '.') + r'''
+ }
+ static string validateWaveDisplaySettings(Config fromConfig){
+''' + method(source, 'validateWaveDisplaySettings').replace('::', '.') + r'''
+ }
+ static string validateStrengthSettings(Config fromConfig){
+''' + method(source, 'validateStrengthSettings').replace('::', '.') + r'''
+ }
+ static string validateDatabaseSettings(Config fromConfig,bool fromTester,bool fromOptimization){
+''' + method(source, 'validateDatabaseSettings').replace('::', '.') + r'''
+ }
  static string Settings(Config fromConfig,bool fromTester,bool fromOptimization){
 ''' + method(source, 'validateSettings').replace('::', '.') + r'''
  }
@@ -165,7 +180,17 @@ public class Fixture {
   c.mtf3In3AlertTesterSaveStartTime=0;
   Check(Settings(c,true,false)!="" && Settings(c,true,true)=="","optimization exception");
   c.mtf3In3AlertDatabaseUseCommonFolder=true;Check(Settings(c,true,false)=="","common folder");
-  c.savedPanelAutoReturnSeconds=-1;Check(Settings(c,false,false)!="","auto return");
+  c.savedPanelAutoReturnSeconds=-1;c.h1W1ConfirmationMode=1;c.h1DirectionAlignmentMode=1;c.h1Ema200ConfirmationMode=1;
+  c.elliotParentDisplayRange=1;c.elliotHigherTimeFrameDisplayCount=1;c.currencyStrengthEnabled=true;
+  c.currencyStrengthVoteWeightMode=1;c.mtf3In3AlertDatabaseFileName="";
+  Check(Settings(c,false,false)=="保存表示の自動復帰秒数は0以上で指定してください。","panel first");
+  c.savedPanelAutoReturnSeconds=0;Check(Settings(c,false,false)=="H1 W1 confirmation mode is invalid.","W1");
+  c.h1W1ConfirmationMode=0;Check(Settings(c,false,false)=="H1 direction alignment mode is invalid.","alignment");
+  c.h1DirectionAlignmentMode=0;Check(Settings(c,false,false)=="H1 EMA200 confirmation mode is invalid.","EMA");
+  c.h1Ema200ConfirmationMode=0;Check(Settings(c,false,false)=="Elliott parent display range is invalid.","parent");
+  c.elliotParentDisplayRange=0;Check(Settings(c,false,false)=="Elliott higher timeframe display count is invalid.","count");
+  c.elliotHigherTimeFrameDisplayCount=0;Check(Settings(c,false,false)=="currency strength vote weight mode is invalid.","vote");
+  c.currencyStrengthEnabled=false;Check(Settings(c,false,false)=="ZigZagElliot database file name is empty.","database last");
   return "PASS";
  }
 }
