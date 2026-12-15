@@ -871,6 +871,9 @@ public class EventFixture : MqlApi {
     DrawElliotPanel elliotPanel;
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
     EventDependency databaseAlertDisplayController=null;
+ EventFixture savedDisplays {get{return this;}}
+ EventDependency getAlerts(){return databaseAlertDisplayController;}
+ EventDependency getObservations(){return m5ObservationDisplayController;}
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;

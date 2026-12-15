@@ -31,6 +31,66 @@ public class Cleanup {
 '''
         self.assertEqual("APAPAPBQ", run_csharp(source, "(New-Object Cleanup).Run()").strip())
 
+    def test_saved_displays_rollback_and_panel_ownership(self):
+        saved = (DIRECTORY / "ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", method(controller, "connectElliotPanel"))
+        source = r'''
+using System;
+public class Fixture {
+ class Market {public int timeFrame;}
+ class ZigZagElliotConfig {
+  public bool databaseAlertDisplayEnabled=true,m5ObservationDisplayEnabled=true;
+  public static bool supportsDatabaseAlertDisplay(int frame){return frame==5 || frame==15;}
+  public static bool supportsM5ObservationDisplay(int frame){return frame==5;}
+ }
+ class Logger {public int errors;public void error(string name,string text){errors++;}}
+ class Display {
+  public static int live;public static Type fail;
+  public object panel;
+  public Display(){live++;}
+  public bool initialize(Market context,ZigZagElliotConfig config){return GetType()!=fail;}
+  public void setPanel(object value){panel=value;}
+  public void dispose(){live--;}
+ }
+ class DatabaseAlertDisplayController:Display{}
+ class M5ObservationDisplayController:Display{}
+ DatabaseAlertDisplayController databaseAlertDisplayController;
+ M5ObservationDisplayController m5ObservationDisplayController;
+'''
+        args = "Market fromMarketContext,ZigZagElliotConfig fromConfig"
+        for name, signature in (("initialize", args + ",Logger fromLogger"),
+                                ("initializeDatabaseAlertDisplay", args),
+                                ("initializeObservationDisplay", args + ",Logger fromLogger"),
+                                ("connectPanel", "object fromPanel"), ("release", "")):
+            body = method(saved, name).replace("NULL", "null").replace("ZigZagElliotConfig::", "ZigZagElliotConfig.")
+            body = re.sub(r"delete this\.(\w+);", r"this.\1.dispose();", body)
+            result = "void" if name in ("release", "connectPanel") else "bool"
+            source += result + " " + name + "(" + signature + "){" + body + "}\n"
+        source += r'''
+ public string Run(){
+  var market=new Market{timeFrame=5};var config=new ZigZagElliotConfig();var log=new Logger();var panel=new object();
+  foreach(var failed in new[]{typeof(DatabaseAlertDisplayController),typeof(M5ObservationDisplayController)}){
+   Display.fail=failed;
+   if(initialize(market,config,log) || Display.live!=0 || databaseAlertDisplayController!=null
+       || m5ObservationDisplayController!=null)throw new Exception("rollback");
+   connectPanel(panel);release();
+  }
+  Display.fail=null;
+  if(log.errors!=1 || !initialize(market,config,log) || Display.live!=2)throw new Exception("recovery");
+  connectPanel(panel);
+  if(databaseAlertDisplayController.panel!=panel || m5ObservationDisplayController.panel!=panel)throw new Exception("shared panel");
+  market.timeFrame=15;
+  if(!initialize(market,config,log) || Display.live!=1 || m5ObservationDisplayController!=null)throw new Exception("M15");
+  config.databaseAlertDisplayEnabled=false;
+  if(!initialize(market,config,log) || Display.live!=0)throw new Exception("disabled");
+  release();release();
+  if(Display.live!=0)throw new Exception("double release");
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_partial_initialization_and_repeated_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         owners = ["m5ObservationDisplayController", "databaseAlertDisplayController", "alertController",
@@ -39,9 +99,11 @@ public class Cleanup {
         stop = method(timer, "stop").replace("fromRedraw", "this.chartRedrawSchedule")
         stop = stop.replace("this.batchingEnabled", "this.chartChangeBatchingEnabled")
         methods = ""
-        for name in ("destroy", "releaseSavedDisplays", "releaseAlertAndChart", "releaseStrengthAndAnalysis"):
+        saved = (DIRECTORY / "ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        for name in ("destroy", "releaseAlertAndChart", "releaseStrengthAndAnalysis"):
             body = method(controller, name).replace("NULL", "null")
             body = body.replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
+            body = body.replace("this.savedDisplays.release();", method(saved, "release").replace("NULL", "null"))
             body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body)
             methods += "void " + name + "() {" + body + "}\n"
         fields = "".join("string " + field + ";\n" for field in owners)

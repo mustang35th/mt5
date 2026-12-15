@@ -436,6 +436,9 @@ public class Layers : Api {
  Chart chartController=new Chart();
  Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
  Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
+ Layers savedDisplays {get{return this;}}
+ Layer getAlerts(){return databaseAlertDisplayController;}
+ Layer getObservations(){return m5ObservationDisplayController;}
  void drawAnalysis(){
   using(var batch=new ZigZagElliotStrengthBatch(currencyStrengthController,chartController)){
    completeAnalysisDraw(1200,batch);

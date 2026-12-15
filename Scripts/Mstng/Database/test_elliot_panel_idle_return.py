@@ -74,6 +74,9 @@ public class Controller {
  public Config config=new Config();
  public DrawElliotPanel elliotPanel;
  public object databaseAlertDisplayController,m5ObservationDisplayController,chartController;
+ Controller savedDisplays {get{return this;}}
+ object getAlerts(){return databaseAlertDisplayController;}
+ object getObservations(){return m5ObservationDisplayController;}
  ZigZagElliotPanelAutoReturn panelIdleReturn=new ZigZagElliotPanelAutoReturn();
 '''
         for name in ("recordSavedPanelInteraction", "restoreLivePanelIfDue"):

@@ -321,6 +321,9 @@ public class Controller : Api {
   m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency();
  public Band rankDeltaBand=new Band();
  public object elliotPanel=new object(),databaseAlertDisplayController=new object();
+ Controller savedDisplays {get{return this;}}
+ object getAlerts(){return databaseAlertDisplayController;}
+ Dependency getObservations(){return m5ObservationDisplayController;}
  public int executions,completions,redraws;
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
