@@ -326,11 +326,9 @@ public:
      * @param objY Y座標
      */
     void setElliotTable(Elliot &elliot, int objY) {
-        int objX = 0;
         color fontColorAll = clrWhite;
         string timeFrameLabel = elliot.marketContext.timeFrameLabel;
         string preName = "Elliot" + timeFrameLabel;
-        int width = 0;
         Wave *latestWave = elliot.getLatestWave();
         if (latestWave == NULL) {
             return;
@@ -349,136 +347,103 @@ public:
         fontColorAll = ElliotTableFormatter::cellColor(row, 1, palette);
 
         ElliotTableLayout layout;
-        layout.originY = objY;
-        layout.fontFace = this.drawProperties.elliotFontFace;
-        for (int i = 0; i < 5; i++) {
-            layout.columnVisible[i] = false;
-            layout.columnFontSizes[i] = this.drawProperties.elliotAlertSize;
-        }
-
-        for (int i = 0; i < 4; i++) {
-            layout.columnVisible[i] = this.isVisible(i, width);
-            if (layout.columnVisible[i]) {
-                layout.columnXs[i] = objX;
-                layout.columnWidths[i] = width;
-                objX += width;
-            }
-        }
-
-        layout.columnFontSizes[3] = this.drawProperties.elliotAlertSize / 2;
-        layout.columnYOffsets[3] = 10;
+        this.prepareLayout(layout, objY, this.drawProperties.elliotAlertSize, false);
         layout.tooltips[3] = this.getPriceMovementTooltip(elliot.oscillator.priceMovement);
 
-        if (this.isVisible(COLMUN_STOCHASTIC_MAIN_ORDER, width)) {
+        if (this.columnXs[COLMUN_STOCHASTIC_MAIN_ORDER] >= 0) {
             string text = "SMO";
-            
+
             color fontColor = elliot.oscillator.getStochasticMainOrderColor();
             string smoText = elliot.oscillator.getStochasticMainOrderText();
 
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                            drawProperties.elliotAlertSize / 2, smoText, objX, objY + 10);
-            
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                            drawProperties.elliotAlertSize / 2, smoText, this.columnXs[COLMUN_STOCHASTIC_MAIN_ORDER], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_STOCHASTIC_SHORT, width)) {
+
+        if (this.columnXs[COLMUN_STOCHASTIC_SHORT] >= 0) {
             string text = "S";
             //int stochasticCount = elliot.oscillator.stochasticCount;
             int stochasticCount = elliot.oscillator.stochasticShort.count;
-            
+
             color fontColor = this.getColor(stochasticCount);
-                        
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                                (drawProperties.elliotAlertSize / 2), StringUtil::addSign(stochasticCount), objX, objY + 10);
-            objX += width;
+
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                                (drawProperties.elliotAlertSize / 2), StringUtil::addSign(stochasticCount), this.columnXs[COLMUN_STOCHASTIC_SHORT], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_STOCHASTIC_MIDDLE, width)) {
+
+        if (this.columnXs[COLMUN_STOCHASTIC_MIDDLE] >= 0) {
             string text = "M";
             //int macdTrendCount = elliot.oscillator.macdTrendCount;
             int macdTrendCount = elliot.oscillator.stochasticMiddle.count;
-            
+
             color fontColor = this.getColor(macdTrendCount);
-            
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                                (drawProperties.elliotAlertSize / 2), StringUtil::addSign(macdTrendCount), objX, objY + 10);
-            objX += width;
+
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                                (drawProperties.elliotAlertSize / 2), StringUtil::addSign(macdTrendCount), this.columnXs[COLMUN_STOCHASTIC_MIDDLE], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_STOCHASTIC_LONG, width)) {
+
+        if (this.columnXs[COLMUN_STOCHASTIC_LONG] >= 0) {
             string text = "L";
             //int heikenAshiSmoothedCount = elliot.oscillator.heikenAshiSmoothedCount;
             int heikenAshiSmoothedCount = elliot.oscillator.stochasticLong.count;
-            
+
             color fontColor = this.getColor(heikenAshiSmoothedCount);
-            
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                                (drawProperties.elliotAlertSize / 2), StringUtil::addSign(heikenAshiSmoothedCount), objX, objY + 10);
-            objX += width;
+
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                                (drawProperties.elliotAlertSize / 2), StringUtil::addSign(heikenAshiSmoothedCount), this.columnXs[COLMUN_STOCHASTIC_LONG], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_GMMA_TREND, width)) {
+
+        if (this.columnXs[COLMUN_GMMA_TREND] >= 0) {
             int gmmaTrendCount = elliot.oscillator.gmmaTrendCount;
             string text = "GT";
             color fontColor = this.getColor(gmmaTrendCount);
-            
+
             int fontSize = drawProperties.elliotAlertSize;
-            
+
             if (MathAbs(gmmaTrendCount) >= 100) {
                 fontSize -= 6;
             }
-            
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                            fontSize, StringUtil::addSign(gmmaTrendCount), objX, objY);
-            
-            objX += width;
+
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                            fontSize, StringUtil::addSign(gmmaTrendCount), this.columnXs[COLMUN_GMMA_TREND], objY);
         }
-        
-        if (this.isVisible(COLMUN_GMMA_CROSS, width)) {
-            int gmmaCrossCount = elliot.oscillator.gmmaCrossCount;            
+
+        if (this.columnXs[COLMUN_GMMA_CROSS] >= 0) {
+            int gmmaCrossCount = elliot.oscillator.gmmaCrossCount;
             string text = "GC";
             color fontColor = this.getColor(gmmaCrossCount);
-            
+
             int fontSize = drawProperties.elliotAlertSize;
-            
+
             if (MathAbs(gmmaCrossCount) >= 100) {
                 fontSize -= 6;
             }
-            
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                            fontSize, StringUtil::addSign(gmmaCrossCount), objX, objY);
-            
-            objX += width;
+
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                            fontSize, StringUtil::addSign(gmmaCrossCount), this.columnXs[COLMUN_GMMA_CROSS], objY);
         }
-        
-        if (this.isVisible(COLMUN_FRACTAL, width)) {
+
+        if (this.columnXs[COLMUN_FRACTAL] >= 0) {
             string text = "PLE";
             color fontColor = fontColorAll;
-            
+
             string pleText = " ";
-            
+
             if (!StringUtil::isEmpty(latestWave.previousLastElliotLabel)) {
                 pleText = latestWave.previousLastElliotLabel;
-                
+
                 if (pleText == "A" || pleText == "E") {
                     fontColor = clrWhite;
                 }
             }
-            
-            
+
+
             /*if (latestWave.isPrevCorrectionCCompleted) {
                 fractalText = "CCmp";
             }*/
-            
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, 
-                                drawProperties.elliotAlertSize, pleText, objX, objY);
-            objX += width;
-        }
-        
-        layout.columnVisible[4] = this.isVisible(COLMUN_ELLIOT, width);
-        if (layout.columnVisible[4]) {
-            layout.columnXs[4] = objX;
-            layout.columnWidths[4] = width;
+
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor,
+                                drawProperties.elliotAlertSize, pleText, this.columnXs[COLMUN_FRACTAL], objY);
         }
 
         DrawElliotTable::drawRow(0, Constant::PREFIX + preName, row,
@@ -488,14 +453,14 @@ public:
         /*if (arrayAlertFlg[++pipeIndex]) {
             objectName = PREFIX + "ElliotAlert" + strPeriod;
             fontColor = ElliotUpColor;
-            
+
             if (!latestWave.isUpTrend) {
                 fontColor = ElliotDownColor;
             }
-            
+
             string alertText = elliot.elliotAlert;
             Point *point = latestWave.getLatestPoint();
-            
+
             if (CheckPointer(point) != POINTER_INVALID) {
                 if (common.isGuusuu(point.index)) { // 偶数は色反転
                     if (fontColor == ElliotUpColor) {
@@ -512,12 +477,12 @@ public:
                         }
                     }
                 }
-                
+
                 draw.setLabel(objectName, ElliotFontFace, fontColor, ElliotAlertSize, alertText, this.getX(objX), objY);
             }
         }*/
-        
-        
+
+
         this.setPipeAll(preName, objY);
     }
 
@@ -551,6 +516,12 @@ protected:
 
     /** 列表示設定のリスト。時間軸ごとに表示可否と幅を保持する。 */
     CArrayObj drawPropertiesElliotList;
+
+    /** 通常表の各列の左端。非表示列は-1。 */
+    int columnXs[COLMUN_ELLIOT + 1];
+
+    /** 通常表の各列の幅。 */
+    int columnWidths[COLMUN_ELLIOT + 1];
     
     /**
      * 列表示設定をリストに追加する。
@@ -572,7 +543,6 @@ protected:
      * @return 表示対象ならtrue
      */
     bool isVisible(int index, int &width) {
-        this.prepareColumns();
         bool isVisible = false;
         
         DrawPropertiesElliot *drawPropertiesElliot = this.drawPropertiesElliotList.At(index);
@@ -592,109 +562,69 @@ protected:
         string preName = "ElliotLabel";
         color fontColor = clrWhite;
         int size = 20;
-        int objX = 0;
         int objY = 10;
         string text = "";
-        int width = 0;
 
         ElliotTableLayout layout;
-        layout.originY = objY;
-        layout.fontFace = this.drawProperties.elliotFontFace;
-        for (int i = 0; i < 5; i++) {
-            layout.columnVisible[i] = false;
-            layout.columnFontSizes[i] = size;
-            layout.columnYOffsets[i] = 10;
-        }
+        this.prepareLayout(layout, objY, size, true);
 
-        layout.columnFontSizes[0] = size - 6;
-        layout.columnYOffsets[0] = 15;
-        for (int i = 0; i < 4; i++) {
-            layout.columnVisible[i] = this.isVisible(i, width);
-            if (layout.columnVisible[i]) {
-                layout.columnXs[i] = objX;
-                layout.columnWidths[i] = width;
-                objX += width;
-            }
-        }
-
-        if (this.isVisible(COLMUN_STOCHASTIC_MAIN_ORDER, width)) {
+        if (this.columnXs[COLMUN_STOCHASTIC_MAIN_ORDER] >= 0) {
             text = "SMO";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_STOCHASTIC_MAIN_ORDER], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_STOCHASTIC_SHORT, width)) {
+
+        if (this.columnXs[COLMUN_STOCHASTIC_SHORT] >= 0) {
             text = "S";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX + 10, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_STOCHASTIC_SHORT] + 10, objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_STOCHASTIC_MIDDLE, width)) {
+
+        if (this.columnXs[COLMUN_STOCHASTIC_MIDDLE] >= 0) {
             text = "M";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX + 10, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_STOCHASTIC_MIDDLE] + 10, objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_STOCHASTIC_LONG, width)) {
+
+        if (this.columnXs[COLMUN_STOCHASTIC_LONG] >= 0) {
             text = "L";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX + 10, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_STOCHASTIC_LONG] + 10, objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_GMMA_TREND, width)) {
+
+        if (this.columnXs[COLMUN_GMMA_TREND] >= 0) {
             text = "GT";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_GMMA_TREND], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_GMMA_CROSS, width)) {
+
+        if (this.columnXs[COLMUN_GMMA_CROSS] >= 0) {
             text = "GC";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_GMMA_CROSS], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_IMPULSE, width)) {
+
+        if (this.columnXs[COLMUN_IMPULSE] >= 0) {
             text = "Impulse";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size - 3, text, objX, objY + 10);
-            objX += width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size - 3, text, this.columnXs[COLMUN_IMPULSE], objY + 10);
         }
-        
-        if (this.isVisible(COLMUN_FRACTAL, width)) {
+
+        if (this.columnXs[COLMUN_FRACTAL] >= 0) {
             text = "PLE";
-            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, objX, objY + 10);
-            objX += width;
-        }
-        
-        layout.columnVisible[4] = this.isVisible(COLMUN_ELLIOT, width);
-        if (layout.columnVisible[4]) {
-            layout.columnXs[4] = objX;
-            layout.columnWidths[4] = width;
+            DrawUtil::setLabel(preName + text, drawProperties.elliotFontFace, fontColor, size, text, this.columnXs[COLMUN_FRACTAL], objY + 10);
         }
 
         DrawElliotTable::drawHeader(0, Constant::PREFIX + preName, layout);
         this.setPipeAll(preName, objY);
     }
-    
+
     /**
      * 列境界のパイプ文字列を描画する。
      */
     void setPipeAll(string objectName, int objY) {
         this.prepareColumns();
-        int objX = 0;
-        
-        for (int i = 0; i < this.drawPropertiesElliotList.Total() - 1; i++) {
-            DrawPropertiesElliot *drawPropertiesElliot = this.drawPropertiesElliotList.At(i);
-            
-            if (drawPropertiesElliot.isVisible) {
-                objX += drawPropertiesElliot.width;
-                
-                DrawUtil::setLabel(objectName + "Pipe" + IntegerToString(i), drawProperties.elliotFontFace, clrWhite, 
-                                    drawProperties.elliotAlertSize, "|", objX - 15, objY);
+        for (int i = 0; i < COLMUN_ELLIOT; i++) {
+            if (this.columnXs[i] >= 0) {
+                DrawUtil::setLabel(objectName + "Pipe" + IntegerToString(i), drawProperties.elliotFontFace, clrWhite,
+                    drawProperties.elliotAlertSize, "|", this.columnXs[i] + this.columnWidths[i] - 15, objY);
             }
-            
         }
     }
-    
+
     /**
      * 波動とポイント情報を描画する。
      *
@@ -826,6 +756,47 @@ private:
         this.addDrawPropertiesElliotList(false, 90);    // COLMUN_IMPULSE
         this.addDrawPropertiesElliotList(false, 90);    // COLMUN_FRACTAL
         this.addDrawPropertiesElliotList(true, 120);    // COLMUN_ELLIOT
+
+        int left = 0;
+        for (int i = 0; i <= COLMUN_ELLIOT; i++) {
+            this.columnXs[i] = -1;
+            this.columnWidths[i] = 0;
+            if (this.isVisible(i, this.columnWidths[i])) {
+                this.columnXs[i] = left;
+                left += this.columnWidths[i];
+            }
+        }
+    }
+
+    /**
+     * 見出しと明細で同じ列位置を使い、文字サイズと縦補正だけを切り替える。
+     */
+    void prepareLayout(ElliotTableLayout &fromLayout, const int fromTop, const int fromSize, const bool fromHeader) {
+        this.prepareColumns();
+        fromLayout.originY = fromTop;
+        fromLayout.fontFace = this.drawProperties.elliotFontFace;
+        for (int i = 0; i < 5; i++) {
+            int column = i;
+            if (i == 4) {
+                column = COLMUN_ELLIOT;
+            }
+
+            fromLayout.columnVisible[i] = this.columnXs[column] >= 0;
+            fromLayout.columnXs[i] = this.columnXs[column];
+            fromLayout.columnWidths[i] = this.columnWidths[column];
+            fromLayout.columnFontSizes[i] = fromSize;
+            if (fromHeader) {
+                fromLayout.columnYOffsets[i] = 10;
+            }
+        }
+
+        if (fromHeader) {
+            fromLayout.columnFontSizes[0] = fromSize - 6;
+            fromLayout.columnYOffsets[0] = 15;
+        } else {
+            fromLayout.columnFontSizes[3] = fromSize / 2;
+            fromLayout.columnYOffsets[3] = 10;
+        }
     }
 
     /** 今回の描画で確認した左右の画面外の基準点。 */
