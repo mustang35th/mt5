@@ -15,6 +15,7 @@ def adapt(source):
     body = body.replace('(int)fromIsBuy', 'Convert.ToInt32(fromIsBuy)')
     body = body.replace('(string)fromIsBuy', 'fromIsBuy.ToString().ToLowerInvariant()')
     body = body.replace('this.createSignalKey(', 'createSignalKey(')
+    body = body.replace('ENUM_ALERT_RESTORE_ACTION', 'int')
     return body.replace('TimeCurrent(), savedCount)', 'TimeCurrent(), ref savedCount)')
 
 
@@ -23,11 +24,14 @@ class AlertSignalRestorerTests(unittest.TestCase):
         restorer = (DIRECTORY / 'Mtf3In3AlertSignalRestorer.mqh').read_text(encoding='utf-8-sig')
         controller = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
-        helper = adapt(extracted_methods(restorer, ('reset', 'isRestored', 'restore', 'createSignalKey')))
+        helper = adapt(extracted_methods(restorer.replace('ENUM_ALERT_RESTORE_ACTION', 'int'),
+                                          ('reset', 'isRestored', 'getRestoreAction', 'restore', 'createSignalKey')))
+        actions = re.search(r'enum ENUM_ALERT_RESTORE_ACTION\s*\{([^}]*)\}', restorer)[1].split(',')
         fixture = r'''
 using System;using System.Collections.Generic;
 public class Api {
  public const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,MQL_OPTIMIZATION=1,TIME_DATE=1,TIME_SECONDS=2;
+ public const int ''' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(actions)) + r''';
  public static bool tester,optimization;public static long now=9000;
  public static long TimeCurrent(){return now;}
  public static bool MQLInfoInteger(int key){return optimization;}
@@ -89,6 +93,7 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
   Check(service.reads==1 && signalCount.restores==1 && service.reference==3000 && service.side && service.known==now && service.frame==PERIOD_M5,"exact query parameters");
   Check(signalCount.counts["3000|True"]==3 && logger.infos.Count==1,"restored count and single info");
   signalCount.counts["3000|True"]=4;databaseReady=false;initializeFails=true;
+  Check(!restoreAlertSignalCount(0,true) && opens==0,"invalid input avoids reconnect");
   Check(restoreAlertSignalCount(3000,true) && opens==0 && service.reads==1 && signalCount.counts["3000|True"]==4,"checked signal bypasses reconnect and cannot rewind count");
   Check(!restoreAlertSignalCount(3000,false) && opens==1 && service.reads==1 && !signalRestorer.isRestored(3000,false),"opposite direction retries unavailable DB");
   Check(logger.errors[0]=="signal history unavailable; alert judgment deferred","connection failure log");

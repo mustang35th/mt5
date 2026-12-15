@@ -337,17 +337,18 @@ private:
             return true;
         }
 
-        if (fromReferenceTime <= 0 || this.signalCount == NULL) {
-            return false;
-        }
+        // 接続済みならrestore内で一度だけ確認する。未接続時は不要な再接続を避ける。
+        if (!this.databaseSession.isReady()) {
+            ENUM_ALERT_RESTORE_ACTION action =
+                this.signalRestorer.getRestoreAction(this.signalCount, fromReferenceTime, fromIsBuy);
+            if (action != ALERT_RESTORE_LOOKUP) {
+                return action == ALERT_RESTORE_CHECKED;
+            }
 
-        if (this.signalRestorer.isRestored(fromReferenceTime, fromIsBuy)) {
-            return true;
-        }
-
-        if (!this.databaseSession.isReady() && !this.initializeDatabase()) {
-            this.logger.error(__FUNCTION__, "signal history unavailable; alert judgment deferred");
-            return false;
+            if (!this.initializeDatabase()) {
+                this.logger.error(__FUNCTION__, "signal history unavailable; alert judgment deferred");
+                return false;
+            }
         }
 
         return this.databaseSession.restore(this.signalRestorer, this.marketContext, this.signalCount,

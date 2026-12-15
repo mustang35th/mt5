@@ -15,6 +15,15 @@
 #include <Mstng\Signal\SignalCount.mqh>
 
 /**
+ * DB接続前と回数復元時に共通で使う照合の要否。
+ */
+enum ENUM_ALERT_RESTORE_ACTION {
+    ALERT_RESTORE_INVALID,
+    ALERT_RESTORE_CHECKED,
+    ALERT_RESTORE_LOOKUP
+};
+
+/**
  * 保存済みアラート回数を復元し、照合済みの起点・方向を保持する。
  * DB接続・回数・ロガーは呼出側から借用し、取得失敗時は再試行できる状態を保つ。
  */
@@ -37,6 +46,22 @@ public:
     }
 
     /**
+     * 照合済みの起点でも復元先を先に確認し、入力不正時は判定を保留する。
+     */
+    ENUM_ALERT_RESTORE_ACTION getRestoreAction(SignalCount *fromSignalCount, const datetime fromReferenceTime,
+            const bool fromIsBuy) {
+        if (fromReferenceTime <= 0 || fromSignalCount == NULL) {
+            return ALERT_RESTORE_INVALID;
+        }
+
+        if (this.isRestored(fromReferenceTime, fromIsBuy)) {
+            return ALERT_RESTORE_CHECKED;
+        }
+
+        return ALERT_RESTORE_LOOKUP;
+    }
+
+    /**
      * 未照合の起点・方向をDBで確認し、正の保存回数だけを反映する。
      * 照合・復元・キー登録に失敗した場合はfalseを返し、次回の再試行を許可する。
      * @return 判定を継続できる場合true。
@@ -44,12 +69,9 @@ public:
     bool restore(const MarketContext &fromMarketContext, const ZigZagElliotAlertRunEntity &fromRun,
             ZigZagElliotAlertPersistenceService *fromPersistenceService, SignalCount *fromSignalCount,
             const datetime fromReferenceTime, const bool fromIsBuy, Logger &fromLogger) {
-        if (fromReferenceTime <= 0 || fromSignalCount == NULL) {
-            return false;
-        }
-
-        if (this.isRestored(fromReferenceTime, fromIsBuy)) {
-            return true;
+        ENUM_ALERT_RESTORE_ACTION action = this.getRestoreAction(fromSignalCount, fromReferenceTime, fromIsBuy);
+        if (action != ALERT_RESTORE_LOOKUP) {
+            return action == ALERT_RESTORE_CHECKED;
         }
 
         int savedCount = 0;
