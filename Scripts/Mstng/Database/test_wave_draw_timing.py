@@ -173,6 +173,24 @@ public class Fixture {
 }'''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
+    def test_wave_options_from_chart(self):
+        chart = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        redraw = method(chart, 'redraw')
+        self.assertIn('this.draw.drawAll(fromElliotAll, options, timing);', redraw)
+        settings = {
+            'infoVisible': 'this.panelDisplay.shouldDrawTable()',
+            'clampVertical': 'this.verticalFit.isLabelClampEnabled()',
+            'simpleInfo': 'this.panelDisplay.isElliotInfoSimple()',
+            'higherTimeFrameCount': 'this.elliotHigherTimeFrameDisplayCount',
+            'drawBackground': '!this.entryBackground.isEnabled()',
+            'parentInfoVisible': 'this.elliotParentInfoVisible',
+            'parentDisplayRange': 'this.elliotParentDisplayRange',
+        }
+        for field, value in settings.items():
+            self.assertIn(f'options.{field} = {value};', redraw)
+            self.assertIn('fromOptions.' + field, method(draw, 'drawAll') + method(draw, 'drawWaveObjects'))
+
     def test_production_phase_boundaries_and_flush(self):
         controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')

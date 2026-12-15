@@ -18,6 +18,7 @@
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
@@ -118,24 +119,12 @@ public:
      * ZigZag線を保持してその他の既存描画を削除し、描画モジュールを順に更新する。
      *
      * @param fromElliotAll Elliot解析結果
-     * @param fromIsElliotInfoVisible エリオット情報表示有無
-     * @param fromClampElliotVertical Elliottラベルを上下端へ収める場合true
-     * @param fromSimpleElliotInfo Elliott情報を簡易表示する場合true
-     * @param fromElliotHigherTimeFrameDisplayCount 波動ラベルを表示する上位時間足数
-     * @param fromDrawBackground 共通の背景判定を描画する場合true
-     * @param fromParentInfoVisible 現在足・上位足の副次波に各時間足の親波情報を添える場合true
-     * @param fromParentDisplayRange 親情報を表示する波動の範囲
+     * @param fromOptions 波動と背景の表示設定
      * @param fromTiming 通常チャートの描画計測先。無効時はNULL
      */
     void drawAll(
         ElliotAll *fromElliotAll,
-        bool fromIsElliotInfoVisible = true,
-        bool fromClampElliotVertical = false,
-        bool fromSimpleElliotInfo = false,
-        int fromElliotHigherTimeFrameDisplayCount = 2,
-        bool fromDrawBackground = true,
-        bool fromParentInfoVisible = false,
-        ElliotParentDisplayRange fromParentDisplayRange = ELLIOT_PARENT_LATEST_POINT,
+        const ElliotDrawOptions &fromOptions,
         WaveDrawTiming *fromTiming = NULL
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
@@ -155,15 +144,12 @@ public:
 
         this.waveObjectCache.begin();
         DrawElliot drawElliot(
-            fromSimpleElliotInfo,
-            fromElliotHigherTimeFrameDisplayCount
+            fromOptions.simpleInfo,
+            fromOptions.higherTimeFrameCount
         );
         this.drawWaveObjects(
             drawElliot,
-            fromIsElliotInfoVisible,
-            fromClampElliotVertical,
-            fromParentInfoVisible,
-            fromParentDisplayRange,
+            fromOptions,
             fromTiming,
             __FUNCTION__
         );
@@ -179,7 +165,7 @@ public:
         
         //this.drawMarketActivityAnalyzer();
         
-        if (fromDrawBackground) {
+        if (fromOptions.drawBackground) {
             this.drawBgColor();
         }
         WaveDrawTiming::mark(fromTiming, waveDrawBackground);
@@ -676,10 +662,7 @@ private:
      */
     void drawWaveObjects(
         DrawElliot &fromDrawElliot,
-        bool fromIsElliotInfoVisible,
-        bool fromClampElliotVertical,
-        bool fromParentInfoVisible,
-        ElliotParentDisplayRange fromParentDisplayRange,
+        const ElliotDrawOptions &fromOptions,
         WaveDrawTiming *fromTiming,
         const string fromMethod
     ) {
@@ -687,11 +670,11 @@ private:
 
         fromDrawElliot.draw(
             this.elliotAll,
-            fromIsElliotInfoVisible,
-            fromClampElliotVertical,
+            fromOptions.infoVisible,
+            fromOptions.clampVertical,
             GetPointer(this.waveObjectCache),
-            fromParentInfoVisible,
-            fromParentDisplayRange,
+            fromOptions.parentInfoVisible,
+            fromOptions.parentDisplayRange,
             fromTiming
         );
         WaveDrawTiming::mark(fromTiming, waveDrawElliot);

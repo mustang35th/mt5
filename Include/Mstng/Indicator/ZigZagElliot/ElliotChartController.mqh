@@ -580,17 +580,16 @@ private:
             WaveDrawTiming::mark(timing, waveDrawFit);
         }
 
-        this.draw.drawAll(
-            fromElliotAll,
-            this.panelDisplay.shouldDrawTable(),
-            this.verticalFit.isLabelClampEnabled(),
-            this.panelDisplay.isElliotInfoSimple(),
-            this.elliotHigherTimeFrameDisplayCount,
-            !this.entryBackground.isEnabled(),
-            this.elliotParentInfoVisible,
-            this.elliotParentDisplayRange,
-            timing
-        );
+        ElliotDrawOptions options;
+        options.infoVisible = this.panelDisplay.shouldDrawTable();
+        options.clampVertical = this.verticalFit.isLabelClampEnabled();
+        options.simpleInfo = this.panelDisplay.isElliotInfoSimple();
+        options.higherTimeFrameCount = this.elliotHigherTimeFrameDisplayCount;
+        options.drawBackground = !this.entryBackground.isEnabled();
+        options.parentInfoVisible = this.elliotParentInfoVisible;
+        options.parentDisplayRange = this.elliotParentDisplayRange;
+        this.draw.drawAll(fromElliotAll, options, timing);
+
         ElliotChartViewState view;
         if (view.capture(this.marketContext.symbolName, this.marketContext.timeFrame)) {
             this.updateHorizontalView(view);
