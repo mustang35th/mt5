@@ -54,19 +54,7 @@ public:
         }
 
         M5ObservationReadRequest request;
-        request.symbol = fromSource.symbol;
-        request.mode = fromSource.mode;
-        request.server = fromSource.server;
-        request.requestedRunId = fromSource.runId;
-        request.startTime = fromRefresh.startTime;
-        request.endTime = fromRefresh.endTime;
-        request.knownTime = fromRefresh.knownTime;
-        request.cachedRunId = fromState.getResolvedRunId();
-        request.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
-        request.previousMaxId = fromState.getObservationMaxId();
-        request.markersOnly = true;
-        request.reuseRange = fromRefresh.reuseRange;
-        request.reuseVersion = fromRefresh.dataVersion;
+        prepareReadRequest(fromSource, fromState, fromRefresh, request);
 
         fromTiming.setPath("read-failed");
         fromTiming.enter(observationDatabase, GetMicrosecondCount());
@@ -106,6 +94,29 @@ public:
         }
 
         return true;
+    }
+
+private:
+    /**
+     * 表示用の目印だけを取得する読込条件を組み立てる。
+     * 最新Run追従を維持するため、設定Runと前回選択したRunを別々に渡す。
+     */
+    static void prepareReadRequest(const M5ObservationReadSource &fromSource, M5ObservationReadState &fromState,
+            const M5ObservationRefresh &fromRefresh, M5ObservationReadRequest &fromRequest) {
+        fromRequest.symbol = fromSource.symbol;
+        fromRequest.mode = fromSource.mode;
+        fromRequest.server = fromSource.server;
+        fromRequest.requestedRunId = fromSource.runId;
+        fromRequest.startTime = fromRefresh.startTime;
+        fromRequest.endTime = fromRefresh.endTime;
+        fromRequest.knownTime = fromRefresh.knownTime;
+
+        fromRequest.cachedRunId = fromState.getResolvedRunId();
+        fromRequest.incrementalStart = M5ObservationRefreshPolicy::resolveReadStart(fromState, fromRefresh);
+        fromRequest.previousMaxId = fromState.getObservationMaxId();
+        fromRequest.markersOnly = true;
+        fromRequest.reuseRange = fromRefresh.reuseRange;
+        fromRequest.reuseVersion = fromRefresh.dataVersion;
     }
 };
 

@@ -270,7 +270,7 @@ public class Reader {
         loader = DISPLAY.with_name('M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
         def adapt(name):
-            body = direct_view_reads(method(loader if name == 'read' else source, name))
+            body = direct_view_reads(method(loader if name in ('read', 'prepareReadRequest') else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
@@ -282,6 +282,8 @@ public class Reader {
                                 'readObservations(source, refresh, ref saved, ref error)')
             body = body.replace('useCommonFolder, fromError)',
                                 'useCommonFolder, ref fromError)')
+            body = body.replace('prepareReadRequest(fromSource, fromState, fromRefresh, request)',
+                                'prepareReadRequest(fromSource, fromState, fromRefresh, ref request)')
             body = body.replace('M5ObservationReadRequest request;', 'var request=new M5ObservationReadRequest();')
             body = body.replace('M5ObservationReadResult result = {};', 'var result=new M5ObservationReadResult();')
             body = body.replace('request, result, fromSaved, fromError)', 'request, ref result, ref fromSaved, ref fromError)')
@@ -468,6 +470,8 @@ public class Fixture {
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
                     + method(updater, 'apply').replace('datetime ', 'long ') + '}}\n')
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
+                    'static void prepareReadRequest(M5ObservationReadSource fromSource,M5ObservationReadState fromState,'
+                    'M5ObservationRefresh fromRefresh,ref M5ObservationReadRequest fromRequest){' + adapt('prepareReadRequest') + '}'
                     'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationReadState fromState,'
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
