@@ -163,10 +163,7 @@ public:
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
         this.correctionPending = this.expertAdvisorMtf3In3.isJudgmentPreparationPending();
 
-        // アラート未成立でも、同じ判定時点の比較と補正記録を残す。
-        ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
-            this.config, this.panelConversion, this.panelComparison);
-        this.correctionRecorder.capture(fromElliotAll, this.expertAdvisorMtf3In3, this.panelComparison);
+        this.captureCorrection(fromElliotAll);
 
         bool isDatabaseSaveAllowed = this.databaseSession.isSaveAllowed(fromElliotAll,
             this.config.mtf3In3AlertDatabaseEnabled);
@@ -284,6 +281,15 @@ private:
         if (this.config.h1RangeWarningEnabled) {
             JpyPipConversionCapture::capture(this.marketContext.symbolName, fromElliotAll.h1RangeWarning.conversion);
         }
+    }
+
+    /**
+     * アラート未成立でも、再分析せずに同じ判定時点の比較データと補正記録を残す。
+     */
+    void captureCorrection(ElliotAll *fromElliotAll) {
+        ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
+            this.config, this.panelConversion, this.panelComparison);
+        this.correctionRecorder.capture(fromElliotAll, this.expertAdvisorMtf3In3, this.panelComparison);
     }
 
     /**
