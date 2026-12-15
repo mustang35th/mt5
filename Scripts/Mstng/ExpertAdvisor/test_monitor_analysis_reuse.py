@@ -26,7 +26,7 @@ class MonitorAnalysisReuseTests(unittest.TestCase):
 using System;
 public class Api {
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
- public const int H1_RANGE_WARNING_P75=2;
+ public const int ZZE_M1_H1_RANGE_FILTER_MODE=1;
  public const int MTF3IN3_JUDGE_H4_EMA200_MISMATCH=8,MTF3IN3_JUDGE_H4_EMA200_NONE=9,MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE=10;
  public static int mode,stableCalls,captures;public static bool failStrategy;
  public static SignalCount GetPointer(SignalCount count){return count;}
@@ -44,7 +44,7 @@ public class SignalCount:Api {
 public class MqlTick {}
 public class JpyPipConversion {public void clear(){}}
 public class H1RangeWarning {}
-public class H1RangeWarningAnalyzer {public static void build(object analysis,bool enabled,double threshold,bool buy,JpyPipConversion conversion,H1RangeWarning result,int mode){}}
+public class H1RangeWarningAnalyzer {public static void build(object analysis,bool enabled,double threshold,bool buy,JpyPipConversion conversion,H1RangeWarning result,int mode){if(mode!=1)throw new Exception("Monitor must use M1 P50");}}
 public class Priority {public void capture(H1RangeWarning result){}}
 public class CurrencyStrengthExecutionInfo {public bool isMediumShortDirectionAligned(bool buy){return true;}}
 public class Point {public long barTime=777;}

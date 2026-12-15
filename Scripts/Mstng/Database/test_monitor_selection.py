@@ -40,7 +40,9 @@ def selection_fixture(name='ZigZagElliotMonitorSelection'):
 PRIORITY_API = r'''
 public class H1RangeWarning {
  public int parentWaveIndex=3,sampleCount=50;
- public bool hasPips=true;public double pips=50,p50=80,p75=100;
+ public bool hasPips=true;public double pips=50,p50=80;
+ public double threshold {get{return p50;}}
+ public string modeText(){return "P50";}
 }
 '''
 
@@ -89,7 +91,7 @@ public class Fixture:Api {
   state.result.priority.capture(new H1RangeWarning{pips=range,p50=median});return state;
  }
  public static string Run(){
-  var a=Make("USDJPY",50,80,2);var b=Make("EURUSD",100,80,0.1);
+  var a=Make("USDJPY",50,80,2);var b=Make("EURUSD",90,80,0.1);
   var c=Make("GBPJPY",50,80,1);var states=new CArrayObj{a,b,c};
   var selection=new ZigZagElliotMonitorSelection();var evaluator=new ZigZagElliotMonitorEvaluator();
   selection.begin(60,states);c.result.completed=false;
@@ -99,7 +101,7 @@ public class Fixture:Api {
   c.result.barTime=60;c.evaluationState.barTime=0;
   Check(selection.select(states,evaluator,true)==-1,"processed bar must match");
   c.evaluationState.barTime=60;
-  Check(selection.select(states,evaluator,true)==2,"P75 category first then spread ratio");
+  Check(selection.select(states,evaluator,true)==2,"P50 category first then spread ratio");
   Check(selection.select(states,evaluator,true)==-1 && evaluator.calls==3,"select only once per M1");
   foreach(ENUM_ZIGZAG_MONITOR_CHART_STATUS code in Enum.GetValues(typeof(ENUM_ZIGZAG_MONITOR_CHART_STATUS))){
    selection.displayedSymbol="";
@@ -116,7 +118,7 @@ public class Fixture:Api {
   selection.displayedSymbol="";selection.reset();selection.begin(60,states);
   Check(selection.select(states,evaluator,true)==2,"canonical name resolves ties independently of scan order");
   a.result.priority.capture(new H1RangeWarning{p50=0});c.quote=false;selection.reset();selection.begin(60,states);
-  Check(selection.select(states,evaluator,true)==1,"known over P75 precedes unknown; bad quote excluded");
+  Check(selection.select(states,evaluator,true)==1,"known over P50 precedes unknown; bad quote excluded");
   b.result.priority.capture(new H1RangeWarning{hasPips=false});selection.reset();selection.begin(60,states);
   Check(selection.select(states,evaluator,true)==1,"unknown candidates use name tie break, not raw pips");
   selection.reset();selection.begin(60,states);Check(selection.select(states,evaluator,false)==-1 && selection.finished
@@ -140,7 +142,7 @@ public class Fixture:Api {
   foreach(double bad in new[]{0.0,-1.0,double.NaN,double.PositiveInfinity,EMPTY_VALUE}){
    priority.capture(new H1RangeWarning{p50=bad});Check(priority.getCategory()==2,"invalid median is unknown");
   }
-  priority.capture(new H1RangeWarning{pips=100});Check(priority.getCategory()==1,"P75 equality is extended category");
+  priority.capture(new H1RangeWarning{pips=80});Check(priority.getCategory()==1,"P50 equality is extended category");
   priority.capture(new H1RangeWarning{parentWaveIndex=2});Check(priority.getCategory()==2,"corrective wave has no impulse statistics");
   selection.reset();currentBar=60;states.Add(null);selection.begin(60,states);
   Check(selection.select(states,evaluator,true)==-1,"missing target never counts as complete");

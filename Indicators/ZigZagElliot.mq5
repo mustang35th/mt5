@@ -20,7 +20,7 @@
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
- * ・H1値幅注意【設定可能・初期ON／P75】は表示・保存用。M1・M5のENTRY制限とは独立して設定する。
+ * ・H1値幅注意【初期ON】はM1・M5でENTRYと同じ閾値を使う。注意をOFFにしてもENTRY制限は有効。
  * ・通常版M1・M5の背景は準備（ZigZag・GMMA待ち）とENTRYを青／赤の濃淡で表示する。
  *   H1値幅制限による見送りだけは暗いオレンジ、その他の見送り・未成立は黒。
  *
@@ -115,7 +115,7 @@
  * ・元M5の基準ポイント時刻・売買方向ごとの初回シグナルが対象。
  * ・H1表示波の回数制限をONにすると、同じH1表示波での再ENTRYも禁止する。
  *
- * 【H1値幅によるENTRY制限】M5用定数：ON／P75
+ * 【H1値幅によるENTRY制限】M5用定数：ON／P50
  * ・採用したH1親波（1・3・5）が売買と同方向で、親区間全体の通常pipsが銘柄・親波番号別の
  *   閾値以上なら初回を消費し、ENTRYを見送る。アラート保存時はH1_RANGE_REJECTEDを記録する。
  * ・対象外・統計不明の場合は制限しない。H1表示波の回数登録は値幅制限を通過した後に行う。
@@ -160,7 +160,7 @@
  * 【エントリー回数】固定
  * ・元M1の基準ポイント時刻・売買方向ごとの初回シグナルが対象。
  *
- * 【H1値幅によるENTRY制限】通常版・Monitor共通定数：ON／P75
+ * 【H1値幅によるENTRY制限】通常版・Monitor共通定数：ON／P50
  * ・採用したH1親波（1・3・5）が売買と同方向で、親区間全体の値幅が銘柄・親波番号別の
  *   閾値以上ならENTRYを見送る。通常pipsで比較し、対象外・統計不明の場合は制限しない。
  * ・見送りでも初回を消費し、アラートDB保存時はH1_RANGE_REJECTEDを記録する。
@@ -191,6 +191,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -256,11 +257,11 @@ input group "03a. H1値幅の注意"
 /** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
 input(name="H1値幅のエントリー注意") bool h1RangeWarningEnabled = true;
 
-/** H1値幅注意の方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
-input(name="H1値幅注意の閾値方式") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
+/** M1・M5以外の注意方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
+input(name="H1値幅注意の閾値方式（M1・M5はENTRY連動）") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
 
 /** 検証用初期値。H1ポイント間値幅のJPY換算pips以上で注意する。 */
-input(name="H1値幅注意の固定閾値（JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
+input(name="H1値幅注意の固定閾値（固定方式のみ・JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
 
 input group "04. 通貨強弱"
 
@@ -404,11 +405,27 @@ input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFile
 ZigZagElliotController *gController = NULL;
 
 /**
+ * M1・M5のパネル、メール、保存用の注意閾値をENTRY判定と揃える。
+ * その他の時間足では入力設定を使用する。
+ */
+H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame) {
+    if (fromTimeFrame == PERIOD_M1) {
+        return ZZE_M1_H1_RANGE_FILTER_MODE;
+    }
+
+    if (fromTimeFrame == PERIOD_M5) {
+        return ZZE_M5_H1_RANGE_FILTER_MODE;
+    }
+
+    return h1RangeWarningMode;
+}
+
+/**
  * H1値幅注意と通知・CSV出力を反映する。
  */
 void applyAlertSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.h1RangeWarningEnabled = h1RangeWarningEnabled;
-    fromConfig.h1RangeWarningMode = h1RangeWarningMode;
+    fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);
     fromConfig.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     fromConfig.mailValidationFileEnabled = mailValidationFileEnabled;
     fromConfig.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
@@ -520,7 +537,7 @@ void releaseZigZagElliotController() {
  * @return 初期化結果
  */
 int OnInit() {
-    string error = ZigZagElliotConfigValidator::validateInputs(_Period, h1RangeWarningMode,
+    string error = ZigZagElliotConfigValidator::validateInputs(_Period, resolveH1RangeWarningMode(_Period),
         h1RangeWarningJpyPips, m1CurrencyStrengthGapDirectionMode, m15H1MaxFibonacciExpansionPercent);
     if (error != "") {
         Logger logger(LOG_ERROR);

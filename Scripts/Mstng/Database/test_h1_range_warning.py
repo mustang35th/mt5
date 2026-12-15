@@ -56,6 +56,9 @@ def warning_adapter_fixture():
 
 class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_passes_selected_threshold_mode(self):
+        indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
+        self.assertIn("fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);", method(indicator, "applyAlertSettings"))
+        resolve = syntax(method(indicator, "resolveH1RangeWarningMode"))
         builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(builder, "build"))
         warning = syntax(method(builder, "applyRangeWarning")).replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
@@ -73,7 +76,11 @@ public class ElliotPanelJpyAdapter {public static void apply(JpyPipConversion co
 public class H1RangeWarningAnalyzer {public static void build(ElliotAll analysis,bool enabled,double threshold,bool buy,JpyPipConversion conversion,H1RangeWarning result,int mode=0){result.mode=mode;}}
 public class ElliotPanelH1RangeWarningAdapter {public static void apply(H1RangeWarning warning,bool saved,bool original,ElliotPanelData data){data.receivedMode=warning.mode;}}
 public class Fixture {
- const int PERIOD_H1=16385;
+ const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_H1=16385;
+ const int ZZE_M1_H1_RANGE_FILTER_MODE=1,ZZE_M5_H1_RANGE_FILTER_MODE=1;
+ static int h1RangeWarningMode;
+ static int resolveH1RangeWarningMode(int fromTimeFrame){
+''' + resolve + r'''}
 ''' + panel_text_fixture() + r'''
  static void applyRangeWarning(ElliotAll fromAnalysis,ZigZagElliotConfig fromConfig,int fromTimeFrame,JpyPipConversion fromConversion,ElliotPanelData fromData){
 ''' + warning + r'''}
@@ -82,8 +89,12 @@ public class Fixture {
  public static string Run(){
   var data=new ElliotPanelData();var config=new ZigZagElliotConfig();
   foreach(int mode in new[]{0,1,2,3}){
-   config.h1RangeWarningMode=mode;
-   if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,1,new JpyPipConversion(),data) || data.receivedMode!=mode)throw new Exception("selected mode lost");
+   h1RangeWarningMode=mode;
+   foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,15,PERIOD_H1}){
+    config.h1RangeWarningMode=resolveH1RangeWarningMode(frame);
+    int expected=(frame==PERIOD_M1||frame==PERIOD_M5)?1:mode;
+    if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,frame,new JpyPipConversion(),data) || data.receivedMode!=expected)throw new Exception("selected mode lost");
+   }
   }
   if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,16388,new JpyPipConversion(),data) || data.receivedMode!=-1)throw new Exception("H4 scope changed");
   ElliotPanelLiveAdapter.ready=false;
@@ -151,7 +162,7 @@ public class Fixture {
         policy = (BASE / "Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         def adapter(frame):
             self.assertRegex(policy, rf"const bool ZZE_{frame}_H1_RANGE_FILTER_ENABLED\s*=\s*true;")
-            self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P75;")
+            self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P50;")
             strategy = (BASE / f"ExpertAdvisor/ExpertAdvisorMtf3In3{frame}Indicator.mqh").read_text(encoding="utf-8-sig")
             body = warning_syntax(method(strategy, "isTimeFrameEntryConditionMatched"))
             body = body.replace("ZigZagElliotEntryPolicy policy;", "").replace(f"policy.load{frame}();", "")
@@ -169,7 +180,7 @@ public class Fixture {
   public H1RangeWarning entryH1Range=new H1RangeWarning();
   public bool ZZE_M1_H1_RANGE_FILTER_ENABLED=true,isBuy=true;
   public bool ZZE_M5_H1_RANGE_FILTER_ENABLED=true;
-  public int ZZE_M1_H1_RANGE_FILTER_MODE=2,ZZE_M5_H1_RANGE_FILTER_MODE=2;
+  public int ZZE_M1_H1_RANGE_FILTER_MODE=1,ZZE_M5_H1_RANGE_FILTER_MODE=1;
   public ElliotAll elliotAll;
   MarketContext marketContext {get{return elliotAll.marketContext;}}
   const string __FUNCTION__="isTimeFrameEntryConditionMatched";
@@ -220,15 +231,15 @@ public class Fixture {
   var warning=new H1RangeWarning();var rate=new JpyPipConversion();
   var filter=new Filter{elliotAll=analysis};string reason="old";
   Check(!filter.allow(ref reason) && reason=="H1_RANGE_REJECTED","M1 rejects adopted parent, independent of display settings");
-  var settings=new H1RangeWarning{enabled=true,mode=2};settings.conversion.rate=133;
+  var settings=new H1RangeWarning{enabled=true,mode=1};settings.conversion.rate=133;
   int previous=reads;
   buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
-  Check(reads==previous && warning.status=="WARN" && warning.threshold==238.2 && warning.pips==250,"same P75 reuses adopted parent");
+  Check(reads==previous && warning.status=="WARN" && warning.threshold==165.2 && warning.pips==250 && warning.text().Contains("閾値 P50"),"same P50 reuses adopted parent");
   Check(warning.conversion.rate==133 && filter.entryH1Range.conversion.rate!=133,"notification keeps its own quote");
   settings.mode=3;
   buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
   Check(reads==previous+1 && warning.status=="CLEAR" && filter.entryH1Range.status=="WARN","P90 stays independent");
-  settings.mode=2;
+  settings.mode=1;
   buildForNotification(analysis,false,filter.entryH1Range,settings,ref warning);
   Check(reads==previous+2 && warning.status=="CLEAR","opposite direction recomputes");
   settings.enabled=false;
@@ -244,10 +255,10 @@ public class Fixture {
   Check(filter.allowM5(ref reason) && reason=="","M5 disabled");
   filter.ZZE_M5_H1_RANGE_FILTER_ENABLED=true;
   filter.ZZE_M5_H1_RANGE_FILTER_MODE=3;Check(filter.allowM5(ref reason),"M5 P90");
-  filter.ZZE_M5_H1_RANGE_FILTER_MODE=2;
+  filter.ZZE_M5_H1_RANGE_FILTER_MODE=1;
   filter.ZZE_M1_H1_RANGE_FILTER_ENABLED=true;
   filter.ZZE_M1_H1_RANGE_FILTER_MODE=3;Check(filter.allow(ref reason),"P90 allows 250 pips");
-  filter.ZZE_M1_H1_RANGE_FILTER_MODE=2;filter.isBuy=false;
+  filter.ZZE_M1_H1_RANGE_FILTER_MODE=1;filter.isBuy=false;
   Check(filter.allow(ref reason) && filter.allowM5(ref reason),"opposite direction remains eligible");
   filter.isBuy=true;
   build(analysis,true,100,true,rate,warning,2);
@@ -265,10 +276,12 @@ public class Fixture {
   build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==3 && warning.pips==300 && warning.threshold==284.7 && warning.status=="WARN","parent 3 matching statistics");
   analysis.h1.wave=Make(new int[]{0,1,2,3,4,5},new double[]{100,101,100.5,103,102,105});
   build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==5 && warning.threshold==251.0 && warning.status=="WARN","parent 5 matching statistics");
-  analysis.h1.wave.point.rate=104.51;
-  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && reason=="H1_RANGE_REJECTED","251.0 pips at P75 rejected");
-  analysis.h1.wave.point.rate=104.50;
-  Check(filter.allow(ref reason) && reason=="" && filter.allowM5(ref reason),"250.0 pips below P75 allowed");
+  analysis.h1.wave.point.rate=104.00;
+  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && reason=="H1_RANGE_REJECTED","200 pips between P50 and P75 rejected");
+  analysis.h1.wave.point.rate=103.427;
+  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason),"142.7 pips above P50 rejected");
+  analysis.h1.wave.point.rate=103.425;
+  Check(filter.allow(ref reason) && reason=="" && filter.allowM5(ref reason),"142.5 pips below P50 allowed");
   analysis.h1.wave=Make(new int[]{1,2},new double[]{103,100});
   Check(filter.allow(ref reason) && filter.unknown==0 && filter.allowM5(ref reason),"out of scope does not log a data failure");
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="NOT_APPLICABLE" && warning.flag()==-1,"corrective parent excluded");

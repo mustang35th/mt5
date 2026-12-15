@@ -10,6 +10,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
@@ -370,7 +371,7 @@ private:
                         conversion.clear();
                         H1RangeWarning range;
                         H1RangeWarningAnalyzer::build(strategy.getJudgmentElliotAll(), true, 0.0,
-                            signalIsBuy, conversion, range, H1_RANGE_WARNING_P75);
+                            signalIsBuy, conversion, range, ZZE_M1_H1_RANGE_FILTER_MODE);
                         fromResult.priority.capture(range);
                     }
                 } else {

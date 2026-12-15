@@ -8,7 +8,7 @@
 
 /**
  * ENTRY候補の表示優先度。採用H1親波の値幅と同じ銘柄・波番号の統計を値で保持する。
- * P75未満、P75以上、比較不能の順。同区分ではスプレッド/P50を比較する。
+ * M1の閾値未満、閾値以上、比較不能の順。同区分ではスプレッド/P50を比較する。
  * 売買条件や利益予測には使用しない。
  */
 struct ZigZagElliotMonitorPriority {
@@ -24,8 +24,11 @@ struct ZigZagElliotMonitorPriority {
     /** 同じ親波番号の中央値。元通貨pips。 */
     double p50;
 
-    /** 同じ親波番号のP75。元通貨pips。 */
-    double p75;
+    /** M1のENTRY判定に使う閾値。元通貨pips。 */
+    double threshold;
+
+    /** 選定理由に表示する閾値方式。 */
+    string thresholdLabel;
 
     /** 選定直前に取得したスプレッド。元通貨pips。未確認は-1。 */
     double spreadPips;
@@ -38,7 +41,8 @@ struct ZigZagElliotMonitorPriority {
         this.parentNumber = -1;
         this.rangePips = 0.0;
         this.p50 = 0.0;
-        this.p75 = 0.0;
+        this.threshold = 0.0;
+        this.thresholdLabel = "";
         this.spreadPips = -1.0;
     }
 
@@ -50,23 +54,24 @@ struct ZigZagElliotMonitorPriority {
         this.parentNumber = fromRange.parentWaveIndex;
         this.rangePips = fromRange.pips;
         this.p50 = fromRange.p50;
-        this.p75 = fromRange.p75;
+        this.threshold = fromRange.threshold;
+        this.thresholdLabel = fromRange.modeText();
         this.available = fromRange.hasPips && fromRange.sampleCount > 0
             && (this.parentNumber == 1 || this.parentNumber == 3 || this.parentNumber == 5)
             && MathIsValidNumber(this.rangePips) && this.rangePips >= 0.0 && this.rangePips != EMPTY_VALUE
             && MathIsValidNumber(this.p50) && this.p50 > 0.0 && this.p50 != EMPTY_VALUE
-            && MathIsValidNumber(this.p75) && this.p75 >= this.p50 && this.p75 != EMPTY_VALUE;
+            && MathIsValidNumber(this.threshold) && this.threshold >= this.p50 && this.threshold != EMPTY_VALUE;
     }
 
     /**
-     * 比較不能をP75未満として扱わない。
+     * 比較不能を閾値未満として扱わない。
      */
     int getCategory() const {
         if (!this.available) {
             return 2;
         }
 
-        if (this.rangePips < this.p75) {
+        if (this.rangePips < this.threshold) {
             return 0;
         }
 
@@ -107,9 +112,9 @@ struct ZigZagElliotMonitorPriority {
             return "H1統計比較不能（後順位）";
         }
 
-        string category = "P75未満";
+        string category = this.thresholdLabel + "未満";
         if (this.getCategory() == 1) {
-            category = "P75以上";
+            category = this.thresholdLabel + "以上";
         }
 
         string burden = "未確認";
@@ -118,7 +123,7 @@ struct ZigZagElliotMonitorPriority {
         }
 
         return StringFormat("H1親%d %s %.1f / %.1fp ・ spread/P50 %s",
-            this.parentNumber, category, this.rangePips, this.p75, burden);
+            this.parentNumber, category, this.rangePips, this.threshold, burden);
     }
 };
 

@@ -16,7 +16,7 @@ const bool ZZE_M1_H4_EMA200_FILTER_ENABLED = true;
 const bool ZZE_M1_H1_RANGE_FILTER_ENABLED = true;
 
 /** 銘柄・親波番号ごとの通常pipsの上限。統計方式（P50・P75・P90）から選ぶ。 */
-const H1RangeWarningMode ZZE_M1_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P75;
+const H1RangeWarningMode ZZE_M1_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P50;
 
 /** 通常版M5でH4の実測EMA200方向一致をシグナルの必須条件にする。 */
 const bool ZZE_M5_H4_EMA200_FILTER_ENABLED = true;
@@ -25,7 +25,7 @@ const bool ZZE_M5_H4_EMA200_FILTER_ENABLED = true;
 const bool ZZE_M5_H1_RANGE_FILTER_ENABLED = true;
 
 /** 通常版M5の銘柄・親波番号別の閾値。M1とは独立して選択する。 */
-const H1RangeWarningMode ZZE_M5_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P75;
+const H1RangeWarningMode ZZE_M5_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P50;
 
 /**
  * 通常版の売買判定とRun保存で共有する、時間足ごとのエントリー条件。
