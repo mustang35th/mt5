@@ -540,16 +540,19 @@ private:
 
         ulong now = GetTickCount64();
         ulong gap = this.updateTimingStats.getElapsedSinceTimer(now);
-        if (gap < (ulong)ZZE_CALCULATE_FALLBACK_MS
-                || !ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
-                    this.marketContext.timeFrame, now, 0, false)) {
+        if (gap < (ulong)ZZE_CALCULATE_FALLBACK_MS) {
             return false;
         }
 
-        bool drawn = this.executeScheduledAnalysis(analysisCalculateFallback, false, fromAnalysisDataReady);
+        ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(
+            analysisCalculateFallback, now, 0, false, fromAnalysisDataReady);
+        if (result == scheduledAnalysisSkipped) {
+            return false;
+        }
+
         this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(), this.logger);
 
-        return drawn;
+        return result == scheduledAnalysisDrawn;
     }
 
     /**
@@ -615,22 +618,22 @@ private:
      */
     bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
             const bool fromDeferredWaves) {
-        if (!ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
-                this.marketContext.timeFrame, fromEntryTick, fromAuxiliaryMicroseconds, fromDeferredWaves)) {
-            return false;
-        }
-
-        this.executeScheduledAnalysis(analysisTimer, fromDeferredWaves, false);
-
-        return true;
+        return this.executeScheduledAnalysis(analysisTimer, fromEntryTick, fromAuxiliaryMicroseconds,
+            fromDeferredWaves, false) != scheduledAnalysisSkipped;
     }
 
     /**
-     * 通常タイマーと補完で共通の分析を実行し、成功時刻と保留描画を確定する。
-     * @return 分析後の波動描画まで進んだ場合true。
+     * 通常タイマーと補完の期限確認、試行記録、分析、保留描画の確定を同じ順で行う。
+     * @return 未実行、試行のみ、波動描画済みのいずれか。
      */
-    bool executeScheduledAnalysis(const ElliotAnalysisSource fromSource, const bool fromDeferredWaves,
-            const bool fromAnalysisDataReady) {
+    ElliotScheduledAnalysisResult executeScheduledAnalysis(const ElliotAnalysisSource fromSource,
+            const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
+            const bool fromDeferredWaves, const bool fromAnalysisDataReady) {
+        if (!ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
+                this.marketContext.timeFrame, fromEntryTick, fromAuxiliaryMicroseconds, fromDeferredWaves)) {
+            return scheduledAnalysisSkipped;
+        }
+
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
         bool drawn = this.execute(fromSource, fromAnalysisDataReady);
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
@@ -640,7 +643,11 @@ private:
             this.eventTiming.markTimer(timerChartChange);
         }
 
-        return drawn;
+        if (drawn) {
+            return scheduledAnalysisDrawn;
+        }
+
+        return scheduledAnalysisAttempted;
     }
 
     /**

@@ -334,6 +334,7 @@ public class Controller : Api {
  public long processed,fallbackBar;public ulong fallbackGap;public int fallbackCalls;
  long getLastProcessedTime(){return processed;}
  public const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
+ const int scheduledAnalysisSkipped=0,scheduledAnalysisAttempted=1,scheduledAnalysisDrawn=2;
  public int lastSource=-1;
  void recordFallback(long bar,ulong gap,string state,Dependency log){fallbackCalls++;fallbackBar=bar;fallbackGap=gap;}
  public Stats updateTimingStats=new Stats();
@@ -378,14 +379,15 @@ public class Controller : Api {
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
-            ("executeScheduledAnalysis", "bool executeScheduledAnalysis(int fromSource,bool fromDeferredWaves,bool fromAnalysisDataReady)"),
+            ("executeScheduledAnalysis", "int executeScheduledAnalysis(int fromSource,ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves,bool fromAnalysisDataReady)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
             ("completeSlowOperation", "void completeSlowOperation(int fromStage,ulong fromStarted)"),
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
-            body = method(controller, name).replace("NULL", "null").replace("::", ".")
+            mapped = controller.replace("ElliotScheduledAnalysisResult ", "int ")
+            body = method(mapped, name).replace("NULL", "null").replace("::", ".")
             body = body.replace("GetPointer(this.eventTiming)", "this.eventTiming")
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw"):

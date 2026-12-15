@@ -13,6 +13,15 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 
 /**
+ * 予約分析の到達点。タイマーは試行の有無、価格更新は波動描画の有無を参照する。
+ */
+enum ElliotScheduledAnalysisResult {
+    scheduledAnalysisSkipped,
+    scheduledAnalysisAttempted,
+    scheduledAnalysisDrawn
+};
+
+/**
  * タイマー分析の開始判定・計測開始と、分析後の保留波動の確定をまとめる。
  * 分析本体と復帰した波動の再描画は呼び出し元で行う。
  */
