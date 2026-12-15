@@ -52,7 +52,7 @@ class ElliotParentChartTests(unittest.TestCase):
         folder = ROOT / "Include/Mstng/Draw"
         owner = (folder / "Draw.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(owner, "prepareWaveLabels"))
-        self.assertIn("this.labelFrames.clear()", method(owner, "drawAll"))
+        self.assertIn("this.labelFrames.clear()", method(owner, "drawWaveObjects"))
         self.assertIn("this.labelFrames.clear()", method(owner, "clearLabelPositions"))
         source = (folder / "ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
         cache = adapt(source[source.index("struct ElliotWaveLabelLayout"):source.rindex("};") + 2])

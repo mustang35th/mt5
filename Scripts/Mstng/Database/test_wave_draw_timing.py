@@ -177,7 +177,15 @@ public class Fixture {
         controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         draw = method(owner, 'drawAll')
-        self.assertLess(draw.index('this.prepareWaveLabels(drawElliot, fromTiming);'), draw.index('drawElliot.draw('))
+        waves = method(owner, 'drawWaveObjects')
+        self.assertLess(draw.index('this.waveObjectCache.begin()'), draw.index('this.drawWaveObjects('))
+        self.assertEqual(waves.count('this.waveObjectCache.apply()'), 1)
+        order = [waves.index(step) for step in (
+            'this.prepareWaveLabels(fromDrawElliot, fromTiming);', 'fromDrawElliot.draw(',
+            'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'if (!this.waveObjectCache.apply())',
+            'this.labelFrames.clear()', 'this.logger.error(fromMethod,', 'waveDrawApply')]
+        self.assertEqual(order, sorted(order))
+        draw = draw.replace('this.drawWaveObjects(', waves)
         prepare = method(owner, 'prepareWaveLabels')
         order = [prepare.index(step) for step in (
             'this.labelPositions.begin(fromTiming)', 'setLabelPositions(', 'this.labelFrames.begin(',

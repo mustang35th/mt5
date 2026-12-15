@@ -154,40 +154,19 @@ public:
         WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
 
         this.waveObjectCache.begin();
-        
-        
         DrawElliot drawElliot(
             fromSimpleElliotInfo,
             fromElliotHigherTimeFrameDisplayCount
         );
-        this.prepareWaveLabels(drawElliot, fromTiming);
-
-        drawElliot.draw(
-            this.elliotAll,
+        this.drawWaveObjects(
+            drawElliot,
             fromIsElliotInfoVisible,
             fromClampElliotVertical,
-            GetPointer(this.waveObjectCache),
             fromParentInfoVisible,
             fromParentDisplayRange,
-            fromTiming
+            fromTiming,
+            __FUNCTION__
         );
-        WaveDrawTiming::mark(fromTiming, waveDrawElliot);
-
-        DrawHorizontalLine drawHorizontalLine;
-        
-        drawHorizontalLine.draw(this.elliotAll, GetPointer(this.waveObjectCache));
-        WaveDrawTiming::mark(fromTiming, waveDrawHorizontal);
-        
-        DrawFiboExpansion drawFiboExpansion;
-        
-        drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
-        WaveDrawTiming::mark(fromTiming, waveDrawFe);
-
-        if (!this.waveObjectCache.apply()) {
-            this.labelFrames.clear();
-            this.logger.error(__FUNCTION__, "wave object drawing failed; retry on next draw");
-        }
-        WaveDrawTiming::mark(fromTiming, waveDrawApply);
 
         this.drawTodayRate();
         WaveDrawTiming::mark(fromTiming, waveDrawToday);
@@ -689,6 +668,48 @@ private:
         fromDrawElliot.setReservedRightWidth(
             DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
         );
+    }
+
+    /**
+     * 波動ラベル・水平線・FEを同じキャッシュに登録し、まとめて反映する。
+     * 反映に失敗した場合は次回の描画でラベルも再構築する。
+     */
+    void drawWaveObjects(
+        DrawElliot &fromDrawElliot,
+        bool fromIsElliotInfoVisible,
+        bool fromClampElliotVertical,
+        bool fromParentInfoVisible,
+        ElliotParentDisplayRange fromParentDisplayRange,
+        WaveDrawTiming *fromTiming,
+        const string fromMethod
+    ) {
+        this.prepareWaveLabels(fromDrawElliot, fromTiming);
+
+        fromDrawElliot.draw(
+            this.elliotAll,
+            fromIsElliotInfoVisible,
+            fromClampElliotVertical,
+            GetPointer(this.waveObjectCache),
+            fromParentInfoVisible,
+            fromParentDisplayRange,
+            fromTiming
+        );
+        WaveDrawTiming::mark(fromTiming, waveDrawElliot);
+
+        DrawHorizontalLine drawHorizontalLine;
+        drawHorizontalLine.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        WaveDrawTiming::mark(fromTiming, waveDrawHorizontal);
+
+        DrawFiboExpansion drawFiboExpansion;
+        drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
+        WaveDrawTiming::mark(fromTiming, waveDrawFe);
+
+        if (!this.waveObjectCache.apply()) {
+            this.labelFrames.clear();
+            this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
+        }
+
+        WaveDrawTiming::mark(fromTiming, waveDrawApply);
     }
 
     /**
