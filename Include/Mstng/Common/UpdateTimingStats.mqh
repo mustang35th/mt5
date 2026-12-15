@@ -182,6 +182,18 @@ public:
     }
 
     /**
+     * 最後のTimer完了からの経過ミリ秒を返す。未計測・時計逆行時は0。
+     * 次回Timerで記録する間隔や計測の起点は変更しない。
+     */
+    ulong getElapsedSinceTimer(const ulong fromNowTick) {
+        if (!this.timerRecorded || fromNowTick < this.lastTimerEndTick) {
+            return 0;
+        }
+
+        return fromNowTick - this.lastTimerEndTick;
+    }
+
+    /**
      * 前回Timer終了から今回入口までの間隔を計測済みの場合trueを返す。
      */
     bool hasTimerGap() {

@@ -24,6 +24,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarDecision.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotBarDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
@@ -199,8 +200,10 @@ public:
     void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
             const datetime &fromTimes[], const long &fromVolumes[]) {
         if (this.timerMode) {
-            this.eventTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes,
-                fromVolumes, this.barProcessingState.getLastProcessedTime());
+            datetime processed = this.barProcessingState.getLastProcessedTime();
+            this.eventTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes, processed);
+            this.barDiagnostics.observe(processed, fromBar, this.eventTiming.getPendingBars(),
+                fromTimes, fromPrevious, this.logger);
         }
     }
 
@@ -246,7 +249,10 @@ public:
             this.timerMode, fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
 
         if (this.timerMode) {
-            this.chartController.drawBidAsk();
+            if (!this.tryCalculateFallback(fromCurrentBarTime, isAnalysisDataReady)) {
+                this.chartController.drawBidAsk();
+            }
+
             processingBatch.finish();
             this.chartController.completeSlowOperation(stageCalculate, calculateStartMicroseconds);
 
@@ -411,6 +417,9 @@ private:
     /** 通常更新とテスターで共有する処理済み足の状態。 */
     ElliotBarProcessingState barProcessingState;
 
+    /** LIVEで観測した未処理足と処理済み時刻の進み方の診断。 */
+    ElliotBarDiagnostics barDiagnostics;
+
     /** 通貨強弱取得側と同じ設定で判定待ちの期間を決める。 */
     CurrencyStrengthGapRequirements gapRequirements;
 
@@ -509,8 +518,33 @@ private:
         this.eventTiming.reset();
         this.normalTimerEvent = false;
         this.barProcessingState.reset();
+        this.barDiagnostics.reset();
         this.gapRequirements.reset();
         this.currencyStrengthWaitState.reset();
+    }
+
+    /**
+     * 通常タイマーが途切れた場合に、処理済み足より新しい最新足だけを補完する。
+     * 期限と再試行予約は通常分析と共有し、タイマー自体の更新・計測は進めない。
+     * @return 波動とともにBid・Askを描画した場合true。
+     */
+    bool tryCalculateFallback(const datetime fromCurrentBarTime, const bool fromAnalysisDataReady) {
+        if (fromCurrentBarTime <= this.barProcessingState.getLastProcessedTime()) {
+            return false;
+        }
+
+        ulong now = GetTickCount64();
+        ulong gap = this.updateTimingStats.getElapsedSinceTimer(now);
+        if (gap < (ulong)ZZE_CALCULATE_FALLBACK_MS
+                || !ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
+                    this.marketContext.timeFrame, now, 0, false)) {
+            return false;
+        }
+
+        bool drawn = this.executeScheduledAnalysis(false, fromAnalysisDataReady);
+        this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(), this.logger);
+
+        return drawn;
     }
 
     /**
@@ -581,8 +615,18 @@ private:
             return false;
         }
 
+        this.executeScheduledAnalysis(fromDeferredWaves, false);
+
+        return true;
+    }
+
+    /**
+     * 通常タイマーと補完で共通の分析を実行し、成功時刻と保留描画を確定する。
+     * @return 分析後の波動描画まで進んだ場合true。
+     */
+    bool executeScheduledAnalysis(const bool fromDeferredWaves, const bool fromAnalysisDataReady) {
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
-        bool drawn = this.execute();
+        bool drawn = this.execute(fromAnalysisDataReady);
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
             this.eventTiming.markTimer(timerUpdate);
             this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
@@ -590,7 +634,7 @@ private:
             this.eventTiming.markTimer(timerChartChange);
         }
 
-        return true;
+        return drawn;
     }
 
     /**
@@ -1150,6 +1194,11 @@ private:
         // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
         if (liveM1 && ElliotUpdateStatus::shouldRetryM1(result)) {
             this.analysisSchedule.requestM1Retry();
+        }
+
+        if (this.timerMode) {
+            this.barDiagnostics.recordDecision(this.barProcessingState.getLastProcessedTime(),
+                fromUpdate.endBarTime, result, this.logger);
         }
 
         this.barProcessingState.finish(fromUpdate.endBarTime, result);

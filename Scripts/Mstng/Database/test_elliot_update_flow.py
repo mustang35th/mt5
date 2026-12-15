@@ -502,6 +502,13 @@ public class Fixture : Api {
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
  WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
  ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
+ class DecisionTrace {
+  public int calls;public long previous,current;
+  public void recordDecision(long prior,long bar,ElliotUpdateResult result,Logger log){
+   calls++;previous=prior;current=bar;
+  }
+ }
+ DecisionTrace barDiagnostics=new DecisionTrace();
  class Panel {public int comparisonInvalidations;}
  Panel elliotPanel=new Panel();
  class ZigZagElliotLivePanelController {
@@ -602,6 +609,7 @@ public class Fixture : Api {
   Check(!events.Contains("alert") && test.analysisSchedule.retries==4,"bar changed during analysis");
   test.Attempt(1320,1320,1325);
   Check(events.Contains("alert") && test.barProcessingState.isProcessed(1320),"new bar within same M5");
+  Check(test.barDiagnostics.previous==1200 && test.barDiagnostics.current==1320,"observe before commit");
   var boundary=new Fixture();boundary.marketContext.timeFrame=1;
   boundary.currencyStrengthController.info.targetM5BarTime=1200;
   boundary.currencyStrengthController.info.ready=true;
@@ -619,7 +627,9 @@ public class Fixture : Api {
   ranks.ready=false;test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=false;
   test.Attempt(1560,1560,1561);Check(test.barProcessingState.isProcessed(1560),"filter off skips wait");
   test.timerMode=false;test.analysisController.data.isCurrencyStrengthEntryFilterEnabled=true;test.alertController.pending=true;
+  int traceCalls=test.barDiagnostics.calls;
   test.Attempt(1620,1620,1621);Check(test.barProcessingState.isProcessed(1620) && events.Contains("csv"),"tester unchanged");
+  Check(test.barDiagnostics.calls==traceCalls,"no tester bar diagnostics");
   test.timerMode=true;test.marketContext.timeFrame=5;retries=test.analysisSchedule.retries;
   test.Attempt(1800,1800,1801);
   Check(test.barProcessingState.isProcessed(1800) && test.analysisSchedule.retries==retries

@@ -42,6 +42,13 @@ public:
     }
 
     /**
+     * 計算イベント直後に同じ未処理本数を足の判定診断へ渡す。
+     */
+    int getPendingBars() {
+        return this.activity.getPendingBars();
+    }
+
+    /**
      * 画面変更だけのTimerでは区切らず、通常更新の直前の状態を保存する。
      */
     void captureNormalTimer(const datetime fromLocal, const long fromOverdue) {

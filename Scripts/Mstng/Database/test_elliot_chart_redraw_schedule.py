@@ -198,6 +198,7 @@ public class Fixture {
         from test_elliot_panel import chart_change_layers_fixture, draw_scope_source, scoped_class_fixture, strength_batch_scope
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
+        stats = (ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh").read_text(encoding="utf-8-sig")
         timer = (DIRECTORY / "ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
         deferred = (DIRECTORY / "ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
@@ -234,11 +235,14 @@ public class ZigZagElliotDrawBatch : Api, IDisposable {
 }
 public class Stats : Api {
  public ulong auxiliary;public int interval,records;
+ bool timerRecorded;ulong lastTimerEndTick;
+ public ulong getElapsedSinceTimer(ulong fromNowTick){''' + method(stats, "getElapsedSinceTimer") + r'''}
+ public string getLastState(){return "status";}
  public void recordTimer(ulong entry,ulong end,ulong duration,ulong label,bool executed){
   Check(label==11 && duration>=label+17,"label excludes idle and total includes draw completion");
   Check(entry==now && end==now,"timer entry and completion ticks");
   if(executed){trace+="done-analysis";}else{trace+="done-idle";}
-  records++;
+  records++;timerRecorded=true;lastTimerEndTick=end;
  }
  public bool hasTimerGap(){return records>1;}
  public ulong getTimerGapMilliseconds(){return 123;}
@@ -325,6 +329,11 @@ public class Controller : Api {
  object getAlerts(){return databaseAlertDisplayController;}
  Dependency getObservations(){return m5ObservationDisplayController;}
  public int executions,completions,redraws;
+ Controller barProcessingState {get{return this;}}
+ Controller barDiagnostics {get{return this;}}
+ public long processed,fallbackBar;public ulong fallbackGap;public int fallbackCalls;
+ long getLastProcessedTime(){return processed;}
+ void recordFallback(long bar,ulong gap,string state,Dependency log){fallbackCalls++;fallbackBar=bar;fallbackGap=gap;}
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
@@ -366,6 +375,8 @@ public class Controller : Api {
             ("completeTimerTiming", "ulong completeTimerTiming(ulong fromEntryTick,ulong fromStartMicroseconds,ulong fromLabelMicroseconds,bool fromAnalysisExecuted,ZigZagElliotProcessingBatch fromBatch)"),
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
+            ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
+            ("executeScheduledAnalysis", "bool executeScheduledAnalysis(bool fromDeferredWaves,bool fromAnalysisDataReady)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
@@ -378,7 +389,9 @@ public class Controller : Api {
             if name in ("processChartChange", "completeRedraw"):
                 body = body.replace("ZigZagElliotLayerController.", "this.")
                 body = strength_batch_scope(body)
-            if name == "executeTimerAnalysisIfDue":
+            if name == "tryCalculateFallback":
+                body = resolve_update_intervals(body)
+            if name == "executeScheduledAnalysis":
                 body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
                                     "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromDeferredWaves)) {") + "}"
             if name in ("executeTimerUpdate", "onCalculate"):
@@ -457,6 +470,54 @@ public class Fixture : Api {
    "simultaneous timer and viewport update saved observations once using the latest view");
   live.chartChangeBatchingEnabled=false;now=3000;live.onCalculate(101,100,600);live.onTimer();
   Check(saved.m5Calls==3 && saved.changedCalls==1,"fallback timer owns the same periodic work");
+  var delay=new Controller();delay.chartRedrawSchedule.reset(0);delay.marketContext.timeFrame=1;
+  now=10000;delay.onCalculate(100,99,60);
+  Check(delay.executions==0,"no fallback before first normal timer");
+  delay.onTimer();delay.processed=60;
+  now=20000;delay.onCalculate(101,100,120);
+  Check(delay.executions==1,"long timer gap alone does not advance the analysis deadline");
+  delay.onTimer();
+  now=24999;delay.onCalculate(101,101,120);
+  now=25000;delay.onCalculate(101,101,0);delay.onCalculate(101,101,60);delay.onCalculate(101,101,30);
+  Check(delay.executions==1,"missing, consumed and historical bars cannot trigger fallback");
+  delay.onCalculate(101,101,120);
+  Check(delay.executions==2 && delay.fallbackCalls==1 && delay.fallbackBar==120 && delay.fallbackGap==5000
+    && delay.chartController.quotes==6 && delay.updateTimingStats.auxiliary==0,"due tick draws waves and quotes once");
+  Check(delay.eventTiming.captures==2 && delay.eventTiming.successes==2 && delay.updateTimingStats.records==2
+    && delay.chartController.timerCalls==2 && delay.m5ObservationDisplayController.m5Calls==2,"tick preserves timer window and periodic work");
+  for(int i=0;i<100;i++)delay.onCalculate(101,101,120);
+  delay.processed=120;delay.onTimer();
+  Check(delay.executions==2 && delay.completions==3 && delay.fallbackCalls==1,"no immediate duplicate on ticks or timer resume");
+  now=40000;delay.onCalculate(101,101,120);
+  Check(delay.executions==2,"same processed bar blocked even after next deadline");
+  delay.onTimer();
+  Check(delay.executions==3,"ordinary timer keeps periodic wave updates on processed bars");
+
+  var waiting=new Controller();waiting.chartRedrawSchedule.reset(0);waiting.marketContext.timeFrame=1;
+  now=1000;waiting.onTimer();waiting.analysisSchedule.requestM1Retry();
+  now=5999;waiting.onCalculate(100,100,60);
+  Check(waiting.executions==1 && waiting.analysisSchedule.getIntervalSeconds()==5,"retry not consumed early");
+  now=6000;waiting.onCalculate(100,100,60);
+  Check(waiting.executions==2 && waiting.updateTimingStats.interval==5,"fallback consumes scheduled M1 retry");
+  waiting.analysisSchedule.requestM1Retry();
+  now=10999;waiting.onCalculate(100,100,60);
+  Check(waiting.executions==2,"timer gap remains open but retry still waits five seconds");
+  now=11000;waiting.drawSuccess=false;waiting.onCalculate(100,100,60);
+  Check(waiting.executions==3 && waiting.chartController.quotes==3 && waiting.eventTiming.successes==2,
+    "failed fallback still refreshes quotes without marking drawing success");
+  now=25999;waiting.onCalculate(100,100,60);
+  Check(waiting.executions==3,"analysis failure consumes the regular interval");
+  now=26000;waiting.drawSuccess=true;waiting.onCalculate(100,100,60);
+  Check(waiting.executions==4 && waiting.fallbackCalls==3,"unprocessed bar recovers at next deadline");
+
+  var boundary=new Controller();boundary.chartRedrawSchedule.reset(0);
+  now=1000;boundary.onTimer();now=17000;boundary.onTimer();
+  now=21999;boundary.onCalculate(101,100,600);
+  Check(boundary.executions==1,"M5 analysis due but timer gap one millisecond short");
+  now=22000;boundary.onCalculate(101,101,600);
+  Check(boundary.executions==2 && boundary.fallbackGap==5000,"M5 fallback at gap boundary");
+  now=300;boundary.onCalculate(102,101,900);
+  Check(boundary.executions==2,"clock reversal does not bypass timer delay");
   var tester=new Controller();tester.timerMode=false;tester.historyReadiness.warming=true;
   Check(tester.onCalculate(100,0,300)==0 && tester.m5ObservationDisplayController.m5Calls==1,"tester updates before warmup return");
   tester.historyReadiness.warming=false;
