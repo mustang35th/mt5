@@ -1,0 +1,44 @@
+# ZigZagElliot タイマー遅延と補完の計測
+
+## 2026年12月15日の計測
+
+作業用MT5-Codexで、GBPUSD M1のZigZagElliotと同じチャートに100msと1秒の計測指標を追加した。比較用に同端末のUSDJPY M5（通貨強弱表示あり）にも100msを追加した。通常版の分析試行はGBPUSD・EURUSD・USDCHFのM1とUSDJPY H1で記録する。
+
+- Windowsの収集と通常版の集計対象は12月15日16時44分31秒から12月18日16時44分31秒（JST）。Windowsは約1秒ごとに採取し、初回と以後約60秒ごとに書き込む。集計は15秒ごとに更新する。MT5ログのファイル反映には遅れがあるため、集計終了時に最大2分間追読する。
+- 3つの計測指標が揃ったのは16時48分49秒。比較時は対象のすべての計測が有効な区間を使う。別端末用の専用プロファイル名は `TimerDelayPilot`。端末が起動しても `PROBE_WINDOW` と価格更新が確認できるまでは比較実績に含めない。
+- 計測用指標はチャートに直接追加する。[MQL5のタイマー仕様](https://www.mql5.com/en/book/applications/timer/timer_ontimer)により、iCustomで作った従属指標ではタイマーが動かない。
+- 通常版の定期ログの末尾に `regular`、`fallback` などの集計が出ることを確認する。旧版のログは `legacyWindows` に分ける。時間足の切り替え・再初期化によって最後の定期出力後の未出力分が失われる場合がある。
+
+### 最初の補完例
+
+16時49分の価格更新中に、GBPUSD M1の100msと1秒でそれぞれ7.692秒と7.863秒、USDJPY M5の100msで7.279秒のタイマー間隔を観測した。GBPUSDとEURUSDのM1は補完で各1件の新規足判定を完了した。分析の所要時間はそれぞれ1,046msと1,458ms。16時49分01秒から08秒までのWindows標本は間隔989〜1,013msで、全体CPU使用率は11〜33%、C・Dのディスク待ち行列は各標本で0だった。これだけでは端末内の待ちや短い負荷集中の原因は特定できない。
+
+## 出力の読み方
+
+今回の保存先は `D:\MT5Research\TimerDelay\20261215-Pilot`。起動中のプロセス番号は `processes.json` にある。初回接続試験の集計は `initial` に退避済み。開始時点から再集計した `analysis` だけを参照する。
+
+| ファイル | 内容 |
+| --- | --- |
+| `windows-YYYYMMDD.csv` | ローカル時刻、単調時計の経過・前回間隔・予定超過・欠測数、収集処理時間、全体と論理コア別CPU使用率、CPU待ち、空きメモリ、ページ入力、C・Dの読書量・待ち時間・待ち行列・アイドル率。readSec、writeSecは秒単位 |
+| `mt5-YYYYMMDD.csv` | 端末名・PIDごとのCPU使用率（論理コア総数で正規化）、ワーキングセット・プライベートメモリ（MiB）。初回のCPUは空欄 |
+| `analysis/events-YYYYMMDD.csv` | 計測と判定に必要なイベントを抜粋。metricsはJSON。メール本文、口座番号、ログイン情報は出力しない |
+| `analysis/summary.json` | 端末・銘柄・時間足ごとの集計、計測指標別の欠落時間帯の件数と最大間隔、DB・メールの重複候補、エラー、最終読込時刻 |
+
+- `PROBE_GAP` は入口間隔が5秒以上のときの個別記録。計算回数はその間のOnCalculate呼出数で、受信ティック総数と一致するとは限らない。`PROBE_WINDOW` は約60秒ごとの集計で、重複加算しない。Usはマイクロ秒単位。処理時間最大値は次のログ出力で反映される。
+- 通常版の `regular`、`fallback` は分析試行数。平均処理時間は合計時間を試行数で割ったミリ秒。補完の `processed` は新規足の判定完了数で、アラート件数と区別する。`expired` は補完での期限切れ、`waiting` は順位・補正待ち、`retry` は分析再試行、`preparing` は準備待ち。既に処理済みの足の通常更新はこれらの内訳に含まない。`fallbackLogs` は状態変更時のログ行数。判定を飛ばした中間足は `skippedBars`、本数不明は `unknown`。未出現の計数キーは省略される。
+- `duplicateDbCandidates` は共通のLIVEアラートDBを読取専用で開き、開始後に追加された通常版のレコードをチャートID・銘柄・時間足・足時刻・方向で比較する。別端末のID衝突・同一行への上書きは個別確認が必要。`duplicateMailCandidates` は送信有効ログのM1・M5時間枠別候補。実際の送信成功や受信の証明には使えない。DBとメールの件数は通常版全体の対象分で、補完との関係は時刻で照合する。
+- `errors`、`dbError`、各チャートの `last`、CSVの `missed` を先に確認する。計測できていない時間を「遅延なし」と扱わない。
+
+## 再計測
+
+1. `Indicators/TimerDelayMonitor.mq5` と通常版を対象端末でコンパイルし、計測指標を直接追加する。`intervalMs` は100または1000。`stopAtLocal` はローカル終了日時で、0なら初期化から72時間。再初期化で再計算されるため終了を固定したい場合は日時を明示する。終了後はタイマーを解除し、指標自体はチャートに残る。
+2. 新規フォルダーを用意し、次の例をMQL5直下の別々のPowerShellで起動する。Pythonは標準ライブラリだけを使う。別端末も使う場合は集計に `--control 別端末のMQL5\Logsの絶対パス` を付ける。
+3. 途中停止はWindows記録の出力先と集計の出力先それぞれに空の `STOP` ファイルを作成する。MT5側の計測を早く止める場合は計測用指標だけを外す。再起動後の自動再開・データの自動削除は行わない。保管の目安は14日間。
+
+```powershell
+.\Scripts\Mstng\Performance\RecordMt5Performance.ps1 -OutputDirectory D:\MT5Research\TimerDelay\NewRun
+```
+
+```powershell
+python -B -X utf8 .\Scripts\Mstng\Performance\CollectTimerDelay.py D:\MT5Research\TimerDelay\NewRun\analysis
+```

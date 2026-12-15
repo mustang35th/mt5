@@ -541,6 +541,7 @@ private:
             return false;
         }
 
+        this.barDiagnostics.beginFallback();
         bool drawn = this.executeScheduledAnalysis(false, fromAnalysisDataReady);
         this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(), this.logger);
 
@@ -687,7 +688,8 @@ private:
 
         ulong logStartMicroseconds = this.chartController.startSlowOperation();
         this.timingDiagnostics.record(fromCurrentTick);
-        this.logger.info(__FUNCTION__, this.timingDiagnostics.build(this.updateTimingStats));
+        this.logger.info(__FUNCTION__, this.timingDiagnostics.build(this.updateTimingStats)
+            + this.barDiagnostics.takeAttemptLog(ChartID()));
         this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
     }
 
@@ -938,6 +940,7 @@ private:
         string state = ElliotUpdateStatus::getText(fromResult);
 
         if (this.timerMode) {
+            this.barDiagnostics.recordAttempt(fromResult, elapsedMicroseconds);
             this.updateTimingStats.finishAttempt(
                 GetTickCount64(), elapsedMicroseconds, succeeded, state);
         }

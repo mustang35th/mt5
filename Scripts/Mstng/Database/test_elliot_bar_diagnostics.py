@@ -88,6 +88,14 @@ public class Fixture:Api {
     && lines[10].Contains("state=processed") && lines[11].Contains("currentSrv=240"),"report only bar or state changes");
   barDiagnostics.reset();barDiagnostics.recordFallback(240,5000,"processed",logger);
   Check(lines.Count==13,"reinitialization clears fallback diagnostic");
+  barDiagnostics.recordAttempt(updateNewBar,200);
+  foreach(int state in new[]{updateRankDataWaiting,updateRankDataWaiting,updateCorrectionWaiting,
+    updateNewBar,updateRankExpired,updateRetry,updatePreparing,updateNormal}){
+   barDiagnostics.beginFallback();
+   barDiagnostics.recordAttempt(state,50);
+  }
+  Check(barDiagnostics.takeAttemptLog(42)==" chart=42 regular=1 regularUs=200 fallback=8 fallbackUs=400 processed=1 expired=1 waiting=3 retry=1 preparing=1","all attempts including suppressed states");
+  Check(barDiagnostics.takeAttemptLog(42).Contains("regular=0 regularUs=0 fallback=0 fallbackUs=0"),"no double counting");
   return "PASS";
  }
 }

@@ -504,6 +504,7 @@ public class Fixture : Api {
  ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
  class DecisionTrace {
   public int calls;public long previous,current;
+  public void recordAttempt(ElliotUpdateResult result,ulong elapsed){}
   public void recordDecision(long prior,long bar,ElliotUpdateResult result,Logger log){
    calls++;previous=prior;current=bar;
   }

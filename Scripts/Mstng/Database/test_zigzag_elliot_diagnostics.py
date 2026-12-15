@@ -48,6 +48,9 @@ public class ChartController {
 public class Fixture {
  bool timerMode=true;
  const string __FUNCTION__="logTimingDiagnostics";const int stageLogOutput=5;
+ class BarDiagnostics { public string takeAttemptLog(long chart){return " chart="+chart;} }
+ BarDiagnostics barDiagnostics=new BarDiagnostics();
+ long ChartID(){return 12;}
  UpdateTimingStats updateTimingStats=new UpdateTimingStats();
  ZigZagElliotTimingDiagnostics timingDiagnostics=new ZigZagElliotTimingDiagnostics();
  Logger logger=new Logger();ChartController chartController=new ChartController();
@@ -57,7 +60,7 @@ public class Fixture {
  }
  public string Run(){
   logTimingDiagnostics(1000);
-  Check(logger.calls==1 && logger.text=="TIMING timerMs=0.0 labelsMs=0.0 maxTimerMs=0.0 maxLabelsMs=0.0 gapMs=-- mode=idle attemptIntervalMs=-- timerDelayMs=-- state=未計測","initial unmeasured log");
+  Check(logger.calls==1 && logger.text=="TIMING timerMs=0.0 labelsMs=0.0 maxTimerMs=0.0 maxLabelsMs=0.0 gapMs=-- mode=idle attemptIntervalMs=-- timerDelayMs=-- state=未計測 chart=12","initial unmeasured log");
   logTimingDiagnostics(60999);Check(logger.calls==1 && chartController.starts==1,"no early log or measurement");
   updateTimingStats.beginAttempt(100,110,1,10000);
   updateTimingStats.finishAttempt(120,10000,true,"ready");
@@ -66,7 +69,7 @@ public class Fixture {
   updateTimingStats.finishAttempt(1220,10000,true,"ready");
   updateTimingStats.recordTimer(1200,1220,15000,500,true);
   logTimingDiagnostics(61000);
-  Check(logger.calls==2 && logger.text=="TIMING timerMs=15.0 labelsMs=0.5 maxTimerMs=20.0 maxLabelsMs=1.0 gapMs=1080 mode=analysis attemptIntervalMs=1100 timerDelayMs=90 state=ready","measured log and 60-second boundary");
+  Check(logger.calls==2 && logger.text=="TIMING timerMs=15.0 labelsMs=0.5 maxTimerMs=20.0 maxLabelsMs=1.0 gapMs=1080 mode=analysis attemptIntervalMs=1100 timerDelayMs=90 state=ready chart=12","measured log and 60-second boundary");
   timerMode=false;logTimingDiagnostics(121000);logTimingDiagnostics(1);Check(logger.calls==2,"tester disabled including rewind");
   timerMode=true;logTimingDiagnostics(1);Check(logger.calls==3,"clock rollback emits");
   timingDiagnostics.reset();logTimingDiagnostics(1);Check(logger.calls==4,"reset permits immediate output");

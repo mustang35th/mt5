@@ -1,0 +1,85 @@
+"""Regression checks for the LIVE timing journal and read-only alert counts."""
+from datetime import datetime
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+
+from CollectTimerDelay import Summary, journal, read_alerts
+
+
+class TimingTest(unittest.TestCase):
+    def setUp(self):
+        self.stats = Summary()
+        self.stamp = datetime(2026, 12, 15, 12, 1, 0)
+        self.tag = "ZigZagElliot (GBPUSD,M1)"
+
+    def event(self, line):
+        return self.stats.parse("Codex", self.stamp, self.tag, line)
+
+    def test_windows_and_skipped(self):
+        self.event("EVENT_TIMING gapCount=3 gapMs=7020 pendingBars=2")
+        self.event("CALCULATE_FALLBACK currentSrv=2026.12.15 09:49:00 gapMs=5203 state=新しい足")
+        self.event("TIMING timerMs=12 chart=12 regular=3 regularUs=3000 fallback=2 fallbackUs=8000 "
+                   "processed=1 expired=0 waiting=1 retry=0 preparing=0")
+        self.event("BAR_PENDING currentSrv=2026.12.15 09:49:00 pendingBars=2")
+        self.event("BAR_DECISION skippedBars=1 result=PROCESSED")
+        self.event("BAR_DECISION skippedBars=-1 result=EXPIRED")
+        chart = self.stats.report()["charts"]["Codex/GBPUSD/M1"]
+        self.assertEqual((chart["fallbackLogs"], chart["fallback"], chart["processed"]), (1, 2, 1))
+        self.assertEqual((chart["unknown"], chart["skippedBars"], chart["allExpired"]), (1, 1, 1))
+        self.assertEqual((chart["timerGaps"], chart["regularMeanMs"], chart["fallbackMeanMs"]), (3, 1, 4))
+
+    def test_independent_timers(self):
+        for ms in (100, 1000):
+            for event in ("PROBE_GAP gapUs=5001000", "PROBE_WINDOW gaps=1 maxUs=5001000 calculate=23"):
+                self.stats.parse("Control", self.stamp, "TimerDelayMonitor (EURUSD,M1)",
+                                 f"{event} chart=13 intervalMs={ms}")
+        self.assertEqual(len(self.stats.probes), 2)
+        for values in self.stats.probes.values():
+            self.assertEqual((values["windows"], values["gaps"], values["calculations"]), (1, 1, 23))
+
+    def test_duplicate_candidates_and_exclusions(self):
+        self.event("Mail::sendMail isSendMail = false")
+        self.event("Mail::sendMail isSendMail = true")
+        self.event("Mail::sendMail isSendMail = true")
+        self.stats.chart_ids.add((12, "GBPUSD", "M1"))
+        self.stats.saved[12, "GBPUSD", "M1", 100, "BUY"] = 2
+        self.stats.saved[13, "GBPUSD", "M1", 100, "BUY"] = 2
+        report = self.stats.report()
+        self.assertEqual((report["mailRequests"], report["savedAlerts"]), (2, 2))
+        self.assertEqual(len(report["duplicateMailCandidates"]), 1)
+        self.assertEqual(len(report["duplicateDbCandidates"]), 1)
+
+    def test_incremental_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "alerts.sqlite"
+            db = sqlite3.connect(file)
+            db.executescript("""
+                CREATE TABLE zigzag_elliot_alert_runs(id,source_chart_id,source_mode,program_name);
+                CREATE TABLE zigzag_elliot_alerts(id,run_id,symbol_name,time_frame_text,current_bar_time,side,is_alert);
+                INSERT INTO zigzag_elliot_alert_runs VALUES (1,12,'LIVE','ZigZagElliot'),(2,13,'TESTER','ZigZagElliot');
+                INSERT INTO zigzag_elliot_alerts VALUES
+                (1,1,'GBPUSD','M1',100,'BUY',1),(2,1,'GBPUSD','M1',160,'BUY',1),
+                (3,2,'GBPUSD','M1',160,'BUY',1),(4,1,'GBPUSD','M1',160,'BUY',0);
+            """)
+            db.close()
+            self.assertEqual(read_alerts(file, None), (4, []))
+            self.assertEqual(read_alerts(file, 1), (4, [(2, 12, "GBPUSD", "M1", 160, "BUY")]))
+            self.assertEqual(read_alerts(file, 4), (4, []))
+
+    def test_split_journal_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "day.log"
+            offsets = {}
+            entry = "AB\t0\t10:00:00.123\tTest\t日本語▲\r\n".encode("utf-16-le")
+            path.write_bytes(entry+entry[:-1])
+            self.assertEqual(len(list(journal(path, offsets))), 1)
+            with path.open("ab") as stream:
+                stream.write(entry[-1:])
+            self.assertEqual(list(journal(path, offsets)), [("10:00:00.123", "Test", "日本語▲")])
+            self.assertEqual(list(journal(path, offsets)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
