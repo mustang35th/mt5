@@ -71,6 +71,15 @@ def scoped_class_fixture(source, name):
     return "public class " + name + " : MqlApi, IDisposable {\n" + body + "\n}\n"
 
 
+def chart_change_layers_fixture(band_type, strength_type, panel_type):
+    """Exercise the production layer order with the caller's chart doubles."""
+    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotLayerController.mqh").read_text(encoding="utf-8-sig")
+    return (f"void prepareChartChange({band_type} fromBand,bool fromPending,{strength_type} fromStrength){{"
+            + syntax(method(source, "prepareChartChange")) + "}\n"
+            + f"bool restoreAfterChartChange(bool fromNeedsRedraw,object fromAlerts,{strength_type} fromStrength,{panel_type} fromPanel){{"
+            + syntax(method(source, "restoreAfterChartChange")) + "}\n")
+
+
 def strength_batch_scope(body):
     """Map the local MQL batch lifetime to a C# using block, including early returns."""
     declaration = "ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);"
@@ -789,7 +798,7 @@ public class LayoutFixture : MqlApi {
 
         controller = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(controller, "onChartEvent"))
-        handlers = ""
+        handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
         for name, args in (
             ("requestChartChange", ""),
             ("processChartChange", "bool fromDeferWaves=false"),
@@ -800,7 +809,7 @@ public class LayoutFixture : MqlApi {
             handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
             handler = handler.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name == "processChartChange":
-                handler = handler.replace("ZigZagElliotLayerController.redrawFixedLayers(", "this.redrawFixedLayers(")
+                handler = handler.replace("ZigZagElliotLayerController.", "this.")
                 handler = strength_batch_scope(handler)
             handlers += ("bool " if name == "processChartChange" else "void ") + name + "(" + args + "){" + handler + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",

@@ -11,13 +11,40 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 
 /**
- * 波動描画後に重なる表示の順序を管理する。
+ * チャート変更時と波動描画後の表示順序を管理する。
  * 表示先は呼出時だけ参照し、描画の一括反映は呼出元で行う。
  */
 class ZigZagElliotLayerController {
 public:
+    /**
+     * 保存観測の更新後、波動の再配置に先立って順位帯と通貨強弱の位置を合わせる。
+     */
+    static void prepareChartChange(ZigZagElliotRankDeltaBandController &fromBand,
+            const bool fromPending, CurrencyStrengthPairRankController *fromStrength) {
+        fromBand.draw(fromPending);
+        if (fromStrength != NULL) {
+            fromStrength.reposition();
+        }
+    }
+
+    /**
+     * 波動が変わらない場合も、DBアラートまたはパネルがあれば表示順を復元する。
+     * @return 固定表示の再描画を要求した場合true。波動の描画保留とは独立。
+     */
+    static bool restoreAfterChartChange(const bool fromNeedsRedraw, DatabaseAlertDisplayController *fromAlerts,
+            CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
+        if (!fromNeedsRedraw && fromAlerts == NULL && fromPanel == NULL) {
+            return false;
+        }
+
+        redrawFixedLayers(fromAlerts, fromStrength, fromPanel);
+
+        return true;
+    }
+
     /**
      * DBアラートの上に通貨強弱、保存マーカー、波動パネルの順で表示する。
      * @param fromObservations 保存マーカーを更新済みの画面操作時はNULL。

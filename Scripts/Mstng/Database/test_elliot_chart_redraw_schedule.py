@@ -195,7 +195,7 @@ public class Fixture {
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
-        from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope
+        from test_elliot_panel import chart_change_layers_fixture, draw_scope_source, scoped_class_fixture, strength_batch_scope
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         timer = (DIRECTORY / "ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
@@ -275,9 +275,9 @@ public class Dependency : Api {
  public void holdChartResult(){holds++;}
  public void finishChartResult(bool drawn){if(drawn)commits++;else rollbacks++;}
  public void redrawDeferredWaves(object data){waveDraws++;}
- public bool onChartChange(object data,bool defer){viewCalls++;lastView=position;if(redrawView&&!defer)waveDraws++;return redrawView;}
- public void reposition(){}
- public void update(bool changed){m5Calls++;if(changed)changedCalls++;lastView=position;}
+ public bool onChartChange(object data,bool defer){trace+="waves ";viewCalls++;lastView=position;if(redrawView&&!defer)waveDraws++;return redrawView;}
+ public void reposition(){trace+="position ";}
+ public void update(bool changed){trace+="saved ";m5Calls++;if(changed)changedCalls++;lastView=position;}
  public string completeUpdateTiming(ulong ended,ulong tick){return "";}
  public void info(string method,string text){}
  public void draw(object history){bandCalls++;lastView=position;trace+="band ";elapsed+=5;}
@@ -353,6 +353,7 @@ public class Controller : Api {
   public void Dispose(){finish();}
  }
 '''
+        source += chart_change_layers_fixture("Band", "Dependency", "object")
         for name, signature in (
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
             ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
@@ -372,7 +373,7 @@ public class Controller : Api {
             body = body.replace("GetPointer(this.eventTiming)", "this.eventTiming")
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw"):
-                body = body.replace("ZigZagElliotLayerController.redrawFixedLayers(", "this.redrawFixedLayers(")
+                body = body.replace("ZigZagElliotLayerController.", "this.")
                 body = strength_batch_scope(body)
             if name == "executeTimerAnalysisIfDue":
                 body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
@@ -399,12 +400,16 @@ public class Fixture : Api {
    chart.redrawView=(i&1)!=0;
    if((i&2)==0)view.elliotPanel=null;
    if((i&4)==0)view.databaseAlertDisplayController=null;
-   view.processChartChange();
+   trace="";view.processChartChange();
+   Check(trace=="saved band position waves "+(i==0?"":"redraw "),"saved markers, band, strength, waves and fixed layers in order");
    Check(chart.strengthStarts==1 && chart.strengthEnds==1,"single strength batch per chart change");
    Check(chart.forceRedraws==(i==0?0:1) && view.redraws==chart.forceRedraws,"restore only changed or visible layers");
    view.completeRedraw();
    Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
   }
+  var noStrength=new Controller();noStrength.currencyStrengthController=null;
+  trace="";noStrength.processChartChange();
+  Check(trace=="saved band waves redraw ","chart change without strength still restores fixed layers");
   var held=new Dependency();
   using(var scope=new ElliotDeferredWaveRedraw(held,true)){}
   Check(held.holds==1 && held.rollbacks==1 && held.commits==0,"abandoned analysis restores result");
@@ -458,12 +463,12 @@ public class Fixture : Api {
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
   Check(timed.eventTiming.phases=="normal saved aux update status panel view flush diagnostics ","normal timer phases");
-  Check(trace=="aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
+  Check(trace=="saved aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
    "analysis timing includes due band, finishes drawing before measurement and skips idle");
   timed.chartController.redrawOnIdle=true;now=11000;trace="";timed.onTimer();
-  Check(trace=="aux label idle redraw finish done-idle","waiting updates the label before idle redraw");
+  Check(trace=="saved aux label idle redraw finish done-idle","waiting updates the label before idle redraw");
   timed.analysisController=null;now=12000;trace="";timed.onTimer();
-  Check(trace=="aux label finish done-idle","waiting without analysis controller still completes timing");
+  Check(trace=="saved aux label finish done-idle","waiting without analysis controller still completes timing");
 
   var retry=new Controller();retry.marketContext.timeFrame=1;
   retry.analysisSchedule.prepare(1);retry.analysisSchedule.recordAttempt(1000);retry.analysisSchedule.requestM1Retry();

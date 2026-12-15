@@ -1330,17 +1330,11 @@ private:
 
         ulong startMicroseconds = this.chartController.startSlowOperation();
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
-        this.rankDeltaBand.draw(this.chartRedrawSchedule.isPending());
-        if (this.currencyStrengthController != NULL) {
-            this.currencyStrengthController.reposition();
-        }
-
+        ZigZagElliotLayerController::prepareChartChange(this.rankDeltaBand, this.chartRedrawSchedule.isPending(),
+            this.currencyStrengthController);
         bool needsRedraw = this.chartController.onChartChange(this.analysisController.getElliotAll(), fromDeferWaves);
-        bool restoreLayers = needsRedraw || this.databaseAlertDisplayController != NULL || this.elliotPanel != NULL;
-        if (restoreLayers) {
-            ZigZagElliotLayerController::redrawFixedLayers(this.databaseAlertDisplayController,
-                this.currencyStrengthController, this.elliotPanel);
-        }
+        bool restoreLayers = ZigZagElliotLayerController::restoreAfterChartChange(needsRedraw,
+            this.databaseAlertDisplayController, this.currencyStrengthController, this.elliotPanel);
 
         strengthBatch.finish(restoreLayers);
         this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
