@@ -185,70 +185,64 @@ private:
      */
     void reportProgress(Logger &fromLogger, const ENUM_TIMEFRAMES &fromTimeFrames[],
             const int &fromAvailable[], const ElliotHistoryWarmUpResult &fromResult) {
-        string insufficientDetails = "";
-        string allBarDetails = "";
+        string barDetails = this.buildBarDetails(fromTimeFrames, fromAvailable, !fromResult.isReady);
+        this.warmUpDetails = this.buildProgressSummary(fromResult, barDetails);
+        fromLogger.info("ZigZagElliotController::isTesterAnalysisHistoryReady",
+            this.buildProgressLog(fromResult, barDetails));
+    }
 
+    /**
+     * 準備中は不足足だけ、完了時は全時間足の取得本数を分析順に並べる。
+     */
+    string buildBarDetails(const ENUM_TIMEFRAMES &fromTimeFrames[], const int &fromAvailable[],
+            const bool fromOnlyInsufficient) {
+        string details = "";
         for (int i = 0; i < ArraySize(fromTimeFrames); i++) {
             ENUM_TIMEFRAMES timeFrame = fromTimeFrames[i];
             int requiredBars = this.getRequiredAnalysisBars(timeFrame);
-            int availableBars = fromAvailable[i];
-            string barDetails = StringFormat(
-                "%s:%d/%d",
-                TimeUtil::convertTimeFrameToString(timeFrame),
-                availableBars,
-                requiredBars
-            );
-
-            if (allBarDetails != "") {
-                allBarDetails += ", ";
+            if (fromOnlyInsufficient && fromAvailable[i] >= requiredBars) {
+                continue;
             }
 
-            allBarDetails += barDetails;
-
-            if (availableBars < requiredBars) {
-                if (insufficientDetails != "") {
-                    insufficientDetails += ", ";
-                }
-
-                insufficientDetails += barDetails;
+            if (details != "") {
+                details += ", ";
             }
+
+            details += StringFormat("%s:%d/%d", TimeUtil::convertTimeFrameToString(timeFrame),
+                fromAvailable[i], requiredBars);
         }
 
-        this.warmUpDetails = StringFormat("履歴準備率=%d%% | 最低達成足=%s %d/%d | 不足=%s",
+        return details;
+    }
+
+    /**
+     * ツールボックスの要約用に準備率と最低達成足を整形する。完了時の不足欄は空にする。
+     */
+    string buildProgressSummary(const ElliotHistoryWarmUpResult &fromResult, const string fromBarDetails) {
+        string insufficientDetails = "";
+        if (!fromResult.isReady) {
+            insufficientDetails = fromBarDetails;
+        }
+
+        return StringFormat("履歴準備率=%d%% | 最低達成足=%s %d/%d | 不足=%s",
             fromResult.getOverallProgress(), TimeUtil::convertTimeFrameToString(fromResult.bottleneckTimeFrame),
             fromResult.availableBars, fromResult.requiredBars, insufficientDetails);
+    }
 
+    /**
+     * 準備中と完了時の診断ログに同じ確認時点の本数を使う。
+     */
+    string buildProgressLog(const ElliotHistoryWarmUpResult &fromResult, const string fromBarDetails) {
+        string simulatedTime = TimeToString(TimeCurrent(), TIME_DATE | TIME_MINUTES);
         if (fromResult.isReady) {
-            fromLogger.info(
-                "ZigZagElliotController::isTesterAnalysisHistoryReady",
-                StringFormat(
-                    "tester analysis history warm-up completed. simulatedTime=%s progress=100%% bars=%s",
-                    TimeToString(
-                        TimeCurrent(),
-                        TIME_DATE | TIME_MINUTES
-                    ),
-                    allBarDetails
-                )
-            );
-        } else {
-            fromLogger.info(
-                "ZigZagElliotController::isTesterAnalysisHistoryReady",
-                StringFormat(
-                    "tester analysis history warm-up progress. simulatedTime=%s progress=%d%% bottleneck=%s bars=%d/%d insufficient=%s",
-                    TimeToString(
-                        TimeCurrent(),
-                        TIME_DATE | TIME_MINUTES
-                    ),
-                    fromResult.getOverallProgress(),
-                    TimeUtil::convertTimeFrameToString(
-                        fromResult.bottleneckTimeFrame
-                    ),
-                    fromResult.availableBars,
-                    fromResult.requiredBars,
-                    insufficientDetails
-                )
-            );
+            return StringFormat("tester analysis history warm-up completed. simulatedTime=%s progress=100%% bars=%s",
+                simulatedTime, fromBarDetails);
         }
+
+        return StringFormat(
+            "tester analysis history warm-up progress. simulatedTime=%s progress=%d%% bottleneck=%s bars=%d/%d insufficient=%s",
+            simulatedTime, fromResult.getOverallProgress(), TimeUtil::convertTimeFrameToString(fromResult.bottleneckTimeFrame),
+            fromResult.availableBars, fromResult.requiredBars, fromBarDetails);
     }
 };
 

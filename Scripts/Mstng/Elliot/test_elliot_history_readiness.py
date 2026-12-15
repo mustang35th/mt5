@@ -267,6 +267,20 @@ class ElliotHistoryReadinessTests(unittest.TestCase):
         Check(readiness.isReady(logger) && Logs.Last().Contains("progress=100%"),"excess history caps progress at 100 percent");
         ''')
 
+    def test_progress_text_keeps_frame_order_and_completion_summary(self):
+        self.execute(r'''
+        ElliotHistoryReadiness readiness=Create(false,PERIOD_D1);
+        BarCounts[PERIOD_MN1]=30;BarCounts[PERIOD_W1]=206;BarCounts[PERIOD_D1]=103;
+        string time=TimeToString(CurrentTime,TIME_DATE|TIME_MINUTES);
+        Check(!readiness.isReady(logger),"two missing frames");
+        Check(Logs.Single()=="tester analysis history warm-up progress. simulatedTime="+time+" progress=49% bottleneck=MN1 bars=30/61 insufficient=MN1:30/61, D1:103/206","only missing frames in order");
+        Check(readiness.getProgressDetails()=="履歴準備率=49% | 最低達成足=MN1 30/61 | 不足=MN1:30/61, D1:103/206","waiting summary");
+        BarCounts[PERIOD_MN1]=70;BarCounts[PERIOD_D1]=210;
+        Check(readiness.isReady(logger),"all ready");
+        Check(Logs.Last()=="tester analysis history warm-up completed. simulatedTime="+time+" progress=100% bars=MN1:70/61, W1:206/206, D1:210/206","all raw counts on completion");
+        Check(readiness.getProgressDetails()=="履歴準備率=100% | 最低達成足=MN1 70/61 | 不足=" && Reads()==6,"no missing frames or repeated reads");
+        ''')
+
     def test_equal_ratios_keep_first_frame_and_each_frame_is_read_once(self):
         self.execute(r'''
         ElliotHistoryReadiness readiness=Create();
