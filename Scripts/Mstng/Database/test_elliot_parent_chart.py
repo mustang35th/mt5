@@ -72,8 +72,11 @@ class ElliotParentChartTests(unittest.TestCase):
         frame = adapt(method(source, "setElliot"))
         frame = frame.replace("CArrayObj *waveList = &(elliot.waveList);", "var waveList=elliot.waveList;")
         frame = frame.replace("DrawChartTextContext drawContext;", "var drawContext=new DrawChartTextContext();")
-        frame = frame.replace("ElliotWaveLabelLayout layout;", "var layout=new ElliotWaveLabelLayout();")
-        frame = frame.replace("downLevel, layout);", "downLevel, out layout);")
+        frame = frame.replace("ElliotWaveFrameCapture capture;", "var capture=new ElliotWaveFrameCapture();")
+        frame = frame.replace("downLevel, capture.layout);", "downLevel, out capture.layout);")
+        track = adapt(method(source, "canTrackFrame"))
+        reuse = adapt(method(source, "reuseOrStartFrame"))
+        remember = adapt(method(source, "rememberFrame"))
         layout = adapt(method(source, "getFrameLayout"))
         self.assertNotIn("StringFormat", layout)
         program = "using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
@@ -138,6 +141,10 @@ public class Fixture {
      out ElliotWaveLabelLayout fromLayout){
 ''' + layout + r'''
  }
+ class ElliotWaveFrameCapture {public ElliotWaveLabelLayout layout;public int start,textStart;}
+ bool canTrackFrame(int fromWaveTotal){''' + track + r'''}
+ bool reuseOrStartFrame(Elliot fromElliot,int fromLane,ElliotWaveFrameCapture fromCapture){''' + reuse + r'''}
+ void rememberFrame(Elliot fromElliot,int fromLane,ElliotWaveFrameCapture fromCapture){''' + remember + r'''}
  void setElliot(Elliot elliot,string fromName,int fromFontSize,double upLevel,double downLevel,int fromEdgeLane,object fromTiming){
 ''' + frame + r'''
  }
@@ -161,6 +168,10 @@ public class Fixture {
     throw new Exception("inconsistent request or text count");
  }
  public string Run(){
+  if(canTrackFrame(0) || !canTrackFrame(1))throw new Exception("tracking eligibility");
+  var saved=labelPositions;labelPositions=null;
+  if(canTrackFrame(1))throw new Exception("missing position cache");
+  labelPositions=saved;
   ElliotWaveLabelLayout original;getFrameLayout(lower,"L",12,0,1.5,out original);
   var fields=typeof(ElliotWaveLabelLayout).GetFields();
   if(fields.Length!=22)throw new Exception("layout fields");
