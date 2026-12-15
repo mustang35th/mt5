@@ -31,14 +31,14 @@ def event_timing_fixture():
     source = re.sub(r"long &(fromTimes|fromVolumes)\[\]", r"long[] \1", source)
     source = re.sub(r"^    (?=(?:int|long) get(?:PendingBars|TickDelta)\()", "    public ", source, flags=re.M)
     source = source.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
-    return source
+    return source.replace("(int)this.peakRedrawRequested", "Convert.ToInt32(this.peakRedrawRequested)")
 
 
 API = r'''
 using System;using System.Globalization;using System.Text.RegularExpressions;
 public class Api {
  public const int timerSavedDisplay=0,timerChartChange=1,timerAuxiliary=2,timerUpdate=3,timerAnalysis=4,
-  timerWaveDraw=5,timerStatus=6,timerPanel=7,timerDiagnostics=8,timerPhaseCount=9;
+  timerWaveDraw=5,timerStatus=6,timerPanel=7,timerViewCache=8,timerChartRedraw=9,timerDiagnostics=10,timerPhaseCount=11;
  public const int elliotTimerEvent=0,elliotCalculateEvent=1,elliotMouseEvent=2,elliotClickEvent=3,
   elliotChartChangeEvent=4,elliotOtherChartEvent=5,elliotDiagnosticEvent=6,elliotEventTypeCount=7;
  public const int CHARTEVENT_MOUSE_MOVE=1,CHARTEVENT_CLICK=2,CHARTEVENT_OBJECT_CLICK=3,CHARTEVENT_CHART_CHANGE=4;
@@ -162,7 +162,9 @@ public class Fixture : Api {
   clock+=500000;timing.markTimer(timerWaveDraw);
   clock+=40000;timing.markTimer(timerUpdate);
   clock+=50000;timing.markTimer(timerStatus);
-  clock+=80000;timing.markTimer(timerPanel);
+  clock+=15000;timing.markTimer(timerPanel);
+  clock+=1000;timing.markTimer(timerViewCache);
+  clock+=64000;timing.markTimer(timerChartRedraw);
   clock+=10000;timing.markTimer(timerDiagnostics);
   timing.record(elliotTimerEvent,5000000,6400000,true);
   clock=7000000;timing.beginTimer(false);
@@ -171,6 +173,7 @@ public class Fixture : Api {
   Check(timing.takeLog(61999999)=="","wait for log window");
   log=timing.takeLog(62000000);
   Check(log.Contains("Timer(count=3 maxMs=1400.0) TimerDetail(path=combined ageMs=55600.0 savedMs=400.0 chartMs=100.0 auxMs=20.0 updateMs=60.0 analysisMs=140.0 drawMs=500.0 statusMs=50.0 panelMs=80.0 diagnosticsMs=10.0 otherMs=40.0)"),log);
+  Check(log.Contains("DrawFinish(panelDrawMs=15.0 viewCacheMs=1.0 chartRedrawMs=64.0 redrawRequested=1)"),log);
   timing.reset();clock=0;timing.beginTimer(false);
   clock=1000000;timing.markTimer(timerAnalysis);
   timing.record(elliotTimerEvent,0,clock,true);
@@ -178,7 +181,7 @@ public class Fixture : Api {
   timing.markTimer(timerPanel);
   timing.record(elliotTimerEvent,2000000,3000000,false);
   log=timing.takeLog(61000000);
-  Check(log.Contains("TimerDetail(path=early") && log.Contains("analysisMs=0.0") && log.Contains("otherMs=1000.0"),"no stale detail on early return");
+  Check(log.Contains("TimerDetail(path=early") && log.Contains("analysisMs=0.0") && log.Contains("otherMs=1000.0") && log.Contains("redrawRequested=0"),"no stale detail on early return");
   timing.record(elliotCalculateEvent,62000000,64000000,false);
   Check(!timing.takeLog(121000000).Contains("TimerDetail"),"other events never inherit timer detail");
   return "PASS";

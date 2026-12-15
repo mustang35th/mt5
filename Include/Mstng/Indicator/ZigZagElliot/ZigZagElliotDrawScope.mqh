@@ -42,13 +42,33 @@ public:
      * 計測終了前に保留中の描画を反映する。複数回呼ばれても再描画しない。
      */
     void finish() {
+        this.finishPanel();
+        this.finishViewCache();
+        this.finishRedraw();
+    }
+
+    /**
+     * 表示情報の共有を解除する前にパネルを反映する。
+     */
+    void finishPanel() {
         if (this.panel != NULL) {
             this.panel.endDrawBatch();
             this.panel = NULL;
         }
+    }
 
+    /**
+     * イベント内で共有した表示情報を解放する。
+     */
+    void finishViewCache() {
         this.viewCache.finish();
-        this.redrawBatch.finish();
+    }
+
+    /**
+     * 外側のチャート再描画要求を反映したか返す。
+     */
+    bool finishRedraw() {
+        return this.redrawBatch.finishAndReport();
     }
 
 private:

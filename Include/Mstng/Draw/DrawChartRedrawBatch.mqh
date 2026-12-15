@@ -41,8 +41,15 @@ public:
      * DB保存などの後続処理より前に反映する場合にも使用できる。
      */
     void finish() {
+        this.finishAndReport();
+    }
+
+    /**
+     * この終了処理で保留中のChartRedrawを実際に呼んだ場合だけtrue。
+     */
+    bool finishAndReport() {
         if (!this.joinedBatch) {
-            return;
+            return false;
         }
 
         this.joinedBatch = false;
@@ -54,8 +61,12 @@ public:
             DrawChartRedrawBatch::batchChartId = -1;
             if (mustRedraw) {
                 ChartRedraw(chartId);
+
+                return true;
             }
         }
+
+        return false;
     }
 
     /**

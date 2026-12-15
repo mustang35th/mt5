@@ -19,6 +19,8 @@ enum ZigZagElliotTimerPhase {
     timerWaveDraw,
     timerStatus,
     timerPanel,
+    timerViewCache,
+    timerChartRedraw,
     timerDiagnostics,
     timerPhaseCount
 };
@@ -41,6 +43,7 @@ public:
     void beginTimer(const bool fromChartChange) {
         ArrayInitialize(this.timerElapsed, 0);
         this.timerHasChartChange = fromChartChange;
+        this.redrawRequested = false;
         this.timerActive = true;
         this.timerPrevious = GetMicrosecondCount();
     }
@@ -61,6 +64,10 @@ public:
             return;
         }
 
+        if (fromPhase == timerChartRedraw) {
+            this.redrawRequested = true;
+        }
+
         this.timerElapsed[fromPhase] += now - this.timerPrevious;
         this.timerPrevious = now;
     }
@@ -71,6 +78,7 @@ public:
     void keepTimer(const ulong fromEnd, const bool fromNormalTimer) {
         this.peakTimerEnd = fromEnd;
         this.peakTimerPath = "early";
+        this.peakRedrawRequested = this.timerActive && this.redrawRequested;
         if (!this.timerActive) {
             ArrayInitialize(this.peakTimerElapsed, 0);
 
@@ -109,7 +117,11 @@ public:
             other = fromMaximum - measured;
         }
 
-        return StringFormat(" TimerDetail(path=%s ageMs=%.1f savedMs=%.1f chartMs=%.1f auxMs=%.1f updateMs=%.1f analysisMs=%.1f drawMs=%.1f statusMs=%.1f panelMs=%.1f diagnosticsMs=%.1f otherMs=%.1f)",
+        // 既存のpanelMsは内訳の合計として残す。計測済み時間には二重加算しない。
+        ulong panelTotal = this.peakTimerElapsed[timerPanel] + this.peakTimerElapsed[timerViewCache]
+            + this.peakTimerElapsed[timerChartRedraw];
+
+        return StringFormat(" TimerDetail(path=%s ageMs=%.1f savedMs=%.1f chartMs=%.1f auxMs=%.1f updateMs=%.1f analysisMs=%.1f drawMs=%.1f statusMs=%.1f panelMs=%.1f diagnosticsMs=%.1f otherMs=%.1f) DrawFinish(panelDrawMs=%.1f viewCacheMs=%.1f chartRedrawMs=%.1f redrawRequested=%d)",
             this.peakTimerPath, (double)age / 1000.0,
             (double)this.peakTimerElapsed[timerSavedDisplay] / 1000.0,
             (double)this.peakTimerElapsed[timerChartChange] / 1000.0,
@@ -118,8 +130,11 @@ public:
             (double)this.peakTimerElapsed[timerAnalysis] / 1000.0,
             (double)this.peakTimerElapsed[timerWaveDraw] / 1000.0,
             (double)this.peakTimerElapsed[timerStatus] / 1000.0,
+            (double)panelTotal / 1000.0,
+            (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)other / 1000.0,
             (double)this.peakTimerElapsed[timerPanel] / 1000.0,
-            (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)other / 1000.0);
+            (double)this.peakTimerElapsed[timerViewCache] / 1000.0,
+            (double)this.peakTimerElapsed[timerChartRedraw] / 1000.0, (int)this.peakRedrawRequested);
     }
 
 private:
@@ -128,6 +143,12 @@ private:
 
     /** 今回のタイマーで画面変更を処理する場合true。 */
     bool timerHasChartChange;
+
+    /** 今回の描画終了でChartRedrawを呼んだ場合true。 */
+    bool redrawRequested;
+
+    /** 最大遅延の回のチャート再描画有無。 */
+    bool peakRedrawRequested;
 
     /** 直前の区間境界の時刻。マイクロ秒。 */
     ulong timerPrevious;

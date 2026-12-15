@@ -225,7 +225,9 @@ public class Util {public static bool isStrategyTester(){return false;}}
 public class AuxiliaryUpdateSchedule {public static bool isDue(ulong now,ulong last,int interval,long chart,int slot,bool tester){return now-last>=(ulong)interval;}}
 public class ZigZagElliotDrawBatch : Api, IDisposable {
  public ZigZagElliotDrawBatch(object panel){}
- public void finish(){trace+="finish ";elapsed+=17;}
+ public void finishPanel(){trace+="finish ";elapsed+=17;}
+ public void finishViewCache(){}
+ public bool finishRedraw(){return true;}
  public void Dispose(){}
 }
 public class Stats : Api {
@@ -279,7 +281,7 @@ public class Controller : Api {
  Dependency logger=new Dependency();
  public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
  const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
-  timerUpdate="update",timerStatus="status",timerPanel="panel",timerDiagnostics="diagnostics";
+  timerUpdate="update",timerStatus="status",timerPanel="panel",timerViewCache="view",timerChartRedraw="flush",timerDiagnostics="diagnostics";
  static long TimeLocal(){return (long)now/1000;}
  static class ElliotTimerAnalysis {
   public static bool beginIfDue(ElliotAnalysisSchedule fromSchedule,Stats fromStats,int fromTimeFrame,
@@ -341,6 +343,7 @@ public class Controller : Api {
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
             ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
+            ("finishTimerDraw", "void finishTimerDraw(ZigZagElliotDrawBatch fromDrawBatch)"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch,bool fromDeferredWaves)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
@@ -437,7 +440,7 @@ public class Fixture : Api {
   Check(tester.m5ObservationDisplayController.m5Calls==2 && tester.cleanupCount()==2,"visual timer never duplicates tester updates");
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
-  Check(timed.eventTiming.phases=="normal saved aux update status panel diagnostics ","normal timer phases");
+  Check(timed.eventTiming.phases=="normal saved aux update status panel view flush diagnostics ","normal timer phases");
   Check(trace=="aux band attempt execute label finish done-analysis" && timed.updateTimingStats.auxiliary==28,
    "analysis timing includes due band, finishes drawing before measurement and skips idle");
   timed.chartController.redrawOnIdle=true;now=11000;trace="";timed.onTimer();
@@ -460,7 +463,7 @@ public class Fixture : Api {
   now=200;position=3;controller.onTimer();
   Check(controller.eventTiming.captures==0,"view timer must not split activity");
   Check(!controller.normalTimerEvent,"chart-only timer remains inside the next gap");
-  Check(controller.eventTiming.phases=="view saved chart panel ","chart-only timer phases");
+  Check(controller.eventTiming.phases=="view saved chart panel view flush ","chart-only timer phases");
   Check(controller.chartController.viewCalls==1 && controller.chartController.lastView==3,"timer draws latest viewport without a tick");
   Check(controller.m5ObservationDisplayController.m5Calls==1 && controller.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"saved view and band each refresh once");
   for(now=300;now<=900;now+=100)controller.onTimer();

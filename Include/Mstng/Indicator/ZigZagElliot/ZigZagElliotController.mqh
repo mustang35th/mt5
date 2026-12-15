@@ -306,8 +306,7 @@ public:
         if (tasks.timerUpdateDue) {
             this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch, deferredWaves);
         } else {
-            drawBatch.finish();
-            this.eventTiming.markTimer(timerPanel);
+            this.finishTimerDraw(drawBatch);
         }
     }
 
@@ -561,11 +560,23 @@ private:
         }
 
         this.eventTiming.markTimer(timerStatus);
-        fromDrawBatch.finish();
-        this.eventTiming.markTimer(timerPanel);
+        this.finishTimerDraw(fromDrawBatch);
 
         this.completeTimerTiming(fromEntryTick, fromStarted, labelMicroseconds, analysisAttempted, processingBatch);
         this.eventTiming.markTimer(timerDiagnostics);
+    }
+
+    /**
+     * タイマーの描画終了をパネル、表示情報の解放、実際のチャート再描画に分けて計測する。
+     */
+    void finishTimerDraw(ZigZagElliotDrawBatch &fromDrawBatch) {
+        fromDrawBatch.finishPanel();
+        this.eventTiming.markTimer(timerPanel);
+        fromDrawBatch.finishViewCache();
+        this.eventTiming.markTimer(timerViewCache);
+        if (fromDrawBatch.finishRedraw()) {
+            this.eventTiming.markTimer(timerChartRedraw);
+        }
     }
 
     /**

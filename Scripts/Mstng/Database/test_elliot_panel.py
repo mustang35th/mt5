@@ -739,7 +739,9 @@ public class LayoutFixture : MqlApi {
                 Check(DrawPasses==0 && RedrawCalls==0 && Text("Panel-Row5-ElliotMainWave")=="3","nested requests defer object updates and chart redraw");
             }
             Check(DrawPasses==0 && RedrawCalls==0,"inner scope cannot flush the outer event");
-            outer.finish();
+            outer.finishPanel();
+            outer.finishViewCache();
+            Check(outer.finishRedraw() && !outer.finishRedraw(),"only outer flush issues redraw once");
             Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"outer event renders once before one chart redraw");
             Check(Text("Panel-Row5-ElliotMainWave")=="5" && CreatedCount==0 && DeletedCount==0,"one flush applies the latest queued values without recreating objects");
             outer.finish();
