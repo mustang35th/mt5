@@ -90,6 +90,12 @@ public class Test {
   progress.reset(true,0,0,true);
   text=progress.update(0,100,100,false,"","");
   Check(text.Contains("保存開始=制限なし")&&text.Contains("保存Alert=0 | 保存ENTRY=0"),"reset counts and unrestricted save start");
+  progress.reset(true,5000,1000,true);
+  text=progress.update(10000,100,0,true,"価格履歴待ち","準備率=19%");
+  Check(text=="[進捗] 履歴準備中 | 処理日時=1970/01/01 00:01:40 SRV | 最終処理済=未取得 SRV | 実経過=0:00:05 | 準備率=19% | 保存開始=1970/01/01 00:16:40 SRV | 保存Alert=0 | 保存ENTRY=0","full progress line");
+  Check(progress.update(10001,200,0,true,"変化","準備率=25%")=="","warmup ignores waiting reason");
+  Check(progress.update(2000,200,0,true,"","").Contains("実経過=0:00:00"),"clock rollback reports and clamps elapsed time");
+  Check(progress.update(61999,200,0,true,"","")=="","interval restarts after rollback");
   progress.reset(false,0,0,true);
   progress.recordSavedAlert(2,true);
   Check(progress.update(100000,100,100,false,"","")=="","normal chart stays silent");

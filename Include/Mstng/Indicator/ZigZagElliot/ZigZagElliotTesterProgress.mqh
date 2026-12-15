@@ -93,51 +93,20 @@ public:
             return "";
         }
 
-        string phase = "検証期間";
-        if (fromWarmingUp) {
-            phase = "履歴準備中";
-        } else if (this.saveStart > 0 && fromCurrentTime < this.saveStart) {
-            phase = "保存開始前の分析";
-        }
-
-        string state = phase;
-        if (!fromWarmingUp && fromReason != "") {
-            state += " / データ待ち: " + fromReason;
-        }
-
-        if (state == this.lastState && fromTick >= this.lastLogTick
-                && fromTick - this.lastLogTick < 60000) {
+        string state = this.resolvePhase(fromCurrentTime, fromWarmingUp, fromReason);
+        if (!this.shouldReport(fromTick, state)) {
             return "";
         }
 
         this.lastState = state;
         this.lastLogTick = fromTick;
-        ulong elapsedSeconds = 0;
-        if (fromTick >= this.startTick) {
-            elapsedSeconds = (fromTick - this.startTick) / 1000;
-        }
 
-        string message = "[進捗] " + state + " | 処理日時=" + this.timeText(fromCurrentTime)
-            + " SRV | 最終処理済=" + this.timeText(fromCompletedBarTime) + " SRV"
-            + StringFormat(" | 実経過=%I64u:%02d:%02d", elapsedSeconds / 3600,
-                (int)(elapsedSeconds % 3600 / 60), (int)(elapsedSeconds % 60));
+        string message = this.buildProgressText(state, fromTick, fromCurrentTime, fromCompletedBarTime);
         if (fromWarmingUp) {
             message += " | " + fromWarmUpDetails;
         }
 
-        if (this.saveEnabled) {
-            string saveStartText = "制限なし";
-            if (this.saveStart > 0) {
-                saveStartText = this.timeText(this.saveStart) + " SRV";
-            }
-
-            message += " | 保存開始=" + saveStartText
-                + StringFormat(" | 保存Alert=%d | 保存ENTRY=%d", this.savedIds.Total(), this.entryCount);
-        } else {
-            message += " | DB保存=OFF";
-        }
-
-        return message;
+        return message + this.buildSaveText();
     }
 
 private:
@@ -164,6 +133,65 @@ private:
 
     /** 保存成功した一意なENTRYの件数。 */
     int entryCount;
+
+    /**
+     * 履歴準備を優先し、準備完了後だけ待機理由を出力状態に含める。
+     */
+    string resolvePhase(const datetime fromCurrentTime, const bool fromWarmingUp, const string fromReason) {
+        string phase = "検証期間";
+        if (fromWarmingUp) {
+            phase = "履歴準備中";
+        } else if (this.saveStart > 0 && fromCurrentTime < this.saveStart) {
+            phase = "保存開始前の分析";
+        }
+
+        if (!fromWarmingUp && fromReason != "") {
+            phase += " / データ待ち: " + fromReason;
+        }
+
+        return phase;
+    }
+
+    /**
+     * 状態変更と実時間の巻き戻しは即時、同じ状態は60秒ごとに通知する。
+     */
+    bool shouldReport(const ulong fromTick, const string fromState) {
+        return fromState != this.lastState || fromTick < this.lastLogTick
+            || fromTick - this.lastLogTick >= 60000;
+    }
+
+    /**
+     * テスター内のサーバー日時と起動後の実経過時間を整形する。
+     */
+    string buildProgressText(const string fromState, const ulong fromTick,
+            const datetime fromCurrentTime, const datetime fromCompletedBarTime) {
+        ulong elapsedSeconds = 0;
+        if (fromTick >= this.startTick) {
+            elapsedSeconds = (fromTick - this.startTick) / 1000;
+        }
+
+        return "[進捗] " + fromState + " | 処理日時=" + this.timeText(fromCurrentTime)
+            + " SRV | 最終処理済=" + this.timeText(fromCompletedBarTime) + " SRV"
+            + StringFormat(" | 実経過=%I64u:%02d:%02d", elapsedSeconds / 3600,
+                (int)(elapsedSeconds % 3600 / 60), (int)(elapsedSeconds % 60));
+    }
+
+    /**
+     * 保存開始日時と保存成功件数、または保存無効の表示を返す。
+     */
+    string buildSaveText() {
+        if (!this.saveEnabled) {
+            return " | DB保存=OFF";
+        }
+
+        string saveStartText = "制限なし";
+        if (this.saveStart > 0) {
+            saveStartText = this.timeText(this.saveStart) + " SRV";
+        }
+
+        return " | 保存開始=" + saveStartText
+            + StringFormat(" | 保存Alert=%d | 保存ENTRY=%d", this.savedIds.Total(), this.entryCount);
+    }
 
     /**
      * 時刻未取得を1970年として表示しない。
