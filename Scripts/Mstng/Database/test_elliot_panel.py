@@ -753,6 +753,9 @@ public class LayoutFixture : MqlApi {
         Check(ChartViewApi.integerCalls==4,"outer and early return each fetch sizes once including deferred panel draw");
         ResetCounts();using(ZigZagElliotDrawBatch empty=new ZigZagElliotDrawBatch(panel)) {}
         Check(DrawPasses==0 && RedrawCalls==0,"an event without changes performs no rendering");
+        DrawChartRedrawBatch.request(0);
+        Check(RedrawCalls==1,"standalone request draws immediately");
+        ResetCounts();
         ResetCounts();using(DrawChartRedrawBatch batch=new DrawChartRedrawBatch()) {
             DrawChartRedrawBatch.request(99);Check(RedrawCalls==1,"other chart redraw is independent of this chart batch");
             DrawChartRedrawBatch.request();DrawChartRedrawBatch.request(42);

@@ -5,6 +5,12 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 class EmaLabelExistenceTests(unittest.TestCase):
+    def test_refresh_and_label_retry_join_the_chart_batch(self):
+        source = (ROOT / 'Include/Mstng/Indicator/Ema200Indicator.mqh').read_text(encoding='utf-8-sig')
+        update = method(source, 'update')
+        self.assertNotIn('ChartRedraw(', update)
+        self.assertEqual(update.count('DrawChartRedrawBatch::request(0);'), 2)
+
     def test_staggered_checks_and_retry(self):
         source = (ROOT / 'Include/Mstng/Indicator/Ema200Indicator.mqh').read_text(encoding='utf-8-sig')
         body = method(source, 'updateLabel').replace('::', '.')

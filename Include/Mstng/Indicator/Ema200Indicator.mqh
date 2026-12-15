@@ -6,6 +6,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawChartTextBounds.mqh>
 #include <Mstng\Indicator\Ema200Style.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -212,7 +213,7 @@ public:
                 this.lastUpdateMode = "ラベル再試行";
                 // ラベルだけの失敗では、取得済みのEMAを再計算しない。
                 this.labelsUpdatePending = !this.updateLabels();
-                ChartRedraw(0);
+                DrawChartRedrawBatch::request(0);
             }
 
             return !this.labelsUpdatePending;
@@ -285,7 +286,7 @@ public:
             this.lastUpdateM1BarTime = currentM1BarTime;
         }
 
-        ChartRedraw(0);
+        DrawChartRedrawBatch::request(0);
 
         return isSucceeded && !this.labelsUpdatePending;
     }
