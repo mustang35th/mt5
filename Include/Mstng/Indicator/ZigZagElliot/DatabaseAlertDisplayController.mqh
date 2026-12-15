@@ -80,19 +80,7 @@ public:
         this.closeReader();
         this.marketContext = fromMarketContext;
         this.entryVerticalLineEnabled = fromConfig.entryVerticalLineEnabled;
-        this.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
-        this.config.useCommonFolder = fromConfig.mtf3In3AlertDatabaseUseCommonFolder;
-        this.allRuns = fromConfig.databaseAlertDisplayRunScope == DATABASE_ALERT_RUN_ALL;
-        this.config.runId = fromConfig.databaseAlertDisplayRunId;
-        if (this.allRuns) {
-            this.config.runId = 0;
-        }
-        this.config.startDate = fromConfig.databaseAlertDisplayStartDate;
-        this.config.endDate = fromConfig.databaseAlertDisplayEndDate;
-        this.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
-        if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.config.entryOnly = true;
-        }
+        this.configureSearch(fromConfig);
 
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
@@ -258,6 +246,27 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
+
+    /**
+     * 保存アラートの検索条件を設定する。全Runでは指定IDを無視し、M1ではENTRYだけを表示する。
+     */
+    void configureSearch(const ZigZagElliotConfig &fromConfig) {
+        this.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
+        this.config.useCommonFolder = fromConfig.mtf3In3AlertDatabaseUseCommonFolder;
+
+        this.allRuns = fromConfig.databaseAlertDisplayRunScope == DATABASE_ALERT_RUN_ALL;
+        this.config.runId = fromConfig.databaseAlertDisplayRunId;
+        if (this.allRuns) {
+            this.config.runId = 0;
+        }
+
+        this.config.startDate = fromConfig.databaseAlertDisplayStartDate;
+        this.config.endDate = fromConfig.databaseAlertDisplayEndDate;
+        this.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
+        if (this.marketContext.timeFrame == PERIOD_M1) {
+            this.config.entryOnly = true;
+        }
+    }
 
     /**
      * ラベル・引出線はID、通常ラベルは時刻、縦線は時間足・方向・時刻で照合する。

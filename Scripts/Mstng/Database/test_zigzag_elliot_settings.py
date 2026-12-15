@@ -121,6 +121,48 @@ public class Fixture {
 }'''
         self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
 
+    def test_alert_search_keeps_run_and_entry_overrides_local(self):
+        source = (DIRECTORY / 'DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
+        initialize = method(source, 'initialize')
+        self.assertLess(initialize.index('this.configureSearch(fromConfig);'), initialize.index('this.config.getPeriod('))
+        fixture = r'''
+public class Fixture {
+ const int PERIOD_M1=1,DATABASE_ALERT_RUN_ALL=1;
+ class Config {
+  public string mtf3In3AlertDatabaseFileName="db";
+  public bool mtf3In3AlertDatabaseUseCommonFolder,databaseAlertDisplayEntryOnly;
+  public long databaseAlertDisplayRunId=42,databaseAlertDisplayStartDate=100,databaseAlertDisplayEndDate=200;
+  public int databaseAlertDisplayRunScope;
+ }
+ class Search {public string databaseFileName;public bool useCommonFolder,entryOnly;public long startDate,endDate,runId;}
+ class Market {public int timeFrame;}
+ Market marketContext=new Market();
+ Search config=new Search();
+ bool allRuns;
+ void configureSearch(Config fromConfig){
+''' + method(source, 'configureSearch') + r'''
+ }
+ public string Run(){
+  var input=new Config();
+  foreach(int frame in new[]{1,5,15,16385}){
+   marketContext.timeFrame=frame;
+   for(int mask=0;mask<8;mask++){
+    input.databaseAlertDisplayRunScope=mask&1;
+    input.databaseAlertDisplayEntryOnly=(mask&2)!=0;
+    input.mtf3In3AlertDatabaseUseCommonFolder=(mask&4)!=0;
+    configureSearch(input);
+    if(allRuns!=((mask&1)!=0) || (allRuns && config.runId!=0) || (!allRuns && config.runId!=42)
+       || config.entryOnly!=(frame==1 || (mask&2)!=0) || input.databaseAlertDisplayEntryOnly!=((mask&2)!=0)
+       || input.databaseAlertDisplayRunId!=42 || config.startDate!=100 || config.endDate!=200
+       || config.databaseFileName!="db" || config.useCommonFolder!=((mask&4)!=0))
+     throw new System.Exception("search "+frame+" "+mask);
+   }
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
     def test_input_modes_and_database_gates(self):
         source = (DIRECTORY / 'ZigZagElliotConfigValidator.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
