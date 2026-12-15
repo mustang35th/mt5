@@ -173,6 +173,56 @@ public class Fixture {
 
 
 class RankDisplayTests(unittest.TestCase):
+    def test_provider_settings_and_independent_allocation_errors(self):
+        controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
+        program = r'''
+using System;
+public class Fixture {
+ const string __FUNCTION__="createProvider";
+ const int CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE=42;
+ bool enabled=true,history,failRanks,failGap;
+ string databaseFileName="ranks",baseCurrency="EUR",quoteCurrency="JPY";
+ bool databaseSplitByYear=true,databaseUseCommonFolder=false;
+ int databaseProfile=3,refreshSeconds=15,voteWeightMode=7,rankCalls,gapCalls,errors;
+ object executionInfoProvider,gapDirectionProvider;
+ Fixture gapRequirements {get{return this;}}
+ Fixture logger {get{return this;}}
+ bool needsHistory(){return history;}
+ void error(string name,string message){if(name!="createProvider")throw new Exception(name);errors++;}
+ static string StringFormat(string format,params object[] args){return format;}
+ static class Util {public static bool isStrategyTester(){return true;}}
+ object Ranks(string file,bool split,bool common,int profile,int query,int seconds,int weight){
+  if(file!="ranks" || !split || common || profile!=3 || query!=42 || seconds!=15 || weight!=7)throw new Exception("rank settings");
+  rankCalls++;if(failRanks)return null;return this;
+ }
+ object Gap(string file,bool split,bool common,int profile,int weight,bool tester,string first,string second,int seconds){
+  if(file!="ranks" || !split || common || profile!=3 || weight!=7 || !tester || first!="EUR" || second!="JPY" || seconds!=15)throw new Exception("gap settings");
+  gapCalls++;if(failGap)return null;return this;
+ }
+'''
+        for name in ('createProvider', 'hasProviderSettings', 'createExecutionInfoProvider', 'createGapDirectionProvider'):
+            body = syntax(method(controller, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
+            body = body.replace('new CurrencyStrengthRankGapDirectionProvider(', 'Gap(')
+            program += ('void ' if name == 'createProvider' else 'bool ') + name + '(){' + body + '}'
+        program += r'''
+ void Verify(int ranks,int gaps,int failures){
+  createProvider();
+  if(rankCalls!=ranks || gapCalls!=gaps || errors!=failures)throw new Exception("unexpected provider calls");
+ }
+ public static string Run(){
+  new Fixture{enabled=false}.Verify(0,0,0);
+  new Fixture{databaseFileName=""}.Verify(0,0,1);
+  new Fixture{baseCurrency=""}.Verify(0,0,1);
+  new Fixture{quoteCurrency=""}.Verify(0,0,1);
+  new Fixture().Verify(1,0,0);
+  new Fixture{history=true}.Verify(1,1,0);
+  new Fixture{history=true,failRanks=true}.Verify(1,1,1);
+  new Fixture{history=true,failGap=true}.Verify(1,1,1);
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(program, '[Fixture]::Run()'))
+
     def test_hidden_panel_acquisition_and_display_routing(self):
         self.assertIn('PASS updates', run_csharp(fixture(), '(New-Object Fixture).Updates()'))
 

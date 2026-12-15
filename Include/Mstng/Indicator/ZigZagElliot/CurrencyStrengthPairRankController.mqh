@@ -383,9 +383,7 @@ private:
             return;
         }
 
-        if (this.databaseFileName == ""
-                || this.baseCurrency == ""
-                || this.quoteCurrency == "") {
+        if (!this.hasProviderSettings()) {
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(
@@ -399,33 +397,44 @@ private:
             return;
         }
 
-        this.executionInfoProvider =
-            new CurrencyStrengthExecutionInfoProvider(
-                this.databaseFileName,
-                this.databaseSplitByYear,
-                this.databaseUseCommonFolder,
-                this.databaseProfile,
-                CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,
-                this.refreshSeconds,
-                this.voteWeightMode
-            );
-
-        if (this.executionInfoProvider == NULL) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength execution info provider allocation failed"
-            );
+        if (!this.createExecutionInfoProvider()) {
+            this.logger.error(__FUNCTION__, "currency strength execution info provider allocation failed");
         }
 
-        if (this.gapRequirements.needsHistory()) {
-            this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
-                this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
-                this.databaseProfile, this.voteWeightMode, Util::isStrategyTester(),
-                this.baseCurrency, this.quoteCurrency, this.refreshSeconds);
-            if (this.gapDirectionProvider == NULL) {
-                this.logger.error(__FUNCTION__, "currency strength gap direction provider allocation failed");
-            }
+        if (this.gapRequirements.needsHistory() && !this.createGapDirectionProvider()) {
+            this.logger.error(__FUNCTION__, "currency strength gap direction provider allocation failed");
         }
+    }
+
+    /**
+     * 順位と増減方向の取得に共通のDB名と通貨コードを確認する。
+     */
+    bool hasProviderSettings() const {
+        return this.databaseFileName != "" && this.baseCurrency != "" && this.quoteCurrency != "";
+    }
+
+    /**
+     * 判定時刻以前の最新順位を取得するProviderを作成する。
+     */
+    bool createExecutionInfoProvider() {
+        this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
+            this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
+            this.databaseProfile, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,
+            this.refreshSeconds, this.voteWeightMode);
+
+        return this.executionInfoProvider != NULL;
+    }
+
+    /**
+     * 順位差の履歴が必要な場合に、対象ペアと実行環境に合わせたProviderを作成する。
+     */
+    bool createGapDirectionProvider() {
+        this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
+            this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
+            this.databaseProfile, this.voteWeightMode, Util::isStrategyTester(),
+            this.baseCurrency, this.quoteCurrency, this.refreshSeconds);
+
+        return this.gapDirectionProvider != NULL;
     }
 
     /**
