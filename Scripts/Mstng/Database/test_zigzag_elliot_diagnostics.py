@@ -17,6 +17,24 @@ def csharp_class(path, name):
     return source.replace("MathMax(", "Math.Max(")
 
 
+def with_attempt_stats(api):
+    """Use the production attempt counters and update policy in both diagnostic fixtures."""
+    status = (DIRECTORY / "ElliotUpdateResult.mqh").read_text(encoding="utf-8-sig")
+    names = re.search(r"enum ElliotUpdateResult\s*\{([^}]+)\}", status)[1].split(",")
+    constants = ",".join(f"{name.strip()}={index}" for index, name in enumerate(names))
+    api = api.replace("public class Api {", "public class Api {public const int " + constants + ";")
+    update = (DIRECTORY / "ElliotAnalysisUpdate.mqh").read_text(encoding="utf-8-sig")
+    sources = re.search(r"enum ElliotAnalysisSource\s*\{([^}]+)\}", update)[1].split(",")
+    constants = ",".join(f"{name.strip()}={index}" for index, name in enumerate(sources))
+    api = api.replace("public class Api {", "public class Api {public const int " + constants + ";")
+    attempts = csharp_class(DIRECTORY / "ElliotAnalysisAttemptStats.mqh", "ElliotAnalysisAttemptStats")
+    attempts = attempts.replace("ElliotAnalysisSource ", "int ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
+    policy = "public class ElliotUpdateStatus : Api {"
+    for result_type, name in (("bool", "shouldMarkProcessed"), ("bool", "shouldRetryM1"), ("string", "getText")):
+        policy += f"public static {result_type} {name}(int fromResult){{" + method(status, name) + "}"
+    return api + policy + "}" + attempts
+
+
 class TimingDiagnosticsTests(unittest.TestCase):
     def test_log_content_interval_reset_and_output_measurement(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
@@ -27,7 +45,7 @@ using System.Text.RegularExpressions;
 public class Api {
  protected static string StringFormat(string format,params object[] args){
   int index=0;
-  return Regex.Replace(format,@"%I64d|%\.1f|%s",match=>{
+  return Regex.Replace(format,@"%I64d|%\.1f|%s|%d",match=>{
    object value=args[index++];
    return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",CultureInfo.InvariantCulture):Convert.ToString(value,CultureInfo.InvariantCulture);
   });
@@ -43,13 +61,14 @@ public class ChartController {
  public void completeSlowOperation(int stage,ulong start){if(stage!=5 || start!=123)throw new Exception("log timing boundary");ends++;}
 }
 ''' + csharp_class(ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh", "UpdateTimingStats")
-        source += csharp_class(DIRECTORY / "ZigZagElliotTimingDiagnostics.mqh", "ZigZagElliotTimingDiagnostics")
+        timing = csharp_class(DIRECTORY / "ZigZagElliotTimingDiagnostics.mqh", "ZigZagElliotTimingDiagnostics")
+        timing = timing.replace("ElliotAnalysisSource ", "int ").replace("ElliotUpdateResult ", "int ")
+        timing = timing.replace("ElliotAnalysisAttemptStats attemptStats;", "ElliotAnalysisAttemptStats attemptStats=new ElliotAnalysisAttemptStats();")
+        source = with_attempt_stats(source) + timing
         source += r'''
-public class Fixture {
+public class Fixture : Api {
  bool timerMode=true;
  const string __FUNCTION__="logTimingDiagnostics";const int stageLogOutput=5;
- class AttemptStats { public string takeAttemptLog(long chart){return " chart="+chart;} }
- AttemptStats attemptStats=new AttemptStats();
  long ChartID(){return 12;}
  UpdateTimingStats updateTimingStats=new UpdateTimingStats();
  ZigZagElliotTimingDiagnostics timingDiagnostics=new ZigZagElliotTimingDiagnostics();
@@ -59,8 +78,11 @@ public class Fixture {
 ''' + method(controller, "logTimingDiagnostics") + r'''
  }
  public string Run(){
+  const string empty=" chart=12 regular=0 regularUs=0 fallback=0 fallbackUs=0 processed=0 expired=0 waiting=0 retry=0 preparing=0";
   logTimingDiagnostics(1000);
-  Check(logger.calls==1 && logger.text=="TIMING timerMs=0.0 labelsMs=0.0 maxTimerMs=0.0 maxLabelsMs=0.0 gapMs=-- mode=idle attemptIntervalMs=-- timerDelayMs=-- state=未計測 chart=12","initial unmeasured log");
+  Check(logger.calls==1 && logger.text=="TIMING timerMs=0.0 labelsMs=0.0 maxTimerMs=0.0 maxLabelsMs=0.0 gapMs=-- mode=idle attemptIntervalMs=-- timerDelayMs=-- state=未計測"+empty,"initial unmeasured log");
+  timingDiagnostics.recordAttempt(analysisTimer,updateNormal,150);
+  timingDiagnostics.recordAttempt(analysisCalculateFallback,updateCorrectionWaiting,200);
   logTimingDiagnostics(60999);Check(logger.calls==1 && chartController.starts==1,"no early log or measurement");
   updateTimingStats.beginAttempt(100,110,1,10000);
   updateTimingStats.finishAttempt(120,10000,true,"ready");
@@ -69,10 +91,12 @@ public class Fixture {
   updateTimingStats.finishAttempt(1220,10000,true,"ready");
   updateTimingStats.recordTimer(1200,1220,15000,500,true);
   logTimingDiagnostics(61000);
-  Check(logger.calls==2 && logger.text=="TIMING timerMs=15.0 labelsMs=0.5 maxTimerMs=20.0 maxLabelsMs=1.0 gapMs=1080 mode=analysis attemptIntervalMs=1100 timerDelayMs=90 state=ready chart=12","measured log and 60-second boundary");
+  Check(logger.calls==2 && logger.text=="TIMING timerMs=15.0 labelsMs=0.5 maxTimerMs=20.0 maxLabelsMs=1.0 gapMs=1080 mode=analysis attemptIntervalMs=1100 timerDelayMs=90 state=ready chart=12 regular=1 regularUs=150 fallback=1 fallbackUs=200 processed=0 expired=0 waiting=1 retry=0 preparing=0","measured log and 60-second boundary");
   timerMode=false;logTimingDiagnostics(121000);logTimingDiagnostics(1);Check(logger.calls==2,"tester disabled including rewind");
-  timerMode=true;logTimingDiagnostics(1);Check(logger.calls==3,"clock rollback emits");
-  timingDiagnostics.reset();logTimingDiagnostics(1);Check(logger.calls==4,"reset permits immediate output");
+  timerMode=true;logTimingDiagnostics(1);Check(logger.calls==3 && logger.text.EndsWith(empty),"clock rollback emits a fresh window");
+  timingDiagnostics.recordAttempt(analysisTimer,updateNormal,100);
+  timingDiagnostics.reset();logTimingDiagnostics(1);
+  Check(logger.calls==4 && logger.text.EndsWith(empty),"reset clears pending attempts and permits immediate output");
   Check(chartController.starts==4 && chartController.ends==4,"each output measured once");
   return "OK";
  }

@@ -514,7 +514,7 @@ public class Fixture : Api {
  }
  DecisionTrace barDiagnostics=new DecisionTrace();
  const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
- DecisionTrace attemptStats=new DecisionTrace();
+ DecisionTrace timingDiagnostics=new DecisionTrace();
  class Panel {public int comparisonInvalidations;}
  Panel elliotPanel=new Panel();
  class ZigZagElliotLivePanelController {
@@ -551,7 +551,7 @@ public class Fixture : Api {
   if(test==17){gap=true;now=0;}
   int source=timerMode ? (test%2==1?analysisCalculateFallback:analysisTimer) : analysisTester;
   bool drawn=execute(source);
-  Check(attemptStats.calls==(timerMode?1:0) && attemptStats.lastSource==(timerMode?source:-1),"attempt source including early return");
+  Check(timingDiagnostics.calls==(timerMode?1:0) && timingDiagnostics.lastSource==(timerMode?source:-1),"attempt source including early return");
   Check(barDiagnostics.calls==(timerMode && drawn?1:0),"only analyzed live bars have decisions");
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");

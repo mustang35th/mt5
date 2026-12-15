@@ -19,7 +19,6 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisAttemptStats.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
@@ -421,9 +420,6 @@ private:
     /** LIVEで観測した未処理足と処理済み時刻の進み方の診断。 */
     ElliotBarDiagnostics barDiagnostics;
 
-    /** 定期ログに出力する通常分析・補完分析の試行統計。 */
-    ElliotAnalysisAttemptStats attemptStats;
-
     /** 通貨強弱取得側と同じ設定で判定待ちの期間を決める。 */
     CurrencyStrengthGapRequirements gapRequirements;
 
@@ -523,7 +519,6 @@ private:
         this.normalTimerEvent = false;
         this.barProcessingState.reset();
         this.barDiagnostics.reset();
-        this.attemptStats.reset();
         this.gapRequirements.reset();
         this.currencyStrengthWaitState.reset();
     }
@@ -699,9 +694,7 @@ private:
         }
 
         ulong logStartMicroseconds = this.chartController.startSlowOperation();
-        this.timingDiagnostics.record(fromCurrentTick);
-        this.logger.info(__FUNCTION__, this.timingDiagnostics.build(this.updateTimingStats)
-            + this.attemptStats.takeAttemptLog(ChartID()));
+        this.logger.info(__FUNCTION__, this.timingDiagnostics.takeLog(fromCurrentTick, this.updateTimingStats, ChartID()));
         this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
     }
 
@@ -952,7 +945,7 @@ private:
         string state = ElliotUpdateStatus::getText(fromResult);
 
         if (fromUpdate.source != analysisTester) {
-            this.attemptStats.recordAttempt(fromUpdate.source, fromResult, elapsedMicroseconds);
+            this.timingDiagnostics.recordAttempt(fromUpdate.source, fromResult, elapsedMicroseconds);
             this.updateTimingStats.finishAttempt(
                 GetTickCount64(), elapsedMicroseconds, succeeded, state);
         }

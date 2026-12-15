@@ -1,32 +1,21 @@
 """Validate live bar diagnostics with simulated chart series and production code adapted to C#."""
-import re
 import unittest
 
 from test_m5_observation_history_reader import method, run_csharp
-from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
+from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class, with_attempt_stats
 from test_zigzag_elliot_event_timing import API, event_timing_fixture
 
 
 def fixture():
     controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-    status = (DIRECTORY / "ElliotUpdateResult.mqh").read_text(encoding="utf-8-sig")
-    names = re.search(r"enum ElliotUpdateResult\s*\{([^}]+)\}", status)[1].split(",")
-    constants = ",".join(f"{name.strip()}={index}" for index, name in enumerate(names))
-    api = API.replace("public class Api {", "public class Api {public const int " + constants + ";")
     body = csharp_class(DIRECTORY / "ElliotBarDiagnostics.mqh", "ElliotBarDiagnostics")
-    body += csharp_class(DIRECTORY / "ElliotAnalysisAttemptStats.mqh", "ElliotAnalysisAttemptStats")
-    body = body.replace("ElliotAnalysisSource ", "int ")
-    api = api.replace("public class Api {", "public class Api {public const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;")
     body = body.replace("Logger &", "Logger ").replace("datetime &fromTimes[]", "long[] fromTimes")
     body = body.replace("datetime ", "long ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
     body = body.replace("this.firstSkipped, this.lastSkipped", "ref this.firstSkipped, ref this.lastSkipped")
     body = body.replace("__FUNCTION__", '"diagnostic"')
-    policy = "public class ElliotUpdateStatus : Api {"
-    for result_type, name in (("bool", "shouldMarkProcessed"), ("bool", "shouldRetryM1"), ("string", "getText")):
-        policy += f"public static {result_type} {name}(int fromResult){{" + method(status, name) + "}"
     observe = method(controller, "recordLiveCalculation").replace("datetime ", "long ")
-    return api + event_timing_fixture() + policy + "}" + body + r"""
+    return with_attempt_stats(API) + event_timing_fixture() + body + r"""
 public class Logger {
  public System.Collections.Generic.List<string> lines=new System.Collections.Generic.List<string>();
  public void info(string method,string message){lines.Add(message);}

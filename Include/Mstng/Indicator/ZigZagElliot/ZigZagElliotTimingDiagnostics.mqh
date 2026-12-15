@@ -8,10 +8,11 @@
 #define MSTNG_ZIGZAG_ELLIOT_TIMING_DIAGNOSTICS_MQH
 
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisAttemptStats.mqh>
 
 /**
- * 更新診断ログの文面と60秒の出力間隔を管理する。
- * 計測値の更新・ログ出力・出力自体の計測は呼び出し元が担当する。
+ * 更新診断ログの文面、分析試行の集計、60秒の出力間隔を管理する。
+ * タイマーの計測値の更新とログ出力自体の計測は呼び出し元が担当する。
  */
 class ZigZagElliotTimingDiagnostics {
 public:
@@ -23,11 +24,20 @@ public:
     }
 
     /**
-     * 再初期化時に前回の出力時刻を破棄する。
+     * 再初期化時に前回の出力時刻と未出力の試行統計を破棄する。
      */
     void reset() {
         this.recorded = false;
         this.lastLogTick = 0;
+        this.attemptStats.reset();
+    }
+
+    /**
+     * 重複抑制された補完ログも含め、分析の終了時に試行を一度だけ集計する。
+     */
+    void recordAttempt(const ElliotAnalysisSource fromSource, const ElliotUpdateResult fromResult,
+            const ulong fromElapsed) {
+        this.attemptStats.recordAttempt(fromSource, fromResult, fromElapsed);
     }
 
     /**
@@ -36,6 +46,16 @@ public:
     bool isDue(const ulong fromCurrentTick, const bool fromTimerMode) {
         return fromTimerMode && (!this.recorded || fromCurrentTick < this.lastLogTick
             || fromCurrentTick - this.lastLogTick >= 60000);
+    }
+
+    /**
+     * 出力期限を迎えた時だけ呼び、タイマーの計測値に今回の区間の試行統計を付加する。
+     * タイマーの最大値は維持し、試行統計だけを次の区間に切り替える。
+     */
+    string takeLog(const ulong fromCurrentTick, UpdateTimingStats &fromStats, const long fromChartId) {
+        this.record(fromCurrentTick);
+
+        return this.build(fromStats) + this.attemptStats.takeAttemptLog(fromChartId);
     }
 
     /**
@@ -81,6 +101,9 @@ public:
     }
 
 private:
+    /** 前回の定期ログ以降に終了した通常分析と補完分析の統計。 */
+    ElliotAnalysisAttemptStats attemptStats;
+
     /** 更新診断を一度でもログへ出力した場合true。 */
     bool recorded;
 
