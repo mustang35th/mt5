@@ -68,8 +68,7 @@ public:
 
         if (!success) {
             fromTiming.enter(observationPrepare, GetMicrosecondCount());
-            fromReader.close();
-            fromState.setConnected(false);
+            closeConnections(fromReader, fromMarkers, fromState);
 
             return false;
         }
@@ -77,6 +76,17 @@ public:
         applyReadResult(result, fromSource, fromMarkers, fromTiming, fromRefresh, fromSaved);
 
         return true;
+    }
+
+    /**
+     * 観測と補正の読取接続を閉じ、次回は更新番号を取得し直す。
+     * 一時的な読込失敗でも使うため、設定Runや通貨強弱は変更しない。
+     */
+    static void closeConnections(ZigZagElliotM5ObservationHistoryReader &fromReader,
+            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationReadState &fromState) {
+        fromReader.close();
+        fromState.setConnected(false);
+        fromMarkers.close();
     }
 
 private:

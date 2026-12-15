@@ -55,8 +55,7 @@ public:
      */
     ~M5ObservationDisplayController() {
         this.mouseMoveSubscription.release();
-        this.reader.close();
-        this.strengthLoader.reset();
+        this.releaseSource();
         if (this.drawer != NULL) {
             delete this.drawer;
             this.drawer = NULL;
@@ -414,8 +413,6 @@ private:
             M5ObservationHistoryRecord &fromSaved[], string &fromError) {
         if (!M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
                 this.updateTiming, fromRefresh, fromSaved, fromError)) {
-            this.correctionMarkers.close();
-
             return false;
         }
 
@@ -551,14 +548,19 @@ private:
      * 参照元変更・時刻巻戻り時に接続と通貨強弱を破棄し、設定Runから読み直す。
      */
     void resetSource() {
-        this.savedCorrection.invalidate();
-        this.correctionMarkers.close();
-        this.reader.close();
-        this.strengthLoader.reset();
-        this.readState.setConnected(false);
+        this.releaseSource();
         this.readState.setRunId(this.config.m5ObservationDisplayRunId);
 
         this.captureObservationAccount();
+    }
+
+    /**
+     * 終了時と参照元の切替時に、接続と参照元に依存するキャッシュを解放する。
+     */
+    void releaseSource() {
+        this.savedCorrection.invalidate();
+        M5ObservationDataLoader::closeConnections(this.reader, this.correctionMarkers, this.readState);
+        this.strengthLoader.reset();
     }
 
     /**
