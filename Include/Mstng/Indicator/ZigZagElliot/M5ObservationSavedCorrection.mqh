@@ -9,6 +9,7 @@
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCacheState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -33,25 +34,23 @@ public:
      * 元DBのRun UIDとキャッシュのハッシュを照合してから補正を読む。
      * 未取得・失敗は60秒後またはマーカーの再選択で再試行する。
      */
-    void update(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
-            const string fromObservationDatabase, const bool fromCommon,
-            const string fromCorrectionDatabase, const bool fromTester,
+    void update(const M5ObservationHistoryRecord &fromRecord, const M5ObservationReadSource &fromSource,
             ZigZagElliotM5ObservationHistoryReader &fromReader, DrawElliotPanel *fromPanel) {
         if (fromPanel == NULL) {
             return;
         }
 
         ulong nowTick = GetTickCount64();
-        bool changed = !this.cacheState.matches(fromRecord, fromSymbol);
+        bool changed = !this.cacheState.matches(fromRecord, fromSource.symbol);
         bool reload = changed || this.cacheState.isExpired(nowTick);
         if (!reload && fromPanel.hasSavedComparison()) {
             return;
         }
 
         if (reload) {
-            this.cacheState.beginAttempt(fromRecord, fromSymbol, nowTick);
+            this.cacheState.beginAttempt(fromRecord, fromSource.symbol, nowTick);
             this.comparison.clear();
-            this.comparison.symbolName = fromSymbol;
+            this.comparison.symbolName = fromSource.symbol;
             this.comparison.timeFrame = PERIOD_M5;
             this.comparison.barTime = fromRecord.barTime;
             this.comparison.reason = "補正記録なし";
@@ -60,22 +59,16 @@ public:
             } else if (!M5ObservationIdentity::hasCorrectionKey(fromRecord)) {
                 this.comparison.reason = "補正記録なし：元観測の保存ハッシュまたはRun UIDがなく照合できません。";
             } else {
-                string mode = "LIVE";
-                if (fromTester) {
-                    mode = "TESTER";
-                }
-
                 int folder = 0;
-                if (fromCommon) {
+                if (fromSource.useCommonFolder) {
                     folder = FILE_COMMON;
                 }
 
                 // 補正DB未作成時は元観測の再照合と接続を省き、通常の再試行期限を待つ。
-                if (fromCorrectionDatabase == "" || !FileIsExist(fromCorrectionDatabase, folder)) {
-                    this.comparison.reason = mode + "補正DBが見つかりません。ファイル名とCommon設定を確認してください。";
+                if (fromSource.correctionFile == "" || !FileIsExist(fromSource.correctionFile, folder)) {
+                    this.comparison.reason = fromSource.mode + "補正DBが見つかりません。ファイル名とCommon設定を確認してください。";
                 } else {
-                    this.load(fromRecord, fromSymbol, fromObservationDatabase, fromCommon,
-                        fromCorrectionDatabase, fromReader, mode);
+                    this.load(fromRecord, fromSource, fromReader);
                 }
             }
         }
@@ -93,25 +86,23 @@ private:
     /**
      * 既存DBを読み取り専用で開き、共通の復元処理を使って直ちに閉じる。
      */
-    void load(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
-            const string fromObservationDatabase, const bool fromCommon,
-            const string fromCorrectionDatabase, ZigZagElliotM5ObservationHistoryReader &fromReader,
-            const string fromMode) {
+    void load(const M5ObservationHistoryRecord &fromRecord, const M5ObservationReadSource &fromSource,
+            ZigZagElliotM5ObservationHistoryReader &fromReader) {
         string verifiedUid = "";
-        if (!fromReader.loadCorrectionRunUid(fromRecord, fromSymbol, verifiedUid, fromMode)) {
+        if (!fromReader.loadCorrectionRunUid(fromRecord, fromSource.symbol, verifiedUid, fromSource.mode)) {
             this.comparison.reason = "補正情報の照合待ち：元観測のRun・保存内容を確認できません。";
             return;
         }
 
         ZigZagElliotCorrectionDatabase database;
-        if (!database.openReader(fromCorrectionDatabase, fromCommon)) {
-            this.comparison.reason = fromMode + "補正DBを開けません。ファイル名とCommon設定を確認してください。";
+        if (!database.openReader(fromSource.correctionFile, fromSource.useCommonFolder)) {
+            this.comparison.reason = fromSource.mode + "補正DBを開けません。ファイル名とCommon設定を確認してください。";
             return;
         }
 
         ZigZagElliotCorrectionRecord record;
-        int result = database.loadObservation(fromObservationDatabase, fromCommon, verifiedUid, fromRecord.runId,
-            fromRecord.id, fromRecord.snapshotHash, fromSymbol, fromRecord.barTime, record, fromMode);
+        int result = database.loadObservation(fromSource.fileName, fromSource.useCommonFolder, verifiedUid, fromRecord.runId,
+            fromRecord.id, fromRecord.snapshotHash, fromSource.symbol, fromRecord.barTime, record, fromSource.mode);
         database.close();
         if (result < 0) {
             this.comparison.reason = "補正DBの読込失敗：観測との関連情報または前後の保存値を復元できません。";

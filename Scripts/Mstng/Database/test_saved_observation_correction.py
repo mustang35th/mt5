@@ -300,6 +300,10 @@ public class Lookup {
             'this.savedComparison = Clone(fromData);', 'CachedReader.copies++; this.savedComparison = Clone(fromData);') + r'''
 public class M5ObservationHistoryRecord {public long id,runId,barTime;public string snapshotHash="",runUid="uid",correctionState="";}
 public class ZigZagElliotM5ObservationHistoryReader {}
+public class M5ObservationReadSource {
+ public string symbol="USDJPY",fileName="obs",mode="TESTER",correctionFile="correction";
+ public bool useCommonFolder=true;
+}
 public class CachedReader:MqlApi {
  const int FILE_COMMON=1;
  bool exists=true;int checks,lastFolder;
@@ -317,65 +321,67 @@ public class CachedReader:MqlApi {
  }
  public ElliotPanelComparisonData comparison=new ElliotPanelComparisonData();
  public static ulong now;public int reads;public static ulong GetTickCount64(){return now;}
- void load(M5ObservationHistoryRecord record,string symbol,string file,bool common,string correction,ZigZagElliotM5ObservationHistoryReader reader,string mode){reads++;modeRead=mode;comparison.reason="補正記録なし";}
- public void update(M5ObservationHistoryRecord fromRecord,string fromSymbol,string fromObservationDatabase,bool fromCommon,string fromCorrectionDatabase,bool fromTester,ZigZagElliotM5ObservationHistoryReader fromReader,DrawElliotPanel fromPanel){
+ void load(M5ObservationHistoryRecord record,M5ObservationReadSource source,ZigZagElliotM5ObservationHistoryReader reader){reads++;modeRead=source.mode;comparison.reason="補正記録なし";}
+ public void update(M5ObservationHistoryRecord fromRecord,M5ObservationReadSource fromSource,ZigZagElliotM5ObservationHistoryReader fromReader,DrawElliotPanel fromPanel){
 ''' + update + r'''
  }
  public static string Run(){
+  var source=new M5ObservationReadSource();
   var cache=new CachedReader();var reader=new ZigZagElliotM5ObservationHistoryReader();var view=new DrawElliotPanel(0,"cache-");
   var record=new M5ObservationHistoryRecord{id=1,runId=2,barTime=300,snapshotHash="one"};now=100;
   var saved=new ElliotPanelData{symbolName="USDJPY",savedTime=300,allowLive=true};
   view.showSaved(saved);
-  cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
-  cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  cache.update(record,source,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=1 || cache.modeRead!="TESTER")throw new Exception("same selection re-read or wrong mode");
   if(copies!=1)throw new Exception("redundant panel copy");
   view.showSaved(saved);
-  cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=1 || copies!=2 || !view.hasSavedComparison())throw new Exception("reopened panel not restored from cache");
-  now=60099;cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  now=60099;cache.update(record,source,reader,view);
   if(cache.reads!=1)throw new Exception("retry too early");
-  now=60100;cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  now=60100;cache.update(record,source,reader,view);
   if(cache.reads!=2 || copies!=3)throw new Exception("missing data not retried");
-  record.snapshotHash="changed";cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  record.snapshotHash="changed";cache.update(record,source,reader,view);
   if(cache.reads!=3)throw new Exception("changed content reused");
-  record.runId=3;cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  record.runId=3;cache.update(record,source,reader,view);
   if(cache.reads!=4)throw new Exception("different run reused");
-  record.id=0;cache.update(record,"USDJPY","obs",true,"correction",true,reader,view);
+  record.id=0;cache.update(record,source,reader,view);
   if(cache.reads!=4 || cache.comparison.available)throw new Exception("missing record retained pair");
-  record.id=5;cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  source.mode="LIVE";source.correctionFile="correction-live";
+  record.id=5;cache.update(record,source,reader,view);
   if(cache.reads!=5 || cache.modeRead!="LIVE")throw new Exception("LIVE correction cannot load");
   record.correctionState="APPLIED";
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=6)throw new Exception("delayed correction did not invalidate comparison");
   record.runUid="other";
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=7)throw new Exception("changed UID reused");
   record.runUid="";
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   int previousCopies=copies;
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=7 || copies!=previousCopies)throw new Exception("missing UID should cache unavailable comparison");
   record.runUid="other";
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   cache.invalidate();
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=9)throw new Exception("explicit reselection must force a read");
   record.barTime+=300;
-  cache.update(record,"USDJPY","obs",true,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=10)throw new Exception("bar change reused previous selection");
   if(cache.lastFolder!=FILE_COMMON)throw new Exception("common folder not checked");
   cache.exists=false;cache.invalidate();int beforeChecks=cache.checks;
-  cache.update(record,"USDJPY","obs",false,"correction-live",false,reader,view);
+  source.useCommonFolder=false;cache.update(record,source,reader,view);
   if(cache.reads!=10 || cache.lastFolder!=0 || !cache.comparison.reason.Contains("見つかりません"))
    throw new Exception("missing local DB should skip lookup and connection");
   cache.exists=true;now+=59999;
-  cache.update(record,"USDJPY","obs",false,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.checks!=beforeChecks+1 || cache.reads!=10)throw new Exception("missing file retry too early");
   now++;
-  cache.update(record,"USDJPY","obs",false,"correction-live",false,reader,view);
+  cache.update(record,source,reader,view);
   if(cache.reads!=11)throw new Exception("created DB not detected");
-  cache.update(record,"EURUSD","obs",true,"correction-live",false,reader,view);
+  source.symbol="EURUSD";source.useCommonFolder=true;cache.update(record,source,reader,view);
   if(cache.reads!=12)throw new Exception("symbol change reused previous selection");
   return "PASS";
  }

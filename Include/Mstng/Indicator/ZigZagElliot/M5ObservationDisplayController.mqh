@@ -228,9 +228,7 @@ private:
         this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
         M5ObservationReadSource source;
         source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
-        this.savedCorrection.update(this.records[first], source.symbol, source.fileName,
-            source.useCommonFolder, source.correctionFile, source.isTesterMode(),
-            this.reader, this.panel);
+        this.savedCorrection.update(this.records[first], source, this.reader, this.panel);
     }
 
     /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
