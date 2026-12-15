@@ -11,7 +11,6 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
@@ -19,13 +18,11 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankProviders.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankQueryMode.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 通貨強弱情報の取得、変更検知および順位パネル表示を管理するクラス。
@@ -37,9 +34,6 @@ public:
      */
     CurrencyStrengthPairRankController() {
         this.pairRankDraw = NULL;
-        this.executionInfoProvider = NULL;
-        this.gapDirectionProvider = NULL;
-        this.enabled = false;
         this.rankVisible = false;
         this.panelXDistance = 48;
         this.resetState();
@@ -67,7 +61,6 @@ public:
         this.marketContext = fromMarketContext;
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
-        this.enabled = fromConfig.currencyStrengthEnabled;
         this.gapRequirements.initialize(fromConfig, this.marketContext.timeFrame);
         this.rankVisible = fromConfig.currencyStrengthRankVisible;
         this.panelXDistance =
@@ -76,14 +69,15 @@ public:
         this.pair.load(this.marketContext.symbolName);
 
         this.createView();
-        this.createProvider();
+        this.providers.createProvider(fromConfig.currencyStrengthEnabled, this.settings, this.pair,
+            this.gapRequirements, this.logger);
     }
 
     /**
      * 現在時刻の通貨強弱情報を取得し、表示を更新する。
      */
     void update() {
-        if (!this.enabled || this.executionInfoProvider == NULL) {
+        if (this.providers.getExecutionInfoProvider() == NULL) {
             this.executionInfo.reset();
             this.updateGapDirection();
 
@@ -188,16 +182,7 @@ public:
      * Provider、表示オブジェクトおよびキャッシュを解放する。
      */
     void destroy() {
-        if (this.gapDirectionProvider != NULL) {
-            delete this.gapDirectionProvider;
-            this.gapDirectionProvider = NULL;
-        }
-
-        if (this.executionInfoProvider != NULL) {
-            this.executionInfoProvider.close();
-            delete this.executionInfoProvider;
-            this.executionInfoProvider = NULL;
-        }
+        this.providers.release();
 
         if (this.pairRankDraw != NULL) {
             this.pairRankDraw.clear();
@@ -225,20 +210,14 @@ private:
     /** 順位パネル描画。 */
     DrawCurrencyStrengthPairRank *pairRankDraw;
 
-    /** 通貨強弱実行情報Provider。 */
-    CurrencyStrengthExecutionInfoProvider *executionInfoProvider;
-
-    /** 増減フィルタまたはメール表示が有効な場合だけ作成する履歴取得先。 */
-    CurrencyStrengthRankGapDirectionProvider *gapDirectionProvider;
+    /** 現在順位と増減方向の取得先。 */
+    CurrencyStrengthRankProviders providers;
 
     /** 履歴取得とエントリー待機の期間設定。 */
     CurrencyStrengthGapRequirements gapRequirements;
 
     /** 最新の通貨強弱実行情報。 */
     CurrencyStrengthExecutionInfo executionInfo;
-
-    /** 通貨強弱を利用する場合true。 */
-    bool enabled;
 
     /** 順位パネルを表示する場合true。 */
     bool rankVisible;
@@ -273,7 +252,7 @@ private:
     ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS loadExecutionInfo() {
         datetime executionTime = this.resolveExecutionTime();
 
-        return this.executionInfoProvider.load(this.marketContext, executionTime,
+        return this.providers.getExecutionInfoProvider().load(this.marketContext, executionTime,
             this.executionInfo, this.marketContext.timeFrame == PERIOD_M1);
     }
 
@@ -337,72 +316,11 @@ private:
     }
 
     /**
-     * 通貨強弱実行情報Providerを作成する。
-     */
-    void createProvider() {
-        if (!this.enabled) {
-            return;
-        }
-
-        if (!this.hasProviderSettings()) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "currency strength rank setting is invalid. file=%s base=%s quote=%s",
-                    this.settings.databaseFileName,
-                    this.pair.baseCurrency,
-                    this.pair.quoteCurrency
-                )
-            );
-
-            return;
-        }
-
-        if (!this.createExecutionInfoProvider()) {
-            this.logger.error(__FUNCTION__, "currency strength execution info provider allocation failed");
-        }
-
-        if (this.gapRequirements.needsHistory() && !this.createGapDirectionProvider()) {
-            this.logger.error(__FUNCTION__, "currency strength gap direction provider allocation failed");
-        }
-    }
-
-    /**
-     * 順位と増減方向の取得に共通のDB名と通貨コードを確認する。
-     */
-    bool hasProviderSettings() const {
-        return this.settings.databaseFileName != "" && this.pair.hasBoth();
-    }
-
-    /**
-     * 判定時刻以前の最新順位を取得するProviderを作成する。
-     */
-    bool createExecutionInfoProvider() {
-        this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
-            this.settings.databaseFileName, this.settings.databaseSplitByYear, this.settings.databaseUseCommonFolder,
-            this.settings.databaseProfile, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,
-            this.settings.refreshSeconds, this.settings.voteWeightMode);
-
-        return this.executionInfoProvider != NULL;
-    }
-
-    /**
-     * 順位差の履歴が必要な場合に、対象ペアと実行環境に合わせたProviderを作成する。
-     */
-    bool createGapDirectionProvider() {
-        this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
-            this.settings.databaseFileName, this.settings.databaseSplitByYear, this.settings.databaseUseCommonFolder,
-            this.settings.databaseProfile, this.settings.voteWeightMode, Util::isStrategyTester(),
-            this.pair.baseCurrency, this.pair.quoteCurrency, this.settings.refreshSeconds);
-
-        return this.gapDirectionProvider != NULL;
-    }
-
-    /**
      * 順位取得先が未準備の場合も、同じ設定で増減方向の待機状態を反映する。
      */
     void updateGapDirection() {
-        CurrencyStrengthGapDirectionUpdater::apply(this.executionInfo, this.gapRequirements, this.gapDirectionProvider);
+        CurrencyStrengthGapDirectionUpdater::apply(this.executionInfo, this.gapRequirements,
+            this.providers.getGapDirectionProvider());
     }
 
     /**

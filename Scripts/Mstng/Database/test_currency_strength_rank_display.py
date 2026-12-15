@@ -72,12 +72,15 @@ public class CurrencyStrengthGapRequirements {
 public class Fixture {
  CurrencyStrengthGapRequirements gapRequirements=new CurrencyStrengthGapRequirements();
  Fixture gapDirectionProvider,executionInfoProvider,pairRankDraw;
+ Fixture providers {get{return this;}}
+ Fixture getGapDirectionProvider(){return gapDirectionProvider;}
+ Fixture getExecutionInfoProvider(){return executionInfoProvider;}
  const int PERIOD_M1=1;
  const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
  static string SymbolInfoString(string symbol,int field){return field==1?"USD":"JPY";}
  class Market {public string symbolName="USDJPY";public int timeFrame=1;}
  Market marketContext=new Market();
- bool enabled=true,rankVisible;
+ bool rankVisible;
  int calls,answer=3;
  long now=1250;
  bool m1;
@@ -192,7 +195,7 @@ public class Fixture {
 
 class RankDisplayTests(unittest.TestCase):
     def test_provider_settings_and_independent_allocation_errors(self):
-        controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
+        providers = (DIRECTORY / 'CurrencyStrengthRankProviders.mqh').read_text(encoding='utf-8-sig')
         program = r'''
 using System;
 public class Fixture {
@@ -210,33 +213,46 @@ public class Fixture {
  const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
  static string SymbolInfoString(string symbol,int field){return field==1?"EUR":"JPY";}
  int rankCalls,gapCalls,errors;
- object executionInfoProvider,gapDirectionProvider;
- Fixture gapRequirements {get{return this;}}
- Fixture logger {get{return this;}}
+ Fixture executionInfoProvider,gapDirectionProvider;
+ int closes;
+ void close(){if(gapDirectionProvider!=null)throw new Exception("release order");closes++;}
  bool needsHistory(){return history;}
  void error(string name,string message){if(name!="createProvider")throw new Exception(name);errors++;}
  static string StringFormat(string format,params object[] args){return format;}
  static class Util {public static bool isStrategyTester(){return true;}}
- object Ranks(string file,bool split,bool common,int profile,int query,int seconds,int weight){
+ Fixture Ranks(string file,bool split,bool common,int profile,int query,int seconds,int weight){
   if(file!="ranks" || !split || common || profile!=3 || query!=42 || seconds!=15 || weight!=7)throw new Exception("rank settings");
   rankCalls++;if(failRanks)return null;return this;
  }
- object Gap(string file,bool split,bool common,int profile,int weight,bool tester,string first,string second,int seconds){
+ Fixture Gap(string file,bool split,bool common,int profile,int weight,bool tester,string first,string second,int seconds){
   if(file!="ranks" || !split || common || profile!=3 || weight!=7 || !tester || first!="EUR" || second!="JPY" || seconds!=15)throw new Exception("gap settings");
   gapCalls++;if(failGap)return null;return this;
  }
 '''
         program += read_settings_fixture() + pair_fixture()
-        for name in ('createProvider', 'hasProviderSettings', 'createExecutionInfoProvider', 'createGapDirectionProvider'):
-            body = syntax(method(controller, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
+        signatures = {
+            'createProvider': 'void createProvider(bool fromEnabled, CurrencyStrengthReadSettings fromSettings, '
+                              'CurrencyStrengthPairInfo fromPair, Fixture fromRequirements, Fixture fromLogger)',
+            'createExecutionInfoProvider': 'bool createExecutionInfoProvider(CurrencyStrengthReadSettings fromSettings)',
+            'createGapDirectionProvider': 'bool createGapDirectionProvider(CurrencyStrengthReadSettings fromSettings, '
+                                          'CurrencyStrengthPairInfo fromPair)',
+            'release': 'void release()',
+        }
+        for name, signature in signatures.items():
+            body = syntax(method(providers, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
             body = body.replace('new CurrencyStrengthRankGapDirectionProvider(', 'Gap(')
-            program += ('void ' if name == 'createProvider' else 'bool ') + name + '(){' + body + '}'
+            program += signature + '{' + body + '}'
         program += r'''
  void Verify(int ranks,int gaps,int failures){
   settings.initialize(new ZigZagElliotConfig{currencyStrengthDatabaseFileName=databaseFileName});
   pair.baseCurrency=baseCurrency;pair.quoteCurrency=quoteCurrency;
-  createProvider();
+  createProvider(enabled,settings,pair,this,this);
   if(rankCalls!=ranks || gapCalls!=gaps || errors!=failures)throw new Exception("unexpected provider calls");
+  if((executionInfoProvider!=null)!=(ranks>0 && !failRanks) || (gapDirectionProvider!=null)!=(gaps>0 && !failGap))
+   throw new Exception("provider availability");
+  release();release();
+  if(executionInfoProvider!=null || gapDirectionProvider!=null || closes!=(failRanks?0:ranks))
+   throw new Exception("release must be idempotent");
  }
  public static string Run(){
   new Fixture{enabled=false}.Verify(0,0,0);
