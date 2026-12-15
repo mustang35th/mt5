@@ -48,7 +48,7 @@ enum ElliotColmun {
 class DrawElliot {
 public:
     /**
-     * 描画列幅の初期値を設定して初期化する。
+     * 通常表は使用時に列を準備するため、表示モードだけを保持する。
      *
      * @param fromSimpleDisplay 簡易表示の場合true
      * @param fromHigherTimeFrameDisplayCount 波動ラベルを表示する上位時間足数
@@ -75,20 +75,7 @@ public:
         }
 
         this.layoutHigherTimeFrameDisplayCount = 2;
-        
-        this.addDrawPropertiesElliotList(true, 90); // COLMUN_TIME_FRAME
-        this.addDrawPropertiesElliotList(true, 110);    // COLMUN_BUYSELL
-        this.addDrawPropertiesElliotList(true, 110);    // COLMUN_EMA200_BUYSELL
-        this.addDrawPropertiesElliotList(true, 160);    // COLMUN_PRICE_MOVEMENT
-        this.addDrawPropertiesElliotList(false, 70);     // COLMUN_STOCHASTIC_MAIN_ORDER
-        this.addDrawPropertiesElliotList(!fromSimpleDisplay, 50);    // COLMUN_STOCHASTIC_SHORT
-        this.addDrawPropertiesElliotList(!fromSimpleDisplay, 50);    // COLMUN_STOCHASTIC_MIDDLE
-        this.addDrawPropertiesElliotList(!fromSimpleDisplay, 50);    // COLMUN_STOCHASTIC_LONG
-        this.addDrawPropertiesElliotList(!fromSimpleDisplay, 90);    // COLMUN_GMMA_TREND
-        this.addDrawPropertiesElliotList(!fromSimpleDisplay, 90);    // COLMUN_GMMA_CROSS
-        this.addDrawPropertiesElliotList(false, 90);    // COLMUN_IMPULSE
-        this.addDrawPropertiesElliotList(false, 90);    // COLMUN_FRACTAL
-        this.addDrawPropertiesElliotList(true, 120);    // COLMUN_ELLIOT
+        this.simpleDisplay = fromSimpleDisplay;
     }
     
     /**
@@ -559,6 +546,9 @@ protected:
     /** 現在の描画で使用する上位時間足数。 */
     int layoutHigherTimeFrameDisplayCount;
     
+    /** 通常表の簡易表示を使用する場合true。 */
+    bool simpleDisplay;
+
     /** 列表示設定のリスト。時間軸ごとに表示可否と幅を保持する。 */
     CArrayObj drawPropertiesElliotList;
     
@@ -582,6 +572,7 @@ protected:
      * @return 表示対象ならtrue
      */
     bool isVisible(int index, int &width) {
+        this.prepareColumns();
         bool isVisible = false;
         
         DrawPropertiesElliot *drawPropertiesElliot = this.drawPropertiesElliotList.At(index);
@@ -688,6 +679,7 @@ protected:
      * 列境界のパイプ文字列を描画する。
      */
     void setPipeAll(string objectName, int objY) {
+        this.prepareColumns();
         int objX = 0;
         
         for (int i = 0; i < this.drawPropertiesElliotList.Total() - 1; i++) {
@@ -813,6 +805,29 @@ protected:
     }
 
 private:
+    /**
+     * 共通パネルだけを使用する描画では通常表の列オブジェクトを生成しない。
+     */
+    void prepareColumns() {
+        if (this.drawPropertiesElliotList.Total() > 0) {
+            return;
+        }
+
+        this.addDrawPropertiesElliotList(true, 90); // COLMUN_TIME_FRAME
+        this.addDrawPropertiesElliotList(true, 110);    // COLMUN_BUYSELL
+        this.addDrawPropertiesElliotList(true, 110);    // COLMUN_EMA200_BUYSELL
+        this.addDrawPropertiesElliotList(true, 160);    // COLMUN_PRICE_MOVEMENT
+        this.addDrawPropertiesElliotList(false, 70);     // COLMUN_STOCHASTIC_MAIN_ORDER
+        this.addDrawPropertiesElliotList(!this.simpleDisplay, 50);    // COLMUN_STOCHASTIC_SHORT
+        this.addDrawPropertiesElliotList(!this.simpleDisplay, 50);    // COLMUN_STOCHASTIC_MIDDLE
+        this.addDrawPropertiesElliotList(!this.simpleDisplay, 50);    // COLMUN_STOCHASTIC_LONG
+        this.addDrawPropertiesElliotList(!this.simpleDisplay, 90);    // COLMUN_GMMA_TREND
+        this.addDrawPropertiesElliotList(!this.simpleDisplay, 90);    // COLMUN_GMMA_CROSS
+        this.addDrawPropertiesElliotList(false, 90);    // COLMUN_IMPULSE
+        this.addDrawPropertiesElliotList(false, 90);    // COLMUN_FRACTAL
+        this.addDrawPropertiesElliotList(true, 120);    // COLMUN_ELLIOT
+    }
+
     /** 今回の描画で確認した左右の画面外の基準点。 */
     ElliotWaveLabelViewport labelViewport;
 
