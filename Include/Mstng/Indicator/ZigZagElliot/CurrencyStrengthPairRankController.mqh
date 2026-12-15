@@ -10,14 +10,10 @@
 #define MSTNG_ZIGZAG_CURRENCY_STRENGTH_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
-#include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankPresenter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankProviders.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -25,7 +21,7 @@
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
- * 通貨強弱情報の取得、変更検知および順位パネル表示を管理するクラス。
+ * 通貨強弱の順位と増減方向を取得し、分析用の結果を保持して表示へ渡す。
  */
 class CurrencyStrengthPairRankController {
 public:
@@ -33,9 +29,6 @@ public:
      * 保持オブジェクトとキャッシュを初期化する。
      */
     CurrencyStrengthPairRankController() {
-        this.pairRankDraw = NULL;
-        this.rankVisible = false;
-        this.panelXDistance = 48;
         this.resetState();
     }
 
@@ -59,18 +52,19 @@ public:
         this.destroy();
 
         this.marketContext = fromMarketContext;
-        this.logger.setLevel(LOG_INFO);
-        this.logger.setMarketContext(this.marketContext);
         this.gapRequirements.initialize(fromConfig, this.marketContext.timeFrame);
-        this.rankVisible = fromConfig.currencyStrengthRankVisible;
-        this.panelXDistance =
-            fromConfig.currencyStrengthRankPanelXDistance;
-        this.settings.initialize(fromConfig);
-        this.pair.load(this.marketContext.symbolName);
 
-        this.createView();
-        this.providers.createProvider(fromConfig.currencyStrengthEnabled, this.settings, this.pair,
-            this.gapRequirements, this.logger);
+        CurrencyStrengthReadSettings settings;
+        settings.initialize(fromConfig);
+        CurrencyStrengthPairInfo pair;
+        pair.load(this.marketContext.symbolName);
+
+        this.presenter.createView(this.marketContext, pair, fromConfig.currencyStrengthRankVisible,
+            fromConfig.currencyStrengthRankPanelXDistance, settings.voteWeightMode);
+
+        Logger logger(this.marketContext, LOG_INFO);
+        this.providers.createProvider(fromConfig.currencyStrengthEnabled, settings, pair,
+            this.gapRequirements, logger);
     }
 
     /**
@@ -86,7 +80,7 @@ public:
 
         ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS status = this.loadExecutionInfo();
         this.updateGapDirection();
-        this.updateRankDisplay(status);
+        this.presenter.updateRankDisplay(status, this.executionInfo);
     }
 
     /**
@@ -121,9 +115,7 @@ public:
      * 順位パネルの再描画要求をまとめる処理を開始する。
      */
     void beginRedrawBatch() {
-        if (this.pairRankDraw != NULL) {
-            this.pairRankDraw.beginRedrawBatch();
-        }
+        this.presenter.beginRedrawBatch();
     }
 
     /**
@@ -132,20 +124,14 @@ public:
      * @param fromForceRedraw パネル以外の変更でも再描画する場合true。
      */
     void endRedrawBatch(bool fromForceRedraw = false) {
-        if (this.pairRankDraw != NULL) {
-            this.pairRankDraw.endRedrawBatch(fromForceRedraw);
-        } else if (fromForceRedraw) {
-            DrawChartRedrawBatch::request(0);
-        }
+        this.presenter.endRedrawBatch(fromForceRedraw);
     }
 
     /**
      * チャートサイズに合わせて順位パネルを再配置する。
      */
     void reposition() {
-        if (this.pairRankDraw != NULL) {
-            this.pairRankDraw.reposition();
-        }
+        this.presenter.reposition();
     }
 
     /**
@@ -157,25 +143,14 @@ public:
      * @param fromBottom チャート上端からの予約領域下辺
      */
     void setReservedArea(int fromLeft, int fromTop, int fromRight, int fromBottom) {
-        if (this.pairRankDraw != NULL) {
-            this.pairRankDraw.setReservedArea(fromLeft, fromTop, fromRight, fromBottom);
-        }
+        this.presenter.setReservedArea(fromLeft, fromTop, fromRight, fromBottom);
     }
 
     /**
      * 通常描画後に順位パネルを最前面へ再生成する。
      */
     void redrawOnTop() {
-        if (!this.rankVisible || this.pairRankDraw == NULL) {
-            return;
-        }
-
-        if (!this.pairRankDraw.redrawOnTop()) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength rank foreground redraw failed"
-            );
-        }
+        this.presenter.redrawOnTop();
     }
 
     /**
@@ -184,19 +159,7 @@ public:
     void destroy() {
         this.providers.release();
 
-        if (this.pairRankDraw != NULL) {
-            this.pairRankDraw.clear();
-            delete this.pairRankDraw;
-            this.pairRankDraw = NULL;
-        }
-
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "CurrencyStrengthPairRank",
-            0,
-            -1
-        );
-
+        this.presenter.release();
         this.resetState();
     }
 
@@ -204,11 +167,8 @@ private:
     /** 市場コンテキスト。 */
     MarketContext marketContext;
 
-    /** ロガー。 */
-    Logger logger;
-
-    /** 順位パネル描画。 */
-    DrawCurrencyStrengthPairRank *pairRankDraw;
+    /** 順位パネルの表示制御。 */
+    CurrencyStrengthRankPresenter presenter;
 
     /** 現在順位と増減方向の取得先。 */
     CurrencyStrengthRankProviders providers;
@@ -218,21 +178,6 @@ private:
 
     /** 最新の通貨強弱実行情報。 */
     CurrencyStrengthExecutionInfo executionInfo;
-
-    /** 順位パネルを表示する場合true。 */
-    bool rankVisible;
-
-    /** 順位パネルの右端からの距離。 */
-    int panelXDistance;
-
-    /** 通貨強弱DBの参照設定。 */
-    CurrencyStrengthReadSettings settings;
-
-    /** 順位取得と表示の対象通貨。 */
-    CurrencyStrengthPairInfo pair;
-
-    /** 順位パネルの前回表示状態。 */
-    CurrencyStrengthRankDisplayState displayState;
 
     /**
      * 現在時刻が未取得の場合は表示足の開始時刻で順位を照会する。
@@ -257,65 +202,6 @@ private:
     }
 
     /**
-     * 順位パネルの表示が有効な場合だけ取得結果に応じて描画する。
-     */
-    void updateRankDisplay(const ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus) {
-        if (!this.rankVisible || this.pairRankDraw == NULL) {
-            return;
-        }
-
-        if (fromStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR) {
-            this.updateError();
-
-            return;
-        }
-
-        if (fromStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND) {
-            this.updateUnavailable(fromStatus);
-
-            return;
-        }
-
-        this.updateFound();
-    }
-
-    /**
-     * 順位パネルを作成する。
-     */
-    void createView() {
-        if (!this.rankVisible) {
-            return;
-        }
-
-        int minimumPanelXDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
-
-        if (this.panelXDistance < minimumPanelXDistance) {
-            this.panelXDistance = minimumPanelXDistance;
-        }
-
-        this.pairRankDraw = new DrawCurrencyStrengthPairRank(
-            0,
-            this.panelXDistance,
-            this.settings.voteWeightMode,
-            this.marketContext.timeFrame
-        );
-
-        if (this.pairRankDraw == NULL) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength rank draw allocation failed"
-            );
-
-            return;
-        }
-
-        this.pairRankDraw.drawUnavailable(
-            this.pair.baseCurrency,
-            this.pair.quoteCurrency
-        );
-    }
-
-    /**
      * 順位取得先が未準備の場合も、同じ設定で増減方向の待機状態を反映する。
      */
     void updateGapDirection() {
@@ -324,74 +210,11 @@ private:
     }
 
     /**
-     * エラー状態の表示を更新する。
-     */
-    void updateError() {
-        if (!this.displayState.isErrorDisplayed()
-                && !this.pairRankDraw.drawError()) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength error status draw failed"
-            );
-
-            return;
-        }
-
-        this.displayState.markError();
-    }
-
-    /**
-     * データ未取得状態の表示を更新する。
-     *
-     * @param fromExecutionStatus 実行状態
-     */
-    void updateUnavailable(
-        ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromExecutionStatus
-    ) {
-        if (this.displayState.isUnavailableDisplayed(fromExecutionStatus)) {
-            return;
-        }
-
-        if (!this.pairRankDraw.drawUnavailable(
-                this.pair.baseCurrency,
-                this.pair.quoteCurrency)) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength unavailable rank draw failed"
-            );
-
-            return;
-        }
-
-        this.displayState.reset(fromExecutionStatus);
-    }
-
-    /**
-     * 取得済み順位の変更を検知して表示を更新する。
-     */
-    void updateFound() {
-        if (this.displayState.hasChanged(this.executionInfo)
-                && !this.pairRankDraw.draw(this.executionInfo)) {
-            this.logger.error(
-                __FUNCTION__,
-                "currency strength rank draw failed"
-            );
-
-            return;
-        }
-
-        this.displayState.accept(this.executionInfo);
-    }
-
-    /**
      * 全状態を初期値へ戻す。
      */
     void resetState() {
         this.gapRequirements.reset();
-        this.pair.baseCurrency = "";
-        this.pair.quoteCurrency = "";
         this.executionInfo.reset();
-        this.displayState.reset();
     }
 };
 

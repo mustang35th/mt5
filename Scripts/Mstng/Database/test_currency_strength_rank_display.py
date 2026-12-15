@@ -27,6 +27,7 @@ def pair_fixture():
 def fixture():
     state = (DIRECTORY / 'CurrencyStrengthRankDisplayState.mqh').read_text(encoding='utf-8-sig')
     controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
+    presenter = (DIRECTORY / 'CurrencyStrengthRankPresenter.mqh').read_text(encoding='utf-8-sig')
     requirements = (DIRECTORY / 'CurrencyStrengthGapRequirements.mqh').read_text(encoding='utf-8-sig')
     requirements = syntax(requirements.split('struct CurrencyStrengthGapRequirements {')[1].split('};')[0])
     requirements = re.sub(r'^    (void|bool) ', r'    public \1 ', requirements, flags=re.M)
@@ -80,7 +81,7 @@ public class Fixture {
  static string SymbolInfoString(string symbol,int field){return field==1?"USD":"JPY";}
  class Market {public string symbolName="USDJPY";public int timeFrame=1;}
  Market marketContext=new Market();
- bool rankVisible;
+ Fixture presenter {get{return this;}}
  int calls,answer=3;
  long now=1250;
  bool m1;
@@ -104,8 +105,8 @@ public class Fixture {
  void error(string name,string message){}
 """
     source += pair_fixture()
-    for name, args in [('updateFound', ''), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
-        body = method(controller, name).replace('this.pairRankDraw.', '').replace('this.logger.', '')
+    for name, args in [('updateFound', 'CurrencyStrengthExecutionInfo fromInfo'), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
+        body = method(presenter, name).replace('this.logger.', '')
         source += 'void ' + name + '(' + args + '){' + body.replace('__FUNCTION__', '""') + '}\n'
     updater = (DIRECTORY / 'CurrencyStrengthGapDirectionUpdater.mqh').read_text(encoding='utf-8-sig')
     source += 'static class CurrencyStrengthGapDirectionUpdater {'
@@ -118,14 +119,16 @@ public class Fixture {
     mapped = controller.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
     for name, signature in [('update', 'void update()'), ('hasExactEntryRanks', 'bool hasExactEntryRanks()'),
                             ('resolveExecutionTime', 'long resolveExecutionTime()'),
-                            ('loadExecutionInfo', 'int loadExecutionInfo()'), ('updateRankDisplay', 'void updateRankDisplay(int fromStatus)')]:
+                            ('loadExecutionInfo', 'int loadExecutionInfo()')]:
         source += signature + '{' + syntax(method(mapped, name)) + '}\n'
+    source += 'void updateRankDisplay(int fromStatus, CurrencyStrengthExecutionInfo fromInfo){'
+    source += syntax(method(presenter, 'updateRankDisplay')) + '}\n'
     source = source.replace('ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS', 'int')
     for name, value in [('ERROR', -1), ('NOT_QUERIED', 0), ('FOUND', 3)]:
         source = source.replace('CURRENCY_STRENGTH_EXECUTION_STATUS_' + name, str(value))
     return source + """
  public string Updates(){
-  executionInfoProvider=gapDirectionProvider=pairRankDraw=this;
+  executionInfoProvider=gapDirectionProvider=this;
   executionInfo.exactMediumShort=true;
   if(!hasExactEntryRanks())throw new Exception("M1 only needs medium-short");
   marketContext.timeFrame=5;
@@ -137,7 +140,7 @@ public class Fixture {
   update();
   if(calls!=1 || !m1 || loaded!=2 || executionInfo.targetM5BarTime!=1250 || draws!=0)
    throw new Exception("hidden rank panel still loads M1 and gap data");
-  rankVisible=true;now=0;marketContext.timeFrame=5;update();
+  pairRankDraw=this;now=0;marketContext.timeFrame=5;update();
   if(calls!=2 || m1 || executionInfo.targetM5BarTime!=900 || draws!=1)throw new Exception("fallback time");
   answer=-1;update();answer=1;update();answer=3;update();
   if(errors!=1 || missing!=1 || draws!=2)throw new Exception("display routing");
@@ -174,18 +177,19 @@ public class Fixture {
   return "PASS gaps";
  }
  public string Run(){
+  pairRankDraw=this;
   displayState.reset();
   executionInfo.mediumShortGapDirectionFilterEnabled = true;
-  updateFound(); updateFound();
-  executionInfo.longMediumGapDirection.waiting = true; updateFound();
+  updateFound(executionInfo); updateFound(executionInfo);
+  executionInfo.longMediumGapDirection.waiting = true; updateFound(executionInfo);
   if(draws != 1)throw new Exception("unchanged or disabled gap");
-  executionInfo.mediumShortGapDirection.waiting = true; updateFound();
+  executionInfo.mediumShortGapDirection.waiting = true; updateFound(executionInfo);
   if(draws != 2)throw new Exception("gap only");
-  executionInfo.pairRankInfo.runId++; ok = false; updateFound(); ok = true; updateFound();
+  executionInfo.pairRankInfo.runId++; ok = false; updateFound(executionInfo); ok = true; updateFound(executionInfo);
   if(draws != 4)throw new Exception("retry");
-  updateError(); updateError(); updateFound();
+  updateError(); updateError(); updateFound(executionInfo);
   if(errors != 1 || draws != 5)throw new Exception("error recovery");
-  updateUnavailable(1); updateUnavailable(1); updateUnavailable(2); updateFound();
+  updateUnavailable(1); updateUnavailable(1); updateUnavailable(2); updateFound(executionInfo);
   if(missing != 2 || draws != 6)throw new Exception("missing recovery");
   return "PASS rank";
  }
