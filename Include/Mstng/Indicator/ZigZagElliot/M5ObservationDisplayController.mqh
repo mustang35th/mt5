@@ -34,17 +34,6 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
- * 保存観測の表示を解除し、再取得を待つ理由。
- */
-enum ENUM_M5_OBSERVATION_RECOVERY {
-    M5_OBSERVATION_WAIT_RANGE,
-    M5_OBSERVATION_WAIT_CHART,
-    M5_OBSERVATION_WAIT_PREVIOUS,
-    M5_OBSERVATION_WAIT_DISPLAY,
-    M5_OBSERVATION_WAIT_DATABASE
-};
-
-/**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
  * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
@@ -550,24 +539,14 @@ private:
      * DB接続の解放は読込元が担当する。
      */
     void recoverDisplay(const ENUM_M5_OBSERVATION_RECOVERY fromReason, const string fromError = "") {
-        switch (fromReason) {
-            case M5_OBSERVATION_WAIT_RANGE:
-                this.clearDisplay(M5ObservationDisplayStatus::loadingRange());
-                break;
-            case M5_OBSERVATION_WAIT_PREVIOUS:
-                this.clearDisplay(M5ObservationDisplayStatus::waitingIncremental());
-                break;
-            case M5_OBSERVATION_WAIT_DATABASE:
-                this.clearDisplay(M5ObservationDisplayStatus::readFailed(fromError));
-                break;
-            case M5_OBSERVATION_WAIT_CHART:
-                this.clearDisplay(M5ObservationDisplayStatus::waitingChart());
-                this.readState.resetRange();
-                break;
-            case M5_OBSERVATION_WAIT_DISPLAY:
-                this.clearDisplay(M5ObservationDisplayStatus::waitingDisplay());
-                this.readState.resetRange();
-                break;
+        string message = M5ObservationDisplayStatus::recoveryMessage(fromReason, fromError);
+        if (message == "") {
+            return;
+        }
+
+        this.clearDisplay(message);
+        if (fromReason == M5_OBSERVATION_WAIT_CHART || fromReason == M5_OBSERVATION_WAIT_DISPLAY) {
+            this.readState.resetRange();
         }
     }
 

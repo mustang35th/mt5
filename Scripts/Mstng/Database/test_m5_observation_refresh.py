@@ -463,8 +463,8 @@ public class Fixture {
         self.assertLess(drawer.index('this.drawer.setDetailSource('), drawer.index('this.mouseMoveSubscription.acquire('))
         fixture += 'class ZigZagElliotDisplaySource {' + extracted_methods(display_source, ('resolveMode', 'isTesterMode')) + '}'
         display_status = DISPLAY.with_name('M5ObservationDisplayStatus.mqh').read_text(encoding='utf-8-sig')
-        names = ('build', 'waiting', 'loadingRange', 'waitingChart', 'waitingIncremental', 'waitingDisplay', 'readFailed')
-        formatter = extracted_methods(display_status, names).replace('ENUM_TIMEFRAMES', 'int').replace('::', '.')
+        names = ('build', 'waiting', 'loadingRange', 'waitingChart', 'waitingIncremental', 'waitingDisplay', 'readFailed', 'recoveryMessage')
+        formatter = extracted_methods(display_status, names).replace('ENUM_TIMEFRAMES', 'int').replace('ENUM_M5_OBSERVATION_RECOVERY', 'int').replace('::', '.')
         fixture += 'class M5ObservationDisplayStatus {' + formatter + '}'
         fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource', 'releaseSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
@@ -498,7 +498,7 @@ public class Fixture {
         fixture += 'bool prepareReuseRange(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
-        reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', source)[1].split(',')
+        reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', display_status)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(reasons)) + ';\n'
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
         fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('applyObservationRange') + '}\n'
@@ -519,8 +519,16 @@ public class Fixture {
   Check(status==M5ObservationDisplayStatus.loadingRange() && records.Length==0 && readState.getLoadedStart()==rangeStart,"changed range deferral clears display only");
   recoverDisplay(M5_OBSERVATION_WAIT_PREVIOUS);
   Check(status==M5ObservationDisplayStatus.waitingIncremental() && readState.getLoadedEnd()==rangeEnd,"previous copy failure retains range");
+  recoverDisplay(M5_OBSERVATION_WAIT_DATABASE,"busy");
+  Check(status==M5ObservationDisplayStatus.readFailed("busy") && readState.getLoadedStart()==rangeStart
+   && readState.getLoadedEnd()==rangeEnd,"DB failure retains range and message");
   recoverDisplay(M5_OBSERVATION_WAIT_CHART);
   Check(status==M5ObservationDisplayStatus.waitingChart() && readState.getLoadedStart()==0 && readState.getLoadedEnd()==0,"chart history wait clears range");
+  Poll();
+  Check(readState.getLoadedStart()==rangeStart,"reloaded range");
+  recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
+  Check(status==M5ObservationDisplayStatus.waitingDisplay() && readState.getLoadedStart()==0
+   && readState.getLoadedEnd()==0,"display wait clears range");
  }
  public string RunApplyRetry(){
   Util.tester=false;update();int priorStrengths=strengths;

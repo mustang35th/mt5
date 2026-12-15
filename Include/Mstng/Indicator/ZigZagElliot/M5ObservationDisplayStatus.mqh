@@ -11,6 +11,17 @@
 #include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
 
 /**
+ * 保存観測の表示を解除し、再取得を待つ理由。
+ */
+enum ENUM_M5_OBSERVATION_RECOVERY {
+    M5_OBSERVATION_WAIT_RANGE,
+    M5_OBSERVATION_WAIT_CHART,
+    M5_OBSERVATION_WAIT_PREVIOUS,
+    M5_OBSERVATION_WAIT_DISPLAY,
+    M5_OBSERVATION_WAIT_DATABASE
+};
+
+/**
  * 保存M5観測の読込結果・準備待ち・失敗を表示用の文言に変換する。
  */
 class M5ObservationDisplayStatus {
@@ -34,6 +45,26 @@ public:
         }
 
         return result;
+    }
+
+    /**
+     * 復旧理由に対応する表示文を返す。DB読込失敗時は取得したエラーを引き継ぐ。
+     */
+    static string recoveryMessage(const ENUM_M5_OBSERVATION_RECOVERY fromReason, const string fromError) {
+        switch (fromReason) {
+            case M5_OBSERVATION_WAIT_RANGE:
+                return loadingRange();
+            case M5_OBSERVATION_WAIT_PREVIOUS:
+                return waitingIncremental();
+            case M5_OBSERVATION_WAIT_DATABASE:
+                return readFailed(fromError);
+            case M5_OBSERVATION_WAIT_CHART:
+                return waitingChart();
+            case M5_OBSERVATION_WAIT_DISPLAY:
+                return waitingDisplay();
+        }
+
+        return "";
     }
 
     /**
