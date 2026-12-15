@@ -228,6 +228,8 @@ public class ZigZagElliotDrawBatch : Api, IDisposable {
  public void finishPanel(){trace+="finish ";elapsed+=17;}
  public void finishViewCache(){}
  public bool finishRedraw(){return true;}
+ const string timerPanel="panel",timerViewCache="view",timerChartRedraw="flush";
+ public void finish(Controller.TimerTrace fromTiming){''' + method(draw_scope_source(), "finish").replace("NULL", "null") + r'''}
  public void Dispose(){}
 }
 public class Stats : Api {
@@ -343,7 +345,6 @@ public class Controller : Api {
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
             ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
-            ("finishTimerDraw", "void finishTimerDraw(ZigZagElliotDrawBatch fromDrawBatch)"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch,bool fromDeferredWaves)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
@@ -353,6 +354,7 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             body = method(controller, name).replace("NULL", "null").replace("::", ".")
+            body = body.replace("GetPointer(this.eventTiming)", "this.eventTiming")
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw"):
                 body = body.replace("ZigZagElliotLayerController.redrawFixedLayers(", "this.redrawFixedLayers(")

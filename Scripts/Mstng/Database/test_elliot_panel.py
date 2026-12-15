@@ -53,6 +53,14 @@ def scoped_class_fixture(source, name):
     body = re.sub(r"\bDrawElliotPanel\s*\*", "DrawElliotPanel ", body)
     body = re.sub(r"\bDrawChartRedrawBatch\s+(\w+)\s*;",
                   r"DrawChartRedrawBatch \1 = new DrawChartRedrawBatch();", body)
+    if name == "ZigZagElliotDrawBatch":
+        body = body.replace("ZigZagElliotEventTiming *", "TimerTrace ") + """
+    const string timerPanel="panel",timerViewCache="view",timerChartRedraw="redraw";
+    public class TimerTrace {
+        public string phases="";
+        public void markTimer(string phase){phases+=phase+" ";}
+    }
+"""
     body = body.replace("DrawChartViewCache viewCache;", "DrawChartViewCache viewCache=new DrawChartViewCache();")
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|" + name + r")\b[^\n;=]*\()",
@@ -739,9 +747,9 @@ public class LayoutFixture : MqlApi {
                 Check(DrawPasses==0 && RedrawCalls==0 && Text("Panel-Row5-ElliotMainWave")=="3","nested requests defer object updates and chart redraw");
             }
             Check(DrawPasses==0 && RedrawCalls==0,"inner scope cannot flush the outer event");
-            outer.finishPanel();
-            outer.finishViewCache();
-            Check(outer.finishRedraw() && !outer.finishRedraw(),"only outer flush issues redraw once");
+            var timing=new ZigZagElliotDrawBatch.TimerTrace();
+            outer.finish(timing);
+            Check(timing.phases=="panel view redraw " && !outer.finishRedraw(),"only outer flush issues redraw once");
             Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"outer event renders once before one chart redraw");
             Check(Text("Panel-Row5-ElliotMainWave")=="5" && CreatedCount==0 && DeletedCount==0,"one flush applies the latest queued values without recreating objects");
             outer.finish();
@@ -751,7 +759,11 @@ public class LayoutFixture : MqlApi {
         ResetCounts();EarlyReturn(panel);
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"early return flushes pending panel and redraw requests in order");
         Check(ChartViewApi.integerCalls==4,"outer and early return each fetch sizes once including deferred panel draw");
-        ResetCounts();using(ZigZagElliotDrawBatch empty=new ZigZagElliotDrawBatch(panel)) {}
+        ResetCounts();using(ZigZagElliotDrawBatch empty=new ZigZagElliotDrawBatch(panel)) {
+            var timing=new ZigZagElliotDrawBatch.TimerTrace();
+            empty.finish(timing);
+            Check(timing.phases=="panel view ","empty batch has no redraw duration");
+        }
         Check(DrawPasses==0 && RedrawCalls==0,"an event without changes performs no rendering");
         DrawChartRedrawBatch.request(0);
         Check(RedrawCalls==1,"standalone request draws immediately");

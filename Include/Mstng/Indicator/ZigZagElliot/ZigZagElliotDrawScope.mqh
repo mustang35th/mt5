@@ -13,6 +13,7 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 
 /**
  * 一つのイベントで発生したパネル更新とチャート再描画を、終了時に順番に反映する。
@@ -40,11 +41,23 @@ public:
 
     /**
      * 計測終了前に保留中の描画を反映する。複数回呼ばれても再描画しない。
+     * @param fromTiming タイマーの明示終了時のみ区間を記録する。
      */
-    void finish() {
+    void finish(ZigZagElliotEventTiming *fromTiming = NULL) {
         this.finishPanel();
+        if (fromTiming != NULL) {
+            fromTiming.markTimer(timerPanel);
+        }
+
         this.finishViewCache();
-        this.finishRedraw();
+        if (fromTiming != NULL) {
+            fromTiming.markTimer(timerViewCache);
+        }
+
+        bool redrawn = this.finishRedraw();
+        if (redrawn && fromTiming != NULL) {
+            fromTiming.markTimer(timerChartRedraw);
+        }
     }
 
     /**
