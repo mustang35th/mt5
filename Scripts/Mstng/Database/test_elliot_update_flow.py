@@ -41,6 +41,7 @@ def update_methods():
     methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ') for field in fields) + '}\n'
     for name, signature in (
         ('execute', 'bool execute(bool fromAnalysisDataReady=false)'),
+        ('beginAnalysisUpdate', 'bool beginAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,string fromMethod)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
         ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),

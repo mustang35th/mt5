@@ -1026,27 +1026,9 @@ private:
      */
     bool execute(bool fromAnalysisDataReady = false) {
         ElliotAnalysisUpdate update;
-        update.started = GetMicrosecondCount();
-        update.startBarTime = iTime(
-            this.marketContext.symbolName,
-            this.marketContext.timeFrame,
-            0
-        );
-
-        if (update.startBarTime == 0) {
-            this.recordUpdateProcessingTime(update.started, updatePreparing);
-
+        if (!this.beginAnalysisUpdate(update, __FUNCTION__)) {
             return false;
         }
-
-        if (!this.timerMode && this.barProcessingState.isProcessed(update.startBarTime)) {
-            this.logTesterProgress("");
-
-            return false;
-        }
-
-        update.methodName = __FUNCTION__;
-        LogUtil::printMethodStart(this.logger, update.methodName);
 
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
@@ -1073,6 +1055,36 @@ private:
         debugTiming.finish(this.logger, update.methodName);
         ElliotUpdateResult result = this.processAnalyzedBar(update);
         this.finishAnalysisUpdate(update, result, strengthBatch);
+
+        return true;
+    }
+
+    /**
+     * 計測開始時刻と分析対象足を記録し、実行する回だけ開始ログを出力する。
+     * 足時刻未取得は準備中として計測し、テスターの処理済み足は進捗だけを更新する。
+     */
+    bool beginAnalysisUpdate(ElliotAnalysisUpdate &fromUpdate, const string fromMethod) {
+        fromUpdate.started = GetMicrosecondCount();
+        fromUpdate.startBarTime = iTime(
+            this.marketContext.symbolName,
+            this.marketContext.timeFrame,
+            0
+        );
+
+        if (fromUpdate.startBarTime == 0) {
+            this.recordUpdateProcessingTime(fromUpdate.started, updatePreparing);
+
+            return false;
+        }
+
+        if (!this.timerMode && this.barProcessingState.isProcessed(fromUpdate.startBarTime)) {
+            this.logTesterProgress("");
+
+            return false;
+        }
+
+        fromUpdate.methodName = fromMethod;
+        LogUtil::printMethodStart(this.logger, fromUpdate.methodName);
 
         return true;
     }
