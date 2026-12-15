@@ -330,15 +330,17 @@ public class Fixture {
 '''+merge+r'''}
  public string Run(){
   markerReadState.beginRead(1200,1250,"A");
-  markerReadState.setResolvedRunId(1);
+  markerReadState.accept(1,10,3,0,1000);
   Check(markerReadState.getReadRunId(false,0)==1 && markerReadState.getReadRunId(false,8)==8
         && markerReadState.getReadRunId(true,0)==0,"automatic, fixed and all runs");
-  markerReadState.accept(10,3,0,1000);
+  markerReadState.accept(2,11,4,1140,2000);
+  Check(markerReadState.getResolvedRunId()==2 && markerReadState.getMaxId()==11 && markerReadState.getSchemaVersion()==4
+        && markerReadState.fullReadTick==1000 && markerReadState.cacheValid,"delta commits run and cursor without extending full read deadline");
   Check(getMarkerRefreshTime(600999)==1140,"tail before fixed deadline");
   Check(getMarkerRefreshTime(601000)==0 && getMarkerRefreshTime(999)==0,"deadline and tick rollback");
-  markerReadState.invalidate();Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerReadState.accept(10,3,0,1000);
+  markerReadState.invalidate();Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerReadState.accept(1,10,3,0,1000);
   sourceMode="TESTER";Check(getMarkerRefreshTime(2000)==0,"tester full");sourceMode="LIVE";
-  markerReadState.setResolvedRunId(0);Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
+  markerReadState.accept(0,10,3,0,1000);Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
   Check(getMarkerRefreshTime(2000)==1140,"all runs can use delta");
   markerReadState.lastBarTime=0;Check(getMarkerRefreshTime(2000)==0,"missing previous bar");
   markerReadState.lastBarTime=60;Check(getMarkerRefreshTime(2000)==0,"no preceding positive bar");

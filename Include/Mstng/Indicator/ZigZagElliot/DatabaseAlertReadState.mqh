@@ -126,17 +126,19 @@ public:
     }
 
     /**
-     * DB読込とマーカー反映の両方が成功した後にSnapshot情報を確定する。
+     * DB読込とマーカー反映の両方が成功した後に、選択Runと差分読込位置をまとめて確定する。
      * 全体照合時刻は全体読込（開始時刻0）の場合だけ更新する。
      */
-    void accept(const long fromMaxId, const long fromSchemaVersion,
+    void accept(const long fromResolvedRunId, const long fromMaxId, const long fromSchemaVersion,
             const datetime fromReadStart, const ulong fromNowTick) {
-        this.cacheValid = true;
+        this.setResolvedRunId(fromResolvedRunId);
         this.maxId = fromMaxId;
         this.schemaVersion = fromSchemaVersion;
         if (fromReadStart == 0) {
             this.fullReadTick = fromNowTick;
         }
+
+        this.cacheValid = true;
     }
 
     /**

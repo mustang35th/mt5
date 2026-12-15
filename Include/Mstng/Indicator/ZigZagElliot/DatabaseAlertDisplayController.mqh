@@ -372,8 +372,8 @@ private:
                 ArraySize(this.markers), unavailableCount, this.sourceMode, this.markerReadState.getSourceServer()));
         }
 
-        this.markerReadState.accept(fromResult.maxId, fromResult.schemaVersion, fromResult.readStart, fromNowTick);
-        this.markerReadState.setResolvedRunId(fromResult.resolvedRunId);
+        this.markerReadState.accept(fromResult.resolvedRunId, fromResult.maxId, fromResult.schemaVersion,
+            fromResult.readStart, fromNowTick);
         this.lastUnavailableCount = unavailableCount;
         this.session.clearError();
     }
