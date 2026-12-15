@@ -17,7 +17,7 @@
 #include <Mstng\Draw\DrawRoundLines.mqh>
 #include <Mstng\Draw\DrawSymbolName.mqh>
 #include <Mstng\Draw\DrawTodayRate.mqh>
-#include <Mstng\Draw\DrawUpdateTiming.mqh>
+#include <Mstng\Draw\DrawTradeTime.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
@@ -55,7 +55,7 @@ public:
 
         this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
         this.todayDraw.reset();
-        this.timingDraw.reset();
+        this.timeDraw.reset();
     }
     
     /**
@@ -204,31 +204,8 @@ public:
      * 分析開始時の気配時刻（JST/サーバー）とJST基準の時差、実行時間を描画する。
      */
     void drawTime() {
-        color fontColor = clrWhite;
-        string objectName = "Sysdate";
-        int fontSize = DrawZigZagElliotInfoLayout::getTimeFontSize();
-        
-        string text = TimeUtil::formatYyyymmddhhmiss(this.elliotAll.tradeTimeInfo.jstTime) + " JST";
-        string tooltip = "分析開始時に取得した最終気配の時刻をJSTへ換算しています。";
-                
-        this.infoLabels.update(infoJstTitle, "JstTitle", fontColor, fontSize - 1, "分析", 0, 180, tooltip);
-        this.infoLabels.update(infoJst, objectName + "JST", fontColor, fontSize, text,
-            DrawZigZagElliotInfoLayout::getTimeValueLeftOffset(), 180, tooltip);
-        
-        int serverOffsetHour = -this.elliotAll.tradeTimeInfo.jstOffsetHour;
-        text = TimeUtil::formatYyyymmddhhmiss(this.elliotAll.tradeTimeInfo.serverTime);
-        tooltip = StringFormat("同じ分析開始時の最終気配時刻。サーバー時刻 = JST %+d時間", serverOffsetHour);
-                
-        this.infoLabels.update(infoServerTitle, "ServerTitle", fontColor, fontSize, "SRV", 0, 202, tooltip);
-        this.infoLabels.update(infoServer, objectName + "GMT", fontColor, fontSize, text,
-            DrawZigZagElliotInfoLayout::getTimeValueLeftOffset(), 202, tooltip);
-        this.infoLabels.update(infoServerOffset, "ServerOffset", fontColor, fontSize - 2,
-            StringFormat("(%+dh)", serverOffsetHour), DrawZigZagElliotInfoLayout::getWidth(), 204,
-            tooltip, ANCHOR_RIGHT_UPPER);
-        
-        
-        this.timingDraw.capture(this.elliotAll.execTime);
-        this.timingDraw.draw(this.infoLabels, this.elliotAll.timerSeconds);
+        this.timeDraw.draw(this.infoLabels, this.elliotAll.tradeTimeInfo,
+            this.elliotAll.execTime, this.elliotAll.timerSeconds);
     }
 
     /**
@@ -240,7 +217,7 @@ public:
      * @param fromCurrentTick 経過秒の計算に使用する単調増加時刻
      */
     void updateTimingStatus(UpdateTimingStats &fromStats, int fromIntervalSeconds, ulong fromCurrentTick) {
-        this.timingDraw.update(this.infoLabels, fromStats, fromIntervalSeconds, fromCurrentTick);
+        this.timeDraw.updateTimingStatus(this.infoLabels, fromStats, fromIntervalSeconds, fromCurrentTick);
     }
 
     /**
@@ -260,7 +237,7 @@ public:
         this.infoLabels.clear();
         this.todayDraw.reset();
         this.symbolDraw.reset();
-        this.timingDraw.reset();
+        this.timeDraw.reset();
     }
 
     /**
@@ -342,8 +319,8 @@ private:
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;
 
-    /** 前回実行時間と更新診断の表示状態。 */
-    DrawUpdateTiming timingDraw;
+    /** 時計・実行時間の表示。 */
+    DrawTradeTime timeDraw;
 
     /** レートラベルの差分描画と表示状態。 */
     DrawBidAsk bidAskDraw;

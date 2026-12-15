@@ -13,6 +13,7 @@ def production(name):
     if name == "UpdateTimingStats":
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
     body = csharp_class(DRAW / (name + ".mqh"), name)
+    body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
     body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
     body = re.sub(r"int (\w+)\[4\] =", r"int[] \1 =", body)
@@ -36,9 +37,10 @@ public class Api {
  public const int clrWhite=11;
  public static string StringFormat(string format,params object[] args){
   int index=0;
-  return System.Text.RegularExpressions.Regex.Replace(format,@"%I64d|%\.1f|%s|%d",match=>{
+  return System.Text.RegularExpressions.Regex.Replace(format,@"%I64d|%\.1f|%s|%\+d|%d",match=>{
    object value=args[index++];
    var culture=System.Globalization.CultureInfo.InvariantCulture;
+   if(match.Value=="%+d")return Convert.ToInt32(value).ToString("+0;-0;+0",culture);
    return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",culture):Convert.ToString(value,culture);
   });
  }
@@ -84,6 +86,28 @@ public class Fixture:Api {
 
 
 class ChartInfoTests(unittest.TestCase):
+    def test_analysis_clock_and_timer_only_update(self):
+        api = r"""
+ public class TradeTimeInfo {
+  public string jstTime="2026/12/15 03:00:00",serverTime="2026/12/14 20:00:00";
+  public int jstOffsetHour=7;
+ }
+ public class TimeUtil {public static string formatYyyymmddhhmiss(string time){return time;}}
+"""
+        self.assertIn("PASS", exercise(r"""
+  var clock=new DrawTradeTime();var time=new TradeTimeInfo();
+  clock.reset();clock.draw(view,time,35,20);
+  Check(labels[prefix+"SysdateJST"]==time.jstTime+" JST" && labels[prefix+"SysdateGMT"]==time.serverTime,"clock");
+  Check(labels[prefix+"ServerOffset"]=="(-7h)" && tips[prefix+"SysdateGMT"].Contains("JST -7時間"),"offset");
+  Check(labels[prefix+"execTime"]=="[35ms]<20s>" && labels.Count==6,"no diagnostics");
+  time.jstTime="changed";writes=0;
+  clock.updateTimingStatus(view,new UpdateTimingStats(),20,1000);
+  Check(labels[prefix+"SysdateJST"]=="2026/12/15 03:00:00 JST" && writes==2,"timer updates only execution label");
+  Check(labels[prefix+"execTime"]=="[35ms]<20s> 更新--","last execution retained");
+  time.jstOffsetHour=-1;clock.draw(view,time,12,10);
+  Check(labels[prefix+"ServerOffset"]=="(+1h)" && labels[prefix+"execTime"]=="[12ms]<10s> 更新--","next analysis");
+""", api, ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime"]))
+
     def test_today_rate_jpy_hide_retry_and_return(self):
         api = r"""
  public const int clrLightSkyBlue=12,clrLightPink=13,clrKhaki=14;
