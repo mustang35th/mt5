@@ -232,6 +232,22 @@ public:
 
         return fromRefresh.incrementalStart;
     }
+
+    /**
+     * 観測を置き換えた範囲の開始時刻。保存パネルの無効化と通貨強弱の再反映で共有する。
+     * 配列を再利用した場合は終了時刻を返し、観測の変更範囲を空にする。
+     */
+    static datetime resolveChangedStart(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
+        if (fromRefresh.reused) {
+            return fromRefresh.endTime;
+        }
+
+        if (fromUpdateInPlace) {
+            return fromRefresh.readStartTime;
+        }
+
+        return fromRefresh.startTime;
+    }
 };
 
 #endif // MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH

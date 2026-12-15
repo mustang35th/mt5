@@ -133,7 +133,7 @@ public:
         }
 
         if (refresh.reused) {
-            this.updateStrength(refresh.startTime, refresh.endTime, refresh.knownTime, false, refresh.endTime);
+            this.applyObservationRange(refresh, false);
         } else if (!this.applyObservations(source, refresh, saved, barTimes)) {
             return;
         }
@@ -560,16 +560,25 @@ private:
         this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
             fromRefresh.readStartTime, fromRefresh.startTime, fromRefresh.nowTick, fromRefresh.reuseRange.isAvailable());
 
-        datetime strengthApplyStart = fromRefresh.startTime;
-        if (fromUpdateInPlace) {
-            strengthApplyStart = fromRefresh.readStartTime;
-        }
-
-        this.drawer.invalidateSavedPanel(strengthApplyStart, fromRefresh.endTime);
-        this.updateStrength(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
-            fromRefresh.rangeInvalidated || Util::isStrategyTester(), strengthApplyStart);
+        this.applyObservationRange(fromRefresh, fromUpdateInPlace);
         this.status = M5ObservationDisplayStatus::build(this.sourceMode, this.readState.getResolvedRunId(),
             this.matchedRecordCount, this.supplementedRecordCount, this.marketContext.timeFrame, fromRefresh.limited);
+    }
+
+    /**
+     * 変更された観測に対応するパネルだけを無効化し、通貨強弱に同じ変更範囲を渡す。
+     * 観測の再利用時も通貨強弱そのものの更新確認は続ける。
+     */
+    void applyObservationRange(const M5ObservationRefresh &fromRefresh, const bool fromUpdateInPlace) {
+        datetime changedStart = M5ObservationRefreshPolicy::resolveChangedStart(fromRefresh, fromUpdateInPlace);
+        bool forceStrength = false;
+        if (!fromRefresh.reused) {
+            this.drawer.invalidateSavedPanel(changedStart, fromRefresh.endTime);
+            forceStrength = fromRefresh.rangeInvalidated || Util::isStrategyTester();
+        }
+
+        this.updateStrength(fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime,
+            forceStrength, changedStart);
     }
 
     /**

@@ -326,11 +326,11 @@ public struct M5ObservationHistoryRecord {
 public class StrengthLoader {public int resets;public void reset(){resets++;}}
 public class Subscription {public void acquire(long id){}}
 public class Drawer {
- public int invalidations;public long panelInvalidStart,panelInvalidEnd;
+ public int invalidations,panelChanges;public long panelInvalidStart,panelInvalidEnd;
  public bool missing;public int checks;
  public bool checkMarkerObjects(){checks++;return missing;}
  public void invalidateHourRepresentatives(){invalidations++;}
- public void invalidateSavedPanel(long start=0,long end=0){panelInvalidStart=start;panelInvalidEnd=end;}
+ public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
 public class Reader {
  public long readStart,maxId=10,version=1,run=1;public int reads,opens;public bool fail;public Action duringRead;
@@ -488,6 +488,7 @@ public class Fixture {
         reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', source)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(reasons)) + ';\n'
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
+        fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('applyObservationRange') + '}\n'
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -589,7 +590,7 @@ public class Fixture {
  void Scroll(long start,long end,long fetched,int queries,string reason){
   rangeStart=start;rangeEnd=end;now+=1000;update(true);
   Check(reader.fetched==fetched && reader.queries==queries,reason+" fetched="+reader.fetched+" queries="+reader.queries);
-  Check(records.Length==(end-start)/300 && strengthApplyStart==start && drawer.panelInvalidEnd==end,reason+" display range");
+  Check(records.Length==(end-start)/300 && strengthApplyStart==start && drawer.panelInvalidStart==start && drawer.panelInvalidEnd==end,reason+" display range");
   Check(!reader.reuse || (!correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd),reason+" full merged range");
   Check(correctionMarkers.rowCount==records.Length || !reader.reuse,reason+" corrections on merged records");
   int next=0;
@@ -708,7 +709,7 @@ public class Fixture {
   readState.setRunId(1);marketContext.timeFrame=1;
   Poll();Poll();Poll();Check(updateTiming.path=="cache" && reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
-  Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");
+  Check(strengthApplyStart==rangeEnd && drawer.panelChanges==1,"cached observations do not invalidate panel again");
   int corrections=M5ObservationCorrectionMarkerReader.checks;
   for(int i=0;i<16;i++)Poll();
   Check(correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd,"retained corrections");
