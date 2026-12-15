@@ -121,6 +121,12 @@ struct WaveLabelCacheStats {
     /** 画面外のため直接逆変換した回数。 */
     int outside;
 
+    /** Xがメイン窓外の逆変換回数。両軸が範囲外の場合は両方で数える。 */
+    int outsideX;
+
+    /** 移動後のYがメイン窓外の逆変換回数。 */
+    int outsideY;
+
     /** 照合点数または照合範囲が足りず直接逆変換した回数。 */
     int sample;
 
@@ -402,12 +408,13 @@ private:
             return "";
         }
 
-        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d)",
+        return StringFormat(" LabelCache(cold=%d invalid=%d view=%d price=%d first=%d bar=%d bars=%d pointHits=%d offsetHits=%d rowHits=%d scaleHits=%d full=%d projectFail=%d inverseFail=%d outside=%d sample=%d rounding=%d disabled=%d mismatch=%d previousHits=%d) LabelOutside(outsideX=%d outsideY=%d)",
             this.peakCache.cold, this.peakCache.invalid, this.peakCache.view, this.peakCache.price,
             this.peakCache.first, this.peakCache.bar, this.peakCache.bars, this.peakCache.pointHits,
             this.peakCache.offsetHits, this.peakCache.rowHits, this.peakCache.scaleHits, this.peakCache.full,
             this.peakCache.projectFail, this.peakCache.inverseFail, this.peakCache.outside, this.peakCache.sample,
-            this.peakCache.rounding, this.peakCache.disabled, this.peakCache.mismatch, this.peakCache.previousHits);
+            this.peakCache.rounding, this.peakCache.disabled, this.peakCache.mismatch, this.peakCache.previousHits,
+            this.peakCache.outsideX, this.peakCache.outsideY);
     }
 };
 

@@ -429,7 +429,7 @@ public class Fixture : Chart {
   }
   Check(inverse==3,"three real samples suffice across the visible scale");
   Check(cache.offsetPrice(-1,-1,155,0,out value) && cache.offsetPrice(-1,10,471,0,out value) && inverse==5,"outside always uses API");
-  Check(timing.labelCache.scaleHits==467 && timing.labelCache.sample==3 && timing.labelCache.outside==2,"scale and outside");
+  Check(timing.labelCache.scaleHits==467 && timing.labelCache.sample==3 && timing.labelCache.outside==2 && timing.labelCache.outsideX==1 && timing.labelCache.outsideY==1,"scale and outside");
   timing.begin(false);cache.begin(timing);inverse=0;
   for(int row=20;row<25;row++)cache.offsetPrice(-1,10,row,0,out value);
   Check(inverse==5,"clustered matches do not validate the scale");

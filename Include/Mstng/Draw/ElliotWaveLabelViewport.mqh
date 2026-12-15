@@ -64,6 +64,30 @@ public:
     }
 
     /**
+     * 以前の文字を再利用できない場合も、中央揃えの文字全体が左端に届かないか実測する。
+     * 位置の上限は同じ描画中の実測点からのみ使用し、端に触れる場合は通常配置に戻す。
+     */
+    bool isHiddenLeft(const datetime fromTime, const ElliotWaveLabelAnchor &fromAnchor,
+            const string fromText, const string fromFont, const int fromSize, DrawChartTextContext &fromContext) const {
+        if (fromAnchor.pointX >= 0 || fromText == ""
+                || (!fromAnchor.positioned && this.getLeftLimitX(fromTime) != fromAnchor.pointX)) {
+            return false;
+        }
+
+        uint textWidth = 0;
+        uint textHeight = 0;
+        if (!fromContext.prepareFont(fromFont, fromSize)
+                || !TextGetSize(fromText, textWidth, textHeight) || textWidth == 0) {
+            return false;
+        }
+
+        // DrawChartTextBoundsの中央アンカーと同じ丸めと余白を使う。
+        int rightWidth = ((int)textWidth + 1) / 2 + 2;
+
+        return fromAnchor.pointX < -rightWidth;
+    }
+
+    /**
      * 親情報を追加できるのは、画面内に実測した副次波の基準点だけ。
      */
     bool canShowParent(const bool fromEnabled, const string fromSubLabel,

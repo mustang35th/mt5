@@ -25,6 +25,7 @@ def viewport_fixture():
     body = source[source.index("struct ElliotWaveLabelAnchor"):source.rindex("};") + 2]
     body = body.replace("struct ElliotWaveLabelAnchor", "public class ElliotWaveLabelAnchor")
     body = body.replace("int pointX;", "public int pointX;").replace("bool positioned;", "public bool positioned;")
+    body = body.replace("TextGetSize(fromText, textWidth, textHeight)", "Fixture.Measure(out textWidth, out textHeight)")
     body = body.replace("class ElliotWaveLabelViewport {", "class ElliotWaveLabelViewport : MqlApi {")
     body = body.replace("&from", "from").replace("fromAnchor.pointX, pointY)", "out fromAnchor.pointX, out pointY)")
     body = body.replace("public:", "").replace("private:", "").replace("const ", "").replace("datetime ", "long ")
@@ -284,6 +285,7 @@ public class ElliotWaveLabelPosition {
  }
 }
 public class DrawChartTextContext {
+ public bool prepareFont(string font,int size){return true;}
  public int chartWidth=1000,measuredRightWidth;public bool loadChartWidth(){return true;}
  long cachedTime;double cachedPrice;int cachedX,cachedY;
  public bool loadPoint(long time,double price,out int x,out int y){
@@ -308,7 +310,7 @@ public class Item {public int color;public string text,tooltip;public double pri
 public class DrawWaveObjectCache {
  public Dictionary<string,Item> items=new Dictionary<string,Item>();
  public bool reuseLeftText(string name,string font,int color,int size,string text,long time,string tooltip,int pointX){
-  if(pointX>=-Fixture.rightWidth)return false;
+  if(!Fixture.reuse || pointX>=-Fixture.rightWidth)return false;
   addText(name,font,color,size,text,time,10,tooltip,52);return true;
  }
  public void addText(string name,string font,int color,int size,string text,long time,double price,string tooltip,int rightWidth){
@@ -340,6 +342,8 @@ public class Fixture : MqlApi {
  public static string StringFormat(string format,string value){return value;}
  ElliotWaveLabelViewport labelViewport=new ElliotWaveLabelViewport();
  public static int formatted,leftX=-1,vertical,fits,projections,rightWidth=52;
+ public static bool reuse=true,measureOk=true;
+ public static bool Measure(out uint width,out uint height){width=(uint)((rightWidth-2)*2-1);height=12;return measureOk;}
  public bool clampVertical;public int layoutHigherTimeFrameDisplayCount=3;
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
 ''' + draw + r'''
@@ -387,7 +391,11 @@ public class Fixture : MqlApi {
   fixture.reservedRightWidth=100;lastVisible=long.MaxValue;
   firstVisible=11800;leftX=-53;vertical=fits=0;Render(fixture,wave);
   Check(vertical==3 && fits==3 && fixture.waveObjectCache.items.Count==5,"skip only fully hidden cached labels");
-  leftX=-52;vertical=fits=0;Render(fixture,wave);
+  reuse=false;vertical=fits=0;Render(fixture,wave);
+  Check(vertical==3 && fits==3 && fixture.waveObjectCache.items.Count==3,"uncached hidden labels skip inverse conversion");
+  measureOk=false;vertical=fits=0;Render(fixture,wave);
+  Check(vertical==5 && fits==5,"measurement failure retains the original layout");
+  measureOk=true;leftX=-52;vertical=fits=0;Render(fixture,wave);reuse=true;
   Check(vertical==5 && fits==5,"scroll back to boundary recomputes positions");
   // Across two frames the first pass measures both edges and the next only projects the visible point.
   leftX=-53;lastVisible=11800;Render(fixture,wave);

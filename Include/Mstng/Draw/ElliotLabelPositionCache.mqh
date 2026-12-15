@@ -295,6 +295,12 @@ private:
         fromCacheable = false;
         if (this.timing != NULL && fromSlot < 0) {
             this.timing.labelCache.outside++;
+            if (fromX < 0 || fromX >= this.chartWidth) {
+                this.timing.labelCache.outsideX++;
+            }
+            if (fromTargetY < 0 || fromTargetY >= this.chartHeight) {
+                this.timing.labelCache.outsideY++;
+            }
         }
 
         int window = 0;

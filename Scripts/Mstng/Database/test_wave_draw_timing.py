@@ -115,13 +115,14 @@ public class Fixture : Api {
   clock+=4000;WaveDrawTiming.mark(timing,waveDrawElliot);
   clock+=900000;WaveDrawTiming.mark(timing,waveDrawHorizontal);
   Check(timing.total()==100000+152000+900000,"independent outer boundaries");
-  timing.labelCache.active=true;timing.labelCache.pointHits=7;
+  timing.labelCache.active=true;timing.labelCache.pointHits=7;timing.labelCache.outsideX=2;timing.labelCache.outsideY=3;
   timing.keepPeak();timing.begin(true);
   Check(!timing.labelCache.active && timing.labelCache.pointHits==0,"cache reset");
   WaveDrawTiming.mark(timing,waveDrawZigZag);
   clock+=5000;WaveDrawTiming.markLabel(timing,waveLabelPoint);
   WaveDrawTiming.mark(timing,waveDrawElliot);
   string text=timing.takeLog();
+  Check(text.Contains(" LabelOutside(outsideX=2 outsideY=3)"),"outside axes belong to peak");
   Check(text.Contains(" LabelCache(") && text.Contains(" pointHits=7 "),"cache belongs to peak");
   Check(text.Contains("elliotMs=152.0 horizontalMs=900.0"),"outer phase");
   Check(text.Contains("ElliotLabelDetail(prepareMs=10.0 lookupMs=3.0 pointMs=6.0 textMs=9.0 parentMs=12.0 verticalMs=15.0 measureMs=21.0 rightMs=42.0 registerMs=27.0 otherMs=7.0 higherMs=90.0 currentMs=45.0)"),"nested phases");
