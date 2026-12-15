@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -127,10 +128,12 @@ private:
      */
     void ensureProvider(const ZigZagElliotConfig &fromConfig, const M5ObservationHistoryStrength &fromStrength) {
         if (this.strengthProvider == NULL) {
+            CurrencyStrengthReadSettings settings;
+            settings.initialize(fromConfig);
             this.strengthProvider = new CurrencyStrengthRankDeltaHistoryProvider(
-                fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-                fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-                fromConfig.currencyStrengthVoteWeightMode, Util::isStrategyTester(),
+                settings.databaseFileName, settings.databaseSplitByYear,
+                settings.databaseUseCommonFolder, settings.databaseProfile,
+                settings.voteWeightMode, Util::isStrategyTester(),
                 fromStrength.baseCurrency, fromStrength.quoteCurrency);
         }
     }

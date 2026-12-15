@@ -10,6 +10,7 @@
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -43,11 +44,13 @@ public:
             return true;
         }
 
+        CurrencyStrengthReadSettings settings;
+        settings.initialize(fromConfig);
         this.rankDeltaBandHistory = new ZigZagElliotRankDeltaBandHistory(
-            fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-            fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-            fromConfig.currencyStrengthVoteWeightMode, !fromTimerMode, baseCurrency, quoteCurrency,
-            fromConfig.currencyStrengthRefreshSeconds);
+            settings.databaseFileName, settings.databaseSplitByYear,
+            settings.databaseUseCommonFolder, settings.databaseProfile,
+            settings.voteWeightMode, !fromTimerMode, baseCurrency, quoteCurrency,
+            settings.refreshSeconds);
         string suffix = StringFormat("%I64u", GetMicrosecondCount());
         this.rankDeltaRibbon = new DrawCurrencyStrengthRankDeltaRibbon(ChartID(), suffix, baseCurrency, quoteCurrency);
 

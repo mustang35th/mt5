@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from test_currency_strength_rank_display import read_settings_fixture
 from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
 from test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
@@ -59,15 +60,16 @@ public class ProviderFixture {
         body = body.replace('fullRefresh, changedStart, changed, true)', 'fullRefresh, ref changedStart, ref changed, true)')
         body = body.replace('fromRecords[i].strength = fromStrength;', 'fromRecords[i].strength = copyStrength(fromStrength);')
         body = body.replace('delete this.strengthProvider;', 'this.strengthProvider.Dispose();')
+        body = body.replace('CurrencyStrengthReadSettings settings;', 'var settings=new CurrencyStrengthReadSettings();')
         constructor = method(source, 'M5ObservationStrengthLoader').replace('NULL', 'null')
-        fixture = 'using System;\n' + m5_bar_time_fixture() + strength_fixture() + r'''
+        fixture = 'using System;\n' + m5_bar_time_fixture() + strength_fixture() + read_settings_fixture() + r'''
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class CurrencyStrengthCalculationProfile {
  public static bool isVoteWeightModeValid(int mode){return mode==0 || mode==1;}
 }
 public class ZigZagElliotConfig {
  public bool currencyStrengthEnabled=true,currencyStrengthDatabaseSplitByYear=true,currencyStrengthDatabaseUseCommonFolder=true;
- public int currencyStrengthDatabaseProfile=2,currencyStrengthVoteWeightMode=1;
+ public int currencyStrengthRefreshSeconds=15,currencyStrengthDatabaseProfile=2,currencyStrengthVoteWeightMode=1;
  public string currencyStrengthDatabaseFileName="yearly.sqlite";
 }
 public class M5ObservationHistoryRecord {public long barTime=3600;public M5ObservationHistoryStrength strength;}

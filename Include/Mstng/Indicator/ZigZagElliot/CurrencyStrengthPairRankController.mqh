@@ -18,6 +18,7 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -40,13 +41,6 @@ public:
         this.enabled = false;
         this.rankVisible = false;
         this.panelXDistance = 48;
-        this.refreshSeconds = 15;
-        this.databaseProfile =
-            CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
-        this.voteWeightMode = CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-        this.databaseFileName = "";
-        this.databaseSplitByYear = true;
-        this.databaseUseCommonFolder = true;
         this.resetState();
     }
 
@@ -77,16 +71,7 @@ public:
         this.rankVisible = fromConfig.currencyStrengthRankVisible;
         this.panelXDistance =
             fromConfig.currencyStrengthRankPanelXDistance;
-        this.refreshSeconds = fromConfig.currencyStrengthRefreshSeconds;
-        this.databaseProfile =
-            fromConfig.currencyStrengthDatabaseProfile;
-        this.voteWeightMode = fromConfig.currencyStrengthVoteWeightMode;
-        this.databaseFileName =
-            fromConfig.currencyStrengthDatabaseFileName;
-        this.databaseSplitByYear =
-            fromConfig.currencyStrengthDatabaseSplitByYear;
-        this.databaseUseCommonFolder =
-            fromConfig.currencyStrengthDatabaseUseCommonFolder;
+        this.settings.initialize(fromConfig);
         this.baseCurrency = SymbolInfoString(
             this.marketContext.symbolName,
             SYMBOL_CURRENCY_BASE
@@ -267,23 +252,8 @@ private:
     /** 順位パネルの右端からの距離。 */
     int panelXDistance;
 
-    /** DB再取得間隔秒。 */
-    int refreshSeconds;
-
-    /** DB参照プロファイル。 */
-    CurrencyStrengthRankDatabaseProfile databaseProfile;
-
-    /** 投票ウェイト方式。 */
-    CurrencyStrengthVoteWeightMode voteWeightMode;
-
-    /** DBファイル名。 */
-    string databaseFileName;
-
-    /** DBを年単位で分割する場合true。 */
-    bool databaseSplitByYear;
-
-    /** DBで共通フォルダを使用する場合true。 */
-    bool databaseUseCommonFolder;
+    /** 通貨強弱DBの参照設定。 */
+    CurrencyStrengthReadSettings settings;
 
     /** 基軸通貨。 */
     string baseCurrency;
@@ -356,7 +326,7 @@ private:
         this.pairRankDraw = new DrawCurrencyStrengthPairRank(
             0,
             this.panelXDistance,
-            this.voteWeightMode,
+            this.settings.voteWeightMode,
             this.marketContext.timeFrame
         );
 
@@ -388,7 +358,7 @@ private:
                 __FUNCTION__,
                 StringFormat(
                     "currency strength rank setting is invalid. file=%s base=%s quote=%s",
-                    this.databaseFileName,
+                    this.settings.databaseFileName,
                     this.baseCurrency,
                     this.quoteCurrency
                 )
@@ -410,7 +380,7 @@ private:
      * 順位と増減方向の取得に共通のDB名と通貨コードを確認する。
      */
     bool hasProviderSettings() const {
-        return this.databaseFileName != "" && this.baseCurrency != "" && this.quoteCurrency != "";
+        return this.settings.databaseFileName != "" && this.baseCurrency != "" && this.quoteCurrency != "";
     }
 
     /**
@@ -418,9 +388,9 @@ private:
      */
     bool createExecutionInfoProvider() {
         this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
-            this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
-            this.databaseProfile, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,
-            this.refreshSeconds, this.voteWeightMode);
+            this.settings.databaseFileName, this.settings.databaseSplitByYear, this.settings.databaseUseCommonFolder,
+            this.settings.databaseProfile, CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE,
+            this.settings.refreshSeconds, this.settings.voteWeightMode);
 
         return this.executionInfoProvider != NULL;
     }
@@ -430,9 +400,9 @@ private:
      */
     bool createGapDirectionProvider() {
         this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
-            this.databaseFileName, this.databaseSplitByYear, this.databaseUseCommonFolder,
-            this.databaseProfile, this.voteWeightMode, Util::isStrategyTester(),
-            this.baseCurrency, this.quoteCurrency, this.refreshSeconds);
+            this.settings.databaseFileName, this.settings.databaseSplitByYear, this.settings.databaseUseCommonFolder,
+            this.settings.databaseProfile, this.settings.voteWeightMode, Util::isStrategyTester(),
+            this.baseCurrency, this.quoteCurrency, this.settings.refreshSeconds);
 
         return this.gapDirectionProvider != NULL;
     }

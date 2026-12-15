@@ -9,6 +9,14 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
+def read_settings_fixture():
+    source = (DIRECTORY / 'CurrencyStrengthReadSettings.mqh').read_text(encoding='utf-8-sig')
+    body = syntax(source.split('struct CurrencyStrengthReadSettings {')[1].split('};')[0])
+    body = re.sub(r'CurrencyStrength(RankDatabaseProfile|VoteWeightMode)', 'int', body)
+    body = re.sub(r'^    (void|bool|string|int) ', r'    public \1 ', body, flags=re.M)
+    return 'public class CurrencyStrengthReadSettings {' + body + '}\n'
+
+
 def fixture():
     state = (DIRECTORY / 'CurrencyStrengthRankDisplayState.mqh').read_text(encoding='utf-8-sig')
     controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
@@ -181,9 +189,14 @@ public class Fixture {
  const string __FUNCTION__="createProvider";
  const int CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE=42;
  bool enabled=true,history,failRanks,failGap;
+ CurrencyStrengthReadSettings settings = new CurrencyStrengthReadSettings();
+ public class ZigZagElliotConfig {
+  public string currencyStrengthDatabaseFileName="ranks";
+  public bool currencyStrengthDatabaseSplitByYear=true,currencyStrengthDatabaseUseCommonFolder=false;
+  public int currencyStrengthDatabaseProfile=3,currencyStrengthRefreshSeconds=15,currencyStrengthVoteWeightMode=7;
+ }
  string databaseFileName="ranks",baseCurrency="EUR",quoteCurrency="JPY";
- bool databaseSplitByYear=true,databaseUseCommonFolder=false;
- int databaseProfile=3,refreshSeconds=15,voteWeightMode=7,rankCalls,gapCalls,errors;
+ int rankCalls,gapCalls,errors;
  object executionInfoProvider,gapDirectionProvider;
  Fixture gapRequirements {get{return this;}}
  Fixture logger {get{return this;}}
@@ -200,12 +213,14 @@ public class Fixture {
   gapCalls++;if(failGap)return null;return this;
  }
 '''
+        program += read_settings_fixture()
         for name in ('createProvider', 'hasProviderSettings', 'createExecutionInfoProvider', 'createGapDirectionProvider'):
             body = syntax(method(controller, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
             body = body.replace('new CurrencyStrengthRankGapDirectionProvider(', 'Gap(')
             program += ('void ' if name == 'createProvider' else 'bool ') + name + '(){' + body + '}'
         program += r'''
  void Verify(int ranks,int gaps,int failures){
+  settings.initialize(new ZigZagElliotConfig{currencyStrengthDatabaseFileName=databaseFileName});
   createProvider();
   if(rankCalls!=ranks || gapCalls!=gaps || errors!=failures)throw new Exception("unexpected provider calls");
  }
