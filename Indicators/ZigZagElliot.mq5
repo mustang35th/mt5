@@ -493,6 +493,28 @@ void applyDisplaySettings(ZigZagElliotConfig &fromConfig) {
 }
 
 /**
+ * 入力検証後の設定を通常版の共通設定と時間足別条件に反映する。
+ */
+void applyInputSettings(ZigZagElliotConfig &fromConfig) {
+    applyAlertSettings(fromConfig);
+    applyDatabaseSettings(fromConfig);
+    applyObservationSettings(fromConfig);
+    applyEntrySettings(fromConfig);
+    applyStrengthSettings(fromConfig);
+    applyDisplaySettings(fromConfig);
+}
+
+/**
+ * 初期化失敗時と終了時にコントローラーを一度だけ解放する。
+ */
+void releaseZigZagElliotController() {
+    if (gController != NULL) {
+        delete gController;
+        gController = NULL;
+    }
+}
+
+/**
  * インジケータを初期化する。
  *
  * @return 初期化結果
@@ -508,12 +530,7 @@ int OnInit() {
     }
 
     ZigZagElliotConfig config;
-    applyAlertSettings(config);
-    applyDatabaseSettings(config);
-    applyObservationSettings(config);
-    applyEntrySettings(config);
-    applyStrengthSettings(config);
-    applyDisplaySettings(config);
+    applyInputSettings(config);
 
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();
@@ -528,8 +545,7 @@ int OnInit() {
     );
 
     if (initializeResult != INIT_SUCCEEDED) {
-        delete gController;
-        gController = NULL;
+        releaseZigZagElliotController();
     }
 
     return initializeResult;
@@ -541,10 +557,7 @@ int OnInit() {
  * @param reason 終了理由
  */
 void OnDeinit(const int reason) {
-    if (gController != NULL) {
-        delete gController;
-        gController = NULL;
-    }
+    releaseZigZagElliotController();
 }
 
 /**

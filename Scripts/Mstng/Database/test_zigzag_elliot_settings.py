@@ -9,6 +9,21 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
 class SettingsTests(unittest.TestCase):
+    def test_input_application_and_controller_release_order(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        init = method(indicator, 'OnInit')
+        order = [init.index(token) for token in (
+            'validateInputs(', 'applyInputSettings(config);', 'new ZigZagElliotController()',
+            'gController.initialize(', 'if (initializeResult != INIT_SUCCEEDED)', 'releaseZigZagElliotController();')]
+        self.assertEqual(order, sorted(order))
+        settings = method(indicator, 'applyInputSettings')
+        self.assertEqual(re.findall(r'apply(\w+)Settings\(fromConfig\);', settings),
+                         ['Alert', 'Database', 'Observation', 'Entry', 'Strength', 'Display'])
+        self.assertIn('releaseZigZagElliotController();', method(indicator, 'OnDeinit'))
+        self.assertRegex(method(indicator, 'releaseZigZagElliotController'),
+                         r'if \(gController != NULL\)\s*\{\s*delete gController;\s*gController = NULL;\s*\}')
+        self.assertEqual(indicator.count('delete gController;'), 1)
+
     def test_default_groups_initialize_each_field_once(self):
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
         groups = re.findall(r'this\.(initialize\w+Defaults)\(\);', method(config, 'ZigZagElliotConfig'))

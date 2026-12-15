@@ -630,7 +630,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 self.assertNotRegex(initialize, rf"{config_name}\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode\s*=")
                 compact = re.sub(r"\s+", "", initialize)
                 if path == "Indicators/ZigZagElliot.mq5":
-                    self.assertIn("applyEntrySettings(config);", compact)
+                    self.assertIn("applyInputSettings(config);", compact)
+                    self.assertIn("applyEntrySettings(fromConfig);", method(source, "applyInputSettings"))
                     entry = code_only(method(source, "applyEntrySettings"))
                     self.assertNotRegex(entry, r"fromConfig\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode\s*=")
                     compact = re.sub(r"\s+", "", entry)
@@ -707,7 +708,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertRegex(code_only(indicator), r"const\s+double\s+m15H4MaxFibonacciExpansionPercent\s*=\s*0\.0\s*;")
         self.assertRegex(code_only(indicator), r"input\([^;]*\)\s*double\s+m15H1MaxFibonacciExpansionPercent\s*=\s*161\.8\s*;")
         initialize = re.sub(r"\s+", "", code_only(method(indicator, "OnInit")))
-        self.assertIn("applyEntrySettings(config);", initialize)
+        self.assertIn("applyInputSettings(config);", initialize)
+        self.assertIn("applyEntrySettings(fromConfig);", method(indicator, "applyInputSettings"))
         entry = re.sub(r"\s+", "", code_only(method(indicator, "applyEntrySettings")))
         self.assertIn("fromConfig.m15H4MaxFibonacciExpansionPercent=m15H4MaxFibonacciExpansionPercent;", entry)
         self.assertIn("fromConfig.m15H1MaxFibonacciExpansionPercent=m15H1MaxFibonacciExpansionPercent;", entry)
@@ -764,7 +766,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 if name == "Mtf3In3AlertController":
                     indicator = self.read("Indicators/ZigZagElliot.mq5")
                     entry = code_only(method(indicator, "OnInit"))
-                    self.assertLess(entry.index("applyEntrySettings(config);"), entry.index("gController.initialize("))
+                    self.assertLess(entry.index("applyInputSettings(config);"), entry.index("gController.initialize("))
                     policy = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotTimeFramePolicy.mqh")
                     self.assertEqual(code_only(method(policy, "apply")).count("fromConfig.applyH1EntryPolicy();"), 1)
                     main = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh")
