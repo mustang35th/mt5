@@ -33,6 +33,7 @@ def syntax(source):
     source = re.sub(r"\b(int|bool|long)\s+(\w+)\[\]\s*=\s*\{", r"\1[] \2 = new \1[] {", source)
     source = re.sub(r"\b(int|bool|long)\s+(\w+)\[\]\s*;", r"\1[] \2 = new \1[0];", source)
     source = re.sub(r"\b(int|bool|long)\s+(\w+)\[(\d+)\]\s*;", r"\1[] \2 = new \1[\3];", source)
+    source = re.sub(r"\b(ElliotSeriesRequestState) (\w+)\[\];", r"\1[] \2 = new \1[0];", source)
     source = re.sub(r"ArrayResize\(([^,]+),", r"ArrayResize(ref \1,", source)
     source = re.sub(r"ArrayCopy\(([^,]+),", r"ArrayCopy(ref \1,", source)
     source = re.sub(r"(ElliotTimeFrameRange\.build\([^;]+?,\s*)(this\.\w+)(\s*\))", r"\1ref \2\3", source)
@@ -40,6 +41,14 @@ def syntax(source):
     source = source.replace("this.marketContext = fromMarketContext;",
                             "this.marketContext = new MarketContext(fromMarketContext.symbolName,fromMarketContext.timeFrame);")
     return source
+
+
+def struct_fixture(source, name):
+    """Keep value semantics for MQL structures, including array elements."""
+    opening = source.index("{", source.index("struct " + name))
+    body = syntax(source[opening + 1:block_end(code_only(source), opening)])
+    body = re.sub(r"^    (?=(?:bool|long|int|void|string) )", "    public ", body, flags=re.M)
+    return "public struct " + name + " {\n" + body + "\n}\n"
 
 
 def class_fixture(source, name):
@@ -79,7 +88,11 @@ public class MqlApi {
         CurrentTime=1795500000;BarTime=1795500000;
     }
     public static int ArraySize<T>(T[] array) { return array.Length; }
-    public static int ArrayResize<T>(ref T[] array,int count) { Array.Resize(ref array,count);return count; }
+    public static bool FailRequestAllocation;
+    public static int ArrayResize<T>(ref T[] array,int count) {
+        if(FailRequestAllocation && count>0 && typeof(T)==typeof(ElliotSeriesRequestState)) return -1;
+        Array.Resize(ref array,count);return count;
+    }
     public static void ArrayInitialize<T>(T[] array,T value) { for(int i=0;i<array.Length;i++) array[i]=value; }
     public static int ArrayCopy<T>(ref T[] target,T[] source) { target=(T[])source.Clone();return source.Length; }
     public static int Bars(string symbol,int frame) { Calls.Add("bars:"+symbol+":"+frame);return BarCounts[frame]; }
@@ -134,7 +147,9 @@ def production_fixture():
     source += class_fixture((ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig"), "ElliotTimeFrameRange")
     progress = DIRECTORY / "ElliotHistoryWarmUpProgress.mqh"
     source += class_fixture(progress.read_text(encoding="utf-8-sig"), "ElliotHistoryWarmUpProgress")
-    source += class_fixture(READINESS.read_text(encoding="utf-8-sig"), "ElliotHistoryReadiness").replace(
+    readiness = READINESS.read_text(encoding="utf-8-sig")
+    source += struct_fixture(readiness, "ElliotSeriesRequestState")
+    source += class_fixture(readiness, "ElliotHistoryReadiness").replace(
         "ElliotHistoryWarmUpProgress warmUpProgress;", "ElliotHistoryWarmUpProgress warmUpProgress=new ElliotHistoryWarmUpProgress();")
     return source
 
@@ -246,6 +261,17 @@ class ElliotHistoryReadinessTests(unittest.TestCase):
         Check(!readiness.isReady(logger) && Logs.Last().Contains("progress=49%") && Logs.Last().Contains("bottleneck=W1"),"bottleneck uses precise ratio, not tied integer percentage");
         foreach(int frame in Periods) BarCounts[frame]=1000000;
         Check(readiness.isReady(logger) && Logs.Last().Contains("progress=100%"),"excess history caps progress at 100 percent");
+        ''')
+
+    def test_request_allocation_failure_blocks_history_until_reinitialized(self):
+        self.execute(r'''
+        ElliotHistoryReadiness readiness=Create();
+        FailRequestAllocation=true;
+        Check(!readiness.initialize(new MarketContext("EURUSD",PERIOD_M5),false),"request state allocation failed");
+        readiness.requestHistory();
+        Check(!readiness.isReady(logger) && Calls.Count==0,"no series access without request states");
+        FailRequestAllocation=false;
+        Check(readiness.initialize(new MarketContext("EURUSD",PERIOD_M5),false) && readiness.isReady(logger),"new initialization recovers");
         ''')
 
     def test_reset_and_reinitialize_discard_prior_progress_requests_and_range(self):

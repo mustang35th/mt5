@@ -16,6 +16,41 @@
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
 /**
+ * 未同期の価格系列を最後に再要求した表示足を記録する。
+ * 時刻を取得できない場合も、未要求と時刻0での要求済みを区別する。
+ */
+struct ElliotSeriesRequestState {
+    /** 同期後に履歴を再要求した場合true。 */
+    bool requested;
+
+    /** 再要求時の表示足の開始時刻。 */
+    datetime barTime;
+
+    /**
+     * 初期化時と同期確認時に次の再要求を許可する。
+     */
+    void reset() {
+        this.requested = false;
+        this.barTime = 0;
+    }
+
+    /**
+     * 同じ表示足ですでに再要求済みか判定する。
+     */
+    bool isRequested(const datetime fromBarTime) {
+        return this.requested && this.barTime == fromBarTime;
+    }
+
+    /**
+     * 履歴を再要求した表示足を記録する。
+     */
+    void record(const datetime fromBarTime) {
+        this.requested = true;
+        this.barTime = fromBarTime;
+    }
+};
+
+/**
  * 通常版ZigZagElliotの分析履歴の同期・必要本数・取得要求を管理する。
  * 分析や処理済み時刻は扱わず、ログの識別名と出力条件は従来のController形式を維持する。
  */
@@ -48,10 +83,14 @@ public:
         }
 
         int analysisTimeFrameCount = ArraySize(this.analysisTimeFrames);
-        ArrayResize(this.seriesWarmUpRequested, analysisTimeFrameCount);
-        ArrayResize(this.seriesWarmUpRequestBarTimes, analysisTimeFrameCount);
-        ArrayInitialize(this.seriesWarmUpRequested, false);
-        ArrayInitialize(this.seriesWarmUpRequestBarTimes, 0);
+        if (ArrayResize(this.seriesRequests, analysisTimeFrameCount) != analysisTimeFrameCount) {
+            return false;
+        }
+
+        for (int i = 0; i < analysisTimeFrameCount; i++) {
+            this.seriesRequests[i].reset();
+        }
+
         this.initialized = true;
 
         return true;
@@ -66,8 +105,7 @@ public:
         this.warmUpProgress.reset();
         this.unsynchronizedTimeFrame = PERIOD_CURRENT;
         ArrayResize(this.analysisTimeFrames, 0);
-        ArrayResize(this.seriesWarmUpRequested, 0);
-        ArrayResize(this.seriesWarmUpRequestBarTimes, 0);
+        ArrayResize(this.seriesRequests, 0);
     }
 
     /**
@@ -148,11 +186,8 @@ private:
     /** MN1から表示足までの分析対象時間足。 */
     ENUM_TIMEFRAMES analysisTimeFrames[];
 
-    /** 分析対象足ごとに未同期系列を再要求済みの場合true。 */
-    bool seriesWarmUpRequested[];
-
-    /** 分析対象足ごとの未同期系列を再要求した表示足バー時刻。 */
-    datetime seriesWarmUpRequestBarTimes[];
+    /** 分析対象の時間足ごとの再要求状態。 */
+    ElliotSeriesRequestState seriesRequests[];
 
     /**
      * 全時間足の同期状態を確認し、最初の未同期足を進捗表示用に保持する。
@@ -177,7 +212,7 @@ private:
                     timeFrame
                 )) {
                 if (isTesterWarmUp) {
-                    this.seriesWarmUpRequested[i] = false;
+                    this.seriesRequests[i].reset();
                 }
 
                 continue;
@@ -190,15 +225,13 @@ private:
 
             isSynchronized = false;
 
-            if (isTesterWarmUp && this.seriesWarmUpRequested[i]
-                    && this.seriesWarmUpRequestBarTimes[i] == currentBarTime) {
+            if (isTesterWarmUp && this.seriesRequests[i].isRequested(currentBarTime)) {
                 continue;
             }
 
             this.requestSeriesHistory(timeFrame);
             if (isTesterWarmUp) {
-                this.seriesWarmUpRequested[i] = true;
-                this.seriesWarmUpRequestBarTimes[i] = currentBarTime;
+                this.seriesRequests[i].record(currentBarTime);
             }
 
             if (shouldLogNotReady) {
