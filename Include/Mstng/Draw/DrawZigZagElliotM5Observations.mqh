@@ -169,12 +169,23 @@ public:
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
         this.drawingSucceeded = markersFinished && this.drawingSucceeded;
 
+        this.overlayChanged = false;
         this.syncSavedPanel(fromRecords, selectedIndex, fromDigits);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPanel, phaseStarted);
-        this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true);
+        if (this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true)) {
+            this.overlayChanged = true;
+        }
+
         M5ObservationDrawTiming::record(fromTiming, markerHover, phaseStarted);
 
         return this.drawingSucceeded;
+    }
+
+    /**
+     * 正常に描画を終えた回のうち、画面に反映する変更があった場合true。
+     */
+    bool needsRedraw() {
+        return this.overlayChanged || this.markerObjects.hasChanges();
     }
 
     /**
@@ -341,6 +352,9 @@ private:
 
     /** 今回の描画中にオブジェクト設定が成功している場合true。 */
     bool drawingSucceeded;
+
+    /** 今回のマーカー描画に伴ってパネルまたはホバーの反映が必要な場合true。 */
+    bool overlayChanged;
 
     /**
      * 描画後に一度だけX座標順を確認し、マウス移動時の探索方法を決める。
@@ -551,6 +565,7 @@ private:
         }
 
         // 現在値・DBアラートの更新は各表示元に任せ、前面化と失敗時の再試行は反映する。
+        this.overlayChanged = this.panel.isDrawPending();
         this.panel.endDrawBatch();
     }
 

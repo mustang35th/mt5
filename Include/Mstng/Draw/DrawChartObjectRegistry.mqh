@@ -51,6 +51,7 @@ public:
         this.cacheProperties = fromCacheProperties;
         this.currentIndex = -1;
         this.createdObjects = false;
+        this.propertiesChanged = false;
         this.auditIndex = 0;
         this.auditTick = 0;
         this.auditPrepared = false;
@@ -73,6 +74,7 @@ public:
         this.hidden = fromHidden;
         this.currentIndex = -1;
         this.createdObjects = false;
+        this.propertiesChanged = false;
         for (int i = 0; i < ArraySize(this.used); i++) {
             this.used[i] = false;
         }
@@ -260,6 +262,7 @@ public:
             return false;
         }
 
+        this.propertiesChanged = true;
         if (slot < ArraySize(this.properties[index].integerProperties)) {
             this.properties[index].integerProperties[slot] = fromProperty;
             this.properties[index].integerValues[slot] = fromValue;
@@ -297,6 +300,7 @@ public:
             return false;
         }
 
+        this.propertiesChanged = true;
         if (slot < ArraySize(this.properties[index].stringProperties)) {
             this.properties[index].stringProperties[slot] = fromProperty;
             this.properties[index].stringValues[slot] = fromValue;
@@ -316,11 +320,15 @@ public:
         int nextAuditIndex = this.auditIndex;
         for (int i = 0; i < ArraySize(this.names); i++) {
             bool keep = this.used[i];
-            if (!keep && ObjectFind(this.chartId, this.names[i]) >= 0
-                    && !ObjectDelete(this.chartId, this.names[i])) {
-                success = false;
-                keep = true;
+            if (!keep && ObjectFind(this.chartId, this.names[i]) >= 0) {
+                if (ObjectDelete(this.chartId, this.names[i])) {
+                    this.propertiesChanged = true;
+                } else {
+                    success = false;
+                    keep = true;
+                }
             }
+
             if (keep) {
                 this.names[count] = this.names[i];
                 this.used[count] = this.used[i];
@@ -393,6 +401,7 @@ public:
         ArrayFree(this.properties);
         this.currentIndex = -1;
         this.createdObjects = false;
+        this.propertiesChanged = false;
         this.auditIndex = 0;
         this.auditTick = 0;
         this.auditPrepared = false;
@@ -403,6 +412,11 @@ public:
      * finish後も保持し、プロパティ変更だけでは表示順の変更と判定しない。
      */
     bool hasCreatedObjects() { return this.createdObjects; }
+
+    /**
+     * beginからfinishまでに作成・書込・削除を送信したか返す。
+     */
+    bool hasChanges() { return this.createdObjects || this.propertiesChanged; }
 
     /**
      * 所有する名前がない場合trueを返す。
@@ -433,6 +447,9 @@ private:
 
     /** 今回の描画で新規作成・復元要求が成功した場合true。 */
     bool createdObjects;
+
+    /** 今回の描画でプロパティを書き込んだか、不要な要素を削除した場合true。 */
+    bool propertiesChanged;
 
     /** 分散存在確認を再開する位置。 */
     int auditIndex;
@@ -527,7 +544,9 @@ private:
      * 通常の差分経路以外でも、設定失敗した要素を次回に確認し直す。
      */
     bool recordWriteResult(const string fromName, const bool fromSucceeded) {
-        if (!fromSucceeded && this.cacheProperties) {
+        if (fromSucceeded) {
+            this.propertiesChanged = true;
+        } else if (this.cacheProperties) {
             int index = this.findName(fromName);
             if (index >= 0) {
                 this.properties[index].existenceReady = false;

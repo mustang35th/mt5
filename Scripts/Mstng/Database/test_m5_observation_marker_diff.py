@@ -12,7 +12,7 @@ from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, re
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "draw", "prepareMarkerDraw", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
+            "draw", "needsRedraw", "prepareMarkerDraw", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
             "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition",
             "prepareMarkerSearch", "showRecord", "clearHover"))
@@ -42,6 +42,7 @@ public class M5ObservationHistoryRecord {
 }
 public class SavedData { public bool canPrevious,canNext;public long savedTime,id;public string hint="",strengthStatus="",symbol="";public int strength,digits,frame; }
 public class Panel {
+ public bool pending;public bool isDrawPending(){return pending;}
  public bool saved;public long time;public int frontRequests,updates,draws;
  public bool isSavedMode(){return saved;}public long getSavedAlertId(){return 0;}
  public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
@@ -67,7 +68,7 @@ public class Fixture : MqlApi {
  HoverStub hover=new HoverStub();
  Panel panel=new Panel();
  public int chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
- bool drawingSucceeded=true,failRates;
+ bool drawingSucceeded=true,failRates,overlayChanged,hoverChanged;
  ulong coordinateDelay;
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
  long latest,failedPoint;
@@ -82,7 +83,7 @@ public class Fixture : MqlApi {
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  bool canNext;
  void updatePanelNavigation(M5ObservationHistoryRecord[] rows){savedPanelCache.data.canNext=canNext;savedPanelCache.data.hint="navigate";}
- bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows,bool refresh=false){return false;}
+ bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows,bool refresh=false){return hoverChanged;}
  static int waveColor(int frame){return frame;}
  int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
   if(failRates)return -1;
@@ -101,11 +102,14 @@ public class Fixture : MqlApi {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
-  Check(draw(rows,"ready",5),"initial draw");
+  Check(draw(rows,"ready",5) && needsRedraw(),"initial draw");
   Check(panel.frontRequests==1,"new markers bring the panel above them once");
   var first=Objects["Saved-Marker-3600"];var second=Objects["Saved-Marker-3900"];
   ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);
-  ResetCounts();Check(draw(rows,"ready",5),"repeat draw");
+  ResetCounts();Check(draw(rows,"ready",5) && !needsRedraw(),"repeat draw");
+  panel.pending=true;Check(draw(rows,"ready",5) && needsRedraw(),"pending panel flush");panel.pending=false;
+  hoverChanged=true;Check(draw(rows,"ready",5) && needsRedraw(),"hover refresh");hoverChanged=false;
+  Check(draw(rows,"ready",5) && !needsRedraw(),"no stale redraw request");
   Check(CreateCalls==0 && DeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,"unchanged pass sends no marker writes");
   Check(panel.frontRequests==1 && panel.draws==0,"unchanged markers skip current panel");
   Check(ReferenceEquals(first,Objects["Saved-Marker-3600"]),"identity retained");
@@ -131,7 +135,7 @@ public class Fixture : MqlApi {
   Check(draw(rows,"ready",5) && first.texts[OBJPROP_TEXT]=="?" && second.texts[OBJPROP_TEXT]=="○","missing and non-applicable markers");
   rows[0].id=2;rows[0].correctionState="";
   ResetCounts();Check(draw(new[]{rows[1]},"ready",5),"trim window");
-  Check(DeleteCalls==1 && !Objects.ContainsKey("Saved-Marker-3600") && ReferenceEquals(second,Objects["Saved-Marker-3900"]),"only departed marker removed");
+  Check(needsRedraw() && DeleteCalls==1 && !Objects.ContainsKey("Saved-Marker-3600") && ReferenceEquals(second,Objects["Saved-Marker-3900"]),"only departed marker removed");
   Check(markerIndexes[0]==0 && markerCount==1,"index changes with record array");
   Check(panel.frontRequests==1,"record arrival and marker deletion preserve panel generation");
   failRates=true;Check(draw(rows,"waiting",5) && markerCount==0,"rates failure has no stale hits");
@@ -140,7 +144,7 @@ public class Fixture : MqlApi {
   Check(panel.frontRequests==2,"recreated markers restore panel foreground");
   FailSetName="Saved-Marker-3600";FailSetProperty=OBJPROP_COLOR;rows[0].frames[6]=77;
   Check(!draw(rows,"ready",5),"write failure propagated");
-  FailSetName="";Check(draw(rows,"ready",5) && Objects["Saved-Marker-3600"].numbers[OBJPROP_COLOR]==77,"write retry");
+  FailSetName="";Check(draw(rows,"ready",5) && needsRedraw() && Objects["Saved-Marker-3600"].numbers[OBJPROP_COLOR]==77,"write retry");
   Check(panel.frontRequests==2,"property retry alone does not recreate panel");
   ObjectDelete(0,"Saved-Marker-3600");DrawChartObjectRegistry.registryTick+=8000;
   Check(draw(rows,"ready",5) && Objects.ContainsKey("Saved-Marker-3600"),"deleted marker restored at audit");

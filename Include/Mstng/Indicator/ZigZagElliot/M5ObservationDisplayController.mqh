@@ -176,8 +176,12 @@ public:
         if (this.drawer != NULL) {
             this.updateSavedCorrection();
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
-            this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
-            DrawChartRedrawBatch::request(0);
+            bool success = this.drawer.draw(this.records, this.status, this.marketContext.digits, this.updateTiming.getDrawTiming());
+            // 準備失敗で旧マーカーを消した場合や、一部だけ反映した場合も描画を要求する。
+            if (!success || this.drawer.needsRedraw()) {
+                DrawChartRedrawBatch::request(0);
+            }
+
             this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         }
     }

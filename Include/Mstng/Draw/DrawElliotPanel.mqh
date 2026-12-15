@@ -257,6 +257,11 @@ public:
     }
 
     /**
+     * 保留中の描画要求または前回失敗した描画の再試行がある場合true。
+     */
+    bool isDrawPending() const { return this.drawPending; }
+
+    /**
      * 最外の更新区間を抜けた時だけ保留した描画を反映する。
      */
     bool endDrawBatch() {
