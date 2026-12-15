@@ -333,6 +333,7 @@ public class Controller : Api {
  Controller barDiagnostics {get{return this;}}
  public long processed,fallbackBar;public ulong fallbackGap;public int fallbackCalls;
  long getLastProcessedTime(){return processed;}
+ Controller attemptStats {get{return this;}}
  void beginFallback(){}
  void recordFallback(long bar,ulong gap,string state,Dependency log){fallbackCalls++;fallbackBar=bar;fallbackGap=gap;}
  public Stats updateTimingStats=new Stats();

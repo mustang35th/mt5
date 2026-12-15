@@ -510,6 +510,7 @@ public class Fixture : Api {
   }
  }
  DecisionTrace barDiagnostics=new DecisionTrace();
+ DecisionTrace attemptStats=new DecisionTrace();
  class Panel {public int comparisonInvalidations;}
  Panel elliotPanel=new Panel();
  class ZigZagElliotLivePanelController {

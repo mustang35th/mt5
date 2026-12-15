@@ -48,8 +48,8 @@ public class ChartController {
 public class Fixture {
  bool timerMode=true;
  const string __FUNCTION__="logTimingDiagnostics";const int stageLogOutput=5;
- class BarDiagnostics { public string takeAttemptLog(long chart){return " chart="+chart;} }
- BarDiagnostics barDiagnostics=new BarDiagnostics();
+ class AttemptStats { public string takeAttemptLog(long chart){return " chart="+chart;} }
+ AttemptStats attemptStats=new AttemptStats();
  long ChartID(){return 12;}
  UpdateTimingStats updateTimingStats=new UpdateTimingStats();
  ZigZagElliotTimingDiagnostics timingDiagnostics=new ZigZagElliotTimingDiagnostics();
