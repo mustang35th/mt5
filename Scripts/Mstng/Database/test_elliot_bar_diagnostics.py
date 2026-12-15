@@ -18,6 +18,7 @@ def fixture():
     body = body.replace("Logger &", "Logger ").replace("datetime &fromTimes[]", "long[] fromTimes")
     body = body.replace("datetime ", "long ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
+    body = body.replace("this.firstSkipped, this.lastSkipped", "ref this.firstSkipped, ref this.lastSkipped")
     body = body.replace("__FUNCTION__", '"diagnostic"')
     policy = "public class ElliotUpdateStatus : Api {"
     for result_type, name in (("bool", "shouldMarkProcessed"), ("bool", "shouldRetryM1"), ("string", "getText")):
@@ -46,6 +47,11 @@ public class Fixture:Api {
   barDiagnostics.recordDecision(prior,bar,state,logger);
  }
  public string Run(){
+  long first=0,last=0;
+  Check(!ElliotPendingBarRange.resolveSkipped(new long[]{60,120},60,120,2,ref first,ref last),"short history");
+  Check(!ElliotPendingBarRange.resolveSkipped(new long[]{60,120,180},60,240,2,ref first,ref last),"stale current bar");
+  Check(!ElliotPendingBarRange.resolveSkipped(new long[]{60,180,120,240},60,240,3,ref first,ref last),"reversed endpoints");
+  Check(ElliotPendingBarRange.countPending(new long[0],60)==-1,"empty history");
   var lines=logger.lines;
   barDiagnostics.reset();
   observe(0,60,new long[]{60});result(0,60,updateNewBar);

@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_GAP_ACTIVITY_MQH
 #define MSTNG_ZIGZAG_ELLIOT_GAP_ACTIVITY_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\ElliotPendingBarRange.mqh>
+
 /**
  * 通常Timerの間にOnCalculateで観測したティック出来高と未処理足を記録する。
  * チャートの入力配列だけを参照し、履歴要求や売買判定は行わない。
@@ -48,7 +50,7 @@ public:
         }
 
         if (fromPrevious <= 0 || fromBar != this.lastBar || fromProcessed != this.lastProcessed) {
-            this.pendingBars = this.countPending(fromTimes, fromProcessed);
+            this.pendingBars = ElliotPendingBarRange::countPending(fromTimes, fromProcessed);
             this.lastProcessed = fromProcessed;
         }
 
@@ -66,7 +68,7 @@ public:
                 if (fromBar == this.lastBar && volume >= this.lastVolume) {
                     this.tickDelta += volume - this.lastVolume;
                 } else if (fromBar > this.lastBar && fromTotal > 1
-                        && this.timeAt(fromTimes, 1) == this.lastBar && fromVolumes[index + step] >= this.lastVolume) {
+                        && ElliotPendingBarRange::timeAt(fromTimes, 1) == this.lastBar && fromVolumes[index + step] >= this.lastVolume) {
                     this.tickDelta += fromVolumes[index + step] - this.lastVolume + volume;
                 } else {
                     this.tickDelta = -1;
@@ -118,48 +120,6 @@ private:
 
     /** 区間内のティック出来高増分。 */
     long tickDelta;
-
-    /**
-     * 最新足を0として、入力配列の向きに合わせて時刻を取得する。
-     */
-    datetime timeAt(const datetime &fromTimes[], const int fromShift) {
-        if (ArrayGetAsSeries(fromTimes)) {
-            return fromTimes[fromShift];
-        }
-
-        return fromTimes[ArraySize(fromTimes) - 1 - fromShift];
-    }
-
-    /**
-     * 休場を本数に含めないよう処理済み足の位置を検索する。履歴に無い場合は推定しない。
-     */
-    int countPending(const datetime &fromTimes[], const datetime fromProcessed) {
-        if (fromProcessed <= 0) {
-            return -1;
-        }
-
-        if (this.timeAt(fromTimes, 0) == fromProcessed) {
-            return 0;
-        }
-
-        int left = 1;
-        int right = ArraySize(fromTimes) - 1;
-        while (left <= right) {
-            int middle = left + (right - left) / 2;
-            datetime bar = this.timeAt(fromTimes, middle);
-            if (bar == fromProcessed) {
-                return middle;
-            }
-
-            if (bar > fromProcessed) {
-                left = middle + 1;
-            } else {
-                right = middle - 1;
-            }
-        }
-
-        return -1;
-    }
 };
 
 #endif // MSTNG_ZIGZAG_ELLIOT_GAP_ACTIVITY_MQH

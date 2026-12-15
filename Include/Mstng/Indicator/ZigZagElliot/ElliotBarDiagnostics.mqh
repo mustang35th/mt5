@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_BAR_DIAGNOSTICS_MQH
 #define MSTNG_ELLIOT_BAR_DIAGNOSTICS_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\ElliotPendingBarRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -51,24 +52,8 @@ public:
             return;
         }
 
-        int total = ArraySize(fromTimes);
-        if (fromPending >= total) {
-            this.pending = -1;
-            return;
-        }
-
-        int newest = total - 1;
-        int step = -1;
-        if (ArrayGetAsSeries(fromTimes)) {
-            newest = 0;
-            step = 1;
-        }
-
-        this.firstSkipped = fromTimes[newest + (fromPending - 1) * step];
-        this.lastSkipped = fromTimes[newest + step];
-        if (fromTimes[newest] != fromCurrent || fromTimes[newest + fromPending * step] != fromPrevious
-                || this.firstSkipped <= fromPrevious || this.firstSkipped > this.lastSkipped
-                || this.lastSkipped >= fromCurrent) {
+        if (!ElliotPendingBarRange::resolveSkipped(fromTimes, fromPrevious, fromCurrent, fromPending,
+                this.firstSkipped, this.lastSkipped)) {
             this.pending = -1;
             return;
         }
