@@ -293,6 +293,9 @@ public class Lookup {
         path = ROOT/'Include/Mstng/Indicator/ZigZagElliot/M5ObservationSavedCorrection.mqh'
         source = path.read_text(encoding='utf-8-sig')
         update = panel.syntax(method(source, 'update'))
+        builder = path.with_name('M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
+        comparison = observation.extracted_methods(builder, ('prepare', 'databaseError', 'waitingVerification', 'applyReadResult'))
+        comparison = comparison.replace('(ENUM_TIMEFRAMES)', '(int)')
         state = path.with_name('M5ObservationCorrectionCacheState.mqh').read_text(encoding='utf-8-sig')
         methods = observation.extracted_methods(state, ('invalidate', 'matches', 'isExpired', 'beginAttempt'))
         invalidate = panel.syntax(method(source, 'invalidate'))
@@ -303,6 +306,15 @@ public class ZigZagElliotM5ObservationHistoryReader {}
 public class M5ObservationReadSource {
  public string symbol="USDJPY",fileName="obs",mode="TESTER",correctionFile="correction";
  public bool useCommonFolder=true;
+}
+public class ZigZagElliotCorrectionRecord {
+ public string reason,state;
+ public int originalDirection,correctedDirection,correctionTimeFrame;
+ public ElliotPanelData original=new ElliotPanelData(),corrected=new ElliotPanelData();
+}
+public class M5ObservationComparisonBuilder:MqlApi {
+ class TimeUtil {public static string convertTimeFrameToString(int frame){return frame==15?"M15":"?";}}
+''' + comparison + r'''
 }
 public class CachedReader:MqlApi {
  const int FILE_COMMON=1;
@@ -329,6 +341,20 @@ public class CachedReader:MqlApi {
   var source=new M5ObservationReadSource();
   var cache=new CachedReader();var reader=new ZigZagElliotM5ObservationHistoryReader();var view=new DrawElliotPanel(0,"cache-");
   var record=new M5ObservationHistoryRecord{id=1,runId=2,barTime=300,snapshotHash="one"};now=100;
+  var result=new ElliotPanelComparisonData();
+  var correction=new ZigZagElliotCorrectionRecord{state="APPLIED",correctionTimeFrame=15,originalDirection=1,correctedDirection=0};
+  if(!M5ObservationComparisonBuilder.prepare(record,source.symbol,result))throw new Exception("valid key");
+  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+  if(!result.available || result.correctionTimeFrame!=15 || result.reason!="補正あり M15 BUY → SELL / 観測専用：ENTRY未判定")
+   throw new Exception("saved comparison direction");
+  M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
+  correction.state="INPUT_INVALID";
+  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+  if(result.available || result.correctionTimeFrame!=0 || !result.reason.StartsWith("補正判定不能"))throw new Exception("stale comparison");
+  M5ObservationComparisonBuilder.applyReadResult(0,correction,result);
+  if(!result.reason.StartsWith("補正記録なし"))throw new Exception("missing record");
+  M5ObservationComparisonBuilder.applyReadResult(-1,correction,result);
+  if(!result.reason.StartsWith("補正DBの読込失敗"))throw new Exception("read error");
   var saved=new ElliotPanelData{symbolName="USDJPY",savedTime=300,allowLive=true};
   view.showSaved(saved);
   cache.update(record,source,reader,view);

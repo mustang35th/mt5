@@ -4,13 +4,12 @@
 #ifndef MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 #define MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 
-#include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationComparisonBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCacheState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
 
 /**
  * 選択したM5観測と専用補正DBを照合し、保存前後のパネルを供給する。
@@ -49,16 +48,7 @@ public:
 
         if (reload) {
             this.cacheState.beginAttempt(fromRecord, fromSource.symbol, nowTick);
-            this.comparison.clear();
-            this.comparison.symbolName = fromSource.symbol;
-            this.comparison.timeFrame = PERIOD_M5;
-            this.comparison.barTime = fromRecord.barTime;
-            this.comparison.reason = "補正記録なし";
-            if (fromRecord.id <= 0) {
-                this.comparison.reason = "補正記録なし：元観測が未収録です。";
-            } else if (!M5ObservationIdentity::hasCorrectionKey(fromRecord)) {
-                this.comparison.reason = "補正記録なし：元観測の保存ハッシュまたはRun UIDがなく照合できません。";
-            } else {
+            if (M5ObservationComparisonBuilder::prepare(fromRecord, fromSource.symbol, this.comparison)) {
                 int folder = 0;
                 if (fromSource.useCommonFolder) {
                     folder = FILE_COMMON;
@@ -66,7 +56,7 @@ public:
 
                 // 補正DB未作成時は元観測の再照合と接続を省き、通常の再試行期限を待つ。
                 if (fromSource.correctionFile == "" || !FileIsExist(fromSource.correctionFile, folder)) {
-                    this.comparison.reason = fromSource.mode + "補正DBが見つかりません。ファイル名とCommon設定を確認してください。";
+                    this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, true);
                 } else {
                     this.load(fromRecord, fromSource, fromReader);
                 }
@@ -90,13 +80,13 @@ private:
             ZigZagElliotM5ObservationHistoryReader &fromReader) {
         string verifiedUid = "";
         if (!fromReader.loadCorrectionRunUid(fromRecord, fromSource.symbol, verifiedUid, fromSource.mode)) {
-            this.comparison.reason = "補正情報の照合待ち：元観測のRun・保存内容を確認できません。";
+            this.comparison.reason = M5ObservationComparisonBuilder::waitingVerification();
             return;
         }
 
         ZigZagElliotCorrectionDatabase database;
         if (!database.openReader(fromSource.correctionFile, fromSource.useCommonFolder)) {
-            this.comparison.reason = fromSource.mode + "補正DBを開けません。ファイル名とCommon設定を確認してください。";
+            this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, false);
             return;
         }
 
@@ -104,36 +94,8 @@ private:
         int result = database.loadObservation(fromSource.fileName, fromSource.useCommonFolder, verifiedUid, fromRecord.runId,
             fromRecord.id, fromRecord.snapshotHash, fromSource.symbol, fromRecord.barTime, record, fromSource.mode);
         database.close();
-        if (result < 0) {
-            this.comparison.reason = "補正DBの読込失敗：観測との関連情報または前後の保存値を復元できません。";
-            return;
-        }
 
-        if (result == 0) {
-            this.comparison.reason = "補正記録なし：選択したRun・観測ID・保存内容に一致する記録がありません。";
-            return;
-        }
-
-        this.comparison.reason = record.reason;
-        if (record.state == "APPLIED") {
-            this.comparison.available = true;
-            this.comparison.original = record.original;
-            this.comparison.corrected = record.corrected;
-            this.comparison.correctionTimeFrame = record.correctionTimeFrame;
-            string original = "SELL";
-            if (record.originalDirection == 1) {
-                original = "BUY";
-            }
-
-            string direction = "SELL";
-            if (record.correctedDirection == 1) {
-                direction = "BUY";
-            }
-            this.comparison.reason = "補正あり " + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)record.correctionTimeFrame)
-                + " " + original + " → " + direction + " / 観測専用：ENTRY未判定";
-        } else if (record.state == "INPUT_INVALID") {
-            this.comparison.reason = "補正判定不能：必要な時間足の分析方向が未取得です。";
-        }
+        M5ObservationComparisonBuilder::applyReadResult(result, record, this.comparison);
     }
 };
 
