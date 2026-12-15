@@ -3,6 +3,7 @@ import re
 import unittest
 
 import test_elliot_panel as panel
+from test_currency_strength_rank_display import panel_text_fixture
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 BASE = ROOT / 'Include/Mstng'
@@ -168,9 +169,7 @@ public class ElliotPanelPairBuilder {
 }
 public class ZigZagElliotLivePanelBuilder {
  public static object strength,conversion;
- const int CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;
- static string getWeightLabel(Config fromConfig){
-''' + panel.syntax(method(live, 'getWeightLabel')) + r'''}
+''' + panel_text_fixture() + r'''
  static void applyRangeWarning(ElliotAll analysis,Config config,int frame,object rate,ElliotPanelData data){
   if(rate!=conversion||frame!=5||data.h1RangeRemainingText!="converted"||analysis.label!=data.headerTime)throw new Exception("wrong warning source");
   data.h1RangeRemainingText=analysis.label;

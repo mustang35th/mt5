@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_currency_strength_rank_display import pair_fixture, read_settings_fixture
+from test_currency_strength_rank_display import pair_fixture, panel_text_fixture, read_settings_fixture
 from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
 from test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
@@ -92,7 +92,7 @@ public class CurrencyStrengthRankDeltaHistoryProvider {
  public void Dispose(){disposes++;}
 }
 public class Fixture {
- const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2,CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;
+ const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
  CurrencyStrengthRankDeltaHistoryProvider strengthProvider;ulong lastStrengthFullRefreshTick;bool strengthApplied;long lastAppliedStartTime;
  int applications;
  M5ObservationHistoryStrength copyStrength(M5ObservationHistoryStrength source){
@@ -119,7 +119,7 @@ public class Fixture {
  }
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 '''
-        fixture += pair_fixture()
+        fixture += pair_fixture() + panel_text_fixture()
         fixture += 'public Fixture(){' + constructor + '}\n' + body
         fixture += r'''
  public string Run(){
@@ -145,8 +145,11 @@ public class Fixture {
   int reads=provider.refreshes;
   update(config,"USDJPY",rows,3600,4500,100,false);
   Check(provider.refreshes==reads && rows[0].strength.runId==0,"empty known range does not expose cache");
+  config.currencyStrengthVoteWeightMode=0;
   config.currencyStrengthEnabled=false;update(config,"USDJPY",rows,3600,4500,9000,false);
   Check(rows[0].strength.status=="無効" && provider.refreshes==reads,"disabled avoids read");
+  Check(rows[0].strength.weightLabel=="均等","uniform label");
+  config.currencyStrengthVoteWeightMode=1;
   config.currencyStrengthEnabled=true;quoteName="USD";update(config,"USDJPY",rows,3600,4500,9000,false);
   Check(rows[0].strength.status=="対象外" && provider.refreshes==reads,"same currency rejected");
   quoteName="";update(config,"USDJPY",rows,3600,4500,9000,false);

@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
@@ -101,15 +102,13 @@ private:
     bool prepareStrength(const ZigZagElliotConfig &fromConfig, const string fromSymbolName,
             M5ObservationHistoryStrength &fromStrength) {
         fromStrength.clear();
-        fromStrength.enabled = fromConfig.currencyStrengthEnabled;
         CurrencyStrengthPairInfo pair;
         pair.load(fromSymbolName);
+
+        fromStrength.enabled = fromConfig.currencyStrengthEnabled;
         fromStrength.baseCurrency = pair.baseCurrency;
         fromStrength.quoteCurrency = pair.quoteCurrency;
-        fromStrength.weightLabel = "均等";
-        if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
-            fromStrength.weightLabel = "加重";
-        }
+        fromStrength.weightLabel = CurrencyStrengthPanelText::getWeightLabel(fromConfig.currencyStrengthVoteWeightMode);
 
         if (!fromStrength.enabled) {
             fromStrength.status = "無効";

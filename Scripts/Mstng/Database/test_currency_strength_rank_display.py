@@ -9,6 +9,12 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
+def panel_text_fixture():
+    source = (DIRECTORY / 'CurrencyStrengthPanelText.mqh').read_text(encoding='utf-8-sig')
+    return ('static class CurrencyStrengthPanelText { const int CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;'
+            'public static string getWeightLabel(int fromMode){' + syntax(method(source, 'getWeightLabel')) + '}}')
+
+
 def read_settings_fixture():
     source = (DIRECTORY / 'CurrencyStrengthReadSettings.mqh').read_text(encoding='utf-8-sig')
     body = syntax(source.split('struct CurrencyStrengthReadSettings {')[1].split('};')[0])

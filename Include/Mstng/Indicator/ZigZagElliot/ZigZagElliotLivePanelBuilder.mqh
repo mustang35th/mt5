@@ -14,6 +14,7 @@
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelPairBuilder.mqh>
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
@@ -38,7 +39,8 @@ public:
             const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
             const JpyPipConversion &fromConversion, ElliotPanelData &fromData) {
         if (!ElliotPanelLiveAdapter::build(fromAnalysis, fromStrength,
-                fromConfig.currencyStrengthEnabled, getWeightLabel(fromConfig), fromData)) {
+                fromConfig.currencyStrengthEnabled,
+                CurrencyStrengthPanelText::getWeightLabel(fromConfig.currencyStrengthVoteWeightMode), fromData)) {
             return false;
         }
 
@@ -55,8 +57,9 @@ public:
             const ZigZagElliotConfig &fromConfig, const JpyPipConversion &fromConversion,
             ElliotPanelComparisonData &fromData) {
         if (!ElliotPanelPairBuilder::build(fromOriginal, fromCorrected, fromOriginal.currencyStrengthExecutionInfo,
-                fromConfig.currencyStrengthEnabled, getWeightLabel(fromConfig), fromConversion,
-                fromData.original, fromData.corrected)) {
+                fromConfig.currencyStrengthEnabled,
+                CurrencyStrengthPanelText::getWeightLabel(fromConfig.currencyStrengthVoteWeightMode),
+                fromConversion, fromData.original, fromData.corrected)) {
             return false;
         }
 
@@ -68,17 +71,6 @@ public:
     }
 
 private:
-    /**
-     * 通常表示と補正比較に共通の通貨強弱の重み付け名を返す。
-     */
-    static string getWeightLabel(const ZigZagElliotConfig &fromConfig) {
-        if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
-            return "加重";
-        }
-
-        return "均等";
-    }
-
     /**
      * H1以下のパネルへ、対象分析の値幅注意を反映する。
      */
