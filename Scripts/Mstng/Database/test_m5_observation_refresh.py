@@ -485,7 +485,9 @@ public class Fixture {
         fixture += 'bool prepareReuseRange(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
-        fixture += 'void handleRecordUpdateFailure(int fromResult){' + adapt('handleRecordUpdateFailure') + '}\n'
+        reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', source)[1].split(',')
+        fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(reasons)) + ';\n'
+        fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
@@ -495,6 +497,17 @@ public class Fixture {
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  void Poll(){now+=15000;update();}
+ public void CheckRecovery(){
+  Util.tester=false;update();int before=draws;
+  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,false);
+  Check(records.Length>0 && draws==before,"same range deferral retains markers");
+  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,true);
+  Check(status==M5ObservationDisplayStatus.loadingRange() && records.Length==0 && readState.getLoadedStart()==rangeStart,"changed range deferral clears display only");
+  recoverDisplay(M5_OBSERVATION_WAIT_PREVIOUS);
+  Check(status==M5ObservationDisplayStatus.waitingIncremental() && readState.getLoadedEnd()==rangeEnd,"previous copy failure retains range");
+  recoverDisplay(M5_OBSERVATION_WAIT_CHART);
+  Check(status==M5ObservationDisplayStatus.waitingChart() && readState.getLoadedStart()==0 && readState.getLoadedEnd()==0,"chart history wait clears range");
+ }
  public string RunApplyRetry(){
   Util.tester=false;update();int priorStrengths=strengths;
   displayTimes=new long[0];reader.version++;reader.run=3;Poll();
@@ -710,6 +723,7 @@ public class Fixture {
   reader.version=0;Poll();Check(reader.reads==7,"unavailable version cannot suppress read");
   reader.version=10;Poll();Check(reader.reads==8,"version recovery");
   reader.version++;reader.fail=true;Poll();Check(updateTiming.path=="read-failed" && !connected && observationDataVersion==0,"failed read invalidates cache");
+  Check(readState.getLoadedStart()==rangeStart && readState.getLoadedEnd()==rangeEnd,"read failure retains range");
   Check(reader.closes==1 && correctionMarkers.closes==1 && strengthLoader.resets==0 && savedCorrection.invalidations==0,
    "failed read closes both connections without resetting source caches");
   reader.fail=false;reader.version=1;Poll();Check(reader.reads==10 && connected,"reconnect with reused version still reads");
@@ -811,7 +825,7 @@ public class Fixture {
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()
         fixture = resolve_update_intervals(fixture)
-        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
+        result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)
         self.assertIn('PASS refresh lifecycle', result)

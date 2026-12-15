@@ -33,6 +33,17 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
+ * 保存観測の表示を解除し、再取得を待つ理由。
+ */
+enum ENUM_M5_OBSERVATION_RECOVERY {
+    M5_OBSERVATION_WAIT_RANGE,
+    M5_OBSERVATION_WAIT_CHART,
+    M5_OBSERVATION_WAIT_PREVIOUS,
+    M5_OBSERVATION_WAIT_DISPLAY,
+    M5_OBSERVATION_WAIT_DATABASE
+};
+
+/**
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
  * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
@@ -116,7 +127,8 @@ public:
         M5ObservationHistoryRecord saved[];
         string error = "";
         if (!this.readObservations(source, refresh, saved, error)) {
-            this.clearDisplay(M5ObservationDisplayStatus::readFailed(error));
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DATABASE, error);
+
             return;
         }
 
@@ -349,7 +361,7 @@ private:
 
         if (fromAction == M5_OBSERVATION_READ_DEFER) {
             if (fromRangeChanged) {
-                this.clearDisplay(M5ObservationDisplayStatus::loadingRange());
+                this.recoverDisplay(M5_OBSERVATION_WAIT_RANGE);
             }
 
             return false;
@@ -377,8 +389,7 @@ private:
         bool limited = false;
         if (fromRefresh.knownTime <= 0 || !this.getVisibleRange(fromRefresh.nowTick, fromChartBarTime,
                 fromForce || Util::isStrategyTester(), startTime, endTime, limited)) {
-            this.clearDisplay(M5ObservationDisplayStatus::waitingChart());
-            this.readState.resetRange();
+            this.recoverDisplay(M5_OBSERVATION_WAIT_CHART);
 
             return false;
         }
@@ -450,7 +461,11 @@ private:
             fromRefresh.reuseRange);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult != M5_OBSERVATION_UPDATE_OK) {
-            this.handleRecordUpdateFailure(updateResult);
+            if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
+                this.recoverDisplay(M5_OBSERVATION_WAIT_PREVIOUS);
+            } else {
+                this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
+            }
 
             return false;
         }
@@ -488,7 +503,7 @@ private:
         int count = M5ObservationDisplayRange::copyDisplayBarTimes(this.marketContext,
             fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, fromBarTimes);
         if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
-            this.handleRecordUpdateFailure(M5_OBSERVATION_UPDATE_RECORDS_FAILED);
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
 
             return false;
         }
@@ -507,17 +522,30 @@ private:
     }
 
     /**
-     * 前回配列の退避失敗では読込範囲を維持し、表示足・表示配列の準備失敗では再取得する。
+     * 表示足を決められないときだけ範囲を解除し、次のイベントで取得し直す。
+     * 範囲変更の読込延期・前回配列の退避失敗・DB読込失敗は読込間隔を維持する。
+     * DB接続の解放は読込元が担当する。
      */
-    void handleRecordUpdateFailure(const ENUM_M5_OBSERVATION_UPDATE_RESULT fromResult) {
-        if (fromResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
-            this.clearDisplay(M5ObservationDisplayStatus::waitingIncremental());
-
-            return;
+    void recoverDisplay(const ENUM_M5_OBSERVATION_RECOVERY fromReason, const string fromError = "") {
+        switch (fromReason) {
+            case M5_OBSERVATION_WAIT_RANGE:
+                this.clearDisplay(M5ObservationDisplayStatus::loadingRange());
+                break;
+            case M5_OBSERVATION_WAIT_PREVIOUS:
+                this.clearDisplay(M5ObservationDisplayStatus::waitingIncremental());
+                break;
+            case M5_OBSERVATION_WAIT_DATABASE:
+                this.clearDisplay(M5ObservationDisplayStatus::readFailed(fromError));
+                break;
+            case M5_OBSERVATION_WAIT_CHART:
+                this.clearDisplay(M5ObservationDisplayStatus::waitingChart());
+                this.readState.resetRange();
+                break;
+            case M5_OBSERVATION_WAIT_DISPLAY:
+                this.clearDisplay(M5ObservationDisplayStatus::waitingDisplay());
+                this.readState.resetRange();
+                break;
         }
-
-        this.clearDisplay(M5ObservationDisplayStatus::waitingDisplay());
-        this.readState.resetRange();
     }
 
     /**
