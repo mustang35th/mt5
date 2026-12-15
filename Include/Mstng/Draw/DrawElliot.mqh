@@ -338,89 +338,41 @@ protected:
         WaveDrawTiming *fromTiming = NULL
     ) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
-        
-        
+
         bool isDebugOutputEnabled = this.logger.isDebugOutputEnabled();
 
         if (isDebugOutputEnabled) {
             this.logger.debug(__FUNCTION__, wave.toString());
         }
-        
-        bool isUpper = false;
-        
-        if (wave.marketContext.timeFrame > Period()) {
-            isUpper = true;
-        }
-        
+
+        bool isUpper = wave.marketContext.timeFrame > Period();
+
         if (isDebugOutputEnabled) {
             this.logger.debug(__FUNCTION__, StringFormat("isUpper = %s", (string)isUpper));
         }
-        
-        
+
         CArrayObj *zigZagPointList = &(wave.zigZagPointList);
-                        
+
         int total = zigZagPointList.Total();
-        
+
         if (isDebugOutputEnabled) {
             this.logger.debug(__FUNCTION__, StringFormat("total = %d", total));
         }
-        
+
         bool useViewport = this.reservedRightWidth > 0 && this.waveObjectCache != NULL;
         string objectPrefix = name + "_w" + StringUtil::zeroPadding(wave.index, 2) + "_i";
         for (int i = 1; i < total; i++) {  // ポイント0は対象外
             if (isDebugOutputEnabled) {
                 this.logger.debug(__FUNCTION__, StringFormat("i = %d", i));
             }
-            
+
             ZigZagPoint *zigZagPoint = zigZagPointList.At(i);
-            
             if (zigZagPoint != NULL) {
-                WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
-                ElliotWaveLabelAnchor anchor;
-                bool candidate = this.labelViewport.locate(zigZagPoint.barTime, zigZagPoint.rate,
-                    this.reservedRightWidth, useViewport, fromContext, anchor);
-                WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
-                if (!candidate) {
-                    ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, objectPrefix, i);
-                    continue;
-                }
-
-                bool showParent = this.labelViewport.canShowParent(this.parentInfoVisible,
-                    zigZagPoint.subElliotLabel, anchor, fromContext);
-                ElliotWaveLabel label;
-                ElliotWaveLabelBuilder::build(wave, zigZagPoint, i, i == total - 1, isUpper, showParent,
-                    this.parentDisplayRange, this.drawProperties, upLevel, downLevel, fromTiming, label, this.labelTexts);
-
-                string objectName = objectPrefix + StringUtil::zeroPadding(i, 2);
-                
-                datetime drawDatetime = zigZagPoint.barTime;
-                WaveDrawTiming::markLabel(fromTiming, waveLabelText);
-                if (useViewport && this.labelViewport.skipHiddenLeft(drawDatetime, anchor, this.waveObjectCache,
-                        objectName, label, drawProperties.elliotFontFace, fontSize, fromContext, fromTiming)) {
-                    continue;
-                }
-
-                double drawPrice = ElliotWaveLabelPosition::getDrawPrice(drawDatetime, zigZagPoint.rate,
-                    label.level, fontSize, fromEdgeLane, fromContext, this.drawProperties,
-                    this.clampVertical, this.layoutHigherTimeFrameDisplayCount);
-
-                WaveDrawTiming::markLabel(fromTiming, waveLabelVertical);
-                bool fits = DrawChartTextBounds::fitTime(drawDatetime, drawPrice, label.text,
-                    drawProperties.elliotFontFace, fontSize, this.reservedRightWidth, true, fromContext,
-                    true, this.adjustRightBoundary, fromTiming);
-                WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
-                if (!fits) {
-                    ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, objectName);
-                    continue;
-                }
-
-                ElliotWaveLabelRenderer::draw(this.waveObjectCache, objectName, drawProperties.elliotFontFace,
-                    fontSize, label, drawDatetime, drawPrice, fromContext.measuredRightWidth);
-                WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
+                this.drawPoint(wave, zigZagPoint, i, i == total - 1, isUpper, useViewport,
+                    objectPrefix, fontSize, upLevel, downLevel, fromEdgeLane, fromContext, fromTiming);
             }
         }
-        
-        
+
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
     }
 
@@ -448,6 +400,59 @@ private:
 
     /** 今回の描画中だけ借用する時間足ごとの照合情報。 */
     ElliotWaveLabelFrameCache *labelFrames;
+
+    /**
+     * 1ポイントの表示範囲判定から親波情報の結合、位置補正、描画登録までを行う。
+     * 表示対象外のポイントは後続の座標計算を省く。
+     */
+    void drawPoint(Wave &fromWave, ZigZagPoint *fromPoint, const int fromIndex,
+            const bool fromLast, const bool fromUpper, const bool fromUseViewport,
+            const string &fromPrefix, const int fromFontSize, const double fromUpLevel,
+            const double fromDownLevel, const int fromEdgeLane, DrawChartTextContext &fromContext,
+            WaveDrawTiming *fromTiming) {
+        WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
+        ElliotWaveLabelAnchor anchor;
+        bool candidate = this.labelViewport.locate(fromPoint.barTime, fromPoint.rate,
+            this.reservedRightWidth, fromUseViewport, fromContext, anchor);
+        WaveDrawTiming::markLabel(fromTiming, waveLabelPoint);
+        if (!candidate) {
+            ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, fromPrefix, fromIndex);
+            return;
+        }
+
+        bool showParent = this.labelViewport.canShowParent(this.parentInfoVisible,
+            fromPoint.subElliotLabel, anchor, fromContext);
+        ElliotWaveLabel label;
+        ElliotWaveLabelBuilder::build(fromWave, fromPoint, fromIndex, fromLast, fromUpper, showParent,
+            this.parentDisplayRange, this.drawProperties, fromUpLevel, fromDownLevel, fromTiming, label, this.labelTexts);
+
+        string objectName = fromPrefix + StringUtil::zeroPadding(fromIndex, 2);
+
+        datetime drawDatetime = fromPoint.barTime;
+        WaveDrawTiming::markLabel(fromTiming, waveLabelText);
+        if (fromUseViewport && this.labelViewport.skipHiddenLeft(drawDatetime, anchor, this.waveObjectCache,
+                objectName, label, drawProperties.elliotFontFace, fromFontSize, fromContext, fromTiming)) {
+            return;
+        }
+
+        double drawPrice = ElliotWaveLabelPosition::getDrawPrice(drawDatetime, fromPoint.rate,
+            label.level, fromFontSize, fromEdgeLane, fromContext, this.drawProperties,
+            this.clampVertical, this.layoutHigherTimeFrameDisplayCount);
+
+        WaveDrawTiming::markLabel(fromTiming, waveLabelVertical);
+        bool fits = DrawChartTextBounds::fitTime(drawDatetime, drawPrice, label.text,
+            this.drawProperties.elliotFontFace, fromFontSize, this.reservedRightWidth, true, fromContext,
+            true, this.adjustRightBoundary, fromTiming);
+        WaveDrawTiming::markLabel(fromTiming, waveLabelRight);
+        if (!fits) {
+            ElliotWaveLabelRenderer::removeUncached(this.waveObjectCache, objectName);
+            return;
+        }
+
+        ElliotWaveLabelRenderer::draw(this.waveObjectCache, objectName, this.drawProperties.elliotFontFace,
+            fromFontSize, label, drawDatetime, drawPrice, fromContext.measuredRightWidth);
+        WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
+    }
 
     /**
      * ラベルの再利用に必要なキャッシュがすべて接続されているか確認する。

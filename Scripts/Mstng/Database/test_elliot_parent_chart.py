@@ -252,6 +252,7 @@ public class Fixture {
         chart = (ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("this.labelViewport.reset()", method(chart, "draw"))
         draw = adapt(method(chart, "setWave"))
+        point = adapt(method(chart, "drawPoint")).replace("datetime drawDatetime", "long drawDatetime")
         draw = draw.replace("CArrayObj *zigZagPointList = &(wave.zigZagPointList);", "PointList zigZagPointList=wave.zigZagPointList;")
         draw = draw.replace("(string)isUpper", "isUpper.ToString()").replace("color fontColor", "int fontColor").replace("datetime drawDatetime", "long drawDatetime")
         source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
@@ -261,8 +262,8 @@ public class Fixture {
         self.assertIn("this.labelTexts.begin()", method(owner, "prepareWaveLabels"))
         self.assertIn("fromDrawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "prepareWaveLabels"))
         self.assertIn("this.labelTexts.clear()", method(owner, "clearLabelPositions"))
-        draw = draw.replace("ElliotWaveLabel label;", "ElliotWaveLabel label=new ElliotWaveLabel();")
-        draw = draw.replace("ElliotWaveLabelAnchor anchor;", "var anchor=new ElliotWaveLabelAnchor();")
+        point = point.replace("ElliotWaveLabel label;", "ElliotWaveLabel label=new ElliotWaveLabel();")
+        point = point.replace("ElliotWaveLabelAnchor anchor;", "var anchor=new ElliotWaveLabelAnchor();")
         live = live_fixture().replace("public class Wave {", """public class Wave {
  public string trendLabel="▲";public int index;public string toString(){return "";}public string getConfirmedLabel(){return "【未】";}
 """)
@@ -359,6 +360,11 @@ public class Fixture : MqlApi {
  public bool clampVertical;public int layoutHigherTimeFrameDisplayCount=3;
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
 ''' + draw + r'''
+ }
+ void drawPoint(Wave fromWave,ZigZagPoint fromPoint,int fromIndex,bool fromLast,bool fromUpper,bool fromUseViewport,
+    string fromPrefix,int fromFontSize,double fromUpLevel,double fromDownLevel,int fromEdgeLane,
+    DrawChartTextContext fromContext,WaveDrawTiming fromTiming){
+''' + point + r'''
  }
  static void Check(bool value,string reason){if(!value)throw new Exception(reason);}
  static string Build(Wave wave,int pos,int range){
