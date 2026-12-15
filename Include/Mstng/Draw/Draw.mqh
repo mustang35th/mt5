@@ -14,6 +14,7 @@
 #include <Mstng\Draw\DrawElliot.mqh>
 #include <Mstng\Draw\DrawFiboExpansion.mqh>
 #include <Mstng\Draw\DrawHorizontalLine.mqh>
+#include <Mstng\Draw\DrawInfoLabels.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawRoundLines.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
@@ -29,32 +30,6 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 #include <Mstng\Util\UtilAll.mqh>
-
-/**
- * 右上情報欄の各ラベルに対応する差分描画用の管理番号。
- */
-enum ElliotInfoLabelIndex {
-    infoJst,
-    infoServer,
-    infoExecTime,
-    infoSymbolPrefix,
-    infoHigh,
-    infoLow,
-    infoDiff,
-    infoDiffJpy,
-    infoTimeFrame,
-    infoHighTitle,
-    infoLowTitle,
-    infoDiffTitle,
-    infoDiffJpyTitle,
-    infoJstTitle,
-    infoServerTitle,
-    infoServerOffset,
-    infoSymbolBase,
-    infoSymbolQuote,
-    infoSymbolSuffix,
-    infoLabelCount
-};
 
 /**
  * 描画処理の統括クラス。
@@ -77,12 +52,7 @@ public:
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.symbolLabelName = "";
 
-        for (int i = 0; i < infoLabelCount; i++) {
-            this.infoLabelReady[i] = false;
-            this.infoLabelTexts[i] = "";
-            this.infoLabelTooltips[i] = "";
-        }
-
+        this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
         this.diffJpyLabelCleared = false;
         this.resetUpdateTimingDisplay();
     }
@@ -117,10 +87,7 @@ public:
 
         this.infoRightDistance = rightDistance;
         this.invalidateBidAskLabels();
-
-        for (int i = 0; i < infoLabelCount; i++) {
-            this.infoLabelReady[i] = false;
-        }
+        this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
     }
 
     /**
@@ -243,18 +210,18 @@ public:
         string text = TimeUtil::formatYyyymmddhhmiss(this.elliotAll.tradeTimeInfo.jstTime) + " JST";
         string tooltip = "分析開始時に取得した最終気配の時刻をJSTへ換算しています。";
                 
-        this.updateInfoLabel(infoJstTitle, "JstTitle", fontColor, fontSize - 1, "分析", 0, 180, tooltip);
-        this.updateInfoLabel(infoJst, objectName + "JST", fontColor, fontSize, text,
+        this.infoLabels.update(infoJstTitle, "JstTitle", fontColor, fontSize - 1, "分析", 0, 180, tooltip);
+        this.infoLabels.update(infoJst, objectName + "JST", fontColor, fontSize, text,
             DrawZigZagElliotInfoLayout::getTimeValueLeftOffset(), 180, tooltip);
         
         int serverOffsetHour = -this.elliotAll.tradeTimeInfo.jstOffsetHour;
         text = TimeUtil::formatYyyymmddhhmiss(this.elliotAll.tradeTimeInfo.serverTime);
         tooltip = StringFormat("同じ分析開始時の最終気配時刻。サーバー時刻 = JST %+d時間", serverOffsetHour);
                 
-        this.updateInfoLabel(infoServerTitle, "ServerTitle", fontColor, fontSize, "SRV", 0, 202, tooltip);
-        this.updateInfoLabel(infoServer, objectName + "GMT", fontColor, fontSize, text,
+        this.infoLabels.update(infoServerTitle, "ServerTitle", fontColor, fontSize, "SRV", 0, 202, tooltip);
+        this.infoLabels.update(infoServer, objectName + "GMT", fontColor, fontSize, text,
             DrawZigZagElliotInfoLayout::getTimeValueLeftOffset(), 202, tooltip);
-        this.updateInfoLabel(infoServerOffset, "ServerOffset", fontColor, fontSize - 2,
+        this.infoLabels.update(infoServerOffset, "ServerOffset", fontColor, fontSize - 2,
             StringFormat("(%+dh)", serverOffsetHour), DrawZigZagElliotInfoLayout::getWidth(), 204,
             tooltip, ANCHOR_RIGHT_UPPER);
         
@@ -313,7 +280,7 @@ public:
         int fontSize = 30;
         
         this.drawSymbolName();
-        this.updateInfoLabel(infoTimeFrame, "TodayRateTimeFrame", clrWhite, fontSize,
+        this.infoLabels.update(infoTimeFrame, "TodayRateTimeFrame", clrWhite, fontSize,
             this.elliotAll.marketContext.timeFrameLabel,
             DrawZigZagElliotInfoLayout::getWidth(), 0, "", ANCHOR_RIGHT_UPPER);
         
@@ -322,25 +289,25 @@ public:
         text = this.elliotAll.todayRate.highLabel;
         fontSize = 20;
         
-        this.updateInfoLabel(infoHighTitle, "HighTitle", clrLightSkyBlue, fontSize, "H:", 0, 46);
-        this.updateInfoLabel(infoHigh, objectName, clrLightSkyBlue, fontSize, text,
+        this.infoLabels.update(infoHighTitle, "HighTitle", clrLightSkyBlue, fontSize, "H:", 0, 46);
+        this.infoLabels.update(infoHigh, objectName, clrLightSkyBlue, fontSize, text,
             DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 46, "", ANCHOR_RIGHT_UPPER);
         
         
         objectName = "Low";
         text = this.elliotAll.todayRate.lowLabel;
         
-        this.updateInfoLabel(infoLowTitle, "LowTitle", clrLightPink, fontSize, "L:", 0, 76);
-        this.updateInfoLabel(infoLow, objectName, clrLightPink, fontSize, text,
+        this.infoLabels.update(infoLowTitle, "LowTitle", clrLightPink, fontSize, "L:", 0, 76);
+        this.infoLabels.update(infoLow, objectName, clrLightPink, fontSize, text,
             DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 76, "", ANCHOR_RIGHT_UPPER);
         
         
         objectName = "Diff";
         text = this.elliotAll.todayRate.diffLabel;
         
-        this.updateInfoLabel(infoDiffTitle, "DiffTitle", clrKhaki, fontSize, "D:",
+        this.infoLabels.update(infoDiffTitle, "DiffTitle", clrKhaki, fontSize, "D:",
             DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 46);
-        this.updateInfoLabel(infoDiff, objectName, clrKhaki, fontSize, text,
+        this.infoLabels.update(infoDiff, objectName, clrKhaki, fontSize, text,
             DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 46);
         
         if (this.elliotAll.todayRate.diffJpy > 0) {
@@ -348,26 +315,13 @@ public:
             objectName = "DiffJpy";
             text = this.elliotAll.todayRate.diffJpyLabel;
             
-            this.updateInfoLabel(infoDiffJpyTitle, "DiffJpyTitle", fontColor, fontSize - 5, "D Jpy:",
+            this.infoLabels.update(infoDiffJpyTitle, "DiffJpyTitle", fontColor, fontSize - 5, "D Jpy:",
                 DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 76);
-            this.updateInfoLabel(infoDiffJpy, objectName, fontColor, fontSize - 5, text,
+            this.infoLabels.update(infoDiffJpy, objectName, fontColor, fontSize - 5, text,
                 DrawZigZagElliotInfoLayout::getJpyValueLeftOffset(), 76);
         } else if (!this.diffJpyLabelCleared) {
-            this.infoLabelReady[infoDiffJpy] = false;
-            this.infoLabelTexts[infoDiffJpy] = "";
-            this.infoLabelReady[infoDiffJpyTitle] = false;
-            this.infoLabelTexts[infoDiffJpyTitle] = "";
-            objectName = this.getInfoLabelObjectName("DiffJpy");
-            bool valueCleared = ObjectFind(0, objectName) < 0;
-            if (!valueCleared) {
-                valueCleared = ObjectDelete(0, objectName);
-            }
-
-            objectName = this.getInfoLabelObjectName("DiffJpyTitle");
-            bool titleCleared = ObjectFind(0, objectName) < 0;
-            if (!titleCleared) {
-                titleCleared = ObjectDelete(0, objectName);
-            }
+            bool valueCleared = this.infoLabels.remove(infoDiffJpy, "DiffJpy");
+            bool titleCleared = this.infoLabels.remove(infoDiffJpyTitle, "DiffJpyTitle");
 
             this.diffJpyLabelCleared = valueCleared && titleCleared;
         }
@@ -378,14 +332,7 @@ public:
      * 再初期化時と終了時に、専用の固定接頭辞のオブジェクトだけを削除する。
      */
     void clearInfoLabels() {
-        ObjectsDeleteAll(0, Constant::PREFIX_FIXED + "ZigZagElliotInfo", 0, -1);
-
-        for (int i = 0; i < infoLabelCount; i++) {
-            this.infoLabelReady[i] = false;
-            this.infoLabelTexts[i] = "";
-            this.infoLabelTooltips[i] = "";
-        }
-
+        this.infoLabels.clear();
         this.diffJpyLabelCleared = false;
         this.symbolLabelName = "";
         this.resetUpdateTimingDisplay();
@@ -500,20 +447,11 @@ private:
     /** 待機中に分析結果を参照しないため保持する実行時間。単位: ミリ秒。 */
     uint timingExecTime;
 
-    /** 更新診断ラベルの存在を最後に確認した単調増加ミリ秒。 */
-    ulong lastTimingLabelCheckTick;
-
     /** レートラベルの差分描画と表示状態。 */
     DrawBidAsk bidAskDraw;
 
-    /** 時計6個・銘柄5個・当日レート8個の固定設定・文字反映が成功した場合true。 */
-    bool infoLabelReady[infoLabelCount];
-
-    /** 情報ラベルへ最後に反映した文字。 */
-    string infoLabelTexts[infoLabelCount];
-
-    /** 情報ラベルへ最後に反映した説明文。 */
-    string infoLabelTooltips[infoLabelCount];
+    /** 右上情報欄の差分描画。 */
+    DrawInfoLabels infoLabels;
 
     /** チャート右端から共通情報欄までの余白。 */
     int infoRightDistance;
@@ -624,7 +562,7 @@ private:
         if (this.symbolLabelName != symbolName) {
             this.prepareSymbolLabelLayout(symbolName);
             for (int i = 0; i < 4; i++) {
-                this.infoLabelReady[indices[i]] = false;
+                this.infoLabels.invalidate(indices[i]);
             }
         }
 
@@ -641,7 +579,7 @@ private:
                 text = " ";
             }
 
-            this.updateInfoLabel(cacheIndex, objectName, this.symbolLabelColors[i], 30,
+            this.infoLabels.update(cacheIndex, objectName, this.symbolLabelColors[i], 30,
                 text, this.symbolLabelOffsets[i], 0, this.symbolLabelTooltip);
         }
     }
@@ -751,7 +689,6 @@ private:
         this.timingAgeText = "更新--";
         this.timingExecTimeReady = false;
         this.timingExecTime = 0;
-        this.lastTimingLabelCheckTick = 0;
     }
 
     /**
@@ -775,8 +712,8 @@ private:
             tooltip = this.timingTooltip;
         }
 
-        this.updateInfoLabel(infoExecTime, "execTime", clrWhite,
-            DrawZigZagElliotInfoLayout::getTimeFontSize(), text, 0, 224, tooltip);
+        this.infoLabels.update(infoExecTime, "execTime", clrWhite,
+            DrawZigZagElliotInfoLayout::getTimeFontSize(), text, 0, 224, tooltip, ANCHOR_LEFT_UPPER, this.timingEnabled);
     }
 
     /**
@@ -843,94 +780,6 @@ private:
         }
 
         return timer + this.timingAttemptTooltip;
-    }
-
-    /**
-     * 全体描画の削除対象から除外する情報ラベル名を返す。
-     *
-     * @param fromObjectName 接頭辞を除いたラベル名
-     * @return 専用の固定接頭辞を付けたオブジェクト名
-     */
-    string getInfoLabelObjectName(string fromObjectName) {
-        return Constant::PREFIX_FIXED + "ZigZagElliotInfo" + fromObjectName;
-    }
-
-    /**
-     * 情報ラベルを再利用し、表示文字と説明文をそれぞれ変更時だけ更新する。
-     * 各ラベルの色・フォント・サイズ・座標は固定し、初回と再試行時だけ反映する。
-     * 手動削除時は再作成し、設定に失敗した場合は次回に全属性を再試行する。
-     * 更新診断ラベルだけ、作成済みなら存在確認を5秒ごとに間引く。
-     *
-     * @param fromIndex 時計・銘柄・当日レートの項目名と値に対応するキャッシュ番号
-     * @param fromObjectName 接頭辞を除いたラベル名
-     * @param fromColor 文字色
-     * @param fromFontSize 文字サイズ
-     * @param fromText 表示文字
-     * @param fromX 情報欄左端からのX位置
-     * @param fromY Y座標
-     * @param fromTooltip 説明文。空文字の場合は標準の説明を使用する。
-     * @param fromAnchor 左揃え・右揃えの基準点
-     */
-    void updateInfoLabel(
-        int fromIndex,
-        string fromObjectName,
-        color fromColor,
-        int fromFontSize,
-        string fromText,
-        int fromX,
-        int fromY,
-        string fromTooltip = "",
-        ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER
-    ) {
-        string objectName = this.getInfoLabelObjectName(fromObjectName);
-        bool checkExistence = true;
-        if (fromIndex == infoExecTime && this.timingEnabled) {
-            ulong currentTick = GetTickCount64();
-            checkExistence = !this.infoLabelReady[fromIndex]
-                || currentTick < this.lastTimingLabelCheckTick
-                || currentTick - this.lastTimingLabelCheckTick >= 5000;
-            if (checkExistence) {
-                this.lastTimingLabelCheckTick = currentTick;
-            }
-        }
-
-        if (checkExistence && ObjectFind(0, objectName) < 0) {
-            this.infoLabelReady[fromIndex] = false;
-            if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
-                return;
-            }
-        }
-
-        bool initializeProperties = !this.infoLabelReady[fromIndex];
-        this.infoLabelReady[fromIndex] = false;
-        if (initializeProperties) {
-            if (!ObjectSetInteger(0, objectName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_ANCHOR, fromAnchor)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_COLOR, fromColor)
-                    || !ObjectSetString(0, objectName, OBJPROP_FONT, this.drawProperties.elliotFontFace)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, fromFontSize)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE,
-                        DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance, fromX))
-                    || !ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE, fromY)) {
-                return;
-            }
-        }
-
-        if (initializeProperties || this.infoLabelTexts[fromIndex] != fromText) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)) {
-                return;
-            }
-        }
-
-        if ((initializeProperties && fromTooltip != "") || this.infoLabelTooltips[fromIndex] != fromTooltip) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TOOLTIP, fromTooltip)) {
-                return;
-            }
-        }
-
-        this.infoLabelTexts[fromIndex] = fromText;
-        this.infoLabelTooltips[fromIndex] = fromTooltip;
-        this.infoLabelReady[fromIndex] = true;
     }
 
     /*void drawBgColor() {
