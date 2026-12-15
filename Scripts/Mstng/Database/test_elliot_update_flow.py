@@ -54,6 +54,8 @@ def update_methods():
         ('analyzeAndDrawUpdate', 'long analyzeAndDrawUpdate(ElliotAnalysisUpdate fromUpdate)'),
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll)'),
+        ('isLiveM1', 'bool isLiveM1()'),
+        ('applyAnalyzedBarResult', 'void applyAnalyzedBarResult(long fromBarTime,ElliotUpdateResult fromResult)'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
         ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
@@ -550,6 +552,7 @@ public class Fixture : Api {
   int source=timerMode ? (test%2==1?analysisCalculateFallback:analysisTimer) : analysisTester;
   bool drawn=execute(source);
   Check(attemptStats.calls==(timerMode?1:0) && attemptStats.lastSource==(timerMode?source:-1),"attempt source including early return");
+  Check(barDiagnostics.calls==(timerMode && drawn?1:0),"only analyzed live bars have decisions");
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
   Check(elliotPanel.comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");

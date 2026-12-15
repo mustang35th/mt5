@@ -990,7 +990,32 @@ private:
     }
 
     /**
-     * 通貨強弱の描画保留を解除し、計測とテスター進捗を各試行につき一度だけ更新する。
+     * 通常チャートのM1でのみ順位・補正待ちの再試行を行う。
+     */
+    bool isLiveM1() {
+        return this.timerMode && this.marketContext.timeFrame == PERIOD_M1;
+    }
+
+    /**
+     * 分析済みの足に再試行予約と判定結果を反映する。
+     * 中間足の診断には処理済み時刻を進める前の値を渡す。
+     */
+    void applyAnalyzedBarResult(const datetime fromBarTime, const ElliotUpdateResult fromResult) {
+        // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
+        if (this.isLiveM1() && ElliotUpdateStatus::shouldRetryM1(fromResult)) {
+            this.analysisSchedule.requestM1Retry();
+        }
+
+        if (this.timerMode) {
+            this.barDiagnostics.recordDecision(this.barProcessingState.getLastProcessedTime(),
+                fromBarTime, fromResult, this.logger);
+        }
+
+        this.barProcessingState.finish(fromBarTime, fromResult);
+    }
+
+    /**
+     * 分析済みの足に結果を反映し、描画・計測・テスター進捗を各試行につき一度だけ更新する。
      * 分析前・再試行時には描画を確定しない。分析失敗のログは失敗箇所で記録済み。
      * 描画済みの場合は成功ログを計測前、順位・補正待ちの終了ログを計測後に記録する。
      */
@@ -1000,6 +1025,7 @@ private:
         if (pending) {
             fromStrengthBatch.finish();
         } else {
+            this.applyAnalyzedBarResult(fromUpdate.endBarTime, fromResult);
             this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);
         }
 
@@ -1194,12 +1220,12 @@ private:
 
     /**
      * 分析前後の足・順位対象時刻を確認し、新しい足だけCSV・アラートへ渡す。
-     * @return 再試行予約と処理済み時刻の判定に使った最終結果。
+     * @return 終了処理で再試行予約と処理済み時刻に反映する最終結果。
      */
     ElliotUpdateResult processAnalyzedBar(const ElliotAnalysisUpdate &fromUpdate) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
-        bool liveM1 = this.timerMode && this.marketContext.timeFrame == PERIOD_M1;
+        bool liveM1 = this.isLiveM1();
         bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
         ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromUpdate.endBarTime),
             fromUpdate.startBarTime, fromUpdate.endBarTime, fromUpdate.executionInfo, this.gapRequirements, this.currencyStrengthWaitState,
@@ -1207,18 +1233,6 @@ private:
         if (result == updateNewBar) {
             result = this.processNewBar(elliotAll, fromUpdate.methodName, liveM1);
         }
-
-        // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
-        if (liveM1 && ElliotUpdateStatus::shouldRetryM1(result)) {
-            this.analysisSchedule.requestM1Retry();
-        }
-
-        if (this.timerMode) {
-            this.barDiagnostics.recordDecision(this.barProcessingState.getLastProcessedTime(),
-                fromUpdate.endBarTime, result, this.logger);
-        }
-
-        this.barProcessingState.finish(fromUpdate.endBarTime, result);
 
         return result;
     }
