@@ -11,9 +11,9 @@
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshotBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSavePeriod.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版アラートの保存期間判定とスナップショット保存・結果通知を担当する。
@@ -22,29 +22,19 @@
 class Mtf3In3AlertSnapshotWriter {
 public:
     /**
-     * 保存開始日時と一度だけ記録するログの状態を初期化する。
-     */
-    Mtf3In3AlertSnapshotWriter() {
-        this.saveStartTime = 0;
-        this.reset();
-    }
-
-    /**
      * 設定された保存開始サーバー日時とログの市場情報を設定する。
      */
     void initialize(MarketContext &fromMarketContext, const datetime fromSaveStartTime) {
-        this.saveStartTime = fromSaveStartTime;
+        this.savePeriod.initialize(fromSaveStartTime);
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(fromMarketContext);
-        this.reset();
     }
 
     /**
      * DB解放・再接続時に到達と初回保存の記録状態を消去する。設定日時は維持する。
      */
     void reset() {
-        this.databaseSavePeriodReached = false;
-        this.databaseFirstSnapshotSaved = false;
+        this.savePeriod.reset();
     }
 
     /**
@@ -61,12 +51,9 @@ public:
             datetime currentBarTime =
                 fromElliotAll.elliotCurrent.currentOhlcBarTime;
             isDatabaseSaveAllowed =
-                this.isDatabaseSaveTimeReached(currentBarTime);
+                this.savePeriod.isDatabaseSaveTimeReached(currentBarTime);
 
-            if (isDatabaseSaveAllowed
-                    && this.getEffectiveDatabaseSaveStartTime() > 0
-                    && !this.databaseSavePeriodReached) {
-                this.databaseSavePeriodReached = true;
+            if (isDatabaseSaveAllowed && this.savePeriod.markPeriodReached()) {
                 this.logger.info(
                     __FUNCTION__,
                     StringFormat(
@@ -113,11 +100,7 @@ public:
      * @return テスターの設定日時。LIVEは0
      */
     datetime getEffectiveDatabaseSaveStartTime() {
-        if (!Util::isStrategyTester()) {
-            return 0;
-        }
-
-        return this.saveStartTime;
+        return this.savePeriod.getEffectiveDatabaseSaveStartTime();
     }
 
     /**
@@ -135,14 +118,8 @@ public:
     }
 
 private:
-    /** 設定されたテスター保存開始サーバー日時。0は制限なし。 */
-    datetime saveStartTime;
-
-    /** 保存対象期間への到達をログへ記録済みの場合true。 */
-    bool databaseSavePeriodReached;
-
-    /** 保存開始日時以降の初回保存をログへ記録済みの場合true。 */
-    bool databaseFirstSnapshotSaved;
+    /** 保存開始日時と接続ごとの初回記録。 */
+    Mtf3In3AlertSavePeriod savePeriod;
 
     /** 保存処理のロガー。 */
     Logger logger;
@@ -193,30 +170,13 @@ private:
      * テスターの保存開始日時以降の初回保存を一度だけ記録する。
      */
     void recordFirstSave(const long fromRunId, const datetime fromCurrentBarTime, const string fromMethod) {
-        if (this.getEffectiveDatabaseSaveStartTime() <= 0 || this.databaseFirstSnapshotSaved) {
+        if (!this.savePeriod.markFirstSave()) {
             return;
         }
 
-        this.databaseFirstSnapshotSaved = true;
         this.logger.info(fromMethod, StringFormat(
             "ZigZagElliot database first alert saved after tester save start. runId=%I64d currentBar=%s",
             fromRunId, TimeToString(fromCurrentBarTime, TIME_DATE | TIME_SECONDS)));
-    }
-
-    /**
-     * 取得済みの対象足がテスターのDB保存開始日時に達したか判定する。
-     *
-     * @param fromCurrentBarTime 分析に使用した現在足の開始サーバー時刻
-     * @return LIVE、日時制限なし、または保存対象期間の場合true
-     */
-    bool isDatabaseSaveTimeReached(const datetime fromCurrentBarTime) {
-        if (!Util::isStrategyTester()
-                || this.saveStartTime == 0) {
-            return true;
-        }
-
-        return fromCurrentBarTime > 0
-            && fromCurrentBarTime >= this.saveStartTime;
     }
 };
 

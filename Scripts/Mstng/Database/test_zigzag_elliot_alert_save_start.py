@@ -95,6 +95,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
             "config": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh",
             "session": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh",
+            "period": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSavePeriod.mqh",
             "writer": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh",
             "run_input": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh",
             "run_builder": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh",
@@ -105,8 +106,8 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         for name, path in paths.items():
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))
         cls.controller = cls.controller.replace("ElliotEntryBackgroundResult execute(", "bool execute(")
-        cls.gate = staticmethod(translate_predicate(cls.writer, "isDatabaseSaveTimeReached"))
-        cls.effective_start = staticmethod(translate_predicate(cls.writer, "getEffectiveDatabaseSaveStartTime"))
+        cls.gate = staticmethod(translate_predicate(cls.period, "isDatabaseSaveTimeReached"))
+        cls.effective_start = staticmethod(translate_predicate(cls.period, "getEffectiveDatabaseSaveStartTime"))
 
     def allowed(self, configured, bar, tester=True):
         return self.gate(SimpleNamespace(**{FIELD: configured}), tester, bar)
@@ -174,7 +175,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         condition = output[output.rfind("if", 0, opening):opening]
         self.assertEqual("if(fromDatabaseSaveAllowed)", compact(condition))
         gate_body = method(self.writer, "isSaveAllowed")
-        gate_offset = gate_body.index("this.isDatabaseSaveTimeReached(")
+        gate_offset = gate_body.index("this.savePeriod.isDatabaseSaveTimeReached(")
         eligibility_blocks = enclosing_blocks(gate_body, gate_offset)
         self.assertEqual(1, len(eligibility_blocks))
         eligibility_opening = eligibility_blocks[0][0]
@@ -187,7 +188,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
                       compact(method(self.session, "isSaveAllowed")))
         self.assertIn("this.snapshotWriter.initialize(fromMarketContext,fromSaveStartTime);",
                       compact(method(self.session, "initialize")))
-        self.assertIn("isDatabaseSaveAllowed=this.isDatabaseSaveTimeReached(currentBarTime);", compact(gate_body))
+        self.assertIn("isDatabaseSaveAllowed=this.savePeriod.isDatabaseSaveTimeReached(currentBarTime);", compact(gate_body))
         self.assertLess(gate, normalized.index("if(!this.expertAdvisorMtf3In3.isAlert)"))
         self.assertNotIn("return;", compact(block))
         self.assertNotIn("Mtf3In3AlertCsvWriter", block)

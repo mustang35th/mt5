@@ -12,19 +12,29 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 class AlertSnapshotWriterTests(unittest.TestCase):
     def test_period_reset_snapshot_failure_and_success_notifications(self):
         source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
+        period = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSavePeriod.mqh").read_text(encoding="utf-8-sig")
+        period_signatures = {
+            "initialize": "void initialize(long fromSaveStartTime)",
+            "reset": "void reset()",
+            "getEffectiveDatabaseSaveStartTime": "long getEffectiveDatabaseSaveStartTime()",
+            "isDatabaseSaveTimeReached": "bool isDatabaseSaveTimeReached(long fromCurrentBarTime)",
+            "markPeriodReached": "bool markPeriodReached()",
+            "markFirstSave": "bool markFirstSave()",
+        }
         signatures = {
             "initialize": "void initialize(MarketContext fromMarketContext,long fromSaveStartTime)",
             "reset": "void reset()",
             "isSaveAllowed": "bool isSaveAllowed(ElliotAll fromElliotAll,bool fromEnabled,bool fromReady)",
             "getEffectiveDatabaseSaveStartTime": "long getEffectiveDatabaseSaveStartTime()",
             "formatDatabaseSaveStartTime": "string formatDatabaseSaveStartTime(long fromSaveStartTime)",
-            "isDatabaseSaveTimeReached": "bool isDatabaseSaveTimeReached(long fromCurrentBarTime)",
             "buildSnapshot": "bool buildSnapshot(ElliotAll fromElliotAll,Mtf3In3AlertResult fromResult,ExpertAdvisorMTF_3in3 fromExpertAdvisor,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,Mtf3In3AlertSnapshot fromSnapshot)",
             "persistSnapshot": "bool persistSnapshot(ZigZagElliotAlertDatabaseContext fromContext,Mtf3In3AlertSnapshot fromSnapshot)",
             "recordProgress": "void recordProgress(ZigZagElliotTesterProgress fromProgress,Mtf3In3AlertSnapshot fromSnapshot,string fromMethod)",
             "recordFirstSave": "void recordFirstSave(long fromRunId,long fromCurrentBarTime,string fromMethod)",
             "save": "void save(ElliotAll fromElliotAll,Mtf3In3AlertResult fromResult,ExpertAdvisorMTF_3in3 fromExpertAdvisor,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress)",
         }
+        period_methods = "".join("public " + signature + "{" + syntax(method(period, name)) + "}"
+                                 for name, signature in period_signatures.items())
         methods = ""
         for name, signature in signatures.items():
             body = syntax(method(source, name)).replace("__FUNCTION__", '"' + name + '"')
@@ -72,8 +82,12 @@ public class ZigZagElliotAlertPersistenceService {
 }
 public class ZigZagElliotAlertDatabaseContext {public ZigZagElliotAlertPersistenceService service=new ZigZagElliotAlertPersistenceService();public ZigZagElliotAlertPersistenceService getPersistenceService(){return service;}}
 public class ZigZagElliotTesterProgress {public bool succeed=true,lastEntry;public long lastId;public int calls;public bool recordSavedAlert(long id,bool entry){calls++;lastId=id;lastEntry=entry;return succeed;}}
+public class Mtf3In3AlertSavePeriod {
+ long saveStartTime;bool databaseSavePeriodReached,databaseFirstSnapshotSaved;
+''' + period_methods + r'''
+}
 public class Writer {
- long saveStartTime;bool databaseSavePeriodReached,databaseFirstSnapshotSaved;public Logger logger=new Logger();
+ Mtf3In3AlertSavePeriod savePeriod=new Mtf3In3AlertSavePeriod();public Logger logger=new Logger();
  const int LOG_INFO=1,TIME_DATE=1,TIME_SECONDS=2;
  static string StringFormat(string format,params object[] args){return format;}
  static string TimeToString(long time,int flags){return time.ToString();}
