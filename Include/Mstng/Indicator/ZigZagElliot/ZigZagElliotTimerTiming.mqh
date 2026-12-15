@@ -107,21 +107,7 @@ public:
             age = fromNow - this.peakTimerEnd;
         }
 
-        ulong measured = 0;
-        for (int i = 0; i < timerPhaseCount; i++) {
-            measured += this.peakTimerElapsed[i];
-        }
-
-        ulong other = 0;
-        if (fromMaximum >= measured) {
-            other = fromMaximum - measured;
-        }
-
-        // 既存のpanelMsは内訳の合計として残す。計測済み時間には二重加算しない。
-        ulong panelTotal = this.peakTimerElapsed[timerPanel] + this.peakTimerElapsed[timerViewCache]
-            + this.peakTimerElapsed[timerChartRedraw];
-
-        return StringFormat(" TimerDetail(path=%s ageMs=%.1f savedMs=%.1f chartMs=%.1f auxMs=%.1f updateMs=%.1f analysisMs=%.1f drawMs=%.1f statusMs=%.1f panelMs=%.1f diagnosticsMs=%.1f otherMs=%.1f) DrawFinish(panelDrawMs=%.1f viewCacheMs=%.1f chartRedrawMs=%.1f redrawRequested=%d)",
+        return StringFormat(" TimerDetail(path=%s ageMs=%.1f savedMs=%.1f chartMs=%.1f auxMs=%.1f updateMs=%.1f analysisMs=%.1f drawMs=%.1f statusMs=%.1f panelMs=%.1f diagnosticsMs=%.1f otherMs=%.1f)",
             this.peakTimerPath, (double)age / 1000.0,
             (double)this.peakTimerElapsed[timerSavedDisplay] / 1000.0,
             (double)this.peakTimerElapsed[timerChartChange] / 1000.0,
@@ -130,14 +116,54 @@ public:
             (double)this.peakTimerElapsed[timerAnalysis] / 1000.0,
             (double)this.peakTimerElapsed[timerWaveDraw] / 1000.0,
             (double)this.peakTimerElapsed[timerStatus] / 1000.0,
-            (double)panelTotal / 1000.0,
-            (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)other / 1000.0,
+            (double)this.getPanelTotal() / 1000.0,
+            (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)this.getOtherTime(fromMaximum) / 1000.0)
+            + this.buildDrawFinishDetail();
+    }
+
+private:
+    /**
+     * 最大遅延時に計測した全区間の合計をマイクロ秒で返す。
+     */
+    ulong getMeasuredTime() {
+        ulong measured = 0;
+        for (int i = 0; i < timerPhaseCount; i++) {
+            measured += this.peakTimerElapsed[i];
+        }
+
+        return measured;
+    }
+
+    /**
+     * 計測区間の外で経過した時間を返す。差が負になるときは0とする。
+     */
+    ulong getOtherTime(const ulong fromMaximum) {
+        ulong measured = this.getMeasuredTime();
+        if (fromMaximum < measured) {
+            return 0;
+        }
+
+        return fromMaximum - measured;
+    }
+
+    /**
+     * 従来のpanelMsに相当する3区間の合計。計測済み時間には二重加算しない。
+     */
+    ulong getPanelTotal() {
+        return this.peakTimerElapsed[timerPanel] + this.peakTimerElapsed[timerViewCache]
+            + this.peakTimerElapsed[timerChartRedraw];
+    }
+
+    /**
+     * 描画終了時の内訳とチャート再描画の有無を整形する。
+     */
+    string buildDrawFinishDetail() {
+        return StringFormat(" DrawFinish(panelDrawMs=%.1f viewCacheMs=%.1f chartRedrawMs=%.1f redrawRequested=%d)",
             (double)this.peakTimerElapsed[timerPanel] / 1000.0,
             (double)this.peakTimerElapsed[timerViewCache] / 1000.0,
             (double)this.peakTimerElapsed[timerChartRedraw] / 1000.0, (int)this.peakRedrawRequested);
     }
 
-private:
     /** 今回のタイマーで区間計測中の場合true。 */
     bool timerActive;
 

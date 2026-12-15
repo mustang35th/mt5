@@ -172,8 +172,7 @@ public class Fixture : Api {
   timing.record(elliotTimerEvent,7000000,8200000,true);
   Check(timing.takeLog(61999999)=="","wait for log window");
   log=timing.takeLog(62000000);
-  Check(log.Contains("Timer(count=3 maxMs=1400.0) TimerDetail(path=combined ageMs=55600.0 savedMs=400.0 chartMs=100.0 auxMs=20.0 updateMs=60.0 analysisMs=140.0 drawMs=500.0 statusMs=50.0 panelMs=80.0 diagnosticsMs=10.0 otherMs=40.0)"),log);
-  Check(log.Contains("DrawFinish(panelDrawMs=15.0 viewCacheMs=1.0 chartRedrawMs=64.0 redrawRequested=1)"),log);
+  Check(log.Contains("Timer(count=3 maxMs=1400.0) TimerDetail(path=combined ageMs=55600.0 savedMs=400.0 chartMs=100.0 auxMs=20.0 updateMs=60.0 analysisMs=140.0 drawMs=500.0 statusMs=50.0 panelMs=80.0 diagnosticsMs=10.0 otherMs=40.0) DrawFinish(panelDrawMs=15.0 viewCacheMs=1.0 chartRedrawMs=64.0 redrawRequested=1)"),log);
   timing.reset();clock=0;timing.beginTimer(false);
   clock=1000000;timing.markTimer(timerAnalysis);
   timing.record(elliotTimerEvent,0,clock,true);
