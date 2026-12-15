@@ -291,7 +291,7 @@ public class Reader {
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
             body = body.replace('M5ObservationDisplayRange.copyDisplayBarTimes(', 'this.copyDisplayBarTimes(')
             body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
-            body = body.replace('prepareDisplayBarTimes(refresh, barTimes)', 'prepareDisplayBarTimes(refresh, ref barTimes)')
+            body = body.replace('prepareReuseRange(refresh, barTimes)', 'prepareReuseRange(refresh, ref barTimes)')
             body = body.replace('prepareDisplayBarTimes(fromRefresh, fromBarTimes)', 'prepareDisplayBarTimes(fromRefresh, ref fromBarTimes)')
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
             body = body.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
@@ -477,6 +477,7 @@ public class Fixture {
                     + adapt('read') + '}}\n')
         fixture += 'void applyObservationCorrections(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh){' + adapt('applyObservationCorrections') + '}\n'
         fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
+        fixture += 'bool prepareReuseRange(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
         fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
         fixture += 'void handleRecordUpdateFailure(int fromResult){' + adapt('handleRecordUpdateFailure') + '}\n'

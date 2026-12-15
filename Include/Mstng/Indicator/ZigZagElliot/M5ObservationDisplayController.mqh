@@ -107,14 +107,8 @@ public:
         }
 
         datetime barTimes[];
-        if (refresh.reuseRange.isAvailable()) {
-            if (!this.prepareDisplayBarTimes(refresh, barTimes)) {
-                return;
-            }
-
-            if (!M5ObservationRecordUpdater::coversRange(this.records, barTimes, refresh.reuseRange)) {
-                refresh.reuseRange.clear();
-            }
+        if (!this.prepareReuseRange(refresh, barTimes)) {
+            return;
         }
 
         M5ObservationReadSource source;
@@ -465,6 +459,26 @@ private:
         }
 
         this.completeObservationUpdate(fromSource, fromRefresh, updateInPlace);
+
+        return true;
+    }
+
+    /**
+     * 再利用候補がある場合だけ先に表示足を取得し、既存の観測時刻と照合する。
+     * 履歴不足は更新を中断し、時刻の不一致は取得済みの表示足を使って読み直す。
+     */
+    bool prepareReuseRange(M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
+        if (!fromRefresh.reuseRange.isAvailable()) {
+            return true;
+        }
+
+        if (!this.prepareDisplayBarTimes(fromRefresh, fromBarTimes)) {
+            return false;
+        }
+
+        if (!M5ObservationRecordUpdater::coversRange(this.records, fromBarTimes, fromRefresh.reuseRange)) {
+            fromRefresh.reuseRange.clear();
+        }
 
         return true;
     }
