@@ -21,7 +21,13 @@ public:
             const int fromM5MinimumRankDifference) {
         applyWaveSettings(fromConfig, fromTimeFrame);
         fromConfig.applyH1EntryPolicy();
-        fromConfig.m15CurrencyEma200DistanceEnabled = fromTimeFrame == PERIOD_M15;
+
+        fromConfig.m15CurrencyEma200DistanceEnabled = false;
+        if (fromConfig.m15D1ToM15EntryPolicyEnabled) {
+            fromConfig.h1W1ConfirmationMode = H1_W1_CONFIRMATION_OFF;
+            fromConfig.h1DirectionAlignmentMode = H1_DIRECTION_ALIGNMENT_D1_TO_H1;
+            fromConfig.h1Ema200ConfirmationMode = H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED;
+        }
 
         applyStrengthFilter(fromConfig, fromTimeFrame, fromM1Filter, fromM5Filter,
             fromM15Filter, fromM5MinimumRankDifference);
@@ -32,8 +38,9 @@ private:
      * H1共通条件を決める前に、時間足別の波動・EMA200設定を確定する。
      */
     static void applyWaveSettings(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
-        fromConfig.h1Mn1AndW1Ema200Required = fromTimeFrame == PERIOD_H1 || fromTimeFrame == PERIOD_M15;
-        fromConfig.h1H4WaveRestrictionEnabled = !fromConfig.h1Mn1AndW1Ema200Required;
+        fromConfig.m15D1ToM15EntryPolicyEnabled = fromTimeFrame == PERIOD_M15;
+        fromConfig.h1Mn1AndW1Ema200Required = fromTimeFrame == PERIOD_H1;
+        fromConfig.h1H4WaveRestrictionEnabled = !fromConfig.h1Mn1AndW1Ema200Required && !fromConfig.m15D1ToM15EntryPolicyEnabled;
         fromConfig.m5Mn1AndW1Ema200Required = false;
         fromConfig.m5D1ToM5EntryPolicyEnabled = fromTimeFrame == PERIOD_M5;
     }
@@ -44,7 +51,7 @@ private:
     static void applyStrengthFilter(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
             const bool fromM1Filter, const bool fromM5Filter, const bool fromM15Filter,
             const int fromM5MinimumRankDifference) {
-        fromConfig.m15LongMediumCurrencyStrengthEnabled = fromTimeFrame == PERIOD_M15;
+        fromConfig.m15LongMediumCurrencyStrengthEnabled = false;
         if (fromTimeFrame == PERIOD_M1) {
             fromConfig.currencyStrengthEntryFilterEnabled = fromM1Filter;
         } else if (fromTimeFrame == PERIOD_M5) {

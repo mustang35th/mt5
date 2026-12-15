@@ -35,7 +35,8 @@ class SettingsTests(unittest.TestCase):
         assignments = re.findall(r'this\.(\w+)\s*=', defaults + method(config, 'applyH1EntryPolicy'))
         self.assertCountEqual(fields, assignments)
         for assignment in ('h1RangeWarningEnabled = false', 'm5CurrencyStrengthMinimumRankDifference = 4',
-                           'm15H4MaxFibonacciExpansionPercent = 161.8', 'entryVerticalLineEnabled = false'):
+                           'm15H4MaxFibonacciExpansionPercent = 161.8', 'm15D1ToM15EntryPolicyEnabled = false',
+                           'entryVerticalLineEnabled = false'):
             self.assertIn('this.' + assignment + ';', defaults)
 
     def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
@@ -270,13 +271,15 @@ public class Fixture {
 using System;
 public class Config {
  public bool h1Mn1AndW1Ema200Required,h1H4WaveRestrictionEnabled,m5Mn1AndW1Ema200Required=true;
- public bool m5D1ToM5EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled;
+ public bool m15D1ToM15EntryPolicyEnabled,m5D1ToM5EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled;
  public bool currencyStrengthEntryFilterEnabled,policyApplied;
+ public int h1W1ConfirmationMode=-1,h1DirectionAlignmentMode=-1,h1Ema200ConfirmationMode=-1;
  public int m5CurrencyStrengthMinimumRankDifference=4;
  public void applyH1EntryPolicy(){policyApplied=h1Mn1AndW1Ema200Required;}
 }
 public class Fixture {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ const int H1_W1_CONFIRMATION_OFF=0,H1_DIRECTION_ALIGNMENT_D1_TO_H1=0,H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED=1;
  static void applyWaveSettings(Config fromConfig,int fromTimeFrame){
 ''' + method(source, 'applyWaveSettings') + r'''
  }
@@ -295,12 +298,15 @@ public class Fixture {
     Apply(c,frame,(mask&2)!=0,(mask&4)!=0,(mask&8)!=0,1);
     int bit=1;
     if(frame==1){bit=2;}else if(frame==5){bit=4;}else if(frame==15){bit=8;}
-    bool high=frame==16385 || frame==15;
+    bool high=frame==16385;
     int minimum=4;if(frame==5){minimum=1;}
     if(c.currencyStrengthEntryFilterEnabled!=((mask&bit)!=0) || c.m5CurrencyStrengthMinimumRankDifference!=minimum
-       || c.h1Mn1AndW1Ema200Required!=high || c.h1H4WaveRestrictionEnabled==high || c.policyApplied!=high
+       || c.h1Mn1AndW1Ema200Required!=high || c.h1H4WaveRestrictionEnabled==(high||frame==15) || c.policyApplied!=high
        || c.m5Mn1AndW1Ema200Required || c.m5D1ToM5EntryPolicyEnabled!=(frame==5)
-       || c.m15CurrencyEma200DistanceEnabled!=(frame==15) || c.m15LongMediumCurrencyStrengthEnabled!=(frame==15))
+       || c.m15CurrencyEma200DistanceEnabled || c.m15LongMediumCurrencyStrengthEnabled
+       || c.m15D1ToM15EntryPolicyEnabled!=(frame==15)
+       || (frame==15 && (c.h1W1ConfirmationMode!=0 || c.h1DirectionAlignmentMode!=H1_DIRECTION_ALIGNMENT_D1_TO_H1
+           || c.h1Ema200ConfirmationMode!=H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED)))
      throw new Exception("frame="+frame+" mask="+mask);
    }
   }

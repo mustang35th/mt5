@@ -10,6 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M15Indicator.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
@@ -21,12 +22,16 @@
 class ZigZagElliotStrategyFactory {
 public:
     /**
-     * M1と通常条件のM5は専用判定を使い、それ以外は共通の生成処理に渡す。
+     * M1と通常条件のM5・M15は専用判定を使い、それ以外は共通の生成処理に渡す。
      * @return 呼び出し元が解放する判定インスタンス。生成失敗時はNULL。
      */
     static ExpertAdvisorMTF_3in3 *create(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
         if (fromMarketContext.timeFrame == PERIOD_M1) {
             return ZigZagElliotStrategyFactory::createM1(fromMarketContext, fromConfig, true);
+        }
+
+        if (fromMarketContext.timeFrame == PERIOD_M15 && fromConfig.m15D1ToM15EntryPolicyEnabled) {
+            return new ExpertAdvisorMtf3In3M15Indicator(fromMarketContext, fromConfig);
         }
 
         ExpertAdvisorMtf3In3Config strategyConfig;

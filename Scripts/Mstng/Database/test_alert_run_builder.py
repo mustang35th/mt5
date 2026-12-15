@@ -46,7 +46,7 @@ public class ZigZagElliotAnalysisProfile {
 }
 public class Config {
  public bool m1DirectionCorrectionEnabled,h1DirectionCorrectionEnabled,h1H4WaveRestrictionEnabled=true,
- m5Mn1AndW1Ema200Required,m5D1ToM5EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled,lm,ms;
+ m5Mn1AndW1Ema200Required,m5D1ToM5EntryPolicyEnabled,m15D1ToM15EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled,lm,ms;
  public bool isLongMediumGapDirectionEnabled(int frame){return lm;}public bool isMediumShortGapDirectionEnabled(int frame){return ms;}
 }
 public class Mtf3In3AlertRunInputBuilder:MqlApi {
@@ -84,7 +84,10 @@ public class Fixture:MqlApi {
   Builder.build(config,PERIOD_M5,0,run);Check(run.strategyVersion=="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47","M5 priority");
   config.m15CurrencyEma200DistanceEnabled=true;config.m15LongMediumCurrencyStrengthEnabled=true;config.lm=true;
   Builder.build(config,PERIOD_M15,0,run);Check(run.strategyVersion=="MTF3IN3_M15_LONG_MEDIUM_EXTREME_OR_V30_LM_GAP_CARRY_V31","M15 priority and suffix");
-  config.lm=false;Builder.build(config,16388,0,run);Check(run.strategyVersion=="MTF3IN3_V6","default timeframe version resets");
+  config.m15D1ToM15EntryPolicyEnabled=true;config.m15CurrencyEma200DistanceEnabled=false;
+  config.m15LongMediumCurrencyStrengthEnabled=false;config.lm=false;
+  Builder.build(config,PERIOD_M15,0,run);Check(run.strategyVersion=="MTF3IN3_M15_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V48","M15 normal");
+  Builder.build(config,16388,0,run);Check(run.strategyVersion=="MTF3IN3_V6","default timeframe version resets");
   return "PASS";
  }
 }

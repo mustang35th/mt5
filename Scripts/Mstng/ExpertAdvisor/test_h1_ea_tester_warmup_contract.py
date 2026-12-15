@@ -645,13 +645,17 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertLess(apply.index("fromConfig.applyH1EntryPolicy();"), apply.index("applyStrengthFilter("))
                     wave = re.sub(r"\s+", "", code_only(method(policy, "applyWaveSettings")))
                     for assignment in (
-                        "h1Mn1AndW1Ema200Required=fromTimeFrame==PERIOD_H1||fromTimeFrame==PERIOD_M15",
-                        "h1H4WaveRestrictionEnabled=!fromConfig.h1Mn1AndW1Ema200Required",
+                        "h1Mn1AndW1Ema200Required=fromTimeFrame==PERIOD_H1",
+                        "m15D1ToM15EntryPolicyEnabled=fromTimeFrame==PERIOD_M15",
+                        "h1H4WaveRestrictionEnabled=!fromConfig.h1Mn1AndW1Ema200Required&&!fromConfig.m15D1ToM15EntryPolicyEnabled",
                         "m5Mn1AndW1Ema200Required=false",
                         "m5D1ToM5EntryPolicyEnabled=fromTimeFrame==PERIOD_M5",
                     ):
                         self.assertIn("fromConfig." + assignment + ";", wave)
-                    self.assertNotRegex(code_only(policy), r"fromConfig\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode=")
+                    self.assertIn("if(fromConfig.m15D1ToM15EntryPolicyEnabled){"
+                                  "fromConfig.h1W1ConfirmationMode=H1_W1_CONFIRMATION_OFF;"
+                                  "fromConfig.h1DirectionAlignmentMode=H1_DIRECTION_ALIGNMENT_D1_TO_H1;"
+                                  "fromConfig.h1Ema200ConfirmationMode=H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED;}", apply)
                 else:
                     self.assertIn(f"{config_name}.applyH1EntryPolicy();", initialize)
                     self.assertNotIn("h1Mn1AndW1Ema200Required", compact)
@@ -697,7 +701,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         legacy = code_only(self.read("Include/MstngEa/App/EaController.mqh"))
         self.assertNotIn("setH1W1ConfirmationElliot", legacy)
 
-    def test_m15_explicit_policy_keeps_defaults_and_only_disables_normal_h4_fe(self):
+    def test_m15_explicit_policy_keeps_legacy_defaults_and_disables_normal_fe_limits(self):
         strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M15.mqh")))
         self.assertIn("boolfromRequireMn1AndW1Ema200=false,boolfromH4WaveRestrictionEnabled=true", strategy)
         for suffix in ("W1ConfirmationMode", "DirectionAlignmentMode"):
@@ -706,7 +710,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
 
         indicator = self.read("Indicators/ZigZagElliot.mq5")
         self.assertRegex(code_only(indicator), r"const\s+double\s+m15H4MaxFibonacciExpansionPercent\s*=\s*0\.0\s*;")
-        self.assertRegex(code_only(indicator), r"input\([^;]*\)\s*double\s+m15H1MaxFibonacciExpansionPercent\s*=\s*161\.8\s*;")
+        self.assertRegex(code_only(indicator), r"const\s+double\s+m15H1MaxFibonacciExpansionPercent\s*=\s*0\.0\s*;")
         initialize = re.sub(r"\s+", "", code_only(method(indicator, "OnInit")))
         self.assertIn("applyInputSettings(config);", initialize)
         self.assertIn("applyEntrySettings(fromConfig);", method(indicator, "applyInputSettings"))

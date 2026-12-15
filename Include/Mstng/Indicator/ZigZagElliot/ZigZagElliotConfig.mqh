@@ -110,7 +110,7 @@ public:
     /** M1でD1・M5の元方向一致を必須にし、H4・H1・M15の逆方向1足を補正する場合true。 */
     bool m1DirectionCorrectionEnabled;
 
-    /** 通常版H1・M15でMN1方向とW1 EMA200の両方を必須にする場合true。 */
+    /** 通常版H1でMN1方向とW1 EMA200の両方を必須にする場合true。 */
     bool h1Mn1AndW1Ema200Required;
 
     /** H1・M15エントリーでH4の波番号と第5波構造を制限する場合true。 */
@@ -125,13 +125,16 @@ public:
     /** H1表示波ごとのエントリー回数制限を使用する場合true。 */
     bool h1DisplayWaveEntryLimitEnabled;
 
+    /** 通常版M15でD1～M15の方向とH1・M15の主波を判定する。Listは従来条件を維持する。 */
+    bool m15D1ToM15EntryPolicyEnabled;
+
     /** M15エントリーで使用するH4のFE上限（%）。0は制限なし。 */
     double m15H4MaxFibonacciExpansionPercent;
 
     /** M15エントリーで使用するH1のFE上限（%）。0は制限なし。 */
     double m15H1MaxFibonacciExpansionPercent;
 
-    /** 通常版M15でJPY建て50pips・その他25pipsのEMA200距離上限を使用する場合true。 */
+    /** 従来のM15でJPY建て50pips・その他25pipsのEMA200距離上限を使用する場合true。 */
     bool m15CurrencyEma200DistanceEnabled;
 
     /** H1エントリーで使用するW1確認モード。 */
@@ -149,7 +152,7 @@ public:
     /** 通貨強弱をエントリー条件として使用する場合true。 */
     bool currencyStrengthEntryFilterEnabled;
 
-    /** 通常版M15で長中期だけの順位差2以上または方向に合う1位・8位を使用する場合true。 */
+    /** 従来のM15で長中期だけの順位差2以上または方向に合う1位・8位を使用する場合true。 */
     bool m15LongMediumCurrencyStrengthEnabled;
 
     /** 通常版M5の順位差基準。長中期・中短期はそれぞれ方向に合う1位・8位でも通過。 */
@@ -357,6 +360,7 @@ private:
         this.m5Mn1AndW1Ema200Required = false;
         this.m5D1ToM5EntryPolicyEnabled = false;
         this.h1DisplayWaveEntryLimitEnabled = false;
+        this.m15D1ToM15EntryPolicyEnabled = false;
         this.m15H4MaxFibonacciExpansionPercent = 161.8;
         this.m15H1MaxFibonacciExpansionPercent = 161.8;
         this.m15CurrencyEma200DistanceEnabled = false;

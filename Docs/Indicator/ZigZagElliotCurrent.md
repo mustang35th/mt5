@@ -1,6 +1,6 @@
 # ZigZagElliot 現行仕様
 
-確認日：2026-12-04（JST）。対象は通常版 [ZigZagElliot.mq5](../../Indicators/ZigZagElliot.mq5) と、その時点の依存コードです。ソースのバージョン表記は3.45ですが、その後のリファクタリングも含みます。以下のON/OFF・数値はソースの初期設定であり、既存チャートやテンプレートに保存された入力値とは異なる場合があります。
+確認日：2026-12-04（JST）。対象は通常版 [ZigZagElliot.mq5](../../Indicators/ZigZagElliot.mq5) と、その時点の依存コードです。M15の条件は2026-12-16（JST）に通常版3.48に合わせて更新しました。以下のON/OFF・数値はソースの初期設定であり、既存チャートやテンプレートに保存された入力値とは異なる場合があります。
 
 [変更履歴](ZigZagElliot.md) / [検証記録](ZigZagElliotVerification.md)
 
@@ -45,20 +45,23 @@
 
 ### M15
 
+通常版3.48から、M5の条件を基にH1・M15の主波とM15のGMMAを確認します。Runは `MTF3IN3_M15_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V48` です。ListとEAが共通Factoryで生成するM15には適用しません。
+
 | 項目 | 現行条件 |
 |---|---|
-| 分析方向 | 採用分析のMN1・W1・D1・H4・H1・M15が同方向 |
-| 片足補正 | D1・H4・H1の逆方向1足まで。H1と共通input、初期ON |
-| 主波 | H1・M15それぞれ第1・3波、または同じWaveの第3波に副次波がない有効な第5波 |
-| FE | H1の再カウント前の進行波FEは初期上限161.8%。inputで変更可能、0は無効、元1波は対象外。H4上限は無効 |
-| EMA200 | W1・D1・H4・H1・M15が売買方向と一致 |
-| EMA200距離 | M15確定足終値との絶対距離がJPY建て50 pips以下、その他25 pips以下 |
+| 分析方向 | 採用分析のD1・H4・H1・M15が同方向。MN1・W1の方向は不問 |
+| 片足補正 | D1・H4・H1の逆方向1足まで。H1と共通input、初期ON。OFFでは元分析で一致が必要 |
+| 主波 | H1・M15がそれぞれ第1・3・5波。副次波の有無は不問。A・C波は対象外 |
+| D1波動方向 | 採用したD1のWave方向も売買と一致。買いは▲、売りは▼ |
+| EMA200 | 補正前のH1・H4実測方向が売買と一致。未取得、NONE、逆方向は初回を消費しない |
 | GMMA | M15のトレンド・クロス継続値が、買いは両方2以上、売りは両方−2以下 |
-| 通貨強弱 | 初期ON。長中期の方向一致に加え、順位差2以上、または方向に合う端順位。買いの端順位は基軸1位／決済8位、売りは基軸8位／決済1位 |
-| 順位差増減 | 長中期の増減方向一致を追加、初期ON。M5履歴を使用し、横ばいは直前方向を維持 |
-| 中短期順位 | 有効な順位は必要。方向・差の大きさは制限しない |
+| 通貨強弱 | 初期ON。長中期・中短期の両方で方向一致。同順位・欠損・対象時刻の不一致は不可 |
 | ポイント・スプレッド | M15最新ポイントが追加点ではないこと。5 pips以下 |
-| 制限しないもの | H4の波番号。ただし有効な分析は必要 |
+| 回数 | 元M15の基準ポイント時刻と売買方向ごとに初回シグナルのみ |
+| H1親波の値幅制限 | 採用した同方向の親1・3・5波が銘柄・親波番号別のP50以上なら初回を消費して見送り。対象外・不明は許可 |
+| 制限しないもの | D1・H4の波番号、EMA200距離、FE上限、順位差の大きさ・増減方向 |
+
+旧inputの「M15のH1 FE上限」と「M15長中期の増減方向」は廃止しました。FEや順位差の計算・表示は継続します。
 
 ### M5・M1
 
@@ -79,9 +82,9 @@
 
 D1はBuySell補正の対象にできます。その場合は再分析したD1 Waveの▲／▼を確認します。D1の波番号を第1・3・5波に限定する条件ではありません。M5・M1の対象主波は副次波の有無を問いません。A・C波は対象外です。
 
-通常版M1・M5とMonitorのM1では、[共通定数](../../Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh) でH4確認とH1値幅制限を時間足別に設定します。どちらも初期ONです。H4を補正した場合も元のEMA200を確認します。H1とH4の線の上下関係は問いません。
+通常版M1・M5・M15とMonitorのM1では、[共通定数](../../Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh) でH4確認とH1値幅制限を時間足別に設定します。どちらも初期ONです。H4を補正した場合も元のEMA200を確認します。H1とH4の線の上下関係は問いません。
 
-| M1・M5で他のシグナル条件を満たした場合 | isAlert | isEntry | 初回の消費 | アラートDB（保存有効時） |
+| M1・M5・M15で他のシグナル条件を満たした場合 | isAlert | isEntry | 初回の消費 | アラートDB（保存有効時） |
 |---|---|---|---|---|
 | H4が逆方向・NONE・取得不可 | false | false | なし | 保存なし |
 | H4一致で初回成立、H1親波の同方向値幅がP50以上 | true | false | あり | `H1_RANGE_REJECTED` |
@@ -93,7 +96,7 @@ H4で未成立の場合、次の対象足で同じ基準ポイント・売買方
 
 M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ・端順位・順位差の増減方向はENTRY条件に使いません。通常版M5は第3波FE未取得だけでも拒否せず、実測値の表示・保存は継続します。M1ではM15の波番号も制限しません。
 
-実装参照：[Alert生成・設定適用](../../Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh)、[H1判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh)、[M15判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M15.mqh)、[通常版M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5Indicator.mqh)と[基底M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh)、[通常版M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1Indicator.mqh)と[基底M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh)。
+実装参照：[Alert生成・設定適用](../../Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh)、[H1判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh)、[M15判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M15Indicator.mqh)、[通常版M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5Indicator.mqh)と[基底M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh)、[通常版M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1Indicator.mqh)と[基底M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh)。
 
 ## 他版・EAとの適用範囲
 
@@ -222,7 +225,7 @@ JPY換算は金額ではなく、円建ての1 pip価格幅（0.01円）へ値�
 
 ### H1値幅注意
 
-注意の初期設定はONです。M1・M5の現在パネル、メール、新規保存にはENTRYと同じ銘柄・親波番号別の中央値（P50）を使用します。M1・M5以外では入力設定（初期P75）を使用します。統計方式はH1親波全体の通常pips、固定方式は最新ポイント間のJPY換算pips（初期100）で比較します。売買と同方向で閾値以上なら注意を表示・アラート保存します。H1ローソク足1本の高安差ではありません。注意の有無はENTRY成立・回数・通知条件を変えません。
+注意の初期設定はONです。M1・M5・M15の現在パネル、メール、新規保存にはENTRYと同じ銘柄・親波番号別の中央値（P50）を使用します。M1・M5・M15以外では入力設定（初期P75）を使用します。統計方式はH1親波全体の通常pips、固定方式は最新ポイント間のJPY換算pips（初期100）で比較します。売買と同方向で閾値以上なら注意を表示・アラート保存します。H1ローソク足1本の高安差ではありません。注意の有無はENTRY成立・回数・通知条件を変えません。
 
 現在パネルは現在分析、アラートは採用分析（補正時は補正後）で判定します。保存アラートでは保存時の注意を表示します。この注意機能のMonitor・List・EAへの有効化やM5観測DBへの注意判定追加はしていません。
 
@@ -391,7 +394,7 @@ Run検索では、候補Runに対象銘柄の観測があるかを既存の `idx
 | M5第3波にFE上限 | 通常版は条件外。共通M5・EAと区別 |
 | M1でM5 GMMAも必須 | M1のみ。M5の表示・保存値は維持 |
 | M1はEMA200方向条件なし、またはH1のみ | H1とH4の方向一致がシグナル条件 |
-| M1/M5で順位差の下限・端順位・増減を要求 | 両期間の方向一致のみ。M15とは別 |
+| M1/M5で順位差の下限・端順位・増減を要求 | M1は中短期のみ、M5・M15は両期間の方向一致のみ |
 | M5だけの保存観測・前後移動 | H1表示とH1代表単位の前後移動にも対応 |
 | 旧テスト186件不一致 | 旧期待値を更新済み。検証日・対象を検証記録で確認 |
 

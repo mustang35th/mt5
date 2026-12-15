@@ -55,6 +55,10 @@ public:
             if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
                 strategyVersion = "MTF3IN3_M15_LONG_MEDIUM_EXTREME_OR_V30";
             }
+
+            if (fromConfig.m15D1ToM15EntryPolicyEnabled) {
+                strategyVersion = "MTF3IN3_M15_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V48";
+            }
         }
         if (fromTimeFrame == PERIOD_M1
                 && fromConfig.isMediumShortGapDirectionEnabled(fromTimeFrame)) {

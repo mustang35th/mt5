@@ -20,7 +20,7 @@
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
- * ・H1値幅注意【初期ON】はM1・M5でENTRYと同じ閾値を使う。注意をOFFにしてもENTRY制限は有効。
+ * ・H1値幅注意【初期ON】はM1・M5・M15でENTRYと同じ閾値を使う。注意をOFFにしてもENTRY制限は有効。
  * ・通常版M1・M5の背景は準備（ZigZag・GMMA待ち）とENTRYを青／赤の濃淡で表示する。
  *   H1値幅制限による見送りだけは暗いオレンジ、その他の見送り・未成立は黒。
  *
@@ -56,25 +56,21 @@
  *
  * 【方向一致・補正】設定可能：補正ON
  * ・D1・H4・H1のうち、元M15と逆方向の1足まで補正可能。
- * ・採用分析ではMN1・W1・D1・H4・H1・M15がすべて同方向。
- * ・補正OFFでは、補正前から全6足の方向一致が必要。
+ * ・採用分析ではD1・H4・H1・M15がすべて同方向。補正OFFでは元分析で一致が必要。
  *
- * 【エリオット波動】固定／FE上限のみ設定可能
- * ・H1・M15がそれぞれ第1波・第3波、または同じWaveの第3波に副次波がない有効な第5波。
- * ・H1の再カウント前の進行波FE上限は161.8%。0で無効、元1波は対象外。
+ * 【エリオット波動】固定
+ * ・H1・M15の主波がそれぞれ第1波・第3波・第5波。副次波の有無は問わない。
+ * ・採用したD1の波動方向も売買と一致。買いは▲、売りは▼。D1・H4の波番号は制限しない。
  *
- * 【EMA200】固定
- * ・W1・D1・H4・H1・M15のEMA200判定が売買方向と一致。
- * ・M15確定足終値とEMA200の絶対距離が、JPY建て50pips以下、その他25pips以下。
+ * 【EMA200】H1固定・H4はM15用定数でON
+ * ・H1・H4の実測EMA200方向が売買方向と一致。不一致・NONE・取得不可では初回を消費しない。
  *
  * 【GMMA】固定
  * ・M15のトレンド・クロス継続値が、買いは両方2以上、売りは両方-2以下。
  *
- * 【通貨強弱】設定可能：方向条件ON／長中期の増減判定ON
- * ・長中期が売買方向に一致し、順位差2以上、または方向に合う端順位であること。
- *   端順位：買いは基軸1位または決済8位。売りは基軸8位または決済1位。
- * ・長中期の順位差の増減方向も売買方向と一致。M5履歴を使い、横ばいは直前方向を維持。
- * ・中短期も有効な順位は必要だが、方向・順位差の大きさは制限しない。
+ * 【通貨強弱】設定可能：ON
+ * ・長中期・中短期の両方で、買いは基軸通貨が決済通貨より強いこと。売りは逆。
+ * ・同順位・欠損・不正・対象時刻の不一致は通過不可。
  *
  * 【ポイント・スプレッド】固定
  * ・M15の最新ZigZagポイントが追加点ではないこと。スプレッド5pips以下。
@@ -82,8 +78,12 @@
  * 【エントリー回数】固定
  * ・元M15の基準ポイント時刻・売買方向ごとの初回シグナルが対象。
  *
+ * 【H1値幅によるENTRY制限】M15用定数：ON／P50
+ * ・採用した同方向のH1親波（1・3・5）の通常pipsが銘柄・親波番号別の閾値以上なら、
+ *   初回を消費してENTRYを見送り、アラート保存時にH1_RANGE_REJECTEDを記録する。対象外・不明は許可。
+ *
  * 【制限しない条件】
- * ・H4の波番号（有効な分析は必要）、H4のFE上限。
+ * ・MN1・W1の方向、H1・H4以外のEMA200方向、EMA200との距離、FE上限、順位差の大きさ・増減。
  *
  * ■ M5エントリー条件
  *
@@ -172,7 +172,7 @@
  *
  * ■ 実装の参照先（条件変更時は、この概要も更新する）
  * ・時間足別：Include/Mstng/ExpertAdvisor/ 配下。
- *   H1：ExpertAdvisorMtf3In3H1.mqh、M15：ExpertAdvisorMtf3In3M15.mqh。
+ *   H1：ExpertAdvisorMtf3In3H1.mqh、M15：ExpertAdvisorMtf3In3M15Indicator.mqh。
  *   M5：ExpertAdvisorMtf3In3M5Indicator.mqhと基底のExpertAdvisorMtf3In3M5.mqh。
  *   M1：ExpertAdvisorMtf3In3M1Indicator.mqhと基底のExpertAdvisorMtf3In3M1.mqh。
  * ・共通判定：ExpertAdvisorMTF_3in3.mqh・AbstractExpertAdvisor.mqh。
@@ -181,7 +181,7 @@
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "3.47"
+#property version   "3.48"
 #property indicator_chart_window
 
 #property indicator_buffers 7
@@ -248,17 +248,16 @@ bool h1DisplayWaveEntryLimitEnabled = false;
 /** 通常版M15のH4 FE判定は無効に固定する。 */
 const double m15H4MaxFibonacciExpansionPercent = 0.0;
 
-/** M15エントリーで使用するH1のFE上限（%）。0は制限なし。 */
-input(name="M15のH1 FE上限（%、0=制限なし）")
-double m15H1MaxFibonacciExpansionPercent = 161.8;
+/** 通常版M15はH1のFE上限も設けない。 */
+const double m15H1MaxFibonacciExpansionPercent = 0.0;
 
 input group "03a. H1値幅の注意"
 
 /** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
 input(name="H1値幅のエントリー注意") bool h1RangeWarningEnabled = true;
 
-/** M1・M5以外の注意方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
-input(name="H1値幅注意の閾値方式（M1・M5はENTRY連動）") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
+/** M1・M5・M15以外の注意方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
+input(name="H1値幅注意の閾値方式（M1・M5・M15はENTRY連動）") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
 
 /** 検証用初期値。H1ポイント間値幅のJPY換算pips以上で注意する。 */
 input(name="H1値幅注意の固定閾値（固定方式のみ・JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
@@ -280,8 +279,8 @@ bool m1CurrencyStrengthEntryFilterEnabled = true;
 const M1CurrencyStrengthGapDirectionMode m1CurrencyStrengthGapDirectionMode =
     M1_CURRENCY_STRENGTH_GAP_OFF;
 
-/** M15で長中期の売買方向一致と、順位差2以上または方向に合う1位・8位を必須にする場合true。 */
-input(name="M15エントリー条件に使用（長中期差2または端順位）")
+/** M15で長中期・中短期の方向一致だけを必須にする場合true。 */
+input(name="M15エントリー条件に使用（長中期・中短期の方向一致）")
 bool m15CurrencyStrengthEntryFilterEnabled = true;
 
 /** M5で長中期・中短期の方向一致だけを必須にする場合true。 */
@@ -294,9 +293,8 @@ const int m5CurrencyStrengthMinimumRankDifference = 1;
 /** M5の増減方向はENTRY条件に使用しない。表示・メール用の集計は独立して継続する。 */
 const bool m5LongMediumGapDirectionEnabled = false;
 
-/** M15でM5履歴による長中期順位差の直近増減方向を追加する場合true。 */
-input(name="M15長中期の増減方向を条件に追加（M5履歴）")
-bool m15LongMediumGapDirectionEnabled = true;
+/** M15では順位差の増減方向をENTRY条件に使用しない。 */
+const bool m15LongMediumGapDirectionEnabled = false;
 
 /** エントリー条件の有効化と独立して、両期間の増減をメールに表示する場合true。 */
 input(name="メールに順位差の増減を表示（長中期・中短期）")
@@ -405,7 +403,7 @@ input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFile
 ZigZagElliotController *gController = NULL;
 
 /**
- * M1・M5のパネル、メール、保存用の注意閾値をENTRY判定と揃える。
+ * M1・M5・M15のパネル、メール、保存用の注意閾値をENTRY判定と揃える。
  * その他の時間足では入力設定を使用する。
  */
 H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame) {
@@ -415,6 +413,10 @@ H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame
 
     if (fromTimeFrame == PERIOD_M5) {
         return ZZE_M5_H1_RANGE_FILTER_MODE;
+    }
+
+    if (fromTimeFrame == PERIOD_M15) {
+        return ZZE_M15_H1_RANGE_FILTER_MODE;
     }
 
     return h1RangeWarningMode;

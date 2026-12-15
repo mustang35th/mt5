@@ -176,7 +176,25 @@ private:
         }
         inputText += "|m15LongMediumCurrencyStrengthEnabled="
             + (string)fromConfig.m15LongMediumCurrencyStrengthEnabled;
-        if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
+        if (fromConfig.m15D1ToM15EntryPolicyEnabled) {
+            ZigZagElliotEntryPolicy policy;
+            policy.loadM15();
+            inputText += "|m15D1ToM15EntryPolicyEnabled=true";
+            if (fromConfig.h1DirectionCorrectionEnabled) {
+                inputText += "|m15DirectionCorrectionCondition=D1_OR_H4_OR_H1_ONE";
+            }
+
+            inputText += "|m15MainWaveCondition=H1_1_OR_3_OR_5_AND_M15_1_OR_3_OR_5";
+            inputText += "|m15D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
+            inputText += "|m15Ema200ConfirmationMode=" + getEma200Policy(policy.requireH4Ema200);
+            inputText += "|m15H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
+            inputText += "|m15GmmaCondition=M15_TREND_CROSS_2";
+            inputText += "|m15LongMediumStrengthCondition=DIRECTION_ONLY";
+            inputText += "|m15MediumShortStrengthCondition=DIRECTION_ONLY";
+            inputText += "|m15CurrencyStrengthMinimumRankDifference=1";
+            inputText += "|m15StrengthGapDirectionRequired=false";
+            inputText += getRangeFilterText("m15", policy.limitH1Range, policy.rangeMode);
+        } else if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
             inputText += "|m15LongMediumStrengthCondition=RANK_DIFFERENCE_OR_DIRECTIONAL_EXTREME";
             inputText += "|m15CurrencyStrengthMinimumRankDifference=2";
             inputText += "|m15MediumShortStrengthCondition=NOT_REQUIRED";
