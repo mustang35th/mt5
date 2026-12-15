@@ -263,6 +263,17 @@ class ElliotHistoryReadinessTests(unittest.TestCase):
         Check(readiness.isReady(logger) && Logs.Last().Contains("progress=100%"),"excess history caps progress at 100 percent");
         ''')
 
+    def test_equal_ratios_keep_first_frame_and_each_frame_is_read_once(self):
+        self.execute(r'''
+        ElliotHistoryReadiness readiness=Create();
+        BarCounts[PERIOD_H4]=103;BarCounts[PERIOD_H1]=103;
+        Check(!readiness.isReady(logger) && Logs.Last().Contains("progress=50% bottleneck=H4 bars=103/206"),"first equal ratio wins");
+        Check(Reads()==Periods.Length,"one read per frame including log output");
+        BarCounts[PERIOD_H1]=102;
+        Check(!readiness.isReady(logger) && Logs.Last().Contains("progress=49% bottleneck=H1 bars=102/206"),"lower ratio wins");
+        Check(Reads()==2*Periods.Length,"one read per frame on next check");
+        ''')
+
     def test_request_allocation_failure_blocks_history_until_reinitialized(self):
         self.execute(r'''
         ElliotHistoryReadiness readiness=Create();

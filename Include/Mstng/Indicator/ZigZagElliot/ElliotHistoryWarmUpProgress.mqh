@@ -58,34 +58,24 @@ public:
             int requiredBars = this.getRequiredAnalysisBars(timeFrame);
             int availableBars = Bars(fromSymbolName, timeFrame);
             availableBarsByTimeFrame[i] = availableBars;
-            int progressBars = availableBars;
-
-            if (progressBars < 0) {
-                progressBars = 0;
-            }
-
-            if (progressBars > requiredBars) {
-                progressBars = requiredBars;
-            }
-
-            int timeFrameProgress = progressBars * 100 / requiredBars;
+            int progressBars = this.getProgressBars(availableBars, requiredBars);
 
             if (bottleneckTimeFrame == PERIOD_CURRENT
-                    || (long)progressBars * bottleneckRequiredBars
-                        < (long)bottleneckProgressBars * requiredBars) {
+                    || this.hasLowerProgress(progressBars, requiredBars, bottleneckProgressBars, bottleneckRequiredBars)) {
                 bottleneckTimeFrame = timeFrame;
                 bottleneckProgressBars = progressBars;
                 bottleneckAvailableBars = availableBars;
                 bottleneckRequiredBars = requiredBars;
             }
 
-            if (timeFrameProgress < overallProgress) {
-                overallProgress = timeFrameProgress;
-            }
-
             if (availableBars < requiredBars) {
                 isReady = false;
             }
+        }
+
+        // 最低達成足を確定してから整数パーセントに換算する。
+        if (bottleneckRequiredBars > 0) {
+            overallProgress = bottleneckProgressBars * 100 / bottleneckRequiredBars;
         }
 
         if (overallProgress != this.lastAnalysisWarmUpProgress) {
@@ -123,6 +113,29 @@ private:
         }
 
         return standardAnalysisWarmUpBars;
+    }
+
+    /**
+     * 進捗計算だけに使う本数を0から必要本数までに制限する。診断には実際の取得本数を残す。
+     */
+    int getProgressBars(const int fromAvailableBars, const int fromRequiredBars) {
+        if (fromAvailableBars < 0) {
+            return 0;
+        }
+
+        if (fromAvailableBars > fromRequiredBars) {
+            return fromRequiredBars;
+        }
+
+        return fromAvailableBars;
+    }
+
+    /**
+     * 丸め前の達成率を比較する。同率の場合は先に確認した時間足を維持する。
+     */
+    bool hasLowerProgress(const int fromProgressBars, const int fromRequiredBars,
+            const int fromLowestBars, const int fromLowestRequiredBars) {
+        return (long)fromProgressBars * fromLowestRequiredBars < (long)fromLowestBars * fromRequiredBars;
     }
 
     /**
