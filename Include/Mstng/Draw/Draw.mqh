@@ -160,16 +160,8 @@ public:
             fromSimpleElliotInfo,
             fromElliotHigherTimeFrameDisplayCount
         );
-        this.labelPositions.begin(fromTiming);
-        drawElliot.setLabelPositions(GetPointer(this.labelPositions));
-        this.labelFrames.begin(this.labelPositions.getFrameView());
-        drawElliot.setLabelFrames(GetPointer(this.labelFrames));
-        this.labelTexts.begin();
-        drawElliot.setLabelTexts(GetPointer(this.labelTexts));
-        drawElliot.setReservedRightWidth(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
-        );
-        
+        this.prepareWaveLabels(drawElliot, fromTiming);
+
         drawElliot.draw(
             this.elliotAll,
             fromIsElliotInfoVisible,
@@ -680,6 +672,23 @@ private:
         if (this.roundLinesDraw != NULL) {
             this.roundLinesDraw.draw();
         }
+    }
+
+    /**
+     * 今回の表示範囲を基に波動ラベルの位置・時間足・本文のキャッシュを順に準備する。
+     * 右側の情報欄とラベルの間には従来どおり12ピクセルの余白を確保する。
+     */
+    void prepareWaveLabels(DrawElliot &fromDrawElliot, WaveDrawTiming *fromTiming) {
+        this.labelPositions.begin(fromTiming);
+        fromDrawElliot.setLabelPositions(GetPointer(this.labelPositions));
+        this.labelFrames.begin(this.labelPositions.getFrameView());
+        fromDrawElliot.setLabelFrames(GetPointer(this.labelFrames));
+        this.labelTexts.begin();
+        fromDrawElliot.setLabelTexts(GetPointer(this.labelTexts));
+
+        fromDrawElliot.setReservedRightWidth(
+            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12
+        );
     }
 
     /**

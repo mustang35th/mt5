@@ -51,7 +51,7 @@ class ElliotParentChartTests(unittest.TestCase):
     def test_reuse_only_complete_unchanged_frames(self):
         folder = ROOT / "Include/Mstng/Draw"
         owner = (folder / "Draw.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(owner, "drawAll"))
+        self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(owner, "prepareWaveLabels"))
         self.assertIn("this.labelFrames.clear()", method(owner, "drawAll"))
         self.assertIn("this.labelFrames.clear()", method(owner, "clearLabelPositions"))
         source = (folder / "ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
@@ -247,8 +247,8 @@ public class Fixture {
         builder = adapt(method(source, "build")).replace("GetPointer(fromWave)", "fromWave")
         builder = builder.replace("parentSuffix, parentTooltip)", "ref parentSuffix, ref parentTooltip)")
         owner = (ROOT / "Include/Mstng/Draw/Draw.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("this.labelTexts.begin()", method(owner, "drawAll"))
-        self.assertIn("drawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "drawAll"))
+        self.assertIn("this.labelTexts.begin()", method(owner, "prepareWaveLabels"))
+        self.assertIn("fromDrawElliot.setLabelTexts(GetPointer(this.labelTexts))", method(owner, "prepareWaveLabels"))
         self.assertIn("this.labelTexts.clear()", method(owner, "clearLabelPositions"))
         draw = draw.replace("ElliotWaveLabel label;", "ElliotWaveLabel label=new ElliotWaveLabel();")
         draw = draw.replace("ElliotWaveLabelAnchor anchor;", "var anchor=new ElliotWaveLabelAnchor();")

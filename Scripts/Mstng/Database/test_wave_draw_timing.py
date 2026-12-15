@@ -175,8 +175,15 @@ public class Fixture {
 
     def test_production_phase_boundaries_and_flush(self):
         controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
-        draw = method((DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig'), 'drawAll')
-        self.assertIn('this.labelPositions.begin(fromTiming)', draw)
+        owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        draw = method(owner, 'drawAll')
+        self.assertLess(draw.index('this.prepareWaveLabels(drawElliot, fromTiming);'), draw.index('drawElliot.draw('))
+        prepare = method(owner, 'prepareWaveLabels')
+        order = [prepare.index(step) for step in (
+            'this.labelPositions.begin(fromTiming)', 'setLabelPositions(', 'this.labelFrames.begin(',
+            'setLabelFrames(', 'this.labelTexts.begin()', 'setLabelTexts(', 'setReservedRightWidth(')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12', prepare)
         self.assertIn('this.redraw(fromElliotAll, true)', method(controller, 'drawAll'))
         redraw = method(controller, 'redraw')
         self.assertIn('if (this.slowTimingEnabled)', redraw)
