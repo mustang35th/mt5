@@ -109,8 +109,7 @@ public:
      * 目印・状態表示・詳細を消去し、選択を解除する。
      */
     void clear() {
-        this.markerObjects.clear();
-        this.clearHover();
+        this.clearMarkerDisplay();
         if (this.prefix != "") {
             ObjectsDeleteAll(this.chartId, this.prefix, 0, -1);
         }
@@ -424,48 +423,75 @@ private:
         this.markerHits.reset();
         this.markerPositions.reset();
         this.drawingSucceeded = true;
-        ulong phaseStarted = GetMicrosecondCount();
-        int width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLayout, phaseStarted);
-        int height = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerHeight, phaseStarted);
-        this.chartWidth = width;
-        this.chartHeight = height;
-        if (width <= 0 || height <= 0) {
+        ulong phaseStarted = this.readMarkerDimensions(fromTiming);
+        if (this.chartWidth <= 0 || this.chartHeight <= 0) {
             this.markerPositionCache.clear();
-            this.markerObjects.clear();
-            this.clearHover();
+            this.clearMarkerDisplay();
 
             return false;
         }
 
-        int recordCount = ArraySize(fromRecords);
-        if (!this.markerHits.reserve(recordCount) || !this.markerPositions.reserve(recordCount)) {
+        if (!this.prepareMarkerData(fromRecords, fromPeriod)) {
             M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
-            this.markerObjects.clear();
-            this.clearHover();
-
-            return false;
-        }
-
-        fromPeriod = ChartPeriod(this.chartId);
-        if (fromPeriod == PERIOD_H1 && !this.hourRepresentatives.prepare(fromRecords)) {
-            M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
-            this.markerObjects.clear();
-            this.clearHover();
+            this.clearMarkerDisplay();
 
             return false;
         }
 
         this.markerObjects.begin(this.chartId);
-        this.selectedTime = 0;
-        if (this.panel != NULL && this.panel.isSavedObservationMode()) {
-            this.selectedTime = this.panel.getSavedTime();
-        }
-
+        this.selectedTime = this.getSelectedObservationTime();
         M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
 
         return true;
+    }
+
+    /**
+     * 描画領域の幅と高さを別々に計測し、後続の準備区間の開始時刻を返す。
+     */
+    ulong readMarkerDimensions(M5ObservationDrawTiming *fromTiming) {
+        ulong phaseStarted = GetMicrosecondCount();
+        int width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLayout, phaseStarted);
+        int height = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerHeight, phaseStarted);
+
+        this.chartWidth = width;
+        this.chartHeight = height;
+
+        return phaseStarted;
+    }
+
+    /**
+     * 位置と操作判定の作業領域を確保し、H1表示に限り代表観測を準備する。
+     */
+    bool prepareMarkerData(const M5ObservationHistoryRecord &fromRecords[], ENUM_TIMEFRAMES &fromPeriod) {
+        int recordCount = ArraySize(fromRecords);
+        if (!this.markerHits.reserve(recordCount) || !this.markerPositions.reserve(recordCount)) {
+            return false;
+        }
+
+        fromPeriod = ChartPeriod(this.chartId);
+
+        return fromPeriod != PERIOD_H1 || this.hourRepresentatives.prepare(fromRecords);
+    }
+
+    /**
+     * 保存観測を選択しているときだけマーカーの強調対象時刻を返す。
+     */
+    datetime getSelectedObservationTime() {
+        if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
+            return 0;
+        }
+
+        return this.panel.getSavedTime();
+    }
+
+    /**
+     * 選択情報は保持したまま、目印とホバーの表示を消去する。
+     */
+    void clearMarkerDisplay() {
+        this.markerObjects.clear();
+        this.clearHover();
     }
 
     /**

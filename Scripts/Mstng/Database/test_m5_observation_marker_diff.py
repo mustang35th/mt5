@@ -12,7 +12,8 @@ from test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, re
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "draw", "needsRedraw", "prepareMarkerDraw", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
+            "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
+            "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
             "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition",
             "prepareMarkerSearch", "showRecord", "clearHover"))
@@ -23,6 +24,9 @@ class MarkerDiffTests(unittest.TestCase):
         methods = methods.replace("int fromPeriod, M5ObservationDrawTiming fromTiming)",
                                   "ref int fromPeriod, M5ObservationDrawTiming fromTiming)", 1)
         methods = methods.replace("prepareMarkerDraw(fromRecords, period,", "prepareMarkerDraw(fromRecords, ref period,")
+        methods = methods.replace("prepareMarkerData(M5ObservationHistoryRecord[] fromRecords, int fromPeriod)",
+                                  "prepareMarkerData(M5ObservationHistoryRecord[] fromRecords, ref int fromPeriod)")
+        methods = methods.replace("prepareMarkerData(fromRecords, fromPeriod)", "prepareMarkerData(fromRecords, ref fromPeriod)")
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = position_syntax(methods)
@@ -160,7 +164,10 @@ public class Fixture : MqlApi {
   Check(draw(new M5ObservationHistoryRecord[0],"empty",5) && markerCount==0,"empty result");
   Check(!Objects.Keys.Any(name=>name.StartsWith("Saved-Marker-")),"empty clears all markers");
   Check(draw(rows,"ready",5),"restore");Width=0;Check(!draw(rows,"ready",5) && markerCount==0,"invalid dimensions clear");Width=1400;
-  Check(draw(rows,"ready",5),"dimensions recover");clear();
+  Check(draw(rows,"ready",5) && markerCount==1,"dimensions recover");
+  hoverTime=3600;Height=0;
+  Check(!draw(rows,"ready",5) && markerCount==0 && hoverTime==0 && !Objects.ContainsKey("Saved-Marker-3600"),"height failure clears markers and hover");
+  Height=900;Check(draw(rows,"ready",5) && markerCount==1,"height recovers");clear();
   Check(Objects.Count==1 && Objects.ContainsKey("Other") && markerCount==0,"clear only owned objects");
   Check(draw(rows,"ready",5),"reuse after clear");
   var timing=new M5ObservationDrawTiming();

@@ -112,7 +112,7 @@ def extracted_methods(source, names):
     """Keep builder/formatter branches; adapt only MQL parameter/array syntax."""
     result = []
     for name in names:
-        signature = re.search(r"\b(static\s+)?(string|bool|color|int|void)\s+" + name + r"\s*\(([^)]*)\)\s*\{", source)
+        signature = re.search(r"\b(static\s+)?(string|bool|color|int|void|datetime|ulong)\s+" + name + r"\s*\(([^)]*)\)\s*\{", source)
         if signature is None:
             raise AssertionError(f"Missing method: {name}")
         parameters = re.sub(r"\bconst\s+|&", "", signature[3])
@@ -147,7 +147,7 @@ def extracted_methods(source, names):
                       r"findAdjacentRecordIndexes(\1,\2,ref \3,ref \4)", body)
         body = re.sub(r"\b(CurrencyStrengthPairRankPoint|M5ObservationNavigationResult)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
         body = re.sub(r"\b(ElliotTableRowData|ElliotTablePalette)\s+(\w+)\s*;", r"\1 \2 = new \1();", body)
-        result_type = "int" if signature[2] == "color" else signature[2]
+        result_type = {"color": "int", "datetime": "long"}.get(signature[2], signature[2])
         result.append("public " + (signature[1] or "") + result_type + " " + name + "(" + parameters + ") {" + body.replace("NULL", "null") + "}")
     return "\n".join(result)
 
