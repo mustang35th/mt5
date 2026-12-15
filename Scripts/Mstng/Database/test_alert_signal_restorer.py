@@ -149,7 +149,7 @@ public class Session {
   public bool mtf3In3AlertDatabaseEnabled,mtf3In3AlertDatabaseUseCommonFolder=true;
   public string mtf3In3AlertDatabaseFileName="fixture";public long mtf3In3AlertTesterSaveStartTime=300;
  }
- class Logger {public void error(string method,string text){}public void info(string method,string text){}}
+ class Logger {public int infos,errors;public void error(string method,string text){errors++;}public void info(string method,string text){infos++;}}
  class RunData {public int id;public string runUid;}
  static void ZeroMemory(RunData run){run.id=0;run.runUid="";}
  class Mtf3In3AlertSnapshotWriter {
@@ -181,6 +181,9 @@ public class Session {
         for name, signature in (
             ('open', 'bool open(Config fromConfig,int fromTimeFrame,Logger fromLogger,string fromMethod)'),
             ('isReady', 'bool isReady()'),
+            ('openContext', 'bool openContext(Config fromConfig)'),
+            ('registerRun', 'bool registerRun(Config fromConfig,int fromTimeFrame)'),
+            ('logReady', 'void logReady(Config fromConfig,Logger fromLogger,string fromMethod)'),
             ('setDatabaseRun', 'void setDatabaseRun(Config fromConfig,int fromTimeFrame)'),
             ('releaseDatabase', 'void releaseDatabase()'),
         ):
@@ -195,8 +198,10 @@ public class Session {
    Check(!open(config,5,logger,"init") && !isReady(),"failed open, unavailable service or failed insert");
    Check(closes==opens && databaseRun.id==0 && snapshotWriter.resets==failure,"failed session cleared");
   }
+  Check(logger.errors==3 && logger.infos==1,"only optimization logged as info before recovery");
   failure=0;Check(open(config,5,logger,"init") && isReady() && databaseRun.id==2,"recovery");
   Check(open(config,5,logger,"init") && opens==4 && saves==2,"one Run per connection");
+  Check(logger.infos==3,"ready and policy logged once per new connection");
   releaseDatabase();releaseDatabase();Check(!isReady() && closes==4 && databaseRun.id==0,"idempotent close");
   Check(open(config,5,logger,"init") && databaseRun.id==3 && databaseRun.runUid=="run-5","fresh Run after reopen");
   releaseDatabase();Check(closes==opens,"all connections closed");return "PASS";

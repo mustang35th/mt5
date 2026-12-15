@@ -73,58 +73,21 @@ public:
             return true;
         }
 
-        this.databaseContext = new ZigZagElliotAlertDatabaseContext(
-            fromConfig.mtf3In3AlertDatabaseFileName,
-            fromConfig.mtf3In3AlertDatabaseUseCommonFolder,
-            false,
-            true
-        );
-
-        if (this.databaseContext == NULL || !this.databaseContext.open()) {
-            fromLogger.error(
-                fromMethod,
-                "ZigZagElliot database initialization failed"
-            );
+        if (!this.openContext(fromConfig)) {
+            fromLogger.error(fromMethod, "ZigZagElliot database initialization failed");
             this.releaseDatabase();
 
             return false;
         }
 
-        this.setDatabaseRun(fromConfig, fromTimeFrame);
-        ZigZagElliotAlertPersistenceService *persistenceService =
-            this.databaseContext.getPersistenceService();
-
-        if (persistenceService == NULL
-                || !persistenceService.saveRun(this.databaseRun)) {
-            fromLogger.error(
-                fromMethod,
-                "ZigZagElliot database run save failed"
-            );
+        if (!this.registerRun(fromConfig, fromTimeFrame)) {
+            fromLogger.error(fromMethod, "ZigZagElliot database run save failed");
             this.releaseDatabase();
 
             return false;
         }
 
-        fromLogger.info(
-            fromMethod,
-            StringFormat(
-                "ZigZagElliot database is ready. runId=%I64d runUid=%s",
-                this.databaseRun.id,
-                this.databaseRun.runUid
-            )
-        );
-        fromLogger.info(
-            fromMethod,
-            StringFormat(
-                "ZigZagElliot database save policy. testerSaveStartTime=%s effectiveSaveStartTime=%s basis=SERVER_BAR_OPEN zero=UNRESTRICTED",
-                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                    fromConfig.mtf3In3AlertTesterSaveStartTime
-                ),
-                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
-                    this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
-                )
-            )
-        );
+        this.logReady(fromConfig, fromLogger, fromMethod);
 
         return true;
     }
@@ -185,6 +148,56 @@ private:
 
     /** 保存期間の判定とスナップショット保存。 */
     Mtf3In3AlertSnapshotWriter snapshotWriter;
+
+    /**
+     * 接続を生成して開く。失敗時の解放はopenで行う。
+     */
+    bool openContext(const ZigZagElliotConfig &fromConfig) {
+        this.databaseContext = new ZigZagElliotAlertDatabaseContext(
+            fromConfig.mtf3In3AlertDatabaseFileName,
+            fromConfig.mtf3In3AlertDatabaseUseCommonFolder,
+            false,
+            true
+        );
+
+        return this.databaseContext != NULL && this.databaseContext.open();
+    }
+
+    /**
+     * 接続ごとにRunを組み立て、保存後のIDを保持する。
+     */
+    bool registerRun(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
+        this.setDatabaseRun(fromConfig, fromTimeFrame);
+        ZigZagElliotAlertPersistenceService *persistenceService = this.databaseContext.getPersistenceService();
+
+        return persistenceService != NULL && persistenceService.saveRun(this.databaseRun);
+    }
+
+    /**
+     * 登録済みRunと保存開始日時の設定・適用値を記録する。
+     */
+    void logReady(const ZigZagElliotConfig &fromConfig, Logger &fromLogger, const string fromMethod) {
+        fromLogger.info(
+            fromMethod,
+            StringFormat(
+                "ZigZagElliot database is ready. runId=%I64d runUid=%s",
+                this.databaseRun.id,
+                this.databaseRun.runUid
+            )
+        );
+        fromLogger.info(
+            fromMethod,
+            StringFormat(
+                "ZigZagElliot database save policy. testerSaveStartTime=%s effectiveSaveStartTime=%s basis=SERVER_BAR_OPEN zero=UNRESTRICTED",
+                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                    fromConfig.mtf3In3AlertTesterSaveStartTime
+                ),
+                Mtf3In3AlertSnapshotWriter::formatDatabaseSaveStartTime(
+                    this.snapshotWriter.getEffectiveDatabaseSaveStartTime()
+                )
+            )
+        );
+    }
 
     /**
      * 適用済みの保存開始日時と時間足からRunを組み立てる。
