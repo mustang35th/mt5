@@ -10,6 +10,8 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 
 def production(name):
+    if name == "UpdateTimingStats":
+        return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
     body = csharp_class(DRAW / (name + ".mqh"), name)
     body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
@@ -31,11 +33,21 @@ using System;
 using System.Collections.Generic;
 public class Api {
  public const int """ + slots + r""";
+ public const int clrWhite=11;
+ public static string StringFormat(string format,params object[] args){
+  int index=0;
+  return System.Text.RegularExpressions.Regex.Replace(format,@"%I64d|%\.1f|%s|%d",match=>{
+   object value=args[index++];
+   var culture=System.Globalization.CultureInfo.InvariantCulture;
+   return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",culture):Convert.ToString(value,culture);
+  });
+ }
  public const int ANCHOR_LEFT_UPPER=0,ANCHOR_RIGHT_UPPER=1,OBJ_LABEL=1,OBJPROP_CORNER=2,
   CORNER_RIGHT_UPPER=1,OBJPROP_ANCHOR=3,OBJPROP_FONT=4,OBJPROP_FONTSIZE=5,OBJPROP_XDISTANCE=6,
   OBJPROP_YDISTANCE=7,OBJPROP_COLOR=8,OBJPROP_TEXT=9,OBJPROP_TOOLTIP=10;
  public class Constant {public const string PREFIX_FIXED="fixed-";}
  public class DrawZigZagElliotInfoLayout {
+  public static int getTimeFontSize(){return 14;}
   public static int getXDistance(int right,int offset){return right-offset;}
  }
  public const string prefix="fixed-ZigZagElliotInfo";
@@ -74,6 +86,23 @@ public class Fixture:Api {
 
 
 class ChartInfoTests(unittest.TestCase):
+    def test_diagnostics_survive_idle_and_reset(self):
+        self.assertIn("PASS", exercise(r"""
+  var timing=new DrawUpdateTiming();var stats=new UpdateTimingStats();
+  string key=prefix+"execTime";
+  timing.reset();timing.update(view,stats,20,1000);
+  Check(labels[key]=="[--ms]<20s> 更新--" && tips[key].Contains("未試行"),"no attempts");
+  timing.capture(25);stats.beginAttempt(1100,1200,20,100000);stats.finishAttempt(1300,25000,true,"READY");
+  timing.update(view,stats,20,1400);
+  Check(labels[key]=="[25ms]<20s> 更新0s前" && tips[key].Contains("成功 READY 25.0ms"),"success");
+  string previous=tips[key];writes=0;timing.update(view,stats,20,4300);
+  Check(labels[key]=="[25ms]<20s> 更新3s前" && tips[key]==previous && writes==1,"idle");
+  stats.recordTimer(4500,4510,10000,3000,false);timing.update(view,stats,20,4510);
+  Check(tips[key].Contains("前回Timer(待機) 全体10.0") && tips[key].Contains("READY"),"timer only");
+  timing.update(view,stats,10,4600);Check(tips[key].Contains("設定10s"),"new interval");
+  timing.reset();timing.draw(view,10);Check(labels[key]=="[--ms]<10s>" && tips[key]=="","reset");
+""", classes=["UpdateTimingStats", "DrawUpdateTiming"]))
+
     def test_symbol_parts_colors_and_measurement_retry(self):
         api = r"""
  public const int clrGold=9,SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
