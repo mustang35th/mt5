@@ -10,6 +10,7 @@
 #include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
@@ -38,9 +39,9 @@ public:
             return true;
         }
 
-        string baseCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_BASE);
-        string quoteCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_PROFIT);
-        if (baseCurrency == "" || quoteCurrency == "" || baseCurrency == quoteCurrency) {
+        CurrencyStrengthPairInfo pair;
+        pair.load(fromSymbolName);
+        if (!pair.isDistinctPair()) {
             return true;
         }
 
@@ -49,10 +50,10 @@ public:
         this.rankDeltaBandHistory = new ZigZagElliotRankDeltaBandHistory(
             settings.databaseFileName, settings.databaseSplitByYear,
             settings.databaseUseCommonFolder, settings.databaseProfile,
-            settings.voteWeightMode, !fromTimerMode, baseCurrency, quoteCurrency,
+            settings.voteWeightMode, !fromTimerMode, pair.baseCurrency, pair.quoteCurrency,
             settings.refreshSeconds);
         string suffix = StringFormat("%I64u", GetMicrosecondCount());
-        this.rankDeltaRibbon = new DrawCurrencyStrengthRankDeltaRibbon(ChartID(), suffix, baseCurrency, quoteCurrency);
+        this.rankDeltaRibbon = new DrawCurrencyStrengthRankDeltaRibbon(ChartID(), suffix, pair.baseCurrency, pair.quoteCurrency);
 
         return this.rankDeltaBandHistory != NULL && this.rankDeltaRibbon != NULL;
     }

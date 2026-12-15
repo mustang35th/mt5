@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_STRENGTH_LOADER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
@@ -101,8 +102,10 @@ private:
             M5ObservationHistoryStrength &fromStrength) {
         fromStrength.clear();
         fromStrength.enabled = fromConfig.currencyStrengthEnabled;
-        fromStrength.baseCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_BASE);
-        fromStrength.quoteCurrency = SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_PROFIT);
+        CurrencyStrengthPairInfo pair;
+        pair.load(fromSymbolName);
+        fromStrength.baseCurrency = pair.baseCurrency;
+        fromStrength.quoteCurrency = pair.quoteCurrency;
         fromStrength.weightLabel = "均等";
         if (fromConfig.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED) {
             fromStrength.weightLabel = "加重";
@@ -110,8 +113,7 @@ private:
 
         if (!fromStrength.enabled) {
             fromStrength.status = "無効";
-        } else if (fromStrength.baseCurrency == "" || fromStrength.quoteCurrency == ""
-                || fromStrength.baseCurrency == fromStrength.quoteCurrency) {
+        } else if (!pair.isDistinctPair()) {
             fromStrength.status = "対象外";
         } else if (!CurrencyStrengthCalculationProfile::isVoteWeightModeValid(
                 fromConfig.currencyStrengthVoteWeightMode)) {

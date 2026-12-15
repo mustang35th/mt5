@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_currency_strength_rank_display import read_settings_fixture
+from test_currency_strength_rank_display import pair_fixture, read_settings_fixture
 from test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp, strength_fixture
 from test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
@@ -61,6 +61,7 @@ public class ProviderFixture {
         body = body.replace('fromRecords[i].strength = fromStrength;', 'fromRecords[i].strength = copyStrength(fromStrength);')
         body = body.replace('delete this.strengthProvider;', 'this.strengthProvider.Dispose();')
         body = body.replace('CurrencyStrengthReadSettings settings;', 'var settings=new CurrencyStrengthReadSettings();')
+        body = body.replace("CurrencyStrengthPairInfo pair;", "var pair=new CurrencyStrengthPairInfo();")
         constructor = method(source, 'M5ObservationStrengthLoader').replace('NULL', 'null')
         fixture = 'using System;\n' + m5_bar_time_fixture() + strength_fixture() + read_settings_fixture() + r'''
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
@@ -105,9 +106,9 @@ public class Fixture {
   }
   return target;
  }
- ulong now=1000;string baseName="USD",quoteName="JPY";
+ ulong now=1000;static string baseName="USD",quoteName="JPY";
  ulong GetTickCount64(){return now;}
- string SymbolInfoString(string symbol,int field){if(symbol!="USDJPY")throw new Exception("symbol");return field==1?baseName:quoteName;}
+ static string SymbolInfoString(string symbol,int field){if(symbol!="USDJPY")throw new Exception("symbol");return field==1?baseName:quoteName;}
  long MathMax(long first,long second){return Math.Max(first,second);}
  long MathMin(long first,long second){return Math.Min(first,second);}
  int StringFind(string value,string search){return value.IndexOf(search,StringComparison.Ordinal);}
@@ -118,6 +119,7 @@ public class Fixture {
  }
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 '''
+        fixture += pair_fixture()
         fixture += 'public Fixture(){' + constructor + '}\n' + body
         fixture += r'''
  public string Run(){

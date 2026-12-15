@@ -17,6 +17,13 @@ def read_settings_fixture():
     return 'public class CurrencyStrengthReadSettings {' + body + '}\n'
 
 
+def pair_fixture():
+    source = (DIRECTORY / 'CurrencyStrengthPairInfo.mqh').read_text(encoding='utf-8-sig')
+    body = syntax(source.split('struct CurrencyStrengthPairInfo {')[1].split('};')[0])
+    body = re.sub(r'^    (void|bool|string) ', r'    public \1 ', body, flags=re.M)
+    return 'class CurrencyStrengthPairInfo {' + body + '}\n'
+
+
 def fixture():
     state = (DIRECTORY / 'CurrencyStrengthRankDisplayState.mqh').read_text(encoding='utf-8-sig')
     controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
@@ -66,6 +73,8 @@ public class Fixture {
  CurrencyStrengthGapRequirements gapRequirements=new CurrencyStrengthGapRequirements();
  Fixture gapDirectionProvider,executionInfoProvider,pairRankDraw;
  const int PERIOD_M1=1;
+ const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+ static string SymbolInfoString(string symbol,int field){return field==1?"USD":"JPY";}
  class Market {public string symbolName="USDJPY";public int timeFrame=1;}
  Market marketContext=new Market();
  bool enabled=true,rankVisible;
@@ -83,7 +92,7 @@ public class Fixture {
  }
  State displayState = new State();
  CurrencyStrengthExecutionInfo executionInfo = new CurrencyStrengthExecutionInfo();
- string baseCurrency = "USD", quoteCurrency = "JPY";
+ CurrencyStrengthPairInfo pair = new CurrencyStrengthPairInfo {baseCurrency="USD",quoteCurrency="JPY"};
  int draws, errors, missing;
  bool ok = true;
  bool draw(CurrencyStrengthExecutionInfo info){draws++;return ok;}
@@ -91,6 +100,7 @@ public class Fixture {
  bool drawUnavailable(string baseName,string quoteName){missing++;return ok;}
  void error(string name,string message){}
 """
+    source += pair_fixture()
     for name, args in [('updateFound', ''), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
         body = method(controller, name).replace('this.pairRankDraw.', '').replace('this.logger.', '')
         source += 'void ' + name + '(' + args + '){' + body.replace('__FUNCTION__', '""') + '}\n'
@@ -196,6 +206,9 @@ public class Fixture {
   public int currencyStrengthDatabaseProfile=3,currencyStrengthRefreshSeconds=15,currencyStrengthVoteWeightMode=7;
  }
  string databaseFileName="ranks",baseCurrency="EUR",quoteCurrency="JPY";
+ CurrencyStrengthPairInfo pair = new CurrencyStrengthPairInfo();
+ const int SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+ static string SymbolInfoString(string symbol,int field){return field==1?"EUR":"JPY";}
  int rankCalls,gapCalls,errors;
  object executionInfoProvider,gapDirectionProvider;
  Fixture gapRequirements {get{return this;}}
@@ -213,7 +226,7 @@ public class Fixture {
   gapCalls++;if(failGap)return null;return this;
  }
 '''
-        program += read_settings_fixture()
+        program += read_settings_fixture() + pair_fixture()
         for name in ('createProvider', 'hasProviderSettings', 'createExecutionInfoProvider', 'createGapDirectionProvider'):
             body = syntax(method(controller, name)).replace('new CurrencyStrengthExecutionInfoProvider(', 'Ranks(')
             body = body.replace('new CurrencyStrengthRankGapDirectionProvider(', 'Gap(')
@@ -221,6 +234,7 @@ public class Fixture {
         program += r'''
  void Verify(int ranks,int gaps,int failures){
   settings.initialize(new ZigZagElliotConfig{currencyStrengthDatabaseFileName=databaseFileName});
+  pair.baseCurrency=baseCurrency;pair.quoteCurrency=quoteCurrency;
   createProvider();
   if(rankCalls!=ranks || gapCalls!=gaps || errors!=failures)throw new Exception("unexpected provider calls");
  }
@@ -230,6 +244,7 @@ public class Fixture {
   new Fixture{baseCurrency=""}.Verify(0,0,1);
   new Fixture{quoteCurrency=""}.Verify(0,0,1);
   new Fixture().Verify(1,0,0);
+  new Fixture{quoteCurrency="EUR"}.Verify(1,0,0);
   new Fixture{history=true}.Verify(1,1,0);
   new Fixture{history=true,failRanks=true}.Verify(1,1,1);
   new Fixture{history=true,failGap=true}.Verify(1,1,1);

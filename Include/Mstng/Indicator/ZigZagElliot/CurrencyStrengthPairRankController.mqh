@@ -17,6 +17,7 @@
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapDirectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -72,14 +73,7 @@ public:
         this.panelXDistance =
             fromConfig.currencyStrengthRankPanelXDistance;
         this.settings.initialize(fromConfig);
-        this.baseCurrency = SymbolInfoString(
-            this.marketContext.symbolName,
-            SYMBOL_CURRENCY_BASE
-        );
-        this.quoteCurrency = SymbolInfoString(
-            this.marketContext.symbolName,
-            SYMBOL_CURRENCY_PROFIT
-        );
+        this.pair.load(this.marketContext.symbolName);
 
         this.createView();
         this.createProvider();
@@ -255,11 +249,8 @@ private:
     /** 通貨強弱DBの参照設定。 */
     CurrencyStrengthReadSettings settings;
 
-    /** 基軸通貨。 */
-    string baseCurrency;
-
-    /** 決済通貨。 */
-    string quoteCurrency;
+    /** 順位取得と表示の対象通貨。 */
+    CurrencyStrengthPairInfo pair;
 
     /** 順位パネルの前回表示状態。 */
     CurrencyStrengthRankDisplayState displayState;
@@ -340,8 +331,8 @@ private:
         }
 
         this.pairRankDraw.drawUnavailable(
-            this.baseCurrency,
-            this.quoteCurrency
+            this.pair.baseCurrency,
+            this.pair.quoteCurrency
         );
     }
 
@@ -359,8 +350,8 @@ private:
                 StringFormat(
                     "currency strength rank setting is invalid. file=%s base=%s quote=%s",
                     this.settings.databaseFileName,
-                    this.baseCurrency,
-                    this.quoteCurrency
+                    this.pair.baseCurrency,
+                    this.pair.quoteCurrency
                 )
             );
 
@@ -380,7 +371,7 @@ private:
      * 順位と増減方向の取得に共通のDB名と通貨コードを確認する。
      */
     bool hasProviderSettings() const {
-        return this.settings.databaseFileName != "" && this.baseCurrency != "" && this.quoteCurrency != "";
+        return this.settings.databaseFileName != "" && this.pair.hasBoth();
     }
 
     /**
@@ -402,7 +393,7 @@ private:
         this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
             this.settings.databaseFileName, this.settings.databaseSplitByYear, this.settings.databaseUseCommonFolder,
             this.settings.databaseProfile, this.settings.voteWeightMode, Util::isStrategyTester(),
-            this.baseCurrency, this.quoteCurrency, this.settings.refreshSeconds);
+            this.pair.baseCurrency, this.pair.quoteCurrency, this.settings.refreshSeconds);
 
         return this.gapDirectionProvider != NULL;
     }
@@ -444,8 +435,8 @@ private:
         }
 
         if (!this.pairRankDraw.drawUnavailable(
-                this.baseCurrency,
-                this.quoteCurrency)) {
+                this.pair.baseCurrency,
+                this.pair.quoteCurrency)) {
             this.logger.error(
                 __FUNCTION__,
                 "currency strength unavailable rank draw failed"
@@ -479,8 +470,8 @@ private:
      */
     void resetState() {
         this.gapRequirements.reset();
-        this.baseCurrency = "";
-        this.quoteCurrency = "";
+        this.pair.baseCurrency = "";
+        this.pair.quoteCurrency = "";
         this.executionInfo.reset();
         this.displayState.reset();
     }
