@@ -99,31 +99,11 @@ public:
             return false;
         }
 
-        string objectName = fromButtons.getElliotVerticalFitButtonName();
-        if (ObjectFind(0, objectName) < 0) {
+        bool buttonState = false;
+        if (!this.readButtonState(fromButtons, fromLogger, __FUNCTION__, buttonState)) {
             return false;
         }
 
-        long buttonStateValue = 0;
-        ResetLastError();
-        if (!ObjectGetInteger(
-                0,
-                objectName,
-                OBJPROP_STATE,
-                0,
-                buttonStateValue)) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "ObjectGetInteger OBJPROP_STATE failed. error=%d",
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        bool buttonState = (bool)buttonStateValue;
         bool fitState = this.fit.isEnabled();
 
         if (buttonState == fitState) {
@@ -192,6 +172,43 @@ private:
 
         this.initialPending = false;
         fromButtons.updateElliotVerticalFitButton(this.isEnabled());
+
+        return true;
+    }
+
+    /**
+     * ボタンが存在し、押下状態を取得できた場合だけ結果を返す。
+     *
+     * @param fromMethod 読取失敗を記録する呼び出し元のメソッド名
+     * @param fromButtonState 取得した押下状態
+     */
+    bool readButtonState(DrawElliotButtons &fromButtons, Logger &fromLogger,
+            const string fromMethod, bool &fromButtonState) {
+        string objectName = fromButtons.getElliotVerticalFitButtonName();
+        if (ObjectFind(0, objectName) < 0) {
+            return false;
+        }
+
+        long buttonStateValue = 0;
+        ResetLastError();
+        if (!ObjectGetInteger(
+                0,
+                objectName,
+                OBJPROP_STATE,
+                0,
+                buttonStateValue)) {
+            fromLogger.error(
+                fromMethod,
+                StringFormat(
+                    "ObjectGetInteger OBJPROP_STATE failed. error=%d",
+                    GetLastError()
+                )
+            );
+
+            return false;
+        }
+
+        fromButtonState = (bool)buttonStateValue;
 
         return true;
     }

@@ -17,6 +17,9 @@ def fit_fixture():
     body = re.sub(r'^    (?=(?:bool |void |ElliotVerticalFitController\())', '    public ', body, flags=re.M)
     body = body.replace('const int', 'int').replace('delete this.fit;', 'this.fit.release();')
     body = re.sub(r'(ElliotAll|DrawElliotVerticalFit|DrawElliotButtons|Logger) [*&]', r'\1 ', body)
+    body = body.replace('const string fromMethod', 'string fromMethod')
+    body = body.replace('bool &fromButtonState', 'ref bool fromButtonState')
+    body = body.replace('__FUNCTION__, buttonState))', '__FUNCTION__, ref buttonState))')
     body = body.replace('buttonStateValue))', 'ref buttonStateValue))')
     body = body.replace('(bool)buttonStateValue', 'buttonStateValue != 0').replace('(string)', '')
     return body + '}\n'
@@ -89,8 +92,9 @@ public class Chart:Api {
   Check(!updateIdle(data) && !syncVerticalFitButtonState(data) && redraws==1,"unchanged view and button");
   fit.changed=true;
   Check(updateIdle(data) && redraws==2 && !verticalFit.isLabelClampEnabled(),"view change on live chart");
-  button=false;missing=true;Check(!syncVerticalFitButtonState(data),"missing button");
-  missing=false;failRead=true;Check(!syncVerticalFitButtonState(data) && logger.errors==1,"read error");
+  button=false;missing=true;
+  Check(!syncVerticalFitButtonState(data) && logger.errors==0 && fit.enabled && redraws==2,"missing button");
+  missing=false;failRead=true;Check(!syncVerticalFitButtonState(data) && logger.errors==1 && fit.enabled && redraws==2,"read error");
   failRead=false;fit.failRestore=true;
   Check(!syncVerticalFitButtonState(data) && button && redraws==2,"failed restore resets button");
   fit.failRestore=false;button=false;
