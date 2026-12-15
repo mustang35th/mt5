@@ -596,7 +596,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
 
     def test_config_defaults_and_normalization_read_the_same_policy(self):
         config = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh")
-        constructor = re.sub(r"\s+", "", code_only(method(config, "ZigZagElliotConfig")))
+        self.assertIn("this.initializeEntryDefaults();", method(config, "ZigZagElliotConfig"))
+        constructor = re.sub(r"\s+", "", code_only(method(config, "initializeEntryDefaults")))
         self.assertLess(constructor.index("this.h1Mn1AndW1Ema200Required=false;"),
                         constructor.index("this.applyH1EntryPolicy();"))
         self.assertIn("this.h1H4WaveRestrictionEnabled=true;", constructor)

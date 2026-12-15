@@ -222,68 +222,12 @@ public:
      * デフォルト設定で初期化する。
      */
     ZigZagElliotConfig() {
-        this.savedPanelAutoReturnSeconds = 60;
-        this.h1RangeWarningEnabled = false;
-        this.h1RangeWarningMode = H1_RANGE_WARNING_P75;
-        this.h1RangeWarningJpyPips = 100.0;
-        this.mailValidationFileEnabled = false;
-        this.mtf3In3AlertCsvEnabled = false;
-        this.testerAnalysisCsvEnabled = false;
-        this.mtf3In3AlertDatabaseEnabled = false;
-        this.mtf3In3AlertDatabaseFileName =
-            "mstng-zigzag-elliot-alert.sqlite";
-        this.mtf3In3AlertDatabaseUseCommonFolder = true;
-        this.mtf3In3AlertTesterSaveStartTime = 0;
-        this.correctionHistoryEnabled = false;
-        this.correctionHistoryDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
-        this.m5ObservationCorrectionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
-        this.databaseAlertDisplayEnabled = false;
-        this.databaseAlertDisplayRunId = 0;
-        this.databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;
-        this.databaseAlertDisplayStartDate = 0;
-        this.databaseAlertDisplayEndDate = 0;
-        this.databaseAlertDisplayEntryOnly = false;
-        this.m5ObservationDisplayEnabled = false;
-        this.m5ObservationDisplayFileName = "mstng-zigzag-elliot-m5-observation.sqlite";
-        this.m5ObservationDisplayUseCommonFolder = true;
-        this.m5ObservationDisplayTesterData = false;
-        this.m5ObservationDisplayRunId = 0;
-        this.h1DirectionCorrectionEnabled = false;
-        this.m1DirectionCorrectionEnabled = false;
-        this.h1Mn1AndW1Ema200Required = false;
-        this.h1H4WaveRestrictionEnabled = true;
-        this.m5Mn1AndW1Ema200Required = false;
-        this.m5D1ToM5EntryPolicyEnabled = false;
-        this.h1DisplayWaveEntryLimitEnabled = false;
-        this.m15H4MaxFibonacciExpansionPercent = 161.8;
-        this.m15H1MaxFibonacciExpansionPercent = 161.8;
-        this.m15CurrencyEma200DistanceEnabled = false;
-        this.applyH1EntryPolicy();
-        this.currencyStrengthEnabled = true;
-        this.currencyStrengthEntryFilterEnabled = false;
-        this.m15LongMediumCurrencyStrengthEnabled = false;
-        this.m5CurrencyStrengthMinimumRankDifference = 4;
-        this.m5LongMediumGapDirectionEnabled = false;
-        this.m15LongMediumGapDirectionEnabled = false;
-        this.m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF;
-        this.currencyStrengthGapMailEnabled = false;
-        this.currencyStrengthRankVisible = true;
-        this.currencyStrengthRankDeltaBandVisible = false;
-        this.currencyStrengthRankPanelXDistance = 10;
-        this.currencyStrengthRefreshSeconds = 15;
-        this.currencyStrengthDatabaseProfile =
-            CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
-        this.currencyStrengthVoteWeightMode =
-            CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
-        this.currencyStrengthDatabaseFileName =
-            "mstng-currency-strength.sqlite";
-        this.currencyStrengthDatabaseSplitByYear = true;
-        this.currencyStrengthDatabaseUseCommonFolder = true;
-        this.elliotParentInfoVisible = true;
-        this.elliotParentDisplayRange = ELLIOT_PARENT_VISIBLE_RANGE;
-        this.elliotHigherTimeFrameDisplayCount =
-            ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;
-        this.entryVerticalLineEnabled = false;
+        this.initializeAlertDefaults();
+        this.initializeDatabaseDefaults();
+        this.initializeObservationDefaults();
+        this.initializeEntryDefaults();
+        this.initializeStrengthDefaults();
+        this.initializeDisplayDefaults();
     }
 
     /**
@@ -356,6 +300,105 @@ public:
     bool isGapDirectionEnabled(const ENUM_TIMEFRAMES fromTimeFrame) const {
         return this.isLongMediumGapDirectionEnabled(fromTimeFrame)
             || this.isMediumShortGapDirectionEnabled(fromTimeFrame);
+    }
+
+private:
+    /**
+     * H1値幅注意と通知・CSV出力を初期化する。
+     */
+    void initializeAlertDefaults() {
+        this.h1RangeWarningEnabled = false;
+        this.h1RangeWarningMode = H1_RANGE_WARNING_P75;
+        this.h1RangeWarningJpyPips = 100.0;
+        this.mailValidationFileEnabled = false;
+        this.mtf3In3AlertCsvEnabled = false;
+        this.testerAnalysisCsvEnabled = false;
+    }
+
+    /**
+     * アラート・補正の保存先とDBアラート表示を初期化する。
+     */
+    void initializeDatabaseDefaults() {
+        this.mtf3In3AlertDatabaseEnabled = false;
+        this.mtf3In3AlertDatabaseFileName =
+            "mstng-zigzag-elliot-alert.sqlite";
+        this.mtf3In3AlertDatabaseUseCommonFolder = true;
+        this.mtf3In3AlertTesterSaveStartTime = 0;
+        this.correctionHistoryEnabled = false;
+        this.correctionHistoryDatabaseFileName = "mstng-zigzag-elliot-correction-test.sqlite";
+        this.databaseAlertDisplayEnabled = false;
+        this.databaseAlertDisplayRunId = 0;
+        this.databaseAlertDisplayRunScope = DATABASE_ALERT_RUN_SELECTED;
+        this.databaseAlertDisplayStartDate = 0;
+        this.databaseAlertDisplayEndDate = 0;
+        this.databaseAlertDisplayEntryOnly = false;
+    }
+
+    /**
+     * 保存M5観測の表示と補正DBの参照先を初期化する。
+     */
+    void initializeObservationDefaults() {
+        this.m5ObservationDisplayEnabled = false;
+        this.m5ObservationDisplayFileName = "mstng-zigzag-elliot-m5-observation.sqlite";
+        this.m5ObservationDisplayUseCommonFolder = true;
+        this.m5ObservationDisplayTesterData = false;
+        this.m5ObservationDisplayRunId = 0;
+        this.m5ObservationCorrectionLiveFileName = "mstng-zigzag-elliot-correction-live.sqlite";
+    }
+
+    /**
+     * 波動・EMA200・方向補正と通貨強弱の判定条件を初期化する。
+     */
+    void initializeEntryDefaults() {
+        this.h1DirectionCorrectionEnabled = false;
+        this.m1DirectionCorrectionEnabled = false;
+        this.h1Mn1AndW1Ema200Required = false;
+        this.h1H4WaveRestrictionEnabled = true;
+        this.m5Mn1AndW1Ema200Required = false;
+        this.m5D1ToM5EntryPolicyEnabled = false;
+        this.h1DisplayWaveEntryLimitEnabled = false;
+        this.m15H4MaxFibonacciExpansionPercent = 161.8;
+        this.m15H1MaxFibonacciExpansionPercent = 161.8;
+        this.m15CurrencyEma200DistanceEnabled = false;
+        this.applyH1EntryPolicy();
+        this.currencyStrengthEnabled = true;
+        this.currencyStrengthEntryFilterEnabled = false;
+        this.m15LongMediumCurrencyStrengthEnabled = false;
+        this.m5CurrencyStrengthMinimumRankDifference = 4;
+        this.m5LongMediumGapDirectionEnabled = false;
+        this.m15LongMediumGapDirectionEnabled = false;
+        this.m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF;
+        this.currencyStrengthGapMailEnabled = false;
+    }
+
+    /**
+     * 通貨強弱の表示・更新間隔と参照DBを初期化する。
+     */
+    void initializeStrengthDefaults() {
+        this.currencyStrengthRankVisible = true;
+        this.currencyStrengthRankDeltaBandVisible = false;
+        this.currencyStrengthRankPanelXDistance = 10;
+        this.currencyStrengthRefreshSeconds = 15;
+        this.currencyStrengthDatabaseProfile =
+            CURRENCY_STRENGTH_RANK_DATABASE_PROFILE_LIVE_THEN_TESTER;
+        this.currencyStrengthVoteWeightMode =
+            CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED;
+        this.currencyStrengthDatabaseFileName =
+            "mstng-currency-strength.sqlite";
+        this.currencyStrengthDatabaseSplitByYear = true;
+        this.currencyStrengthDatabaseUseCommonFolder = true;
+    }
+
+    /**
+     * 波動ラベル・縦線と保存パネルの自動復帰を初期化する。
+     */
+    void initializeDisplayDefaults() {
+        this.elliotParentInfoVisible = true;
+        this.elliotParentDisplayRange = ELLIOT_PARENT_VISIBLE_RANGE;
+        this.elliotHigherTimeFrameDisplayCount =
+            ELLIOT_HIGHER_TIME_FRAME_DISPLAY_THREE;
+        this.entryVerticalLineEnabled = false;
+        this.savedPanelAutoReturnSeconds = 60;
     }
 };
 

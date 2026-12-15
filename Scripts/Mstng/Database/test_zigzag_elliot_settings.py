@@ -1,4 +1,5 @@
 """Exercise normal-chart settings with production MQL method bodies."""
+import re
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
@@ -8,6 +9,20 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
 class SettingsTests(unittest.TestCase):
+    def test_default_groups_initialize_each_field_once(self):
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        groups = re.findall(r'this\.(initialize\w+Defaults)\(\);', method(config, 'ZigZagElliotConfig'))
+        self.assertEqual(groups, ['initialize' + group + 'Defaults' for group in
+                                  ('Alert', 'Database', 'Observation', 'Entry', 'Strength', 'Display')])
+        defaults = ''.join(method(config, name) for name in groups)
+        self.assertEqual(defaults.count('this.applyH1EntryPolicy();'), 1)
+        fields = re.findall(r'^    \w+ (\w+);', config, re.M)
+        assignments = re.findall(r'this\.(\w+)\s*=', defaults + method(config, 'applyH1EntryPolicy'))
+        self.assertCountEqual(fields, assignments)
+        for assignment in ('h1RangeWarningEnabled = false', 'm5CurrencyStrengthMinimumRankDifference = 4',
+                           'm15H4MaxFibonacciExpansionPercent = 161.8', 'entryVerticalLineEnabled = false'):
+            self.assertIn('this.' + assignment + ';', defaults)
+
     def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')

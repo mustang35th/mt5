@@ -142,7 +142,8 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
 
     def test_default_is_zero_and_indicator_forwards_input(self):
         self.assertRegex(self.indicator, r"datetime\s+" + FIELD + r"\s*=\s*0\s*;")
-        self.assertIn("this." + FIELD + "=0;", compact(method(self.config, "ZigZagElliotConfig")))
+        self.assertIn("this.initializeDatabaseDefaults();", compact(method(self.config, "ZigZagElliotConfig")))
+        self.assertIn("this." + FIELD + "=0;", compact(method(self.config, "initializeDatabaseDefaults")))
         self.assertIn("applyDatabaseSettings(config);", compact(method(self.indicator, "OnInit")))
         self.assertIn("fromConfig." + FIELD + "=" + FIELD + ";", compact(method(self.indicator, "applyDatabaseSettings")))
         self.assertIn("this.config=fromConfig;", compact(method(self.controller, "initialize")))
