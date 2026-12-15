@@ -47,6 +47,7 @@ def struct_fixture(source, name):
     """Keep value semantics for MQL structures, including array elements."""
     opening = source.index("{", source.index("struct " + name))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
+    body = body.replace("private:", "").replace("PERIOD_CURRENT", "MqlApi.PERIOD_CURRENT")
     body = re.sub(r"^    (?=(?:bool|long|int|void|string) )", "    public ", body, flags=re.M)
     return "public struct " + name + " {\n" + body + "\n}\n"
 
@@ -146,7 +147,10 @@ def production_fixture():
     source = API + "public class ZigZagElliotAnalysisProfile : MqlApi { public static int getAnalysisStartTimeFrame() {" + profile_body + "} }\n"
     source += class_fixture((ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig"), "ElliotTimeFrameRange")
     progress = DIRECTORY / "ElliotHistoryWarmUpProgress.mqh"
-    source += class_fixture(progress.read_text(encoding="utf-8-sig"), "ElliotHistoryWarmUpProgress")
+    progress_source = progress.read_text(encoding="utf-8-sig")
+    source += struct_fixture(progress_source, "ElliotHistoryWarmUpResult")
+    source += class_fixture(progress_source, "ElliotHistoryWarmUpProgress").replace(
+        "ElliotHistoryWarmUpResult result;", "ElliotHistoryWarmUpResult result=new ElliotHistoryWarmUpResult();")
     readiness = READINESS.read_text(encoding="utf-8-sig")
     source += struct_fixture(readiness, "ElliotSeriesRequestState")
     source += class_fixture(readiness, "ElliotHistoryReadiness").replace(

@@ -11,6 +11,91 @@
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
+ * 1回の履歴確認で得た全体の準備状態と、最も達成率の低い時間足の本数。
+ * 比較には制限後の本数、ログには取得したままの本数を使う。
+ */
+struct ElliotHistoryWarmUpResult {
+    /** 全時間足で必要本数を満たす場合true。 */
+    bool isReady;
+
+    /** 最低達成率の時間足。 */
+    ENUM_TIMEFRAMES bottleneckTimeFrame;
+
+    /** 最低達成足の進捗計算用の本数。 */
+    int progressBars;
+
+    /** 最低達成足の実際の取得本数。 */
+    int availableBars;
+
+    /** 最低達成足の必要本数。 */
+    int requiredBars;
+
+    /**
+     * 時間足の集計前に初期状態へ戻す。
+     */
+    void reset() {
+        this.isReady = true;
+        this.bottleneckTimeFrame = PERIOD_CURRENT;
+        this.progressBars = 0;
+        this.availableBars = 0;
+        this.requiredBars = 0;
+    }
+
+    /**
+     * 各時間足の取得結果を集計する。同率の場合は最初の時間足を維持する。
+     */
+    void record(const ENUM_TIMEFRAMES fromTimeFrame, const int fromAvailableBars, const int fromRequiredBars) {
+        if (fromAvailableBars < fromRequiredBars) {
+            this.isReady = false;
+        }
+
+        int barsForProgress = this.getProgressBars(fromAvailableBars, fromRequiredBars);
+        if (this.bottleneckTimeFrame != PERIOD_CURRENT && !this.hasLowerProgress(barsForProgress, fromRequiredBars)) {
+            return;
+        }
+
+        this.bottleneckTimeFrame = fromTimeFrame;
+        this.progressBars = barsForProgress;
+        this.availableBars = fromAvailableBars;
+        this.requiredBars = fromRequiredBars;
+    }
+
+    /**
+     * 最低達成足の比率を整数パーセントに換算する。
+     */
+    int getOverallProgress() const {
+        if (this.requiredBars <= 0) {
+            return 100;
+        }
+
+        return this.progressBars * 100 / this.requiredBars;
+    }
+
+private:
+    /**
+     * 進捗計算だけに使う本数を0から必要本数までに制限する。診断には実際の取得本数を残す。
+     */
+    int getProgressBars(const int fromAvailableBars, const int fromRequiredBars) {
+        if (fromAvailableBars < 0) {
+            return 0;
+        }
+
+        if (fromAvailableBars > fromRequiredBars) {
+            return fromRequiredBars;
+        }
+
+        return fromAvailableBars;
+    }
+
+    /**
+     * 整数パーセントへ丸める前の達成率で比較する。
+     */
+    bool hasLowerProgress(const int fromProgressBars, const int fromRequiredBars) {
+        return (long)fromProgressBars * this.requiredBars < (long)this.progressBars * fromRequiredBars;
+    }
+};
+
+/**
  * テスターの時間足別必要本数と準備率を計算し、進捗が変わった時だけ通知する。
  * 価格系列の同期が完了してから呼び出し、インジケーターの計算完了は判定しない。
  */
@@ -44,12 +129,9 @@ public:
      */
     bool update(const string fromSymbolName, const ENUM_TIMEFRAMES &fromTimeFrames[], Logger &fromLogger) {
         int total = ArraySize(fromTimeFrames);
-        bool isReady = true;
-        int overallProgress = 100;
-        ENUM_TIMEFRAMES bottleneckTimeFrame = PERIOD_CURRENT;
-        int bottleneckProgressBars = 0;
-        int bottleneckAvailableBars = 0;
-        int bottleneckRequiredBars = 0;
+        ElliotHistoryWarmUpResult result;
+        result.reset();
+
         int availableBarsByTimeFrame[];
         ArrayResize(availableBarsByTimeFrame, total);
 
@@ -58,33 +140,16 @@ public:
             int requiredBars = this.getRequiredAnalysisBars(timeFrame);
             int availableBars = Bars(fromSymbolName, timeFrame);
             availableBarsByTimeFrame[i] = availableBars;
-            int progressBars = this.getProgressBars(availableBars, requiredBars);
-
-            if (bottleneckTimeFrame == PERIOD_CURRENT
-                    || this.hasLowerProgress(progressBars, requiredBars, bottleneckProgressBars, bottleneckRequiredBars)) {
-                bottleneckTimeFrame = timeFrame;
-                bottleneckProgressBars = progressBars;
-                bottleneckAvailableBars = availableBars;
-                bottleneckRequiredBars = requiredBars;
-            }
-
-            if (availableBars < requiredBars) {
-                isReady = false;
-            }
+            result.record(timeFrame, availableBars, requiredBars);
         }
 
-        // 最低達成足を確定してから整数パーセントに換算する。
-        if (bottleneckRequiredBars > 0) {
-            overallProgress = bottleneckProgressBars * 100 / bottleneckRequiredBars;
-        }
-
+        int overallProgress = result.getOverallProgress();
         if (overallProgress != this.lastAnalysisWarmUpProgress) {
-            this.reportProgress(fromLogger, fromTimeFrames, availableBarsByTimeFrame, isReady,
-                overallProgress, bottleneckTimeFrame, bottleneckAvailableBars, bottleneckRequiredBars);
+            this.reportProgress(fromLogger, fromTimeFrames, availableBarsByTimeFrame, result);
             this.lastAnalysisWarmUpProgress = overallProgress;
         }
 
-        return isReady;
+        return result.isReady;
     }
 
 private:
@@ -116,35 +181,10 @@ private:
     }
 
     /**
-     * 進捗計算だけに使う本数を0から必要本数までに制限する。診断には実際の取得本数を残す。
-     */
-    int getProgressBars(const int fromAvailableBars, const int fromRequiredBars) {
-        if (fromAvailableBars < 0) {
-            return 0;
-        }
-
-        if (fromAvailableBars > fromRequiredBars) {
-            return fromRequiredBars;
-        }
-
-        return fromAvailableBars;
-    }
-
-    /**
-     * 丸め前の達成率を比較する。同率の場合は先に確認した時間足を維持する。
-     */
-    bool hasLowerProgress(const int fromProgressBars, const int fromRequiredBars,
-            const int fromLowestBars, const int fromLowestRequiredBars) {
-        return (long)fromProgressBars * fromLowestRequiredBars < (long)fromLowestBars * fromRequiredBars;
-    }
-
-    /**
      * 判定時の本数を再利用し、ツールボックス用の要約と診断ログを組み立てる。
      */
     void reportProgress(Logger &fromLogger, const ENUM_TIMEFRAMES &fromTimeFrames[],
-            const int &fromAvailable[], const bool fromIsReady, const int fromOverallProgress,
-            const ENUM_TIMEFRAMES fromBottleneckTimeFrame, const int fromBottleneckAvailableBars,
-            const int fromBottleneckRequiredBars) {
+            const int &fromAvailable[], const ElliotHistoryWarmUpResult &fromResult) {
         string insufficientDetails = "";
         string allBarDetails = "";
 
@@ -175,10 +215,10 @@ private:
         }
 
         this.warmUpDetails = StringFormat("履歴準備率=%d%% | 最低達成足=%s %d/%d | 不足=%s",
-            fromOverallProgress, TimeUtil::convertTimeFrameToString(fromBottleneckTimeFrame),
-            fromBottleneckAvailableBars, fromBottleneckRequiredBars, insufficientDetails);
+            fromResult.getOverallProgress(), TimeUtil::convertTimeFrameToString(fromResult.bottleneckTimeFrame),
+            fromResult.availableBars, fromResult.requiredBars, insufficientDetails);
 
-        if (fromIsReady) {
+        if (fromResult.isReady) {
             fromLogger.info(
                 "ZigZagElliotController::isTesterAnalysisHistoryReady",
                 StringFormat(
@@ -199,12 +239,12 @@ private:
                         TimeCurrent(),
                         TIME_DATE | TIME_MINUTES
                     ),
-                    fromOverallProgress,
+                    fromResult.getOverallProgress(),
                     TimeUtil::convertTimeFrameToString(
-                        fromBottleneckTimeFrame
+                        fromResult.bottleneckTimeFrame
                     ),
-                    fromBottleneckAvailableBars,
-                    fromBottleneckRequiredBars,
+                    fromResult.availableBars,
+                    fromResult.requiredBars,
                     insufficientDetails
                 )
             );
