@@ -47,20 +47,33 @@ class WaveDrawTimingTests(unittest.TestCase):
  public static ulong clock,tick,reads;
  public static ulong GetTickCount64(){return tick;}
 ''').replace('return clock;', 'reads++;return clock;')
+        controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        begin = method(controller.replace('WaveDrawTiming *beginWaveDrawTiming(', 'void beginWaveDrawTiming('),
+                       'beginWaveDrawTiming')
+        begin = begin.replace('WaveDrawTiming *timing', 'WaveDrawTiming timing').replace('NULL', 'null')
+        begin = begin.replace('GetPointer(this.waveDrawTiming)', 'this.timing')
+        complete = method(controller, 'completeWaveDrawTiming')
+        complete = complete.replace('this.slowOperationTimes', 'this.stats').replace('NULL', 'null')
         source = api + draw + stats + r'''
 public class Fixture : Api {
+ bool slowTimingEnabled;
+ WaveDrawTiming beginWaveDrawTiming(bool fromAnalysis){''' + begin + r'''}
+ void completeWaveDrawTiming(WaveDrawTiming fromTiming){''' + complete + r'''}
  WaveDrawTiming timing=new WaveDrawTiming();
  SlowOperationTimingStats stats=new SlowOperationTimingStats();
  void Draw(bool analysis,ulong duration){
-  timing.begin(analysis);
+  Check(beginWaveDrawTiming(analysis)==timing,"timing instance");
   if(analysis){clock+=100000;WaveDrawTiming.mark(timing,waveDrawFit);}
   clock+=duration-(analysis?100000UL:0UL)-10000;
   WaveDrawTiming.mark(timing,waveDrawZigZag);
   clock+=10000;WaveDrawTiming.mark(timing,waveDrawView);
   Check(timing.total()==duration,"wrong total");
-  if(stats.record(stageWaveDraw,timing.total()))timing.keepPeak();
+  completeWaveDrawTiming(timing);
  }
  public string Run(){
+  Check(beginWaveDrawTiming(false)==null,"disabled");
+  completeWaveDrawTiming(null);
+  slowTimingEnabled=true;
   WaveDrawTiming.mark(null,waveDrawCleanup);
   WaveDrawTiming.markLabel(null,waveLabelPoint);WaveDrawTiming.finishFrame(null,0,true);
   WaveDrawTiming.finishConversion(null,WaveDrawTiming.startConversion(null),false);
@@ -212,8 +225,8 @@ public class Fixture {
         self.assertIn('DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12', prepare)
         self.assertIn('this.redraw(fromElliotAll, true)', method(controller, 'drawAll'))
         redraw = method(controller, 'redraw')
-        self.assertIn('if (this.slowTimingEnabled)', redraw)
-        self.assertIn('this.slowOperationTimes.record(stageWaveDraw, timing.total())', redraw)
+        self.assertLess(redraw.index('this.beginWaveDrawTiming(fromAnalysis)'), redraw.index('if (fromAnalysis)'))
+        self.assertLess(redraw.index('waveDrawView'), redraw.index('this.completeWaveDrawTiming(timing)'))
         self.assertIn('this.waveDrawTiming.takeLog()', method(controller, 'flushSlowOperationDiagnostics'))
         phases = re.findall(r'WaveDrawTiming::mark\(\w+, waveDraw(\w+)\)', redraw.replace('this.draw.drawAll(', draw))
         self.assertEqual(phases, ['Fit', 'Cleanup', 'Round', 'ZigZag', 'Elliot', 'Horizontal', 'Fe',

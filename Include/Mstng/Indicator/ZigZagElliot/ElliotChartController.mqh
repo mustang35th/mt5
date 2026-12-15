@@ -569,12 +569,7 @@ private:
             return;
         }
 
-        WaveDrawTiming *timing = NULL;
-        if (this.slowTimingEnabled) {
-            timing = GetPointer(this.waveDrawTiming);
-            timing.begin(fromAnalysis);
-        }
-
+        WaveDrawTiming *timing = this.beginWaveDrawTiming(fromAnalysis);
         if (fromAnalysis) {
             this.verticalFit.updateAfterAnalysis(fromElliotAll, this.buttons, this.logger);
             WaveDrawTiming::mark(timing, waveDrawFit);
@@ -596,8 +591,31 @@ private:
         }
 
         WaveDrawTiming::mark(timing, waveDrawView);
-        if (timing != NULL && this.slowOperationTimes.record(stageWaveDraw, timing.total())) {
-            timing.keepPeak();
+        this.completeWaveDrawTiming(timing);
+    }
+
+    /**
+     * 波動描画の計測を開始し、計測無効時にはNULLを返す。
+     *
+     * @param fromAnalysis 分析後の描画の場合true
+     */
+    WaveDrawTiming *beginWaveDrawTiming(const bool fromAnalysis) {
+        if (!this.slowTimingEnabled) {
+            return NULL;
+        }
+
+        WaveDrawTiming *timing = GetPointer(this.waveDrawTiming);
+        timing.begin(fromAnalysis);
+
+        return timing;
+    }
+
+    /**
+     * 描画時間を記録し、最大時間を更新した回の内訳だけを保持する。
+     */
+    void completeWaveDrawTiming(WaveDrawTiming *fromTiming) {
+        if (fromTiming != NULL && this.slowOperationTimes.record(stageWaveDraw, fromTiming.total())) {
+            fromTiming.keepPeak();
         }
     }
 };
