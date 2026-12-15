@@ -14,6 +14,12 @@ def adapt(body):
     return body
 
 
+def wave_options_fixture(source):
+    fields = re.search(r"struct ElliotWaveDrawOptions\s*\{([^}]+)\}", source)[1]
+    fields = re.sub(r"^    (int|double|bool|string) ", r"    public \1 ", fields, flags=re.M)
+    return "class ElliotWaveDrawOptions {" + fields + "}\n"
+
+
 def renderer_fixture():
     source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelRenderer.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("draw", "removeUncached")).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ")
@@ -74,6 +80,7 @@ class ElliotParentChartTests(unittest.TestCase):
         frame = frame.replace("DrawChartTextContext drawContext;", "var drawContext=new DrawChartTextContext();")
         frame = frame.replace("ElliotWaveFrameCapture capture;", "var capture=new ElliotWaveFrameCapture();")
         frame = frame.replace("downLevel, capture.layout);", "downLevel, out capture.layout);")
+        frame = frame.replace("ElliotWaveDrawOptions options;", "var options=new ElliotWaveDrawOptions();")
         track = adapt(method(source, "canTrackFrame"))
         reuse = adapt(method(source, "reuseOrStartFrame"))
         remember = adapt(method(source, "rememberFrame"))
@@ -141,6 +148,7 @@ public class Fixture {
      out ElliotWaveLabelLayout fromLayout){
 ''' + layout + r'''
  }
+''' + wave_options_fixture(source) + r'''
  class ElliotWaveFrameCapture {public ElliotWaveLabelLayout layout;public int start,textStart;}
  bool canTrackFrame(int fromWaveTotal){''' + track + r'''}
  bool reuseOrStartFrame(Elliot fromElliot,int fromLane,ElliotWaveFrameCapture fromCapture){''' + reuse + r'''}
@@ -149,10 +157,17 @@ public class Fixture {
 ''' + frame + r'''
  }
  string rebuilt="";bool clip;string view="normal";
- void setWave(Wave wave,string name,int size,double up,double down,int lane,DrawChartTextContext ctx,object timing){
-  rebuilt+=name;
-  for(int i=1;i<wave.zigZagPointList.Count;i++){
-   labelTexts.resolve(wave.zigZagPointList[i],wave.marketContext.timeFrame>Period());
+ void setWave(Wave wave,string name,ElliotWaveDrawOptions options,DrawChartTextContext ctx,object timing){
+  int increase=name=="H"?2:0;
+  if(options.fontSize!=drawProperties.elliotFontSize+increase || options.upLevel!=increase ||
+    options.downLevel!=(name=="H"?3:1.5) || options.edgeLane!=(name=="H"?0:1) || !options.useViewport)
+   throw new Exception("frame options");
+  options.objectPrefix=name;
+  options.isUpper=wave.marketContext.timeFrame>Period();
+  options.lastIndex=wave.zigZagPointList.Count-1;
+  rebuilt+=options.objectPrefix;
+  for(int i=1;i<=options.lastIndex;i++){
+   labelTexts.resolve(wave.zigZagPointList[i],options.isUpper);
    if(!clip || i!=1)waveObjectCache.count++;
   }
  }
@@ -254,7 +269,7 @@ public class Fixture {
         draw = adapt(method(chart, "setWave"))
         point = adapt(method(chart, "drawPoint")).replace("datetime drawDatetime", "long drawDatetime")
         draw = draw.replace("CArrayObj *zigZagPointList = &(wave.zigZagPointList);", "PointList zigZagPointList=wave.zigZagPointList;")
-        draw = draw.replace("(string)isUpper", "isUpper.ToString()").replace("color fontColor", "int fontColor").replace("datetime drawDatetime", "long drawDatetime")
+        draw = draw.replace("(string)fromOptions.isUpper", "fromOptions.isUpper.ToString()")
         source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
         builder = adapt(method(source, "build")).replace("GetPointer(fromWave)", "fromWave")
         builder = builder.replace("parentSuffix, parentTooltip)", "ref parentSuffix, ref parentTooltip)")
@@ -359,10 +374,15 @@ public class Fixture : MqlApi {
  public static bool Measure(out uint width,out uint height){width=(uint)((rightWidth-2)*2-1);height=12;return measureOk;}
  public bool clampVertical;public int layoutHigherTimeFrameDisplayCount=3;
  public void setWave(Wave wave,string name,int fontSize,double upLevel,double downLevel,int fromEdgeLane,DrawChartTextContext fromContext,WaveDrawTiming fromTiming=null){
+  var options=new ElliotWaveDrawOptions{fontSize=fontSize,upLevel=upLevel,downLevel=downLevel,edgeLane=fromEdgeLane,
+   useViewport=reservedRightWidth>0 && waveObjectCache!=null};
+  setWave(wave,name,options,fromContext,fromTiming);
+ }
+''' + wave_options_fixture(chart) + r'''
+ void setWave(Wave wave,string fromName,ElliotWaveDrawOptions fromOptions,DrawChartTextContext fromContext,WaveDrawTiming fromTiming){
 ''' + draw + r'''
  }
- void drawPoint(Wave fromWave,ZigZagPoint fromPoint,int fromIndex,bool fromLast,bool fromUpper,bool fromUseViewport,
-    string fromPrefix,int fromFontSize,double fromUpLevel,double fromDownLevel,int fromEdgeLane,
+ void drawPoint(Wave fromWave,ZigZagPoint fromPoint,int fromIndex,ElliotWaveDrawOptions fromOptions,
     DrawChartTextContext fromContext,WaveDrawTiming fromTiming){
 ''' + point + r'''
  }
