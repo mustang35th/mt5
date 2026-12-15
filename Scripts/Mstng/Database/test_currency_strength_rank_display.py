@@ -31,6 +31,9 @@ def fixture():
     requirements = (DIRECTORY / 'CurrencyStrengthGapRequirements.mqh').read_text(encoding='utf-8-sig')
     requirements = syntax(requirements.split('struct CurrencyStrengthGapRequirements {')[1].split('};')[0])
     requirements = re.sub(r'^    (void|bool) ', r'    public \1 ', requirements, flags=re.M)
+    snapshot = state.split('struct CurrencyStrengthRankDisplaySnapshot {')[1].split('};')[0]
+    snapshot = re.sub(r'^    (void|bool) ', r'    public \1 ', snapshot.replace('private:', ''), flags=re.M)
+    state = state.replace('ZeroMemory(this.snapshot);', 'this.snapshot = new CurrencyStrengthRankDisplaySnapshot();')
     state = state.split('class CurrencyStrengthRankDisplayState {')[1].split('};')[0]
     state = re.sub(r'^    (void|bool) ', r'    public \1 ', state, flags=re.M)
     state = state.replace('public:', '').replace('private:', '')
@@ -58,6 +61,9 @@ public class CurrencyStrengthExecutionInfo {
  public bool gapDirectionMailEnabled;
  public bool longMediumGapDirectionFilterEnabled, mediumShortGapDirectionFilterEnabled;
  public CurrencyStrengthRankGapDirectionInfo longMediumGapDirection, mediumShortGapDirection;
+}
+public struct CurrencyStrengthRankDisplaySnapshot {
+""" + syntax(snapshot) + """
 }
 public class State {
 """ + syntax(state) + """
@@ -176,6 +182,33 @@ public class Fixture {
   }
   return "PASS gaps";
  }
+ void CheckChange(string field){
+  if(!displayState.hasChanged(executionInfo))throw new Exception("missed " + field);
+  displayState.accept(executionInfo);
+  if(displayState.hasChanged(executionInfo))throw new Exception("not saved " + field);
+ }
+ public string Snapshot(){
+  displayState.reset();
+  executionInfo.longMediumGapDirectionFilterEnabled=true;
+  executionInfo.mediumShortGapDirectionFilterEnabled=true;
+  CheckChange("initial");
+  executionInfo.targetM5BarTime++;CheckChange("target");
+  executionInfo.sourceMode="LIVE";CheckChange("source");
+  foreach(var field in typeof(Rank).GetFields()){
+   field.SetValue(executionInfo.pairRankInfo,Convert.ChangeType(1,field.FieldType));
+   CheckChange(field.Name);
+  }
+  foreach(var field in typeof(CurrencyStrengthRankGapDirectionInfo).GetFields()){
+   object gap=executionInfo.longMediumGapDirection;
+   field.SetValue(gap,Convert.ChangeType(1,field.FieldType));
+   executionInfo.longMediumGapDirection=(CurrencyStrengthRankGapDirectionInfo)gap;
+   CheckChange("long-medium "+field.Name);
+   executionInfo.mediumShortGapDirection=executionInfo.longMediumGapDirection;
+   CheckChange("medium-short "+field.Name);
+  }
+  displayState.reset();CheckChange("reset");
+  return "PASS snapshot";
+ }
  public string Run(){
   pairRankDraw=this;
   displayState.reset();
@@ -275,6 +308,9 @@ public class Fixture {
 
     def test_hidden_panel_acquisition_and_display_routing(self):
         self.assertIn('PASS updates', run_csharp(fixture(), '(New-Object Fixture).Updates()'))
+
+    def test_snapshot_detects_each_rank_and_gap_field(self):
+        self.assertIn('PASS snapshot', run_csharp(fixture(), '(New-Object Fixture).Snapshot()'))
 
     def test_draw_retry_and_recovery(self):
         self.assertIn('PASS rank', run_csharp(fixture(), '(New-Object Fixture).Run()'))

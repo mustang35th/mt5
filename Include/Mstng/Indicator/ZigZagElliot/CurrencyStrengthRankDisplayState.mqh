@@ -10,46 +10,47 @@
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
- * 通貨強弱順位パネルの変更検知に必要な前回表示値を保持する。
+ * 順位パネルの差分判定に使う前回値。順位配列は保持せず、表示に関わる項目だけを記録する。
  */
-class CurrencyStrengthRankDisplayState {
-public:
-    /**
-     * 未照会または順位未取得の表示状態へ戻す。
-     */
-    void reset(ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED) {
-        this.resetRankCache();
-        this.lastDisplayStatus = fromStatus;
-    }
+struct CurrencyStrengthRankDisplaySnapshot {
+    /** 前回表示した実行ID。 */
+    long lastRunId;
 
-    /**
-     * 直前の順位を保持したままエラー表示を記録する。
-     */
-    void markError() {
-        this.lastDisplayStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
-    }
+    /** 前回表示した対象M5バー時刻。 */
+    datetime lastTargetM5BarTime;
 
-    /**
-     * エラーを表示済みか判定する。
-     */
-    bool isErrorDisplayed() const {
-        return this.lastDisplayStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
-    }
+    /** 前回表示したM5バー時刻。 */
+    datetime lastM5BarTime;
 
-    /**
-     * 同じ未取得状態を表示済みか判定する。
-     */
-    bool isUnavailableDisplayed(ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus) const {
-        return !this.rankAvailable && this.lastDisplayStatus == fromStatus;
-    }
+    /** 前回表示した更新時刻。 */
+    datetime lastUpdatedAt;
+
+    /** 前回表示したデータソース。 */
+    string lastSourceMode;
+
+    /** 前回表示した基軸通貨の長中期順位。 */
+    int baseLongMediumRank;
+
+    /** 前回表示した基軸通貨の中短期順位。 */
+    int baseMediumShortRank;
+
+    /** 前回表示した決済通貨の長中期順位。 */
+    int quoteLongMediumRank;
+
+    /** 前回表示した決済通貨の中短期順位。 */
+    int quoteMediumShortRank;
+
+    /** 前回表示した長中期増減状態。 */
+    CurrencyStrengthRankGapDirectionInfo lastGapDirection;
+
+    /** 前回表示した中短期増減状態。 */
+    CurrencyStrengthRankGapDirectionInfo lastMediumShortGapDirection;
 
     /**
      * 取得した順位の再描画が必要か判定する。
      */
     bool hasChanged(const CurrencyStrengthExecutionInfo &fromInfo) const {
-        return !this.rankAvailable
-            || this.lastDisplayStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
-            || this.isGapDirectionChanged(fromInfo)
+        return this.isGapDirectionChanged(fromInfo)
             || fromInfo.pairRankInfo.runId != this.lastRunId
             || fromInfo.targetM5BarTime != this.lastTargetM5BarTime
             || fromInfo.pairRankInfo.m5BarTime != this.lastM5BarTime
@@ -80,50 +81,9 @@ public:
             fromInfo.pairRankInfo.quoteMediumShortTermAverageRank;
         this.lastGapDirection = fromInfo.longMediumGapDirection;
         this.lastMediumShortGapDirection = fromInfo.mediumShortGapDirection;
-        this.rankAvailable = true;
-        this.lastDisplayStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
     }
 
 private:
-    /** 前回表示した実行ID。 */
-    long lastRunId;
-
-    /** 前回表示した対象M5バー時刻。 */
-    datetime lastTargetM5BarTime;
-
-    /** 前回表示したM5バー時刻。 */
-    datetime lastM5BarTime;
-
-    /** 前回表示した更新時刻。 */
-    datetime lastUpdatedAt;
-
-    /** 前回表示したデータソース。 */
-    string lastSourceMode;
-
-    /** 前回表示した基軸通貨の長中期順位。 */
-    int baseLongMediumRank;
-
-    /** 前回表示した基軸通貨の中短期順位。 */
-    int baseMediumShortRank;
-
-    /** 前回表示した決済通貨の長中期順位。 */
-    int quoteLongMediumRank;
-
-    /** 前回表示した決済通貨の中短期順位。 */
-    int quoteMediumShortRank;
-
-    /** 有効な順位を表示済みの場合true。 */
-    bool rankAvailable;
-
-    /** 前回表示した実行状態。 */
-    ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS lastDisplayStatus;
-
-    /** 前回表示した長中期増減状態。 */
-    CurrencyStrengthRankGapDirectionInfo lastGapDirection;
-
-    /** 前回表示した中短期増減状態。 */
-    CurrencyStrengthRankGapDirectionInfo lastMediumShortGapDirection;
-
     /**
      * 順位自体が同じでも、過去データの到着による増減状態の変化を検知する。
      */
@@ -156,24 +116,70 @@ private:
             || fromCurrent.targetM5BarTime != fromPrevious.targetM5BarTime
             || fromCurrent.directionChangedAt != fromPrevious.directionChangedAt;
     }
+};
+
+/**
+ * 通貨強弱順位パネルの変更検知に必要な前回表示値を保持する。
+ */
+class CurrencyStrengthRankDisplayState {
+public:
+    /**
+     * 未照会または順位未取得の表示状態へ戻す。
+     */
+    void reset(ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_NOT_QUERIED) {
+        ZeroMemory(this.snapshot);
+        this.rankAvailable = false;
+        this.lastDisplayStatus = fromStatus;
+    }
 
     /**
-     * 順位変更検知用キャッシュを初期値へ戻す。
+     * 直前の順位を保持したままエラー表示を記録する。
      */
-    void resetRankCache() {
-        this.lastRunId = 0;
-        this.lastTargetM5BarTime = 0;
-        this.lastM5BarTime = 0;
-        this.lastUpdatedAt = 0;
-        this.lastSourceMode = "";
-        this.baseLongMediumRank = 0;
-        this.baseMediumShortRank = 0;
-        this.quoteLongMediumRank = 0;
-        this.quoteMediumShortRank = 0;
-        this.lastGapDirection.reset();
-        this.lastMediumShortGapDirection.reset();
-        this.rankAvailable = false;
+    void markError() {
+        this.lastDisplayStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
     }
+
+    /**
+     * エラーを表示済みか判定する。
+     */
+    bool isErrorDisplayed() const {
+        return this.lastDisplayStatus == CURRENCY_STRENGTH_EXECUTION_STATUS_ERROR;
+    }
+
+    /**
+     * 同じ未取得状態を表示済みか判定する。
+     */
+    bool isUnavailableDisplayed(ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS fromStatus) const {
+        return !this.rankAvailable && this.lastDisplayStatus == fromStatus;
+    }
+
+    /**
+     * 状態の復帰時、または表示対象の値が変化したときに再描画する。
+     */
+    bool hasChanged(const CurrencyStrengthExecutionInfo &fromInfo) const {
+        return !this.rankAvailable
+            || this.lastDisplayStatus != CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
+            || this.snapshot.hasChanged(fromInfo);
+    }
+
+    /**
+     * 描画に失敗したときは呼び出さず、次回の再試行に備えて前回値を維持する。
+     */
+    void accept(const CurrencyStrengthExecutionInfo &fromInfo) {
+        this.snapshot.accept(fromInfo);
+        this.rankAvailable = true;
+        this.lastDisplayStatus = CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND;
+    }
+
+private:
+    /** 最後に表示できた順位と増減方向。 */
+    CurrencyStrengthRankDisplaySnapshot snapshot;
+
+    /** 有効な順位を表示済みの場合true。 */
+    bool rankAvailable;
+
+    /** 前回表示した実行状態。 */
+    ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS lastDisplayStatus;
 };
 
 #endif // MSTNG_ZIGZAG_CURRENCY_STRENGTH_RANK_DISPLAY_STATE_MQH
