@@ -479,6 +479,9 @@ public class Fixture {
         fixture += 'public bool isTesterMode(){' + method(read_source, 'isTesterMode').replace('::', '.') + '}}\n'
         updater = DISPLAY.with_name('M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
         fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
+                    'public static void applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
+                    'M5ObservationReadState fromState,M5ObservationCorrectionMarkerReader fromMarkers,'
+                    'M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){' + method(updater, 'applyToDisplayIfDue') + '}'
                     'public static void apply(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
                     + method(updater, 'apply').replace('datetime ', 'long ') + '}}\n')
@@ -493,7 +496,6 @@ public class Fixture {
                     'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationReadState fromState,'
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
-        fixture += 'void applyObservationCorrections(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh){' + adapt('applyObservationCorrections') + '}\n'
         fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareReuseRange(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
@@ -611,7 +613,9 @@ public class Fixture {
   return "PASS grid changes";
  }
  void Scroll(long start,long end,long fetched,int queries,string reason){
+  int checks=M5ObservationCorrectionMarkerReader.checks;
   rangeStart=start;rangeEnd=end;now+=1000;update(true);
+  Check(M5ObservationCorrectionMarkerReader.checks==checks+1,reason+" one correction lookup");
   Check(reader.fetched==fetched && reader.queries==queries,reason+" fetched="+reader.fetched+" queries="+reader.queries);
   Check(records.Length==(end-start)/300 && strengthApplyStart==start && drawer.panelInvalidStart==start && drawer.panelInvalidEnd==end,reason+" display range");
   Check(!reader.reuse || (!correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd),reason+" full merged range");

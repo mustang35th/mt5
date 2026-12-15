@@ -110,7 +110,7 @@ public:
         }
 
         if (refresh.reused) {
-            this.applyObservationRange(refresh, false);
+            this.completeObservationUpdate(source, refresh, false);
         } else if (!this.applyObservations(source, refresh, saved, barTimes)) {
             return;
         }
@@ -431,29 +431,12 @@ private:
     }
 
     /**
-     * 設定Runと差分読込状態を分けて渡し、既存配列を再利用する場合は補正を定期確認する。
+     * 設定Runと差分読込状態を分けて渡し、観測の取得または再利用を行う。
      */
     bool readObservations(const M5ObservationReadSource &fromSource, M5ObservationRefresh &fromRefresh,
             M5ObservationHistoryRecord &fromSaved[], string &fromError) {
-        if (!M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
-                this.updateTiming, fromRefresh, fromSaved, fromError)) {
-            return false;
-        }
-
-        if (fromRefresh.reused && this.readState.beginCorrectionCheck(fromRefresh.nowTick)) {
-            this.applyObservationCorrections(fromSource, fromRefresh);
-        }
-
-        return true;
-    }
-
-    /**
-     * 既存の観測へ補正を反映し、更新時間の計測を準備区間へ戻す。
-     */
-    void applyObservationCorrections(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh) {
-        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, this.correctionMarkers, this.records,
-            this.updateTiming);
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        return M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
+            this.updateTiming, fromRefresh, fromSaved, fromError);
     }
 
     /**
@@ -551,12 +534,16 @@ private:
     }
 
     /**
-     * 更新に成功した読込位置を確定し、更新範囲に合わせて保存パネルと通貨強弱を反映する。
+     * 表示配列の補正を確認し、保存パネルと通貨強弱を更新する。既存配列の再利用時は読込位置を進めない。
      */
     void completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const bool fromUpdateInPlace) {
-        if (fromRefresh.reuseRange.isAvailable()) {
-            this.applyObservationCorrections(fromSource, fromRefresh);
+        M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
+            this.correctionMarkers, this.records, this.updateTiming);
+        if (fromRefresh.reused) {
+            this.applyObservationRange(fromRefresh, false);
+
+            return;
         }
 
         this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,

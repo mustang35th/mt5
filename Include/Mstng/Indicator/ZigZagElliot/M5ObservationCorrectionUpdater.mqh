@@ -10,6 +10,7 @@
 #include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 
@@ -18,6 +19,25 @@
  */
 class M5ObservationCorrectionUpdater {
 public:
+    /**
+     * 表示配列の照合は、既存配列の定期確認か、スクロールで前回範囲を統合した直後に限る。
+     * 全件・増分の取得分は読込時に照合済みのため再照合しない。
+     */
+    static void applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
+            M5ObservationReadState &fromState, M5ObservationCorrectionMarkerReader &fromMarkers,
+            M5ObservationHistoryRecord &fromRecords[], M5ObservationUpdateTiming &fromTiming) {
+        if (fromRefresh.reused) {
+            if (!fromState.beginCorrectionCheck(fromRefresh.nowTick)) {
+                return;
+            }
+        } else if (!fromRefresh.reuseRange.isAvailable()) {
+            return;
+        }
+
+        apply(fromSource, fromRefresh, fromMarkers, fromRecords, fromTiming);
+        fromTiming.enter(observationPrepare, GetMicrosecondCount());
+    }
+
     /**
      * 新規取得分は読込開始以降、再利用中の配列と範囲統合後の配列は表示範囲全体を照合する。
      * 既存結果を保持できるのは配列自体を変更していない定期確認時だけ。
