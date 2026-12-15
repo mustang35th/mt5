@@ -8,6 +8,9 @@
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_VIEWPORT_MQH
 
 #include <Mstng\Draw\DrawChartTextBounds.mqh>
+#include <Mstng\Draw\DrawWaveObjectCache.mqh>
+#include <Mstng\Draw\ElliotWaveLabelBuilder.mqh>
+#include <Mstng\Draw\WaveDrawTiming.mqh>
 
 /**
  * 波動ラベルの基準点。左画面外の上限を実測座標と区別する。
@@ -61,6 +64,37 @@ public:
         }
 
         return !outside;
+    }
+
+    /**
+     * 左端の外に文字全体が隠れる場合だけ、後続の縦位置計算と時刻調整を省略する。
+     * 同じ文字の登録を優先し、再利用できないときだけ実測する。
+     */
+    bool skipHiddenLeft(const datetime fromTime, const ElliotWaveLabelAnchor &fromAnchor,
+            DrawWaveObjectCache *fromCache, const string fromName, const ElliotWaveLabel &fromLabel,
+            const string fromFont, const int fromSize, DrawChartTextContext &fromContext, WaveDrawTiming *fromTiming) {
+        if (fromAnchor.pointX >= 0 || fromCache == NULL) {
+            return false;
+        }
+
+        bool hidden = fromCache.reuseLeftText(fromName, fromFont, fromLabel.fontColor, fromSize,
+            fromLabel.text, fromTime, fromLabel.tooltip, fromAnchor.pointX);
+        if (!hidden) {
+            hidden = this.isHiddenLeft(fromTime, fromAnchor, fromLabel.text, fromFont, fromSize, fromContext);
+            WaveDrawTiming::markLabel(fromTiming, waveLabelMeasure);
+        }
+
+        if (!hidden) {
+            return false;
+        }
+
+        if (fromAnchor.positioned) {
+            this.rememberLeft(fromTime, fromAnchor.pointX);
+        }
+
+        WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
+
+        return true;
     }
 
     /**

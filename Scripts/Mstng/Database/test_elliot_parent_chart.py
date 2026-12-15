@@ -23,6 +23,7 @@ def renderer_fixture():
 def viewport_fixture():
     source = (ROOT / "Include/Mstng/Draw/ElliotWaveLabelViewport.mqh").read_text(encoding="utf-8-sig")
     body = source[source.index("struct ElliotWaveLabelAnchor"):source.rindex("};") + 2]
+    body = adapt(body).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ").replace("WaveDrawTiming *", "WaveDrawTiming ")
     body = body.replace("struct ElliotWaveLabelAnchor", "public class ElliotWaveLabelAnchor")
     body = body.replace("int pointX;", "public int pointX;").replace("bool positioned;", "public bool positioned;")
     body = body.replace("TextGetSize(fromText, textWidth, textHeight)", "Fixture.Measure(out textWidth, out textHeight)")

@@ -783,23 +783,9 @@ protected:
                 
                 datetime drawDatetime = zigZagPoint.barTime;
                 WaveDrawTiming::markLabel(fromTiming, waveLabelText);
-                if (useViewport && anchor.pointX < 0) {
-                    bool hidden = this.waveObjectCache.reuseLeftText(objectName, drawProperties.elliotFontFace,
-                        label.fontColor, fontSize, label.text, drawDatetime, label.tooltip, anchor.pointX);
-                    if (!hidden) {
-                        hidden = this.labelViewport.isHiddenLeft(drawDatetime, anchor, label.text,
-                            drawProperties.elliotFontFace, fontSize, fromContext);
-                        WaveDrawTiming::markLabel(fromTiming, waveLabelMeasure);
-                    }
-
-                    if (hidden) {
-                        if (anchor.positioned) {
-                            this.labelViewport.rememberLeft(drawDatetime, anchor.pointX);
-                        }
-
-                        WaveDrawTiming::markLabel(fromTiming, waveLabelRegister);
-                        continue;
-                    }
+                if (useViewport && this.labelViewport.skipHiddenLeft(drawDatetime, anchor, this.waveObjectCache,
+                        objectName, label, drawProperties.elliotFontFace, fontSize, fromContext, fromTiming)) {
+                    continue;
                 }
 
                 double drawPrice = ElliotWaveLabelPosition::getDrawPrice(drawDatetime, zigZagPoint.rate,
