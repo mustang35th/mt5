@@ -2,7 +2,7 @@
 import unittest
 
 from test_m5_observation_history_reader import ROOT, method, run_csharp
-from test_elliot_panel import ElliotPanelViewTests, PANEL_SETUP, syntax, run_panel_csharp
+from test_elliot_panel import ElliotPanelViewTests, PANEL_SETUP, syntax, run_panel_csharp, saved_display_fixture
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
@@ -75,10 +75,9 @@ public class Controller {
  public DrawElliotPanel elliotPanel;
  public object databaseAlertDisplayController,m5ObservationDisplayController,chartController;
  Controller savedDisplays {get{return this;}}
- object getAlerts(){return databaseAlertDisplayController;}
- object getObservations(){return m5ObservationDisplayController;}
  ZigZagElliotPanelAutoReturn panelIdleReturn=new ZigZagElliotPanelAutoReturn();
 '''
+        source += saved_display_fixture("void restoreLiveIfDue(ZigZagElliotPanelAutoReturn fromIdle,DrawElliotPanel fromPanel,int fromSeconds,object fromChart)")
         for name in ("recordSavedPanelInteraction", "restoreLivePanelIfDue"):
             body = syntax(method(controller, name))
             source += "public void " + name + "(){" + body + "}"

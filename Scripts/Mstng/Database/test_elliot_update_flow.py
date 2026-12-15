@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_elliot_panel import draw_scope_source, scoped_class_fixture, strength_batch_scope, syntax
+from test_elliot_panel import draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
 from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
@@ -439,8 +439,6 @@ public class Layers : Api {
  Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
  Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
  Layers savedDisplays {get{return this;}}
- Layer getAlerts(){return databaseAlertDisplayController;}
- Layer getObservations(){return m5ObservationDisplayController;}
  void drawAnalysis(){
   using(var batch=new ZigZagElliotStrengthBatch(currencyStrengthController,chartController)){
    completeAnalysisDraw(1200,batch);
@@ -450,7 +448,12 @@ public class Layers : Api {
 '''
         source += slow_operation_methods(controller)
         layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
+        source += saved_display_fixture(
+            "bool hasAlerts()", "void updateAlerts(long fromBarTime)",
+            "void restoreAnalysisLayers(Layer fromStrength,Layer fromPanel)",
+            "bool restoreFixedLayers(bool fromNeedsRedraw,Layer fromStrength,Layer fromPanel)")
         source += 'class ZigZagElliotLayerController : Api {\n'
+        source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),
                            ('redrawFixedLayers', 'Layer fromAlerts,Layer fromStrength,Layer fromPanel')):
             source += 'public static void ' + name + '(' + args + '){' + syntax(method(layers, name)) + '}\n'

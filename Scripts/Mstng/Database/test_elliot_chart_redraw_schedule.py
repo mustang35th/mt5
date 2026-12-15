@@ -195,7 +195,7 @@ public class Fixture {
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
-        from test_elliot_panel import chart_change_layers_fixture, draw_scope_source, scoped_class_fixture, strength_batch_scope
+        from test_elliot_panel import chart_change_layers_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         stats = (ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh").read_text(encoding="utf-8-sig")
@@ -326,8 +326,6 @@ public class Controller : Api {
  public Band rankDeltaBand=new Band();
  public object elliotPanel=new object(),databaseAlertDisplayController=new object();
  Controller savedDisplays {get{return this;}}
- object getAlerts(){return databaseAlertDisplayController;}
- Dependency getObservations(){return m5ObservationDisplayController;}
  public int executions,completions,redraws;
  Controller barProcessingState {get{return this;}}
  Controller barDiagnostics {get{return this;}}
@@ -369,6 +367,7 @@ public class Controller : Api {
  }
 '''
         source += chart_change_layers_fixture("Band", "Dependency", "object")
+        source += saved_display_fixture("bool hasObservations()", "string updateObservations(bool fromViewChanged)")
         for name, signature in (
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
             ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),

@@ -41,7 +41,6 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
@@ -829,14 +828,13 @@ private:
      * 分析開始時から保留した再描画要求もここでまとめて反映する。
      */
     void completeAnalysisDraw(const datetime fromBarTime, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        if (this.savedDisplays.getAlerts() != NULL) {
+        if (this.savedDisplays.hasAlerts()) {
             ulong displayStartMicroseconds = this.startSlowOperation();
-            this.savedDisplays.getAlerts().update(fromBarTime, TimeCurrent(), AccountInfoString(ACCOUNT_SERVER));
+            this.savedDisplays.updateAlerts(fromBarTime);
             this.completeSlowOperation(stageAlertDatabaseDisplay, displayStartMicroseconds);
         }
 
-        ZigZagElliotLayerController::restorePanelOrder(this.currencyStrengthController,
-            this.savedDisplays.getObservations(), this.elliotPanel);
+        this.savedDisplays.restoreAnalysisLayers(this.currencyStrengthController, this.elliotPanel);
         this.updateElliotPanelLive();
         if (this.elliotPanel != NULL && this.elliotPanel.isSavedMode()) {
             this.elliotPanel.draw();
@@ -869,8 +867,8 @@ private:
      * タイマーから保存パネルの自動復帰を確認する。
      */
     void restoreLivePanelIfDue() {
-        this.panelIdleReturn.restoreIfDue(this.elliotPanel, this.config.savedPanelAutoReturnSeconds,
-            this.savedDisplays.getObservations(), this.chartController);
+        this.savedDisplays.restoreLiveIfDue(this.panelIdleReturn, this.elliotPanel,
+            this.config.savedPanelAutoReturnSeconds, this.chartController);
     }
 
     /**
@@ -879,8 +877,7 @@ private:
     void completeRedraw() {
         ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
 
-        ZigZagElliotLayerController::redrawFixedLayers(this.savedDisplays.getAlerts(),
-            this.currencyStrengthController, this.elliotPanel);
+        this.savedDisplays.restoreFixedLayers(true, this.currencyStrengthController, this.elliotPanel);
         strengthBatch.finish(true);
     }
 
@@ -888,21 +885,7 @@ private:
      * DB表示の設定・履歴準備によらず、単独稼働を確認して旧世代のアラートとパネルを回収する。
      */
     void cleanupSavedDisplaysIfPending() {
-        if (!this.savedObjectCleanup.isPending()) {
-            return;
-        }
-
-        string keepPrefix = "";
-        if (this.savedDisplays.getAlerts() != NULL) {
-            keepPrefix = this.savedDisplays.getAlerts().getObjectPrefix();
-        }
-
-        string panelPrefix = "";
-        if (this.elliotPanel != NULL) {
-            panelPrefix = this.elliotPanel.getOwnerPrefix();
-        }
-
-        this.savedObjectCleanup.collect(keepPrefix, panelPrefix);
+        this.savedDisplays.cleanupIfPending(this.savedObjectCleanup, this.elliotPanel);
     }
 
     /**
@@ -1278,14 +1261,13 @@ private:
      * M5保存情報の取得・整形・描画全体を、更新省略と失敗も含めて計測する。
      */
     void updateM5ObservationDisplay(bool fromViewChanged = false) {
-        if (this.savedDisplays.getObservations() == NULL
+        if (!this.savedDisplays.hasObservations()
                 || (!fromViewChanged && this.chartRedrawSchedule.isPending())) {
             return;
         }
 
         ulong startMicroseconds = this.startSlowOperation();
-        this.savedDisplays.getObservations().update(fromViewChanged);
-        string timing = this.savedDisplays.getObservations().completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());
+        string timing = this.savedDisplays.updateObservations(fromViewChanged);
         this.completeSlowOperation(stageM5ObservationUpdate, startMicroseconds);
         if (timing != "") {
             ulong logStartMicroseconds = this.startSlowOperation();
@@ -1312,17 +1294,14 @@ private:
      */
     void processMouseMove(const int fromMouseX, const int fromMouseY) {
         this.rankDeltaBand.onMouseMove(fromMouseX, fromMouseY);
-        if (this.savedDisplays.getObservations() != NULL) {
-            this.savedDisplays.getObservations().onMouseMove(fromMouseX, fromMouseY);
-        }
+        this.savedDisplays.onMouseMove(fromMouseX, fromMouseY);
     }
 
     /**
      * パネルと保存マーカーで処理されなかったクリックだけを通常ボタンへ渡す。
      */
     void processObjectClick(const string fromObjectName) {
-        if (ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, this.elliotPanel,
-                this.savedDisplays.getAlerts(), this.savedDisplays.getObservations(), this.chartController)) {
+        if (this.savedDisplays.handlePanelClick(fromObjectName, this.elliotPanel, this.chartController)) {
             this.recordSavedPanelInteraction();
 
             return;
@@ -1358,8 +1337,8 @@ private:
         ZigZagElliotLayerController::prepareChartChange(this.rankDeltaBand, this.chartRedrawSchedule.isPending(),
             this.currencyStrengthController);
         bool needsRedraw = this.chartController.onChartChange(this.analysisController.getElliotAll(), fromDeferWaves);
-        bool restoreLayers = ZigZagElliotLayerController::restoreAfterChartChange(needsRedraw,
-            this.savedDisplays.getAlerts(), this.currencyStrengthController, this.elliotPanel);
+        bool restoreLayers = this.savedDisplays.restoreFixedLayers(needsRedraw,
+            this.currencyStrengthController, this.elliotPanel);
 
         strengthBatch.finish(restoreLayers);
         this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);

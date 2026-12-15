@@ -9,9 +9,15 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -75,6 +81,104 @@ public:
      */
     M5ObservationDisplayController *getObservations() {
         return this.m5ObservationDisplayController;
+    }
+
+    /**
+     * 保存アラートの更新を計測する必要があるか返す。
+     */
+    bool hasAlerts() const {
+        return this.databaseAlertDisplayController != NULL;
+    }
+
+    /**
+     * 保存M5観測の更新を計測する必要があるか返す。
+     */
+    bool hasObservations() const {
+        return this.m5ObservationDisplayController != NULL;
+    }
+
+    /**
+     * 分析後の足とサーバーの現在時刻で保存アラートを更新する。
+     */
+    void updateAlerts(const datetime fromBarTime) {
+        if (this.hasAlerts()) {
+            this.databaseAlertDisplayController.update(fromBarTime, TimeCurrent(), AccountInfoString(ACCOUNT_SERVER));
+        }
+    }
+
+    /**
+     * 保存M5観測の更新と区間計測の終了を対にし、出力対象の診断文を返す。
+     */
+    string updateObservations(const bool fromViewChanged) {
+        if (!this.hasObservations()) {
+            return "";
+        }
+
+        this.m5ObservationDisplayController.update(fromViewChanged);
+
+        return this.m5ObservationDisplayController.completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());
+    }
+
+    /**
+     * 分析後は通貨強弱、保存マーカー、パネルの順で表示を戻す。
+     */
+    void restoreAnalysisLayers(CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
+        ZigZagElliotLayerController::restorePanelOrder(fromStrength, this.m5ObservationDisplayController, fromPanel);
+    }
+
+    /**
+     * 画面操作後は更新済みの保存マーカーを再描画せず、DBアラートと固定表示を戻す。
+     */
+    bool restoreFixedLayers(const bool fromNeedsRedraw, CurrencyStrengthPairRankController *fromStrength,
+            DrawElliotPanel *fromPanel) {
+        return ZigZagElliotLayerController::restoreAfterChartChange(fromNeedsRedraw,
+            this.databaseAlertDisplayController, fromStrength, fromPanel);
+    }
+
+    /**
+     * 保存観測のホバーだけを更新する。操作の待機期限には影響しない。
+     */
+    void onMouseMove(const int fromMouseX, const int fromMouseY) {
+        if (this.hasObservations()) {
+            this.m5ObservationDisplayController.onMouseMove(fromMouseX, fromMouseY);
+        }
+    }
+
+    /**
+     * パネル、アラート、観測マーカーの順にクリックを照合する。
+     */
+    bool handlePanelClick(const string fromObjectName, DrawElliotPanel *fromPanel, ElliotChartController *fromChart) {
+        return ZigZagElliotPanelInteraction::onObjectClick(fromObjectName, fromPanel,
+            this.databaseAlertDisplayController, this.m5ObservationDisplayController, fromChart);
+    }
+
+    /**
+     * 現在表示への自動復帰時に、接続中の保存観測を使って表示を同期する。
+     */
+    void restoreLiveIfDue(ZigZagElliotPanelAutoReturn &fromIdle, DrawElliotPanel *fromPanel,
+            const int fromSeconds, ElliotChartController *fromChart) {
+        fromIdle.restoreIfDue(fromPanel, fromSeconds, this.m5ObservationDisplayController, fromChart);
+    }
+
+    /**
+     * 有効な表示の所有プレフィックスを保護して旧世代のアラートとパネルを回収する。
+     */
+    void cleanupIfPending(ZigZagElliotObjectCleanup &fromCleanup, DrawElliotPanel *fromPanel) {
+        if (!fromCleanup.isPending()) {
+            return;
+        }
+
+        string keepPrefix = "";
+        if (this.databaseAlertDisplayController != NULL) {
+            keepPrefix = this.databaseAlertDisplayController.getObjectPrefix();
+        }
+
+        string panelPrefix = "";
+        if (fromPanel != NULL) {
+            panelPrefix = fromPanel.getOwnerPrefix();
+        }
+
+        fromCleanup.collect(keepPrefix, panelPrefix);
     }
 
     /**

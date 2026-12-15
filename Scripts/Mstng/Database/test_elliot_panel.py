@@ -71,13 +71,25 @@ def scoped_class_fixture(source, name):
     return "public class " + name + " : MqlApi, IDisposable {\n" + body + "\n}\n"
 
 
+def saved_display_fixture(*signatures):
+    """Run the saved-display entry points against each controller fixture's dependencies."""
+    saved = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+    result = ""
+    for signature in signatures:
+        name = signature.split("(")[0].split()[-1]
+        result += signature + "{" + syntax(method(saved, name)) + "}\n"
+    return result
+
+
 def chart_change_layers_fixture(band_type, strength_type, panel_type):
     """Exercise the production layer order with the caller's chart doubles."""
     source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotLayerController.mqh").read_text(encoding="utf-8-sig")
     return (f"void prepareChartChange({band_type} fromBand,bool fromPending,{strength_type} fromStrength){{"
             + syntax(method(source, "prepareChartChange")) + "}\n"
             + f"bool restoreAfterChartChange(bool fromNeedsRedraw,object fromAlerts,{strength_type} fromStrength,{panel_type} fromPanel){{"
-            + syntax(method(source, "restoreAfterChartChange")) + "}\n")
+            + syntax(method(source, "restoreAfterChartChange")) + "}\n"
+            + saved_display_fixture(f"bool restoreFixedLayers(bool fromNeedsRedraw,{strength_type} fromStrength,{panel_type} fromPanel)")
+            .replace("ZigZagElliotLayerController.", "this."))
 
 
 def strength_batch_scope(body):
@@ -799,6 +811,9 @@ public class LayoutFixture : MqlApi {
         controller = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(controller, "onChartEvent"))
         handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
+        handlers += saved_display_fixture(
+            "bool hasObservations()", "void onMouseMove(int fromMouseX,int fromMouseY)",
+            "bool handlePanelClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromChart)")
         for name, args in (
             ("requestChartChange", ""),
             ("processChartChange", "bool fromDeferWaves=false"),
@@ -872,8 +887,6 @@ public class EventFixture : MqlApi {
     EventDependency rankDeltaBand,m5ObservationDisplayController,chartController,analysisController,currencyStrengthController;
     EventDependency databaseAlertDisplayController=null;
  EventFixture savedDisplays {get{return this;}}
- EventDependency getAlerts(){return databaseAlertDisplayController;}
- EventDependency getObservations(){return m5ObservationDisplayController;}
     public EventFixture(DrawElliotPanel panel,ElliotPanelData saved) {
         elliotPanel=panel;EventDependency dependency=new EventDependency { panel=panel,saved=saved };
         rankDeltaBand=m5ObservationDisplayController=chartController=analysisController=currencyStrengthController=dependency;

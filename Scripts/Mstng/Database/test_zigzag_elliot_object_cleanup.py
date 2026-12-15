@@ -53,7 +53,13 @@ public class Fixture {
   public void setPanel(object value){panel=value;}
   public void dispose(){live--;}
  }
- class DatabaseAlertDisplayController:Display{}
+ class DatabaseAlertDisplayController:Display{public string getObjectPrefix(){return "alert";}}
+ class Panel {public string getOwnerPrefix(){return "panel";}}
+ class Cleanup {
+  public string kept="";public bool pending=true;
+  public bool isPending(){return pending;}
+  public void collect(string alerts,string panel){kept+=alerts+"/"+panel;pending=false;}
+ }
  class M5ObservationDisplayController:Display{}
  DatabaseAlertDisplayController databaseAlertDisplayController;
  M5ObservationDisplayController m5ObservationDisplayController;
@@ -62,10 +68,10 @@ public class Fixture {
         for name, signature in (("initialize", args + ",Logger fromLogger"),
                                 ("initializeDatabaseAlertDisplay", args),
                                 ("initializeObservationDisplay", args + ",Logger fromLogger"),
-                                ("connectPanel", "object fromPanel"), ("release", "")):
+                                ("connectPanel", "object fromPanel"), ("cleanupIfPending", "Cleanup fromCleanup,Panel fromPanel"), ("release", "")):
             body = method(saved, name).replace("NULL", "null").replace("ZigZagElliotConfig::", "ZigZagElliotConfig.")
             body = re.sub(r"delete this\.(\w+);", r"this.\1.dispose();", body)
-            result = "void" if name in ("release", "connectPanel") else "bool"
+            result = "void" if name in ("release", "connectPanel", "cleanupIfPending") else "bool"
             source += result + " " + name + "(" + signature + "){" + body + "}\n"
         source += r'''
  public string Run(){
@@ -80,10 +86,14 @@ public class Fixture {
   if(log.errors!=1 || !initialize(market,config,log) || Display.live!=2)throw new Exception("recovery");
   connectPanel(panel);
   if(databaseAlertDisplayController.panel!=panel || m5ObservationDisplayController.panel!=panel)throw new Exception("shared panel");
+  var cleanup=new Cleanup();cleanupIfPending(cleanup,new Panel());cleanupIfPending(cleanup,null);
+  if(cleanup.kept!="alert/panel")throw new Exception("active prefixes or repeated cleanup");
   market.timeFrame=15;
   if(!initialize(market,config,log) || Display.live!=1 || m5ObservationDisplayController!=null)throw new Exception("M15");
   config.databaseAlertDisplayEnabled=false;
   if(!initialize(market,config,log) || Display.live!=0)throw new Exception("disabled");
+  cleanup.pending=true;cleanupIfPending(cleanup,null);
+  if(cleanup.kept!="alert/panel/")throw new Exception("disabled cleanup");
   release();release();
   if(Display.live!=0)throw new Exception("double release");
   return "PASS";
