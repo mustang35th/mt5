@@ -33,6 +33,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
@@ -1223,8 +1224,8 @@ private:
         }
 
         this.logger.debug(fromMethod, "exec EA!!!");
-        this.executeNewBarAlert(fromElliotAll);
-        if (fromLiveM1 && this.alertController != NULL && this.alertController.isJudgmentPreparationPending()) {
+        bool correctionPending = this.executeNewBarAlert(fromElliotAll);
+        if (fromLiveM1 && correctionPending) {
             return updateCorrectionWaiting;
         }
 
@@ -1233,18 +1234,22 @@ private:
 
     /**
      * 新しい足のアラートを実行し、同じ判定結果をM1・M5背景へ反映する。
+     * @return 今回の補正分析が準備待ちの場合true。
      */
-    void executeNewBarAlert(ElliotAll *fromElliotAll) {
+    bool executeNewBarAlert(ElliotAll *fromElliotAll) {
         if (this.alertController == NULL) {
-            return;
+            return false;
         }
 
         bool showEntryBackground = this.chartController != NULL && this.chartController.isEntryBackgroundEnabled();
         this.alertController.setPanelJpyConversion(this.liveJpyConversion);
-        ElliotEntryBackgroundResult background = this.alertController.execute(fromElliotAll, showEntryBackground);
+        ZigZagElliotAlertExecutionResult execution =
+            this.alertController.executeWithResult(fromElliotAll, showEntryBackground);
         if (showEntryBackground && fromElliotAll != NULL && fromElliotAll.elliotCurrent != NULL) {
-            this.chartController.updateEntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime, background);
+            this.chartController.updateEntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime, execution.background);
         }
+
+        return execution.correctionPending;
     }
 
     /**

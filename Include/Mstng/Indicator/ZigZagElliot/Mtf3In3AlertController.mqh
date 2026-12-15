@@ -18,6 +18,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
@@ -40,7 +41,7 @@ public:
         this.testerProgress = NULL;
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
-        this.correctionPending = false;
+        ZeroMemory(this.lastExecution);
     }
 
     /**
@@ -126,7 +127,7 @@ public:
      * 今回の判定で補正対象が決まった後に再分析の準備ができなかった場合だけtrue。
      */
     bool isJudgmentPreparationPending() const {
-        return this.correctionPending;
+        return this.lastExecution.correctionPending;
     }
 
     /**
@@ -137,24 +138,32 @@ public:
      * @return 同じ判定で決まったM1・M5の背景表示状態。
      */
     ElliotEntryBackgroundResult execute(ElliotAll *fromElliotAll, const bool fromShowEntryBackground = false) {
-        this.correctionPending = false;
+        ZigZagElliotAlertExecutionResult execution = this.executeWithResult(fromElliotAll, fromShowEntryBackground);
+
+        return execution.background;
+    }
+
+    /**
+     * 背景と補正待ちを同じ判定から返す。早期終了時はどちらも未成立とする。
+     */
+    ZigZagElliotAlertExecutionResult executeWithResult(ElliotAll *fromElliotAll, const bool fromShowEntryBackground) {
+        ZeroMemory(this.lastExecution);
         this.comparisonState.clear();
-        ElliotEntryBackgroundResult background = {};
         if (!this.canAnalyze(fromElliotAll)) {
-            return background;
+            return this.lastExecution;
         }
 
         ZigZagPoint *sourceSignalPoint = fromElliotAll.elliotCurrent.getLatestPoint2();
         if (sourceSignalPoint == NULL || !this.restoreAlertSignalCount(
                 sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy)) {
-            return background;
+            return this.lastExecution;
         }
 
         this.prepareH1RangeWarning(fromElliotAll);
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
         ZigZagElliotJudgmentResult judgment;
         judgment.capture(this.expertAdvisorMtf3In3);
-        this.correctionPending = judgment.pending;
+        this.lastExecution.correctionPending = judgment.pending;
 
         this.captureCorrection(fromElliotAll, judgment);
 
@@ -163,14 +172,14 @@ public:
 
         if (!judgment.result.isAlert) {
             if (fromShowEntryBackground) {
-                background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
+                this.lastExecution.background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
             }
 
-            return background;
+            return this.lastExecution;
         }
 
         if (fromShowEntryBackground) {
-            background.applyAlert(judgment.result);
+            this.lastExecution.background.applyAlert(judgment.result);
         }
 
         if (isDatabaseSaveAllowed) {
@@ -180,14 +189,14 @@ public:
         Mtf3In3AlertOutput::processAlert(this.marketContext, this.config, fromElliotAll, judgment,
             isDatabaseSaveAllowed, this.databaseSession, this.testerProgress, this.logger, __FUNCTION__);
 
-        return background;
+        return this.lastExecution;
     }
 
     /**
      * シグナル回数とMTF_3in3固定描画オブジェクトを解放する。
      */
     void destroy() {
-        this.correctionPending = false;
+        ZeroMemory(this.lastExecution);
         this.correctionRecorder.close();
         this.comparisonState.reset();
         this.testerProgress = NULL;
@@ -221,7 +230,7 @@ public:
 
 private:
     /** 早期終了時に前回の補正待ちを再利用しないため、実行ごとに初期化する。 */
-    bool correctionPending;
+    ZigZagElliotAlertExecutionResult lastExecution;
 
     /** M5テスター専用の補正検証記録。 */
     ZigZagElliotCorrectionRecorder correctionRecorder;

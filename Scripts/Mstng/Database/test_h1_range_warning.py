@@ -394,7 +394,7 @@ public class Fixture {
         self.assertEqual(analyze.count("this.prepareAlertNotification();"), 1)
         self.assertIn("this.h1RangeWarningPreparationEnabled = false;", method(strategy, "initialize"))
         self.assertIn("setH1RangeWarningPreparationEnabled(true)", method(controller, "initialize"))
-        execute = method(controller.replace("ElliotEntryBackgroundResult execute(", "bool execute("), "execute")
+        execute = method(controller.replace("ZigZagElliotAlertExecutionResult executeWithResult(", "bool executeWithResult("), "executeWithResult")
         self.assertLess(execute.index("this.prepareH1RangeWarning("), execute.index(".analyze("))
         preparation = method(controller, "prepareH1RangeWarning")
         self.assertLess(preparation.index("h1RangeWarning.clear()"), preparation.index("JpyPipConversionCapture::capture"))

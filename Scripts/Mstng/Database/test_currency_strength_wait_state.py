@@ -158,7 +158,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         analyze = execute.index('this.analysisController.analyze(')
         changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')
         defer = execute.index('fromWaitState.evaluate(')
-        alert = execute.index('this.alertController.execute(')
+        alert = execute.index('this.alertController.executeWithResult(')
         self.assertLess(prepare, analyze)
         self.assertLess(analyze, changed)
         self.assertLess(changed, defer)

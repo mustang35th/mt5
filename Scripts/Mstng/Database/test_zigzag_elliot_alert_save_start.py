@@ -105,7 +105,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         }
         for name, path in paths.items():
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))
-        cls.controller = cls.controller.replace("ElliotEntryBackgroundResult execute(", "bool execute(")
+        cls.controller = cls.controller.replace("ZigZagElliotAlertExecutionResult executeWithResult(", "bool executeWithResult(")
         cls.gate = staticmethod(translate_predicate(cls.period, "isDatabaseSaveTimeReached"))
         cls.effective_start = staticmethod(translate_predicate(cls.period, "getEffectiveDatabaseSaveStartTime"))
 
@@ -154,7 +154,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("this.snapshotWriter.reset();", method(self.session, "releaseDatabase"))
 
     def test_gate_only_wraps_database_after_analysis_and_leaves_csv_outside(self):
-        execute = method(self.controller, "execute")
+        execute = method(self.controller, "executeWithResult")
         normalized = compact(execute)
         analyze = normalized.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount);")
         gate = normalized.index("this.databaseSession.isSaveAllowed(")

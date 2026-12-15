@@ -222,7 +222,7 @@ public class Fixture:MqlApi {
 }
 ''')
         self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))
-        execute = method(controller.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
+        execute = method(controller.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'void executeWithResult('), 'executeWithResult')
         self.assertIn('ZigZagElliotLiveComparisonBuilder::build', method(state, 'build'))
         self.assertIn('this.comparisonState.build(', method(controller, 'captureCorrection'))
         self.assertLess(execute.index('this.comparisonState.clear()'), execute.index('this.canAnalyze('))
@@ -231,11 +231,11 @@ public class Fixture:MqlApi {
         self.assertIn('this.comparisonState.reset()', method(controller, 'destroy'))
         self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!judgment.result.isAlert)'))
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
-        self.assertLess(execute.index('this.correctionPending = false;'), execute.index('this.canAnalyze('))
-        pending = execute.index('this.correctionPending = judgment.pending;')
+        self.assertLess(execute.index('ZeroMemory(this.lastExecution);'), execute.index('this.canAnalyze('))
+        pending = execute.index('this.lastExecution.correctionPending = judgment.pending;')
         self.assertLess(execute.index('this.expertAdvisorMtf3In3.analyze('), pending)
         self.assertLess(pending, execute.index('this.captureCorrection('))
-        self.assertIn('return this.correctionPending;', method(controller, 'isJudgmentPreparationPending'))
+        self.assertIn('return this.lastExecution.correctionPending;', method(controller, 'isJudgmentPreparationPending'))
         self.assertNotIn('analyzeWithDirectionCorrection', body)
 
 

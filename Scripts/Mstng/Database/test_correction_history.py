@@ -362,7 +362,7 @@ public class HistoryView:MqlApi {
 
     def test_capture_is_before_alert_return_and_never_reanalyzes(self):
         source = (BASE/'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
-        execute = method(source.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
+        execute = method(source.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'void executeWithResult('), 'executeWithResult')
         comparison = method(source, 'captureCorrection')
         self.assertEqual(execute.count('this.captureCorrection('), 1)
         self.assertLess(execute.index('this.captureCorrection('), execute.index('this.databaseSession.isSaveAllowed('))

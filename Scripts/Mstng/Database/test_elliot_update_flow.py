@@ -58,7 +58,7 @@ def update_methods():
         ('applyAnalyzedBarResult', 'void applyAnalyzedBarResult(long fromBarTime,ElliotUpdateResult fromResult)'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
-        ('executeNewBarAlert', 'void executeNewBarAlert(ElliotAll fromElliotAll)'),
+        ('executeNewBarAlert', 'bool executeNewBarAlert(ElliotAll fromElliotAll)'),
         ('handleAnalysisFailure', 'void handleAnalysisFailure(ElliotAnalysisUpdate fromUpdate,bool fromAnalysisNotReady)'),
         ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
@@ -157,11 +157,16 @@ public class Chart : Api {
  public void updateEntryBackground(long bar,ElliotEntryBackgroundResult result){events.Add("background");}
 }
 public class ElliotEntryBackgroundResult {public bool isBuy,isPreparing,isEntry;}
+public class ZigZagElliotAlertExecutionResult {
+ public ElliotEntryBackgroundResult background=new ElliotEntryBackgroundResult();
+ public bool correctionPending;
+}
 public class Alert : Api {
  public bool pending;
- public bool isJudgmentPreparationPending(){return pending;}
  public void setPanelJpyConversion(Conversion value){events.Add("conversion");}
- public ElliotEntryBackgroundResult execute(ElliotAll value,bool show){events.Add("alert");return new ElliotEntryBackgroundResult();}
+ public ZigZagElliotAlertExecutionResult executeWithResult(ElliotAll value,bool show){
+  events.Add("alert");return new ZigZagElliotAlertExecutionResult{correctionPending=pending};
+ }
 }
 public class Requirements {public bool longMediumEnabled,mediumShortEnabled=true; public bool needsWait(){return Api.gap;}}
 public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}
