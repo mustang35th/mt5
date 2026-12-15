@@ -119,7 +119,15 @@ def insert_legacy(connection, table):
     connection.execute(f"INSERT INTO {table}({','.join(data)}) VALUES({','.join('?' for _ in data)})", tuple(data.values()))
 
 
-def insert_current(connection, table, sample):
+def migrate_parent(connection, table):
+    from test_m5_observation_parent_wave_storage import definitions
+    for name, definition in definitions():
+        if name not in columns(connection, table):
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+
+
+def insert_current(connection, table, sample, parent=None):
+    migrate_parent(connection, table)
     sql = sql_assignments(method(DAO, "buildInsertSql"), tableName=table)
     column_names = re.search(r"\(([^)]+)\) VALUES", sql)[1].replace(" ", "").split(",")
     bind_fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)",
@@ -129,6 +137,9 @@ def insert_current(connection, table, sample):
               for field, column in zip(bind_fields, column_names, strict=True)}
     entity.update(alertId=1, timeFrame=5, timeFrameText="M5", rawCsvText="今回の分析")
     entity.update({FIELDS[column]: value for column, value in sample.items()})
+    entity.update(dict.fromkeys(field for field in bind_fields if field.startswith("parent")))
+    entity.update(parentInfoStatus="NOT_APPLICABLE", parentRatioStatus="NOT_APPLICABLE")
+    entity.update(parent or {})
     connection.execute(sql, tuple(entity[field] for field in bind_fields))
 
 
@@ -166,7 +177,10 @@ def reader_projection(connection, table):
     for index in range(len(required)):
         use_default = mql_expression(fallback, fromAllowLegacyTimeFrame=True, hasPriceMovementColumns=has_all,
                                      priceMovementColumns="," + movement_columns() + ",", required=required, i=index)
-        projected.append(mql_expression(default if use_default else existing, fromAlias="", required=required, i=index))
+        if required[index].startswith("parent_") and "," + required[index] + "," not in present:
+            projected.append("NULL AS " + required[index])
+        else:
+            projected.append(mql_expression(default if use_default else existing, fromAlias="", required=required, i=index))
     return ",".join(projected)
 
 
@@ -230,6 +244,44 @@ class PriceMovementStorageTests(unittest.TestCase):
 
     def tearDown(self):
         self.connection.close()
+
+    def test_parent_columns_preserve_legacy_alerts_in_both_analyses(self):
+        self.assertIn("ZigZagElliotObservationParentWaveMigration::execute", method(DAO, "createTable"))
+        self.assertIn('"NULL AS " + required[i]', method(READER, "projection"))
+        for table in TABLES:
+            self.connection.execute(ddl(table))
+            insert_legacy(self.connection, table)
+            for migrated in (False, True, True):
+                if migrated:
+                    migrate_parent(self.connection, table)
+                projection = reader_projection(self.connection, table)
+                row = self.connection.execute(f"SELECT {projection} FROM {table}").fetchone()
+                self.assertEqual((None,) * 12, row[53:])
+                self.assertEqual("既存の分析", self.connection.execute(f"SELECT raw_csv_text FROM {table}").fetchone()[0])
+
+    def test_parent_capture_bind_reader_and_panel_match_for_both_analyses(self):
+        adapter = source("Draw/ElliotPanelAlertAdapter.mqh")
+        self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        self.assertIn("this.readParentWave(fromRequest, fromEntity);", method(READER, "readTimeFrame"))
+        self.assertIn("fromData.showParentWave = true;", method(adapter, "build"))
+        read = method(READER, "readParentWave")
+        self.assertIn("index == 89", method(DAO, "bindEntity"))
+        for i, table in enumerate(TABLES):
+            self.connection.execute(ddl(table))
+            parent = dict(parentInfoStatus="AVAILABLE", parentWaveIndex=3, parentWaveLabel="3",
+                          parentIsUptrend=i, parentPipsDiff=130.6 + i, parentRatioStatus="AVAILABLE",
+                          parentRatioType="FE", parentRatio=114.66 + i, parentStartTime=1000, parentEndTime=2000,
+                          parentStartRate=1.86083, parentEndRate=1.84777 + i * 0.02)
+            insert_current(self.connection, table, SAMPLE, parent)
+            projection = reader_projection(self.connection, table)
+            row = self.connection.execute(f"SELECT {projection} FROM {table}").fetchone()
+            self.assertEqual(tuple(parent.values()), row[53:])
+            for index, field in enumerate(parent, 53):
+                target = {53: "status", 58: "ratioStatus"}.get(index, "fromEntity." + field)
+                self.assertIn(f"(fromRequest, {index}, {target})", read)
+                self.assertIn("fromEntity." + field, method(BUILDER, "appendParentWaveHashValues"))
+                if field != "parentRatioType":
+                    self.assertIn("fromSource." + field, method(adapter, "fillFrame"))
 
     def test_fresh_dao_roundtrip_both_tables_preserves_full_precision(self):
         for table in TABLES:

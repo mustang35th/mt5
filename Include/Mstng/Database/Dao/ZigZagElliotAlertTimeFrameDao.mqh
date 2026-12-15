@@ -10,6 +10,7 @@
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_TIME_FRAME_DAO_MQH
 
 #include <Mstng\Database\Dao\ZigZagElliotAlertPriceMovementMigration.mqh>
+#include <Mstng\Database\Dao\ZigZagElliotObservationParentWaveMigration.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -158,6 +159,10 @@ public:
             return false;
         }
 
+        if (!ZigZagElliotObservationParentWaveMigration::execute(this.databaseHandle, this.tableName)) {
+            return false;
+        }
+
         sql = "CREATE INDEX IF NOT EXISTS ";
         sql += "idx_" + this.tableName + "_wave_lookup ";
         sql += "ON " + this.tableName + "(";
@@ -287,6 +292,9 @@ private:
         sql += " ema200_slope_direction, ema200_up_count, ema200_down_count,";
         sql += " ema200_trend_count, is_ema200_buy, is_ema200_sell,";
         sql += " raw_csv_text, created_at, created_at_text";
+        sql += ", parent_info_status, parent_wave_index, parent_wave_label, parent_is_uptrend";
+        sql += ", parent_pips_diff, parent_ratio_status, parent_ratio_type, parent_ratio";
+        sql += ", parent_start_time, parent_end_time, parent_start_rate, parent_end_rate";
         sql += ") VALUES (";
         sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,";
         sql += " ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,";
@@ -294,7 +302,8 @@ private:
         sql += " ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45,";
         sql += " ?46, ?47, ?48, ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56,";
         sql += " ?57, ?58, ?59, ?60, ?61, ?62, ?63, ?64, ?65, ?66, ?67,";
-        sql += " ?68, ?69, ?70, ?71, ?72, ?73, ?74, ?75, ?76, ?77";
+        sql += " ?68, ?69, ?70, ?71, ?72, ?73, ?74, ?75, ?76, ?77,";
+        sql += " ?78, ?79, ?80, ?81, ?82, ?83, ?84, ?85, ?86, ?87, ?88, ?89";
         sql += ")";
 
         return sql;
@@ -643,7 +652,46 @@ private:
             isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAtText);
         }
 
-        return isBound && index == 77;
+        // 毎回新規のリクエストを使う。取得できない親区間・比率のプレースホルダーは未バインド（SQL NULL）。
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentInfoStatus);
+        }
+
+        if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveIndex)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentWaveLabel)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentIsUptrend)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentPipsDiff);
+        } else {
+            index += 4;
+        }
+
+        if (isBound) {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioStatus);
+        }
+
+        if (isBound && fromEntity.parentRatioType != "") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatioType);
+        } else {
+            index++;
+        }
+
+        if (isBound && fromEntity.parentRatioStatus == "AVAILABLE") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentRatio);
+        } else {
+            index++;
+        }
+
+        if (isBound && fromEntity.parentInfoStatus == "AVAILABLE") {
+            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartTime)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndTime)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentStartRate)
+                && DatabaseBind(fromRequestHandle, index++, fromEntity.parentEndRate);
+        } else {
+            index += 4;
+        }
+
+        return isBound && index == 89;
     }
 
     /**

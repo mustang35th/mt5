@@ -10,6 +10,7 @@
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\ElliotParentWaveCalculator.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -787,6 +788,8 @@ private:
         fromEntity.latestSubElliotLabel = normalizeText(
             fromLatestPoint.subElliotLabel
         );
+        fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
+
         fromEntity.previousOpen = fromElliot.previousOhlcInfo.open;
         fromEntity.previousHigh = fromElliot.previousOhlcInfo.high;
         fromEntity.previousLow = fromElliot.previousOhlcInfo.low;
@@ -869,6 +872,53 @@ private:
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 
         return fromEntity.pointCount > 0;
+    }
+
+    /**
+     * 副次波を含む同時間足の親区間を、アラート時点の分析結果から保存する。
+     * 副次波なしと取得不可を区別し、後続分析では補完しない。
+     */
+    static void fillParentWave(Wave *fromWave, ZigZagPoint *fromPoint,
+            ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        fromEntity.parentInfoStatus = "NOT_APPLICABLE";
+        fromEntity.parentRatioStatus = "NOT_APPLICABLE";
+        if (StringLen(fromPoint.subElliotLabel) == 0) {
+            return;
+        }
+
+        fromEntity.parentInfoStatus = "UNAVAILABLE";
+        fromEntity.parentRatioStatus = "UNAVAILABLE";
+        ElliotParentWaveData parent;
+        ElliotParentWaveCalculator::fill(fromWave, parent);
+        if (!parent.hasParentWave) {
+            return;
+        }
+
+        fromEntity.parentInfoStatus = "AVAILABLE";
+        fromEntity.parentWaveIndex = parent.parentWaveIndex;
+        fromEntity.parentWaveLabel = parent.parentWaveLabel;
+        fromEntity.parentIsUptrend = parent.parentIsUptrend;
+        fromEntity.parentPipsDiff = parent.parentPipsDiff;
+        fromEntity.parentRatio = parent.parentRatio;
+        fromEntity.parentStartTime = parent.parentStartTime;
+        fromEntity.parentEndTime = parent.parentEndTime;
+        fromEntity.parentStartRate = parent.parentStartRate;
+        fromEntity.parentEndRate = parent.parentEndRate;
+
+        if (parent.parentWaveIndex == 1) {
+            fromEntity.parentRatioStatus = "NOT_APPLICABLE";
+
+            return;
+        }
+
+        fromEntity.parentRatioType = "FE";
+        if (parent.parentWaveIndex % 2 == 0) {
+            fromEntity.parentRatioType = "F";
+        }
+
+        if (parent.hasParentRatio) {
+            fromEntity.parentRatioStatus = "AVAILABLE";
+        }
     }
 
     /**
@@ -1224,6 +1274,7 @@ private:
             );
             sourceText += ":" + fromTimeFrameEntities[i].rawCsvText;
             appendPriceMovementHashValues(fromTimeFrameEntities[i], sourceText);
+            appendParentWaveHashValues(fromTimeFrameEntities[i], sourceText);
         }
 
         for (int i = 0; i < ArraySize(fromPointEntities); i++) {
@@ -1391,6 +1442,24 @@ private:
     }
 
     /**
+     * 元分析・補正分析の親区間と取得状態を保存内容の比較に含める。
+     */
+    static void appendParentWaveHashValues(ZigZagElliotAlertTimeFrameEntity &fromEntity, string &fromText) {
+        appendHashValue(fromEntity.parentInfoStatus, fromText);
+        appendHashValue(IntegerToString((long)fromEntity.parentWaveIndex), fromText);
+        appendHashValue(fromEntity.parentWaveLabel, fromText);
+        appendHashValue(IntegerToString((long)fromEntity.parentIsUptrend), fromText);
+        appendHashValue(DoubleToString(fromEntity.parentPipsDiff, 16), fromText);
+        appendHashValue(fromEntity.parentRatioStatus, fromText);
+        appendHashValue(fromEntity.parentRatioType, fromText);
+        appendHashValue(DoubleToString(fromEntity.parentRatio, 16), fromText);
+        appendHashValue(IntegerToString((long)fromEntity.parentStartTime), fromText);
+        appendHashValue(IntegerToString((long)fromEntity.parentEndTime), fromText);
+        appendHashValue(DoubleToString(fromEntity.parentStartRate, 16), fromText);
+        appendHashValue(DoubleToString(fromEntity.parentEndRate, 16), fromText);
+    }
+
+    /**
      * 時間足分析の値を比較ハッシュの入力へ連結する。
      */
     static void appendTimeFrameHashValues(
@@ -1451,6 +1520,7 @@ private:
         appendHashValue(DoubleToString(fromEntity.ema30Ema60DiffPips, 16), fromText);
         appendHashValue(DoubleToString(fromEntity.atr14Pips, 16), fromText);
         appendPriceMovementHashValues(fromEntity, fromText);
+        appendParentWaveHashValues(fromEntity, fromText);
         appendHashValue(DoubleToString(fromEntity.ema200Close1, 16), fromText);
         appendHashValue(DoubleToString(fromEntity.ema200Shift1, 16), fromText);
         appendHashValue(DoubleToString(fromEntity.ema200Compare, 16), fromText);

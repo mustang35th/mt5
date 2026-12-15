@@ -16,14 +16,16 @@ from test_elliot_panel import (
 )
 
 
-def saved_parent_fixture():
+def saved_parent_fixture(alert=False):
     """Exercise production capture branching against the same calculator as the chart."""
-    entity = (ROOT / "Include/Mstng/Database/Entity/ZigZagElliotObservationTimeFrameEntity.mqh").read_text(encoding="utf-8-sig")
+    name = "ZigZagElliotAlertTimeFrameEntity" if alert else "ZigZagElliotObservationTimeFrameEntity"
+    builder = "Mtf3In3AlertSnapshotBuilder" if alert else "ZigZagElliotObservationSnapshotBuilder"
+    entity = (ROOT / f"Include/Mstng/Database/Entity/{name}.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^\s*(string|int|double|datetime) (parent\w+);", entity, re.M)
     result = "public class ZigZagElliotObservationTimeFrameEntity {" + "".join(
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"
-    source = (ROOT / "Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
-    body = extracted_methods(source, ("fillParentWave",))
+    source = (ROOT / f"Include/Mstng/ExpertAdvisor/{builder}.mqh").read_text(encoding="utf-8-sig")
+    body = extracted_methods(source, ("fillParentWave",)).replace(name, "ZigZagElliotObservationTimeFrameEntity")
     body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
     body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
     return result + "public class SavedParent : MqlApi {" + body + "}\n"
@@ -122,7 +124,10 @@ public class ParentFixture {
     }
 }
 ''')
-        self.assertRegex(run_csharp(source, "[ParentFixture]::Run()\n"), r"PASS \d+ parent boundary assertions")
+        for alert in (False, True):
+            with self.subTest(alert=alert):
+                fixture = source.replace(saved_parent_fixture(), saved_parent_fixture(alert))
+                self.assertRegex(run_csharp(fixture, "[ParentFixture]::Run()\n"), r"PASS \d+ parent boundary assertions")
 
     def test_parent_column_details_resize_and_saved_transition(self):
         source = panel_tests.ElliotPanelViewTests().panel_source() + PANEL_SETUP.replace(

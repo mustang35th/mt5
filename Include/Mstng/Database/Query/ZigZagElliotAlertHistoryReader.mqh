@@ -1155,6 +1155,8 @@ private:
                 fromProjection += "0 AS " + required[i];
             } else if (StringFind(columns, "," + required[i] + ",") >= 0) {
                 fromProjection += fromAlias + required[i];
+            } else if (fromAllowLegacyTimeFrame && StringFind(required[i], "parent_") == 0) {
+                fromProjection += "NULL AS " + required[i];
             } else if (fromAllowLegacyTimeFrame && (required[i] == "is_ema200_buy" || required[i] == "is_ema200_sell")) {
                 fromProjection += "0 AS " + required[i];
             } else {
@@ -2029,7 +2031,9 @@ private:
      * TimeFrameの読取列を固定順で取得する。
      */
     string getTimeFrameColumns() {
-        return "id,alert_id,time_frame,time_frame_text,time_frame_order,is_current_time_frame,is_buy,buy_sell_label,wave_count,latest_wave_index,is_wave_confirmed,is_wave_motive,is_wave_uptrend,wave_trend_label,previous_last_elliot_label,point_count,latest_elliot_index,latest_elliot_label,latest_sub_elliot_index,latest_sub_elliot_label,previous_open,previous_high,previous_low,previous_close,current_open,current_high,current_low,current_close,is_fibo_expansion_available,fe618_price,fe1000_price,fe1272_price,fe1618_price,fe2000_price,distance_to_fe2000_pips,oscillator_count,is_oscillator_buy,stochastic_short_count,stochastic_middle_count,stochastic_long_count,gmma_trend_count,gmma_cross_count,ema200_shift1,is_ema200_buy,is_ema200_sell," + this.getPriceMovementColumns();
+        return "id,alert_id,time_frame,time_frame_text,time_frame_order,is_current_time_frame,is_buy,buy_sell_label,wave_count,latest_wave_index,is_wave_confirmed,is_wave_motive,is_wave_uptrend,wave_trend_label,previous_last_elliot_label,point_count,latest_elliot_index,latest_elliot_label,latest_sub_elliot_index,latest_sub_elliot_label,previous_open,previous_high,previous_low,previous_close,current_open,current_high,current_low,current_close,is_fibo_expansion_available,fe618_price,fe1000_price,fe1272_price,fe1618_price,fe2000_price,distance_to_fe2000_pips,oscillator_count,is_oscillator_buy,stochastic_short_count,stochastic_middle_count,stochastic_long_count,gmma_trend_count,gmma_cross_count,ema200_shift1,is_ema200_buy,is_ema200_sell," + this.getPriceMovementColumns()
+            + ",parent_info_status,parent_wave_index,parent_wave_label,parent_is_uptrend,parent_pips_diff"
+            + ",parent_ratio_status,parent_ratio_type,parent_ratio,parent_start_time,parent_end_time,parent_start_rate,parent_end_rate";
     }
 
     /**
@@ -2088,8 +2092,63 @@ private:
         }
 
         this.readPriceMovement(fromRequest, fromEntity);
+        this.readParentWave(fromRequest, fromEntity);
 
         return true;
+    }
+
+    /**
+     * 保存した親波だけを復元する。旧行のNULLは未記録とし、不正な親情報は他の列に影響させない。
+     */
+    void readParentWave(const int fromRequest, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        string status = "";
+        if (!this.readTextValue(fromRequest, 53, status)) {
+            return;
+        }
+
+        if (status == "NOT_APPLICABLE" || status == "UNAVAILABLE") {
+            fromEntity.parentInfoStatus = status;
+
+            return;
+        }
+
+        fromEntity.parentInfoStatus = "UNAVAILABLE";
+        if (status != "AVAILABLE" || fromEntity.latestSubElliotLabel == ""
+                || !this.readIntValue(fromRequest, 54, fromEntity.parentWaveIndex)
+                || fromEntity.parentWaveIndex < 1 || fromEntity.parentWaveIndex != fromEntity.latestElliotIndex
+                || !this.readTextValue(fromRequest, 55, fromEntity.parentWaveLabel) || fromEntity.parentWaveLabel == ""
+                || !this.readIntValue(fromRequest, 56, fromEntity.parentIsUptrend)
+                || fromEntity.parentIsUptrend < -1 || fromEntity.parentIsUptrend > 1
+                || !this.readDoubleValue(fromRequest, 57, fromEntity.parentPipsDiff) || fromEntity.parentPipsDiff < 0.0
+                || !this.readTimeValue(fromRequest, 61, fromEntity.parentStartTime) || fromEntity.parentStartTime <= 0
+                || !this.readTimeValue(fromRequest, 62, fromEntity.parentEndTime)
+                || fromEntity.parentEndTime <= fromEntity.parentStartTime
+                || !this.readDoubleValue(fromRequest, 63, fromEntity.parentStartRate) || fromEntity.parentStartRate <= 0.0
+                || !this.readDoubleValue(fromRequest, 64, fromEntity.parentEndRate) || fromEntity.parentEndRate <= 0.0) {
+            return;
+        }
+
+        fromEntity.parentInfoStatus = "AVAILABLE";
+        if (fromEntity.parentWaveIndex == 1) {
+            fromEntity.parentRatioStatus = "NOT_APPLICABLE";
+
+            return;
+        }
+
+        // 比率の基準区間がない場合でも親波自体の値幅は表示できる。
+        fromEntity.parentRatioStatus = "UNAVAILABLE";
+        string expectedType = "FE";
+        if (fromEntity.parentWaveIndex % 2 == 0) {
+            expectedType = "F";
+        }
+
+        string ratioStatus = "";
+        if (this.readTextValue(fromRequest, 58, ratioStatus) && ratioStatus == "AVAILABLE"
+                && this.readTextValue(fromRequest, 59, fromEntity.parentRatioType)
+                && fromEntity.parentRatioType == expectedType
+                && this.readDoubleValue(fromRequest, 60, fromEntity.parentRatio) && fromEntity.parentRatio >= 0.0) {
+            fromEntity.parentRatioStatus = "AVAILABLE";
+        }
     }
 
     /**

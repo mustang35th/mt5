@@ -25,6 +25,7 @@ public:
     static void build(const ZigZagElliotAlertHistorySnapshot &fromSnapshot,
             const bool fromOriginal, const int fromDigits, ElliotPanelData &fromData) {
         fromData.clear();
+        fromData.showParentWave = true;
         fromData.symbolName = fromSnapshot.alert.symbolName;
         fromData.digits = fromDigits;
         fromData.savedTime = fromSnapshot.alert.currentBarTime;
@@ -126,6 +127,19 @@ private:
         fromTarget.row.hasData = true;
         fromTarget.row.mainWave = fromSource.latestElliotLabel;
         fromTarget.row.subWave = fromSource.latestSubElliotLabel;
+        fromTarget.row.hasParentWave = fromSource.parentInfoStatus == "AVAILABLE";
+        fromTarget.row.parentInfoStatus = fromSource.parentInfoStatus;
+        fromTarget.row.parentWaveIndex = fromSource.parentWaveIndex;
+        fromTarget.row.parentWaveLabel = fromSource.parentWaveLabel;
+        fromTarget.row.parentIsUptrend = fromSource.parentIsUptrend;
+        fromTarget.row.parentPipsDiff = fromSource.parentPipsDiff;
+        fromTarget.row.hasParentRatio = fromSource.parentRatioStatus == "AVAILABLE";
+        fromTarget.row.parentRatio = fromSource.parentRatio;
+        fromTarget.row.parentStartTime = fromSource.parentStartTime;
+        fromTarget.row.parentEndTime = fromSource.parentEndTime;
+        fromTarget.row.parentStartRate = fromSource.parentStartRate;
+        fromTarget.row.parentEndRate = fromSource.parentEndRate;
+
         fromTarget.row.isBuy = fromSource.isBuy;
         fromTarget.row.isUptrend = fromSource.isWaveUptrend;
         fromTarget.row.isConfirmed = fromSource.isWaveConfirmed;

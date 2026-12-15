@@ -248,6 +248,42 @@ struct ZigZagElliotAlertTimeFrameEntity {
 
     /** レコード作成時刻表示文字列。 */
     string createdAtText;
+
+    /** 親情報の状態。NOT_APPLICABLE・UNAVAILABLE・AVAILABLE。 */
+    string parentInfoStatus;
+
+    /** 親波番号。 */
+    int parentWaveIndex;
+
+    /** 親波ラベル。 */
+    string parentWaveLabel;
+
+    /** 親方向。上昇1、下降0、同値-1。 */
+    int parentIsUptrend;
+
+    /** アラート時点の親区間値幅pips。 */
+    double parentPipsDiff;
+
+    /** 比率の状態。NOT_APPLICABLE・UNAVAILABLE・AVAILABLE。 */
+    string parentRatioStatus;
+
+    /** 親比率の種別FまたはFE。 */
+    string parentRatioType;
+
+    /** 親比率%。 */
+    double parentRatio;
+
+    /** 親起点のサーバー時刻。 */
+    datetime parentStartTime;
+
+    /** アラート時点の親終点サーバー時刻。 */
+    datetime parentEndTime;
+
+    /** 親起点価格。 */
+    double parentStartRate;
+
+    /** 親終点価格。 */
+    double parentEndRate;
 };
 
 #endif // MSTNG_DATABASE_ENTITY_ZZ_ELLIOT_ALERT_TF_ENTITY_MQH
