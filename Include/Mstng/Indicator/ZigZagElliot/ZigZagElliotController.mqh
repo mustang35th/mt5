@@ -549,21 +549,32 @@ private:
         bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds, fromDeferredWaves);
         this.eventTiming.markTimer(timerUpdate);
 
+        ulong labelMicroseconds = this.updateTimerStatus(analysisAttempted);
+        this.eventTiming.markTimer(timerStatus);
+        fromDrawBatch.finish(GetPointer(this.eventTiming));
+
+        ulong endTick = this.completeTimerTiming(fromEntryTick, fromStarted, labelMicroseconds,
+            analysisAttempted, processingBatch);
+        this.flushTimerDiagnostics(endTick);
+        this.eventTiming.markTimer(timerDiagnostics);
+    }
+
+    /**
+     * 計測ラベルを更新し、分析を試行しなかった回だけ待機中の表示を反映する。
+     * @return 待機中の表示更新を含まないラベルの処理時間（マイクロ秒）。
+     */
+    ulong updateTimerStatus(const bool fromAnalysisAttempted) {
         ulong labelStartMicroseconds = GetMicrosecondCount();
         this.chartController.updateTimingStatus(
             this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
         ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
 
-        if (!analysisAttempted && this.analysisController != NULL
+        if (!fromAnalysisAttempted && this.analysisController != NULL
                 && this.chartController.updateIdle(this.analysisController.getElliotAll())) {
             this.completeRedraw();
         }
 
-        this.eventTiming.markTimer(timerStatus);
-        fromDrawBatch.finish(GetPointer(this.eventTiming));
-
-        this.completeTimerTiming(fromEntryTick, fromStarted, labelMicroseconds, analysisAttempted, processingBatch);
-        this.eventTiming.markTimer(timerDiagnostics);
+        return labelMicroseconds;
     }
 
     /**
@@ -612,9 +623,10 @@ private:
      * @param fromLabelMicroseconds 先に実行した更新診断ラベルの反映マイクロ秒
      * @param fromAnalysisExecuted 分析試行を含む場合true
      * @param fromBatch 計測ラベルの反映時間を今回のTimerに含めるための更新管理。
+     * @return 診断ログの出力時刻判定にも使う計測終了時刻（ミリ秒）。
      */
-    void completeTimerTiming(ulong fromEntryTick, ulong fromStartMicroseconds,
-            ulong fromLabelMicroseconds, bool fromAnalysisExecuted, ZigZagElliotProcessingBatch &fromBatch) {
+    ulong completeTimerTiming(const ulong fromEntryTick, const ulong fromStartMicroseconds,
+            const ulong fromLabelMicroseconds, const bool fromAnalysisExecuted, ZigZagElliotProcessingBatch &fromBatch) {
         ulong labelStartMicroseconds = GetMicrosecondCount();
         fromBatch.finish();
         ulong endMicroseconds = GetMicrosecondCount();
@@ -628,7 +640,14 @@ private:
                 this.updateTimingStats.getTimerGapMilliseconds() * 1000);
         }
 
-        this.logTimingDiagnostics(endTick);
+        return endTick;
+    }
+
+    /**
+     * 今回の計測を確定してから、定期ログと遅延ログを順に出力する。
+     */
+    void flushTimerDiagnostics(const ulong fromEndTick) {
+        this.logTimingDiagnostics(fromEndTick);
         this.chartController.flushSlowOperationDiagnostics();
     }
 

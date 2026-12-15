@@ -215,7 +215,7 @@ using System;
 public class Api {
  public static ulong now,elapsed;public static int position;
  public static string trace="";
- public const int stageM5ObservationUpdate=1,stageChartEvent=2,stageLogOutput=3,stageCalculate=4;
+ public const int stageM5ObservationUpdate=1,stageChartEvent=2,stageLogOutput=3,stageCalculate=4,stageTimerGap=5;
  public static ulong GetTickCount64(){return now;}
  public static ulong GetMicrosecondCount(){return now*1000+elapsed;}
  public static long ChartID(){return 42;}
@@ -233,7 +233,15 @@ public class ZigZagElliotDrawBatch : Api, IDisposable {
  public void Dispose(){}
 }
 public class Stats : Api {
- public ulong auxiliary;public int interval;
+ public ulong auxiliary;public int interval,records;
+ public void recordTimer(ulong entry,ulong end,ulong duration,ulong label,bool executed){
+  Check(label==11 && duration>=label+17,"label excludes idle and total includes draw completion");
+  Check(entry==now && end==now,"timer entry and completion ticks");
+  if(executed){trace+="done-analysis";}else{trace+="done-idle";}
+  records++;
+ }
+ public bool hasTimerGap(){return records>1;}
+ public ulong getTimerGapMilliseconds(){return 123;}
  public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){trace+="attempt ";auxiliary=aux;interval=seconds;}
 }
 public class Dependency : Api {
@@ -249,6 +257,11 @@ public class Dependency : Api {
  public int begins,ends;
  public void beginProcessingTimeUpdateBatch(){begins++;}
  public void endProcessingTimeUpdateBatch(){ends++;}
+ public int diagnosticFlushes,gaps;
+ public void recordSlowOperation(int stage,ulong micros){
+  Check(stage==stageTimerGap && micros==123000,"gap measured in microseconds");gaps++;
+ }
+ public void flushSlowOperationDiagnostics(){diagnosticFlushes++;}
  public bool redrawOnIdle;
  public void updateOnTimer(bool mode){timerCalls++;trace+="aux ";elapsed+=23;}
  public void updateTimingStatus(Stats stats,int seconds,ulong tick){trace+="label ";elapsed+=11;}
@@ -317,11 +330,10 @@ public class Controller : Api {
  void logTesterProgress(string message){}
  public bool drawSuccess=true;
  bool execute(bool ready=false){executions++;trace+="execute ";elapsed+=31;if(drawSuccess)chartController.waveDraws++;return drawSuccess;}
- void completeTimerTiming(ulong entry,ulong start,ulong label,bool executed,ZigZagElliotProcessingBatch batch){
-  Check(chartController.begins==chartController.ends+1,"batch open until label measurement");
-  batch.finish();
-  Check(label==11,"label timing excludes idle, draw completion and analysis");
-  if(executed){trace+="done-analysis";}else{trace+="done-idle";}
+ void logTimingDiagnostics(ulong tick){
+  Check(chartController.begins==chartController.ends,"label batch closed before diagnostics");
+  Check(tick==now && updateTimingStats.records==completions+1,"record before log");
+  Check(chartController.diagnosticFlushes==completions,"flush after periodic log");
   completions++;
  }
  void redrawFixedLayers(object alerts,object strength,object panel){redraws++;trace+="redraw ";}
@@ -346,6 +358,9 @@ public class Controller : Api {
             ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch,bool fromDeferredWaves)"),
+            ("updateTimerStatus", "ulong updateTimerStatus(bool fromAnalysisAttempted)"),
+            ("completeTimerTiming", "ulong completeTimerTiming(ulong fromEntryTick,ulong fromStartMicroseconds,ulong fromLabelMicroseconds,bool fromAnalysisExecuted,ZigZagElliotProcessingBatch fromBatch)"),
+            ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
@@ -471,6 +486,7 @@ public class Fixture : Api {
   for(now=300;now<=900;now+=100)controller.onTimer();
   Check(controller.chartController.timerCalls==0 && controller.executions==0,"100ms callbacks do not run regular updates");
   for(now=1000;now<=21000;now+=100)controller.onTimer();
+  Check(controller.chartController.diagnosticFlushes==21 && controller.chartController.gaps==20,"one diagnostic flush per normal timer and one gap after the first");
   Check(controller.chartController.timerCalls==21 && controller.completions==21,"regular processing remains once per second");
   Check(controller.normalTimerEvent,"regular timer closes the gap even when analysis is not due");
   Check(controller.eventTiming.captures==21 && controller.eventTiming.successes==2,"only normal timer and drawn analyses");
