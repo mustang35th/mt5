@@ -270,7 +270,7 @@ public class Reader {
         loader = DISPLAY.with_name('M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
         def adapt(name):
-            body = direct_view_reads(method(loader if name in ('read', 'prepareReadRequest') else source, name))
+            body = direct_view_reads(method(loader if name in ('read', 'prepareReadRequest', 'applyReadResult') else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
@@ -383,7 +383,7 @@ public class Reader {
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
  const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11;
- class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public void setPath(string path){}
+ class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public string path;public void setPath(string path){this.path=path;}
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
@@ -472,6 +472,9 @@ public class Fixture {
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'static void prepareReadRequest(M5ObservationReadSource fromSource,M5ObservationReadState fromState,'
                     'M5ObservationRefresh fromRefresh,ref M5ObservationReadRequest fromRequest){' + adapt('prepareReadRequest') + '}'
+                    'static void applyReadResult(M5ObservationReadResult fromResult,M5ObservationReadSource fromSource,'
+                    'M5ObservationCorrectionMarkerReader fromMarkers,Timing fromTiming,M5ObservationRefresh fromRefresh,'
+                    'M5ObservationHistoryRecord[] fromSaved){' + adapt('applyReadResult') + '}'
                     'public static bool read(M5ObservationReadSource fromSource,Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationReadState fromState,'
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
@@ -533,7 +536,7 @@ public class Fixture {
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
    new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
   reader.version++;Poll();
-  Check(reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
+  Check(updateTiming.path=="incremental" && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
   Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
   Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
   Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==2,"same grid clears only tail without any record array allocation");
@@ -586,8 +589,9 @@ public class Fixture {
   Util.tester=false;known=900000;bar=known;rangeStart=3000;rangeEnd=603000;
   reader.data=new M5ObservationHistoryRecord[2020];
   for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationHistoryRecord{id=i+1,barTime=300+i*300,runId=1};
-  reader.maxId=2020;update();Check(reader.fetched==2000,"initial full view");
+  reader.maxId=2020;update();Check(updateTiming.path=="full" && reader.fetched==2000,"initial full view");
   Scroll(2700,602700,1,1,"backward one bar");
+  Check(updateTiming.path=="range-delta","overlap recorded as range delta");
   Scroll(3000,603000,1,1,"forward one bar");
   Scroll(3300,602700,0,0,"zoom in");
   Scroll(3000,603000,2,2,"zoom out on both sides");
@@ -687,7 +691,7 @@ public class Fixture {
   readState.setRunId(0);
   Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,matchedRecordCount,supplementedRecordCount,marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
   readState.setRunId(1);marketContext.timeFrame=1;
-  Poll();Poll();Poll();Check(reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
+  Poll();Poll();Poll();Check(updateTiming.path=="cache" && reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd,"unchanged observations report no replacement");
   int corrections=M5ObservationCorrectionMarkerReader.checks;
@@ -703,7 +707,7 @@ public class Fixture {
   bar+=60;Poll();Check(reader.reads==6,"new bar reloads");
   reader.version=0;Poll();Check(reader.reads==7,"unavailable version cannot suppress read");
   reader.version=10;Poll();Check(reader.reads==8,"version recovery");
-  reader.version++;reader.fail=true;Poll();Check(!connected && observationDataVersion==0,"failed read invalidates cache");
+  reader.version++;reader.fail=true;Poll();Check(updateTiming.path=="read-failed" && !connected && observationDataVersion==0,"failed read invalidates cache");
   reader.fail=false;reader.version=1;Poll();Check(reader.reads==10 && connected,"reconnect with reused version still reads");
   reader.version++;reader.duringRead=()=>reader.version++;Poll();int reads=reader.reads;
   Poll();Check(reader.reads==reads+1,"commit during load must be seen next poll");

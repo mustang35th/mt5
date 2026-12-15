@@ -74,24 +74,7 @@ public:
             return false;
         }
 
-        fromRefresh.selectedRunId = result.resolvedRunId;
-        fromRefresh.readStartTime = result.readStartTime;
-        fromRefresh.maxId = result.maxId;
-        if (result.reusedRange) {
-            // 補正DBは独立して変化するため、既存分と統合した後で全表示足を照合する。
-            fromTiming.setPath("range-delta");
-            fromTiming.enter(observationRecords, GetMicrosecondCount());
-
-            return true;
-        }
-
-        fromRefresh.reuseRange.clear();
-        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
-        fromTiming.enter(observationRecords, GetMicrosecondCount());
-        fromTiming.setPath("full");
-        if (fromRefresh.readStartTime > fromRefresh.startTime) {
-            fromTiming.setPath("incremental");
-        }
+        applyReadResult(result, fromSource, fromMarkers, fromTiming, fromRefresh, fromSaved);
 
         return true;
     }
@@ -117,6 +100,34 @@ private:
         fromRequest.markersOnly = true;
         fromRequest.reuseRange = fromRefresh.reuseRange;
         fromRequest.reuseVersion = fromRefresh.dataVersion;
+    }
+
+    /**
+     * DB読込に成功した回だけRun・読込位置・最大IDを反映する。
+     * 範囲差分は統合後に全体を照合し、通常の全件・増分読込はここで取得分を照合する。
+     */
+    static void applyReadResult(const M5ObservationReadResult &fromResult, const M5ObservationReadSource &fromSource,
+            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationUpdateTiming &fromTiming,
+            M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[]) {
+        fromRefresh.selectedRunId = fromResult.resolvedRunId;
+        fromRefresh.readStartTime = fromResult.readStartTime;
+        fromRefresh.maxId = fromResult.maxId;
+        if (fromResult.reusedRange) {
+            // 補正DBは独立して変化するため、既存分と統合した後で全表示足を照合する。
+            fromTiming.setPath("range-delta");
+            fromTiming.enter(observationRecords, GetMicrosecondCount());
+
+            return;
+        }
+
+        fromRefresh.reuseRange.clear();
+        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
+        fromTiming.enter(observationRecords, GetMicrosecondCount());
+        fromTiming.setPath("full");
+        if (fromRefresh.readStartTime > fromRefresh.startTime) {
+            fromTiming.setPath("incremental");
+        }
+
     }
 };
 
