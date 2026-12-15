@@ -603,6 +603,9 @@ public class Fixture : Chart {
         source = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
         body = method(source, "draw").replace("::", ".").replace("NULL", "null")
         body = body.replace("Elliot *elliot", "Elliot elliot")
+        body = body.replace("ElliotWaveFrameLayout layout;", "var layout=new ElliotWaveFrameLayout();")
+        frame = (DRAW / "ElliotWaveFrameLayout.mqh").read_text(encoding="utf-8-sig")
+        resolve = method(frame, "resolveHigherCount").replace("NULL", "null")
         program = r'''
 using System.Collections.Generic;
 public class Market {public int timeFrame=5;public string symbolName="USDJPY";}
@@ -610,6 +613,11 @@ public class Elliot {public int index;public Elliot(int value){index=value;}}
 public class ElliotAll {
  public Market marketContext=new Market();public int missing=-1;
  public Elliot getElliot(int frame,int higher){return higher==missing ? null : new Elliot(higher);}
+}
+public struct ElliotWaveFrameLayout {
+ public int fontSizeIncrease,edgeLane;public double upLevel,downLevel;
+ public static int resolveHigherCount(ElliotAll fromAll,int fromCount){''' + resolve + r'''}
+ public void configure(int fromIndex,int fromHigherCount){''' + method(frame, "configure") + r'''}
 }
 public class Logger {public void setMarketContext(Market context){}}
 public class LogUtil {
@@ -625,10 +633,14 @@ public class Fixture {
  public bool clampVertical,adjustRightBoundary;public int layoutHigherTimeFrameDisplayCount,reservedRightWidth=100;
  public Logger logger=new Logger();public const string __FUNCTION__="draw";
  public List<string> events=new List<string>();
- public int getLayoutHigherTimeFrameDisplayCount(){return 3;}
+ public int higherTimeFrameDisplayCount=3;
  public void setLabel(){}public void setElliotTable(){}
  public static string IntegerToString(int value){return value.ToString();}
  public void setElliot(Elliot elliot,string name,int size,double up,double down,int lane,WaveDrawTiming timing){
+  int index=elliot.index;
+  if(size!=index*2 || lane!=layoutHigherTimeFrameDisplayCount-index ||
+     up!=new double[]{0,2,3,4.5}[index] || down!=new double[]{1.5,3,4.5,7.5}[index])
+   throw new Exception("frame layout");
   events.Add("wave"+elliot.index);Api.clock+=(ulong)(elliot.index+1)*1000;
  }
  public bool parentInfoVisible;public int parentDisplayRange;
@@ -648,6 +660,10 @@ public class Fixture {
   fixture.events.Clear();all.missing=1;fixture.draw(all,true,false,null,true,2,timing);
   if(String.Join(",",fixture.events)!="wave3,wave2,wave0")throw new Exception("missing timeframe keeps original order");
   if(fixture.labelViewport.resets!=3)throw new Exception("reset bounds once per draw");
+  all.missing=3;
+  if(ElliotWaveFrameLayout.resolveHigherCount(all,3)!=2)throw new Exception("missing third");
+  all.missing=-1;
+  if(ElliotWaveFrameLayout.resolveHigherCount(all,2)!=2)throw new Exception("two requested");
   WaveDrawTiming.mark(timing,Api.waveDrawElliot);timing.keepPeak();
   if(!timing.takeLog().Contains("higherMs=7.0 currentMs=1.0"))throw new Exception("timeframe totals");
   return "OK";

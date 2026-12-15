@@ -11,6 +11,7 @@
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\ElliotParentDisplayRange.mqh>
+#include <Mstng\Draw\ElliotWaveFrameLayout.mqh>
 #include <Mstng\Draw\ElliotWaveLabelBuilder.mqh>
 #include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
 #include <Mstng\Draw\ElliotWaveLabelPosition.mqh>
@@ -133,7 +134,7 @@ public:
         }
         
         this.layoutHigherTimeFrameDisplayCount =
-            this.getLayoutHigherTimeFrameDisplayCount();
+            ElliotWaveFrameLayout::resolveHigherCount(this.elliotAll, this.higherTimeFrameDisplayCount);
 
         this.adjustRightBoundary = true;
         if (this.reservedRightWidth > 0) {
@@ -157,32 +158,17 @@ public:
                 continue;
             }
 
-            int fontSizeIncrease = higherIndex * 2;
-            double upLevel = 0;
-
-            if (higherIndex > 0) {
-                upLevel = (double)(higherIndex + 1);
-            }
-
-            double downLevel = (double)(higherIndex + 1) * 1.5;
-
-            // 上位3足目は拡大フォント同士の間隔を上下で広げる。
-            if (higherIndex == 3) {
-                upLevel += 0.5;
-                downLevel += 1.5;
-            }
-
-            int edgeLane =
-                this.layoutHigherTimeFrameDisplayCount - higherIndex;
+            ElliotWaveFrameLayout layout;
+            layout.configure(higherIndex, this.layoutHigherTimeFrameDisplayCount);
 
             ulong frameStart = WaveDrawTiming::markLabel(fromTiming, waveLabelLookup);
             this.setElliot(
                 elliot,
                 "Elliot" + IntegerToString(higherIndex),
-                fontSizeIncrease,
-                upLevel,
-                downLevel,
-                edgeLane,
+                layout.fontSizeIncrease,
+                layout.upLevel,
+                layout.downLevel,
+                layout.edgeLane,
                 fromTiming
             );
             WaveDrawTiming::finishFrame(fromTiming, frameStart, higherIndex > 0);
@@ -502,28 +488,6 @@ private:
         fromLayout.pendingDownColor = this.drawProperties.elliotMikakuteiDownColor;
         fromLayout.baseFontSize = this.drawProperties.elliotFontSize;
         fromLayout.fontFace = this.drawProperties.elliotFontFace;
-    }
-
-    /**
-     * 現在足で使用する波動ラベルの上位時間足数を取得する。
-     *
-     * 上位3足が存在しない場合は従来の上位2足レイアウトを維持する。
-     *
-     * @return 描画レイアウトへ使用する上位時間足数
-     */
-    int getLayoutHigherTimeFrameDisplayCount() {
-        if (this.higherTimeFrameDisplayCount == 3) {
-            Elliot *elliotHigher3 = this.elliotAll.getElliot(
-                this.elliotAll.marketContext.timeFrame,
-                3
-            );
-
-            if (elliotHigher3 != NULL) {
-                return 3;
-            }
-        }
-
-        return 2;
     }
 
 };
