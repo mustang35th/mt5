@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordCounts.mqh>
 
 /**
  * 表示配列の更新結果。従来の準備待ち理由と範囲再取得の違いを保持する。
@@ -33,7 +34,7 @@ public:
     static ENUM_M5_OBSERVATION_UPDATE_RESULT update(M5ObservationHistoryRecord &fromRecords[],
             const datetime &fromTimes[], const M5ObservationHistoryRecord &fromSaved[],
             const datetime fromReadStart, const datetime fromStart, const long fromRunId, const bool fromUpdateInPlace,
-            int &fromMatched, int &fromSupplemented, const M5ObservationReuseRange &fromRange) {
+            M5ObservationRecordCounts &fromCounts, const M5ObservationReuseRange &fromRange) {
         int count = ArraySize(fromTimes);
         M5ObservationHistoryRecord previous[];
         if (!fromUpdateInPlace && (fromReadStart > fromStart || fromRange.isAvailable())) {
@@ -53,21 +54,17 @@ public:
 
         int savedIndex = 0;
         int previousIndex = 0;
-        int matched = 0;
-        int supplemented = 0;
         int updateStartIndex = 0;
         if (fromUpdateInPlace) {
-            matched = fromMatched;
-            supplemented = fromSupplemented;
             updateStartIndex = findRecordStartIndex(fromTimes, fromReadStart);
+        } else {
+            // 領域確保に失敗した場合は既存の件数を維持する。
+            fromCounts.reset();
         }
 
         for (int i = updateStartIndex; i < count; i++) {
-            if (fromUpdateInPlace && fromRecords[i].id > 0) {
-                matched--;
-                if (fromRecords[i].isPreviousRun) {
-                    supplemented--;
-                }
+            if (fromUpdateInPlace) {
+                fromCounts.remove(fromRecords[i]);
             }
 
             fromRecords[i].clear();
@@ -89,16 +86,9 @@ public:
             if (savedIndex < ArraySize(fromSaved) && fromSaved[savedIndex].barTime == fromTimes[i]) {
                 fromRecords[i] = fromSaved[savedIndex];
             }
-            if (fromRecords[i].id > 0) {
-                matched++;
-                if (fromRecords[i].isPreviousRun) {
-                    supplemented++;
-                }
-            }
-        }
 
-        fromMatched = matched;
-        fromSupplemented = supplemented;
+            fromCounts.add(fromRecords[i]);
+        }
 
         return M5_OBSERVATION_UPDATE_OK;
     }

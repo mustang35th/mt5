@@ -22,6 +22,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordCounts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationSavedCorrection.mqh>
@@ -56,8 +57,7 @@ public:
         this.drawer = NULL;
         this.panel = NULL;
         this.sourceLogin = 0;
-        this.matchedRecordCount = 0;
-        this.supplementedRecordCount = 0;
+        this.recordCounts.reset();
         this.status = M5ObservationDisplayStatus::waiting();
     }
 
@@ -267,11 +267,8 @@ private:
     /** 表示範囲のM5足。未収録足もid=0として保持する。 */
     M5ObservationHistoryRecord records[];
 
-    /** 表示配列内の保存済み観測件数。差分更新では置換区間の増減だけを反映する。 */
-    int matchedRecordCount;
-
-    /** 保存済み観測のうち過去Runから補完した件数。 */
-    int supplementedRecordCount;
+    /** 表示中の保存件数と過去Runからの補完件数。 */
+    M5ObservationRecordCounts recordCounts;
 
     /** 読取対象のLIVEまたはTESTER。 */
     string sourceMode;
@@ -484,8 +481,7 @@ private:
         bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, fromBarTimes);
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
             this.records, fromBarTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
-            fromRefresh.selectedRunId, updateInPlace, this.matchedRecordCount, this.supplementedRecordCount,
-            fromRefresh.reuseRange);
+            fromRefresh.selectedRunId, updateInPlace, this.recordCounts, fromRefresh.reuseRange);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult != M5_OBSERVATION_UPDATE_OK) {
             if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
@@ -589,7 +585,8 @@ private:
 
         this.applyObservationRange(fromRefresh, fromUpdateInPlace);
         this.status = M5ObservationDisplayStatus::build(this.sourceMode, this.readState.getResolvedRunId(),
-            this.matchedRecordCount, this.supplementedRecordCount, this.marketContext.timeFrame, fromRefresh.limited);
+            this.recordCounts.getMatched(), this.recordCounts.getSupplemented(), this.marketContext.timeFrame,
+            fromRefresh.limited);
     }
 
     /**
@@ -680,8 +677,7 @@ private:
         this.readState.invalidate();
         bool changed = this.status != fromStatus || ArraySize(this.records) > 0;
         ArrayFree(this.records);
-        this.matchedRecordCount = 0;
-        this.supplementedRecordCount = 0;
+        this.recordCounts.reset();
         this.status = fromStatus;
         if (changed) {
             this.redraw();
