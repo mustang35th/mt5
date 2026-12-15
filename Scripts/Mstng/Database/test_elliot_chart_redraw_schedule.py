@@ -333,8 +333,8 @@ public class Controller : Api {
  Controller barDiagnostics {get{return this;}}
  public long processed,fallbackBar;public ulong fallbackGap;public int fallbackCalls;
  long getLastProcessedTime(){return processed;}
- Controller attemptStats {get{return this;}}
- void beginFallback(){}
+ public const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
+ public int lastSource=-1;
  void recordFallback(long bar,ulong gap,string state,Dependency log){fallbackCalls++;fallbackBar=bar;fallbackGap=gap;}
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
@@ -343,7 +343,7 @@ public class Controller : Api {
  bool isAnalysisDataReady(){return false;}
  void logTesterProgress(string message){}
  public bool drawSuccess=true;
- bool execute(bool ready=false){executions++;trace+="execute ";elapsed+=31;if(drawSuccess)chartController.waveDraws++;return drawSuccess;}
+ bool execute(int source,bool ready=false){lastSource=source;executions++;trace+="execute ";elapsed+=31;if(drawSuccess)chartController.waveDraws++;return drawSuccess;}
  void logTimingDiagnostics(ulong tick){
   Check(chartController.begins==chartController.ends,"label batch closed before diagnostics");
   Check(tick==now && updateTimingStats.records==completions+1,"record before log");
@@ -378,7 +378,7 @@ public class Controller : Api {
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
-            ("executeScheduledAnalysis", "bool executeScheduledAnalysis(bool fromDeferredWaves,bool fromAnalysisDataReady)"),
+            ("executeScheduledAnalysis", "bool executeScheduledAnalysis(int fromSource,bool fromDeferredWaves,bool fromAnalysisDataReady)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
@@ -483,7 +483,7 @@ public class Fixture : Api {
   now=25000;delay.onCalculate(101,101,0);delay.onCalculate(101,101,60);delay.onCalculate(101,101,30);
   Check(delay.executions==1,"missing, consumed and historical bars cannot trigger fallback");
   delay.onCalculate(101,101,120);
-  Check(delay.executions==2 && delay.fallbackCalls==1 && delay.fallbackBar==120 && delay.fallbackGap==5000
+  Check(delay.lastSource==Controller.analysisCalculateFallback && delay.executions==2 && delay.fallbackCalls==1 && delay.fallbackBar==120 && delay.fallbackGap==5000
     && delay.chartController.quotes==6 && delay.updateTimingStats.auxiliary==0,"due tick draws waves and quotes once");
   Check(delay.eventTiming.captures==2 && delay.eventTiming.successes==2 && delay.updateTimingStats.records==2
     && delay.chartController.timerCalls==2 && delay.m5ObservationDisplayController.m5Calls==2,"tick preserves timer window and periodic work");
@@ -493,7 +493,7 @@ public class Fixture : Api {
   now=40000;delay.onCalculate(101,101,120);
   Check(delay.executions==2,"same processed bar blocked even after next deadline");
   delay.onTimer();
-  Check(delay.executions==3,"ordinary timer keeps periodic wave updates on processed bars");
+  Check(delay.lastSource==Controller.analysisTimer && delay.executions==3,"ordinary timer keeps periodic wave updates on processed bars");
 
   var waiting=new Controller();waiting.chartRedrawSchedule.reset(0);waiting.marketContext.timeFrame=1;
   now=1000;waiting.onTimer();waiting.analysisSchedule.requestM1Retry();
@@ -523,7 +523,7 @@ public class Fixture : Api {
   var tester=new Controller();tester.timerMode=false;tester.historyReadiness.warming=true;
   Check(tester.onCalculate(100,0,300)==0 && tester.m5ObservationDisplayController.m5Calls==1,"tester updates before warmup return");
   tester.historyReadiness.warming=false;
-  Check(tester.onCalculate(101,100,600)==101 && tester.executions==1,"tester analysis follows prices");
+  Check(tester.onCalculate(101,100,600)==101 && tester.executions==1 && tester.lastSource==Controller.analysisTester,"tester analysis follows prices");
   tester.onTimer();
   Check(tester.m5ObservationDisplayController.m5Calls==2 && tester.cleanupCount()==2,"visual timer never duplicates tester updates");
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);

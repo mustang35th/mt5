@@ -15,6 +15,8 @@ def fixture():
     api = API.replace("public class Api {", "public class Api {public const int " + constants + ";")
     body = csharp_class(DIRECTORY / "ElliotBarDiagnostics.mqh", "ElliotBarDiagnostics")
     body += csharp_class(DIRECTORY / "ElliotAnalysisAttemptStats.mqh", "ElliotAnalysisAttemptStats")
+    body = body.replace("ElliotAnalysisSource ", "int ")
+    api = api.replace("public class Api {", "public class Api {public const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;")
     body = body.replace("Logger &", "Logger ").replace("datetime &fromTimes[]", "long[] fromTimes")
     body = body.replace("datetime ", "long ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
@@ -96,11 +98,11 @@ public class Fixture:Api {
   barDiagnostics.reset();barDiagnostics.recordFallback(240,5000,"processed",logger);
   Check(lines.Count==13,"reinitialization clears fallback diagnostic");
   var attempts=new ElliotAnalysisAttemptStats();attempts.reset();
-  attempts.recordAttempt(updateNewBar,200);
+  attempts.recordAttempt(analysisTester,updateNewBar,1000);
+  attempts.recordAttempt(analysisTimer,updateNewBar,200);
   foreach(int state in new[]{updateRankDataWaiting,updateRankDataWaiting,updateCorrectionWaiting,
     updateNewBar,updateRankExpired,updateRetry,updatePreparing,updateNormal}){
-   attempts.beginFallback();
-   attempts.recordAttempt(state,50);
+   attempts.recordAttempt(analysisCalculateFallback,state,50);
   }
   Check(attempts.takeAttemptLog(42)==" chart=42 regular=1 regularUs=200 fallback=8 fallbackUs=400 processed=1 expired=1 waiting=3 retry=1 preparing=1","all attempts including suppressed states");
   Check(attempts.takeAttemptLog(42).Contains("regular=0 regularUs=0 fallback=0 fallbackUs=0"),"no double counting");

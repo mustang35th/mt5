@@ -42,12 +42,12 @@ def update_methods():
         methods += 'public static ElliotUpdateResult ' + name + '(' + args + '){' + body + '}\n'
     methods += '}\n'
     methods += slow_operation_methods(source)
-    methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
+    methods += 'void recordUpdateProcessingTime(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
     fields = re.findall(r'^    (\w+ \w+;)', update, re.M)
-    methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ') for field in fields) + '}\n'
+    methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ').replace('ElliotAnalysisSource ', 'int ') for field in fields) + '}\n'
     for name, signature in (
-        ('execute', 'bool execute(bool fromAnalysisDataReady=false)'),
+        ('execute', 'bool execute(int fromSource,bool fromAnalysisDataReady=false)'),
         ('beginAnalysisUpdate', 'bool beginAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,string fromMethod)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
@@ -504,12 +504,14 @@ public class Fixture : Api {
  ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
  class DecisionTrace {
   public int calls;public long previous,current;
-  public void recordAttempt(ElliotUpdateResult result,ulong elapsed){}
+  public int lastSource=-1;
+  public void recordAttempt(int source,ElliotUpdateResult result,ulong elapsed){calls++;lastSource=source;}
   public void recordDecision(long prior,long bar,ElliotUpdateResult result,Logger log){
    calls++;previous=prior;current=bar;
   }
  }
  DecisionTrace barDiagnostics=new DecisionTrace();
+ const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
  DecisionTrace attemptStats=new DecisionTrace();
  class Panel {public int comparisonInvalidations;}
  Panel elliotPanel=new Panel();
@@ -545,7 +547,9 @@ public class Fixture : Api {
   if(test==15)alertController=null;
   if(test==16)chartController.backgroundEnabled=false;
   if(test==17){gap=true;now=0;}
-  bool drawn=execute();
+  int source=timerMode ? (test%2==1?analysisCalculateFallback:analysisTimer) : analysisTester;
+  bool drawn=execute(source);
+  Check(attemptStats.calls==(timerMode?1:0) && attemptStats.lastSource==(timerMode?source:-1),"attempt source including early return");
   if(test==0)Check(eventTiming.phases=="update analysis update draw ","analysis and drawing measured separately");
   if(test==5||test==6)Check(eventTiming.phases=="update analysis ","failed analysis never records drawing");
   Check(elliotPanel.comparisonInvalidations==((test==5||test==6)?1:0),"failed analysis or missing bar expires comparison");
@@ -578,7 +582,7 @@ public class Fixture : Api {
   if(test==17)Check(events.Contains("defer"),"missing clock falls back to current bar");
  }
  void Attempt(long first,long last,long clock){
-  events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(true);
+  events.Clear();timeReads=0;startBar=first;endBar=last;now=clock;execute(analysisTimer,true);
  }
  static void CheckM1Retry(){
   foreach(ElliotUpdateResult result in Enum.GetValues(typeof(ElliotUpdateResult))){
@@ -653,12 +657,12 @@ public class Fixture : Api {
     && !events.Contains("debugElapsed"),"incomplete update logs start only");
   }
   var expiredCase=new Fixture();expiredCase.RunCase(11);events.Clear();timeReads=0;expired=false;
-  expiredCase.execute(true);Check(!events.Contains("alert") && !events.Contains("defer"),"expired bar stays consumed");
+  expiredCase.execute(analysisTimer,true);Check(!events.Contains("alert") && !events.Contains("defer"),"expired bar stays consumed");
   expiredCase.barProcessingState.reset();
   Check(expiredCase.barProcessingState.getLastProcessedTime()==0,"reset clears processed time");
-  events.Clear();timeReads=0;expiredCase.execute(true);Check(events.Contains("alert"),"same bar allowed after reset");
+  events.Clear();timeReads=0;expiredCase.execute(analysisTimer,true);Check(events.Contains("alert"),"same bar allowed after reset");
   var test=new Fixture();test.RunCase(5);events.Clear();timeReads=0;analysisOk=true;
-  test.execute(true);Check(events.Contains("alert") && !events.Contains("readiness") && test.barProcessingState.getLastProcessedTime()==1200,"same-bar retry and readiness forwarding");
+  test.execute(analysisTimer,true);Check(events.Contains("alert") && !events.Contains("readiness") && test.barProcessingState.getLastProcessedTime()==1200,"same-bar retry and readiness forwarding");
   return "OK";
  }
 }

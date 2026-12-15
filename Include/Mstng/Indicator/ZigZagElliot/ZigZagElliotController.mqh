@@ -260,7 +260,7 @@ public:
             return fromRatesTotal;
         }
 
-        this.execute(isAnalysisDataReady);
+        this.execute(analysisTester, isAnalysisDataReady);
 
         if (this.analysisController != NULL
                 && this.chartController.syncVerticalFitButtonState(
@@ -546,8 +546,7 @@ private:
             return false;
         }
 
-        this.attemptStats.beginFallback();
-        bool drawn = this.executeScheduledAnalysis(false, fromAnalysisDataReady);
+        bool drawn = this.executeScheduledAnalysis(analysisCalculateFallback, false, fromAnalysisDataReady);
         this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(), this.logger);
 
         return drawn;
@@ -621,7 +620,7 @@ private:
             return false;
         }
 
-        this.executeScheduledAnalysis(fromDeferredWaves, false);
+        this.executeScheduledAnalysis(analysisTimer, fromDeferredWaves, false);
 
         return true;
     }
@@ -630,9 +629,10 @@ private:
      * 通常タイマーと補完で共通の分析を実行し、成功時刻と保留描画を確定する。
      * @return 分析後の波動描画まで進んだ場合true。
      */
-    bool executeScheduledAnalysis(const bool fromDeferredWaves, const bool fromAnalysisDataReady) {
+    bool executeScheduledAnalysis(const ElliotAnalysisSource fromSource, const bool fromDeferredWaves,
+            const bool fromAnalysisDataReady) {
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
-        bool drawn = this.execute(fromAnalysisDataReady);
+        bool drawn = this.execute(fromSource, fromAnalysisDataReady);
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
             this.eventTiming.markTimer(timerUpdate);
             this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
@@ -936,16 +936,16 @@ private:
      * 更新処理の所要時間と終了状態をチャートへ通知する。
      * 通知後の統計・ラベル更新時間は計測に含めない。
      *
-     * @param fromStartMicroseconds 更新開始時の経過マイクロ秒
+     * @param fromUpdate 実行元と計測開始時刻を含む今回の分析情報
      * @param fromResult 分析更新の終了理由
      */
-    void recordUpdateProcessingTime(const ulong fromStartMicroseconds, const ElliotUpdateResult fromResult) {
-        ulong elapsedMicroseconds = GetMicrosecondCount() - fromStartMicroseconds;
+    void recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
+        ulong elapsedMicroseconds = GetMicrosecondCount() - fromUpdate.started;
         bool succeeded = ElliotUpdateStatus::isSuccess(fromResult);
         string state = ElliotUpdateStatus::getText(fromResult);
 
-        if (this.timerMode) {
-            this.attemptStats.recordAttempt(fromResult, elapsedMicroseconds);
+        if (fromUpdate.source != analysisTester) {
+            this.attemptStats.recordAttempt(fromUpdate.source, fromResult, elapsedMicroseconds);
             this.updateTimingStats.finishAttempt(
                 GetTickCount64(), elapsedMicroseconds, succeeded, state);
         }
@@ -1001,7 +1001,7 @@ private:
             LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, true);
         }
 
-        this.recordUpdateProcessingTime(fromUpdate.started, fromResult);
+        this.recordUpdateProcessingTime(fromUpdate, fromResult);
         if (!pending && !succeeded) {
             LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
         }
@@ -1013,11 +1013,13 @@ private:
      * テスターでは表示足の処理済みバーをスキップする。データ準備または
      * 分析に失敗した場合は処理済み時刻を更新せず、同一バーで再試行する。
      *
+     * @param fromSource 分析の実行元
      * @param fromAnalysisDataReady 同じイベント内でデータ準備確認済みの場合true
      * @return 分析後の波動描画まで進んだ場合true。アラートの成立とは独立。
      */
-    bool execute(bool fromAnalysisDataReady = false) {
+    bool execute(const ElliotAnalysisSource fromSource, const bool fromAnalysisDataReady) {
         ElliotAnalysisUpdate update;
+        update.source = fromSource;
         if (!this.beginAnalysisUpdate(update, __FUNCTION__)) {
             return false;
         }
@@ -1064,7 +1066,7 @@ private:
         );
 
         if (fromUpdate.startBarTime == 0) {
-            this.recordUpdateProcessingTime(fromUpdate.started, updatePreparing);
+            this.recordUpdateProcessingTime(fromUpdate, updatePreparing);
 
             return false;
         }

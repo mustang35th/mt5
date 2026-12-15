@@ -364,7 +364,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("isAnalysisDataReady = this.isAnalysisDataReady();", waiting)
         self.assertRegex(waiting, r"if\s*\(!isAnalysisDataReady\)\s*\{\s*this\.logTesterProgress\([^;]+\);\s*return 0;")
         self.assertLess(end, masked.index("this.chartController.updateOnCalculate("))
-        self.assertLess(masked.index("this.chartController.updateOnCalculate("), masked.index("this.execute(isAnalysisDataReady)"))
+        self.assertLess(masked.index("this.chartController.updateOnCalculate("), masked.index("this.execute(analysisTester, isAnalysisDataReady)"))
 
     def test_analysis_failure_does_not_advance_processed_bar(self):
         execute = code_only(method(self.controller, "execute"))

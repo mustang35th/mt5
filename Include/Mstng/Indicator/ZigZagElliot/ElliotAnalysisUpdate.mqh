@@ -10,10 +10,22 @@
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
+ * 分析の実行元。途中で準備待ちや分析失敗になっても開始時の区分を維持する。
+ */
+enum ElliotAnalysisSource {
+    analysisTimer,
+    analysisCalculateFallback,
+    analysisTester
+};
+
+/**
  * executeの1回分だけ保持する分析情報。
  * 分析開始時の足と順位を固定し、描画後の判定でも同じ組み合わせを使う。
  */
 struct ElliotAnalysisUpdate {
+    /** 今回の分析を開始した処理。 */
+    ElliotAnalysisSource source;
+
     /** 処理時間を計測する起点。マイクロ秒。 */
     ulong started;
 
