@@ -1610,7 +1610,7 @@ public class DrawElliotTable {
         adapted += methods + "\n}" + registry_fixture("DrawElliotTable") + text_fit_cache_fixture("DrawElliotTable")
         output = run_csharp(adapted, "[DrawElliotTable]::Run()\n")
         self.assertRegex(output, r"PASS \d+ shared renderer assertions")
-        live = code_only((ROOT / "Include/Mstng/Draw/DrawElliot.mqh").read_text(encoding="utf-8-sig"))
+        live = code_only((ROOT / "Include/Mstng/Draw/DrawElliotSummary.mqh").read_text(encoding="utf-8-sig"))
         panel = code_only((ROOT / "Include/Mstng/Draw/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig"))
         self.assertIn("this.tableView.drawTable(", panel)
         table = code_only((ROOT / "Include/Mstng/Draw/ElliotPanelTableView.mqh").read_text(encoding="utf-8-sig"))

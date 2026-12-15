@@ -9,8 +9,12 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 class SummaryTests(unittest.TestCase):
     def test_lazy_columns_and_visibility(self):
-        source = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
-        ctor = method(source, "DrawElliot")
+        owner = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("summary(fromSimpleDisplay)", owner)
+        self.assertIn("this.summary.drawHeader(this.drawProperties)", method(owner, "setLabel"))
+        self.assertIn("this.summary.drawRow(elliot, objY, this.drawProperties)", owner)
+        source = (DRAW / "DrawElliotSummary.mqh").read_text(encoding="utf-8-sig")
+        ctor = method(source, "DrawElliotSummary")
         self.assertNotIn("addDrawPropertiesElliotList(", ctor)
         self.assertNotIn("prepareColumns(", ctor)
         self.assertIn("this.simpleDisplay = fromSimpleDisplay;", ctor)
@@ -28,7 +32,7 @@ public class Fixture {
   public bool[] columnVisible=new bool[5];public int originY;public string fontFace;
  }
  class Properties {public string elliotFontFace="font";public int elliotAlertSize=30;}
- Properties drawProperties=new Properties();
+ Properties fromProperties=new Properties();
  class DrawUtil {
   public static List<int> pipes=new List<int>();
   public static void setLabel(string key,string face,int color,int size,string text,int left,int top){pipes.Add(left);}
