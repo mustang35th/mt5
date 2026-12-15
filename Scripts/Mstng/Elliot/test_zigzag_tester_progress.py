@@ -41,7 +41,10 @@ public class CArrayLong {
 
 def progress_fixture():
     progress = (DIRECTORY / 'ZigZagElliotTesterProgress.mqh').read_text(encoding='utf-8-sig')
-    production = class_fixture(progress, 'ZigZagElliotTesterProgress')
+    counter = (DIRECTORY / 'ZigZagElliotTesterAlertCounter.mqh').read_text(encoding='utf-8-sig')
+    production = class_fixture(counter, 'ZigZagElliotTesterAlertCounter')
+    production += class_fixture(progress, 'ZigZagElliotTesterProgress').replace(
+        'ZigZagElliotTesterAlertCounter alertCounter;', 'ZigZagElliotTesterAlertCounter alertCounter=new ZigZagElliotTesterAlertCounter();')
     return production.replace('CArrayLong savedIds;', 'CArrayLong savedIds = new CArrayLong();')
 
 
@@ -82,6 +85,9 @@ public class Test {
   CArrayLong.failAdd=false;
   text=progress.update(181005,1600,1600,false,"","");
   Check(text.Contains("保存Alert=3 | 保存ENTRY=2"),"failed allocation not counted");
+  Check(progress.recordSavedAlert(14,true) && progress.recordSavedAlert(13,true),"retry failed ID and repeat existing nonentry");
+  text=progress.update(241005,1600,1600,false,"","");
+  Check(text.Contains("保存Alert=4 | 保存ENTRY=3"),"successful retry counted once and original entry flag retained");
   progress.reset(true,0,0,false);
   progress.recordSavedAlert(1,true);
   text=progress.update(3600000,100,100,false,"","");

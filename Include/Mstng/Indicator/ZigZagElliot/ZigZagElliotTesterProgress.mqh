@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_TESTER_PROGRESS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_TESTER_PROGRESS_MQH
 
-#include <Arrays\ArrayLong.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterAlertCounter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -34,8 +34,7 @@ public:
         this.saveStart = fromSaveStart;
         this.saveEnabled = fromSaveEnabled;
         this.lastState = "";
-        this.entryCount = 0;
-        this.savedIds.Clear();
+        this.alertCounter.reset();
     }
 
     /**
@@ -44,20 +43,11 @@ public:
      * @return 新規IDの保持に失敗した場合false。
      */
     bool recordSavedAlert(const long fromAlertId, const bool fromIsEntry) {
-        if (!this.enabled || !this.saveEnabled || fromAlertId <= 0
-                || this.savedIds.SearchLinear(fromAlertId) >= 0) {
+        if (!this.enabled || !this.saveEnabled) {
             return true;
         }
 
-        if (!this.savedIds.Add(fromAlertId)) {
-            return false;
-        }
-
-        if (fromIsEntry) {
-            this.entryCount++;
-        }
-
-        return true;
+        return this.alertCounter.record(fromAlertId, fromIsEntry);
     }
 
     /**
@@ -128,11 +118,8 @@ private:
     /** 最後に出力した段階と待機理由。 */
     string lastState;
 
-    /** 今回の初期化以降に保存成功を確認したAlert ID。 */
-    CArrayLong savedIds;
-
-    /** 保存成功した一意なENTRYの件数。 */
-    int entryCount;
+    /** 今回のテスター実行中に保存したAlertとENTRYの集計。 */
+    ZigZagElliotTesterAlertCounter alertCounter;
 
     /**
      * 履歴準備を優先し、準備完了後だけ待機理由を出力状態に含める。
@@ -190,7 +177,8 @@ private:
         }
 
         return " | 保存開始=" + saveStartText
-            + StringFormat(" | 保存Alert=%d | 保存ENTRY=%d", this.savedIds.Total(), this.entryCount);
+            + StringFormat(" | 保存Alert=%d | 保存ENTRY=%d",
+                this.alertCounter.getAlertCount(), this.alertCounter.getEntryCount());
     }
 
     /**
