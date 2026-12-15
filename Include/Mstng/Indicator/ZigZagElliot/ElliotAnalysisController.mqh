@@ -156,13 +156,7 @@ public:
         CurrencyStrengthExecutionInfo &fromExecutionInfo,
         int fromTimerSeconds
     ) {
-        if (this.elliotAll == NULL) {
-            this.elliotAll = new ElliotAll(this.marketContext);
-        } else {
-            this.elliotAll.resetForAnalysis();
-        }
-
-        if (this.elliotAll == NULL) {
+        if (!this.prepareElliotAll()) {
             this.logger.error(
                 __FUNCTION__,
                 "ElliotAll allocation failed"
@@ -171,25 +165,8 @@ public:
             return false;
         }
 
-        this.elliotAll.isTimer = this.timerMode;
-        this.elliotAll.setAnalysisStartTimeFrame(
-            this.analysisStartTimeFrame
-        );
-        this.elliotAll.isMailValidationFileEnabled =
-            this.mailValidationFileEnabled;
-        this.elliotAll.isH1DisplayWaveEntryLimitEnabled =
-            this.h1DisplayWaveEntryLimitEnabled;
-        this.elliotAll.isCurrencyStrengthEntryFilterEnabled =
-            this.currencyStrengthEntryFilterEnabled;
-        this.elliotAll.setOscillatorHandlePool(
-            this.oscillatorHandlePool
-        );
-        this.elliotAll.setCurrencyStrengthExecutionInfo(
-            fromExecutionInfo
-        );
-        this.elliotAll.timerSeconds = fromTimerSeconds;
-        this.elliotAll.isSendMail = true;
-
+        this.configureAnalysis(this.elliotAll);
+        this.applyExecutionInfo(this.elliotAll, fromExecutionInfo, fromTimerSeconds);
         this.elliotAll.analyze();
 
         return this.elliotAll.isAnalysisSucceeded;
@@ -330,6 +307,50 @@ private:
 
     /** CSV出力開始時間足。 */
     ENUM_TIMEFRAMES logStartTimeFrame;
+
+    /**
+     * 初回だけ分析領域を作成し、再利用時は前回の分析結果を消去する。
+     */
+    bool prepareElliotAll() {
+        if (this.elliotAll == NULL) {
+            this.elliotAll = new ElliotAll(this.marketContext);
+        } else {
+            this.elliotAll.resetForAnalysis();
+        }
+
+        return this.elliotAll != NULL;
+    }
+
+    /**
+     * 新規作成時と再利用時に共通の分析設定と借用ハンドルを反映する。
+     */
+    void configureAnalysis(ElliotAll &fromAnalysis) {
+        fromAnalysis.isTimer = this.timerMode;
+        fromAnalysis.setAnalysisStartTimeFrame(
+            this.analysisStartTimeFrame
+        );
+        fromAnalysis.isMailValidationFileEnabled =
+            this.mailValidationFileEnabled;
+        fromAnalysis.isH1DisplayWaveEntryLimitEnabled =
+            this.h1DisplayWaveEntryLimitEnabled;
+        fromAnalysis.isCurrencyStrengthEntryFilterEnabled =
+            this.currencyStrengthEntryFilterEnabled;
+        fromAnalysis.setOscillatorHandlePool(
+            this.oscillatorHandlePool
+        );
+    }
+
+    /**
+     * 今回取得した順位と分析間隔を分析前に固定する。
+     */
+    void applyExecutionInfo(ElliotAll &fromAnalysis, CurrencyStrengthExecutionInfo &fromExecutionInfo,
+            const int fromTimerSeconds) {
+        fromAnalysis.setCurrencyStrengthExecutionInfo(
+            fromExecutionInfo
+        );
+        fromAnalysis.timerSeconds = fromTimerSeconds;
+        fromAnalysis.isSendMail = true;
+    }
 
     /**
      * テスター用Elliott分析CSVを初期化する。

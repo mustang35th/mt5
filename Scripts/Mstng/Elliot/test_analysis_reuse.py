@@ -94,6 +94,9 @@ public class Controller {
  public int analysisStartTimeFrame=49153;
 '''
         fixture += wrap(controller, 'analyze', 'bool analyze(ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
+        fixture += wrap(controller, 'prepareElliotAll', 'bool prepareElliotAll()')
+        fixture += wrap(controller, 'configureAnalysis', 'void configureAnalysis(ElliotAll fromAnalysis)')
+        fixture += wrap(controller, 'applyExecutionInfo', 'void applyExecutionInfo(ElliotAll fromAnalysis,ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
         fixture += wrap(controller, 'canHoldChartResult', 'bool canHoldChartResult()')
         fixture += wrap(controller, 'holdChartResult', 'void holdChartResult()')
         fixture += wrap(controller, 'finishChartResult', 'void finishChartResult(bool fromDrawn)')
