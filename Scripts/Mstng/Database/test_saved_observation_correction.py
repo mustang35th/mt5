@@ -215,7 +215,7 @@ public class Lookup {
   comparison.original=Data("USDJPY",true);comparison.corrected=Data("USDJPY",true);
   comparison.original.frames[4].row.mainWave="1";comparison.corrected.frames[4].row.mainWave="5";
   comparison.original.strength.enabled=false;comparison.corrected.strength.enabled=false;
-  view.showSaved(saved);view.updateSavedComparison(comparison);view.draw();
+  view.showSaved(saved);view.beginDrawBatch();view.updateSavedComparison(comparison);view.endDrawBatch();
   Check(Text("Panel-Title").Contains("保存：元"),"starts at original");
   Check(Text("Panel-Row16385-ElliotMainWave")=="1","original wave is rendered");
   Check(Text("Panel-Metadata").Contains("補正あり H1 SELL → BUY"),"direction visible on original");

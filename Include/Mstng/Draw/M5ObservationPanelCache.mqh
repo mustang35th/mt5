@@ -51,13 +51,14 @@ public:
     /**
      * 選択した観測または表示条件が変わった場合だけ表示データを組み立てる。
      * 同じ観測の内容変更は呼出側のinvalidateで通知する。
+     * @return 表示データを再構築した場合true。
      */
-    void prepare(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
+    bool prepare(const M5ObservationHistoryRecord &fromRecord, const string fromSymbol,
             const ENUM_TIMEFRAMES fromPeriod, const int fromDigits) {
         if (this.savedPanelReady && this.data.savedTime == fromRecord.barTime
                 && this.savedPanelSymbol == fromSymbol && this.savedPanelPeriod == fromPeriod
                 && this.savedPanelDigits == fromDigits) {
-            return;
+            return false;
         }
 
         this.detailPending = false;
@@ -82,6 +83,8 @@ public:
         this.savedPanelPeriod = fromPeriod;
         this.savedPanelDigits = fromDigits;
         this.savedPanelReady = !this.detailPending;
+
+        return true;
     }
 
     /**

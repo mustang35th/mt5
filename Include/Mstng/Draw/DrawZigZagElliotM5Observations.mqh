@@ -533,20 +533,24 @@ private:
 
         if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
                 && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
-            if (fromSelectedIndex >= 0) {
-                this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
-            }
+            bool rebuilt = fromSelectedIndex >= 0
+                && this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
+            bool previous = this.savedPanelCache.data.canPrevious;
+            bool next = this.savedPanelCache.data.canNext;
+            string hint = this.savedPanelCache.data.hint;
 
             this.updatePanelNavigation(fromRecords);
             if (fromSelectedIndex < 0) {
                 this.savedPanelCache.data.hint += " / 選択時刻は表示範囲外、または読込待ち";
             }
 
-            this.panel.updateSaved(this.savedPanelCache.data);
-        } else {
-            this.panel.draw();
+            if (rebuilt || previous != this.savedPanelCache.data.canPrevious
+                    || next != this.savedPanelCache.data.canNext || hint != this.savedPanelCache.data.hint) {
+                this.panel.updateSaved(this.savedPanelCache.data);
+            }
         }
 
+        // 現在値・DBアラートの更新は各表示元に任せ、前面化と失敗時の再試行は反映する。
         this.panel.endDrawBatch();
     }
 
@@ -691,8 +695,8 @@ private:
     /**
      * 選択・更新通知・表示条件が変わった場合だけ保存パネルのデータを組み立てる。
      */
-    void prepareSavedPanelData(const M5ObservationHistoryRecord &fromRecord, const int fromDigits) {
-        this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId), fromDigits);
+    bool prepareSavedPanelData(const M5ObservationHistoryRecord &fromRecord, const int fromDigits) {
+        return this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId), fromDigits);
     }
 
     /**

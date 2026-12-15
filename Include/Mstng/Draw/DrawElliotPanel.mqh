@@ -106,6 +106,10 @@ public:
 
         this.savedComparison = fromData;
         this.savedComparisonEnabled = true;
+        // 観測本体が同じでも、補正の再照合だけで切替可否や表示内容が変わる。
+        if (this.controls.savedMode && this.controls.visible) {
+            this.drawPending = true;
+        }
     }
 
     /**

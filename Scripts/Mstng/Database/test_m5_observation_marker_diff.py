@@ -40,12 +40,12 @@ public class M5ObservationHistoryRecord {
  public long barTime,id=1,captureTime;public bool isPreviousRun;public int strength;public string strengthStatus="ready";
  public int[] frames={0,1,2,3,4,5,6};
 }
-public class SavedData { public long savedTime,id;public string hint="",strengthStatus="",symbol="";public int strength,digits,frame; }
+public class SavedData { public bool canPrevious,canNext;public long savedTime,id;public string hint="",strengthStatus="",symbol="";public int strength,digits,frame; }
 public class Panel {
- public bool saved;public long time;public int frontRequests;
+ public bool saved;public long time;public int frontRequests,updates,draws;
  public bool isSavedMode(){return saved;}public long getSavedAlertId(){return 0;}
  public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
- public void requestBringToFront(){frontRequests++;}public void updateSaved(SavedData data){}public void draw(){}
+ public void requestBringToFront(){frontRequests++;}public void updateSaved(SavedData data){updates++;}public void draw(){draws++;}
  public void showSaved(SavedData data){saved=true;time=data.savedTime;}
 }
 public class ElliotPanelSavedAdapter {
@@ -80,7 +80,8 @@ public class Fixture : MqlApi {
  ulong GetTickCount64(){return tick;}
  string chartSymbol="EURUSD";
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
- void updatePanelNavigation(M5ObservationHistoryRecord[] rows){}
+ bool canNext;
+ void updatePanelNavigation(M5ObservationHistoryRecord[] rows){savedPanelCache.data.canNext=canNext;savedPanelCache.data.hint="navigate";}
  bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows,bool refresh=false){return false;}
  static int waveColor(int frame){return frame;}
  int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
@@ -106,7 +107,7 @@ public class Fixture : MqlApi {
   ObjectCreate(0,"Other",OBJ_LABEL,0,0,0);
   ResetCounts();Check(draw(rows,"ready",5),"repeat draw");
   Check(CreateCalls==0 && DeleteCalls==0 && SetIntegerCalls==0 && SetStringCalls==0,"unchanged pass sends no marker writes");
-  Check(panel.frontRequests==1,"unchanged markers do not rebuild the panel");
+  Check(panel.frontRequests==1 && panel.draws==0,"unchanged markers skip current panel");
   Check(ReferenceEquals(first,Objects["Saved-Marker-3600"]),"identity retained");
   offset=8;ResetCounts();Check(draw(rows,"ready",5),"scroll");
   Check(SetIntegerCalls==2 && SetStringCalls==0 && CreateCalls==0,"only two x coordinates change");
@@ -251,11 +252,13 @@ public class Fixture : MqlApi {
   var rows=new[]{new M5ObservationHistoryRecord{barTime=3600},new M5ObservationHistoryRecord{barTime=3900}};
   showRecord(rows,0,5);Check(ElliotPanelSavedAdapter.builds==1,"first selection builds once");
   draw(rows,"ready",5);draw(rows,"ready",5);showRecord(rows,0,5);
-  Check(ElliotPanelSavedAdapter.builds==1,"redraw and repeated selection reuse display data");
+  Check(ElliotPanelSavedAdapter.builds==1 && panel.updates==0,"redraw and repeated selection reuse display data");
+  canNext=true;draw(rows,"ready",5);draw(rows,"ready",5);
+  Check(panel.updates==1,"only changed navigation updates saved panel");
   invalidateSavedPanel(3900,4200);draw(rows,"ready",5);
   Check(ElliotPanelSavedAdapter.builds==1,"unrelated updated suffix does not rebuild selected record");
   rows[0].frames[4]=44;invalidateSavedPanel(3600,4200);draw(rows,"ready",5);
-  Check(ElliotPanelSavedAdapter.builds==2 && savedPanelCache.data.frame==44,"same-ID observation correction reaches cache");
+  Check(panel.updates==2 && ElliotPanelSavedAdapter.builds==2 && savedPanelCache.data.frame==44,"same-ID observation correction reaches cache");
   rows[0].strength=7;invalidateSavedPanel(3300,3900);draw(rows,"ready",5);
   Check(ElliotPanelSavedAdapter.builds==3 && savedPanelCache.data.strength==7,"independent strength correction rebuilds");
   rows[0].strength=0;rows[0].strengthStatus="failed";invalidateSavedPanel(3600,3900);draw(rows,"ready",5);
