@@ -16,6 +16,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版アラートの接続と保存済みRunを一組で管理する。
@@ -111,6 +112,40 @@ public:
 
         this.snapshotWriter.save(fromElliotAll, fromJudgment,
             fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext, fromProgress);
+    }
+
+    /**
+     * 通常チャートのM5・H1で初回の起点・方向だけを照合する。
+     * 未接続で照合が必要なときだけRunを開き直し、失敗したら今回の判定を延期する。
+     * @return 対象外・照合済み・復元成功で判定を続行できる場合true。
+     */
+    bool restoreIfRequired(const ZigZagElliotConfig &fromConfig, const MarketContext &fromMarketContext,
+            Mtf3In3AlertSignalRestorer &fromRestorer, SignalCount *fromSignalCount,
+            const datetime fromReferenceTime, const bool fromIsBuy, Logger &fromLogger, const string fromMethod) {
+        if (!fromConfig.mtf3In3AlertDatabaseEnabled
+                || Util::isStrategyTester() || MQLInfoInteger(MQL_OPTIMIZATION)
+                || (fromMarketContext.timeFrame != PERIOD_M5
+                    && fromMarketContext.timeFrame != PERIOD_H1)) {
+            return true;
+        }
+
+        // 接続済みならrestore内で一度だけ確認する。未接続時は不要な再接続を避ける。
+        if (!this.isReady()) {
+            ENUM_ALERT_RESTORE_ACTION action =
+                fromRestorer.getRestoreAction(fromSignalCount, fromReferenceTime, fromIsBuy);
+            if (action != ALERT_RESTORE_LOOKUP) {
+                return action == ALERT_RESTORE_CHECKED;
+            }
+
+            if (!this.open(fromConfig, fromMarketContext.timeFrame, fromLogger, fromMethod)) {
+                fromLogger.error(fromMethod, "signal history unavailable; alert judgment deferred");
+
+                return false;
+            }
+        }
+
+        return this.restore(fromRestorer, fromMarketContext, fromSignalCount,
+            fromReferenceTime, fromIsBuy, fromLogger);
     }
 
     /**

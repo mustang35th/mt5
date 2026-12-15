@@ -28,7 +28,6 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * MTF_3in3アラート判定、シグナル回数および検証CSVを管理するクラス。
@@ -330,33 +329,12 @@ private:
      * @return 判定を継続できる場合true。
      */
     bool restoreAlertSignalCount(const datetime fromReferenceTime, const bool fromIsBuy) {
-        if (!this.config.mtf3In3AlertDatabaseEnabled
-                || Util::isStrategyTester() || MQLInfoInteger(MQL_OPTIMIZATION)
-                || (this.marketContext.timeFrame != PERIOD_M5
-                    && this.marketContext.timeFrame != PERIOD_H1)) {
-            return true;
-        }
-
-        // 接続済みならrestore内で一度だけ確認する。未接続時は不要な再接続を避ける。
-        if (!this.databaseSession.isReady()) {
-            ENUM_ALERT_RESTORE_ACTION action =
-                this.signalRestorer.getRestoreAction(this.signalCount, fromReferenceTime, fromIsBuy);
-            if (action != ALERT_RESTORE_LOOKUP) {
-                return action == ALERT_RESTORE_CHECKED;
-            }
-
-            if (!this.initializeDatabase()) {
-                this.logger.error(__FUNCTION__, "signal history unavailable; alert judgment deferred");
-                return false;
-            }
-        }
-
-        return this.databaseSession.restore(this.signalRestorer, this.marketContext, this.signalCount,
-            fromReferenceTime, fromIsBuy, this.logger);
+        return this.databaseSession.restoreIfRequired(this.config, this.marketContext, this.signalRestorer,
+            this.signalCount, fromReferenceTime, fromIsBuy, this.logger, __FUNCTION__);
     }
 
     /**
-     * 初回とアラート回数復元時の再試行に同じ起動設定を使う。
+     * 起動時の設定で初回のアラートDB接続を開く。
      */
     bool initializeDatabase() {
         return this.databaseSession.open(this.config, this.marketContext.timeFrame, this.logger, __FUNCTION__);

@@ -82,9 +82,15 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
  Fixture databaseSession {get{return this;}}
  bool isReady(){return databaseReady;}
  bool databaseReady=true,initializeFails;int opens;
- bool initializeDatabase(){opens++;databaseReady=!initializeFails;return databaseReady;}
+ bool open(Config fromConfig,int frame,Logger fromLogger,string method){
+  Check(fromConfig==config && frame==marketContext.timeFrame && fromLogger==logger,"same DB settings on retry");
+  opens++;databaseReady=!initializeFails;return databaseReady;
+ }
 '''
         fixture += 'bool restore(Restorer fromRestorer,MarketContext fromMarketContext,SignalCount fromSignalCount,long fromReferenceTime,bool fromIsBuy,Logger fromLogger){' + adapt(method(session, 'restore')) + '}\n'
+        fixture += ('bool restoreIfRequired(Config fromConfig,MarketContext fromMarketContext,Restorer fromRestorer,'
+                    'SignalCount fromSignalCount,long fromReferenceTime,bool fromIsBuy,Logger fromLogger,string fromMethod){'
+                    + adapt(method(session, 'restoreIfRequired')) + '}\n')
         fixture += 'bool restoreAlertSignalCount(long fromReferenceTime,bool fromIsBuy){' + adapt(method(controller, 'restoreAlertSignalCount')) + '}\n'
         fixture += r'''
  public string Run(){
