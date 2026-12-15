@@ -100,6 +100,8 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
 
     def test_saved_display_time_frames(self):
+        observations = (DIRECTORY / 'M5ObservationDisplayController.mqh').read_text(encoding='utf-8-sig')
+        validate = method(observations, 'validateSettings').replace('ZigZagElliotConfig::supportsM5ObservationDisplay', 'observations')
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
 public class Fixture {
@@ -110,9 +112,17 @@ public class Fixture {
  static bool observations(int fromTimeFrame){
 ''' + method(config, 'supportsM5ObservationDisplay') + r'''
  }
+ class Settings {public string m5ObservationDisplayFileName;public long m5ObservationDisplayRunId;}
+ static bool valid(int fromTimeFrame,Settings fromConfig){
+''' + validate + r'''
+ }
  public static string Run(){
   foreach(int frame in new[]{0,1,2,5,15,30,16385,16388,16408,32769,49153}){
    bool common = frame==1 || frame==5 || frame==16385;
+   foreach(string file in new[]{"","db"})foreach(long id in new long[]{-1,0,1}){
+    var input=new Settings{m5ObservationDisplayFileName=file,m5ObservationDisplayRunId=id};
+    if(valid(frame,input)!=(common && file!="" && id>=0))throw new System.Exception("invalid observation gate");
+   }
    if(alerts(frame)!=(common || frame==15) || observations(frame)!=common)
     throw new System.Exception("frame " + frame);
   }

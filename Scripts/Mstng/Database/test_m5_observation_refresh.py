@@ -446,8 +446,17 @@ public class Fixture {
         display_source = DISPLAY.with_name('ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
         alerts = DISPLAY.with_name('DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'initialize'))
-        self.assertIn('ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData)', method(source, 'initialize'))
-        self.assertIn('this.captureObservationAccount();', method(source, 'initialize'))
+        initialize = method(source, 'initialize')
+        steps = ['validateSettings', 'initializeReadSource', 'initializeRefreshState', 'initializeDrawer']
+        positions = [initialize.index('this.' + step + '(') for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        read_source = method(source, 'initializeReadSource')
+        self.assertIn('ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData)', read_source)
+        self.assertIn('this.captureObservationAccount();', read_source)
+        self.assertIn('this.readState.setRunId(this.config.m5ObservationDisplayRunId);', method(source, 'initializeRefreshState'))
+        drawer = method(source, 'initializeDrawer')
+        self.assertLess(drawer.index('if (this.drawer != NULL)'), drawer.index('this.drawer.setDetailSource('))
+        self.assertLess(drawer.index('this.drawer.setDetailSource('), drawer.index('this.mouseMoveSubscription.acquire('))
         fixture += 'class ZigZagElliotDisplaySource {' + extracted_methods(display_source, ('resolveMode', 'isTesterMode')) + '}'
         display_status = DISPLAY.with_name('M5ObservationDisplayStatus.mqh').read_text(encoding='utf-8-sig')
         names = ('build', 'waiting', 'loadingRange', 'waitingChart', 'waitingIncremental', 'waitingDisplay', 'readFailed')
@@ -818,7 +827,7 @@ public class Fixture {
 }
 '''
         self.assertIn('M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID())',
-                      method(source, 'initialize'))
+                      method(source, 'initializeRefreshState'))
         # Use the production transaction's split logic, substituting only the row source.
         select = method(READER.read_text(encoding='utf-8-sig'), 'readRecords')
         split = select[select.index('if (plan.canReuseRange('):select.index('this.sqlMicroseconds =')]

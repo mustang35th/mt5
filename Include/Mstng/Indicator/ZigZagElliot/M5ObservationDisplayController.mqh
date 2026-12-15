@@ -77,26 +77,14 @@ public:
      * 参照設定を保持する。DBが未作成でも通常の分析を停止させない。
      */
     bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig) {
-        if (!ZigZagElliotConfig::supportsM5ObservationDisplay(fromMarketContext.timeFrame)
-                || fromConfig.m5ObservationDisplayFileName == "" || fromConfig.m5ObservationDisplayRunId < 0) {
+        if (!this.validateSettings(fromMarketContext.timeFrame, fromConfig)) {
             return false;
         }
 
-        this.marketContext = fromMarketContext;
-        this.visibleRangeCache.invalidate();
-        this.config = fromConfig;
-        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData);
-        this.captureObservationAccount();
-        this.pollPhase = M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
-        this.readState.setRunId(this.config.m5ObservationDisplayRunId);
-        string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
-        this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
-        if (this.drawer != NULL) {
-            this.drawer.setDetailSource(GetPointer(this.reader));
-            this.mouseMoveSubscription.acquire(ChartID());
-        }
+        this.initializeReadSource(fromMarketContext, fromConfig);
+        this.initializeRefreshState();
 
-        return this.drawer != NULL;
+        return this.initializeDrawer();
     }
 
     /**
@@ -298,6 +286,47 @@ private:
 
     /** DB・Run・取得状態の表示文。 */
     string status;
+
+    /**
+     * DBを開かずに対象時間足、ファイル名、Run IDを検証する。
+     */
+    bool validateSettings(const ENUM_TIMEFRAMES fromTimeFrame, const ZigZagElliotConfig &fromConfig) {
+        return ZigZagElliotConfig::supportsM5ObservationDisplay(fromTimeFrame)
+            && fromConfig.m5ObservationDisplayFileName != "" && fromConfig.m5ObservationDisplayRunId >= 0;
+    }
+
+    /**
+     * 保存観測の参照モードと口座を確定し、以前の表示範囲を無効化する。
+     */
+    void initializeReadSource(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
+        this.marketContext = fromMarketContext;
+        this.visibleRangeCache.invalidate();
+        this.config = fromConfig;
+        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData);
+        this.captureObservationAccount();
+    }
+
+    /**
+     * 端末とチャートごとの巡回位相、指定Runを読込状態に設定する。
+     */
+    void initializeRefreshState() {
+        this.pollPhase = M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
+        this.readState.setRunId(this.config.m5ObservationDisplayRunId);
+    }
+
+    /**
+     * 描画先を作成できた場合だけ詳細の取得先を接続し、マウス移動を購読する。
+     */
+    bool initializeDrawer() {
+        string prefix = "ZzeM5Obs-" + IntegerToString((long)GetMicrosecondCount()) + "-";
+        this.drawer = new DrawZigZagElliotM5Observations(0, prefix);
+        if (this.drawer != NULL) {
+            this.drawer.setDetailSource(GetPointer(this.reader));
+            this.mouseMoveSubscription.acquire(ChartID());
+        }
+
+        return this.drawer != NULL;
+    }
 
     /**
      * 表示範囲と更新時刻を確認する。差分開始位置は前回の範囲を上書きする前に決める。
