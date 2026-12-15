@@ -639,15 +639,18 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                                   "m5CurrencyStrengthMinimumRankDifference);", compact)
                     policy = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotTimeFramePolicy.mqh")
                     apply = re.sub(r"\s+", "", code_only(method(policy, "apply")))
+                    self.assertLess(apply.index("applyWaveSettings(fromConfig,fromTimeFrame);"),
+                                    apply.index("fromConfig.applyH1EntryPolicy();"))
+                    self.assertLess(apply.index("fromConfig.applyH1EntryPolicy();"), apply.index("applyStrengthFilter("))
+                    wave = re.sub(r"\s+", "", code_only(method(policy, "applyWaveSettings")))
                     for assignment in (
                         "h1Mn1AndW1Ema200Required=fromTimeFrame==PERIOD_H1||fromTimeFrame==PERIOD_M15",
                         "h1H4WaveRestrictionEnabled=!fromConfig.h1Mn1AndW1Ema200Required",
                         "m5Mn1AndW1Ema200Required=false",
                         "m5D1ToM5EntryPolicyEnabled=fromTimeFrame==PERIOD_M5",
                     ):
-                        self.assertLess(apply.index("fromConfig." + assignment + ";"),
-                                        apply.index("fromConfig.applyH1EntryPolicy();"))
-                    self.assertNotRegex(apply, r"fromConfig\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode=")
+                        self.assertIn("fromConfig." + assignment + ";", wave)
+                    self.assertNotRegex(code_only(policy), r"fromConfig\.h1(?:DirectionAlignment|W1Confirmation|Ema200Confirmation)Mode=")
                 else:
                     self.assertIn(f"{config_name}.applyH1EntryPolicy();", initialize)
                     self.assertNotIn("h1Mn1AndW1Ema200Required", compact)
@@ -731,7 +734,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
             "if(fromTimeFrame==PERIOD_M5){"
             "fromConfig.currencyStrengthEntryFilterEnabled=fromM5Filter;"
             "fromConfig.m5CurrencyStrengthMinimumRankDifference=fromM5MinimumRankDifference;}",
-            re.sub(r"\s+", "", code_only(method(policy, "apply"))),
+            re.sub(r"\s+", "", code_only(method(policy, "applyStrengthFilter"))),
         )
         strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh")))
         self.assertIn(

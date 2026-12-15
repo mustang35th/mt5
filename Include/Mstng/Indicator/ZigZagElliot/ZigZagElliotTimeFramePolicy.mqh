@@ -19,13 +19,31 @@ public:
     static void apply(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
             const bool fromM1Filter, const bool fromM5Filter, const bool fromM15Filter,
             const int fromM5MinimumRankDifference) {
+        applyWaveSettings(fromConfig, fromTimeFrame);
+        fromConfig.applyH1EntryPolicy();
+        fromConfig.m15CurrencyEma200DistanceEnabled = fromTimeFrame == PERIOD_M15;
+
+        applyStrengthFilter(fromConfig, fromTimeFrame, fromM1Filter, fromM5Filter,
+            fromM15Filter, fromM5MinimumRankDifference);
+    }
+
+private:
+    /**
+     * H1共通条件を決める前に、時間足別の波動・EMA200設定を確定する。
+     */
+    static void applyWaveSettings(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
         fromConfig.h1Mn1AndW1Ema200Required = fromTimeFrame == PERIOD_H1 || fromTimeFrame == PERIOD_M15;
         fromConfig.h1H4WaveRestrictionEnabled = !fromConfig.h1Mn1AndW1Ema200Required;
         fromConfig.m5Mn1AndW1Ema200Required = false;
         fromConfig.m5D1ToM5EntryPolicyEnabled = fromTimeFrame == PERIOD_M5;
-        fromConfig.applyH1EntryPolicy();
+    }
 
-        fromConfig.m15CurrencyEma200DistanceEnabled = fromTimeFrame == PERIOD_M15;
+    /**
+     * 対象足の通貨強弱フィルターだけを上書きし、M5では最低順位差も反映する。
+     */
+    static void applyStrengthFilter(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
+            const bool fromM1Filter, const bool fromM5Filter, const bool fromM15Filter,
+            const int fromM5MinimumRankDifference) {
         fromConfig.m15LongMediumCurrencyStrengthEnabled = fromTimeFrame == PERIOD_M15;
         if (fromTimeFrame == PERIOD_M1) {
             fromConfig.currencyStrengthEntryFilterEnabled = fromM1Filter;

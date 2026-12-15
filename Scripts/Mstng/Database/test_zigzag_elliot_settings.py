@@ -210,6 +210,13 @@ public class Config {
 }
 public class Fixture {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ static void applyWaveSettings(Config fromConfig,int fromTimeFrame){
+''' + method(source, 'applyWaveSettings') + r'''
+ }
+ static void applyStrengthFilter(Config fromConfig,int fromTimeFrame,bool fromM1Filter,bool fromM5Filter,
+                                 bool fromM15Filter,int fromM5MinimumRankDifference){
+''' + method(source, 'applyStrengthFilter') + r'''
+ }
  static void Apply(Config fromConfig,int fromTimeFrame,bool fromM1Filter,bool fromM5Filter,
                    bool fromM15Filter,int fromM5MinimumRankDifference){
 ''' + method(source, 'apply') + r'''
