@@ -27,11 +27,11 @@ class AlertSnapshotWriterTests(unittest.TestCase):
             "isSaveAllowed": "bool isSaveAllowed(ElliotAll fromElliotAll,bool fromEnabled,bool fromReady)",
             "getEffectiveDatabaseSaveStartTime": "long getEffectiveDatabaseSaveStartTime()",
             "formatDatabaseSaveStartTime": "string formatDatabaseSaveStartTime(long fromSaveStartTime)",
-            "buildSnapshot": "bool buildSnapshot(ElliotAll fromElliotAll,Mtf3In3AlertResult fromResult,ExpertAdvisorMTF_3in3 fromExpertAdvisor,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,Mtf3In3AlertSnapshot fromSnapshot)",
+            "buildSnapshot": "bool buildSnapshot(ElliotAll fromElliotAll,Judgment fromJudgment,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,Mtf3In3AlertSnapshot fromSnapshot)",
             "persistSnapshot": "bool persistSnapshot(ZigZagElliotAlertDatabaseContext fromContext,Mtf3In3AlertSnapshot fromSnapshot)",
             "recordProgress": "void recordProgress(ZigZagElliotTesterProgress fromProgress,Mtf3In3AlertSnapshot fromSnapshot,string fromMethod)",
             "recordFirstSave": "void recordFirstSave(long fromRunId,long fromCurrentBarTime,string fromMethod)",
-            "save": "void save(ElliotAll fromElliotAll,Mtf3In3AlertResult fromResult,ExpertAdvisorMTF_3in3 fromExpertAdvisor,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress)",
+            "save": "void save(ElliotAll fromElliotAll,Judgment fromJudgment,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress)",
         }
         period_methods = "".join("public " + signature + "{" + syntax(method(period, name)) + "}"
                                  for name, signature in period_signatures.items())
@@ -56,10 +56,11 @@ public class ElliotAll {public bool isAnalysisSucceeded=true;public Current elli
 public class H1RangeWarning {public string status="WARN";}
 public class Mtf3In3AlertResult {public bool isEntry=true;}
 public class ZigZagElliotAlertRunEntity {public long id=7;public string runUid="RUN";}
-public class ExpertAdvisorMTF_3in3 {
- public string alertText="ORIGINAL";public ElliotAll adopted=new ElliotAll();
- public ElliotAll getJudgmentElliotAll(){return adopted;}
- public int getCorrectionTimeFrame(){return 16388;}public string getJudgmentAlertText(){return "ADOPTED";}
+public class Judgment {
+ public string alertText="ORIGINAL",judgmentAlertText="ADOPTED";
+ public ElliotAll selected=new ElliotAll();
+ public int correctionTimeFrame=16388;
+ public Mtf3In3AlertResult result=new Mtf3In3AlertResult();
 }
 public class Alert {public long id,runId,currentBarTime;public int isEntry;public H1RangeWarning h1RangeWarning;}
 public class Mtf3In3AlertSnapshot {
@@ -97,7 +98,7 @@ public class Fixture {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
   var writer=new Writer();var analysis=new ElliotAll();var context=new ZigZagElliotAlertDatabaseContext();
-  var progress=new ZigZagElliotTesterProgress();var expert=new ExpertAdvisorMTF_3in3();var run=new ZigZagElliotAlertRunEntity();var warning=new H1RangeWarning();var result=new Mtf3In3AlertResult();
+  var progress=new ZigZagElliotTesterProgress();var judgment=new Judgment();var run=new ZigZagElliotAlertRunEntity();var warning=new H1RangeWarning();var result=judgment.result;
   writer.initialize(new MarketContext(),1000);
   Check(!writer.isSaveAllowed(null,true,true),"missing analysis");
   Check(!writer.isSaveAllowed(analysis,false,true)&&!writer.isSaveAllowed(analysis,true,false),"disabled and disconnected");
@@ -107,19 +108,19 @@ public class Fixture {
   analysis.elliotCurrent.currentOhlcBarTime=1000;Check(writer.isSaveAllowed(analysis,true,true)&&writer.logger.infos.Count==1,"inclusive boundary logs once");
   Check(writer.isSaveAllowed(analysis,true,true)&&writer.logger.infos.Count==1,"repeat does not log twice");
   analysis.elliotCurrent.currentOhlcBarTime=999;Check(!writer.isSaveAllowed(analysis,true,true),"rewind closes gate");analysis.elliotCurrent.currentOhlcBarTime=1000;
-  Mtf3In3AlertSnapshotBuilder.succeed=false;writer.save(analysis,result,expert,warning,run,context,progress);
+  Mtf3In3AlertSnapshotBuilder.succeed=false;writer.save(analysis,judgment,warning,run,context,progress);
   Check(context.service.calls==0&&progress.calls==0&&writer.logger.errors.Count==1,"build failure never saves or counts");
-  Mtf3In3AlertSnapshotBuilder.succeed=true;context.service.succeed=false;writer.save(analysis,result,expert,warning,run,context,progress);
+  Mtf3In3AlertSnapshotBuilder.succeed=true;context.service.succeed=false;writer.save(analysis,judgment,warning,run,context,progress);
   Check(context.service.calls==1&&progress.calls==0&&writer.logger.infos.Count==1,"save failure does not publish success");
-  context.service.succeed=true;writer.save(analysis,result,expert,warning,run,context,progress);
+  context.service.succeed=true;writer.save(analysis,judgment,warning,run,context,progress);
   Check(progress.calls==1&&progress.lastId==99&&progress.lastEntry&&writer.logger.infos.Count==2,"successful entry counts after assigned ID and logs first save");
-  Check(Mtf3In3AlertSnapshotBuilder.adopted==expert.adopted&&Mtf3In3AlertSnapshotBuilder.last.alert.runId==7&&Mtf3In3AlertSnapshotBuilder.last.alert.h1RangeWarning==warning,"adopted analysis, run and frozen warning preserved");
-  result.isEntry=false;progress.succeed=false;writer.save(analysis,result,expert,warning,run,context,progress);
+  Check(Mtf3In3AlertSnapshotBuilder.adopted==judgment.selected&&Mtf3In3AlertSnapshotBuilder.last.alert.runId==7&&Mtf3In3AlertSnapshotBuilder.last.alert.h1RangeWarning==warning,"adopted analysis, run and frozen warning preserved");
+  result.isEntry=false;progress.succeed=false;writer.save(analysis,judgment,warning,run,context,progress);
   Check(progress.calls==2&&!progress.lastEntry&&writer.logger.errors.Count==3&&writer.logger.infos.Count==2,"counter failure is reported without undoing saved snapshot or first-save state");
   writer.reset();Check(writer.getEffectiveDatabaseSaveStartTime()==1000,"reconnection keeps configured time");
   Check(writer.isSaveAllowed(analysis,true,true)&&writer.logger.infos.Count==3,"reconnection logs arrival again");
-  writer.save(analysis,result,expert,warning,run,context,null);Check(writer.logger.infos.Count==4,"reconnection logs first save and accepts absent progress");
-  context.service=null;writer.save(analysis,result,expert,warning,run,context,progress);Check(progress.calls==2&&writer.logger.errors.Count==4,"missing persistence service fails without count");
+  writer.save(analysis,judgment,warning,run,context,null);Check(writer.logger.infos.Count==4,"reconnection logs first save and accepts absent progress");
+  context.service=null;writer.save(analysis,judgment,warning,run,context,progress);Check(progress.calls==2&&writer.logger.errors.Count==4,"missing persistence service fails without count");
   Util.tester=false;writer.initialize(new MarketContext(),2000);Check(writer.isSaveAllowed(analysis,true,true)&&writer.getEffectiveDatabaseSaveStartTime()==0&&writer.logger.infos.Count==4,"live ignores tester boundary");
   Util.tester=true;writer.initialize(new MarketContext(),0);Check(writer.isSaveAllowed(analysis,true,true)&&writer.logger.infos.Count==4,"unrestricted tester has no arrival log");
   Check(writer.formatDatabaseSaveStartTime(0)=="0"&&writer.formatDatabaseSaveStartTime(1000)=="1000","recorded start formatting");

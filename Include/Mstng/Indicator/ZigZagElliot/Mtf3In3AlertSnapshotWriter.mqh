@@ -9,9 +9,9 @@
 
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSavePeriod.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -75,12 +75,12 @@ public:
      * 保存成功後だけ進捗へ通知する。保存失敗は呼出元のCSV出力を妨げない。
      * 各ポインタは呼出元が初期化済みのものを渡す。進捗はNULLでもよい。
      */
-    void save(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult,
-            ExpertAdvisorMTF_3in3 *fromExpertAdvisor, const H1RangeWarning &fromWarning,
+    void save(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment,
+            const H1RangeWarning &fromWarning,
             const ZigZagElliotAlertRunEntity &fromRun, ZigZagElliotAlertDatabaseContext *fromContext,
             ZigZagElliotTesterProgress *fromProgress) {
         Mtf3In3AlertSnapshot snapshot;
-        if (!this.buildSnapshot(fromElliotAll, fromResult, fromExpertAdvisor, fromWarning, fromRun, snapshot)) {
+        if (!this.buildSnapshot(fromElliotAll, fromJudgment, fromWarning, fromRun, snapshot)) {
             this.logger.error(__FUNCTION__, "MTF_3in3 alert database snapshot build failed");
             return;
         }
@@ -127,13 +127,13 @@ private:
     /**
      * 元分析と採用した補正分析を固定し、保存先Runと判定時点のH1値幅注意を付加する。
      */
-    bool buildSnapshot(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult,
-            ExpertAdvisorMTF_3in3 *fromExpertAdvisor, const H1RangeWarning &fromWarning,
+    bool buildSnapshot(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment,
+            const H1RangeWarning &fromWarning,
             const ZigZagElliotAlertRunEntity &fromRun, Mtf3In3AlertSnapshot &fromSnapshot) {
-        if (!Mtf3In3AlertSnapshotBuilder::build(fromElliotAll, fromResult, fromRun.runUid,
-                "ZIGZAG_ELLIOT", 0, fromExpertAdvisor.alertText, fromSnapshot,
-                fromExpertAdvisor.getJudgmentElliotAll(), fromExpertAdvisor.getCorrectionTimeFrame(),
-                fromExpertAdvisor.getJudgmentAlertText())) {
+        if (!Mtf3In3AlertSnapshotBuilder::build(fromElliotAll, fromJudgment.result, fromRun.runUid,
+                "ZIGZAG_ELLIOT", 0, fromJudgment.alertText, fromSnapshot,
+                fromJudgment.selected, fromJudgment.correctionTimeFrame,
+                fromJudgment.judgmentAlertText)) {
             return false;
         }
 

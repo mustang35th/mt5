@@ -14,6 +14,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -102,13 +103,13 @@ public:
     /**
      * 登録済みRunと同じ接続でアラートを保存する。
      */
-    void save(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult,
-            ExpertAdvisorMTF_3in3 *fromExpertAdvisor, ZigZagElliotTesterProgress *fromProgress) {
+    void save(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment,
+            ZigZagElliotTesterProgress *fromProgress) {
         if (!this.isReady()) {
             return;
         }
 
-        this.snapshotWriter.save(fromElliotAll, fromResult, fromExpertAdvisor,
+        this.snapshotWriter.save(fromElliotAll, fromJudgment,
             fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext, fromProgress);
     }
 

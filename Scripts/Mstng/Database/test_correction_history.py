@@ -255,7 +255,7 @@ public class Elliot {public long currentOhlcBarTime=600;public bool isBuy;}
 public class Clock {public long serverTime=610;}
 public class ElliotAll {public bool isAnalysisSucceeded=true;public Context marketContext=new Context();public Elliot elliotCurrent=new Elliot();public Clock tradeTimeInfo=new Clock();public Elliot getElliot(int frame){return elliotCurrent;}}
 public class Mtf3In3AlertResult {public bool isJudge,isAlert,isEntryEvaluated,isEntry;public string entryResult="";}
-public class Strategy {public ElliotAll selected;public bool pending;public string reject="";public Mtf3In3AlertResult result=new Mtf3In3AlertResult();public int getCorrectionTimeFrame(){return 16385;}public ElliotAll getJudgmentElliotAll(){return selected;}public string getJudgmentAnalysisRejectReason(){return reject;}public bool isJudgmentPreparationPending(){return pending;}public Mtf3In3AlertResult getAlertResult(){return result;}}
+public class Judgment {public ElliotAll selected;public bool pending;public int correctionTimeFrame=16385;public string rejectReason="";public Mtf3In3AlertResult result=new Mtf3In3AlertResult();}
 public class Store:MqlApi {public bool fail;public List<ZigZagElliotCorrectionRecord> records=new List<ZigZagElliotCorrectionRecord>();public long getRunId(){return 1;}public bool save(ZigZagElliotCorrectionRecord record){if(fail)return false;records.Add(Clone(record));return true;}}
 public class Logger {public void info(string name,string text){}public void error(string name,string text){}}
 public class M5CorrectionOutcome {
@@ -277,11 +277,11 @@ public class CaptureTest:MqlApi {
  static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
  static string classify(bool fromHasPair,bool fromOriginalSelected,bool fromPending,string fromRejectReason,bool fromHasSelected){
 ''' + method(recorder, 'classify') + '''}
- void capture(ElliotAll fromOriginal,Strategy fromStrategy,ElliotPanelComparisonData fromComparison){
+ void capture(ElliotAll fromOriginal,Judgment fromJudgment,ElliotPanelComparisonData fromComparison){
 ''' + capture + r'''}
  public static string Run(){var test=new CaptureTest();test.RunCases();return "PASS";}
  void RunCases(){
-  var original=new ElliotAll();var strategy=new Strategy{selected=new ElliotAll()};
+  var original=new ElliotAll();var strategy=new Judgment{selected=new ElliotAll()};
   strategy.selected.elliotCurrent.isBuy=true;strategy.result.isJudge=true;
   var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",timeFrame=5,barTime=600};
   pair.original.symbolName="USDJPY";pair.corrected.symbolName="USDJPY";pair.original.headerTime="frozen";
@@ -297,7 +297,7 @@ public class CaptureTest:MqlApi {
   capture(original,strategy,pair);Check(failedCount==1&&lastSavedBar==600,"failed write is not acknowledged");
   database.fail=false;strategy.result.isAlert=true;strategy.result.isEntryEvaluated=true;strategy.result.entryResult="FE rejected";
   capture(original,strategy,pair);Check(savedCount==2&&database.records[1].isAlert&&!database.records[1].isEntry&&database.records[1].entryResult=="FE rejected","retry retains actual rejection");
-  original.elliotCurrent.currentOhlcBarTime=1200;pair.available=false;strategy.selected=null;strategy.reject="M5_CORRECTION_ANALYSIS_FAILED";
+  original.elliotCurrent.currentOhlcBarTime=1200;pair.available=false;strategy.selected=null;strategy.rejectReason="M5_CORRECTION_ANALYSIS_FAILED";
   capture(original,strategy,pair);Check(database.records[2].state=="ANALYSIS_FAILED"&&database.records[2].original.rowCount==0,"failure has no old panel");
   Check(database.records[2].originalDirection==-1&&database.records[2].correctedDirection==-1,"unavailable judgment directions remain unknown");
   Check(database.records[2].reason=="補正後の波動分析に失敗しました。 / M5_CORRECTION_ANALYSIS_FAILED","retain rejection code");
@@ -366,7 +366,7 @@ public class HistoryView:MqlApi {
         comparison = method(source, 'captureCorrection')
         self.assertEqual(execute.count('this.captureCorrection('), 1)
         self.assertLess(execute.index('this.captureCorrection('), execute.index('this.databaseSession.isSaveAllowed('))
-        self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
+        self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!judgment.result.isAlert)'))
         self.assertEqual(comparison.count('this.correctionRecorder.capture('), 1)
         self.assertLess(comparison.index('ZigZagElliotLiveComparisonBuilder::build('), comparison.index('this.correctionRecorder.capture('))
         self.assertNotIn('.analyze(', comparison)

@@ -196,18 +196,19 @@ public class Fixture {
  string trace;
  Fixture elliotCurrent {get{return this;}}
  Fixture tradeTimeInfo {get{return this;}}
- Fixture getJudgmentElliotAll(){return this;}
- int getCorrectionTimeFrame(){return 15;}
+ Fixture selected {get{return this;}}
+ Fixture result {get{return this;}}
+ int correctionTimeFrame=15;
  string IntegerToString(int value){return value.ToString();}
  void error(string method,string message){if(method!="execute")throw new Exception("log scope");trace+="!";}
  void draw(Fixture fromMarketContext,bool fromEntryVerticalLineEnabled,Fixture fromElliotAll,
-           Fixture fromResult,Fixture fromStrategy,Fixture fromLogger,string fromMethod){
+           Fixture fromJudgment,Fixture fromLogger,string fromMethod){
 ''' + syntax(method(display, 'draw')) + r'''
  }
  public string Run(){
   foreach(int frame in new[]{1,5,15,60,240})for(int mask=0;mask<4;mask++){
    timeFrame=frame;isEntry=(mask&1)!=0;trace="";
-   draw(this,(mask&2)!=0,this,this,this,this,"execute");
+   draw(this,(mask&2)!=0,this,this,this,"execute");
    string expected=(mask==3?"L!":"")+((frame==5 || frame==15 || frame==60)?"T!":"");
    if(trace!=expected)throw new Exception("frame "+frame+" "+trace);
   }

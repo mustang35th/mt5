@@ -5,12 +5,12 @@
 #define MSTNG_CORRECTION_RECORDER_MQH
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5CorrectionRecordBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -73,9 +73,9 @@ public:
     /**
      * 通常判定を終えた直後に取得済みデータを保存する。分析参照は保持しない。
      */
-    void capture(ElliotAll *fromOriginal, ExpertAdvisorMTF_3in3 *fromStrategy,
+    void capture(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
             const ElliotPanelComparisonData &fromComparison) {
-        if (!this.enabled || fromStrategy == NULL || !ElliotCorrectionValidator::isReady(fromOriginal)
+        if (!this.enabled || !ElliotCorrectionValidator::isReady(fromOriginal)
                 || fromOriginal.marketContext.timeFrame != PERIOD_M5) {
             return;
         }
@@ -87,18 +87,17 @@ public:
 
         ZigZagElliotCorrectionRecord record;
         M5CorrectionRecordBuilder::initialize(fromOriginal, record);
-        record.correctionTimeFrame = (int)fromStrategy.getCorrectionTimeFrame();
-        ElliotAll *selected = fromStrategy.getJudgmentElliotAll();
-        string rejectReason = fromStrategy.getJudgmentAnalysisRejectReason();
+        record.correctionTimeFrame = (int)fromJudgment.correctionTimeFrame;
+        ElliotAll *selected = fromJudgment.selected;
+        string rejectReason = fromJudgment.rejectReason;
         bool hasPair = fromComparison.available && selected != NULL && selected != fromOriginal
             && record.correctionTimeFrame != PERIOD_CURRENT
             && ElliotCorrectionValidator::matchesBar(fromOriginal, fromComparison);
         string state = classify(hasPair, selected == fromOriginal,
-            fromStrategy.isJudgmentPreparationPending(), rejectReason, selected != NULL);
+            fromJudgment.pending, rejectReason, selected != NULL);
         M5CorrectionOutcome::apply(record, state, hasPair, false, fromComparison.reason, rejectReason);
 
-        Mtf3In3AlertResult result = fromStrategy.getAlertResult();
-        M5CorrectionRecordBuilder::applyJudgment(record, result, fromComparison, fromOriginal, selected);
+        M5CorrectionRecordBuilder::applyJudgment(record, fromJudgment.result, fromComparison, fromOriginal, selected);
 
         if (!this.database.save(record)) {
             this.failedCount++;

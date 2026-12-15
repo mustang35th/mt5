@@ -401,7 +401,7 @@ public class Fixture {
         self.assertNotIn("H1RangeWarningAnalyzer::build", preparation)
         session = (BASE / "Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("this.processAlert(", execute)
-        self.assertIn("this.databaseSession.save(fromElliotAll, alertResult", method(controller, "processAlert"))
+        self.assertIn("this.databaseSession.save(fromElliotAll, fromJudgment", method(controller, "processAlert"))
         self.assertIn("fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext", method(session, "save"))
         self.assertNotIn("H1RangeWarningAnalyzer::build", execute)
         self.assertNotIn("H1RangeWarningAnalyzer", mail)

@@ -13,8 +13,8 @@
 #include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -27,13 +27,13 @@ public:
      * ENTRY縦線と対象時間足のツールチップを反映する。描画失敗時も保存へ進む。
      */
     static void draw(MarketContext &fromMarketContext, const bool fromEntryVerticalLineEnabled,
-            ElliotAll *fromElliotAll, const Mtf3In3AlertResult &fromResult, ExpertAdvisorMTF_3in3 *fromStrategy,
+            ElliotAll *fromElliotAll, const ZigZagElliotJudgmentResult &fromJudgment,
             Logger &fromLogger, const string fromMethod) {
-        if (fromEntryVerticalLineEnabled && fromResult.isEntry) {
+        if (fromEntryVerticalLineEnabled && fromJudgment.result.isEntry) {
             if (!DrawZigZagElliotEntryLines::draw(fromMarketContext,
                     fromElliotAll.elliotCurrent.currentOhlcBarTime,
                     fromElliotAll.tradeTimeInfo.serverTime,
-                    fromElliotAll.tradeTimeInfo.jstTime, fromResult.isBuy)) {
+                    fromElliotAll.tradeTimeInfo.jstTime, fromJudgment.result.isBuy)) {
                 fromLogger.error(fromMethod, "entry vertical line drawing failed");
             }
         }
@@ -43,8 +43,8 @@ public:
             string objectName = Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT
                 + IntegerToString((int)fromElliotAll.elliotCurrent.currentOhlcBarTime);
             if (!DrawZigZagElliotLiveAlertTooltip::apply(
-                    objectName, fromElliotAll, fromStrategy.getJudgmentElliotAll(),
-                    fromResult, fromStrategy.getCorrectionTimeFrame())) {
+                    objectName, fromElliotAll, fromJudgment.selected,
+                    fromJudgment.result, fromJudgment.correctionTimeFrame)) {
                 fromLogger.error(fromMethod, "normal alert tooltip update failed");
             }
         }

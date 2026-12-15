@@ -134,7 +134,7 @@ public class Fixture {
         body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
         helpers = ''
         for name, signature in (
-            ('canCompare', 'bool canCompare(ElliotAll fromOriginal,ElliotAll fromCorrected,int fromCorrectionTimeFrame,Strategy fromStrategy,ElliotPanelComparisonData fromData)'),
+            ('canCompare', 'bool canCompare(ElliotAll fromOriginal,ElliotAll fromCorrected,int fromCorrectionTimeFrame,string fromRejectReason,ElliotPanelComparisonData fromData)'),
             ('directionText', 'string directionText(bool fromIsBuy)'),
             ('applyLabels', 'void applyLabels(Elliot fromOriginalFrame,Elliot fromCorrectedFrame,ElliotPanelComparisonData fromData)'),
         ):
@@ -148,7 +148,7 @@ public class Elliot {public long currentOhlcBarTime=600;public bool isBuy;public
 public class Clock {public long serverTime=610;}
 public class Warning {public object conversion=new object();}
 public class ElliotAll {public bool isAnalysisSucceeded=true,buildOk=true;public Context marketContext=new Context();public Elliot elliotCurrent=new Elliot(),h1=new Elliot();public Clock tradeTimeInfo=new Clock();public Warning h1RangeWarning=new Warning();public object currencyStrengthExecutionInfo=new object();public string label="original";public Elliot getElliot(int frame){return h1;}}
-public class Strategy {public ElliotAll adopted;public int correction=16385;public bool pending;public bool isJudgmentPreparationPending(){return pending;}public ElliotAll getJudgmentElliotAll(){return adopted;}public int getCorrectionTimeFrame(){return correction;}public string getJudgmentAnalysisRejectReason(){return "direction mismatch";}}
+public class Judgment {public ElliotAll selected;public bool pending;public int correctionTimeFrame=16385;public string rejectReason="direction mismatch";}
 public class Config {public bool currencyStrengthEnabled=true;public int currencyStrengthVoteWeightMode=1;}
 public class ElliotPanelLiveAdapter {
  public static bool build(ElliotAll analysis,object ranks,bool enabled,string label,ElliotPanelData data){
@@ -180,14 +180,14 @@ public class ZigZagElliotLivePanelBuilder {
 public class Fixture:MqlApi {
  static ElliotPanelComparisonData panelComparison=new ElliotPanelComparisonData();
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
- static void build(ElliotAll fromOriginal,Strategy fromStrategy,Config fromConfig,ElliotPanelComparisonData fromData){
+ static void build(ElliotAll fromOriginal,Judgment fromJudgment,Config fromConfig,ElliotPanelComparisonData fromData){
   object fromConversion=ZigZagElliotLivePanelBuilder.conversion;
 ''' + body + '}' + helpers + r'''
  static void copy(ElliotAll fromCurrent,ref ElliotPanelComparisonData fromData){
 ''' + read.replace('this.panelComparison', 'panelComparison') + r'''}
  public static string Run(){
   var original=new ElliotAll();var corrected=new ElliotAll{label="corrected"};corrected.h1.isBuy=true;
-  var strategy=new Strategy{adopted=corrected};var data=new ElliotPanelComparisonData();var config=new Config();
+  var strategy=new Judgment{selected=corrected};var data=new ElliotPanelComparisonData();var config=new Config();
   ZigZagElliotLivePanelBuilder.strength=original.currencyStrengthExecutionInfo;ZigZagElliotLivePanelBuilder.conversion=original.h1RangeWarning.conversion;
   build(original,strategy,config,data);Check(data.available&&data.original.headerTime=="original"&&data.corrected.headerTime=="corrected","both snapshots copied even without entry flag");
   Check(data.original.h1RangeRemainingText=="original"&&data.corrected.h1RangeRemainingText=="corrected","separate range warnings");
@@ -201,9 +201,9 @@ public class Fixture:MqlApi {
   original.marketContext.symbolName="USDJPY";original.marketContext.timeFrame=1;copy(original,ref output);Check(!output.available,"different timeframe rejected");
   original.marketContext.timeFrame=5;original.tradeTimeInfo.serverTime=610;strategy.pending=true;
   build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("準備待ち")&&data.original.rowCount==0,"pending clears old pair");
-  strategy.pending=false;strategy.adopted=original;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("補正なし"),"no correction distinct");
-  strategy.adopted=null;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("対象外"),"not adopted distinct");
-  strategy.adopted=corrected;corrected.tradeTimeInfo.serverTime=611;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"different analysis instant rejected");
+  strategy.pending=false;strategy.selected=original;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("補正なし"),"no correction distinct");
+  strategy.selected=null;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("対象外"),"not adopted distinct");
+  strategy.selected=corrected;corrected.tradeTimeInfo.serverTime=611;build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"different analysis instant rejected");
   corrected.tradeTimeInfo.serverTime=610;corrected.elliotCurrent.currentOhlcBarTime=900;
   build(original,strategy,config,data);Check(!data.available&&data.reason.Contains("不一致"),"different corrected bar rejected");
   corrected.elliotCurrent.currentOhlcBarTime=600;corrected.isAnalysisSucceeded=false;
@@ -222,10 +222,10 @@ public class Fixture:MqlApi {
         self.assertIn('PASS', run_csharp(source, '[Fixture]::Run()'))
         execute = method(controller.replace('ElliotEntryBackgroundResult execute(', 'void execute('), 'execute')
         self.assertIn('ZigZagElliotLiveComparisonBuilder::build', method(controller, 'captureCorrection'))
-        self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!this.expertAdvisorMtf3In3.isAlert)'))
+        self.assertLess(execute.index('this.captureCorrection('), execute.index('if (!judgment.result.isAlert)'))
         self.assertEqual(execute.count('this.expertAdvisorMtf3In3.analyze('), 1)
         self.assertLess(execute.index('this.correctionPending = false;'), execute.index('this.canAnalyze('))
-        pending = execute.index('this.correctionPending = this.expertAdvisorMtf3In3.isJudgmentPreparationPending();')
+        pending = execute.index('this.correctionPending = judgment.pending;')
         self.assertLess(execute.index('this.expertAdvisorMtf3In3.analyze('), pending)
         self.assertLess(pending, execute.index('this.captureCorrection('))
         self.assertIn('return this.correctionPending;', method(controller, 'isJudgmentPreparationPending'))

@@ -4,8 +4,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 
 /**
@@ -17,26 +17,26 @@ public:
     /**
      * 戦略の次回分析前に表示値をコピーし、分析への参照を残さない。
      */
-    static void build(ElliotAll *fromOriginal, ExpertAdvisorMTF_3in3 *fromStrategy,
+    static void build(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
             const ZigZagElliotConfig &fromConfig, const JpyPipConversion &fromConversion,
             ElliotPanelComparisonData &fromData) {
         fromData.clear();
-        if (!ElliotCorrectionValidator::isReady(fromOriginal) || fromStrategy == NULL) {
+        if (!ElliotCorrectionValidator::isReady(fromOriginal)) {
             return;
         }
 
         fromData.symbolName = fromOriginal.marketContext.symbolName;
         fromData.timeFrame = fromOriginal.marketContext.timeFrame;
         fromData.barTime = fromOriginal.elliotCurrent.currentOhlcBarTime;
-        if (fromStrategy.isJudgmentPreparationPending()) {
+        if (fromJudgment.pending) {
             fromData.reason = "補正分析が準備待ち、または完了していません。";
 
             return;
         }
 
-        ElliotAll *corrected = fromStrategy.getJudgmentElliotAll();
-        ENUM_TIMEFRAMES correctionTimeFrame = fromStrategy.getCorrectionTimeFrame();
-        if (!canCompare(fromOriginal, corrected, correctionTimeFrame, fromStrategy, fromData)) {
+        ElliotAll *corrected = fromJudgment.selected;
+        ENUM_TIMEFRAMES correctionTimeFrame = fromJudgment.correctionTimeFrame;
+        if (!canCompare(fromOriginal, corrected, correctionTimeFrame, fromJudgment.rejectReason, fromData)) {
             return;
         }
 
@@ -65,7 +65,7 @@ private:
      * 補正の採否と判定時点を確認し、比較できない場合はその理由を残す。
      */
     static bool canCompare(ElliotAll *fromOriginal, ElliotAll *fromCorrected,
-            const ENUM_TIMEFRAMES fromCorrectionTimeFrame, ExpertAdvisorMTF_3in3 *fromStrategy,
+            const ENUM_TIMEFRAMES fromCorrectionTimeFrame, const string fromRejectReason,
             ElliotPanelComparisonData &fromData) {
         if (fromCorrected == fromOriginal) {
             fromData.reason = "今回は補正なし。元の波動で判定しています。";
@@ -75,7 +75,7 @@ private:
 
         if (fromCorrected == NULL || fromCorrectionTimeFrame == PERIOD_CURRENT) {
             fromData.reason = "今回は補正対象外、または補正結果が判定に採用されませんでした。";
-            string reason = fromStrategy.getJudgmentAnalysisRejectReason();
+            string reason = fromRejectReason;
             if (reason != "") {
                 fromData.reason += " / " + reason;
             }

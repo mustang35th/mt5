@@ -22,6 +22,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
@@ -161,14 +162,16 @@ public:
 
         this.prepareH1RangeWarning(fromElliotAll);
         this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
-        this.correctionPending = this.expertAdvisorMtf3In3.isJudgmentPreparationPending();
+        ZigZagElliotJudgmentResult judgment;
+        judgment.capture(this.expertAdvisorMtf3In3);
+        this.correctionPending = judgment.pending;
 
-        this.captureCorrection(fromElliotAll);
+        this.captureCorrection(fromElliotAll, judgment);
 
         bool isDatabaseSaveAllowed = this.databaseSession.isSaveAllowed(fromElliotAll,
             this.config.mtf3In3AlertDatabaseEnabled);
 
-        if (!this.expertAdvisorMtf3In3.isAlert) {
+        if (!judgment.result.isAlert) {
             if (fromShowEntryBackground) {
                 background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
             }
@@ -176,7 +179,11 @@ public:
             return background;
         }
 
-        this.processAlert(fromElliotAll, fromShowEntryBackground, isDatabaseSaveAllowed, background, __FUNCTION__);
+        if (isDatabaseSaveAllowed) {
+            judgment.captureAlertText(this.expertAdvisorMtf3In3);
+        }
+
+        this.processAlert(fromElliotAll, judgment, fromShowEntryBackground, isDatabaseSaveAllowed, background, __FUNCTION__);
 
         return background;
     }
@@ -286,34 +293,32 @@ private:
     /**
      * アラート未成立でも、再分析せずに同じ判定時点の比較データと補正記録を残す。
      */
-    void captureCorrection(ElliotAll *fromElliotAll) {
-        ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, this.expertAdvisorMtf3In3,
+    void captureCorrection(ElliotAll *fromElliotAll, const ZigZagElliotJudgmentResult &fromJudgment) {
+        ZigZagElliotLiveComparisonBuilder::build(fromElliotAll, fromJudgment,
             this.config, this.panelConversion, this.panelComparison);
-        this.correctionRecorder.capture(fromElliotAll, this.expertAdvisorMtf3In3, this.panelComparison);
+        this.correctionRecorder.capture(fromElliotAll, fromJudgment, this.panelComparison);
     }
 
     /**
      * 成立したアラートの同じ判定結果を背景・描画・DB・CSVに順番に渡す。
      * DB保存期間外も描画とCSV出力は行い、ログには呼出元のメソッド名を残す。
      */
-    void processAlert(ElliotAll *fromElliotAll, const bool fromShowEntryBackground,
+    void processAlert(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment,
+            const bool fromShowEntryBackground,
             const bool fromDatabaseSaveAllowed, ElliotEntryBackgroundResult &fromBackground, const string fromMethod) {
-        Mtf3In3AlertResult alertResult =
-            this.expertAdvisorMtf3In3.getAlertResult();
-
         if (fromShowEntryBackground) {
-            fromBackground.applyAlert(alertResult);
+            fromBackground.applyAlert(fromJudgment.result);
         }
 
         Mtf3In3AlertDisplay::draw(this.marketContext, this.config.entryVerticalLineEnabled,
-            fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.logger, fromMethod);
+            fromElliotAll, fromJudgment, this.logger, fromMethod);
 
         if (fromDatabaseSaveAllowed) {
-            this.databaseSession.save(fromElliotAll, alertResult, this.expertAdvisorMtf3In3, this.testerProgress);
+            this.databaseSession.save(fromElliotAll, fromJudgment, this.testerProgress);
         }
 
         if (this.alertCsvEnabled) {
-            this.writeAlertCsv(fromElliotAll, alertResult, fromMethod);
+            this.writeAlertCsv(fromElliotAll, fromJudgment.result, fromMethod);
         }
     }
 
