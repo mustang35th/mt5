@@ -91,7 +91,7 @@ public:
      */
     bool navigatePanel(const M5ObservationHistoryRecord &fromRecords[], const int fromDirection,
             const int fromDigits) {
-        if (this.panel == NULL || !this.panel.isSavedMode() || this.panel.getSavedAlertId() > 0) {
+        if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
             return false;
         }
 
@@ -459,7 +459,7 @@ private:
 
         this.markerObjects.begin(this.chartId);
         this.selectedTime = 0;
-        if (this.panel != NULL && this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0) {
+        if (this.panel != NULL && this.panel.isSavedObservationMode()) {
             this.selectedTime = this.panel.getSavedTime();
         }
 
@@ -545,7 +545,7 @@ private:
             this.panel.requestBringToFront();
         }
 
-        if (this.panel.isSavedMode() && this.panel.getSavedAlertId() == 0
+        if (this.panel.isSavedObservationMode()
                 && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
             bool rebuilt = fromSelectedIndex >= 0
                 && this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);

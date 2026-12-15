@@ -90,8 +90,8 @@ public:
      * 表示中の保存観測と一致する比較だけを使用する。
      */
     bool hasSavedComparison() {
-        return this.controls.savedMode && this.savedComparisonEnabled && this.savedData.allowLive
-            && this.savedData.savedAlertId == 0 && this.savedData.savedTime == this.savedComparison.barTime
+        return this.isSavedObservationMode() && this.savedComparisonEnabled && this.savedData.allowLive
+            && this.savedData.savedTime == this.savedComparison.barTime
             && this.savedData.symbolName == this.savedComparison.symbolName;
     }
 
@@ -117,7 +117,7 @@ public:
      */
     bool updateSaved(const ElliotPanelData &fromData) {
         this.savedData = fromData;
-        if (!this.controls.savedMode || !this.controls.visible) {
+        if (this.isLiveMode() || !this.controls.visible) {
             return true;
         }
 
@@ -176,6 +176,21 @@ public:
     bool isSavedMode() { return this.controls.savedMode; }
 
     /**
+     * パネルの開閉にかかわらず現在値を選択中の場合true。
+     */
+    bool isLiveMode() { return !this.isSavedMode(); }
+
+    /**
+     * 保存観測を選択中の場合true。現在値でもアラートIDは0になるためモードも確認する。
+     */
+    bool isSavedObservationMode() { return this.isSavedMode() && this.savedData.savedAlertId == 0; }
+
+    /**
+     * DBアラートを選択中の場合true。
+     */
+    bool isSavedAlertMode() { return this.isSavedMode() && this.savedData.savedAlertId > 0; }
+
+    /**
      * 保存観測の前後移動条件を返す。0は全件、-1は補正成功、正数は補正対象足。
      */
     int getSavedCorrectionFilter() {
@@ -186,7 +201,7 @@ public:
      * 現在用の分析行があり、保存表示から現在へ戻せる場合true。
      */
     bool canReturnToLive() {
-        return this.liveData.rowCount > 0 && (!this.controls.savedMode || this.savedData.allowLive);
+        return this.liveData.rowCount > 0 && (this.isLiveMode() || this.savedData.allowLive);
     }
 
     /**
@@ -216,7 +231,7 @@ public:
      * 選択された保存時刻を返す。現在表示中は0。
      */
     datetime getSavedTime() {
-        if (!this.controls.savedMode) {
+        if (this.isLiveMode()) {
             return 0;
         }
 
@@ -227,7 +242,7 @@ public:
      * 保存アラートの選択IDを返す。現在値・観測データの表示中は0。
      */
     long getSavedAlertId() {
-        if (!this.controls.savedMode) {
+        if (this.isLiveMode()) {
             return 0;
         }
 

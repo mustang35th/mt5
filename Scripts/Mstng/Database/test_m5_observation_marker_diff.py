@@ -44,7 +44,7 @@ public class SavedData { public bool canPrevious,canNext;public long savedTime,i
 public class Panel {
  public bool pending;public bool isDrawPending(){return pending;}
  public bool saved;public long time;public int frontRequests,updates,draws;
- public bool isSavedMode(){return saved;}public long getSavedAlertId(){return 0;}
+ public bool isSavedMode(){return saved;}public bool isSavedObservationMode(){return saved;}
  public long getSavedTime(){return time;}public void beginDrawBatch(){}public void endDrawBatch(){}
  public void requestBringToFront(){frontRequests++;}public void updateSaved(SavedData data){updates++;}public void draw(){draws++;}
  public void showSaved(SavedData data){saved=true;time=data.savedTime;}

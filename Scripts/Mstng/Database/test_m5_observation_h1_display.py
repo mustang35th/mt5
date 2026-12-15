@@ -60,7 +60,7 @@ public class M5ObservationHistoryRecord { public long id,barTime,captureTime;pub
 public class Panel {
  public int filter;public int getSavedCorrectionFilter(){return filter;}
  public long savedTime;public bool isSavedMode(){return true;}
- public long getSavedTime(){return savedTime;}public long getSavedAlertId(){return 0;}
+ public long getSavedTime(){return savedTime;}public bool isSavedObservationMode(){return true;}
 }
 public class Fixture {
  const int PERIOD_H1=16385;long chartId=0;

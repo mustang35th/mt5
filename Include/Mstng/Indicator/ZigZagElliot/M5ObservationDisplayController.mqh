@@ -223,7 +223,7 @@ private:
      * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。
      */
     void updateSavedCorrection() {
-        if (this.panel == NULL || !this.panel.isSavedMode() || this.panel.getSavedAlertId() > 0) {
+        if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
             return;
         }
 

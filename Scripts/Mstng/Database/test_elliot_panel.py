@@ -872,7 +872,7 @@ public class EventFixture : MqlApi {
         Check(DrawPasses==1 && RedrawCalls==1 && DrawPassesAtRedraw==1,"panel click merges panel, history and sync redraw requests before early return");
         Check(panel.getSelectedTimeFrame()==PERIOD_M15 && panel.isExpanded(),"coalesced click preserves selected timeframe and expansion");
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Marker");
-        Check(DrawPasses==1 && RedrawCalls==1 && panel.isSavedMode(),"saved marker branch flushes once despite multiple lower-level requests");
+        Check(DrawPasses==1 && RedrawCalls==1 && panel.isSavedObservationMode() && !panel.isSavedAlertMode() && !panel.isLiveMode(),"saved marker branch flushes once despite multiple lower-level requests");
         long savedTime=panel.getSavedTime();
         ResetCounts();controller.onChartEvent(EventFixture.CHARTEVENT_OBJECT_CLICK,"Panel-Previous");
         Check(DrawPasses==1 && RedrawCalls==1 && panel.getSavedTime()==savedTime-300,"previous navigation updates saved snapshot in one drawing pass");
@@ -1383,7 +1383,7 @@ public class SplitFormatterFixture {
         Check(panel.isVisible() && !panel.isExpanded() && !panel.isSavedMode(),"initial mode is visible current list");
         ElliotPanelData live=Data("LIVE-A"),saved=Data("SAVED-A",true);
         saved.savedAlertId=42;
-        Check(panel.getSavedAlertId()==0,"live selection has no saved alert owner");
+        Check(panel.isLiveMode() && !panel.isSavedObservationMode() && !panel.isSavedAlertMode() && panel.getSavedAlertId()==0,"live selection has no saved alert owner");
         Check(panel.updateLive(live) && Text("Panel-Title").Contains("現在"),"live data uses current header");
         Check(Objects.ContainsKey("Panel-Row1-TimeFrame") && !Objects.ContainsKey("Panel-DetailTitle"),"live M1 appears in compact list");
         Check(!Objects.ContainsKey("Panel-Previous") && !Objects.ContainsKey("Panel-Live"),"current mode does not show history navigation");
@@ -1392,7 +1392,7 @@ public class SplitFormatterFixture {
         Check(panel.getSelectedTimeFrame()==PERIOD_M1,"row click stores timeframe rather than array index");
         Check(panel.showSaved(saved) && panel.isSavedMode() && panel.isExpanded(),"marker selection opens saved details");
         Check(Text("Panel-DetailLabel12")=="JPY換算" && Text("Panel-DetailValue12")=="—","saved panel adds missing JPY pips field");
-        Check(panel.getSavedAlertId()==42,"saved alert identity is retained separately from bar time");
+        Check(panel.isSavedAlertMode() && !panel.isLiveMode() && !panel.isSavedObservationMode() && panel.getSavedAlertId()==42,"saved alert identity is retained separately from bar time");
         Check(panel.getSelectedTimeFrame()==PERIOD_M5 && !Objects.ContainsKey("Panel-Row1-TimeFrame"),"saved source without M1 falls back to M5 without inventing a row");
         Check(Text("Panel-Title").Contains("保存") && Text("Panel-DetailTitle")=="波動詳細パネル｜M5","same panel switches title, rows and selected details");
         Check(Objects.ContainsKey("Panel-Previous") && Objects.ContainsKey("Panel-Next") && Objects.ContainsKey("Panel-Live"),"saved navigation and current button appear together");

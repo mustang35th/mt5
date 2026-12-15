@@ -1384,7 +1384,7 @@ public class PanelNavigationStub {
     public long savedTime,savedAlertId;public bool savedMode=true;public int selectedTimeFrame=15;
     public bool isSavedMode() { return savedMode; }
     public long getSavedTime() { return savedTime; }
-    public long getSavedAlertId() { return savedAlertId; }
+    public bool isSavedObservationMode() { return savedMode && savedAlertId==0; }
 }
 public class NavigationFixture {
     const int PERIOD_H1=16385;

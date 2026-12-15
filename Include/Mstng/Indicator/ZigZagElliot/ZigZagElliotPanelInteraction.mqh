@@ -84,7 +84,7 @@ private:
             direction = 1;
         }
 
-        if (fromDatabaseAlerts != NULL && fromPanel.getSavedAlertId() > 0) {
+        if (fromDatabaseAlerts != NULL && fromPanel.isSavedAlertMode()) {
             if (direction != 0) {
                 fromDatabaseAlerts.navigatePanel(direction);
             }
