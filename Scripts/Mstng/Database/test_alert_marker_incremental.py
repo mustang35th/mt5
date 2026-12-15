@@ -159,7 +159,8 @@ class IncrementalRuntimeTests(unittest.TestCase):
         show = syntax(method(display_tests.DISPLAY, "showMarker"))
         show = show.replace("this.savedPanel.loadAndShow", "this.loadAndShow")
         load = syntax(method(display_tests.PANEL, "loadAndShow"))
-        load = load.replace("this.findAdjacentMarkerIndex(fromMarkers, ", "this.findAdjacentMarkerIndex(")
+        navigation = syntax(method(display_tests.PANEL, "applyNavigation"))
+        adjacent = syntax(method(display_tests.PANEL, "findAdjacentMarkerIndex"))
         load = load.replace("loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, fromError)", "loadSnapshot(fromMarkers[fromIndex].alertId, snapshot, ref fromError)")
         show = show.replace("this.panel, this.marketContext, error)", "this.panel, this.marketContext, ref error)")
         show += "} bool loadAndShow(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,Reader fromReader,Panel fromPanel,Context fromMarketContext,ref string fromError){" + load
@@ -216,7 +217,8 @@ public class Fixture {
  DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
  bool entryVerticalLineEnabled=true;public bool allRuns;
  Panel panel=new Panel();PanelData savedPanelData=new PanelData();
- int findAdjacentMarkerIndex(int index,int direction){return -1;}
+ int findAdjacentMarkerIndex(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,int fromDirection){''' + adjacent + r'''}
+ void applyNavigation(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex){''' + navigation + r'''}
  string sourceMode="LIVE";
  public long startTime,endTime;int lastUnavailableCount=-1;
  ulong tick=1000;public int redraws;bool failAllocation;
@@ -284,10 +286,14 @@ public class Fixture {
   return "PASS";
  }
  public string RunConnection(){
-  reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=10,barTime=100}};
+  reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=10,barTime=100},
+    new ZigZagElliotAlertHistoryMarker{alertId=11,barTime=160,available=false},
+    new ZigZagElliotAlertHistoryMarker{alertId=12,barTime=220}};
   Check(reader.opens==0,"no eager connection");update(1200,1250,"A");
   Check(reader.opens==1 && reader.closes==0 && readerConnected,"first read keeps connection");
-  showMarker(0);showMarker(0);tick+=60000;update(1260,1310,"A");
+  Check(showMarker(2) && savedPanelData.canPrevious && !savedPanelData.canNext,"last selection skips unavailable previous row");
+  Check(showMarker(0) && !savedPanelData.canPrevious && savedPanelData.canNext,"first selection skips unavailable next row");
+  tick+=60000;update(1260,1310,"A");
   Check(reader.opens==1 && reader.snapshots==2 && reader.closes==0,"list and detail reuse one connection");
   reader.failSnapshot=true;Check(!showMarker(0) && panel.selected==10,"snapshot failure preserves panel");
   Check(reader.closes==1 && !readerConnected && !markerReadState.cacheValid,"snapshot failure closes and invalidates delta state");

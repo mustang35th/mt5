@@ -60,8 +60,7 @@ public:
         this.savedPanelData.allowLive = true;
         this.savedPanelData.title = "M1保存エントリー / " + fromMarketContext.symbolName;
         this.savedPanelData.hint = "前・次：検索対象のM1エントリー / 行選択で詳細 / 現在：最新値へ戻る";
-        this.savedPanelData.canPrevious = this.findAdjacentMarkerIndex(fromMarkers, fromIndex, -1) >= 0;
-        this.savedPanelData.canNext = this.findAdjacentMarkerIndex(fromMarkers, fromIndex, 1) >= 0;
+        this.applyNavigation(fromMarkers, fromIndex);
         fromPanel.showSaved(this.savedPanelData);
 
         return true;
@@ -77,14 +76,23 @@ public:
         }
 
         int index = this.findMarkerIndex(fromMarkers, this.savedPanelData.savedAlertId);
-        this.savedPanelData.canPrevious = index >= 0 && this.findAdjacentMarkerIndex(fromMarkers, index, -1) >= 0;
-        this.savedPanelData.canNext = index >= 0 && this.findAdjacentMarkerIndex(fromMarkers, index, 1) >= 0;
+        this.applyNavigation(fromMarkers, index);
         fromPanel.updateSaved(this.savedPanelData);
     }
 
 private:
     /** 詳細読込に成功した保存分析。現在表示や他の保存表示には反映しない。 */
     ElliotPanelData savedPanelData;
+
+    /**
+     * 初回表示と一覧更新で同じ前後判定を使う。選択行が消えた場合は両方無効にする。
+     */
+    void applyNavigation(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const int fromIndex) {
+        this.savedPanelData.canPrevious = fromIndex >= 0
+            && this.findAdjacentMarkerIndex(fromMarkers, fromIndex, -1) >= 0;
+        this.savedPanelData.canNext = fromIndex >= 0
+            && this.findAdjacentMarkerIndex(fromMarkers, fromIndex, 1) >= 0;
+    }
 };
 
 #endif

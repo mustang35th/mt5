@@ -133,6 +133,7 @@ public class Fixture {
         for name, signature in (
             ("findMarkerIndex", "int findMarkerIndex(Marker[] fromMarkers,long fromAlertId)"),
             ("findAdjacentMarkerIndex", "int findAdjacentMarkerIndex(Marker[] fromMarkers,int fromIndex,int fromDirection)"),
+            ("applyNavigation", "void applyNavigation(Marker[] fromMarkers,int fromIndex)"),
             ("updatePanelNavigation", "void updatePanelNavigation(Marker[] fromMarkers,Panel fromPanel)"),
         ):
             methods += signature + " {" + syntax(method(PANEL, name)) + "}\n"
