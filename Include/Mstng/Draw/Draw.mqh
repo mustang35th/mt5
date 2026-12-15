@@ -16,6 +16,7 @@
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawRoundLines.mqh>
 #include <Mstng\Draw\DrawSymbolName.mqh>
+#include <Mstng\Draw\DrawTodayRate.mqh>
 #include <Mstng\Draw\DrawUpdateTiming.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
@@ -53,7 +54,7 @@ public:
         this.symbolDraw.reset();
 
         this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
-        this.diffJpyLabelCleared = false;
+        this.todayDraw.reset();
         this.timingDraw.reset();
     }
     
@@ -247,57 +248,8 @@ public:
      * 当日レートは分析結果を直接参照し、描画用の全体コピーを省く。
      */
     void drawTodayRate() {
-        color fontColor = clrWhite;
-        string objectName;
-        string text;
-        int fontSize = 30;
-        
         this.symbolDraw.draw(this.infoLabels, this.elliotAll.marketContext.symbolName, this.drawProperties.elliotFontFace);
-        this.infoLabels.update(infoTimeFrame, "TodayRateTimeFrame", clrWhite, fontSize,
-            this.elliotAll.marketContext.timeFrameLabel,
-            DrawZigZagElliotInfoLayout::getWidth(), 0, "", ANCHOR_RIGHT_UPPER);
-        
-        
-        objectName = "High";
-        text = this.elliotAll.todayRate.highLabel;
-        fontSize = 20;
-        
-        this.infoLabels.update(infoHighTitle, "HighTitle", clrLightSkyBlue, fontSize, "H:", 0, 46);
-        this.infoLabels.update(infoHigh, objectName, clrLightSkyBlue, fontSize, text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 46, "", ANCHOR_RIGHT_UPPER);
-        
-        
-        objectName = "Low";
-        text = this.elliotAll.todayRate.lowLabel;
-        
-        this.infoLabels.update(infoLowTitle, "LowTitle", clrLightPink, fontSize, "L:", 0, 76);
-        this.infoLabels.update(infoLow, objectName, clrLightPink, fontSize, text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 76, "", ANCHOR_RIGHT_UPPER);
-        
-        
-        objectName = "Diff";
-        text = this.elliotAll.todayRate.diffLabel;
-        
-        this.infoLabels.update(infoDiffTitle, "DiffTitle", clrKhaki, fontSize, "D:",
-            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 46);
-        this.infoLabels.update(infoDiff, objectName, clrKhaki, fontSize, text,
-            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 46);
-        
-        if (this.elliotAll.todayRate.diffJpy > 0) {
-            this.diffJpyLabelCleared = false;
-            objectName = "DiffJpy";
-            text = this.elliotAll.todayRate.diffJpyLabel;
-            
-            this.infoLabels.update(infoDiffJpyTitle, "DiffJpyTitle", fontColor, fontSize - 5, "D Jpy:",
-                DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 76);
-            this.infoLabels.update(infoDiffJpy, objectName, fontColor, fontSize - 5, text,
-                DrawZigZagElliotInfoLayout::getJpyValueLeftOffset(), 76);
-        } else if (!this.diffJpyLabelCleared) {
-            bool valueCleared = this.infoLabels.remove(infoDiffJpy, "DiffJpy");
-            bool titleCleared = this.infoLabels.remove(infoDiffJpyTitle, "DiffJpyTitle");
-
-            this.diffJpyLabelCleared = valueCleared && titleCleared;
-        }
+        this.todayDraw.draw(this.infoLabels, this.elliotAll.marketContext.timeFrameLabel, this.elliotAll.todayRate);
     }
 
     /**
@@ -306,7 +258,7 @@ public:
      */
     void clearInfoLabels() {
         this.infoLabels.clear();
-        this.diffJpyLabelCleared = false;
+        this.todayDraw.reset();
         this.symbolDraw.reset();
         this.timingDraw.reset();
     }
@@ -402,8 +354,8 @@ private:
     /** チャート右端から共通情報欄までの余白。 */
     int infoRightDistance;
 
-    /** 非表示の円換算値幅ラベルが存在しない、または削除要求が成功した場合true。 */
-    bool diffJpyLabelCleared;
+    /** 当日高安・値幅と時間足の表示。 */
+    DrawTodayRate todayDraw;
 
     /** 銘柄名の色分けと表示位置。 */
     DrawSymbolName symbolDraw;

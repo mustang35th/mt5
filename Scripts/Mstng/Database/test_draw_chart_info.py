@@ -46,10 +46,6 @@ public class Api {
   CORNER_RIGHT_UPPER=1,OBJPROP_ANCHOR=3,OBJPROP_FONT=4,OBJPROP_FONTSIZE=5,OBJPROP_XDISTANCE=6,
   OBJPROP_YDISTANCE=7,OBJPROP_COLOR=8,OBJPROP_TEXT=9,OBJPROP_TOOLTIP=10;
  public class Constant {public const string PREFIX_FIXED="fixed-";}
- public class DrawZigZagElliotInfoLayout {
-  public static int getTimeFontSize(){return 14;}
-  public static int getXDistance(int right,int offset){return right-offset;}
- }
  public const string prefix="fixed-ZigZagElliotInfo";
  public static ulong now=1000;
  public static int finds,writes;
@@ -73,6 +69,8 @@ public class Api {
  }
  public void Check(bool ok,string name){if(!ok)throw new Exception(name);}
 """ + extra + "}\n" + production("DrawInfoLabels") + "".join(production(name) for name in classes)
+    layout = production("DrawZigZagElliotInfoLayout")
+    fixture += layout.replace("    static int ", "    public static int ")
     fixture += r"""
 public class Fixture:Api {
  DrawInfoLabels view=new DrawInfoLabels();
@@ -86,6 +84,29 @@ public class Fixture:Api {
 
 
 class ChartInfoTests(unittest.TestCase):
+    def test_today_rate_jpy_hide_retry_and_return(self):
+        api = r"""
+ public const int clrLightSkyBlue=12,clrLightPink=13,clrKhaki=14;
+ public class TodayRate {
+  public int diffJpy=42;
+  public string highLabel="152.100",lowLabel="151.900",diffLabel="20",diffJpyLabel="42";
+ }
+"""
+        self.assertIn("PASS", exercise(r"""
+  var today=new DrawTodayRate();var rate=new TodayRate();
+  string value=prefix+"DiffJpy",title=value+"Title";
+  today.reset();today.draw(view,"H1",rate);
+  Check(labels[prefix+"TodayRateTimeFrame"]=="H1" && labels[prefix+"High"]=="152.100"
+    && labels[prefix+"Low"]=="151.900" && labels[prefix+"Diff"]=="20","high/low");
+  Check(labels[value]=="42" && labels[title]=="D Jpy:" && positions[value]==348,"JPY");
+  failDelete=title;rate.diffJpy=0;today.draw(view,"H1",rate);
+  Check(!labels.ContainsKey(value) && labels.ContainsKey(title),"partial delete");
+  failDelete="";today.draw(view,"H1",rate);Check(!labels.ContainsKey(title),"retry");
+  finds=0;today.draw(view,"H1",rate);Check(finds==7,"no repeated delete");
+  rate.diffJpy=18;rate.diffJpyLabel="18";today.draw(view,"M5",rate);
+  Check(labels[value]=="18" && labels[title]=="D Jpy:" && labels[prefix+"TodayRateTimeFrame"]=="M5","return");
+""", api, ["DrawTodayRate"]))
+
     def test_diagnostics_survive_idle_and_reset(self):
         self.assertIn("PASS", exercise(r"""
   var timing=new DrawUpdateTiming();var stats=new UpdateTimingStats();
@@ -129,7 +150,7 @@ class ChartInfoTests(unittest.TestCase):
   Check(labels[key]=="xUSDJPY.a [G]" && colors[key]==clrGold,"fallback");
   failWidth=false;symbol.draw(view,"xUSDJPY.a","font");
   Check(labels[key]=="x" && labels[key+1]=="USD" && labels[key+2]=="JPY" && labels[key+3]==".a [G]","parts");
-  Check(colors[key+1]==1 && colors[key+2]==2 && positions[key+2]==240,"currency layout");
+  Check(colors[key+1]==1 && colors[key+2]==2 && positions[key+2]==520,"currency layout");
   int previous=measurements;symbol.draw(view,"xUSDJPY.a","font");
   Check(previous==measurements,"reuse");
   symbol.draw(view,"OTHER","font");
@@ -145,7 +166,7 @@ class ChartInfoTests(unittest.TestCase):
   labels.Remove(key);now=6000;draw("a");Check(labels[key]=="a" && finds==2,"repair at 5s");
   failText=true;draw("b");failText=false;draw("b");
   Check(labels[key]=="b" && finds==3,"retry immediately");
-  view.configure(310,"font");draw("b");Check(positions[key]==310,"move");
+  view.configure(310,"font");draw("b");Check(positions[key]==590,"move");
   now=1;labels.Remove(key);draw("b");Check(labels[key]=="b","clock reset");
   labels["fixed-other"]="untouched";view.clear();
   Check(labels.Count==1 && labels.ContainsKey("fixed-other"),"clear scope");
