@@ -158,11 +158,13 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         normalized = compact(execute)
         analyze = normalized.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount);")
         gate = normalized.index("this.databaseSession.isSaveAllowed(")
-        output = method(self.controller, "processAlert")
-        saved = output.index("this.databaseSession.save(")
-        self.assertEqual(normalized.count("this.processAlert("), 1)
-        self.assertIn("this.processAlert(fromElliotAll,judgment,fromShowEntryBackground,isDatabaseSaveAllowed,background,__FUNCTION__);", normalized)
-        self.assertLess(normalized.index("if(!judgment.result.isAlert)"), normalized.index("this.processAlert("))
+        writer = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
+        output = method(writer, "processAlert")
+        saved = output.index("fromDatabaseSession.save(")
+        self.assertEqual(normalized.count("Mtf3In3AlertOutput::processAlert("), 1)
+        self.assertIn("Mtf3In3AlertOutput::processAlert(this.marketContext,this.config,fromElliotAll,judgment,"
+                      "isDatabaseSaveAllowed,this.databaseSession,this.testerProgress,this.logger,__FUNCTION__);", normalized)
+        self.assertLess(normalized.index("if(!judgment.result.isAlert)"), normalized.index("Mtf3In3AlertOutput::processAlert("))
         self.assertNotIn("this.databaseSession.save(", execute)
         self.assertNotIn(".analyze(", output)
         judgment = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotJudgmentResult.mqh").read_text(encoding="utf-8-sig")
@@ -171,12 +173,12 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertLess(analyze, normalized.index("judgment.capture("))
         self.assertNotIn(".getAlertResult()", output)
         self.assertIn("if(isDatabaseSaveAllowed){judgment.captureAlertText(", normalized)
-        self.assertLess(output.index("fromBackground.applyAlert(fromJudgment.result)"), output.index("Mtf3In3AlertDisplay::draw("))
+        self.assertLess(execute.index("background.applyAlert(judgment.result)"), execute.index("Mtf3In3AlertOutput::processAlert("))
         self.assertLess(analyze, gate)
         self.assertEqual(normalized.count("this.databaseSession.isSaveAllowed("), 1)
         blocks = enclosing_blocks(output, saved)
         database_blocks = [item for item in blocks
-                           if "this.databaseSession.save(" in item[2]]
+                           if "fromDatabaseSession.save(" in item[2]]
         self.assertEqual(1, len(database_blocks))
         opening, end, block = database_blocks[0]
         condition = output[output.rfind("if", 0, opening):opening]
@@ -199,8 +201,8 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertLess(gate, normalized.index("if(!judgment.result.isAlert)"))
         self.assertNotIn("return;", compact(block))
         self.assertNotIn("Mtf3In3AlertCsvWriter", block)
-        self.assertGreater(output.index("this.writeAlertCsv("), end)
-        self.assertIn("Mtf3In3AlertCsvWriter::write(", method(self.controller, "writeAlertCsv"))
+        self.assertGreater(output.index("writeAlertCsv("), end)
+        self.assertIn("Mtf3In3AlertCsvWriter::write(", method(writer, "writeAlertCsv"))
         self.assertLess(output.index("Mtf3In3AlertDisplay::draw("), saved)
         self.assertLess(execute.index("this.canAnalyze("), execute.index("this.restoreAlertSignalCount("))
         self.assertNotIn(FIELD, code_only(method(self.strategy, "analyze")))

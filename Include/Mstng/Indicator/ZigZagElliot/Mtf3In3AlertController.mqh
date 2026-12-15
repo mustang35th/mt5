@@ -14,10 +14,9 @@
 #include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
@@ -41,7 +40,6 @@ public:
         this.testerProgress = NULL;
         this.expertAdvisorMtf3In3 = NULL;
         this.signalCount = NULL;
-        this.alertCsvEnabled = false;
         this.correctionPending = false;
     }
 
@@ -67,7 +65,6 @@ public:
 
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
-        this.alertCsvEnabled = fromConfig.mtf3In3AlertCsvEnabled;
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
@@ -172,11 +169,16 @@ public:
             return background;
         }
 
+        if (fromShowEntryBackground) {
+            background.applyAlert(judgment.result);
+        }
+
         if (isDatabaseSaveAllowed) {
             judgment.captureAlertText(this.expertAdvisorMtf3In3);
         }
 
-        this.processAlert(fromElliotAll, judgment, fromShowEntryBackground, isDatabaseSaveAllowed, background, __FUNCTION__);
+        Mtf3In3AlertOutput::processAlert(this.marketContext, this.config, fromElliotAll, judgment,
+            isDatabaseSaveAllowed, this.databaseSession, this.testerProgress, this.logger, __FUNCTION__);
 
         return background;
     }
@@ -245,9 +247,6 @@ private:
     /** 保存済みアラート回数の復元と照合済みシグナルの管理。 */
     Mtf3In3AlertSignalRestorer signalRestorer;
 
-    /** 検証CSVを出力する場合true。 */
-    bool alertCsvEnabled;
-
     /** ZigZagElliot設定。 */
     ZigZagElliotConfig config;
 
@@ -285,38 +284,6 @@ private:
     void captureCorrection(ElliotAll *fromElliotAll, const ZigZagElliotJudgmentResult &fromJudgment) {
         this.comparisonState.build(fromElliotAll, fromJudgment, this.config);
         this.correctionRecorder.capture(fromElliotAll, fromJudgment, this.comparisonState.panelComparison);
-    }
-
-    /**
-     * 成立したアラートの同じ判定結果を背景・描画・DB・CSVに順番に渡す。
-     * DB保存期間外も描画とCSV出力は行い、ログには呼出元のメソッド名を残す。
-     */
-    void processAlert(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment,
-            const bool fromShowEntryBackground,
-            const bool fromDatabaseSaveAllowed, ElliotEntryBackgroundResult &fromBackground, const string fromMethod) {
-        if (fromShowEntryBackground) {
-            fromBackground.applyAlert(fromJudgment.result);
-        }
-
-        Mtf3In3AlertDisplay::draw(this.marketContext, this.config.entryVerticalLineEnabled,
-            fromElliotAll, fromJudgment, this.logger, fromMethod);
-
-        if (fromDatabaseSaveAllowed) {
-            this.databaseSession.save(fromElliotAll, fromJudgment, this.testerProgress);
-        }
-
-        if (this.alertCsvEnabled) {
-            this.writeAlertCsv(fromElliotAll, fromJudgment.result, fromMethod);
-        }
-    }
-
-    /**
-     * DBの保存可否にかかわらず、有効な検証CSVへ判定結果を出力する。
-     */
-    void writeAlertCsv(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult, const string fromMethod) {
-        if (!Mtf3In3AlertCsvWriter::write(fromElliotAll, fromResult, "ZIGZAG_ELLIOT")) {
-            this.logger.error(fromMethod, "MTF_3in3 alert validation CSV write failed");
-        }
     }
 
     /**
