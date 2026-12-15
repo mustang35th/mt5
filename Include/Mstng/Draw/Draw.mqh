@@ -9,15 +9,12 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Draw\DrawBidAsk.mqh>
+#include <Mstng\Draw\DrawChartInfo.mqh>
 #include <Mstng\Draw\DrawElliot.mqh>
 #include <Mstng\Draw\DrawFiboExpansion.mqh>
 #include <Mstng\Draw\DrawHorizontalLine.mqh>
-#include <Mstng\Draw\DrawInfoLabels.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawRoundLines.mqh>
-#include <Mstng\Draw\DrawSymbolName.mqh>
-#include <Mstng\Draw\DrawTodayRate.mqh>
-#include <Mstng\Draw\DrawTradeTime.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
@@ -51,11 +48,7 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.roundLinesDraw = NULL;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
-        this.symbolDraw.reset();
-
-        this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
-        this.todayDraw.reset();
-        this.timeDraw.reset();
+        this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
     }
     
     /**
@@ -88,7 +81,7 @@ public:
 
         this.infoRightDistance = rightDistance;
         this.invalidateBidAskLabels();
-        this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
+        this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
     }
 
     /**
@@ -204,7 +197,7 @@ public:
      * 分析開始時の気配時刻（JST/サーバー）とJST基準の時差、実行時間を描画する。
      */
     void drawTime() {
-        this.timeDraw.draw(this.infoLabels, this.elliotAll.tradeTimeInfo,
+        this.chartInfo.drawTime(this.elliotAll.tradeTimeInfo,
             this.elliotAll.execTime, this.elliotAll.timerSeconds);
     }
 
@@ -217,7 +210,7 @@ public:
      * @param fromCurrentTick 経過秒の計算に使用する単調増加時刻
      */
     void updateTimingStatus(UpdateTimingStats &fromStats, int fromIntervalSeconds, ulong fromCurrentTick) {
-        this.timeDraw.updateTimingStatus(this.infoLabels, fromStats, fromIntervalSeconds, fromCurrentTick);
+        this.chartInfo.updateTimingStatus(fromStats, fromIntervalSeconds, fromCurrentTick);
     }
 
     /**
@@ -225,8 +218,7 @@ public:
      * 当日レートは分析結果を直接参照し、描画用の全体コピーを省く。
      */
     void drawTodayRate() {
-        this.symbolDraw.draw(this.infoLabels, this.elliotAll.marketContext.symbolName, this.drawProperties.elliotFontFace);
-        this.todayDraw.draw(this.infoLabels, this.elliotAll.marketContext.timeFrameLabel, this.elliotAll.todayRate);
+        this.chartInfo.drawTodayRate(this.elliotAll.marketContext, this.elliotAll.todayRate);
     }
 
     /**
@@ -234,10 +226,7 @@ public:
      * 再初期化時と終了時に、専用の固定接頭辞のオブジェクトだけを削除する。
      */
     void clearInfoLabels() {
-        this.infoLabels.clear();
-        this.todayDraw.reset();
-        this.symbolDraw.reset();
-        this.timeDraw.reset();
+        this.chartInfo.clear();
     }
 
     /**
@@ -319,23 +308,14 @@ private:
     /** 描画対象のElliot全体データ。 */
     ElliotAll *elliotAll;
 
-    /** 時計・実行時間の表示。 */
-    DrawTradeTime timeDraw;
-
     /** レートラベルの差分描画と表示状態。 */
     DrawBidAsk bidAskDraw;
 
-    /** 右上情報欄の差分描画。 */
-    DrawInfoLabels infoLabels;
+    /** 銘柄・当日レート・時計の固定情報欄。 */
+    DrawChartInfo chartInfo;
 
     /** チャート右端から共通情報欄までの余白。 */
     int infoRightDistance;
-
-    /** 当日高安・値幅と時間足の表示。 */
-    DrawTodayRate todayDraw;
-
-    /** 銘柄名の色分けと表示位置。 */
-    DrawSymbolName symbolDraw;
 
     /**
      * 対象時間足ではラウンドラインを再利用し、対象外では既存の線を消去する。

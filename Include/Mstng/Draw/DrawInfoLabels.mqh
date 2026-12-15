@@ -60,6 +60,13 @@ public:
     }
 
     /**
+     * 銘柄名の幅をラベルと同じフォントで計測するために返す。
+     */
+    string getFontFace() {
+        return this.fontFace;
+    }
+
+    /**
      * 指定したラベルの座標や色を次回の描画で再設定する。
      */
     void invalidate(const int fromIndex) {

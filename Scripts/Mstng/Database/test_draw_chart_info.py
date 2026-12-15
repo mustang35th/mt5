@@ -25,7 +25,7 @@ def production(name):
     return re.sub(r"(\w+) (\w+)\[(\w+)\];", r"\1[] \2=new \1[\3];", body)
 
 
-def exercise(program, extra="", classes=()):
+def exercise(program, classes=()):
     source = (DRAW / "DrawInfoLabels.mqh").read_text(encoding="utf-8-sig")
     fields = re.search(r"enum ElliotInfoLabelIndex\s*\{([^}]+)\}", source)[1].split(",")
     slots = ",".join(f"{key.strip()}={i}" for i, key in enumerate(fields))
@@ -70,7 +70,34 @@ public class Api {
   if(prop==OBJPROP_TOOLTIP)tips[name]=value;return true;
  }
  public void Check(bool ok,string name){if(!ok)throw new Exception(name);}
-""" + extra + "}\n" + production("DrawInfoLabels") + "".join(production(name) for name in classes)
+ public class MarketContext {public string symbolName="xUSDJPY.a",timeFrameLabel="M5";}
+ public class TradeTimeInfo {
+  public string jstTime="2026/12/15 03:00:00",serverTime="2026/12/14 20:00:00";
+  public int jstOffsetHour=7;
+ }
+ public class TimeUtil {public static string formatYyyymmddhhmiss(string time){return time;}}
+ public const int clrLightSkyBlue=12,clrLightPink=13,clrKhaki=14;
+ public class TodayRate {
+  public int diffJpy=42;
+  public string highLabel="152.100",lowLabel="151.900",diffLabel="20",diffJpyLabel="42";
+ }
+ public const int clrGold=9,SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+ public class SymbolNameInfoAll {
+  public void setGmo(){}
+  public bool isUniqueTarget(string s){return s.Contains("USDJPY");}
+ }
+ public class ConstantCurrency { public static int getColor(string s){return s=="USD"?1:2;} }
+ public static bool failWidth;
+ public static int measurements;
+ public bool SymbolInfoString(string name,int prop,ref string value){value=prop==1?"USD":"JPY";return true;}
+ public bool TextSetFont(string font,int size){return true;}
+ public bool TextGetSize(string s,ref uint w,ref uint h){measurements++;w=(uint)s.Length*10;return !failWidth;}
+ public string IntegerToString(int i){return i.ToString();}
+ public string StringSubstr(string s,int start){return s.Substring(start);}
+ public string StringSubstr(string s,int start,int length){return s.Substring(start,length);}
+ public int StringFind(string s,string piece){return s.IndexOf(piece);}
+ public int StringLen(string s){return s.Length;}
+""" + "}\n" + production("DrawInfoLabels") + "".join(production(name) for name in classes)
     layout = production("DrawZigZagElliotInfoLayout")
     fixture += layout.replace("    static int ", "    public static int ")
     fixture += r"""
@@ -86,14 +113,27 @@ public class Fixture:Api {
 
 
 class ChartInfoTests(unittest.TestCase):
+    def test_combined_display_and_cleanup(self):
+        self.assertIn("PASS", exercise(r"""
+  labels["other"]="untouched";
+  var chart=new DrawChartInfo();var market=new MarketContext();var rate=new TodayRate();
+  var time=new TradeTimeInfo();
+  Action render=()=>{chart.drawTodayRate(market,rate);chart.drawTime(time,21,20);};
+  chart.configure(10,"font");render();
+  Check(labels.Count==20 && positions[prefix+"TodayRateSymbol1"]==280,"all 19 labels");
+  int count=measurements;writes=0;render();
+  Check(writes==0 && count==measurements,"unchanged");
+  chart.configure(40,"font");render();
+  Check(positions[prefix+"TodayRateSymbol1"]==310 && positions[prefix+"High"]==188
+    && positions[prefix+"SysdateJST"]==280,"layout refresh");
+  chart.updateTimingStatus(new UpdateTimingStats(),20,2000);
+  chart.clear();chart.clear();
+  Check(labels.Count==1 && labels["other"]=="untouched","scoped repeat cleanup");
+  render();
+  Check(labels.Count==20 && measurements>count && labels[prefix+"execTime"]=="[21ms]<20s>","fresh state");
+""", ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime", "DrawTodayRate", "DrawSymbolName", "DrawChartInfo"]))
+
     def test_analysis_clock_and_timer_only_update(self):
-        api = r"""
- public class TradeTimeInfo {
-  public string jstTime="2026/12/15 03:00:00",serverTime="2026/12/14 20:00:00";
-  public int jstOffsetHour=7;
- }
- public class TimeUtil {public static string formatYyyymmddhhmiss(string time){return time;}}
-"""
         self.assertIn("PASS", exercise(r"""
   var clock=new DrawTradeTime();var time=new TradeTimeInfo();
   clock.reset();clock.draw(view,time,35,20);
@@ -106,16 +146,9 @@ class ChartInfoTests(unittest.TestCase):
   Check(labels[prefix+"execTime"]=="[35ms]<20s> 更新--","last execution retained");
   time.jstOffsetHour=-1;clock.draw(view,time,12,10);
   Check(labels[prefix+"ServerOffset"]=="(+1h)" && labels[prefix+"execTime"]=="[12ms]<10s> 更新--","next analysis");
-""", api, ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime"]))
+""", ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime"]))
 
     def test_today_rate_jpy_hide_retry_and_return(self):
-        api = r"""
- public const int clrLightSkyBlue=12,clrLightPink=13,clrKhaki=14;
- public class TodayRate {
-  public int diffJpy=42;
-  public string highLabel="152.100",lowLabel="151.900",diffLabel="20",diffJpyLabel="42";
- }
-"""
         self.assertIn("PASS", exercise(r"""
   var today=new DrawTodayRate();var rate=new TodayRate();
   string value=prefix+"DiffJpy",title=value+"Title";
@@ -129,7 +162,7 @@ class ChartInfoTests(unittest.TestCase):
   finds=0;today.draw(view,"H1",rate);Check(finds==7,"no repeated delete");
   rate.diffJpy=18;rate.diffJpyLabel="18";today.draw(view,"M5",rate);
   Check(labels[value]=="18" && labels[title]=="D Jpy:" && labels[prefix+"TodayRateTimeFrame"]=="M5","return");
-""", api, ["DrawTodayRate"]))
+""", ["DrawTodayRate"]))
 
     def test_diagnostics_survive_idle_and_reset(self):
         self.assertIn("PASS", exercise(r"""
@@ -149,24 +182,6 @@ class ChartInfoTests(unittest.TestCase):
 """, classes=["UpdateTimingStats", "DrawUpdateTiming"]))
 
     def test_symbol_parts_colors_and_measurement_retry(self):
-        api = r"""
- public const int clrGold=9,SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
- public class SymbolNameInfoAll {
-  public void setGmo(){}
-  public bool isUniqueTarget(string s){return s.Contains("USDJPY");}
- }
- public class ConstantCurrency { public static int getColor(string s){return s=="USD"?1:2;} }
- public static bool failWidth;
- public static int measurements;
- public bool SymbolInfoString(string name,int prop,ref string value){value=prop==1?"USD":"JPY";return true;}
- public bool TextSetFont(string font,int size){return true;}
- public bool TextGetSize(string s,ref uint w,ref uint h){measurements++;w=(uint)s.Length*10;return !failWidth;}
- public string IntegerToString(int i){return i.ToString();}
- public string StringSubstr(string s,int start){return s.Substring(start);}
- public string StringSubstr(string s,int start,int length){return s.Substring(start,length);}
- public int StringFind(string s,string piece){return s.IndexOf(piece);}
- public int StringLen(string s){return s.Length;}
-"""
         self.assertIn("PASS", exercise(r"""
   var symbol=new DrawSymbolName();
   string key=prefix+"TodayRateSymbol";
@@ -179,7 +194,7 @@ class ChartInfoTests(unittest.TestCase):
   Check(previous==measurements,"reuse");
   symbol.draw(view,"OTHER","font");
   Check(labels[key]=="OTHER" && labels[key+1]==" " && labels[key+3]==" ","unmatched");
-""", api, ["DrawSymbolName"]))
+""", ["DrawSymbolName"]))
 
     def test_diff_updates_and_repair(self):
         self.assertIn("PASS", exercise(r"""
@@ -209,8 +224,9 @@ class ChartInfoTests(unittest.TestCase):
         ])
         for field in ("infoLabelReady", "infoLabelTexts", "infoLabelTooltips"):
             self.assertIn(field + "[infoLabelCount]", source)
-        source = (DRAW / "Draw.mqh").read_text(encoding="utf-8-sig")
-        self.assertNotRegex(source, r"infoLabels\.update\(\d+")
+        for name in ("DrawTodayRate", "DrawTradeTime", "DrawUpdateTiming", "DrawSymbolName"):
+            source = (DRAW / (name + ".mqh")).read_text(encoding="utf-8-sig")
+            self.assertNotRegex(source, r"fromLabels\.update\(\d+")
         source = (DRAW / "DrawSymbolName.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("{infoSymbolPrefix, infoSymbolBase, infoSymbolQuote, infoSymbolSuffix}", source)
 
