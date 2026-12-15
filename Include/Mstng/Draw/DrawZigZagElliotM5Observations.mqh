@@ -549,17 +549,8 @@ private:
                 && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
             bool rebuilt = fromSelectedIndex >= 0
                 && this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
-            bool previous = this.savedPanelCache.data.canPrevious;
-            bool next = this.savedPanelCache.data.canNext;
-            string hint = this.savedPanelCache.data.hint;
-
-            this.updatePanelNavigation(fromRecords);
-            if (fromSelectedIndex < 0) {
-                this.savedPanelCache.data.hint += " / 選択時刻は表示範囲外、または読込待ち";
-            }
-
-            if (rebuilt || previous != this.savedPanelCache.data.canPrevious
-                    || next != this.savedPanelCache.data.canNext || hint != this.savedPanelCache.data.hint) {
+            bool navigationChanged = this.updatePanelNavigation(fromRecords, fromSelectedIndex < 0);
+            if (rebuilt || navigationChanged) {
                 this.panel.updateSaved(this.savedPanelCache.data);
             }
         }
@@ -729,18 +720,14 @@ private:
     /**
      * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
      */
-    void updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[]) {
+    bool updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[], const bool fromOutside = false) {
         M5ObservationNavigationResult navigation;
         M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
             ChartPeriod(this.chartId), this.markerHits, this.hourRepresentatives,
             this.panel.getSavedCorrectionFilter(), navigation);
 
-        this.savedPanelCache.data.canPrevious = navigation.canPrevious;
-        this.savedPanelCache.data.canNext = navigation.canNext;
-        this.savedPanelCache.data.hint = navigation.hint;
-        if (this.savedPanelCache.isDetailPending()) {
-            this.savedPanelCache.data.hint = "詳細取得待ち / " + navigation.hint;
-        }
+        return this.savedPanelCache.updateNavigation(navigation.canPrevious, navigation.canNext,
+            navigation.hint, fromOutside);
     }
 
     /**

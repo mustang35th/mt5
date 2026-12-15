@@ -193,7 +193,7 @@ def saved_panel_cache_fixture(data_type="ElliotPanelData"):
         "prepareSavedPanelData", "invalidateSavedPanel",
     )).replace("ENUM_TIMEFRAMES", "int")
     source = DRAWER.with_name("M5ObservationPanelCache.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("prepare", "invalidate", "isDetailPending", "setDetailSource")).replace("ENUM_TIMEFRAMES", "int")
+    methods = extracted_methods(source, ("prepare", "invalidate", "isDetailPending", "setDetailSource", "updateNavigation")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("M5ObservationDetailSource *", "M5ObservationDetailSource ").replace(
         "M5ObservationHistoryRecord detail;", "var detail = new M5ObservationHistoryRecord();")
     return ('M5ObservationPanelCache savedPanelCache=new M5ObservationPanelCache();\n'

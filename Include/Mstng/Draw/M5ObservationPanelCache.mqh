@@ -17,7 +17,7 @@
  */
 class M5ObservationPanelCache {
 public:
-    /** 表示データ。呼出側は前後ボタンと案内文のみ更新し、全体の複製を避ける。 */
+    /** 表示データ。表示先に直接渡し、全体の複製を避ける。 */
     ElliotPanelData data;
 
     /**
@@ -83,6 +83,32 @@ public:
         this.savedPanelPeriod = fromPeriod;
         this.savedPanelDigits = fromDigits;
         this.savedPanelReady = !this.detailPending;
+
+        return true;
+    }
+
+    /**
+     * 前後ボタンと案内文を反映し、直前の状態から変わった場合trueを返す。
+     * 選択が範囲外でも観測本体は保持し、案内は毎回元の文から組み立てる。
+     */
+    bool updateNavigation(const bool fromCanPrevious, const bool fromCanNext,
+            const string fromHint, const bool fromOutside) {
+        string hint = fromHint;
+        if (this.isDetailPending()) {
+            hint = "詳細取得待ち / " + hint;
+        }
+        if (fromOutside) {
+            hint += " / 選択時刻は表示範囲外、または読込待ち";
+        }
+
+        if (this.data.canPrevious == fromCanPrevious && this.data.canNext == fromCanNext
+                && this.data.hint == hint) {
+            return false;
+        }
+
+        this.data.canPrevious = fromCanPrevious;
+        this.data.canNext = fromCanNext;
+        this.data.hint = hint;
 
         return true;
     }

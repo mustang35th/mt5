@@ -82,7 +82,7 @@ public class Fixture : MqlApi {
  string chartSymbol="EURUSD";
  string ChartSymbol(long chart){return chartSymbol;}int ChartPeriod(long chart){return period;}
  bool canNext;
- void updatePanelNavigation(M5ObservationHistoryRecord[] rows){savedPanelCache.data.canNext=canNext;savedPanelCache.data.hint="navigate";}
+ bool updatePanelNavigation(M5ObservationHistoryRecord[] rows,bool outside=false){return savedPanelCache.updateNavigation(false,canNext,"navigate",outside);}
  bool onMouseMove(int x,int y,M5ObservationHistoryRecord[] rows,bool refresh=false){return hoverChanged;}
  static int waveColor(int frame){return frame;}
  int CopyRates(string symbol,int frame,long start,long end,ref MqlRates[] rates){
@@ -273,7 +273,12 @@ public class Fixture : MqlApi {
   int before=ElliotPanelSavedAdapter.builds;
   invalidateSavedPanel();draw(new[]{rows[1]},"outside",5);
   Check(savedPanelCache.data.savedTime==3600 && ElliotPanelSavedAdapter.builds==before,"outside range retains selected snapshot");
-  rows[0].id=2;draw(rows,"ready",5);Check(savedPanelCache.data.id==2 && ElliotPanelSavedAdapter.builds==before+1,"returning record rebuilds pending cache");
+  int outsideUpdates=panel.updates;
+  draw(new[]{rows[1]},"outside",5);
+  Check(panel.updates==outsideUpdates && savedPanelCache.data.hint=="navigate / 選択時刻は表示範囲外、または読込待ち","outside hint stays stable");
+  rows[0].id=2;draw(rows,"ready",5);
+  Check(savedPanelCache.data.hint=="navigate","return clears outside hint");
+  Check(savedPanelCache.data.id==2 && ElliotPanelSavedAdapter.builds==before+1,"returning record rebuilds pending cache");
   showRecord(rows,1,5);before=ElliotPanelSavedAdapter.builds;
   draw(rows,"ready",5);Check(ElliotPanelSavedAdapter.builds==before,"new selection is cached");
   period=PERIOD_H1;draw(rows,"ready",5);Check(ElliotPanelSavedAdapter.builds==before+1,"timeframe switch rebuilds");
@@ -294,6 +299,7 @@ public class Fixture : MqlApi {
   draw(rows,"ready",3);draw(rows,"ready",3);
   Check(details.calls==1 && savedPanelCache.data.id==rows[1].id+10,"selected detail cached");
   details.fail=true;invalidateSavedPanel(3900,4200);draw(rows,"ready",3);
+  Check(savedPanelCache.data.hint=="詳細取得待ち / navigate","retry adds detail hint");
   Check(details.calls==2 && savedPanelCache.isDetailPending() && savedPanelCache.data.id==rows[1].id,"failed detail replaces old values");
   details.fail=false;draw(rows,"ready",3);
   Check(details.calls==3 && !savedPanelCache.isDetailPending() && savedPanelCache.data.id==rows[1].id+10,"retry recovers");
