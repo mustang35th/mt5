@@ -137,6 +137,42 @@ public class Fixture : Api {
 ''')
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
 
+    def test_round_lines_reuse_context_and_retry_failed_cleanup(self):
+        source = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        draw = method(source, 'drawRoundLines').replace('ENUM_TIMEFRAMES', 'int').replace('NULL', 'null')
+        clear = method(source, 'clearRoundLines').replace('delete this.roundLinesDraw;', '').replace('NULL', 'null')
+        fixture = r'''
+public class Fixture {
+ const int PERIOD_H1=16385,PERIOD_H4=16388,PERIOD_D1=16408,PERIOD_W1=32769,PERIOD_MN1=49153;
+ class Market {public int timeFrame;}
+ class Analysis {public Market marketContext;}
+ class DrawRoundLines {
+  public Market market;public int draws;public bool fail;
+  public DrawRoundLines(Market value){market=value;}
+  public void setMarketContext(Market value){market=value;}
+  public void draw(){draws++;}
+  public bool clear(){return !fail;}
+ }
+ Analysis elliotAll=new Analysis();
+ DrawRoundLines roundLinesDraw;
+ bool clearRoundLines(){''' + clear + r'''}
+ void drawRoundLines(){''' + draw + r'''}
+ public string Run(){
+  DrawRoundLines first=null;
+  foreach(int frame in new[]{1,5,15,PERIOD_H1,PERIOD_H4,PERIOD_D1,PERIOD_W1,PERIOD_MN1}){
+   elliotAll.marketContext=new Market{timeFrame=frame};drawRoundLines();
+   if(first==null)first=roundLinesDraw;
+   if(first!=roundLinesDraw || first.market!=elliotAll.marketContext)throw new System.Exception("reuse");
+  }
+  first.fail=true;elliotAll.marketContext.timeFrame=16386;drawRoundLines();
+  if(first!=roundLinesDraw || first.draws!=8)throw new System.Exception("retain failed cleanup");
+  first.fail=false;drawRoundLines();
+  if(roundLinesDraw!=null)throw new System.Exception("cleanup retry");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
     def test_production_phase_boundaries_and_flush(self):
         controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         draw = method((DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig'), 'drawAll')

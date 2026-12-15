@@ -147,23 +147,7 @@ public:
         this.invalidateBidAskLabels();
         WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
         
-        if (this.elliotAll.marketContext.timeFrame <= PERIOD_H1
-                || this.elliotAll.marketContext.timeFrame == PERIOD_H4
-                || this.elliotAll.marketContext.timeFrame == PERIOD_D1
-                || this.elliotAll.marketContext.timeFrame == PERIOD_W1
-                || this.elliotAll.marketContext.timeFrame == PERIOD_MN1) {
-            if (this.roundLinesDraw == NULL) {
-                this.roundLinesDraw = new DrawRoundLines(this.elliotAll.marketContext);
-            } else {
-                this.roundLinesDraw.setMarketContext(this.elliotAll.marketContext);
-            }
-
-            if (this.roundLinesDraw != NULL) {
-                this.roundLinesDraw.draw();
-            }
-        } else {
-            this.clearRoundLines();
-        }
+        this.drawRoundLines();
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
 
         this.zigZagDraw.draw(this.elliotAll);
@@ -675,6 +659,28 @@ private:
 
     /** 銘柄名の各部分を描く情報欄左端からの距離。 */
     int symbolLabelOffsets[4];
+
+    /**
+     * 対象時間足ではラウンドラインを再利用し、対象外では既存の線を消去する。
+     */
+    void drawRoundLines() {
+        ENUM_TIMEFRAMES timeFrame = this.elliotAll.marketContext.timeFrame;
+        if (timeFrame > PERIOD_H1 && timeFrame != PERIOD_H4 && timeFrame != PERIOD_D1
+                && timeFrame != PERIOD_W1 && timeFrame != PERIOD_MN1) {
+            this.clearRoundLines();
+            return;
+        }
+
+        if (this.roundLinesDraw == NULL) {
+            this.roundLinesDraw = new DrawRoundLines(this.elliotAll.marketContext);
+        } else {
+            this.roundLinesDraw.setMarketContext(this.elliotAll.marketContext);
+        }
+
+        if (this.roundLinesDraw != NULL) {
+            this.roundLinesDraw.draw();
+        }
+    }
 
     /**
      * 銘柄名を通貨固有色で分け、GMO対象には末尾へ金色の[G]を付ける。
