@@ -8,8 +8,6 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
-#include <Mstng\Constant\ConstantCurrency.mqh>
-#include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\DrawBidAsk.mqh>
 #include <Mstng\Draw\DrawElliot.mqh>
 #include <Mstng\Draw\DrawFiboExpansion.mqh>
@@ -17,6 +15,7 @@
 #include <Mstng\Draw\DrawInfoLabels.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawRoundLines.mqh>
+#include <Mstng\Draw\DrawSymbolName.mqh>
 #include <Mstng\Draw\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\DrawZigZag.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
@@ -50,7 +49,7 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.roundLinesDraw = NULL;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
-        this.symbolLabelName = "";
+        this.symbolDraw.reset();
 
         this.infoLabels.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
         this.diffJpyLabelCleared = false;
@@ -279,7 +278,7 @@ public:
         string text;
         int fontSize = 30;
         
-        this.drawSymbolName();
+        this.symbolDraw.draw(this.infoLabels, this.elliotAll.marketContext.symbolName, this.drawProperties.elliotFontFace);
         this.infoLabels.update(infoTimeFrame, "TodayRateTimeFrame", clrWhite, fontSize,
             this.elliotAll.marketContext.timeFrameLabel,
             DrawZigZagElliotInfoLayout::getWidth(), 0, "", ANCHOR_RIGHT_UPPER);
@@ -334,7 +333,7 @@ public:
     void clearInfoLabels() {
         this.infoLabels.clear();
         this.diffJpyLabelCleared = false;
-        this.symbolLabelName = "";
+        this.symbolDraw.reset();
         this.resetUpdateTimingDisplay();
     }
 
@@ -459,20 +458,8 @@ private:
     /** 非表示の円換算値幅ラベルが存在しない、または削除要求が成功した場合true。 */
     bool diffJpyLabelCleared;
 
-    /** 通貨別の文字列・色・位置を確定した銘柄名。 */
-    string symbolLabelName;
-
-    /** 銘柄名とGMO対象の目印を説明するツールチップ。 */
-    string symbolLabelTooltip;
-
-    /** 銘柄の接頭辞・基軸通貨・決済通貨・GMO目印を含む接尾辞。 */
-    string symbolLabelTexts[4];
-
-    /** 銘柄名の各部分に対応する表示色。 */
-    color symbolLabelColors[4];
-
-    /** 銘柄名の各部分を描く情報欄左端からの距離。 */
-    int symbolLabelOffsets[4];
+    /** 銘柄名の色分けと表示位置。 */
+    DrawSymbolName symbolDraw;
 
     /**
      * 対象時間足ではラウンドラインを再利用し、対象外では既存の線を消去する。
@@ -550,129 +537,6 @@ private:
         }
 
         WaveDrawTiming::mark(fromTiming, waveDrawApply);
-    }
-
-    /**
-     * 銘柄名を通貨固有色で分け、GMO対象には末尾へ金色の[G]を付ける。
-     * 文字幅と通貨情報は銘柄変更時だけ取得し、取得失敗時は再試行する。
-     */
-    void drawSymbolName() {
-        const int indices[4] = {infoSymbolPrefix, infoSymbolBase, infoSymbolQuote, infoSymbolSuffix};
-        string symbolName = this.elliotAll.marketContext.symbolName;
-        if (this.symbolLabelName != symbolName) {
-            this.prepareSymbolLabelLayout(symbolName);
-            for (int i = 0; i < 4; i++) {
-                this.infoLabels.invalidate(indices[i]);
-            }
-        }
-
-        for (int i = 0; i < 4; i++) {
-            int cacheIndex = indices[i];
-            string objectName = "TodayRateSymbol";
-            if (i > 0) {
-                objectName += IntegerToString(i);
-            }
-
-            // 空文字ではMT5の既定文字が出るため、空の部分には空白を設定する。
-            string text = this.symbolLabelTexts[i];
-            if (text == "") {
-                text = " ";
-            }
-
-            this.infoLabels.update(cacheIndex, objectName, this.symbolLabelColors[i], 30,
-                text, this.symbolLabelOffsets[i], 0, this.symbolLabelTooltip);
-        }
-    }
-
-    /**
-     * GMO対象判定と銘柄名の通貨部分・各文字の開始位置を保持する。
-     * 分割できない銘柄は元の名前を金色で表示する。
-     *
-     * @param fromSymbolName 接頭辞・接尾辞を含む元の銘柄名。
-     */
-    void prepareSymbolLabelLayout(const string fromSymbolName) {
-        this.symbolLabelName = "";
-        for (int i = 0; i < 4; i++) {
-            this.symbolLabelTexts[i] = "";
-            this.symbolLabelColors[i] = clrGold;
-            this.symbolLabelOffsets[i] = 0;
-        }
-
-        SymbolNameInfoAll symbolNameInfoAll;
-        symbolNameInfoAll.setGmo();
-        string gmoSuffix = "";
-        this.symbolLabelTooltip = fromSymbolName;
-        if (symbolNameInfoAll.isUniqueTarget(fromSymbolName)) {
-            gmoSuffix = " [G]";
-            this.symbolLabelTooltip += "\n[G]: GMO対象通貨ペア（メールと共通の登録一覧）";
-        }
-
-        string displaySymbolName = fromSymbolName + gmoSuffix;
-        this.symbolLabelTexts[0] = displaySymbolName;
-        string baseCurrency = "";
-        string quoteCurrency = "";
-        if (!SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_BASE, baseCurrency)
-                || !SymbolInfoString(fromSymbolName, SYMBOL_CURRENCY_PROFIT, quoteCurrency)) {
-            return;
-        }
-
-        StringToUpper(baseCurrency);
-        StringToUpper(quoteCurrency);
-        if (baseCurrency == "" || quoteCurrency == "") {
-            return;
-        }
-
-        string normalizedSymbol = fromSymbolName;
-        StringToUpper(normalizedSymbol);
-        int pairPosition = StringFind(normalizedSymbol, baseCurrency + quoteCurrency);
-        if (pairPosition < 0) {
-            this.symbolLabelName = fromSymbolName;
-
-            return;
-        }
-
-        int positions[4];
-        positions[0] = 0;
-        positions[1] = pairPosition;
-        positions[2] = positions[1] + StringLen(baseCurrency);
-        positions[3] = positions[2] + StringLen(quoteCurrency);
-        int offsets[4] = {0, 0, 0, 0};
-        if (!TextSetFont(this.drawProperties.elliotFontFace, -300)) {
-            return;
-        }
-
-        for (int i = 1; i < 4; i++) {
-            if (positions[i] == 0) {
-                continue;
-            }
-
-            uint textWidth = 0;
-            uint textHeight = 0;
-            if (!TextGetSize(StringSubstr(displaySymbolName, 0, positions[i]), textWidth, textHeight)
-                    || textWidth == 0) {
-                return;
-            }
-
-            offsets[i] = (int)textWidth;
-        }
-
-        for (int i = 0; i < 3; i++) {
-            this.symbolLabelTexts[i] = "";
-            if (positions[i + 1] > positions[i]) {
-                this.symbolLabelTexts[i] = StringSubstr(displaySymbolName, positions[i], positions[i + 1] - positions[i]);
-            }
-
-            this.symbolLabelOffsets[i] = offsets[i];
-        }
-
-        if (positions[3] < StringLen(displaySymbolName)) {
-            this.symbolLabelTexts[3] = StringSubstr(displaySymbolName, positions[3]);
-        }
-
-        this.symbolLabelOffsets[3] = offsets[3];
-        this.symbolLabelColors[1] = ConstantCurrency::getColor(baseCurrency);
-        this.symbolLabelColors[2] = ConstantCurrency::getColor(quoteCurrency);
-        this.symbolLabelName = fromSymbolName;
     }
 
     /**

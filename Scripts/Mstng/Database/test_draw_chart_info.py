@@ -13,6 +13,12 @@ def production(name):
     body = csharp_class(DRAW / (name + ".mqh"), name)
     body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
+    body = re.sub(r"int (\w+)\[4\] =", r"int[] \1 =", body)
+    body = body.replace("SymbolNameInfoAll symbolNameInfoAll;", "var symbolNameInfoAll=new SymbolNameInfoAll();")
+    for name in ("baseCurrency", "quoteCurrency", "textWidth", "textHeight"):
+        body = body.replace(", " + name + ")", ", ref " + name + ")")
+    body = body.replace(", textWidth, ref textHeight)", ", ref textWidth, ref textHeight)")
+    body = re.sub(r"StringToUpper\((\w+)\);", r"\1=\1.ToUpperInvariant();", body)
     return re.sub(r"(\w+) (\w+)\[(\w+)\];", r"\1[] \2=new \1[\3];", body)
 
 
@@ -68,6 +74,39 @@ public class Fixture:Api {
 
 
 class ChartInfoTests(unittest.TestCase):
+    def test_symbol_parts_colors_and_measurement_retry(self):
+        api = r"""
+ public const int clrGold=9,SYMBOL_CURRENCY_BASE=1,SYMBOL_CURRENCY_PROFIT=2;
+ public class SymbolNameInfoAll {
+  public void setGmo(){}
+  public bool isUniqueTarget(string s){return s.Contains("USDJPY");}
+ }
+ public class ConstantCurrency { public static int getColor(string s){return s=="USD"?1:2;} }
+ public static bool failWidth;
+ public static int measurements;
+ public bool SymbolInfoString(string name,int prop,ref string value){value=prop==1?"USD":"JPY";return true;}
+ public bool TextSetFont(string font,int size){return true;}
+ public bool TextGetSize(string s,ref uint w,ref uint h){measurements++;w=(uint)s.Length*10;return !failWidth;}
+ public string IntegerToString(int i){return i.ToString();}
+ public string StringSubstr(string s,int start){return s.Substring(start);}
+ public string StringSubstr(string s,int start,int length){return s.Substring(start,length);}
+ public int StringFind(string s,string piece){return s.IndexOf(piece);}
+ public int StringLen(string s){return s.Length;}
+"""
+        self.assertIn("PASS", exercise(r"""
+  var symbol=new DrawSymbolName();
+  string key=prefix+"TodayRateSymbol";
+  failWidth=true;symbol.draw(view,"xUSDJPY.a","font");
+  Check(labels[key]=="xUSDJPY.a [G]" && colors[key]==clrGold,"fallback");
+  failWidth=false;symbol.draw(view,"xUSDJPY.a","font");
+  Check(labels[key]=="x" && labels[key+1]=="USD" && labels[key+2]=="JPY" && labels[key+3]==".a [G]","parts");
+  Check(colors[key+1]==1 && colors[key+2]==2 && positions[key+2]==240,"currency layout");
+  int previous=measurements;symbol.draw(view,"xUSDJPY.a","font");
+  Check(previous==measurements,"reuse");
+  symbol.draw(view,"OTHER","font");
+  Check(labels[key]=="OTHER" && labels[key+1]==" " && labels[key+3]==" ","unmatched");
+""", api, ["DrawSymbolName"]))
+
     def test_diff_updates_and_repair(self):
         self.assertIn("PASS", exercise(r"""
   string key=prefix+"execTime";
@@ -98,6 +137,7 @@ class ChartInfoTests(unittest.TestCase):
             self.assertIn(field + "[infoLabelCount]", source)
         source = (DRAW / "Draw.mqh").read_text(encoding="utf-8-sig")
         self.assertNotRegex(source, r"infoLabels\.update\(\d+")
+        source = (DRAW / "DrawSymbolName.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("{infoSymbolPrefix, infoSymbolBase, infoSymbolQuote, infoSymbolSuffix}", source)
 
 
