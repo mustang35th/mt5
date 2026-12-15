@@ -18,22 +18,67 @@ class SettingsTests(unittest.TestCase):
             self.assertIn(f'fromConfig.{key} = {key};', method(indicator, 'applyAlertSettings'))
         self.assertIn('this.testerAnalysisCsvEnabled = fromConfig.testerAnalysisCsvEnabled;',
                       method(analysis, 'initialize'))
+        output = (DIRECTORY / 'ElliotAnalysisCsvOutput.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.csvOutput.initializeOutput(this.marketContext, this.timerMode, this.testerAnalysisCsvEnabled,',
+                      method(analysis, 'initializeOutput'))
+        self.assertIn('this.csvOutput.writeCsv(this.results.getElliotAll(),', method(analysis, 'writeCsv'))
         fixture = r'''
+using System;
 public class Fixture {
- bool timerMode, testerAnalysisCsvEnabled, fileInitialized;
- int opens;
- bool openFile(){opens++;fileInitialized=true;return true;}
- bool initializeOutput(){
-''' + method(analysis, 'initializeOutput') + r'''
+ const int PERIOD_D1=16408,PERIOD_W1=32769,PERIOD_MN1=49153,CSV_FILE_WRITE_MODE_OVERWRITE=1;
+ bool fileInitialized,failOpen,failWrite;
+ int timeFrame,logStartTimeFrame,opens,closes,writes,errors;
+ Fixture elliotAllFile {get{return this;}}
+ bool isAnalysisSucceeded;
+ void error(string name,string message){errors++;}
+ void setupMultiTimeFrameSameFolder(string path,Fixture context,int start,bool common,string separator,bool header,bool shared,int mode){
+  if(path!="Logs\\ElliotAllStochasticMainOrderTrade" || !common || separator!="," || !header || !shared || mode!=1)
+   throw new Exception("CSV settings");
  }
+ bool initializeMultiTimeFrame(int start,int frame){opens++;return !failOpen;}
+ string getCsv(bool full,int start){return full && start==logStartTimeFrame?"row":"";}
+ bool writeCsvTextValue(string row,int start,int frame){
+  if(row!="row" || start!=logStartTimeFrame || frame!=timeFrame)throw new Exception("CSV row");
+  writes++;return !failWrite;
+ }
+ void closeFile(){closes++;}
+'''
+        for name, signature in (
+            ('initializeOutput', 'bool initializeOutput(Fixture fromMarketContext,bool fromTimerMode,bool fromEnabled,Fixture fromLogger)'),
+            ('openFile', 'bool openFile(Fixture fromMarketContext,Fixture fromLogger)'),
+            ('writeCsv', 'bool writeCsv(Fixture fromAnalysis,int fromTimeFrame,Fixture fromLogger)'),
+            ('close', 'void close()'),
+        ):
+            body = method(output, name).replace('NULL', 'null').replace('__FUNCTION__', '"' + name + '"')
+            body = body.replace('this.elliotAllFile.close()', 'this.elliotAllFile.closeFile()')
+            fixture += signature + '{' + body + '}\n'
+        fixture += r'''
+ static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
  public static string Run(){
   foreach(bool live in new[]{false,true}){
    foreach(bool enabled in new[]{false,true}){
-    var test=new Fixture{timerMode=live,testerAnalysisCsvEnabled=enabled};
-    if(!test.initializeOutput() || !test.initializeOutput() || test.opens!=(!live && enabled ? 1 : 0))
-     throw new System.Exception("Unexpected CSV open count");
+    var test=new Fixture();
+    Check(test.initializeOutput(test,live,enabled,test) && test.initializeOutput(test,live,enabled,test),"initialize");
+    Check(test.opens==(!live && enabled ? 1 : 0),"open count");
+    if(test.opens==0)Check(test.writeCsv(null,1,test) && test.writes==0,"disabled output");
    }
   }
+  var csv=new Fixture();
+  foreach(int frame in new[]{PERIOD_W1,PERIOD_MN1,5}){
+   csv.timeFrame=frame;
+   Check(csv.initializeOutput(csv,false,true,csv) && csv.logStartTimeFrame==(frame==5?PERIOD_D1:PERIOD_MN1),"timeframe");
+   csv.isAnalysisSucceeded=false;
+   Check(!csv.writeCsv(null,frame,csv) && !csv.writeCsv(csv,frame,csv),"incomplete analysis");
+   csv.isAnalysisSucceeded=true;
+   Check(csv.writeCsv(csv,frame,csv),"write");
+   csv.close();csv.close();
+  }
+  Check(csv.writes==3 && csv.closes==3,"one row and close per run");
+  csv.failOpen=true;
+  Check(!csv.initializeOutput(csv,false,true,csv) && csv.closes==4 && csv.errors==1,"open failure");
+  csv.failOpen=false;csv.failWrite=true;
+  Check(csv.initializeOutput(csv,false,true,csv) && !csv.writeCsv(csv,5,csv),"write failure");
+  Check(csv.writeCsv(csv,5,csv) && csv.writes==4 && csv.closes==5 && csv.errors==2,"failed output stays closed");
   return "PASS";
  }
 }'''

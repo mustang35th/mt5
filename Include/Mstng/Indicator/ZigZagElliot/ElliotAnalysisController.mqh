@@ -11,8 +11,8 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\ElliotAllFile.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisCsvOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisResultStore.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -36,8 +36,6 @@ public:
         this.h1DisplayWaveEntryLimitEnabled = false;
         this.currencyStrengthEntryFilterEnabled = false;
         this.testerAnalysisCsvEnabled = false;
-        this.fileInitialized = false;
-        this.logStartTimeFrame = PERIOD_D1;
     }
 
     /**
@@ -67,13 +65,6 @@ public:
         this.testerAnalysisCsvEnabled = fromConfig.testerAnalysisCsvEnabled;
         this.analysisStartTimeFrame =
             ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame();
-        this.logStartTimeFrame = PERIOD_D1;
-
-        if (!this.timerMode
-                && (this.marketContext.timeFrame == PERIOD_W1
-                    || this.marketContext.timeFrame == PERIOD_MN1)) {
-            this.logStartTimeFrame = PERIOD_MN1;
-        }
 
         this.mailValidationFileEnabled =
             fromConfig.mailValidationFileEnabled;
@@ -183,11 +174,8 @@ public:
      * @return 初期化に成功した場合true
      */
     bool initializeOutput() {
-        if (this.timerMode || !this.testerAnalysisCsvEnabled || this.fileInitialized) {
-            return true;
-        }
-
-        return this.openFile();
+        return this.csvOutput.initializeOutput(this.marketContext, this.timerMode, this.testerAnalysisCsvEnabled,
+            this.logger);
     }
 
     /**
@@ -196,35 +184,7 @@ public:
      * @return 書き込みに成功した場合true
      */
     bool writeCsv() {
-        if (this.timerMode || !this.testerAnalysisCsvEnabled || !this.fileInitialized) {
-            return true;
-        }
-
-        ElliotAll *analysis = this.results.getElliotAll();
-        if (analysis == NULL || !analysis.isAnalysisSucceeded) {
-            return false;
-        }
-
-        string csvText = analysis.getCsv(
-            true,
-            this.logStartTimeFrame
-        );
-
-        if (!this.elliotAllFile.writeCsvTextValue(
-                csvText,
-                this.logStartTimeFrame,
-                this.marketContext.timeFrame)) {
-            this.logger.error(
-                __FUNCTION__,
-                "ElliotAll CSV write failed"
-            );
-            this.elliotAllFile.close();
-            this.fileInitialized = false;
-
-            return false;
-        }
-
-        return true;
+        return this.csvOutput.writeCsv(this.results.getElliotAll(), this.marketContext.timeFrame, this.logger);
     }
 
     /**
@@ -232,11 +192,7 @@ public:
      */
     void destroy() {
         this.results.clear();
-
-        if (this.fileInitialized) {
-            this.elliotAllFile.close();
-            this.fileInitialized = false;
-        }
+        this.csvOutput.close();
 
         if (this.oscillatorHandlePool != NULL) {
             delete this.oscillatorHandlePool;
@@ -258,7 +214,7 @@ private:
     ElliotAnalysisResultStore results;
 
     /** テスター用Elliott分析CSV。 */
-    ElliotAllFile elliotAllFile;
+    ElliotAnalysisCsvOutput csvOutput;
 
     /** タイマー実行の場合true。 */
     bool timerMode;
@@ -277,12 +233,6 @@ private:
 
     /** テスターでElliott分析CSVを出力する場合true。 */
     bool testerAnalysisCsvEnabled;
-
-    /** CSV初期化済みの場合true。 */
-    bool fileInitialized;
-
-    /** CSV出力開始時間足。 */
-    ENUM_TIMEFRAMES logStartTimeFrame;
 
     /**
      * 新規作成時と再利用時に共通の分析設定と借用ハンドルを反映する。
@@ -313,40 +263,6 @@ private:
         );
         fromAnalysis.timerSeconds = fromTimerSeconds;
         fromAnalysis.isSendMail = true;
-    }
-
-    /**
-     * テスター用Elliott分析CSVを初期化する。
-     *
-     * @return 初期化に成功した場合true
-     */
-    bool openFile() {
-        this.elliotAllFile.setupMultiTimeFrameSameFolder(
-            "Logs\\ElliotAllStochasticMainOrderTrade",
-            this.marketContext,
-            this.logStartTimeFrame,
-            true,
-            ",",
-            true,
-            true,
-            CSV_FILE_WRITE_MODE_OVERWRITE
-        );
-
-        if (!this.elliotAllFile.initializeMultiTimeFrame(
-                this.logStartTimeFrame,
-                this.marketContext.timeFrame)) {
-            this.logger.error(
-                __FUNCTION__,
-                "ElliotAll CSV initialize failed"
-            );
-            this.elliotAllFile.close();
-
-            return false;
-        }
-
-        this.fileInitialized = true;
-
-        return true;
     }
 };
 

@@ -13,6 +13,9 @@ class AnalysisReuseTests(unittest.TestCase):
         elliot = (ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh').read_text(encoding='utf-8-sig')
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
 
+        output = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisCsvOutput.mqh').read_text(encoding='utf-8-sig')
+        close_csv = method(output, 'close').replace('this.elliotAllFile.close();', 'closes++;')
+
         def wrap(source, name, signature):
             source = source.replace('ElliotAll *' + name + '(', 'int ' + name + '(')
             body = method(source, name).replace('NULL', 'null').replace('::', '.')
@@ -32,7 +35,7 @@ public class Resource {
 public class Context {public string symbolName;public int timeFrame=1;public Context(string name){symbolName=name;}}
 public class Logger {public void error(string scope,string message){}}
 public class Pool : Resource {}
-public class Csv {public int closes;public void close(){closes++;}}
+public class Csv {public int closes;public bool fileInitialized;public void close(){''' + close_csv + r'''}}
 public class Value {public int value;public void clear(){value=0;}}
 public class ExecutionInfo {public int value;public void reset(){value=0;}}
 public class TodayRate {public Context marketContext;public double bid,ask,spread;public string bidLabel="",askLabel="";public void setMarketContext(Context context){marketContext=context;}}
@@ -104,8 +107,8 @@ public class ElliotAnalysisResultStore {
 public class Controller {
  public ElliotAnalysisResultStore results=new ElliotAnalysisResultStore();
  const string __FUNCTION__="analyze";public Context marketContext=new Context("CHFJPY");Logger logger=new Logger();
- public Pool oscillatorHandlePool=new Pool();public Csv elliotAllFile=new Csv();
- public bool fileInitialized,timerMode=true,mailValidationFileEnabled,h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled;
+ public Pool oscillatorHandlePool=new Pool();public Csv csvOutput=new Csv();
+ public bool timerMode=true,mailValidationFileEnabled,h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled;
  public int analysisStartTimeFrame=49153;
 '''
         fixture += wrap(controller, 'analyze', 'bool analyze(ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
@@ -142,9 +145,9 @@ public class Fixture {
     analysisStartTimeFrame=reused.analysisStartTimeFrame};
    Check(fresh.analyze(info,5+i)==success && fresh.getElliotAll().snapshot==root.snapshot,"fresh and reused execution settings identical");fresh.destroy();
   }
-  ElliotAll.failNext=false;reused.fileInitialized=true;reused.destroy();reused.destroy();
+  ElliotAll.failNext=false;reused.csvOutput.fileInitialized=true;reused.destroy();reused.destroy();
   Check(root.disposed && frames.disposed && pool.disposed && reused.getElliotAll()==null && reused.oscillatorHandlePool==null,"destroy owns resources once");
-  Check(reused.elliotAllFile.closes==1,"CSV closed once");
+  Check(reused.csvOutput.closes==1,"CSV closed once");
   reused.marketContext=new Context("USDJPY");reused.oscillatorHandlePool=new Pool();
   Check(reused.analyze(info,15) && reused.getElliotAll()!=root && reused.getElliotAll().marketContext.symbolName=="USDJPY","reinitialization starts with new context");
   var original=reused.getElliotAll();
