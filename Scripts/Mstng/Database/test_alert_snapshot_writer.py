@@ -19,6 +19,10 @@ class AlertSnapshotWriterTests(unittest.TestCase):
             "getEffectiveDatabaseSaveStartTime": "long getEffectiveDatabaseSaveStartTime()",
             "formatDatabaseSaveStartTime": "string formatDatabaseSaveStartTime(long fromSaveStartTime)",
             "isDatabaseSaveTimeReached": "bool isDatabaseSaveTimeReached(long fromCurrentBarTime)",
+            "buildSnapshot": "bool buildSnapshot(ElliotAll fromElliotAll,Mtf3In3AlertResult fromResult,ExpertAdvisorMTF_3in3 fromExpertAdvisor,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,Mtf3In3AlertSnapshot fromSnapshot)",
+            "persistSnapshot": "bool persistSnapshot(ZigZagElliotAlertDatabaseContext fromContext,Mtf3In3AlertSnapshot fromSnapshot)",
+            "recordProgress": "void recordProgress(ZigZagElliotTesterProgress fromProgress,Mtf3In3AlertSnapshot fromSnapshot,string fromMethod)",
+            "recordFirstSave": "void recordFirstSave(long fromRunId,long fromCurrentBarTime,string fromMethod)",
             "save": "void save(ElliotAll fromElliotAll,Mtf3In3AlertResult fromResult,ExpertAdvisorMTF_3in3 fromExpertAdvisor,H1RangeWarning fromWarning,ZigZagElliotAlertRunEntity fromRun,ZigZagElliotAlertDatabaseContext fromContext,ZigZagElliotTesterProgress fromProgress)",
         }
         methods = ""

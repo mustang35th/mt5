@@ -93,65 +93,18 @@ public:
             const ZigZagElliotAlertRunEntity &fromRun, ZigZagElliotAlertDatabaseContext *fromContext,
             ZigZagElliotTesterProgress *fromProgress) {
         Mtf3In3AlertSnapshot snapshot;
-        bool isBuilt = Mtf3In3AlertSnapshotBuilder::build(
-            fromElliotAll,
-            fromResult,
-            fromRun.runUid,
-            "ZIGZAG_ELLIOT",
-            0,
-            fromExpertAdvisor.alertText,
-            snapshot,
-            fromExpertAdvisor.getJudgmentElliotAll(),
-            fromExpertAdvisor.getCorrectionTimeFrame(),
-            fromExpertAdvisor.getJudgmentAlertText()
-        );
-
-        if (!isBuilt) {
-            this.logger.error(
-                __FUNCTION__,
-                "MTF_3in3 alert database snapshot build failed"
-            );
-        } else {
-            snapshot.alert.runId = fromRun.id;
-            snapshot.alert.h1RangeWarning = fromWarning;
-            ZigZagElliotAlertPersistenceService *persistenceService =
-                fromContext.getPersistenceService();
-            bool isSaved = persistenceService != NULL
-                && persistenceService.saveSnapshot(
-                    snapshot.alert,
-                    snapshot.timeFrames,
-                    snapshot.points,
-                    snapshot.correction,
-                    snapshot.correctedTimeFrames,
-                    snapshot.correctedPoints
-                );
-
-            if (isSaved && fromProgress != NULL
-                    && !fromProgress.recordSavedAlert(snapshot.alert.id, snapshot.alert.isEntry == 1)) {
-                this.logger.error(__FUNCTION__, "tester progress saved alert counter allocation failed");
-            }
-
-            if (!isSaved) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "MTF_3in3 alert database save failed"
-                );
-            } else if (this.getEffectiveDatabaseSaveStartTime() > 0
-                    && !this.databaseFirstSnapshotSaved) {
-                this.databaseFirstSnapshotSaved = true;
-                this.logger.info(
-                    __FUNCTION__,
-                    StringFormat(
-                        "ZigZagElliot database first alert saved after tester save start. runId=%I64d currentBar=%s",
-                        fromRun.id,
-                        TimeToString(
-                            snapshot.alert.currentBarTime,
-                            TIME_DATE | TIME_SECONDS
-                        )
-                    )
-                );
-            }
+        if (!this.buildSnapshot(fromElliotAll, fromResult, fromExpertAdvisor, fromWarning, fromRun, snapshot)) {
+            this.logger.error(__FUNCTION__, "MTF_3in3 alert database snapshot build failed");
+            return;
         }
+
+        if (!this.persistSnapshot(fromContext, snapshot)) {
+            this.logger.error(__FUNCTION__, "MTF_3in3 alert database save failed");
+            return;
+        }
+
+        this.recordProgress(fromProgress, snapshot, __FUNCTION__);
+        this.recordFirstSave(fromRun.id, snapshot.alert.currentBarTime, __FUNCTION__);
     }
 
     /**
@@ -193,6 +146,62 @@ private:
 
     /** 保存処理のロガー。 */
     Logger logger;
+
+    /**
+     * 元分析と採用した補正分析を固定し、保存先Runと判定時点のH1値幅注意を付加する。
+     */
+    bool buildSnapshot(ElliotAll *fromElliotAll, Mtf3In3AlertResult &fromResult,
+            ExpertAdvisorMTF_3in3 *fromExpertAdvisor, const H1RangeWarning &fromWarning,
+            const ZigZagElliotAlertRunEntity &fromRun, Mtf3In3AlertSnapshot &fromSnapshot) {
+        if (!Mtf3In3AlertSnapshotBuilder::build(fromElliotAll, fromResult, fromRun.runUid,
+                "ZIGZAG_ELLIOT", 0, fromExpertAdvisor.alertText, fromSnapshot,
+                fromExpertAdvisor.getJudgmentElliotAll(), fromExpertAdvisor.getCorrectionTimeFrame(),
+                fromExpertAdvisor.getJudgmentAlertText())) {
+            return false;
+        }
+
+        fromSnapshot.alert.runId = fromRun.id;
+        fromSnapshot.alert.h1RangeWarning = fromWarning;
+
+        return true;
+    }
+
+    /**
+     * 元分析と補正分析を一括保存し、採番されたIDを同じスナップショットに受け取る。
+     */
+    bool persistSnapshot(ZigZagElliotAlertDatabaseContext *fromContext, Mtf3In3AlertSnapshot &fromSnapshot) {
+        ZigZagElliotAlertPersistenceService *persistenceService = fromContext.getPersistenceService();
+
+        return persistenceService != NULL
+            && persistenceService.saveSnapshot(fromSnapshot.alert, fromSnapshot.timeFrames,
+                fromSnapshot.points, fromSnapshot.correction, fromSnapshot.correctedTimeFrames,
+                fromSnapshot.correctedPoints);
+    }
+
+    /**
+     * DB保存成功後に進捗を更新する。集計失敗時も保存結果は維持する。
+     */
+    void recordProgress(ZigZagElliotTesterProgress *fromProgress, const Mtf3In3AlertSnapshot &fromSnapshot,
+            const string fromMethod) {
+        if (fromProgress != NULL
+                && !fromProgress.recordSavedAlert(fromSnapshot.alert.id, fromSnapshot.alert.isEntry == 1)) {
+            this.logger.error(fromMethod, "tester progress saved alert counter allocation failed");
+        }
+    }
+
+    /**
+     * テスターの保存開始日時以降の初回保存を一度だけ記録する。
+     */
+    void recordFirstSave(const long fromRunId, const datetime fromCurrentBarTime, const string fromMethod) {
+        if (this.getEffectiveDatabaseSaveStartTime() <= 0 || this.databaseFirstSnapshotSaved) {
+            return;
+        }
+
+        this.databaseFirstSnapshotSaved = true;
+        this.logger.info(fromMethod, StringFormat(
+            "ZigZagElliot database first alert saved after tester save start. runId=%I64d currentBar=%s",
+            fromRunId, TimeToString(fromCurrentBarTime, TIME_DATE | TIME_SECONDS)));
+    }
 
     /**
      * 取得済みの対象足がテスターのDB保存開始日時に達したか判定する。

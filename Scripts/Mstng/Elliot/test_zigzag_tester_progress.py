@@ -155,7 +155,9 @@ public class Fixture {
         self.assertIn('this.snapshotWriter.save(', method(session, 'save'))
         self.assertIn('this.databaseContext, fromProgress)', method(session, 'save'))
         writer = (DIRECTORY / 'Mtf3In3AlertSnapshotWriter.mqh').read_text(encoding='utf-8-sig')
-        self.assertRegex(method(writer, 'save'), r'if \(isSaved && fromProgress != NULL\s*&& !fromProgress.recordSavedAlert')
+        save = method(writer, 'save')
+        self.assertRegex(save, r'if \(!this.persistSnapshot\(fromContext, snapshot\)\)\s*\{[^}]*return;\s*\}\s*this.recordProgress\(')
+        self.assertRegex(method(writer, 'recordProgress'), r'if \(fromProgress != NULL\s*&& !fromProgress.recordSavedAlert')
         self.assertIn('this.testerProgress = NULL;', method(alert, 'destroy'))
         self.assertNotRegex((ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig'), r'input[^;]*testerProgress')
 

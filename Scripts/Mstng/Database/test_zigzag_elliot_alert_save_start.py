@@ -201,13 +201,14 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertIn("if(count==entryCount)", strategy)
 
     def test_gate_uses_snapshot_bar_and_keeps_complete_snapshot_transaction(self):
-        execute = compact(method(self.writer, "isSaveAllowed") + method(self.writer, "save"))
+        execute = compact(method(self.writer, "isSaveAllowed") + method(self.writer, "save")
+                          + method(self.writer, "persistSnapshot"))
         self.assertIn("currentOhlcBarTime", execute)
         self.assertNotIn("TimeCurrent()", execute)
         self.assertNotIn("TimeLocal()", execute)
-        self.assertIn("persistenceService.saveSnapshot(snapshot.alert,snapshot.timeFrames,"
-                      "snapshot.points,snapshot.correction,snapshot.correctedTimeFrames,"
-                      "snapshot.correctedPoints)", execute)
+        self.assertIn("persistenceService.saveSnapshot(fromSnapshot.alert,fromSnapshot.timeFrames,"
+                      "fromSnapshot.points,fromSnapshot.correction,fromSnapshot.correctedTimeFrames,"
+                      "fromSnapshot.correctedPoints)", execute)
         self.assertRegex(self.builder, r"datetime\s+currentBarTime\s*=\s*"
                          r"fromElliotAll\.elliotCurrent\.currentOhlcBarTime;")
         self.assertIn("fromEntity.currentBarTime = fromCurrentBarTime;", self.builder)
