@@ -29,11 +29,18 @@ def update_methods():
     wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
     decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
-    body = method(decision.replace('ElliotUpdateResult resolve(', 'int resolve('), 'resolve')
-    methods += ('class ElliotBarDecision : Api {public static ElliotUpdateResult resolve(bool fromProcessed,'
-                'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
-                'Requirements fromRequirements,WaitState fromWaitState,bool fromLiveM1,bool fromRequireRanks){'
-                + syntax(body).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int') + '}}\n')
+    mapped = decision.replace('ElliotUpdateResult resolve', 'int resolve')
+    methods += 'class ElliotBarDecision : Api {\n'
+    inputs = 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
+    wait_inputs = 'Requirements fromRequirements,WaitState fromWaitState'
+    for name, args in (
+        ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks'),
+        ('resolveLiveM1', inputs + 'bool fromRequireRanks'),
+        ('resolveGapWait', inputs + wait_inputs),
+    ):
+        body = syntax(method(mapped, name)).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
+        methods += 'public static ElliotUpdateResult ' + name + '(' + args + '){' + body + '}\n'
+    methods += '}\n'
     methods += slow_operation_methods(source)
     methods += 'void recordUpdateProcessingTime(ulong fromStartMicroseconds,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
     update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
@@ -592,6 +599,14 @@ public class Fixture : Api {
   Check(!events.Contains("alert") && test.analysisSchedule.retries==4,"bar changed during analysis");
   test.Attempt(1320,1320,1325);
   Check(events.Contains("alert") && test.barProcessingState.isProcessed(1320),"new bar within same M5");
+  var boundary=new Fixture();boundary.marketContext.timeFrame=1;
+  boundary.currencyStrengthController.info.targetM5BarTime=1200;
+  boundary.currencyStrengthController.info.ready=true;
+  server=1379;boundary.Attempt(1320,1320,1325);
+  Check(events.Contains("alert"),"server time at 59 seconds remains eligible");
+  server=1440;boundary.Attempt(1380,1380,1385);
+  Check(!events.Contains("alert") && boundary.barProcessingState.isProcessed(1380)
+    && boundary.analysisSchedule.retries==0,"server time at 60 seconds expires the bar");
   server=1501;int retries=test.analysisSchedule.retries;test.Attempt(1440,1440,1445);server=0;
   Check(!events.Contains("alert") && test.analysisSchedule.retries==retries && test.barProcessingState.isProcessed(1440),
    "stale quotes cannot consume first signal or retry forever");

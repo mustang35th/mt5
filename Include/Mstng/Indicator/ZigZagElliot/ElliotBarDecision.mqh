@@ -31,23 +31,10 @@ public:
         }
 
         if (fromLiveM1) {
-            datetime now = TimeTradeServer();
-            if (now <= 0) {
-                now = TimeCurrent();
-            }
-
-            if (fromStartBarTime != fromCurrentBarTime || now < fromCurrentBarTime) {
-                return updateRankRefreshWaiting;
-            }
-
-            // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
-            if (now >= fromCurrentBarTime + 60) {
-                return updateRankExpired;
-            }
-
-            datetime targetM5 = CurrencyStrengthWaitState::getM5BarTime(fromCurrentBarTime);
-            if (fromRequireRanks && !fromExecutionInfo.hasMediumShortRanksAt(targetM5)) {
-                return updateRankDataWaiting;
+            ElliotUpdateResult result = resolveLiveM1(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
+                fromRequireRanks);
+            if (result != updateNewBar) {
+                return result;
             }
         }
 
@@ -55,6 +42,44 @@ public:
             return updateNewBar;
         }
 
+        return resolveGapWait(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo, fromRequirements, fromWaitState);
+    }
+
+private:
+    /**
+     * LIVEのM1だけ足交代・60秒の期限・対象M5の中短期順位を順番に確認する。
+     * updateNewBarは次の順位差判定へ進めることを表す。
+     */
+    static ElliotUpdateResult resolveLiveM1(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
+            const CurrencyStrengthExecutionInfo &fromExecutionInfo, const bool fromRequireRanks) {
+        datetime now = TimeTradeServer();
+        if (now <= 0) {
+            now = TimeCurrent();
+        }
+
+        if (fromStartBarTime != fromCurrentBarTime || now < fromCurrentBarTime) {
+            return updateRankRefreshWaiting;
+        }
+
+        // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
+        if (now >= fromCurrentBarTime + 60) {
+            return updateRankExpired;
+        }
+
+        datetime targetM5 = CurrencyStrengthWaitState::getM5BarTime(fromCurrentBarTime);
+        if (fromRequireRanks && !fromExecutionInfo.hasMediumShortRanksAt(targetM5)) {
+            return updateRankDataWaiting;
+        }
+
+        return updateNewBar;
+    }
+
+    /**
+     * 順位差の確認が必要な場合だけ評価時刻のM5枠と待機状態を照合する。
+     */
+    static ElliotUpdateResult resolveGapWait(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
+            const CurrencyStrengthExecutionInfo &fromExecutionInfo, const CurrencyStrengthGapRequirements &fromRequirements,
+            CurrencyStrengthWaitState &fromWaitState) {
         datetime evaluationTime = TimeCurrent();
         if (evaluationTime <= 0) {
             evaluationTime = fromCurrentBarTime;
