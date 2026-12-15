@@ -49,6 +49,21 @@ public:
             }
         }
     }
+
+    /**
+     * 戦略を解放する前にメインチャートの通常ENTRY縦線を削除する。
+     */
+    static void clearEntryLines() {
+        DrawZigZagElliotEntryLines::clear();
+    }
+
+    /**
+     * 戦略の解放後にメインチャートの通常アラート矢印・文字だけを回収する。
+     */
+    static void clearSignals() {
+        ObjectsDeleteAll(0, Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_ARROW, 0, -1);
+        ObjectsDeleteAll(0, Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT, 0, -1);
+    }
 };
 
 #endif // MSTNG_ZZE_MTF3_IN3_ALERT_DISPLAY_MQH

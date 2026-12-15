@@ -10,12 +10,10 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
-#include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
@@ -202,7 +200,7 @@ public:
         this.testerProgress = NULL;
         this.databaseSession.releaseDatabase();
         this.signalRestorer.reset();
-        DrawZigZagElliotEntryLines::clear();
+        Mtf3In3AlertDisplay::clearEntryLines();
 
         if (this.expertAdvisorMtf3In3 != NULL) {
             delete this.expertAdvisorMtf3In3;
@@ -214,18 +212,7 @@ public:
             this.signalCount = NULL;
         }
 
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + "ArrowMTF_3in3",
-            0,
-            -1
-        );
-        ObjectsDeleteAll(
-            0,
-            Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT,
-            0,
-            -1
-        );
+        Mtf3In3AlertDisplay::clearSignals();
     }
 
 private:

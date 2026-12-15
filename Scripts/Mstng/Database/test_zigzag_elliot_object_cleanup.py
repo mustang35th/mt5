@@ -155,6 +155,21 @@ public class Fixture {
 }'''
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
+    def test_live_alert_cleanup_keeps_saved_markers_and_runs_around_strategy_release(self):
+        display = (DIRECTORY / "Mtf3In3AlertDisplay.mqh").read_text(encoding="utf-8-sig")
+        controller = (DIRECTORY / "Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
+        destroy = method(controller, "destroy")
+        release = destroy.index("delete this.expertAdvisorMtf3In3")
+        self.assertLess(destroy.index("Mtf3In3AlertDisplay::clearEntryLines()"), release)
+        self.assertLess(release, destroy.index("Mtf3In3AlertDisplay::clearSignals()"))
+        self.assertNotIn("ObjectsDeleteAll(", destroy)
+        self.assertIn("DrawZigZagElliotEntryLines::clear()", method(display, "clearEntryLines"))
+        signals = re.sub(r"\s+", "", method(display, "clearSignals"))
+        self.assertEqual(signals, "".join(
+            f"ObjectsDeleteAll(0,Constant::PREFIX_FIXED+ElliotAlertObjectName::{suffix},0,-1);"
+            for suffix in ("LIVE_ARROW", "LIVE_TEXT")
+        ))
+
     def test_owned_objects_removed_without_expanding_prefix_or_subwindow(self):
         cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
         body = method(cleanup, "clear").replace("::", ".")

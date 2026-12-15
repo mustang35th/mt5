@@ -57,7 +57,7 @@ public:
         ObjectsDeleteAll(0, DrawWaveObjectCache::getPrefix(), 0, -1);
 
         string prefixSuffixes[] = {
-            "ZigZagElliotRound", "ZigZagElliotInfo", "ArrowMTF_3in3",
+            "ZigZagElliotRound", "ZigZagElliotInfo", ElliotAlertObjectName::LIVE_ARROW,
             "CurrencyStrengthPairRank", "Ema200Label", "JapanTimeAxis",
             "ZigZagElliotProcessingTime", ElliotAlertObjectName::LIVE_TEXT
         };

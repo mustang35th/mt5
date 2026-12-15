@@ -25,6 +25,9 @@ public:
     /** 保存ENTRY縦線の種別。 */
     static const string ENTRY;
 
+    /** 通常アラート矢印の固定名部分。 */
+    static const string LIVE_ARROW;
+
     /** 通常ラベルの固定名部分。 */
     static const string LIVE_TEXT;
 
@@ -83,6 +86,7 @@ const string ElliotAlertObjectName::DB_PREFIX = "ZzeDbAlert-";
 const string ElliotAlertObjectName::MARKER = "Marker-";
 const string ElliotAlertObjectName::LINK = "MarkerLink-";
 const string ElliotAlertObjectName::ENTRY = "EntryLine-";
+const string ElliotAlertObjectName::LIVE_ARROW = "ArrowMTF_3in3";
 const string ElliotAlertObjectName::LIVE_TEXT = "TextMTF_3in3";
 const string ElliotAlertObjectName::LIVE_ENTRY = "EntryLineMTF3in3";
 
