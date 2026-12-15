@@ -81,7 +81,7 @@ public:
         WarmUpSeriesUtil::warmUp(
             this.marketContext,
             this.analysisTimeFrames,
-            500
+            historyRequestBars
         );
     }
 
@@ -116,6 +116,49 @@ public:
             return false;
         }
 
+        if (!this.checkSeriesSynchronization(fromLogger)) {
+            return false;
+        }
+
+        return this.timerMode || this.warmUpProgress.update(
+            this.marketContext.symbolName, this.analysisTimeFrames, fromLogger);
+    }
+
+private:
+    enum HistoryRequestCount {
+        /** 初回取得と未同期時の再要求で共通の履歴本数。 */
+        historyRequestBars = 500
+    };
+
+    /** テスターで必要な価格バー数の確認と進捗通知。 */
+    ElliotHistoryWarmUpProgress warmUpProgress;
+
+    /** 最初に見つかった未同期の時間足。未同期なしはPERIOD_CURRENT。 */
+    ENUM_TIMEFRAMES unsynchronizedTimeFrame;
+
+    /** 分析対象の市場コンテキスト。 */
+    MarketContext marketContext;
+
+    /** 対象時間足と取得状態を初期化済みの場合true。 */
+    bool initialized;
+
+    /** 通常チャートのタイマー実行の場合true。 */
+    bool timerMode;
+
+    /** MN1から表示足までの分析対象時間足。 */
+    ENUM_TIMEFRAMES analysisTimeFrames[];
+
+    /** 分析対象足ごとに未同期系列を再要求済みの場合true。 */
+    bool seriesWarmUpRequested[];
+
+    /** 分析対象足ごとの未同期系列を再要求した表示足バー時刻。 */
+    datetime seriesWarmUpRequestBarTimes[];
+
+    /**
+     * 全時間足の同期状態を確認し、最初の未同期足を進捗表示用に保持する。
+     * 未同期足が複数あってもすべて確認し、必要な足だけ履歴を再要求する。
+     */
+    bool checkSeriesSynchronization(Logger &fromLogger) {
         int total = ArraySize(this.analysisTimeFrames);
         bool isTesterWarmUp = this.isWarmingUp();
         bool isSynchronized = true;
@@ -144,6 +187,7 @@ public:
             if (isSynchronized) {
                 this.unsynchronizedTimeFrame = timeFrame;
             }
+
             isSynchronized = false;
 
             if (isTesterWarmUp && this.seriesWarmUpRequested[i]
@@ -151,14 +195,7 @@ public:
                 continue;
             }
 
-            ENUM_TIMEFRAMES timeFrames[1];
-            timeFrames[0] = timeFrame;
-            WarmUpSeriesUtil::warmUp(
-                this.marketContext,
-                timeFrames,
-                500
-            );
-
+            this.requestSeriesHistory(timeFrame);
             if (isTesterWarmUp) {
                 this.seriesWarmUpRequested[i] = true;
                 this.seriesWarmUpRequestBarTimes[i] = currentBarTime;
@@ -176,38 +213,17 @@ public:
             }
         }
 
-        if (!isSynchronized) {
-            return false;
-        }
-
-        return this.timerMode || this.warmUpProgress.update(
-            this.marketContext.symbolName, this.analysisTimeFrames, fromLogger);
+        return isSynchronized;
     }
 
-private:
-    /** テスターで必要な価格バー数の確認と進捗通知。 */
-    ElliotHistoryWarmUpProgress warmUpProgress;
-
-    /** 最初に見つかった未同期の時間足。未同期なしはPERIOD_CURRENT。 */
-    ENUM_TIMEFRAMES unsynchronizedTimeFrame;
-
-    /** 分析対象の市場コンテキスト。 */
-    MarketContext marketContext;
-
-    /** 対象時間足と取得状態を初期化済みの場合true。 */
-    bool initialized;
-
-    /** 通常チャートのタイマー実行の場合true。 */
-    bool timerMode;
-
-    /** MN1から表示足までの分析対象時間足。 */
-    ENUM_TIMEFRAMES analysisTimeFrames[];
-
-    /** 分析対象足ごとに未同期系列を再要求済みの場合true。 */
-    bool seriesWarmUpRequested[];
-
-    /** 分析対象足ごとの未同期系列を再要求した表示足バー時刻。 */
-    datetime seriesWarmUpRequestBarTimes[];
+    /**
+     * 指定した未同期足だけに初回と同じ本数の履歴を要求する。
+     */
+    void requestSeriesHistory(const ENUM_TIMEFRAMES fromTimeFrame) {
+        ENUM_TIMEFRAMES timeFrames[1];
+        timeFrames[0] = fromTimeFrame;
+        WarmUpSeriesUtil::warmUp(this.marketContext, timeFrames, historyRequestBars);
+    }
 
     /**
      * 未同期系列の再要求をまとめる表示足バー時刻を取得する。

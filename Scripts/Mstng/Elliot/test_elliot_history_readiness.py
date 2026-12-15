@@ -172,6 +172,8 @@ class ElliotHistoryReadinessTests(unittest.TestCase):
         Check(Reads()==0 && !Calls.Any(item=>item.StartsWith("time:")),"live checks omit tester bar progress and bar-time reads");
         Synchronized[PERIOD_H4]=false;Synchronized[PERIOD_M15]=false;Calls.Clear();Logs.Clear();
         Check(!readiness.isReady(logger) && Requests()==2 && Logs.Count==1,"live requests every missing series but logs only first missing frame");
+        Check(Calls.Where(item=>item.StartsWith("request:")).SequenceEqual(new[]{"request:USDJPY:16388:500","request:USDJPY:15:500"}),"only missing frames requested in analysis order");
+        Check(readiness.getProgressDetails()=="価格系列の同期待ち=H4" && Reads()==0,"first missing frame reported without reading bars");
         Check(LogScopes.Last()=="ZigZagElliotController::isAnalysisDataReady","readiness log retains original function scope");
         Check(!readiness.isReady(logger) && Requests()==4 && Logs.Count==2,"live requests are retried even within same chart bar");
         ''')
