@@ -997,7 +997,7 @@ private:
      */
     void finishAnalysisUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        bool pending = fromResult == updatePreparing || fromResult == updateRetry;
+        bool pending = ElliotUpdateStatus::isAnalysisPending(fromResult);
         if (pending) {
             fromStrengthBatch.finish();
         } else {

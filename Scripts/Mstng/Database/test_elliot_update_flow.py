@@ -23,8 +23,8 @@ def update_methods():
     status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
     enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
     methods = m5_bar_time_fixture() + '\nclass ElliotUpdateStatus {\n'
-    methods += 'public static bool isSuccess(ElliotUpdateResult fromResult){' + method(status, 'isSuccess') + '}\n'
-    methods += 'public static bool shouldRetryM1(ElliotUpdateResult fromResult){' + method(status, 'shouldRetryM1') + '}\n'
+    for name in ('isSuccess', 'isAnalysisPending', 'shouldMarkProcessed', 'shouldRetryM1'):
+        methods += 'public static bool ' + name + '(ElliotUpdateResult fromResult){' + method(status, name) + '}\n'
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
     wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
@@ -564,6 +564,12 @@ public class Fixture : Api {
   foreach(ElliotUpdateResult result in Enum.GetValues(typeof(ElliotUpdateResult))){
    bool retry=result==ElliotUpdateResult.updateRankDataWaiting || result==ElliotUpdateResult.updateRankRefreshWaiting
     || result==ElliotUpdateResult.updateCorrectionWaiting;
+   bool success=result==ElliotUpdateResult.updateNormal || result==ElliotUpdateResult.updateNewBar;
+   bool pending=result==ElliotUpdateResult.updatePreparing || result==ElliotUpdateResult.updateRetry;
+   bool processed=result==ElliotUpdateResult.updateNewBar || result==ElliotUpdateResult.updateRankExpired;
+   Check(ElliotUpdateStatus.isSuccess(result)==success,"success: "+result);
+   Check(ElliotUpdateStatus.isAnalysisPending(result)==pending,"pending: "+result);
+   Check(ElliotUpdateStatus.shouldMarkProcessed(result)==processed,"processed: "+result);
    Check(ElliotUpdateStatus.shouldRetryM1(result)==retry,"retry decision: "+result);
   }
   ready=analysisOk=true;gap=waiting=expired=false;

@@ -33,7 +33,7 @@ public:
      * 分析失敗やデータ待ちでは同じ足を再試行できるようにする。
      */
     void finish(const datetime fromBarTime, const ElliotUpdateResult fromResult) {
-        if (fromResult == updateNewBar || fromResult == updateRankExpired) {
+        if (ElliotUpdateStatus::shouldMarkProcessed(fromResult)) {
             this.lastProcessedTime = fromBarTime;
         }
     }

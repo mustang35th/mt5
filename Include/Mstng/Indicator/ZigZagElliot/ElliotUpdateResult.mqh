@@ -22,7 +22,7 @@ enum ElliotUpdateResult {
 };
 
 /**
- * 分析更新の終了理由から計測の成否と既存の表示文言を決定する。
+ * 分析更新の終了理由から計測の成否、描画・再試行・足の確定方針と表示文言を決定する。
  */
 class ElliotUpdateStatus {
 public:
@@ -31,6 +31,21 @@ public:
      */
     static bool isSuccess(const ElliotUpdateResult fromResult) {
         return fromResult == updateNormal || fromResult == updateNewBar;
+    }
+
+    /**
+     * 分析を完了できず、保存表示やパネルへの反映を保留する場合true。
+     * 順位・補正の待機中は分析済みなので描画を完了する。
+     */
+    static bool isAnalysisPending(const ElliotUpdateResult fromResult) {
+        return fromResult == updatePreparing || fromResult == updateRetry;
+    }
+
+    /**
+     * 新規足の判定が完了した場合と順位待機が期限切れになった場合だけ足を確定する。
+     */
+    static bool shouldMarkProcessed(const ElliotUpdateResult fromResult) {
+        return fromResult == updateNewBar || fromResult == updateRankExpired;
     }
 
     /**
