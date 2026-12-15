@@ -28,7 +28,7 @@ class LivePanelComparisonTests(unittest.TestCase):
         self.assertEqual(source.count('this.currencyStrengthController.getExecutionInfo()'), 1)
         self.assertIn('this.currencyStrengthController.getExecutionInfo()', method(source, 'execute'))
         analyze = method(analysis, 'analyze')
-        self.assertLess(analyze.index('this.applyExecutionInfo('), analyze.index('this.elliotAll.analyze()'))
+        self.assertLess(analyze.index('this.applyExecutionInfo('), analyze.index('analysis.analyze()'))
         self.assertIn('fromAnalysis.setCurrencyStrengthExecutionInfo(', method(analysis, 'applyExecutionInfo'))
         redraw = method(source, 'updateElliotPanelLive')
         self.assertIn('this.analysisController.getElliotAll()', redraw)

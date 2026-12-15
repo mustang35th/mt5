@@ -13,6 +13,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotAllFile.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisResultStore.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
@@ -28,8 +29,6 @@ public:
      */
     ElliotAnalysisController() {
         this.oscillatorHandlePool = NULL;
-        this.elliotAll = NULL;
-        this.heldChartResult = NULL;
         this.timerMode = true;
         this.analysisStartTimeFrame =
             ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame();
@@ -111,38 +110,21 @@ public:
      * 分析に失敗しても表示範囲を更新できる直前の成功結果がある場合true。
      */
     bool canHoldChartResult() {
-        return this.heldChartResult == NULL && this.elliotAll != NULL && this.elliotAll.isAnalysisSucceeded;
+        return this.results.canHoldChartResult();
     }
 
     /**
      * 画面変更と分析が重なった回だけ、再分析による初期化から直前の成功結果を保護する。
      */
     void holdChartResult() {
-        if (this.canHoldChartResult()) {
-            this.heldChartResult = this.elliotAll;
-            this.elliotAll = NULL;
-        }
+        this.results.holdChartResult();
     }
 
     /**
      * 新しい描画が済めば旧結果を解放し、未描画なら失敗した分析を破棄して旧結果に戻す。
      */
     void finishChartResult(const bool fromDrawn) {
-        if (this.heldChartResult == NULL) {
-            return;
-        }
-
-        if (fromDrawn) {
-            delete this.heldChartResult;
-        } else {
-            if (this.elliotAll != NULL) {
-                delete this.elliotAll;
-            }
-
-            this.elliotAll = this.heldChartResult;
-        }
-
-        this.heldChartResult = NULL;
+        this.results.finishChartResult(fromDrawn);
     }
 
     /**
@@ -156,7 +138,8 @@ public:
         CurrencyStrengthExecutionInfo &fromExecutionInfo,
         int fromTimerSeconds
     ) {
-        if (!this.prepareElliotAll()) {
+        ElliotAll *analysis = this.results.prepareElliotAll(this.marketContext);
+        if (analysis == NULL) {
             this.logger.error(
                 __FUNCTION__,
                 "ElliotAll allocation failed"
@@ -165,11 +148,11 @@ public:
             return false;
         }
 
-        this.configureAnalysis(this.elliotAll);
-        this.applyExecutionInfo(this.elliotAll, fromExecutionInfo, fromTimerSeconds);
-        this.elliotAll.analyze();
+        this.configureAnalysis(analysis);
+        this.applyExecutionInfo(analysis, fromExecutionInfo, fromTimerSeconds);
+        analysis.analyze();
 
-        return this.elliotAll.isAnalysisSucceeded;
+        return analysis.isAnalysisSucceeded;
     }
 
     /**
@@ -180,7 +163,7 @@ public:
      * @return Elliott分析結果
      */
     ElliotAll *getElliotAll() {
-        return this.elliotAll;
+        return this.results.getElliotAll();
     }
 
     /**
@@ -217,12 +200,12 @@ public:
             return true;
         }
 
-        if (this.elliotAll == NULL
-                || !this.elliotAll.isAnalysisSucceeded) {
+        ElliotAll *analysis = this.results.getElliotAll();
+        if (analysis == NULL || !analysis.isAnalysisSucceeded) {
             return false;
         }
 
-        string csvText = this.elliotAll.getCsv(
+        string csvText = analysis.getCsv(
             true,
             this.logStartTimeFrame
         );
@@ -248,11 +231,7 @@ public:
      * 分析結果、CSVおよびハンドルプールを解放する。
      */
     void destroy() {
-        this.finishChartResult(true);
-        if (this.elliotAll != NULL) {
-            delete this.elliotAll;
-            this.elliotAll = NULL;
-        }
+        this.results.clear();
 
         if (this.fileInitialized) {
             this.elliotAllFile.close();
@@ -275,11 +254,8 @@ private:
     /** オシレーターハンドルプール。 */
     OscillatorHandlePool *oscillatorHandlePool;
 
-    /** 最新のElliott分析結果。 */
-    ElliotAll *elliotAll;
-
-    /** 画面変更を保留した分析中だけ所有する直前の成功結果。 */
-    ElliotAll *heldChartResult;
+    /** 分析領域と直前の成功結果の所有元。 */
+    ElliotAnalysisResultStore results;
 
     /** テスター用Elliott分析CSV。 */
     ElliotAllFile elliotAllFile;
@@ -307,19 +283,6 @@ private:
 
     /** CSV出力開始時間足。 */
     ENUM_TIMEFRAMES logStartTimeFrame;
-
-    /**
-     * 初回だけ分析領域を作成し、再利用時は前回の分析結果を消去する。
-     */
-    bool prepareElliotAll() {
-        if (this.elliotAll == NULL) {
-            this.elliotAll = new ElliotAll(this.marketContext);
-        } else {
-            this.elliotAll.resetForAnalysis();
-        }
-
-        return this.elliotAll != NULL;
-    }
 
     /**
      * 新規作成時と再利用時に共通の分析設定と借用ハンドルを反映する。

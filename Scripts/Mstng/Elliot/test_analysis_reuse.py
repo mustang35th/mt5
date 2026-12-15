@@ -14,9 +14,11 @@ class AnalysisReuseTests(unittest.TestCase):
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
 
         def wrap(source, name, signature):
+            source = source.replace('ElliotAll *' + name + '(', 'int ' + name + '(')
             body = method(source, name).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bTimeFrameInfo\s*\*', 'TimeFrameInfo ', body)
             body = re.sub(r'delete ([\w.]+);', r'\1.Dispose();', body)
+            body = body.replace('ElliotAll *analysis', 'ElliotAll analysis')
             for kind in ('TodayRate', 'LossCut'):
                 body = re.sub(kind + r' (\w+);', kind + r' \1=new ' + kind + '();', body)
             return 'public ' + signature + '{\n' + body + '\n}\n'
@@ -87,14 +89,27 @@ public class ElliotAll : Resource {
         fixture += wrap(elliot, 'setH1W1ConfirmationElliot', 'void setH1W1ConfirmationElliot(Elliot fromElliotW1)')
         fixture += r'''
 }
+public class ElliotAnalysisResultStore {
+ public ElliotAll elliotAll,heldChartResult;
+'''
+        store = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisResultStore.mqh').read_text(encoding='utf-8-sig')
+        fixture += wrap(store, 'prepareElliotAll', 'ElliotAll prepareElliotAll(Context fromMarketContext)')
+        fixture += wrap(store, 'getElliotAll', 'ElliotAll getElliotAll()')
+        fixture += wrap(store, 'canHoldChartResult', 'bool canHoldChartResult()')
+        fixture += wrap(store, 'holdChartResult', 'void holdChartResult()')
+        fixture += wrap(store, 'finishChartResult', 'void finishChartResult(bool fromDrawn)')
+        fixture += wrap(store, 'clear', 'void clear()')
+        fixture += r'''
+}
 public class Controller {
+ public ElliotAnalysisResultStore results=new ElliotAnalysisResultStore();
  const string __FUNCTION__="analyze";public Context marketContext=new Context("CHFJPY");Logger logger=new Logger();
- public Pool oscillatorHandlePool=new Pool();public ElliotAll elliotAll,heldChartResult;public Csv elliotAllFile=new Csv();
+ public Pool oscillatorHandlePool=new Pool();public Csv elliotAllFile=new Csv();
  public bool fileInitialized,timerMode=true,mailValidationFileEnabled,h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled;
  public int analysisStartTimeFrame=49153;
 '''
         fixture += wrap(controller, 'analyze', 'bool analyze(ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
-        fixture += wrap(controller, 'prepareElliotAll', 'bool prepareElliotAll()')
+        fixture += wrap(controller, 'getElliotAll', 'ElliotAll getElliotAll()')
         fixture += wrap(controller, 'configureAnalysis', 'void configureAnalysis(ElliotAll fromAnalysis)')
         fixture += wrap(controller, 'applyExecutionInfo', 'void applyExecutionInfo(ElliotAll fromAnalysis,ExecutionInfo fromExecutionInfo,int fromTimerSeconds)')
         fixture += wrap(controller, 'canHoldChartResult', 'bool canHoldChartResult()')
@@ -108,7 +123,7 @@ public class Fixture {
  public static string Run(){
   var reused=new Controller();var info=new ExecutionInfo{value=1};
   Check(reused.analyze(info,15),"initial successful analysis");
-  var root=reused.elliotAll;var frames=root.timeFrameInfoAll;var frameArray=frames.timeFrameInfoList.items;
+  var root=reused.getElliotAll();var frames=root.timeFrameInfoAll;var frameArray=frames.timeFrameInfoList.items;
   var list=root.elliotList;var backing=list.items;int capacity=backing.Capacity;var pool=reused.oscillatorHandlePool;
   for(int i=0;i<6;i++){
    var previousChild=root.elliotCurrent;var previousW1=root.h1W1ConfirmationElliot;
@@ -117,7 +132,7 @@ public class Fixture {
    reused.analysisStartTimeFrame=i%2==0?49153:16408;ElliotAll.failNext=i==2;
    int allocations=ElliotAll.created;bool success=reused.analyze(info,5+i);
    Check(success==!ElliotAll.failNext,"success/failure result not retained");
-   Check(ElliotAll.created==allocations && reused.elliotAll==root,"root object reused");
+   Check(ElliotAll.created==allocations && reused.getElliotAll()==root,"root object reused");
    Check(root.timeFrameInfoAll==frames && frames.timeFrameInfoList.items==frameArray,"eight frame metadata objects reused");
    Check(root.elliotList==list && list.items==backing && backing.Capacity==capacity,"list capacity retained");
    Check(!previousChild.disposed && previousChild.resets==1 && previousW1.disposed,"frame shell reset and retained; W1 result released");
@@ -125,23 +140,25 @@ public class Fixture {
    var fresh=new Controller{timerMode=reused.timerMode,mailValidationFileEnabled=reused.mailValidationFileEnabled,
     h1DisplayWaveEntryLimitEnabled=reused.h1DisplayWaveEntryLimitEnabled,currencyStrengthEntryFilterEnabled=reused.currencyStrengthEntryFilterEnabled,
     analysisStartTimeFrame=reused.analysisStartTimeFrame};
-   Check(fresh.analyze(info,5+i)==success && fresh.elliotAll.snapshot==root.snapshot,"fresh and reused execution settings identical");fresh.destroy();
+   Check(fresh.analyze(info,5+i)==success && fresh.getElliotAll().snapshot==root.snapshot,"fresh and reused execution settings identical");fresh.destroy();
   }
   ElliotAll.failNext=false;reused.fileInitialized=true;reused.destroy();reused.destroy();
-  Check(root.disposed && frames.disposed && pool.disposed && reused.elliotAll==null && reused.oscillatorHandlePool==null,"destroy owns resources once");
+  Check(root.disposed && frames.disposed && pool.disposed && reused.getElliotAll()==null && reused.oscillatorHandlePool==null,"destroy owns resources once");
   Check(reused.elliotAllFile.closes==1,"CSV closed once");
   reused.marketContext=new Context("USDJPY");reused.oscillatorHandlePool=new Pool();
-  Check(reused.analyze(info,15) && reused.elliotAll!=root && reused.elliotAll.marketContext.symbolName=="USDJPY","reinitialization starts with new context");
-  var original=reused.elliotAll;
-  reused.holdChartResult();reused.finishChartResult(false);
-  Check(reused.elliotAll==original && !original.disposed,"no data restores previous result");
+  Check(reused.analyze(info,15) && reused.getElliotAll()!=root && reused.getElliotAll().marketContext.symbolName=="USDJPY","reinitialization starts with new context");
+  var original=reused.getElliotAll();
+  reused.holdChartResult();reused.holdChartResult();
+  Check(reused.getElliotAll()==null && !reused.canHoldChartResult(),"held result is not exposed or replaced");
+  reused.finishChartResult(false);
+  Check(reused.getElliotAll()==original && !original.disposed,"no data restores previous result");
   reused.holdChartResult();ElliotAll.failNext=true;Check(!reused.analyze(info,15),"failed replacement");
-  var failed=reused.elliotAll;reused.finishChartResult(false);
-  Check(failed.disposed && reused.elliotAll==original && original.isAnalysisSucceeded,"failed analysis rolled back");
+  var failed=reused.getElliotAll();reused.finishChartResult(false);
+  Check(failed.disposed && reused.getElliotAll()==original && original.isAnalysisSucceeded,"failed analysis rolled back");
   reused.holdChartResult();ElliotAll.failNext=false;Check(reused.analyze(info,15),"successful replacement");
-  var replacement=reused.elliotAll;reused.finishChartResult(true);
-  Check(original.disposed && !replacement.disposed && reused.elliotAll==replacement,"release previous after drawing");
-  reused.holdChartResult();reused.destroy();Check(replacement.disposed && reused.heldChartResult==null,"release held result");
+  var replacement=reused.getElliotAll();reused.finishChartResult(true);
+  Check(original.disposed && !replacement.disposed && reused.getElliotAll()==replacement,"release previous after drawing");
+  reused.holdChartResult();reused.destroy();Check(replacement.disposed && reused.results.heldChartResult==null,"release held result");
   reused.destroy();return "PASS analysis reuse lifecycle";
  }
 }
