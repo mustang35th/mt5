@@ -7,7 +7,7 @@
 #ifndef MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 #define MSTNG_ELLIOT_CHART_REDRAW_SCHEDULE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
  * 同一のタイマー入口時刻で確定した画面変更と通常更新の実行予定。

@@ -7,8 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_CONFIG_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CONFIG_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
 

@@ -6,7 +6,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 def schedule_class():
-    path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AuxiliaryUpdateSchedule.mqh'
+    path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Schedule/AuxiliaryUpdateSchedule.mqh'
     source = path.read_text(encoding='utf-8-sig')
     body = re.sub(r'\bconst\s+', '', method(source, 'isDue'))
     phase = method(source, 'isPhaseDue')

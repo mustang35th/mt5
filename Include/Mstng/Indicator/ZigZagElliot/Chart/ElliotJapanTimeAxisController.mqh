@@ -10,8 +10,8 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\AuxiliaryUpdateSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

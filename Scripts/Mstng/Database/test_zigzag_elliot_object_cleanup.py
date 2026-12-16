@@ -105,7 +105,7 @@ public class Fixture {
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         owners = ["m5ObservationDisplayController", "databaseAlertDisplayController", "alertController",
                   "chartController", "elliotPanel", "currencyStrengthController", "analysisController"]
-        timer = (DIRECTORY / "ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
+        timer = (DIRECTORY / "Schedule/ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
         stop = method(timer, "stop").replace("fromRedraw", "this.chartRedrawSchedule")
         stop = stop.replace("this.batchingEnabled", "this.chartChangeBatchingEnabled")
         saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")

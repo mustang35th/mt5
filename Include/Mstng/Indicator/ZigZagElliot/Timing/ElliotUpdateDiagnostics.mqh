@@ -16,8 +16,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

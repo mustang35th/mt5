@@ -7,13 +7,13 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 def resolve_update_intervals(code):
     """Read production constants while keeping the expected deadlines independent."""
-    path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotUpdateInterval.mqh'
+    path = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Schedule/ZigZagElliotUpdateInterval.mqh'
     values = dict(re.findall(r'^const int (ZZE_\w+) = (\d+);', path.read_text(encoding='utf-8-sig'), re.M))
     return re.sub(r'\bZZE_\w+\b', lambda match: values[match[0]], code)
 
 
 def analysis_schedule_fixture():
-    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisSchedule.mqh').read_text(encoding='utf-8-sig')
+    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Schedule/ElliotAnalysisSchedule.mqh').read_text(encoding='utf-8-sig')
     result = '''public class ElliotAnalysisSchedule {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15;
  int intervalSeconds=30,liveSlot=-1;bool initialized,m1RetryPending;ulong lastAttemptTick;

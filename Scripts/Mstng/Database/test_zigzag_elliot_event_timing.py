@@ -7,8 +7,8 @@ from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 
 def event_timing_fixture():
-    path = DIRECTORY / 'ZigZagElliotEventTiming.mqh'
-    text = (DIRECTORY / "ZigZagElliotGapTiming.mqh").read_text(encoding="utf-8-sig")
+    path = DIRECTORY / 'Timing/ZigZagElliotEventTiming.mqh'
+    text = (DIRECTORY / "Timing/ZigZagElliotGapTiming.mqh").read_text(encoding="utf-8-sig")
     start = text.index("struct ZigZagElliotGapDetail")
     detail = text[start:text.index("};", start) + 1]
     detail = re.sub(r'^    (ulong|long|int|datetime|ZigZagElliotEventType) ', r'    public \1 ', detail, flags=re.M)
@@ -18,7 +18,7 @@ def event_timing_fixture():
     source = detail + '\n' + snapshot + '\n' + csharp_class(path, 'ZigZagElliotEventTiming')
     for name, field in (("ZigZagElliotTimerTiming", "timer"), ("ZigZagElliotGapTiming", "gaps"),
                         ("ZigZagElliotGapActivity", "activity")):
-        source += csharp_class(DIRECTORY / (name + ".mqh"), name)
+        source += csharp_class(DIRECTORY / "Timing" / (name + ".mqh"), name)
         source = source.replace(f"{name} {field};", f"{name} {field}=new {name}();")
     source = source.replace('ZigZagElliotGapSnapshot peak;', 'ZigZagElliotGapSnapshot peak=new ZigZagElliotGapSnapshot();')
     source = source.replace('ZeroMemory(this.peak);', 'this.peak = new ZigZagElliotGapSnapshot();')

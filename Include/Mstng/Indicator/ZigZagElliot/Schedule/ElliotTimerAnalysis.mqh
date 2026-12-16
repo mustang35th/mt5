@@ -8,9 +8,9 @@
 #define MSTNG_ZZE_ELLIOT_TIMER_ANALYSIS_MQH
 
 #include <Mstng\Common\UpdateTimingStats.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 
 /**
  * 予約分析の到達点。タイマーは試行の有無、価格更新は波動描画の有無を参照する。

@@ -1,12 +1,13 @@
 ﻿//+------------------------------------------------------------------+
-//|                                  ElliotAnalysisSchedule.mqh       |
+//|                                       ElliotAnalysisSchedule.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ELLIOT_ANALYSIS_SCHEDULE_MQH
 #define MSTNG_ELLIOT_ANALYSIS_SCHEDULE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
  * 分析の初回実行と時間足別の実行間隔を管理する。

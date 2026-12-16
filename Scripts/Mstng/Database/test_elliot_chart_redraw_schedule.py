@@ -101,7 +101,7 @@ public class Chart {
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         timer_block = method(controller, "initializeTimer")
-        manager = (DIRECTORY / "ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
+        manager = (DIRECTORY / "Schedule/ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
         manager_code = "class ZigZagElliotTimerManager {bool batchingEnabled;"
         for name, signature in (
             ("ZigZagElliotTimerManager", "ZigZagElliotTimerManager()"),
@@ -201,8 +201,8 @@ public class Fixture {
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         stats = (ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh").read_text(encoding="utf-8-sig")
-        timer = (DIRECTORY / "ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
-        deferred = (DIRECTORY / "ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
+        timer = (DIRECTORY / "Schedule/ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
+        deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
         band_methods = ""

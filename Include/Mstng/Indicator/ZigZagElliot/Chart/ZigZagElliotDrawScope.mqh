@@ -13,7 +13,7 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 
 /**
  * 一つのイベントで発生したパネル更新とチャート再描画を、終了時に順番に反映する。

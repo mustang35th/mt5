@@ -1,12 +1,15 @@
 ﻿//+------------------------------------------------------------------+
 //|                                      ZigZagElliotEventTiming.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIGZAG_ELLIOT_EVENT_TIMING_MQH
 #define MSTNG_ZIGZAG_ELLIOT_EVENT_TIMING_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotGapActivity.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotGapTiming.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotGapActivity.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotGapTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotTimerTiming.mqh>
 
 /**
  * イベント全体の遅延と、通常タイマー間の空白を同じ単調増加時計で対応付ける。

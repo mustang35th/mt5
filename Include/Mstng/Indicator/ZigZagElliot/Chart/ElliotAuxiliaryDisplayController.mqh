@@ -12,7 +12,7 @@
 #include <Mstng\Indicator\Ema200Indicator.mqh>
 #include <Mstng\Indicator\GmmaIndicator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotJapanTimeAxisController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
 /**

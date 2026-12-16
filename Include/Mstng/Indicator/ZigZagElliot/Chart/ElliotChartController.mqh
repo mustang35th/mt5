@@ -27,8 +27,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartViewState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotVerticalFitController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAuxiliaryTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\Util.mqh>

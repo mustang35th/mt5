@@ -88,7 +88,7 @@ def update_methods():
                     'handleAnalysisFailure', 'finishAnalysisUpdate'):
             signature = signature[:-1] + ',ZigZagElliotStrengthBatch fromStrengthBatch)'
         methods += signature + '{' + body + '}\n'
-    timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
+    timing = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Timing/ElliotAnalysisDebugTiming.mqh').read_text(encoding='utf-8-sig')
     methods += 'class ElliotAnalysisDebugTiming : Api {bool enabled;long startTime;'
     for operation in ('begin', 'finish'):
         methods += 'public void ' + operation + '(Logger fromLogger,string fromMethod){' + method(timing, operation) + '}'

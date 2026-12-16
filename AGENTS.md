@@ -73,6 +73,27 @@ Codexは、このファイルのルールを必ず守って作業してくださ
 * 既存クラスの責務を大きく変えないでください。
 * 表示用クラス、判定用クラス、ハンドル管理クラスは分離してください。
 
+### ZigZagElliot のファイル配置
+
+`Include/Mstng/Indicator/ZigZagElliot/` 直下には `ZigZagElliotController.mqh`、`ZigZagElliotControllerFactory.mqh`、`ZigZagElliotConfig.mqh`、`ZigZagElliotConfigValidator.mqh` を置きます。新規クラスは主な役割に合わせて次のいずれかに配置してください。
+
+| フォルダ | 主な役割 |
+| --- | --- |
+| `Alert` | エントリー判定の設定、アラートの実行・保存・通知 |
+| `AlertHistory` | 保存済みアラートの読込・表示 |
+| `Analysis` | 波動分析、価格履歴の準備、足の処理状態 |
+| `Chart` | チャート描画、イベント、表示範囲・オブジェクトの管理 |
+| `Correction` | 補正結果の記録・読込・比較 |
+| `List` | List版の制御・再試行の診断 |
+| `Observation` | M5・H1観測の収集、保存済み観測の読込・表示 |
+| `Panel` | 波動パネルの組み立て、操作、自動復帰 |
+| `Schedule` | タイマー、実行間隔、再描画の予約 |
+| `Strength` | 通貨強弱、順位、順位差の帯 |
+| `Tester` | テスターの進捗・アラート件数 |
+| `Timing` | 処理時間、遅延の計測・診断 |
+
+ファイルを移動するときは、参照元の `#include`、テストの読込パス、文書のリンクを併せて更新してください。
+
 ## CSV 関連ルール
 
 * CSVヘッダーとCSVデータの列数を必ず一致させてください。

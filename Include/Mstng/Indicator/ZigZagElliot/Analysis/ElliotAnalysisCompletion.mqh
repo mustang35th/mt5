@@ -13,9 +13,9 @@
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotBarDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotLivePanelController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotBarDiagnostics.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 

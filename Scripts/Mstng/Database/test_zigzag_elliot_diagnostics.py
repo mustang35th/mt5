@@ -28,7 +28,7 @@ def with_attempt_stats(api):
     sources = re.search(r"enum ElliotAnalysisSource\s*\{([^}]+)\}", update)[1].split(",")
     constants = ",".join(f"{name.strip()}={index}" for index, name in enumerate(sources))
     api = api.replace("public class Api {", "public class Api {public const int " + constants + ";")
-    attempts = csharp_class(DIRECTORY / "ElliotAnalysisAttemptStats.mqh", "ElliotAnalysisAttemptStats")
+    attempts = csharp_class(DIRECTORY / "Timing/ElliotAnalysisAttemptStats.mqh", "ElliotAnalysisAttemptStats")
     attempts = attempts.replace("ElliotAnalysisSource ", "int ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
     policy = "public class ElliotUpdateStatus : Api {"
     for result_type, name in (("bool", "shouldMarkProcessed"), ("bool", "shouldRetryM1"), ("string", "getText")):
@@ -65,7 +65,7 @@ public class ChartController {
  public void completeSlowOperation(int stage,ulong start){if(stage!=5 || start!=123)throw new Exception("log timing boundary");ends++;}
 }
 ''' + csharp_class(ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh", "UpdateTimingStats")
-        timing = csharp_class(DIRECTORY / "ZigZagElliotTimingDiagnostics.mqh", "ZigZagElliotTimingDiagnostics")
+        timing = csharp_class(DIRECTORY / "Timing/ZigZagElliotTimingDiagnostics.mqh", "ZigZagElliotTimingDiagnostics")
         timing = timing.replace("ElliotAnalysisSource ", "int ").replace("ElliotUpdateResult ", "int ")
         timing = timing.replace("ElliotAnalysisAttemptStats attemptStats;", "ElliotAnalysisAttemptStats attemptStats=new ElliotAnalysisAttemptStats();")
         source = with_attempt_stats(source) + timing

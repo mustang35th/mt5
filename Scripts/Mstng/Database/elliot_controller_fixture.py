@@ -11,8 +11,8 @@ def delegate(owner, component, name, *, keep_params=0):
         "ElliotAnalysisCompletion": "Analysis",
         "ElliotAnalysisDrawController": "Chart",
         "ElliotNewBarExecutor": "Alert",
-        "ElliotUpdateDiagnostics": "",
-        "ZigZagElliotTimerUpdateController": "",
+        "ElliotUpdateDiagnostics": "Timing",
+        "ZigZagElliotTimerUpdateController": "Schedule",
     }
     source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot" / folders[component] / (component + ".mqh")).read_text(encoding="utf-8-sig")
     target = component + "::" + name

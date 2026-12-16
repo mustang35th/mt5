@@ -8,7 +8,7 @@ from test_zigzag_elliot_event_timing import API, event_timing_fixture
 
 def fixture():
     controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-    body = csharp_class(DIRECTORY / "ElliotBarDiagnostics.mqh", "ElliotBarDiagnostics")
+    body = csharp_class(DIRECTORY / "Timing/ElliotBarDiagnostics.mqh", "ElliotBarDiagnostics")
     body = body.replace("Logger &", "Logger ").replace("datetime &fromTimes[]", "long[] fromTimes")
     body = body.replace("datetime ", "long ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")

@@ -8,7 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_TIMING_DIAGNOSTICS_MQH
 
 #include <Mstng\Common\UpdateTimingStats.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisAttemptStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAnalysisAttemptStats.mqh>
 
 /**
  * 更新診断ログの文面、分析試行の集計、60秒の出力間隔を管理する。

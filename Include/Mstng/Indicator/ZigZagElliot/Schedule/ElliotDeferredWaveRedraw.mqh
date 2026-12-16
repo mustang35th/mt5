@@ -8,7 +8,7 @@
 #define MSTNG_ELLIOT_DEFERRED_WAVE_REDRAW_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
 
 /**
  * チャート変更時の波動描画を同じタイマーの分析にまとめる。

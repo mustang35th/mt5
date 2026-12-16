@@ -8,8 +8,8 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_TIMER_MANAGER_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 
 /**
  * 通常版のタイマー登録・解除と画面変更の集約可否を管理する。
