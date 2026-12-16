@@ -181,15 +181,11 @@ private:
     }
 
     /**
-     * 前回履歴を表示しないため保持の案内を取り除き、次回の全件取得に備える。
+     * 保存観測では取得結果だけを表示し、次回の全件取得に備える。
      */
     void handleRefreshFailure(M5ObservationHistoryStrength &fromStrength) {
         this.lastStrengthFullRefreshTick = 0;
-        fromStrength.status = this.strengthProvider.getStatusText();
-        int retainedSuffix = StringFind(fromStrength.status, "（前回履歴を保持）");
-        if (retainedSuffix >= 0) {
-            fromStrength.status = StringSubstr(fromStrength.status, 0, retainedSuffix);
-        }
+        fromStrength.status = this.strengthProvider.getBaseStatusText();
 
         this.strengthProvider.reopenDatabase();
     }

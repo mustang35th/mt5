@@ -167,9 +167,20 @@ public:
     bool hasError() const { return this.error; }
 
     /**
-     * 直近の取得状態を返す。
+     * 直近の取得状態を返す。失敗時に旧履歴がある場合は保持の案内を添える。
      */
-    string getStatusText() const { return this.statusText; }
+    string getStatusText() const {
+        if (this.error && this.ready) {
+            return this.statusText + "（前回履歴を保持）";
+        }
+
+        return this.statusText;
+    }
+
+    /**
+     * 前回の履歴を表示しない利用先へ、取得結果だけを返す。
+     */
+    string getBaseStatusText() const { return this.statusText; }
 
     /**
      * 保持履歴を維持してDBハンドルだけを閉じ、次回検索で開き直す。
@@ -236,9 +247,6 @@ private:
     bool fail(const string fromText) {
         this.error = true;
         this.statusText = fromText;
-        if (this.ready) {
-            this.statusText += "（前回履歴を保持）";
-        }
 
         return false;
     }

@@ -20,7 +20,8 @@ class StrengthLoaderTests(unittest.TestCase):
     def test_provider_notifies_metadata_only_when_requested_and_detects_deletion(self):
         provider = ROOT / 'Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaHistoryProvider.mqh'
         source = re.sub(r'\)\s*const\s*\{', ') {', provider.read_text(encoding='utf-8-sig'))
-        methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'samePoint', 'replaceRange'))
+        methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'samePoint', 'replaceRange',
+                                             'fail', 'getStatusText', 'getBaseStatusText'))
         methods = methods.replace('bool fromChanged,', 'ref bool fromChanged,')
         methods = methods.replace('ArrayResize(this.points,', 'ArrayResize(ref this.points,')
         fixture = r'''
@@ -32,11 +33,19 @@ public struct CurrencyStrengthPairRankPoint {
   baseMediumShortTermAverageRank,quoteMediumShortTermAverageRank;
 }
 public class ProviderFixture {
+ bool ready,error;string statusText="未取得";
  CurrencyStrengthPairRankPoint[] points=new CurrencyStrengthPairRankPoint[0];int startIndex=0;
  static int ArraySize<T>(T[] values){return values.Length;}
  static int ArrayResize(ref CurrencyStrengthPairRankPoint[] values,int size,int reserve){Array.Resize(ref values,size);return size;}
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  public string Run(){
+  Check(getStatusText()=="未取得" && getBaseStatusText()=="未取得","initial status");
+  fail("DB未検出");
+  Check(getStatusText()=="DB未検出" && getBaseStatusText()=="DB未検出","failure without previous data");
+  ready=true;fail("取得失敗");
+  Check(getStatusText()=="取得失敗（前回履歴を保持）" && getBaseStatusText()=="取得失敗","separate retention notice");
+  error=false;statusText="履歴なし";
+  Check(getStatusText()=="履歴なし","successful empty read");
   var rows=new[]{new CurrencyStrengthPairRankPoint{m5BarTime=300,runId=1,updatedAt=10,sourceMode="LIVE",
    baseLongMediumTermAverageRank=2,quoteLongMediumTermAverageRank=7,baseMediumShortTermAverageRank=3,quoteMediumShortTermAverageRank=6}};
   bool changed=false;Check(replaceRange(300,rows,ref changed) && changed,"initial insert");
@@ -93,7 +102,7 @@ public class CurrencyStrengthRankDeltaHistoryProvider {
   changedStart=changedAt;changed=changedValue;
   refreshes++;start=fromStart;end=fromEnd;forced=force;return !fail;
  }
- public string getStatusText(){return "取得失敗（前回履歴を保持）";}
+ public string getBaseStatusText(){return "取得失敗";}
  public void reopenDatabase(){reopens++;}
  public void Dispose(){disposes++;}
 }
@@ -117,8 +126,6 @@ public class Fixture {
  static string SymbolInfoString(string symbol,int field){if(symbol!="USDJPY")throw new Exception("symbol");return field==1?baseName:quoteName;}
  long MathMax(long first,long second){return Math.Max(first,second);}
  long MathMin(long first,long second){return Math.Min(first,second);}
- int StringFind(string value,string search){return value.IndexOf(search,StringComparison.Ordinal);}
- string StringSubstr(string value,int start,int count){return value.Substring(start,count);}
  int ArraySize<T>(T[] values){return values.Length;}
  void applyStrengthPoint(int[] points,int start,long time,M5ObservationHistoryStrength strength){
   strength.runId=7;strength.barTime=time;strength.status="取得済み";strength.longMedium.valid=true;
