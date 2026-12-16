@@ -57,18 +57,31 @@ private:
             now = TimeCurrent();
         }
 
-        if (fromStartBarTime != fromCurrentBarTime || now < fromCurrentBarTime) {
-            return updateRankRefreshWaiting;
-        }
-
-        // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
-        if (now >= fromCurrentBarTime + 60) {
-            return updateRankExpired;
+        ElliotUpdateResult window = resolveM1Window(fromStartBarTime, fromCurrentBarTime, now);
+        if (window != updateNewBar) {
+            return window;
         }
 
         datetime targetM5 = CurrencyStrengthWaitState::getM5BarTime(fromCurrentBarTime);
         if (fromRequireRanks && !fromExecutionInfo.hasMediumShortRanksAt(targetM5)) {
             return updateRankDataWaiting;
+        }
+
+        return updateNewBar;
+    }
+
+    /**
+     * 分析中の足交代と時刻の逆転を先に確認し、足の開始から60秒未満だけ順位確認へ進める。
+     */
+    static ElliotUpdateResult resolveM1Window(const datetime fromStartBarTime,
+            const datetime fromCurrentBarTime, const datetime fromNow) {
+        if (fromStartBarTime != fromCurrentBarTime || fromNow < fromCurrentBarTime) {
+            return updateRankRefreshWaiting;
+        }
+
+        // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
+        if (fromNow >= fromCurrentBarTime + 60) {
+            return updateRankExpired;
         }
 
         return updateNewBar;

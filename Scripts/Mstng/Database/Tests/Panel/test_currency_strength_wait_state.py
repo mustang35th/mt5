@@ -152,7 +152,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(resolve.index('if (fromProcessed)'), resolve.index('resolveLiveM1('))
         self.assertLess(resolve.index('resolveLiveM1('), resolve.index('fromRequirements.needsWait()'))
         self.assertLess(resolve.index('fromRequirements.needsWait()'), resolve.index('resolveGapWait('))
-        for step in ('resolveLiveM1', 'resolveGapWait'):
+        for step in ('resolveLiveM1', 'resolveM1Window', 'resolveGapWait'):
             resolve = resolve.replace(step + '(', method(mapped_decision, step))
         self.assertNotIn('finishAnalysisUpdate', resolve)
         self.assertNotIn('this.finishAnalysisUpdate(', bar)
@@ -166,6 +166,8 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         prepare = execute.index('this.currencyStrengthWaitState.prepare(')
         analyze = execute.index('this.analysisController.analyze(')
         changed = execute.index('if (fromStartBarTime != fromCurrentBarTime')
+        rank = execute.index('fromExecutionInfo.hasMediumShortRanksAt(')
+        self.assertLess(changed, rank)
         defer = execute.index('fromWaitState.evaluate(')
         alert = execute.index('this.alertController.executeWithResult(')
         self.assertLess(prepare, analyze)

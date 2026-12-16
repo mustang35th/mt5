@@ -43,6 +43,7 @@ def update_methods():
     for name, args in (
         ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks'),
         ('resolveLiveM1', inputs + 'bool fromRequireRanks'),
+        ('resolveM1Window', 'long fromStartBarTime,long fromCurrentBarTime,long fromNow'),
         ('resolveGapWait', inputs + wait_inputs),
     ):
         body = syntax(method(mapped, name)).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
@@ -673,6 +674,10 @@ public class Fixture : Api {
   var boundary=new Fixture();boundary.marketContext.timeFrame=1;
   boundary.currencyStrengthController.info.targetM5BarTime=1200;
   boundary.currencyStrengthController.info.ready=true;
+  var early=new Fixture();early.marketContext.timeFrame=1;
+  server=1319;early.Attempt(1320,1320,1325);
+  Check(!events.Contains("alert") && early.analysisSchedule.retries==1 &&
+   !early.barProcessingState.isProcessed(1320),"server before M1 start must wait");
   server=1379;boundary.Attempt(1320,1320,1325);
   Check(events.Contains("alert"),"server time at 59 seconds remains eligible");
   server=1440;boundary.Attempt(1380,1380,1385);
