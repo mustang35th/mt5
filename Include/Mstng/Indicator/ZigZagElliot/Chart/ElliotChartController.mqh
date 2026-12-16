@@ -503,10 +503,8 @@ private:
         bool isTester = Util::isStrategyTester();
         this.slowTimingEnabled = !isTester;
         this.marketContext = fromMarketContext;
-        this.entryBackground.initialize(this.marketContext.symbolName,
-            (this.marketContext.timeFrame == PERIOD_M1 || this.marketContext.timeFrame == PERIOD_M5)
-            && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
-            && (!isTester || MQLInfoInteger(MQL_VISUAL_MODE)), this.marketContext.timeFrame);
+        bool backgroundEnabled = ElliotEntryBackground::supportsChart(this.marketContext.timeFrame, isTester);
+        this.entryBackground.initialize(this.marketContext.symbolName, backgroundEnabled, this.marketContext.timeFrame);
 
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);

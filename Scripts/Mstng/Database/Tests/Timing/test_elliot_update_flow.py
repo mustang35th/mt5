@@ -280,6 +280,10 @@ public class ElliotEntryBackgroundResult {
  }
 }
 public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M5=5,MQL_PROGRAM_NAME=10,MQL_VISUAL_MODE=11;
+ string program="ZigZagElliot";bool visual;
+ string MQLInfoString(int key){return program;}
+ bool MQLInfoInteger(int key){return visual;}
  const int clrBlack=0,clrMidnightBlue=1,clrMaroon=2,clrNONE=-1,CHART_COLOR_BACKGROUND=3;
  string symbolName;bool enabled,decisionConfirmed;long barTime,now;int appliedColor=clrNONE,timeFrame,expected,writes;
  long iTime(string symbol,int frame,int shift){
@@ -290,6 +294,7 @@ public class Fixture {
  void Check(bool ok){if(!ok)throw new Exception("frame "+expected+", time "+now+", color "+appliedColor);}
 ''' + constants
         for name, signature in (
+            ('supportsChart', 'bool supportsChart(int fromTimeFrame,bool fromTester)'),
             ('initialize', 'void initialize(string fromSymbolName,bool fromEnabled,int fromTimeFrame)'),
             ('update', 'void update(long fromBarTime,ElliotEntryBackgroundResult fromResult)'),
             ('resolveColor', 'int resolveColor(ElliotEntryBackgroundResult fromResult)'),
@@ -300,8 +305,13 @@ public class Fixture {
             fixture += signature + '{' + syntax(method(source, name)) + '}'
         fixture += r'''
  public string Run(){
+  Check(!supportsChart(15,false) && !supportsChart(60,false));
   var result=new ElliotEntryBackgroundResult();
   foreach(int frame in new[]{1,5}){
+   visual=false;Check(supportsChart(frame,false) && !supportsChart(frame,true));
+   visual=true;Check(supportsChart(frame,true) && !supportsChart(15,true));
+   program="ZigZagElliotMonitor";Check(!supportsChart(frame,false) && !supportsChart(frame,true));
+   program="ZigZagElliot";
    expected=frame;now=600;initialize("USDJPY",true,frame);Check(appliedColor==clrBlack);
    foreach(bool buy in new[]{true,false}){
     result.applyPreparation(buy?1:-1);update(now,result);

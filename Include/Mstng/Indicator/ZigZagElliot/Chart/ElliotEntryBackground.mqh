@@ -73,6 +73,15 @@ public:
     }
 
     /**
+     * 通常版のM1・M5だけを対象とし、テスターではビジュアル実行時だけ背景色を管理する。
+     */
+    static bool supportsChart(const ENUM_TIMEFRAMES fromTimeFrame, const bool fromTester) {
+        return (fromTimeFrame == PERIOD_M1 || fromTimeFrame == PERIOD_M5)
+            && MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
+            && (!fromTester || MQLInfoInteger(MQL_VISUAL_MODE));
+    }
+
+    /**
      * 背景管理が有効なチャートを黒で初期化する。
      */
     void initialize(const string fromSymbolName, const bool fromEnabled, const ENUM_TIMEFRAMES fromTimeFrame) {
