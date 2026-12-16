@@ -486,6 +486,7 @@ public class Fixture {
         fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource', 'releaseSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged){' + adapt('applyObservationReadAction') + '}\n'
+        fixture += 'void prepareReadSource(M5ObservationReadSource fromSource){' + adapt('prepareReadSource') + '}\n'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'

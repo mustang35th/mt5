@@ -828,8 +828,9 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertIn("fromReader.readRecords(request, result, fromSaved, fromError)", body)
         read_source = (DISPLAY.parents[1] / "Read/M5ObservationReadSource.mqh").read_text(encoding="utf-8-sig")
         for name in ("update", "updateSavedCorrection"):
-            self.assertIn("source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);",
-                          code_only(method(source, name)))
+            self.assertIn("this.prepareReadSource(source);", code_only(method(source, name)))
+        self.assertIn("fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);",
+                      code_only(method(source, "prepareReadSource")))
         assignment = re.search(r"this\.runId\s*=\s*([^;]+);", code_only(method(read_source, "prepare")))
         self.assertIsNotNone(assignment)
         requested_path = assignment[1].strip().split(".")

@@ -103,7 +103,7 @@ public:
         }
 
         M5ObservationReadSource source;
-        source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+        this.prepareReadSource(source);
 
         M5ObservationHistoryRecord saved[];
         string error = "";
@@ -206,6 +206,13 @@ private:
     M5ObservationSavedCorrection savedCorrection;
 
     /**
+     * 通常の観測読込と選択中の補正読込に、同じ銘柄・モード・接続先を設定する。
+     */
+    void prepareReadSource(M5ObservationReadSource &fromSource) {
+        fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+    }
+
+    /**
      * 選択時刻を二分探索し、補正DBへの照会を表示中の一件に限定する。
      */
     void updateSavedCorrection() {
@@ -220,7 +227,7 @@ private:
 
         this.updateTiming.enter(observationDbCorrection, GetMicrosecondCount());
         M5ObservationReadSource source;
-        source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+        this.prepareReadSource(source);
         this.savedCorrection.update(this.records[first], source, this.reader, this.panel);
     }
 
