@@ -6,8 +6,8 @@
 
 #property strict
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 
 /** Number of failed checks. */
 int failureCount = 0;

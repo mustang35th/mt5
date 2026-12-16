@@ -1,13 +1,14 @@
 //+------------------------------------------------------------------+
-//|                         H1EntryWaveDecisionSmokeTest.mq5         |
+//|                                 H1EntryWaveDecisionSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\ExpertAdvisor\H1EntryWaveDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
 
 /** 失敗した検証項目数。 */
 int gFailureCount = 0;

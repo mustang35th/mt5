@@ -8,7 +8,7 @@
 #define MSTNG_ZZE_MTF3IN3_ALERT_OUTPUT_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertCsvWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>

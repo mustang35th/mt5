@@ -21,7 +21,7 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
-#include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshotBuilder.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationAllStatus.mqh>

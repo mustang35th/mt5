@@ -1,8 +1,9 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                                     EaConfig.mqh |
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: MstngEa.Config
  * File: EaConfig.mqh
@@ -11,9 +12,9 @@
 #ifndef MSTNGEA_CONFIG_EACONFIG_MQH
 #define MSTNGEA_CONFIG_EACONFIG_MQH
 
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <MstngEa\Config\H1PositionManagementMode.mqh>
 #include <MstngEa\Config\StrategyType.mqh>
 

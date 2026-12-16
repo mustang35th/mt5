@@ -1,8 +1,9 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                              StrategyFactory.mqh |
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: MstngEa.App
  * File: StrategyFactory.mqh
@@ -12,8 +13,8 @@
 #define MSTNGEA_APP_STRATEGYFACTORY_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <MstngEa\Config\StrategyType.mqh>
 #include <MstngEa\Strategy\ExpertAdvisorMtf3In3Adapter.mqh>

@@ -441,12 +441,12 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 | [ZigZagElliotListController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | initialize、execute、履歴準備、シンボル解決、destroy |
 | [ElliotDirectionAlignmentDecision.mqh](../../Include/Mstng/Elliot/ElliotDirectionAlignmentDecision.mqh) | isReady、getAlignType、D1共通条件、H1次点候補、M15の4分類判定 |
 | [DrawAlignedElliotAllList.mqh](../../Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh) | 描画、件数集計、行抽出・ソート、EMA3、重複強調、M15分類別描画 |
-| [Mtf3In3EntryPriorityDecision.mqh](../../Include/Mstng/ExpertAdvisor/Mtf3In3EntryPriorityDecision.mqh) | 表示用READY／NEAR等の判定 |
+| [Mtf3In3EntryPriorityDecision.mqh](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3EntryPriorityDecision.mqh) | 表示用READY／NEAR等の判定 |
 | [D1ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/D1ElliotEmaSortDecision.mqh) | D1条件ランクとD1ソート |
 | [H1D1EntrySortDecision.mqh](../../Include/Mstng/Elliot/H1D1EntrySortDecision.mqh) | H1のD1環境優先ソート |
 | [M15ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/M15ElliotEmaSortDecision.mqh) | M15専用ソート |
 | [Mtf3In3AlertAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllController.mqh) | 全28通貨Alert収集、入力検証、評価期間管理 |
-| [Mtf3In3H1Policy.mqh](../../Include/Mstng/ExpertAdvisor/Mtf3In3H1Policy.mqh) | H1 Alert／エントリーの共通固定設定 |
+| [Mtf3In3H1Policy.mqh](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh) | H1 Alert／エントリーの共通固定設定 |
 | [ZigZagElliot関連仕様](ZigZagElliot.md) | 共通設定および過去の変更説明 |
 
 v1.34の初版作成は文書のみ。v1.35ではM5のA案を追加。v1.36では5足EMA条件を追加し、`ElliotDirectionAlignmentDecisionSmokeTest`の分析方向32通りをEMA成立状態で確認するよう更新した。さらにBUY・SELL各32通りのEMA方向、各足のNONE・フラグ競合・ラベル不整合・時間足不整合・復旧、および従来ルール維持の確認を追加した。v1.36のList本体とSmokeTestはMetaEditorでエラー0・警告0、既存D1・H1一覧のPython静的回帰チェック14件は成功。追加MQLテストのMT5上での実行、チャート表示およびテスター収集は未実施。

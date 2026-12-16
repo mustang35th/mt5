@@ -8,12 +8,12 @@
 #define MSTNG_ZIGZAG_ELLIOT_STRATEGY_FACTORY_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Config.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M15Indicator.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M1Indicator.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3M5Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Config.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M15Indicator.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M1Indicator.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M5Indicator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**

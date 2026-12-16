@@ -7,8 +7,8 @@ from test_mtf3in3_factory_config import DIRECTORY, code_only, method, run_csharp
 
 class M5IndicatorEmaTests(unittest.TestCase):
     def test_adopted_d1_wave_direction_preserves_m15_m5_wave_gates(self):
-        indicator = (DIRECTORY / 'ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
-        parent = (DIRECTORY / 'ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
+        indicator = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
+        parent = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
 
         def wrap(source, name, signature):
             body = syntax(method(source, name))
@@ -80,10 +80,10 @@ public class Legacy : Api {
         self.assertIn('OK', run_csharp(fixture, '[Strategy]::Run()'))
 
     def test_indicator_adds_h4_to_inherited_h1_without_distance_or_fe_limits(self):
-        indicator = (DIRECTORY / 'ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
-        base = (DIRECTORY / 'ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
-        decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
-        shared = (DIRECTORY / 'Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
+        indicator = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M5Indicator.mqh').read_text(encoding='utf-8-sig')
+        base = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
+        decision = (DIRECTORY / 'Entry/Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
+        shared = (DIRECTORY / 'Entry/Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
         policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('const bool ZZE_M5_H4_EMA200_FILTER_ENABLED = true;', policy)
         self.assertNotRegex(code_only(indicator), r'\bbool\s+isTimeFrameEma200ConditionMatched\(')

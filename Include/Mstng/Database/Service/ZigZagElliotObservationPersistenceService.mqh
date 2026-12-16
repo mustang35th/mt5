@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -17,7 +18,7 @@
 #include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
-#include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>

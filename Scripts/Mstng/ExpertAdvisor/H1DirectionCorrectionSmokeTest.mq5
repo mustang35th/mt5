@@ -1,12 +1,14 @@
 ﻿//+------------------------------------------------------------------+
-//|                              H1DirectionCorrectionSmokeTest.mq5 |
+//|                               H1DirectionCorrectionSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property version "1.00"
 
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentDecision.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
 
 /**
  * 補正前の実測方向を持つH1またはM15までの分析を作成する。

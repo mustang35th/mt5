@@ -3,12 +3,13 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
 
 /**
  * Elliott分析オブジェクトへ売買方向を設定する。

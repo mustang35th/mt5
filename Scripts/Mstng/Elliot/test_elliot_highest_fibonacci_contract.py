@@ -29,7 +29,7 @@ class HighestFibonacciContractTests(unittest.TestCase):
             "wave": "Include/Mstng/Elliot/Wave.mqh",
             "point": "Include/Mstng/Elliot/ZigZagPoint.mqh",
             "point_util": "Include/Mstng/Elliot/ZigZagPointUtil.mqh",
-            "observation": "Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh",
+            "observation": "Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh",
         }
         for name, path in paths.items():
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))

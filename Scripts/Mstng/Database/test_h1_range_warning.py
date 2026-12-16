@@ -173,7 +173,7 @@ public class Fixture {
         def adapter(frame):
             self.assertRegex(policy, rf"const bool ZZE_{frame}_H1_RANGE_FILTER_ENABLED\s*=\s*true;")
             self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P50;")
-            strategy = (BASE / f"ExpertAdvisor/ExpertAdvisorMtf3In3{frame}Indicator.mqh").read_text(encoding="utf-8-sig")
+            strategy = (BASE / f"ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3{frame}Indicator.mqh").read_text(encoding="utf-8-sig")
             body = warning_syntax(method(strategy, "isTimeFrameEntryConditionMatched"))
             self.assertIn(f"isFrameRangeAllowed(PERIOD_{frame},", body)
             gate = method(shared, "isFrameRangeAllowed")
@@ -187,7 +187,7 @@ public class Fixture {
                 body = body.replace("policy." + field, value)
             return body.replace("Mtf3In3IndicatorEntryFilter.", "").replace("this.logger, fromRejectReason", "this.logger, ref fromRejectReason")
 
-        shared = (BASE / "ExpertAdvisor/Mtf3In3IndicatorEntryFilter.mqh").read_text(encoding="utf-8-sig")
+        shared = (BASE / "ExpertAdvisor/Entry/Mtf3In3IndicatorEntryFilter.mqh").read_text(encoding="utf-8-sig")
         decision = warning_syntax(method(shared, "isH1RangeAllowed"))
         decision = decision.replace("H1RangeWarningAnalyzer.", "Analyzer.")
         self.assertNotIn("H4_EMA200", decision)

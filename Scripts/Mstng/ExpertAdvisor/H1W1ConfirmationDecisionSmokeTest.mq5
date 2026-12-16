@@ -3,12 +3,13 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationDecision.mqh>
 
 /**
  * W1分析オブジェクトへ方向とEMA200方向を設定する。

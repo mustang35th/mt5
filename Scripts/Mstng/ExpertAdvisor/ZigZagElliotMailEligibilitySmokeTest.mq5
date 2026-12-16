@@ -1,15 +1,16 @@
 //+------------------------------------------------------------------+
-//|                          ZigZagElliotMailEligibilitySmokeTest.mq5 |
+//|                         ZigZagElliotMailEligibilitySmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3H1.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M15.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3H1.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M15.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M5.mqh>
 
 /**
  * H1の送信対象判定だけを公開し、実送信せず検証する。

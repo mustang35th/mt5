@@ -1,6 +1,9 @@
 //+------------------------------------------------------------------+
 //|                   ZigZagElliotM5ObservationDatabaseSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property version   "1.01"
 
@@ -12,7 +15,7 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\ZigZagElliotM5ObservationDatabaseContext.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
-#include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshotBuilder.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshotBuilder.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 

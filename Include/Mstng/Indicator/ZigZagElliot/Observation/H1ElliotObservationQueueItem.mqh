@@ -10,7 +10,7 @@
 #ifndef MSTNG_ZZE_H1_OBSERVATION_QUEUE_ITEM_MQH
 #define MSTNG_ZZE_H1_OBSERVATION_QUEUE_ITEM_MQH
 
-#include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionItem.mqh>
 #include <Object.mqh>
 

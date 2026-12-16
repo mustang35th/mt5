@@ -7,7 +7,7 @@
 #ifndef MSTNG_INDICATOR_ELLIOT_ENTRY_BACKGROUND_MQH
 #define MSTNG_INDICATOR_ELLIOT_ENTRY_BACKGROUND_MQH
 
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 
 /** 買いの準備色。 */
 const color ZZE_BACKGROUND_BUY_PREPARING = C'12,12,56';

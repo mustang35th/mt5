@@ -9,7 +9,7 @@
 
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 
 /**
  * 通常アラートの採用分析を、DB表示と同じツールチップへ変換する。

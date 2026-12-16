@@ -10,10 +10,10 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Dao\H1EaSql.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <MstngEa\Trade\MagicNumberUtil.mqh>
 #include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>

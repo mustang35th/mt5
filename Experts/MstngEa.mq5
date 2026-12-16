@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: Experts
  * File: MstngEa.mq5
@@ -16,7 +17,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>

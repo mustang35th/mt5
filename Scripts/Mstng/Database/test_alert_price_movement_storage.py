@@ -28,9 +28,9 @@ def source(relative):
 DAO = source("Database/Dao/ZigZagElliotAlertTimeFrameDao.mqh")
 MIGRATION = source("Database/Dao/ZigZagElliotAlertPriceMovementMigration.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
-MOVEMENT = source("ExpertAdvisor/ElliotPriceMovementSnapshotBuilder.mqh")
-BUILDER = source("ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh")
-HASH = source("ExpertAdvisor/Mtf3In3AlertSnapshotHash.mqh")
+MOVEMENT = source("ExpertAdvisor/Snapshot/ElliotPriceMovementSnapshotBuilder.mqh")
+BUILDER = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh")
+HASH = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotHash.mqh")
 TABLES = ("zigzag_elliot_alert_timeframes", "zigzag_elliot_alert_corrected_timeframes")
 FIELDS = {
     "is_price_movement_valid": "isPriceMovementValid",
@@ -268,7 +268,7 @@ class PriceMovementStorageTests(unittest.TestCase):
         self.assertIn('fromSource.parentInfoStatus == "AVAILABLE"', alert_frame)
         self.assertIn('fromSource.parentRatioStatus == "AVAILABLE"', alert_frame)
         values = method(source("Draw/Panel/ElliotPanelParentAdapter.mqh"), "fillValues")
-        frame = source("ExpertAdvisor/ElliotTimeFrameSnapshotBuilder.mqh")
+        frame = source("ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh")
         self.assertIn("fromTimeFrameOrder, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
         self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(frame, "fillWave"))
         self.assertIn("this.readParentWave(fromRequest, fromEntity);", method(READER, "readTimeFrame"))

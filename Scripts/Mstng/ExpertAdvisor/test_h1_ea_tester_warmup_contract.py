@@ -409,7 +409,7 @@ class EmaConfigurationWiringTests(unittest.TestCase):
     def setUpClass(cls):
         cls.config = CONFIG.read_text(encoding="utf-8-sig")
         cls.decision = (ROOT / "Include/MstngH1Ea/Strategy/H1EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
-        cls.factory = (ROOT / "Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3Factory.mqh").read_text(encoding="utf-8-sig")
+        cls.factory = (ROOT / "Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh").read_text(encoding="utf-8-sig")
         cls.executor = EXECUTOR.read_text(encoding="utf-8-sig")
         cls.initial_stop = (ROOT / "Include/MstngH1Ea/Strategy/H1EaInitialStopLossDecision.mqh").read_text(encoding="utf-8-sig")
 
@@ -578,7 +578,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         return (ROOT / path).read_text(encoding="utf-8-sig")
 
     def test_policy_preserves_defaults_and_allows_explicit_mn1_and_w1_ema200(self):
-        policy = self.read("Include/Mstng/ExpertAdvisor/Mtf3In3H1Policy.mqh")
+        policy = self.read("Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh")
         required = {
             "DirectionAlignmentMode": "H1_DIRECTION_ALIGNMENT_MN1_TO_H1_REQUIRED",
             "W1ConfirmationMode": "H1_W1_CONFIRMATION_DIRECTION_AND_EMA200",
@@ -674,7 +674,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertNotIn("m5D1ToM5EntryPolicyEnabled", compact)
 
     def test_h1_constructor_and_factory_disallow_legacy_override_arguments(self):
-        strategy = code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh"))
+        strategy = code_only(self.read("Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh"))
         compact = re.sub(r"\s+", "", strategy)
         self.assertIn(
             "ExpertAdvisorMtf3In3H1(MarketContext&fromMarketContext,boolfromIsDrawArrow=true,boolfromDirectionCorrectionEnabled=false,"
@@ -684,7 +684,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
             "Mtf3In3H1Policy::getDirectionAlignmentMode(fromRequireMn1AndW1Ema200),"
             "Mtf3In3H1Policy::getEma200ConfirmationMode())", compact,
         )
-        factory = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3Factory.mqh")))
+        factory = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh")))
         self.assertIn(
             "if(fromMarketContext.timeFrame==PERIOD_H1){"
             "returnnewExpertAdvisorMtf3In3H1(fromMarketContext,fromConfig.isDrawArrow,fromConfig.h1DirectionCorrectionEnabled,"
@@ -703,7 +703,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
             self.assertIn(argument, factory)
 
     def test_h1_w1_diagnostics_use_primary_analysis_not_a_separate_snapshot(self):
-        strategy = self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh")
+        strategy = self.read("Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh")
         body = code_only(method(strategy, "isTimeFrameHigherConfirmationConditionMatched"))
         self.assertIn("this.elliotAll.getElliot(PERIOD_W1)", body)
         self.assertNotIn("getH1W1ConfirmationElliot", body)
@@ -712,7 +712,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertNotIn("setH1W1ConfirmationElliot", legacy)
 
     def test_m15_explicit_policy_keeps_legacy_defaults_and_disables_normal_fe_limits(self):
-        strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M15.mqh")))
+        strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M15.mqh")))
         self.assertIn("boolfromRequireMn1AndW1Ema200=false,boolfromH4WaveRestrictionEnabled=true", strategy)
         for suffix in ("W1ConfirmationMode", "DirectionAlignmentMode"):
             self.assertIn(f"Mtf3In3H1Policy::get{suffix}(fromRequireMn1AndW1Ema200)", strategy)
@@ -752,7 +752,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
             "fromConfig.m5CurrencyStrengthMinimumRankDifference=fromM5MinimumRankDifference;}",
             re.sub(r"\s+", "", code_only(method(policy, "applyStrengthFilter"))),
         )
-        strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh")))
+        strategy = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5.mqh")))
         self.assertIn(
             "ExpertAdvisorMtf3In3M5(MarketContext&fromMarketContext,boolfromIsDrawArrow=true,"
             "boolfromRequireMn1AndW1Ema200=false,boolfromD1ToM5EntryPolicyEnabled=false,"
@@ -762,7 +762,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         )
         self.assertIn("this.isMn1AndW1Ema200Required=fromRequireMn1AndW1Ema200;", strategy)
         self.assertIn("this.isD1ToM5EntryPolicyEnabled=fromD1ToM5EntryPolicyEnabled;", strategy)
-        factory = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3Factory.mqh")))
+        factory = re.sub(r"\s+", "", code_only(self.read("Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh")))
         self.assertIn("boolfromM5Mn1AndW1Ema200Required=false", factory)
         self.assertIn("config.m5Mn1AndW1Ema200Required=fromM5Mn1AndW1Ema200Required;", factory)
         self.assertEqual(factory.count("fromConfig.m5Mn1AndW1Ema200Required"), 1)
@@ -902,13 +902,13 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         )
 
     def test_shared_observe_mode_keeps_numeric_value_text_and_nonblocking_gate(self):
-        mode = (ROOT / "Include/Mstng/ExpertAdvisor/H1W1ConfirmationMode.mqh").read_text(encoding="utf-8-sig")
+        mode = (ROOT / "Include/Mstng/ExpertAdvisor/H1/H1W1ConfirmationMode.mqh").read_text(encoding="utf-8-sig")
         self.assertRegex(code_only(mode), r"\bH1_W1_CONFIRMATION_OBSERVE_ONLY\s*=\s*1\b")
         self.assertRegex(
             method(mode, "getH1W1ConfirmationModeText"),
             r'if\s*\(fromMode\s*==\s*H1_W1_CONFIRMATION_OBSERVE_ONLY\)\s*\{\s*return "OBSERVE_ONLY";',
         )
-        decision = (ROOT / "Include/Mstng/ExpertAdvisor/H1W1ConfirmationDecision.mqh").read_text(encoding="utf-8-sig")
+        decision = (ROOT / "Include/Mstng/ExpertAdvisor/H1/H1W1ConfirmationDecision.mqh").read_text(encoding="utf-8-sig")
         evaluate = re.sub(r"\s+", "", code_only(method(decision, "evaluate")))
         self.assertIn(
             "fromResult.isPassed=isOrPassed;if(fromMode==H1_W1_CONFIRMATION_OBSERVE_ONLY){returntrue;}",
@@ -917,7 +917,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
 
 
     def test_shared_direction_enum_values_and_canonical_suffix_are_preserved(self):
-        mode = (ROOT / "Include/Mstng/ExpertAdvisor/H1DirectionAlignmentMode.mqh").read_text(encoding="utf-8-sig")
+        mode = (ROOT / "Include/Mstng/ExpertAdvisor/H1/H1DirectionAlignmentMode.mqh").read_text(encoding="utf-8-sig")
         self.assertEqual(
             re.findall(r"\b(H1_DIRECTION_ALIGNMENT_\w+)\s*=\s*(\d+)\b", code_only(mode)),
             [

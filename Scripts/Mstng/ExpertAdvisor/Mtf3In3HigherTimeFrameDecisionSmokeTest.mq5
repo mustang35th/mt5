@@ -1,14 +1,20 @@
 //+------------------------------------------------------------------+
-//|                  Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5       |
-//| 従来ポリシー・現行M5共通条件・通常版固有条件を分けて検証する。     |
+//|                      Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5 |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
+/**
+ * 従来ポリシー・現行M5共通条件・通常版固有条件を分けて検証する。
+ */
+
 #property version "1.02"
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5.mqh>
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5Indicator.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentDecision.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationDecision.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M5.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3M5Indicator.mqh>
 
 /**
  * M5固有の上位足ゲートだけを検証する。

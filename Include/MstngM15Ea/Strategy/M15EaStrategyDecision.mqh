@@ -7,8 +7,8 @@
 #ifndef MSTNGM15EA_STRATEGY_DECISION_MQH
 #define MSTNGM15EA_STRATEGY_DECISION_MQH
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngM15Ea\Strategy\M15EaStrategySnapshot.mqh>
 

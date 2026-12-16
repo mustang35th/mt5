@@ -7,8 +7,8 @@ from test_mtf3in3_factory_config import DIRECTORY, ROOT, code_only, method, run_
 
 class M1IndicatorPolicyTests(unittest.TestCase):
     def test_adopted_d1_wave_direction_and_existing_m5_m1_waves(self):
-        source = (DIRECTORY / 'ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
-        base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
+        base = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
 
         def wrap(text, name, signature):
             body = syntax(method(text, name))
@@ -78,15 +78,15 @@ public class Legacy : Api {
         self.assertIn('OK', run_csharp(fixture, '[Strategy]::Run()'))
 
     def test_gmma_boundaries_correction_scope_and_ema_direction(self):
-        source = (DIRECTORY / 'ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
-        base = (DIRECTORY / 'ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
-        decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M1Indicator.mqh').read_text(encoding='utf-8-sig')
+        base = (DIRECTORY / 'Strategy/ExpertAdvisorMtf3In3M1.mqh').read_text(encoding='utf-8-sig')
+        decision = (DIRECTORY / 'Entry/Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
         gmma = (ROOT / 'Include/Mstng/Oscillator/Gmma.mqh').read_text(encoding='utf-8-sig')
         common = (DIRECTORY / 'ExpertAdvisorMTF_3in3.mqh').read_text(encoding='utf-8-sig')
         policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
-        shared = (DIRECTORY / 'Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
+        shared = (DIRECTORY / 'Entry/Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
         abstract = (DIRECTORY / 'AbstractExpertAdvisor.mqh').read_text(encoding='utf-8-sig')
-        result = (DIRECTORY / 'Mtf3In3AlertResult.mqh').read_text(encoding='utf-8-sig')
+        result = (DIRECTORY / 'Alert/Mtf3In3AlertResult.mqh').read_text(encoding='utf-8-sig')
         steps = re.search(r'enum Mtf3In3JudgeStep\s*\{([^}]+)\}', result)[1]
         constants = ','.join(f'{name.strip()}={i}' for i, name in enumerate(steps.split(',')))
         analyze = method(abstract, 'analyze')

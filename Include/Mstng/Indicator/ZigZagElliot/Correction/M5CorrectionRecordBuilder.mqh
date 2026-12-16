@@ -8,8 +8,8 @@
 #define MSTNG_M5_CORRECTION_RECORD_BUILDER_MQH
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
-#include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
 
 /**
  * 分析済みの値からM5補正の保存レコードを組み立てる。

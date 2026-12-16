@@ -7,11 +7,11 @@
 #ifndef MSTNGH1EA_STRATEGY_DECISION_MQH
 #define MSTNGH1EA_STRATEGY_DECISION_MQH
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentDecision.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationDecision.mqh>
-#include <Mstng\ExpertAdvisor\H1EntryWaveDecision.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1EntryWaveDecision.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategySnapshot.mqh>
 
 /**

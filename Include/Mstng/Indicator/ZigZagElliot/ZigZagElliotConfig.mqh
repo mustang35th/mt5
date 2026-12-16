@@ -12,10 +12,10 @@
 
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotHigherTimeFrameDisplayCount.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>

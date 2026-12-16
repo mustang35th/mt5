@@ -1,8 +1,9 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                               SignalDecision.mqh |
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: MstngEa.Domain
  * File: SignalDecision.mqh
@@ -11,7 +12,7 @@
 #ifndef MSTNGEA_DOMAIN_SIGNALDECISION_MQH
 #define MSTNGEA_DOMAIN_SIGNALDECISION_MQH
 
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 
 /**
  * エントリー判定結果

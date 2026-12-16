@@ -8,7 +8,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 from test_correction_history import CorrectionHistoryTests, DATABASE, sql_variable, sql_prepare
 
 BASE = ROOT / 'Include/Mstng'
-COMMON = BASE / 'ExpertAdvisor/M5DirectionCorrection.mqh'
+COMMON = BASE / 'ExpertAdvisor/Entry/M5DirectionCorrection.mqh'
 COLLECTOR = BASE / 'Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh'
 
 
@@ -102,7 +102,7 @@ public class Shared:Api {
 
     def test_observation_uses_common_logic_before_freeze_and_boundary_check(self):
         helper = (BASE/'Indicator/ZigZagElliot/Correction/M5ObservationCorrectionCapture.mqh').read_text(encoding='utf-8-sig')
-        strategy = (BASE/'ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
+        strategy = (BASE/'ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
         for source in [helper, strategy]:
             self.assertIn('M5DirectionCorrection::resolve(', source)
             self.assertIn('M5DirectionCorrection::analyze(', source)

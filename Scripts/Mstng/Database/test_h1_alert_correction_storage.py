@@ -26,7 +26,7 @@ DAO = source("Database/Dao/ZigZagElliotAlertCorrectionDao.mqh")
 MIGRATION = source("Database/Dao/ZigZagElliotAlertCorrectionTimeFrameMigration.mqh")
 SERVICE = source("Database/Service/ZigZagElliotAlertPersistenceService.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
-BUILDER = source("ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh")
+BUILDER = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh")
 TABLE = "zigzag_elliot_alert_corrections"
 CONSTANTS = dict(PERIOD_MN1=49153, PERIOD_W1=32769, PERIOD_D1=16408,
                  PERIOD_H4=16388, PERIOD_H1=16385, PERIOD_M15=15, PERIOD_M5=5, PERIOD_M1=1)

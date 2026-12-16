@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                                  H1D1EntrySortDecision.mqh       |
+//|                                        H1D1EntrySortDecision.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,7 +11,7 @@
 #define MSTNG_H1_D1_ENTRY_SORT_DECISION_MQH
 
 #include <Mstng\Elliot\D1ElliotEmaSortDecision.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3EntryPriorityDecision.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3EntryPriorityDecision.mqh>
 
 /**
  * H1一覧用のD1環境とエントリー優先度のソート結果。

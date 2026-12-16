@@ -16,7 +16,7 @@ import unittest
 from test_h1_ea_tester_warmup_contract import ROOT, method
 
 
-SOURCE = ROOT / "Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh"
+SOURCE = ROOT / "Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1.mqh"
 
 
 def as_csharp(body):

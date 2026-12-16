@@ -2153,7 +2153,7 @@ M5の全条件は以下のとおりです（v1.43時点の変更を反映）。
 
 ## H1・M5の上位足条件共通化（2026-09-13）
 
-通常版v1.38のM5は、[Mtf3In3HigherTimeFrameDecision](../../Include/Mstng/ExpertAdvisor/Mtf3In3HigherTimeFrameDecision.mqh)でH1と同じMN1・W1・D1条件を必須とします。基準は現在足の分析方向です。H1は既存の方向診断とEMA200確認から同じ共通クラスの各判定を呼び、判定順序・結果コード・設定値を維持します。
+通常版v1.38のM5は、[Mtf3In3HigherTimeFrameDecision](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3HigherTimeFrameDecision.mqh)でH1と同じMN1・W1・D1条件を必須とします。基準は現在足の分析方向です。H1は既存の方向診断とEMA200確認から同じ共通クラスの各判定を呼び、判定順序・結果コード・設定値を維持します。
 
 | 共通条件 | 内容 |
 |---|---|
@@ -2172,7 +2172,7 @@ v1.38時点のM5実効条件は、W1＝D1＝H4＝H1＝M15＝M5の分析方向一
 
 ## H1エントリー／Alertの共通設定（2026-09-09）
 
-通常版v1.37、List v1.34、MstngEa v1.09、MstngH1Ea v1.08は、[Mtf3In3H1Policy](../../Include/Mstng/ExpertAdvisor/Mtf3In3H1Policy.mqh)の固定値を共通参照します。各`.mq5`への固定値の重複定義は行いません。
+通常版v1.37、List v1.34、MstngEa v1.09、MstngH1Ea v1.08は、[Mtf3In3H1Policy](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh)の固定値を共通参照します。各`.mq5`への固定値の重複定義は行いません。
 
 | 項目 | 共通設定 |
 |---|---|
@@ -2289,7 +2289,7 @@ Viewerの`H1 ENTRY CHECK`は保存時のRun設定を使い、H4・D1を必須／
 
 ### 実装と検証
 
-- [EMA200確認モード](../../Include/Mstng/ExpertAdvisor/H1Ema200ConfirmationMode.mqh)
-- [EMA200方向判定](../../Include/Mstng/ExpertAdvisor/H1Ema200ConfirmationDecision.mqh)
-- [H1判定からの呼び出し](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh)
+- [EMA200確認モード](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationMode.mqh)
+- [EMA200方向判定](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecision.mqh)
+- [H1判定からの呼び出し](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh)
 - [固定値による回帰テスト](../../Scripts/Mstng/ExpertAdvisor/H1Ema200ConfirmationDecisionSmokeTest.mq5)

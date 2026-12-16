@@ -17,9 +17,9 @@ from test_m5_observation_history_reader import block_end, code_only, method, run
 
 
 DIRECTORY = ROOT / "Include/Mstng/ExpertAdvisor"
-FACTORY = DIRECTORY / "ExpertAdvisorMtf3In3Factory.mqh"
-CONFIG = DIRECTORY / "ExpertAdvisorMtf3In3Config.mqh"
-M5_POLICY = DIRECTORY / "Mtf3In3M5Policy.mqh"
+FACTORY = DIRECTORY / "Strategy/ExpertAdvisorMtf3In3Factory.mqh"
+CONFIG = DIRECTORY / "Strategy/ExpertAdvisorMtf3In3Config.mqh"
+M5_POLICY = DIRECTORY / "Entry/Mtf3In3M5Policy.mqh"
 FIELDS = (
     "isDrawArrow", "h1W1ConfirmationMode", "h1DirectionAlignmentMode", "h1Ema200ConfirmationMode",
     "h1DirectionCorrectionEnabled", "m15H4MaxFibonacciExpansionPercent", "m15H1MaxFibonacciExpansionPercent",

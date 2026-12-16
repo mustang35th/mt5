@@ -96,7 +96,7 @@ H4で未成立の場合、次の対象足で同じ基準ポイント・売買方
 
 M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ・端順位・順位差の増減方向はENTRY条件に使いません。通常版M5は第3波FE未取得だけでも拒否せず、実測値の表示・保存は継続します。M1ではM15の波番号も制限しません。
 
-実装参照：[Alert生成・設定適用](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh)、[H1判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh)、[M15判定](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M15Indicator.mqh)、[通常版M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5Indicator.mqh)と[基底M5](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh)、[通常版M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1Indicator.mqh)と[基底M1](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh)。
+実装参照：[Alert生成・設定適用](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh)、[H1判定](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh)、[M15判定](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M15Indicator.mqh)、[通常版M5](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5Indicator.mqh)と[基底M5](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M5.mqh)、[通常版M1](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1Indicator.mqh)と[基底M1](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1.mqh)。
 
 ## 他版・EAとの適用範囲
 
@@ -107,7 +107,7 @@ M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ�
 | M5 EA・共通Factory | M5ポリシーを共有する箇所はあるが、共通M5クラスと通常版M5派生クラスは別。通常版固有のD1 Wave方向・H4 EMA200・H1親波の値幅制限・FE条件外はEAに適用しない |
 | [AlertHistory](ZigZagElliotAlertHistory.md) | 保存したアラートを表示・検証する。表示中のデータは保存時の条件・分析であり、現行条件で判定し直した結果ではない |
 
-比較元：[Factory](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3Factory.mqh)、[M5共通生成設定](../../Include/Mstng/ExpertAdvisor/Mtf3In3M5Policy.mqh)、[Monitorの生成処理](../../Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorEvaluator.mqh)。
+比較元：[Factory](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh)、[M5共通生成設定](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3M5Policy.mqh)、[Monitorの生成処理](../../Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorEvaluator.mqh)。
 
 ## 保存情報と現在表示
 

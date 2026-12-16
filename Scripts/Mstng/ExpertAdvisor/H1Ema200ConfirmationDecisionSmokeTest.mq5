@@ -1,13 +1,14 @@
 //+------------------------------------------------------------------+
-//|                  H1Ema200ConfirmationDecisionSmokeTest.mq5       |
+//|                        H1Ema200ConfirmationDecisionSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 
 /**
  * テスト用Elliott分析結果へElliott方向とEMA200方向を設定する。

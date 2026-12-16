@@ -7,7 +7,7 @@
 #ifndef MSTNGM15EA_STRATEGY_MQH
 #define MSTNGM15EA_STRATEGY_MQH
 
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\ElliotHistoryPreparation.mqh>

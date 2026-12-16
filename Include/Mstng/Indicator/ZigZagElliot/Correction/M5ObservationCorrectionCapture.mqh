@@ -8,8 +8,8 @@
 #define MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 
 #include <Mstng\Draw\Panel\ElliotPanelPairBuilder.mqh>
-#include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
-#include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
+#include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionOutcome.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionRecordBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionItem.mqh>

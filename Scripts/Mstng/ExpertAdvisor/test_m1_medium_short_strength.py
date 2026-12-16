@@ -87,7 +87,7 @@ public class Provider {
 
     def test_m1_filter_ignores_long_medium_but_other_strategies_retain_both(self):
         common = BASE / "ExpertAdvisor/AbstractExpertAdvisor.mqh"
-        m1 = BASE / "ExpertAdvisor/ExpertAdvisorMtf3In3M1Indicator.mqh"
+        m1 = BASE / "ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1Indicator.mqh"
         source = "using System;\n" + info_fixture() + r'''
 public class Analysis {public bool isCurrencyStrengthEntryFilterEnabled=true;public CurrencyStrengthExecutionInfo currencyStrengthExecutionInfo=new CurrencyStrengthExecutionInfo();}
 public class Context {public int timeFrame=1;}

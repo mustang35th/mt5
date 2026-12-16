@@ -7,7 +7,7 @@
 #ifndef MSTNGM5EA_STRATEGY_SNAPSHOT_MQH
 #define MSTNGM5EA_STRATEGY_SNAPSHOT_MQH
 
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 
 /**
  * 元M5の回数キーと、補正を含む採用分析のSL基準点を分離して保持する。

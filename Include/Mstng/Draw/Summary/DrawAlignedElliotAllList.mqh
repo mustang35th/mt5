@@ -21,8 +21,8 @@
 #include <Mstng\Elliot\H1D1EntrySortDecision.mqh>
 #include <Mstng\Elliot\M15ElliotAlignmentDecision.mqh>
 #include <Mstng\Elliot\M15ElliotEmaSortDecision.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationDecision.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3EntryPriorityDecision.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3EntryPriorityDecision.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationDecision.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>

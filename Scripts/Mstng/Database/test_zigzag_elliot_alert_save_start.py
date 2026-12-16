@@ -101,7 +101,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
             "run_builder": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertRunBuilder.mqh",
             "main": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh",
             "strategy": "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh",
-            "builder": "Include/Mstng/ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh",
+            "builder": "Include/Mstng/ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh",
         }
         for name, path in paths.items():
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))

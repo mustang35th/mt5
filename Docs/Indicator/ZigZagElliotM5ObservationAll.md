@@ -878,7 +878,7 @@ H1 v1.05と共通のControllerで、LIVE履歴準備後に現在足を再取得�
 - [観測Writerの排他ロック](../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
 - [共通の履歴準備](../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
 - [現在の分析Profile](../../Include/Mstng/Elliot/ZigZagElliotAnalysisProfile.mqh)
-- [Observation Snapshot Builder](../../Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh)
+- [Observation Snapshot Builder](../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)
 - [Observation保存サービス](../../Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh)
 - [Observation親DAO](../../Include/Mstng/Database/Dao/ZigZagElliotObservationDao.mqh)
 - [時間足別DAO](../../Include/Mstng/Database/Dao/ZigZagElliotObservationTimeFrameDao.mqh)

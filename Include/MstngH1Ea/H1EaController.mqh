@@ -8,7 +8,7 @@
 #define MSTNGH1EA_CONTROLLER_MQH
 
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <MstngH1Ea\Config\H1EaConfig.mqh>
 #include <MstngH1Ea\Runtime\H1EaClock.mqh>
 #include <MstngH1Ea\Runtime\H1EaDecisionBuilder.mqh>

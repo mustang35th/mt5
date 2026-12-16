@@ -41,7 +41,7 @@ def analysis(current, correction, buy, corrected):
 class CorrectionOutputProfileTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.snapshot = staticmethod(validator('ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh',
+        cls.snapshot = staticmethod(validator('ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh',
             'isJudgmentSnapshotValid', 'fromOriginal, fromJudgment, fromResult, fromCorrectionTimeFrame, fromJudgmentAlertText'))
         cls.mail = staticmethod(validator('Mail/Mail.mqh', 'isCorrectionMailValid',
             'fromSource, fromJudgment, fromCorrectionTimeFrame, fromAlertText'))

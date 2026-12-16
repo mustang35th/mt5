@@ -23,8 +23,8 @@ TABLE = "zigzag_elliot_observation_timeframes"
 DAO = guard.source(guard.DAO / "ZigZagElliotObservationTimeFrameDao.mqh")
 MIGRATION = guard.source(guard.DAO / "ZigZagElliotObservationPriceMovementMigration.mqh")
 PREVIOUS = guard.source(guard.DAO / "ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
-MOVEMENT = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/ElliotPriceMovementSnapshotBuilder.mqh")
-BUILDER = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh")
+MOVEMENT = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotPriceMovementSnapshotBuilder.mqh")
+BUILDER = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh")
 
 
 def columns(db):
@@ -199,7 +199,7 @@ class M5ObservationPriceMovementStorageTest(unittest.TestCase):
             self.assertFalse(mql_expression(predicate, fromInfo=SimpleNamespace(**(valid | changes))))
         body = method(BUILDER, "buildTimeFrame")
         self.assertIn("ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), fromProfile.isM5(), fromEntity);", body)
-        oscillator = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/ElliotOscillatorSnapshotBuilder.mqh")
+        oscillator = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotOscillatorSnapshotBuilder.mqh")
         optional = method(oscillator, "fillOscillator").split("if (fromSavePriceMovement) {", 1)[1].split("}", 1)[0]
         self.assertIn("ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);", optional)
         self.assertNotIn("return", optional)

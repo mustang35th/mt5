@@ -1,13 +1,14 @@
 //+------------------------------------------------------------------+
-//|                 Mtf3In3Ema200DistancePolicySmokeTest.mq5 |
+//|                         Mtf3In3Ema200DistancePolicySmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\ExpertAdvisor\Mtf3In3Ema200DistancePolicy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
 
 /**
  * 時間足別のEMA200距離上限を期待値と照合する。

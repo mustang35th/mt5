@@ -9,7 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <MstngEa\Trade\MagicNumberUtil.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>

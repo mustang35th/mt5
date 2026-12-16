@@ -810,7 +810,7 @@ HAVING COUNT(time_frame.id) <> 5;
 - [H1ElliotObservationAllStatus.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllStatus.mqh)
 - [DrawH1ElliotObservationAllStatus.mqh](../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
 - [ZigZagElliotAnalysisProfile.mqh](../../Include/Mstng/Elliot/ZigZagElliotAnalysisProfile.mqh)
-- [ZigZagElliotObservationSnapshotBuilder.mqh](../../Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh)
+- [ZigZagElliotObservationSnapshotBuilder.mqh](../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)
 - [ZigZagElliotObservationPersistenceService.mqh](../../Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh)
 - [ZigZagElliotObservationDao.mqh](../../Include/Mstng/Database/Dao/ZigZagElliotObservationDao.mqh)
 - [ZigZagElliotObservationTimeFrameDao.mqh](../../Include/Mstng/Database/Dao/ZigZagElliotObservationTimeFrameDao.mqh)

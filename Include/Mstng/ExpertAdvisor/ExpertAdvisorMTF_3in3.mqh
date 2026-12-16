@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,13 +12,13 @@
 
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
-#include <Mstng\ExpertAdvisor\H1DirectionAlignmentResult.mqh>
-#include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>
-#include <Mstng\ExpertAdvisor\H1W1ConfirmationResult.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3Ema200DistancePolicy.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentResult.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
+#include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationResult.mqh>
 
 /**
  * 複数時間足のElliott波動、GMMAおよびEMA200を使用してエントリーを判定する。

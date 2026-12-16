@@ -7,7 +7,7 @@
 #ifndef MSTNGH1EA_STRATEGY_SNAPSHOT_MQH
 #define MSTNGH1EA_STRATEGY_SNAPSHOT_MQH
 
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 
 /**
  * 発注可否とは分離したH1戦略の分析時点と判定結果を保持する。

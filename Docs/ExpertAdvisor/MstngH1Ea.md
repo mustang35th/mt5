@@ -18,7 +18,7 @@
 
 エントリー互換性の基準は、2026-09-06時点の通常版`ZigZagElliot` v1.33をH1チャートで動かした場合の`MTF_3in3`初期設定です。条件だけでなく、分析開始時間足、判定周期およびJudge成立回数の扱いを合わせます。実際の発注には、既定のSL・保有数・DBなどの安全条件を別途適用します。
 
-EA v1.08では、方向一致・W1追加診断・EMA200確認・分析開始足を[Mtf3In3H1Policy](../../Include/Mstng/ExpertAdvisor/Mtf3In3H1Policy.mqh)へ集約し、通常版v1.37・List v1.34のH1 Alert・MstngEa v1.09と同じ設定を参照します。先行診断・本判定・canonical設定記録も同じ参照元に揃えます。MstngH1Eaの実効条件、canonical文字列の形式・順序とconfig hash、戦略V2、DBスキーマ、評価周期、Judge成立回数の消費順序は変更しません。Listの表示条件や各EAの発注安全条件は共通化の対象外です。
+EA v1.08では、方向一致・W1追加診断・EMA200確認・分析開始足を[Mtf3In3H1Policy](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh)へ集約し、通常版v1.37・List v1.34のH1 Alert・MstngEa v1.09と同じ設定を参照します。先行診断・本判定・canonical設定記録も同じ参照元に揃えます。MstngH1Eaの実効条件、canonical文字列の形式・順序とconfig hash、戦略V2、DBスキーマ、評価周期、Judge成立回数の消費順序は変更しません。Listの表示条件や各EAの発注安全条件は共通化の対象外です。
 
 v0.5では、通常版と共用する`MTF_3in3`のH1 Spread上限を3.0 pipsから5.0 pipsへ拡大します。H1以外と他戦略の上限は変更しません。Spreadは引き続き共通Judgeの成立条件であり、回数消費の順序は変えません。旧3.0 pips仕様とEntry時刻・成立回数が一致することは保証しません。
 
@@ -801,13 +801,13 @@ Viewer連携の起動引数と画面構成は、EA初版の実装後に別途設
 | 市場コンテキスト | [MarketContext.mqh](../../Include/Mstng/Common/MarketContext.mqh) |
 | 分析ハンドル | [OscillatorHandlePool.mqh](../../Include/Mstng/Oscillator/OscillatorHandlePool.mqh) |
 | 親子Elliott分析 | [ElliotAll.mqh](../../Include/Mstng/Elliot/ElliotAll.mqh) |
-| H1判定生成 | [ExpertAdvisorMtf3In3Factory.mqh](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3Factory.mqh) |
-| H1判定 | [ExpertAdvisorMtf3In3H1.mqh](../../Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3H1.mqh) |
+| H1判定生成 | [ExpertAdvisorMtf3In3Factory.mqh](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh) |
+| H1判定 | [ExpertAdvisorMtf3In3H1.mqh](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh) |
 | Judge・Entryの呼出し順 | [AbstractExpertAdvisor.mqh](../../Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh) |
-| 方向一致 | [H1DirectionAlignmentDecision.mqh](../../Include/Mstng/ExpertAdvisor/H1DirectionAlignmentDecision.mqh) |
+| 方向一致 | [H1DirectionAlignmentDecision.mqh](../../Include/Mstng/ExpertAdvisor/H1/H1DirectionAlignmentDecision.mqh) |
 | シグナル回数の参照実装 | [SignalCount.mqh](../../Include/Mstng/Signal/SignalCount.mqh) |
-| H1・H4波動判定 | [H1EntryWaveDecision.mqh](../../Include/Mstng/ExpertAdvisor/H1EntryWaveDecision.mqh) |
-| H1・H4・D1 EMA200 | [H1Ema200ConfirmationDecision.mqh](../../Include/Mstng/ExpertAdvisor/H1Ema200ConfirmationDecision.mqh) |
+| H1・H4波動判定 | [H1EntryWaveDecision.mqh](../../Include/Mstng/ExpertAdvisor/H1/H1EntryWaveDecision.mqh) |
+| H1・H4・D1 EMA200 | [H1Ema200ConfirmationDecision.mqh](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecision.mqh) |
 | H1 ZigZagトレイル判定 | [H1ZigZagTrailDecision.mqh](../../Include/MstngEa/Strategy/H1ZigZagTrailDecision.mqh) |
 | H1新規バー | [NewBarDetector.mqh](../../Include/MstngEa/Market/NewBarDetector.mqh) |
 | ポジション取得 | [PositionService.mqh](../../Include/MstngEa/Trade/PositionService.mqh) |

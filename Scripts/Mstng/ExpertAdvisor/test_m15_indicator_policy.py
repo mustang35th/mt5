@@ -7,8 +7,8 @@ from test_mtf3in3_factory_config import DIRECTORY, method, run_csharp, syntax
 
 class M15IndicatorPolicyTests(unittest.TestCase):
     def test_adopted_direction_waves_and_measured_ema(self):
-        source = (DIRECTORY / "ExpertAdvisorMtf3In3M15Indicator.mqh").read_text(encoding="utf-8-sig")
-        higher = (DIRECTORY / "Mtf3In3HigherTimeFrameDecision.mqh").read_text(encoding="utf-8-sig")
+        source = (DIRECTORY / "Strategy/ExpertAdvisorMtf3In3M15Indicator.mqh").read_text(encoding="utf-8-sig")
+        higher = (DIRECTORY / "Entry/Mtf3In3HigherTimeFrameDecision.mqh").read_text(encoding="utf-8-sig")
 
         def wrap(text, name, args=""):
             body = syntax(method(text, name))
@@ -123,7 +123,7 @@ public class Strategy {
         self.assertIn("PASS", run_csharp(fixture, "[Strategy]::Run()"))
 
     def test_stage_and_saved_policy(self):
-        source = (DIRECTORY / "ExpertAdvisorMtf3In3M15Indicator.mqh").read_text(encoding="utf-8-sig")
+        source = (DIRECTORY / "Strategy/ExpertAdvisorMtf3In3M15Indicator.mqh").read_text(encoding="utf-8-sig")
         policy = DIRECTORY.parent / "Indicator/ZigZagElliot"
         ema = method(source.replace("Mtf3In3JudgeStep", "int"), "evaluateEma200JudgeStep")
         self.assertIn("Mtf3In3IndicatorEntryFilter::evaluateFrameEma200(PERIOD_M15,", ema)

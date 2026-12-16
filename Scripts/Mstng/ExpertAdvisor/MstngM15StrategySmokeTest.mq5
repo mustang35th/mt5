@@ -6,7 +6,7 @@
 
 #property strict
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 
 /** 検証失敗件数。 */
 int failureCount = 0;

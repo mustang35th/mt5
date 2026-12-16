@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_DIRECTION_SNAPSHOT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_DIRECTION_SNAPSHOT_MQH
 
-#include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 
 /**
  * 1時間足の補正前BUY・SELLと、採用分析の比較用方向を値だけで保持する。

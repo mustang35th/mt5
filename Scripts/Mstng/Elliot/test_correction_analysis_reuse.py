@@ -86,7 +86,7 @@ public class ElliotAll {
 
     def test_correction_reuses_shells_and_replaces_inputs_and_parents(self):
         root = ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh'
-        owner = ROOT / 'Include/Mstng/ExpertAdvisor/ExpertAdvisorMtf3In3M1.mqh'
+        owner = ROOT / 'Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3M1.mqh'
         source = r'''
 using System;
 using System.Collections.Generic;

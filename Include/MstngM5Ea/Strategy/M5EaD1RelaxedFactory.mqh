@@ -1,4 +1,4 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                         M5EaD1RelaxedFactory.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
@@ -7,7 +7,7 @@
 #ifndef MSTNGM5EA_STRATEGY_D1_RELAXED_FACTORY_MQH
 #define MSTNGM5EA_STRATEGY_D1_RELAXED_FACTORY_MQH
 
-#include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

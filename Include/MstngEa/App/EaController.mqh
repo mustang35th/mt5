@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: MstngEa.App
  * File: EaController.mqh
@@ -12,8 +13,8 @@
 #define MSTNGEA_APP_EACONTROLLER_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3H1Policy.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertCsvWriter.mqh>
+#include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <MstngEa\App\EaContext.mqh>
 #include <MstngEa\Domain\ExitDecision.mqh>

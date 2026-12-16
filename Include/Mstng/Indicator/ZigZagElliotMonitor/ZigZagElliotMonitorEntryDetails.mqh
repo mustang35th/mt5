@@ -8,7 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_ENTRY_DETAILS_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
