@@ -148,37 +148,23 @@ public:
     ZigZagElliotAlertExecutionResult executeWithResult(ElliotAll *fromElliotAll, const bool fromShowEntryBackground) {
         ZeroMemory(this.lastExecution);
         this.comparisonState.clear();
-        if (!this.canAnalyze(fromElliotAll)) {
+        if (!this.prepareSignal(fromElliotAll)) {
             return this.lastExecution;
         }
 
-        ZigZagPoint *sourceSignalPoint = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (sourceSignalPoint == NULL || !this.restoreAlertSignalCount(
-                sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy)) {
-            return this.lastExecution;
-        }
-
-        this.prepareH1RangeWarning(fromElliotAll);
-        this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
         ZigZagElliotJudgmentResult judgment;
-        judgment.capture(this.expertAdvisorMtf3In3);
-        this.lastExecution.correctionPending = judgment.pending;
-
+        this.evaluateSignal(fromElliotAll, judgment);
         this.captureCorrection(fromElliotAll, judgment);
 
         bool isDatabaseSaveAllowed = this.databaseSession.isSaveAllowed(fromElliotAll,
             this.config.mtf3In3AlertDatabaseEnabled);
 
-        if (!judgment.result.isAlert) {
-            if (fromShowEntryBackground) {
-                this.lastExecution.background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
-            }
-
-            return this.lastExecution;
+        if (fromShowEntryBackground) {
+            this.applyEntryBackground(judgment.result);
         }
 
-        if (fromShowEntryBackground) {
-            this.lastExecution.background.applyAlert(judgment.result);
+        if (!judgment.result.isAlert) {
+            return this.lastExecution;
         }
 
         if (isDatabaseSaveAllowed) {
@@ -249,6 +235,45 @@ private:
 
     /** 通常版アラートの接続・Run・保存期間。 */
     Mtf3In3AlertDatabaseSession databaseSession;
+
+    /**
+     * 判定に必要な分析結果を確認し、補正前の起点・方向で通知回数を復元する。
+     */
+    bool prepareSignal(ElliotAll *fromElliotAll) {
+        if (!this.canAnalyze(fromElliotAll)) {
+            return false;
+        }
+
+        ZigZagPoint *sourceSignalPoint = fromElliotAll.elliotCurrent.getLatestPoint2();
+        if (sourceSignalPoint == NULL || !this.restoreAlertSignalCount(
+                sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * H1値幅注意を準備し、1回の判定から通知・補正待ちの状態を取得する。
+     */
+    void evaluateSignal(ElliotAll *fromElliotAll, ZigZagElliotJudgmentResult &fromJudgment) {
+        this.prepareH1RangeWarning(fromElliotAll);
+        this.expertAdvisorMtf3In3.analyze(fromElliotAll, this.signalCount);
+
+        fromJudgment.capture(this.expertAdvisorMtf3In3);
+        this.lastExecution.correctionPending = fromJudgment.pending;
+    }
+
+    /**
+     * 成立時はアラートの背景を、未成立時は準備中の方向を反映する。
+     */
+    void applyEntryBackground(const Mtf3In3AlertResult &fromResult) {
+        if (fromResult.isAlert) {
+            this.lastExecution.background.applyAlert(fromResult);
+        } else {
+            this.lastExecution.background.applyPreparation(this.expertAdvisorMtf3In3.getBackgroundPreparationDirection());
+        }
+    }
 
     /**
      * シグナル回数を復元する前に、依存オブジェクトと分析結果を確認する。

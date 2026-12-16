@@ -235,8 +235,11 @@ public class Session {
         self.assertIn('this.databaseSession.releaseDatabase()', destroy)
         self.assertNotIn('signalRestorer.reset', method(session, 'releaseDatabase'))
         execute = method(source.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'bool executeWithResult('), 'executeWithResult')
-        self.assertLess(execute.index('this.restoreAlertSignalCount('), execute.index('this.expertAdvisorMtf3In3.analyze('))
-        self.assertIn('sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy', execute)
+        self.assertLess(execute.index('if (!this.prepareSignal(fromElliotAll))'), execute.index('this.evaluateSignal('))
+        prepare = method(source, 'prepareSignal')
+        self.assertIn('!this.restoreAlertSignalCount(', prepare)
+        self.assertIn('sourceSignalPoint.barTime, fromElliotAll.elliotCurrent.isBuy', prepare)
+        self.assertIn('this.expertAdvisorMtf3In3.analyze(', method(source, 'evaluateSignal'))
 
 
 if __name__ == '__main__':
