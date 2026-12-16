@@ -62,7 +62,12 @@ def warning_adapter_fixture():
 class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_passes_selected_threshold_mode(self):
         indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
-        self.assertIn("fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);", method(indicator, "applyAlertSettings"))
+        init = method(indicator, "OnInit")
+        self.assertEqual(indicator.count("resolveH1RangeWarningMode(_Period)"), 1)
+        order = [init.index(token) for token in (
+            "rangeMode = resolveH1RangeWarningMode(_Period);", "validateInputs(_Period, rangeMode,",
+            "config.h1RangeWarningMode = rangeMode;", "gController.initialize(")]
+        self.assertEqual(order, sorted(order))
         policy = (BASE / "Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         load = method(policy, "load")
         resolve = syntax(method(indicator, "resolveH1RangeWarningMode")).replace(

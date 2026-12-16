@@ -728,7 +728,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         self.assertIn("fromConfig.m15H4MaxFibonacciExpansionPercent=m15H4MaxFibonacciExpansionPercent;", entry)
         self.assertIn("fromConfig.m15H1MaxFibonacciExpansionPercent=m15H1MaxFibonacciExpansionPercent;", entry)
         validator = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfigValidator.mqh")
-        self.assertIn("ZigZagElliotConfigValidator::validateInputs(_Period,resolveH1RangeWarningMode(_Period),"
+        self.assertIn("ZigZagElliotConfigValidator::validateInputs(_Period,rangeMode,"
                       "h1RangeWarningJpyPips,m1CurrencyStrengthGapDirectionMode,m15H1MaxFibonacciExpansionPercent);",
                       initialize)
         self.assertNotIn("m15H4MaxFibonacciExpansionPercent", code_only(validator))

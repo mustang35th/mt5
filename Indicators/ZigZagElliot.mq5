@@ -421,7 +421,6 @@ H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame
  */
 void applyAlertSettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.h1RangeWarningEnabled = h1RangeWarningEnabled;
-    fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);
     fromConfig.h1RangeWarningJpyPips = h1RangeWarningJpyPips;
     fromConfig.mailValidationFileEnabled = mailValidationFileEnabled;
     fromConfig.mtf3In3AlertCsvEnabled = mtf3In3AlertCsvEnabled;
@@ -533,7 +532,8 @@ void releaseZigZagElliotController() {
  * @return 初期化結果
  */
 int OnInit() {
-    string error = ZigZagElliotConfigValidator::validateInputs(_Period, resolveH1RangeWarningMode(_Period),
+    const H1RangeWarningMode rangeMode = resolveH1RangeWarningMode(_Period);
+    string error = ZigZagElliotConfigValidator::validateInputs(_Period, rangeMode,
         h1RangeWarningJpyPips, m1CurrencyStrengthGapDirectionMode, m15H1MaxFibonacciExpansionPercent);
     if (error != "") {
         Logger logger(LOG_ERROR);
@@ -544,6 +544,7 @@ int OnInit() {
 
     ZigZagElliotConfig config;
     applyInputSettings(config);
+    config.h1RangeWarningMode = rangeMode;
 
     MarketContext marketContext(_Symbol, _Period);
     gController = new ZigZagElliotController();
