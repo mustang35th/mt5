@@ -18,3 +18,13 @@ def delegate(owner, component, name):
     bindings = dict(zip(params, args, strict=True))
     body = method(source.replace("static ElliotUpdateResult ", "static int "), name)
     return re.sub(r"\bfrom\w+\b", lambda match: bindings.get(match[0], match[0]), body)
+
+
+def new_bar_methods(controller):
+    """Specialize the two new-bar calls with the dependencies passed by the controller."""
+    bar = delegate(method(controller.replace("ElliotUpdateResult process", "int process"), "processNewBar"),
+                   "ElliotNewBarExecutor", "processNewBar")
+    alert = delegate(bar.replace("executeNewBarAlert(", "ElliotNewBarExecutor::executeNewBarAlert("),
+                     "ElliotNewBarExecutor", "executeNewBarAlert")
+    bar = re.sub(r"executeNewBarAlert\(([^,]+),[^;]+\);", r"this.executeNewBarAlert(\1);", bar)
+    return {"processNewBar": bar, "executeNewBarAlert": alert}

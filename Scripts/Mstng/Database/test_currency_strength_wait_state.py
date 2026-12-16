@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from elliot_controller_fixture import new_bar_methods
 from test_elliot_panel import syntax
 from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
@@ -128,7 +129,8 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         bar = method(mapped, 'processAnalyzedBar')
         self.assertIn('result = this.processNewBar(elliotAll, fromUpdate.methodName, liveM1);', bar)
         self.assertNotIn('fromStrengthBatch', bar)
-        bar = bar.replace('this.processNewBar(', method(mapped, 'processNewBar'))
+        bar_methods = new_bar_methods(source)
+        bar = bar.replace('this.processNewBar(', bar_methods['processNewBar'])
         self.assertLess(bar.index('ElliotBarDecision::resolve('), bar.index('this.analysisController.writeCsv()'))
         self.assertLess(bar.index('this.analysisController.writeCsv()'), bar.index('this.executeNewBarAlert('))
         self.assertNotIn('this.barProcessingState.finish(', bar)
@@ -150,7 +152,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertEqual(entry.count('this.finishAnalysisUpdate('), 1)
         self.assertLess(entry.index('this.processAnalyzedBar('), entry.index('this.finishAnalysisUpdate('))
         bar = bar.replace('ElliotBarDecision::resolve(', resolve)
-        bar = bar.replace('this.executeNewBarAlert(', method(source, 'executeNewBarAlert'))
+        bar = bar.replace('this.executeNewBarAlert(', bar_methods['executeNewBarAlert'])
         update = method(source, 'analyzeAndDrawUpdate')
         self.assertEqual(update.count('this.runWaveAnalysis(fromUpdate.executionInfo)'), 1)
         execute = entry + update.replace('this.runWaveAnalysis(fromUpdate.executionInfo)', method(source, 'runWaveAnalysis')) + bar

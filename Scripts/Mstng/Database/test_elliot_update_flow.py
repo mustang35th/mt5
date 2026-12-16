@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import chart_event_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
-from elliot_controller_fixture import delegate
+from elliot_controller_fixture import delegate, new_bar_methods
 from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
@@ -43,6 +43,7 @@ def update_methods():
         methods += 'public static ElliotUpdateResult ' + name + '(' + args + '){' + body + '}\n'
     methods += '}\n'
     methods += slow_operation_methods(source)
+    bar_methods = new_bar_methods(source)
     record = method(source, 'recordUpdateProcessingTime')
     timing = delegate(record, 'ElliotUpdateDiagnostics', 'recordUpdateProcessingTime')
     methods += 'string measure(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(timing) + '}\n'
@@ -68,7 +69,8 @@ def update_methods():
         ('finishAnalysisUpdate', 'void finishAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult)'),
     ):
         mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
-        body = syntax(method(mapped, name)).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
+        raw = bar_methods[name] if name in bar_methods else method(mapped, name)
+        body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         if name == 'execute':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate',

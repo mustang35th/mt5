@@ -31,11 +31,11 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotNewBarExecutor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
@@ -1086,37 +1086,9 @@ private:
      * LIVEのM1で補正が未準備の場合だけ同じ足の再判定を許可する。
      */
     ElliotUpdateResult processNewBar(ElliotAll *fromElliotAll, const string fromMethod, const bool fromLiveM1) {
-        if (!this.timerMode) {
-            this.analysisController.writeCsv();
-        }
-
-        this.logger.debug(fromMethod, "exec EA!!!");
-        bool correctionPending = this.executeNewBarAlert(fromElliotAll);
-        if (fromLiveM1 && correctionPending) {
-            return updateCorrectionWaiting;
-        }
-
-        return updateNewBar;
-    }
-
-    /**
-     * 新しい足のアラートを実行し、同じ判定結果をM1・M5背景へ反映する。
-     * @return 今回の補正分析が準備待ちの場合true。
-     */
-    bool executeNewBarAlert(ElliotAll *fromElliotAll) {
-        if (this.alertController == NULL) {
-            return false;
-        }
-
-        bool showEntryBackground = this.chartController != NULL && this.chartController.isEntryBackgroundEnabled();
-        this.alertController.setPanelJpyConversion(this.liveJpyConversion);
-        ZigZagElliotAlertExecutionResult execution =
-            this.alertController.executeWithResult(fromElliotAll, showEntryBackground);
-        if (showEntryBackground && fromElliotAll != NULL && fromElliotAll.elliotCurrent != NULL) {
-            this.chartController.updateEntryBackground(fromElliotAll.elliotCurrent.currentOhlcBarTime, execution.background);
-        }
-
-        return execution.correctionPending;
+        return ElliotNewBarExecutor::processNewBar(fromElliotAll, fromMethod, fromLiveM1,
+            this.timerMode, this.logger, this.analysisController, this.alertController, this.chartController,
+            this.liveJpyConversion);
     }
 
     /**
