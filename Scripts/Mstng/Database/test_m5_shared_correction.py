@@ -101,14 +101,14 @@ public class Shared:Api {
         self.assertIn('PASS', run_csharp(code, '[Shared]::Run()'))
 
     def test_observation_uses_common_logic_before_freeze_and_boundary_check(self):
-        helper = (BASE/'Indicator/ZigZagElliot/M5ObservationCorrectionCapture.mqh').read_text(encoding='utf-8-sig')
+        helper = (BASE/'Indicator/ZigZagElliot/Correction/M5ObservationCorrectionCapture.mqh').read_text(encoding='utf-8-sig')
         strategy = (BASE/'ExpertAdvisor/ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
         for source in [helper, strategy]:
             self.assertIn('M5DirectionCorrection::resolve(', source)
             self.assertIn('M5DirectionCorrection::analyze(', source)
         self.assertNotIn('selectJudgmentElliotAll(', helper)
         self.assertNotIn('SignalCount ', helper)
-        builder = (BASE/'Indicator/ZigZagElliot/M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
+        builder = (BASE/'Indicator/ZigZagElliot/Correction/M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('M5CorrectionRecordBuilder::applyObservation(item.record, result)', helper)
         self.assertIn('fromRecord.entryResult = "OBSERVATION_ONLY"', method(builder, 'applyObservation'))
         self.assertNotIn('applyJudgment(', helper)

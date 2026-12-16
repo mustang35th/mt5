@@ -1,15 +1,18 @@
 ﻿//+------------------------------------------------------------------+
-//|                           M5ObservationCorrectionCapture.mqh      |
+//|                               M5ObservationCorrectionCapture.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 
 #include <Mstng\Draw\ElliotPanelPairBuilder.mqh>
 #include <Mstng\ExpertAdvisor\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5CorrectionRecordBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionOutcome.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionRecordBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionItem.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\TimeUtil.mqh>

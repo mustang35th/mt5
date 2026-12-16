@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                          M5CorrectionOutcome.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_CORRECTION_OUTCOME_MQH
 #define MSTNG_M5_CORRECTION_OUTCOME_MQH
 

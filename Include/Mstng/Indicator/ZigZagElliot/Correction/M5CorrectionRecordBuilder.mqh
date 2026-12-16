@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                    M5CorrectionRecordBuilder.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_CORRECTION_RECORD_BUILDER_MQH
 #define MSTNG_M5_CORRECTION_RECORD_BUILDER_MQH
 

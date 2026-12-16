@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -11,7 +12,7 @@
 #define MSTNG_H1_ELLIOT_OBSERVATION_ALL_STATUS_MQH
 
 #include <Mstng\Database\Entity\ZigZagElliotObservationCaptureMetricsEntity.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionStatus.mqh>
 
 enum H1ElliotObservationAllSymbolStatus {
     h1ElliotObservationAllSymbolStatusBase = 0,

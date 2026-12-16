@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.12"
@@ -13,8 +14,8 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Draw\DrawH1ElliotObservationAllStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ElliotObservationAllController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Util\Util.mqh>
 
 input group "01 保存先（M5専用DB）"

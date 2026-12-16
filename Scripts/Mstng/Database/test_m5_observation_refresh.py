@@ -482,7 +482,7 @@ public class Fixture {
         fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields)
         fixture += 'public void prepare(Config fromConfig,string fromSymbol,string fromMode,string fromServer){' + method(read_source, 'prepare') + '}'
         fixture += 'public bool isTesterMode(){' + method(read_source, 'isTesterMode').replace('::', '.') + '}}\n'
-        updater = DISPLAY.with_name('M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
+        updater = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
         fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
                     'M5ObservationReadState fromState,M5ObservationCorrectionMarkerReader fromMarkers,'

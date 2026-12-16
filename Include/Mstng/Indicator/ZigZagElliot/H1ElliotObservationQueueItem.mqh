@@ -3,15 +3,16 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_ZZE_H1_OBSERVATION_QUEUE_ITEM_MQH
 #define MSTNG_ZZE_H1_OBSERVATION_QUEUE_ITEM_MQH
 
-#include <Object.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionItem.mqh>
+#include <Object.mqh>
 
 /**
  * DB保存待ちのH1・M5 Elliott観測Snapshotを表すキュー要素。

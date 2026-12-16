@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                          M5ObservationCorrectionStatus.mqh        |
+//|                                M5ObservationCorrectionStatus.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_STATUS_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_STATUS_MQH
 

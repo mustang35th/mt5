@@ -1,14 +1,17 @@
 ﻿//+------------------------------------------------------------------+
-//|                                M5ObservationSavedCorrection.mqh  |
+//|                                 M5ObservationSavedCorrection.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 #define MSTNG_M5_OBSERVATION_SAVED_CORRECTION_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCacheState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationComparisonBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCacheState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
 
 /**

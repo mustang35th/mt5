@@ -14,7 +14,7 @@ from test_observation_writer_contract import body
 class CorrectionLiveTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js required')
     def test_production_path_selection_rejects_aliases_and_invalid_paths(self):
-        source=(ROOT/'Include/Mstng/Indicator/ZigZagElliot/M5ObservationCorrectionSettings.mqh').read_text(encoding='utf-8-sig')
+        source=(ROOT/'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionSettings.mqh').read_text(encoding='utf-8-sig')
         methods={name:body(source,signature) for name,signature in (
             ('normalize','static string normalize('),('isSeparate','static bool isSeparate('),
             ('selectDatabase','static bool selectDatabase('))}

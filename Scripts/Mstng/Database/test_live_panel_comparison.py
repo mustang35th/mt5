@@ -10,7 +10,7 @@ BASE = ROOT / 'Include/Mstng'
 
 
 def correction_validator_fixture():
-    source = (BASE / 'Indicator/ZigZagElliot/ElliotCorrectionValidator.mqh').read_text(encoding='utf-8-sig')
+    source = (BASE / 'Indicator/ZigZagElliot/Correction/ElliotCorrectionValidator.mqh').read_text(encoding='utf-8-sig')
     methods = ''
     for name, args in (
         ('isReady', 'ElliotAll fromAnalysis'),
@@ -130,7 +130,7 @@ public class Fixture {
         self.assertIn('PASS', panel.run_panel_csharp(source, '[PanelFixture]::Run()'))
 
     def test_builder_copies_only_same_evaluation_and_reader_rejects_other_bar(self):
-        builder = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLiveComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
+        builder = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
         live = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh').read_text(encoding='utf-8-sig')
         pair = (BASE / 'Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
         body = panel.syntax(method(builder, 'build'))
@@ -143,7 +143,7 @@ public class Fixture {
         ):
             helpers += 'static ' + signature + '{' + panel.syntax(method(builder, name)) + '}\n'
         controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
-        state = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLiveComparisonState.mqh').read_text(encoding='utf-8-sig')
+        state = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonState.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.comparisonState.copyPanelComparison(fromCurrent, fromData)', method(controller, 'copyPanelComparison'))
         read = panel.syntax(method(state, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'

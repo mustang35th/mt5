@@ -290,10 +290,10 @@ public class Lookup {
         self.assertIn('PASS', panel.run_panel_csharp(source, '[PanelFixture]::Run()'))
 
     def test_comparison_reader_caches_selection_and_retries_without_reanalysis(self):
-        path = ROOT/'Include/Mstng/Indicator/ZigZagElliot/M5ObservationSavedCorrection.mqh'
+        path = ROOT/'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationSavedCorrection.mqh'
         source = path.read_text(encoding='utf-8-sig')
         update = panel.syntax(method(source, 'update'))
-        builder = path.with_name('M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
+        builder = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
         comparison = observation.extracted_methods(builder, ('prepare', 'databaseError', 'waitingVerification', 'applyReadResult'))
         comparison = comparison.replace('(ENUM_TIMEFRAMES)', '(int)')
         state = path.with_name('M5ObservationCorrectionCacheState.mqh').read_text(encoding='utf-8-sig')

@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -21,10 +22,10 @@
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshotBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationQueueItem.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionCapture.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>

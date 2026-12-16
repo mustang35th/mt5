@@ -1,13 +1,16 @@
 ﻿//+------------------------------------------------------------------+
-//|                          ZigZagElliotCorrectionRecorder.mqh       |
+//|                               ZigZagElliotCorrectionRecorder.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CORRECTION_RECORDER_MQH
 #define MSTNG_CORRECTION_RECORDER_MQH
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5CorrectionOutcome.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5CorrectionRecordBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionOutcome.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionRecordBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>

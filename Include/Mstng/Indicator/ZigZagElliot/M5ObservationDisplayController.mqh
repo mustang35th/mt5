@@ -16,7 +16,8 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCorrectionUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationSavedCorrection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayStatus.mqh>
@@ -26,7 +27,6 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordCounts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationSavedCorrection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationVisibleRangeCache.mqh>

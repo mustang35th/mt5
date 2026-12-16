@@ -1,11 +1,14 @@
 ﻿//+------------------------------------------------------------------+
-//|                           M5ObservationCorrectionItem.mqh         |
+//|                                  M5ObservationCorrectionItem.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_ITEM_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_ITEM_MQH
 
-#include <Object.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
+#include <Object.mqh>
 
 /**
  * 分析時に固定する補正結果。通常観測の保存後は補正専用FIFOが保持する。

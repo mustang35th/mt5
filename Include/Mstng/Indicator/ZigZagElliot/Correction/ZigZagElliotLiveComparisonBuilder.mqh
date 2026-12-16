@@ -1,10 +1,13 @@
 ﻿//+------------------------------------------------------------------+
 //|                            ZigZagElliotLiveComparisonBuilder.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotCorrectionValidator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 

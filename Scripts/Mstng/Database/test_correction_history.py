@@ -13,7 +13,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 BASE = ROOT / 'Include/Mstng'
 CODEC = BASE / 'Database/ZigZagElliotCorrectionPanelCodec.mqh'
 DATABASE = BASE / 'Database/ZigZagElliotCorrectionDatabase.mqh'
-RECORDER = BASE / 'Indicator/ZigZagElliot/ZigZagElliotCorrectionRecorder.mqh'
+RECORDER = BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotCorrectionRecorder.mqh'
 VIEWER = BASE / 'Indicator/ZigZagElliotCorrectionHistory/ZigZagElliotCorrectionHistoryController.mqh'
 
 

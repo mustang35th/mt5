@@ -13,7 +13,7 @@ import test_correction_history as history
 from test_observation_writer_contract import ROOT, CONTROLLER, body, execute_drain
 
 
-CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationCorrectionCapture.mqh'
+CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionCapture.mqh'
 
 
 def capture_scenarios(scenarios):
