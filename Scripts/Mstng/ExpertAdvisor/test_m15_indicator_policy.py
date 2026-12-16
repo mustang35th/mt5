@@ -130,7 +130,8 @@ public class Strategy {
         self.assertIn("this.isTimeFrameEma200ConditionMatched(), this.getSourceElliotAll()", ema)
         self.assertIn("ZZE_M15_H4_EMA200_FILTER_ENABLED = true;", (policy / "ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig"))
         run = method((policy / "Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig"), "appendM15Settings")
-        for key in ("m15MainWaveCondition=H1_1_OR_3_OR_5_AND_M15_1_OR_3_OR_5",
-                    "m15LongMediumStrengthCondition=DIRECTION_ONLY", "m15MediumShortStrengthCondition=DIRECTION_ONLY",
+        for key in ('appendWaveSettings(inputText, "m15", "H1", "M15");',
+                    'appendEma200Settings(inputText, "m15", policy);',
+                    'appendDirectionalStrengthSettings(inputText, "m15");',
                     'getRangeFilterText("m15", policy.limitH1Range, policy.rangeMode)'):
             self.assertIn(key, run)

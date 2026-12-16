@@ -67,6 +67,16 @@ def normal_run_input_body():
         helper = "append" + name + "Settings"
         args = "inputText, fromConfig" + (", fromTimeFrame" if name == "Strength" else "")
         body = body.replace(f"{helper}({args});", method(source, helper))
+    # Expand shared string fragments, keeping the original key and ordering assertions.
+    for helper, params in (("Wave", ("fromPrefix", "fromHigher", "fromCurrent")),
+                           ("Ema200", ("fromPrefix", "fromPolicy")),
+                           ("DirectionalStrength", ("fromPrefix",))):
+        name = f"append{helper}Settings"
+        for call in re.finditer(rf"{name}\(inputText, ([^)]*)\);", body):
+            fragment = method(source, name)
+            for param, arg in zip(params, call[1].split(", "), strict=True):
+                fragment = fragment.replace(param, arg)
+            body = body.replace(call[0], re.sub(r'"\s*\+\s*"', "", fragment))
     return body.replace("fromConfig.", "this.config.").replace(
         "fromTimeFrame", "this.marketContext.timeFrame")
 

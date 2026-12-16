@@ -89,13 +89,40 @@ private:
     }
 
     /**
+     * 対象の2足の主波条件と採用したD1方向の条件を続けて保存する。
+     */
+    static void appendWaveSettings(string &inputText, const string fromPrefix,
+            const string fromHigher, const string fromCurrent) {
+        inputText += "|" + fromPrefix + "MainWaveCondition=" + fromHigher + "_1_OR_3_OR_5_AND_" + fromCurrent + "_1_OR_3_OR_5";
+        inputText += "|" + fromPrefix + "D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
+    }
+
+    /**
+     * M5・M15共通のEMA200確認方式とH4必須設定を保存する。
+     */
+    static void appendEma200Settings(string &inputText, const string fromPrefix,
+            const ZigZagElliotEntryPolicy &fromPolicy) {
+        inputText += "|" + fromPrefix + "Ema200ConfirmationMode=" + getEma200Policy(fromPolicy.requireH4Ema200);
+        inputText += "|" + fromPrefix + "H4Ema200FilterEnabled=" + (string)fromPolicy.requireH4Ema200;
+    }
+
+    /**
+     * 長中期・中短期ともに方向一致だけを求める設定を保存する。
+     */
+    static void appendDirectionalStrengthSettings(string &inputText, const string fromPrefix) {
+        inputText += "|" + fromPrefix + "LongMediumStrengthCondition=DIRECTION_ONLY";
+        inputText += "|" + fromPrefix + "MediumShortStrengthCondition=DIRECTION_ONLY";
+        inputText += "|" + fromPrefix + "CurrencyStrengthMinimumRankDifference=1";
+        inputText += "|" + fromPrefix + "StrengthGapDirectionRequired=false";
+    }
+
+    /**
      * M1専用の波動・EMA200・値幅制限・順位差設定を追記する。
      */
     static void appendM1Settings(string &inputText, const ZigZagElliotConfig &fromConfig) {
         ZigZagElliotEntryPolicy policy;
         policy.loadM1();
-        inputText += "|m1MainWaveCondition=M5_1_OR_3_OR_5_AND_M1_1_OR_3_OR_5";
-        inputText += "|m1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
+        appendWaveSettings(inputText, "m1", "M5", "M1");
         string ema200Policy = getEma200Policy(policy.requireH4Ema200);
         inputText += "|m1Ema200DirectionPolicy=" + ema200Policy;
         inputText += "|m1Ema200SignalPolicy=" + ema200Policy;
@@ -130,16 +157,11 @@ private:
             ZigZagElliotEntryPolicy policy;
             policy.loadM5();
             inputText += "|m5DirectionCorrectionCondition=D1_OR_H4_OR_H1_OR_M15_ONE";
-            inputText += "|m5Ema200ConfirmationMode=" + getEma200Policy(policy.requireH4Ema200);
-            inputText += "|m5H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
+            appendEma200Settings(inputText, "m5", policy);
             inputText += getRangeFilterText("m5", policy.limitH1Range, policy.rangeMode);
             inputText += "|m5Wave3FibonacciExpansionLimitEnabled=false";
-            inputText += "|m5MainWaveCondition=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5";
-            inputText += "|m5D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-            inputText += "|m5LongMediumStrengthCondition=DIRECTION_ONLY";
-            inputText += "|m5MediumShortStrengthCondition=DIRECTION_ONLY";
-            inputText += "|m5CurrencyStrengthMinimumRankDifference=1";
-            inputText += "|m5StrengthGapDirectionRequired=false";
+            appendWaveSettings(inputText, "m5", "M15", "M5");
+            appendDirectionalStrengthSettings(inputText, "m5");
         }
     }
 
@@ -184,15 +206,10 @@ private:
                 inputText += "|m15DirectionCorrectionCondition=D1_OR_H4_OR_H1_ONE";
             }
 
-            inputText += "|m15MainWaveCondition=H1_1_OR_3_OR_5_AND_M15_1_OR_3_OR_5";
-            inputText += "|m15D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
-            inputText += "|m15Ema200ConfirmationMode=" + getEma200Policy(policy.requireH4Ema200);
-            inputText += "|m15H4Ema200FilterEnabled=" + (string)policy.requireH4Ema200;
+            appendWaveSettings(inputText, "m15", "H1", "M15");
+            appendEma200Settings(inputText, "m15", policy);
             inputText += "|m15GmmaCondition=M15_TREND_CROSS_2";
-            inputText += "|m15LongMediumStrengthCondition=DIRECTION_ONLY";
-            inputText += "|m15MediumShortStrengthCondition=DIRECTION_ONLY";
-            inputText += "|m15CurrencyStrengthMinimumRankDifference=1";
-            inputText += "|m15StrengthGapDirectionRequired=false";
+            appendDirectionalStrengthSettings(inputText, "m15");
             inputText += getRangeFilterText("m15", policy.limitH1Range, policy.rangeMode);
         } else if (fromConfig.m15LongMediumCurrencyStrengthEnabled) {
             inputText += "|m15LongMediumStrengthCondition=RANK_DIFFERENCE_OR_DIRECTIONAL_EXTREME";
