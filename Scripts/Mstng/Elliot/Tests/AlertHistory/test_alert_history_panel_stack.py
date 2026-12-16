@@ -5,8 +5,13 @@ MT5 verification; the production class is compiled separately with MetaEditor.
 """
 import re
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, class_fixture, run_csharp
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, class_fixture, run_csharp
 
 
 def fixture():

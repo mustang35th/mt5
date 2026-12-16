@@ -1,7 +1,12 @@
 """Execute the production Run-condition formatter through MQL API adapters."""
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotAlertHistory'
 

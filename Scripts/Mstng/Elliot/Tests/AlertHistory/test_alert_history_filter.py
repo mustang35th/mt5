@@ -3,8 +3,13 @@
 MT5 rendering/events and database reads are not simulated by these tests.
 """
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp, syntax
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp, syntax
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotAlertHistory'
 API = r'''

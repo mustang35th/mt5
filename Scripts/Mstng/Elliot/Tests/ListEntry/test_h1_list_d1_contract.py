@@ -9,9 +9,9 @@ import re
 import sys
 import unittest
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Elliot/Tests"))
-from test_d1_list_ema_contract import branch, code_only, compact, method, typed_body
+from ListEntry.test_d1_list_ema_contract import branch, code_only, compact, method, typed_body
 
 
 class H1ListD1WiringTests(unittest.TestCase):

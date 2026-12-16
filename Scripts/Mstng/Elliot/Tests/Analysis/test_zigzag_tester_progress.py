@@ -4,8 +4,13 @@ MQL syntax and the array/formatting APIs are adapted to C#. This does not
 execute MT5 events or claim to verify terminal journal buffering.
 """
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 API = r'''

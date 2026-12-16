@@ -4,8 +4,13 @@ from contextlib import closing
 import re
 import sqlite3
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, method, run_csharp, syntax
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, method, run_csharp, syntax
 
 READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotAlertHistoryReader.mqh'
 CONTROLLER = ROOT / 'Include/Mstng/Indicator/ZigZagElliotAlertHistory/ZigZagElliotAlertHistoryController.mqh'

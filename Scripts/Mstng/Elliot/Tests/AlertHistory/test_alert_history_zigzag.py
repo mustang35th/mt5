@@ -3,8 +3,13 @@
 Checks coordinates, wave boundaries, style and ordering, without native MT5 UI.
 """
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, method, run_csharp, syntax
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, method, run_csharp, syntax
 
 
 def fixture():

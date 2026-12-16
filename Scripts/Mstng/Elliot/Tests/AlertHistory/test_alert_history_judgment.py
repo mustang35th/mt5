@@ -1,7 +1,12 @@
 """Exercise saved judgment rendering and optional-column reads, without MT5 UI."""
 import unittest
+import sys
+from pathlib import Path
 
-from test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp, syntax
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Analysis.test_elliot_history_readiness import ROOT, class_fixture, method, run_csharp, syntax
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotAlertHistory'
 READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotAlertHistoryReader.mqh'

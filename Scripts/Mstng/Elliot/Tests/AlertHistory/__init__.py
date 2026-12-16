@@ -1,0 +1,1 @@
+"""AlertHistory regression tests."""
