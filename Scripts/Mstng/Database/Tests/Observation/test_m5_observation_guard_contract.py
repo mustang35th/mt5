@@ -55,7 +55,7 @@ def schema_statements():
         body = source(DAO / folder / f"{name}Dao.mqh").split("bool createTable(", 1)[1]
         body = body.split("\n    /**", 1)[0]
         yield from sql_assignments(body)
-    body = source(DAO / "Migration/ZigZagElliotObservationJstMigration.mqh")
+    body = source(DAO / "Migration/Observation/ZigZagElliotObservationJstMigration.mqh")
     body = body.split("static bool ensureMissingIndex(", 1)[1].split("\n    /**", 1)[0]
     for table, column in ((OBS, "anchor_jst_time"),
                           ("zigzag_elliot_observation_timeframes", "latest_point_jst_time")):
@@ -118,9 +118,9 @@ def is_allowed(db):
 
 class M5ObservationGuardContractTest(unittest.TestCase):
     def add_price_movement_schema(self):
-        previous = source(DAO / "Migration/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+        previous = source(DAO / "Migration/Observation/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
         self.db.execute(next(sql_assignments(previous.split("static bool execute(", 1)[1].split("private:", 1)[0])))
-        movement = source(DAO / "Migration/ZigZagElliotObservationPriceMovementMigration.mqh")
+        movement = source(DAO / "Migration/Observation/ZigZagElliotObservationPriceMovementMigration.mqh")
         arrays = []
         for name in ("columnNames", "columnDefinitions"):
             block = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", movement)[1]
@@ -239,7 +239,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
         observation = self.add_observation()
         self.insert(table, observation_id=observation, time_frame=5, time_frame_order=0)
         self.db.commit()
-        migration = source(DAO / "Migration/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+        migration = source(DAO / "Migration/Observation/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
         statement = next(sql_assignments(migration.split("static bool execute(", 1)[1].split("private:", 1)[0]))
         self.db.execute("BEGIN")
         self.db.execute(statement)

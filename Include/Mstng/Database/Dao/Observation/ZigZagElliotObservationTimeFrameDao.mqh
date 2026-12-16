@@ -10,12 +10,12 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_TF_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_TF_DAO_MQH
 
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationAddedPointMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationJstMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationParentWaveMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPointDetailsMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPreviousMotiveSubMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPriceMovementMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationAddedPointMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPointDetailsMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPreviousMotiveSubMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPriceMovementMigration.mqh>
 #include <Mstng\Database\Entity\Observation\ZigZagElliotObservationTimeFrameEntity.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>

@@ -10,9 +10,9 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_DAO_MQH
 
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationJstMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPipSizeMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationSpreadMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPipSizeMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationSpreadMigration.mqh>
 #include <Mstng\Database\Entity\Observation\ZigZagElliotObservationEntity.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>

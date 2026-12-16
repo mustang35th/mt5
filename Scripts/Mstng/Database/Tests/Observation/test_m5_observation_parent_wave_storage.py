@@ -18,7 +18,7 @@ from Observation import test_m5_observation_price_movement_storage as movement
 from Panel.test_jpy_pip_conversion import migration_columns
 
 TABLE = movement.TABLE
-SOURCE = guard.source(guard.DAO / "Migration/ZigZagElliotObservationParentWaveMigration.mqh")
+SOURCE = guard.source(guard.DAO / "Migration/Observation/ZigZagElliotObservationParentWaveMigration.mqh")
 
 
 def definitions():

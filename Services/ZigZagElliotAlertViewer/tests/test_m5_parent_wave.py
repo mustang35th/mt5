@@ -31,7 +31,7 @@ class M5ParentWaveTests(unittest.TestCase):
         finally:
             database.close()
         self.assertEqual(before, path.read_bytes())
-        source = (PROJECT_ROOT / "Include/Mstng/Database/Dao/Migration/ZigZagElliotObservationParentWaveMigration.mqh").read_text(encoding="utf-8-sig")
+        source = (PROJECT_ROOT / "Include/Mstng/Database/Dao/Migration/Observation/ZigZagElliotObservationParentWaveMigration.mqh").read_text(encoding="utf-8-sig")
         arrays = [json.loads("[" + re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", source)[1] + "]") for name in ('columnNames','columnDefinitions')]
         for name, kind in zip(*arrays, strict=True):
             writer.execute(f"ALTER TABLE {TIMEFRAME_TABLE} ADD COLUMN {name} {kind}")

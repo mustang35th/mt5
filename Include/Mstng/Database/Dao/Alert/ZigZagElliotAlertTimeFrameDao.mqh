@@ -10,8 +10,8 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_TIME_FRAME_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_TIME_FRAME_DAO_MQH
 
-#include <Mstng\Database\Dao\Migration\ZigZagElliotAlertPriceMovementMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotObservationParentWaveMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertPriceMovementMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 

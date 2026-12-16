@@ -10,8 +10,8 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_DAO_MQH
 
-#include <Mstng\Database\Dao\Migration\ZigZagElliotAlertH1DirectionAlignmentMigration.mqh>
-#include <Mstng\Database\Dao\Migration\ZigZagElliotAlertW1ConfirmationMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertH1DirectionAlignmentMigration.mqh>
+#include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertW1ConfirmationMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 

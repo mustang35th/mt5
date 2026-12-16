@@ -29,7 +29,7 @@ def source(relative):
 
 
 DAO = source("Database/Dao/Alert/ZigZagElliotAlertTimeFrameDao.mqh")
-MIGRATION = source("Database/Dao/Migration/ZigZagElliotAlertPriceMovementMigration.mqh")
+MIGRATION = source("Database/Dao/Migration/Alert/ZigZagElliotAlertPriceMovementMigration.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
 MOVEMENT = source("ExpertAdvisor/Snapshot/ElliotPriceMovementSnapshotBuilder.mqh")
 BUILDER = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh")
