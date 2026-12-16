@@ -9,7 +9,7 @@
 // Compile the real comparison entry point and its actual strategy adapter first.
 #define MSTNG_M5_D1_COMPARISON_ENTRY_POINT initializeComparisonFixture
 #define OnDeinit deinitializeComparisonFixture
-#include "..\..\..\Experts\BacktestComparisons\MstngM5D1Relaxed.mq5"
+#include "..\..\..\..\Experts\BacktestComparisons\MstngM5D1Relaxed.mq5"
 #undef OnDeinit
 
 // Reuse synthetic analysis builders; the baseline suite is executed separately.

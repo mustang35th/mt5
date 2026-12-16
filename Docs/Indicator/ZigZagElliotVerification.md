@@ -141,7 +141,7 @@
 
 ## M5判定の旧期待値更新
 
-対象：[Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5](../../Scripts/Mstng/ExpertAdvisor/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02。更新コミット：`9f5cd69`。
+対象：[Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5](../../Scripts/Mstng/ExpertAdvisor/Mtf3In3/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02。更新コミット：`9f5cd69`。
 
 | グループ | 対象 | MT5実行結果 |
 |---|---|---|

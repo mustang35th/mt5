@@ -75,7 +75,7 @@
 
 ## M5判定テストの現行仕様への更新（2026-12-04）
 
-[Mtf3In3HigherTimeFrameDecisionSmokeTest](../../Scripts/Mstng/ExpertAdvisor/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02は、従来ポリシー・現行M5共通・通常版固有を別グループで集計します。旧テストに残っていたEMA3、補正なし、通常M5の順位差設定0・8を拒否する期待値を現行仕様へ更新しました。判定処理そのものは変更していません。
+[Mtf3In3HigherTimeFrameDecisionSmokeTest](../../Scripts/Mstng/ExpertAdvisor/Mtf3In3/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02は、従来ポリシー・現行M5共通・通常版固有を別グループで集計します。旧テストに残っていたEMA3、補正なし、通常M5の順位差設定0・8を拒否する期待値を現行仕様へ更新しました。判定処理そのものは変更していません。
 
 | グループ | 検証対象 | MT5実行結果 |
 |---|---|---|
@@ -2292,4 +2292,4 @@ Viewerの`H1 ENTRY CHECK`は保存時のRun設定を使い、H4・D1を必須／
 - [EMA200確認モード](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationMode.mqh)
 - [EMA200方向判定](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecision.mqh)
 - [H1判定からの呼び出し](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh)
-- [固定値による回帰テスト](../../Scripts/Mstng/ExpertAdvisor/H1Ema200ConfirmationDecisionSmokeTest.mq5)
+- [固定値による回帰テスト](../../Scripts/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecisionSmokeTest.mq5)

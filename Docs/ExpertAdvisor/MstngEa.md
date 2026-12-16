@@ -484,7 +484,7 @@ ticketだけが変わった場合は同じ状態を継続します。数量が�
 - FILE_COMMONの同一状態ファイルに対する複数EAインスタンスの同時書込は想定しない
 - 状態ファイルは利益戻し管理用であり、取引履歴DBではない
 
-状態Storeの単体検証用Scriptは[ProfitRetracementStateStoreSmokeTest.mq5](../../Scripts/Mstng/ExpertAdvisor/ProfitRetracementStateStoreSmokeTest.mq5)です。
+状態Storeの単体検証用Scriptは[ProfitRetracementStateStoreSmokeTest.mq5](../../Scripts/Mstng/ExpertAdvisor/Common/ProfitRetracementStateStoreSmokeTest.mq5)です。
 
 ## 13. 通貨強弱フィルタ
 

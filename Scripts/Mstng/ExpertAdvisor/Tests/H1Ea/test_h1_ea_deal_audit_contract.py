@@ -38,7 +38,7 @@ WIRING = load_test_helpers(
 )
 HISTORY = ROOT / "Include/MstngEaCommon/Runtime/EaDealHistory.mqh"
 EXECUTOR = ROOT / "Include/MstngEaCommon/Runtime/EaTradeExecutor.mqh"
-SMOKE = ROOT / "Scripts/Mstng/ExpertAdvisor/H1EaDealHistorySmokeTest.mq5"
+SMOKE = ROOT / "Scripts/Mstng/ExpertAdvisor/H1/H1EaDealHistorySmokeTest.mq5"
 PERSISTENCE = ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh"
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
 
