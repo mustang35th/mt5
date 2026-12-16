@@ -37,31 +37,22 @@ public:
             M5ObservationRecordCounts &fromCounts, const M5ObservationReuseRange &fromRange) {
         int count = ArraySize(fromTimes);
         M5ObservationHistoryRecord previous[];
-        if (!fromUpdateInPlace && (fromReadStart > fromStart || fromRange.isAvailable())) {
-            int previousCount = ArraySize(fromRecords);
-            if (ArrayResize(previous, previousCount) != previousCount) {
-                return M5_OBSERVATION_UPDATE_PREVIOUS_FAILED;
-            }
-
-            for (int i = 0; i < previousCount; i++) {
-                previous[i] = fromRecords[i];
-            }
-        }
-
-        if (!fromUpdateInPlace && ArrayResize(fromRecords, count) != count) {
-            return M5_OBSERVATION_UPDATE_RECORDS_FAILED;
-        }
-
-        int savedIndex = 0;
-        int previousIndex = 0;
         int updateStartIndex = 0;
         if (fromUpdateInPlace) {
             updateStartIndex = findRecordStartIndex(fromTimes, fromReadStart);
         } else {
-            // 領域確保に失敗した場合は既存の件数を維持する。
+            bool retainPrevious = fromReadStart > fromStart || fromRange.isAvailable();
+            ENUM_M5_OBSERVATION_UPDATE_RESULT result = prepareRecords(fromRecords, previous, count, retainPrevious);
+            if (result != M5_OBSERVATION_UPDATE_OK) {
+                return result;
+            }
+
+            // 既存件数の初期化は両方の配列の準備が成功した後に限る。
             fromCounts.reset();
         }
 
+        int savedIndex = 0;
+        int previousIndex = 0;
         for (int i = updateStartIndex; i < count; i++) {
             if (fromUpdateInPlace) {
                 fromCounts.remove(fromRecords[i]);
@@ -70,23 +61,13 @@ public:
             fromRecords[i].clear();
             fromRecords[i].barTime = fromTimes[i];
             fromRecords[i].runId = fromRunId;
-            while (previousIndex < ArraySize(previous) && previous[previousIndex].barTime < fromTimes[i]) {
-                previousIndex++;
+
+            // 再利用できる既存値を先に復元し、同時刻の保存値があれば優先する。
+            if (fromTimes[i] < fromReadStart || fromRange.contains(fromTimes[i])) {
+                applyRecordAtTime(previous, previousIndex, fromRecords[i]);
             }
 
-            bool retained = fromTimes[i] < fromReadStart || fromRange.contains(fromTimes[i]);
-            if (retained && previousIndex < ArraySize(previous) && previous[previousIndex].barTime == fromTimes[i]) {
-                fromRecords[i] = previous[previousIndex];
-            }
-
-            while (savedIndex < ArraySize(fromSaved) && fromSaved[savedIndex].barTime < fromTimes[i]) {
-                savedIndex++;
-            }
-
-            if (savedIndex < ArraySize(fromSaved) && fromSaved[savedIndex].barTime == fromTimes[i]) {
-                fromRecords[i] = fromSaved[savedIndex];
-            }
-
+            applyRecordAtTime(fromSaved, savedIndex, fromRecords[i]);
             fromCounts.add(fromRecords[i]);
         }
 
@@ -149,6 +130,46 @@ public:
         }
 
         return leftIndex;
+    }
+
+private:
+    /**
+     * 全体更新で必要な場合だけ既存値を退避し、表示配列を確保する。
+     * 失敗時は退避用・表示用のどちらで失敗したかを返す。
+     */
+    static ENUM_M5_OBSERVATION_UPDATE_RESULT prepareRecords(M5ObservationHistoryRecord &fromRecords[],
+            M5ObservationHistoryRecord &fromPrevious[], const int fromCount, const bool fromRetainPrevious) {
+        if (fromRetainPrevious) {
+            int previousCount = ArraySize(fromRecords);
+            if (ArrayResize(fromPrevious, previousCount) != previousCount) {
+                return M5_OBSERVATION_UPDATE_PREVIOUS_FAILED;
+            }
+
+            for (int i = 0; i < previousCount; i++) {
+                fromPrevious[i] = fromRecords[i];
+            }
+        }
+
+        if (ArrayResize(fromRecords, fromCount) != fromCount) {
+            return M5_OBSERVATION_UPDATE_RECORDS_FAILED;
+        }
+
+        return M5_OBSERVATION_UPDATE_OK;
+    }
+
+    /**
+     * 昇順の参照位置を表示時刻まで進め、同時刻の観測だけを反映する。
+     */
+    static void applyRecordAtTime(const M5ObservationHistoryRecord &fromSource[], int &fromIndex,
+            M5ObservationHistoryRecord &fromRecord) {
+        int count = ArraySize(fromSource);
+        while (fromIndex < count && fromSource[fromIndex].barTime < fromRecord.barTime) {
+            fromIndex++;
+        }
+
+        if (fromIndex < count && fromSource[fromIndex].barTime == fromRecord.barTime) {
+            fromRecord = fromSource[fromIndex];
+        }
     }
 };
 

@@ -38,10 +38,16 @@ def record_updater_class():
     source = (DISPLAY.parents[1] / 'Update/M5ObservationRecordUpdater.mqh').read_text(encoding='utf-8-sig')
     source = source[source.index('class M5ObservationRecordUpdater'):source.rindex('};') + 2]
     source = source.replace('class M5ObservationRecordUpdater', 'public class M5ObservationRecordUpdater')
-    source = source.replace('public:', '').replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
-    source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
+    source = source.replace('public:', '').replace('private:', '').replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
     source = source.replace('    static ', '    public static ')
-    source = source.replace('M5ObservationHistoryRecord &fromRecords[]', 'ref M5ObservationHistoryRecord[] fromRecords', 1)
+    source = re.sub(r'(?<!const )M5ObservationHistoryRecord &from(Records|Previous)\[\]',
+                    r'ref M5ObservationHistoryRecord[] from\1', source)
+    source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
+    source = source.replace('prepareRecords(fromRecords, previous,', 'prepareRecords(ref fromRecords, ref previous,')
+    source = source.replace('int &fromIndex', 'ref int fromIndex')
+    source = source.replace('M5ObservationHistoryRecord &fromRecord)', 'ref M5ObservationHistoryRecord fromRecord)')
+    source = re.sub(r'applyRecordAtTime\((\w+), (\w+), fromRecords\[i\]\)',
+                    r'applyRecordAtTime(\1, ref \2, ref fromRecords[i])', source)
     source = re.sub(r'\b(\w+) &(\w+)\[\]', r'\1[] \2', source)
     source = source.replace('M5ObservationRecordCounts &fromCounts', 'M5ObservationRecordCounts fromCounts')
     counts = (DISPLAY.parents[1] / 'Update/M5ObservationRecordCounts.mqh').read_text(encoding='utf-8-sig')
@@ -50,7 +56,7 @@ def record_updater_class():
     counts = re.sub(r'^    (void|int) (\w+)\(', r'    public \1 \2(', counts, flags=re.M)
     source = 'public ' + counts.replace('&fromRecord', 'fromRecord') + '\n' + source
     source = source.replace('M5ObservationHistoryRecord previous[];', 'M5ObservationHistoryRecord[] previous=new M5ObservationHistoryRecord[0];')
-    source = re.sub(r'ArrayResize\((previous|fromRecords),', r'ArrayResize(ref \1,', source)
+    source = re.sub(r'ArrayResize\((fromPrevious|fromRecords),', r'ArrayResize(ref \1,', source)
     return source.replace('M5ObservationReuseRange &fromRange', 'M5ObservationReuseRange fromRange')
 
 
