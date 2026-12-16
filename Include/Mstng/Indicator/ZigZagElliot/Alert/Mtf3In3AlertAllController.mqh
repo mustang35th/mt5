@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,7 +11,6 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_ALL_CONTROLLER_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Object.mqh>
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
@@ -30,6 +30,7 @@
 #include <Mstng\Util\TextHashUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <Object.mqh>
 
 /**
  * Result of the pre-analysis all-symbol H1 anchor check.

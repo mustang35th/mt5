@@ -98,7 +98,7 @@ GMO以外10ペアは `AUDCAD`、`AUDCHF`、`CADCHF`、`EURCAD`、`EURNZD`、`GBP
 
 通常チャートM1と同じ[順位待ち・補正待ちの条件](ZigZagElliotCurrent.md#m1の順位待ち補正待ち)を使います。未取得・不正・時刻不一致の中短期順位は通常のキャッシュ更新期限を待たず、次の確認時に再照会します。
 
-通常版M1と同じ `ExpertAdvisorMtf3In3M1Indicator` を使用します。H4 EMA200とH1値幅は通常版と[共通の定数](../../Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh)で設定します。
+通常版M1と同じ `ExpertAdvisorMtf3In3M1Indicator` を使用します。H4 EMA200とH1値幅は通常版と[共通の定数](../../Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh)で設定します。
 
 | 項目 | 条件 |
 |---|---|

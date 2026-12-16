@@ -66,7 +66,7 @@ class TextHashUtilTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.controllers = {
-            name: (DIRECTORY / (name + ".mqh")).read_text(encoding="utf-8-sig")
+            name: (DIRECTORY / "Alert" / (name + ".mqh")).read_text(encoding="utf-8-sig")
             for name in CONTROLLERS
         }
         utility = UTILITY.read_text(encoding="utf-8-sig")
@@ -101,7 +101,7 @@ foreach ($inputText in $inputs) { [HashFixture]::Run([string]$inputText) }
         for index, (text, expected) in enumerate(VECTORS):
             with self.subTest(vector=index):
                 self.assertEqual(self.results[index], [expected] * 2)
-        builder = (DIRECTORY / "Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
+        builder = (DIRECTORY / "Alert/Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("fromRun.inputHash = TextHashUtil::createFnv1a64(inputText);", method(builder, "build"))
         for name, source in self.controllers.items():
             with self.subTest(controller=name):

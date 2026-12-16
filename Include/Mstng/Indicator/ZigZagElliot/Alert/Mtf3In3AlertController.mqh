@@ -12,18 +12,18 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDatabaseSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertOutput.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSignalRestorer.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotAlertExecutionResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ZigZagElliotLiveComparisonState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertOutput.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>

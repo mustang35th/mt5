@@ -11,8 +11,8 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 class AlertSnapshotWriterTests(unittest.TestCase):
     def test_period_reset_snapshot_failure_and_success_notifications(self):
-        source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
-        period = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSavePeriod.mqh").read_text(encoding="utf-8-sig")
+        source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
+        period = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertSavePeriod.mqh").read_text(encoding="utf-8-sig")
         period_signatures = {
             "initialize": "void initialize(long fromSaveStartTime)",
             "reset": "void reset()",

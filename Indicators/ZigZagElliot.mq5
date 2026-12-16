@@ -189,11 +189,11 @@
 #property indicator_plots   7
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 input group "01. Alert出力"

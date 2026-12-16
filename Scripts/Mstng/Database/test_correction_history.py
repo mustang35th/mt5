@@ -361,7 +361,7 @@ public class HistoryView:MqlApi {
         self.assertIn('PASS', panel.run_panel_csharp(source, '[PanelFixture]::Run()'))
 
     def test_capture_is_before_alert_return_and_never_reanalyzes(self):
-        source = (BASE/'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        source = (BASE/'Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         execute = method(source.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'void executeWithResult('), 'executeWithResult')
         comparison = method(source, 'captureCorrection')
         self.assertEqual(execute.count('this.captureCorrection('), 1)

@@ -172,7 +172,7 @@ class AlertMarkerDrawingTests(unittest.TestCase):
 ''')
 
     def test_live_alert_line_and_tooltip_are_independent_on_failure(self):
-        display = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDisplay.mqh').read_text(encoding='utf-8-sig')
+        display = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertDisplay.mqh').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
 public class Fixture {

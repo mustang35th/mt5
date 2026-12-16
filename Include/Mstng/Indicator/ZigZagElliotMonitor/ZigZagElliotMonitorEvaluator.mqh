@@ -10,8 +10,8 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationGuard.mqh>

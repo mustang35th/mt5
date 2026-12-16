@@ -8,9 +8,9 @@
 #define MSTNG_ZZE_LIVE_COMPARISON_STATE_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ZigZagElliotLiveComparisonBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 
 /**
  * 最新の判定で生成した比較パネルを保持する。採用分析のポインタは保持しない。

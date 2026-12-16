@@ -266,7 +266,7 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
 
     def test_time_frame_overrides_preserve_common_settings(self):
-        source = (DIRECTORY / 'ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Alert/ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
 using System;
 public class Config {

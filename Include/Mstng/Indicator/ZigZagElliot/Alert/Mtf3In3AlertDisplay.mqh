@@ -14,7 +14,7 @@
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

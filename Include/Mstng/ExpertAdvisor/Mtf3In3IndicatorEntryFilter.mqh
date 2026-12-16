@@ -11,7 +11,7 @@
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

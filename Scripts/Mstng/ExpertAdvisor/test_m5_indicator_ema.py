@@ -84,7 +84,7 @@ public class Legacy : Api {
         base = (DIRECTORY / 'ExpertAdvisorMtf3In3M5.mqh').read_text(encoding='utf-8-sig')
         decision = (DIRECTORY / 'Mtf3In3HigherTimeFrameDecision.mqh').read_text(encoding='utf-8-sig')
         shared = (DIRECTORY / 'Mtf3In3IndicatorEntryFilter.mqh').read_text(encoding='utf-8-sig')
-        policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
+        policy = (DIRECTORY.parent / 'Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('const bool ZZE_M5_H4_EMA200_FILTER_ENABLED = true;', policy)
         self.assertNotRegex(code_only(indicator), r'\bbool\s+isTimeFrameEma200ConditionMatched\(')
         self.assertNotIn('Fibonacci', method(indicator, 'isTimeFrameEntryConditionMatched'))

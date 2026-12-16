@@ -161,8 +161,8 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_live_alert_cleanup_keeps_saved_markers_and_runs_around_strategy_release(self):
-        display = (DIRECTORY / "Mtf3In3AlertDisplay.mqh").read_text(encoding="utf-8-sig")
-        controller = (DIRECTORY / "Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
+        display = (DIRECTORY / "Alert/Mtf3In3AlertDisplay.mqh").read_text(encoding="utf-8-sig")
+        controller = (DIRECTORY / "Alert/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
         destroy = method(controller, "destroy")
         release = destroy.index("delete this.expertAdvisorMtf3In3")
         self.assertLess(destroy.index("Mtf3In3AlertDisplay::clearEntryLines()"), release)

@@ -8,13 +8,13 @@
 #define MSTNG_ELLIOT_ANALYSIS_COMPLETION_MQH
 
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotLivePanelController.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Log\LogUtil.mqh>

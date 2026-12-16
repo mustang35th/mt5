@@ -17,6 +17,8 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ElliotNewBarExecutor.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAnalysisDrawController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
@@ -34,11 +36,9 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotNewBarExecutor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelAutoReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>

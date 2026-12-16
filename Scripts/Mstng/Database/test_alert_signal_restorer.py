@@ -21,9 +21,9 @@ def adapt(source):
 
 class AlertSignalRestorerTests(unittest.TestCase):
     def test_restore_once_zero_count_and_retry_failures(self):
-        restorer = (DIRECTORY / 'Mtf3In3AlertSignalRestorer.mqh').read_text(encoding='utf-8-sig')
-        controller = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
-        session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
+        restorer = (DIRECTORY / 'Alert/Mtf3In3AlertSignalRestorer.mqh').read_text(encoding='utf-8-sig')
+        controller = (DIRECTORY / 'Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        session = (DIRECTORY / 'Alert/Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
         helper = adapt(extracted_methods(restorer.replace('ENUM_ALERT_RESTORE_ACTION', 'int'),
                                           ('reset', 'isRestored', 'getRestoreAction', 'restore', 'createSignalKey')))
         actions = re.search(r'enum ENUM_ALERT_RESTORE_ACTION\s*\{([^}]*)\}', restorer)[1].split(',')
@@ -147,7 +147,7 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
         self.assertIn('PASS restoration modes', output)
 
     def test_session_releases_failures_and_retries_without_duplicate_runs(self):
-        session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
+        session = (DIRECTORY / 'Alert/Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
 using System;
 public class Session {
@@ -221,12 +221,12 @@ public class Session {
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Session).Run()'))
 
     def test_controller_resets_with_count_lifecycle_and_restores_before_analysis(self):
-        source = (DIRECTORY / 'Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         destroy = method(source, 'destroy')
         self.assertLess(destroy.index('this.signalRestorer.reset()'), destroy.index('delete this.signalCount'))
         self.assertLess(method(source, 'initialize').index('this.destroy()'),
                         method(source, 'initialize').index('new SignalCount'))
-        session = (DIRECTORY / 'Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
+        session = (DIRECTORY / 'Alert/Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.databaseSession.releaseDatabase()', destroy)
         self.assertNotIn('signalRestorer.reset', method(session, 'releaseDatabase'))
         execute = method(source.replace('ZigZagElliotAlertExecutionResult executeWithResult(', 'bool executeWithResult('), 'executeWithResult')

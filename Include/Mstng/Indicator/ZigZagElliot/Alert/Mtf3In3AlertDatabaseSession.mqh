@@ -10,11 +10,11 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSnapshotWriter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertRunBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSignalRestorer.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSnapshotWriter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 

@@ -9,11 +9,11 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertCsvWriter.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDatabaseSession.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDatabaseSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertDisplay.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                  ZigZagElliotTimeFramePolicy.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIGZAG_ELLIOT_TIME_FRAME_POLICY_MQH
 #define MSTNG_ZIGZAG_ELLIOT_TIME_FRAME_POLICY_MQH
 

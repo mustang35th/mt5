@@ -142,7 +142,7 @@ public class Fixture {
             ('applyLabels', 'void applyLabels(Elliot fromOriginalFrame,Elliot fromCorrectedFrame,ElliotPanelComparisonData fromData)'),
         ):
             helpers += 'static ' + signature + '{' + panel.syntax(method(builder, name)) + '}\n'
-        controller = (BASE / 'Indicator/ZigZagElliot/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        controller = (BASE / 'Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         state = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonState.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.comparisonState.copyPanelComparison(fromCurrent, fromData)', method(controller, 'copyPanelComparison'))
         read = panel.syntax(method(state, 'copyPanelComparison')).replace('fromData = this.panelComparison;', 'fromData = Clone(this.panelComparison);')

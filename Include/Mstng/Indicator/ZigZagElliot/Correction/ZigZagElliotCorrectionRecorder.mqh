@@ -8,12 +8,12 @@
 #define MSTNG_CORRECTION_RECORDER_MQH
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertRunBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionOutcome.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionRecordBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 

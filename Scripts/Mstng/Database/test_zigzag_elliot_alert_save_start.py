@@ -93,12 +93,12 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         paths = {
             "indicator": "Indicators/ZigZagElliot.mq5",
             "config": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotConfig.mqh",
-            "session": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh",
-            "controller": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertController.mqh",
-            "period": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSavePeriod.mqh",
-            "writer": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertSnapshotWriter.mqh",
-            "run_input": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunInputBuilder.mqh",
-            "run_builder": "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertRunBuilder.mqh",
+            "session": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertDatabaseSession.mqh",
+            "controller": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh",
+            "period": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertSavePeriod.mqh",
+            "writer": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertSnapshotWriter.mqh",
+            "run_input": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertRunInputBuilder.mqh",
+            "run_builder": "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertRunBuilder.mqh",
             "main": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh",
             "strategy": "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh",
             "builder": "Include/Mstng/ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh",
@@ -158,7 +158,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         normalized = compact(execute)
         analyze = normalized.index("this.expertAdvisorMtf3In3.analyze(fromElliotAll,this.signalCount);")
         gate = normalized.index("this.databaseSession.isSaveAllowed(")
-        writer = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
+        writer = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
         output = method(writer, "processAlert")
         saved = output.index("fromDatabaseSession.save(")
         self.assertEqual(normalized.count("Mtf3In3AlertOutput::processAlert("), 1)
@@ -167,7 +167,7 @@ class ZigZagElliotAlertSaveStartTest(unittest.TestCase):
         self.assertLess(normalized.index("if(!judgment.result.isAlert)"), normalized.index("Mtf3In3AlertOutput::processAlert("))
         self.assertNotIn("this.databaseSession.save(", execute)
         self.assertNotIn(".analyze(", output)
-        judgment = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotJudgmentResult.mqh").read_text(encoding="utf-8-sig")
+        judgment = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotJudgmentResult.mqh").read_text(encoding="utf-8-sig")
         self.assertEqual(method(judgment, "capture").count("fromStrategy.getAlertResult()"), 1)
         self.assertEqual(execute.count("judgment.capture(this.expertAdvisorMtf3In3)"), 1)
         self.assertLess(analyze, normalized.index("judgment.capture("))

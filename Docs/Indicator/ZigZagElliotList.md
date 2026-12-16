@@ -445,7 +445,7 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 | [D1ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/D1ElliotEmaSortDecision.mqh) | D1条件ランクとD1ソート |
 | [H1D1EntrySortDecision.mqh](../../Include/Mstng/Elliot/H1D1EntrySortDecision.mqh) | H1のD1環境優先ソート |
 | [M15ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/M15ElliotEmaSortDecision.mqh) | M15専用ソート |
-| [Mtf3In3AlertAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Mtf3In3AlertAllController.mqh) | 全28通貨Alert収集、入力検証、評価期間管理 |
+| [Mtf3In3AlertAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllController.mqh) | 全28通貨Alert収集、入力検証、評価期間管理 |
 | [Mtf3In3H1Policy.mqh](../../Include/Mstng/ExpertAdvisor/Mtf3In3H1Policy.mqh) | H1 Alert／エントリーの共通固定設定 |
 | [ZigZagElliot関連仕様](ZigZagElliot.md) | 共通設定および過去の変更説明 |
 

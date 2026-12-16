@@ -10,7 +10,7 @@ def delegate(owner, component, name, *, keep_params=0):
     folders = {
         "ElliotAnalysisCompletion": "",
         "ElliotAnalysisDrawController": "Chart",
-        "ElliotNewBarExecutor": "",
+        "ElliotNewBarExecutor": "Alert",
         "ElliotUpdateDiagnostics": "",
         "ZigZagElliotTimerUpdateController": "",
     }

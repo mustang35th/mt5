@@ -58,7 +58,7 @@ class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_passes_selected_threshold_mode(self):
         indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
         self.assertIn("fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);", method(indicator, "applyAlertSettings"))
-        policy = (BASE / "Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+        policy = (BASE / "Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         load = method(policy, "load")
         resolve = syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
             "ZigZagElliotEntryPolicy policy;", "var policy = new ZigZagElliotEntryPolicy();")
@@ -169,7 +169,7 @@ public class Fixture {
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def entry_filter_fixture(self):
-        policy = (BASE / "Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+        policy = (BASE / "Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         def adapter(frame):
             self.assertRegex(policy, rf"const bool ZZE_{frame}_H1_RANGE_FILTER_ENABLED\s*=\s*true;")
             self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P50;")
@@ -415,7 +415,7 @@ public class Fixture {
     def test_warning_is_finalized_before_notification_and_reused_for_storage(self):
         base = (BASE / "ExpertAdvisor/AbstractExpertAdvisor.mqh").read_text(encoding="utf-8-sig")
         strategy = (BASE / "ExpertAdvisor/ExpertAdvisorMTF_3in3.mqh").read_text(encoding="utf-8-sig")
-        controller = (BASE / "Indicator/ZigZagElliot/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
+        controller = (BASE / "Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
         mail = (BASE / "Mail/Mail.mqh").read_text(encoding="utf-8-sig")
         analyze = method(base, "analyze")
         self.assertIn("this.entryH1Range.clear();", method(strategy, "resetStrategySpecificAnalysisOutcome"))
@@ -431,8 +431,8 @@ public class Fixture {
         preparation = method(controller, "prepareH1RangeWarning")
         self.assertLess(preparation.index("h1RangeWarning.clear()"), preparation.index("JpyPipConversionCapture::capture"))
         self.assertNotIn("H1RangeWarningAnalyzer::build", preparation)
-        session = (BASE / "Indicator/ZigZagElliot/Mtf3In3AlertDatabaseSession.mqh").read_text(encoding="utf-8-sig")
-        output = (BASE / "Indicator/ZigZagElliot/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
+        session = (BASE / "Indicator/ZigZagElliot/Alert/Mtf3In3AlertDatabaseSession.mqh").read_text(encoding="utf-8-sig")
+        output = (BASE / "Indicator/ZigZagElliot/Alert/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("Mtf3In3AlertOutput::processAlert(", execute)
         self.assertIn("fromDatabaseSession.save(fromElliotAll, fromJudgment", method(output, "processAlert"))
         self.assertIn("fromElliotAll.h1RangeWarning, this.databaseRun, this.databaseContext", method(session, "save"))

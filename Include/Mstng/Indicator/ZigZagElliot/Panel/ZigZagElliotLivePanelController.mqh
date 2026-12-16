@@ -10,7 +10,7 @@
 #include <Mstng\Common\JpyPipConversion.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
