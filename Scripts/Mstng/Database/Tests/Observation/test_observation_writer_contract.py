@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[5]
-CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh"
+CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh"
 
 
 def body(source, signature):

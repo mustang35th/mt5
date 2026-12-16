@@ -14,7 +14,7 @@ from Common.test_correction_history import CorrectionHistoryTests, DATABASE, sql
 
 BASE = ROOT / 'Include/Mstng'
 COMMON = BASE / 'ExpertAdvisor/Entry/M5DirectionCorrection.mqh'
-COLLECTOR = BASE / 'Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh'
+COLLECTOR = BASE / 'Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh'
 
 
 class SharedCorrectionTests(unittest.TestCase):

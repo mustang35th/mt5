@@ -171,7 +171,7 @@ def m5_bar_time_fixture():
 
 def resolve_refresh_intervals(code):
     """Use production M5 intervals in the C# fixture, leaving test expectations independent."""
-    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationRefreshInterval.mqh"
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Update/M5ObservationRefreshInterval.mqh"
     source = path.read_text(encoding="utf-8-sig")
     values = dict(re.findall(r"^const ulong (M5_OBSERVATION_\w+_MS) = (\d+);", source, re.M))
     return re.sub(r"\bM5_OBSERVATION_\w+_MS\b", lambda match: values[match[0]], code)
@@ -803,7 +803,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         # cannot hide a regression that passes the previously resolved Run.
         source = DISPLAY.read_text(encoding="utf-8-sig")
         self.assertIn("this.readObservations(", code_only(method(source, "update")))
-        loader = DISPLAY.with_name("M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")
+        loader = (DISPLAY.parents[1] / "Read/M5ObservationDataLoader.mqh").read_text(encoding="utf-8-sig")
         request = method(source, "readObservations")
         self.assertIn("M5ObservationDataLoader::read(fromSource,", request)
         body = method(loader, "read")
@@ -812,7 +812,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         self.assertIn("fromRequest.requestedRunId = fromSource.runId;", prepare)
         self.assertIn("fromRequest.cachedRunId = fromState.getResolvedRunId();", prepare)
         self.assertIn("fromReader.readRecords(request, result, fromSaved, fromError)", body)
-        read_source = DISPLAY.with_name("M5ObservationReadSource.mqh").read_text(encoding="utf-8-sig")
+        read_source = (DISPLAY.parents[1] / "Read/M5ObservationReadSource.mqh").read_text(encoding="utf-8-sig")
         for name in ("update", "updateSavedCorrection"):
             self.assertIn("source.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);",
                           code_only(method(source, name)))
@@ -1229,7 +1229,7 @@ def saved_adapter_methods(names):
         values = extracted_methods(parent, ("fillValues",)).replace("ParentSource", "M5ObservationHistoryFrame")
         body += "\nstatic class ElliotPanelParentAdapter {\n" + values + "\n}\n"
     return body
-DISPLAY = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayController.mqh"
+DISPLAY = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh"
 
 
 class M5ObservationDetailValueTests(unittest.TestCase):
@@ -1304,7 +1304,7 @@ public class StrengthJoinFixture {
         return "PASS "+checks+" strength join assertions";
     }
 '''
-        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
+        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
             "applyStrengthPoint", "fillStrengthPeriod",
         )) + "\n}"
         output = run_csharp(adapted + m5_bar_time_fixture(), "[StrengthJoinFixture]::Run()\n")

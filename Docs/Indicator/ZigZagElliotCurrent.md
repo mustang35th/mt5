@@ -141,7 +141,7 @@ M5観測の`●`は対象Run、`○`は互換の過去Run、`?`は記録なし�
 
 保存観測はM5足内で最初に分析に成功した時点の結果で、足確定後の結果とは限りません。既知時刻より未来の観測を表示せず、保存値から波動を再分析することもありません。
 
-実装参照：[表示Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayController.mqh)、[H1代表選択](../../Include/Mstng/Draw/Observation/H1ObservationRepresentativeCache.mqh)。
+実装参照：[表示Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh)、[H1代表選択](../../Include/Mstng/Draw/Observation/H1ObservationRepresentativeCache.mqh)。
 
 ### パネル・通貨強弱・JPY換算
 

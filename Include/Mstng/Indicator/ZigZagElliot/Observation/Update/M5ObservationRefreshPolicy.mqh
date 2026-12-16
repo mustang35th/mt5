@@ -8,8 +8,8 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_REFRESH_POLICY_MQH
 
 #include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Util\Util.mqh>

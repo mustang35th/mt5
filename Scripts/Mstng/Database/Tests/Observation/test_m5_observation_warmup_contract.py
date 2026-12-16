@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[5]
-CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh"
+CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh"
 HISTORY = ROOT / "Include/Mstng/Util/ElliotHistoryPreparation.mqh"
 
 
@@ -273,7 +273,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
             self.assertIn(initial, reset)
         self.assertEqual(body(self.history, "bool isReady() const").strip(),
                          "return this.checked && this.ready;")
-        status = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
+        status = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("this.historyReadyCount = 0", body(status, "void reset()"))
         self.assertIn("this.clearSymbol(i)", body(status, "void reset()"))
         self.assertIn("this.symbolHistoryReady[fromIndex] = false", body(status, "void clearSymbol("))

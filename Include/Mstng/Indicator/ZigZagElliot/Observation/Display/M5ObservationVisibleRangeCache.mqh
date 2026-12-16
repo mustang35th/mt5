@@ -7,7 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_VISIBLE_RANGE_CACHE_MQH
 #define MSTNG_M5_OBSERVATION_VISIBLE_RANGE_CACHE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
 
 /**
  * 同じチャート足・履歴本数の可視範囲を最大15秒保持する。

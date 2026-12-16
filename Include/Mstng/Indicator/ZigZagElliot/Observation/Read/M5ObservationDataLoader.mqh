@@ -12,10 +12,10 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadSource.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationUpdateTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationUpdateTiming.mqh>
 
 /**
  * 表示側の接続を借りて保存M5観測と補正状態を取得する。

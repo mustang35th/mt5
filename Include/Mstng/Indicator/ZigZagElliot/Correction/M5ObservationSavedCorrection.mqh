@@ -12,7 +12,7 @@
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCacheState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationComparisonBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadSource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
 
 /**
  * 選択したM5観測と専用補正DBを照合し、保存前後のパネルを供給する。

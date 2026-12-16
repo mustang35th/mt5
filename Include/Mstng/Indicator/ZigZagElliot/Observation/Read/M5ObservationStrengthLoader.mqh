@@ -9,7 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>

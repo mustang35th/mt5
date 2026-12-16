@@ -874,7 +874,7 @@ H1 v1.05と共通のControllerで、LIVE履歴準備後に現在足を再取得�
 - [M5収集Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/M5ElliotObservationAllController.mqh)
 - [H1／M5収集状態パネル](../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
 - [H1観測インジケーター](../../Indicators/ZigZagElliotH1ObservationAll.mq5)
-- [H1収集Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh)
+- [H1収集Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh)
 - [観測Writerの排他ロック](../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
 - [共通の履歴準備](../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
 - [現在の分析Profile](../../Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh)

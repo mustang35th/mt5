@@ -14,7 +14,7 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /** 観測データベースファイル名。 */

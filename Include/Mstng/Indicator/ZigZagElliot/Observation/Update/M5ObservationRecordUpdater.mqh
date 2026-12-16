@@ -9,7 +9,7 @@
 
 #include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRecordCounts.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordCounts.mqh>
 
 /**
  * 表示配列の更新結果。従来の準備待ち理由と範囲再取得の違いを保持する。

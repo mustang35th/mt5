@@ -804,10 +804,10 @@ HAVING COUNT(time_frame.id) <> 5;
 ## 20. 関連実装
 
 - [ZigZagElliotH1ObservationAll.mq5](../../Indicators/ZigZagElliotH1ObservationAll.mq5)
-- [H1ElliotObservationAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh)
+- [H1ElliotObservationAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh)
 - [ZigZagElliotObservationWriterLock.mqh](../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
 - [ElliotHistoryPreparation.mqh](../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
-- [H1ElliotObservationAllStatus.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1ElliotObservationAllStatus.mqh)
+- [H1ElliotObservationAllStatus.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllStatus.mqh)
 - [DrawH1ElliotObservationAllStatus.mqh](../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
 - [ZigZagElliotAnalysisProfile.mqh](../../Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh)
 - [ZigZagElliotObservationSnapshotBuilder.mqh](../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)

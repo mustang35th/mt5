@@ -17,13 +17,13 @@ from Timing.test_auxiliary_update_schedule import schedule_class
 from Timing.test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
 
 
-DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayController.mqh'
+DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh'
 READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh'
 
 
 def read_state_class():
     """Translate the production state class, keeping lifecycle and decision branches."""
-    source = DISPLAY.with_name('M5ObservationReadState.mqh').read_text(encoding='utf-8-sig')
+    source = (DISPLAY.parents[1] / 'Read/M5ObservationReadState.mqh').read_text(encoding='utf-8-sig')
     source = source[source.index('class M5ObservationReadState'):source.rindex('};') + 2]
     source = source.replace('class M5ObservationReadState', 'public class M5ObservationReadState')
     source = re.sub(r'^\s*(public|private):\s*$', '', source, flags=re.M)
@@ -34,7 +34,7 @@ def read_state_class():
 
 
 def record_updater_class():
-    source = DISPLAY.with_name('M5ObservationRecordUpdater.mqh').read_text(encoding='utf-8-sig')
+    source = (DISPLAY.parents[1] / 'Update/M5ObservationRecordUpdater.mqh').read_text(encoding='utf-8-sig')
     source = source[source.index('class M5ObservationRecordUpdater'):source.rindex('};') + 2]
     source = source.replace('class M5ObservationRecordUpdater', 'public class M5ObservationRecordUpdater')
     source = source.replace('public:', '').replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
@@ -43,7 +43,7 @@ def record_updater_class():
     source = source.replace('M5ObservationHistoryRecord &fromRecords[]', 'ref M5ObservationHistoryRecord[] fromRecords', 1)
     source = re.sub(r'\b(\w+) &(\w+)\[\]', r'\1[] \2', source)
     source = source.replace('M5ObservationRecordCounts &fromCounts', 'M5ObservationRecordCounts fromCounts')
-    counts = DISPLAY.with_name('M5ObservationRecordCounts.mqh').read_text(encoding='utf-8-sig')
+    counts = (DISPLAY.parents[1] / 'Update/M5ObservationRecordCounts.mqh').read_text(encoding='utf-8-sig')
     counts = counts[counts.index('class M5ObservationRecordCounts'):counts.rindex('};') + 2]
     counts = counts.replace('public:', '').replace('private:', '').replace('const ', '').replace(') const', ')')
     counts = re.sub(r'^    (void|int) (\w+)\(', r'    public \1 \2(', counts, flags=re.M)
@@ -277,7 +277,7 @@ public class Reader {
     def test_production_refresh_skips_unchanged_but_recovers_on_changes_and_failure(self):
         source = DISPLAY.read_text(encoding='utf-8-sig')
 
-        loader = DISPLAY.with_name('M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
+        loader = (DISPLAY.parents[1] / 'Read/M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
         display_update = DISPLAY.with_name('M5ObservationDisplayUpdate.mqh').read_text(encoding='utf-8-sig')
         source += display_update.replace('ENUM_M5_OBSERVATION_RECOVERY recoveryReason(', 'int recoveryReason(')
@@ -442,7 +442,7 @@ public class Fixture {
   Check(recordCounts.getMatched()==matched && recordCounts.getSupplemented()==supplemented,"cached counts must match full recount on every draw");
  }
 '''
-        policy = DISPLAY.with_name('M5ObservationRefreshPolicy.mqh').read_text(encoding='utf-8-sig')
+        policy = (DISPLAY.parents[1] / 'Update/M5ObservationRefreshPolicy.mqh').read_text(encoding='utf-8-sig')
         refresh = policy[policy.index('struct M5ObservationRefresh'):policy.index('};', policy.index('struct M5ObservationRefresh'))]
         refresh = refresh.replace('struct M5ObservationRefresh', 'class M5ObservationRefresh').replace('datetime', 'long')
         fixture += re.sub(r'^    (?=(bool|long|ulong|M5ObservationReuseRange) )', '    public ', refresh, flags=re.M) + '}\n'
@@ -482,7 +482,7 @@ public class Fixture {
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
-        read_source = DISPLAY.with_name('M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
+        read_source = (DISPLAY.parents[1] / 'Read/M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
         fields = re.findall(r'^\s*(string|long|bool) (\w+);', read_source, re.M)
         fixture += 'class M5ObservationReadSource {' + ''.join(f'public {kind} {name};' for kind,name in fields)
         fixture += 'public void prepare(Config fromConfig,string fromSymbol,string fromMode,string fromServer){' + method(read_source, 'prepare') + '}'
@@ -520,7 +520,7 @@ public class Fixture {
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
-        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'refreshHistory'))[1]
+        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'refreshHistory'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}

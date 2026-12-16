@@ -12,7 +12,7 @@ from Common.test_m5_observation_history_reader import ROOT, extracted_methods, m
 from Common.test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
 
-LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationStrengthLoader.mqh'
+LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh'
 
 
 class StrengthLoaderTests(unittest.TestCase):

@@ -10,7 +10,7 @@
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelIdleReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelInteraction.mqh>
 

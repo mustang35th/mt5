@@ -14,11 +14,11 @@ from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 class VisibleRangeCacheTests(unittest.TestCase):
     def test_query_reduction_invalidations_and_failed_read_recovery(self):
-        cache = csharp_class(DIRECTORY / 'Observation/M5ObservationVisibleRangeCache.mqh',
+        cache = csharp_class(DIRECTORY / 'Observation/Display/M5ObservationVisibleRangeCache.mqh',
                              'M5ObservationVisibleRangeCache')
         cache = cache.replace('datetime &', 'ref long ').replace('bool &', 'ref bool ')
         cache = cache.replace('datetime', 'long')
-        body = method((DIRECTORY / 'Observation/M5ObservationDisplayController.mqh').read_text(
+        body = method((DIRECTORY / 'Observation/Display/M5ObservationDisplayController.mqh').read_text(
             encoding='utf-8-sig'), 'getVisibleRange')
         body = direct_view_reads(body).replace('::', '.').replace('GetPointer(this.updateTiming)', 'this.updateTiming')
         body = body.replace('fromStart, fromEnd, fromLimited)', 'ref fromStart, ref fromEnd, ref fromLimited)')

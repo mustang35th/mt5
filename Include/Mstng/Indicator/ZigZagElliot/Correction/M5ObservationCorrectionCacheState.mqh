@@ -8,7 +8,7 @@
 #define MSTNG_M5_OBSERVATION_CORRECTION_CACHE_STATE_MQH
 
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
 
 /**
  * 選択中のM5観測の識別情報と、補正DBを再照会する時刻を管理する。
