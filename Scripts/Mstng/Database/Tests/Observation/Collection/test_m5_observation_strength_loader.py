@@ -66,7 +66,8 @@ public class ProviderFixture {
 
     def test_cache_lifetime_refresh_boundaries_and_failed_history_visibility(self):
         source = LOADER.read_text(encoding='utf-8-sig')
-        body = extracted_methods(source, ('update', 'reset', 'prepareStrength', 'ensureProvider',
+        body = extracted_methods(source, ('update', 'reset', 'resolveApplyStart', 'needsFullRefresh',
+                                          'prepareStrength', 'ensureProvider',
                                           'refreshHistory', 'handleRefreshFailure', 'applyHistory'))
         body = body.replace('long fromApplyStart)', 'ref long fromApplyStart)')
         body = body.replace('fromForce, strength, applyStart)', 'fromForce, strength, ref applyStart)')
@@ -144,7 +145,8 @@ public class Fixture {
   Check(lastStrengthFullRefreshTick==1000,"initial full read clock");
   now=60999;update(config,"USDJPY",rows,3600,4500,9000,false);
   Check(provider.end==4200 && !provider.forced && lastStrengthFullRefreshTick==1000,"exclusive end; tail read keeps full deadline");
-  now=61000;update(config,"USDJPY",rows,3600,4500,9000,false);
+  now=61000;update(config,"USDJPY",rows,3600,4500,9000,false,4500);
+  Check(lastAppliedStartTime==4500,"unchanged full read skips reapplication");
   Check(provider.forced && lastStrengthFullRefreshTick==61000,"60-second full refresh");
   now++;update(config,"USDJPY",rows,3600,4500,9000,true);Check(provider.forced,"explicit invalidation");
   Util.tester=true;now++;update(config,"USDJPY",rows,3600,4500,9000,false);

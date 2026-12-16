@@ -64,10 +64,7 @@ public:
             const datetime fromKnownTime, const bool fromForce, const datetime fromRecordsChangedStart = 0) {
         M5ObservationHistoryStrength strength;
         bool loaded = false;
-        datetime applyStart = fromRecordsChangedStart;
-        if (!this.strengthApplied || fromForce || Util::isStrategyTester()) {
-            applyStart = 0;
-        }
+        datetime applyStart = this.resolveApplyStart(fromForce, fromRecordsChangedStart);
 
         if (this.prepareStrength(fromConfig, fromSymbolName, strength)) {
             this.ensureProvider(fromConfig, strength);
@@ -95,6 +92,26 @@ private:
 
     /** 正常な取得結果を表示配列へ反映済みの場合true。失敗後は全件反映する。 */
     bool strengthApplied;
+
+    /**
+     * 初回・取得失敗後・強制更新・テスターは全件に反映し、通常は観測の変更位置から反映する。
+     */
+    datetime resolveApplyStart(const bool fromForce, const datetime fromRecordsChangedStart) {
+        if (!this.strengthApplied || fromForce || Util::isStrategyTester()) {
+            return 0;
+        }
+
+        return fromRecordsChangedStart;
+    }
+
+    /**
+     * 遅延保存や過去の修正を拾うため定期的に全範囲を取得する。反映範囲は変更内容で決める。
+     */
+    bool needsFullRefresh(const ulong fromNowTick, const bool fromForce) {
+        return fromForce || Util::isStrategyTester()
+            || this.lastStrengthFullRefreshTick == 0
+            || fromNowTick - this.lastStrengthFullRefreshTick >= M5_OBSERVATION_STRENGTH_REFRESH_MS;
+    }
 
     /**
      * 表示用の基本情報を設定し、取得対象外の場合は理由を残す。
@@ -157,13 +174,10 @@ private:
             return false;
         }
 
-        // 通常は末尾を再取得し、過去分の遅延保存・修正は定期全範囲読込で反映する。
         datetime changedStart = startTime;
         bool changed = false;
         ulong nowTick = GetTickCount64();
-        bool fullRefresh = fromForce || Util::isStrategyTester()
-            || this.lastStrengthFullRefreshTick == 0
-            || nowTick - this.lastStrengthFullRefreshTick >= M5_OBSERVATION_STRENGTH_REFRESH_MS;
+        bool fullRefresh = this.needsFullRefresh(nowTick, fromForce);
         if (!this.strengthProvider.refresh(startTime, targetTime, fullRefresh, changedStart, changed, true)) {
             this.handleRefreshFailure(fromStrength);
 
