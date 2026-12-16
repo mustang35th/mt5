@@ -154,7 +154,7 @@ EURJPY、AUDJPY、NZDJPY、CADJPY、CHFJPY、GBPUSD、AUDUSD、NZDUSD、USDCHF�
 
 ## 準備したファイル
 
-- 銘柄別設定：`Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.<symbol>.readiness2021.ini`（15本）。
+- 銘柄別設定：`Scripts/Mstng/Analysis/BacktestPresets/Readiness/ElliotAsOfProbe.<symbol>.readiness2021.ini`（15本）。
 - 共通パラメーター：[2021.set](../../output/elliot-gmo15-year-start-readiness-2021/2021.set)（UTF-16）。
 - 実験計画：`output/elliot-gmo15-year-start-readiness-2021/plan.json`。
 - 取込・照合：同フォルダーの `audit.py`。

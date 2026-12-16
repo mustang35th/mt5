@@ -44,7 +44,7 @@ EAのSHA-256は`bc3757fd9bacf7290d30df24ff0d68134e70cb9f04b24011c77abd02b998b55f
 研究DB・検証結果の実体は`D:\MT5Research\elliot-nongmo-year-start-readiness-2021\USDCAD`に保存する。C側の`output/elliot-nongmo-year-start-readiness-2021/USDCAD`はジャンクションで維持する。元CSVはMT5 Common Files、処理スクリプトと実行計画はリポジトリー側に保持する。
 
 - [実行計画・基準時刻・開始前ログ位置](../../output/elliot-nongmo-year-start-readiness-2021/plan.json)
-- [USDCAD用INI](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.USDCAD.readiness2021.ini)
+- [USDCAD用INI](../../Scripts/Mstng/Analysis/BacktestPresets/Readiness/ElliotAsOfProbe.USDCAD.readiness2021.ini)
 - [既存15ペアの短期確認](H1GmoHistoryReadiness2021.md)
 
 USDCADの短期確認準備時点では他9ペアは候補のみだった。その後、10ペアの長期収集が完了し、うち5ペアの2021年初部分を以下のとおり確認した。他4ペアの初期分析失敗は[長期収集記録](H1NonGmoWaveHistory20210101To20260930.md)へ記録している。

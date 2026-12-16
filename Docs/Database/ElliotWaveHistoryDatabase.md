@@ -324,8 +324,8 @@ python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py ve
 
 - EAは既存の `ElliotAsOfProbe` v1.10、解析は `ELLIOT_MN1_V7`、Wave上限5、取得上限200,000本。H1の新足後、最初のティックで観測する。
 - テスターはUSDJPY・H1・1分足OHLC、2011-01-01から実行してMN1履歴を準備。注文は行わない。解析・取込・追跡・集計コードの変更はない。
-- 通常の12か月設定は [series12months.ini](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.USDJPY.series12months.ini)。許容遅延は従来どおり60秒。
-- 診断用の [series12months.delay300.ini](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.USDJPY.series12months.delay300.ini) は収集EAの許容だけを300秒にした追加検証。現行Python検証の60秒制限を変更するものではなく、正式集計用の設定ではない。
+- 通常の12か月設定は [series12months.ini](../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.USDJPY.series12months.ini)。許容遅延は従来どおり60秒。
+- 診断用の [series12months.delay300.ini](../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.USDJPY.series12months.delay300.ini) は収集EAの許容だけを300秒にした追加検証。現行Python検証の60秒制限を変更するものではなく、正式集計用の設定ではない。
 
 ### 収集・時刻検証の結果
 
@@ -387,8 +387,8 @@ python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py ve
 
 再実行用設定：
 
-- [EURUSD・12か月](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.EURUSD.series12months.ini)
-- [GBPJPY・12か月](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.GBPJPY.series12months.ini)
+- [EURUSD・12か月](../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.EURUSD.series12months.ini)
+- [GBPJPY・12か月](../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.GBPJPY.series12months.ini)
 
 ### 観測の比較
 
@@ -2830,7 +2830,7 @@ USDJPY・EURUSD・GBPJPYの観測期間を2021-01-01以上・2026-10-01未満へ
 2021・2022年は年初の短期間だけ収集可否を確認済みで、通年収集はこれから行う。
 設定準備後、ユーザー操作で **USDJPYの69か月収集を開始**。完了済み45か月の結果と区別する。
 
-- 収集設定: `Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.<symbol>.series69months.ini`。
+- 収集設定: `Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.<symbol>.series69months.ini`。
 - 手動読込用パラメーター: `output/elliot-wave-history-3pairs-20210101-20260930/series69months.set`（UTF-16）。
 - 実験条件: 同フォルダーの `experiment.json`。USDJPYを先行し、EURUSD・GBPJPYへ展開する。
 - EA: `Analysis\ElliotAsOfProbe`、H1、1分足OHLC、最適化なし、ビジュアルなし。

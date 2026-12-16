@@ -42,7 +42,7 @@ SETは検証済みGBPUSD長期SETとバイト単位で同一。INIと全6入力�
 
 - [実行計画](../../output/elliot-wave-history-nongmo10-20210101-20260930/plan.json)
 - [USDCAD実行記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-run-plan.json)
-- [USDCAD用INI](../../Scripts/Mstng/Analysis/BacktestPresets/ElliotAsOfProbe.USDCAD.series69months.ini)
+- [USDCAD用INI](../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.USDCAD.series69months.ini)
 
 ## 10ペアの収集完了確認（2026-12-08）
 
