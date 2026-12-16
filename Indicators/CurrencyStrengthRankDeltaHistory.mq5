@@ -26,12 +26,12 @@
 #property indicator_type5   DRAW_NONE
 
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankDeltaCleanup.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankDeltaPanel.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapCoordinates.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapFill.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapLabels.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapSchedule.mqh>
+#include <Mstng\Draw\Strength\RankDelta\DrawCurrencyStrengthRankDeltaCleanup.mqh>
+#include <Mstng\Draw\Strength\RankDelta\DrawCurrencyStrengthRankDeltaPanel.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapFill.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapLabels.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapSchedule.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>

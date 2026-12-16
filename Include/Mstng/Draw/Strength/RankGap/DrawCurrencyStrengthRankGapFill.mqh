@@ -14,8 +14,8 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapCoordinates.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapSnapshot.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapSnapshot.mqh>
 
 /**
  * 順位差とゼロの間を、直近の変化方向を引き継いで塗り分ける。

@@ -9,7 +9,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 def read(name):
-    return (ROOT / f'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGap{name}.mqh').read_text(encoding='utf-8-sig')
+    return (ROOT / f'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGap{name}.mqh').read_text(encoding='utf-8-sig')
 
 
 class OffscreenUpdateTests(unittest.TestCase):

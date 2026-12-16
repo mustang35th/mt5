@@ -9,7 +9,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 class ObjectCheckTests(unittest.TestCase):
     def test_bounded_round_robin_repair_and_timer_routing(self):
-        labels = (ROOT / 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
+        labels = (ROOT / 'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
         indicator = (ROOT / 'Indicators/CurrencyStrengthRankDeltaHistory.mq5').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
@@ -85,7 +85,7 @@ public class Fixture : Api {
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
     def test_success_resets_checks_and_failed_draw_keeps_retry_path(self):
-        labels = (ROOT / 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
+        labels = (ROOT / 'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
         draw = method(labels, 'draw')
         self.assertIn('if (succeeded) {\n            this.lastViewKey = viewKey;\n            this.resetObjectChecks(true);', draw)
         self.assertIn('resetObjectChecks(false)', method(labels, 'clear'))

@@ -15,9 +15,9 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Cache\DrawTextSizeCache.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankDeltaPanel.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapCoordinates.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapSnapshot.mqh>
+#include <Mstng\Draw\Strength\RankDelta\DrawCurrencyStrengthRankDeltaPanel.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\Strength\RankGap\DrawCurrencyStrengthRankGapSnapshot.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**

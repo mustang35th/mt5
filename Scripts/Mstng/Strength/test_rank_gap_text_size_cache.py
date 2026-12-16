@@ -79,7 +79,7 @@ public class Fixture : Api {
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
     def test_labels_measure_through_cache_and_relayout_on_context_change(self):
-        code = (ROOT / 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
+        code = (ROOT / 'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
         draw = method(code, 'draw')
         self.assertNotIn('TextGetSize(', code)
         self.assertEqual(draw.count('textSizeCache.getSize('), 2)

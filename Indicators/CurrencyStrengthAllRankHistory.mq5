@@ -93,10 +93,10 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthAllLatestRankLabels.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthAllRankSummaryLabel.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankPeriodLabel.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankSourceLabel.mqh>
+#include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthAllLatestRankLabels.mqh>
+#include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthAllRankSummaryLabel.mqh>
+#include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthRankPeriodLabel.mqh>
+#include <Mstng\Draw\Strength\Label\DrawCurrencyStrengthRankSourceLabel.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>

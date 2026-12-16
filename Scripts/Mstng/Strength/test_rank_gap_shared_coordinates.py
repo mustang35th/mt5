@@ -24,8 +24,8 @@ def wrap(path, name, signature):
 
 class SharedCoordinatesTests(unittest.TestCase):
     def test_geometry_reuse_invalidation_and_failures(self):
-        coords = 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapCoordinates.mqh'
-        fill = 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapFill.mqh'
+        coords = 'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGapCoordinates.mqh'
+        fill = 'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGapFill.mqh'
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -124,7 +124,7 @@ public class Fixture : Api {
         for name in ('drawFill', 'drawRankLabels'):
             self.assertIn('GetPointer(gCoordinates)', method(indicator, name))
         for name in ('Fill', 'Labels'):
-            source = (ROOT / f'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGap{name}.mqh').read_text(encoding='utf-8-sig')
+            source = (ROOT / f'Include/Mstng/Draw/Strength/RankGap/DrawCurrencyStrengthRankGap{name}.mqh').read_text(encoding='utf-8-sig')
             self.assertNotIn('ChartTimePriceToXY(', source)
 
 

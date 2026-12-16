@@ -18,11 +18,11 @@
 #include <Mstng\Database\Service\CurrencyStrengthYearlyPersistenceService.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Info\DrawEconomicCalendarSchedule.mqh>
+#include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthRankComparison.mqh>
+#include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthRegionRankComparison.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthDailyRangeList.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthEntryCandidateList.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthList.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankComparison.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRegionRankComparison.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthSnapshotHeader.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>

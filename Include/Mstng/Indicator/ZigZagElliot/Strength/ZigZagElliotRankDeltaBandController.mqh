@@ -8,7 +8,7 @@
 #define MSTNG_INDICATOR_ZIG_ZAG_ELLIOT_RANK_DELTA_BAND_CONTROLLER_MQH
 
 #include <Mstng\Draw\Chart\ChartMouseMoveSubscription.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankDeltaRibbon.mqh>
+#include <Mstng\Draw\Strength\RankDelta\DrawCurrencyStrengthRankDeltaRibbon.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>

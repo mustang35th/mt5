@@ -14,7 +14,7 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankComparison.mqh>
+#include <Mstng\Draw\Strength\Comparison\DrawCurrencyStrengthRankComparison.mqh>
 
 /**
  * 同一時点の長中期・中短期を、地域ごとの平均通貨順位で比較する。
