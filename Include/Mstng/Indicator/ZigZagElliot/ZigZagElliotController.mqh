@@ -50,6 +50,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerManager.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerUpdateController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -536,50 +537,23 @@ private:
         }
 
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
-        ulong auxiliaryMicroseconds = this.updateTimerAuxiliary(fromEntryTick);
+        ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(fromEntryTick,
+            this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
+
         bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds, fromDeferredWaves);
         this.eventTiming.markTimer(timerUpdate);
 
-        ulong labelMicroseconds = this.updateTimerStatus(analysisAttempted);
+        ulong labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(analysisAttempted,
+            this.chartController, this.updateTimingStats, this.analysisSchedule, this.analysisController,
+            this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
         this.eventTiming.markTimer(timerStatus);
         fromDrawBatch.finish(GetPointer(this.eventTiming));
 
-        ulong endTick = this.completeTimerTiming(fromEntryTick, fromStarted, labelMicroseconds,
-            analysisAttempted, processingBatch);
+        ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromEntryTick, fromStarted,
+            labelMicroseconds, analysisAttempted, processingBatch, this.updateTimingStats, this.chartController);
         this.flushTimerDiagnostics(endTick);
         this.eventTiming.markTimer(timerDiagnostics);
-    }
-
-    /**
-     * 計測ラベルを更新し、分析を試行しなかった回だけ待機中の表示を反映する。
-     * @return 待機中の表示更新を含まないラベルの処理時間（マイクロ秒）。
-     */
-    ulong updateTimerStatus(const bool fromAnalysisAttempted) {
-        ulong labelStartMicroseconds = GetMicrosecondCount();
-        this.chartController.updateTimingStatus(
-            this.updateTimingStats, this.analysisSchedule.getIntervalSeconds(), GetTickCount64());
-        ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
-
-        if (!fromAnalysisAttempted && this.analysisController != NULL
-                && this.chartController.updateIdle(this.analysisController.getElliotAll())) {
-            this.completeRedraw();
-        }
-
-        return labelMicroseconds;
-    }
-
-    /**
-     * 通常タイマーのチャート補助表示と、更新時刻を迎えた順位帯を描画する。
-     *
-     * @return 分析試行の診断へ渡す補助表示の所要時間（マイクロ秒）。
-     */
-    ulong updateTimerAuxiliary(const ulong fromEntryTick) {
-        ulong auxiliaryStartMicroseconds = GetMicrosecondCount();
-        this.chartController.updateOnTimer(this.timerMode);
-        this.rankDeltaBand.onTimer(fromEntryTick, this.chartRedrawSchedule.isPending());
-
-        return GetMicrosecondCount() - auxiliaryStartMicroseconds;
     }
 
     /**
@@ -619,35 +593,6 @@ private:
         }
 
         return scheduledAnalysisAttempted;
-    }
-
-    /**
-     * 既存の処理時間表示を反映し、完了Timerの計測を保存する。
-     * 診断表示は次のTimerへ反映し、自己計測のための二重描画は行わない。
-     *
-     * @param fromEntryTick Timer入口の単調増加ミリ秒
-     * @param fromStartMicroseconds Timer入口の単調増加マイクロ秒
-     * @param fromLabelMicroseconds 先に実行した更新診断ラベルの反映マイクロ秒
-     * @param fromAnalysisExecuted 分析試行を含む場合true
-     * @param fromBatch 計測ラベルの反映時間を今回のTimerに含めるための更新管理。
-     * @return 診断ログの出力時刻判定にも使う計測終了時刻（ミリ秒）。
-     */
-    ulong completeTimerTiming(const ulong fromEntryTick, const ulong fromStartMicroseconds,
-            const ulong fromLabelMicroseconds, const bool fromAnalysisExecuted, ZigZagElliotProcessingBatch &fromBatch) {
-        ulong labelStartMicroseconds = GetMicrosecondCount();
-        fromBatch.finish();
-        ulong endMicroseconds = GetMicrosecondCount();
-        ulong endTick = GetTickCount64();
-        ulong labelMicroseconds = fromLabelMicroseconds
-            + endMicroseconds - labelStartMicroseconds;
-        this.updateTimingStats.recordTimer(fromEntryTick, endTick,
-            endMicroseconds - fromStartMicroseconds, labelMicroseconds, fromAnalysisExecuted);
-        if (this.updateTimingStats.hasTimerGap()) {
-            this.chartController.recordSlowOperation(stageTimerGap,
-                this.updateTimingStats.getTimerGapMilliseconds() * 1000);
-        }
-
-        return endTick;
     }
 
     /**

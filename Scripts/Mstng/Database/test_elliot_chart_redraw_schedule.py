@@ -389,7 +389,22 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             mapped = controller.replace("ElliotScheduledAnalysisResult ", "int ")
-            body = method(mapped, name)
+            timer_params = {"updateTimerAuxiliary": 1, "updateTimerStatus": 1, "completeTimerTiming": 5}
+            timer_class = "ZigZagElliotTimerUpdateController"
+            if name in timer_params:
+                body = delegate(method(mapped, "executeTimerUpdate"), timer_class, name, keep_params=timer_params[name])
+                body = body.replace("ZigZagElliotChartEventController::completeRedraw(this.chartController, "
+                                    "this.currencyStrengthController, this.savedDisplays, this.elliotPanel);",
+                                    "this.completeRedraw();")
+            else:
+                body = method(mapped, name)
+            if name == "executeTimerUpdate":
+                # Preserve the runtime arguments. The remaining controller fields are bound above.
+                for step, count in timer_params.items():
+                    call = re.search(timer_class + "::" + step + r"\(([^)]+)\)", body)
+                    args = call[1].split(",")
+                    self.assertTrue(all(arg.strip().startswith("this.") for arg in args[count:]))
+                    body = body.replace(call[0], "this." + step + "(" + ",".join(args[:count]) + ")")
             if name == "flushTimerDiagnostics":
                 body = delegate(body, "ElliotUpdateDiagnostics", name)
                 body = re.sub(r"logTimingDiagnostics\(([^,]+),[^;]+\);", r"logTimingDiagnostics(\1);", body)
