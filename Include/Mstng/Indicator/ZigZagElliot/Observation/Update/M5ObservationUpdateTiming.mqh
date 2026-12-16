@@ -41,6 +41,29 @@ enum ENUM_M5_OBSERVATION_READ_PATH {
 };
 
 /**
+ * 1回のログ出力に使用する計測区間の合計。単位はマイクロ秒。
+ */
+struct M5ObservationTimingTotals {
+    /** 更新全体。 */
+    ulong total;
+
+    /** 準備処理全体。 */
+    ulong prepare;
+
+    /** 価格系列・表示範囲・マウス購読を除いた準備時間。 */
+    ulong prepareOther;
+
+    /** 先頭足と可視本数の取得時間。 */
+    ulong chartRange;
+
+    /** 接続と補正照合を含むDB処理全体。 */
+    ulong database;
+
+    /** 観測DB読込のうちRun検索・SQL・復元以外の時間。 */
+    ulong databaseOther;
+};
+
+/**
  * 保存観測更新1回の内訳を保持し、1秒以上の更新を最大60秒に1回報告する。
  * prepareMsはseriesMs・chartRangeMs・mouseMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
  * 参照元と非描画時のマーカー確認はprepareOtherMs、先頭足と可視本数はchartRangeMsの内数。
@@ -124,49 +147,19 @@ public:
 
         this.enter(this.phase, fromMicroseconds);
         this.active = false;
-        if (fromMicroseconds < this.started || fromMicroseconds - this.started < 1000000) {
-            return "";
-        }
-        if (this.logged && fromTick >= this.lastLogTick && fromTick - this.lastLogTick < 60000) {
+        if (!this.shouldLog(fromMicroseconds, fromTick)) {
             return "";
         }
 
         this.logged = true;
         this.lastLogTick = fromTick;
 
-        ulong prepareOther = this.elapsed[observationPrepare] + this.elapsed[observationSourceCheck]
-            + this.elapsed[observationMarkerCheck];
-        ulong chartRange = this.elapsed[observationChartRange] + this.elapsed[observationVisibleBars];
-        ulong database = this.elapsed[observationDatabase] + this.elapsed[observationDbOpen]
-            + this.elapsed[observationDbCorrection];
-        ulong query = this.runMicroseconds + this.sqlMicroseconds + this.restoreMicroseconds;
-        ulong other = 0;
-        if (this.elapsed[observationDatabase] >= query) {
-            other = this.elapsed[observationDatabase] - query;
-        }
+        M5ObservationTimingTotals totals;
+        this.calculateTotals(fromMicroseconds, totals);
 
-        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f mouseMs=%.1f prepareOtherMs=%.1f",
-            (double)(fromMicroseconds - this.started) / 1000.0,
-            (double)(prepareOther + this.elapsed[observationSeries]
-                + chartRange + this.elapsed[observationMouseSubscription]) / 1000.0,
-            (double)database / 1000.0,
-            (double)this.elapsed[observationRecords] / 1000.0,
-            (double)this.elapsed[observationStrength] / 1000.0,
-            (double)this.elapsed[observationDraw] / 1000.0,
-            this.formatPath(), (int)this.viewChanged, fromRecordCount,
-            (double)this.elapsed[observationSeries] / 1000.0,
-            (double)chartRange / 1000.0,
-            (double)this.elapsed[observationMouseSubscription] / 1000.0,
-            (double)prepareOther / 1000.0)
-            + StringFormat(" sourceCheckMs=%.1f markerCheckMs=%.1f firstBarMs=%.1f visibleBarsMs=%.1f",
-                (double)this.elapsed[observationSourceCheck] / 1000.0,
-                (double)this.elapsed[observationMarkerCheck] / 1000.0,
-                (double)this.elapsed[observationChartRange] / 1000.0,
-                (double)this.elapsed[observationVisibleBars] / 1000.0)
-            + StringFormat(" dbOpenMs=%.1f dbRunMs=%.1f dbSqlMs=%.1f dbRestoreMs=%.1f dbCorrectionMs=%.1f dbOtherMs=%.1f",
-                (double)this.elapsed[observationDbOpen] / 1000.0, (double)this.runMicroseconds / 1000.0,
-                (double)this.sqlMicroseconds / 1000.0, (double)this.restoreMicroseconds / 1000.0,
-                (double)this.elapsed[observationDbCorrection] / 1000.0, (double)other / 1000.0)
+        return this.formatSummary(totals, fromRecordCount)
+            + this.formatPreparation()
+            + this.formatDatabase(totals)
             + this.drawTiming.format(this.elapsed[observationDraw]);
     }
 
@@ -209,6 +202,76 @@ private:
 
     /** 画面変更による更新の場合true。 */
     bool viewChanged;
+
+    /**
+     * 1秒以上の更新だけを対象に、前回出力から60秒未満の重複報告を抑止する。
+     */
+    bool shouldLog(const ulong fromMicroseconds, const ulong fromTick) {
+        if (fromMicroseconds < this.started || fromMicroseconds - this.started < 1000000) {
+            return false;
+        }
+
+        return !this.logged || fromTick < this.lastLogTick || fromTick - this.lastLogTick >= 60000;
+    }
+
+    /**
+     * 出力対象になった更新だけを集計する。DB内訳が区間を超えても残り時間は負にしない。
+     */
+    void calculateTotals(const ulong fromMicroseconds, M5ObservationTimingTotals &fromTotals) {
+        fromTotals.total = fromMicroseconds - this.started;
+        fromTotals.prepareOther = this.elapsed[observationPrepare] + this.elapsed[observationSourceCheck]
+            + this.elapsed[observationMarkerCheck];
+        fromTotals.chartRange = this.elapsed[observationChartRange] + this.elapsed[observationVisibleBars];
+        fromTotals.prepare = fromTotals.prepareOther + this.elapsed[observationSeries]
+            + fromTotals.chartRange + this.elapsed[observationMouseSubscription];
+
+        fromTotals.database = this.elapsed[observationDatabase] + this.elapsed[observationDbOpen]
+            + this.elapsed[observationDbCorrection];
+        ulong query = this.runMicroseconds + this.sqlMicroseconds + this.restoreMicroseconds;
+        fromTotals.databaseOther = 0;
+        if (this.elapsed[observationDatabase] >= query) {
+            fromTotals.databaseOther = this.elapsed[observationDatabase] - query;
+        }
+    }
+
+    /**
+     * 更新全体と主要区間を従来の項目順で出力する。
+     */
+    string formatSummary(const M5ObservationTimingTotals &fromTotals, const int fromRecordCount) {
+        return StringFormat("M5_OBS_TIMING totalMs=%.1f prepareMs=%.1f dbMs=%.1f recordsMs=%.1f strengthMs=%.1f drawMs=%.1f path=%s viewChanged=%d records=%d seriesMs=%.1f chartRangeMs=%.1f mouseMs=%.1f prepareOtherMs=%.1f",
+            (double)fromTotals.total / 1000.0,
+            (double)fromTotals.prepare / 1000.0,
+            (double)fromTotals.database / 1000.0,
+            (double)this.elapsed[observationRecords] / 1000.0,
+            (double)this.elapsed[observationStrength] / 1000.0,
+            (double)this.elapsed[observationDraw] / 1000.0,
+            this.formatPath(), (int)this.viewChanged, fromRecordCount,
+            (double)this.elapsed[observationSeries] / 1000.0,
+            (double)fromTotals.chartRange / 1000.0,
+            (double)this.elapsed[observationMouseSubscription] / 1000.0,
+            (double)fromTotals.prepareOther / 1000.0);
+    }
+
+    /**
+     * 準備区間の内訳をミリ秒で出力する。
+     */
+    string formatPreparation() {
+        return StringFormat(" sourceCheckMs=%.1f markerCheckMs=%.1f firstBarMs=%.1f visibleBarsMs=%.1f",
+            (double)this.elapsed[observationSourceCheck] / 1000.0,
+            (double)this.elapsed[observationMarkerCheck] / 1000.0,
+            (double)this.elapsed[observationChartRange] / 1000.0,
+            (double)this.elapsed[observationVisibleBars] / 1000.0);
+    }
+
+    /**
+     * DB区間の内訳をミリ秒で出力する。
+     */
+    string formatDatabase(const M5ObservationTimingTotals &fromTotals) {
+        return StringFormat(" dbOpenMs=%.1f dbRunMs=%.1f dbSqlMs=%.1f dbRestoreMs=%.1f dbCorrectionMs=%.1f dbOtherMs=%.1f",
+            (double)this.elapsed[observationDbOpen] / 1000.0, (double)this.runMicroseconds / 1000.0,
+            (double)this.sqlMicroseconds / 1000.0, (double)this.restoreMicroseconds / 1000.0,
+            (double)this.elapsed[observationDbCorrection] / 1000.0, (double)fromTotals.databaseOther / 1000.0);
+    }
 
     /**
      * 遅延ログの出力時だけ、従来の解析用文字列へ変換する。

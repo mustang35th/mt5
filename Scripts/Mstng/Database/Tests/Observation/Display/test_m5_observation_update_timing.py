@@ -49,13 +49,17 @@ def draw_timing_class():
 
 class ObservationTimingTests(unittest.TestCase):
     def test_breakdown_early_exit_reset_and_log_throttle(self):
-        timing = csharp_class(DIRECTORY / 'Observation/Update/M5ObservationUpdateTiming.mqh', 'M5ObservationUpdateTiming')
+        path = DIRECTORY / 'Observation/Update/M5ObservationUpdateTiming.mqh'
+        fields = path.read_text(encoding='utf-8-sig').split('struct M5ObservationTimingTotals {', 1)[1].split('};', 1)[0]
+        totals = 'public class M5ObservationTimingTotals {' + fields.replace('    ulong ', '    public ulong ') + '}'
+        timing = csharp_class(path, 'M5ObservationUpdateTiming').replace('&fromTotals', 'fromTotals')
+        timing = timing.replace('M5ObservationTimingTotals totals;', 'var totals=new M5ObservationTimingTotals();')
         timing = timing.replace('M5ObservationTimingPhase', 'int')
         timing = timing.replace('ulong elapsed[observationPhaseCount];', 'ulong[] elapsed=new ulong[observationPhaseCount];')
         timing = timing.replace('(int)this.viewChanged', 'Convert.ToInt32(this.viewChanged)')
         timing = timing.replace('M5ObservationDrawTiming *getDrawTiming()', 'public M5ObservationDrawTiming getDrawTiming()')
         timing = timing.replace('M5ObservationDrawTiming drawTiming;', 'M5ObservationDrawTiming drawTiming=new M5ObservationDrawTiming();').replace('NULL', 'null')
-        source = TIMING_API + draw_timing_class() + timing + r'''
+        source = TIMING_API + draw_timing_class() + totals + timing + r'''
 public class Fixture : Api {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
@@ -113,6 +117,9 @@ public class Fixture : Api {
   Check(timing.finish(17999999,300001,1)=="","fast draw does not log");
   timing.begin(18000000,false);text=timing.finish(19000000,300001,0);
   Check(text.EndsWith("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0 drawWidthMs=0.0 drawHeightMs=0.0 drawCheckMs=0.0"),"no previous draw carried to early exit");
+  timing.begin(20000000,false);timing.setQueryTimes(700000,400000,100000);
+  timing.enter(observationDatabase,20000000);
+  Check(timing.finish(21000000,1,0).Contains("dbOtherMs=0.0"),"database residual cannot underflow");
   string[] paths={"skip","range","cache","full","incremental","range-delta","read-failed"};
   var values=(ENUM_M5_OBSERVATION_READ_PATH[])Enum.GetValues(typeof(ENUM_M5_OBSERVATION_READ_PATH));
   Check(values.Length==paths.Length,"all paths covered");
