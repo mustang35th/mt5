@@ -7,8 +7,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_SELECTION_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_SELECTION_MQH
 
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
 
 /**
  * 同一チャートの履歴クリックを順位比較へ渡す表示専用スナップショット。

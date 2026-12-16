@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                              CurrencyStrengthRankAndSignal.mqh |
+//|                                CurrencyStrengthRankAndSignal.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,7 +11,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_AND_SIGNAL_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_AND_SIGNAL_MQH
 
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 
 /**
  * 長中期と中短期のAND条件、長中期のみの条件、および帯の準備・成立状態を判定する。

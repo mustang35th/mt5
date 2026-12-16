@@ -1232,8 +1232,8 @@ DISPLAY = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5Observation
 
 class M5ObservationDetailValueTests(unittest.TestCase):
     def test_strength_history_joins_exact_m5_and_compares_only_valid_previous_source(self):
-        point_source = (ROOT / "Include/Mstng/Strength/CurrencyStrengthPairRankPoint.mqh").read_text(encoding="utf-8-sig")
-        evaluator_source = (ROOT / "Include/Mstng/Strength/CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig")
+        point_source = (ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthPairRankPoint.mqh").read_text(encoding="utf-8-sig")
+        evaluator_source = (ROOT / "Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaEvaluator.mqh").read_text(encoding="utf-8-sig")
         adapted = "using System;\n" + strength_fixture()
         adapted += struct_fixture(point_source, "CurrencyStrengthPairRankPoint", "reset")
         adapted += "public class CurrencyStrengthRankDeltaEvaluator {\n"

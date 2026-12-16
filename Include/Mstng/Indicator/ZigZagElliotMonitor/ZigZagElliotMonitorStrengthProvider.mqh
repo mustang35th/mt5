@@ -10,7 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

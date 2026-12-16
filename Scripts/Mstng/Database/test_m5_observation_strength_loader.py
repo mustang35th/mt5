@@ -12,7 +12,7 @@ LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationS
 
 class StrengthLoaderTests(unittest.TestCase):
     def test_provider_notifies_metadata_only_when_requested_and_detects_deletion(self):
-        provider = ROOT / 'Include/Mstng/Strength/CurrencyStrengthRankDeltaHistoryProvider.mqh'
+        provider = ROOT / 'Include/Mstng/Strength/Rank/CurrencyStrengthRankDeltaHistoryProvider.mqh'
         source = re.sub(r'\)\s*const\s*\{', ') {', provider.read_text(encoding='utf-8-sig'))
         methods = extracted_methods(source, ('lowerBound', 'sameDisplay', 'samePoint', 'replaceRange'))
         methods = methods.replace('bool fromChanged,', 'ref bool fromChanged,')

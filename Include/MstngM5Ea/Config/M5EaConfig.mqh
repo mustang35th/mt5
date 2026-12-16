@@ -10,7 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <MstngEa\Trade\MagicNumberUtil.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>

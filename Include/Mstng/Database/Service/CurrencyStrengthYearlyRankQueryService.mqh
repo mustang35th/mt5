@@ -14,11 +14,11 @@
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankInfo.mqh>
 
 /**
  * M5バー時刻の年に応じて通貨強弱順位の参照元DBを切り替えるサービス。

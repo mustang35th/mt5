@@ -9,8 +9,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_RANK_DELTA_BAND_HISTORY_MQH
 #define MSTNG_ZIGZAG_ELLIOT_RANK_DELTA_BAND_HISTORY_MQH
 
-#include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 
 /**
  * 1期間の通貨順位と、直前のチャート足からの順位差の増減を保持する。

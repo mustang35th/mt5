@@ -11,7 +11,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
-#include <Mstng\Strength\CurrencyStrengthDailyRangeList.mqh>
+#include <Mstng\Strength\Range\CurrencyStrengthDailyRangeList.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 

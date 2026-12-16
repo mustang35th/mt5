@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -14,8 +15,8 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankQueryMode.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankQueryMode.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

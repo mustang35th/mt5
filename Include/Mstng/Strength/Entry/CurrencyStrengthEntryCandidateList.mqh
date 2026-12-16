@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -11,13 +12,13 @@
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_CANDIDATE_LIST_MQH
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculator.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidate.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryGapDirectionEvaluator.mqh>
-#include <Mstng\Strength\CurrencyStrengthH1EmaProvider.mqh>
-#include <Mstng\Strength\CurrencyStrengthM1EmaProvider.mqh>
-#include <Mstng\Strength\CurrencyStrengthTrendContinuationEvaluator.mqh>
+#include <Mstng\Strength\Ema\CurrencyStrengthH1EmaProvider.mqh>
+#include <Mstng\Strength\Ema\CurrencyStrengthM1EmaProvider.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryGapDirectionEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationEvaluator.mqh>
 
 /**
  * 長中期と中短期の通貨順位を使用して

@@ -7,9 +7,9 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ENTRY_GAP_DIRECTION_EVALUATOR_MQH
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_GAP_DIRECTION_EVALUATOR_MQH
 
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidate.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 
 /**
  * 現在候補と共通の全通貨M5履歴から、選択集計期間の順位差の直近増減方向を復元する。

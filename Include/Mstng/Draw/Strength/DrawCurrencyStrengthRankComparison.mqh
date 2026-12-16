@@ -16,7 +16,7 @@
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculator.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankHistorySelection.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankHistorySelection.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 

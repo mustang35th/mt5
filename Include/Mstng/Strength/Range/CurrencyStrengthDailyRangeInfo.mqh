@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                               CurrencyStrengthDailyRangeInfo.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CURRENCY_STRENGTH_DAILY_RANGE_INFO_MQH
 #define MSTNG_CURRENCY_STRENGTH_DAILY_RANGE_INFO_MQH
 

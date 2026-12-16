@@ -51,7 +51,7 @@ public struct Pair {
 public struct Rank {
  public string currencyName;public int longMediumTermAverageRank,mediumShortTermAverageRank;
  public bool isValid(){
-''' + body(STRENGTH / 'CurrencyStrengthRankInfo.mqh', 'isValid') + r'''}
+''' + body(STRENGTH / 'Rank/CurrencyStrengthRankInfo.mqh', 'isValid') + r'''}
 }
 public struct CurrencyStrengthExecutionInfo {
  const int CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND=1;

@@ -8,8 +8,8 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_STRENGTH_SNAPSHOT_MQH
 
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 
 /**
  * 監視一覧に表示する通貨ペア順位と両期間の増減情報だけを保持する。

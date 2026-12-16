@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                    CurrencyStrengthTrendContinuationEvaluator.mqh |
+//|                   CurrencyStrengthTrendContinuationEvaluator.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,9 +11,9 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_EVALUATOR_MQH
 #define MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_EVALUATOR_MQH
 
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidate.mqh>
-#include <Mstng\Strength\CurrencyStrengthTrendContinuationInfo.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationInfo.mqh>
 
 /**
  * 全通貨のM5順位履歴から候補方向の継続性を評価する。

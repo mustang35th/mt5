@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                            CurrencyStrengthEntryAndTracker.mqh  |
+//|                              CurrencyStrengthEntryAndTracker.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,7 +11,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ENTRY_AND_TRACKER_MQH
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_AND_TRACKER_MQH
 
-#include <Mstng\Strength\CurrencyStrengthEntryCandidate.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 
 /**
  * 1通貨ペア・1売買方向のAND成立状態と新規成立の検出時刻を保持する。

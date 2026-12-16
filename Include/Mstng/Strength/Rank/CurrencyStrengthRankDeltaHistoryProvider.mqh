@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                     CurrencyStrengthRankDeltaHistoryProvider.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property strict
 
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_DELTA_HISTORY_PROVIDER_MQH
@@ -8,8 +11,8 @@
 
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /**
  * 順位差表示に使うM5順位履歴を読み取り専用で保持する。

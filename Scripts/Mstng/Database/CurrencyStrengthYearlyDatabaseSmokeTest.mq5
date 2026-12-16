@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
@@ -16,8 +17,8 @@
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankInfo.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /** 動作確認用データベースのベースファイル名。 */

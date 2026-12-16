@@ -14,8 +14,8 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankAndSignal.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankAndSignal.mqh>
 
 /**
  * H1未満は長中期と中短期の準備・成立、H1以上は長中期の成立区間を下端へ描画する。

@@ -1,12 +1,15 @@
 ﻿//+------------------------------------------------------------------+
 //|                               CurrencyStrengthDailyRangeList.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CURRENCY_STRENGTH_DAILY_RANGE_LIST_MQH
 #define MSTNG_CURRENCY_STRENGTH_DAILY_RANGE_LIST_MQH
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthDailyRangeInfo.mqh>
+#include <Mstng\Strength\Range\CurrencyStrengthDailyRangeInfo.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

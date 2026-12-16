@@ -14,8 +14,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

@@ -9,7 +9,7 @@
 
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
 
 /**
  * 候補一覧の両集計期間の増減判定に使う、過去30日の全通貨M5順位を共通で保持する。

@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,7 +11,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_DELTA_EVALUATOR_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_DELTA_EVALUATOR_MQH
 
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
 
 /**
  * 通貨ペアのM5順位履歴から、各足の順位差と指定時間前に対する変化を評価する。

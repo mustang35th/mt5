@@ -18,7 +18,7 @@
 #include <Mstng\ExpertAdvisor\H1\H1W1ConfirmationMode.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotHigherTimeFrameDisplayCount.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 
 /**
  * 通常チャートへ表示する保存Runの対象。

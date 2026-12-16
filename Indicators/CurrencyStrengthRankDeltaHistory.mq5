@@ -34,9 +34,9 @@
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapSchedule.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 

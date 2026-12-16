@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,9 +11,9 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_EXECUTION_INFO_MQH
 #define MSTNG_CURRENCY_STRENGTH_EXECUTION_INFO_MQH
 
-#include <Mstng\Strength\CurrencyStrengthPairRankInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankInfo.mqh>
 
 /**
  * 実行時通貨強弱情報の取得状態。

@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,8 +11,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ENTRY_CANDIDATE_MQH
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_CANDIDATE_MQH
 
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthTrendContinuationInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Trend\CurrencyStrengthTrendContinuationInfo.mqh>
 
 /**
  * 売買候補のAND成立に使用するEMA200時間足。

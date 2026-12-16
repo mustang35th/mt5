@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                              CurrencyStrengthEntryEmaState.mqh   |
+//|                                CurrencyStrengthEntryEmaState.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -10,8 +11,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_ENTRY_EMA_STATE_MQH
 #define MSTNG_CURRENCY_STRENGTH_ENTRY_EMA_STATE_MQH
 
-#include <Mstng\Strength\CurrencyStrengthEntryAndTracker.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryAndTracker.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
 
 /**
  * 候補一覧のEMA設定と実効モードを分け、全候補からM1補完を選択する。

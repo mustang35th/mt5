@@ -1,13 +1,16 @@
 ﻿//+------------------------------------------------------------------+
 //|                    CurrencyStrengthTrendContinuationProvider.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property strict
 
 #ifndef MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_PROVIDER_MQH
 #define MSTNG_CURRENCY_STRENGTH_TREND_CONTINUATION_PROVIDER_MQH
 
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
 
 /**
  * 継続候補用の直近3時間の全通貨順位を読み取り専用で保持する。

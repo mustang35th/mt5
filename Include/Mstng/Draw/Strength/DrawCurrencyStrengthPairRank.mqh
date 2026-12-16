@@ -18,8 +18,8 @@
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankAndSignal.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankAndSignal.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**

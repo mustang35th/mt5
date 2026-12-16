@@ -98,11 +98,11 @@
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthRankPeriodLabel.mqh>
 #include <Mstng\Draw\Strength\DrawCurrencyStrengthRankSourceLabel.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankHistoryNavigation.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankHistorySelection.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankHistoryNavigation.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankHistorySelection.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

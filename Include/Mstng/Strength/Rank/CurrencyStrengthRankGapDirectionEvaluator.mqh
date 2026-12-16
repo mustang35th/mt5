@@ -8,9 +8,9 @@
 #define MSTNG_CURRENCY_STRENGTH_RANK_GAP_DIRECTION_EVALUATOR_MQH
 
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaEvaluator.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthPairRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 
 /**
  * 現在の分析順位と連続する過去M5順位から、選択集計期間の増減方向を復元する。

@@ -9,10 +9,10 @@
 
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankDeltaHistoryProvider.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionEvaluator.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionInfo.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankDeltaHistoryProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionEvaluator.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionInfo.mqh>
 
 /**
  * 両集計期間の増減情報に使う過去M5履歴を保持し、現在の分析順位と組み合わせる。

@@ -10,7 +10,7 @@
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Util\ElliotHistoryPreparation.mqh>
 #include <Mstng\Util\Util.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>

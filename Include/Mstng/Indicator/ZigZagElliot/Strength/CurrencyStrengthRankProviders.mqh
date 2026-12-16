@@ -12,8 +12,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankQueryMode.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankQueryMode.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

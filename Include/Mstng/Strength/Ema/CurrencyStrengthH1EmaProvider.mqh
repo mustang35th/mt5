@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                              CurrencyStrengthH1EmaProvider.mqh   |
+//|                                CurrencyStrengthH1EmaProvider.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -13,8 +14,8 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\Ema200.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairVote.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
 /**

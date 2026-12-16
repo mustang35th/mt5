@@ -9,7 +9,7 @@
 
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 
 /**
  * 判定・メールで必要な期間の順位差の増減方向を取得する。

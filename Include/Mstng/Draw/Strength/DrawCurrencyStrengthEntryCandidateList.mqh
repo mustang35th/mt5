@@ -14,8 +14,8 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryCandidateList.mqh>
-#include <Mstng\Strength\CurrencyStrengthEntryEmaState.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryEmaState.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 

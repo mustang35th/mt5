@@ -7,7 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_NAVIGATION_MQH
 #define MSTNG_CURRENCY_STRENGTH_RANK_HISTORY_NAVIGATION_MQH
 
-#include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
 
 /**
  * 順位履歴の移動元識別と、取得済みキャッシュ内の前後検索を担当する。
