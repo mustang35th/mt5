@@ -152,16 +152,19 @@ private:
         fromRefresh.selectedRunId = fromResult.resolvedRunId;
         fromRefresh.readStartTime = fromResult.readStartTime;
         fromRefresh.maxId = fromResult.maxId;
+
+        if (!fromResult.reusedRange) {
+            fromRefresh.reuseRange.clear();
+        }
+
+        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
         if (fromResult.reusedRange) {
-            // 補正DBは独立して変化するため、既存分と統合した後で全表示足を照合する。
             fromTiming.setPath(M5_OBSERVATION_PATH_RANGE_DELTA);
             fromTiming.enter(observationRecords, GetMicrosecondCount());
 
             return;
         }
 
-        fromRefresh.reuseRange.clear();
-        M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
         fromTiming.enter(observationRecords, GetMicrosecondCount());
         fromTiming.setPath(M5_OBSERVATION_PATH_FULL);
         if (fromRefresh.readStartTime > fromRefresh.startTime) {

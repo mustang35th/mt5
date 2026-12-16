@@ -15,6 +15,23 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationUpdateTiming.mqh>
 
 /**
+ * 1回の更新で補正DBを照合する配列・時刻範囲と、前回結果の保持可否。
+ */
+struct M5ObservationCorrectionPlan {
+    /** 新規取得分ではなく、統合済みの表示配列を照合する場合true。 */
+    bool onDisplay;
+
+    /** 未変更の表示配列を定期確認し、DB側も未変更なら既存結果を保持できる場合true。 */
+    bool retained;
+
+    /** 照合対象の開始時刻。 */
+    datetime startTime;
+
+    /** 照合対象の終了時刻（含まない）。 */
+    datetime endTime;
+};
+
+/**
  * 保存M5観測の取得方法に応じて補正DBの照合範囲と既存結果の再利用可否を決定する。
  */
 class M5ObservationCorrectionUpdater {
@@ -26,34 +43,54 @@ public:
     static void applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             M5ObservationReadState &fromState, M5ObservationCorrectionMarkerReader &fromMarkers,
             M5ObservationHistoryRecord &fromRecords[], M5ObservationUpdateTiming &fromTiming) {
-        if (fromRefresh.reused) {
-            if (!fromState.beginCorrectionCheck(fromRefresh.nowTick)) {
-                return;
-            }
-        } else if (!fromRefresh.reuseRange.isAvailable()) {
+        M5ObservationCorrectionPlan plan;
+        resolveCorrectionPlan(fromRefresh, plan);
+        if (!plan.onDisplay || (plan.retained && !fromState.beginCorrectionCheck(fromRefresh.nowTick))) {
             return;
         }
 
-        apply(fromSource, fromRefresh, fromMarkers, fromRecords, fromTiming);
+        applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
     }
 
     /**
-     * 新規取得分は読込開始以降、再利用中の配列と範囲統合後の配列は表示範囲全体を照合する。
-     * 既存結果を保持できるのは配列自体を変更していない定期確認時だけ。
+     * 新規取得分だけで照合できる場合に実行する。範囲差分は表示配列への統合後に照合する。
      */
     static void apply(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
             M5ObservationUpdateTiming &fromTiming) {
-        datetime startTime = fromRefresh.readStartTime;
-        if (fromRefresh.reused || fromRefresh.reuseRange.isAvailable()) {
-            startTime = fromRefresh.startTime;
+        M5ObservationCorrectionPlan plan;
+        resolveCorrectionPlan(fromRefresh, plan);
+        if (!plan.onDisplay) {
+            applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
         }
+    }
 
+private:
+    /**
+     * 全件・増分は取得分、範囲統合と定期確認は表示範囲全体を対象にする。
+     * 定期確認の期限は表示配列の準備ができてから消費する。
+     */
+    static void resolveCorrectionPlan(const M5ObservationRefresh &fromRefresh, M5ObservationCorrectionPlan &fromPlan) {
+        fromPlan.retained = fromRefresh.reused;
+        fromPlan.onDisplay = fromRefresh.reused || fromRefresh.reuseRange.isAvailable();
+        fromPlan.startTime = fromRefresh.readStartTime;
+        fromPlan.endTime = fromRefresh.endTime;
+        if (fromPlan.onDisplay) {
+            fromPlan.startTime = fromRefresh.startTime;
+        }
+    }
+
+    /**
+     * 選択した配列を計測対象に含めて一度だけ照合する。
+     */
+    static void applyPlan(const M5ObservationReadSource &fromSource, const M5ObservationCorrectionPlan &fromPlan,
+            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationHistoryRecord &fromRecords[],
+            M5ObservationUpdateTiming &fromTiming) {
         fromTiming.enter(observationDbCorrection, GetMicrosecondCount());
         fromMarkers.apply(fromRecords, fromSource.correctionFile, fromSource.fileName,
-            fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, startTime, fromRefresh.endTime,
-            fromRefresh.reused);
+            fromSource.useCommonFolder, fromSource.mode, fromSource.symbol, fromPlan.startTime, fromPlan.endTime,
+            fromPlan.retained);
     }
 };
 

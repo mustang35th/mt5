@@ -508,13 +508,25 @@ public class Fixture {
         fixture += 'public void prepare(Config fromConfig,string fromSymbol,string fromMode,string fromServer){' + method(read_source, 'prepare') + '}'
         fixture += 'public bool isTesterMode(){' + method(read_source, 'isTesterMode').replace('::', '.') + '}}\n'
         updater = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionUpdater.mqh').read_text(encoding='utf-8-sig')
+        plan = updater.split('struct M5ObservationCorrectionPlan {', 1)[1].split('};', 1)[0]
+        fixture += 'class M5ObservationCorrectionPlan {' + re.sub(
+            r'^    (bool|datetime) ', r'    public \1 ', plan, flags=re.M).replace('datetime ', 'long ') + '}'
+
+        def correction_body(name):
+            return method(updater, name).replace('M5ObservationCorrectionPlan plan;', 'var plan=new M5ObservationCorrectionPlan();')
+
         fixture += ('class M5ObservationCorrectionUpdater {static ulong GetMicrosecondCount(){return 0;}'
+                    'static void resolveCorrectionPlan(M5ObservationRefresh fromRefresh,M5ObservationCorrectionPlan fromPlan){'
+                    + correction_body('resolveCorrectionPlan') + '}'
+                    'static void applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
+                    'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
+                    + correction_body('applyPlan') + '}'
                     'public static void applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
                     'M5ObservationReadState fromState,M5ObservationCorrectionMarkerReader fromMarkers,'
-                    'M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){' + method(updater, 'applyToDisplayIfDue') + '}'
+                    'M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){' + correction_body('applyToDisplayIfDue') + '}'
                     'public static void apply(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
-                    + method(updater, 'apply').replace('datetime ', 'long ') + '}}\n')
+                    + correction_body('apply') + '}}\n')
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void closeConnections(Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,'
                     'M5ObservationReadState fromState){' + method(loader, 'closeConnections') + '}'
@@ -625,9 +637,11 @@ public class Fixture {
   Check(records[0].strength==8 && records[1].strength==7 && records[0].isPreviousRun,"unchanged prefix keeps supplemental and strength data including missing records");
   Check(lastObservationFullRefreshTick==full,"incremental must not defer full reconciliation");
   reader.data=new[]{reader.data[0],new M5ObservationHistoryRecord{id=4,barTime=3300,runId=1},reader.data[1]};
+  int checksBeforeInsert=M5ObservationCorrectionMarkerReader.checks;
   reader.insertedStart=3300;reader.version++;Poll();
   Check(reader.readStart==3300 && records[1].id==4,"late historical insert merges");
   Check(!correctionMarkers.kept && correctionMarkers.appliedStart==3300 && correctionMarkers.appliedEnd==rangeEnd,"incremental corrections");
+  Check(M5ObservationCorrectionMarkerReader.checks==checksBeforeInsert+1,"incremental corrections applied once");
   Check(strengthApplyStart==3300,"late observation insertion invalidates strength from its time");
   reader.insertedStart=0;rangeStart=3300;rangeEnd=4500;known=4200;bar+=300;Poll();
   Check(reader.readStart==3600 && records[0].id==4 && records.Length==4,"forward range reuses overlapping prefix");
