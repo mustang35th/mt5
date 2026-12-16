@@ -11,6 +11,7 @@
 #define MSTNG_EXPERT_ADVISOR_H1_ENTRY_WAVE_DECISION_MQH
 
 #include <Mstng\Elliot\Elliot.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 
 /**
@@ -206,7 +207,7 @@ public:
             fromElliot,
             fromExpectedTimeFrame,
             "ELLIOT_UNAVAILABLE",
-            "ELLIOT_LABEL_REJECTED",
+            ElliotEntryReason::ELLIOT_LABEL_REJECTED,
             "WAVE3_SUB_ELLIOT_PRESENT_REJECTED",
             fromResult
         );

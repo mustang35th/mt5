@@ -13,6 +13,7 @@
 #include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3Ema200DistancePolicy.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentResult.mqh>
@@ -366,7 +367,7 @@ protected:
 
         Elliot *entryWaveElliot = this.elliotCurrent;
         if (entryWaveElliot == NULL || entryWaveElliot.getLatestPoint() == NULL) {
-            this.entryResult = "ELLIOT_LABEL_REJECTED";
+            this.entryResult = ElliotEntryReason::ELLIOT_LABEL_REJECTED;
             LogUtil::printMethodEnd(this.logger, __FUNCTION__, false);
             return;
         }
@@ -389,7 +390,7 @@ protected:
             this.entryResult = rejectReason;
         } else if (this.tryRegisterEntryScope()) {
             this.isEntry = true;
-            this.entryResult = "ENTRY";
+            this.entryResult = ElliotEntryReason::ENTRY;
 
             if (this.shouldSendMail()) {
                 this.isSendMail = true;
@@ -864,19 +865,19 @@ private:
      */
     string resolveEntryRejectReason(const bool fromTimeFrameAllowed, const string fromTimeFrameReason) {
         if (!this.isEntryWaveResult) {
-            return "ELLIOT_LABEL_REJECTED";
+            return ElliotEntryReason::ELLIOT_LABEL_REJECTED;
         }
 
         if (!fromTimeFrameAllowed) {
             if (StringUtil::isEmpty(fromTimeFrameReason)) {
-                return "TIME_FRAME_ENTRY_REJECTED";
+                return ElliotEntryReason::TIME_FRAME_ENTRY_REJECTED;
             }
 
             return fromTimeFrameReason;
         }
 
         if (this.isTimeFrameEma200DistanceRequired() && !this.isEma200DistanceWithinResult) {
-            return "EMA200_DISTANCE_REJECTED";
+            return ElliotEntryReason::EMA200_DISTANCE_REJECTED;
         }
 
         return "";
@@ -886,7 +887,7 @@ private:
      * エントリー条件の検証結果を初期化する。
      */
     void resetEntryValidation() {
-        this.entryResult = "NOT_EVALUATED";
+        this.entryResult = ElliotEntryReason::NOT_EVALUATED;
         this.currentElliotLabel = "";
         this.isEntryWaveResult = false;
         this.closeEma200DiffPipsResult = 0.0;
@@ -913,7 +914,7 @@ private:
         }
 
         if (this.analysisSignalCount == NULL) {
-            this.entryResult = "H1_DISPLAY_WAVE_TRACKER_UNAVAILABLE";
+            this.entryResult = ElliotEntryReason::H1_DISPLAY_WAVE_TRACKER_UNAVAILABLE;
             this.logger.error(__FUNCTION__, "analysisSignalCount is NULL");
 
             return false;
@@ -921,7 +922,7 @@ private:
 
         Elliot *sourceH1 = sourceAnalysis.getElliot(PERIOD_H1);
         if (sourceH1 == NULL) {
-            this.entryResult = "H1_DISPLAY_WAVE_INVALID";
+            this.entryResult = ElliotEntryReason::H1_DISPLAY_WAVE_INVALID;
             this.logger.error(__FUNCTION__, "elliotHigher2 is NULL");
 
             return false;
@@ -934,7 +935,7 @@ private:
         if (latestWaveHigher2 == NULL
                 || latestPointHigher2 == NULL
                 || waveStartPointHigher2 == NULL) {
-            this.entryResult = "H1_DISPLAY_WAVE_INVALID";
+            this.entryResult = ElliotEntryReason::H1_DISPLAY_WAVE_INVALID;
             this.logger.error(__FUNCTION__, "H1 display wave point is NULL");
 
             return false;
@@ -945,7 +946,7 @@ private:
         bool isH1Uptrend = latestWaveHigher2.isUptrend;
 
         if (waveStartTime <= 0 || StringUtil::isEmpty(waveLabel)) {
-            this.entryResult = "H1_DISPLAY_WAVE_INVALID";
+            this.entryResult = ElliotEntryReason::H1_DISPLAY_WAVE_INVALID;
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(
@@ -963,7 +964,7 @@ private:
                 waveLabel,
                 isH1Uptrend
         )) {
-            this.entryResult = "H1_DISPLAY_WAVE_ENTRY_ALREADY_USED";
+            this.entryResult = ElliotEntryReason::H1_DISPLAY_WAVE_ENTRY_ALREADY_USED;
             this.logger.info(
                 __FUNCTION__,
                 StringFormat(
@@ -984,7 +985,7 @@ private:
         );
 
         if (!isMarked) {
-            this.entryResult = "H1_DISPLAY_WAVE_REGISTER_FAILED";
+            this.entryResult = ElliotEntryReason::H1_DISPLAY_WAVE_REGISTER_FAILED;
             this.logger.error(
                 __FUNCTION__,
                 StringFormat(

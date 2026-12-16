@@ -10,6 +10,8 @@
 #ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_RESULT_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_RESULT_MQH
 
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
+
 /**
  * 共通シグナル判定が最初に止まった条件。列挙順は実際の短絡評価順で、
  * それより前の条件は通過、それより後の条件は未評価を表す。
@@ -142,7 +144,7 @@ struct Mtf3In3AlertResult {
         this.isEntry = false;
         this.isSendMail = false;
         this.isBuy = false;
-        this.entryResult = "NOT_EVALUATED";
+        this.entryResult = ElliotEntryReason::NOT_EVALUATED;
         this.currentElliotLabel = "";
         this.isEntryWave = false;
         this.closeEma200DiffPips = 0.0;

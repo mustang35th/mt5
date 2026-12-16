@@ -10,6 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -113,7 +114,7 @@ public:
         H1RangeWarningAnalyzer::build(fromAdopted, true, 0.0, fromIsBuy, conversion,
             fromRange, fromMode);
         if (fromRange.status == "WARN") {
-            fromRejectReason = "H1_RANGE_REJECTED";
+            fromRejectReason = ElliotEntryReason::H1_RANGE_REJECTED;
 
             return false;
         }

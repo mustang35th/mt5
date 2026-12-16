@@ -289,7 +289,20 @@ def hour_cache_fixture():
 ''' + methods + "}\n" + forwarding + navigation_fixture() + marker_hit_fixture()
 
 
+def resolve_result_codes(source):
+    """Use the production MQL string constants in translated method bodies."""
+    for name in ("ElliotEntryReason",):
+        if name not in source:
+            continue
+        path = ROOT / "Include/Mstng/ExpertAdvisor/Entry" / (name + ".mqh")
+        definitions = path.read_text(encoding="utf-8-sig")
+        codes = dict(re.findall(r'const string ' + name + r'::(\w+) = "([^"]+)";', definitions))
+        source = re.sub(r'\b' + name + r'(?:::|\.)(\w+)', lambda match: '"' + codes[match[1]] + '"', source)
+    return source
+
+
 def run_csharp(source, script, payload=None):
+    source = resolve_result_codes(source)
     powershell = shutil.which("powershell.exe")
     if powershell is None:
         raise unittest.SkipTest("C# source adapter requires Windows PowerShell Add-Type")

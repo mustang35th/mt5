@@ -10,6 +10,7 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_H1_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_H1_MQH
 
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1ElliotStructureDecision.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
@@ -300,8 +301,8 @@ protected:
         if (!decision.evaluate(
                 this.elliotCurrent,
                 PERIOD_H1,
-                "ELLIOT_LABEL_REJECTED",
-                "ELLIOT_LABEL_REJECTED",
+                ElliotEntryReason::ELLIOT_LABEL_REJECTED,
+                ElliotEntryReason::ELLIOT_LABEL_REJECTED,
                 "H1_WAVE3_SUB_ELLIOT_PRESENT_REJECTED",
                 h1Result
             )) {

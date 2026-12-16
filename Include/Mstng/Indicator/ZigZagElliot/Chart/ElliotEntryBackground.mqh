@@ -8,6 +8,7 @@
 #define MSTNG_INDICATOR_ELLIOT_ENTRY_BACKGROUND_MQH
 
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 
 /** 買いの準備色。 */
 const color ZZE_BACKGROUND_BUY_PREPARING = C'12,12,56';
@@ -52,7 +53,7 @@ struct ElliotEntryBackgroundResult {
         this.isBuy = fromResult.isBuy;
         this.isEntry = fromResult.isEntry;
         this.isH1RangeRejected = fromResult.isAlert && !fromResult.isEntry
-            && fromResult.entryResult == "H1_RANGE_REJECTED";
+            && fromResult.entryResult == ElliotEntryReason::H1_RANGE_REJECTED;
     }
 };
 

@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_RESULT_BUILDER_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
@@ -85,7 +86,7 @@ public:
             fromResult.status = ZIGZAG_MONITOR_ENTRY;
             fromResult.message = fromStrategy.getJudgmentAlertText();
             fromResult.shortMessage = "ENTRY";
-        } else if (fromSignalCount == 1 && fromAlertResult.entryResult == "H1_RANGE_REJECTED") {
+        } else if (fromSignalCount == 1 && fromAlertResult.entryResult == ElliotEntryReason::H1_RANGE_REJECTED) {
             fromResult.details.reason = "同方向のH1親波が値幅閾値以上";
             fromResult.message = "H1親波の値幅が閾値以上のためENTRY見送り";
             fromResult.shortMessage = "H1値幅";
