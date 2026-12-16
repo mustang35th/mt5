@@ -155,7 +155,7 @@ EURJPY、AUDJPY、NZDJPY、CADJPY、CHFJPY、GBPUSD、AUDUSD、NZDUSD、USDCHF�
 ## 準備したファイル
 
 - 銘柄別設定：`Scripts/Mstng/Analysis/BacktestPresets/Readiness/ElliotAsOfProbe.<symbol>.readiness2021.ini`（15本）。
-- 共通パラメーター：[2021.set](../../output/elliot-gmo15-year-start-readiness-2021/2021.set)（UTF-16）。
+- 共通パラメーター：[2021.set](../../../output/elliot-gmo15-year-start-readiness-2021/2021.set)（UTF-16）。
 - 実験計画：`output/elliot-gmo15-year-start-readiness-2021/plan.json`。
 - 取込・照合：同フォルダーの `audit.py`。
 - 進捗・監査結果：同フォルダーの `results.json`、完了したペアの `<symbol>/audit.json` と `<symbol>/readiness.sqlite`。
@@ -189,4 +189,4 @@ python -X utf8 -B output/elliot-gmo15-year-start-readiness-2021/audit.py
 - 遅延だけの場合も欠測を正常で埋めず、`VERIFIED_WITH_DELAY_GAPS` として記録する。その他の問題は `ISSUES_FOUND` とする。
 - 成功した場合の意味は「この短期間・条件で分析できた」。通年収集の完了や、現在の売買条件の検証とは区別する。
 
-`output` 配下はローカルの検証成果物でGit管理対象外。既存3ペアの記録は[保存仕様](../Database/ElliotWaveHistoryDatabase.md)を参照。
+`output` 配下はローカルの検証成果物でGit管理対象外。既存3ペアの記録は[保存仕様](../../Database/ElliotWaveHistoryDatabase.md)を参照。

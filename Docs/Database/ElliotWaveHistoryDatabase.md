@@ -315,7 +315,7 @@ python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py ve
 - [収集EA](../../Experts/Analysis/ElliotAsOfProbe.mq5)
 - [保存データ検証](../../Scripts/Mstng/Analysis/WaveHistory/verify_elliot_asof_probe.py)
 - [波動追跡処理](../../Scripts/Mstng/Analysis/WaveHistory/track_elliot_wave_history.py)
-- [従来のM5観測DBからのH1集計](../Analysis/H1MotivePipsReport.md)（今回と標本定義が異なる）
+- [従来のM5観測DBからのH1集計](../Analysis/H1/H1MotivePipsReport.md)（今回と標本定義が異なる）
 - 作業環境内の試験結果：`output/elliot-wave-history-USDJPY-20260701-0930-combined-revalidation.json`、`output/elliot-wave-history-USDJPY-20260701-0930-trial-statistics.json`。outputはGit管理対象外のため別環境では再生成する。
 
 ## 2026-12-05：USDJPY・H1を12か月へ拡大
@@ -3069,6 +3069,6 @@ SQLiteのintegrity_checkはok、foreign_key_checkは違反0件。全処理状態
 各ペアの `persistence-audit.json`、`overlap-comparison.json`、`aggregation-v2-verification.json` に証跡を保存した。
 専用出力先の `process_parent_history.py` が実行手順、`summarize_parent_history.py` が一覧生成手順。
 
-[2021年からのH1値幅一覧](../Analysis/H1WavePipsSummary20210101To20260930.md)に親波・副次波の件数、中央値、平均、P75・P90をまとめた。
+[2021年からのH1値幅一覧](../Analysis/H1/H1WavePipsSummary20210101To20260930.md)に親波・副次波の件数、中央値、平均、P75・P90をまとめた。
 副次波は保存済み69か月の主集計を再利用。親波とは採用・欠測除外ルールが異なるため、その違いを一覧に明記した。
 既存の45か月一覧は比較用に保持する。今回の変更は集計の実行・結果記録のみで、MQL5のコンパイル対象はない。

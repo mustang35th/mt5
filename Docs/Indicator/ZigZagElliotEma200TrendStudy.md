@@ -26,4 +26,4 @@ A〜Dは比較用の記号で、成績の順位は未確定。エントリー判
 
 結果を見て、波動パネル・メールへの参考表示、DBへの記録、エントリー条件への採用を個別に判断する。
 
-関連資料は [H1値幅の28ペア集計](../Analysis/H1WavePips28PairsAggregation.md) と [H4値幅の28ペア集計](../Analysis/H4WavePips28Pairs20210601To20260930.md)。
+関連資料は [H1値幅の28ペア集計](../Analysis/H1/H1WavePips28PairsAggregation.md) と [H4値幅の28ペア集計](../Analysis/H4/H4WavePips28Pairs20210601To20260930.md)。

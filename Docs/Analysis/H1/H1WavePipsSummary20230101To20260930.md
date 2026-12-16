@@ -68,8 +68,8 @@
 
 | 通貨ペア | 親波 | 副次波 |
 |---|---|---|
-| USDJPY | [親波集計](../../output/elliot-wave-history-3pairs-20230101-20260930/USDJPY/aggregation-v2-result.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20230101-20260930/USDJPY/full-summary.json) |
-| EURUSD | [親波集計](../../output/elliot-wave-history-3pairs-20230101-20260930/EURUSD/aggregation-v2-result.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20230101-20260930/EURUSD/full-summary.json) |
-| GBPJPY | [親波集計](../../output/elliot-wave-history-3pairs-20230101-20260930/GBPJPY/aggregation-v2-result.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20230101-20260930/GBPJPY/full-summary.json) |
+| USDJPY | [親波集計](../../../output/elliot-wave-history-3pairs-20230101-20260930/USDJPY/aggregation-v2-result.json) | [副次波集計](../../../output/elliot-subwave-history-3pairs-20230101-20260930/USDJPY/full-summary.json) |
+| EURUSD | [親波集計](../../../output/elliot-wave-history-3pairs-20230101-20260930/EURUSD/aggregation-v2-result.json) | [副次波集計](../../../output/elliot-subwave-history-3pairs-20230101-20260930/EURUSD/full-summary.json) |
+| GBPJPY | [親波集計](../../../output/elliot-wave-history-3pairs-20230101-20260930/GBPJPY/aggregation-v2-result.json) | [副次波集計](../../../output/elliot-subwave-history-3pairs-20230101-20260930/GBPJPY/full-summary.json) |
 
-採用ルール・追跡・保存の詳細：[エリオット波動履歴・値幅集計DB 保存仕様](../Database/ElliotWaveHistoryDatabase.md)。
+採用ルール・追跡・保存の詳細：[エリオット波動履歴・値幅集計DB 保存仕様](../../Database/ElliotWaveHistoryDatabase.md)。

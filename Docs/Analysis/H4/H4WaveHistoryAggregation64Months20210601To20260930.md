@@ -84,8 +84,8 @@ python -X utf8 -B Scripts/Mstng/Analysis/Tests/test_aggregate_elliot_frame_wave_
 
 記録：
 
-- USDJPY：[追加集計](../../output/elliot-frame-wave-history/USDJPY/aggregation-64months-NONE.json)／[独立照合・再利用](../../output/elliot-frame-wave-history/USDJPY/aggregation-64months-verification.json)
-- EURUSD：[追加集計](../../output/elliot-frame-wave-history/EURUSD/aggregation-64months-NONE.json)／[独立照合・再利用](../../output/elliot-frame-wave-history/EURUSD/aggregation-64months-verification.json)
-- GBPJPY：[追加集計](../../output/elliot-frame-wave-history/GBPJPY/aggregation-64months-NONE.json)／[独立照合・再利用](../../output/elliot-frame-wave-history/GBPJPY/aggregation-64months-verification.json)
+- USDJPY：[追加集計](../../../output/elliot-frame-wave-history/USDJPY/aggregation-64months-NONE.json)／[独立照合・再利用](../../../output/elliot-frame-wave-history/USDJPY/aggregation-64months-verification.json)
+- EURUSD：[追加集計](../../../output/elliot-frame-wave-history/EURUSD/aggregation-64months-NONE.json)／[独立照合・再利用](../../../output/elliot-frame-wave-history/EURUSD/aggregation-64months-verification.json)
+- GBPJPY：[追加集計](../../../output/elliot-frame-wave-history/GBPJPY/aggregation-64months-NONE.json)／[独立照合・再利用](../../../output/elliot-frame-wave-history/GBPJPY/aggregation-64months-verification.json)
 
 MQL5変更はなくMetaEditorコンパイルは対象外。EXCLUDEの保存・比較は[別記録](H4WaveHistoryGapComparison64Months20210601To20260930.md)を参照。[段階別の進捗・所要時間](H4WaveHistoryImportProgress20261211.md)も実装・検証済み。[残り25ペアの正式DB登録](H4WaveHistoryStorage25Pairs20261211.md)も完了し、次は全28ペアの集計結果を比較する。

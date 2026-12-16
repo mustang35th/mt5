@@ -382,9 +382,9 @@ NZDCAD・NZDCHFは2021-05-03、CADCHF・EURNZDは2021-04-01から。終了は全
 - 保存された波動始点・終点の価格とpipサイズからDecimalで値幅を再計算し、292区分の件数・中央値・平均・P75・P90と表示丸めを照合した。
 - 本集計・参考集計はDBのREADY RunとJSON要約が一致。年別結果は本集計の明細と照合し、重複なし・年またぎ差分一致を確認した。
 - 先行集計処理では元観測との再照合、DB整合性・外部キー、元観測DBハッシュ不変を検証済み。今回の文書生成ではDBを読み取り専用で参照。
-- 表示値検証記録：[four-report-verification.json](../../output/elliot-wave-history-nongmo10-20210101-20260930/four-report-verification.json)
+- 表示値検証記録：[four-report-verification.json](../../../output/elliot-wave-history-nongmo10-20210101-20260930/four-report-verification.json)
 
-- [NZDCADの集計完了記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCAD/period-aggregation/completion.json)
-- [CADCHFの集計完了記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/CADCHF/period-aggregation/completion.json)
-- [EURNZDの集計完了記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/EURNZD/period-aggregation/completion.json)
-- [NZDCHFの集計完了記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCHF/period-aggregation/completion.json)
+- [NZDCADの集計完了記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCAD/period-aggregation/completion.json)
+- [CADCHFの集計完了記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/CADCHF/period-aggregation/completion.json)
+- [EURNZDの集計完了記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/EURNZD/period-aggregation/completion.json)
+- [NZDCHFの集計完了記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCHF/period-aggregation/completion.json)

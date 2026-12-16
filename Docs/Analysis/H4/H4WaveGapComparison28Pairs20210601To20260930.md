@@ -211,12 +211,12 @@
 - DBサイズ・更新時刻は前後で不変。全DBのSHA-256や元観測の再分析は今回実施していない。
 - JSONには全84全体統計・280波番号統計の前後差、除外標本の初回完了・欠測根拠、参照IDと設定を保存する。
 
-[追加除外前の値幅一覧](H4WavePips28Pairs20210601To20260930.md) ／ [比較スクリプト](../../Scripts/Mstng/Analysis/Reports/compare_h4_28pair_gaps.py)
+[追加除外前の値幅一覧](H4WavePips28Pairs20210601To20260930.md) ／ [比較スクリプト](../../../Scripts/Mstng/Analysis/Reports/compare_h4_28pair_gaps.py)
 
 ```powershell
 python -X utf8 -B Scripts/Mstng/Analysis/Reports/compare_h4_28pair_gaps.py `
   --report output/h4-28pair-gap-comparison-recheck/result.json `
-  --document Docs/Analysis/H4WaveGapComparison28PairsRecheck.md
+  --document Docs/Analysis/H4/H4WaveGapComparison28PairsRecheck.md
 ```
 
 再実行には未使用の出力先を指定する。

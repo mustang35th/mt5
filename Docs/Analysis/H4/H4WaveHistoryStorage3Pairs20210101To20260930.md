@@ -100,8 +100,8 @@ EURUSD→GBPJPYの順に実行。時間は元DB検証・保存前再計算・登
 | EURUSD | `97c33c68c5f70c67628bea12ecacbd95ed7afc9f8ea707abd3db86cc5e04053f` |
 | GBPJPY | `b353f2b7266bb7e0755a19f2f88ec383b84f6d7dbc354c9acb47c13d9b45e403` |
 
-- EURUSD：[実行前](../../output/elliot-frame-wave-history/EURUSD/before-69months.json)／[保存・SOURCE_REPLAY](../../output/elliot-frame-wave-history/EURUSD/persistence-69months-verification.json)／[件数・統計・容量](../../output/elliot-frame-wave-history/EURUSD/storage-69months-measurement.json)
-- GBPJPY：[実行前](../../output/elliot-frame-wave-history/GBPJPY/before-69months.json)／[保存・SOURCE_REPLAY](../../output/elliot-frame-wave-history/GBPJPY/persistence-69months-verification.json)／[件数・統計・容量](../../output/elliot-frame-wave-history/GBPJPY/storage-69months-measurement.json)
+- EURUSD：[実行前](../../../output/elliot-frame-wave-history/EURUSD/before-69months.json)／[保存・SOURCE_REPLAY](../../../output/elliot-frame-wave-history/EURUSD/persistence-69months-verification.json)／[件数・統計・容量](../../../output/elliot-frame-wave-history/EURUSD/storage-69months-measurement.json)
+- GBPJPY：[実行前](../../../output/elliot-frame-wave-history/GBPJPY/before-69months.json)／[保存・SOURCE_REPLAY](../../../output/elliot-frame-wave-history/GBPJPY/persistence-69months-verification.json)／[件数・統計・容量](../../../output/elliot-frame-wave-history/GBPJPY/storage-69months-measurement.json)
 
 ## 次の作業
 

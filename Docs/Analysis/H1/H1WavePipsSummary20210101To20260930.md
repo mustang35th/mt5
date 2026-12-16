@@ -2,7 +2,7 @@
 
 作成日：2026-12-06／更新日：2026-12-09
 
-28ペアを同じ期間で比較する場合は、[28通貨ペアの統合一覧（2021年6月〜2026年9月）](H1WavePips28Pairs20210601To20260930/README.md)を参照。本ページは従来の69か月集計を保持する。
+28ペアを同じ期間で比較する場合は、[28通貨ペアの統合一覧（2021年6月〜2026年9月）](../H1WavePips28Pairs20210601To20260930/README.md)を参照。本ページは従来の69か月集計を保持する。
 
 NZDCAD・CADCHF・EURNZD・NZDCHFは初期分析失敗のため比較期間を64か月に揃え、[別の値幅一覧（2021年6月〜2026年9月）](H1NonGmoFourWavePipsSummary20210601To20260930.md)に保存した。本ページの69か月集計とは期間が異なる。
 
@@ -145,16 +145,16 @@ NZDCAD・CADCHF・EURNZD・NZDCHFは初期分析失敗のため比較期間を64
 
 | 通貨ペア | 親波 | 副次波 |
 |---|---|---|
-| USDJPY | [親波の保存・検証](../../output/elliot-parent-history-3pairs-20210101-20260930/USDJPY/persistence-audit.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20210101-20260930/USDJPY/full-result.json) |
-| EURUSD | [親波の保存・検証](../../output/elliot-parent-history-3pairs-20210101-20260930/EURUSD/persistence-audit.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20210101-20260930/EURUSD/full-result.json) |
-| GBPJPY | [親波の保存・検証](../../output/elliot-parent-history-3pairs-20210101-20260930/GBPJPY/persistence-audit.json) | [副次波集計](../../output/elliot-subwave-history-3pairs-20210101-20260930/GBPJPY/full-result.json) |
-| EURJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/parent/full-result.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/subwaves/full-result.json) |
-| AUDJPY | [新版の親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/aggregate-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/subwaves/full-result.json) |
-| NZDJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/subwaves/full-result.json) |
-| CADJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/subwaves/full-result.json) |
-| CHFJPY | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/subwaves/full-result.json) |
-| GBPUSD | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/subwaves/full-result.json) |
-| AUDUSD | [親波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDUSD/parent-v3/full-result.json)／[検証](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDUSD/validation-summary.json) | [副次波集計](../../output/elliot-wave-history-gmo15-20210101-20260930/AUDUSD/subwaves/full-result.json) |
+| USDJPY | [親波の保存・検証](../../../output/elliot-parent-history-3pairs-20210101-20260930/USDJPY/persistence-audit.json) | [副次波集計](../../../output/elliot-subwave-history-3pairs-20210101-20260930/USDJPY/full-result.json) |
+| EURUSD | [親波の保存・検証](../../../output/elliot-parent-history-3pairs-20210101-20260930/EURUSD/persistence-audit.json) | [副次波集計](../../../output/elliot-subwave-history-3pairs-20210101-20260930/EURUSD/full-result.json) |
+| GBPJPY | [親波の保存・検証](../../../output/elliot-parent-history-3pairs-20210101-20260930/GBPJPY/persistence-audit.json) | [副次波集計](../../../output/elliot-subwave-history-3pairs-20210101-20260930/GBPJPY/full-result.json) |
+| EURJPY | [親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/parent/full-result.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/EURJPY/subwaves/full-result.json) |
+| AUDJPY | [新版の親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/aggregate-result.json)／[検証](../../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/parent-v3/validation-summary.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/AUDJPY/subwaves/full-result.json) |
+| NZDJPY | [親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/parent-v3/full-result.json)／[検証](../../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/validation-summary.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/NZDJPY/subwaves/full-result.json) |
+| CADJPY | [親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/parent-v3/full-result.json)／[検証](../../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/validation-summary.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/CADJPY/subwaves/full-result.json) |
+| CHFJPY | [親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/parent-v3/full-result.json)／[検証](../../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/validation-summary.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/CHFJPY/subwaves/full-result.json) |
+| GBPUSD | [親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/parent-v3/full-result.json)／[検証](../../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/validation-summary.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/GBPUSD/subwaves/full-result.json) |
+| AUDUSD | [親波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/AUDUSD/parent-v3/full-result.json)／[検証](../../../output/elliot-wave-history-gmo15-20210101-20260930/AUDUSD/validation-summary.json) | [副次波集計](../../../output/elliot-wave-history-gmo15-20210101-20260930/AUDUSD/subwaves/full-result.json) |
 
 `output` 配下はローカルの検証成果物でGit管理対象外。既存3ペアの実行・集計手順は次のとおり。
 

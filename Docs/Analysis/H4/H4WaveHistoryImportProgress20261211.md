@@ -4,7 +4,7 @@
 
 ## 表示と保存
 
-対象は[persist_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_frame_wave_history.py)。実行ターミナルへ表示し、JSONLへ逐次保存する。MT5のツールボックス表示は対象外。
+対象は[persist_elliot_frame_wave_history.py](../../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_frame_wave_history.py)。実行ターミナルへ表示し、JSONLへ逐次保存する。MT5のツールボックス表示は対象外。
 
 - 成果物・元DBのハッシュ、元観測検証、保存前再計算、参照・キー登録、観測保存、追跡・集計保存、読戻し・元価格再照合を区別する。
 - 開始・終了は毎回出力し、処理中は既定5秒間隔。`--progress-seconds`で変更できる。
@@ -18,7 +18,7 @@
 
 JSONLには`parent_id`で段階の親子関係、件数、状態、段階・全体の経過秒を記録する。最終レポートの`timings`は子処理を含む`elapsed_seconds`と、直接の子段階を差し引いた`exclusive_seconds`を持つ。親子の`elapsed_seconds`を単純合計すると二重計上になる。
 
-進捗の実装は[elliot_frame_wave_progress.py](../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_progress.py)。計測情報をRunの判定設定・検証内容へ混ぜず、ログ間隔を変更しても同一Runを再利用できる。
+進捗の実装は[elliot_frame_wave_progress.py](../../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_progress.py)。計測情報をRunの判定設定・検証内容へ混ぜず、ログ間隔を変更しても同一Runを再利用できる。
 
 ## 実行方法
 
@@ -68,8 +68,8 @@ Get-Content -LiteralPath output/h4-progress-pilot-20261211/next-check.progress.j
 
 検証記録：
 
-- [途中保存](../../output/h4-progress-pilot-20261211/checkpoint.json)／[再開](../../output/h4-progress-pilot-20261211/resumed.json)／[再利用](../../output/h4-progress-pilot-20261211/reuse.json)
-- [再開時の進捗JSONL](../../output/h4-progress-pilot-20261211/resumed.progress.jsonl)／[DB不変・計測整合性確認](../../output/h4-progress-pilot-20261211/progress-verification.json)
+- [途中保存](../../../output/h4-progress-pilot-20261211/checkpoint.json)／[再開](../../../output/h4-progress-pilot-20261211/resumed.json)／[再利用](../../../output/h4-progress-pilot-20261211/reuse.json)
+- [再開時の進捗JSONL](../../../output/h4-progress-pilot-20261211/resumed.progress.jsonl)／[DB不変・計測整合性確認](../../../output/h4-progress-pilot-20261211/progress-verification.json)
 
 ## 次の作業
 

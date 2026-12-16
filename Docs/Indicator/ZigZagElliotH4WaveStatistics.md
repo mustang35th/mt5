@@ -58,4 +58,4 @@ H4カタログ644行が保存済みEXCLUDE統計と一致し、0件154区分で�
 
 MetaEditorで通常版・Monitor・List・AlertHistory・CorrectionHistory・M5ObservationAll・H1ObservationAllの7本をコンパイルし、すべてエラー0・警告0。検証後にIndicators内のEX5へ反映し、ビルド成果物とのSHA-256一致を確認した。反映前のEX5は`output/h4-panel-build-20261212/before-deployment`、コンパイルログと反映記録は同ビルドフォルダーへ保存した。既にチャートへ適用中の場合は再適用してH1／H4ボタンを確認する。実チャートの操作・実メール送信は未確認。
 
-統計の解釈は[年別の偏り確認](../Analysis/H4WaveYears28Pairs20210601To20260930.md)を参照する。少数標本や年構成への依存があるため、参考表示と売買判定への採用を分けている。
+統計の解釈は[年別の偏り確認](../Analysis/H4/H4WaveYears28Pairs20210601To20260930.md)を参照する。少数標本や年構成への依存があるため、参考表示と売買判定への採用を分けている。

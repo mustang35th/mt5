@@ -70,11 +70,11 @@
 
 | ファイル | 役割 |
 |---|---|
-| [elliot_frame_wave_history_schema.sql](../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_history_schema.sql) | ELFW・V1、17テーブル、複合FK、初回完了固定 |
-| [elliot_frame_wave_database.py](../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_database.py) | スキーマ照合、READYの変更禁止、Decimal正規化 |
-| [replay_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/replay_elliot_frame_wave_history.py) | 成果物ハッシュ・元観測検証、元価格からの抽出と追跡の再実行 |
-| [persist_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_frame_wave_history.py) | 登録、中断再開、候補・追跡・集計保存、DB読戻し、同一Run再利用 |
-| [test_persist_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/Tests/test_persist_elliot_frame_wave_history.py) | DB制約・改変拒否・正確な統計等の11テスト |
+| [elliot_frame_wave_history_schema.sql](../../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_history_schema.sql) | ELFW・V1、17テーブル、複合FK、初回完了固定 |
+| [elliot_frame_wave_database.py](../../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_database.py) | スキーマ照合、READYの変更禁止、Decimal正規化 |
+| [replay_elliot_frame_wave_history.py](../../../Scripts/Mstng/Analysis/WaveHistory/replay_elliot_frame_wave_history.py) | 成果物ハッシュ・元観測検証、元価格からの抽出と追跡の再実行 |
+| [persist_elliot_frame_wave_history.py](../../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_frame_wave_history.py) | 登録、中断再開、候補・追跡・集計保存、DB読戻し、同一Run再利用 |
+| [test_persist_elliot_frame_wave_history.py](../../../Scripts/Mstng/Analysis/Tests/test_persist_elliot_frame_wave_history.py) | DB制約・改変拒否・正確な統計等の11テスト |
 
 保存Runの識別には入力ハッシュ・元source binding・時間足・設定・実装ハッシュを含める。実装が変わった場合は別Runになり、READYを上書きしない。SQLの読戻し検索にはRun IDと観測IDの両方を渡して複合索引を使う。
 
@@ -100,11 +100,11 @@ ORDER BY a.id, s.id;
 
 ## 検証記録
 
-- [300観測での中断点](../../output/elliot-frame-wave-history/USDJPY/checkpoint-verified.json)
-- [保存・SOURCE_REPLAYの検証](../../output/elliot-frame-wave-history/USDJPY/persistence-verification.json)
-- [同一Runの再利用](../../output/elliot-frame-wave-history/USDJPY/reuse-verification.json)
-- [二重登録なし・派生DBハッシュ不変](../../output/elliot-frame-wave-history/USDJPY/idempotency-verification.json)
-- [容量・一時バックアップ整合性](../../output/elliot-frame-wave-history/USDJPY/storage-measurement.json)
+- [300観測での中断点](../../../output/elliot-frame-wave-history/USDJPY/checkpoint-verified.json)
+- [保存・SOURCE_REPLAYの検証](../../../output/elliot-frame-wave-history/USDJPY/persistence-verification.json)
+- [同一Runの再利用](../../../output/elliot-frame-wave-history/USDJPY/reuse-verification.json)
+- [二重登録なし・派生DBハッシュ不変](../../../output/elliot-frame-wave-history/USDJPY/idempotency-verification.json)
+- [容量・一時バックアップ整合性](../../../output/elliot-frame-wave-history/USDJPY/storage-measurement.json)
 
 回帰テスト11件は、別Run・時間足の混入、別観測の完了根拠、初回完了固定、READY保護、元観測登録の不変性、親候補なしの副次波、トランザクション中断、Decimal統計と0件、改変成果物・異種DB・改変スキーマの拒否を確認した。実データでは中断再開・再利用・元価格再照合を別途確認した。
 

@@ -34,7 +34,7 @@ EAのSHA-256は`bc3757fd9bacf7290d30df24ff0d68134e70cb9f04b24011c77abd02b998b55f
 
 1. 検証用「OANDA MetaTrader 5-Codex」のストラテジーテスターで、EAを`ElliotAsOfProbeTiming`、銘柄をUSDCADへ設定する。
 2. H1・1分足OHLC・2011.01.01〜2026.10.01・最適化なし・ビジュアルなしを確認する。
-3. パラメーターで[USDCAD.readiness2021.set](../../output/elliot-nongmo-year-start-readiness-2021/USDCAD.readiness2021.set)を読み込む。
+3. パラメーターで[USDCAD.readiness2021.set](../../../output/elliot-nongmo-year-start-readiness-2021/USDCAD.readiness2021.set)を読み込む。
 4. スタートを押す。完了後、実行ログ・出力索引・完了記録を照合する。
 
 ## 完了後の検証
@@ -43,8 +43,8 @@ EAのSHA-256は`bc3757fd9bacf7290d30df24ff0d68134e70cb9f04b24011c77abd02b998b55f
 
 研究DB・検証結果の実体は`D:\MT5Research\elliot-nongmo-year-start-readiness-2021\USDCAD`に保存する。C側の`output/elliot-nongmo-year-start-readiness-2021/USDCAD`はジャンクションで維持する。元CSVはMT5 Common Files、処理スクリプトと実行計画はリポジトリー側に保持する。
 
-- [実行計画・基準時刻・開始前ログ位置](../../output/elliot-nongmo-year-start-readiness-2021/plan.json)
-- [USDCAD用INI](../../Scripts/Mstng/Analysis/BacktestPresets/Readiness/ElliotAsOfProbe.USDCAD.readiness2021.ini)
+- [実行計画・基準時刻・開始前ログ位置](../../../output/elliot-nongmo-year-start-readiness-2021/plan.json)
+- [USDCAD用INI](../../../Scripts/Mstng/Analysis/BacktestPresets/Readiness/ElliotAsOfProbe.USDCAD.readiness2021.ini)
 - [既存15ペアの短期確認](H1GmoHistoryReadiness2021.md)
 
 USDCADの短期確認準備時点では他9ペアは候補のみだった。その後、10ペアの長期収集が完了し、うち5ペアの2021年初部分を以下のとおり確認した。他4ペアの初期分析失敗は[長期収集記録](H1NonGmoWaveHistory20210101To20260930.md)へ記録している。
@@ -69,10 +69,10 @@ DB整合性の初回判定では、`sqlite3.Row`をタプルと直接比較し�
 
 この結果でUSDCADの2021年初の分析準備を確認できた。次は同じ分析条件で69か月収集へ進める。全期間の欠測・採用波動数は長期データで別途検証する。
 
-- [検証結果](../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/audit.json)
-- [実行ログ](../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/tester-evidence.log)
-- [入力ファイルmanifest](../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/source-manifest.json)
-- [計測結果](../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/collection-timing.json)
+- [検証結果](../../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/audit.json)
+- [実行ログ](../../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/tester-evidence.log)
+- [入力ファイルmanifest](../../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/source-manifest.json)
+- [計測結果](../../../output/elliot-nongmo-year-start-readiness-2021/USDCAD/collection-timing.json)
 
 ## 分析失敗のない5ペア：長期CSVの2021年初部分を確認（2026-12-08）
 
@@ -95,11 +95,11 @@ DB整合性の初回判定では、`sqlite3.Row`をタプルと直接比較し�
 
 検証区分は`VERIFIED_COLLECTED_SUBSET`。独立した短期テストとの分析内容一致、全69か月の内容検証、DB保存後の再検証は今回の範囲に含まない。保存済み部分から作った同一データを、独立した比較基準DBとして扱わない。全期間の採用波動数・統計値は未確定で、この操作ではDB集計キューへ追加していない。
 
-- [5ペアの確認総括](../../output/elliot-wave-history-nongmo10-20210101-20260930/five-year-start-check.json)
-- [EURCAD](../../output/elliot-wave-history-nongmo10-20210101-20260930/EURCAD/year-start-from-long-audit.json)
-- [GBPCAD](../../output/elliot-wave-history-nongmo10-20210101-20260930/GBPCAD/year-start-from-long-audit.json)
-- [AUDCAD](../../output/elliot-wave-history-nongmo10-20210101-20260930/AUDCAD/year-start-from-long-audit.json)
-- [GBPNZD](../../output/elliot-wave-history-nongmo10-20210101-20260930/GBPNZD/year-start-from-long-audit.json)
-- [AUDCHF](../../output/elliot-wave-history-nongmo10-20210101-20260930/AUDCHF/year-start-from-long-audit.json)
+- [5ペアの確認総括](../../../output/elliot-wave-history-nongmo10-20210101-20260930/five-year-start-check.json)
+- [EURCAD](../../../output/elliot-wave-history-nongmo10-20210101-20260930/EURCAD/year-start-from-long-audit.json)
+- [GBPCAD](../../../output/elliot-wave-history-nongmo10-20210101-20260930/GBPCAD/year-start-from-long-audit.json)
+- [AUDCAD](../../../output/elliot-wave-history-nongmo10-20210101-20260930/AUDCAD/year-start-from-long-audit.json)
+- [GBPNZD](../../../output/elliot-wave-history-nongmo10-20210101-20260930/GBPNZD/year-start-from-long-audit.json)
+- [AUDCHF](../../../output/elliot-wave-history-nongmo10-20210101-20260930/AUDCHF/year-start-from-long-audit.json)
 
 この部分検証後、ユーザーの実行指示により5ペアの全期間検証キューを起動した。既存キュー・USDCAD完了後に順次実行する。[全期間検証の計画・待機状態](H1NonGmoWaveHistory20210101To20260930.md)を参照。独立した短期再実行を実施していない点は、全期間検証の結果にも明記する。

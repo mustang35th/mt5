@@ -37,7 +37,7 @@ DB全体のAlertテーブル、共通Runおよびデータ表現については�
 - 全ZigZagポイント履歴の保存
 - MFE、MAE、SL、TPまたは損益結果の保存（収集インジケーター単体）
 
-収集後のObservationから6／12／24／48H1のMFE、MAEおよび損益を計算する場合は、[ZigZagElliot H1推移 将来成績](../Analysis/ZigZagElliotH1StudyOutcome.md)の後処理Scriptを使用します。結果は参照元とは別の研究用DBへ保存します。
+収集後のObservationから6／12／24／48H1のMFE、MAEおよび損益を計算する場合は、[ZigZagElliot H1推移 将来成績](../Analysis/H1/ZigZagElliotH1StudyOutcome.md)の後処理Scriptを使用します。結果は参照元とは別の研究用DBへ保存します。
 
 ## 3. 全体構成
 

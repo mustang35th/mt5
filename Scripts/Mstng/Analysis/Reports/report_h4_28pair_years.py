@@ -187,11 +187,11 @@ def markdown(report):
         '- 全DBを読み取り専用で開き、サイズ・更新時刻の不変を確認した。全DBのSHA-256や元観測の再分析は今回行っていない。','',
         '[全期間の値幅一覧](H4WavePips28Pairs20210601To20260930.md) ／ '
         '[欠測除外の比較](H4WaveGapComparison28Pairs20210601To20260930.md) ／ '
-        '[年別確認スクリプト](../../Scripts/Mstng/Analysis/Reports/report_h4_28pair_years.py)','',
+        '[年別確認スクリプト](../../../Scripts/Mstng/Analysis/Reports/report_h4_28pair_years.py)','',
         '```powershell',
         'python -X utf8 -B Scripts/Mstng/Analysis/Reports/report_h4_28pair_years.py `',
         '  --report output/h4-28pair-years-recheck/result.json `',
-        '  --document Docs/Analysis/H4WaveYears28PairsRecheck.md',
+        '  --document Docs/Analysis/H4/H4WaveYears28PairsRecheck.md',
         '```','', '再実行には未使用の出力先を指定する。',''])
     return '\n'.join(lines)
 

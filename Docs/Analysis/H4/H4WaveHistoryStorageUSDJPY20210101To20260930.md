@@ -95,9 +95,9 @@ ORDER BY a.id, s.id;
 
 記録：
 
-- [実行前のDB容量・既存Run](../../output/elliot-frame-wave-history/USDJPY/before-69months.json)
-- [保存・SOURCE_REPLAYの結果](../../output/elliot-frame-wave-history/USDJPY/persistence-69months-verification.json)
-- [件数・統計・欠測影響・容量測定](../../output/elliot-frame-wave-history/USDJPY/storage-69months-measurement.json)
+- [実行前のDB容量・既存Run](../../../output/elliot-frame-wave-history/USDJPY/before-69months.json)
+- [保存・SOURCE_REPLAYの結果](../../../output/elliot-frame-wave-history/USDJPY/persistence-69months-verification.json)
+- [件数・統計・欠測影響・容量測定](../../../output/elliot-frame-wave-history/USDJPY/storage-69months-measurement.json)
 
 ## 次の作業
 

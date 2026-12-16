@@ -27,7 +27,7 @@ EURCAD・GBPCAD・AUDCAD・GBPNZD・AUDCHFは、収集済みCSVの2021年初部�
 
 1. 検証用MT5の銘柄をUSDCAD、EAを`ElliotAsOfProbeTiming`にする。
 2. H1・1分足OHLC・テスター期間・最適化なし・ビジュアルなしを確認する。
-3. [長期収集用SET](../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD.series69months-monthly.set)を読み込む。短期確認用SETのまま実行しない。
+3. [長期収集用SET](../../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD.series69months-monthly.set)を読み込む。短期確認用SETのまま実行しない。
 4. スタートを押す。完了後に開始・入力・終了ログと月別CSVを照合する。
 
 画面操作ツールが`failed to write kernel assets (os error 3)`で初期化できないため、開始操作をユーザーへ依頼した。準備時点では該当期間のUSDCAD実行フォルダーは0件。開始前のテスターログ位置を実行計画へ記録した。
@@ -40,9 +40,9 @@ SETは検証済みGBPUSD長期SETとバイト単位で同一。INIと全6入力�
 
 収集完了後は、全CSVの内容検証、専用のUSDCAD短期確認DBとの239観測比較、DB読み戻し・整合性確認を行う。親波V3・副次波V3の採用条件を維持して追跡・集計し、年別明細と表示値を照合する。既存GMO対象用処理の事前確認DBパスをそのまま流用せず、今回の専用DBを明示的に使用する。
 
-- [実行計画](../../output/elliot-wave-history-nongmo10-20210101-20260930/plan.json)
-- [USDCAD実行記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-run-plan.json)
-- [USDCAD用INI](../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.USDCAD.series69months.ini)
+- [実行計画](../../../output/elliot-wave-history-nongmo10-20210101-20260930/plan.json)
+- [USDCAD実行記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-run-plan.json)
+- [USDCAD用INI](../../../Scripts/Mstng/Analysis/BacktestPresets/LongTerm/ElliotAsOfProbe.USDCAD.series69months.ini)
 
 ## 10ペアの収集完了確認（2026-12-08）
 
@@ -63,7 +63,7 @@ SETは検証済みGBPUSD長期SETとバイト単位で同一。INIと全6入力�
 
 USDCADだけでなく残り9ペアも保存済みであり、再収集はしていない。元CSVを保持し、分析失敗を隠す条件緩和・観測補完・未検証DBの集計開始は行わない。
 
-- [実行別の終了記録・索引照合](../../output/elliot-wave-history-nongmo10-20210101-20260930/nongmo10-collection-check.json)
+- [実行別の終了記録・索引照合](../../../output/elliot-wave-history-nongmo10-20210101-20260930/nongmo10-collection-check.json)
 
 ## USDCADのCSV照合とDB検証待機
 
@@ -73,9 +73,9 @@ USDCADだけでなく残り9ペアも保存済みであり、再収集はして�
 
 この時点ではUSDCADのDB・波動集計検証は未完了。残り9ペアはこの待機処理の対象外で、短期履歴・分析失敗の扱いを確認してから進める。
 
-- [USDCADの全CSV照合](../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD/collection-audit.json)
-- [短期239観測との比較](../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-readiness-comparison.json)
-- [DB検証の待機・実行状態](../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-queued-validation.json)
+- [USDCADの全CSV照合](../../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD/collection-audit.json)
+- [短期239観測との比較](../../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-readiness-comparison.json)
+- [DB検証の待機・実行状態](../../../output/elliot-wave-history-nongmo10-20210101-20260930/USDCAD-queued-validation.json)
 
 ## 分析失敗4ペアの初期確認
 
@@ -90,7 +90,7 @@ USDCADだけでなく残り9ペアも保存済みであり、再収集はして�
 
 時刻はMT5サーバー時刻。最初の正常観測は集計可能な最初の完了波動を意味しない。初期欠測を保持し、観測開始時点で既に完了している波動の除外など既存採用ルールを適用する必要がある。全69か月が正常だったペアと同じ観測範囲として比較しない。
 
-- [失敗期間とMN1・下位足のサンプル](../../output/elliot-wave-history-nongmo10-20210101-20260930/analysis-failure-diagnostics.json)
+- [失敗期間とMN1・下位足のサンプル](../../../output/elliot-wave-history-nongmo10-20210101-20260930/analysis-failure-diagnostics.json)
 
 ## 分析失敗4ペアの集計範囲（2026-12-08決定）
 
@@ -129,9 +129,9 @@ USDCADだけでなく残り9ペアも保存済みであり、再収集はして�
 
 想定外の不整合・依存キュー失敗・24時間を超える依存待機で停止する。既存の途中DBを自動上書き・再実行しない。プロセスが動作中の間は追加のMT5操作は不要。
 
-- [4ペアの待機・実行状態](../../output/elliot-wave-history-nongmo10-20210101-20260930/four-tracking-queue.json)
-- [実行プロセス](../../output/elliot-wave-history-nongmo10-20210101-20260930/four-tracking-queue-process.json)
-- [NZDCADの進捗](../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCAD/progress.json)
+- [4ペアの待機・実行状態](../../../output/elliot-wave-history-nongmo10-20210101-20260930/four-tracking-queue.json)
+- [実行プロセス](../../../output/elliot-wave-history-nongmo10-20210101-20260930/four-tracking-queue-process.json)
+- [NZDCADの進捗](../../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCAD/progress.json)
 
 ## 確認済み5ペアの全期間検証キュー（2026-12-08）
 
@@ -145,9 +145,9 @@ USDCADだけでなく残り9ペアも保存済みであり、再収集はして�
 
 キューは依存処理の失敗、各ペアの照合失敗、24時間を超える依存待機で停止する。未完了DBへの自動再実行はしない。全検証に合格したペアだけを完了へ追加し、状態`VERIFIED_PENDING_DOCUMENTATION`で結果確認・文書反映待ちとする。この記録時点ではキュー登録・待機開始まで完了し、5ペアの全期間検証自体は未完了。
 
-- [5ペアの待機・実行状態](../../output/elliot-wave-history-nongmo10-20210101-20260930/five-validation-queue.json)
-- [実行プロセス](../../output/elliot-wave-history-nongmo10-20210101-20260930/five-validation-queue-process.json)
-- [事前確認・処理差分の確認記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/five-queue-preflight.json)
+- [5ペアの待機・実行状態](../../../output/elliot-wave-history-nongmo10-20210101-20260930/five-validation-queue.json)
+- [実行プロセス](../../../output/elliot-wave-history-nongmo10-20210101-20260930/five-validation-queue-process.json)
+- [事前確認・処理差分の確認記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/five-queue-preflight.json)
 
 ## 4ペアの追跡完了と期間別集計開始（2026-12-09）
 
@@ -161,9 +161,9 @@ USDCADだけでなく残り9ペアも保存済みであり、再収集はして�
 
 開始時点ではNZDCADの本集計・親波の照合中だった。その後10:24 JSTに全4ペアの集計・検証が成功し、キューは`VERIFIED_PENDING_DOCUMENTATION`で終了した。下記の結果表を作成し、文書反映も完了した。
 
-- [期間別集計キュー](../../output/elliot-wave-history-nongmo10-20210101-20260930/four-aggregation-queue.json)
-- [期間別集計の実行処理](../../output/elliot-wave-history-nongmo10-20210101-20260930/aggregate_four_verified_pairs.py)
-- [NZDCADの集計進捗](../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCAD/period-aggregation/progress.json)
+- [期間別集計キュー](../../../output/elliot-wave-history-nongmo10-20210101-20260930/four-aggregation-queue.json)
+- [期間別集計の実行処理](../../../output/elliot-wave-history-nongmo10-20210101-20260930/aggregate_four_verified_pairs.py)
+- [NZDCADの集計進捗](../../../output/elliot-wave-history-nongmo10-20210101-20260930/NZDCAD/period-aggregation/progress.json)
 
 ### 4ペアの集計結果・文書反映完了（2026-12-09）
 
@@ -178,4 +178,4 @@ USDCADだけでなく残り9ペアも保存済みであり、再収集はして�
 
 年またぎは本集計には含まれるが、終点と完了観測が同一年に収まらないため年別合計には含まれない件数。副次波採用数はCHANGEDも含む。共通64か月内の分析失敗は0件だが、遅延超過はNZDCAD 105件、CADCHF 162件、EURNZD 67件、NZDCHF 150件ある。副次波の形状主集計は既存仕様で欠測影響を含むことがあるため、その影響を除いた参考値も併記した。
 
-保存された波動始点・終点の価格から値幅を再計算し、292区分の統計・表示丸めを照合した。本集計・参考集計のDB要約、年別明細の重複なし・本集計との一致・年またぎ差分を確認した。今回の文書生成で研究DBは変更していない。実行キューの終了状態は履歴として保持し、この節と[表示値検証記録](../../output/elliot-wave-history-nongmo10-20210101-20260930/four-report-verification.json)を文書反映完了の記録とする。
+保存された波動始点・終点の価格から値幅を再計算し、292区分の統計・表示丸めを照合した。本集計・参考集計のDB要約、年別明細の重複なし・本集計との一致・年またぎ差分を確認した。今回の文書生成で研究DBは変更していない。実行キューの終了状態は履歴として保持し、この節と[表示値検証記録](../../../output/elliot-wave-history-nongmo10-20210101-20260930/four-report-verification.json)を文書反映完了の記録とする。

@@ -202,7 +202,7 @@ flowchart LR
 
 ## 10. 参照
 
-- [既存親波スキーマ](../../Scripts/Mstng/Analysis/WaveHistory/elliot_wave_history_schema.sql)、[識別解決の追加スキーマ](../../Scripts/Mstng/Analysis/WaveHistory/elliot_wave_identity_schema.sql)
-- [既存副次波スキーマ](../../Scripts/Mstng/Analysis/WaveHistory/elliot_subwave_history_schema.sql)、[元観測参照の登録処理](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_history.py)
-- [H4抽出・追跡試験](../../Scripts/Mstng/Analysis/WaveHistory/study_h4_from_saved_points.py)、[年別集計](../../Scripts/Mstng/Analysis/WaveHistory/report_h4_saved_points.py)
+- [既存親波スキーマ](../../../Scripts/Mstng/Analysis/WaveHistory/elliot_wave_history_schema.sql)、[識別解決の追加スキーマ](../../../Scripts/Mstng/Analysis/WaveHistory/elliot_wave_identity_schema.sql)
+- [既存副次波スキーマ](../../../Scripts/Mstng/Analysis/WaveHistory/elliot_subwave_history_schema.sql)、[元観測参照の登録処理](../../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_history.py)
+- [H4抽出・追跡試験](../../../Scripts/Mstng/Analysis/WaveHistory/study_h4_from_saved_points.py)、[年別集計](../../../Scripts/Mstng/Analysis/WaveHistory/report_h4_saved_points.py)
 - [3か月の検証記録](H4WavePipsPilot20260701To20260930.md)、[69か月・3ペア比較](H4WavePips3Pairs20210101To20260930.md)、[残り25ペアの構造検査](H4SourceAudit25Pairs20261211.md)

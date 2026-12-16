@@ -99,8 +99,8 @@ python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_frame_wave
 
 追加時間は集計・保存・内部照合の計測値。別途行った比較・DBファイルハッシュ検査の時間を含まない。除外された各形状のキー・波番号・親番号・値幅・時刻・欠測区間は比較JSONの`removed_samples`へ保存した。
 
-- USDJPY：[実行前のNONEハッシュ](../../output/elliot-frame-wave-history/USDJPY/before-64months-EXCLUDE.json)／[EXCLUDE保存結果](../../output/elliot-frame-wave-history/USDJPY/aggregation-64months-EXCLUDE.json)／[比較・除外明細・検証](../../output/elliot-frame-wave-history/USDJPY/comparison-64months-gap-filter.json)
-- EURUSD：[実行前のNONEハッシュ](../../output/elliot-frame-wave-history/EURUSD/before-64months-EXCLUDE.json)／[EXCLUDE保存結果](../../output/elliot-frame-wave-history/EURUSD/aggregation-64months-EXCLUDE.json)／[比較・除外明細・検証](../../output/elliot-frame-wave-history/EURUSD/comparison-64months-gap-filter.json)
-- GBPJPY：[実行前のNONEハッシュ](../../output/elliot-frame-wave-history/GBPJPY/before-64months-EXCLUDE.json)／[EXCLUDE保存結果](../../output/elliot-frame-wave-history/GBPJPY/aggregation-64months-EXCLUDE.json)／[比較・除外明細・検証](../../output/elliot-frame-wave-history/GBPJPY/comparison-64months-gap-filter.json)
+- USDJPY：[実行前のNONEハッシュ](../../../output/elliot-frame-wave-history/USDJPY/before-64months-EXCLUDE.json)／[EXCLUDE保存結果](../../../output/elliot-frame-wave-history/USDJPY/aggregation-64months-EXCLUDE.json)／[比較・除外明細・検証](../../../output/elliot-frame-wave-history/USDJPY/comparison-64months-gap-filter.json)
+- EURUSD：[実行前のNONEハッシュ](../../../output/elliot-frame-wave-history/EURUSD/before-64months-EXCLUDE.json)／[EXCLUDE保存結果](../../../output/elliot-frame-wave-history/EURUSD/aggregation-64months-EXCLUDE.json)／[比較・除外明細・検証](../../../output/elliot-frame-wave-history/EURUSD/comparison-64months-gap-filter.json)
+- GBPJPY：[実行前のNONEハッシュ](../../../output/elliot-frame-wave-history/GBPJPY/before-64months-EXCLUDE.json)／[EXCLUDE保存結果](../../../output/elliot-frame-wave-history/GBPJPY/aggregation-64months-EXCLUDE.json)／[比較・除外明細・検証](../../../output/elliot-frame-wave-history/GBPJPY/comparison-64months-gap-filter.json)
 
 [段階別の進捗・所要時間の記録](H4WaveHistoryImportProgress20261211.md)を実装・検証し、[残り25ペアの正式DB登録](H4WaveHistoryStorage25Pairs20261211.md)も完了した。次は全28ペアの集計結果を比較する。

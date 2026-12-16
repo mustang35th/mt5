@@ -35,11 +35,11 @@
 
 空き容量の増加と移行ファイルの合計との差には、同時期の他のディスク処理が含まれる。元DBのデータ量は削減していない。
 
-- [計画](../../output/storage-migration-h4-20261212/plan.json)
-- [ファイル別SHA-256](../../output/storage-migration-h4-20261212/manifest.json)
-- [コピー検証](../../output/storage-migration-h4-20261212/copy-verification.json)
-- [従来パス経由の検証](../../output/storage-migration-h4-20261212/alias-verification.json)
-- [移行完了記録](../../output/storage-migration-h4-20261212/completion.json)
+- [計画](../../../output/storage-migration-h4-20261212/plan.json)
+- [ファイル別SHA-256](../../../output/storage-migration-h4-20261212/manifest.json)
+- [コピー検証](../../../output/storage-migration-h4-20261212/copy-verification.json)
+- [従来パス経由の検証](../../../output/storage-migration-h4-20261212/alias-verification.json)
+- [移行完了記録](../../../output/storage-migration-h4-20261212/completion.json)
 
 ## 今後の保管
 
