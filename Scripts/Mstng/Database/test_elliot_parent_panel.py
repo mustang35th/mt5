@@ -25,7 +25,11 @@ def saved_parent_fixture(alert=False):
     result = "public class ZigZagElliotObservationTimeFrameEntity {" + "".join(
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"
     source = (ROOT / f"Include/Mstng/ExpertAdvisor/{builder}.mqh").read_text(encoding="utf-8-sig")
-    body = extracted_methods(source, ("fillParentWave",)).replace(name, "ZigZagElliotObservationTimeFrameEntity")
+    if "ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);" not in source:
+        raise AssertionError(f"Missing shared parent capture in {builder}")
+    shared = (ROOT / "Include/Mstng/ExpertAdvisor/ElliotParentWaveSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+    body = extracted_methods(shared, ("fillParentWave",))
+    body = re.sub(r"\bTimeFrameEntity\b", "ZigZagElliotObservationTimeFrameEntity", body)
     body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
     body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
     return result + "public class SavedParent : MqlApi {" + body + "}\n"

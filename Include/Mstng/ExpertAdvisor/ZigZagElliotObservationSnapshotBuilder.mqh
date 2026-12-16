@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,9 +12,9 @@
 
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\ElliotParentWaveCalculator.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\ExpertAdvisor\ElliotParentWaveSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Oscillator\PriceMovementInfo.mqh>
 #include <Mstng\Util\RateUtil.mqh>
@@ -413,50 +414,6 @@ private:
     }
 
     /**
-     * 副次波を含む同時間足の親区間を、観測時点の分析結果から保存する。
-     * 副次波なしと取得不可を区別し、後続分析では補完しない。
-     */
-    static void fillParentWave(Wave *fromWave, ZigZagPoint *fromPoint,
-            ZigZagElliotObservationTimeFrameEntity &fromEntity) {
-        fromEntity.parentInfoStatus = "NOT_APPLICABLE";
-        fromEntity.parentRatioStatus = "NOT_APPLICABLE";
-        if (StringLen(fromPoint.subElliotLabel) == 0) {
-            return;
-        }
-
-        fromEntity.parentInfoStatus = "UNAVAILABLE";
-        fromEntity.parentRatioStatus = "UNAVAILABLE";
-        ElliotParentWaveData parent;
-        ElliotParentWaveCalculator::fill(fromWave, parent);
-        if (!parent.hasParentWave) {
-            return;
-        }
-
-        fromEntity.parentInfoStatus = "AVAILABLE";
-        fromEntity.parentWaveIndex = parent.parentWaveIndex;
-        fromEntity.parentWaveLabel = parent.parentWaveLabel;
-        fromEntity.parentIsUptrend = parent.parentIsUptrend;
-        fromEntity.parentPipsDiff = parent.parentPipsDiff;
-        fromEntity.parentRatio = parent.parentRatio;
-        fromEntity.parentStartTime = parent.parentStartTime;
-        fromEntity.parentEndTime = parent.parentEndTime;
-        fromEntity.parentStartRate = parent.parentStartRate;
-        fromEntity.parentEndRate = parent.parentEndRate;
-        if (parent.parentWaveIndex == 1) {
-            fromEntity.parentRatioStatus = "NOT_APPLICABLE";
-            return;
-        }
-
-        fromEntity.parentRatioType = "FE";
-        if (parent.parentWaveIndex % 2 == 0) {
-            fromEntity.parentRatioType = "F";
-        }
-        if (parent.hasParentRatio) {
-            fromEntity.parentRatioStatus = "AVAILABLE";
-        }
-    }
-
-    /**
      * Profileの固定順序で時間足別Entityを生成する。
      *
      * ElliotAllの一覧は現在足から上位足の順であるため、逆順に走査して
@@ -572,7 +529,7 @@ private:
         );
         if (fromProfile.isM5()) {
             fromEntity.previousMotiveSubElliotIndex = fromLatestWave.getPreviousMotiveSubElliotIndex();
-            fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
+            ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
         }
         fromEntity.pointCount = fromLatestWave.zigZagPointList.Total();
         fromEntity.latestElliotIndex = fromLatestPoint.elliotIndex;

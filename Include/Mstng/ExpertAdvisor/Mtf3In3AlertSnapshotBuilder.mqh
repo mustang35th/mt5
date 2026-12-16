@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,7 +11,7 @@
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_BUILDER_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\ElliotParentWaveCalculator.mqh>
+#include <Mstng\ExpertAdvisor\ElliotParentWaveSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -788,7 +789,7 @@ private:
         fromEntity.latestSubElliotLabel = normalizeText(
             fromLatestPoint.subElliotLabel
         );
-        fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
+        ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
 
         fromEntity.previousOpen = fromElliot.previousOhlcInfo.open;
         fromEntity.previousHigh = fromElliot.previousOhlcInfo.high;
@@ -872,53 +873,6 @@ private:
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 
         return fromEntity.pointCount > 0;
-    }
-
-    /**
-     * 副次波を含む同時間足の親区間を、アラート時点の分析結果から保存する。
-     * 副次波なしと取得不可を区別し、後続分析では補完しない。
-     */
-    static void fillParentWave(Wave *fromWave, ZigZagPoint *fromPoint,
-            ZigZagElliotAlertTimeFrameEntity &fromEntity) {
-        fromEntity.parentInfoStatus = "NOT_APPLICABLE";
-        fromEntity.parentRatioStatus = "NOT_APPLICABLE";
-        if (StringLen(fromPoint.subElliotLabel) == 0) {
-            return;
-        }
-
-        fromEntity.parentInfoStatus = "UNAVAILABLE";
-        fromEntity.parentRatioStatus = "UNAVAILABLE";
-        ElliotParentWaveData parent;
-        ElliotParentWaveCalculator::fill(fromWave, parent);
-        if (!parent.hasParentWave) {
-            return;
-        }
-
-        fromEntity.parentInfoStatus = "AVAILABLE";
-        fromEntity.parentWaveIndex = parent.parentWaveIndex;
-        fromEntity.parentWaveLabel = parent.parentWaveLabel;
-        fromEntity.parentIsUptrend = parent.parentIsUptrend;
-        fromEntity.parentPipsDiff = parent.parentPipsDiff;
-        fromEntity.parentRatio = parent.parentRatio;
-        fromEntity.parentStartTime = parent.parentStartTime;
-        fromEntity.parentEndTime = parent.parentEndTime;
-        fromEntity.parentStartRate = parent.parentStartRate;
-        fromEntity.parentEndRate = parent.parentEndRate;
-
-        if (parent.parentWaveIndex == 1) {
-            fromEntity.parentRatioStatus = "NOT_APPLICABLE";
-
-            return;
-        }
-
-        fromEntity.parentRatioType = "FE";
-        if (parent.parentWaveIndex % 2 == 0) {
-            fromEntity.parentRatioType = "F";
-        }
-
-        if (parent.hasParentRatio) {
-            fromEntity.parentRatioStatus = "AVAILABLE";
-        }
     }
 
     /**
