@@ -19,7 +19,7 @@ class H1ListD1WiringTests(unittest.TestCase):
     def setUpClass(cls):
         paths = {
             "indicator": "Indicators/ZigZagElliotList.mq5",
-            "controller": "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotListController.mqh",
+            "controller": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh",
             "decision": "Include/Mstng/Elliot/ElliotDirectionAlignmentDecision.mqh",
             "drawer": "Include/Mstng/Draw/DrawAlignedElliotAllList.mqh",
         }

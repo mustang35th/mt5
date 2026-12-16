@@ -38,6 +38,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
@@ -48,7 +49,6 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerManager.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerUpdateController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>

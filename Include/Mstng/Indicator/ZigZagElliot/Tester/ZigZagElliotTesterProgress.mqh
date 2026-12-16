@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_TESTER_PROGRESS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_TESTER_PROGRESS_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterAlertCounter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterAlertCounter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**

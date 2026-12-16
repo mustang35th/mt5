@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -16,13 +17,13 @@
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertOutput.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertSignalRestorer.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotCorrectionRecorder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLiveComparisonState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotStrategyFactory.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>

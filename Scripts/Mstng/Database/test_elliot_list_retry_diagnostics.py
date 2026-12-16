@@ -37,7 +37,7 @@ public class Logger {
 
 
 def diagnostics():
-    return csharp_class(DIRECTORY / 'ZigZagElliotListRetryDiagnostics.mqh',
+    return csharp_class(DIRECTORY / 'List/ZigZagElliotListRetryDiagnostics.mqh',
                         'ZigZagElliotListRetryDiagnostics').replace('datetime', 'long')
 
 
@@ -73,7 +73,7 @@ public class Fixture : Api {
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
 
     def test_controller_symbols_draw_failures_tester_and_wiring(self):
-        controller = (DIRECTORY / 'ZigZagElliotListController.mqh').read_text(encoding='utf-8-sig')
+        controller = (DIRECTORY / 'List/ZigZagElliotListController.mqh').read_text(encoding='utf-8-sig')
         methods = extracted_methods(controller, ('logRetryOutcome', 'buildPendingAnalysisDetails'))
         methods = re.sub(r'\b(ElliotAllList|ElliotAll)\s*\*', r'\1 ', methods)
         source = API + diagnostics() + r'''

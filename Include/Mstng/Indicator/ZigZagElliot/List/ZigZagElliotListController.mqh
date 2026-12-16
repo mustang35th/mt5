@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -18,11 +19,11 @@
 #include <Mstng\Elliot\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetryDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertAllController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotListRetryDiagnostics.mqh>
-#include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>

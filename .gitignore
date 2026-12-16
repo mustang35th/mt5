@@ -41,6 +41,7 @@ Files/*.txt
 
 # tester/cache-like files
 Tester/
+!/Include/Mstng/Indicator/ZigZagElliot/Tester/
 Logs/
 
 # Windows

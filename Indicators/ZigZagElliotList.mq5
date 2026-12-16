@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.50"
@@ -14,8 +15,8 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotListController.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

@@ -40,8 +40,8 @@ public class CArrayLong {
 
 
 def progress_fixture():
-    progress = (DIRECTORY / 'ZigZagElliotTesterProgress.mqh').read_text(encoding='utf-8-sig')
-    counter = (DIRECTORY / 'ZigZagElliotTesterAlertCounter.mqh').read_text(encoding='utf-8-sig')
+    progress = (DIRECTORY / 'Tester/ZigZagElliotTesterProgress.mqh').read_text(encoding='utf-8-sig')
+    counter = (DIRECTORY / 'Tester/ZigZagElliotTesterAlertCounter.mqh').read_text(encoding='utf-8-sig')
     production = class_fixture(counter, 'ZigZagElliotTesterAlertCounter')
     production += class_fixture(progress, 'ZigZagElliotTesterProgress').replace(
         'ZigZagElliotTesterAlertCounter alertCounter;', 'ZigZagElliotTesterAlertCounter alertCounter=new ZigZagElliotTesterAlertCounter();')

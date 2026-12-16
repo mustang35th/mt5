@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                              ZigZagElliotListRetryDiagnostics.mqh |
+//|                             ZigZagElliotListRetryDiagnostics.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIGZAG_ELLIOT_LIST_RETRY_DIAGNOSTICS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LIST_RETRY_DIAGNOSTICS_MQH
 
