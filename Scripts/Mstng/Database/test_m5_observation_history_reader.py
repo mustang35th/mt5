@@ -160,7 +160,7 @@ def extracted_methods(source, names):
 
 
 def m5_bar_time_fixture():
-    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5BarTime.mqh"
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5BarTime.mqh"
     source = path.read_text(encoding="utf-8-sig")
     body = source[source.index("public:") + len("public:"):source.rindex("};")]
     body = body.replace("static ", "public static ").replace("const ", "").replace("datetime", "long")
@@ -169,7 +169,7 @@ def m5_bar_time_fixture():
 
 def resolve_refresh_intervals(code):
     """Use production M5 intervals in the C# fixture, leaving test expectations independent."""
-    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationRefreshInterval.mqh"
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationRefreshInterval.mqh"
     source = path.read_text(encoding="utf-8-sig")
     values = dict(re.findall(r"^const ulong (M5_OBSERVATION_\w+_MS) = (\d+);", source, re.M))
     return re.sub(r"\bM5_OBSERVATION_\w+_MS\b", lambda match: values[match[0]], code)
@@ -1227,7 +1227,7 @@ def saved_adapter_methods(names):
         values = extracted_methods(parent, ("fillValues",)).replace("ParentSource", "M5ObservationHistoryFrame")
         body += "\nstatic class ElliotPanelParentAdapter {\n" + values + "\n}\n"
     return body
-DISPLAY = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayController.mqh"
+DISPLAY = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayController.mqh"
 
 
 class M5ObservationDetailValueTests(unittest.TestCase):
@@ -1302,7 +1302,7 @@ public class StrengthJoinFixture {
         return "PASS "+checks+" strength join assertions";
     }
 '''
-        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
+        adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
             "applyStrengthPoint", "fillStrengthPeriod",
         )) + "\n}"
         output = run_csharp(adapted + m5_bar_time_fixture(), "[StrengthJoinFixture]::Run()\n")

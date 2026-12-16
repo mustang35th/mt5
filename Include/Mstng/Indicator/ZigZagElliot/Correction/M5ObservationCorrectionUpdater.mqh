@@ -9,10 +9,10 @@
 
 #include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadSource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationUpdateTiming.mqh>
 
 /**
  * 保存M5観測の取得方法に応じて補正DBの照合範囲と既存結果の再利用可否を決定する。

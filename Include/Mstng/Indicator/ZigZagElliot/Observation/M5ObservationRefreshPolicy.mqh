@@ -10,8 +10,8 @@
 #include <Mstng\Database\Query\M5ObservationReuseRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshInterval.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /** 可視範囲の確認後に表示側で実行する処理。 */

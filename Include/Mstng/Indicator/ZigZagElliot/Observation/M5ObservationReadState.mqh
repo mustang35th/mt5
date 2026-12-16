@@ -1,5 +1,5 @@
 ﻿//+------------------------------------------------------------------+
-//|                                      M5ObservationReadState.mqh |
+//|                                       M5ObservationReadState.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
@@ -7,8 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_STATE_MQH
 #define MSTNG_M5_OBSERVATION_READ_STATE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshInterval.mqh>
 
 /**
  * 保存M5観測の読込対象・試行時刻・正常反映済みDB情報を保持する。

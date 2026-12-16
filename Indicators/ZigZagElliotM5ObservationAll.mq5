@@ -15,7 +15,7 @@
 
 #include <Mstng\Draw\DrawH1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
 input group "01 保存先（M5専用DB）"

@@ -10,7 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\DrawChartViewCache.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationUpdateTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationUpdateTiming.mqh>
 
 /**
  * 保存観測の可視範囲と表示用M5枠を計算する。

@@ -144,7 +144,7 @@ process.stdout.write(JSON.stringify(results));
 class ObservationCollectorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = read("Indicator/ZigZagElliot/H1ElliotObservationAllController.mqh")
+        cls.source = read("Indicator/ZigZagElliot/Observation/H1ElliotObservationAllController.mqh")
         cls.capture = body(cls.source, "void capturePendingObservation(")
         cls.process = body(cls.source, "void processSymbol(")
         cls.drain = body(cls.source, "void drainSnapshotQueue()")
@@ -203,7 +203,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("fromAnchorTimeFrame = PERIOD_H1", self.source)
         self.assertIn(": observationProfile(fromAnchorTimeFrame)", self.source)
         self.assertNotRegex(self.source, r"static\s+ZigZagElliotObservationProfile")
-        wrapper = read("Indicator/ZigZagElliot/M5ElliotObservationAllController.mqh")
+        wrapper = read("Indicator/ZigZagElliot/Observation/M5ElliotObservationAllController.mqh")
         self.assertIn("H1ElliotObservationAllController(PERIOD_M5)", wrapper)
         self.assertNotIn("void execute", wrapper)
 
@@ -338,7 +338,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_last_successful_quality_survives_status_refresh(self):
         refresh = body(self.source, "void refreshStatus()")
         self.assertNotIn("symbolCaptureMetrics", refresh)
-        status = read("Indicator/ZigZagElliot/H1ElliotObservationAllStatus.mqh")
+        status = read("Indicator/ZigZagElliot/Observation/H1ElliotObservationAllStatus.mqh")
         self.assertIn("symbolCaptureMetrics[28]", status)
         self.assertIn("symbolCaptureMetricsBarTimes[28]", status)
 

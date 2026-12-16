@@ -7,7 +7,7 @@ from test_m5_observation_history_reader import ROOT, extracted_methods, method, 
 from test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 
 
-LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh'
+LOADER = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationStrengthLoader.mqh'
 
 
 class StrengthLoaderTests(unittest.TestCase):

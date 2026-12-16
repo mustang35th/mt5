@@ -24,9 +24,9 @@
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
-#include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationAllStatus.mqh>
-#include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationQueueItem.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationCycleTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationAllStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\ElliotHistoryPreparation.mqh>

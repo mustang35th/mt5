@@ -12,7 +12,7 @@ from test_auxiliary_update_schedule import schedule_class
 from test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
 
 
-DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayController.mqh'
+DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayController.mqh'
 READER = ROOT / 'Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh'
 
 
@@ -452,7 +452,7 @@ public class Fixture {
         fixture += 'const int ' + ','.join(f'{name}={i}' for i, name in enumerate(names)) + ';\n'
         fixture += rules.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
         fixture += observation_limit_fixture() + marker_symbol_fixture()
-        display_source = DISPLAY.with_name('ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
+        display_source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
         alerts = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'initialize'))
         initialize = method(source, 'initialize')
@@ -515,7 +515,7 @@ public class Fixture {
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
-        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'refreshHistory'))[1]
+        full_refresh = re.search(r'bool fullRefresh = ([\s\S]*?);', method((ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig'), 'refreshHistory'))[1]
         fixture += 'bool forceStrength(ulong nowTick,bool fromForce){return ' + full_refresh.replace('::', '.') + ';}\n'
         fixture += r'''
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}

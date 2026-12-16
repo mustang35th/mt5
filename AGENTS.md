@@ -23,7 +23,7 @@ Codexは、このファイルのルールを必ず守って作業してくださ
 ## ファイル先頭のコメント
 
 * `.mq5`・`.mqh` を新規作成するときは、ファイルの先頭に標準ヘッダーコメントを付けてください。既存ファイルを修正するときも先頭を確認し、ヘッダーがない場合は追記してください。
-* 標準ヘッダーは [M5ObservationDataLoader.mqh](Include/Mstng/Indicator/ZigZagElliot/M5ObservationDataLoader.mqh) の先頭5行を見本に、実際のファイル名・著作権表記・URLを記載してください。右端を揃え、ヘッダーの後に空行を1行入れてください。
+* 標準ヘッダーは [M5ObservationDataLoader.mqh](Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDataLoader.mqh) の先頭5行を見本に、実際のファイル名・著作権表記・URLを記載してください。右端を揃え、ヘッダーの後に空行を1行入れてください。
 * 自動生成するファイルは、再生成してもヘッダーが残るように生成スクリプト側で出力してください。
 * 変更後は、ヘッダーの重複がなく、記載したファイル名が実際の名前と一致することを確認してください。
 

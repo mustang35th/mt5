@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.06"
@@ -13,7 +14,7 @@
 #property indicator_type1   DRAW_NONE
 
 #include <Mstng\Draw\DrawH1ElliotObservationAllStatus.mqh>
-#include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /** 観測データベースファイル名。 */

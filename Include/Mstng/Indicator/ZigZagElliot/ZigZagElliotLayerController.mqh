@@ -9,7 +9,7 @@
 
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
 

@@ -11,7 +11,7 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>
 
 /**
  * 通常版の共通パネル操作と保存マーカーのクリックを振り分ける。

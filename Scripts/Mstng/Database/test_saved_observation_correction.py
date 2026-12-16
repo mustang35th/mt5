@@ -293,7 +293,7 @@ public class Lookup {
         path = ROOT/'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationSavedCorrection.mqh'
         source = path.read_text(encoding='utf-8-sig')
         update = panel.syntax(method(source, 'update'))
-        builder = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
+        builder = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
         comparison = observation.extracted_methods(builder, ('prepare', 'databaseError', 'waitingVerification', 'applyReadResult'))
         comparison = comparison.replace('(ENUM_TIMEFRAMES)', '(int)')
         state = path.with_name('M5ObservationCorrectionCacheState.mqh').read_text(encoding='utf-8-sig')

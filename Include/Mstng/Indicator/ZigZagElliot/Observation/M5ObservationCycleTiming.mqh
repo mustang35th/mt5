@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                     M5ObservationCycleTiming.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_CYCLE_TIMING_MQH
 #define MSTNG_M5_OBSERVATION_CYCLE_TIMING_MQH
 

@@ -7,10 +7,10 @@
 #ifndef MSTNG_M5_OBSERVATION_DISPLAY_UPDATE_MQH
 #define MSTNG_M5_OBSERVATION_DISPLAY_UPDATE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayStatus.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\M5ObservationRefreshPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRecordUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationRefreshPolicy.mqh>
 
 /**
  * 保存観測の表示足を準備し、配列再利用と失敗時の再取得範囲を判定する。

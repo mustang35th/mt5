@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -11,7 +12,7 @@
 #define MSTNG_DRAW_H1_ELLIOT_OBSERVATION_ALL_STATUS_MQH
 
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationAllStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**

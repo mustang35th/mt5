@@ -9,7 +9,7 @@ from test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, 
 class M5ObservationH1Tests(unittest.TestCase):
     def test_visible_range_limits_and_invalid_chart_history(self):
         from test_m5_observation_history_reader import method
-        path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayRange.mqh"
+        path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayRange.mqh"
         body = direct_view_reads(method(path.read_text(encoding="utf-8-sig"), "getVisibleRange")).replace("datetime", "long").replace("NULL", "null")
         fixture = r'''
 using System;
@@ -166,7 +166,7 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
 
     def test_h1_slots_use_h1_series_and_exclude_unknown_future(self):
-        controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayRange.mqh"
+        controller = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/M5ObservationDisplayRange.mqh"
         methods = extracted_methods(controller.read_text(encoding="utf-8-sig"), ("copyDisplayBarTimes",))
         methods = methods.replace("public static int", "public int").replace("MarketContext fromMarketContext, ", "").replace("fromMarketContext", "this.marketContext")
         methods = methods.replace("long[] fromTimes", "ref long[] fromTimes")

@@ -34,7 +34,7 @@ def draw_timing_class():
 
 class ObservationTimingTests(unittest.TestCase):
     def test_breakdown_early_exit_reset_and_log_throttle(self):
-        timing = csharp_class(DIRECTORY / 'M5ObservationUpdateTiming.mqh', 'M5ObservationUpdateTiming')
+        timing = csharp_class(DIRECTORY / 'Observation/M5ObservationUpdateTiming.mqh', 'M5ObservationUpdateTiming')
         timing = timing.replace('M5ObservationTimingPhase', 'int')
         timing = timing.replace('ulong elapsed[observationPhaseCount];', 'ulong[] elapsed=new ulong[observationPhaseCount];')
         timing = timing.replace('(int)this.viewChanged', 'Convert.ToInt32(this.viewChanged)')

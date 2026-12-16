@@ -3,13 +3,14 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_ZZE_M5_OBSERVATION_ALL_CONTROLLER_MQH
 #define MSTNG_ZZE_M5_OBSERVATION_ALL_CONTROLLER_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\H1ElliotObservationAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1ElliotObservationAllController.mqh>
 
 /**
  * 全28通貨M5観測の固定Profileを選択する薄い入口クラス。

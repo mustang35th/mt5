@@ -7,7 +7,7 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
 #define MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\M5BarTime.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**

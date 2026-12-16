@@ -116,7 +116,7 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
 
     def test_saved_display_time_frames(self):
-        observations = (DIRECTORY / 'M5ObservationDisplayController.mqh').read_text(encoding='utf-8-sig')
+        observations = (DIRECTORY / 'Observation/M5ObservationDisplayController.mqh').read_text(encoding='utf-8-sig')
         validate = method(observations, 'validateSettings').replace('ZigZagElliotConfig::supportsM5ObservationDisplay', 'observations')
         config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''

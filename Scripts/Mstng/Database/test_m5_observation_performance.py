@@ -20,8 +20,8 @@ def read(path):
 
 class ObservationPerformanceTest(unittest.TestCase):
     def test_cycle_includes_display_and_separates_writes(self):
-        control = read(IND / "H1ElliotObservationAllController.mqh")
-        timing = read(IND / "M5ObservationCycleTiming.mqh")
+        control = read(IND / "Observation/H1ElliotObservationAllController.mqh")
+        timing = read(IND / "Observation/M5ObservationCycleTiming.mqh")
         indicator = read(ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5")
         self.assertLess(indicator.index("gObservationStatusView.draw("), indicator.index("finishM5Cycle("))
         for name in ("history", "analysis", "snapshot", "correction", "save", "verify", "correctionSave"):
@@ -124,7 +124,7 @@ public struct Metrics {
 """, "[Row]::Check()")
 
     def test_analysis_lifetime_is_per_symbol_and_empty_while_in_use(self):
-        src = read(IND / "H1ElliotObservationAllController.mqh")
+        src = read(IND / "Observation/H1ElliotObservationAllController.mqh")
         methods = src[src.index("    ElliotAll *acquireAnalysis("):]
         methods = methods[:methods.index("\n    }", methods.index("    void recycleAnalysis(")) + 6]
         methods = methods.replace("const int", "int").replace("ElliotAll *", "ElliotAll ").replace("&fromContext", "fromContext")
