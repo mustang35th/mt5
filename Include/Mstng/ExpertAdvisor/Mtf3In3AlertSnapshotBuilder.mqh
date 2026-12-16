@@ -441,39 +441,43 @@ private:
 
         CurrencyStrengthExecutionInfo executionInfo =
             fromElliotAll.currencyStrengthExecutionInfo;
-        CurrencyStrengthPairRankInfo pairRankInfo =
-            executionInfo.pairRankInfo;
-
         Mtf3In3H1ElliotStructureDecision structureDecision;
         Mtf3In3H1ElliotStructureResult structureResult;
         structureDecision.evaluate(fromElliotAll, structureResult);
 
-        string side = getSide(fromResult.isBuy);
+        fillBasicInfo(fromElliotAll, fromResult.isBuy, fromRunUid, fromMagicNumber,
+            fromCurrentBarTime, fromSignalReferencePointTime, fromEntity);
+        fillEntryResult(fromResult, fromEntity);
+        fillDirectionConfirmation(fromResult, structureResult, fromEntity);
+        fillCurrencyStrength(fromElliotAll, executionInfo, fromEntity);
+        fillRiskInfo(fromElliotAll, fromResult.isBuy, fromEntity);
+        fillAlertMessage(fromElliotAll, fromResult, executionInfo, fromAlertText, fromEntity);
+
+        fromEntity.createdAt = fromCreatedAt;
+        fromEntity.createdAtText = formatDateTime(fromCreatedAt);
+
+        return true;
+    }
+
+    /**
+     * 識別子・時刻・銘柄と売買方向を設定する。
+     */
+    static void fillBasicInfo(
+        ElliotAll *fromElliotAll,
+        const bool fromIsBuy,
+        const string fromRunUid,
+        const ulong fromMagicNumber,
+        const datetime fromCurrentBarTime,
+        const datetime fromSignalReferencePointTime,
+        ZigZagElliotAlertEntity &fromEntity
+    ) {
+        string side = getSide(fromIsBuy);
         string marketSignalKey = createMarketSignalKey(
             fromElliotAll.marketContext,
             fromCurrentBarTime,
             fromSignalReferencePointTime,
             side
         );
-
-        double referencePrice = fromElliotAll.todayRate.bid;
-
-        if (fromResult.isBuy) {
-            referencePrice = fromElliotAll.todayRate.ask;
-        }
-
-        double stopLoss = fromElliotAll.lossCut.lc5;
-        bool isStopLossAvailable = referencePrice > 0.0
-            && stopLoss > 0.0;
-        double riskPips = 0.0;
-
-        if (isStopLossAvailable) {
-            riskPips = RateUtil::getDiffPips(
-                referencePrice,
-                stopLoss,
-                fromElliotAll.marketContext
-            );
-        }
 
         fromEntity.id = 0;
         fromEntity.runId = 0;
@@ -503,6 +507,15 @@ private:
         fromEntity.magicNumber = StringFormat("%I64u", fromMagicNumber);
         fromEntity.strategy = "MTF_3in3";
         fromEntity.side = side;
+    }
+
+    /**
+     * エントリー判定とEMA200乖離の結果を設定する。
+     */
+    static void fillEntryResult(
+        Mtf3In3AlertResult &fromResult,
+        ZigZagElliotAlertEntity &fromEntity
+    ) {
         fromEntity.isJudge = boolToInteger(fromResult.isJudge);
         fromEntity.signalCount = fromResult.signalCount;
         fromEntity.entryCount = fromResult.entryCount;
@@ -527,6 +540,16 @@ private:
         fromEntity.isEma200DistanceWithin = boolToInteger(
             fromResult.isEma200DistanceWithin
         );
+    }
+
+    /**
+     * 週足確認・H1方向整合とH1構造の評価結果を設定する。
+     */
+    static void fillDirectionConfirmation(
+        Mtf3In3AlertResult &fromResult,
+        Mtf3In3H1ElliotStructureResult &fromStructureResult,
+        ZigZagElliotAlertEntity &fromEntity
+    ) {
         fromEntity.w1ConfirmationMode = normalizeText(
             fromResult.w1ConfirmationMode
         );
@@ -575,23 +598,48 @@ private:
         fromEntity.isH1DirectionAlignmentPassed = boolToInteger(
             fromResult.isH1DirectionAlignmentPassed
         );
-        fromEntity.spreadPips = fromElliotAll.todayRate.spread;
+
+        fromEntity.h1StructureRank = normalizeText(
+            fromStructureResult.getRankLabel()
+        );
+        fromEntity.isH1StructureValid = boolToInteger(
+            fromStructureResult.isStructureValid
+        );
+        fromEntity.isH1StructureLate = boolToInteger(
+            fromStructureResult.isLate
+        );
+        fromEntity.isH1DirectionException = boolToInteger(
+            fromStructureResult.isDirectionException
+        );
+    }
+
+    /**
+     * 判定に使用した通貨強弱の取得状態と順位を設定する。
+     */
+    static void fillCurrencyStrength(
+        ElliotAll *fromElliotAll,
+        CurrencyStrengthExecutionInfo &fromExecutionInfo,
+        ZigZagElliotAlertEntity &fromEntity
+    ) {
+        CurrencyStrengthPairRankInfo pairRankInfo =
+            fromExecutionInfo.pairRankInfo;
+
         fromEntity.isCurrencyStrengthEnabled = boolToInteger(
             fromElliotAll.isCurrencyStrengthEntryFilterEnabled
         );
-        fromEntity.currencyStrengthStatus = (int)executionInfo.status;
+        fromEntity.currencyStrengthStatus = (int)fromExecutionInfo.status;
         fromEntity.isCurrencyStrengthAvailable = boolToInteger(
-            executionInfo.isAvailable()
+            fromExecutionInfo.isAvailable()
         );
         fromEntity.currencyStrengthCalculationVersion = normalizeText(
-            executionInfo.calculationVersion
+            fromExecutionInfo.calculationVersion
         );
         fromEntity.currencyStrengthRunId = pairRankInfo.runId;
         fromEntity.currencyStrengthSourceMode = normalizeText(
-            executionInfo.sourceMode
+            fromExecutionInfo.sourceMode
         );
         fromEntity.currencyStrengthTargetM5BarTime =
-            executionInfo.targetM5BarTime;
+            fromExecutionInfo.targetM5BarTime;
         fromEntity.currencyStrengthM5BarTime = pairRankInfo.m5BarTime;
         fromEntity.baseCurrency = normalizeText(pairRankInfo.baseCurrency);
         fromEntity.baseLongMediumRank =
@@ -606,50 +654,76 @@ private:
         fromEntity.quoteMediumShortRank =
             pairRankInfo.quoteMediumShortTermAverageRank;
         fromEntity.longMediumRankDifference =
-            executionInfo.getLongMediumRankDifference();
+            fromExecutionInfo.getLongMediumRankDifference();
         fromEntity.mediumShortRankDifference =
-            executionInfo.getMediumShortRankDifference();
+            fromExecutionInfo.getMediumShortRankDifference();
+    }
+
+    /**
+     * 売買方向別の基準価格と損切りまでの値幅を設定する。
+     */
+    static void fillRiskInfo(
+        ElliotAll *fromElliotAll,
+        const bool fromIsBuy,
+        ZigZagElliotAlertEntity &fromEntity
+    ) {
+        double referencePrice = fromElliotAll.todayRate.bid;
+
+        if (fromIsBuy) {
+            referencePrice = fromElliotAll.todayRate.ask;
+        }
+
+        double stopLoss = fromElliotAll.lossCut.lc5;
+        bool isStopLossAvailable = referencePrice > 0.0
+            && stopLoss > 0.0;
+        double riskPips = 0.0;
+
+        if (isStopLossAvailable) {
+            riskPips = RateUtil::getDiffPips(
+                referencePrice,
+                stopLoss,
+                fromElliotAll.marketContext
+            );
+        }
+
+        fromEntity.spreadPips = fromElliotAll.todayRate.spread;
         fromEntity.referencePrice = referencePrice;
         fromEntity.isStopLossAvailable = boolToInteger(
             isStopLossAvailable
         );
         fromEntity.stopLoss = stopLoss;
         fromEntity.riskPips = riskPips;
-        fromEntity.h1StructureRank = normalizeText(
-            structureResult.getRankLabel()
-        );
-        fromEntity.isH1StructureValid = boolToInteger(
-            structureResult.isStructureValid
-        );
-        fromEntity.isH1StructureLate = boolToInteger(
-            structureResult.isLate
-        );
-        fromEntity.isH1DirectionException = boolToInteger(
-            structureResult.isDirectionException
-        );
+    }
+
+    /**
+     * アラートの件名・通貨強弱を含む本文と分析CSVを設定する。
+     */
+    static void fillAlertMessage(
+        ElliotAll *fromElliotAll,
+        Mtf3In3AlertResult &fromResult,
+        CurrencyStrengthExecutionInfo &fromExecutionInfo,
+        const string fromAlertText,
+        ZigZagElliotAlertEntity &fromEntity
+    ) {
         fromEntity.alertTitle = normalizeText(fromElliotAll.mailTitile);
         fromEntity.alertText = normalizeText(fromAlertText);
-        if (executionInfo.longMediumGapDirectionFilterEnabled) {
-            fromEntity.alertText += "\n\n" + executionInfo.longMediumGapDirection.getTooltip();
+        if (fromExecutionInfo.longMediumGapDirectionFilterEnabled) {
+            fromEntity.alertText += "\n\n" + fromExecutionInfo.longMediumGapDirection.getTooltip();
             if (fromResult.isEntry && fromElliotAll.marketContext.timeFrame == PERIOD_M1
                     && fromElliotAll.isCurrencyStrengthEntryFilterEnabled
-                    && executionInfo.isM1LongMediumPullbackApplied(fromResult.isBuy)) {
-                fromEntity.alertText += "\n" + executionInfo.longMediumGapDirection.getM1LongMediumPullbackText();
+                    && fromExecutionInfo.isM1LongMediumPullbackApplied(fromResult.isBuy)) {
+                fromEntity.alertText += "\n" + fromExecutionInfo.longMediumGapDirection.getM1LongMediumPullbackText();
             }
         }
 
-        if (executionInfo.mediumShortGapDirectionFilterEnabled) {
-            fromEntity.alertText += "\n\n" + executionInfo.mediumShortGapDirection.getTooltip(false);
+        if (fromExecutionInfo.mediumShortGapDirectionFilterEnabled) {
+            fromEntity.alertText += "\n\n" + fromExecutionInfo.mediumShortGapDirection.getTooltip(false);
         }
 
         fromEntity.waveSummaryText = "";
         fromEntity.elliotCsvText = normalizeText(
             fromElliotAll.getCsv(true)
         );
-        fromEntity.createdAt = fromCreatedAt;
-        fromEntity.createdAtText = formatDateTime(fromCreatedAt);
-
-        return true;
     }
 
     /**
