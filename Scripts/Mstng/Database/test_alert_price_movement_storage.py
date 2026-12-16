@@ -30,6 +30,7 @@ MIGRATION = source("Database/Dao/ZigZagElliotAlertPriceMovementMigration.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
 MOVEMENT = source("ExpertAdvisor/ElliotPriceMovementSnapshotBuilder.mqh")
 BUILDER = source("ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh")
+HASH = source("ExpertAdvisor/Mtf3In3AlertSnapshotHash.mqh")
 TABLES = ("zigzag_elliot_alert_timeframes", "zigzag_elliot_alert_corrected_timeframes")
 FIELDS = {
     "is_price_movement_valid": "isPriceMovementValid",
@@ -282,7 +283,7 @@ class PriceMovementStorageTests(unittest.TestCase):
             for index, field in enumerate(parent, 53):
                 target = {53: "status", 58: "ratioStatus"}.get(index, "fromEntity." + field)
                 self.assertIn(f"(fromRequest, {index}, {target})", read)
-                self.assertIn("fromEntity." + field, method(BUILDER, "appendParentWaveHashValues"))
+                self.assertIn("fromEntity." + field, method(HASH, "appendParentWaveHashValues"))
                 if field != "parentRatioType":
                     self.assertIn("fromSource." + field, method(adapter, "fillFrame"))
 
