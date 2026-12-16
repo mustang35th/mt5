@@ -7,7 +7,7 @@ import type {
   ObservationDetailTimeFrame,
   ObservationNavigationItem,
 } from "../../api/types";
-import { TIME_FRAME_COMPARISON_COLUMN_GROUP_STORAGE_KEY } from "../../lib/timeFrameComparisonPreferences";
+import { TIME_FRAME_COMPARISON_COLUMN_GROUP_STORAGE_KEY } from "../../lib/preferences/timeFrameComparisonPreferences";
 import { ObservationDetailDrawer } from "./ObservationDetailDrawer";
 
 function jsonResponse(payload: unknown): Response {

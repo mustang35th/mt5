@@ -5,7 +5,7 @@ import {
   GRID_DENSITY_STORAGE_KEY,
   GRID_LAYOUT_STORAGE_KEY,
   writeGridColumnLayout,
-} from "../../lib/gridPreferences";
+} from "../../lib/preferences/gridPreferences";
 import {
   AlertTable,
   GRID_PINNED_LEFT_COLUMN_IDS,

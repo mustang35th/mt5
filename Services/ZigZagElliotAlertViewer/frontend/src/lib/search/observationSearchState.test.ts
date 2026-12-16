@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ObservationEmaSyncTimeFrame, ObservationSearchState } from "../api/types";
+import type { ObservationEmaSyncTimeFrame, ObservationSearchState } from "../../api/types";
 import {
   buildObservationSearchParams,
   DEFAULT_OBSERVATION_SEARCH_STATE,

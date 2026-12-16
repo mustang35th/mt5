@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import type { AlertCorrectionMetadata, AlertCorrectionResponse, AlertDetailResponse, AlertPoint, AlertTimeFrame } from "../../api/types";
-import { formatElliottLabel } from "../../lib/format";
-import { priceMovementLabel, priceMovementTooltip } from "../../lib/priceMovement";
-import { H4_FE_UNRESTRICTED_DESCRIPTION, H4_WAVE_UNRESTRICTED_DESCRIPTION, M5_MN1_AND_W1_EMA200_DESCRIPTION, isH4WaveRestrictionDisabled, isM15H4FeLimitDisabled, isM5Mn1AndW1Ema200Required } from "../../lib/h1EntryPolicy";
+import { formatElliottLabel } from "../../lib/format/format";
+import { priceMovementLabel, priceMovementTooltip } from "../../lib/signals/priceMovement";
+import { H4_FE_UNRESTRICTED_DESCRIPTION, H4_WAVE_UNRESTRICTED_DESCRIPTION, M5_MN1_AND_W1_EMA200_DESCRIPTION, isH4WaveRestrictionDisabled, isM15H4FeLimitDisabled, isM5Mn1AndW1Ema200Required } from "../../lib/signals/h1EntryPolicy";
 import { CurrencyStrengthSnapshotPanel } from "../strength/CurrencyStrengthSnapshotPanel";
 import { ElliottLabelText } from "../signals/ElliottLabelText";
 import { PriceMovementCell } from "../signals/PriceMovementCell";

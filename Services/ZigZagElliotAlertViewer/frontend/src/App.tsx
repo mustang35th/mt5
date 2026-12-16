@@ -35,20 +35,20 @@ import { M5ObservationView } from "./components/m5/M5ObservationView";
 import { Pagination } from "./components/common/Pagination";
 import { RefreshControls } from "./components/common/RefreshControls";
 import { SummaryCards } from "./components/alerts/SummaryCards";
-import { formatInteger } from "./lib/format";
+import { formatInteger } from "./lib/format/format";
 import {
   DEFAULT_REFRESH_INTERVAL_SECONDS,
   readRefreshInterval,
   type RefreshIntervalSeconds,
   writeRefreshInterval,
-} from "./lib/refreshSettings";
+} from "./lib/preferences/refreshSettings";
 import {
   buildSearchParams,
   DEFAULT_SEARCH_STATE,
   readSearchState,
   readViewerTab,
   replaceSearchUrl,
-} from "./lib/searchState";
+} from "./lib/search/searchState";
 
 const EMPTY_OPTIONS: OptionsResponse = {
   symbols: [],

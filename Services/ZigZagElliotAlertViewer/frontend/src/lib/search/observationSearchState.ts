@@ -6,7 +6,7 @@ import type {
   ObservationSort,
   ObservationSyncTimeFrame,
   SourceMode,
-} from "../api/types";
+} from "../../api/types";
 
 export const OBSERVATION_SYNC_TIME_FRAMES: readonly ObservationSyncTimeFrame[] = [
   "MN1",

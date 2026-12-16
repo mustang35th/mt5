@@ -1,9 +1,9 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { m5Api } from "../../api/m5Client";
 import type { M5DetailResponse, M5DisplayInterval, M5NavigationItem } from "../../api/m5Types";
-import { m5DisplayIntervalLabel } from "../../lib/m5ObservationSearchState";
-import { m5Direction, m5Number, m5Text, m5TimeFrameSlots } from "../../lib/m5TimeFrame";
-import { readM5Preference, writeM5Preference } from "../../lib/m5ObservationPreferences";
+import { m5DisplayIntervalLabel } from "../../lib/m5/m5ObservationSearchState";
+import { m5Direction, m5Number, m5Text, m5TimeFrameSlots } from "../../lib/m5/m5TimeFrame";
+import { readM5Preference, writeM5Preference } from "../../lib/m5/m5ObservationPreferences";
 import { M5CurrencyStrengthPanel } from "./M5CurrencyStrengthPanel";
 import { M5CaptureQuality } from "./M5CaptureQuality";
 import { M5TimeFrameComparison } from "./M5TimeFrameComparison";

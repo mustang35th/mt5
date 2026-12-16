@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { readViewerTab } from "./lib/searchState";
-import { DEFAULT_OBSERVATION_SEARCH_STATE, readObservationSearchState } from "./lib/observationSearchState";
+import { readViewerTab } from "./lib/search/searchState";
+import { DEFAULT_OBSERVATION_SEARCH_STATE, readObservationSearchState } from "./lib/search/observationSearchState";
 
 vi.mock("./components/ea/H1EaResultsView", () => ({ H1EaResultsView: ({ active }: { active: boolean }) => active ? <div>EA結果独立画面</div> : null }));
 vi.mock("./components/observation/H1ObservationView", () => ({ H1ObservationView: () => null }));

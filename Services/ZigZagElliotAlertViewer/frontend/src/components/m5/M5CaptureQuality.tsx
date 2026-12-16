@@ -1,6 +1,6 @@
 import type { M5CaptureMetrics, M5CaptureMetricsState, M5ObservationParent } from "../../api/m5Types";
-import { m5CaptureLag, m5CaptureWarnings, m5MetricLabel, m5MetricMissingReason, type M5MetricField } from "../../lib/m5CaptureQuality";
-import { m5Number, m5Text } from "../../lib/m5TimeFrame";
+import { m5CaptureLag, m5CaptureWarnings, m5MetricLabel, m5MetricMissingReason, type M5MetricField } from "../../lib/m5/m5CaptureQuality";
+import { m5Number, m5Text } from "../../lib/m5/m5TimeFrame";
 
 const FIELDS: Array<{ field: M5MetricField; label: string; description: string }> = [
   { field: "quote_tick_time_msc", label: "採用気配時刻（Server、ms）", description: "Spread計算に採用した気配の更新時刻。現在の気配ではありません。" },

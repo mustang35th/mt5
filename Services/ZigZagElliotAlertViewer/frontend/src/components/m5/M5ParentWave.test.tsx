@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { M5TimeFrame } from "../../api/m5Types";
-import { M5_TIME_FRAMES } from "../../lib/m5TimeFrame";
-import { m5ParentPips, m5ParentRatio, m5ParentWaveLabel } from "../../lib/m5ParentWave";
+import { M5_TIME_FRAMES } from "../../lib/m5/m5TimeFrame";
+import { m5ParentPips, m5ParentRatio, m5ParentWaveLabel } from "../../lib/m5/m5ParentWave";
 import { M5TimeFrameComparison } from "./M5TimeFrameComparison";
 import { M5TimeFrameSnapshotGrid } from "./M5TimeFrameSnapshotGrid";
 

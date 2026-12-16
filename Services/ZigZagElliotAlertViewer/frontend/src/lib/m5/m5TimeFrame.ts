@@ -1,5 +1,5 @@
-import type { M5TimeFrame } from "../api/m5Types";
-import { formatElliottLabel } from "./format";
+import type { M5TimeFrame } from "../../api/m5Types";
+import { formatElliottLabel } from "../format/format";
 
 export const M5_TIME_FRAMES = [
   { id: 49153, label: "MN1" }, { id: 32769, label: "W1" },

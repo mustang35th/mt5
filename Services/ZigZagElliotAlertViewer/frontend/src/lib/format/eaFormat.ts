@@ -1,4 +1,4 @@
-import type { EaValue } from "../api/eaTypes";
+import type { EaValue } from "../../api/eaTypes";
 
 /** MT5 server timestamps encode broker calendar fields; do not convert them to the browser timezone. */
 export function eaTime(value: number | null | undefined, milliseconds = false): string {

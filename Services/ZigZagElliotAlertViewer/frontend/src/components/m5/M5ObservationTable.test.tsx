@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { M5ObservationItem } from "../../api/m5Types";
 import type { PriceMovementSnapshot } from "../../api/types";
-import { M5_DENSITY_KEY, M5_LAYOUT_KEY } from "../../lib/m5ObservationPreferences";
-import { M5_TIME_FRAMES } from "../../lib/m5TimeFrame";
+import { M5_DENSITY_KEY, M5_LAYOUT_KEY } from "../../lib/m5/m5ObservationPreferences";
+import { M5_TIME_FRAMES } from "../../lib/m5/m5TimeFrame";
 import { M5ObservationTable } from "./M5ObservationTable";
 
 function observation(id = 1, symbol = "EURUSD"): M5ObservationItem {

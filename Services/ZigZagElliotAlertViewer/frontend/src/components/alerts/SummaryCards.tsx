@@ -1,5 +1,5 @@
 import type { SummaryResponse } from "../../api/types";
-import { formatInteger } from "../../lib/format";
+import { formatInteger } from "../../lib/format/format";
 
 interface SummaryCardsProps {
   summary: SummaryResponse | null;

@@ -1,6 +1,6 @@
 import type { M5CurrencyStrength } from "../../api/m5Types";
-import { m5Number } from "../../lib/m5TimeFrame";
-import { m5StoredServerTime } from "../../lib/m5CaptureQuality";
+import { m5Number } from "../../lib/m5/m5TimeFrame";
+import { m5StoredServerTime } from "../../lib/m5/m5CaptureQuality";
 import "./M5CurrencyStrengthPanel.css";
 
 const HELP = "観測と同じM5開始時刻・実行モード・サーバー・口座の完全集計を参照。\n長中期：MN1・W1・D1・H4・H1\n中短期：D1・H4・H1・M15・M5\n順位は小さいほど強い。順位差＝右通貨順位−左通貨順位。\n＋はBUY、−はSELL、0は同順位。\nエントリー判定ではなく、別DBを参照した参考情報です。";

@@ -1,5 +1,5 @@
 import type { AlertListItem } from "../../api/types";
-import { formatNumber } from "../../lib/format";
+import { formatNumber } from "../../lib/format/format";
 
 /**
  * 保存した対象足のEMA200距離を、エントリー可否とは別の参考値として表示する。

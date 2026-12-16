@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { m5Api } from "../../api/m5Client";
 import type { M5DetailResponse } from "../../api/m5Types";
 import type { PriceMovementSnapshot } from "../../api/types";
-import { M5_TIME_FRAMES } from "../../lib/m5TimeFrame";
-import { TIME_FRAME_COMPARISON_COLUMN_GROUP_STORAGE_KEY } from "../../lib/timeFrameComparisonPreferences";
+import { M5_TIME_FRAMES } from "../../lib/m5/m5TimeFrame";
+import { TIME_FRAME_COMPARISON_COLUMN_GROUP_STORAGE_KEY } from "../../lib/preferences/timeFrameComparisonPreferences";
 import { M5ObservationDetailDrawer } from "./M5ObservationDetailDrawer";
 import { M5TimeFrameComparison } from "./M5TimeFrameComparison";
 

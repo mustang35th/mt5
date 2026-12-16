@@ -1,5 +1,5 @@
 import type { M5DisplayInterval, M5DetailResponse, M5ListResponse, M5Metadata, M5SearchState, M5SourceMode } from "./m5Types";
-import { buildM5SearchParams } from "../lib/m5ObservationSearchState";
+import { buildM5SearchParams } from "../lib/m5/m5ObservationSearchState";
 
 export class M5ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }

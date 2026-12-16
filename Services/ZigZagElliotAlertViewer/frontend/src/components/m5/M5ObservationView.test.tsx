@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { M5ListResponse, M5Metadata, M5SearchState } from "../../api/m5Types";
 import { m5Api } from "../../api/m5Client";
-import { M5_DISPLAY_INTERVAL_KEY } from "../../lib/m5ObservationPreferences";
+import { M5_DISPLAY_INTERVAL_KEY } from "../../lib/m5/m5ObservationPreferences";
 import { M5ObservationView } from "./M5ObservationView";
 
 vi.mock("../../api/m5Client", () => ({ m5Api: { metadata: vi.fn(), observations: vi.fn() } }));

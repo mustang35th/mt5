@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { readObservationSearchState, DEFAULT_OBSERVATION_SEARCH_STATE } from "./lib/observationSearchState";
-import { readViewerTab } from "./lib/searchState";
+import { readObservationSearchState, DEFAULT_OBSERVATION_SEARCH_STATE } from "./lib/search/observationSearchState";
+import { readViewerTab } from "./lib/search/searchState";
 
 vi.mock("./components/m5/M5ObservationView", () => ({
   M5ObservationView: ({ active }: { active: boolean }) => active ? <div>M5独立画面</div> : null,

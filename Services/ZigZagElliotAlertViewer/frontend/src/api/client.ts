@@ -16,8 +16,8 @@ import type {
   SummaryResponse,
   TimeFramesResponse,
 } from "./types";
-import { buildObservationSearchParams } from "../lib/observationSearchState";
-import { buildSearchParams } from "../lib/searchState";
+import { buildObservationSearchParams } from "../lib/search/observationSearchState";
+import { buildSearchParams } from "../lib/search/searchState";
 
 export class ApiError extends Error {}
 

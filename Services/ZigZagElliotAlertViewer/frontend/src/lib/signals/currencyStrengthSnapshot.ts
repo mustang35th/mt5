@@ -1,4 +1,4 @@
-import type { AlertDetail } from "../api/types";
+import type { AlertDetail } from "../../api/types";
 
 export type CurrencyStrengthEntryUsage = "使用" | "参考" | "不明";
 export type CurrencyStrengthJudgement = "OK" | "NG" | "参考" | "不明";

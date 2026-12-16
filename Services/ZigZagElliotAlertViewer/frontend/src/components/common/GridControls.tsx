@@ -7,7 +7,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from "@mui/material";
-import type { GridDensity } from "../../lib/gridPreferences";
+import type { GridDensity } from "../../lib/preferences/gridPreferences";
 
 export interface GridColumnOption {
   colId: string;

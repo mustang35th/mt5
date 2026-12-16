@@ -12,13 +12,13 @@ import type {
   ObservationSummaryResponse,
   RunItem,
 } from "../../api/types";
-import { formatInteger } from "../../lib/format";
+import { formatInteger } from "../../lib/format/format";
 import {
   DEFAULT_OBSERVATION_SEARCH_STATE,
   readObservationSearchState,
   replaceObservationSearchUrl,
-} from "../../lib/observationSearchState";
-import type { RefreshIntervalSeconds } from "../../lib/refreshSettings";
+} from "../../lib/search/observationSearchState";
+import type { RefreshIntervalSeconds } from "../../lib/preferences/refreshSettings";
 import { AppliedConditionSummary } from "../alerts/AppliedConditionSummary";
 import { FilterVisibilityToggle } from "../alerts/FilterVisibilityToggle";
 import {

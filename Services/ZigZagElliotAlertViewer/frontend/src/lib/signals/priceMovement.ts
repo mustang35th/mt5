@@ -1,5 +1,5 @@
-import type { PriceMovementSnapshot } from "../api/types";
-import { formatNumber } from "./format";
+import type { PriceMovementSnapshot } from "../../api/types";
+import { formatNumber } from "../format/format";
 
 type Snapshot = PriceMovementSnapshot | null | undefined;
 interface MovementDisplay {

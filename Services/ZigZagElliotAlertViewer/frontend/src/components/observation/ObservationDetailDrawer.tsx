@@ -15,7 +15,7 @@ import {
   formatNumber,
   formatSignedNumber,
   sideClass,
-} from "../../lib/format";
+} from "../../lib/format/format";
 import { ElliottLabelText } from "../signals/ElliottLabelText";
 import { Ema200SignalBadge } from "../signals/Ema200SignalBadge";
 import { GmoTargetBadge } from "../signals/GmoTargetBadge";

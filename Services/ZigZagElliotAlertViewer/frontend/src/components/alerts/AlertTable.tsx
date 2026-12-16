@@ -19,7 +19,7 @@ import {
 import { AgGridReact, type CustomHeaderProps } from "ag-grid-react";
 import { useMediaQuery } from "@mui/material";
 import type { AlertAnalysisTimeFrame, AlertListItem, AlertSort, SortOrder } from "../../api/types";
-import { displayValue, elliottDirectionSymbol, formatElliottLabel, formatNumber, sideClass } from "../../lib/format";
+import { displayValue, elliottDirectionSymbol, formatElliottLabel, formatNumber, sideClass } from "../../lib/format/format";
 import {
   clearGridColumnLayout,
   type GridColumnLayoutItem,
@@ -28,7 +28,7 @@ import {
   readGridDensity,
   writeGridColumnLayout,
   writeGridDensity,
-} from "../../lib/gridPreferences";
+} from "../../lib/preferences/gridPreferences";
 import { Ema200SignalBadge } from "../signals/Ema200SignalBadge";
 import { CurrencyStrengthCell } from "../strength/CurrencyStrengthCell";
 import { Ema200DistanceCell } from "../signals/Ema200DistanceCell";

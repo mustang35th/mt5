@@ -3,7 +3,7 @@ import {
   isRefreshIntervalSeconds,
   REFRESH_INTERVAL_OPTIONS,
   type RefreshIntervalSeconds,
-} from "../../lib/refreshSettings";
+} from "../../lib/preferences/refreshSettings";
 
 interface RefreshControlsProps {
   intervalSeconds: RefreshIntervalSeconds;

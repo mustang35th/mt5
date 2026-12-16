@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AlertCorrectionMetadata, AlertCorrectionResponse, AlertDetailResponse, AlertTimeFrame } from "../../api/types";
 import { AlertDetailDrawer } from "./AlertDetailDrawer";
-import { DEFAULT_SEARCH_STATE } from "../../lib/searchState";
+import { DEFAULT_SEARCH_STATE } from "../../lib/search/searchState";
 
 function jsonResponse(payload: unknown): Response {
   return {

@@ -1,10 +1,10 @@
 import type { AlertDetail } from "../../api/types";
-import { formatSignedNumber } from "../../lib/format";
+import { formatSignedNumber } from "../../lib/format/format";
 import {
   evaluateCurrencyStrengthSnapshot,
   formatCurrencyStrengthM5Time,
   type CurrencyStrengthPeriodSnapshot,
-} from "../../lib/currencyStrengthSnapshot";
+} from "../../lib/signals/currencyStrengthSnapshot";
 
 interface CurrencyStrengthSnapshotPanelProps {
   alert: AlertDetail;

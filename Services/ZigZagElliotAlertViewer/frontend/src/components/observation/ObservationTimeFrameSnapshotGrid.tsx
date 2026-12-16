@@ -29,8 +29,8 @@ import {
   formatNumber,
   formatSignedNumber,
   sideClass,
-} from "../../lib/format";
-import { priceMovementLabel } from "../../lib/priceMovement";
+} from "../../lib/format/format";
+import { priceMovementLabel } from "../../lib/signals/priceMovement";
 import {
   clearTimeFrameComparisonColumnGroupState,
   defaultTimeFrameComparisonColumnGroupState,
@@ -39,7 +39,7 @@ import {
   type TimeFrameComparisonColumnGroupId,
   type TimeFrameComparisonColumnGroupState,
   writeTimeFrameComparisonColumnGroupState,
-} from "../../lib/timeFrameComparisonPreferences";
+} from "../../lib/preferences/timeFrameComparisonPreferences";
 import { ElliottLabelText } from "../signals/ElliottLabelText";
 import { Ema200SignalBadge } from "../signals/Ema200SignalBadge";
 import { PriceMovementCell } from "../signals/PriceMovementCell";

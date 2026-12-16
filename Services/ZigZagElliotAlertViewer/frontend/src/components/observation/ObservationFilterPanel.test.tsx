@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ObservationSearchState } from "../../api/types";
-import { DEFAULT_OBSERVATION_SEARCH_STATE } from "../../lib/observationSearchState";
+import { DEFAULT_OBSERVATION_SEARCH_STATE } from "../../lib/search/observationSearchState";
 import {
   hasObservationUnappliedChanges,
   observationFilterSummary,

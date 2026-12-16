@@ -1,4 +1,4 @@
-import { elliottOriginalSuffix } from "../../lib/format";
+import { elliottOriginalSuffix } from "../../lib/format/format";
 import "./ElliottLabelText.css";
 
 interface Props {

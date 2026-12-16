@@ -1,4 +1,4 @@
-import type { M5ParentWaveSnapshot } from "../lib/m5ParentWave";
+import type { M5ParentWaveSnapshot } from "../lib/m5/m5ParentWave";
 import type { ObservationDetailTimeFrame, ObservationListItem, PriceMovementSnapshot, RunItem } from "./types";
 
 export type M5SourceMode = "TESTER" | "LIVE";

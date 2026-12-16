@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { eaApi, EaApiError } from "../../api/eaClient";
 import type { EaMetadata, EaSamplesResponse, EaSession, EaSummary, EaTradeDetail, EaTradeSearch, EaTradesResponse } from "../../api/eaTypes";
-import { eaMoney, eaNumber, eaState, eaTime, eaTone } from "../../lib/eaFormat";
+import { eaMoney, eaNumber, eaState, eaTime, eaTone } from "../../lib/format/eaFormat";
 import { H1EaChart } from "./H1EaChart";
 import { EaDirection, H1EaTradeDetail } from "./H1EaTradeDetail";
 import { Pagination } from "../common/Pagination";

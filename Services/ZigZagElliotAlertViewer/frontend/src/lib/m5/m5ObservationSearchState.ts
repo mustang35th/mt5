@@ -1,5 +1,5 @@
 import { M5_DISPLAY_INTERVAL_KEY, readM5Preference } from "./m5ObservationPreferences";
-import type { M5DisplayInterval, M5SearchState } from "../api/m5Types";
+import type { M5DisplayInterval, M5SearchState } from "../../api/m5Types";
 
 export const DEFAULT_M5_SEARCH: M5SearchState = {
   sourceMode: "TESTER", runId: null, databaseKey: "", symbol: "", from: "", to: "", jstTime: "",

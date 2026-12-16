@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { PriceMovementSnapshot } from "../../api/types";
-import { priceMovementLabel, priceMovementTooltip } from "../../lib/priceMovement";
+import { priceMovementLabel, priceMovementTooltip } from "../../lib/signals/priceMovement";
 import { PriceMovementCell } from "./PriceMovementCell";
 
 const saved: PriceMovementSnapshot = {

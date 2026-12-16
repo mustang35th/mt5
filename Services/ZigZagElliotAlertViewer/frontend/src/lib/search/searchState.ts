@@ -7,7 +7,7 @@ import type {
   ViewerTab,
   W1ConfirmationMode,
   W1ConfirmationState,
-} from "../api/types";
+} from "../../api/types";
 
 export const DEFAULT_SEARCH_STATE: SearchState = {
   sourceMode: "LIVE",

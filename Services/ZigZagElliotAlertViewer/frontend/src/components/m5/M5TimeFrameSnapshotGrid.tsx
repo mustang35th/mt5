@@ -1,9 +1,9 @@
-import { m5ParentWaveLabel, m5ParentRatio, m5ParentPips, m5ParentTime, m5ParentPrice, m5ParentTooltip, parentWaveExplanation } from "../../lib/m5ParentWave";
+import { m5ParentWaveLabel, m5ParentRatio, m5ParentPips, m5ParentTime, m5ParentPrice, m5ParentTooltip, parentWaveExplanation } from "../../lib/m5/m5ParentWave";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { M5TimeFrame } from "../../api/m5Types";
-import { m5StoredServerTime } from "../../lib/m5CaptureQuality";
-import { m5Boolean, m5DepthLabel, m5Direction, m5EmaLabel, m5FibonacciLabel, m5FlagLabel, m5Number, m5PreviousMotiveSubLabel, m5Text, m5TimeFrameSlots, m5WaveLabel } from "../../lib/m5TimeFrame";
-import { priceMovementLabel } from "../../lib/priceMovement";
+import { m5StoredServerTime } from "../../lib/m5/m5CaptureQuality";
+import { m5Boolean, m5DepthLabel, m5Direction, m5EmaLabel, m5FibonacciLabel, m5FlagLabel, m5Number, m5PreviousMotiveSubLabel, m5Text, m5TimeFrameSlots, m5WaveLabel } from "../../lib/m5/m5TimeFrame";
+import { priceMovementLabel } from "../../lib/signals/priceMovement";
 import { ElliottLabelText } from "../signals/ElliottLabelText";
 import { PriceMovementCell } from "../signals/PriceMovementCell";
 import "./M5TimeFrameSnapshotGrid.css";

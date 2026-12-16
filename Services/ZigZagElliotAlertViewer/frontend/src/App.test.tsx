@@ -5,8 +5,8 @@ import {
   defaultObservationAnalysisInputHash,
   observationProfileMatchesSearch,
 } from "./components/observation/ObservationFilterPanel";
-import { DEFAULT_OBSERVATION_SEARCH_STATE } from "./lib/observationSearchState";
-import { REFRESH_INTERVAL_STORAGE_KEY } from "./lib/refreshSettings";
+import { DEFAULT_OBSERVATION_SEARCH_STATE } from "./lib/search/observationSearchState";
+import { REFRESH_INTERVAL_STORAGE_KEY } from "./lib/preferences/refreshSettings";
 
 function jsonResponse(payload: unknown): Response {
   return {

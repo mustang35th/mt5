@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { EaRecord, EaTradeDetail, EaValue } from "../../api/eaTypes";
-import { eaMoney, eaNumber, eaTime, eaTone, eaValue } from "../../lib/eaFormat";
+import { eaMoney, eaNumber, eaTime, eaTone, eaValue } from "../../lib/format/eaFormat";
 
 export function EaDirection({ value }: { value: EaValue | undefined }) {
   return <span className={value === "BUY" ? "ea-buy" : value === "SELL" ? "ea-sell" : ""}>{eaValue(value)}</span>;

@@ -3,9 +3,9 @@ import type {
   AlertDetail,
   ObservationDetailTimeFrame,
 } from "../../api/types";
-import { evaluateCurrencyStrengthSnapshot } from "../../lib/currencyStrengthSnapshot";
-import { formatNumber, formatSignedNumber } from "../../lib/format";
-import { H4_WAVE_UNRESTRICTED_DESCRIPTION, isH1H4WaveRestrictionDisabled } from "../../lib/h1EntryPolicy";
+import { evaluateCurrencyStrengthSnapshot } from "../../lib/signals/currencyStrengthSnapshot";
+import { formatNumber, formatSignedNumber } from "../../lib/format/format";
+import { H4_WAVE_UNRESTRICTED_DESCRIPTION, isH1H4WaveRestrictionDisabled } from "../../lib/signals/h1EntryPolicy";
 
 export type H1EntryCheckStatus = "OK" | "NG" | "参考" | "対象外" | "不明";
 

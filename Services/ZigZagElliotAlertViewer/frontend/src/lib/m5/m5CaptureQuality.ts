@@ -1,4 +1,4 @@
-import type { M5CaptureMetrics, M5CaptureMetricsState, M5ObservationParent } from "../api/m5Types";
+import type { M5CaptureMetrics, M5CaptureMetricsState, M5ObservationParent } from "../../api/m5Types";
 import { m5Number } from "./m5TimeFrame";
 
 export type M5MetricField = Exclude<keyof M5CaptureMetrics, "observation_id">;

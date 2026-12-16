@@ -285,7 +285,7 @@ M5の一覧・詳細APIは各時間足に`previous_motive_sub_elliot_index`を�
 | 設定保存 | `m5Observation.*`の独立した名前空間。列設定、比較列、表示密度、更新間隔をH1と混在させない |
 | URL／画面状態 | `tab=m5`とM5専用parserを使用。Run・観測IDは接続DB識別情報と結び付け、別DBへの切替時に詳細・キャッシュを破棄 |
 
-既存[ObservationDetailDrawer](../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationDetailDrawer.tsx)はH1 ENTRY CHECKを表示し、[ObservationTable](../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationTable.tsx)は5足・FULL判定を前提にする。[observationSearchState](../../Services/ZigZagElliotAlertViewer/frontend/src/lib/observationSearchState.ts)もH1の時刻・Episode条件を持つため、名前だけM5へ変える実装は行わない。
+既存[ObservationDetailDrawer](../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationDetailDrawer.tsx)はH1 ENTRY CHECKを表示し、[ObservationTable](../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationTable.tsx)は5足・FULL判定を前提にする。[observationSearchState](../../Services/ZigZagElliotAlertViewer/frontend/src/lib/search/observationSearchState.ts)もH1の時刻・Episode条件を持つため、名前だけM5へ変える実装は行わない。
 
 ## 7. 更新・性能・整合性の注意
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EaSample, EaSamplesResponse } from "../../api/eaTypes";
-import { eaMoney, eaNumber, eaTime } from "../../lib/eaFormat";
+import { eaMoney, eaNumber, eaTime } from "../../lib/format/eaFormat";
 
 type ChartMode = "equity" | "floating" | "positions";
 type SampleKey = "balance" | "equity" | "open_profit" | "positions";

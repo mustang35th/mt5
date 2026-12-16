@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AlertDetail } from "../../api/types";
-import { evaluateCurrencyStrengthSnapshot } from "../../lib/currencyStrengthSnapshot";
+import { evaluateCurrencyStrengthSnapshot } from "../../lib/signals/currencyStrengthSnapshot";
 import { CurrencyStrengthSnapshotPanel } from "./CurrencyStrengthSnapshotPanel";
 
 function alertSnapshot(

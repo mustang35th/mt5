@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { M5CaptureMetricsState, M5ObservationParent } from "../api/m5Types";
+import type { M5CaptureMetricsState, M5ObservationParent } from "../../api/m5Types";
 import { m5CaptureLag, m5CaptureSummary, m5CaptureWarnings, m5MetricLabel, m5StoredServerTime } from "./m5CaptureQuality";
 import { M5_TIME_FRAMES, m5Boolean, m5DepthLabel, m5Direction, m5EmaLabel, m5FibonacciLabel, m5Number, m5TimeFrameSlots, m5WaveLabel } from "./m5TimeFrame";
 

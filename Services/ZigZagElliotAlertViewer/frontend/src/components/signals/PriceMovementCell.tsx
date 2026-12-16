@@ -1,5 +1,5 @@
 import type { PriceMovementSnapshot } from "../../api/types";
-import { priceMovementClassName, priceMovementDetails, priceMovementLabel, priceMovementTooltip } from "../../lib/priceMovement";
+import { priceMovementClassName, priceMovementDetails, priceMovementLabel, priceMovementTooltip } from "../../lib/signals/priceMovement";
 import "./PriceMovementCell.css";
 
 interface PriceMovementCellProps {

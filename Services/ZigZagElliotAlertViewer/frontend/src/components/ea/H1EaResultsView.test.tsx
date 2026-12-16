@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eaApi } from "../../api/eaClient";
 import type { EaMetadata, EaSample, EaSamplesResponse, EaSession, EaSummary, EaTrade, EaTradeDetail, EaTradesResponse } from "../../api/eaTypes";
-import { eaTime } from "../../lib/eaFormat";
+import { eaTime } from "../../lib/format/eaFormat";
 import { eaChartPath, eaIsolatedPoints, H1EaChart } from "./H1EaChart";
 import { H1EaResultsView } from "./H1EaResultsView";
 

@@ -33,8 +33,8 @@ import {
   formatNumber,
   formatSignedNumber,
   sideClass,
-} from "../../lib/format";
-import { H4_FE_UNRESTRICTED_DESCRIPTION, H4_WAVE_UNRESTRICTED_DESCRIPTION, isH4WaveRestrictionDisabled, isM15H4FeLimitDisabled } from "../../lib/h1EntryPolicy";
+} from "../../lib/format/format";
+import { H4_FE_UNRESTRICTED_DESCRIPTION, H4_WAVE_UNRESTRICTED_DESCRIPTION, isH4WaveRestrictionDisabled, isM15H4FeLimitDisabled } from "../../lib/signals/h1EntryPolicy";
 import { CurrencyStrengthSnapshotPanel } from "../strength/CurrencyStrengthSnapshotPanel";
 import { ElliottLabelText } from "../signals/ElliottLabelText";
 import { Ema200SignalBadge } from "../signals/Ema200SignalBadge";

@@ -25,7 +25,7 @@ import {
   OBSERVATION_EMA_SYNC_TIME_FRAMES,
   OBSERVATION_JST_TIMES,
   OBSERVATION_SYNC_TIME_FRAMES,
-} from "../../lib/observationSearchState";
+} from "../../lib/search/observationSearchState";
 
 interface ObservationFilterPanelProps {
   value: ObservationSearchState;

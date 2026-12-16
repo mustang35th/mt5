@@ -3,7 +3,7 @@ import { getGridApi } from "ag-grid-community";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchState } from "../../api/types";
-import { DEFAULT_SEARCH_STATE } from "../../lib/searchState";
+import { DEFAULT_SEARCH_STATE } from "../../lib/search/searchState";
 import { AlertDetailDrawer } from "./AlertDetailDrawer";
 
 const previousLabel = "前のアラート（検索結果順）";

@@ -1,5 +1,5 @@
 /** Saved same-timeframe parent spans. Never reconstruct from current prices. */
-import type { M5TimeFrame } from "../api/m5Types";
+import type { M5TimeFrame } from "../../api/m5Types";
 import { m5StoredServerTime } from "./m5CaptureQuality";
 import { m5Number } from "./m5TimeFrame";
 

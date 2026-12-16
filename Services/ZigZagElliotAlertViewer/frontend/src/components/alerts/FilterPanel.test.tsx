@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { SearchState } from "../../api/types";
-import { DEFAULT_SEARCH_STATE } from "../../lib/searchState";
+import { DEFAULT_SEARCH_STATE } from "../../lib/search/searchState";
 import { FilterPanel, hasAlertUnappliedChanges } from "./FilterPanel";
 
 const OPTIONS = {

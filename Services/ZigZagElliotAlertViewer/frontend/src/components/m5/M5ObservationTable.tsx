@@ -4,11 +4,11 @@ import { ClientSideRowModelModule, ColumnApiModule, colorSchemeDarkBlue, themeQu
   type ColDef, type GridApi, type ICellRendererParams } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import type { M5ObservationItem, M5Sort } from "../../api/m5Types";
-import { m5CaptureSummary } from "../../lib/m5CaptureQuality";
-import { M5_TIME_FRAMES, m5Direction, m5EmaLabel, m5Number, m5TimeFrameSlots, m5WaveLabel } from "../../lib/m5TimeFrame";
+import { m5CaptureSummary } from "../../lib/m5/m5CaptureQuality";
+import { M5_TIME_FRAMES, m5Direction, m5EmaLabel, m5Number, m5TimeFrameSlots, m5WaveLabel } from "../../lib/m5/m5TimeFrame";
 import { M5_DENSITY_KEY, M5_LAYOUT_KEY, readM5Preference, validM5Layout, writeM5Preference,
-  type M5ColumnLayout } from "../../lib/m5ObservationPreferences";
-import { m5DateTime } from "../../lib/m5ObservationSearchState";
+  type M5ColumnLayout } from "../../lib/m5/m5ObservationPreferences";
+import { m5DateTime } from "../../lib/m5/m5ObservationSearchState";
 import { ElliottLabelText } from "../signals/ElliottLabelText";
 import { PriceMovementCell } from "../signals/PriceMovementCell";
 import "./M5Observation.css";
