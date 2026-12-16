@@ -1,7 +1,9 @@
 """Run production redraw scheduling and timer gates with a controlled clock."""
+import re
 import unittest
 
 from test_chart_view_cache import direct_view_reads
+from elliot_controller_fixture import delegate
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 from test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
@@ -387,7 +389,11 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             mapped = controller.replace("ElliotScheduledAnalysisResult ", "int ")
-            body = method(mapped, name).replace("NULL", "null").replace("::", ".")
+            body = method(mapped, name)
+            if name == "flushTimerDiagnostics":
+                body = delegate(body, "ElliotUpdateDiagnostics", name)
+                body = re.sub(r"logTimingDiagnostics\(([^,]+),[^;]+\);", r"logTimingDiagnostics(\1);", body)
+            body = body.replace("NULL", "null").replace("::", ".")
             body = body.replace("GetPointer(this.eventTiming)", "this.eventTiming")
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw"):

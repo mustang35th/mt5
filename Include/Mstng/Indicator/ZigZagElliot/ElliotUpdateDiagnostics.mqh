@@ -1,0 +1,114 @@
+﻿//+------------------------------------------------------------------+
+//|                                      ElliotUpdateDiagnostics.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_UPDATE_DIAGNOSTICS_MQH
+#define MSTNG_ELLIOT_UPDATE_DIAGNOSTICS_MQH
+
+#include <Mstng\Common\ProcessingTimeStats.mqh>
+#include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTesterProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
+#include <Mstng\Log\Logger.mqh>
+
+/**
+ * 通常版の分析時間・テスター進捗・タイマー診断の記録と出力を管理する。
+ */
+class ElliotUpdateDiagnostics {
+public:
+    /**
+     * 更新処理の所要時間と終了状態をチャートへ通知する。
+     * 通知後の統計・ラベル更新時間は計測に含めない。
+     *
+     * @param fromUpdate 実行元と計測開始時刻を含む今回の分析情報
+     * @param fromResult 分析更新の終了理由
+     * @return テスターに通知する待機・失敗理由。成功時は空文字列。
+     */
+    static string recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate,
+            const ElliotUpdateResult fromResult, ZigZagElliotTimingDiagnostics &fromDiagnostics,
+            UpdateTimingStats &fromStats, ElliotChartController *fromChart) {
+        ulong elapsedMicroseconds = GetMicrosecondCount() - fromUpdate.started;
+        bool succeeded = ElliotUpdateStatus::isSuccess(fromResult);
+        string state = ElliotUpdateStatus::getText(fromResult);
+
+        if (fromUpdate.source != analysisTester) {
+            fromDiagnostics.recordAttempt(fromUpdate.source, fromResult, elapsedMicroseconds);
+            fromStats.finishAttempt(
+                GetTickCount64(), elapsedMicroseconds, succeeded, state);
+        }
+
+        if (fromChart != NULL) {
+            fromChart.recordProcessingTime(processingAnalysis, elapsedMicroseconds, succeeded, state);
+        }
+
+        string reason = state;
+        if (succeeded) {
+            reason = "";
+        }
+
+        return reason;
+    }
+
+    /**
+     * 既存イベントの終了状態をINFOへ出力する。待機状態は表示だけで判定を変更しない。
+     */
+    static void logTesterProgress(const string fromReason, const bool fromTimerMode,
+            ElliotHistoryReadiness &fromHistory, const ZigZagElliotConfig &fromConfig,
+            CurrencyStrengthPairRankController *fromStrength, ZigZagElliotTesterProgress &fromProgress,
+            ElliotBarProcessingState &fromBars, Logger &fromLogger) {
+        if (fromTimerMode) {
+            return;
+        }
+
+        bool warmingUp = fromHistory.isWarmingUp();
+        bool ranksMissing = ZigZagElliotTesterProgress::needsRankStatus(fromReason, warmingUp,
+                fromConfig.currencyStrengthEnabled, fromConfig.currencyStrengthEntryFilterEnabled)
+            && fromStrength != NULL && !fromStrength.hasExactEntryRanks();
+        string reason = ZigZagElliotTesterProgress::resolveReason(fromReason, ranksMissing);
+        string message = fromProgress.update(GetTickCount64(), TimeCurrent(),
+            fromBars.getLastProcessedTime(), warmingUp, reason, fromHistory.getProgressDetails());
+        if (message != "") {
+            fromLogger.info(__FUNCTION__, message);
+        }
+    }
+
+    /**
+     * 今回の計測を確定してから、定期ログと遅延ログを順に出力する。
+     */
+    static void flushTimerDiagnostics(const ulong fromEndTick, const bool fromTimerMode,
+            ZigZagElliotTimingDiagnostics &fromDiagnostics, UpdateTimingStats &fromStats,
+            ElliotChartController *fromChart, Logger &fromLogger) {
+        logTimingDiagnostics(fromEndTick, fromTimerMode, fromDiagnostics, fromStats, fromChart, fromLogger);
+        fromChart.flushSlowOperationDiagnostics();
+    }
+
+private:
+    /**
+     * 完了Timerの診断を最大60秒に1回だけINFOへ記録する。
+     * gapは通常のタイマー待ち・診断ログ出力なども含み、純粋な他処理待ちとは区別する。
+     *
+     * @param fromCurrentTick 今回Timerの計測終了時刻
+     */
+    static void logTimingDiagnostics(const ulong fromCurrentTick, const bool fromTimerMode,
+            ZigZagElliotTimingDiagnostics &fromDiagnostics, UpdateTimingStats &fromStats,
+            ElliotChartController *fromChart, Logger &fromLogger) {
+        if (!fromDiagnostics.isDue(fromCurrentTick, fromTimerMode)) {
+            return;
+        }
+
+        ulong logStartMicroseconds = fromChart.startSlowOperation();
+        fromLogger.info(__FUNCTION__, fromDiagnostics.takeLog(fromCurrentTick, fromStats, ChartID()));
+        fromChart.completeSlowOperation(stageLogOutput, logStartMicroseconds);
+    }
+};
+
+#endif

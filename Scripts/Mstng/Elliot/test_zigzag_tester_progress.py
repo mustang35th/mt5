@@ -113,10 +113,11 @@ public class Test {
 
     def test_progress_reason_preserves_existing_status_and_skips_unneeded_rank_checks(self):
         controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-        report = method(controller, 'logTesterProgress')
-        self.assertIn('this.barProcessingState.getLastProcessedTime(), warmingUp, reason,', report)
+        report = method((DIRECTORY / 'ElliotUpdateDiagnostics.mqh').read_text(encoding='utf-8-sig'), 'logTesterProgress')
+        self.assertIn('fromBars.getLastProcessedTime(), warmingUp, reason,', report)
         reason = report[report.index('bool ranksMissing'):report.index('string message')]
         reason = reason.replace('NULL', 'null').replace('::', '.')
+        reason = reason.replace('fromStrength', 'this.currencyStrengthController').replace('fromConfig', 'this.config')
         production = progress_fixture()
         fixture = API + production + r'''
 public class Fixture {
@@ -157,8 +158,8 @@ public class Fixture {
         self.assertIn('this.logTesterProgress(reason);', method(controller, 'recordUpdateProcessingTime'))
         factory = (DIRECTORY / 'ZigZagElliotControllerFactory.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('fromAlert.setTesterProgress(GetPointer(fromTesterProgress));', method(factory, 'createAlertController'))
-        report = method(controller, 'logTesterProgress')
-        self.assertRegex(report, r'if\s*\(this.timerMode\)\s*\{\s*return;')
+        report = method((DIRECTORY / 'ElliotUpdateDiagnostics.mqh').read_text(encoding='utf-8-sig'), 'logTesterProgress')
+        self.assertRegex(report, r'if\s*\(fromTimerMode\)\s*\{\s*return;')
         self.assertIn('GetTickCount64()', report)
         self.assertNotIn('Database', report)
         execute = method(alert.replace('ElliotEntryBackgroundResult execute(', 'bool execute('), 'execute')

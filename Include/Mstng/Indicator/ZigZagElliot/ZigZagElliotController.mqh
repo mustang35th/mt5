@@ -32,6 +32,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotTimerAnalysis.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
@@ -653,24 +654,8 @@ private:
      * 今回の計測を確定してから、定期ログと遅延ログを順に出力する。
      */
     void flushTimerDiagnostics(const ulong fromEndTick) {
-        this.logTimingDiagnostics(fromEndTick);
-        this.chartController.flushSlowOperationDiagnostics();
-    }
-
-    /**
-     * 完了Timerの診断を最大60秒に1回だけINFOへ記録する。
-     * gapは通常のタイマー待ち・診断ログ出力なども含み、純粋な他処理待ちとは区別する。
-     *
-     * @param fromCurrentTick 今回Timerの計測終了時刻
-     */
-    void logTimingDiagnostics(ulong fromCurrentTick) {
-        if (!this.timingDiagnostics.isDue(fromCurrentTick, this.timerMode)) {
-            return;
-        }
-
-        ulong logStartMicroseconds = this.chartController.startSlowOperation();
-        this.logger.info(__FUNCTION__, this.timingDiagnostics.takeLog(fromCurrentTick, this.updateTimingStats, ChartID()));
-        this.chartController.completeSlowOperation(stageLogOutput, logStartMicroseconds);
+        ElliotUpdateDiagnostics::flushTimerDiagnostics(fromEndTick, this.timerMode, this.timingDiagnostics,
+            this.updateTimingStats, this.chartController, this.logger);
     }
 
     /**
@@ -835,25 +820,8 @@ private:
      * @param fromResult 分析更新の終了理由
      */
     void recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
-        ulong elapsedMicroseconds = GetMicrosecondCount() - fromUpdate.started;
-        bool succeeded = ElliotUpdateStatus::isSuccess(fromResult);
-        string state = ElliotUpdateStatus::getText(fromResult);
-
-        if (fromUpdate.source != analysisTester) {
-            this.timingDiagnostics.recordAttempt(fromUpdate.source, fromResult, elapsedMicroseconds);
-            this.updateTimingStats.finishAttempt(
-                GetTickCount64(), elapsedMicroseconds, succeeded, state);
-        }
-
-        if (this.chartController != NULL) {
-            this.chartController.recordProcessingTime(processingAnalysis, elapsedMicroseconds, succeeded, state);
-        }
-
-        string reason = state;
-        if (succeeded) {
-            reason = "";
-        }
-
+        string reason = ElliotUpdateDiagnostics::recordUpdateProcessingTime(fromUpdate, fromResult,
+            this.timingDiagnostics, this.updateTimingStats, this.chartController);
         this.logTesterProgress(reason);
     }
 
@@ -861,20 +829,8 @@ private:
      * 既存イベントの終了状態をINFOへ出力する。待機状態は表示だけで判定を変更しない。
      */
     void logTesterProgress(const string fromReason) {
-        if (this.timerMode) {
-            return;
-        }
-
-        bool warmingUp = this.historyReadiness.isWarmingUp();
-        bool ranksMissing = ZigZagElliotTesterProgress::needsRankStatus(fromReason, warmingUp,
-                this.config.currencyStrengthEnabled, this.config.currencyStrengthEntryFilterEnabled)
-            && this.currencyStrengthController != NULL && !this.currencyStrengthController.hasExactEntryRanks();
-        string reason = ZigZagElliotTesterProgress::resolveReason(fromReason, ranksMissing);
-        string message = this.testerProgress.update(GetTickCount64(), TimeCurrent(),
-            this.barProcessingState.getLastProcessedTime(), warmingUp, reason, this.historyReadiness.getProgressDetails());
-        if (message != "") {
-            this.logger.info(__FUNCTION__, message);
-        }
+        ElliotUpdateDiagnostics::logTesterProgress(fromReason, this.timerMode, this.historyReadiness,
+            this.config, this.currencyStrengthController, this.testerProgress, this.barProcessingState, this.logger);
     }
 
     /**

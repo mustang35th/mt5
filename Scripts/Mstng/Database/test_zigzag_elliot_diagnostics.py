@@ -2,6 +2,7 @@
 import re
 import unittest
 
+from elliot_controller_fixture import delegate
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
@@ -38,6 +39,9 @@ def with_attempt_stats(api):
 class TimingDiagnosticsTests(unittest.TestCase):
     def test_log_content_interval_reset_and_output_measurement(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        flush = delegate(method(controller, "flushTimerDiagnostics"), "ElliotUpdateDiagnostics", "flushTimerDiagnostics")
+        log = delegate("ElliotUpdateDiagnostics::" + flush.strip().replace("fromEndTick", "fromCurrentTick"),
+                       "ElliotUpdateDiagnostics", "logTimingDiagnostics")
         source = r'''
 using System;
 using System.Globalization;
@@ -75,7 +79,7 @@ public class Fixture : Api {
  Logger logger=new Logger();ChartController chartController=new ChartController();
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  void logTimingDiagnostics(ulong fromCurrentTick){
-''' + method(controller, "logTimingDiagnostics") + r'''
+''' + log + r'''
  }
  public string Run(){
   const string empty=" chart=12 regular=0 regularUs=0 fallback=0 fallbackUs=0 processed=0 expired=0 waiting=0 retry=0 preparing=0";

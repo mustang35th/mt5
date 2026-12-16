@@ -3,6 +3,7 @@ import re
 import unittest
 
 from test_elliot_panel import chart_event_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
+from elliot_controller_fixture import delegate
 from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
@@ -42,7 +43,11 @@ def update_methods():
         methods += 'public static ElliotUpdateResult ' + name + '(' + args + '){' + body + '}\n'
     methods += '}\n'
     methods += slow_operation_methods(source)
-    methods += 'void recordUpdateProcessingTime(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(method(source, 'recordUpdateProcessingTime')) + '}\n'
+    record = method(source, 'recordUpdateProcessingTime')
+    timing = delegate(record, 'ElliotUpdateDiagnostics', 'recordUpdateProcessingTime')
+    methods += 'string measure(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(timing) + '}\n'
+    record = re.sub(r'ElliotUpdateDiagnostics::recordUpdateProcessingTime\([^;]+\)', 'measure(fromUpdate, fromResult)', record)
+    methods += 'void recordUpdateProcessingTime(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(record) + '}\n'
     update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
     fields = re.findall(r'^    (\w+ \w+;)', update, re.M)
     methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ').replace('ElliotAnalysisSource ', 'int ') for field in fields) + '}\n'
