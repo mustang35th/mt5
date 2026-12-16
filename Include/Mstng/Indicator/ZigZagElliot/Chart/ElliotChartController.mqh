@@ -577,13 +577,7 @@ private:
         }
 
         ElliotDrawOptions options;
-        options.infoVisible = this.panelDisplay.shouldDrawTable();
-        options.clampVertical = this.verticalFit.isLabelClampEnabled();
-        options.simpleInfo = this.panelDisplay.isElliotInfoSimple();
-        options.higherTimeFrameCount = this.elliotHigherTimeFrameDisplayCount;
-        options.drawBackground = !this.entryBackground.isEnabled();
-        options.parentInfoVisible = this.elliotParentInfoVisible;
-        options.parentDisplayRange = this.elliotParentDisplayRange;
+        this.buildDrawOptions(options);
         this.draw.drawAll(fromElliotAll, options, timing);
 
         ElliotChartViewState view;
@@ -593,6 +587,19 @@ private:
 
         WaveDrawTiming::mark(timing, waveDrawView);
         this.completeWaveDrawTiming(timing);
+    }
+
+    /**
+     * 分析後とチャート操作後の両方で、描画直前の表示状態から設定を組み立てる。
+     */
+    void buildDrawOptions(ElliotDrawOptions &fromOptions) {
+        fromOptions.infoVisible = this.panelDisplay.shouldDrawTable();
+        fromOptions.clampVertical = this.verticalFit.isLabelClampEnabled();
+        fromOptions.simpleInfo = this.panelDisplay.isElliotInfoSimple();
+        fromOptions.higherTimeFrameCount = this.elliotHigherTimeFrameDisplayCount;
+        fromOptions.drawBackground = !this.entryBackground.isEnabled();
+        fromOptions.parentInfoVisible = this.elliotParentInfoVisible;
+        fromOptions.parentDisplayRange = this.elliotParentDisplayRange;
     }
 
     /**

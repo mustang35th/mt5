@@ -195,7 +195,9 @@ public class Fixture {
         chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         redraw = method(chart, 'redraw')
-        self.assertIn('this.draw.drawAll(fromElliotAll, options, timing);', redraw)
+        self.assertLess(redraw.index('this.buildDrawOptions(options);'),
+                        redraw.index('this.draw.drawAll(fromElliotAll, options, timing);'))
+        build = method(chart, 'buildDrawOptions')
         settings = {
             'infoVisible': 'this.panelDisplay.shouldDrawTable()',
             'clampVertical': 'this.verticalFit.isLabelClampEnabled()',
@@ -206,7 +208,7 @@ public class Fixture {
             'parentDisplayRange': 'this.elliotParentDisplayRange',
         }
         for field, value in settings.items():
-            self.assertIn(f'options.{field} = {value};', redraw)
+            self.assertIn(f'fromOptions.{field} = {value};', build)
             self.assertIn('fromOptions.' + field, method(draw, 'drawAll') + method(draw, 'drawWaveObjects'))
 
     def test_production_phase_boundaries_and_flush(self):
