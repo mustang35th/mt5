@@ -6,7 +6,7 @@ import unittest
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
 
 from study_elliot_subwaves import extract, intersects, PilotTracker, POLICY_V1, POLICY_V2
 

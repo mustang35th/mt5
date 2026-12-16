@@ -6,14 +6,17 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aggregate_elliot_wave_history_v2 as parent
 import report_elliot_28pair_pips as report
 from import_elliot_wave_history import import_collection
 from persist_elliot_wave_history import persist_tracking
-from test_aggregate_elliot_wave_history import observed_collection
-from test_aggregate_elliot_subwave_history import SubwaveAggregationTests
+from Aggregate.test_aggregate_elliot_wave_history import observed_collection
+from Aggregate.test_aggregate_elliot_subwave_history import SubwaveAggregationTests
 
 
 class ReportTests(unittest.TestCase):

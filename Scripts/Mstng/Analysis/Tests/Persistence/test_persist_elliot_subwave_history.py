@@ -9,11 +9,14 @@ import unittest
 from unittest.mock import patch
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import persist_elliot_subwave_history as store
 from import_elliot_wave_history import import_collection, connect_database as connect_parent
-from test_track_elliot_wave_history import collection
+from Persistence.test_track_elliot_wave_history import collection
 
 
 class SubwaveSourceTests(unittest.TestCase):

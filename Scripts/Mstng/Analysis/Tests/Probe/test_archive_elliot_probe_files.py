@@ -8,12 +8,15 @@ from unittest.mock import patch
 import zipfile
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Probe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import archive_elliot_probe_files as archive
 import import_elliot_wave_history as importer
-from test_track_elliot_wave_history import collection
+from Persistence.test_track_elliot_wave_history import collection
 
 
 class ArchiveTests(unittest.TestCase):

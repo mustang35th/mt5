@@ -4,13 +4,16 @@ import unittest
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Reports"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Reports"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from audit_h4_saved_sources import inspect_h4
 from aggregate_elliot_wave_history import parse_time
 from report_h4_source_audit import complete_month_start
-from test_study_h4_from_saved_points import h4_fixture
+from Aggregate.test_study_h4_from_saved_points import h4_fixture
 
 
 class SourceAuditTests(unittest.TestCase):

@@ -9,14 +9,17 @@ import unittest
 from unittest.mock import patch
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import import_elliot_wave_history as importer
 from import_elliot_wave_history import (
     APPLICATION_ID, TABLES, connect_database, import_collection, read_observations,
     restore_collection, verify_collection,
 )
-from test_track_elliot_wave_history import collection
+from Persistence.test_track_elliot_wave_history import collection
 from verify_elliot_asof_probe import load
 
 

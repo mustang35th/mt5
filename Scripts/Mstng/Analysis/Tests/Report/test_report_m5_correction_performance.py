@@ -8,11 +8,11 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "EA"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "EA"))
 
 import report_m5_correction_performance as monitor
 
-DATABASE_TESTS = Path(__file__).resolve().parents[2] / 'Database/Tests'
+DATABASE_TESTS = Path(__file__).resolve().parents[3] / 'Database/Tests'
 sys.path.insert(0, str(DATABASE_TESTS))
 from Common import test_correction_history as history
 

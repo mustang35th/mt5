@@ -7,9 +7,12 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
 
-from test_verify_elliot_asof_probe import fixture
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Probe.test_verify_elliot_asof_probe import fixture
 from verify_elliot_asof_probe import HEADERS
 from track_elliot_wave_history import Tracker, describe_loss, has_successor, observations, track
 

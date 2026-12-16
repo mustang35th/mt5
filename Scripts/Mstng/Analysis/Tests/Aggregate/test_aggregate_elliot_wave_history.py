@@ -6,13 +6,16 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from aggregate_elliot_wave_history import aggregate, parse_time, statistics, verify_aggregation
 from import_elliot_wave_history import COLLECTION_FIELDS, INDEX_FIELDS, connect_database, import_collection
 from persist_elliot_wave_history import persist_tracking
-from test_track_elliot_wave_history import collection, write_rows
-from test_verify_elliot_asof_probe import fixture
+from Persistence.test_track_elliot_wave_history import collection, write_rows
+from Probe.test_verify_elliot_asof_probe import fixture
 from verify_elliot_asof_probe import HEADERS
 
 

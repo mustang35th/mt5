@@ -4,10 +4,13 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Probe"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from relocate_elliot_probe_files import apply, connect, digest, plan
-from test_track_elliot_wave_history import collection
+from Persistence.test_track_elliot_wave_history import collection
 
 
 class RelocationTests(unittest.TestCase):

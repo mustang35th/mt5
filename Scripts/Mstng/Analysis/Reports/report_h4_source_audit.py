@@ -101,11 +101,11 @@ def summarize(directory, reference_path, document):
         '- 次はH4の正式保存仕様を固め、その後、再利用可能なペアから全価格照合・追跡・集計を順に進める。','',
         '## 成果物・再実行','',
         '[全検査結果](../../../output/h4-source-audit-25pairs-20261211/summary.json)に月別品質、欠測理由、元DBパス、元collectionハッシュ、観測payloadハッシュ列のハッシュ、入力成果物ハッシュを保存した。各ペアJSONにも全失敗と構造不備の観測IDを残す。','',
-        '[検査スクリプト](../../../Scripts/Mstng/Analysis/Reports/audit_h4_saved_sources.py)／[集約スクリプト](../../../Scripts/Mstng/Analysis/Reports/report_h4_source_audit.py)／[回帰テスト](../../../Scripts/Mstng/Analysis/Tests/test_audit_h4_saved_sources.py)。','',
+        '[検査スクリプト](../../../Scripts/Mstng/Analysis/Reports/audit_h4_saved_sources.py)／[集約スクリプト](../../../Scripts/Mstng/Analysis/Reports/report_h4_source_audit.py)／[回帰テスト](../../../Scripts/Mstng/Analysis/Tests/Probe/test_audit_h4_saved_sources.py)。','',
         '```powershell',
         'python -X utf8 -B Scripts/Mstng/Analysis/Reports/audit_h4_saved_sources.py --destination output/h4-source-audit-recheck --symbols EURJPY AUDJPY NZDJPY CADJPY CHFJPY GBPUSD AUDUSD NZDUSD USDCHF EURGBP GBPAUD GBPCHF EURAUD EURCHF AUDNZD USDCAD EURCAD GBPCAD AUDCAD NZDCAD CADCHF EURNZD GBPNZD AUDCHF NZDCHF',
         'python -X utf8 -B Scripts/Mstng/Analysis/Reports/report_h4_source_audit.py --directory output/h4-source-audit-recheck --document Docs/Analysis/H4/H4SourceAuditRecheck.md',
-        'python -X utf8 -B Scripts/Mstng/Analysis/Tests/test_audit_h4_saved_sources.py',
+        'python -X utf8 -B Scripts/Mstng/Analysis/Tests/Probe/test_audit_h4_saved_sources.py',
         '```','',
         '元DBを変更せず、新しい出力先へ実行する。既存ペアJSONへの上書きは拒否する。H4欠落・重複、ポイント列欠落、確定境界、pipサイズ・分析条件不一致、月境界の回帰テスト6件に成功。MQL5の変更はないためMetaEditorコンパイルは対象外。','']
     document.write_text('\n'.join(lines),encoding='utf-8')

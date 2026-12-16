@@ -8,14 +8,17 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aggregate_elliot_wave_history as legacy
 from aggregate_elliot_wave_history_v2 import aggregate, intersects, verify_aggregation
 from import_elliot_wave_history import COLLECTION_FIELDS, INDEX_FIELDS, connect_database, import_collection
 from persist_elliot_wave_history import persist_tracking
-from test_aggregate_elliot_wave_history import observed_collection
-from test_track_elliot_wave_history import write_rows
+from Aggregate.test_aggregate_elliot_wave_history import observed_collection
+from Persistence.test_track_elliot_wave_history import write_rows
 from verify_elliot_asof_probe import HEADERS, load
 
 

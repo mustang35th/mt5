@@ -9,7 +9,10 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aggregate_elliot_wave_history_v2 as old_aggregate
 import aggregate_elliot_wave_history_v3 as aggregate
@@ -17,9 +20,9 @@ from import_elliot_wave_history import INDEX_FIELDS, import_collection
 from elliot_wave_identity_database import connect_database
 import persist_elliot_wave_history as old_tracking
 import persist_elliot_wave_history_v2 as tracking
-from test_aggregate_elliot_wave_history import observed_collection
-from test_resolve_elliot_wave_candidates import copied_points, duplicate
-from test_track_elliot_wave_history import collection, write_rows
+from Aggregate.test_aggregate_elliot_wave_history import observed_collection
+from Aggregate.test_resolve_elliot_wave_candidates import copied_points, duplicate
+from Persistence.test_track_elliot_wave_history import collection, write_rows
 from verify_elliot_asof_probe import HEADERS, load
 
 

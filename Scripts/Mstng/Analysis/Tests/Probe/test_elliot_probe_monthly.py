@@ -10,13 +10,16 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Probe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import archive_elliot_probe_files as archive
 from elliot_probe_monthly import MONTHLY_FIELDS, index_rows, load_observation
 import import_elliot_wave_history as importer
-from test_track_elliot_wave_history import collection, write_rows
+from Persistence.test_track_elliot_wave_history import collection, write_rows
 from track_elliot_wave_history import track
 from verify_elliot_asof_probe import HEADERS, load
 
@@ -146,7 +149,7 @@ class MonthlyTests(unittest.TestCase):
 
     def test_timing_comparison_accepts_monthly_and_legacy_sources(self):
         from summarize_elliot_probe_timing import summarize, verify_collection
-        from test_summarize_elliot_probe_timing import timing_rows
+        from Probe.test_summarize_elliot_probe_timing import timing_rows
         index = self.monthly()
         timing = timing_rows()
         extra = timing_rows()

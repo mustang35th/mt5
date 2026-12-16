@@ -7,13 +7,16 @@ import unittest
 from unittest.mock import patch
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aggregate_elliot_frame_wave_history as aggregate
 from elliot_frame_wave_database import connect_database,insert
 from import_elliot_wave_history import canonical
 from persist_elliot_frame_wave_history import initial_aggregations,restore_result,save_aggregations
-from test_persist_elliot_frame_wave_history import FrameStorageTests
+from Persistence.test_persist_elliot_frame_wave_history import FrameStorageTests
 from study_h4_from_saved_points import file_hash
 
 

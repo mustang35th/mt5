@@ -6,14 +6,17 @@ import unittest
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "WaveHistory"))
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from study_h4_from_saved_points import (
     H1, H4, derive_legs, frame_view, publish_evidence, parent_result, failed_observation_gap, validate_source_collection,
 )
 from resolve_elliot_wave_candidates import resolve_candidates
 from study_elliot_subwaves import extract, intersects
-from test_study_elliot_subwaves import fixture
+from Aggregate.test_study_elliot_subwaves import fixture
 from track_elliot_wave_history import Tracker
 from aggregate_elliot_wave_history import parse_time
 from report_h4_saved_points import annual
