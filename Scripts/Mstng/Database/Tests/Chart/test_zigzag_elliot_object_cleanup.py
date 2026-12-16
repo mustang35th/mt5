@@ -283,6 +283,10 @@ public class ElliotPanelObjectName:Api {
 public class ZigZagElliotObjectCleanup:Api {
  const int OBJ_TREND=5,OBJ_VLINE=6;
  static string StringSubstr(string value,int start){return value.Substring(start);}
+ static int countInstances(){''' + adapted("countInstances") + r'''}
+ static bool matchesOrphanName(string fromName,string fromKeepPrefix,bool fromPanel){''' + adapted("matchesOrphanName") + r'''}
+ static bool matchesOrphanType(string fromName,int fromType,bool fromPanel){''' + adapted("matchesOrphanType") + r'''}
+ static bool removeOrphans(string fromKeepPrefix,bool fromPanel){''' + adapted("removeOrphans") + r'''}
  static bool clearOrphans(bool fromActiveInstance,string fromKeepPrefix,bool fromPanel){
 ''' + adapted("clearOrphans") + r'''
  }

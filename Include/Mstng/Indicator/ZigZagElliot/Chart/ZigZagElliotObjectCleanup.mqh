@@ -112,26 +112,8 @@ private:
             return false;
         }
 
-        ResetLastError();
-        int indicatorCount = ChartIndicatorsTotal(0, 0);
-        if (GetLastError() != 0 || indicatorCount < 0) {
-            return false;
-        }
-
-        int instanceCount = 0;
-        for (int i = 0; i < indicatorCount; i++) {
-            ResetLastError();
-            string indicatorName = ChartIndicatorName(0, 0, i);
-            if (GetLastError() != 0 || indicatorName == "") {
-                return false;
-            }
-
-            if (indicatorName == "ZigZagElliot" || StringFind(indicatorName, "ZigZagElliot(") == 0) {
-                instanceCount++;
-            }
-        }
-
-        if (fromActiveInstance && instanceCount == 0) {
+        int instanceCount = countInstances();
+        if (instanceCount < 0 || (fromActiveInstance && instanceCount == 0)) {
             return false;
         }
 
@@ -139,6 +121,65 @@ private:
             return true;
         }
 
+        return removeOrphans(fromKeepPrefix, fromPanel);
+    }
+
+    /**
+     * メインチャートに残る通常版の数を返す。確認できなければ負数で再試行を促す。
+     */
+    static int countInstances() {
+        ResetLastError();
+        int indicatorCount = ChartIndicatorsTotal(0, 0);
+        if (GetLastError() != 0 || indicatorCount < 0) {
+            return -1;
+        }
+
+        int instanceCount = 0;
+        for (int i = 0; i < indicatorCount; i++) {
+            ResetLastError();
+            string indicatorName = ChartIndicatorName(0, 0, i);
+            if (GetLastError() != 0 || indicatorName == "") {
+                return -1;
+            }
+
+            if (indicatorName == "ZigZagElliot" || StringFind(indicatorName, "ZigZagElliot(") == 0) {
+                instanceCount++;
+            }
+        }
+
+        return instanceCount;
+    }
+
+    /**
+     * 現在の表示を除き、パネルまたはDBアラートの候補だけを型確認の対象にする。
+     */
+    static bool matchesOrphanName(const string fromName, const string fromKeepPrefix, const bool fromPanel) {
+        if (fromKeepPrefix != "" && StringFind(fromName, fromKeepPrefix) == 0) {
+            return false;
+        }
+
+        if (fromPanel) {
+            return ElliotPanelObjectName::isPanelObjectName(fromName);
+        }
+
+        return StringFind(fromName, ElliotAlertObjectName::DB_PREFIX) == 0;
+    }
+
+    /**
+     * 名前に対応する種類のオブジェクトだけを削除対象にする。
+     */
+    static bool matchesOrphanType(const string fromName, const ENUM_OBJECT fromType, const bool fromPanel) {
+        if (fromPanel) {
+            return fromType == OBJ_LABEL || fromType == OBJ_RECTANGLE_LABEL || fromType == OBJ_BUTTON;
+        }
+
+        return isDatabaseAlertObject(fromName, fromType);
+    }
+
+    /**
+     * 末尾から削除し、取得または削除に失敗した場合は再試行を要求する。
+     */
+    static bool removeOrphans(const string fromKeepPrefix, const bool fromPanel) {
         ResetLastError();
         int objectCount = ObjectsTotal(0, 0, -1);
         if (GetLastError() != 0 || objectCount < 0) {
@@ -155,12 +196,7 @@ private:
                 continue;
             }
 
-            if (fromKeepPrefix != "" && StringFind(name, fromKeepPrefix) == 0) {
-                continue;
-            }
-
-            if ((fromPanel && !ElliotPanelObjectName::isPanelObjectName(name))
-                    || (!fromPanel && StringFind(name, ElliotAlertObjectName::DB_PREFIX) != 0)) {
+            if (!matchesOrphanName(name, fromKeepPrefix, fromPanel)) {
                 continue;
             }
 
@@ -171,11 +207,7 @@ private:
                 continue;
             }
 
-            if (fromPanel) {
-                if (objectType != OBJ_LABEL && objectType != OBJ_RECTANGLE_LABEL && objectType != OBJ_BUTTON) {
-                    continue;
-                }
-            } else if (!isDatabaseAlertObject(name, objectType)) {
+            if (!matchesOrphanType(name, objectType, fromPanel)) {
                 continue;
             }
 
