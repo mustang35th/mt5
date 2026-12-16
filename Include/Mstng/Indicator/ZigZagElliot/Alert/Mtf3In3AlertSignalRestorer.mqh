@@ -89,23 +89,31 @@ public:
             return false;
         }
 
-        if (!this.checkedSignalKeys.Add(this.createSignalKey(fromReferenceTime, fromIsBuy))) {
-            return false;
-        }
-
-        if (savedCount > 0) {
-            fromLogger.info(__FUNCTION__, StringFormat(
-                "alert signal restored. referenceTime=%s isBuy=%s count=%d",
-                TimeToString(fromReferenceTime, TIME_DATE | TIME_SECONDS),
-                (string)fromIsBuy, savedCount));
-        }
-
-        return true;
+        return this.completeRestore(fromReferenceTime, fromIsBuy, savedCount, fromLogger, __FUNCTION__);
     }
 
 private:
     /** DB照合と復元を完了した起点・方向。回数を繰り返し巻き戻さない。 */
     CArrayString checkedSignalKeys;
+
+    /**
+     * 0件でも照合済みに登録し、登録に成功した正の復元回数だけをログに残す。
+     */
+    bool completeRestore(const datetime fromReferenceTime, const bool fromIsBuy, const int fromSavedCount,
+            Logger &fromLogger, const string fromMethod) {
+        if (!this.checkedSignalKeys.Add(this.createSignalKey(fromReferenceTime, fromIsBuy))) {
+            return false;
+        }
+
+        if (fromSavedCount > 0) {
+            fromLogger.info(fromMethod, StringFormat(
+                "alert signal restored. referenceTime=%s isBuy=%s count=%d",
+                TimeToString(fromReferenceTime, TIME_DATE | TIME_SECONDS),
+                (string)fromIsBuy, fromSavedCount));
+        }
+
+        return true;
+    }
 
     /**
      * 補正前のシグナル基準時刻と売買方向から照合キーを作る。

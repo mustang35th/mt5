@@ -122,10 +122,7 @@ public:
     bool restoreIfRequired(const ZigZagElliotConfig &fromConfig, const MarketContext &fromMarketContext,
             Mtf3In3AlertSignalRestorer &fromRestorer, SignalCount *fromSignalCount,
             const datetime fromReferenceTime, const bool fromIsBuy, Logger &fromLogger, const string fromMethod) {
-        if (!fromConfig.mtf3In3AlertDatabaseEnabled
-                || Util::isStrategyTester() || MQLInfoInteger(MQL_OPTIMIZATION)
-                || (fromMarketContext.timeFrame != PERIOD_M5
-                    && fromMarketContext.timeFrame != PERIOD_H1)) {
+        if (!supportsSignalRestore(fromConfig, fromMarketContext.timeFrame)) {
             return true;
         }
 
@@ -184,6 +181,15 @@ private:
 
     /** 保存期間の判定とスナップショット保存。 */
     Mtf3In3AlertSnapshotWriter snapshotWriter;
+
+    /**
+     * 保存が有効な通常チャートのM5・H1だけでアラート回数を照合する。
+     */
+    static bool supportsSignalRestore(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
+        return fromConfig.mtf3In3AlertDatabaseEnabled
+            && !Util::isStrategyTester() && !MQLInfoInteger(MQL_OPTIMIZATION)
+            && (fromTimeFrame == PERIOD_M5 || fromTimeFrame == PERIOD_H1);
+    }
 
     /**
      * 接続を生成して開く。失敗時の解放はopenで行う。

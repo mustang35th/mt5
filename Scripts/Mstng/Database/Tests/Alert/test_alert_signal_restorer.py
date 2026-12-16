@@ -30,7 +30,7 @@ class AlertSignalRestorerTests(unittest.TestCase):
         controller = (DIRECTORY / 'Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         session = (DIRECTORY / 'Alert/Save/Mtf3In3AlertDatabaseSession.mqh').read_text(encoding='utf-8-sig')
         helper = adapt(extracted_methods(restorer.replace('ENUM_ALERT_RESTORE_ACTION', 'int'),
-                                          ('reset', 'isRestored', 'getRestoreAction', 'restore', 'createSignalKey')))
+                                          ('reset', 'isRestored', 'getRestoreAction', 'restore', 'completeRestore', 'createSignalKey')))
         actions = re.search(r'enum ENUM_ALERT_RESTORE_ACTION\s*\{([^}]*)\}', restorer)[1].split(',')
         fixture = r'''
 using System;using System.Collections.Generic;
@@ -93,6 +93,8 @@ public class Restorer:Api {CArrayString checkedSignalKeys=new CArrayString();
  }
 '''
         fixture += 'bool restore(Restorer fromRestorer,MarketContext fromMarketContext,SignalCount fromSignalCount,long fromReferenceTime,bool fromIsBuy,Logger fromLogger){' + adapt(method(session, 'restore')) + '}\n'
+        fixture += ('static bool supportsSignalRestore(Config fromConfig,int fromTimeFrame){'
+                    + adapt(method(session, 'supportsSignalRestore')) + '}\n')
         fixture += ('bool restoreIfRequired(Config fromConfig,MarketContext fromMarketContext,Restorer fromRestorer,'
                     'SignalCount fromSignalCount,long fromReferenceTime,bool fromIsBuy,Logger fromLogger,string fromMethod){'
                     + adapt(method(session, 'restoreIfRequired')) + '}\n')
