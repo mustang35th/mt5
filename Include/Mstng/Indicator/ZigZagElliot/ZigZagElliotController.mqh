@@ -224,28 +224,13 @@ public:
         ulong timerStartMicroseconds = GetMicrosecondCount();
         ulong timerEntryTick = GetTickCount64();
         ElliotTimerTasks tasks;
-        if (!this.chartRedrawSchedule.resolveTimerTasks(timerEntryTick, this.timerManager.isBatchingEnabled(), tasks)) {
+        if (!this.prepareTimerTasks(timerEntryTick, tasks)) {
             return;
-        }
-
-        this.normalTimerEvent = tasks.timerUpdateDue;
-        if (tasks.timerUpdateDue) {
-            this.eventTiming.captureNormalTimer(TimeLocal(), this.analysisSchedule.getOverdueMilliseconds(timerEntryTick));
         }
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
-        // 画面変更時はprocessChartChangeで最新範囲を反映するため、通常更新と重ねない。
-        bool deferredWaves = false;
-        if (tasks.chartChangeDue) {
-            bool canDefer = ElliotDeferredWaveRedraw::canDefer(tasks.timerUpdateDue, this.analysisController,
-                this.analysisSchedule, this.marketContext.timeFrame);
-            deferredWaves = this.processChartChange(canDefer);
-            this.eventTiming.markTimer(timerChartChange);
-        } else if (tasks.timerUpdateDue) {
-            this.updateSavedDisplays();
-        }
-
+        bool deferredWaves = this.updateTimerDisplays(tasks);
         if (tasks.timerUpdateDue) {
             this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch, deferredWaves);
         } else {
@@ -467,6 +452,43 @@ private:
         this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(), this.logger);
 
         return result == scheduledAnalysisDrawn;
+    }
+
+    /**
+     * 今回の更新対象を確定し、通常更新がある場合だけ復旧前の状態を記録する。
+     */
+    bool prepareTimerTasks(const ulong fromEntryTick, ElliotTimerTasks &fromTasks) {
+        if (!this.chartRedrawSchedule.resolveTimerTasks(fromEntryTick, this.timerManager.isBatchingEnabled(), fromTasks)) {
+            return false;
+        }
+
+        this.normalTimerEvent = fromTasks.timerUpdateDue;
+        if (fromTasks.timerUpdateDue) {
+            this.eventTiming.captureNormalTimer(TimeLocal(), this.analysisSchedule.getOverdueMilliseconds(fromEntryTick));
+        }
+
+        return true;
+    }
+
+    /**
+     * 画面変更時は最新範囲で保存表示も更新するため、通常の保存表示更新と重ねない。
+     * @return 波動の再描画を通常分析まで保留した場合true。
+     */
+    bool updateTimerDisplays(const ElliotTimerTasks &fromTasks) {
+        if (fromTasks.chartChangeDue) {
+            bool canDefer = ElliotDeferredWaveRedraw::canDefer(fromTasks.timerUpdateDue, this.analysisController,
+                this.analysisSchedule, this.marketContext.timeFrame);
+            bool deferredWaves = this.processChartChange(canDefer);
+            this.eventTiming.markTimer(timerChartChange);
+
+            return deferredWaves;
+        }
+
+        if (fromTasks.timerUpdateDue) {
+            this.updateSavedDisplays();
+        }
+
+        return false;
     }
 
     /**
