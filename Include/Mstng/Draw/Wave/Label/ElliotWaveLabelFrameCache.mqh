@@ -8,7 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_FRAME_CACHE_MQH
 
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\Wave\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
 
 /**

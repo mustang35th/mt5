@@ -8,9 +8,9 @@
 #define MSTNG_DRAW_ELLIOT_WAVE_LABEL_BUILDER_MQH
 
 #include <Mstng\Draw\DrawProperties.mqh>
-#include <Mstng\Draw\Wave\ElliotChartParentLabel.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
-#include <Mstng\Draw\Wave\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotChartParentLabel.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**

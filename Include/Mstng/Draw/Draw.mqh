@@ -18,11 +18,11 @@
 #include <Mstng\Draw\Wave\DrawElliot.mqh>
 #include <Mstng\Draw\Wave\DrawFiboExpansion.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\Wave\DrawZigZag.mqh>
 #include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
-#include <Mstng\Draw\Wave\ElliotWaveLabelFrameCache.mqh>
-#include <Mstng\Draw\Wave\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelFrameCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
+#include <Mstng\Draw\Wave\ZigZag\DrawZigZag.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Common\ExpertAdvisorBuySell.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorEma200.mqh>

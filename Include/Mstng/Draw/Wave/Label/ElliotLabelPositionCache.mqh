@@ -9,10 +9,10 @@
 
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
-#include <Mstng\Draw\Wave\ElliotLabelPositionIndex.mqh>
-#include <Mstng\Draw\Wave\ElliotLabelPriceScale.mqh>
-#include <Mstng\Draw\Wave\ElliotLabelRowPriceCache.mqh>
-#include <Mstng\Draw\Wave\ElliotLabelViewDiagnostics.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelPositionIndex.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelPriceScale.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelRowPriceCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelViewDiagnostics.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**

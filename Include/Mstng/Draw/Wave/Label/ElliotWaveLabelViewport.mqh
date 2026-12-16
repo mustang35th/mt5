@@ -9,7 +9,7 @@
 
 #include <Mstng\Draw\Cache\DrawChartTextBounds.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\Wave\ElliotWaveLabelBuilder.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelBuilder.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**

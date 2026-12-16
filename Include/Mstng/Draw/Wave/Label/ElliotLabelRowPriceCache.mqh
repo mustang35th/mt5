@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_LABEL_ROW_PRICE_CACHE_MQH
 #define MSTNG_DRAW_ELLIOT_LABEL_ROW_PRICE_CACHE_MQH
 
-#include <Mstng\Draw\Wave\ElliotLabelPriceScale.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelPriceScale.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**

@@ -8,8 +8,8 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Draw\DrawBase.mqh>
-#include <Mstng\Draw\Wave\DrawZigZagLineCache.mqh>
-#include <Mstng\Draw\Wave\ZigZagLineStyle.mqh>
+#include <Mstng\Draw\Wave\ZigZag\DrawZigZagLineCache.mqh>
+#include <Mstng\Draw\Wave\ZigZag\ZigZagLineStyle.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**

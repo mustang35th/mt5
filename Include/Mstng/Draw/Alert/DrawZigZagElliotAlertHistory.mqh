@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_HISTORY_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_HISTORY_MQH
 
-#include <Mstng\Draw\Wave\ZigZagLineStyle.mqh>
+#include <Mstng\Draw\Wave\ZigZag\ZigZagLineStyle.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
 #include <Mstng\Log\Logger.mqh>

@@ -10,7 +10,7 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawUtil.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\Wave\ElliotWaveLabelBuilder.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotWaveLabelBuilder.mqh>
 #include <Mstng\Util\StringUtil.mqh>
 
 /**

@@ -9,7 +9,7 @@ from test_elliot_history_readiness import ROOT, method, run_csharp, syntax
 
 def fixture():
     draw = (ROOT / 'Include/Mstng/Draw/Alert/DrawZigZagElliotAlertHistory.mqh').read_text(encoding='utf-8-sig').replace('color ', 'int ')
-    style = (ROOT / 'Include/Mstng/Draw/Wave/ZigZagLineStyle.mqh').read_text(encoding='utf-8-sig').replace('color ', 'int ')
+    style = (ROOT / 'Include/Mstng/Draw/Wave/ZigZag/ZigZagLineStyle.mqh').read_text(encoding='utf-8-sig').replace('color ', 'int ')
     result = API + '\npublic class ZigZagLineStyle : MqlApi {\n'
     for signature, name in [
         ('static int detailWidth(bool fromIsHigher)', 'detailWidth'),

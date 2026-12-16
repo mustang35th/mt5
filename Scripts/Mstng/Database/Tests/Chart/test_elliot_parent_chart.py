@@ -26,13 +26,13 @@ def wave_options_fixture(source):
 
 
 def renderer_fixture():
-    source = (ROOT / "Include/Mstng/Draw/Wave/ElliotWaveLabelRenderer.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelRenderer.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("draw", "removeUncached")).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ")
     return "public class ElliotWaveLabelRenderer : MqlApi {\n" + methods + "\n}\n"
 
 
 def viewport_fixture():
-    source = (ROOT / "Include/Mstng/Draw/Wave/ElliotWaveLabelViewport.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelViewport.mqh").read_text(encoding="utf-8-sig")
     body = source[source.index("struct ElliotWaveLabelAnchor"):source.rindex("};") + 2]
     body = adapt(body).replace("DrawWaveObjectCache *", "DrawWaveObjectCache ").replace("WaveDrawTiming *", "WaveDrawTiming ")
     body = body.replace("struct ElliotWaveLabelAnchor", "public class ElliotWaveLabelAnchor")
@@ -45,7 +45,7 @@ def viewport_fixture():
 
 
 def text_cache_fixture():
-    source = (ROOT / "Include/Mstng/Draw/Wave/ElliotWaveLabelTextCache.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelTextCache.mqh").read_text(encoding="utf-8-sig")
     body = adapt(source[source.index("struct ElliotWaveLabelText"):source.rindex("};") + 2])
     body = body.replace("struct ElliotWaveLabelText", "public struct ElliotWaveLabelText")
     body = body.replace("class ElliotWaveLabelTextCache {", "public class ElliotWaveLabelTextCache : MqlApi {")
@@ -65,7 +65,7 @@ class ElliotParentChartTests(unittest.TestCase):
         self.assertIn("this.labelFrames.begin(this.labelPositions.getFrameView())", method(owner, "prepareWaveLabels"))
         self.assertIn("this.labelFrames.clear()", method(owner, "drawWaveObjects"))
         self.assertIn("this.labelFrames.clear()", method(owner, "clearLabelPositions"))
-        source = (folder / "Wave/ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
+        source = (folder / "Wave/Label/ElliotWaveLabelFrameCache.mqh").read_text(encoding="utf-8-sig")
         cache = adapt(source[source.index("struct ElliotWaveLabelLayout"):source.rindex("};") + 2])
         cache = cache.replace(") const {", ") {").replace("color ", "int ").replace("uint ", "int ")
         cache = cache.replace("ElliotWaveLabelLayout &", "ElliotWaveLabelLayout ")
@@ -268,14 +268,14 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(program, "[Fixture]::Run()"))
 
     def test_combined_label_scope_endpoints_and_single_object_updates(self):
-        build = adapt(method((ROOT / "Include/Mstng/Draw/Wave/ElliotChartParentLabel.mqh").read_text(encoding="utf-8-sig"), "build"))
+        build = adapt(method((ROOT / "Include/Mstng/Draw/Wave/Label/ElliotChartParentLabel.mqh").read_text(encoding="utf-8-sig"), "build"))
         chart = (ROOT / "Include/Mstng/Draw/Wave/DrawElliot.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("this.labelViewport.reset()", method(chart, "draw"))
         draw = adapt(method(chart, "setWave"))
         point = adapt(method(chart, "drawPoint")).replace("datetime drawDatetime", "long drawDatetime")
         draw = draw.replace("CArrayObj *zigZagPointList = &(wave.zigZagPointList);", "PointList zigZagPointList=wave.zigZagPointList;")
         draw = draw.replace("(string)fromOptions.isUpper", "fromOptions.isUpper.ToString()")
-        source = (ROOT / "Include/Mstng/Draw/Wave/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
+        source = (ROOT / "Include/Mstng/Draw/Wave/Label/ElliotWaveLabelBuilder.mqh").read_text(encoding="utf-8-sig")
         builder = adapt(method(source, "build")).replace("GetPointer(fromWave)", "fromWave")
         builder = builder.replace("parentSuffix, parentTooltip)", "ref parentSuffix, ref parentTooltip)")
         owner = (ROOT / "Include/Mstng/Draw/Draw.mqh").read_text(encoding="utf-8-sig")

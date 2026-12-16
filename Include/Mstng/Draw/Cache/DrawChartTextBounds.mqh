@@ -8,7 +8,7 @@
 #define MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Wave\ElliotLabelPositionCache.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelPositionCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 
 /**
