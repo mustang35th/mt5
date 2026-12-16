@@ -863,7 +863,7 @@ SQL回帰テストは`Scripts/Mstng/Database/Tests/Storage/test_h1_ea_database_c
 
 - `MstngH1Ea`、`MstngH1StrategySmokeTest`、`MstngH1EaConfigSmokeTest`、`MstngH1EaEntryStateSmokeTest`をコンパイルし、すべてエラー0・警告0。
 - SQLite回帰テスト22件が成功。
-- `Scripts/Mstng/ExpertAdvisor/Tests/test_h1_ea_tester_warmup_contract.py`の静的配線チェック10件が成功。入力値の受け渡し、LIVE無効化、開始前のEntry状態・保存への到達防止、履歴条件とログ抑制の配線を検査。
+- `Scripts/Mstng/ExpertAdvisor/Tests/Shared/test_h1_ea_tester_warmup_contract.py`の静的配線チェック10件が成功。入力値の受け渡し、LIVE無効化、開始前のEntry状態・保存への到達防止、履歴条件とログ抑制の配線を検査。
 - 開始直前・同時・直後、0の無制限、H1途中の開始、Judge未消費、Config Hash差分を確認するMQL5 SmokeTestを追加。コンパイルのみであり、MQL5でのテスト実行・EA 1.01のStrategy Testerによる期間跨ぎと約定の確認は未実施。
 
 EA 1.02の高速ウォームアップ追加直後の確認記録（実テスター確認前）は次のとおりです。
@@ -891,7 +891,7 @@ EA 1.04の決済約定監査対策（2026-09-05）は12.5のとおりです。
 
 - `MstngH1Ea`、`H1EaDealHistorySmokeTest`、`H1EaTradeExecutorSmokeTest`、`H1EaDealAuditSmokeTest`、`H1EaDatabaseSmokeTest`、`MstngH1EaConfigSmokeTest`をコンパイルし、すべてエラー0・警告0。
 - `H1EaDealHistorySmokeTest`は履歴APIだけをfixtureへ差し替え、選択失敗・全getterの失敗・値0と欠損の区別・ticket先退避・途中失敗で部分結果を返さないことを検証する。`H1EaDealAuditSmokeTest`は専用新規DBで、重複、CLOSED状態不変、保存失敗のrollbackと再試行、context制約、全件監査を検証する。いずれも実注文を送らないスクリプトであり、この記録ではコンパイルまで。
-- 新しい`Scripts/Mstng/ExpertAdvisor/Tests/test_h1_ea_deal_audit_contract.py`は実CREATE文・実検索WHEREを使うSQLiteテストと、MQLソースの静的配線チェックを区別する。MQL Service／Executorそのものの実行テストとは扱わない。
+- 新しい`Scripts/Mstng/ExpertAdvisor/Tests/H1Ea/test_h1_ea_deal_audit_contract.py`は実CREATE文・実検索WHEREを使うSQLiteテストと、MQLソースの静的配線チェックを区別する。MQL Service／Executorそのものの実行テストとは扱わない。
 - Python回帰テストは新規約定監査29件、既存ウォームアップ20件、既存DB制約22件の計71件が成功。
 - EA 1.04での実約定を伴うStrategy Tester確認は未実施。次回テストでは初期SL・H1トレイルSL・部分約定の全ticketと`DEAL_ADD`を突合し、重複なし、数量・価格・時刻・理由一致、終了時の未保存・未確認なしを確認する。今回、既存の運用／Tester DBは直接変更していない。
 
@@ -900,7 +900,7 @@ EA 1.05の非ビジュアル分析対策（2026-09-05）は15.1のとおりで�
 - EA 1.04の非ビジュアル実テスト（Run 9）は2時間7分40秒、取引0件、保存されたDecision 4,223件すべてが`ANALYSIS_UNAVAILABLE`だった。W1のEMA200が`calculatedCount=-1`のまま取得前に中断し、内部エラーを毎tick繰り返していた。Runが`STOPPED`でも正常な売買検証の成功とは扱わない。
 - EMA200の取得要求を先行させ、完全本数・有限値・`EMPTY_VALUE`を検証する。TesterのEntry分析失敗時だけ最短1秒の再試行とし、内部の同一INFO/ERRORをH1単位で抑制する。売買条件、LIVEの評価周期、照合・pending保護SL・トレイルの周期は変更しない。
 - `MstngH1Ea`、`ZigZagElliot`、`ZigZagElliotList`、`MstngEa`、`MstngH1EaConfigSmokeTest`をコンパイルし、すべてエラー0・警告0。
-- `Scripts/Mstng/ExpertAdvisor/Tests/test_h1_ea_analysis_retry_contract.py`は実MQLソースの静的検査であり、MQLの実行・指標値・実行速度を検証したものではない。
+- `Scripts/Mstng/ExpertAdvisor/Tests/H1Ea/test_h1_ea_analysis_retry_contract.py`は実MQLソースの静的検査であり、MQLの実行・指標値・実行速度を検証したものではない。
 - 今回追加の静的検査21件、既存のウォームアップ20件・約定監査29件・DB制約22件の計92件が成功した。CopyBufferの取得順序・失敗伝播、Tester限定の待機・H1切替・Judge未消費、保護処理の順序、分析区間限定のログ抑制と固定上限を確認した。
 - EA 1.05のStrategy Testerは未実行。まず売買開始後の終了日を短くした非ビジュアルテストでW1分析の再開、取引および決済`DEAL_ADD`の保存を確認し、その後に全期間で正常実行時の14取引と比較する。既存の運用／Tester DBおよび大量出力された運用ログは変更・削除していない。
 

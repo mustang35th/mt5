@@ -21,7 +21,7 @@ if not __package__:
 
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor/Tests"))
-from test_h1_ea_tester_warmup_contract import code_only, method
+from Shared.test_h1_ea_tester_warmup_contract import code_only, method
 
 
 def source(relative):
