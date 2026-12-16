@@ -24,64 +24,23 @@ public:
      */
     static bool getVisibleRange(const MarketContext &fromMarketContext, datetime &fromStart, datetime &fromEnd, bool &fromLimited,
             M5ObservationUpdateTiming *fromTiming = NULL) {
-        if (fromTiming != NULL) {
-            fromTiming.enter(observationSeries, GetMicrosecondCount());
-        }
-
-        int total = DrawChartViewCache::barCount(fromMarketContext.symbolName, fromMarketContext.timeFrame);
-        if (fromTiming != NULL) {
-            fromTiming.enter(observationChartRange, GetMicrosecondCount());
-        }
-
-        int first = (int)DrawChartViewCache::getInteger(0, CHART_FIRST_VISIBLE_BAR);
-        if (fromTiming != NULL) {
-            fromTiming.enter(observationVisibleBars, GetMicrosecondCount());
-        }
-
-        int visible = (int)DrawChartViewCache::getInteger(0, CHART_VISIBLE_BARS);
-        if (fromTiming != NULL) {
-            fromTiming.enter(observationPrepare, GetMicrosecondCount());
-        }
-
-        if (total <= 0 || first < 0 || visible <= 0) {
+        int first = 0;
+        int last = 0;
+        if (!readVisibleBars(fromMarketContext, first, last, fromTiming)) {
             return false;
         }
 
-        first = MathMin(first, total - 1);
-        int last = MathMax(0, first - visible + 1);
-        if (fromTiming != NULL) {
-            fromTiming.enter(observationSeries, GetMicrosecondCount());
-        }
-
-        datetime oldest = DrawChartViewCache::barTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, first);
-        datetime newest = DrawChartViewCache::barTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, last);
-        if (fromTiming != NULL) {
-            fromTiming.enter(observationPrepare, GetMicrosecondCount());
-        }
-
-        if (oldest <= 0 || newest < oldest) {
+        datetime oldest = 0;
+        datetime newest = 0;
+        if (!readVisibleBarTimes(fromMarketContext, first, last, oldest, newest, fromTiming)) {
             return false;
         }
 
-        fromStart = (datetime)(((long)oldest / 300) * 300);
-        fromEnd = (datetime)(((long)newest / 300) * 300 + 300);
         if (fromMarketContext.timeFrame == PERIOD_H1) {
-            fromStart = oldest;
-            fromEnd = newest + 3600;
-            fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_HOURS * 3600;
-            if (fromLimited) {
-                fromStart = fromEnd - M5_OBSERVATION_MAX_HOURS * 3600;
-            }
-
-            return fromEnd > fromStart;
+            return resolveH1Range(oldest, newest, fromStart, fromEnd, fromLimited);
         }
 
-        fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_SLOTS * 300;
-        if (fromLimited) {
-            fromStart = fromEnd - M5_OBSERVATION_MAX_SLOTS * 300;
-        }
-
-        return fromEnd > fromStart;
+        return resolveM5Range(oldest, newest, fromStart, fromEnd, fromLimited);
     }
 
     /**
@@ -119,6 +78,89 @@ public:
         ArrayResize(fromTimes, size);
 
         return size;
+    }
+
+private:
+    /**
+     * チャートの可視範囲を取得し、履歴の範囲内に収まる足の位置を返す。
+     */
+    static bool readVisibleBars(const MarketContext &fromMarketContext, int &fromFirst, int &fromLast,
+            M5ObservationUpdateTiming *fromTiming) {
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationSeries, GetMicrosecondCount());
+        }
+
+        int total = DrawChartViewCache::barCount(fromMarketContext.symbolName, fromMarketContext.timeFrame);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationChartRange, GetMicrosecondCount());
+        }
+
+        int first = (int)DrawChartViewCache::getInteger(0, CHART_FIRST_VISIBLE_BAR);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationVisibleBars, GetMicrosecondCount());
+        }
+
+        int visible = (int)DrawChartViewCache::getInteger(0, CHART_VISIBLE_BARS);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
+        if (total <= 0 || first < 0 || visible <= 0) {
+            return false;
+        }
+
+        fromFirst = MathMin(first, total - 1);
+        fromLast = MathMax(0, fromFirst - visible + 1);
+
+        return true;
+    }
+
+    /**
+     * 可視範囲の両端の時刻を取得し、履歴未取得や時刻逆転を除外する。
+     */
+    static bool readVisibleBarTimes(const MarketContext &fromMarketContext, const int fromFirst, const int fromLast,
+            datetime &fromOldest, datetime &fromNewest, M5ObservationUpdateTiming *fromTiming) {
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationSeries, GetMicrosecondCount());
+        }
+
+        fromOldest = DrawChartViewCache::barTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromFirst);
+        fromNewest = DrawChartViewCache::barTime(fromMarketContext.symbolName, fromMarketContext.timeFrame, fromLast);
+        if (fromTiming != NULL) {
+            fromTiming.enter(observationPrepare, GetMicrosecondCount());
+        }
+
+        return fromOldest > 0 && fromNewest >= fromOldest;
+    }
+
+    /**
+     * 表示足を含むM5枠の開始・終了時刻を求め、直近の最大枠数に制限する。
+     */
+    static bool resolveM5Range(const datetime fromOldest, const datetime fromNewest,
+            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
+        fromStart = (datetime)(((long)fromOldest / 300) * 300);
+        fromEnd = (datetime)(((long)fromNewest / 300) * 300 + 300);
+        fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_SLOTS * 300;
+        if (fromLimited) {
+            fromStart = fromEnd - M5_OBSERVATION_MAX_SLOTS * 300;
+        }
+
+        return fromEnd > fromStart;
+    }
+
+    /**
+     * H1の各足を分断せず、上限内に収まる時間数だけを残す。
+     */
+    static bool resolveH1Range(const datetime fromOldest, const datetime fromNewest,
+            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
+        fromStart = fromOldest;
+        fromEnd = fromNewest + 3600;
+        fromLimited = fromEnd - fromStart > M5_OBSERVATION_MAX_HOURS * 3600;
+        if (fromLimited) {
+            fromStart = fromEnd - M5_OBSERVATION_MAX_HOURS * 3600;
+        }
+
+        return fromEnd > fromStart;
     }
 };
 

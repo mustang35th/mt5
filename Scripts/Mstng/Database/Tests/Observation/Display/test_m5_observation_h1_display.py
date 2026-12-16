@@ -16,7 +16,14 @@ class M5ObservationH1Tests(unittest.TestCase):
     def test_visible_range_limits_and_invalid_chart_history(self):
         from Common.test_m5_observation_history_reader import method
         path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayRange.mqh"
-        body = direct_view_reads(method(path.read_text(encoding="utf-8-sig"), "getVisibleRange")).replace("datetime", "long").replace("NULL", "null")
+        source = path.read_text(encoding="utf-8-sig")
+
+        def adapt(name):
+            return direct_view_reads(method(source, name)).replace("datetime", "long").replace("NULL", "null")
+
+        body = adapt("getVisibleRange").replace("first, last,", "ref first, ref last,", 1)
+        body = body.replace("oldest, newest, fromTiming", "ref oldest, ref newest, fromTiming")
+        body = body.replace("fromStart, fromEnd, fromLimited", "ref fromStart, ref fromEnd, ref fromLimited")
         fixture = r'''
 using System;
 public class Context {public string symbolName="USDJPY";public int timeFrame=5;}
@@ -33,6 +40,14 @@ public class RangeFixture {
  static int MathMax(int left,int right){return Math.Max(left,right);}
  bool getVisibleRange(Context fromMarketContext,ref long fromStart,ref long fromEnd,ref bool fromLimited){
 ''' + body + r'''}
+ bool readVisibleBars(Context fromMarketContext,ref int fromFirst,ref int fromLast,Timing fromTiming){
+''' + adapt("readVisibleBars") + r'''}
+ bool readVisibleBarTimes(Context fromMarketContext,int fromFirst,int fromLast,ref long fromOldest,ref long fromNewest,Timing fromTiming){
+''' + adapt("readVisibleBarTimes") + r'''}
+ bool resolveM5Range(long fromOldest,long fromNewest,ref long fromStart,ref long fromEnd,ref bool fromLimited){
+''' + adapt("resolveM5Range") + r'''}
+ bool resolveH1Range(long fromOldest,long fromNewest,ref long fromStart,ref long fromEnd,ref bool fromLimited){
+''' + adapt("resolveH1Range") + r'''}
 ''' + observation_limit_fixture() + r'''
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){
@@ -46,6 +61,8 @@ public class RangeFixture {
   Check(getVisibleRange(context,ref start,ref end,ref limited) && limited && end-start==166*3600 && end==903600,"H1 capped at whole hours");
   oldest=newest-165*3600;
   Check(getVisibleRange(context,ref start,ref end,ref limited) && !limited && start==oldest,"exact H1 limit");
+  Check(resolveM5Range(301,899,ref start,ref end,ref limited) && start==300 && end==900 && !limited,"M1 timestamps align to M5 slots");
+  Check(resolveH1Range(3600,3600,ref start,ref end,ref limited) && start==3600 && end==7200 && !limited,"one full H1");
   total=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no history");total=3000;
   first=-1;Check(!getVisibleRange(context,ref start,ref end,ref limited),"invalid first bar");first=1;
   visible=0;Check(!getVisibleRange(context,ref start,ref end,ref limited),"no visible bars");visible=2;
