@@ -12,10 +12,11 @@ from contextlib import closing
 from pathlib import Path
 import sys
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 DAO = ROOT / "Include/Mstng/Database/Dao"
 GUARD = ROOT / "Include/Mstng/Database/Service/ZigZagElliotObservationDatabaseGuard.mqh"
 ENTITY = ROOT / "Include/Mstng/Database/Entity/Observation/ZigZagElliotObservationCaptureMetricsEntity.mqh"

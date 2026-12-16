@@ -2,8 +2,9 @@
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from Common.test_chart_view_cache import direct_view_reads
 import re
@@ -184,7 +185,7 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
     def test_incremental_insert_query_and_full_refresh_boundaries(self):
-        from Observation.test_m5_observation_guard_contract import sql_assignments
+        from Observation.Persistence.test_m5_observation_guard_contract import sql_assignments
         from Common.test_m5_observation_history_reader import create_database, add_run, add_observation, BASE_TIME
         source = READER.read_text(encoding='utf-8-sig')
         builder = READER.with_name('M5ObservationSqlBuilder.mqh').read_text(encoding='utf-8-sig')

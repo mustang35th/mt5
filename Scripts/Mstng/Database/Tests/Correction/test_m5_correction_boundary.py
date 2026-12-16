@@ -15,7 +15,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common import test_correction_history as history
-from Observation.test_observation_writer_contract import ROOT, CONTROLLER, body, execute_drain
+from Observation.Persistence.test_observation_writer_contract import ROOT, CONTROLLER, body, execute_drain
 
 
 CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionCapture.mqh'

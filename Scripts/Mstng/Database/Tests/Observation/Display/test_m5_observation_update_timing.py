@@ -3,8 +3,9 @@ import unittest
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 from Common.test_m5_observation_history_reader import run_csharp

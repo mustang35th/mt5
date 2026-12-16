@@ -22,8 +22,8 @@ if not __package__:
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor/Tests"))
 from Shared.test_h1_ea_tester_warmup_contract import block_end, code_only, method
-from Observation.test_m5_observation_guard_contract import schema_statements
-from Observation.test_m5_observation_price_movement_storage import migrate
+from Observation.Persistence.test_m5_observation_guard_contract import schema_statements
+from Observation.Persistence.test_m5_observation_price_movement_storage import migrate
 
 
 READER = ROOT / "Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh"

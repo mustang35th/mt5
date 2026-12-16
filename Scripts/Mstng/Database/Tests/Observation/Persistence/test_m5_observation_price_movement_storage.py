@@ -15,12 +15,13 @@ from contextlib import closing
 from types import SimpleNamespace
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
-from Observation import test_m5_observation_guard_contract as guard
+from Observation.Persistence import test_m5_observation_guard_contract as guard
 from Alert.test_alert_price_movement_storage import FIELDS, SAMPLE, method, mql_expression
-from Observation.test_m5_observation_profile_contract import canonical
+from Observation.Persistence.test_m5_observation_profile_contract import canonical
 
 
 TABLE = "zigzag_elliot_observation_timeframes"

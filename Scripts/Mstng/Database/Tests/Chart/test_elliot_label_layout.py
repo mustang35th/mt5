@@ -10,7 +10,7 @@ if not __package__:
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 from Timing.test_wave_draw_timing import label_fixture
-from Observation.test_m5_observation_marker_rates import position_cache_fixture
+from Observation.Marker.test_m5_observation_marker_rates import position_cache_fixture
 
 DRAW = ROOT / "Include/Mstng/Draw"
 

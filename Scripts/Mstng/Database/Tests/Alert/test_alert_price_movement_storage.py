@@ -125,7 +125,7 @@ def insert_legacy(connection, table):
 
 
 def migrate_parent(connection, table):
-    from Observation.test_m5_observation_parent_wave_storage import definitions
+    from Observation.Persistence.test_m5_observation_parent_wave_storage import definitions
     for name, definition in definitions():
         if name not in columns(connection, table):
             connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")

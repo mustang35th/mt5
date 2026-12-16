@@ -5,15 +5,16 @@ import sqlite3
 import unittest
 import sys
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from Common.test_correction_history import sql_prepare
 from Common.test_m5_observation_history_reader import method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import csharp_class
 
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 MST = ROOT / "Include/Mstng"
 IND = MST / "Indicator/ZigZagElliot"
 

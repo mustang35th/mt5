@@ -10,7 +10,7 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Observation.test_observation_writer_contract import body, CONTROLLER
+from Observation.Persistence.test_observation_writer_contract import body, CONTROLLER
 
 ROOT = Path(__file__).resolve().parents[5]
 STATUS = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionStatus.mqh'

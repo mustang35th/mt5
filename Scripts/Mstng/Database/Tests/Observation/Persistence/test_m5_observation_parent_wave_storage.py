@@ -10,11 +10,12 @@ import unittest
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
-from Observation import test_m5_observation_guard_contract as guard
-from Observation import test_m5_observation_price_movement_storage as movement
+from Observation.Persistence import test_m5_observation_guard_contract as guard
+from Observation.Persistence import test_m5_observation_price_movement_storage as movement
 from Panel.test_jpy_pip_conversion import migration_columns
 
 TABLE = movement.TABLE

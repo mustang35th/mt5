@@ -13,7 +13,7 @@ if not __package__:
 
 from Common import test_correction_history as history
 from Common.test_m5_observation_history_reader import ROOT, method
-from Observation.test_observation_writer_contract import body
+from Observation.Persistence.test_observation_writer_contract import body
 
 
 class CorrectionLiveTests(unittest.TestCase):

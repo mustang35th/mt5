@@ -4,13 +4,14 @@ import unittest
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_elliot_panel import API
-from Observation.test_m5_observation_update_timing import TIMING_API, draw_timing_class
-from Observation.test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
+from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
+from Observation.Marker.test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
 from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 

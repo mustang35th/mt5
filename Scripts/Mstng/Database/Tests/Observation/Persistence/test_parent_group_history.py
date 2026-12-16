@@ -4,11 +4,12 @@ import unittest
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from Common import test_m5_observation_history_reader as history
-from Observation.test_m5_observation_parent_wave_storage import definitions as parent_columns
+from Observation.Persistence.test_m5_observation_parent_wave_storage import definitions as parent_columns
 
 
 class ParentGroupHistoryTests(unittest.TestCase):

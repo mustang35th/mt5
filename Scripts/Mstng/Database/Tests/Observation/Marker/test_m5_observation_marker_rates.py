@@ -4,12 +4,13 @@ import unittest
 import sys
 from pathlib import Path
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS_DIR = str(Path(__file__).resolve().parents[2])
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, extracted_methods, method, run_csharp, marker_hit_fixture
-from Observation.test_m5_observation_update_timing import TIMING_API, draw_timing_class
+from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
 def position_cache_fixture():
