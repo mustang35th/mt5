@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -14,11 +15,11 @@
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\TimeFrameInfoAll.mqh>
+#include <Mstng\Elliot\Decision\HigherStochasticMainOrderDecision.mqh>
+#include <Mstng\Elliot\Decision\TrendAlignDecision.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
-#include <Mstng\Elliot\HigherStochasticMainOrderDecision.mqh>
 #include <Mstng\Elliot\LossCut.mqh>
 #include <Mstng\Elliot\TradeTimeInfo.mqh>
-#include <Mstng\Elliot\TrendAlignDecision.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Util\TodayRate.mqh>
 #include <Mstng\Util\UtilAll.mqh>

@@ -1,10 +1,13 @@
 ﻿//+------------------------------------------------------------------+
-//|                                      ElliotParentWaveCalculator.mqh |
+//|                                   ElliotParentWaveCalculator.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ELLIOT_PARENT_WAVE_CALCULATOR_MQH
 #define MSTNG_ELLIOT_PARENT_WAVE_CALCULATOR_MQH
 
-#include <Mstng\Elliot\ElliotParentWaveData.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWaveData.mqh>
 #include <Mstng\Elliot\Wave.mqh>
 
 /**

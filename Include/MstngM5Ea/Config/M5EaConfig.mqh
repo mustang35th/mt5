@@ -8,7 +8,7 @@
 #define MSTNGM5EA_CONFIG_CONFIG_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Util\Util.mqh>

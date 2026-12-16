@@ -218,7 +218,7 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(program, "(New-Object Fixture).Run()"))
 
     def test_cached_text_matches_point_formatting(self):
-        point = (ROOT / "Include/Mstng/Elliot/ZigZagPoint.mqh").read_text(encoding="utf-8-sig")
+        point = (ROOT / "Include/Mstng/Elliot/ZigZag/ZigZagPoint.mqh").read_text(encoding="utf-8-sig")
         methods = "".join("public string " + name + "(){" + adapt(method(point, name)) + "}\n"
                           for name in ("getTextFibonacci", "getTextPipsDiff", "getTextRate",
                                        "getTextSimple", "getElliotLabel"))

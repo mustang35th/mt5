@@ -184,7 +184,7 @@ class HistoryRangeTests(unittest.TestCase):
         body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
         body = body.replace("datetime", "long").replace("!SeriesInfoInteger", "0 == SeriesInfoInteger")
         body = re.sub(r"\s*::", ".", body)
-        profile = (DIRECTORY.parent / "ZigZagElliotAnalysisProfile.mqh").read_text(encoding="utf-8-sig")
+        profile = (DIRECTORY.parent / "Profile/ZigZagElliotAnalysisProfile.mqh").read_text(encoding="utf-8-sig")
         getters = "public class ZigZagElliotAnalysisProfile {"
         for name, kind in [("getHigherBarsNormalMultiplier", "double"),
                            ("getHigherBarsSmallHistoryThreshold", "int"),

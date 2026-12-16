@@ -19,8 +19,8 @@
 #include <Mstng\Database\ZigZagElliotM5ObservationDatabaseContext.mqh>
 #include <Mstng\Database\ZigZagElliotObservationWriterLock.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>

@@ -1,13 +1,14 @@
 ﻿//+------------------------------------------------------------------+
-//|                 D1ElliotEmaSortDecisionSmokeTest.mq5            |
+//|                             D1ElliotEmaSortDecisionSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\Elliot\D1ElliotEmaSortDecision.mqh>
+#include <Mstng\Elliot\Decision\D1ElliotEmaSortDecision.mqh>
 
 /** 失敗したテスト件数。 */
 int gFailureCount = 0;

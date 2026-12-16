@@ -12,7 +12,7 @@ import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[3]
-PROFILE = Path('Include/Mstng/Elliot/ZigZagElliotAnalysisProfile.mqh')
+PROFILE = Path('Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh')
 SOURCE = Path('Scripts/Mstng/Analysis/ElliotWaveCoverageProbe.mq5')
 BEFORE = 'static int getHigherTimeFrameWaveLimit() { return 5; }'
 AFTER = 'static int getHigherTimeFrameWaveLimit() { return waveCoverageLimit; }'

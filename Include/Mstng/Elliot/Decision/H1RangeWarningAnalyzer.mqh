@@ -10,7 +10,7 @@
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Common\H1RangeWarning.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\ElliotParentWaveCalculator.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
 
 /**
  * 指定した採用分析のH1波動から値幅注意を構成する。再分析・レート取得は行わない。

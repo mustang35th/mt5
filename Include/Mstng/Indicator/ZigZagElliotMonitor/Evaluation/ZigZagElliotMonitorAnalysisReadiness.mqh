@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_READINESS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_READINESS_MQH
 
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 

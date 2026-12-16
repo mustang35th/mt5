@@ -8,7 +8,7 @@
 #define MSTNG_MTF3_IN3_INDICATOR_ENTRY_FILTER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
+#include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>

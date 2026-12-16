@@ -7,7 +7,7 @@
 #ifndef MSTNG_ELLIOT_PARENT_WAVE_SNAPSHOT_BUILDER_MQH
 #define MSTNG_ELLIOT_PARENT_WAVE_SNAPSHOT_BUILDER_MQH
 
-#include <Mstng\Elliot\ElliotParentWaveCalculator.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
 
 /**
  * アラートと観測の時間足別データに、保存時点の親波情報を設定する。

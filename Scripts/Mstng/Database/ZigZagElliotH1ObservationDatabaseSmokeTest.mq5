@@ -17,7 +17,7 @@
 #include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 

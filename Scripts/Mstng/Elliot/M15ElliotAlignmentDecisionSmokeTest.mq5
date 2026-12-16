@@ -1,14 +1,15 @@
 ﻿//+------------------------------------------------------------------+
-//|                         M15ElliotAlignmentDecisionSmokeTest.mq5 |
+//|                          M15ElliotAlignmentDecisionSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\Elliot\ElliotDirectionAlignmentDecision.mqh>
-#include <Mstng\Elliot\M15ElliotEmaSortDecision.mqh>
+#include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
+#include <Mstng\Elliot\Decision\M15ElliotEmaSortDecision.mqh>
 
 /** 失敗した検証件数。 */
 int failureCount = 0;

@@ -3,15 +3,16 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Wave.mqh>
 #include <Mstng\Elliot\WaveUtil.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Elliot\ZigZagPointUtil.mqh>
-#include <Mstng\Elliot\ZigZagPriceData.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPointUtil.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPriceData.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Oscillator\Oscillator.mqh>
 #include <Mstng\Util\StringUtil.mqh>

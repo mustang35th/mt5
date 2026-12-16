@@ -3,16 +3,17 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHighest.mqh>
 #include <Mstng\Elliot\Analysis\ElliotWithHigherAll.mqh>
-#include <Mstng\Elliot\FiboExpansionPriceInfo.mqh>
+#include <Mstng\Elliot\Fibo\FiboExpansionPriceInfo.mqh>
 #include <Mstng\Elliot\OhlcInfo.mqh>
 #include <Mstng\Elliot\WaveUtil.mqh>
-#include <Mstng\Elliot\ZigZagPriceData.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPriceData.mqh>
 
 // 内部用補助メモ:
 // - リカウント対象のポイント整列は、上位のZigZagPointと比較して

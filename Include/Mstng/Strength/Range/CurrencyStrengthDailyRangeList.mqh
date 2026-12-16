@@ -8,7 +8,7 @@
 #define MSTNG_CURRENCY_STRENGTH_DAILY_RANGE_LIST_MQH
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Strength\Range\CurrencyStrengthDailyRangeInfo.mqh>
 #include <Mstng\Util\Util.mqh>
 

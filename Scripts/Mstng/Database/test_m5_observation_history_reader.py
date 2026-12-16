@@ -337,11 +337,11 @@ def frame_fixture():
 
 def parent_fixture():
     """Execute the shared production calculator and its display adapter."""
-    data = (ROOT / "Include/Mstng/Elliot/ElliotParentWaveData.mqh").read_text(encoding="utf-8-sig")
+    data = (ROOT / "Include/Mstng/Elliot/Parent/ElliotParentWaveData.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^\s*(bool|int|string|datetime|double)\s+(\w+);", data, re.M)
     result = "public class ElliotParentWaveData {\n" + "".join(
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";\n" for kind, name in fields) + "}\n"
-    source = (ROOT / "Include/Mstng/Elliot/ElliotParentWaveCalculator.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Elliot/Parent/ElliotParentWaveCalculator.mqh").read_text(encoding="utf-8-sig")
     body = extracted_methods(source, ("fill", "fillAt", "validPoint", "previousBoundary"))
     body = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", body)
     reset = "".join("fromRow." + name + "=" + ("false" if kind == "bool" else '""' if kind == "string" else "0") + ";" for kind, name in fields)

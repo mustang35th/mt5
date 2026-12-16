@@ -15,8 +15,8 @@
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Summary\DrawAlignedElliotAllList.mqh>
+#include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
-#include <Mstng\Elliot\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllController.mqh>

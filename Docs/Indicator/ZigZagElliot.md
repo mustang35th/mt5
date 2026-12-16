@@ -2235,7 +2235,7 @@ D1-S／A／Bは従来どおり、D1に対するW1・MN1・W1 EMA200の一致度�
 追加inputはありません。D1固定モードの既存3条件すべてに自動適用します。v1.32での適用範囲はD1固定だけです。v1.33では上記のとおりH1一覧にもD1共通条件を追加しました。CHARTのD1チャート、H4固定、EA・AlertおよびDBの条件は変更しません。D1固定一覧を確認するときは、「一覧モード」をD1固定へ設定してください。
 
 - [D1固定モードの設定](../../Indicators/ZigZagElliotList.mq5)
-- [方向一致とD1 EMA200判定](../../Include/Mstng/Elliot/ElliotDirectionAlignmentDecision.mqh)
+- [方向一致とD1 EMA200判定](../../Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh)
 - [固定値による回帰テスト](../../Scripts/Mstng/Elliot/ElliotDirectionAlignmentDecisionSmokeTest.mq5)
 
 ## H1の方向一致（通常版v1.36）

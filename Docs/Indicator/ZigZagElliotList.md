@@ -439,12 +439,12 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 |---|---|
 | [ZigZagElliotList.mq5](../../Indicators/ZigZagElliotList.mq5) | 入力、OnInitの実効設定、イベント転送 |
 | [ZigZagElliotListController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | initialize、execute、履歴準備、シンボル解決、destroy |
-| [ElliotDirectionAlignmentDecision.mqh](../../Include/Mstng/Elliot/ElliotDirectionAlignmentDecision.mqh) | isReady、getAlignType、D1共通条件、H1次点候補、M15の4分類判定 |
+| [ElliotDirectionAlignmentDecision.mqh](../../Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh) | isReady、getAlignType、D1共通条件、H1次点候補、M15の4分類判定 |
 | [DrawAlignedElliotAllList.mqh](../../Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh) | 描画、件数集計、行抽出・ソート、EMA3、重複強調、M15分類別描画 |
 | [Mtf3In3EntryPriorityDecision.mqh](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3EntryPriorityDecision.mqh) | 表示用READY／NEAR等の判定 |
-| [D1ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/D1ElliotEmaSortDecision.mqh) | D1条件ランクとD1ソート |
-| [H1D1EntrySortDecision.mqh](../../Include/Mstng/Elliot/H1D1EntrySortDecision.mqh) | H1のD1環境優先ソート |
-| [M15ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/M15ElliotEmaSortDecision.mqh) | M15専用ソート |
+| [D1ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/Decision/D1ElliotEmaSortDecision.mqh) | D1条件ランクとD1ソート |
+| [H1D1EntrySortDecision.mqh](../../Include/Mstng/Elliot/Decision/H1D1EntrySortDecision.mqh) | H1のD1環境優先ソート |
+| [M15ElliotEmaSortDecision.mqh](../../Include/Mstng/Elliot/Decision/M15ElliotEmaSortDecision.mqh) | M15専用ソート |
 | [Mtf3In3AlertAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllController.mqh) | 全28通貨Alert収集、入力検証、評価期間管理 |
 | [Mtf3In3H1Policy.mqh](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh) | H1 Alert／エントリーの共通固定設定 |
 | [ZigZagElliot関連仕様](ZigZagElliot.md) | 共通設定および過去の変更説明 |

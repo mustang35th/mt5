@@ -8,7 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
 
 #include <Mstng\Draw\Panel\ElliotTableRowData.mqh>
-#include <Mstng\Elliot\ElliotParentWaveCalculator.mqh>
+#include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
 
 /**
  * 同じ主波番号のポイント群を一つの親区間として、パネル・チャートの親情報を作る。

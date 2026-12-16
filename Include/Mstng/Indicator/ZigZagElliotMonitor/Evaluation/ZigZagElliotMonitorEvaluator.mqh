@@ -7,9 +7,9 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATOR_MQH
 
+#include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorAnalysisReadiness.mqh>

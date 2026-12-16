@@ -14,7 +14,7 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationDatabaseGuard.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\ZigZagElliotM5ObservationDatabaseContext.mqh>
-#include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshotBuilder.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>

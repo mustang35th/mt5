@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                   ElliotHigherBoundaryMatcher.mqh               |
+//|                                  ElliotHigherBoundaryMatcher.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,7 +12,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\ZigZagPoint.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPoint.mqh>
 
 /**
  * 上位足境界に対応する下位足ポイントを判定するクラス。

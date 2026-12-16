@@ -1,16 +1,17 @@
 ﻿//+------------------------------------------------------------------+
-//|                                  M15ElliotAlignmentDecision.mqh |
+//|                                   M15ElliotAlignmentDecision.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_ELLIOT_M15_ELLIOT_ALIGNMENT_DECISION_MQH
 #define MSTNG_ELLIOT_M15_ELLIOT_ALIGNMENT_DECISION_MQH
 
+#include <Mstng\Elliot\Decision\TrendAlignDecision.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Elliot\TrendAlignDecision.mqh>
 
 /**
  * M15一覧の分析方向とEMA200方向による表示グループ。

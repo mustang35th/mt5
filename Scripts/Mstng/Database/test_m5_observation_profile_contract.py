@@ -19,7 +19,7 @@ def read(relative):
 
 def canonical(m5=False):
     """Evaluate the production constant getters without eval/exec."""
-    source = read("Elliot/ZigZagElliotAnalysisProfile.mqh")
+    source = read("Elliot/Profile/ZigZagElliotAnalysisProfile.mqh")
     enums = dict(MODE_SMA=0, MODE_EMA=1, STO_LOWHIGH=0, PRICE_CLOSE=1,
                  PERIOD_H1=16385, PERIOD_H4=16388, PERIOD_D1=16408,
                  PERIOD_W1=32769, PERIOD_MN1=49153, PERIOD_M15=15, PERIOD_M5=5)
@@ -87,12 +87,12 @@ class ObservationProfileContractTest(unittest.TestCase):
                          "6f5d6ac0601aecd4b53f58a000a9c37f1c08cda1f9af6479ebbaac488186a226")
 
     def test_h1_default_delegates_to_shared_values(self):
-        analysis = read("Elliot/ZigZagElliotAnalysisProfile.mqh")
+        analysis = read("Elliot/Profile/ZigZagElliotAnalysisProfile.mqh")
         wrapper = analysis.split("static string createCanonicalText() {", 1)[1].split("}", 1)[0]
         for getter in ("getProfileVersion", "getAnchorTimeFrame", "getAnalysisStartTimeFrame",
                        "getObservationTimeFrameCount", "getObservationTimeFrameOrderText"):
             self.assertIn(getter + "()", wrapper)
-        profile = read("Elliot/ZigZagElliotObservationProfile.mqh")
+        profile = read("Elliot/Profile/ZigZagElliotObservationProfile.mqh")
         self.assertIn("fromAnchorTimeFrame = PERIOD_H1", profile)
         self.assertIn("return ZigZagElliotAnalysisProfile::createCanonicalText();", profile)
 
@@ -121,7 +121,7 @@ class ObservationProfileContractTest(unittest.TestCase):
                                 fields.index("EMA200_MIN_SLOPE_PIPS=0.0"))
 
     def test_profile_has_no_shared_mutable_mode(self):
-        profile = read("Elliot/ZigZagElliotObservationProfile.mqh")
+        profile = read("Elliot/Profile/ZigZagElliotObservationProfile.mqh")
         self.assertIn("ENUM_TIMEFRAMES anchorTimeFrame;", profile)
         self.assertNotRegex(profile, r"static\s+ENUM_TIMEFRAMES\s+anchorTimeFrame")
         self.assertIn("return PERIOD_M15;", profile)

@@ -1,14 +1,15 @@
 ﻿//+------------------------------------------------------------------+
-//|                  H1D1EntrySortDecisionSmokeTest.mq5              |
+//|                               H1D1EntrySortDecisionSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
+#include <Mstng\Elliot\Decision\H1D1EntrySortDecision.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
-#include <Mstng\Elliot\H1D1EntrySortDecision.mqh>
 
 /** 失敗したテスト件数。 */
 int gFailureCount = 0;

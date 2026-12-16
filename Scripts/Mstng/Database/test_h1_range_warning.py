@@ -214,7 +214,7 @@ public class Fixture {
   public bool allowM15(ref string fromRejectReason){""" + adapter("M15") + "}}\n"
 
     def test_statistics_use_whole_parent_native_pips_and_matching_wave(self):
-        analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
+        analyzer = (BASE / "Elliot/Decision/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
         methods = notification_fixture(analyzer) + "static int reads;"
         for name, signature in (
             ("build", "public static void build(ElliotAll fromAnalysis,bool fromEnabled,double fromThreshold,bool fromIsBuy,JpyPipConversion fromConversion,H1RangeWarning fromResult,int fromMode=0)"),
@@ -323,7 +323,7 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(source, "[Analyzer]::Run()"))
 
     def test_directions_threshold_missing_data_and_adopted_wave(self):
-        analyzer = (BASE / "Elliot/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
+        analyzer = (BASE / "Elliot/Decision/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
         body = warning_syntax(method(analyzer, "build"))
         body = re.sub(r"\b(ElliotAll|Elliot|Wave|ZigZagPoint)\s*\*", r"\1 ", body)
         mail = (BASE / "Mail/Mail.mqh").read_text(encoding="utf-8-sig")

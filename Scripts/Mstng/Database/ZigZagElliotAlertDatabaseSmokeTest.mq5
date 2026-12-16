@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
@@ -14,7 +15,7 @@
 #include <Mstng\Database\Entity\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /** 動作確認用データベースファイル名。 */

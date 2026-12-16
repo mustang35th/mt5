@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                   ElliotHigherSegmentPointListBuilder.mqh        |
+//|                          ElliotHigherSegmentPointListBuilder.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -13,9 +14,9 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Analysis\ElliotHigherBoundaryMatcher.mqh>
 #include <Mstng\Elliot\Analysis\ElliotPointListCopier.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Wave.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Elliot\ZigZagPoint.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPoint.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
 /**

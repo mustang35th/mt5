@@ -3,12 +3,13 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.17" // バージョンを更新
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\ZigZagPriceData.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPriceData.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 
 /**

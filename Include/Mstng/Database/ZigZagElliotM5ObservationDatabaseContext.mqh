@@ -18,7 +18,7 @@
 #include <Mstng\Database\Service\ZigZagElliotObservationDatabaseGuard.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
-#include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

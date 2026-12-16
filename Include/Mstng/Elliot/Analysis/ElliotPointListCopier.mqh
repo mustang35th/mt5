@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,7 +11,7 @@
 #define MSTNG_ELLIOT_POINT_LIST_COPIER_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Elliot\ZigZagPoint.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPoint.mqh>
 
 /**
  * ポイント複製・追加の結果。呼び出し元で用途別の失敗理由へ変換する。

@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                                          ElliotParentWaveData.mqh |
+//|                                         ElliotParentWaveData.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ELLIOT_PARENT_WAVE_DATA_MQH
 #define MSTNG_ELLIOT_PARENT_WAVE_DATA_MQH
 

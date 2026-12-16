@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property strict
@@ -11,7 +12,7 @@
 #define MSTNG_OSCILLATOR_HANDLE_POOL_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\AverageTrueRangeHandlePool.mqh>
 #include <Mstng\Oscillator\Ema200HandlePool.mqh>
 #include <Mstng\Oscillator\GmmaHandlePool.mqh>

@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                              ZigZagElliotObservationProfile.mqh |
+//|                               ZigZagElliotObservationProfile.mqh |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,7 +11,7 @@
 #define MSTNG_ELLIOT_ZIGZAG_ELLIOT_OBSERVATION_PROFILE_MQH
 
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 
 /**
  * H1・M5観測の足構成と保存識別子を保持するクラス。

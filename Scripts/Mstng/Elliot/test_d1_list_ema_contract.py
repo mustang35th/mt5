@@ -43,7 +43,7 @@ class D1ListEmaWiringTests(unittest.TestCase):
         paths = {
             "indicator": "Indicators/ZigZagElliotList.mq5",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh",
-            "decision": "Include/Mstng/Elliot/ElliotDirectionAlignmentDecision.mqh",
+            "decision": "Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh",
             "drawer": "Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh",
         }
         for name, path in paths.items():

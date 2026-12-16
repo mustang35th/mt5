@@ -8,7 +8,7 @@
 #define MSTNGH1EA_RUNTIME_DECISIONBUILDER_MQH
 
 #include <Mstng\Database\Entity\H1EaDecisionEntity.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 
 /**

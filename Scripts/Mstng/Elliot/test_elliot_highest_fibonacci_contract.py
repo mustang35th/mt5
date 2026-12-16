@@ -27,8 +27,8 @@ class HighestFibonacciContractTests(unittest.TestCase):
             "highest": "Include/Mstng/Elliot/Analysis/ElliotHighest.mqh",
             "base": "Include/Mstng/Elliot/Analysis/ElliotBase.mqh",
             "wave": "Include/Mstng/Elliot/Wave.mqh",
-            "point": "Include/Mstng/Elliot/ZigZagPoint.mqh",
-            "point_util": "Include/Mstng/Elliot/ZigZagPointUtil.mqh",
+            "point": "Include/Mstng/Elliot/ZigZag/ZigZagPoint.mqh",
+            "point_util": "Include/Mstng/Elliot/ZigZag/ZigZagPointUtil.mqh",
             "observation": "Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh",
         }
         for name, path in paths.items():

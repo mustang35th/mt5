@@ -27,9 +27,9 @@ def wrap(path, name, signature):
 
 class AnalysisPriceSharingTests(unittest.TestCase):
     def test_shared_series_matches_legacy_and_expires_between_analyses(self):
-        price = 'Include/Mstng/Elliot/ZigZagPriceData.mqh'
-        logic = 'Include/Mstng/Elliot/ZigZagLogic.mqh'
-        zigzag = 'Include/Mstng/Elliot/ZigZag.mqh'
+        price = 'Include/Mstng/Elliot/ZigZag/ZigZagPriceData.mqh'
+        logic = 'Include/Mstng/Elliot/ZigZag/ZigZagLogic.mqh'
+        zigzag = 'Include/Mstng/Elliot/ZigZag/ZigZag.mqh'
         corrector = 'Include/Mstng/Elliot/Analysis/ZigZagCorrector.mqh'
         source = r'''
 using System;

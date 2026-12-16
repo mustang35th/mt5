@@ -3,13 +3,14 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\ZigZagLogic.mqh>
-#include <Mstng\Elliot\ZigZagPoint.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagLogic.mqh>
+#include <Mstng\Elliot\ZigZag\ZigZagPoint.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 
 /**

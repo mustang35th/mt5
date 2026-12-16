@@ -10,7 +10,7 @@
 #ifndef MSTNG_H1_D1_ENTRY_SORT_DECISION_MQH
 #define MSTNG_H1_D1_ENTRY_SORT_DECISION_MQH
 
-#include <Mstng\Elliot\D1ElliotEmaSortDecision.mqh>
+#include <Mstng\Elliot\Decision\D1ElliotEmaSortDecision.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3EntryPriorityDecision.mqh>
 
 /**

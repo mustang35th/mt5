@@ -142,7 +142,7 @@ public class TimeUtil : MqlApi {
 
 
 def production_fixture():
-    profile = (ROOT / "Include/Mstng/Elliot/ZigZagElliotAnalysisProfile.mqh").read_text(encoding="utf-8-sig")
+    profile = (ROOT / "Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh").read_text(encoding="utf-8-sig")
     profile_body = syntax(method(profile, "getAnalysisStartTimeFrame"))
     source = API + "public class ZigZagElliotAnalysisProfile : MqlApi { public static int getAnalysisStartTimeFrame() {" + profile_body + "} }\n"
     source += class_fixture((ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig"), "ElliotTimeFrameRange")

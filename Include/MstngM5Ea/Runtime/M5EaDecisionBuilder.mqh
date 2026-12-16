@@ -7,7 +7,7 @@
 #ifndef MSTNGM5EA_RUNTIME_DECISIONBUILDER_MQH
 #define MSTNGM5EA_RUNTIME_DECISIONBUILDER_MQH
 
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngM5Ea\Persistence\M5EaDecisionEntity.mqh>
 

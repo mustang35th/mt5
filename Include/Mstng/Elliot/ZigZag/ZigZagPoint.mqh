@@ -3,14 +3,15 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
-#include <Object.mqh>
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\FiboDepthZone.mqh>
+#include <Mstng\Elliot\Fibo\FiboDepthZone.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <Object.mqh>
 
 /**
  * Wave前方宣言。

@@ -21,7 +21,7 @@ def body(file, name):
 
 class WaveListTransferTests(unittest.TestCase):
     def test_values_parent_links_allocation_failures_and_single_owner(self):
-        point_source = (ELLIOT / 'ZigZagPoint.mqh').read_text(encoding='utf-8-sig')
+        point_source = (ELLIOT / 'ZigZag/ZigZagPoint.mqh').read_text(encoding='utf-8-sig')
         fields = re.findall(r'^    (MarketContext|double|int|datetime|bool|string|ENUM_FIBO_DEPTH_ZONE) (\w+);', point_source, re.M)
         declarations = ''.join('public '+{'datetime': 'long', 'ENUM_FIBO_DEPTH_ZONE': 'int'}.get(kind, kind)+' '+name+
                                ('=""' if kind == 'string' else '')+';\n' for kind, name in fields)
@@ -46,11 +46,11 @@ public class CArrayObj:Api {
 }
 public class ZigZagPoint:Resource {
  public Wave parentWave;
-'''+declarations+'public ZigZagPoint clone(){'+body('ZigZagPoint.mqh', 'clone')+r'''}
+'''+declarations+'public ZigZagPoint clone(){'+body('ZigZag/ZigZagPoint.mqh', 'clone')+r'''}
 }
 public class ZigZagPointUtil {
  public static void copyZigZagPointList(CArrayObj fromZigZagPointList,CArrayObj toZigZagPointList){
-'''+body('ZigZagPointUtil.mqh', 'copyZigZagPointList')+r'''}
+'''+body('ZigZag/ZigZagPointUtil.mqh', 'copyZigZagPointList')+r'''}
 }
 public class Wave:Resource {
  public MarketContext marketContext;public int index;public bool isConfirmed,isMotive,isUptrend;

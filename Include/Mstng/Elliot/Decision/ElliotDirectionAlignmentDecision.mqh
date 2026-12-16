@@ -3,16 +3,17 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef ELLIOT_DIRECTION_ALIGNMENT_DECISION_MQH
 #define ELLIOT_DIRECTION_ALIGNMENT_DECISION_MQH
 
+#include <Mstng\Elliot\Decision\M15ElliotAlignmentDecision.mqh>
+#include <Mstng\Elliot\Decision\TrendAlignDecision.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
-#include <Mstng\Elliot\M15ElliotAlignmentDecision.mqh>
-#include <Mstng\Elliot\TrendAlignDecision.mqh>
 
 /** Elliott売買方向一致の判定ルール。 */
 enum ElliotDirectionAlignmentRule {

@@ -1,10 +1,13 @@
 ﻿//+------------------------------------------------------------------+
 //|                                 CurrencyStrengthClosedH1Vote.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CURRENCY_STRENGTH_CLOSED_H1_VOTE_MQH
 #define MSTNG_CURRENCY_STRENGTH_CLOSED_H1_VOTE_MQH
 
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
 /**

@@ -13,7 +13,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelJpyAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelPairBuilder.mqh>
-#include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
+#include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>

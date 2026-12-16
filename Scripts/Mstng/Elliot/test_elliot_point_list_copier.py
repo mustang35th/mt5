@@ -28,7 +28,7 @@ def fixture():
     folder = ROOT / 'Include/Mstng/Elliot'
     copier = (folder / 'Analysis/ElliotPointListCopier.mqh').read_text(encoding='utf-8-sig')
     builder = (folder / 'Analysis/ElliotHigherSegmentPointListBuilder.mqh').read_text(encoding='utf-8-sig')
-    point = (folder / 'ZigZagPoint.mqh').read_text(encoding='utf-8-sig')
+    point = (folder / 'ZigZag/ZigZagPoint.mqh').read_text(encoding='utf-8-sig')
     result = r'''
 using System;
 using System.Collections.Generic;

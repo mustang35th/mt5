@@ -9,7 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Dao\H1Ea\H1EaSql.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1\H1Ema200ConfirmationMode.mqh>

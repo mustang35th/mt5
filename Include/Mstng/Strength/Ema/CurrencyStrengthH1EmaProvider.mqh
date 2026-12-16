@@ -12,7 +12,7 @@
 #define MSTNG_CURRENCY_STRENGTH_H1_EMA_PROVIDER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Oscillator\Ema200.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairVote.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidate.mqh>
