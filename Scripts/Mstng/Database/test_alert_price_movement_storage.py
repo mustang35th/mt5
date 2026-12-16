@@ -362,7 +362,7 @@ class PriceMovementStorageTests(unittest.TestCase):
                 self.assertEqual(dict.fromkeys(FIELDS.values(), 0), vars(entity))
 
     def test_builder_accepts_flat_range_but_rejects_missing_and_invalid_data(self):
-        self.assertIn("ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        self.assertIn("ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), true, fromEntity);", method(BUILDER, "buildTimeFrame"))
         predicate = re.search(r"return (.*?);", method(MOVEMENT, "isPriceMovementSnapshotValid"), re.S)[1]
         valid = dict(isValid=True, level=1, averageRangePips=0.0, referenceAtrPips=2.0,
                      activityRatio=0.0, referenceBarTime=1795503600)

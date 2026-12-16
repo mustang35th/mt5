@@ -14,8 +14,9 @@
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\ExpertAdvisor\ElliotOscillatorSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\ElliotParentWaveSnapshotBuilder.mqh>
-#include <Mstng\ExpertAdvisor\ElliotPriceMovementSnapshotBuilder.mqh>
+#include <Mstng\ExpertAdvisor\ElliotSnapshotValue.mqh>
 #include <Mstng\ExpertAdvisor\ZigZagElliotObservationSnapshot.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
@@ -500,8 +501,6 @@ private:
 
         FiboExpansionPriceInfo *fiboInfo =
             &(fromElliot.fiboExpansionPriceInfo);
-        Oscillator *oscillator = &(fromElliot.oscillator);
-        Ema200 *ema200 = &(fromElliot.oscillator.ema200);
 
         fromEntity.id = 0;
         fromEntity.observationId = 0;
@@ -580,14 +579,7 @@ private:
         fromEntity.latestPointIsCorrect = boolToInteger(
             fromLatestPoint.isCorrect
         );
-        fromEntity.previousOpen = fromElliot.previousOhlcInfo.open;
-        fromEntity.previousHigh = fromElliot.previousOhlcInfo.high;
-        fromEntity.previousLow = fromElliot.previousOhlcInfo.low;
-        fromEntity.previousClose = fromElliot.previousOhlcInfo.close;
-        fromEntity.currentOpen = fromElliot.currentOhlcInfo.open;
-        fromEntity.currentHigh = fromElliot.currentOhlcInfo.high;
-        fromEntity.currentLow = fromElliot.currentOhlcInfo.low;
-        fromEntity.currentClose = fromElliot.currentOhlcInfo.close;
+        ElliotOscillatorSnapshotBuilder::fillPrices(fromElliot, fromEntity);
         fromEntity.isFiboExpansionAvailable = boolToInteger(
             fiboInfo.FE618Price > 0.0 && fiboInfo.FE2000Price > 0.0
         );
@@ -597,48 +589,8 @@ private:
         fromEntity.fe1618Price = fiboInfo.FE1618Price;
         fromEntity.fe2000Price = fiboInfo.FE2000Price;
         fromEntity.distanceToFe2000Pips = fiboInfo.DistanceToFE2000Pips;
-        fromEntity.oscillatorCount = oscillator.oscillatorCount;
-        fromEntity.isOscillatorBuy = boolToInteger(oscillator.isBuy);
-        fromEntity.stochasticMainOrder = (int)oscillator.stochasticMainOrder;
-        fromEntity.stochasticMainOrderText = normalizeText(
-            oscillator.getStochasticMainOrderText()
-        );
-        fromEntity.stochasticMainDirectionText = normalizeText(
-            oscillator.getStochasticMainOrderDirectionText()
-        );
-        fromEntity.stochasticShortCount = oscillator.stochasticShort.count;
-        fromEntity.stochasticShortMain = oscillator.stochasticShort.main0;
-        fromEntity.stochasticShortSignal = oscillator.stochasticShort.signal0;
-        fromEntity.stochasticMiddleCount = oscillator.stochasticMiddle.count;
-        fromEntity.stochasticMiddleMain = oscillator.stochasticMiddle.main0;
-        fromEntity.stochasticMiddleSignal =
-            oscillator.stochasticMiddle.signal0;
-        fromEntity.stochasticLongCount = oscillator.stochasticLong.count;
-        fromEntity.stochasticLongMain = oscillator.stochasticLong.main0;
-        fromEntity.stochasticLongSignal = oscillator.stochasticLong.signal0;
-        fromEntity.gmmaTrendCount = oscillator.gmmaTrendCount;
-        fromEntity.gmmaCrossCount = oscillator.gmmaCrossCount;
-        fromEntity.ema30 = oscillator.ema30;
-        fromEntity.ema60 = oscillator.ema60;
-        fromEntity.ema30Ema60DiffPips = oscillator.ema30Ema60DiffPips;
-        fromEntity.atr14Pips = oscillator.atr14;
 
-        if (fromProfile.isM5()) {
-            ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);
-        }
-
-        fromEntity.ema200Close1 = ema200.close1;
-        fromEntity.ema200Shift1 = ema200.ema200Shift1;
-        fromEntity.ema200Compare = ema200.ema200Compare;
-        fromEntity.ema200SlopePips = ema200.slopePips;
-        fromEntity.ema200CloseDiffPips = ema200.closeEma200DiffPips;
-        fromEntity.ema200ClosePosition = (int)ema200.closePosition;
-        fromEntity.ema200SlopeDirection = (int)ema200.slopeDirection;
-        fromEntity.ema200UpCount = ema200.upCount;
-        fromEntity.ema200DownCount = ema200.downCount;
-        fromEntity.ema200TrendCount = ema200.trendCount;
-        fromEntity.isEma200Buy = boolToInteger(ema200.isBuy);
-        fromEntity.isEma200Sell = boolToInteger(ema200.isSell);
+        ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), fromProfile.isM5(), fromEntity);
         fromEntity.createdAt = fromCreatedAt;
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 
@@ -933,11 +885,7 @@ private:
      * @return 日時文字列。未設定の場合は空文字列
      */
     static string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
+        return ElliotSnapshotValue::formatDateTime(fromDateTime);
     }
 
     /**
@@ -947,11 +895,7 @@ private:
      * @return NULLの場合は空文字列、それ以外は元の文字列
      */
     static string normalizeText(const string fromText) {
-        if (fromText == NULL) {
-            return "";
-        }
-
-        return fromText;
+        return ElliotSnapshotValue::normalizeText(fromText);
     }
 
     /**
@@ -961,11 +905,7 @@ private:
      * @return trueの場合1、falseの場合0
      */
     static int boolToInteger(const bool fromValue) {
-        if (fromValue) {
-            return 1;
-        }
-
-        return 0;
+        return ElliotSnapshotValue::boolToInteger(fromValue);
     }
 };
 
