@@ -8,8 +8,8 @@
 #define MSTNG_DRAW_M5_OBSERVATION_WAVE_FORMATTER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelSavedAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 
 /**
  * 保存M5のマーカーとホバーで同じ波動表の色と文字を使用する。

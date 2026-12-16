@@ -7,10 +7,10 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_LIVE_ADAPTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_LIVE_ADAPTER_MQH
 
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelOscillatorAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelOscillatorAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelParentAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Util\StringUtil.mqh>

@@ -7,8 +7,8 @@
 #ifndef MSTNG_ELLIOT_PANEL_PAIR_BUILDER_MQH
 #define MSTNG_ELLIOT_PANEL_PAIR_BUILDER_MQH
 
-#include <Mstng\Draw\Panel\ElliotPanelJpyAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelLiveAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelLiveAdapter.mqh>
 
 /**
  * 元分析と補正分析を同じ通貨強弱・JPY換算レートでパネルに固定する。

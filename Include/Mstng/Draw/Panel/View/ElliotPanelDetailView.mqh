@@ -10,7 +10,7 @@
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**

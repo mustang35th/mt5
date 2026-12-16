@@ -11,9 +11,9 @@
 #include <Mstng\Draw\Cache\DrawCachedLabel.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotTable.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelSavedAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 
 /**
  * 保存M5観測のホバー配置・差分描画・非表示を管理する。

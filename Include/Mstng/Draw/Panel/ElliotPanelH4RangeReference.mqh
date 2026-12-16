@@ -8,7 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_H4_RANGE_REFERENCE_MQH
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
-#include <Mstng\Draw\Panel\ElliotTableRowData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
 
 /**
  * 表示中のH4親区間と全期間P50の差をパネル・メール共通で組み立てる。

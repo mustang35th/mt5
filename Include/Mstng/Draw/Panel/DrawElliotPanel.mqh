@@ -10,17 +10,17 @@
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelDetailView.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelGeneration.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelHeaderView.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelMessage.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelStatistics.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelStrengthView.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelTableView.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelDetailView.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelHeaderView.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelStrengthView.mqh>
+#include <Mstng\Draw\Panel\View\ElliotPanelTableView.mqh>
 
 /**
  * 現在値と保存波動を一枚で切り替える「波動パネル」。

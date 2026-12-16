@@ -22,9 +22,9 @@
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
 #include <Mstng\Draw\Observation\MarkerPriceCache.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelSavedAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 
 /**
  * 保存済みM5観測を時刻別の目印と7時間足の詳細へ描画する。

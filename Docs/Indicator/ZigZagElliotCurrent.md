@@ -183,7 +183,7 @@ JPY換算は金額ではなく、円建ての1 pip価格幅（0.01円）へ値�
 - 保存アラートもM5観測と同じ親波12列を使います。元分析と補正後の時間足別テーブルに、それぞれの最新Waveの親区間を保存します。補正前後を切り替えると親波もその分析の保存値に切り替わります。H1値幅注意は従来どおり採用分析の値です。
 - アラートDBの保存準備時に不足列を追加し、既存行の親波欄はNULLのまま残します。副次波のある旧アラートは「未記録」と表示します。
 
-現在の取得処理は [ElliotPanelParentAdapter](../../Include/Mstng/Draw/Panel/ElliotPanelParentAdapter.mqh)、M5保存値の取得は [ZigZagElliotM5ObservationHistoryReader](../../Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh)。分析結果のラベル・売買条件・H1値幅注意の基準は変更しません。
+現在の取得処理は [ElliotPanelParentAdapter](../../Include/Mstng/Draw/Panel/Adapter/ElliotPanelParentAdapter.mqh)、M5保存値の取得は [ZigZagElliotM5ObservationHistoryReader](../../Include/Mstng/Database/Query/ZigZagElliotM5ObservationHistoryReader.mqh)。分析結果のラベル・売買条件・H1値幅注意の基準は変更しません。
 
 2026-12-09検証：通常版・AlertHistory・List・Monitorの4本をMetaEditorでコンパイルし、エラー・警告0件。共通パネル・親波計算／描画・履歴・親波保存値の読込の関連テスト57件が成功しました。実処理をC#へ構文変換し、主波番号の連続区間・第3波/第5波FE・戻りF・下降・非JPY・ゼロ値・欠損・狭幅・行クリック・保存切替・差分更新を確認しています。実SQLを一時SQLiteへ実行し、旧列なし／旧行NULLと新しい親波列の取得も確認しました。実チャートでの見た目は未確認です。
 

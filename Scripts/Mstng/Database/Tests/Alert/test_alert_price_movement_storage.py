@@ -265,12 +265,12 @@ class PriceMovementStorageTests(unittest.TestCase):
                 self.assertEqual("既存の分析", self.connection.execute(f"SELECT raw_csv_text FROM {table}").fetchone()[0])
 
     def test_parent_capture_bind_reader_and_panel_match_for_both_analyses(self):
-        adapter = source("Draw/Panel/ElliotPanelAlertAdapter.mqh")
+        adapter = source("Draw/Panel/Adapter/ElliotPanelAlertAdapter.mqh")
         alert_frame = method(adapter, "fillFrame")
         self.assertIn("ElliotPanelParentAdapter::fillValues(fromSource,", alert_frame)
         self.assertIn('fromSource.parentInfoStatus == "AVAILABLE"', alert_frame)
         self.assertIn('fromSource.parentRatioStatus == "AVAILABLE"', alert_frame)
-        values = method(source("Draw/Panel/ElliotPanelParentAdapter.mqh"), "fillValues")
+        values = method(source("Draw/Panel/Adapter/ElliotPanelParentAdapter.mqh"), "fillValues")
         frame = source("ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh")
         self.assertIn("fromTimeFrameOrder, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
         self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(frame, "fillWave"))

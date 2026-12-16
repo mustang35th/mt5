@@ -8,10 +8,10 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_LIVE_PANEL_BUILDER_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelH1RangeWarningAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelH1RangeWarningAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelJpyAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelPairBuilder.mqh>
 #include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>

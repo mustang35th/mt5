@@ -7,8 +7,8 @@
 #ifndef MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
 #define MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
 
-#include <Mstng\Draw\Panel\ElliotTableColumnDefinition.mqh>
-#include <Mstng\Draw\Panel\ElliotTableRowData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableColumnDefinition.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
 
 /**
  * 現在値の表と保存波動パネルで共有する、5列と項目別Elliotの文字列・配色規則。

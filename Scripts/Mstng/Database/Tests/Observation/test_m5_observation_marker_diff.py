@@ -24,7 +24,7 @@ class MarkerDiffTests(unittest.TestCase):
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
-        methods += extracted_methods((DRAWER.parents[1] / "Panel/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
+        methods += extracted_methods((DRAWER.parents[1] / "Panel/Table/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = methods.replace("int fromPeriod, M5ObservationDrawTiming fromTiming)",
                                   "ref int fromPeriod, M5ObservationDrawTiming fromTiming)", 1)

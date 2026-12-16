@@ -8,8 +8,8 @@
 #define MSTNG_DRAW_M5_OBSERVATION_PANEL_CACHE_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelSavedAdapter.mqh>
 
 /**
  * 保存観測から組み立てたパネルデータと再構築条件を一緒に保持する。

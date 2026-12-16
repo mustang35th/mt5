@@ -13,8 +13,8 @@
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertList.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConditions.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>

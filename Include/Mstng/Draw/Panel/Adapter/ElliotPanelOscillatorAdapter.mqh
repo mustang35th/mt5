@@ -7,7 +7,7 @@
 #ifndef MSTNG_ELLIOT_PANEL_OSCILLATOR_ADAPTER_MQH
 #define MSTNG_ELLIOT_PANEL_OSCILLATOR_ADAPTER_MQH
 
-#include <Mstng\Draw\Panel\ElliotTableRowData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
 
 /**
  * 波動パネルの現在・保存アラート・保存観測の指標値と取得状態を表示行へ設定する。

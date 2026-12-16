@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
 
-#include <Mstng\Draw\Panel\ElliotTableRowData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
 #include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
 
 /**

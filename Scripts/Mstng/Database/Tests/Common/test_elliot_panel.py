@@ -396,7 +396,10 @@ def controls_fixture(source):
 
 
 def drawing_fixture(name):
-    source = (DRAW / "Panel" / (name + ".mqh")).read_text(encoding="utf-8-sig")
+    folder = DRAW / "Panel"
+    if name.endswith("View"):
+        folder /= "View"
+    source = (folder / (name + ".mqh")).read_text(encoding="utf-8-sig")
     opening = source.index("{", source.index("class " + name))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
     body = body.replace("public:", "").replace("private:", "")
@@ -1645,7 +1648,7 @@ def live_fixture():
     execution = (ROOT / "Include/Mstng/Strength/CurrencyStrengthExecutionInfo.mqh").read_text(encoding="utf-8-sig")
     execution = execution.replace(") const {", ") {")
     result = LIVE_API + extracted_methods(execution, ("hasValidRanks", "isAvailable", "isExactM5Bar")) + "}\n"
-    source = (DRAW / "Panel/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/Adapter/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
     opening = source.index("class ElliotPanelLiveAdapter {") + len("class ElliotPanelLiveAdapter {")
     body = source[opening:block_end(code_only(source), opening - 1)]
     body = re.sub(r"\b(?:public|private)\s*:", "", body)

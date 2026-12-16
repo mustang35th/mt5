@@ -111,7 +111,7 @@ def column_names(connection, table):
 
 
 def table_column_source():
-    return (ROOT / "Include/Mstng/Draw/Panel/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
+    return (ROOT / "Include/Mstng/Draw/Panel/Table/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
 
 
 def extracted_methods(source, names):
@@ -350,7 +350,7 @@ def parent_fixture():
     body = body.replace("ZeroMemory(fromRow);", reset)
     result += ("public class ElliotParentWaveCalculator {\n"
         "static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }\n" + body + "}\n")
-    source = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Panel/Adapter/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
     body = extracted_methods(source, ("fill", "fillAt", "fillValues")).replace("ParentSource", "ElliotParentWaveData")
     body = re.sub(r"\bWave\s*\*", "Wave ", body)
     body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
@@ -360,7 +360,7 @@ def parent_fixture():
 def table_fixture():
     """Execute the neutral row defaults, palette and production shared formatter."""
     directory = ROOT / "Include/Mstng/Draw"
-    source = (directory / "Panel/ElliotTableRowData.mqh").read_text(encoding="utf-8-sig")
+    source = (directory / "Panel/Table/ElliotTableRowData.mqh").read_text(encoding="utf-8-sig")
     result = struct_fixture(source, "ElliotTableRowData")
     palette_body = source[source.index("struct ElliotTablePalette"):]
     fields = re.findall(r"^\s*color\s+(\w+);", palette_body, re.M)
@@ -391,7 +391,7 @@ public class ElliotTableFormatter {
     ))
     columns = ("public class ElliotTableColumnDefinition {\n"
                "    static int ArraySize<T>(T[] values) { return values.Length; }\n" + definitions + "}\n")
-    formatter = (directory / "Panel/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig")
+    formatter = (directory / "Panel/Table/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig")
     names = re.findall(r"\bstatic\s+(?:string|color|int|bool)\s+(\w+)\s*\(", formatter)
     methods = extracted_methods(formatter, names)
     # Preserve the scalar output parameter in the production GMMA reader.
@@ -1211,7 +1211,7 @@ public class QueryCache {
 
 
 DRAWER = ROOT / "Include/Mstng/Draw/Observation/DrawZigZagElliotM5Observations.mqh"
-SAVED_ADAPTER = ROOT / "Include/Mstng/Draw/Panel/ElliotPanelSavedAdapter.mqh"
+SAVED_ADAPTER = ROOT / "Include/Mstng/Draw/Panel/Adapter/ElliotPanelSavedAdapter.mqh"
 
 
 def oscillator_adapter_fixture():
@@ -1644,7 +1644,7 @@ public class DrawElliotTable {
         live = code_only((ROOT / "Include/Mstng/Draw/Summary/DrawElliotSummary.mqh").read_text(encoding="utf-8-sig"))
         panel = code_only((ROOT / "Include/Mstng/Draw/Panel/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig"))
         self.assertIn("this.tableView.drawTable(", panel)
-        table = code_only((ROOT / "Include/Mstng/Draw/Panel/ElliotPanelTableView.mqh").read_text(encoding="utf-8-sig"))
+        table = code_only((ROOT / "Include/Mstng/Draw/Panel/View/ElliotPanelTableView.mqh").read_text(encoding="utf-8-sig"))
         for source in (live, table):
             self.assertIn("DrawElliotTable::drawRow(", source)
             self.assertIn("DrawElliotTable::drawHeader(", source)
@@ -1679,7 +1679,7 @@ public class Wave {
 }
 public class LiveAdapter {
 '''
-        live_source = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
+        live_source = (ROOT / "Include/Mstng/Draw/Panel/Adapter/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
         live = extracted_methods(live_source, ("fillTableRow", "fillPriceMovementRow"))
         live = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", live).replace("NULL", "null")
         live = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",

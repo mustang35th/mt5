@@ -7,11 +7,11 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_ALERT_ADAPTER_MQH
 
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelH1RangeWarningAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelOscillatorAdapter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelH1RangeWarningAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelJpyAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelOscillatorAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 

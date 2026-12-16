@@ -9,8 +9,8 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelAlertAdapter.mqh>
 
 /**
  * 保存アラートのID検索・前後選択・詳細読込とパネルの保存表示を管理する。

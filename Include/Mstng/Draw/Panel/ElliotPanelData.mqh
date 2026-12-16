@@ -7,7 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_DATA_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_DATA_MQH
 
-#include <Mstng\Draw\Panel\ElliotTableRowData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableRowData.mqh>
 
 /**
  * 共通パネルへ渡す一時間足の一覧・詳細・追加指標を保持する。

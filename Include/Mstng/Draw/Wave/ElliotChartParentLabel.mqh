@@ -7,8 +7,8 @@
 #ifndef MSTNG_ELLIOT_CHART_PARENT_LABEL_MQH
 #define MSTNG_ELLIOT_CHART_PARENT_LABEL_MQH
 
-#include <Mstng\Draw\Panel\ElliotPanelParentAdapter.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 

@@ -9,8 +9,8 @@
 
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\DrawPropertiesElliot.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotTable.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 

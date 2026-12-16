@@ -9,8 +9,8 @@
 
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\Cache\DrawTextFitCache.mqh>
-#include <Mstng\Draw\Panel\ElliotTableColumnDefinition.mqh>
-#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableColumnDefinition.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 
 /**
  * 共通5列の配置を保持し、チャート表と保存パネルの文字サイズ・背景を指定する。
