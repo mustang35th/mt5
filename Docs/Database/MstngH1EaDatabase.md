@@ -1269,7 +1269,7 @@ Include/Mstng/Database/Dao/H1Ea/H1EaTradeDao.mqh
 Include/Mstng/Database/Dao/H1Ea/H1EaTradeEventDao.mqh
 Include/Mstng/Database/Dao/H1Ea/H1EaSql.mqh
 Include/Mstng/Database/Service/H1EaPersistenceService.mqh
-Scripts/Mstng/Database/H1EaDatabaseSmokeTest.mq5
+Scripts/Mstng/Database/ExpertAdvisor/H1EaDatabaseSmokeTest.mq5
 Scripts/Mstng/Database/Tests/Storage/test_h1_ea_database_contract.py
 ```
 

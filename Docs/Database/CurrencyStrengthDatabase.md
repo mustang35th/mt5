@@ -959,7 +959,7 @@ vote_weight INTEGER NOT NULL DEFAULT 1 CHECK(vote_weight IN (1, 2))
 - [CurrencyStrengthPersistenceService](../../Include/Mstng/Database/Service/CurrencyStrengthPersistenceService.mqh)
 - [CurrencyStrengthCalculator](../../Include/Mstng/Strength/CurrencyStrengthCalculator.mqh)
 - [CurrencyStrengthElliot](../../Indicators/CurrencyStrengthElliot.mq5)
-- [CurrencyStrengthDatabaseSmokeTest](../../Scripts/Mstng/Database/CurrencyStrengthDatabaseSmokeTest.mq5)
+- [CurrencyStrengthDatabaseSmokeTest](../../Scripts/Mstng/Database/Strength/CurrencyStrengthDatabaseSmokeTest.mq5)
 
 ## 13. 確認用SQL
 
@@ -1149,7 +1149,7 @@ HAVING COUNT(*) > 1;
 
 ## 14. スモークテスト
 
-`Scripts/Mstng/Database/CurrencyStrengthDatabaseSmokeTest.mq5`は、`source_mode = TESTER`を含む同じM5自然キーへ、内容の異なるスナップショットを2回保存した後、同じM15区間内の次のM5時刻へ3回目を保存します。さらに最初と同じM5時刻へ別`calculation_version`の加重Runを4回目として保存します。
+`Scripts/Mstng/Database/Strength/CurrencyStrengthDatabaseSmokeTest.mq5`は、`source_mode = TESTER`を含む同じM5自然キーへ、内容の異なるスナップショットを2回保存した後、同じM15区間内の次のM5時刻へ3回目を保存します。さらに最初と同じM5時刻へ別`calculation_version`の加重Runを4回目として保存します。
 
 - 自然キー該当Run: 1件。Run全件数も1件となるのは`recreateDatabaseObjects = true`の場合だけ
 - 1回目のUSDJPY票: MN1、W1、D1、H4、M15はBUY、H1、M5はSELLの7件
@@ -1168,7 +1168,7 @@ HAVING COUNT(*) > 1;
 
 このテストはCalculatorからEntityへの通常変換、保存条件、保持期間削除、ROLLBACK、および既定の`recreateDatabaseObjects = true`では既存DBのALTER TABLE経路を直接検証しません。
 
-`Scripts/Mstng/Database/CurrencyStrengthYearlyDatabaseSmokeTest.mq5`は、2025年12月31日23:55と2026年1月1日00:00のTESTERスナップショットを別ファイルへ保存し、2025年分を再保存します。さらに、2025年の同じM5時刻へ順位が異なるLIVEスナップショットを保存します。
+`Scripts/Mstng/Database/Strength/CurrencyStrengthYearlyDatabaseSmokeTest.mq5`は、2025年12月31日23:55と2026年1月1日00:00のTESTERスナップショットを別ファイルへ保存し、2025年分を再保存します。さらに、2025年の同じM5時刻へ順位が異なるLIVEスナップショットを保存します。
 
 - `calculated_at`を2026年にした2025年M5 Runが2025年DBへ保存されること
 - 2025年DBと2026年DBが別ファイルになること

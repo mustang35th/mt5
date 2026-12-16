@@ -400,7 +400,7 @@ DBでは検索しやすい正規化列を使用し、既存CSV形式は`elliot_c
 
 ## 13. スモークテスト
 
-`Scripts/Mstng/Database/ZigZagElliotAlertDatabaseSmokeTest.mq5`は専用ファイルを使用します。
+`Scripts/Mstng/Database/Alert/ZigZagElliotAlertDatabaseSmokeTest.mq5`は専用ファイルを使用します。
 
 ```text
 mstng-zigzag-elliot-alert-smoke-test.sqlite

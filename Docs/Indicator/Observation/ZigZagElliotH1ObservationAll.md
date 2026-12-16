@@ -709,7 +709,7 @@ MN1の最低61本には約5年1か月が必要です。休日、履歴配信範�
 
 DB親子保存は次のScriptで検証します。
 
-[ZigZagElliotH1ObservationDatabaseSmokeTest.mq5](../../../Scripts/Mstng/Database/ZigZagElliotH1ObservationDatabaseSmokeTest.mq5)
+[ZigZagElliotH1ObservationDatabaseSmokeTest.mq5](../../../Scripts/Mstng/Database/Observation/ZigZagElliotH1ObservationDatabaseSmokeTest.mq5)
 
 既定の専用DBは次です。
 
