@@ -57,6 +57,13 @@ public:
     }
 
     /**
+     * 現在と保存観測の比較パネルで、補正前後の売買方向を同じ形式で表示する。
+     */
+    static string directionChangeText(const bool fromOriginalBuy, const bool fromCorrectedBuy) {
+        return directionText(fromOriginalBuy) + " → " + directionText(fromCorrectedBuy);
+    }
+
+    /**
      * 指定列の表示文字列を生成し、未記録と取得済みのゼロを区別する。
      */
     static string cellText(const ElliotTableRowData &fromRow, const int fromColumn,
@@ -545,6 +552,17 @@ public:
     }
 
 private:
+    /**
+     * 補正前後の売買方向を同じ表記にする。
+     */
+    static string directionText(const bool fromIsBuy) {
+        if (fromIsBuy) {
+            return "BUY";
+        }
+
+        return "SELL";
+    }
+
     /**
      * 指定したGMMA項目の取得状態を確認し、本数を返す。
      */

@@ -143,7 +143,6 @@ public class Fixture {
         helpers = ''
         for name, signature in (
             ('canCompare', 'bool canCompare(ElliotAll fromOriginal,ElliotAll fromCorrected,int fromCorrectionTimeFrame,string fromRejectReason,ElliotPanelComparisonData fromData)'),
-            ('directionText', 'string directionText(bool fromIsBuy)'),
             ('applyLabels', 'void applyLabels(Elliot fromOriginalFrame,Elliot fromCorrectedFrame,ElliotPanelComparisonData fromData)'),
         ):
             helpers += 'static ' + signature + '{' + panel.syntax(method(builder, name)) + '}\n'

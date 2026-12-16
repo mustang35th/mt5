@@ -352,6 +352,10 @@ public class CachedReader:MqlApi {
   M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
   if(!result.available || result.correctionTimeFrame!=15 || result.reason!="補正あり M15 BUY → SELL / 観測専用：ENTRY未判定")
    throw new Exception("saved comparison direction");
+  correction.originalDirection=0;correction.correctedDirection=1;
+  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+  if(result.reason!="補正あり M15 SELL → BUY / 観測専用：ENTRY未判定")
+   throw new Exception("saved reverse direction");
   M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
   correction.state="INPUT_INVALID";
   M5ObservationComparisonBuilder.applyReadResult(1,correction,result);

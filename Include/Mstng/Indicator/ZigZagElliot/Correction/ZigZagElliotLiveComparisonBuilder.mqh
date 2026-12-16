@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotLivePanelBuilder.mqh>
@@ -96,23 +97,12 @@ private:
     }
 
     /**
-     * 補正前後の売買方向を同じ表記にする。
-     */
-    static string directionText(const bool fromIsBuy) {
-        if (fromIsBuy) {
-            return "BUY";
-        }
-
-        return "SELL";
-    }
-
-    /**
      * 両方の波動情報が揃った比較にタイトル・補正方向・操作案内を付ける。
      */
     static void applyLabels(Elliot *fromOriginalFrame, Elliot *fromCorrectedFrame,
             ElliotPanelComparisonData &fromData) {
         fromData.reason = fromOriginalFrame.marketContext.timeFrameLabel + " "
-            + directionText(fromOriginalFrame.isBuy) + " → " + directionText(fromCorrectedFrame.isBuy) + " 補正";
+            + ElliotTableFormatter::directionChangeText(fromOriginalFrame.isBuy, fromCorrectedFrame.isBuy) + " 補正";
         fromData.original.title = "元分析（判定時）";
         fromData.corrected.title = "補正後（判定時）";
         fromData.original.metadata = fromData.reason + " / " + fromData.original.metadata;

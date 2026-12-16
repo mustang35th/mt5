@@ -11,6 +11,7 @@
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -84,18 +85,9 @@ public:
             fromComparison.corrected = fromRecord.corrected;
             fromComparison.correctionTimeFrame = fromRecord.correctionTimeFrame;
 
-            string original = "SELL";
-            if (fromRecord.originalDirection == 1) {
-                original = "BUY";
-            }
-
-            string direction = "SELL";
-            if (fromRecord.correctedDirection == 1) {
-                direction = "BUY";
-            }
-
             fromComparison.reason = "補正あり " + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromRecord.correctionTimeFrame)
-                + " " + original + " → " + direction + " / 観測専用：ENTRY未判定";
+                + " " + ElliotTableFormatter::directionChangeText(fromRecord.originalDirection == 1,
+                    fromRecord.correctedDirection == 1) + " / 観測専用：ENTRY未判定";
         } else if (fromRecord.state == ElliotCorrectionState::INPUT_INVALID) {
             fromComparison.reason = "補正判定不能：必要な時間足の分析方向が未取得です。";
         }
