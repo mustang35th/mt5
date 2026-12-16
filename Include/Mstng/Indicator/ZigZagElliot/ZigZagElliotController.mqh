@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -34,11 +35,11 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
@@ -167,7 +168,10 @@ public:
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         switch (fromId) {
             case CHARTEVENT_CHART_CHANGE:
-                this.requestChartChange();
+                if (ZigZagElliotChartEventController::requestChartChange(this.chartRedrawSchedule,
+                        this.timerManager.isBatchingEnabled())) {
+                    this.processChartChange();
+                }
                 break;
             case CHARTEVENT_OBJECT_DRAG:
             case CHARTEVENT_OBJECT_CHANGE:
@@ -176,10 +180,15 @@ public:
                 }
                 break;
             case CHARTEVENT_MOUSE_MOVE:
-                this.processMouseMove(fromMouseX, fromMouseY);
+                ZigZagElliotChartEventController::processMouseMove(this.rankDeltaBand, this.savedDisplays,
+                    fromMouseX, fromMouseY);
                 break;
             case CHARTEVENT_OBJECT_CLICK:
-                this.processObjectClick(fromObjectName);
+                if (ZigZagElliotChartEventController::processObjectClick(fromObjectName, this.savedDisplays,
+                        this.savedObjectCleanup, this.elliotPanel, this.chartController, this.analysisController,
+                        this.currencyStrengthController)) {
+                    this.recordSavedPanelInteraction();
+                }
                 break;
             default:
                 this.cleanupSavedDisplaysIfPending();
@@ -876,10 +885,8 @@ private:
      * 固定パネルを最前面へ戻してチャートを再描画する。
      */
     void completeRedraw() {
-        ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
-
-        this.savedDisplays.restoreFixedLayers(true, this.currencyStrengthController, this.elliotPanel);
-        strengthBatch.finish(true);
+        ZigZagElliotChartEventController::completeRedraw(this.chartController, this.currencyStrengthController,
+            this.savedDisplays, this.elliotPanel);
     }
 
     /**
@@ -1282,73 +1289,14 @@ private:
     }
 
     /**
-     * 連続する表示範囲の変更を集約し、タイマーが使えない場合は即時に処理する。
-     */
-    void requestChartChange() {
-        if (this.timerManager.isBatchingEnabled()) {
-            this.chartRedrawSchedule.request(GetTickCount64());
-
-            return;
-        }
-
-        this.processChartChange();
-    }
-
-    /**
-     * 順位帯と保存観測のホバーだけを更新し、保存パネルの待機期限は延長しない。
-     */
-    void processMouseMove(const int fromMouseX, const int fromMouseY) {
-        this.rankDeltaBand.onMouseMove(fromMouseX, fromMouseY);
-        this.savedDisplays.onMouseMove(fromMouseX, fromMouseY);
-    }
-
-    /**
-     * パネルと保存マーカーで処理されなかったクリックだけを通常ボタンへ渡す。
-     */
-    void processObjectClick(const string fromObjectName) {
-        if (this.savedDisplays.handlePanelClick(fromObjectName, this.elliotPanel, this.chartController)) {
-            this.recordSavedPanelInteraction();
-
-            return;
-        }
-
-        this.cleanupSavedDisplaysIfPending();
-        if (this.chartController == NULL || this.analysisController == NULL) {
-            return;
-        }
-
-        ElliotAll *elliotAll = this.analysisController.getElliotAll();
-        ulong startMicroseconds = this.chartController.startSlowOperation();
-        if (this.chartController.onObjectClick(fromObjectName, elliotAll)) {
-            this.completeRedraw();
-        }
-
-        this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
-    }
-
-    /**
-     * 最新の表示範囲で保存表示・順位帯・通貨強弱・波動をまとめて更新する。
-     * テスターとタイマー代替時は画面変更イベントから即時実行する。
-     * @return 波動の再描画を同じタイマーの分析に任せた場合true。
+     * 最新範囲の保存表示を先に更新し、即時描画とタイマー描画を同じ経路へ渡す。
      */
     bool processChartChange(const bool fromDeferWaves = false) {
         this.updateSavedDisplays(true);
-        if (this.chartController == NULL || this.analysisController == NULL) {
-            return false;
-        }
 
-        ulong startMicroseconds = this.chartController.startSlowOperation();
-        ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);
-        ZigZagElliotLayerController::prepareChartChange(this.rankDeltaBand, this.chartRedrawSchedule.isPending(),
-            this.currencyStrengthController);
-        bool needsRedraw = this.chartController.onChartChange(this.analysisController.getElliotAll(), fromDeferWaves);
-        bool restoreLayers = this.savedDisplays.restoreFixedLayers(needsRedraw,
-            this.currencyStrengthController, this.elliotPanel);
-
-        strengthBatch.finish(restoreLayers);
-        this.chartController.completeSlowOperation(stageChartEvent, startMicroseconds);
-
-        return fromDeferWaves && needsRedraw;
+        return ZigZagElliotChartEventController::processChartChange(fromDeferWaves, this.rankDeltaBand,
+            this.chartRedrawSchedule, this.savedDisplays, this.elliotPanel, this.chartController,
+            this.analysisController, this.currencyStrengthController);
     }
 };
 

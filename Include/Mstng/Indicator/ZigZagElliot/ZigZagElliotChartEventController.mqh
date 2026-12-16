@@ -1,0 +1,115 @@
+﻿//+------------------------------------------------------------------+
+//|                             ZigZagElliotChartEventController.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
+#define MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
+
+#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
+
+/**
+ * 通常版の画面操作を振り分け、描画順と更新の保留を管理する。
+ * 参照先はイベント内だけで使用し、分析・タイマー・DB接続の状態は持たない。
+ */
+class ZigZagElliotChartEventController {
+public:
+    /**
+     * 表示範囲の変更を集約する。
+     * @return タイマーが使えず、呼出側で即時に再描画する場合true。
+     */
+    static bool requestChartChange(ElliotChartRedrawSchedule &fromSchedule, const bool fromBatchingEnabled) {
+        if (!fromBatchingEnabled) {
+            return true;
+        }
+
+        fromSchedule.request(GetTickCount64());
+
+        return false;
+    }
+
+    /**
+     * ホバーで保存パネルの待機期限を延長しない。
+     */
+    static void processMouseMove(ZigZagElliotRankDeltaBandController &fromBand,
+            ZigZagElliotSavedDisplays &fromSaved, const int fromMouseX, const int fromMouseY) {
+        fromBand.onMouseMove(fromMouseX, fromMouseY);
+        fromSaved.onMouseMove(fromMouseX, fromMouseY);
+    }
+
+    /**
+     * パネル・保存マーカーを通常ボタンより優先する。
+     * @return 保存パネルの操作時刻を更新する場合true。
+     */
+    static bool processObjectClick(const string fromObjectName, ZigZagElliotSavedDisplays &fromSaved,
+            ZigZagElliotObjectCleanup &fromCleanup, DrawElliotPanel *fromPanel, ElliotChartController *fromChart,
+            ElliotAnalysisController *fromAnalysis, CurrencyStrengthPairRankController *fromStrength) {
+        if (fromSaved.handlePanelClick(fromObjectName, fromPanel, fromChart)) {
+            return true;
+        }
+
+        fromSaved.cleanupIfPending(fromCleanup, fromPanel);
+        if (fromChart == NULL || fromAnalysis == NULL) {
+            return false;
+        }
+
+        ElliotAll *elliotAll = fromAnalysis.getElliotAll();
+        ulong startMicroseconds = fromChart.startSlowOperation();
+        if (fromChart.onObjectClick(fromObjectName, elliotAll)) {
+            completeRedraw(fromChart, fromStrength, fromSaved, fromPanel);
+        }
+
+        fromChart.completeSlowOperation(stageChartEvent, startMicroseconds);
+
+        return false;
+    }
+
+    /**
+     * 保存表示の更新後、順位帯・通貨強弱・波動・固定パネルの順に反映する。
+     * @return 波動の再描画を同じタイマーの分析に任せた場合true。
+     */
+    static bool processChartChange(const bool fromDeferWaves, ZigZagElliotRankDeltaBandController &fromBand,
+            ElliotChartRedrawSchedule &fromSchedule, ZigZagElliotSavedDisplays &fromSaved, DrawElliotPanel *fromPanel,
+            ElliotChartController *fromChart, ElliotAnalysisController *fromAnalysis,
+            CurrencyStrengthPairRankController *fromStrength) {
+        if (fromChart == NULL || fromAnalysis == NULL) {
+            return false;
+        }
+
+        ulong startMicroseconds = fromChart.startSlowOperation();
+        ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);
+        ZigZagElliotLayerController::prepareChartChange(fromBand, fromSchedule.isPending(),
+            fromStrength);
+        bool needsRedraw = fromChart.onChartChange(fromAnalysis.getElliotAll(), fromDeferWaves);
+        bool restoreLayers = fromSaved.restoreFixedLayers(needsRedraw,
+            fromStrength, fromPanel);
+
+        strengthBatch.finish(restoreLayers);
+        fromChart.completeSlowOperation(stageChartEvent, startMicroseconds);
+
+        return fromDeferWaves && needsRedraw;
+    }
+
+    /**
+     * チャート操作と定期更新で固定パネルを同じ順序で最前面へ戻す。
+     */
+    static void completeRedraw(ElliotChartController *fromChart, CurrencyStrengthPairRankController *fromStrength,
+            ZigZagElliotSavedDisplays &fromSaved, DrawElliotPanel *fromPanel) {
+        ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);
+
+        fromSaved.restoreFixedLayers(true, fromStrength, fromPanel);
+        strengthBatch.finish(true);
+    }
+};
+
+#endif // MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH

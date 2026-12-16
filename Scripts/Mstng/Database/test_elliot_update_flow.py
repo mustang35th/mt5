@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from test_elliot_panel import draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
+from test_elliot_panel import chart_event_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture, strength_batch_scope, syntax
 from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
 
@@ -457,6 +457,7 @@ public class Layers : Api {
             "bool hasAlerts()", "void updateAlerts(long fromBarTime)",
             "void restoreAnalysisLayers(Layer fromStrength,Layer fromPanel)",
             "bool restoreFixedLayers(bool fromNeedsRedraw,Layer fromStrength,Layer fromPanel)")
+        source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
         source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),
@@ -467,7 +468,7 @@ public class Layers : Api {
                            ('completeRedraw', '')):
             body = syntax(method(controller, name))
             if name == 'completeRedraw':
-                body = strength_batch_scope(body)
+                body = body.replace('ZigZagElliotChartEventController.', 'this.')
             source += 'void ' + name + '(' + args + '){' + body + '}\n'
         source += r'''
  public static string Run(){

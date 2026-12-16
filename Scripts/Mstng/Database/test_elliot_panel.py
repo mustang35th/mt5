@@ -92,13 +92,39 @@ def chart_change_layers_fixture(band_type, strength_type, panel_type):
             .replace("ZigZagElliotLayerController.", "this."))
 
 
-def strength_batch_scope(body):
+def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False):
+    """Exercise the chart event methods with the caller's existing MT5 doubles."""
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotChartEventController.mqh"
+    source = path.read_text(encoding="utf-8-sig")
+    names = ["completeRedraw"]
+    if band:
+        names.append("processChartChange")
+    if clicks:
+        names.extend(("requestChartChange", "processMouseMove", "processObjectClick"))
+    result = ""
+    for name in names:
+        signature = re.search(r"static ((?:bool|void) " + name + r"\([^)]*\))", source)[1]
+        signature = syntax(signature).replace("*", "")
+        for kind, replacement in (("ElliotChartController", chart), ("ElliotAnalysisController", chart),
+                                  ("CurrencyStrengthPairRankController", strength), ("DrawElliotPanel", panel),
+                                  ("ZigZagElliotRankDeltaBandController", band or "object"),
+                                  ("ZigZagElliotSavedDisplays", owner), ("ZigZagElliotObjectCleanup", "object")):
+            signature = signature.replace(kind, replacement)
+        body = syntax(method(source, name)).replace("ElliotAll *", "ElliotAll ")
+        body = body.replace("ZigZagElliotLayerController.", "this.")
+        if name in ("completeRedraw", "processChartChange"):
+            body = strength_batch_scope(body, "fromStrength, fromChart")
+        result += signature + "{" + body + "}\n"
+    return result
+
+
+def strength_batch_scope(body, arguments="this.currencyStrengthController, this.chartController"):
     """Map the local MQL batch lifetime to a C# using block, including early returns."""
-    declaration = "ZigZagElliotStrengthBatch strengthBatch(this.currencyStrengthController, this.chartController);"
+    declaration = f"ZigZagElliotStrengthBatch strengthBatch({arguments});"
     if declaration not in body:
         raise AssertionError("Missing currency strength redraw scope")
     return body.replace(declaration, "using(var strengthBatch=new ZigZagElliotStrengthBatch("
-                        "this.currencyStrengthController, this.chartController)){") + "}"
+                        + arguments + ")){") + "}"
 
 
 def redraw_batch_fixture():
@@ -809,24 +835,17 @@ public class LayoutFixture : MqlApi {
         from test_elliot_chart_redraw_schedule import schedule_fixture
 
         controller = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        body = syntax(method(controller, "onChartEvent"))
+        body = syntax(method(controller, "onChartEvent")).replace("ZigZagElliotChartEventController.", "this.")
+        body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
         handlers = chart_change_layers_fixture("EventDependency", "EventDependency", "DrawElliotPanel")
         handlers += saved_display_fixture(
             "bool hasObservations()", "void onMouseMove(int fromMouseX,int fromMouseY)",
             "bool handlePanelClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromChart)")
-        for name, args in (
-            ("requestChartChange", ""),
-            ("processChartChange", "bool fromDeferWaves=false"),
-            ("updateSavedDisplays", "bool fromViewChanged=false"),
-            ("processMouseMove", "int fromMouseX,int fromMouseY"),
-            ("processObjectClick", "string fromObjectName"),
-        ):
-            handler = syntax(method(controller, name)).replace("ElliotAll *", "ElliotAll ")
-            handler = handler.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
-            if name == "processChartChange":
-                handler = handler.replace("ZigZagElliotLayerController.", "this.")
-                handler = strength_batch_scope(handler)
-            handlers += ("bool " if name == "processChartChange" else "void ") + name + "(" + args + "){" + handler + "}\n"
+        handlers += chart_event_fixture("EventFixture", "EventDependency", "EventDependency",
+                                        "DrawElliotPanel", "EventDependency", clicks=True)
+        handlers += "void updateSavedDisplays(bool fromViewChanged=false){" + syntax(method(controller, "updateSavedDisplays")) + "}\n"
+        change = syntax(method(controller, "processChartChange")).replace("ZigZagElliotChartEventController.", "this.")
+        handlers += "bool processChartChange(bool fromDeferWaves=false){" + change + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
         interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
@@ -899,7 +918,8 @@ public class EventFixture : MqlApi {
         public void Dispose(){}
     }
     void redrawFixedLayers(object alerts,object strength,DrawElliotPanel panel) { panel.draw();DrawChartRedrawBatch.request(); }
-    void completeRedraw() { redrawFixedLayers(databaseAlertDisplayController,currencyStrengthController,elliotPanel); }
+    object savedObjectCleanup=new object();
+    void cleanupIfPending(object cleanup,DrawElliotPanel panel){cleanupSavedDisplaysIfPending();}
     public void onChartEvent(int fromId,string fromObjectName,int fromMouseX=0,int fromMouseY=0) {
 ''' + body + "}\n" + handlers + "}\n" + PANEL_SETUP + r'''
     public static string Run() {
