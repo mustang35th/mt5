@@ -263,6 +263,11 @@ class PriceMovementStorageTests(unittest.TestCase):
 
     def test_parent_capture_bind_reader_and_panel_match_for_both_analyses(self):
         adapter = source("Draw/ElliotPanelAlertAdapter.mqh")
+        alert_frame = method(adapter, "fillFrame")
+        self.assertIn("ElliotPanelParentAdapter::fillValues(fromSource,", alert_frame)
+        self.assertIn('fromSource.parentInfoStatus == "AVAILABLE"', alert_frame)
+        self.assertIn('fromSource.parentRatioStatus == "AVAILABLE"', alert_frame)
+        values = method(source("Draw/ElliotPanelParentAdapter.mqh"), "fillValues")
         frame = source("ExpertAdvisor/ElliotTimeFrameSnapshotBuilder.mqh")
         self.assertIn("fromTimeFrameOrder, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
         self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(frame, "fillWave"))
@@ -285,7 +290,7 @@ class PriceMovementStorageTests(unittest.TestCase):
                 self.assertIn(f"(fromRequest, {index}, {target})", read)
                 self.assertIn("fromEntity." + field, method(HASH, "appendParentWaveHashValues"))
                 if field != "parentRatioType":
-                    self.assertIn("fromSource." + field, method(adapter, "fillFrame"))
+                    self.assertIn("fromSource." + field, alert_frame + values)
 
     def test_fresh_dao_roundtrip_both_tables_preserves_full_precision(self):
         for table in TABLES:

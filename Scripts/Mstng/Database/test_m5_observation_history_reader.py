@@ -342,7 +342,7 @@ def parent_fixture():
     result += ("public class ElliotParentWaveCalculator {\n"
         "static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }\n" + body + "}\n")
     source = (ROOT / "Include/Mstng/Draw/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
-    body = extracted_methods(source, ("fill", "fillAt"))
+    body = extracted_methods(source, ("fill", "fillAt", "fillValues")).replace("ParentSource", "ElliotParentWaveData")
     body = re.sub(r"\bWave\s*\*", "Wave ", body)
     body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
     return result + "public class ElliotPanelParentAdapter {\n" + body + "}\n"
@@ -1198,6 +1198,16 @@ public class QueryCache {
 
 DRAWER = ROOT / "Include/Mstng/Draw/DrawZigZagElliotM5Observations.mqh"
 SAVED_ADAPTER = ROOT / "Include/Mstng/Draw/ElliotPanelSavedAdapter.mqh"
+
+
+def saved_adapter_methods(names):
+    """Specialize the shared MQL template for the saved observation fixture."""
+    body = extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), names)
+    if "fillTableRow" in names:
+        parent = SAVED_ADAPTER.with_name("ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
+        values = extracted_methods(parent, ("fillValues",)).replace("ParentSource", "M5ObservationHistoryFrame")
+        body += "\nstatic class ElliotPanelParentAdapter {\n" + values + "\n}\n"
+    return body
 DISPLAY = ROOT / "Include/Mstng/Indicator/ZigZagElliot/M5ObservationDisplayController.mqh"
 
 
@@ -1654,7 +1664,7 @@ public class LiveAdapter {
         live = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",
                       r"Convert.ToInt32(\1)", live)
         adapted += live.replace("public static ", "public ") + "\n}\npublic class SavedAdapter {\n"
-        adapted += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), ("fillTableRow",))
+        adapted += saved_adapter_methods(("fillTableRow",))
         adapted += r'''
 }
 public class SharedAdapterFixture {
@@ -1761,7 +1771,7 @@ public class StrengthTextFixture {
         return "PASS "+checks+" strength text assertions";
     }
 '''
-        adapted += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
+        adapted += saved_adapter_methods((
             "strengthTitle", "strengthStatusText",
         ))
         adapted += extracted_methods(DRAWER.with_name("DrawM5ObservationHover.mqh").read_text(encoding="utf-8-sig"), (
@@ -1900,7 +1910,7 @@ public class TooltipFixture {
         adapted += extracted_methods(formatter, ("waveText", "waveColor")).replace(
             "ElliotTablePalette palette;", "ElliotTablePalette palette=new ElliotTablePalette();") + "\n}\n"
         adapted += "\nstatic class ElliotPanelSavedAdapter {\n"
-        adapted += extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), (
+        adapted += saved_adapter_methods((
             "frameName", "fillTableRow", "timeText",
         )) + "\n}\n}"
         output = run_csharp(adapted, "[TooltipFixture]::Run()\n")

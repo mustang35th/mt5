@@ -10,6 +10,7 @@
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelH1RangeWarningAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -127,18 +128,8 @@ private:
         fromTarget.row.hasData = true;
         fromTarget.row.mainWave = fromSource.latestElliotLabel;
         fromTarget.row.subWave = fromSource.latestSubElliotLabel;
-        fromTarget.row.hasParentWave = fromSource.parentInfoStatus == "AVAILABLE";
-        fromTarget.row.parentInfoStatus = fromSource.parentInfoStatus;
-        fromTarget.row.parentWaveIndex = fromSource.parentWaveIndex;
-        fromTarget.row.parentWaveLabel = fromSource.parentWaveLabel;
-        fromTarget.row.parentIsUptrend = fromSource.parentIsUptrend;
-        fromTarget.row.parentPipsDiff = fromSource.parentPipsDiff;
-        fromTarget.row.hasParentRatio = fromSource.parentRatioStatus == "AVAILABLE";
-        fromTarget.row.parentRatio = fromSource.parentRatio;
-        fromTarget.row.parentStartTime = fromSource.parentStartTime;
-        fromTarget.row.parentEndTime = fromSource.parentEndTime;
-        fromTarget.row.parentStartRate = fromSource.parentStartRate;
-        fromTarget.row.parentEndRate = fromSource.parentEndRate;
+        ElliotPanelParentAdapter::fillValues(fromSource, fromSource.parentInfoStatus,
+            fromSource.parentInfoStatus == "AVAILABLE", fromSource.parentRatioStatus == "AVAILABLE", fromTarget.row);
 
         fromTarget.row.isBuy = fromSource.isBuy;
         fromTarget.row.isUptrend = fromSource.isWaveUptrend;

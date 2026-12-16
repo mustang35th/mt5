@@ -10,6 +10,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**
@@ -126,18 +127,8 @@ public:
         fromRow.hasPointFibonacciExpansionPercent = fromFrame.hasPointFibonacciExpansionPercent;
         fromRow.pointRate = fromFrame.pointRate;
         fromRow.hasPointRate = fromFrame.hasPointRate;
-        fromRow.hasParentWave = fromFrame.hasParentWave;
-        fromRow.parentInfoStatus = fromFrame.parentInfoStatus;
-        fromRow.parentWaveIndex = fromFrame.parentWaveIndex;
-        fromRow.parentWaveLabel = fromFrame.parentWaveLabel;
-        fromRow.parentIsUptrend = fromFrame.parentIsUptrend;
-        fromRow.parentPipsDiff = fromFrame.parentPipsDiff;
-        fromRow.hasParentRatio = fromFrame.hasParentRatio;
-        fromRow.parentRatio = fromFrame.parentRatio;
-        fromRow.parentStartTime = fromFrame.parentStartTime;
-        fromRow.parentEndTime = fromFrame.parentEndTime;
-        fromRow.parentStartRate = fromFrame.parentStartRate;
-        fromRow.parentEndRate = fromFrame.parentEndRate;
+        ElliotPanelParentAdapter::fillValues(fromFrame, fromFrame.parentInfoStatus,
+            fromFrame.hasParentWave, fromFrame.hasParentRatio, fromRow);
     }
 
     /**

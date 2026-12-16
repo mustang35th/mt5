@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                                      ElliotPanelParentAdapter.mqh |
+//|                                     ElliotPanelParentAdapter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_PARENT_ADAPTER_MQH
 
@@ -36,22 +39,34 @@ public:
     static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotTableRowData &fromRow) {
         ElliotParentWaveData parent;
         ElliotParentWaveCalculator::fillAt(fromWave, fromEndPosition, parent);
-        fromRow.hasParentWave = parent.hasParentWave;
-        fromRow.parentInfoStatus = "UNAVAILABLE";
+
+        string status = "UNAVAILABLE";
         if (parent.hasParentWave) {
-            fromRow.parentInfoStatus = "AVAILABLE";
+            status = "AVAILABLE";
         }
 
-        fromRow.hasParentRatio = parent.hasParentRatio;
-        fromRow.parentWaveIndex = parent.parentWaveIndex;
-        fromRow.parentWaveLabel = parent.parentWaveLabel;
-        fromRow.parentIsUptrend = parent.parentIsUptrend;
-        fromRow.parentStartTime = parent.parentStartTime;
-        fromRow.parentEndTime = parent.parentEndTime;
-        fromRow.parentStartRate = parent.parentStartRate;
-        fromRow.parentEndRate = parent.parentEndRate;
-        fromRow.parentPipsDiff = parent.parentPipsDiff;
-        fromRow.parentRatio = parent.parentRatio;
+        fillValues(parent, status, parent.hasParentWave, parent.hasParentRatio, fromRow);
+    }
+
+    /**
+     * 現在・保存アラート・保存観測で共通の親波情報を転記する。
+     * 取得状態と比率の有無は各データの判定を引き継ぎ、未記録と区別する。
+     */
+    template<typename ParentSource>
+    static void fillValues(const ParentSource &fromSource, const string fromStatus,
+            const bool fromHasParent, const bool fromHasRatio, ElliotTableRowData &fromRow) {
+        fromRow.hasParentWave = fromHasParent;
+        fromRow.parentInfoStatus = fromStatus;
+        fromRow.hasParentRatio = fromHasRatio;
+        fromRow.parentWaveIndex = fromSource.parentWaveIndex;
+        fromRow.parentWaveLabel = fromSource.parentWaveLabel;
+        fromRow.parentIsUptrend = fromSource.parentIsUptrend;
+        fromRow.parentStartTime = fromSource.parentStartTime;
+        fromRow.parentEndTime = fromSource.parentEndTime;
+        fromRow.parentStartRate = fromSource.parentStartRate;
+        fromRow.parentEndRate = fromSource.parentEndRate;
+        fromRow.parentPipsDiff = fromSource.parentPipsDiff;
+        fromRow.parentRatio = fromSource.parentRatio;
     }
 };
 
