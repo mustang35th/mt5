@@ -347,10 +347,11 @@ public class Controller : Api {
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
  public Dependency historyReadiness=new Dependency();
- bool isAnalysisDataReady(){return false;}
+ public bool historyAvailable,receivedReady;
+ bool isAnalysisDataReady(){return historyAvailable;}
  void logTesterProgress(string message){}
  public bool drawSuccess=true;
- bool execute(int source,bool ready=false){lastSource=source;executions++;trace+="execute ";elapsed+=31;if(drawSuccess)chartController.waveDraws++;return drawSuccess;}
+ bool execute(int source,bool ready=false){receivedReady=ready;lastSource=source;executions++;trace+="execute ";elapsed+=31;if(drawSuccess)chartController.waveDraws++;return drawSuccess;}
  void logTimingDiagnostics(ulong tick){
   Check(chartController.begins==chartController.ends,"label batch closed before diagnostics");
   Check(tick==now && updateTimingStats.records==completions+1,"record before log");
@@ -379,6 +380,10 @@ public class Controller : Api {
         source += saved_display_fixture("bool hasObservations()", "string updateObservations(bool fromViewChanged)")
         for name, signature in (
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
+            ("prepareCalculate", "bool prepareCalculate()"),
+            ("checkWarmup", "bool checkWarmup(ref bool fromAnalysisDataReady)"),
+            ("processLiveCalculate", "void processLiveCalculate(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
+            ("processTesterCalculate", "void processTesterCalculate(bool fromAnalysisDataReady)"),
             ("onTimer", "void onTimer()"), ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch,bool fromDeferredWaves)"),
@@ -424,6 +429,8 @@ public class Controller : Api {
             if name == "executeScheduledAnalysis":
                 body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
                                     "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromDeferredWaves)) {") + "}"
+            if name == "onCalculate":
+                body = body.replace("checkWarmup(isAnalysisDataReady)", "checkWarmup(ref isAnalysisDataReady)")
             if name in ("executeTimerUpdate", "onCalculate"):
                 body = body.replace("ZigZagElliotProcessingBatch processingBatch(this.chartController);",
                                     "using(var processingBatch=new ZigZagElliotProcessingBatch(this.chartController)) {") + "}"
@@ -554,6 +561,13 @@ public class Fixture : Api {
   Check(tester.onCalculate(101,100,600)==101 && tester.executions==1 && tester.lastSource==Controller.analysisTester,"tester analysis follows prices");
   tester.onTimer();
   Check(tester.m5ObservationDisplayController.m5Calls==2 && tester.cleanupCount()==2,"visual timer never duplicates tester updates");
+  var ready=new Controller();ready.timerMode=false;ready.historyReadiness.warming=true;ready.historyAvailable=true;
+  Check(ready.onCalculate(100,0,300)==100 && ready.receivedReady && ready.chartController.calculateCalls==1,
+   "same-event readiness reaches tester analysis");
+  ready.historyReadiness.warming=false;
+  Check(ready.onCalculate(101,100,600)==101 && !ready.receivedReady,"readiness is not carried into another event");
+  Check(tester.chartController.begins==tester.chartController.ends && tester.chartController.calculateCalls==1,
+   "warmup closes batch without updating chart");
   var timed=new Controller();timed.chartRedrawSchedule.reset(0);
   now=10000;trace="";timed.onTimer();
   Check(timed.eventTiming.phases=="normal saved aux update status panel view flush diagnostics ","normal timer phases");

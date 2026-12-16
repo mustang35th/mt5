@@ -207,14 +207,7 @@ public:
     int onCalculate(const int fromRatesTotal, const int fromPrevCalculated = 0,
             const datetime fromCurrentBarTime = 0) {
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
-        // 通常チャートはタイマーで保存観測を更新する。テスターは価格の進行に合わせる。
-        if (this.timerMode) {
-            this.cleanupSavedDisplaysIfPending();
-        } else {
-            this.updateSavedDisplays();
-        }
-
-        if (this.chartController == NULL) {
+        if (!this.prepareCalculate()) {
             return fromRatesTotal;
         }
 
@@ -222,39 +215,20 @@ public:
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
 
         bool isAnalysisDataReady = false;
-
-        if (this.historyReadiness.isWarmingUp()) {
-            isAnalysisDataReady = this.isAnalysisDataReady();
-
-            if (!isAnalysisDataReady) {
-                this.logTesterProgress("価格履歴待ち");
-
-                // 表示バッファが未計算の間は処理済みとして返さない。
-                return 0;
-            }
+        if (!this.checkWarmup(isAnalysisDataReady)) {
+            // 表示バッファが未計算の間は処理済みとして返さない。
+            return 0;
         }
 
         this.chartController.updateOnCalculate(
             this.timerMode, fromPrevCalculated, fromRatesTotal, fromCurrentBarTime);
 
         if (this.timerMode) {
-            if (!this.tryCalculateFallback(fromCurrentBarTime, isAnalysisDataReady)) {
-                this.chartController.drawBidAsk();
-            }
-
+            this.processLiveCalculate(fromCurrentBarTime, isAnalysisDataReady);
             processingBatch.finish();
             this.chartController.completeSlowOperation(stageCalculate, calculateStartMicroseconds);
-
-            return fromRatesTotal;
-        }
-
-        this.execute(analysisTester, isAnalysisDataReady);
-
-        if (this.analysisController != NULL
-                && this.chartController.syncVerticalFitButtonState(
-                    this.analysisController.getElliotAll()
-                )) {
-            this.completeRedraw();
+        } else {
+            this.processTesterCalculate(isAnalysisDataReady);
         }
 
         return fromRatesTotal;
@@ -412,6 +386,63 @@ private:
         this.barDiagnostics.reset();
         this.gapRequirements.reset();
         this.currencyStrengthWaitState.reset();
+    }
+
+    /**
+     * 保存表示を実行モードに応じて更新し、チャート処理を開始できるか確認する。
+     */
+    bool prepareCalculate() {
+        // 通常チャートはタイマーで保存観測を更新する。テスターは価格の進行に合わせる。
+        if (this.timerMode) {
+            this.cleanupSavedDisplaysIfPending();
+        } else {
+            this.updateSavedDisplays();
+        }
+
+        return this.chartController != NULL;
+    }
+
+    /**
+     * 初回の履歴準備が完了するまでチャート更新を保留する。
+     * @param fromAnalysisDataReady 今回の準備確認を分析側で再利用できる場合true。
+     */
+    bool checkWarmup(bool &fromAnalysisDataReady) {
+        fromAnalysisDataReady = false;
+        if (!this.historyReadiness.isWarmingUp()) {
+            return true;
+        }
+
+        fromAnalysisDataReady = this.isAnalysisDataReady();
+        if (!fromAnalysisDataReady) {
+            this.logTesterProgress("価格履歴待ち");
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 通常チャートでは遅延時だけ分析を補い、補完描画がなければ気配値を更新する。
+     */
+    void processLiveCalculate(const datetime fromCurrentBarTime, const bool fromAnalysisDataReady) {
+        if (!this.tryCalculateFallback(fromCurrentBarTime, fromAnalysisDataReady)) {
+            this.chartController.drawBidAsk();
+        }
+    }
+
+    /**
+     * テスターでは価格の進行に合わせて分析し、上下FITの状態変化を反映する。
+     */
+    void processTesterCalculate(const bool fromAnalysisDataReady) {
+        this.execute(analysisTester, fromAnalysisDataReady);
+
+        if (this.analysisController != NULL
+                && this.chartController.syncVerticalFitButtonState(
+                    this.analysisController.getElliotAll()
+                )) {
+            this.completeRedraw();
+        }
     }
 
     /**
