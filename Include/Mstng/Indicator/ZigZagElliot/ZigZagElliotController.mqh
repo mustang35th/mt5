@@ -166,6 +166,10 @@ public:
     void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
             const datetime &fromTimes[], const long &fromVolumes[]) {
         if (this.timerMode) {
+            if (this.marketContext.timeFrame == PERIOD_M1) {
+                this.barDiagnostics.observeM1(fromBar);
+            }
+
             datetime processed = this.barProcessingState.getLastProcessedTime();
             this.eventTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes, processed);
             this.barDiagnostics.observe(processed, fromBar, this.eventTiming.getPendingBars(),

@@ -21,11 +21,18 @@ def fixture():
     body = body.replace("__FUNCTION__", '"diagnostic"')
     observe = method(controller, "recordLiveCalculation").replace("datetime ", "long ")
     return with_attempt_stats(API) + event_timing_fixture() + body + r"""
+public class ElliotBarDecision {
+ public static long now;
+ public static long serverNow(){return now;}
+}
 public class Logger {
  public System.Collections.Generic.List<string> lines=new System.Collections.Generic.List<string>();
  public void info(string method,string message){lines.Add(message);}
 }
 public class Fixture:Api {
+ const int PERIOD_M1=1;
+ class Market {public int timeFrame=5;}
+ Market marketContext=new Market();
  bool timerMode=true;
  ZigZagElliotEventTiming eventTiming=new ZigZagElliotEventTiming();
  ElliotBarDiagnostics barDiagnostics=new ElliotBarDiagnostics();
@@ -91,6 +98,23 @@ public class Fixture:Api {
     && lines[10].Contains("state=processed") && lines[11].Contains("currentSrv=240"),"report only bar or state changes");
   barDiagnostics.reset();barDiagnostics.recordFallback(240,5000,"processed",logger);
   Check(lines.Count==13,"reinitialization clears fallback diagnostic");
+  marketContext.timeFrame=PERIOD_M1;
+  ElliotBarDecision.now=3050;observe(2940,3000,new long[]{2940,3000});
+  ElliotBarDecision.now=3054;observe(2940,3000,new long[]{2940,3000});
+  barDiagnostics.beginM1Analysis(3000);
+  result(2940,3000,updateRankDataWaiting);result(2940,3000,updateRankDataWaiting);
+  result(2940,3000,updateCorrectionWaiting);
+  ElliotBarDecision.now=3062;barDiagnostics.beginM1Analysis(3000);
+  barDiagnostics.recordM1Time(3000,3062);result(2940,3000,updateRankExpired);
+  Check(lines[13].Contains("firstSeenSrv=3050 firstSeenBy=CALCULATE firstAnalysisSrv=3054 decisionSrv=3062 barAgeSec=62 rankWaits=2 refreshWaits=0 correctionWaits=1"),lines[13]);
+  barDiagnostics.recordM1Time(3060,3063);result(3000,3060,updateRankRefreshWaiting);
+  ElliotBarDecision.now=3121;barDiagnostics.beginM1Analysis(3060);
+  barDiagnostics.recordM1Time(3060,3121);result(3000,3060,updateRankExpired);
+  Check(lines[14].Contains("firstSeenSrv=3063 firstSeenBy=ANALYSIS_END firstAnalysisSrv=3121 decisionSrv=3121 barAgeSec=61 rankWaits=0 refreshWaits=1 correctionWaits=0"),lines[14]);
+  barDiagnostics.reset();
+  ElliotBarDecision.now=3182;barDiagnostics.beginM1Analysis(3120);
+  barDiagnostics.recordM1Time(3120,3182);result(3060,3120,updateRankExpired);
+  Check(lines[15].Contains("firstSeenSrv=3182 firstSeenBy=ANALYSIS firstAnalysisSrv=3182"),lines[15]);
   var attempts=new ElliotAnalysisAttemptStats();attempts.reset();
   attempts.recordAttempt(analysisTester,updateNewBar,1000);
   attempts.recordAttempt(analysisTimer,updateNewBar,200);

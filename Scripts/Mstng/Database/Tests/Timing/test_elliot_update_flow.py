@@ -38,11 +38,12 @@ def update_methods():
     decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
     mapped = decision.replace('ElliotUpdateResult resolve', 'int resolve')
     methods += 'class ElliotBarDecision : Api {\n'
+    methods += 'public static long serverNow(){' + syntax(method(decision, 'serverNow')) + '}\n'
     inputs = 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
     wait_inputs = 'Requirements fromRequirements,WaitState fromWaitState'
     for name, args in (
-        ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks'),
-        ('resolveLiveM1', inputs + 'bool fromRequireRanks'),
+        ('resolve', 'bool fromProcessed,' + inputs + wait_inputs + ',bool fromLiveM1,bool fromRequireRanks,ref long fromM1DecisionTime'),
+        ('resolveLiveM1', inputs + 'bool fromRequireRanks,long fromNow'),
         ('resolveM1Window', 'long fromStartBarTime,long fromCurrentBarTime,long fromNow'),
         ('resolveGapWait', inputs + wait_inputs),
     ):
@@ -91,6 +92,8 @@ def update_methods():
         mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
         raw = bar_methods[name] if name in bar_methods else method(mapped, name)
         body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
+        if name == 'processAnalyzedBar':
+            body = body.replace('requireRanks, decisionTime)', 'requireRanks, ref decisionTime)')
         if name == 'executeAnalysis':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate',
@@ -557,7 +560,9 @@ public class Fixture : Api {
  WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
  ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
  class DecisionTrace {
-  public int calls;public long previous,current;
+  public int calls;public long previous,current,started,decided;
+  public void beginM1Analysis(long bar){started=bar;}
+  public void recordM1Time(long bar,long time){decided=time;}
   public int lastSource=-1;
   public void recordAttempt(int source,ElliotUpdateResult result,ulong elapsed){calls++;lastSource=source;}
   public void recordDecision(long prior,long bar,ElliotUpdateResult result,Logger log){
@@ -681,6 +686,7 @@ public class Fixture : Api {
   server=1379;boundary.Attempt(1320,1320,1325);
   Check(events.Contains("alert"),"server time at 59 seconds remains eligible");
   server=1440;boundary.Attempt(1380,1380,1385);
+  Check(boundary.barDiagnostics.started==1380 && boundary.barDiagnostics.decided==1440,"log uses decision clock");
   Check(!events.Contains("alert") && boundary.barProcessingState.isProcessed(1380)
     && boundary.analysisSchedule.retries==0,"server time at 60 seconds expires the bar");
   server=1501;int retries=test.analysisSchedule.retries;test.Attempt(1440,1440,1445);server=0;

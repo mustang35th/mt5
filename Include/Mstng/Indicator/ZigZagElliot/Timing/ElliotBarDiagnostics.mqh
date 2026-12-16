@@ -7,13 +7,14 @@
 #ifndef MSTNG_ELLIOT_BAR_DIAGNOSTICS_MQH
 #define MSTNG_ELLIOT_BAR_DIAGNOSTICS_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotPendingBarRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
  * LIVEの未処理足と、処理済み時刻が進んだ際の中間足を区別して記録する。
- * チャート入力の時刻だけを参照し、過去のアラート成立有無は推定しない。
+ * M1の各時刻は端末での観測値であり、配信元のティック時刻や売買成立を推定しない。
  */
 class ElliotBarDiagnostics {
 public:
@@ -32,6 +33,43 @@ public:
         this.fallbackState = "";
         this.waitBar = 0;
         this.waitResult = updateNormal;
+        this.resetM1(0, 0, "");
+    }
+
+    /**
+     * OnCalculateで初めて見えたM1足だけを記録する。同じ足では時計を読み直さない。
+     */
+    void observeM1(const datetime fromBar) {
+        if (fromBar > 0 && fromBar != this.m1Bar) {
+            this.resetM1(fromBar, ElliotBarDecision::serverNow(), "CALCULATE");
+        }
+    }
+
+    /**
+     * 実際に波動分析を開始した最初の時刻を保持する。タイマーが先に足を検知する場合もある。
+     */
+    void beginM1Analysis(const datetime fromBar) {
+        if (fromBar <= 0 || (this.m1Bar == fromBar && this.firstAnalysis > 0)) {
+            return;
+        }
+
+        datetime now = ElliotBarDecision::serverNow();
+        if (fromBar != this.m1Bar) {
+            this.resetM1(fromBar, now, "ANALYSIS");
+        }
+
+        this.firstAnalysis = now;
+    }
+
+    /**
+     * 判定に使った時刻を保持する。分析中に足が交代した場合は前足の分析時刻を引き継がない。
+     */
+    void recordM1Time(const datetime fromBar, const datetime fromDecisionTime) {
+        if (fromBar != this.m1Bar) {
+            this.resetM1(fromBar, fromDecisionTime, "ANALYSIS_END");
+        }
+
+        this.decisionTime = fromDecisionTime;
     }
 
     /**
@@ -89,6 +127,16 @@ public:
     void recordDecision(const datetime fromPrevious, const datetime fromCurrent,
             const ElliotUpdateResult fromResult, Logger &fromLogger) {
         if (ElliotUpdateStatus::shouldRetryM1(fromResult)) {
+            if (this.m1Bar == fromCurrent && fromCurrent > 0) {
+                if (fromResult == updateRankDataWaiting) {
+                    this.rankWaits++;
+                } else if (fromResult == updateRankRefreshWaiting) {
+                    this.refreshWaits++;
+                } else if (fromResult == updateCorrectionWaiting) {
+                    this.correctionWaits++;
+                }
+            }
+
             this.waitBar = fromCurrent;
             this.waitResult = fromResult;
             return;
@@ -146,6 +194,54 @@ private:
     /** 最後に観測した待機状態。遅延原因を表すものではない。 */
     ElliotUpdateResult waitResult;
 
+    /** 診断対象のM1開始時刻。 */
+    datetime m1Bar;
+
+    /** 初めて対象足を検知したサーバー時刻。 */
+    datetime firstSeen;
+
+    /** 初回検知の処理箇所。 */
+    string firstSeenBy;
+
+    /** 初回の波動分析開始時刻。 */
+    datetime firstAnalysis;
+
+    /** M1期限判定に使用した時刻。 */
+    datetime decisionTime;
+
+    /** 順位データ未取得による待機回数。 */
+    int rankWaits;
+
+    /** 足交代や時刻不一致による更新待機回数。 */
+    int refreshWaits;
+
+    /** 補正分析待ちの回数。 */
+    int correctionWaits;
+
+    /**
+     * 初期化または対象足の変更時だけM1の計測を開始し直す。
+     */
+    void resetM1(const datetime fromBar, const datetime fromTime, const string fromSource) {
+        this.m1Bar = fromBar;
+        this.firstSeen = fromTime;
+        this.firstSeenBy = fromSource;
+        this.firstAnalysis = 0;
+        this.decisionTime = 0;
+        this.rankWaits = 0;
+        this.refreshWaits = 0;
+        this.correctionWaits = 0;
+    }
+
+    /**
+     * 期限切れ時だけ同じ足の検知・分析・判定の時刻と待機回数を出力する。
+     */
+    string buildM1Detail() {
+        return StringFormat(" firstSeenSrv=%s firstSeenBy=%s firstAnalysisSrv=%s decisionSrv=%s barAgeSec=%I64d rankWaits=%d refreshWaits=%d correctionWaits=%d",
+            this.formatTime(this.firstSeen), this.firstSeenBy, this.formatTime(this.firstAnalysis),
+            this.formatTime(this.decisionTime), (long)(this.decisionTime - this.m1Bar),
+            this.rankWaits, this.refreshWaits, this.correctionWaits);
+    }
+
     /**
      * 端末のログ時刻と区別できるよう、足の時刻をサーバー日時で出力する。
      */
@@ -182,6 +278,10 @@ private:
         if (this.waitBar > 0) {
             detail += StringFormat(" lastWaitSrv=%s lastWait=%s",
                 this.formatTime(this.waitBar), ElliotUpdateStatus::getText(this.waitResult));
+        }
+
+        if (fromExpired && this.m1Bar == fromCurrent && this.decisionTime > 0) {
+            detail += this.buildM1Detail();
         }
 
         fromLogger.info(__FUNCTION__, detail);

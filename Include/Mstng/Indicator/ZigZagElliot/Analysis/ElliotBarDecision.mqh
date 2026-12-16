@@ -19,20 +19,35 @@
 class ElliotBarDecision {
 public:
     /**
+     * M1の検知・分析と期限判定に使うサーバー時刻。未取得時は直近の配信時刻を使う。
+     */
+    static datetime serverNow() {
+        datetime now = TimeTradeServer();
+        if (now <= 0) {
+            now = TimeCurrent();
+        }
+
+        return now;
+    }
+
+    /**
      * 通常チャートのM1は足交代と中短期順位を確認し、従来の増減待ちとは独立に判定する。
      * 方向不明や不一致は取得済みとして通常のアラート判定に渡す。
+     * @param fromM1DecisionTime 期限判定に実際に使った時刻。判定していない場合は0。
      */
     static ElliotUpdateResult resolve(const bool fromProcessed, const datetime fromStartBarTime,
             const datetime fromCurrentBarTime, const CurrencyStrengthExecutionInfo &fromExecutionInfo,
             const CurrencyStrengthGapRequirements &fromRequirements, CurrencyStrengthWaitState &fromWaitState,
-            const bool fromLiveM1, const bool fromRequireRanks) {
+            const bool fromLiveM1, const bool fromRequireRanks, datetime &fromM1DecisionTime) {
+        fromM1DecisionTime = 0;
         if (fromProcessed) {
             return updateNormal;
         }
 
         if (fromLiveM1) {
+            fromM1DecisionTime = serverNow();
             ElliotUpdateResult result = resolveLiveM1(fromStartBarTime, fromCurrentBarTime, fromExecutionInfo,
-                fromRequireRanks);
+                fromRequireRanks, fromM1DecisionTime);
             if (result != updateNewBar) {
                 return result;
             }
@@ -51,13 +66,9 @@ private:
      * updateNewBarは次の順位差判定へ進めることを表す。
      */
     static ElliotUpdateResult resolveLiveM1(const datetime fromStartBarTime, const datetime fromCurrentBarTime,
-            const CurrencyStrengthExecutionInfo &fromExecutionInfo, const bool fromRequireRanks) {
-        datetime now = TimeTradeServer();
-        if (now <= 0) {
-            now = TimeCurrent();
-        }
-
-        ElliotUpdateResult window = resolveM1Window(fromStartBarTime, fromCurrentBarTime, now);
+            const CurrencyStrengthExecutionInfo &fromExecutionInfo, const bool fromRequireRanks,
+            const datetime fromNow) {
+        ElliotUpdateResult window = resolveM1Window(fromStartBarTime, fromCurrentBarTime, fromNow);
         if (window != updateNewBar) {
             return window;
         }

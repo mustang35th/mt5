@@ -262,6 +262,10 @@ private:
      * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
      */
     datetime analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
+        if (this.isLiveM1()) {
+            this.barDiagnostics.beginM1Analysis(fromUpdate.startBarTime);
+        }
+
         this.eventTiming.markTimer(timerUpdate);
         bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);
         this.eventTiming.markTimer(timerAnalysis);
@@ -332,9 +336,14 @@ private:
 
         bool liveM1 = this.isLiveM1();
         bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
+        datetime decisionTime = 0;
         ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromUpdate.endBarTime),
             fromUpdate.startBarTime, fromUpdate.endBarTime, fromUpdate.executionInfo, this.gapRequirements, this.currencyStrengthWaitState,
-            liveM1, requireRanks);
+            liveM1, requireRanks, decisionTime);
+        if (liveM1 && decisionTime > 0) {
+            this.barDiagnostics.recordM1Time(fromUpdate.endBarTime, decisionTime);
+        }
+
         if (result == updateNewBar) {
             result = this.processNewBar(elliotAll, fromUpdate.methodName, liveM1);
         }
