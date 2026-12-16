@@ -9,8 +9,8 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>

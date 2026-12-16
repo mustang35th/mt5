@@ -148,7 +148,7 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
 
     def test_alert_search_keeps_run_and_entry_overrides_local(self):
-        source = (DIRECTORY / 'DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         initialize = method(source, 'initialize')
         self.assertLess(initialize.index('this.configureSearch(fromConfig);'), initialize.index('this.config.getPeriod('))
         fixture = r'''

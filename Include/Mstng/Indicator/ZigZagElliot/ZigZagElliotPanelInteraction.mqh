@@ -9,7 +9,7 @@
 
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
 

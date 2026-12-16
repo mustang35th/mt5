@@ -12,9 +12,9 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 BASE = ROOT / "Include/Mstng"
 READER = (BASE / "Database/Query/ZigZagElliotAlertHistoryReader.mqh").read_text(encoding="utf-8-sig")
-DISPLAY = (BASE / "Indicator/ZigZagElliot/DatabaseAlertDisplayController.mqh").read_text(encoding="utf-8-sig")
+DISPLAY = (BASE / "Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh").read_text(encoding="utf-8-sig")
 
-PANEL = (BASE / "Indicator/ZigZagElliot/DatabaseAlertPanel.mqh").read_text(encoding="utf-8-sig")
+PANEL = (BASE / "Indicator/ZigZagElliot/AlertHistory/DatabaseAlertPanel.mqh").read_text(encoding="utf-8-sig")
 
 
 def selection_sql():

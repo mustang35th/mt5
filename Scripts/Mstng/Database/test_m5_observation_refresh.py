@@ -453,7 +453,7 @@ public class Fixture {
         fixture += rules.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
         fixture += observation_limit_fixture() + marker_symbol_fixture()
         display_source = DISPLAY.with_name('ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
-        alerts = DISPLAY.with_name('DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
+        alerts = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'initialize'))
         initialize = method(source, 'initialize')
         steps = ['validateSettings', 'initializeReadSource', 'initializeRefreshState', 'initializeDrawer']

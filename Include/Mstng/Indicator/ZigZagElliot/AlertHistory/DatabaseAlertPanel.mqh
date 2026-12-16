@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_DATABASE_ALERT_PANEL_MQH
 #define MSTNG_DATABASE_ALERT_PANEL_MQH
 

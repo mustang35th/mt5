@@ -14,10 +14,10 @@
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
 #include <Mstng\Draw\ElliotAlertObjectName.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertMarkerUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReaderSession.mqh>
-#include <Mstng\Indicator\ZigZagElliot\DatabaseAlertReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>

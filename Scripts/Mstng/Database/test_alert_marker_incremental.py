@@ -11,7 +11,7 @@ from test_elliot_panel import syntax
 from test_m5_observation_history_reader import method, run_csharp
 
 
-UPDATER = (display_tests.BASE / 'Indicator/ZigZagElliot/DatabaseAlertMarkerUpdater.mqh').read_text(encoding='utf-8-sig')
+UPDATER = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertMarkerUpdater.mqh').read_text(encoding='utf-8-sig')
 
 
 def merge_body():
@@ -20,7 +20,7 @@ def merge_body():
 
 def read_state_fixture():
     """Run production state transitions; expose fields only for test assertions."""
-    source = (display_tests.BASE / 'Indicator/ZigZagElliot/DatabaseAlertReadState.mqh').read_text(encoding='utf-8-sig')
+    source = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertReadState.mqh').read_text(encoding='utf-8-sig')
     fields = re.findall(r'^    (bool|long|ulong|string|datetime) (\w+);', source, re.M)
     header = 'public ' + source[source.index('enum ENUM_DATABASE_ALERT_READ_ACTION'):source.index('};') + 1]
     result = '\npublic class DatabaseAlertReadState {\n'
@@ -150,7 +150,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
             types += "public class " + name + " {" + re.sub(r"^    (\w+ \w+;)", r" public \1", syntax(fields), flags=re.M) + "}\n"
         adapter = syntax(method(display_tests.READER, "readMarkerChanges"))
         adapter = re.sub(r"\b(fromResult\.\w+|fromMarkers)\b", r"ref \1", adapter)
-        session = (display_tests.BASE / "Indicator/ZigZagElliot/DatabaseAlertReaderSession.mqh").read_text(encoding="utf-8-sig")
+        session = (display_tests.BASE / "Indicator/ZigZagElliot/AlertHistory/DatabaseAlertReaderSession.mqh").read_text(encoding="utf-8-sig")
         # 抽出ヘルパーが認識できるよう、ポインター戻り値の宣言だけ置き換える。
         session = session.replace("ZigZagElliotAlertHistoryReader *getReader(", "void getReader(")
         ensure = syntax(method(session, "ensureReader")).replace("fromConfig.useCommonFolder, fromError)", "fromConfig.useCommonFolder, ref fromError)")
