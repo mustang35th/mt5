@@ -9,8 +9,8 @@ import re
 import sys
 import unittest
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "Scripts/Mstng/Elliot"))
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "Scripts/Mstng/Elliot/Tests"))
 from test_d1_list_ema_contract import branch, code_only, compact, method, typed_body
 
 

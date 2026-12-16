@@ -11,7 +11,7 @@ import sys
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
 from Common.test_m5_observation_history_reader import block_end, code_only, method, run_csharp
 
