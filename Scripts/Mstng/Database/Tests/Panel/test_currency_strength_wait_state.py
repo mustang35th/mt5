@@ -39,6 +39,7 @@ public class CurrencyStrengthWaitState:Api {
  long gapWaitingChartBarTime,gapWaitingM5BarTime;
 '''
     source += 'public CurrencyStrengthWaitState(){' + adapt(method(state, 'CurrencyStrengthWaitState')) + '}\n'
+    source += 'static bool isGapReady(bool fromEnabled,GapInfo fromGap,long fromM5BarTime){' + adapt(method(state, 'isGapReady')) + '}\n'
     for match in re.finditer(r'^    (static datetime|void|ENUM_CURRENCY_STRENGTH_WAIT_RESULT) (\w+)\(([^)]*)\)\s*\{', state, re.M):
         # The common extractor supports primitive return types; map this enum only.
         mapped = state.replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT evaluate(', 'int evaluate(')

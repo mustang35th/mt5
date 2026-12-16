@@ -94,22 +94,9 @@ public:
             return CURRENCY_STRENGTH_WAIT_EXPIRED;
         }
 
-        bool isLongMediumReady = true;
-        if (fromLongMediumEnabled) {
-            isLongMediumReady = fromExecutionInfo.longMediumGapDirection.enabled
-                && fromExecutionInfo.longMediumGapDirection.targetM5BarTime == fromM5BarTime
-                && !fromExecutionInfo.longMediumGapDirection.waiting;
-        }
-
-        bool isMediumShortReady = true;
-        if (fromMediumShortEnabled) {
-            isMediumShortReady = fromExecutionInfo.mediumShortGapDirection.enabled
-                && fromExecutionInfo.mediumShortGapDirection.targetM5BarTime == fromM5BarTime
-                && !fromExecutionInfo.mediumShortGapDirection.waiting;
-        }
-
         if (fromExecutionInfo.targetM5BarTime == fromM5BarTime
-                && isLongMediumReady && isMediumShortReady) {
+                && isGapReady(fromLongMediumEnabled, fromExecutionInfo.longMediumGapDirection, fromM5BarTime)
+                && isGapReady(fromMediumShortEnabled, fromExecutionInfo.mediumShortGapDirection, fromM5BarTime)) {
             this.reset();
 
             return CURRENCY_STRENGTH_WAIT_READY;
@@ -127,6 +114,15 @@ private:
 
     /** 同じチャート足でも、取得待ちを次のM5枠へ持ち越さないための対象時刻。 */
     datetime gapWaitingM5BarTime;
+
+    /**
+     * 無効な期間は待たず、有効な期間は同じM5枠の取得完了だけを確認する。
+     * 方向の一致はアラート判定に委ねる。
+     */
+    static bool isGapReady(const bool fromEnabled, const CurrencyStrengthRankGapDirectionInfo &fromGap,
+            const datetime fromM5BarTime) {
+        return !fromEnabled || (fromGap.enabled && fromGap.targetM5BarTime == fromM5BarTime && !fromGap.waiting);
+    }
 };
 
 #endif // MSTNG_CURRENCY_STRENGTH_WAIT_STATE_MQH
