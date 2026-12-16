@@ -24,9 +24,29 @@ public:
     static void build(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
             const ZigZagElliotConfig &fromConfig, const JpyPipConversion &fromConversion,
             ElliotPanelComparisonData &fromData) {
+        if (!prepareComparison(fromOriginal, fromJudgment, fromData)) {
+            return;
+        }
+
+        ElliotAll *corrected = fromJudgment.selected;
+        if (!ZigZagElliotLivePanelBuilder::buildPair(fromOriginal, corrected, fromConfig, fromConversion, fromData)) {
+            fromData.reason = "補正前後の波動を表示するための情報が不足しています。";
+
+            return;
+        }
+
+        completeComparison(fromOriginal, corrected, fromJudgment.correctionTimeFrame, fromData);
+    }
+
+private:
+    /**
+     * 前回の比較を破棄し、表示対象の銘柄・時間足・足時刻を設定して補正の採否を確認する。
+     */
+    static bool prepareComparison(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
+            ElliotPanelComparisonData &fromData) {
         fromData.clear();
         if (!ElliotCorrectionValidator::isReady(fromOriginal)) {
-            return;
+            return false;
         }
 
         fromData.symbolName = fromOriginal.marketContext.symbolName;
@@ -35,36 +55,13 @@ public:
         if (fromJudgment.pending) {
             fromData.reason = "補正分析が準備待ち、または完了していません。";
 
-            return;
+            return false;
         }
 
-        ElliotAll *corrected = fromJudgment.selected;
-        ENUM_TIMEFRAMES correctionTimeFrame = fromJudgment.correctionTimeFrame;
-        if (!canCompare(fromOriginal, corrected, correctionTimeFrame, fromJudgment.rejectReason, fromData)) {
-            return;
-        }
-
-        if (!ZigZagElliotLivePanelBuilder::buildPair(fromOriginal, corrected, fromConfig, fromConversion, fromData)) {
-            fromData.reason = "補正前後の波動を表示するための情報が不足しています。";
-
-            return;
-        }
-
-        Elliot *originalFrame = fromOriginal.getElliot(correctionTimeFrame);
-        Elliot *correctedFrame = corrected.getElliot(correctionTimeFrame);
-        if (originalFrame == NULL || correctedFrame == NULL) {
-            fromData.original.clear();
-            fromData.corrected.clear();
-            fromData.reason = "補正した時間足の波動情報が不足しています。";
-
-            return;
-        }
-
-        applyLabels(originalFrame, correctedFrame, fromData);
-        fromData.available = true;
+        return canCompare(fromOriginal, fromJudgment.selected, fromJudgment.correctionTimeFrame,
+            fromJudgment.rejectReason, fromData);
     }
 
-private:
     /**
      * 補正の採否と判定時点を確認し、比較できない場合はその理由を残す。
      */
@@ -94,6 +91,25 @@ private:
         }
 
         return true;
+    }
+
+    /**
+     * 補正対象の波動が両方にある場合だけ比較を有効にし、欠けていれば両パネルを空にする。
+     */
+    static void completeComparison(ElliotAll *fromOriginal, ElliotAll *fromCorrected,
+            const ENUM_TIMEFRAMES fromCorrectionTimeFrame, ElliotPanelComparisonData &fromData) {
+        Elliot *originalFrame = fromOriginal.getElliot(fromCorrectionTimeFrame);
+        Elliot *correctedFrame = fromCorrected.getElliot(fromCorrectionTimeFrame);
+        if (originalFrame == NULL || correctedFrame == NULL) {
+            fromData.original.clear();
+            fromData.corrected.clear();
+            fromData.reason = "補正した時間足の波動情報が不足しています。";
+
+            return;
+        }
+
+        applyLabels(originalFrame, correctedFrame, fromData);
+        fromData.available = true;
     }
 
     /**

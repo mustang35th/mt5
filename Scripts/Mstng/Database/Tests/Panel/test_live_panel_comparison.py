@@ -142,10 +142,13 @@ public class Fixture {
         body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
         helpers = ''
         for name, signature in (
+            ('prepareComparison', 'bool prepareComparison(ElliotAll fromOriginal,Judgment fromJudgment,ElliotPanelComparisonData fromData)'),
+            ('completeComparison', 'void completeComparison(ElliotAll fromOriginal,ElliotAll fromCorrected,int fromCorrectionTimeFrame,ElliotPanelComparisonData fromData)'),
             ('canCompare', 'bool canCompare(ElliotAll fromOriginal,ElliotAll fromCorrected,int fromCorrectionTimeFrame,string fromRejectReason,ElliotPanelComparisonData fromData)'),
             ('applyLabels', 'void applyLabels(Elliot fromOriginalFrame,Elliot fromCorrectedFrame,ElliotPanelComparisonData fromData)'),
         ):
-            helpers += 'static ' + signature + '{' + panel.syntax(method(builder, name)) + '}\n'
+            helper = re.sub(r'\bElliot\s*\*', 'Elliot ', panel.syntax(method(builder, name)))
+            helpers += 'static ' + signature + '{' + helper + '}\n'
         controller = (BASE / 'Indicator/ZigZagElliot/Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
         state = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonState.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.comparisonState.copyPanelComparison(fromCurrent, fromData)', method(controller, 'copyPanelComparison'))
