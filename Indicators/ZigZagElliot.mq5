@@ -189,8 +189,8 @@
 #property indicator_plots   7
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotTimeFramePolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotController.mqh>

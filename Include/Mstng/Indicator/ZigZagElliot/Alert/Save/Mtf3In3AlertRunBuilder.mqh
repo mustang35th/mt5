@@ -9,8 +9,8 @@
 
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertRunInputBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3StrategyVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\Mtf3In3StrategyVersion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertRunInputBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\TextHashUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>

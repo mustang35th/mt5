@@ -61,7 +61,7 @@ def method(source: str, name: str) -> str:
 
 def normal_run_input_body():
     """Keep existing policy assertions while normalizing only the moved input names."""
-    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig")
     body = method(source, "createInputText")
     for name in ("Common", "M1", "M5", "H1", "M15", "Strength"):
         helper = "append" + name + "Settings"
@@ -648,7 +648,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertIn("ZigZagElliotTimeFramePolicy::apply(fromConfig,_Period,m1CurrencyStrengthEntryFilterEnabled,"
                                   "m5CurrencyStrengthEntryFilterEnabled,m15CurrencyStrengthEntryFilterEnabled,"
                                   "m5CurrencyStrengthMinimumRankDifference);", compact)
-                    policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotTimeFramePolicy.mqh")
+                    policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
                     apply = re.sub(r"\s+", "", code_only(method(policy, "apply")))
                     self.assertLess(apply.index("applyWaveSettings(fromConfig,fromTimeFrame);"),
                                     apply.index("fromConfig.applyH1EntryPolicy();"))
@@ -733,7 +733,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                       initialize)
         self.assertNotIn("m15H4MaxFibonacciExpansionPercent", code_only(validator))
         self.assertIn("MathIsValidNumber(fromH1MaxFe)", method(validator, "validateInputs"))
-        session = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertDatabaseSession.mqh")
+        session = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertDatabaseSession.mqh")
         self.assertIn("Mtf3In3AlertRunBuilder::build", method(session, "setDatabaseRun"))
         recorded = re.sub(r"\s+", "", normal_run_input_body())
         self.assertIn(
@@ -745,7 +745,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         indicator = re.sub(r"\s+", "", code_only(self.read("Indicators/ZigZagElliot.mq5")))
         self.assertIn("boolm5CurrencyStrengthEntryFilterEnabled=true;", indicator)
         self.assertIn("constintm5CurrencyStrengthMinimumRankDifference=1;", indicator)
-        policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotTimeFramePolicy.mqh")
+        policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
         self.assertIn(
             "if(fromTimeFrame==PERIOD_M5){"
             "fromConfig.currencyStrengthEntryFilterEnabled=fromM5Filter;"
@@ -781,7 +781,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     indicator = self.read("Indicators/ZigZagElliot.mq5")
                     entry = code_only(method(indicator, "OnInit"))
                     self.assertLess(entry.index("applyInputSettings(config);"), entry.index("gController.initialize("))
-                    policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotTimeFramePolicy.mqh")
+                    policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
                     self.assertEqual(code_only(method(policy, "apply")).count("fromConfig.applyH1EntryPolicy();"), 1)
                     main = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh")
                     self.assertNotIn("applyH1EntryPolicy(", code_only(main))
@@ -794,7 +794,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     call = "ZigZagElliotStrategyFactory::create(this.marketContext, this.config)"
                     self.assertLess(initialize.index("this.config = fromConfig;"), initialize.index(call))
                     self.assertLess(initialize.index(call), initialize.index("this.initializeDatabase();"))
-                    factory = code_only(self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotStrategyFactory.mqh"))
+                    factory = code_only(self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh"))
                     for field in ("h1Mn1AndW1Ema200Required", "h1H4WaveRestrictionEnabled",
                                   "m5Mn1AndW1Ema200Required", "m5D1ToM5EntryPolicyEnabled",
                                   "m5CurrencyStrengthMinimumRankDifference"):
@@ -812,7 +812,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertNotIn("m5Mn1AndW1Ema200Required", code_only(source))
                     self.assertNotIn("m5D1ToM5EntryPolicyEnabled", code_only(source))
                 if name == "Mtf3In3AlertController":
-                    session = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertDatabaseSession.mqh")
+                    session = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertDatabaseSession.mqh")
                     self.assertIn("this.databaseSession.open(this.config,", method(source, "initializeDatabase"))
                     self.assertIn("Mtf3In3AlertRunBuilder::build", method(session, "setDatabaseRun"))
                     text = normal_run_input_body()
@@ -852,7 +852,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 if name == "Mtf3In3AlertAllController":
                     run_body = method(source, "setDatabaseRun")
                 else:
-                    run_source = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertRunBuilder.mqh")
+                    run_source = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunBuilder.mqh")
                     run_body = method(run_source, "build").replace("fromRun", "this.databaseRun").replace("fromConfig", "this.config").replace("fromTimeFrame", "this.marketContext.timeFrame")
                     run_body = run_body.replace("Mtf3In3AlertRunInputBuilder::createInputText(this.config, this.marketContext.timeFrame, fromEffectiveSaveStartTime)", "this.createInputText()")
                     run_body = run_body.replace("TextHashUtil::createFnv1a64(inputText)", "this.createTextHash(inputText)")
@@ -862,7 +862,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 self.assertIn("this.databaseRun.inputHash=this.createTextHash(inputText);", saved)
                 if name == "Mtf3In3AlertController":
                     self.assertIn("this.databaseRun.strategyVersion=Mtf3In3StrategyVersion::resolve(this.config,this.marketContext.timeFrame);", saved)
-                    version = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3StrategyVersion.mqh")
+                    version = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/Mtf3In3StrategyVersion.mqh")
                     self.assertIn(
                         'if(fromConfig.m5D1ToM5EntryPolicyEnabled){'
                         'strategyVersion="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47";}',

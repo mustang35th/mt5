@@ -9,8 +9,8 @@
 
 #include <Mstng\Analysis\ElliotWaveStatisticsData.mqh>
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSnapshotWriter.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**

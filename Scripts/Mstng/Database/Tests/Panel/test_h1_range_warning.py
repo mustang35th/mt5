@@ -63,7 +63,7 @@ class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_passes_selected_threshold_mode(self):
         indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
         self.assertIn("fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);", method(indicator, "applyAlertSettings"))
-        policy = (BASE / "Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+        policy = (BASE / "Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         load = method(policy, "load")
         resolve = syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
             "ZigZagElliotEntryPolicy policy;", "var policy = new ZigZagElliotEntryPolicy();")
@@ -174,7 +174,7 @@ public class Fixture {
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def entry_filter_fixture(self):
-        policy = (BASE / "Indicator/ZigZagElliot/Alert/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+        policy = (BASE / "Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
         def adapter(frame):
             self.assertRegex(policy, rf"const bool ZZE_{frame}_H1_RANGE_FILTER_ENABLED\s*=\s*true;")
             self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P50;")
@@ -436,7 +436,7 @@ public class Fixture {
         preparation = method(controller, "prepareH1RangeWarning")
         self.assertLess(preparation.index("h1RangeWarning.clear()"), preparation.index("JpyPipConversionCapture::capture"))
         self.assertNotIn("H1RangeWarningAnalyzer::build", preparation)
-        session = (BASE / "Indicator/ZigZagElliot/Alert/Mtf3In3AlertDatabaseSession.mqh").read_text(encoding="utf-8-sig")
+        session = (BASE / "Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertDatabaseSession.mqh").read_text(encoding="utf-8-sig")
         output = (BASE / "Indicator/ZigZagElliot/Alert/Mtf3In3AlertOutput.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("Mtf3In3AlertOutput::processAlert(", execute)
         self.assertIn("fromDatabaseSession.save(fromElliotAll, fromJudgment", method(output, "processAlert"))

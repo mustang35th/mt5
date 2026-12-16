@@ -117,7 +117,7 @@ def configuration_block(source):
 
 
 def caller_fixture():
-    normal = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/ZigZagElliotStrategyFactory.mqh").read_text(encoding="utf-8-sig")
+    normal = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh").read_text(encoding="utf-8-sig")
     all_source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllController.mqh").read_text(encoding="utf-8-sig")
     monitor = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/Evaluation/ZigZagElliotMonitorEvaluator.mqh").read_text(encoding="utf-8-sig")
     source = class_fixture(normal.replace("ZigZagElliotConfig", "ExpertAdvisorMtf3In3Config"), "ZigZagElliotStrategyFactory")

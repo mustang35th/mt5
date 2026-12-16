@@ -133,8 +133,8 @@ public class Strategy {
         ema = method(source.replace("Mtf3In3JudgeStep", "int"), "evaluateEma200JudgeStep")
         self.assertIn("Mtf3In3IndicatorEntryFilter::evaluateFrameEma200(PERIOD_M15,", ema)
         self.assertIn("this.isTimeFrameEma200ConditionMatched(), this.getSourceElliotAll()", ema)
-        self.assertIn("ZZE_M15_H4_EMA200_FILTER_ENABLED = true;", (policy / "Alert/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig"))
-        run = method((policy / "Alert/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig"), "appendM15Settings")
+        self.assertIn("ZZE_M15_H4_EMA200_FILTER_ENABLED = true;", (policy / "Alert/Policy/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig"))
+        run = method((policy / "Alert/Save/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig"), "appendM15Settings")
         for key in ('appendWaveSettings(inputText, "m15", "H1", "M15");',
                     'appendEma200Settings(inputText, "m15", policy);',
                     'appendDirectionalStrengthSettings(inputText, "m15");',
