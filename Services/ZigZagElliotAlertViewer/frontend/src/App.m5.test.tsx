@@ -4,13 +4,13 @@ import App from "./App";
 import { readObservationSearchState, DEFAULT_OBSERVATION_SEARCH_STATE } from "./lib/observationSearchState";
 import { readViewerTab } from "./lib/searchState";
 
-vi.mock("./components/M5ObservationView", () => ({
+vi.mock("./components/m5/M5ObservationView", () => ({
   M5ObservationView: ({ active }: { active: boolean }) => active ? <div>M5独立画面</div> : null,
 }));
-vi.mock("./components/H1ObservationView", () => ({
+vi.mock("./components/observation/H1ObservationView", () => ({
   H1ObservationView: ({ active }: { active: boolean }) => active ? <div>H1既存画面</div> : null,
 }));
-vi.mock("./components/AlertTable", () => ({ AlertTable: () => <div>既存アラート表</div> }));
+vi.mock("./components/alerts/AlertTable", () => ({ AlertTable: () => <div>既存アラート表</div> }));
 
 function response(payload: unknown, ok = true): Response {
   return { ok, status: ok ? 200 : 503, json: async () => payload } as Response;

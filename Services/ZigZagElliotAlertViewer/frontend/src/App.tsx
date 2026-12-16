@@ -20,21 +20,21 @@ import type {
 import {
   AlertDetailDrawer,
   type AlertDetailView,
-} from "./components/AlertDetailDrawer";
-import { AlertTable } from "./components/AlertTable";
-import { AppliedConditionSummary } from "./components/AppliedConditionSummary";
+} from "./components/alerts/AlertDetailDrawer";
+import { AlertTable } from "./components/alerts/AlertTable";
+import { AppliedConditionSummary } from "./components/alerts/AppliedConditionSummary";
 import {
   alertFilterSummary,
   FilterPanel,
   hasAlertUnappliedChanges,
-} from "./components/FilterPanel";
-import { FilterVisibilityToggle } from "./components/FilterVisibilityToggle";
-import { H1ObservationView } from "./components/H1ObservationView";
-import { H1EaResultsView } from "./components/H1EaResultsView";
-import { M5ObservationView } from "./components/M5ObservationView";
-import { Pagination } from "./components/Pagination";
-import { RefreshControls } from "./components/RefreshControls";
-import { SummaryCards } from "./components/SummaryCards";
+} from "./components/alerts/FilterPanel";
+import { FilterVisibilityToggle } from "./components/alerts/FilterVisibilityToggle";
+import { H1ObservationView } from "./components/observation/H1ObservationView";
+import { H1EaResultsView } from "./components/ea/H1EaResultsView";
+import { M5ObservationView } from "./components/m5/M5ObservationView";
+import { Pagination } from "./components/common/Pagination";
+import { RefreshControls } from "./components/common/RefreshControls";
+import { SummaryCards } from "./components/alerts/SummaryCards";
 import { formatInteger } from "./lib/format";
 import {
   DEFAULT_REFRESH_INTERVAL_SECONDS,

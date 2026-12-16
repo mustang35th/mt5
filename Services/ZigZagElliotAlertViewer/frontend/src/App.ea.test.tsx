@@ -4,10 +4,10 @@ import App from "./App";
 import { readViewerTab } from "./lib/searchState";
 import { DEFAULT_OBSERVATION_SEARCH_STATE, readObservationSearchState } from "./lib/observationSearchState";
 
-vi.mock("./components/H1EaResultsView", () => ({ H1EaResultsView: ({ active }: { active: boolean }) => active ? <div>EA結果独立画面</div> : null }));
-vi.mock("./components/H1ObservationView", () => ({ H1ObservationView: () => null }));
-vi.mock("./components/M5ObservationView", () => ({ M5ObservationView: () => null }));
-vi.mock("./components/AlertTable", () => ({ AlertTable: () => null }));
+vi.mock("./components/ea/H1EaResultsView", () => ({ H1EaResultsView: ({ active }: { active: boolean }) => active ? <div>EA結果独立画面</div> : null }));
+vi.mock("./components/observation/H1ObservationView", () => ({ H1ObservationView: () => null }));
+vi.mock("./components/m5/M5ObservationView", () => ({ M5ObservationView: () => null }));
+vi.mock("./components/alerts/AlertTable", () => ({ AlertTable: () => null }));
 
 describe("EA independent App entry", () => {
   afterEach(() => vi.unstubAllGlobals());

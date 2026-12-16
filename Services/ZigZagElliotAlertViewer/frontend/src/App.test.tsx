@@ -4,7 +4,7 @@ import App from "./App";
 import {
   defaultObservationAnalysisInputHash,
   observationProfileMatchesSearch,
-} from "./components/ObservationFilterPanel";
+} from "./components/observation/ObservationFilterPanel";
 import { DEFAULT_OBSERVATION_SEARCH_STATE } from "./lib/observationSearchState";
 import { REFRESH_INTERVAL_STORAGE_KEY } from "./lib/refreshSettings";
 
