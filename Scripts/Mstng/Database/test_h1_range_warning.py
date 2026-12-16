@@ -58,7 +58,10 @@ class H1RangeWarningTests(unittest.TestCase):
     def test_live_builder_passes_selected_threshold_mode(self):
         indicator = (BASE.parents[1] / "Indicators/ZigZagElliot.mq5").read_text(encoding="utf-8-sig")
         self.assertIn("fromConfig.h1RangeWarningMode = resolveH1RangeWarningMode(_Period);", method(indicator, "applyAlertSettings"))
-        resolve = syntax(method(indicator, "resolveH1RangeWarningMode"))
+        policy = (BASE / "Indicator/ZigZagElliot/ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig")
+        load = method(policy, "load")
+        resolve = syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
+            "ZigZagElliotEntryPolicy policy;", "var policy = new ZigZagElliotEntryPolicy();")
         builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(builder, "build"))
         warning = syntax(method(builder, "applyRangeWarning")).replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
@@ -77,7 +80,14 @@ public class H1RangeWarningAnalyzer {public static void build(ElliotAll analysis
 public class ElliotPanelH1RangeWarningAdapter {public static void apply(H1RangeWarning warning,bool saved,bool original,ElliotPanelData data){data.receivedMode=warning.mode;}}
 public class Fixture {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
- const int ZZE_M1_H1_RANGE_FILTER_MODE=1,ZZE_M5_H1_RANGE_FILTER_MODE=1,ZZE_M15_H1_RANGE_FILTER_MODE=1;
+ class ZigZagElliotEntryPolicy {
+  public int rangeMode;
+  void loadM1(){rangeMode=1;}
+  void loadM5(){rangeMode=2;}
+  void loadM15(){rangeMode=3;}
+  public bool load(int fromTimeFrame){
+''' + load + r'''}
+ }
  static int h1RangeWarningMode;
  static int resolveH1RangeWarningMode(int fromTimeFrame){
 ''' + resolve + r'''}
@@ -92,7 +102,7 @@ public class Fixture {
    h1RangeWarningMode=mode;
    foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1}){
     config.h1RangeWarningMode=resolveH1RangeWarningMode(frame);
-    int expected=(frame==PERIOD_M1||frame==PERIOD_M5||frame==PERIOD_M15)?1:mode;
+    int expected=frame==PERIOD_M1?1:frame==PERIOD_M5?2:frame==PERIOD_M15?3:mode;
     if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,frame,new JpyPipConversion(),data) || data.receivedMode!=expected)throw new Exception("selected mode lost");
    }
   }

@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * ENTRY判定条件：通常版ZigZagElliot（H1 → M15 → M5 → M1）。
  * 【固定】は通常版の固定条件、【設定可能】はinputで変更できる条件。ON/OFFは初期値を示す。
@@ -407,16 +408,9 @@ ZigZagElliotController *gController = NULL;
  * その他の時間足では入力設定を使用する。
  */
 H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame) {
-    if (fromTimeFrame == PERIOD_M1) {
-        return ZZE_M1_H1_RANGE_FILTER_MODE;
-    }
-
-    if (fromTimeFrame == PERIOD_M5) {
-        return ZZE_M5_H1_RANGE_FILTER_MODE;
-    }
-
-    if (fromTimeFrame == PERIOD_M15) {
-        return ZZE_M15_H1_RANGE_FILTER_MODE;
+    ZigZagElliotEntryPolicy policy;
+    if (policy.load(fromTimeFrame)) {
+        return policy.rangeMode;
     }
 
     return h1RangeWarningMode;

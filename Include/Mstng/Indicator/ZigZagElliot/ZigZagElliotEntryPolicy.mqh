@@ -51,6 +51,28 @@ struct ZigZagElliotEntryPolicy {
     H1RangeWarningMode rangeMode;
 
     /**
+     * 通常版の対象時間足に対応するエントリー設定を読み込む。
+     * @return 対象外の足では設定を変更せずfalseを返す。
+     */
+    bool load(const ENUM_TIMEFRAMES fromTimeFrame) {
+        switch (fromTimeFrame) {
+            case PERIOD_M1:
+                this.loadM1();
+                break;
+            case PERIOD_M5:
+                this.loadM5();
+                break;
+            case PERIOD_M15:
+                this.loadM15();
+                break;
+            default:
+                return false;
+        }
+
+        return true;
+    }
+
+    /**
      * M1の判定・保存に使う全項目を設定する。
      */
     void loadM1() {
