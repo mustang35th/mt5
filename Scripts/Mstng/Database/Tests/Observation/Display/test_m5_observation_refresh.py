@@ -292,6 +292,7 @@ public class Reader {
             body = body.replace('startTime, endTime, limited)',
                                 'ref startTime, ref endTime, ref limited)')
             body = body.replace('M5ObservationRefresh refresh;', 'var refresh = new M5ObservationRefresh();')
+            body = body.replace('M5ObservationRefreshPlan plan;', 'var plan = new M5ObservationRefreshPlan();')
             body = body.replace('readObservations(source, refresh, saved, error)',
                                 'readObservations(source, refresh, ref saved, ref error)')
             body = body.replace('useCommonFolder, fromError)',
@@ -457,6 +458,11 @@ public class Fixture {
         names = [name.strip() for name in actions.split(',')]
         fixture += 'const int ' + ','.join(f'{name}={i}' for i, name in enumerate(names)) + ';\n'
         fixture += rules.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
+        plan = (DISPLAY.parents[1] / 'Read/M5ObservationRefreshPlan.mqh').read_text(encoding='utf-8-sig')
+        plan = plan[plan.index('class M5ObservationRefreshPlan'):plan.rindex('};') + 2]
+        plan = plan.replace('public:', '').replace('private:', '').replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
+        plan = plan.replace('const ', '').replace(' &from', ' from').replace('::', '.').replace('datetime', 'long')
+        fixture += re.sub(r'^    (?=(bool|int|void) )', '    public ', plan, flags=re.M)
         fixture += observation_limit_fixture() + marker_symbol_fixture()
         display_source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
         alerts = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')

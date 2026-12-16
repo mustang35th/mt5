@@ -26,6 +26,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordCounts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
@@ -328,7 +329,9 @@ private:
         fromRefresh.knownTime = TimeCurrent();
         fromRefresh.nowTick = nowTick;
         fromRefresh.pollPhase = this.pollPhase;
-        if (!M5ObservationRefreshPolicy::prepareCheck(this.readState, fromRefresh, chartBarTime, fromViewChanged)) {
+
+        M5ObservationRefreshPlan plan;
+        if (!plan.prepare(this.readState, fromRefresh, chartBarTime, fromViewChanged)) {
             return false;
         }
 
@@ -336,21 +339,16 @@ private:
             return false;
         }
 
-        bool rangeChanged = fromRefresh.startTime != this.readState.getLoadedStart()
-            || fromRefresh.endTime != this.readState.getLoadedEnd();
         this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
         bool sourceChanged = this.hasObservationSourceChanged();
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
 
-        ENUM_M5_OBSERVATION_READ_ACTION action = M5ObservationRefreshPolicy::resolveAction(this.readState,
-            fromRefresh, fromViewChanged, rangeChanged, sourceChanged, fromRefresh.clockRewound);
-        if (!this.applyObservationReadAction(action, rangeChanged)) {
+        plan.resolve(this.readState, fromRefresh, sourceChanged);
+        if (!this.applyObservationReadAction(plan.action, plan.rangeChanged)) {
             return false;
         }
 
-        M5ObservationRefreshPolicy::prepareReadRange(this.readState, fromRefresh, action, rangeChanged,
-            fromViewChanged, ArraySize(this.records));
-        this.readState.beginAttempt(nowTick, chartBarTime, fromRefresh.knownTime, fromRefresh.startTime, fromRefresh.endTime);
+        plan.beginAttempt(this.readState, fromRefresh, ArraySize(this.records));
 
         return true;
     }
