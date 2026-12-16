@@ -44,6 +44,8 @@ def update_methods():
     methods += '}\n'
     methods += slow_operation_methods(source)
     bar_methods = new_bar_methods(source)
+    bar_methods['drawAnalyzedWaves'] = delegate(method(source, 'drawAnalyzedWaves'),
+                                                'ElliotAnalysisDrawController', 'drawAnalyzedWaves')
     finish = method(source, 'finishAnalysisUpdate')
     result = delegate(finish, 'ElliotAnalysisCompletion', 'finishBar')
     methods += ('bool finishBar(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult,'
@@ -482,7 +484,12 @@ public class Layers : Api {
         source += '}\n'
         for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'),
                            ('completeRedraw', '')):
-            body = syntax(method(controller, name))
+            raw = method(controller, name)
+            if name == 'completeAnalysisDraw':
+                panels = delegate(raw, 'ElliotAnalysisDrawController', 'restorePanels')
+                panels = re.sub(r'updateElliotPanelLive\([^;]+\);', 'this.updateElliotPanelLive();', panels)
+                raw = re.sub(r'ElliotAnalysisDrawController::restorePanels\([^;]+\);', lambda _: panels, raw)
+            body = syntax(raw)
             if name == 'completeRedraw':
                 body = body.replace('ZigZagElliotChartEventController.', 'this.')
             source += 'void ' + name + '(' + args + '){' + body + '}\n'

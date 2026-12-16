@@ -23,6 +23,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisCompletion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDrawController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarDecision.mqh>
@@ -43,7 +44,6 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotControllerFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
@@ -56,7 +56,6 @@
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
-#include <Mstng\Util\JpyPipConversionCapture.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -734,26 +733,9 @@ private:
             this.completeSlowOperation(stageAlertDatabaseDisplay, displayStartMicroseconds);
         }
 
-        this.savedDisplays.restoreAnalysisLayers(this.currencyStrengthController, this.elliotPanel);
-        this.updateElliotPanelLive();
-        if (this.elliotPanel != NULL && this.elliotPanel.isSavedMode()) {
-            this.elliotPanel.draw();
-        }
-
-        fromStrengthBatch.finish(!Util::isStrategyTester());
-    }
-
-    /**
-     * 計算済みの最新値をパネルの現在用キャッシュへ渡す。保存表示は変更しない。
-     */
-    void updateElliotPanelLive() {
-        if (this.elliotPanel == NULL || this.analysisController == NULL
-                || this.currencyStrengthController == NULL) {
-            return;
-        }
-
-        ZigZagElliotLivePanelController::update(this.elliotPanel, this.alertController,
-            this.analysisController.getElliotAll(), this.config, this.marketContext.timeFrame, this.liveJpyConversion);
+        ElliotAnalysisDrawController::restorePanels(this.savedDisplays, fromStrengthBatch,
+            this.elliotPanel, this.alertController, this.analysisController, this.currencyStrengthController,
+            this.config, this.marketContext.timeFrame, this.liveJpyConversion);
     }
 
     /**
@@ -1022,11 +1004,8 @@ private:
      * 分析と足時刻の取得が成功したときだけ換算値を固定し、波動を描画する。
      */
     void drawAnalyzedWaves(ElliotAll *fromElliotAll) {
-        JpyPipConversionCapture::capture(this.marketContext.symbolName, this.liveJpyConversion);
-
-        if (this.chartController != NULL) {
-            this.chartController.drawAll(fromElliotAll);
-        }
+        ElliotAnalysisDrawController::drawAnalyzedWaves(fromElliotAll, this.marketContext.symbolName,
+            this.liveJpyConversion, this.chartController);
     }
 
     /**
