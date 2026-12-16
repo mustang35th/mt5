@@ -185,48 +185,14 @@ public:
      * 最大空白の内訳を既存のログ形式で返す。
      */
     string buildLog(const ulong fromNow) {
-        string output = "";
-        if (this.gapCount > 0) {
-            ulong covered = 0;
-            for (int i = 0; i < elliotEventTypeCount; i++) {
-                covered += this.peak.elapsed[i];
-            }
-
-            ulong unattributed = 0;
-            if (this.peak.duration >= covered) {
-                unattributed = this.peak.duration - covered;
-            }
-
-            ulong age = 0;
-            if (fromNow >= this.peak.endTime) {
-                age = fromNow - this.peak.endTime;
-            }
-
-            output += StringFormat(" gapCount=%I64d gapMs=%.1f coveredMs=%.1f unattributedMs=%.1f entryIntervalMs=%.1f previousTimerMs=%.1f currentTimerMs=%.1f gapAgeMs=%.1f",
-                (long)this.gapCount, (double)this.peak.duration / 1000.0, (double)covered / 1000.0,
-                (double)unattributed / 1000.0, (double)this.peak.entryInterval / 1000.0,
-                (double)this.peak.previousTimer / 1000.0, (double)this.peak.currentTimer / 1000.0,
-                (double)age / 1000.0);
-            output += this.buildGapDetail(fromNow);
-            if (this.peak.detail.previousTimerLocal > 0) {
-                string previousAnalysis = "-";
-                if (this.peak.detail.previousAnalysisLocal > 0) {
-                    previousAnalysis = TimeToString(this.peak.detail.previousAnalysisLocal, TIME_DATE | TIME_SECONDS);
-                }
-
-                output += StringFormat(" GapActivity(prevTimerLocal=%s prevAnalysisLocal=%s analysisOverdueMs=%I64d tickDelta=%I64d pendingBars=%d)",
-                    TimeToString(this.peak.detail.previousTimerLocal, TIME_DATE | TIME_SECONDS), previousAnalysis,
-                    this.peak.detail.analysisOverdueMs, this.peak.detail.tickDelta, this.peak.detail.pendingBars);
-            }
-
-            for (int i = 0; i < elliotEventTypeCount; i++) {
-                if (this.peak.counts[i] > 0) {
-                    output += StringFormat(" between%s(count=%I64d totalMs=%.1f maxMs=%.1f)",
-                        this.eventName((ZigZagElliotEventType)i), (long)this.peak.counts[i],
-                        (double)this.peak.elapsed[i] / 1000.0, (double)this.peak.maximum[i] / 1000.0);
-                }
-            }
+        if (!this.hasPending()) {
+            return "";
         }
+
+        string output = this.buildGapSummary(fromNow);
+        output += this.buildGapDetail(fromNow);
+        output += this.buildGapActivity();
+        output += this.buildEventBreakdown();
 
         return output;
     }
@@ -331,6 +297,32 @@ private:
     }
 
     /**
+     * 最大空白のうちイベントで説明できる時間と残りの時間、出力までの経過時間をまとめる。
+     */
+    string buildGapSummary(const ulong fromNow) {
+        ulong covered = 0;
+        for (int i = 0; i < elliotEventTypeCount; i++) {
+            covered += this.peak.elapsed[i];
+        }
+
+        ulong unattributed = 0;
+        if (this.peak.duration >= covered) {
+            unattributed = this.peak.duration - covered;
+        }
+
+        ulong age = 0;
+        if (fromNow >= this.peak.endTime) {
+            age = fromNow - this.peak.endTime;
+        }
+
+        return StringFormat(" gapCount=%I64d gapMs=%.1f coveredMs=%.1f unattributedMs=%.1f entryIntervalMs=%.1f previousTimerMs=%.1f currentTimerMs=%.1f gapAgeMs=%.1f",
+            (long)this.gapCount, (double)this.peak.duration / 1000.0, (double)covered / 1000.0,
+            (double)unattributed / 1000.0, (double)this.peak.entryInterval / 1000.0,
+            (double)this.peak.previousTimer / 1000.0, (double)this.peak.currentTimer / 1000.0,
+            (double)age / 1000.0);
+    }
+
+    /**
      * ログ出力時だけ整形する。終了からの経過時間で他チャートとの時間帯を照合できる。
      */
     string buildGapDetail(const ulong fromNow) {
@@ -348,6 +340,40 @@ private:
         }
 
         return detail + ")";
+    }
+
+    /**
+     * 最大空白の直前に記録したタイマー・分析・ティックの状況を返す。
+     */
+    string buildGapActivity() {
+        if (this.peak.detail.previousTimerLocal <= 0) {
+            return "";
+        }
+
+        string previousAnalysis = "-";
+        if (this.peak.detail.previousAnalysisLocal > 0) {
+            previousAnalysis = TimeToString(this.peak.detail.previousAnalysisLocal, TIME_DATE | TIME_SECONDS);
+        }
+
+        return StringFormat(" GapActivity(prevTimerLocal=%s prevAnalysisLocal=%s analysisOverdueMs=%I64d tickDelta=%I64d pendingBars=%d)",
+            TimeToString(this.peak.detail.previousTimerLocal, TIME_DATE | TIME_SECONDS), previousAnalysis,
+            this.peak.detail.analysisOverdueMs, this.peak.detail.tickDelta, this.peak.detail.pendingBars);
+    }
+
+    /**
+     * 最大空白の間に実行されたイベントだけを種別順に出力する。
+     */
+    string buildEventBreakdown() {
+        string output = "";
+        for (int i = 0; i < elliotEventTypeCount; i++) {
+            if (this.peak.counts[i] > 0) {
+                output += StringFormat(" between%s(count=%I64d totalMs=%.1f maxMs=%.1f)",
+                    this.eventName((ZigZagElliotEventType)i), (long)this.peak.counts[i],
+                    (double)this.peak.elapsed[i] / 1000.0, (double)this.peak.maximum[i] / 1000.0);
+            }
+        }
+
+        return output;
     }
 
     /**
