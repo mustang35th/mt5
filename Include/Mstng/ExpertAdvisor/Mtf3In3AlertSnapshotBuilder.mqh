@@ -12,10 +12,10 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\ElliotParentWaveSnapshotBuilder.mqh>
+#include <Mstng\ExpertAdvisor\ElliotPriceMovementSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3H1ElliotStructureDecision.mqh>
-#include <Mstng\Oscillator\PriceMovementInfo.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
 /**
@@ -838,23 +838,7 @@ private:
         fromEntity.ema30Ema60DiffPips = oscillator.ema30Ema60DiffPips;
         fromEntity.atr14Pips = oscillator.atr14;
 
-        // 表示・メールと同じ確定済み結果を保存し、ここでは再計算しない。
-        PriceMovementInfo priceMovement = oscillator.priceMovement;
-        if (isPriceMovementSnapshotValid(priceMovement)) {
-            fromEntity.isPriceMovementValid = 1;
-            fromEntity.priceMovementLevel = (int)priceMovement.level;
-            fromEntity.priceMovementAverageRangePips = priceMovement.averageRangePips;
-            fromEntity.priceMovementReferenceAtrPips = priceMovement.referenceAtrPips;
-            fromEntity.priceMovementActivityRatio = priceMovement.activityRatio;
-            fromEntity.priceMovementReferenceBarTime = (long)priceMovement.referenceBarTime;
-            if (priceMovement.isSpreadValid
-                    && MathIsValidNumber(priceMovement.rangeSpreadRatio)
-                    && priceMovement.rangeSpreadRatio != EMPTY_VALUE
-                    && priceMovement.rangeSpreadRatio >= 0.0) {
-                fromEntity.isPriceMovementSpreadValid = 1;
-                fromEntity.priceMovementRangeSpreadRatio = priceMovement.rangeSpreadRatio;
-            }
-        }
+        ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);
 
         fromEntity.ema200Close1 = ema200.close1;
         fromEntity.ema200Shift1 = ema200.ema200Shift1;
@@ -873,28 +857,6 @@ private:
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 
         return fromEntity.pointCount > 0;
-    }
-
-    /**
-     * 任意項目の値動きを保存可能か確認する。不正値は他の分析の保存を妨げない。
-     *
-     * @param fromInfo 分析時に確定した値動き。
-     * @return 値幅・ATR・活動度・対象足時刻が有効な場合true。
-     */
-    static bool isPriceMovementSnapshotValid(PriceMovementInfo &fromInfo) {
-        return fromInfo.isValid
-            && fromInfo.level >= PRICE_MOVEMENT_CALM
-            && fromInfo.level <= PRICE_MOVEMENT_ACTIVE
-            && MathIsValidNumber(fromInfo.averageRangePips)
-            && fromInfo.averageRangePips != EMPTY_VALUE
-            && fromInfo.averageRangePips >= 0.0
-            && MathIsValidNumber(fromInfo.referenceAtrPips)
-            && fromInfo.referenceAtrPips != EMPTY_VALUE
-            && fromInfo.referenceAtrPips > 0.0
-            && MathIsValidNumber(fromInfo.activityRatio)
-            && fromInfo.activityRatio != EMPTY_VALUE
-            && fromInfo.activityRatio >= 0.0
-            && fromInfo.referenceBarTime > 0;
     }
 
     /**

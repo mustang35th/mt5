@@ -23,6 +23,7 @@ TABLE = "zigzag_elliot_observation_timeframes"
 DAO = guard.source(guard.DAO / "ZigZagElliotObservationTimeFrameDao.mqh")
 MIGRATION = guard.source(guard.DAO / "ZigZagElliotObservationPriceMovementMigration.mqh")
 PREVIOUS = guard.source(guard.DAO / "ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+MOVEMENT = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/ElliotPriceMovementSnapshotBuilder.mqh")
 BUILDER = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/ZigZagElliotObservationSnapshotBuilder.mqh")
 
 
@@ -188,7 +189,7 @@ class M5ObservationPriceMovementStorageTest(unittest.TestCase):
         self.assertRegex(create, r"if \(fromCurrentSchemaOnly\s*&& !ZigZagElliotObservationPriceMovementMigration::execute")
 
     def test_optional_invalid_core_and_spread_do_not_reject_snapshot(self):
-        predicate = re.search(r"return (.*?);", method(BUILDER, "isPriceMovementSnapshotValid"), re.S)[1]
+        predicate = re.search(r"return (.*?);", method(MOVEMENT, "isPriceMovementSnapshotValid"), re.S)[1]
         valid = dict(isValid=True, level=1, averageRangePips=0.0, referenceAtrPips=2.0,
                      activityRatio=0.0, referenceBarTime=1795503600)
         self.assertTrue(mql_expression(predicate, fromInfo=SimpleNamespace(**valid)))
@@ -198,7 +199,9 @@ class M5ObservationPriceMovementStorageTest(unittest.TestCase):
             self.assertFalse(mql_expression(predicate, fromInfo=SimpleNamespace(**(valid | changes))))
         body = method(BUILDER, "buildTimeFrame")
         optional = body.split("if (fromProfile.isM5()) {", 2)[2].split("fromEntity.ema200Close1", 1)[0]
+        self.assertIn("ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);", optional)
         self.assertNotIn("return", optional)
+        optional = method(MOVEMENT, "fillPriceMovement")
         spread = re.search(r"if \((priceMovement.isSpreadValid.*?)\) \{", optional, re.S)[1]
         for available, ratio, expected in ((True, 0.0, True), (False, 3.0, False),
                                             (True, -1.0, False), (True, float("inf"), False),

@@ -28,6 +28,7 @@ def source(relative):
 DAO = source("Database/Dao/ZigZagElliotAlertTimeFrameDao.mqh")
 MIGRATION = source("Database/Dao/ZigZagElliotAlertPriceMovementMigration.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
+MOVEMENT = source("ExpertAdvisor/ElliotPriceMovementSnapshotBuilder.mqh")
 BUILDER = source("ExpertAdvisor/Mtf3In3AlertSnapshotBuilder.mqh")
 TABLES = ("zigzag_elliot_alert_timeframes", "zigzag_elliot_alert_corrected_timeframes")
 FIELDS = {
@@ -361,7 +362,8 @@ class PriceMovementStorageTests(unittest.TestCase):
                 self.assertEqual(dict.fromkeys(FIELDS.values(), 0), vars(entity))
 
     def test_builder_accepts_flat_range_but_rejects_missing_and_invalid_data(self):
-        predicate = re.search(r"return (.*?);", method(BUILDER, "isPriceMovementSnapshotValid"), re.S)[1]
+        self.assertIn("ElliotPriceMovementSnapshotBuilder::fillPriceMovement(oscillator.priceMovement, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        predicate = re.search(r"return (.*?);", method(MOVEMENT, "isPriceMovementSnapshotValid"), re.S)[1]
         valid = dict(isValid=True, level=1, averageRangePips=0.0, referenceAtrPips=2.0,
                      activityRatio=0.0, referenceBarTime=1795503600)
         self.assertTrue(mql_expression(predicate, fromInfo=SimpleNamespace(**valid)))
