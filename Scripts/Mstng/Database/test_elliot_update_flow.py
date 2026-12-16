@@ -44,6 +44,16 @@ def update_methods():
     methods += '}\n'
     methods += slow_operation_methods(source)
     bar_methods = new_bar_methods(source)
+    finish = method(source, 'finishAnalysisUpdate')
+    result = delegate(finish, 'ElliotAnalysisCompletion', 'finishBar')
+    methods += ('bool finishBar(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult,'
+                'ZigZagElliotStrengthBatch fromStrengthBatch){' + syntax(result) + '}\n')
+    bar_methods['finishAnalysisUpdate'] = re.sub(
+        r'ElliotAnalysisCompletion::finishBar\([^;]+\);', 'finishBar(fromUpdate, fromResult, fromStrengthBatch);', finish)
+    failure = method(source, 'handleAnalysisFailure')
+    invalidate = delegate(failure, 'ElliotAnalysisCompletion', 'handleAnalysisFailure')
+    bar_methods['handleAnalysisFailure'] = re.sub(
+        r'ElliotAnalysisCompletion::handleAnalysisFailure\([^;]+\);', lambda _: invalidate, failure)
     record = method(source, 'recordUpdateProcessingTime')
     timing = delegate(record, 'ElliotUpdateDiagnostics', 'recordUpdateProcessingTime')
     methods += 'string measure(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(timing) + '}\n'
@@ -61,7 +71,6 @@ def update_methods():
         ('runWaveAnalysis', 'bool runWaveAnalysis(CurrencyStrengthExecutionInfo fromExecutionInfo)'),
         ('drawAnalyzedWaves', 'void drawAnalyzedWaves(ElliotAll fromElliotAll)'),
         ('isLiveM1', 'bool isLiveM1()'),
-        ('applyAnalyzedBarResult', 'void applyAnalyzedBarResult(long fromBarTime,ElliotUpdateResult fromResult)'),
         ('processAnalyzedBar', 'ElliotUpdateResult processAnalyzedBar(ElliotAnalysisUpdate fromUpdate)'),
         ('processNewBar', 'ElliotUpdateResult processNewBar(ElliotAll fromElliotAll,string fromMethod,bool fromLiveM1)'),
         ('executeNewBarAlert', 'bool executeNewBarAlert(ElliotAll fromElliotAll)'),

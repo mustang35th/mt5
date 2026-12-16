@@ -391,17 +391,18 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         retry = code_only(method(self.controller, "handleAnalysisFailure"))
         self.assertIn("this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);", retry)
         self.assertNotIn("barProcessingState", retry)
-        self.assertIn("fromStrengthBatch.finish();", method(self.controller, "finishAnalysisUpdate"))
+        completion = (DIRECTORY / "ElliotAnalysisCompletion.mqh").read_text(encoding="utf-8-sig")
+        finish_bar = " ".join(code_only(method(completion, "finishBar")).split())
+        self.assertIn("if (ElliotUpdateStatus::isAnalysisPending(fromResult)) { fromStrengthBatch.finish(); return true; }", finish_bar)
         self.assertIn("return 0;", failure)
         self.assertNotIn("barProcessingState", masked)
         self.assertNotIn("barProcessingState", preparation)
         mapped = self.controller.replace("ElliotUpdateResult processAnalyzedBar(", "int processAnalyzedBar(")
         self.assertNotIn("this.barProcessingState.finish(", method(mapped, "processAnalyzedBar"))
         finish = " ".join(code_only(method(self.controller, "finishAnalysisUpdate")).split())
-        self.assertIn("if (pending) { fromStrengthBatch.finish(); } else { "
-                      "this.applyAnalyzedBarResult(fromUpdate.endBarTime, fromResult);", finish)
-        self.assertIn("this.barProcessingState.finish(fromBarTime, fromResult);",
-                      method(self.controller, "applyAnalyzedBarResult"))
+        self.assertIn("bool pending = ElliotAnalysisCompletion::finishBar(fromUpdate, fromResult,", finish)
+        self.assertIn("if (!pending) { this.completeAnalysisDraw(", finish)
+        self.assertLess(finish_bar.index("return true;"), finish_bar.index("fromBars.finish(fromUpdate.endBarTime, fromResult);"))
         readiness_source = code_only(READINESS.read_text(encoding="utf-8-sig"))
         for execution_state in ("barProcessingState", "gapWaitingChartBarTime", "gapWaitingM5BarTime", "CopyBuffer"):
             self.assertNotIn(execution_state, readiness_source)

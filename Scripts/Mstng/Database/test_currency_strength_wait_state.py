@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from elliot_controller_fixture import new_bar_methods
+from elliot_controller_fixture import delegate, new_bar_methods
 from test_elliot_panel import syntax
 from test_m5_observation_history_reader import ROOT, m5_bar_time_fixture, method, run_csharp
 
@@ -135,10 +135,10 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(bar.index('this.analysisController.writeCsv()'), bar.index('this.executeNewBarAlert('))
         self.assertNotIn('this.barProcessingState.finish(', bar)
         finish = method(source, 'finishAnalysisUpdate')
-        self.assertLess(finish.index('this.applyAnalyzedBarResult('), finish.index('this.completeAnalysisDraw('))
-        apply = method(source, 'applyAnalyzedBarResult')
+        self.assertLess(finish.index('ElliotAnalysisCompletion::finishBar('), finish.index('this.completeAnalysisDraw('))
+        apply = delegate(finish, 'ElliotAnalysisCompletion', 'finishBar')
         self.assertLess(apply.index('this.analysisSchedule.requestM1Retry('), apply.index('this.barDiagnostics.recordDecision('))
-        self.assertLess(apply.index('this.barDiagnostics.recordDecision('), apply.index('this.barProcessingState.finish(fromBarTime, fromResult);'))
+        self.assertLess(apply.index('this.barDiagnostics.recordDecision('), apply.index('this.barProcessingState.finish(fromUpdate.endBarTime, fromResult);'))
         decision = (DIRECTORY / 'ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
         mapped_decision = decision.replace('ElliotUpdateResult resolve', 'int resolve')
         resolve = method(mapped_decision, 'resolve')

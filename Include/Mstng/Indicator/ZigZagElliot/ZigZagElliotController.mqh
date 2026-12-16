@@ -20,6 +20,7 @@
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisCompletion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
@@ -841,35 +842,16 @@ private:
     }
 
     /**
-     * 分析済みの足に再試行予約と判定結果を反映する。
-     * 中間足の診断には処理済み時刻を進める前の値を渡す。
-     */
-    void applyAnalyzedBarResult(const datetime fromBarTime, const ElliotUpdateResult fromResult) {
-        // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
-        if (this.isLiveM1() && ElliotUpdateStatus::shouldRetryM1(fromResult)) {
-            this.analysisSchedule.requestM1Retry();
-        }
-
-        if (this.timerMode) {
-            this.barDiagnostics.recordDecision(this.barProcessingState.getLastProcessedTime(),
-                fromBarTime, fromResult, this.logger);
-        }
-
-        this.barProcessingState.finish(fromBarTime, fromResult);
-    }
-
-    /**
      * 分析済みの足に結果を反映し、描画・計測・テスター進捗を各試行につき一度だけ更新する。
      * 分析前・再試行時には描画を確定しない。分析失敗のログは失敗箇所で記録済み。
      * 描画済みの場合は成功ログを計測前、順位・補正待ちの終了ログを計測後に記録する。
      */
     void finishAnalysisUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        bool pending = ElliotUpdateStatus::isAnalysisPending(fromResult);
-        if (pending) {
-            fromStrengthBatch.finish();
-        } else {
-            this.applyAnalyzedBarResult(fromUpdate.endBarTime, fromResult);
+        bool pending = ElliotAnalysisCompletion::finishBar(fromUpdate, fromResult,
+            fromStrengthBatch, this.isLiveM1(), this.timerMode, this.analysisSchedule,
+            this.barProcessingState, this.barDiagnostics, this.logger);
+        if (!pending) {
             this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);
         }
 
@@ -1053,12 +1035,8 @@ private:
      */
     void handleAnalysisFailure(const ElliotAnalysisUpdate &fromUpdate, const bool fromAnalysisNotReady,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        ZigZagElliotLivePanelController::invalidateComparison(this.elliotPanel, this.alertController);
-        if (fromAnalysisNotReady) {
-            this.logger.info(fromUpdate.methodName, "Elliott analysis is not ready. retry on next execution.");
-            LogUtil::printMethodEnd(this.logger, fromUpdate.methodName, false);
-        }
-
+        ElliotAnalysisCompletion::handleAnalysisFailure(fromUpdate, fromAnalysisNotReady,
+            this.elliotPanel, this.alertController, this.logger);
         this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);
     }
 

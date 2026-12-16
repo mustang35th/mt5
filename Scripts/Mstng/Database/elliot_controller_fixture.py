@@ -9,7 +9,7 @@ def delegate(owner, component, name):
     """Resolve the real call arguments, keeping the production method body and branches."""
     source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot" / (component + ".mqh")).read_text(encoding="utf-8-sig")
     target = component + "::" + name
-    call = re.search(re.escape(target) + r"\(([^()]+)\)", owner)
+    call = re.search(re.escape(target) + r"\(((?:[^()]|\(\))+)\)", owner)
     signature = re.search(r"\bstatic\s+\w+\s+" + name + r"\(([^)]+)\)", source)
     if not call or not signature:
         raise AssertionError(f"Missing delegate or declaration: {target}")
