@@ -10,13 +10,13 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
 def panel_text_fixture():
-    source = (DIRECTORY / 'CurrencyStrengthPanelText.mqh').read_text(encoding='utf-8-sig')
+    source = (DIRECTORY / 'Strength/CurrencyStrengthPanelText.mqh').read_text(encoding='utf-8-sig')
     return ('static class CurrencyStrengthPanelText { const int CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED=1;'
             'public static string getWeightLabel(int fromMode){' + syntax(method(source, 'getWeightLabel')) + '}}')
 
 
 def read_settings_fixture():
-    source = (DIRECTORY / 'CurrencyStrengthReadSettings.mqh').read_text(encoding='utf-8-sig')
+    source = (DIRECTORY / 'Strength/CurrencyStrengthReadSettings.mqh').read_text(encoding='utf-8-sig')
     body = syntax(source.split('struct CurrencyStrengthReadSettings {')[1].split('};')[0])
     body = re.sub(r'CurrencyStrength(RankDatabaseProfile|VoteWeightMode)', 'int', body)
     body = re.sub(r'^    (void|bool|string|int) ', r'    public \1 ', body, flags=re.M)
@@ -24,17 +24,17 @@ def read_settings_fixture():
 
 
 def pair_fixture():
-    source = (DIRECTORY / 'CurrencyStrengthPairInfo.mqh').read_text(encoding='utf-8-sig')
+    source = (DIRECTORY / 'Strength/CurrencyStrengthPairInfo.mqh').read_text(encoding='utf-8-sig')
     body = syntax(source.split('struct CurrencyStrengthPairInfo {')[1].split('};')[0])
     body = re.sub(r'^    (void|bool|string) ', r'    public \1 ', body, flags=re.M)
     return 'class CurrencyStrengthPairInfo {' + body + '}\n'
 
 
 def fixture():
-    state = (DIRECTORY / 'CurrencyStrengthRankDisplayState.mqh').read_text(encoding='utf-8-sig')
-    controller = (DIRECTORY / 'CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
-    presenter = (DIRECTORY / 'CurrencyStrengthRankPresenter.mqh').read_text(encoding='utf-8-sig')
-    requirements = (DIRECTORY / 'CurrencyStrengthGapRequirements.mqh').read_text(encoding='utf-8-sig')
+    state = (DIRECTORY / 'Strength/CurrencyStrengthRankDisplayState.mqh').read_text(encoding='utf-8-sig')
+    controller = (DIRECTORY / 'Strength/CurrencyStrengthPairRankController.mqh').read_text(encoding='utf-8-sig')
+    presenter = (DIRECTORY / 'Strength/CurrencyStrengthRankPresenter.mqh').read_text(encoding='utf-8-sig')
+    requirements = (DIRECTORY / 'Strength/CurrencyStrengthGapRequirements.mqh').read_text(encoding='utf-8-sig')
     requirements = syntax(requirements.split('struct CurrencyStrengthGapRequirements {')[1].split('};')[0])
     requirements = re.sub(r'^    (void|bool) ', r'    public \1 ', requirements, flags=re.M)
     snapshot = state.split('struct CurrencyStrengthRankDisplaySnapshot {')[1].split('};')[0]
@@ -120,7 +120,7 @@ public class Fixture {
     for name, args in [('updateFound', 'CurrencyStrengthExecutionInfo fromInfo'), ('updateError', ''), ('updateUnavailable', 'int fromExecutionStatus')]:
         body = method(presenter, name).replace('this.logger.', '')
         source += 'void ' + name + '(' + args + '){' + body.replace('__FUNCTION__', '""') + '}\n'
-    updater = (DIRECTORY / 'CurrencyStrengthGapDirectionUpdater.mqh').read_text(encoding='utf-8-sig')
+    updater = (DIRECTORY / 'Strength/CurrencyStrengthGapDirectionUpdater.mqh').read_text(encoding='utf-8-sig')
     source += 'static class CurrencyStrengthGapDirectionUpdater {'
     source += 'static void prepareGapDirection(ref CurrencyStrengthRankGapDirectionInfo fromResult, bool fromRequired, long fromTargetM5BarTime){'
     source += method(updater, 'prepareGapDirection') + '}\n'
@@ -238,7 +238,7 @@ public class Fixture {
 
 class RankDisplayTests(unittest.TestCase):
     def test_provider_settings_and_independent_allocation_errors(self):
-        providers = (DIRECTORY / 'CurrencyStrengthRankProviders.mqh').read_text(encoding='utf-8-sig')
+        providers = (DIRECTORY / 'Strength/CurrencyStrengthRankProviders.mqh').read_text(encoding='utf-8-sig')
         program = r'''
 using System;
 public class Fixture {

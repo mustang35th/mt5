@@ -1,13 +1,16 @@
 ﻿//+------------------------------------------------------------------+
 //|                          DrawCurrencyStrengthRankDeltaRibbon.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_DRAW_CURRENCY_STRENGTH_RANK_DELTA_RIBBON_MQH
 #define MSTNG_DRAW_CURRENCY_STRENGTH_RANK_DELTA_RIBBON_MQH
 
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandHistory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandHistory.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**

@@ -196,7 +196,7 @@ public class Fixture {
 
     def test_timer_coalesces_latest_view_and_keeps_analysis_interval(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        band = (DIRECTORY / "ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
+        band = (DIRECTORY / "Strength/ZigZagElliotRankDeltaBandController.mqh").read_text(encoding="utf-8-sig")
         from test_elliot_panel import chart_change_layers_fixture, chart_event_fixture, draw_scope_source, saved_display_fixture, scoped_class_fixture
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")

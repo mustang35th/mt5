@@ -8,9 +8,9 @@
 #define MSTNG_INDICATOR_CURRENCY_STRENGTH_RANK_PROVIDERS_MQH
 
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankQueryMode.mqh>

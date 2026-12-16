@@ -14,7 +14,7 @@
 #include <Mstng\Draw\ElliotPanelLiveAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelPairBuilder.mqh>
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPanelText.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPanelText.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 

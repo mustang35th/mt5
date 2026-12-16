@@ -17,9 +17,6 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisCompletion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisDebugTiming.mqh>
@@ -38,6 +35,10 @@
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthWaitState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -47,7 +48,6 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerManager.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerUpdateController.mqh>

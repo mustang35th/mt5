@@ -7,9 +7,9 @@
 #ifndef MSTNG_ELLIOT_BAR_DECISION_MQH
 #define MSTNG_ELLIOT_BAR_DECISION_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthWaitState.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**

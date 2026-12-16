@@ -15,7 +15,7 @@ def adapt(source):
 
 
 def fixture():
-    state = (DIRECTORY / 'CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
+    state = (DIRECTORY / 'Strength/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     constants = re.findall(r'(CURRENCY_STRENGTH_WAIT_\w+) = (\d+)', state)
     source = 'using System;\n' + m5_bar_time_fixture() + 'public class Api {\n'
     source += ''.join('public const int ' + name + '=' + value + ';\n' for name, value in constants)

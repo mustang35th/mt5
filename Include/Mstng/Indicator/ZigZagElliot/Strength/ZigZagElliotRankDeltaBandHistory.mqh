@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                          ZigZagElliotRankDeltaBandHistory.mqh    |
+//|                             ZigZagElliotRankDeltaBandHistory.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property strict
 
 #ifndef MSTNG_ZIGZAG_ELLIOT_RANK_DELTA_BAND_HISTORY_MQH

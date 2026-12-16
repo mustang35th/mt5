@@ -9,9 +9,9 @@
 
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotRankDeltaBandController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
 
 /**
  * チャート変更時と波動描画後の表示順序を管理する。

@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZZE_CURRENCY_STRENGTH_GAP_DIRECTION_UPDATER_MQH
 #define MSTNG_ZZE_CURRENCY_STRENGTH_GAP_DIRECTION_UPDATER_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankGapDirectionProvider.mqh>
 

@@ -12,8 +12,8 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankDisplayState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 

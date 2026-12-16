@@ -27,7 +27,7 @@ def update_methods():
     for name in ('isSuccess', 'isAnalysisPending', 'shouldMarkProcessed', 'shouldRetryM1'):
         methods += 'public static bool ' + name + '(ElliotUpdateResult fromResult){' + method(status, name) + '}\n'
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
-    wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
+    wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Strength/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
     decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
     mapped = decision.replace('ElliotUpdateResult resolve', 'int resolve')

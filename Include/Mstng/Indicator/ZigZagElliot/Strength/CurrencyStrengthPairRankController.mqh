@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,12 +11,12 @@
 #define MSTNG_ZIGZAG_CURRENCY_STRENGTH_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapDirectionUpdater.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthGapRequirements.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthPairInfo.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankPresenter.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthRankProviders.mqh>
-#include <Mstng\Indicator\ZigZagElliot\CurrencyStrengthReadSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapDirectionUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthGapRequirements.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankPresenter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankProviders.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthReadSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
