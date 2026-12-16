@@ -1,0 +1,101 @@
+﻿//+------------------------------------------------------------------+
+//|                                    DatabaseAlertMarkerLoader.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DATABASE_ALERT_MARKER_LOADER_MQH
+#define MSTNG_DATABASE_ALERT_MARKER_LOADER_MQH
+
+#include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
+
+/**
+ * 保存アラートの一覧・詳細で使用する検索設定と一覧の抽出範囲。
+ */
+struct DatabaseAlertMarkerSearch {
+    /** 表示用検索条件。 */
+    ZigZagElliotAlertHistoryConfig config;
+
+    /** 表示開始日を含む時刻。 */
+    datetime startTime;
+
+    /** 表示終了日の翌日を含まない時刻。 */
+    datetime endTime;
+
+    /** 条件に一致する全Runを毎回読み取る場合true。 */
+    bool allRuns;
+
+    /** LIVEまたはTESTER。 */
+    string sourceMode;
+};
+
+/**
+ * 保存アラートの一覧を読み込み、取得した差分を表示用配列に反映する。
+ * 一覧と詳細の接続は共有し、差分位置の確定と表示の更新は呼出側で行う。
+ */
+class DatabaseAlertMarkerLoader {
+public:
+    /**
+     * 今回の検索設定と前回成功時の差分情報からマーカー読込条件を組み立てる。
+     * 今回の既知時刻はbeginRead後の値を使い、前回の既知時刻とは区別する。
+     */
+    static void buildMarkerReadRequest(const MarketContext &fromMarketContext, const DatabaseAlertMarkerSearch &fromSearch,
+            DatabaseAlertReadState &fromState, const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
+            AlertMarkerReadRequest &fromRequest) {
+        fromRequest.symbol = fromMarketContext.symbolName;
+        fromRequest.runId = fromState.getReadRunId(fromSearch.allRuns, fromSearch.config.runId);
+        fromRequest.startTime = fromSearch.startTime;
+        fromRequest.endTime = fromSearch.endTime;
+        fromRequest.entryOnly = fromSearch.config.entryOnly;
+        fromRequest.sourceMode = fromSearch.sourceMode;
+        fromRequest.sourceServer = fromState.getSourceServer();
+        fromRequest.knownTime = fromState.getKnownTime();
+        fromRequest.timeFrame = fromMarketContext.timeFrame;
+        fromRequest.allRuns = fromSearch.allRuns;
+        fromRequest.refreshTime = fromRefreshTime;
+        fromRequest.previousKnownTime = fromPreviousKnownTime;
+        fromRequest.previousMaxId = fromState.getMaxId();
+        fromRequest.previousSchemaVersion = fromState.getSchemaVersion();
+    }
+
+    /**
+     * 対象Runの差分を取得し、マーカー配列への反映まで成功した場合だけtrueを返す。
+     * 読取失敗時は既存表示を残す。配列の確保に失敗した場合は不完全な配列を破棄する。
+     */
+    static bool load(DatabaseAlertReaderSession &fromSession, const ZigZagElliotAlertHistoryConfig &fromConfig,
+            DatabaseAlertReadState &fromState, const AlertMarkerReadRequest &fromRequest,
+            ZigZagElliotAlertHistoryMarker &fromMarkers[], AlertMarkerReadResult &fromResult) {
+        ZigZagElliotAlertHistoryMarker loadedMarkers[];
+        if (!fromSession.ensureReader(fromConfig, fromResult.error)
+                || !fromSession.getReader().readMarkerChanges(fromRequest, fromResult, loadedMarkers)) {
+            DatabaseAlertMarkerLoader::closeReader(fromSession, fromState);
+
+            return false;
+        }
+
+        if (!DatabaseAlertMarkerUpdater::mergeMarkerChanges(fromMarkers, loadedMarkers, fromResult.readStart)) {
+            fromState.invalidate();
+            ArrayFree(fromMarkers);
+            fromResult.error = "DBアラート表示のメモリを確保できません。";
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 接続と列情報を解放し、次の一覧取得を全体照合へ戻す。表示キャッシュは変更しない。
+     */
+    static void closeReader(DatabaseAlertReaderSession &fromSession, DatabaseAlertReadState &fromState) {
+        fromSession.closeReader();
+        fromState.invalidate();
+    }
+};
+
+#endif // MSTNG_DATABASE_ALERT_MARKER_LOADER_MQH

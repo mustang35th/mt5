@@ -15,6 +15,7 @@ from Common.test_elliot_panel import syntax
 from Common.test_m5_observation_history_reader import method, run_csharp
 
 
+LOADER = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertMarkerLoader.mqh').read_text(encoding='utf-8-sig')
 UPDATER = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertMarkerUpdater.mqh').read_text(encoding='utf-8-sig')
 
 
@@ -131,22 +132,28 @@ class IncrementalRuntimeTests(unittest.TestCase):
         update = syntax(method(display_tests.DISPLAY, "update"))
         for name, signature in (
             ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer)"),
-            ("buildMarkerReadRequest", "void buildMarkerReadRequest(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadRequest fromRequest)"),
-            ("reloadMarkers", "bool reloadMarkers(long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadResult fromResult)"),
             ("acceptMarkerRead", "void acceptMarkerRead(AlertMarkerReadResult fromResult,ulong fromNowTick,string fromMethod)"),
         ):
             update += "}\n" + signature + "{" + syntax(method(display_tests.DISPLAY, name))
+        for name, signature in (
+            ("buildMarkerReadRequest", "void buildMarkerReadRequest(Context fromMarketContext,Filters fromSearch,DatabaseAlertReadState fromState,long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadRequest fromRequest)"),
+            ("load", "bool load(Session fromSession,Config fromConfig,DatabaseAlertReadState fromState,AlertMarkerReadRequest fromRequest,ref ZigZagElliotAlertHistoryMarker[] fromMarkers,AlertMarkerReadResult fromResult)"),
+            ("closeReader", "void closeReader(Session fromSession,DatabaseAlertReadState fromState)"),
+        ):
+            update += "}\n" + signature + "{" + syntax(method(LOADER, name))
+        update = update.replace("DatabaseAlertMarkerLoader.", "")
+        update = update.replace("this.markers, result)", "ref this.markers, result)")
+        update = update.replace("ArrayFree(fromMarkers)", "ArrayFree(ref fromMarkers)")
         update = qualify_actions(update)
         update = update.replace("DatabaseAlertMarkerUpdater.", "")
-        update = update.replace("mergeMarkerChanges(this.markers,", "mergeMarkerChanges(ref this.markers,")
+        update = update.replace("mergeMarkerChanges(fromMarkers,", "mergeMarkerChanges(ref fromMarkers,")
         update = update.replace("ArrayFree(this.markers)", "ArrayFree(ref this.markers)")
         update = update.replace("ZigZagElliotAlertHistoryMarker loadedMarkers[];",
                                 "ZigZagElliotAlertHistoryMarker[] loadedMarkers=new ZigZagElliotAlertHistoryMarker[0];")
-        update = update.replace("(int)this.allRuns", "Convert.ToInt32(this.allRuns)")
-        update = update.replace("this.config.useCommonFolder, error)", "this.config.useCommonFolder, ref error)")
+        update = update.replace("(int)this.search.allRuns", "Convert.ToInt32(this.search.allRuns)")
         update = re.sub(r'(AlertMarkerRead\w+) (\w+);', r'\1 \2 = new \1();', update)
-        update = update.replace("ensureReader(this.config, fromResult.error)", "ensureReader(this.config, ref fromResult.error)")
-        update = update.replace("request, fromResult, loadedMarkers)", "request, fromResult, ref loadedMarkers)")
+        update = update.replace("ensureReader(fromConfig, fromResult.error)", "ensureReader(fromConfig, ref fromResult.error)")
+        update = update.replace("fromRequest, fromResult, loadedMarkers)", "fromRequest, fromResult, ref loadedMarkers)")
         update = update.replace("__FUNCTION__", '"update"')
         types = ""
         for name in ("AlertMarkerReadRequest", "AlertMarkerReadResult"):
@@ -159,7 +166,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
         session = session.replace("ZigZagElliotAlertHistoryReader *getReader(", "void getReader(")
         ensure = syntax(method(session, "ensureReader")).replace("fromConfig.useCommonFolder, fromError)", "fromConfig.useCommonFolder, ref fromError)")
         report = syntax(method(display_tests.DISPLAY, "reportError")).replace("__FUNCTION__", '"reportError"')
-        close = syntax(method(display_tests.DISPLAY, "closeReader"))
+        close = syntax(method(display_tests.DISPLAY, "closeReader")).replace("DatabaseAlertMarkerLoader.", "")
         show = syntax(method(display_tests.DISPLAY, "showMarker"))
         show = show.replace("this.savedPanel.loadAndShow", "this.loadAndShow")
         load = syntax(method(display_tests.PANEL, "loadAndShow"))
@@ -169,7 +176,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
         show = show.replace("this.panel, this.marketContext, error)", "this.panel, this.marketContext, ref error)")
         show += "} bool loadAndShow(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,Reader fromReader,Panel fromPanel,Context fromMarketContext,ref string fromError){" + load
         show = show.replace("ZigZagElliotAlertHistorySnapshot snapshot;", "ZigZagElliotAlertHistorySnapshot snapshot=new ZigZagElliotAlertHistorySnapshot();")
-        show = show.replace("ensureReader(this.config, error)", "ensureReader(this.config, ref error)").replace("snapshot, error)", "snapshot, ref error)")
+        show = show.replace("ensureReader(this.search.config, error)", "ensureReader(this.search.config, ref error)").replace("snapshot, error)", "snapshot, ref error)")
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
         merge = merge_body()
         count = syntax(method(UPDATER, "countUnavailableMarkers"))
@@ -217,14 +224,17 @@ public class Fixture {
  Reader reader {get{return session.reader;}}
  bool readerConnected {get{return session.readerConnected;}}
  string lastError {get{return session.lastError;}}
- Drawer drawer=new Drawer();Config config=new Config();Context marketContext=new Context();Logger logger=new Logger();
+ class Filters {
+  public Config config=new Config();public long startTime,endTime;public string sourceMode="LIVE";public bool allRuns;
+ }
+ Filters search=new Filters();
+ Drawer drawer=new Drawer();Context marketContext=new Context();Logger logger=new Logger();
  DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
- bool entryVerticalLineEnabled=true;public bool allRuns;
+ bool entryVerticalLineEnabled=true;
  Panel panel=new Panel();PanelData savedPanelData=new PanelData();
  int findAdjacentMarkerIndex(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,int fromDirection){''' + adjacent + r'''}
  void applyNavigation(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex){''' + navigation + r'''}
- string sourceMode="LIVE";
- public long startTime,endTime;int lastUnavailableCount=-1;
+ int lastUnavailableCount=-1;
  ulong tick=1000;public int redraws;bool failAllocation;
  ZigZagElliotAlertHistoryMarker[] markers=new ZigZagElliotAlertHistoryMarker[0];
  ulong GetTickCount64(){return tick;}int PeriodSeconds(int frame){return frame;}
@@ -251,15 +261,16 @@ public class Fixture {
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==0 && markerReadState.getSchemaVersion()==-1,"initial state");
   update(1200,1250,"A");Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.fullReadTick==1000 && markers.Length==1,"initial full");
   var request=new AlertMarkerReadRequest();
-  startTime=100;endTime=2000;
-  buildMarkerReadRequest(1140,1190,request);
+  var config=search.config;
+  search.startTime=100;search.endTime=2000;
+  buildMarkerReadRequest(marketContext,search,markerReadState,1140,1190,request);
   Check(request.symbol=="USDJPY" && request.timeFrame==60 && request.sourceMode=="LIVE" && request.sourceServer=="A","source");
   Check(request.runId==1 && !request.allRuns && request.entryOnly && request.startTime==100 && request.endTime==2000,"automatic Run and filters");
   Check(request.refreshTime==1140 && request.previousKnownTime==1190 && request.knownTime==1250 &&
    request.previousMaxId==1 && request.previousSchemaVersion==3,"snapshot and clock boundaries");
-  config.runId=42;buildMarkerReadRequest(0,0,request);Check(request.runId==42,"configured Run before cached Run");
-  config.runId=0;allRuns=true;buildMarkerReadRequest(0,0,request);Check(request.runId==0 && request.allRuns,"all Runs");
-  startTime=endTime=0;allRuns=false;
+  config.runId=42;buildMarkerReadRequest(marketContext,search,markerReadState,0,0,request);Check(request.runId==42,"configured Run before cached Run");
+  config.runId=0;search.allRuns=true;buildMarkerReadRequest(marketContext,search,markerReadState,0,0,request);Check(request.runId==0 && request.allRuns,"all Runs");
+  search.startTime=search.endTime=0;search.allRuns=false;
   update(1200,1255,"A");Check(reader.calls==1 && redraws==1,"same bar skips DB");
   tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
   update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
@@ -328,7 +339,8 @@ public class Context { public int timeFrame=60; }
 public class Marker { public long alertId,barTime; }
 public class Fixture {
  DatabaseAlertReadState markerReadState=new DatabaseAlertReadState();
- bool allRuns;string sourceMode="LIVE";
+ class Filters {public bool allRuns;public string sourceMode="LIVE";}
+ Filters search=new Filters();
  Context marketContext=new Context();Marker[] markers=new Marker[0];bool failAllocation;
  int PeriodSeconds(int frame){return frame;}
  int ArraySize<T>(T[] values){return values.Length;}
@@ -349,8 +361,8 @@ public class Fixture {
   Check(getMarkerRefreshTime(600999)==1140,"tail before fixed deadline");
   Check(getMarkerRefreshTime(601000)==0 && getMarkerRefreshTime(999)==0,"deadline and tick rollback");
   markerReadState.invalidate();Check(getMarkerRefreshTime(2000)==0,"invalid cache");markerReadState.accept(1,10,3,0,1000);
-  sourceMode="TESTER";Check(getMarkerRefreshTime(2000)==0,"tester full");sourceMode="LIVE";
-  markerReadState.accept(0,10,3,0,1000);Check(getMarkerRefreshTime(2000)==0,"unresolved run");allRuns=true;
+  search.sourceMode="TESTER";Check(getMarkerRefreshTime(2000)==0,"tester full");search.sourceMode="LIVE";
+  markerReadState.accept(0,10,3,0,1000);Check(getMarkerRefreshTime(2000)==0,"unresolved run");search.allRuns=true;
   Check(getMarkerRefreshTime(2000)==1140,"all runs can use delta");
   markerReadState.lastBarTime=0;Check(getMarkerRefreshTime(2000)==0,"missing previous bar");
   markerReadState.lastBarTime=60;Check(getMarkerRefreshTime(2000)==0,"no preceding positive bar");

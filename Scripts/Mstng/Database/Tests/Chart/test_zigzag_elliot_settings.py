@@ -155,7 +155,7 @@ public class Fixture {
     def test_alert_search_keeps_run_and_entry_overrides_local(self):
         source = (DIRECTORY / 'AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         initialize = method(source, 'initialize')
-        self.assertLess(initialize.index('this.configureSearch(fromConfig);'), initialize.index('this.config.getPeriod('))
+        self.assertLess(initialize.index('this.configureSearch(fromConfig);'), initialize.index('this.search.config.getPeriod('))
         fixture = r'''
 public class Fixture {
  const int PERIOD_M1=1,DATABASE_ALERT_RUN_ALL=1;
@@ -168,8 +168,8 @@ public class Fixture {
  class Search {public string databaseFileName;public bool useCommonFolder,entryOnly;public long startDate,endDate,runId;}
  class Market {public int timeFrame;}
  Market marketContext=new Market();
- Search config=new Search();
- bool allRuns;
+ class Filters {public Search config=new Search();public bool allRuns;}
+ Filters search=new Filters();
  void configureSearch(Config fromConfig){
 ''' + method(source, 'configureSearch') + r'''
  }
@@ -182,6 +182,8 @@ public class Fixture {
     input.databaseAlertDisplayEntryOnly=(mask&2)!=0;
     input.mtf3In3AlertDatabaseUseCommonFolder=(mask&4)!=0;
     configureSearch(input);
+    var config=search.config;
+    bool allRuns=search.allRuns;
     if(allRuns!=((mask&1)!=0) || (allRuns && config.runId!=0) || (!allRuns && config.runId!=42)
        || config.entryOnly!=(frame==1 || (mask&2)!=0) || input.databaseAlertDisplayEntryOnly!=((mask&2)!=0)
        || input.databaseAlertDisplayRunId!=42 || config.startDate!=100 || config.endDate!=200

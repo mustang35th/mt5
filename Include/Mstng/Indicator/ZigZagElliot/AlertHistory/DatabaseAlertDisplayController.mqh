@@ -14,14 +14,15 @@
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -93,12 +94,12 @@ public:
             return false;
         }
 
-        if (!this.config.getPeriod(this.startTime, this.endTime, error)) {
+        if (!this.search.config.getPeriod(this.search.startTime, this.search.endTime, error)) {
             this.reportError(error);
             return false;
         }
 
-        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(false);
+        this.search.sourceMode = ZigZagElliotDisplaySource::resolveMode(false);
 
         this.objectPrefix = ElliotAlertObjectName::DB_PREFIX + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotAlertMarkers(ChartID(), this.objectPrefix);
@@ -172,9 +173,16 @@ public:
         datetime refreshTime = this.getMarkerRefreshTime(nowTick);
         datetime previousKnownTime = this.markerReadState.beginRead(fromBarTime, fromKnownTime, fromSourceServer);
 
+        AlertMarkerReadRequest request;
+        DatabaseAlertMarkerLoader::buildMarkerReadRequest(this.marketContext, this.search, this.markerReadState,
+            refreshTime, previousKnownTime, request);
+
         AlertMarkerReadResult result;
-        if (this.reloadMarkers(refreshTime, previousKnownTime, result)) {
+        if (DatabaseAlertMarkerLoader::load(this.session, this.search.config, this.markerReadState, request,
+                this.markers, result)) {
             this.acceptMarkerRead(result, nowTick, __FUNCTION__);
+        } else {
+            this.reportError(result.error);
         }
 
         this.redraw(fromKnownTime);
@@ -203,7 +211,7 @@ private:
     MarketContext marketContext;
 
     /** 表示用検索条件。 */
-    ZigZagElliotAlertHistoryConfig config;
+    DatabaseAlertMarkerSearch search;
 
     /** 一覧と詳細の読取接続と表示エラーの状態。 */
     DatabaseAlertReaderSession session;
@@ -229,18 +237,6 @@ private:
     /** 差分読込の可否・正常反映済みSnapshot情報・全体照合期限。 */
     DatabaseAlertReadState markerReadState;
 
-    /** 表示開始日を含む時刻。 */
-    datetime startTime;
-
-    /** 表示終了日の翌日を含まない時刻。 */
-    datetime endTime;
-
-    /** 条件に一致する全Runを毎回読み取る場合true。 */
-    bool allRuns;
-
-    /** LIVEまたはTESTER。 */
-    string sourceMode;
-
     /** 直前の表示値不足件数。 */
     int lastUnavailableCount;
 
@@ -251,20 +247,20 @@ private:
      * 保存アラートの検索条件を設定する。全Runでは指定IDを無視し、M1ではENTRYだけを表示する。
      */
     void configureSearch(const ZigZagElliotConfig &fromConfig) {
-        this.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
-        this.config.useCommonFolder = fromConfig.mtf3In3AlertDatabaseUseCommonFolder;
+        this.search.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
+        this.search.config.useCommonFolder = fromConfig.mtf3In3AlertDatabaseUseCommonFolder;
 
-        this.allRuns = fromConfig.databaseAlertDisplayRunScope == DATABASE_ALERT_RUN_ALL;
-        this.config.runId = fromConfig.databaseAlertDisplayRunId;
-        if (this.allRuns) {
-            this.config.runId = 0;
+        this.search.allRuns = fromConfig.databaseAlertDisplayRunScope == DATABASE_ALERT_RUN_ALL;
+        this.search.config.runId = fromConfig.databaseAlertDisplayRunId;
+        if (this.search.allRuns) {
+            this.search.config.runId = 0;
         }
 
-        this.config.startDate = fromConfig.databaseAlertDisplayStartDate;
-        this.config.endDate = fromConfig.databaseAlertDisplayEndDate;
-        this.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
+        this.search.config.startDate = fromConfig.databaseAlertDisplayStartDate;
+        this.search.config.endDate = fromConfig.databaseAlertDisplayEndDate;
+        this.search.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
         if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.config.entryOnly = true;
+            this.search.config.entryOnly = true;
         }
     }
 
@@ -319,57 +315,6 @@ private:
     }
 
     /**
-     * 今回の検索設定と前回成功時の差分情報からマーカー読込条件を組み立てる。
-     * 今回の既知時刻はbeginRead後の値を使い、前回の既知時刻とは区別する。
-     */
-    void buildMarkerReadRequest(const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
-            AlertMarkerReadRequest &fromRequest) {
-        fromRequest.symbol = this.marketContext.symbolName;
-        fromRequest.runId = this.markerReadState.getReadRunId(this.allRuns, this.config.runId);
-        fromRequest.startTime = this.startTime;
-        fromRequest.endTime = this.endTime;
-        fromRequest.entryOnly = this.config.entryOnly;
-        fromRequest.sourceMode = this.sourceMode;
-        fromRequest.sourceServer = this.markerReadState.getSourceServer();
-        fromRequest.knownTime = this.markerReadState.getKnownTime();
-        fromRequest.timeFrame = this.marketContext.timeFrame;
-        fromRequest.allRuns = this.allRuns;
-        fromRequest.refreshTime = fromRefreshTime;
-        fromRequest.previousKnownTime = fromPreviousKnownTime;
-        fromRequest.previousMaxId = this.markerReadState.getMaxId();
-        fromRequest.previousSchemaVersion = this.markerReadState.getSchemaVersion();
-    }
-
-    /**
-     * 対象Runの差分を取得し、マーカー配列への反映まで成功した場合だけtrueを返す。
-     * 読取失敗時は既存表示を残す。配列の確保に失敗した場合は不完全な配列を破棄する。
-     */
-    bool reloadMarkers(const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
-            AlertMarkerReadResult &fromResult) {
-        AlertMarkerReadRequest request;
-        this.buildMarkerReadRequest(fromRefreshTime, fromPreviousKnownTime, request);
-
-        ZigZagElliotAlertHistoryMarker loadedMarkers[];
-        if (!this.session.ensureReader(this.config, fromResult.error)
-                || !this.session.getReader().readMarkerChanges(request, fromResult, loadedMarkers)) {
-            this.closeReader();
-            this.reportError(fromResult.error);
-
-            return false;
-        }
-
-        if (!DatabaseAlertMarkerUpdater::mergeMarkerChanges(this.markers, loadedMarkers, fromResult.readStart)) {
-            this.markerReadState.invalidate();
-            ArrayFree(this.markers);
-            this.reportError("DBアラート表示のメモリを確保できません。");
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * 前回成功時のRun・件数と比較してから、今回の差分位置と表示状態をまとめて確定する。
      */
     void acceptMarkerRead(const AlertMarkerReadResult &fromResult, const ulong fromNowTick, const string fromMethod) {
@@ -377,8 +322,8 @@ private:
         if (this.session.hasError() || this.markerReadState.getResolvedRunId() != fromResult.resolvedRunId
                 || this.lastUnavailableCount != unavailableCount) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
-                fromResult.resolvedRunId, (int)this.allRuns, EnumToString(this.marketContext.timeFrame),
-                ArraySize(this.markers), unavailableCount, this.sourceMode, this.markerReadState.getSourceServer()));
+                fromResult.resolvedRunId, (int)this.search.allRuns, EnumToString(this.marketContext.timeFrame),
+                ArraySize(this.markers), unavailableCount, this.search.sourceMode, this.markerReadState.getSourceServer()));
         }
 
         this.markerReadState.accept(fromResult.resolvedRunId, fromResult.maxId, fromResult.schemaVersion,
@@ -391,8 +336,7 @@ private:
      * 接続と列情報を解放し、次の一覧取得を全体照合へ戻す。表示キャッシュは変更しない。
      */
     void closeReader() {
-        this.session.closeReader();
-        this.markerReadState.invalidate();
+        DatabaseAlertMarkerLoader::closeReader(this.session, this.markerReadState);
     }
 
     /**
@@ -400,8 +344,8 @@ private:
      * 初回・失敗後・時計巻戻し・テスター・Run未確定では全体読込にする。
      */
     datetime getMarkerRefreshTime(const ulong fromNowTick) {
-        return this.markerReadState.getRefreshTime(fromNowTick, this.sourceMode,
-            this.allRuns, this.marketContext.timeFrame);
+        return this.markerReadState.getRefreshTime(fromNowTick, this.search.sourceMode,
+            this.search.allRuns, this.marketContext.timeFrame);
     }
 
     /**
@@ -409,7 +353,7 @@ private:
      */
     bool showMarker(const int fromIndex) {
         string error = "";
-        if (!this.session.ensureReader(this.config, error)
+        if (!this.session.ensureReader(this.search.config, error)
                 || !this.savedPanel.loadAndShow(this.markers, fromIndex, this.session.getReader(),
                     this.panel, this.marketContext, error)) {
             this.closeReader();
