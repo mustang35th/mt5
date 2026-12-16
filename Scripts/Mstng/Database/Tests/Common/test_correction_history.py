@@ -249,10 +249,11 @@ public class CodecTest:MqlApi {
         initialize = method(builder, 'initialize').replace('ZeroMemory(fromRecord);', '')
         judgment = panel.syntax(method(builder, 'applyJudgment')).replace('Elliot *', 'Elliot ')
         judgment = re.sub(r'\(int\)(\w+\.isBuy)', r'Convert.ToInt32(\1)', judgment)
-        capture = panel.syntax(method(recorder, 'capture'))
-        capture = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', capture)
-        capture = capture.replace('ZigZagElliotCorrectionRecord record;', 'ZigZagElliotCorrectionRecord record=new ZigZagElliotCorrectionRecord();')
-        capture = re.sub(r'\(int\)(this\.savedCount)', r'\1', capture)
+        def recording_body(name):
+            body = panel.syntax(method(recorder, name))
+            body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
+            return body.replace('ZigZagElliotCorrectionRecord record;', 'ZigZagElliotCorrectionRecord record=new ZigZagElliotCorrectionRecord();')
+
         source = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
                   + panel.API + panel.table_fixture() + panel.panel_data_fixture() + record_fixture() + correction_validator_fixture() + r'''
 public class Context {public string symbolName="USDJPY";public int timeFrame=5;}
@@ -283,7 +284,13 @@ public class CaptureTest:MqlApi {
  static string classify(bool fromHasPair,bool fromOriginalSelected,bool fromPending,string fromRejectReason,bool fromHasSelected){
 ''' + method(recorder, 'classify') + '''}
  void capture(ElliotAll fromOriginal,Judgment fromJudgment,ElliotPanelComparisonData fromComparison){
-''' + capture + r'''}
+''' + recording_body('capture') + r'''}
+ long resolveCaptureBarTime(ElliotAll fromOriginal){''' + recording_body('resolveCaptureBarTime') + r'''}
+ static void buildRecord(ElliotAll fromOriginal,Judgment fromJudgment,ElliotPanelComparisonData fromComparison,
+    ZigZagElliotCorrectionRecord fromRecord){''' + recording_body('buildRecord') + r'''}
+ void saveRecord(ZigZagElliotCorrectionRecord fromRecord,long fromBarTime,string fromMethod){''' + recording_body('saveRecord') + r'''}
+ void recordSuccess(long fromBarTime,string fromMethod){''' + recording_body('recordSuccess') + r'''}
+ void resetRecordingState(){''' + recording_body('resetRecordingState') + r'''}
  public static string Run(){var test=new CaptureTest();test.RunCases();return "PASS";}
  void RunCases(){
   var original=new ElliotAll();var strategy=new Judgment{selected=new ElliotAll()};
@@ -307,6 +314,8 @@ public class CaptureTest:MqlApi {
   Check(database.records[2].originalDirection==-1&&database.records[2].correctedDirection==-1,"unavailable judgment directions remain unknown");
   Check(database.records[2].reason=="補正後の波動分析に失敗しました。 / M5_CORRECTION_ANALYSIS_FAILED","retain rejection code");
   original.elliotCurrent.currentOhlcBarTime=1500;enabled=false;capture(original,strategy,pair);Check(savedCount==3,"disabled path saves nothing");
+  enabled=true;resetRecordingState();
+  Check(!enabled&&lastSavedBar==0&&savedCount==0&&failedCount==0,"reset recording counters");
  }
 }
 ''')

@@ -284,8 +284,7 @@ public class MqlApi {
     public static int ArrayResize<T>(ref T[] values,int length,int reserve=0) { Array.Resize(ref values,length);return length; }
     public static void ArrayFree<T>(ref T[] values) { values=new T[0]; }
     public static int StringLen(string value) { return value==null ? 0 : value.Length; }
-    public static int StringFind(string value,string needle,int start=0) { return value.IndexOf(needle,start,StringComparison.Ordinal); }
-    public static ushort StringGetCharacter(string text,int index) { return text[index]; }
+    public static int StringFind(string value,string needle) { return value.IndexOf(needle,StringComparison.Ordinal); }
     public static string StringSubstr(string value,int start,int count) { return value.Substring(start,count); }
     public static string StringSubstr(string value,int start) { return value.Substring(start); }
     public static long StringToInteger(string value) { return long.Parse(value,CultureInfo.InvariantCulture); }
@@ -435,7 +434,10 @@ def panel_fixture():
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
                       r"\1Clone(\2)\3", resolver)
-    body += drawing_fixture("ElliotPanelObjectName").replace("    static string rowPrefix(", "    public static string rowPrefix(")
+    # Ownership prefix creation and validation are exercised by the cleanup fixture.
+    names = (DRAW / "Panel/ElliotPanelObjectName.mqh").read_text(encoding="utf-8-sig")
+    body += ("public class ElliotPanelObjectName : MqlApi { public static string rowPrefix(string fromPrefix,int fromTimeFrame){"
+             + syntax(method(names, "rowPrefix")) + "}}")
     # Count only the header view, not the panel method that delegates to it.
     header = drawing_fixture("ElliotPanelHeaderView")
     header = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", header)

@@ -27,10 +27,7 @@ public:
      * 既定で記録を無効にする。
      */
     ZigZagElliotCorrectionRecorder() {
-        this.enabled = false;
-        this.savedCount = 0;
-        this.failedCount = 0;
-        this.lastSavedBar = 0;
+        this.resetRecordingState();
         this.saveStart = 0;
     }
 
@@ -78,43 +75,14 @@ public:
      */
     void capture(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
             const ElliotPanelComparisonData &fromComparison) {
-        if (!this.enabled || !ElliotCorrectionValidator::isReady(fromOriginal)
-                || fromOriginal.marketContext.timeFrame != PERIOD_M5) {
-            return;
-        }
-
-        datetime barTime = fromOriginal.elliotCurrent.currentOhlcBarTime;
-        if (barTime <= 0 || barTime < this.saveStart || barTime == this.lastSavedBar) {
+        datetime barTime = this.resolveCaptureBarTime(fromOriginal);
+        if (barTime == 0) {
             return;
         }
 
         ZigZagElliotCorrectionRecord record;
-        M5CorrectionRecordBuilder::initialize(fromOriginal, record);
-        record.correctionTimeFrame = (int)fromJudgment.correctionTimeFrame;
-        ElliotAll *selected = fromJudgment.selected;
-        string rejectReason = fromJudgment.rejectReason;
-        bool hasPair = fromComparison.available && selected != NULL && selected != fromOriginal
-            && record.correctionTimeFrame != PERIOD_CURRENT
-            && ElliotCorrectionValidator::matchesBar(fromOriginal, fromComparison);
-        string state = classify(hasPair, selected == fromOriginal,
-            fromJudgment.pending, rejectReason, selected != NULL);
-        M5CorrectionOutcome::apply(record, state, hasPair, false, fromComparison.reason, rejectReason);
-
-        M5CorrectionRecordBuilder::applyJudgment(record, fromJudgment.result, fromComparison, fromOriginal, selected);
-
-        if (!this.database.save(record)) {
-            this.failedCount++;
-            this.logger.error(__FUNCTION__, StringFormat("Correction history save failed. runId=%I64d bar=%s error=%d",
-                this.database.getRunId(), TimeToString(barTime, TIME_DATE | TIME_SECONDS), GetLastError()));
-            return;
-        }
-
-        this.lastSavedBar = barTime;
-        this.savedCount++;
-        if (this.savedCount == 1 || this.savedCount % 500 == 0) {
-            this.logger.info(__FUNCTION__, StringFormat("Correction history progress. runId=%I64d saved=%d failed=%d lastBar=%s",
-                this.database.getRunId(), this.savedCount, this.failedCount, TimeToString(barTime, TIME_DATE | TIME_SECONDS)));
-        }
+        buildRecord(fromOriginal, fromJudgment, fromComparison, record);
+        this.saveRecord(record, barTime, __FUNCTION__);
     }
 
     /**
@@ -149,11 +117,9 @@ public:
             this.logger.info(__FUNCTION__, StringFormat("Correction history closed. runId=%I64d saved=%d failed=%d",
                 this.database.getRunId(), this.savedCount, this.failedCount));
         }
+
         this.database.close();
-        this.enabled = false;
-        this.savedCount = 0;
-        this.failedCount = 0;
-        this.lastSavedBar = 0;
+        this.resetRecordingState();
     }
 
 private:
@@ -177,6 +143,80 @@ private:
 
     /** 検証用ログ。 */
     Logger logger;
+
+    /**
+     * 記録状態を初期化する。保存開始日時はRunの初期化時に設定する。
+     */
+    void resetRecordingState() {
+        this.enabled = false;
+        this.savedCount = 0;
+        this.failedCount = 0;
+        this.lastSavedBar = 0;
+    }
+
+    /**
+     * 保存開始前・保存済み・分析未準備の足は対象外として0を返す。
+     */
+    datetime resolveCaptureBarTime(ElliotAll *fromOriginal) const {
+        if (!this.enabled || !ElliotCorrectionValidator::isReady(fromOriginal)
+                || fromOriginal.marketContext.timeFrame != PERIOD_M5) {
+            return 0;
+        }
+
+        datetime barTime = fromOriginal.elliotCurrent.currentOhlcBarTime;
+        if (barTime <= 0 || barTime < this.saveStart || barTime == this.lastSavedBar) {
+            return 0;
+        }
+
+        return barTime;
+    }
+
+    /**
+     * 取得済みの判定と同じ足の比較情報から保存レコードを構築する。
+     */
+    static void buildRecord(ElliotAll *fromOriginal, const ZigZagElliotJudgmentResult &fromJudgment,
+            const ElliotPanelComparisonData &fromComparison, ZigZagElliotCorrectionRecord &fromRecord) {
+        M5CorrectionRecordBuilder::initialize(fromOriginal, fromRecord);
+        fromRecord.correctionTimeFrame = (int)fromJudgment.correctionTimeFrame;
+
+        ElliotAll *selected = fromJudgment.selected;
+        string rejectReason = fromJudgment.rejectReason;
+        bool hasPair = fromComparison.available && selected != NULL && selected != fromOriginal
+            && fromRecord.correctionTimeFrame != PERIOD_CURRENT
+            && ElliotCorrectionValidator::matchesBar(fromOriginal, fromComparison);
+        string state = classify(hasPair, selected == fromOriginal,
+            fromJudgment.pending, rejectReason, selected != NULL);
+        M5CorrectionOutcome::apply(fromRecord, state, hasPair, false, fromComparison.reason, rejectReason);
+
+        M5CorrectionRecordBuilder::applyJudgment(fromRecord, fromJudgment.result, fromComparison, fromOriginal, selected);
+    }
+
+    /**
+     * 保存に失敗した足は次回も記録対象に残す。
+     */
+    void saveRecord(ZigZagElliotCorrectionRecord &fromRecord, const datetime fromBarTime, const string fromMethod) {
+        if (!this.database.save(fromRecord)) {
+            this.failedCount++;
+            this.logger.error(fromMethod, StringFormat("Correction history save failed. runId=%I64d bar=%s error=%d",
+                this.database.getRunId(), TimeToString(fromBarTime, TIME_DATE | TIME_SECONDS), GetLastError()));
+
+            return;
+        }
+
+        this.recordSuccess(fromBarTime, fromMethod);
+    }
+
+    /**
+     * 保存済み足を確定し、初回と500件ごとに進捗を記録する。
+     */
+    void recordSuccess(const datetime fromBarTime, const string fromMethod) {
+        this.lastSavedBar = fromBarTime;
+        this.savedCount++;
+        if (this.savedCount == 1 || this.savedCount % 500 == 0) {
+            this.logger.info(fromMethod, StringFormat("Correction history progress. runId=%I64d saved=%d failed=%d lastBar=%s",
+                this.database.getRunId(), this.savedCount, this.failedCount, TimeToString(fromBarTime, TIME_DATE | TIME_SECONDS)));
+        }
+    }
 };
 
 #endif // MSTNG_CORRECTION_RECORDER_MQH
