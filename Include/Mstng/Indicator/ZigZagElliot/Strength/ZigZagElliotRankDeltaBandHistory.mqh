@@ -109,10 +109,7 @@ public:
 
         bool series = ArrayGetAsSeries(fromTime);
         datetime latest = this.timeAt(fromTime, series, fromRatesTotal - 1);
-        datetime target = (datetime)((long)fromNow / 300 * 300);
-        if (fromNow <= 0) {
-            target = (datetime)((long)latest / 300 * 300);
-        }
+        datetime target = this.resolveTarget(fromNow, latest);
 
         if (latest <= 0 || target <= 0) {
             return false;
@@ -120,15 +117,9 @@ public:
 
         datetime displayStart = (datetime)MathMax(300, (long)target - 30 * 86400);
         datetime changedStart = target;
-        bool changed = false;
         datetime previousTarget = this.lastQueryTime;
         bool targetChanged = this.lastQueryTime != target;
-        ulong nowTicks = GetTickCount64();
-        if (targetChanged || (!this.tester && nowTicks - this.lastQueryTicks >= this.refreshMilliseconds)) {
-            this.lastQueryTime = target;
-            this.lastQueryTicks = nowTicks;
-            this.provider.refresh(displayStart, target, false, changedStart, changed);
-        }
+        bool changed = this.refreshHistory(displayStart, target, changedStart);
 
         bool full = this.lastRatesTotal <= 0 || fromPreviousCalculated > fromRatesTotal
             || this.lastRatesTotal > fromRatesTotal || latest < this.lastBarTime || target < previousTarget;
@@ -141,82 +132,18 @@ public:
         int count = fromRatesTotal - first;
         int oldCount = ArraySize(this.bars);
         int removed = 0;
-        if (!full && count > 0) {
-            datetime firstTime = this.timeAt(fromTime, series, first);
-            while (removed < oldCount && this.bars[removed].time < firstTime) {
-                removed++;
-            }
-        }
-
-        int kept = oldCount - removed;
-        if (full || kept > count || (kept > 0 && (this.bars[removed].time != this.timeAt(fromTime, series, first)
-                || this.bars[oldCount - 1].time != this.timeAt(fromTime, series, first + kept - 1)))) {
-            kept = 0;
-        }
-
-        // 波動の初期待機でprev_calculatedが0のままでも、実際に修正された足からだけ再計算する。
-        if (fromPreviousCalculated <= 0 && kept > 1) {
-            int inputIndex = first + 1;
-            int step = 1;
-            if (series) {
-                inputIndex = fromRatesTotal - 2 - first;
-                step = -1;
-            }
-
-            for (int i = 1; i < kept - 1; i++) {
-                if (this.bars[removed + i].time != fromTime[inputIndex]) {
-                    kept = i;
-                    break;
-                }
-
-                inputIndex += step;
-            }
-        }
-
-        if (kept > 0 && removed > 0 && !ArrayRemove(this.bars, 0, removed)) {
-            this.lastRatesTotal = 0;
-            this.lastBarTime = 0;
-
+        int kept = this.countReusableBars(fromTime, series, first, full, fromPreviousCalculated, oldCount, removed);
+        if (!this.resizeBars(count, kept, removed)) {
             return false;
         }
 
-        if (ArrayResize(this.bars, count, 288) != count) {
-            this.lastRatesTotal = 0;
-            this.lastBarTime = 0;
-
-            return false;
-        }
-
-        int begin = kept;
-        if (changed) {
-            begin = MathMin(begin, MathMax(0, this.firstAtOrAfter(fromTime, series, changedStart) - first));
-        }
-
-        // 時計だけが先へ進んだ場合も、前回の上限より後の足を初めて評価する。
-        if (previousTarget > 0 && target > previousTarget && this.lastBarTime >= previousTarget + 300) {
-            begin = MathMin(begin, MathMax(0, this.firstAtOrAfter(fromTime, series, previousTarget + 300) - first));
-        }
-
+        int begin = this.resolveRecalculationStart(fromTime, series, first, kept, changed, changedStart,
+            previousTarget, target);
         if (removed > 0 && begin > 0) {
             this.resetLeadingDirection(begin);
         }
 
-        int lookup = -1;
-        for (int i = begin; i < count; i++) {
-            datetime barTime = this.timeAt(fromTime, series, first + i);
-            datetime sample = (datetime)((long)barTime / 300 * 300);
-            this.bars[i].time = barTime;
-            if (i > 0 && sample == (datetime)((long)this.bars[i - 1].time / 300 * 300)) {
-                this.bars[i].longMedium = this.bars[i - 1].longMedium;
-                this.bars[i].mediumShort = this.bars[i - 1].mediumShort;
-            } else {
-                this.readPeriod(sample, target, true, lookup, this.bars[i].longMedium);
-                this.readPeriod(sample, target, false, lookup, this.bars[i].mediumShort);
-            }
-
-            this.compareBar(i);
-        }
-
+        this.updateBars(fromTime, series, first, begin, count, target);
         if (begin < count || count != oldCount || removed > 0) {
             this.revision++;
         }
@@ -251,6 +178,132 @@ private:
 
     /** 表示用データの更新番号。 */
     int revision;
+
+    /**
+     * 検索上限をM5開始時刻に揃える。サーバー時刻が未取得なら最新足を使う。
+     */
+    datetime resolveTarget(const datetime fromNow, const datetime fromLatest) const {
+        if (fromNow <= 0) {
+            return (datetime)((long)fromLatest / 300 * 300);
+        }
+
+        return (datetime)((long)fromNow / 300 * 300);
+    }
+
+    /**
+     * M5の区切りとLIVEの再取得周期に合わせ、履歴の変更有無と開始時刻を返す。
+     */
+    bool refreshHistory(const datetime fromDisplayStart, const datetime fromTarget, datetime &changedStart) {
+        bool changed = false;
+        ulong nowTicks = GetTickCount64();
+        if (this.lastQueryTime != fromTarget || (!this.tester && nowTicks - this.lastQueryTicks >= this.refreshMilliseconds)) {
+            this.lastQueryTime = fromTarget;
+            this.lastQueryTicks = nowTicks;
+            this.provider.refresh(fromDisplayStart, fromTarget, false, changedStart, changed);
+        }
+
+        return changed;
+    }
+
+    /**
+     * 期限切れの本数を除き、先頭から時刻が一致する再利用可能な本数を求める。
+     */
+    int countReusableBars(const datetime &fromTime[], const bool fromSeries, const int fromFirst,
+            const bool fromFull, const int fromPreviousCalculated, const int fromOldCount, int &toRemoved) const {
+        int total = ArraySize(fromTime);
+        int count = total - fromFirst;
+        toRemoved = 0;
+        if (fromFull || count <= 0) {
+            return 0;
+        }
+
+        datetime firstTime = this.timeAt(fromTime, fromSeries, fromFirst);
+        while (toRemoved < fromOldCount && this.bars[toRemoved].time < firstTime) {
+            toRemoved++;
+        }
+
+        int kept = fromOldCount - toRemoved;
+        if (kept <= 0 || kept > count || this.bars[toRemoved].time != firstTime
+                || this.bars[fromOldCount - 1].time != this.timeAt(fromTime, fromSeries, fromFirst + kept - 1)) {
+            return 0;
+        }
+
+        // 波動の初期待機でprev_calculatedが0のままでも、実際に修正された足からだけ再計算する。
+        if (fromPreviousCalculated <= 0 && kept > 1) {
+            int inputIndex = fromFirst + 1;
+            int step = 1;
+            if (fromSeries) {
+                inputIndex = total - 2 - fromFirst;
+                step = -1;
+            }
+
+            for (int i = 1; i < kept - 1; i++) {
+                if (this.bars[toRemoved + i].time != fromTime[inputIndex]) {
+                    return i;
+                }
+
+                inputIndex += step;
+            }
+        }
+
+        return kept;
+    }
+
+    /**
+     * 期限切れの先頭を除いて表示本数を確保する。失敗時は次回全体を再構築する。
+     */
+    bool resizeBars(const int fromCount, const int fromKept, const int fromRemoved) {
+        if ((fromKept > 0 && fromRemoved > 0 && !ArrayRemove(this.bars, 0, fromRemoved))
+                || ArrayResize(this.bars, fromCount, 288) != fromCount) {
+            this.lastRatesTotal = 0;
+            this.lastBarTime = 0;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 履歴の変更と時計の進行を考慮し、最初に再計算する位置を決める。
+     */
+    int resolveRecalculationStart(const datetime &fromTime[], const bool fromSeries, const int fromFirst,
+            const int fromKept, const bool fromChanged, const datetime fromChangedStart,
+            const datetime fromPreviousTarget, const datetime fromTarget) const {
+        int begin = fromKept;
+        if (fromChanged) {
+            begin = MathMin(begin, MathMax(0, this.firstAtOrAfter(fromTime, fromSeries, fromChangedStart) - fromFirst));
+        }
+
+        // 時計だけが先へ進んだ場合も、前回の上限より後の足を初めて評価する。
+        if (fromPreviousTarget > 0 && fromTarget > fromPreviousTarget && this.lastBarTime >= fromPreviousTarget + 300) {
+            begin = MathMin(begin, MathMax(0, this.firstAtOrAfter(fromTime, fromSeries, fromPreviousTarget + 300) - fromFirst));
+        }
+
+        return begin;
+    }
+
+    /**
+     * 同じM5区間の順位を引き継ぎ、足ごとの順位差と方向を時刻順に更新する。
+     */
+    void updateBars(const datetime &fromTime[], const bool fromSeries, const int fromFirst,
+            const int fromBegin, const int fromCount, const datetime fromTarget) {
+        int lookup = -1;
+        for (int i = fromBegin; i < fromCount; i++) {
+            datetime barTime = this.timeAt(fromTime, fromSeries, fromFirst + i);
+            datetime sample = (datetime)((long)barTime / 300 * 300);
+            this.bars[i].time = barTime;
+            if (i > 0 && sample == (datetime)((long)this.bars[i - 1].time / 300 * 300)) {
+                this.bars[i].longMedium = this.bars[i - 1].longMedium;
+                this.bars[i].mediumShort = this.bars[i - 1].mediumShort;
+            } else {
+                this.readPeriod(sample, fromTarget, true, lookup, this.bars[i].longMedium);
+                this.readPeriod(sample, fromTarget, false, lookup, this.bars[i].mediumShort);
+            }
+
+            this.compareBar(i);
+        }
+    }
 
     /**
      * 時刻配列の向きにかかわらず、古い足から数えた位置の時刻を返す。
