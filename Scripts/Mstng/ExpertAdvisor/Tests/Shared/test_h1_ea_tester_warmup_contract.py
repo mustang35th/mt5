@@ -853,7 +853,12 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     run_body = method(source, "setDatabaseRun")
                 else:
                     run_source = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunBuilder.mqh")
-                    run_body = method(run_source, "build").replace("fromRun", "this.databaseRun").replace("fromConfig", "this.config").replace("fromTimeFrame", "this.marketContext.timeFrame")
+                    run_body = method(run_source, "build")
+                    self.assertIn("applyProgramInformation(fromConfig, fromTimeFrame, fromRun);", run_body)
+                    self.assertIn("applyInputSettings(inputText, fromRun);", run_body)
+                    run_body += method(run_source, "applyProgramInformation")
+                    run_body += method(run_source, "applyInputSettings").replace("fromInputText", "inputText")
+                    run_body = run_body.replace("fromRun", "this.databaseRun").replace("fromConfig", "this.config").replace("fromTimeFrame", "this.marketContext.timeFrame")
                     run_body = run_body.replace("Mtf3In3AlertRunInputBuilder::createInputText(this.config, this.marketContext.timeFrame, fromEffectiveSaveStartTime)", "this.createInputText()")
                     run_body = run_body.replace("TextHashUtil::createFnv1a64(inputText)", "this.createTextHash(inputText)")
                 saved = re.sub(r"\s+", "", code_only(run_body))

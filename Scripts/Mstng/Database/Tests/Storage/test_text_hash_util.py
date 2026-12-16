@@ -107,7 +107,8 @@ foreach ($inputText in $inputs) { [HashFixture]::Run([string]$inputText) }
             with self.subTest(vector=index):
                 self.assertEqual(self.results[index], [expected] * 2)
         builder = (DIRECTORY / "Alert/Save/Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("fromRun.inputHash = TextHashUtil::createFnv1a64(inputText);", method(builder, "build"))
+        self.assertIn("applyInputSettings(inputText, fromRun);", method(builder, "build"))
+        self.assertIn("fromRun.inputHash = TextHashUtil::createFnv1a64(fromInputText);", method(builder, "applyInputSettings"))
         for name, source in self.controllers.items():
             with self.subTest(controller=name):
                 self.assertIn("#include <Mstng\\Util\\TextHashUtil.mqh>", source)

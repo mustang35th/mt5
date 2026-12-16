@@ -37,9 +37,22 @@ public:
         datetime marketTime = TimeCurrent();
         string inputText = Mtf3In3AlertRunInputBuilder::createInputText(fromConfig, fromTimeFrame, fromEffectiveSaveStartTime);
 
+        applyRunIdentity(localTime, fromRun);
+        applyProgramInformation(fromConfig, fromTimeFrame, fromRun);
+        applyAnalysisProfile(fromRun);
+        applyEnvironment(fromRun);
+        applyInputSettings(inputText, fromRun);
+        applyTimestamps(localTime, marketTime, fromRun);
+    }
+
+private:
+    /**
+     * 実行単位の識別子・スキーマ版・実行モードを設定する。
+     */
+    static void applyRunIdentity(const datetime fromLocalTime, ZigZagElliotAlertRunEntity &fromRun) {
         fromRun.runUid = StringFormat(
             "%s_%I64u_%I64d",
-            TimeUtil::formatYyyymmddhhmiss(localTime),
+            TimeUtil::formatYyyymmddhhmiss(fromLocalTime),
             GetTickCount64(),
             ChartID()
         );
@@ -49,7 +62,13 @@ public:
         if (Util::isStrategyTester()) {
             fromRun.sourceMode = "TESTER";
         }
+    }
 
+    /**
+     * 既存の保存用プログラム版と、判定条件に対応する戦略版を設定する。
+     */
+    static void applyProgramInformation(const ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
+            ZigZagElliotAlertRunEntity &fromRun) {
         fromRun.source = "ZIGZAG_ELLIOT";
         fromRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
         fromRun.programVersion = "1.62";
@@ -59,32 +78,57 @@ public:
 
         fromRun.strategy = "MTF_3in3";
         fromRun.strategyVersion = Mtf3In3StrategyVersion::resolve(fromConfig, fromTimeFrame);
+    }
 
+    /**
+     * 分析プロファイルの版・設定本文・ハッシュを記録する。
+     */
+    static void applyAnalysisProfile(ZigZagElliotAlertRunEntity &fromRun) {
         fromRun.analysisVersion =
             ZigZagElliotAnalysisProfile::getAnalysisVersion();
         fromRun.analysisInputText =
             ZigZagElliotAnalysisProfile::createCanonicalText();
         fromRun.analysisInputHash =
             ZigZagElliotAnalysisProfile::createHash();
+    }
+
+    /**
+     * 口座・チャート・端末を記録し、未取得のテスター条件を初期化する。
+     */
+    static void applyEnvironment(ZigZagElliotAlertRunEntity &fromRun) {
         fromRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
         fromRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
         fromRun.sourceChartId = ChartID();
         fromRun.terminalBuild =
             (int)TerminalInfoInteger(TERMINAL_BUILD);
+
         fromRun.testerFrom = 0;
         fromRun.testerTo = 0;
         fromRun.testerModel = "";
-        fromRun.inputText = inputText;
-        fromRun.inputHash = TextHashUtil::createFnv1a64(inputText);
-        fromRun.startedAt = localTime;
+    }
+
+    /**
+     * 同じ入力設定文字列を保存とハッシュ計算に使う。
+     */
+    static void applyInputSettings(const string fromInputText, ZigZagElliotAlertRunEntity &fromRun) {
+        fromRun.inputText = fromInputText;
+        fromRun.inputHash = TextHashUtil::createFnv1a64(fromInputText);
+    }
+
+    /**
+     * 開始時に取得したローカル時刻とサーバー時刻から日時と表示文字列を設定する。
+     */
+    static void applyTimestamps(const datetime fromLocalTime, const datetime fromMarketTime,
+            ZigZagElliotAlertRunEntity &fromRun) {
+        fromRun.startedAt = fromLocalTime;
         fromRun.startedAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        fromRun.marketStartedAt = marketTime;
+            TimeUtil::formatYyyymmddhhmiss(fromLocalTime);
+        fromRun.marketStartedAt = fromMarketTime;
         fromRun.marketStartedAtText =
-            TimeUtil::formatYyyymmddhhmiss(marketTime);
-        fromRun.createdAt = localTime;
+            TimeUtil::formatYyyymmddhhmiss(fromMarketTime);
+        fromRun.createdAt = fromLocalTime;
         fromRun.createdAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
+            TimeUtil::formatYyyymmddhhmiss(fromLocalTime);
     }
 };
 

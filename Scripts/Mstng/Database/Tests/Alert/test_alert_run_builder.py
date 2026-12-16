@@ -72,7 +72,9 @@ public class Mtf3In3StrategyVersion:MqlApi {
  public static string resolve(Config fromConfig,int fromTimeFrame){
 ''' + resolve + r'''}
 }
-public class Builder:MqlApi {public static void build(Config fromConfig,int fromTimeFrame,long fromEffectiveSaveStartTime,Run fromRun){
+public class Builder:MqlApi {
+''' + helpers(builder) + r'''
+ public static void build(Config fromConfig,int fromTimeFrame,long fromEffectiveSaveStartTime,Run fromRun){
 ''' + body + r'''}}
 public class Fixture:MqlApi {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -81,6 +83,7 @@ public class Fixture:MqlApi {
   Builder.build(config,PERIOD_M5,0,run);
   Check(run.runUid=="T2000_42_123"&&run.startedAt==2000&&run.marketStartedAt==1000&&run.createdAt==2000,"UID and distinct clocks");
   Check(string.Join(",",calls)=="local,market,input,tick","clock, input, UID order");
+  Check(run.startedAtText=="T2000" && run.marketStartedAtText=="T1000" && run.createdAtText=="T2000","clock text");
   Check(run.id==0&&run.status==""&&run.savedAlertCount==0&&run.completedAt==0&&run.errorText=="","reused entity cleared");
   Check(run.sourceMode=="LIVE"&&run.source=="ZIGZAG_ELLIOT"&&run.programVersion=="3.02"&&run.schemaVersion==10,"legacy saved versions retained");
   Check(run.sourceServer=="SERVER"&&run.sourceLogin==321&&run.sourceChartId==123&&run.terminalBuild==6328,"environment captured");
