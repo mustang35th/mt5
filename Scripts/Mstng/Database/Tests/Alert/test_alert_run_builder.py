@@ -22,6 +22,15 @@ class AlertRunBuilderTests(unittest.TestCase):
             "public " + ("long" if kind == "datetime" else kind) + " " + name + ";"
             for kind, name in fields) + "}\n"
         version = (base / "Indicator/ZigZagElliot/Alert/Policy/Mtf3In3StrategyVersion.mqh").read_text(encoding="utf-8-sig")
+        def helpers(source):
+            result = ""
+            for kind, name, params in re.findall(r"static (string|void) (\w+)\(([^)]*)\)", source.split("private:")[1]):
+                params = params.replace("const ", "").replace("&", "").replace("ENUM_TIMEFRAMES", "int")
+                params = params.replace("ZigZagElliotConfig", "Config").replace("ZigZagElliotAlertRunEntity", "Run")
+                params = params.replace("datetime", "long")
+                result += f"static {kind} {name}({params}){{" + syntax(method(source, name)) + "}\n"
+            return result
+
         resolve = syntax(method(version, "resolve"))
         body = syntax(method(builder, "build"))
         fixture = r'''
@@ -59,6 +68,7 @@ public class Mtf3In3AlertRunInputBuilder:MqlApi {
 }
 ''' + declaration + hash_class(UTILITY.read_text(encoding="utf-8-sig"), "TextHashUtil", "createFnv1a64", static=True) + r'''
 public class Mtf3In3StrategyVersion:MqlApi {
+''' + helpers(version) + r'''
  public static string resolve(Config fromConfig,int fromTimeFrame){
 ''' + resolve + r'''}
 }
@@ -93,6 +103,16 @@ public class Fixture:MqlApi {
   config.m15LongMediumCurrencyStrengthEnabled=false;config.lm=false;
   Builder.build(config,PERIOD_M15,0,run);Check(run.strategyVersion=="MTF3IN3_M15_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V48","M15 normal");
   Builder.build(config,16388,0,run);Check(run.strategyVersion=="MTF3IN3_V6","default timeframe version resets");
+  config=new Config();
+  Check(Mtf3In3StrategyVersion.resolve(config,PERIOD_H1)=="MTF3IN3_V6","H1 default");
+  config.h1DirectionCorrectionEnabled=true;
+  Check(Mtf3In3StrategyVersion.resolve(config,PERIOD_H1)=="MTF3IN3_H1_CORRECTED_WAVES_V14","H1 correction");
+  Check(Mtf3In3StrategyVersion.resolve(config,PERIOD_M5)=="MTF3IN3_M5_SPREAD5_V13","M5 default");
+  config.m5Mn1AndW1Ema200Required=true;
+  Check(Mtf3In3StrategyVersion.resolve(config,PERIOD_M5)=="MTF3IN3_M5_MN1_W1_AND_V21","M5 legacy");
+  config.h1H4WaveRestrictionEnabled=false;config.m15CurrencyEma200DistanceEnabled=true;
+  config.m15LongMediumCurrencyStrengthEnabled=true;config.m15D1ToM15EntryPolicyEnabled=true;
+  Check(Mtf3In3StrategyVersion.resolve(config,PERIOD_M15)=="MTF3IN3_M15_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V48","M15 priority");
   return "PASS";
  }
 }

@@ -863,10 +863,11 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                 if name == "Mtf3In3AlertController":
                     self.assertIn("this.databaseRun.strategyVersion=Mtf3In3StrategyVersion::resolve(this.config,this.marketContext.timeFrame);", saved)
                     version = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/Mtf3In3StrategyVersion.mqh")
+                    self.assertIn("resolveM5Version(fromConfig)", method(version, "resolve"))
                     self.assertIn(
                         'if(fromConfig.m5D1ToM5EntryPolicyEnabled){'
                         'strategyVersion="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47";}',
-                        re.sub(r"\s+", "", method(version, "resolve")),
+                        re.sub(r"\s+", "", method(version, "resolveM5Version")),
                     )
 
     def test_legacy_ea_uses_policy_and_expands_h1_and_m5_mtf3_history(self):
