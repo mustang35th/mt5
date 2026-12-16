@@ -401,7 +401,7 @@ private:
     bool prepareObservationRange(M5ObservationRefresh &fromRefresh, const datetime fromChartBarTime,
             const bool fromForce) {
         this.readState.markChecked(fromRefresh.nowTick);
-        this.updateTiming.setPath("range");
+        this.updateTiming.setPath(M5_OBSERVATION_PATH_RANGE);
         this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
         this.mouseMoveSubscription.acquire(ChartID());
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());

@@ -39,7 +39,7 @@ public:
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
 
         if (checkCacheReuse(fromState, fromRefresh)) {
-            fromTiming.setPath("cache");
+            fromTiming.setPath(M5_OBSERVATION_PATH_CACHE);
 
             return true;
         }
@@ -47,7 +47,7 @@ public:
         M5ObservationReadRequest request;
         prepareReadRequest(fromSource, fromState, fromRefresh, request);
 
-        fromTiming.setPath("read-failed");
+        fromTiming.setPath(M5_OBSERVATION_PATH_READ_FAILED);
         fromTiming.enter(observationDatabase, GetMicrosecondCount());
         M5ObservationReadResult result = {};
         if (!fromState.getConnected() || !readRecords(fromReader, fromTiming, request, result, fromSaved, fromError)) {
@@ -154,7 +154,7 @@ private:
         fromRefresh.maxId = fromResult.maxId;
         if (fromResult.reusedRange) {
             // 補正DBは独立して変化するため、既存分と統合した後で全表示足を照合する。
-            fromTiming.setPath("range-delta");
+            fromTiming.setPath(M5_OBSERVATION_PATH_RANGE_DELTA);
             fromTiming.enter(observationRecords, GetMicrosecondCount());
 
             return;
@@ -163,9 +163,9 @@ private:
         fromRefresh.reuseRange.clear();
         M5ObservationCorrectionUpdater::apply(fromSource, fromRefresh, fromMarkers, fromSaved, fromTiming);
         fromTiming.enter(observationRecords, GetMicrosecondCount());
-        fromTiming.setPath("full");
+        fromTiming.setPath(M5_OBSERVATION_PATH_FULL);
         if (fromRefresh.readStartTime > fromRefresh.startTime) {
-            fromTiming.setPath("incremental");
+            fromTiming.setPath(M5_OBSERVATION_PATH_INCREMENTAL);
         }
     }
 };

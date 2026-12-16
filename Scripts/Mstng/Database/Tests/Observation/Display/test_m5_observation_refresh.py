@@ -16,6 +16,7 @@ from Common.test_m5_observation_history_reader import ROOT, method, run_csharp, 
 from Common.test_m5_observation_history_reader import m5_bar_time_fixture, resolve_refresh_intervals
 from Timing.test_auxiliary_update_schedule import schedule_class
 from Timing.test_elliot_analysis_schedule import analysis_schedule_fixture, resolve_update_intervals
+from Observation.Display.test_m5_observation_update_timing import with_read_paths
 
 
 DISPLAY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Display/M5ObservationDisplayController.mqh'
@@ -409,7 +410,7 @@ public class Reader {
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
  const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11;
- class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public string path;public void setPath(string path){this.path=path;}
+ class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public ENUM_M5_OBSERVATION_READ_PATH path;public void setPath(ENUM_M5_OBSERVATION_READ_PATH path){this.path=path;}
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
@@ -617,7 +618,7 @@ public class Fixture {
   reader.data=new[]{new M5ObservationHistoryRecord{id=1,barTime=3000,runId=1},
    new M5ObservationHistoryRecord{id=3,barTime=3900,runId=1}};
   reader.version++;Poll();
-  Check(updateTiming.path=="incremental" && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
+  Check(updateTiming.path==M5_OBSERVATION_PATH_INCREMENTAL && reader.readStart==3600 && records[0].id==1 && records[2].id==0 && records[3].id==3,"merge prefix, delete tail and insert new");
   Check(strengthApplyStart==3600,"only replaced observation suffix needs strength reapplication");
   Check(drawer.panelInvalidStart==3600 && drawer.panelInvalidEnd==rangeEnd,"only replaced observations invalidate saved panel");
   Check(Object.ReferenceEquals(original,records) && resizes==oldResizes && M5ObservationHistoryRecord.clears-oldClears==2,"same grid clears only tail without any record array allocation");
@@ -672,9 +673,9 @@ public class Fixture {
   Util.tester=false;known=900000;bar=known;rangeStart=3000;rangeEnd=603000;
   reader.data=new M5ObservationHistoryRecord[2020];
   for(int i=0;i<reader.data.Length;i++)reader.data[i]=new M5ObservationHistoryRecord{id=i+1,barTime=300+i*300,runId=1};
-  reader.maxId=2020;update();Check(updateTiming.path=="full" && reader.fetched==2000,"initial full view");
+  reader.maxId=2020;update();Check(updateTiming.path==M5_OBSERVATION_PATH_FULL && reader.fetched==2000,"initial full view");
   Scroll(2700,602700,1,1,"backward one bar");
-  Check(updateTiming.path=="range-delta","overlap recorded as range delta");
+  Check(updateTiming.path==M5_OBSERVATION_PATH_RANGE_DELTA,"overlap recorded as range delta");
   Scroll(3000,603000,1,1,"forward one bar");
   Scroll(3300,602700,0,0,"zoom in");
   Scroll(3000,603000,2,2,"zoom out on both sides");
@@ -774,7 +775,7 @@ public class Fixture {
   readState.setRunId(0);
   Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
   readState.setRunId(1);marketContext.timeFrame=1;
-  Poll();Poll();Poll();Check(updateTiming.path=="cache" && reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
+  Poll();Poll();Poll();Check(updateTiming.path==M5_OBSERVATION_PATH_CACHE && reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd && drawer.panelChanges==1,"cached observations do not invalidate panel again");
   int corrections=M5ObservationCorrectionMarkerReader.checks;
@@ -790,7 +791,7 @@ public class Fixture {
   bar+=60;Poll();Check(reader.reads==6,"new bar reloads");
   reader.version=0;Poll();Check(reader.reads==7,"unavailable version cannot suppress read");
   reader.version=10;Poll();Check(reader.reads==8,"version recovery");
-  reader.version++;reader.fail=true;Poll();Check(updateTiming.path=="read-failed" && !connected && observationDataVersion==0,"failed read invalidates cache");
+  reader.version++;reader.fail=true;Poll();Check(updateTiming.path==M5_OBSERVATION_PATH_READ_FAILED && !connected && observationDataVersion==0,"failed read invalidates cache");
   Check(readState.getLoadedStart()==rangeStart && readState.getLoadedEnd()==rangeEnd,"read failure retains range");
   Check(reader.closes==1 && correctionMarkers.closes==1 && strengthLoader.resets==0 && savedCorrection.invalidations==0,
    "failed read closes both connections without resetting source caches");
@@ -892,7 +893,7 @@ public class Fixture {
         split = split.replace('datetime ', 'long ').replace('fromRecords, fromError,', 'ref rows, fromError,')
         fixture = fixture.replace('READER_RANGE_LOAD', split)
         fixture += schedule_class() + read_state_class() + analysis_schedule_fixture()
-        fixture = resolve_update_intervals(fixture)
+        fixture = with_read_paths(resolve_update_intervals(fixture))
         result = run_csharp(resolve_refresh_intervals(fixture), '(New-Object Fixture).Run(); (New-Object Fixture).RunScheduling(); (New-Object Fixture).RunPhases(); (New-Object Fixture).RunIncremental(); (New-Object Fixture).RunGridChanges(); (New-Object Fixture).RunLargeRange(); (New-Object Fixture).RunViewRanges(); (New-Object Fixture).RunViewGaps(); (New-Object Fixture).RunCountChanges(); (New-Object Fixture).CheckRecovery(); (New-Object Fixture).RunApplyRetry(); (New-Object Fixture).RunAllocationFailures()')
         self.assertIn('PASS apply retry', result)
         self.assertIn('PASS allocation', result)

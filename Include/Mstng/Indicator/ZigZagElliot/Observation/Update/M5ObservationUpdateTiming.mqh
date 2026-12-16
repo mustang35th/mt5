@@ -29,6 +29,17 @@ enum M5ObservationTimingPhase {
     observationPhaseCount
 };
 
+/** 保存観測の更新で最後に到達した読込経路。 */
+enum ENUM_M5_OBSERVATION_READ_PATH {
+    M5_OBSERVATION_PATH_SKIP,
+    M5_OBSERVATION_PATH_RANGE,
+    M5_OBSERVATION_PATH_CACHE,
+    M5_OBSERVATION_PATH_FULL,
+    M5_OBSERVATION_PATH_INCREMENTAL,
+    M5_OBSERVATION_PATH_RANGE_DELTA,
+    M5_OBSERVATION_PATH_READ_FAILED
+};
+
 /**
  * 保存観測更新1回の内訳を保持し、1秒以上の更新を最大60秒に1回報告する。
  * prepareMsはseriesMs・chartRangeMs・mouseMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
@@ -56,7 +67,7 @@ public:
         this.started = fromMicroseconds;
         this.phaseStarted = fromMicroseconds;
         this.phase = observationPrepare;
-        this.path = "skip";
+        this.path = M5_OBSERVATION_PATH_SKIP;
         this.viewChanged = fromViewChanged;
         this.active = true;
     }
@@ -89,7 +100,7 @@ public:
     /**
      * 再利用・全体読込・差分読込・失敗の経路を記録する。
      */
-    void setPath(const string fromPath) { this.path = fromPath; }
+    void setPath(const ENUM_M5_OBSERVATION_READ_PATH fromPath) { this.path = fromPath; }
 
     /**
      * 更新計測中だけ描画の集計先を渡す。単独のクリック再描画は混入させない。
@@ -142,7 +153,7 @@ public:
             (double)this.elapsed[observationRecords] / 1000.0,
             (double)this.elapsed[observationStrength] / 1000.0,
             (double)this.elapsed[observationDraw] / 1000.0,
-            this.path, (int)this.viewChanged, fromRecordCount,
+            this.formatPath(), (int)this.viewChanged, fromRecordCount,
             (double)this.elapsed[observationSeries] / 1000.0,
             (double)chartRange / 1000.0,
             (double)this.elapsed[observationMouseSubscription] / 1000.0,
@@ -194,10 +205,33 @@ private:
     ulong restoreMicroseconds;
 
     /** 更新経路。 */
-    string path;
+    ENUM_M5_OBSERVATION_READ_PATH path;
 
     /** 画面変更による更新の場合true。 */
     bool viewChanged;
+
+    /**
+     * 遅延ログの出力時だけ、従来の解析用文字列へ変換する。
+     */
+    string formatPath() {
+        switch (this.path) {
+            case M5_OBSERVATION_PATH_RANGE:
+                return "range";
+            case M5_OBSERVATION_PATH_CACHE:
+                return "cache";
+            case M5_OBSERVATION_PATH_FULL:
+                return "full";
+            case M5_OBSERVATION_PATH_INCREMENTAL:
+                return "incremental";
+            case M5_OBSERVATION_PATH_RANGE_DELTA:
+                return "range-delta";
+            case M5_OBSERVATION_PATH_READ_FAILED:
+                return "read-failed";
+            case M5_OBSERVATION_PATH_SKIP:
+            default:
+                return "skip";
+        }
+    }
 };
 
 #endif

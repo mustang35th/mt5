@@ -1,4 +1,5 @@
 """Verify production per-update timings and bounded logging with a controlled clock."""
+import re
 import unittest
 import sys
 from pathlib import Path
@@ -29,6 +30,14 @@ public class Api {
 '''
 
 
+def with_read_paths(source):
+    """Use the production enum and qualify its members for C#."""
+    timing = (DIRECTORY / 'Observation/Update/M5ObservationUpdateTiming.mqh').read_text(encoding='utf-8-sig')
+    declaration = re.search(r'enum ENUM_M5_OBSERVATION_READ_PATH\s*\{[^}]+\}', timing)[0]
+    source = re.sub(r'\bM5_OBSERVATION_PATH_\w+', r'ENUM_M5_OBSERVATION_READ_PATH.\g<0>', source)
+    return source + '\npublic ' + declaration + '\n'
+
+
 def draw_timing_class():
     timing = csharp_class(DIRECTORY.parents[1] / 'Draw/Observation/M5ObservationDrawTiming.mqh', 'M5ObservationDrawTiming')
     timing = timing.replace('M5ObservationDrawPhase', 'int')
@@ -52,7 +61,7 @@ public class Fixture : Api {
  public string Run(){
   var timing=new M5ObservationUpdateTiming();
   timing.enter(observationDraw,999);Check(timing.finish(1000,1,0)=="","inactive calls do not log");
-  timing.begin(1000,true);timing.setPath("full");
+  timing.begin(1000,true);timing.setPath(M5_OBSERVATION_PATH_FULL);
   timing.enter(observationDbOpen,101000);timing.enter(observationDatabase,111000);
   timing.setQueryTimes(20000,30000,40000);
   timing.enter(observationDbCorrection,251000);timing.enter(observationRecords,301000);
@@ -62,20 +71,20 @@ public class Fixture : Api {
   Check(text.Contains("dbOpenMs=10.0 dbRunMs=20.0 dbSqlMs=30.0 dbRestoreMs=40.0 dbCorrectionMs=50.0 dbOtherMs=50.0"),"database details sum to dbMs");
   Check(timing.finish(1601000,62000,7)=="","completion is idempotent");
   timing.begin(2000000,false);Check(timing.finish(2999999,62000,7)=="","fast update does not consume logging interval");
-  timing.begin(3000000,false);timing.enter(observationDatabase,3100000);timing.setPath("read-failed");
+  timing.begin(3000000,false);timing.enter(observationDatabase,3100000);timing.setPath(M5_OBSERVATION_PATH_READ_FAILED);
   Check(timing.finish(4000000,61999,0)=="","slow update before interval is suppressed");
-  timing.begin(5000000,false);timing.setPath("cache");timing.enter(observationStrength,5100000);
+  timing.begin(5000000,false);timing.setPath(M5_OBSERVATION_PATH_CACHE);timing.enter(observationStrength,5100000);
   text=timing.finish(6000000,62000,9);
   Check(text.Contains("totalMs=1000.0 prepareMs=100.0 dbMs=0.0 recordsMs=0.0 strengthMs=900.0 drawMs=0.0 path=cache viewChanged=0 records=9"),"60-second boundary and per-update reset");
   Check(text.Contains("dbOpenMs=0.0 dbRunMs=0.0 dbSqlMs=0.0 dbRestoreMs=0.0 dbCorrectionMs=0.0 dbOtherMs=0.0"),"cached reads do not inherit database times");
-  timing.begin(7000000,false);timing.enter(observationDatabase,7000000);timing.setPath("read-failed");
+  timing.begin(7000000,false);timing.enter(observationDatabase,7000000);timing.setPath(M5_OBSERVATION_PATH_READ_FAILED);
   text=timing.finish(8000000,1,0);
   Check(text.Contains("dbMs=1000.0") && text.Contains("path=read-failed"),"early failed read and clock rollback are reported");
   timing.begin(9000000,false);timing.enter(observationDatabase,9100000);timing.enter(observationPrepare,9300000);
   timing.enter(observationDatabase,9500000);timing.enter(observationDraw,9800000);
   text=timing.finish(10000000,60001,2);
   Check(text.Contains("prepareMs=300.0 dbMs=500.0 recordsMs=0.0 strengthMs=0.0 drawMs=200.0"),"repeated phases accumulate without overlap");
-  timing.begin(11000000,false);timing.setPath("range");
+  timing.begin(11000000,false);timing.setPath(M5_OBSERVATION_PATH_RANGE);
   timing.enter(observationSeries,11100000);timing.enter(observationChartRange,11300000);
   timing.enter(observationVisibleBars,11600000);
   timing.enter(observationMouseSubscription,11800000);timing.enter(observationSourceCheck,11900000);
@@ -104,11 +113,20 @@ public class Fixture : Api {
   Check(timing.finish(17999999,300001,1)=="","fast draw does not log");
   timing.begin(18000000,false);text=timing.finish(19000000,300001,0);
   Check(text.EndsWith("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0 drawWidthMs=0.0 drawHeightMs=0.0 drawCheckMs=0.0"),"no previous draw carried to early exit");
+  string[] paths={"skip","range","cache","full","incremental","range-delta","read-failed"};
+  var values=(ENUM_M5_OBSERVATION_READ_PATH[])Enum.GetValues(typeof(ENUM_M5_OBSERVATION_READ_PATH));
+  Check(values.Length==paths.Length,"all paths covered");
+  for(int i=0;i<paths.Length;i++){
+   timing.begin(20000000,false);
+   if(i!=0)timing.setPath(values[i]);
+   text=timing.finish(21000000,360001+(ulong)i*60000,0);
+   Check(text.Contains(" path="+paths[i]+" "),"path label "+paths[i]);
+  }
   return "PASS";
  }
 }
 '''
-        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+        self.assertIn('PASS', run_csharp(with_read_paths(source), '(New-Object Fixture).Run()'))
 
 
 if __name__ == '__main__':
