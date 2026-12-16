@@ -17,7 +17,7 @@ from test_m5_observation_history_reader import block_end, code_only, method, run
 
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
-READINESS = DIRECTORY / "ElliotHistoryReadiness.mqh"
+READINESS = DIRECTORY / "Analysis/ElliotHistoryReadiness.mqh"
 CONTROLLER = DIRECTORY / "ZigZagElliotController.mqh"
 
 
@@ -146,7 +146,7 @@ def production_fixture():
     profile_body = syntax(method(profile, "getAnalysisStartTimeFrame"))
     source = API + "public class ZigZagElliotAnalysisProfile : MqlApi { public static int getAnalysisStartTimeFrame() {" + profile_body + "} }\n"
     source += class_fixture((ROOT / "Include/Mstng/Elliot/ElliotTimeFrameRange.mqh").read_text(encoding="utf-8-sig"), "ElliotTimeFrameRange")
-    progress = DIRECTORY / "ElliotHistoryWarmUpProgress.mqh"
+    progress = DIRECTORY / "Analysis/ElliotHistoryWarmUpProgress.mqh"
     progress_source = progress.read_text(encoding="utf-8-sig")
     source += struct_fixture(progress_source, "ElliotHistoryWarmUpResult")
     source += class_fixture(progress_source, "ElliotHistoryWarmUpProgress").replace(
@@ -391,7 +391,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         retry = code_only(method(self.controller, "handleAnalysisFailure"))
         self.assertIn("this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);", retry)
         self.assertNotIn("barProcessingState", retry)
-        completion = (DIRECTORY / "ElliotAnalysisCompletion.mqh").read_text(encoding="utf-8-sig")
+        completion = (DIRECTORY / "Analysis/ElliotAnalysisCompletion.mqh").read_text(encoding="utf-8-sig")
         finish_bar = " ".join(code_only(method(completion, "finishBar")).split())
         self.assertIn("if (ElliotUpdateStatus::isAnalysisPending(fromResult)) { fromStrengthBatch.finish(); return true; }", finish_bar)
         self.assertIn("return 0;", failure)

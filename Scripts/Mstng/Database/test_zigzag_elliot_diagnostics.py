@@ -20,11 +20,11 @@ def csharp_class(path, name):
 
 def with_attempt_stats(api):
     """Use the production attempt counters and update policy in both diagnostic fixtures."""
-    status = (DIRECTORY / "ElliotUpdateResult.mqh").read_text(encoding="utf-8-sig")
+    status = (DIRECTORY / "Analysis/ElliotUpdateResult.mqh").read_text(encoding="utf-8-sig")
     names = re.search(r"enum ElliotUpdateResult\s*\{([^}]+)\}", status)[1].split(",")
     constants = ",".join(f"{name.strip()}={index}" for index, name in enumerate(names))
     api = api.replace("public class Api {", "public class Api {public const int " + constants + ";")
-    update = (DIRECTORY / "ElliotAnalysisUpdate.mqh").read_text(encoding="utf-8-sig")
+    update = (DIRECTORY / "Analysis/ElliotAnalysisUpdate.mqh").read_text(encoding="utf-8-sig")
     sources = re.search(r"enum ElliotAnalysisSource\s*\{([^}]+)\}", update)[1].split(",")
     constants = ",".join(f"{name.strip()}={index}" for index, name in enumerate(sources))
     api = api.replace("public class Api {", "public class Api {public const int " + constants + ";")

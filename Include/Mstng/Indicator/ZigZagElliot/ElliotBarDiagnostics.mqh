@@ -7,8 +7,8 @@
 #ifndef MSTNG_ELLIOT_BAR_DIAGNOSTICS_MQH
 #define MSTNG_ELLIOT_BAR_DIAGNOSTICS_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotPendingBarRange.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotPendingBarRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

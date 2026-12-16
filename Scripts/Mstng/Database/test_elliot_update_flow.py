@@ -21,7 +21,7 @@ def slow_operation_methods(source):
 
 def update_methods():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-    status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
+    status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
     enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
     methods = m5_bar_time_fixture() + '\nclass ElliotUpdateStatus {\n'
     for name in ('isSuccess', 'isAnalysisPending', 'shouldMarkProcessed', 'shouldRetryM1'):
@@ -29,7 +29,7 @@ def update_methods():
     methods += 'public static string getText(ElliotUpdateResult fromResult){' + method(status, 'getText') + '}}\n'
     wait = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Strength/CurrencyStrengthWaitState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class CurrencyStrengthWaitState {public static long getM5BarTime(long fromTime){' + syntax(method(wait, 'getM5BarTime')) + '}}\n'
-    decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
+    decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
     mapped = decision.replace('ElliotUpdateResult resolve', 'int resolve')
     methods += 'class ElliotBarDecision : Api {\n'
     inputs = 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
@@ -61,7 +61,7 @@ def update_methods():
     methods += 'string measure(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(timing) + '}\n'
     record = re.sub(r'ElliotUpdateDiagnostics::recordUpdateProcessingTime\([^;]+\)', 'measure(fromUpdate, fromResult)', record)
     methods += 'void recordUpdateProcessingTime(ElliotAnalysisUpdate fromUpdate,ElliotUpdateResult fromResult){' + syntax(record) + '}\n'
-    update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
+    update = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisUpdate.mqh').read_text(encoding='utf-8-sig')
     fields = re.findall(r'^    (\w+ \w+;)', update, re.M)
     methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ').replace('ElliotAnalysisSource ', 'int ') for field in fields) + '}\n'
     for name, signature in (
@@ -93,7 +93,7 @@ def update_methods():
     for operation in ('begin', 'finish'):
         methods += 'public void ' + operation + '(Logger fromLogger,string fromMethod){' + method(timing, operation) + '}'
     methods += '}'
-    state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotBarProcessingState.mqh').read_text(encoding='utf-8-sig')
+    state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotBarProcessingState.mqh').read_text(encoding='utf-8-sig')
     methods += 'class ElliotBarProcessingState {long lastProcessedTime;'
     for name, signature in (
         ('reset', 'void reset()'),

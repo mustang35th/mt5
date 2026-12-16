@@ -7,7 +7,7 @@
 #ifndef MSTNG_ELLIOT_BAR_PROCESSING_STATE_MQH
 #define MSTNG_ELLIOT_BAR_PROCESSING_STATE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 
 /**
  * 新規足の重複判定と、テスター進捗・順位待機が参照する処理済み時刻を管理する。

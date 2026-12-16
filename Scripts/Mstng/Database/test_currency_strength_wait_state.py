@@ -139,7 +139,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         apply = delegate(finish, 'ElliotAnalysisCompletion', 'finishBar')
         self.assertLess(apply.index('this.analysisSchedule.requestM1Retry('), apply.index('this.barDiagnostics.recordDecision('))
         self.assertLess(apply.index('this.barDiagnostics.recordDecision('), apply.index('this.barProcessingState.finish(fromUpdate.endBarTime, fromResult);'))
-        decision = (DIRECTORY / 'ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
+        decision = (DIRECTORY / 'Analysis/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
         mapped_decision = decision.replace('ElliotUpdateResult resolve', 'int resolve')
         resolve = method(mapped_decision, 'resolve')
         self.assertLess(resolve.index('if (fromProcessed)'), resolve.index('resolveLiveM1('))

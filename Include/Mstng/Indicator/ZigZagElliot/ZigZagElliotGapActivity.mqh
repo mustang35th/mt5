@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_GAP_ACTIVITY_MQH
 #define MSTNG_ZIGZAG_ELLIOT_GAP_ACTIVITY_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotPendingBarRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotPendingBarRange.mqh>
 
 /**
  * 通常Timerの間にOnCalculateで観測したティック出来高と未処理足を記録する。

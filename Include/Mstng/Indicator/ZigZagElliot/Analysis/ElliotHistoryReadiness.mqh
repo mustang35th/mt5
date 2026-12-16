@@ -10,7 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotHistoryWarmUpProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotHistoryWarmUpProgress.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\WarmUpSeriesUtil.mqh>

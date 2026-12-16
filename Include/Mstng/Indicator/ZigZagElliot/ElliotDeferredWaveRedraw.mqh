@@ -7,7 +7,7 @@
 #ifndef MSTNG_ELLIOT_DEFERRED_WAVE_REDRAW_MQH
 #define MSTNG_ELLIOT_DEFERRED_WAVE_REDRAW_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
 
 /**

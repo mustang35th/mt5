@@ -11,9 +11,9 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 class AnalysisReuseTests(unittest.TestCase):
     def test_reuse_resets_results_settings_and_owned_children_after_failure(self):
         elliot = (ROOT / 'Include/Mstng/Elliot/ElliotAll.mqh').read_text(encoding='utf-8-sig')
-        controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
+        controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
 
-        output = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisCsvOutput.mqh').read_text(encoding='utf-8-sig')
+        output = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisCsvOutput.mqh').read_text(encoding='utf-8-sig')
         close_csv = method(output, 'close').replace('this.elliotAllFile.close();', 'closes++;')
 
         def wrap(source, name, signature):
@@ -95,7 +95,7 @@ public class ElliotAll : Resource {
 public class ElliotAnalysisResultStore {
  public ElliotAll elliotAll,heldChartResult;
 '''
-        store = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAnalysisResultStore.mqh').read_text(encoding='utf-8-sig')
+        store = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisResultStore.mqh').read_text(encoding='utf-8-sig')
         fixture += wrap(store, 'prepareElliotAll', 'ElliotAll prepareElliotAll(Context fromMarketContext)')
         fixture += wrap(store, 'getElliotAll', 'ElliotAll getElliotAll()')
         fixture += wrap(store, 'canHoldChartResult', 'bool canHoldChartResult()')

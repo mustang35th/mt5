@@ -27,7 +27,7 @@ def event_timing_fixture():
     source = re.sub(r'ulong (\w+)\[timerPhaseCount\];', r'ulong[] \1=new ulong[timerPhaseCount];', source)
     source = re.sub(r'ulong (\w+)\[elliotEventTypeCount\];', r'ulong[] \1=new ulong[7];', source)
     source = source.replace('    static int chartEventType(', '    public static int chartEventType(')
-    source += csharp_class(DIRECTORY / "ElliotPendingBarRange.mqh", "ElliotPendingBarRange")
+    source += csharp_class(DIRECTORY / "Analysis/ElliotPendingBarRange.mqh", "ElliotPendingBarRange")
     source = source.replace("ElliotPendingBarRange::", "ElliotPendingBarRange.")
     source = re.sub(r"^    static (datetime timeAt|int countPending|bool resolveSkipped)\(", r"    public static \1(", source, flags=re.M)
     source = source.replace("datetime &firstSkipped", "ref long firstSkipped").replace("datetime &lastSkipped", "ref long lastSkipped")

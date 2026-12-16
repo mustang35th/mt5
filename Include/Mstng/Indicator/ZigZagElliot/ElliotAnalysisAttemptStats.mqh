@@ -7,8 +7,8 @@
 #ifndef MSTNG_ELLIOT_ANALYSIS_ATTEMPT_STATS_MQH
 #define MSTNG_ELLIOT_ANALYSIS_ATTEMPT_STATS_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 
 /**
  * 通常タイマーとOnCalculate補完の分析試行を定期ログの区間ごとに集計する。

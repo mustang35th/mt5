@@ -10,9 +10,9 @@
 #include <Mstng\Common\JpyPipConversion.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotAlertExecutionResult.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

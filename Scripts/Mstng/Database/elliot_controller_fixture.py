@@ -8,7 +8,7 @@ from test_m5_observation_history_reader import ROOT, method
 def delegate(owner, component, name, *, keep_params=0):
     """Resolve the real call arguments, keeping the production method body and branches."""
     folders = {
-        "ElliotAnalysisCompletion": "",
+        "ElliotAnalysisCompletion": "Analysis",
         "ElliotAnalysisDrawController": "Chart",
         "ElliotNewBarExecutor": "Alert",
         "ElliotUpdateDiagnostics": "",
