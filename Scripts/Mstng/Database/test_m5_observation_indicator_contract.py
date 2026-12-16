@@ -20,7 +20,7 @@ class ObservationIndicatorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.indicator = (ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5").read_text(encoding="utf-8-sig")
-        cls.draw = (ROOT / "Include/Mstng/Draw/DrawH1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
+        cls.draw = (ROOT / "Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh").read_text(encoding="utf-8-sig")
 
     def test_dedicated_database_and_collection_defaults(self):
         expected = {

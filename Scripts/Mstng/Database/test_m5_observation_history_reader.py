@@ -109,7 +109,7 @@ def column_names(connection, table):
 
 
 def table_column_source():
-    return (ROOT / "Include/Mstng/Draw/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
+    return (ROOT / "Include/Mstng/Draw/Panel/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
 
 
 def extracted_methods(source, names):
@@ -215,7 +215,7 @@ def saved_panel_cache_fixture(data_type="ElliotPanelData"):
 
 
 def cached_label_fixture():
-    source = DRAWER.with_name("DrawCachedLabel.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAWER.parents[1] / "Cache/DrawCachedLabel.mqh").read_text(encoding="utf-8-sig")
     return 'public class DrawCachedLabel : MqlApi {\n' + extracted_methods(source, ("draw",)) + '}\n'
 
 
@@ -247,7 +247,7 @@ def navigation_fixture():
     source = DRAWER.with_name("M5ObservationNavigation.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("findAdjacent", "gapText", "preparePanel")).replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("int fromPreviousIndex", "ref int fromPreviousIndex").replace("int fromNextIndex", "ref int fromNextIndex")
-    filters = DRAWER.with_name("ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
+    filters = (DRAWER.parents[1] / "Panel/ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
     methods = methods.replace("fromResult.previousIndex, fromResult.nextIndex",
                               "ref fromResult.previousIndex, ref fromResult.nextIndex")
     return ('public class M5ObservationNavigationResult {public int previousIndex,nextIndex;'
@@ -348,7 +348,7 @@ def parent_fixture():
     body = body.replace("ZeroMemory(fromRow);", reset)
     result += ("public class ElliotParentWaveCalculator {\n"
         "static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }\n" + body + "}\n")
-    source = (ROOT / "Include/Mstng/Draw/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
     body = extracted_methods(source, ("fill", "fillAt", "fillValues")).replace("ParentSource", "ElliotParentWaveData")
     body = re.sub(r"\bWave\s*\*", "Wave ", body)
     body = body.replace("ElliotParentWaveData parent;", "ElliotParentWaveData parent = new ElliotParentWaveData();")
@@ -358,7 +358,7 @@ def parent_fixture():
 def table_fixture():
     """Execute the neutral row defaults, palette and production shared formatter."""
     directory = ROOT / "Include/Mstng/Draw"
-    source = (directory / "ElliotTableRowData.mqh").read_text(encoding="utf-8-sig")
+    source = (directory / "Panel/ElliotTableRowData.mqh").read_text(encoding="utf-8-sig")
     result = struct_fixture(source, "ElliotTableRowData")
     palette_body = source[source.index("struct ElliotTablePalette"):]
     fields = re.findall(r"^\s*color\s+(\w+);", palette_body, re.M)
@@ -389,7 +389,7 @@ public class ElliotTableFormatter {
     ))
     columns = ("public class ElliotTableColumnDefinition {\n"
                "    static int ArraySize<T>(T[] values) { return values.Length; }\n" + definitions + "}\n")
-    formatter = (directory / "ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig")
+    formatter = (directory / "Panel/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig")
     names = re.findall(r"\bstatic\s+(?:string|color|int|bool)\s+(\w+)\s*\(", formatter)
     methods = extracted_methods(formatter, names)
     # Preserve the scalar output parameter in the production GMMA reader.
@@ -402,7 +402,7 @@ public class ElliotTableFormatter {
 
 def text_fit_cache_fixture(base="MqlApi"):
     """Execute production fit/measurement cache with value-copy entry arrays."""
-    source = (ROOT / "Include/Mstng/Draw/DrawTextFitCache.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Cache/DrawTextFitCache.mqh").read_text(encoding="utf-8-sig")
     result = "public struct DrawTextFitEntry { public string key,text; public uint width; }\n"
     result += "public class DrawTextFitCache : " + base + " {\n"
     result += "public DrawTextFitEntry[] entries=new DrawTextFitEntry[0];protected int dpi;\n"
@@ -424,7 +424,7 @@ def text_fit_cache_fixture(base="MqlApi"):
 
 def registry_fixture(base="MqlApi"):
     """Keep ownership/generation branches and adapt only dynamic MQL arrays."""
-    source = (ROOT / "Include/Mstng/Draw/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
     body = source[opening:block_end(code_only(source), opening - 1)]
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
@@ -1208,8 +1208,8 @@ public class QueryCache {
         self.assertEqual(len(rows), 2001 * 7)
 
 
-DRAWER = ROOT / "Include/Mstng/Draw/DrawZigZagElliotM5Observations.mqh"
-SAVED_ADAPTER = ROOT / "Include/Mstng/Draw/ElliotPanelSavedAdapter.mqh"
+DRAWER = ROOT / "Include/Mstng/Draw/Observation/DrawZigZagElliotM5Observations.mqh"
+SAVED_ADAPTER = ROOT / "Include/Mstng/Draw/Panel/ElliotPanelSavedAdapter.mqh"
 
 
 def oscillator_adapter_fixture():
@@ -1543,7 +1543,7 @@ public class NavigationFixture {
 
 class SharedElliotTableTests(unittest.TestCase):
     def test_shared_renderer_preserves_layout_names_clipping_and_custom_tooltips(self):
-        renderer = (ROOT / "Include/Mstng/Draw/DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
+        renderer = (ROOT / "Include/Mstng/Draw/Panel/DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
         adapted = "using System;using System.Globalization;using System.Collections.Generic;\n"
         adapted += table_fixture() + table_layout_fixture(renderer) + r'''
 public class DrawElliotTable {
@@ -1639,10 +1639,10 @@ public class DrawElliotTable {
         adapted += methods + "\n}" + registry_fixture("DrawElliotTable") + text_fit_cache_fixture("DrawElliotTable")
         output = run_csharp(adapted, "[DrawElliotTable]::Run()\n")
         self.assertRegex(output, r"PASS \d+ shared renderer assertions")
-        live = code_only((ROOT / "Include/Mstng/Draw/DrawElliotSummary.mqh").read_text(encoding="utf-8-sig"))
-        panel = code_only((ROOT / "Include/Mstng/Draw/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig"))
+        live = code_only((ROOT / "Include/Mstng/Draw/Summary/DrawElliotSummary.mqh").read_text(encoding="utf-8-sig"))
+        panel = code_only((ROOT / "Include/Mstng/Draw/Panel/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig"))
         self.assertIn("this.tableView.drawTable(", panel)
-        table = code_only((ROOT / "Include/Mstng/Draw/ElliotPanelTableView.mqh").read_text(encoding="utf-8-sig"))
+        table = code_only((ROOT / "Include/Mstng/Draw/Panel/ElliotPanelTableView.mqh").read_text(encoding="utf-8-sig"))
         for source in (live, table):
             self.assertIn("DrawElliotTable::drawRow(", source)
             self.assertIn("DrawElliotTable::drawHeader(", source)
@@ -1677,7 +1677,7 @@ public class Wave {
 }
 public class LiveAdapter {
 '''
-        live_source = (ROOT / "Include/Mstng/Draw/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
+        live_source = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
         live = extracted_methods(live_source, ("fillTableRow", "fillPriceMovementRow"))
         live = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", live).replace("NULL", "null")
         live = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",

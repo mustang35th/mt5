@@ -7,8 +7,8 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 
-#include <Mstng\Draw\DrawElliotButtons.mqh>
-#include <Mstng\Draw\DrawElliotVerticalFit.mqh>
+#include <Mstng\Draw\Chart\DrawElliotVerticalFit.mqh>
+#include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>

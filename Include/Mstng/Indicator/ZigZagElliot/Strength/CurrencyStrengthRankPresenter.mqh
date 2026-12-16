@@ -9,9 +9,9 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthPairRank.mqh>
-#include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthPairRank.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairInfo.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthRankDisplayState.mqh>
 #include <Mstng\Log\Logger.mqh>

@@ -25,7 +25,7 @@ def capture_scenarios(scenarios):
     outcome = CAPTURE.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
     source = ('const M5CorrectionOutcome={apply(fromRecord,fromState,fromHasPair,fromObservation,fromReason,fromRejectReason){'
               + body(outcome, 'static void apply(') + '}};\n' + source)
-    pair = (ROOT / 'Include/Mstng/Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
+    pair = (ROOT / 'Include/Mstng/Draw/Panel/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
     source = ('const ElliotPanelPairBuilder={build(fromOriginal,fromCorrected,fromStrength,fromStrengthEnabled,'
               'fromWeightLabel,fromConversion,fromOriginalData,fromCorrectedData){'
               + body(pair, 'static bool build(') + '}};\n' + source)

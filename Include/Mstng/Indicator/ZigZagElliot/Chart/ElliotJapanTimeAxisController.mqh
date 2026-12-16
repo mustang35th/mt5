@@ -8,7 +8,7 @@
 #define MSTNG_ZZE_ELLIOT_JAPAN_TIME_AXIS_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\JapanTimeAxisView.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\AuxiliaryUpdateSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAuxiliaryTiming.mqh>

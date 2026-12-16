@@ -12,10 +12,10 @@
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
-#include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawChartViewCache.mqh>
-#include <Mstng\Draw\DrawZigZagElliotM5Observations.mqh>
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Chart\ChartMouseMoveSubscription.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Observation\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationSavedCorrection.mqh>

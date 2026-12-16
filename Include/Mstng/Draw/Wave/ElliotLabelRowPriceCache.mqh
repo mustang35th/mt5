@@ -1,0 +1,111 @@
+﻿//+------------------------------------------------------------------+
+//|                                     ElliotLabelRowPriceCache.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_LABEL_ROW_PRICE_CACHE_MQH
+#define MSTNG_DRAW_ELLIOT_LABEL_ROW_PRICE_CACHE_MQH
+
+#include <Mstng\Draw\Wave\ElliotLabelPriceScale.mqh>
+#include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
+
+/**
+ * メイン窓の縦座標ごとに、上下FIT前の価格と再利用できる描画世代を管理する。
+ */
+class ElliotLabelRowPriceCache {
+public:
+    /**
+     * 次回は表示条件を引き継がずに開始する。
+     */
+    void clear() {
+        this.rowGeneration = 0;
+        ArrayInitialize(this.rowKeys, -1);
+    }
+
+    /**
+     * 直前と同じ価格範囲・高さで照合に成功した場合だけ実測行を残す。
+     */
+    void begin(const bool fromSameScale) {
+        if (!fromSameScale || this.rowGeneration == INT_MAX) {
+            this.clear();
+        }
+
+        this.rowGeneration++;
+    }
+
+    /**
+     * 画面内の行に対応する格納位置を返す。
+     */
+    int slotFor(const int fromRow) {
+        return fromRow % ArraySize(this.rowKeys);
+    }
+
+    /**
+     * 同じ行に対応する価格を取得する。前回実測した行は今回の照合範囲にも反映する。
+     */
+    bool tryRowPrice(const int fromSlot, const int fromRow, ElliotLabelPriceScale &fromScale,
+            WaveDrawTiming *fromTiming, double &fromPrice) {
+        if (!this.canReuseRow(fromSlot, fromRow, fromScale)) {
+            return false;
+        }
+
+        if (this.rowGenerations[fromSlot] != this.rowGeneration) {
+            fromScale.includeVerifiedRow(fromRow);
+            this.rowGenerations[fromSlot] = this.rowGeneration;
+            if (fromTiming != NULL) {
+                fromTiming.labelCache.previousHits++;
+            }
+        }
+
+        if (fromTiming != NULL) {
+            fromTiming.labelCache.rowHits++;
+        }
+
+        fromPrice = this.rowPrices[fromSlot];
+
+        return true;
+    }
+
+    /**
+     * 価格と実測・補間の区別を同一世代の行に保存する。
+     */
+    void store(const int fromSlot, const int fromRow, const double fromPrice, const bool fromMeasured) {
+        this.rowKeys[fromSlot] = fromRow;
+        this.rowGenerations[fromSlot] = this.rowGeneration;
+        this.rowMeasured[fromSlot] = fromMeasured;
+        this.rowPrices[fromSlot] = fromPrice;
+    }
+
+private:
+    /** 高さと価格範囲が同じ描画の世代番号。 */
+    int rowGeneration;
+
+    /** 各行の価格を最後に使用した世代。 */
+    int rowGenerations[512];
+
+    /** MT5の実測値だけ次の描画へ引き継ぎ、補間値は今回の描画内に限る。 */
+    bool rowMeasured[512];
+
+    /** 逆変換した縦座標。衝突時は実際の座標で照合する。 */
+    int rowKeys[512];
+
+    /** 縦座標に対応する上下FIT適用前の価格。 */
+    double rowPrices[512];
+
+    /**
+     * 同じ描画内ではすぐに共有し、直前の描画分は現在の照合が有効な間だけ許可する。
+     */
+    bool canReuseRow(const int fromSlot, const int fromRow, const ElliotLabelPriceScale &fromScale) {
+        if (this.rowKeys[fromSlot] != fromRow) {
+            return false;
+        }
+
+        int generation = this.rowGenerations[fromSlot];
+
+        return generation == this.rowGeneration
+            || (generation == this.rowGeneration - 1 && this.rowMeasured[fromSlot] && fromScale.hasVerifiedRows());
+    }
+};
+
+#endif // MSTNG_DRAW_ELLIOT_LABEL_ROW_PRICE_CACHE_MQH

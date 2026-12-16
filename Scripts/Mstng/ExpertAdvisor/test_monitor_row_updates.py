@@ -4,7 +4,7 @@ import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
 
-DRAW = ROOT / 'Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh'
+DRAW = ROOT / 'Include/Mstng/Draw/Monitor/DrawZigZagElliotMonitor.mqh'
 
 
 class MonitorRowUpdateTests(unittest.TestCase):

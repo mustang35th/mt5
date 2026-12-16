@@ -297,7 +297,7 @@ GMMAは通常版と同じM1現在足だけを判定し、M5確定足のGMMAは�
 
 ## 実装範囲と確認状況
 
-新規エントリーポイントは `Indicators/ZigZagElliotMonitor.mq5` です。制御・設定・判定・通貨状態・通貨強弱取得・チャート管理・結果型を `Include/Mstng/Indicator/ZigZagElliotMonitor`、描画を `Include/Mstng/Draw/DrawZigZagElliotMonitor.mqh` に分けています。既存判定側にはM1補正分析の準備失敗を読み取る状態を追加し、Monitorで再確認できるようにしています。既存の売買条件は維持しています。
+新規エントリーポイントは `Indicators/ZigZagElliotMonitor.mq5` です。制御・設定・判定・通貨状態・通貨強弱取得・チャート管理・結果型を `Include/Mstng/Indicator/ZigZagElliotMonitor`、描画を `Include/Mstng/Draw/Monitor/DrawZigZagElliotMonitor.mqh` に分けています。既存判定側にはM1補正分析の準備失敗を読み取る状態を追加し、Monitorで再確認できるようにしています。既存の売買条件は維持しています。
 
 Monitorから注文・メール・成立CSV／DB保存は行いません。新規チャートへ適用するテンプレート内の各インジケーターは、そのテンプレート設定で動きます。ストラテジーテスターは対象外です。
 

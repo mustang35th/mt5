@@ -128,12 +128,12 @@ def strength_batch_scope(body, arguments="this.currencyStrengthController, this.
 
 
 def redraw_batch_fixture():
-    source = (DRAW / "DrawChartRedrawBatch.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Chart/DrawChartRedrawBatch.mqh").read_text(encoding="utf-8-sig")
     return scoped_class_fixture(source, "DrawChartRedrawBatch")
 
 
 def panel_data_fixture():
-    source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/ElliotPanelData.mqh").read_text(encoding="utf-8-sig")
     result = []
     for found in re.finditer(r"\bstruct (\w+)\s*\{", source):
         name = found[1]
@@ -161,7 +161,7 @@ def panel_data_fixture():
 
 def panel_layout_fixture():
     """Execute the production layout math independently of chart objects."""
-    source = (DRAW / "ElliotPanelLayout.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/ElliotPanelLayout.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass ElliotPanelLayout\s*\{", source).end() - 1
     body = source[opening + 1:block_end(code_only(source), opening)]
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
@@ -357,7 +357,7 @@ def statistics_fixture():
 
 def h4_reference_fixture():
     """Exercise the production reference formatter; substitute scalar/array APIs only."""
-    source = (DRAW / "ElliotPanelH4RangeReference.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/ElliotPanelH4RangeReference.mqh").read_text(encoding="utf-8-sig")
     body = syntax(method(source, "fill"))
     body = body.replace("ArrayResize(fromLabels, 4)", "ArrayResize(ref fromLabels, 4)")
     return r'''
@@ -371,7 +371,7 @@ public class ElliotPanelH4RangeReference : MqlApi {
 
 
 def correction_filter_fixture():
-    source = (DRAW / "ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/ElliotPanelCorrectionFilter.mqh").read_text(encoding="utf-8-sig")
     values = re.search(r"ELLIOT_PANEL_CORRECTION_FILTERS\[\] = (\{[^}]+\})", source)[1]
     methods = extracted_methods(source, ("count", "valueAt", "isCompact", "label", "orderText"))
     return ("public class ElliotPanelCorrectionFilter : MqlApi {"
@@ -391,7 +391,7 @@ def controls_fixture(source):
 
 
 def drawing_fixture(name):
-    source = (DRAW / (name + ".mqh")).read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel" / (name + ".mqh")).read_text(encoding="utf-8-sig")
     opening = source.index("{", source.index("class " + name))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
     body = body.replace("public:", "").replace("private:", "")
@@ -403,7 +403,7 @@ def drawing_fixture(name):
 
 
 def panel_fixture():
-    source = (DRAW / "DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
     body = source[opening + 1:block_end(code_only(source), opening)]
     destructor = re.search(r"~DrawElliotPanel\s*\([^)]*\)\s*\{", body)
@@ -432,13 +432,13 @@ def panel_fixture():
     header = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", header)
     body += resolver + header + drawing_fixture("ElliotPanelTableView")
     body += drawing_fixture("ElliotPanelMessage").replace("    static string ", "    public static string ")
-    controls = (DRAW / "ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
+    controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
     body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
     body += drawing_fixture("ElliotPanelGeneration").replace("    ElliotPanelGeneration()", "    public ElliotPanelGeneration()")
     body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
-    enum_source = (DRAW / "ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
+    enum_source = (DRAW / "Panel/ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
     constants = []
     for enum in re.finditer(r"\benum ENUM_ELLIOT_PANEL_(?:ACTION|ANALYSIS_MODE)\s*\{([^}]+)\}", code_only(enum_source)):
         next_value = 0
@@ -455,7 +455,7 @@ def panel_fixture():
 
 
 def table_renderer_fixture():
-    source = (DRAW / "DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
     names = re.findall(r"\bstatic\s+(?:string|bool|int)\s+(\w+)\s*\(", source)
     methods = syntax(extracted_methods(source, names))
     overload = "public static bool setInteger(DrawChartObjectRegistry objects,long chart,string name,int property,bool value) { return setInteger(objects,chart,name,property,value ? 1L : 0L); }\n"
@@ -1640,7 +1640,7 @@ def live_fixture():
     execution = (ROOT / "Include/Mstng/Strength/CurrencyStrengthExecutionInfo.mqh").read_text(encoding="utf-8-sig")
     execution = execution.replace(") const {", ") {")
     result = LIVE_API + extracted_methods(execution, ("hasValidRanks", "isAvailable", "isExactM5Bar")) + "}\n"
-    source = (DRAW / "ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Panel/ElliotPanelLiveAdapter.mqh").read_text(encoding="utf-8-sig")
     opening = source.index("class ElliotPanelLiveAdapter {") + len("class ElliotPanelLiveAdapter {")
     body = source[opening:block_end(code_only(source), opening - 1)]
     body = re.sub(r"\b(?:public|private)\s*:", "", body)

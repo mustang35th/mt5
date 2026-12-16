@@ -8,13 +8,13 @@
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_HISTORY_CONTROLLER_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Draw\DrawHistoryPanelStack.mqh>
-#include <Mstng\Draw\DrawZigZagElliotAlertHistory.mqh>
-#include <Mstng\Draw\DrawZigZagElliotAlertList.mqh>
-#include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
-#include <Mstng\Draw\ElliotAlertObjectName.mqh>
-#include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
+#include <Mstng\Draw\Alert\DrawHistoryPanelStack.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotAlertHistory.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotAlertList.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
+#include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConditions.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>

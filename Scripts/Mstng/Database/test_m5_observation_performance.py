@@ -82,7 +82,7 @@ public class Fixture : Api {
         self.assertIn("this.insertRequests[slot].finish(isExecuted && this.saveParentWave)", dao)
 
     def test_row_cache_recovers_on_recreate_and_same_bar_changes(self):
-        draw = read(MST / "Draw/DrawH1ElliotObservationAllStatus.mqh")
+        draw = read(MST / "Draw/Observation/DrawH1ElliotObservationAllStatus.mqh")
         self.assertNotIn("fromStatus.getStatusCount(", draw)
         self.assertIn("this.rowInputs[i].detailReady = false;", draw)
         self.assertIn("this.rowInputs[i].qualityReady = false;", draw)

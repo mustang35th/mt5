@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_LAYER_CONTROLLER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_LAYER_CONTROLLER_MQH
 
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>

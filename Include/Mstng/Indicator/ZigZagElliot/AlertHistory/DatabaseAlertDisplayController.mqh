@@ -10,10 +10,10 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Draw\DrawZigZagElliotAlertMarkers.mqh>
-#include <Mstng\Draw\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotAlertMarkers.mqh>
+#include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>

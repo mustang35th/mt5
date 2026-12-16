@@ -7,7 +7,7 @@
 #ifndef MSTNG_ELLIOT_ANALYSIS_COMPLETION_MQH
 #define MSTNG_ELLIOT_ANALYSIS_COMPLETION_MQH
 
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarProcessingState.mqh>

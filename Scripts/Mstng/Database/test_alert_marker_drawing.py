@@ -29,7 +29,7 @@ def adapt(body):
 
 
 def alert_names_fixture():
-    source = (DRAW / 'ElliotAlertObjectName.mqh').read_text(encoding='utf-8-sig')
+    source = (DRAW / 'Alert/ElliotAlertObjectName.mqh').read_text(encoding='utf-8-sig')
     names = re.findall(r'const string ElliotAlertObjectName::(\w+) = ("[^"]+");', source)
     return ('public class ElliotAlertObjectName {'
             + ''.join(f'public const string {key}={value};' for key, value in names)
@@ -46,8 +46,8 @@ def alert_names_fixture():
 
 
 def fixture():
-    markers = (DRAW / 'DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
-    lines = (DRAW / 'DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
+    markers = (DRAW / 'Alert/DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
+    lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
     api = API.replace('public class MqlApi {', r'''
 public class MqlApi {
  public const int OBJ_VLINE=40,OBJ_TREND=41,OBJPROP_TIME=42,OBJPROP_PRICE=43,OBJPROP_STYLE=44,OBJPROP_WIDTH=45,

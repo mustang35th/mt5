@@ -8,7 +8,7 @@ from test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 class QuoteTests(unittest.TestCase):
     def test_price_cache_and_repair(self):
-        path = DIRECTORY.parents[1] / 'Draw/DrawBidAsk.mqh'
+        path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
         body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
         body = body.replace('ENUM_ANCHOR_POINT', 'int').replace('color ', 'int ')
         body = re.sub(r'(\w+) (\w+)\[(\d+)\];', r'\1[] \2=new \1[\3];', body)

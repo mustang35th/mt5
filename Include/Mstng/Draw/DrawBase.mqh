@@ -3,11 +3,12 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Draw\ElliotEndpointTimeResolver.mqh>
+#include <Mstng\Draw\Wave\ElliotEndpointTimeResolver.mqh>
 #include <Mstng\Util\UtilAll.mqh>
 
 /**

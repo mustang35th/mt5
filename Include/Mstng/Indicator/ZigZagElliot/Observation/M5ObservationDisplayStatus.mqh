@@ -8,7 +8,7 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_STATUS_MQH
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Draw\M5ObservationMarkerSymbol.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 
 /**
  * 保存観測の表示を解除し、再取得を待つ理由。

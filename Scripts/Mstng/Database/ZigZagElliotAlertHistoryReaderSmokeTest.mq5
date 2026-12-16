@@ -12,7 +12,7 @@
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Database\Service\ZigZagElliotAlertPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
-#include <Mstng\Draw\ElliotPanelAlertAdapter.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 

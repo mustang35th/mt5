@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.54"
@@ -54,14 +55,14 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
-#include <Mstng\Draw\ChartMouseMoveSubscription.mqh>
-#include <Mstng\Draw\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthLatestRankLabels.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankAndRibbon.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankPeriodLabel.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankReloadButton.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankSignalLabel.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankSourceLabel.mqh>
+#include <Mstng\Draw\Chart\ChartMouseMoveSubscription.mqh>
+#include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthLatestRankLabels.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankAndRibbon.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankPeriodLabel.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankReloadButton.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankSignalLabel.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankSourceLabel.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthPairRankPoint.mqh>

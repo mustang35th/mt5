@@ -45,7 +45,7 @@ class CorrectionOutputProfileTests(unittest.TestCase):
             'isJudgmentSnapshotValid', 'fromOriginal, fromJudgment, fromResult, fromCorrectionTimeFrame, fromJudgmentAlertText'))
         cls.mail = staticmethod(validator('Mail/Mail.mqh', 'isCorrectionMailValid',
             'fromSource, fromJudgment, fromCorrectionTimeFrame, fromAlertText'))
-        tooltip = method(source('Draw/DrawZigZagElliotLiveAlertTooltip.mqh'), 'apply')
+        tooltip = method(source('Draw/Alert/DrawZigZagElliotLiveAlertTooltip.mqh'), 'apply')
         start = tooltip.index('bool isM5Correction')
         end = tooltip.index('Elliot *original', start)
         cls.tooltip = staticmethod(translate_check(tooltip[start:end]+'return true;',

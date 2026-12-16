@@ -7,7 +7,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_ELLIOT_CORRECTION_VALIDATOR_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_ELLIOT_CORRECTION_VALIDATOR_MQH
 
-#include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**

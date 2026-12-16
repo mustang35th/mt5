@@ -8,9 +8,9 @@
 #define MSTNG_ZIGZAG_ELLIOT_DRAW_SCOPE_MQH
 
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawChartViewCache.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>

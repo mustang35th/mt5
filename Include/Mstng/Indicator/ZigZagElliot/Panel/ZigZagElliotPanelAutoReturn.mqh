@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_PANEL_AUTO_RETURN_MQH
 #define MSTNG_ZIGZAG_ELLIOT_PANEL_AUTO_RETURN_MQH
 
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>

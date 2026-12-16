@@ -13,7 +13,7 @@
 #property indicator_label1  "M5ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
-#include <Mstng\Draw\DrawH1ElliotObservationAllStatus.mqh>
+#include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>

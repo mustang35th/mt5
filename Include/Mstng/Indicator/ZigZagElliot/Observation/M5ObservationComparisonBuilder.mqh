@@ -9,7 +9,7 @@
 
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
-#include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
 /**

@@ -3,29 +3,30 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
-#include <Mstng\Draw\DrawBidAsk.mqh>
-#include <Mstng\Draw\DrawChartInfo.mqh>
-#include <Mstng\Draw\DrawElliot.mqh>
-#include <Mstng\Draw\DrawFiboExpansion.mqh>
-#include <Mstng\Draw\DrawHorizontalLine.mqh>
+#include <Mstng\Draw\Chart\DrawHorizontalLine.mqh>
+#include <Mstng\Draw\Chart\DrawRoundLines.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
-#include <Mstng\Draw\DrawRoundLines.mqh>
-#include <Mstng\Draw\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\DrawZigZag.mqh>
-#include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
-#include <Mstng\Draw\ElliotDrawOptions.mqh>
-#include <Mstng\Draw\ElliotWaveLabelFrameCache.mqh>
-#include <Mstng\Draw\ElliotWaveLabelTextCache.mqh>
-#include <Mstng\Draw\WaveDrawTiming.mqh>
+#include <Mstng\Draw\Info\DrawBidAsk.mqh>
+#include <Mstng\Draw\Info\DrawChartInfo.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Wave\DrawElliot.mqh>
+#include <Mstng\Draw\Wave\DrawFiboExpansion.mqh>
+#include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
+#include <Mstng\Draw\Wave\DrawZigZag.mqh>
+#include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
+#include <Mstng\Draw\Wave\ElliotWaveLabelFrameCache.mqh>
+#include <Mstng\Draw\Wave\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
+#include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Common\ExpertAdvisorBuySell.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorEma200.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorOscillator.mqh>
-#include <Mstng\Elliot\ElliotAll.mqh>
 
 #include <Mstng\Util\UtilAll.mqh>
 

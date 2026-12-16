@@ -8,7 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CONTROLLER_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
+#include <Mstng\Draw\Monitor\DrawZigZagElliotMonitor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAutoDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>

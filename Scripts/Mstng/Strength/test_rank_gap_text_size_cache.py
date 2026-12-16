@@ -10,7 +10,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 class TextSizeCacheTests(unittest.TestCase):
     def test_measurement_parity_context_changes_and_bounded_storage(self):
-        code = (ROOT / 'Include/Mstng/Draw/DrawTextSizeCache.mqh').read_text(encoding='utf-8-sig')
+        code = (ROOT / 'Include/Mstng/Draw/Cache/DrawTextSizeCache.mqh').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -79,7 +79,7 @@ public class Fixture : Api {
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
     def test_labels_measure_through_cache_and_relayout_on_context_change(self):
-        code = (ROOT / 'Include/Mstng/Draw/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
+        code = (ROOT / 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
         draw = method(code, 'draw')
         self.assertNotIn('TextGetSize(', code)
         self.assertEqual(draw.count('textSizeCache.getSize('), 2)

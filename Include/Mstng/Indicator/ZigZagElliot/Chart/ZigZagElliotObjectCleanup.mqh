@@ -8,11 +8,11 @@
 #define MSTNG_ZIGZAG_ELLIOT_OBJECT_CLEANUP_MQH
 
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawWaveObjectCache.mqh>
-#include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
-#include <Mstng\Draw\DrawZigZagLineCache.mqh>
-#include <Mstng\Draw\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotEntryLines.mqh>
+#include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
+#include <Mstng\Draw\Wave\DrawZigZagLineCache.mqh>
 
 /**
  * ZigZagElliotの起動中・終了時に残った所有オブジェクトを削除する。

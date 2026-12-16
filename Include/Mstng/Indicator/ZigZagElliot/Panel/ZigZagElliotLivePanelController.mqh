@@ -8,7 +8,7 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_LIVE_PANEL_CONTROLLER_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotLivePanelBuilder.mqh>

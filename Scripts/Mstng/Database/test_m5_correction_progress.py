@@ -10,7 +10,7 @@ from test_observation_writer_contract import body, CONTROLLER
 
 ROOT = Path(__file__).resolve().parents[3]
 STATUS = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionStatus.mqh'
-DRAW = ROOT / 'Include/Mstng/Draw/DrawH1ElliotObservationAllStatus.mqh'
+DRAW = ROOT / 'Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh'
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js required')

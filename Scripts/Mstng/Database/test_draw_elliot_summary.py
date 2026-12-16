@@ -9,11 +9,11 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 class SummaryTests(unittest.TestCase):
     def test_lazy_columns_and_visibility(self):
-        owner = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        owner = (DRAW / "Wave/DrawElliot.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("summary(fromSimpleDisplay)", owner)
         self.assertIn("this.summary.drawHeader(this.drawProperties)", method(owner, "setLabel"))
         self.assertIn("this.summary.drawRow(elliot, objY, this.drawProperties)", owner)
-        source = (DRAW / "DrawElliotSummary.mqh").read_text(encoding="utf-8-sig")
+        source = (DRAW / "Summary/DrawElliotSummary.mqh").read_text(encoding="utf-8-sig")
         ctor = method(source, "DrawElliotSummary")
         self.assertNotIn("addDrawPropertiesElliotList(", ctor)
         self.assertNotIn("prepareColumns(", ctor)

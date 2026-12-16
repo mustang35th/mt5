@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.14"
@@ -91,11 +92,11 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
-#include <Mstng\Draw\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthAllLatestRankLabels.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthAllRankSummaryLabel.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankPeriodLabel.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankSourceLabel.mqh>
+#include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthAllLatestRankLabels.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthAllRankSummaryLabel.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankPeriodLabel.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankSourceLabel.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>

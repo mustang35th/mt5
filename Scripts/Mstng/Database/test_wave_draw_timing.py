@@ -9,7 +9,7 @@ from test_zigzag_elliot_event_timing import API
 
 DRAW = DIRECTORY.parents[1] / 'Draw'
 STATS = DIRECTORY.parents[1] / 'Common/SlowOperationTimingStats.mqh'
-TIMING = DRAW / 'WaveDrawTiming.mqh'
+TIMING = DRAW / 'Wave/WaveDrawTiming.mqh'
 
 
 def timing_fixture(path, name, enum):

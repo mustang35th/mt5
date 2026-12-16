@@ -1,13 +1,16 @@
 ﻿//+------------------------------------------------------------------+
 //|                                              Ema200Indicator.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_EMA200_INDICATOR_MQH
 #define MSTNG_EMA200_INDICATOR_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawChartTextBounds.mqh>
+#include <Mstng\Draw\Cache\DrawChartTextBounds.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Indicator\Ema200Style.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 

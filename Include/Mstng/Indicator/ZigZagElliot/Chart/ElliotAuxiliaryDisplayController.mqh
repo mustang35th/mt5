@@ -8,7 +8,7 @@
 #define MSTNG_ZZE_ELLIOT_AUXILIARY_DISPLAY_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\Ema200Indicator.mqh>
 #include <Mstng\Indicator\GmmaIndicator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotJapanTimeAxisController.mqh>

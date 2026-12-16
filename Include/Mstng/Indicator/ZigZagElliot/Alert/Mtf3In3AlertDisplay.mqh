@@ -9,9 +9,9 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
-#include <Mstng\Draw\DrawZigZagElliotEntryLines.mqh>
-#include <Mstng\Draw\DrawZigZagElliotLiveAlertTooltip.mqh>
-#include <Mstng\Draw\ElliotAlertObjectName.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotEntryLines.mqh>
+#include <Mstng\Draw\Alert\DrawZigZagElliotLiveAlertTooltip.mqh>
+#include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>

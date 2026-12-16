@@ -3,14 +3,15 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Draw\ElliotPanelH4RangeReference.mqh>
-#include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
-#include <Mstng\Draw\ElliotTableFormatter.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelH4RangeReference.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelParentAdapter.mqh>
+#include <Mstng\Draw\Panel\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\AbstractExpertAdvisor.mqh>
 #include <Mstng\Mail\Ema200DistanceMailPolicy.mqh>

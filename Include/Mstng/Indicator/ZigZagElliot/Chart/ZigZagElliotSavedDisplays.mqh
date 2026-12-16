@@ -8,7 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_SAVED_DISPLAYS_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotLayerController.mqh>

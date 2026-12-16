@@ -7,8 +7,8 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_PANEL_INTERACTION_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_PANEL_INTERACTION_MQH
 
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>

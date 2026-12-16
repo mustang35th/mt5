@@ -16,12 +16,12 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Draw.mqh>
-#include <Mstng\Draw\DrawElliotButtons.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Draw\DrawProcessingTime.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
-#include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
-#include <Mstng\Draw\WaveDrawTiming.mqh>
+#include <Mstng\Draw\Info\DrawProcessingTime.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
+#include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAuxiliaryDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartViewState.mqh>

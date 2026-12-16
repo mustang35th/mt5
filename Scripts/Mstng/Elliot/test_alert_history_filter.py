@@ -59,7 +59,7 @@ public class Controller : MqlApi {
 
 class AlertHistoryFilterTests(unittest.TestCase):
     def test_list_page_navigation_validates_input_and_only_rows_select_alerts(self):
-        source = (ROOT / 'Include/Mstng/Draw/DrawZigZagElliotAlertList.mqh').read_text(encoding='utf-8-sig')
+        source = (ROOT / 'Include/Mstng/Draw/Alert/DrawZigZagElliotAlertList.mqh').read_text(encoding='utf-8-sig')
         bodies = ''
         for signature, name in (
                 ('int getPageCount()', 'getPageCount'),

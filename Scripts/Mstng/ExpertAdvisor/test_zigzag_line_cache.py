@@ -5,7 +5,7 @@ import unittest
 from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
 from test_wave_object_cache import with_check_schedule
 
-PATH = ROOT / 'Include/Mstng/Draw/DrawZigZagLineCache.mqh'
+PATH = ROOT / 'Include/Mstng/Draw/Wave/DrawZigZagLineCache.mqh'
 
 
 class ZigZagLineCacheTests(unittest.TestCase):
@@ -137,7 +137,7 @@ public class Lines : Api {
  int getLineColor(bool buy,bool upper){return (buy?1:2)+(upper?4:0);}
 '''
         draw = PATH.with_name('DrawZigZag.mqh').read_text(encoding='utf-8-sig')
-        base = PATH.with_name('DrawBase.mqh').read_text(encoding='utf-8-sig')
+        base = (PATH.parents[1] / 'DrawBase.mqh').read_text(encoding='utf-8-sig')
         resolver = PATH.with_name('ElliotEndpointTimeResolver.mqh').read_text(encoding='utf-8-sig')
         for file, name, signature in (
             (draw, 'invalidateHistory', 'void invalidateHistory()'),

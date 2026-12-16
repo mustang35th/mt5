@@ -10,7 +10,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 class LabelCandidateTests(unittest.TestCase):
     def test_placement_parity_and_narrowed_checks(self):
-        code = (ROOT / 'Include/Mstng/Draw/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
+        code = (ROOT / 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapLabels.mqh').read_text(encoding='utf-8-sig')
 
         def wrap(name, signature):
             body = method(code, name)

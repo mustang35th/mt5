@@ -7,8 +7,8 @@
 #ifndef MSTNG_ZZE_ELLIOT_PANEL_DISPLAY_STATE_MQH
 #define MSTNG_ZZE_ELLIOT_PANEL_DISPLAY_STATE_MQH
 
-#include <Mstng\Draw\DrawElliotButtons.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 
 /**
  * 共通パネル接続中はパネルの状態を参照し、未接続時は通常表の表示状態を保持する。

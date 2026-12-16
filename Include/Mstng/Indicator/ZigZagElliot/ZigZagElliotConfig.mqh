@@ -11,7 +11,7 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CONFIG_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>
-#include <Mstng\Draw\ElliotParentDisplayRange.mqh>
+#include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 #include <Mstng\ExpertAdvisor\H1DirectionAlignmentMode.mqh>
 #include <Mstng\ExpertAdvisor\H1Ema200ConfirmationMode.mqh>
 #include <Mstng\ExpertAdvisor\H1W1ConfirmationMode.mqh>

@@ -24,7 +24,7 @@ public class Api {
 
 
 def draw_timing_class():
-    timing = csharp_class(DIRECTORY.parents[1] / 'Draw/M5ObservationDrawTiming.mqh', 'M5ObservationDrawTiming')
+    timing = csharp_class(DIRECTORY.parents[1] / 'Draw/Observation/M5ObservationDrawTiming.mqh', 'M5ObservationDrawTiming')
     timing = timing.replace('M5ObservationDrawPhase', 'int')
     timing = timing.replace('ulong elapsed[markerPhaseCount];', 'ulong[] elapsed=new ulong[markerPhaseCount];')
     timing = timing.replace('M5ObservationDrawTiming *', 'M5ObservationDrawTiming ').replace('NULL', 'null')

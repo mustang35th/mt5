@@ -60,7 +60,7 @@ public class Fixture {
         self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
 
     def test_button_state_and_appearance_updates(self):
-        source = (ROOT / 'Include/Mstng/Draw/DrawElliotButtons.mqh').read_text(encoding='utf-8-sig')
+        source = (ROOT / 'Include/Mstng/Draw/Summary/DrawElliotButtons.mqh').read_text(encoding='utf-8-sig')
         methods = ''
         for name, signature in {
             'updateElliotInfoButton': 'void updateElliotInfoButton(bool fromVisible)',

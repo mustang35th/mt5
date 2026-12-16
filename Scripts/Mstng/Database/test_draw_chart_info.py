@@ -12,7 +12,7 @@ DRAW = ROOT / "Include/Mstng/Draw"
 def production(name):
     if name == "UpdateTimingStats":
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
-    body = csharp_class(DRAW / (name + ".mqh"), name)
+    body = csharp_class(DRAW / "Info" / (name + ".mqh"), name)
     body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
     body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
@@ -26,7 +26,7 @@ def production(name):
 
 
 def exercise(program, classes=()):
-    source = (DRAW / "DrawInfoLabels.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Info/DrawInfoLabels.mqh").read_text(encoding="utf-8-sig")
     fields = re.search(r"enum ElliotInfoLabelIndex\s*\{([^}]+)\}", source)[1].split(",")
     slots = ",".join(f"{key.strip()}={i}" for i, key in enumerate(fields))
     fixture = r"""
@@ -213,7 +213,7 @@ class ChartInfoTests(unittest.TestCase):
 """))
 
     def test_label_slots(self):
-        source = (DRAW / "DrawInfoLabels.mqh").read_text(encoding="utf-8-sig")
+        source = (DRAW / "Info/DrawInfoLabels.mqh").read_text(encoding="utf-8-sig")
         names = re.search(r"enum ElliotInfoLabelIndex\s*\{([^}]+)\}", source)[1]
         self.assertEqual([x.strip() for x in names.split(",")], [
             "infoJst", "infoServer", "infoExecTime", "infoSymbolPrefix",
@@ -225,9 +225,9 @@ class ChartInfoTests(unittest.TestCase):
         for field in ("infoLabelReady", "infoLabelTexts", "infoLabelTooltips"):
             self.assertIn(field + "[infoLabelCount]", source)
         for name in ("DrawTodayRate", "DrawTradeTime", "DrawUpdateTiming", "DrawSymbolName"):
-            source = (DRAW / (name + ".mqh")).read_text(encoding="utf-8-sig")
+            source = (DRAW / "Info" / (name + ".mqh")).read_text(encoding="utf-8-sig")
             self.assertNotRegex(source, r"fromLabels\.update\(\d+")
-        source = (DRAW / "DrawSymbolName.mqh").read_text(encoding="utf-8-sig")
+        source = (DRAW / "Info/DrawSymbolName.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("{infoSymbolPrefix, infoSymbolBase, infoSymbolQuote, infoSymbolSuffix}", source)
 
 

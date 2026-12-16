@@ -13,7 +13,7 @@ def direct_view_reads(source):
 
 def chart_view_fixture():
     from test_elliot_panel import DRAW, scoped_class_fixture
-    source = (DRAW / 'DrawChartViewCache.mqh').read_text(encoding='utf-8-sig')
+    source = (DRAW / 'Cache/DrawChartViewCache.mqh').read_text(encoding='utf-8-sig')
     source = re.sub(r'ENUM_CHART_PROPERTY_(INTEGER|DOUBLE)', 'int', source)
     source = source.replace('long &fromValue', 'out long fromValue').replace('double &fromValue', 'out double fromValue')
     source = re.sub(r', fromWindow, (value|fromValue)\)', r', fromWindow, out \1)', source)

@@ -1,13 +1,14 @@
 ﻿//+------------------------------------------------------------------+
-//|                         M15ElliotAlignmentDrawSmokeTest.mq5        |
+//|                              M15ElliotAlignmentDrawSmokeTest.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 
-#include <Mstng\Draw\DrawAlignedElliotAllList.mqh>
+#include <Mstng\Draw\Summary\DrawAlignedElliotAllList.mqh>
 
 /** 失敗した検証件数。 */
 int failureCount = 0;

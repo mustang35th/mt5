@@ -46,7 +46,7 @@ def notification_fixture(analyzer):
 
 
 def warning_adapter_fixture():
-    source = (BASE / "Draw/ElliotPanelH1RangeWarningAdapter.mqh").read_text(encoding="utf-8-sig")
+    source = (BASE / "Draw/Panel/ElliotPanelH1RangeWarningAdapter.mqh").read_text(encoding="utf-8-sig")
     result = "public class ElliotPanelH1RangeWarningAdapter : MqlApi {\n"
     result += "const double EMPTY_VALUE=double.MaxValue;static double MathAbs(double value){return Math.Abs(value);}static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}\n"
     for name in ("apply", "applyRemaining"):

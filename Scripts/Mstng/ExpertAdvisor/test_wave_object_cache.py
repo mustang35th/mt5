@@ -8,7 +8,7 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 
 def with_check_schedule(source):
-    schedule = (DRAW / "DrawObjectCheckSchedule.mqh").read_text(encoding="utf-8-sig")
+    schedule = (DRAW / "Cache/DrawObjectCheckSchedule.mqh").read_text(encoding="utf-8-sig")
     body = class_fixture(schedule, "DrawObjectCheckSchedule").replace(" : MqlApi", " : Api")
     body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
     return source + body
@@ -99,7 +99,7 @@ public class Api {
 
 
 def fixture():
-    text = (DRAW / "DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
+    text = (DRAW / "Wave/DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
     fields = text[text.index("struct DrawWaveObjectValue"):text.index("class DrawWaveObjectCache")]
     value = "public struct DrawWaveObjectValue {\n"
     for kind, name in re.findall(r"^\s*(\w+) (\w+);", fields, re.M):

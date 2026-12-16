@@ -132,7 +132,7 @@ public class Fixture {
     def test_builder_copies_only_same_evaluation_and_reader_rejects_other_bar(self):
         builder = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
         live = (BASE / 'Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelBuilder.mqh').read_text(encoding='utf-8-sig')
-        pair = (BASE / 'Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
+        pair = (BASE / 'Draw/Panel/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
         body = panel.syntax(method(builder, 'build'))
         body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)
         helpers = ''

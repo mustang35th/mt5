@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
 
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>

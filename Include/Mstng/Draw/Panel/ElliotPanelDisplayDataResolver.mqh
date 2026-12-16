@@ -1,0 +1,79 @@
+﻿//+------------------------------------------------------------------+
+//|                               ElliotPanelDisplayDataResolver.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_ELLIOT_PANEL_DISPLAY_DATA_RESOLVER_MQH
+#define MSTNG_DRAW_ELLIOT_PANEL_DISPLAY_DATA_RESOLVER_MQH
+
+#include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelData.mqh>
+
+/**
+ * 波動パネルへ渡す表示値を選択する。比較元の保存データや操作状態は変更しない。
+ */
+class ElliotPanelDisplayDataResolver {
+public:
+    /**
+     * 比較可能なときだけ判定時点の元または補正後を選択する。
+     */
+    static ElliotPanelData resolveLive(const ElliotPanelData &fromLive,
+            const ElliotPanelComparisonData &fromComparison, const ENUM_ELLIOT_PANEL_ANALYSIS_MODE fromMode) {
+        if (fromComparison.available && fromMode == ELLIOT_PANEL_ANALYSIS_ORIGINAL) {
+            return fromComparison.original;
+        }
+
+        if (fromComparison.available && fromMode == ELLIOT_PANEL_ANALYSIS_CORRECTED) {
+            return fromComparison.corrected;
+        }
+
+        return fromLive;
+    }
+
+    /**
+     * 保存時刻・移動条件は選択した保存観測から引き継ぎ、対応する比較の波動だけを使う。
+     */
+    static ElliotPanelData resolveSaved(const ElliotPanelData &fromSaved,
+            const ElliotPanelComparisonData &fromComparison, const bool fromHasComparison,
+            const bool fromCorrected) {
+        if (!fromHasComparison) {
+            return fromSaved;
+        }
+
+        ElliotPanelData data;
+        if (fromComparison.available) {
+            if (fromCorrected) {
+                data = fromComparison.corrected;
+            } else {
+                data = fromComparison.original;
+            }
+
+            if (fromSaved.rowCount == 5) {
+                data.limitToH1();
+            }
+        } else {
+            data = fromSaved;
+        }
+
+        data.title = "保存：元";
+        if (fromCorrected && fromComparison.available) {
+            data.title = "保存：補正後";
+        }
+
+        data.savedTime = fromSaved.savedTime;
+        data.savedAlertId = 0;
+        data.allowLive = true;
+        data.alternateLabel = "";
+        data.canPrevious = fromSaved.canPrevious;
+        data.canNext = fromSaved.canNext;
+        data.headerTime = fromSaved.headerTime;
+        data.metadata = fromSaved.metadata;
+        data.status = fromComparison.reason;
+        data.hint = fromSaved.hint + " / " + fromComparison.reason;
+
+        return data;
+    }
+};
+
+#endif // MSTNG_DRAW_ELLIOT_PANEL_DISPLAY_DATA_RESOLVER_MQH

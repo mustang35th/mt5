@@ -59,7 +59,7 @@ def capture_methods():
 
 def panel_jpy_fixture():
     from test_elliot_panel import syntax
-    source = (BASE / "Draw/ElliotPanelJpyAdapter.mqh").read_text(encoding="utf-8-sig")
+    source = (BASE / "Draw/Panel/ElliotPanelJpyAdapter.mqh").read_text(encoding="utf-8-sig")
     body = syntax(method(source, "apply")).replace(", converted)", ", ref converted)")
     return "public class ElliotPanelJpyAdapter : MqlApi { public static void apply(JpyPipConversion fromConversion,ElliotPanelData fromData,bool fromSaved=true) {" + body + "}}\n"
 

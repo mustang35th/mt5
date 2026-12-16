@@ -9,7 +9,7 @@
 
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCacheState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationComparisonBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationReadSource.mqh>

@@ -1,11 +1,14 @@
 ﻿//+------------------------------------------------------------------+
-//|                    ZigZagElliotCorrectionHistoryController.mqh     |
+//|                      ZigZagElliotCorrectionHistoryController.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CORRECTION_HISTORY_CONTROLLER_MQH
 #define MSTNG_CORRECTION_HISTORY_CONTROLLER_MQH
 
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
-#include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

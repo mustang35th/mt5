@@ -12,12 +12,12 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 
 def label_cache_fixture():
-    source = (DRAW / "ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
-    index = (DRAW / "ElliotLabelPositionIndex.mqh").read_text(encoding="utf-8-sig")
-    scale = (DRAW / "ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
+    source = (DRAW / "Wave/ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
+    index = (DRAW / "Wave/ElliotLabelPositionIndex.mqh").read_text(encoding="utf-8-sig")
+    scale = (DRAW / "Wave/ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
     source = source.replace("NULL", "null")
     scale = scale.replace("NULL", "null")
-    rows = (DRAW / "ElliotLabelRowPriceCache.mqh").read_text(encoding="utf-8-sig")
+    rows = (DRAW / "Wave/ElliotLabelRowPriceCache.mqh").read_text(encoding="utf-8-sig")
     row_methods = extracted_methods(rows, ("clear", "begin", "slotFor", "tryRowPrice", "store", "canReuseRow"))
     row_methods = row_methods.replace("ElliotLabelPriceScale ", "PriceScale ").replace("WaveDrawTiming *", "WaveDrawTiming ")
     row_methods = row_methods.replace("double fromPrice) {", "ref double fromPrice) {").replace("NULL", "null")
@@ -25,7 +25,7 @@ def label_cache_fixture():
         "reset", "first", "nextCandidate", "markUsed", "retainFrame", "allocate", "rebuildIndex", "bucket", "link")).replace("ENUM_TIMEFRAMES", "int")
     prepare = direct_view_reads(method(source, "begin"))
     prepare = prepare.replace("ElliotLabelViewDiagnostics diagnostics;", "var diagnostics=new ViewDiagnostics();")
-    diagnostics = (DRAW / "ElliotLabelViewDiagnostics.mqh").read_text(encoding="utf-8-sig")
+    diagnostics = (DRAW / "Wave/ElliotLabelViewDiagnostics.mqh").read_text(encoding="utf-8-sig")
     view_change = extracted_methods(diagnostics, ("capture", "recordViewChange"))
     view_change = view_change.replace("getPriceRange(this.previousMinimum, this.previousMaximum)",
                                       "getPriceRange(ref this.previousMinimum, ref this.previousMaximum)")
@@ -132,8 +132,8 @@ public class LabelPositions : Chart {
 class ElliotLabelLayoutTests(unittest.TestCase):
     def run_layout(self, checks):
         """Build a fresh chart and counters for each independent set of assertions."""
-        source = (DRAW / "DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
-        draw = (DRAW / "ElliotWaveLabelPosition.mqh").read_text(encoding="utf-8-sig")
+        source = (DRAW / "Cache/DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
+        draw = (DRAW / "Wave/ElliotWaveLabelPosition.mqh").read_text(encoding="utf-8-sig")
         point = method(source, "loadPoint").replace("this.pointX, this.pointY)", "out this.pointX, out this.pointY)")
         point = point.replace("NULL", "null").replace("this.pointX, this.pointY, this.pointIndex, this.labelTimeFrame)",
                                                        "ref this.pointX, ref this.pointY, ref this.pointIndex, this.labelTimeFrame)")
@@ -600,11 +600,11 @@ public class Fixture : Chart {
 ''')
 
     def test_production_draw_preserves_original_higher_to_current_order(self):
-        source = (DRAW / "DrawElliot.mqh").read_text(encoding="utf-8-sig")
+        source = (DRAW / "Wave/DrawElliot.mqh").read_text(encoding="utf-8-sig")
         body = method(source, "draw").replace("::", ".").replace("NULL", "null")
         body = body.replace("Elliot *elliot", "Elliot elliot")
         body = body.replace("ElliotWaveFrameLayout layout;", "var layout=new ElliotWaveFrameLayout();")
-        frame = (DRAW / "ElliotWaveFrameLayout.mqh").read_text(encoding="utf-8-sig")
+        frame = (DRAW / "Wave/ElliotWaveFrameLayout.mqh").read_text(encoding="utf-8-sig")
         resolve = method(frame, "resolveHigherCount").replace("NULL", "null")
         program = r'''
 using System.Collections.Generic;

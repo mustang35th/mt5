@@ -7,7 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
 #define MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
 
-#include <Mstng\Draw\M5ObservationDrawTiming.mqh>
+#include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
 
 /**
  * 保存観測更新の重ならない計測区間を表す。

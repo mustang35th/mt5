@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                           CurrencyStrengthRankDeltaHistory.mq5   |
+//|                             CurrencyStrengthRankDeltaHistory.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.26"
@@ -24,13 +25,13 @@
 #property indicator_label5  "Quote Rank"
 #property indicator_type5   DRAW_NONE
 
-#include <Mstng\Draw\ChartRedrawRequest.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankDeltaCleanup.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankDeltaPanel.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankGapCoordinates.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankGapFill.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankGapLabels.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankGapSchedule.mqh>
+#include <Mstng\Draw\Chart\ChartRedrawRequest.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankDeltaCleanup.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankDeltaPanel.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapCoordinates.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapFill.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapLabels.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankGapSchedule.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthRankDatabaseProfile.mqh>

@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.38"
@@ -15,14 +16,14 @@
 #include <Mstng\Calendar\EconomicCalendarSchedule.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyPersistenceService.mqh>
-#include <Mstng\Draw\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthDailyRangeList.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthEntryCandidateList.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthList.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRankComparison.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthRegionRankComparison.mqh>
-#include <Mstng\Draw\DrawCurrencyStrengthSnapshotHeader.mqh>
-#include <Mstng\Draw\DrawEconomicCalendarSchedule.mqh>
+#include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Info\DrawEconomicCalendarSchedule.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthDailyRangeList.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthEntryCandidateList.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthList.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRankComparison.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthRegionRankComparison.mqh>
+#include <Mstng\Draw\Strength\DrawCurrencyStrengthSnapshotHeader.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>

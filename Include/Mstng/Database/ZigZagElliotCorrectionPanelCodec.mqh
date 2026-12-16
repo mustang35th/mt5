@@ -1,10 +1,13 @@
 ﻿//+------------------------------------------------------------------+
-//|                         ZigZagElliotCorrectionPanelCodec.mqh      |
+//|                             ZigZagElliotCorrectionPanelCodec.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CORRECTION_PANEL_CODEC_MQH
 #define MSTNG_CORRECTION_PANEL_CODEC_MQH
 
-#include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 
 /**
  * 検証時点の波動パネルを版付きの長さ指定文字列へ固定する。

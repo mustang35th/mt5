@@ -9,7 +9,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 class ScrollScheduleTests(unittest.TestCase):
     def test_bursts_continuous_scroll_final_frame_reload_and_tester(self):
-        schedule = (ROOT / 'Include/Mstng/Draw/DrawCurrencyStrengthRankGapSchedule.mqh').read_text(encoding='utf-8-sig')
+        schedule = (ROOT / 'Include/Mstng/Draw/Strength/DrawCurrencyStrengthRankGapSchedule.mqh').read_text(encoding='utf-8-sig')
         indicator = (ROOT / 'Indicators/CurrencyStrengthRankDeltaHistory.mq5').read_text(encoding='utf-8-sig')
         source = r'''
 using System;

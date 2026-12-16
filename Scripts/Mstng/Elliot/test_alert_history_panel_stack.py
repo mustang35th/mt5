@@ -10,7 +10,7 @@ from test_elliot_history_readiness import ROOT, class_fixture, run_csharp
 
 
 def fixture():
-    source = (ROOT / 'Include/Mstng/Draw/DrawHistoryPanelStack.mqh').read_text(encoding='utf-8-sig')
+    source = (ROOT / 'Include/Mstng/Draw/Alert/DrawHistoryPanelStack.mqh').read_text(encoding='utf-8-sig')
     constants = sorted(set(re.findall(r'\bOBJ(?:PROP)?_\w+', source)))
     declarations = ','.join(f'{name}={index + 1}' for index, name in enumerate(constants))
     source = re.sub(r'\bENUM_OBJECT(?:_PROPERTY_INTEGER)?\b', 'int', source)

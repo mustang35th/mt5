@@ -21,7 +21,7 @@ class H1ListD1WiringTests(unittest.TestCase):
             "indicator": "Indicators/ZigZagElliotList.mq5",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh",
             "decision": "Include/Mstng/Elliot/ElliotDirectionAlignmentDecision.mqh",
-            "drawer": "Include/Mstng/Draw/DrawAlignedElliotAllList.mqh",
+            "drawer": "Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh",
         }
         for name, path in paths.items():
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))
