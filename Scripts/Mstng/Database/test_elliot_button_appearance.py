@@ -7,8 +7,8 @@ from test_m5_observation_history_reader import ROOT, extracted_methods, method, 
 
 class ElliotButtonAppearanceTests(unittest.TestCase):
     def test_chart_toggles_follow_panel_even_after_external_change(self):
-        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
-        state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotPanelDisplayState.mqh').read_text(encoding='utf-8-sig')
+        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Panel/ElliotPanelDisplayState.mqh').read_text(encoding='utf-8-sig')
         display = extracted_methods(state, ('reset', 'setPanel', 'shouldDrawTable', 'isElliotInfoVisible',
                                             'isElliotInfoSimple', 'syncButtons', 'onButtonClick'))
         display = display.replace('DrawElliotPanel *', 'Fixture ').replace('DrawElliotButtons ', 'Fixture ').replace('NULL', 'null')

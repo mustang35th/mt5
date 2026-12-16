@@ -7,8 +7,8 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_TIMER_MANAGER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_TIMER_MANAGER_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
 
 /**

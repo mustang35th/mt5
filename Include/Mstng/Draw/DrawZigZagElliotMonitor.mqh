@@ -16,7 +16,7 @@
 #include <Mstng\Draw\MonitorTimeFormatter.mqh>
 #include <Mstng\Draw\MonitorWaveFormatter.mqh>
 #include <Mstng\Draw\ZigZagElliotMonitorLayout.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSort.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>

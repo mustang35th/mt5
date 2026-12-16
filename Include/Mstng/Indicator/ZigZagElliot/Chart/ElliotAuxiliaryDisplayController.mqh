@@ -11,8 +11,8 @@
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Indicator\Ema200Indicator.mqh>
 #include <Mstng\Indicator\GmmaIndicator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotJapanTimeAxisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotJapanTimeAxisController.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 
 /**

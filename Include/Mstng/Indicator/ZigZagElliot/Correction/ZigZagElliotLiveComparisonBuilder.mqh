@@ -8,8 +8,8 @@
 #define MSTNG_ZIGZAG_ELLIOT_LIVE_COMPARISON_BUILDER_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Correction\ElliotCorrectionValidator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotLivePanelBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotJudgmentResult.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelBuilder.mqh>
 
 /**
  * 既存判定が生成した補正分析から、元・補正後のパネルを同時点の値で構築する。

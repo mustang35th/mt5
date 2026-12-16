@@ -8,8 +8,8 @@
 #define MSTNG_ELLIOT_NEW_BAR_EXECUTOR_MQH
 
 #include <Mstng\Common\JpyPipConversion.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotAlertExecutionResult.mqh>

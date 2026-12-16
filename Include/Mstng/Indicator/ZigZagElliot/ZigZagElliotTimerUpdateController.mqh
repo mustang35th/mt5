@@ -9,15 +9,15 @@
 
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartEventController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisSchedule.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotChartEventController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
 
 /**
  * 通常タイマーの補助表示・状態表示と計測確定を担当し、分析の実行判定は呼び出し元に残す。

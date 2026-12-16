@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZZE_ALERT_EXECUTION_RESULT_MQH
 #define MSTNG_ZZE_ALERT_EXECUTION_RESULT_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 
 /**
  * 1回のアラート判定からチャートへ渡す背景と再試行の判断材料。

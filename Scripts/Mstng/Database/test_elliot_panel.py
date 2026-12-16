@@ -41,7 +41,7 @@ def syntax(source):
 
 
 def draw_scope_source():
-    return (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotDrawScope.mqh").read_text(encoding="utf-8-sig")
+    return (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotDrawScope.mqh").read_text(encoding="utf-8-sig")
 
 
 def scoped_class_fixture(source, name):
@@ -73,7 +73,7 @@ def scoped_class_fixture(source, name):
 
 def saved_display_fixture(*signatures):
     """Run the saved-display entry points against each controller fixture's dependencies."""
-    saved = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+    saved = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
     result = ""
     for signature in signatures:
         name = signature.split("(")[0].split()[-1]
@@ -83,7 +83,7 @@ def saved_display_fixture(*signatures):
 
 def chart_change_layers_fixture(band_type, strength_type, panel_type):
     """Exercise the production layer order with the caller's chart doubles."""
-    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotLayerController.mqh").read_text(encoding="utf-8-sig")
+    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh").read_text(encoding="utf-8-sig")
     return (f"void prepareChartChange({band_type} fromBand,bool fromPending,{strength_type} fromStrength){{"
             + syntax(method(source, "prepareChartChange")) + "}\n"
             + f"bool restoreAfterChartChange(bool fromNeedsRedraw,object fromAlerts,{strength_type} fromStrength,{panel_type} fromPanel){{"
@@ -94,7 +94,7 @@ def chart_change_layers_fixture(band_type, strength_type, panel_type):
 
 def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False):
     """Exercise the chart event methods with the caller's existing MT5 doubles."""
-    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotChartEventController.mqh"
+    path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotChartEventController.mqh"
     source = path.read_text(encoding="utf-8-sig")
     names = ["completeRedraw"]
     if band:
@@ -854,7 +854,7 @@ public class LayoutFixture : MqlApi {
         handlers += "bool processChartChange(bool fromDeferWaves=false){" + change + "}\n"
         body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                             "using(ZigZagElliotDrawBatch drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
-        interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
+        interaction = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Panel/ZigZagElliotPanelInteraction.mqh").read_text(encoding="utf-8-sig")
         interaction_fixture = "public class ZigZagElliotPanelInteraction : MqlApi {"
         for name, signature in (
             ("onObjectClick", "bool onObjectClick(string fromObjectName,DrawElliotPanel fromPanel,EventDependency fromDatabaseAlerts,EventDependency fromObservations,EventDependency fromChart)"),

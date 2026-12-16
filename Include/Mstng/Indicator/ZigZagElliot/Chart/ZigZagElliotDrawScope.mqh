@@ -11,7 +11,7 @@
 #include <Mstng\Draw\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 

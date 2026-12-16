@@ -8,7 +8,7 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 
 def idle_fixture():
-    source = (DIRECTORY / "ElliotPanelIdleReturn.mqh").read_text(encoding="utf-8-sig")
+    source = (DIRECTORY / "Panel/ElliotPanelIdleReturn.mqh").read_text(encoding="utf-8-sig")
     result = "public class ElliotPanelIdleReturn { bool active; ulong lastInteractionTick;"
     for name, signature in (
         ("reset", "void reset()"),
@@ -20,7 +20,7 @@ def idle_fixture():
 
 
 def auto_return_fixture():
-    source = (DIRECTORY / "ZigZagElliotPanelAutoReturn.mqh").read_text(encoding="utf-8-sig")
+    source = (DIRECTORY / "Panel/ZigZagElliotPanelAutoReturn.mqh").read_text(encoding="utf-8-sig")
     result = "public class ZigZagElliotPanelAutoReturn { ElliotPanelIdleReturn idle=new ElliotPanelIdleReturn();"
     for name, signature in (
         ("reset", "void reset()"),

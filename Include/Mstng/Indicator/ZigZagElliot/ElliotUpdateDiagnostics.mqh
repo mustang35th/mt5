@@ -9,9 +9,9 @@
 
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotBarProcessingState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotHistoryReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotUpdateResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>

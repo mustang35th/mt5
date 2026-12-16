@@ -62,7 +62,7 @@ class H1RangeWarningTests(unittest.TestCase):
         load = method(policy, "load")
         resolve = syntax(method(indicator, "resolveH1RangeWarningMode")).replace(
             "ZigZagElliotEntryPolicy policy;", "var policy = new ZigZagElliotEntryPolicy();")
-        builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
+        builder = (BASE / "Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
         body = syntax(method(builder, "build"))
         warning = syntax(method(builder, "applyRangeWarning")).replace("H1RangeWarning warning;", "H1RangeWarning warning=new H1RangeWarning();")
         source = r'''

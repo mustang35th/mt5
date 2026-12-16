@@ -10,7 +10,7 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 class ObjectCleanupTests(unittest.TestCase):
     def test_retry_until_both_owners_are_checked(self):
-        cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
         source = r'''
 public class Cleanup {
  bool pending,alerts,panels;
@@ -32,7 +32,7 @@ public class Cleanup {
         self.assertEqual("APAPAPBQ", run_csharp(source, "(New-Object Cleanup).Run()").strip())
 
     def test_saved_displays_rollback_and_panel_ownership(self):
-        saved = (DIRECTORY / "ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", method(controller, "connectElliotPanel"))
         source = r'''
@@ -108,7 +108,7 @@ public class Fixture {
         timer = (DIRECTORY / "ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
         stop = method(timer, "stop").replace("fromRedraw", "this.chartRedrawSchedule")
         stop = stop.replace("this.batchingEnabled", "this.chartChangeBatchingEnabled")
-        saved = (DIRECTORY / "ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
         factory = (DIRECTORY / "ZigZagElliotControllerFactory.mqh").read_text(encoding="utf-8-sig")
         body = method(controller, "destroy").replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
         body = body.replace("this.savedDisplays.release();", method(saved, "release"))
@@ -176,7 +176,7 @@ public class Fixture {
         ))
 
     def test_owned_objects_removed_without_expanding_prefix_or_subwindow(self):
-        cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
         body = method(cleanup, "clear").replace("::", ".")
         body = re.sub(r"string (\w+)\[\]", r"string[] \1", body)
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
@@ -239,7 +239,7 @@ public class Fixture : Api {
         self.assertIn("OK", run_csharp(source + alert_names_fixture(), "(New-Object Fixture).Run()"))
 
     def test_orphan_panels_keep_live_instances_and_retry_api_failures(self):
-        cleanup = (DIRECTORY / "ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
         def adapted(name):
             body = method(cleanup, name).replace("::", ".")
             return body.replace("ENUM_OBJECT", "int").replace("ushort character", "char character")

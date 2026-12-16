@@ -10,14 +10,14 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotLayerController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelAutoReturn.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelAutoReturn.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

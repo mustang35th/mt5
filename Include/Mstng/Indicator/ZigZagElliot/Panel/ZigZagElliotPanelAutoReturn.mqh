@@ -8,11 +8,11 @@
 #define MSTNG_ZIGZAG_ELLIOT_PANEL_AUTO_RETURN_MQH
 
 #include <Mstng\Draw\DrawElliotPanel.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotPanelIdleReturn.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\M5ObservationDisplayController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotPanelInteraction.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelIdleReturn.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelInteraction.mqh>
 
 /**
  * 保存パネルの操作と現在表示への自動復帰を管理する。

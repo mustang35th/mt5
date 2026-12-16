@@ -7,8 +7,8 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_SOURCE_MQH
 #define MSTNG_M5_OBSERVATION_READ_SOURCE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDisplaySource.mqh>
 
 /**
  * 1回の観測読込に使用する参照先。設定Runと前回解決したRunを区別する。

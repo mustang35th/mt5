@@ -12,7 +12,7 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 
 
 def schedule_fixture():
-    source = (DIRECTORY / "ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
+    source = (DIRECTORY / "Chart/ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
     result = "public class ElliotTimerTasks {public bool timerUpdateDue,chartChangeDue;}\n"
     result += "public class ElliotChartRedrawSchedule { bool pending;ulong pendingSince,lastTimerUpdate;\n"
     for name, signature in (
@@ -27,9 +27,9 @@ def schedule_fixture():
 
 class ChartRedrawScheduleTests(unittest.TestCase):
     def test_view_changes_and_failed_capture_keep_last_valid_state(self):
-        state = (DIRECTORY / "ElliotChartViewState.mqh").read_text(encoding="utf-8-sig")
-        auxiliary = (DIRECTORY / "ElliotAuxiliaryDisplayController.mqh").read_text(encoding="utf-8-sig")
-        chart = (DIRECTORY / "ElliotChartController.mqh").read_text(encoding="utf-8-sig")
+        state = (DIRECTORY / "Chart/ElliotChartViewState.mqh").read_text(encoding="utf-8-sig")
+        auxiliary = (DIRECTORY / "Chart/ElliotAuxiliaryDisplayController.mqh").read_text(encoding="utf-8-sig")
+        chart = (DIRECTORY / "Chart/ElliotChartController.mqh").read_text(encoding="utf-8-sig")
         capture = direct_view_reads(method(state, "capture")).replace(", 0, this.", ", 0, out this.")
         change = method(chart, "onChartChange").replace("ElliotChartViewState view;", "var view=new ElliotChartViewState();")
         source = r'''

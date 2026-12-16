@@ -452,7 +452,7 @@ public class Fixture {
         fixture += 'const int ' + ','.join(f'{name}={i}' for i, name in enumerate(names)) + ';\n'
         fixture += rules.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
         fixture += observation_limit_fixture() + marker_symbol_fixture()
-        display_source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
+        display_source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
         alerts = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'initialize'))
         initialize = method(source, 'initialize')

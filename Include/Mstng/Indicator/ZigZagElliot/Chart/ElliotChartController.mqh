@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -22,12 +23,12 @@
 #include <Mstng\Draw\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAuxiliaryDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartViewState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotVerticalFitController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAuxiliaryTiming.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartViewState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotEntryBackground.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotPanelDisplayState.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotVerticalFitController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\Util.mqh>

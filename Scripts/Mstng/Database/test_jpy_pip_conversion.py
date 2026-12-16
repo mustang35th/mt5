@@ -78,7 +78,7 @@ class JpyPipConversionTests(unittest.TestCase):
         source = (BASE / "Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
         execute = method(source, "analyzeAndDrawUpdate")
         capture = "JpyPipConversionCapture::capture"
-        draw = (BASE / "Indicator/ZigZagElliot/ElliotAnalysisDrawController.mqh").read_text(encoding="utf-8-sig")
+        draw = (BASE / "Indicator/ZigZagElliot/Chart/ElliotAnalysisDrawController.mqh").read_text(encoding="utf-8-sig")
         self.assertEqual((source + draw).count(capture), 1)
         analysis = method(source, "runWaveAnalysis")
         self.assertIn("ElliotAnalysisDrawController::drawAnalyzedWaves(", method(source, "drawAnalyzedWaves"))
@@ -93,11 +93,11 @@ class JpyPipConversionTests(unittest.TestCase):
         self.assertIn("ZigZagElliotLivePanelController::update", redraw)
         self.assertIn("this.marketContext.timeFrame, this.liveJpyConversion)", method(source, "completeAnalysisDraw"))
         self.assertIn("fromTimeFrame, fromConversion)", redraw)
-        panel = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelController.mqh").read_text(encoding="utf-8-sig")
+        panel = (BASE / "Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelController.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("fromConfig, fromTimeFrame, fromConversion, data", method(panel, "update"))
         self.assertNotIn(capture, panel)
         self.assertNotIn(capture, redraw)
-        builder = (BASE / "Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
+        builder = (BASE / "Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelBuilder.mqh").read_text(encoding="utf-8-sig")
         self.assertIn("ElliotPanelJpyAdapter::apply(fromConversion, fromData, false)", method(builder, "build"))
         self.assertNotIn(capture, builder)
 

@@ -7,7 +7,14 @@ from test_m5_observation_history_reader import ROOT, method
 
 def delegate(owner, component, name, *, keep_params=0):
     """Resolve the real call arguments, keeping the production method body and branches."""
-    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot" / (component + ".mqh")).read_text(encoding="utf-8-sig")
+    folders = {
+        "ElliotAnalysisCompletion": "",
+        "ElliotAnalysisDrawController": "Chart",
+        "ElliotNewBarExecutor": "",
+        "ElliotUpdateDiagnostics": "",
+        "ZigZagElliotTimerUpdateController": "",
+    }
+    source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot" / folders[component] / (component + ".mqh")).read_text(encoding="utf-8-sig")
     target = component + "::" + name
     call = re.search(re.escape(target) + r"\(((?:[^()]|\(\))+)\)", owner)
     signature = re.search(r"\bstatic\s+\w+\s+" + name + r"\(([^)]+)\)", source)

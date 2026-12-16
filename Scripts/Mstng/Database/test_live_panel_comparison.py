@@ -31,20 +31,20 @@ class LivePanelComparisonTests(unittest.TestCase):
         analyze = method(analysis, 'analyze')
         self.assertLess(analyze.index('this.applyExecutionInfo('), analyze.index('analysis.analyze()'))
         self.assertIn('fromAnalysis.setCurrencyStrengthExecutionInfo(', method(analysis, 'applyExecutionInfo'))
-        draw = (directory / 'ElliotAnalysisDrawController.mqh').read_text(encoding='utf-8-sig')
+        draw = (directory / 'Chart/ElliotAnalysisDrawController.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('ElliotAnalysisDrawController::restorePanels(', method(source, 'completeAnalysisDraw'))
         self.assertIn('updateElliotPanelLive(', method(draw, 'restorePanels'))
         redraw = method(draw, 'updateElliotPanelLive')
         self.assertIn('fromAnalysis.getElliotAll()', redraw)
         self.assertIn('ZigZagElliotLivePanelController::update', redraw)
-        controller = (directory / 'ZigZagElliotLivePanelController.mqh').read_text(encoding='utf-8-sig')
+        controller = (directory / 'Panel/ZigZagElliotLivePanelController.mqh').read_text(encoding='utf-8-sig')
         live = method(controller, 'update')
         self.assertLess(live.index('fromAnalysis == NULL'), live.index('fromAnalysis.currencyStrengthExecutionInfo'))
         self.assertIn('build(fromAnalysis, fromAnalysis.currencyStrengthExecutionInfo,', live)
         self.assertIn('copyPanelComparison(fromAnalysis, comparison)', live)
 
     def test_apply_and_clear_live_comparison_order(self):
-        controller = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLivePanelController.mqh').read_text(encoding='utf-8-sig')
+        controller = (BASE / 'Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelController.mqh').read_text(encoding='utf-8-sig')
         program = r'''
 using System;
 class ElliotPanelData {}
@@ -131,7 +131,7 @@ public class Fixture {
 
     def test_builder_copies_only_same_evaluation_and_reader_rejects_other_bar(self):
         builder = (BASE / 'Indicator/ZigZagElliot/Correction/ZigZagElliotLiveComparisonBuilder.mqh').read_text(encoding='utf-8-sig')
-        live = (BASE / 'Indicator/ZigZagElliot/ZigZagElliotLivePanelBuilder.mqh').read_text(encoding='utf-8-sig')
+        live = (BASE / 'Indicator/ZigZagElliot/Panel/ZigZagElliotLivePanelBuilder.mqh').read_text(encoding='utf-8-sig')
         pair = (BASE / 'Draw/ElliotPanelPairBuilder.mqh').read_text(encoding='utf-8-sig')
         body = panel.syntax(method(builder, 'build'))
         body = re.sub(r'\b(ElliotAll|Elliot)\s*\*', r'\1 ', body)

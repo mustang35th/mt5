@@ -8,15 +8,15 @@
 #define MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
 
 #include <Mstng\Draw\DrawElliotPanel.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotLayerController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ElliotAnalysisController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLayerController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotObjectCleanup.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotSavedDisplays.mqh>
 
 /**
  * 通常版の画面操作を振り分け、描画順と更新の保留を管理する。

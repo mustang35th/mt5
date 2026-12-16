@@ -9,7 +9,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Draw\DrawZigZagElliotMonitor.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAutoDisplay.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>

@@ -255,7 +255,7 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
 
     def test_m1_m5_background_preparation_and_alert_result(self):
-        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotEntryBackground.mqh').read_text(encoding='utf-8-sig')
+        source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotEntryBackground.mqh').read_text(encoding='utf-8-sig')
         palette = re.findall(r"const color (ZZE_BACKGROUND_\w+) = C'(\d+),(\d+),(\d+)';", source)
         constants = ''.join(f'const int {key}=({red}<<16)+({green}<<8)+{blue};' for key, red, green, blue in palette)
         source = source.replace('color resolveColor(', 'int resolveColor(')
@@ -319,8 +319,8 @@ public class Fixture {
         self.assertIn("PASS", run_csharp(fixture, "(New-Object Fixture).Run()"))
 
     def test_indicator_update_skips_and_retry_labels(self):
-        chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
-        auxiliary = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAuxiliaryDisplayController.mqh').read_text(encoding='utf-8-sig')
+        chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        auxiliary = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotAuxiliaryDisplayController.mqh').read_text(encoding='utf-8-sig')
         source = r'''
 using System;
 public class Fixture {
@@ -379,10 +379,10 @@ public class Fixture {
     def test_timer_updates_axis_remaining_and_ema_in_order(self):
         from test_auxiliary_update_schedule import schedule_class
 
-        axis = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotJapanTimeAxisController.mqh').read_text(encoding='utf-8-sig')
+        axis = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotJapanTimeAxisController.mqh').read_text(encoding='utf-8-sig')
 
-        chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
-        auxiliary = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ElliotAuxiliaryDisplayController.mqh').read_text(encoding='utf-8-sig')
+        chart = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        auxiliary = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotAuxiliaryDisplayController.mqh').read_text(encoding='utf-8-sig')
         source = 'using System;\n' + schedule_class() + r'''
 public class Fixture {
  class Util {public static bool isStrategyTester(){return true;}}
@@ -470,7 +470,7 @@ public class Layers : Api {
  void updateElliotPanelLive(){events.Add("live");}
 '''
         source += slow_operation_methods(controller)
-        layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
+        layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
         source += saved_display_fixture(
             "bool hasAlerts()", "void updateAlerts(long fromBarTime)",
             "void restoreAnalysisLayers(Layer fromStrength,Layer fromPanel)",

@@ -9,7 +9,7 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
 
 
 def fit_fixture():
-    source = (DIRECTORY / 'ElliotVerticalFitController.mqh').read_text(encoding='utf-8-sig')
+    source = (DIRECTORY / 'Chart/ElliotVerticalFitController.mqh').read_text(encoding='utf-8-sig')
     body = source[source.index('class ElliotVerticalFitController'):source.rindex('};')]
     body = body.replace('class ElliotVerticalFitController {', 'public class ElliotVerticalFitController : Api {')
     body = body.replace('public:', '').replace('private:', '').replace('NULL', 'null').replace('::', '.')
@@ -27,7 +27,7 @@ def fit_fixture():
 
 class VerticalFitTests(unittest.TestCase):
     def test_button_sync_initial_retry_and_restoration(self):
-        chart = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''
 using System;
 public class Api {
@@ -119,7 +119,7 @@ public class Chart:Api {
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Chart).Run()'))
 
     def test_chart_routes_fit_before_wave_drawing_and_button_cleanup(self):
-        source = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         redraw = method(source, 'redraw')
         self.assertLess(redraw.index('this.verticalFit.updateAfterAnalysis('), redraw.index('waveDrawFit'))
         self.assertIn('this.verticalFit.isLabelClampEnabled()', redraw)

@@ -47,7 +47,7 @@ class WaveDrawTimingTests(unittest.TestCase):
  public static ulong clock,tick,reads;
  public static ulong GetTickCount64(){return tick;}
 ''').replace('return clock;', 'reads++;return clock;')
-        controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        controller = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         begin = method(controller.replace('WaveDrawTiming *beginWaveDrawTiming(', 'void beginWaveDrawTiming('),
                        'beginWaveDrawTiming')
         begin = begin.replace('WaveDrawTiming *timing', 'WaveDrawTiming timing').replace('NULL', 'null')
@@ -187,7 +187,7 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
     def test_wave_options_from_chart(self):
-        chart = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         redraw = method(chart, 'redraw')
         self.assertIn('this.draw.drawAll(fromElliotAll, options, timing);', redraw)
@@ -205,7 +205,7 @@ public class Fixture {
             self.assertIn('fromOptions.' + field, method(draw, 'drawAll') + method(draw, 'drawWaveObjects'))
 
     def test_production_phase_boundaries_and_flush(self):
-        controller = (DIRECTORY / 'ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        controller = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         draw = method(owner, 'drawAll')
         waves = method(owner, 'drawWaveObjects')
