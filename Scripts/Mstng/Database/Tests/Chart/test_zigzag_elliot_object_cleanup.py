@@ -245,7 +245,8 @@ public class Fixture : Api {
 
     def test_orphan_panels_keep_live_instances_and_retry_api_failures(self):
         cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
-        def adapted(name):
+        names = (ROOT / "Include/Mstng/Draw/Panel/ElliotPanelObjectName.mqh").read_text(encoding="utf-8-sig")
+        def adapted(name, cleanup=cleanup):
             body = method(cleanup, name).replace("::", ".")
             return body.replace("ENUM_OBJECT", "int").replace("ushort character", "char character")
         source = r'''
@@ -273,6 +274,12 @@ public class Api {
  public static void Check(bool value,string message){if(!value)throw new Exception(message);}
 }
 public class DrawChartRedrawBatch:Api {public static void request(){redraw++;}}
+public class ElliotPanelObjectName:Api {
+ static string ownerPrefix(){''' + adapted("ownerPrefix", names) + r'''}
+ static string IntegerToString(long value){return value.ToString();}
+ public static string createPrefix(long fromInstanceId){''' + adapted("createPrefix", names) + r'''}
+ public static bool isPanelObjectName(string fromName){''' + adapted("isPanelObjectName", names) + r'''}
+}
 public class ZigZagElliotObjectCleanup:Api {
  const int OBJ_TREND=5,OBJ_VLINE=6;
  static string StringSubstr(string value,int start){return value.Substring(start);}
@@ -288,11 +295,9 @@ public class ZigZagElliotObjectCleanup:Api {
  public static bool clearOrphanedPanels(bool fromActiveInstance,string fromKeepPrefix="") {
 ''' + adapted("clearOrphanedPanels") + r'''
  }
- static bool isPanelObjectName(string fromName) {
-''' + adapted("isPanelObjectName") + r'''
- }
  public static string Run(){
-  objects["ZzePanel-11-Background"]=OBJ_RECTANGLE_LABEL;
+  Check(ElliotPanelObjectName.createPrefix(11)=="ZzePanel-11-","panel prefix");
+  objects[ElliotPanelObjectName.createPrefix(11)+"Background"]=OBJ_RECTANGLE_LABEL;
   objects["ZzePanel-11-L0-HeaderWave"]=OBJ_LABEL;
   objects["ZzePanel-11-L1-Previous"]=OBJ_BUTTON;
   objects["ZzePanel-22-L0-Background"]=OBJ_RECTANGLE_LABEL;

@@ -284,7 +284,8 @@ public class MqlApi {
     public static int ArrayResize<T>(ref T[] values,int length,int reserve=0) { Array.Resize(ref values,length);return length; }
     public static void ArrayFree<T>(ref T[] values) { values=new T[0]; }
     public static int StringLen(string value) { return value==null ? 0 : value.Length; }
-    public static int StringFind(string value,string needle) { return value.IndexOf(needle,StringComparison.Ordinal); }
+    public static int StringFind(string value,string needle,int start=0) { return value.IndexOf(needle,start,StringComparison.Ordinal); }
+    public static ushort StringGetCharacter(string text,int index) { return text[index]; }
     public static string StringSubstr(string value,int start,int count) { return value.Substring(start,count); }
     public static string StringSubstr(string value,int start) { return value.Substring(start); }
     public static long StringToInteger(string value) { return long.Parse(value,CultureInfo.InvariantCulture); }

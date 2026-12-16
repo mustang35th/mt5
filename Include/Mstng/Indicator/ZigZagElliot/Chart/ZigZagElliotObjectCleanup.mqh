@@ -11,6 +11,7 @@
 #include <Mstng\Draw\Alert\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\Wave\DrawWaveObjectCache.mqh>
 #include <Mstng\Draw\Wave\ZigZag\DrawZigZagLineCache.mqh>
 
@@ -158,7 +159,7 @@ private:
                 continue;
             }
 
-            if ((fromPanel && !isPanelObjectName(name))
+            if ((fromPanel && !ElliotPanelObjectName::isPanelObjectName(name))
                     || (!fromPanel && StringFind(name, ElliotAlertObjectName::DB_PREFIX) != 0)) {
                 continue;
             }
@@ -218,31 +219,6 @@ private:
                 && StringLen(suffix) > StringLen(ElliotAlertObjectName::LINK))
             || (fromType == OBJ_VLINE && StringFind(suffix, ElliotAlertObjectName::ENTRY) == 0
                 && StringLen(suffix) > StringLen(ElliotAlertObjectName::ENTRY));
-    }
-
-    /**
-     * 通常版のパネル名（ZzePanel-数値-要素名）だけを識別する。
-     */
-    static bool isPanelObjectName(const string fromName) {
-        string prefix = "ZzePanel-";
-        if (StringFind(fromName, prefix) != 0) {
-            return false;
-        }
-
-        int start = StringLen(prefix);
-        int separator = StringFind(fromName, "-", start);
-        if (separator <= start || separator >= StringLen(fromName) - 1) {
-            return false;
-        }
-
-        for (int i = start; i < separator; i++) {
-            ushort character = StringGetCharacter(fromName, i);
-            if (character < '0' || character > '9') {
-                return false;
-            }
-        }
-
-        return true;
     }
 };
 

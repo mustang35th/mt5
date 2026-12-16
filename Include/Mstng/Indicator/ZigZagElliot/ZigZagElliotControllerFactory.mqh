@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
@@ -87,7 +88,7 @@ public:
      */
     static bool createElliotPanel(DrawElliotPanel *&fromPanel) {
         fromPanel = new DrawElliotPanel(0,
-            "ZzePanel-" + IntegerToString((long)GetMicrosecondCount()) + "-");
+            ElliotPanelObjectName::createPrefix((long)GetMicrosecondCount()));
 
         return fromPanel != NULL;
     }
