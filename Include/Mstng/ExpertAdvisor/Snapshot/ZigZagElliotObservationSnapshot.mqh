@@ -10,9 +10,9 @@
 #ifndef MSTNG_EXPERT_ADVISOR_ZIGZAG_ELLIOT_OBSERVATION_SNAPSHOT_MQH
 #define MSTNG_EXPERT_ADVISOR_ZIGZAG_ELLIOT_OBSERVATION_SNAPSHOT_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotObservationCaptureMetricsEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotObservationEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationCaptureMetricsEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationTimeFrameEntity.mqh>
 
 /**
  * ZigZagElliot観測本体と時間足別分析をまとめるクラス。

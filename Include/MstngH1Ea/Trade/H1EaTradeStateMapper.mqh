@@ -7,8 +7,8 @@
 #ifndef MSTNGH1EA_TRADE_H1EATRADESTATEMAPPER_MQH
 #define MSTNGH1EA_TRADE_H1EATRADESTATEMAPPER_MQH
 
-#include <Mstng\Database\Entity\H1EaTradeEntity.mqh>
-#include <Mstng\Database\Entity\H1EaTradeEventEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaTradeEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaTradeEventEntity.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEvent.mqh>
 #include <MstngEaCommon\Runtime\EaTradeState.mqh>
 

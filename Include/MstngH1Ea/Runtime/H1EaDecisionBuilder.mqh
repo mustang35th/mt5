@@ -7,7 +7,7 @@
 #ifndef MSTNGH1EA_RUNTIME_DECISIONBUILDER_MQH
 #define MSTNGH1EA_RUNTIME_DECISIONBUILDER_MQH
 
-#include <Mstng\Database\Entity\H1EaDecisionEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaDecisionEntity.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 

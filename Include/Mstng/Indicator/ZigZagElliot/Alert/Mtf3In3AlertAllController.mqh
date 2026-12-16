@@ -14,7 +14,7 @@
 #include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>

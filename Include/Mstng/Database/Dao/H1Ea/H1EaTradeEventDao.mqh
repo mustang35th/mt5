@@ -8,7 +8,7 @@
 #define MSTNG_DATABASE_DAO_H1EATRADEEVENTDAO_MQH
 
 #include <Mstng\Database\Dao\H1Ea\H1EaSql.mqh>
-#include <Mstng\Database\Entity\H1EaTradeEventEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaTradeEventEntity.mqh>
 
 /**
  * H1 EA TradeEventのSQL保存と読み取りを担当する。

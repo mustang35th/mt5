@@ -1,10 +1,13 @@
 ﻿//+------------------------------------------------------------------+
-//|                           ZigZagElliotCorrectionDatabase.mqh      |
+//|                               ZigZagElliotCorrectionDatabase.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_CORRECTION_DATABASE_MQH
 #define MSTNG_CORRECTION_DATABASE_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionPanelCodec.mqh>

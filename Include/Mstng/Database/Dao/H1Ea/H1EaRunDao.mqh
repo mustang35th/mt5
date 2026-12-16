@@ -8,7 +8,7 @@
 #define MSTNG_DATABASE_DAO_H1EARUNDAO_MQH
 
 #include <Mstng\Database\Dao\H1Ea\H1EaSql.mqh>
-#include <Mstng\Database\Entity\H1EaRunEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
 
 /**
  * H1 EA RunのSQL保存と読み取りを担当する。

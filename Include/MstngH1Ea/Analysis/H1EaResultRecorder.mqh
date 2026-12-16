@@ -7,7 +7,7 @@
 #ifndef MSTNGH1EA_ANALYSIS_RESULTRECORDER_MQH
 #define MSTNGH1EA_ANALYSIS_RESULTRECORDER_MQH
 
-#include <Mstng\Database\Entity\H1EaRunEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
 #include <Mstng\Database\H1EaDatabaseContext.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>

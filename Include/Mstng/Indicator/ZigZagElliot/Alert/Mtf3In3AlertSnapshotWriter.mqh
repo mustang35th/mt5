@@ -7,7 +7,7 @@
 #ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_SNAPSHOT_WRITER_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSavePeriod.mqh>

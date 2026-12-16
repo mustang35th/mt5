@@ -16,7 +16,7 @@
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPointDetailsMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPreviousMotiveSubMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPriceMovementMigration.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationTimeFrameEntity.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 

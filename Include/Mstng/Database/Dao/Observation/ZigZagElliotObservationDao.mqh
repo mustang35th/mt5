@@ -13,7 +13,7 @@
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationPipSizeMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationSpreadMigration.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotObservationEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationEntity.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
 #include <Mstng\Log\Logger.mqh>
 

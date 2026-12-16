@@ -10,7 +10,7 @@
 #ifndef MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_PAIR_VOTE_DAO_MQH
 #define MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_PAIR_VOTE_DAO_MQH
 
-#include <Mstng\Database\Entity\CurrencyStrengthPairVoteEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

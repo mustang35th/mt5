@@ -10,10 +10,10 @@
 #ifndef MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_MQH
 #define MSTNG_EXPERT_ADVISOR_MTF3_IN3_ALERT_SNAPSHOT_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertCorrectionEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertPointEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertTimeFrameEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertCorrectionEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 
 /**
  * MTF_3in3アラート時点のElliott分析結果を保持するクラス。

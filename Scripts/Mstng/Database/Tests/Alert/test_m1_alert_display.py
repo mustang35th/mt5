@@ -173,7 +173,7 @@ public class Fixture {
     def test_snapshot_validation_accepts_eight_frames_and_rejects_missing_m1(self):
         source = "using System;\n"
         for entity in ("ZigZagElliotAlertEntity", "ZigZagElliotAlertTimeFrameEntity", "ZigZagElliotAlertPointEntity"):
-            text = (BASE / f"Database/Entity/{entity}.mqh").read_text(encoding="utf-8-sig")
+            text = (BASE / f"Database/Entity/Alert/{entity}.mqh").read_text(encoding="utf-8-sig")
             fields = re.findall(r"^\s*(long|int|double|bool|string|datetime)\s+(\w+);", text, re.M)
             source += "public class " + entity + " {" + "".join(
                 "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind, name in fields) + "}\n"

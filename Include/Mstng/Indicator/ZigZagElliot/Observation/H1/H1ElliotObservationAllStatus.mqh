@@ -11,7 +11,7 @@
 #ifndef MSTNG_H1_ELLIOT_OBSERVATION_ALL_STATUS_MQH
 #define MSTNG_H1_ELLIOT_OBSERVATION_ALL_STATUS_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotObservationCaptureMetricsEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationCaptureMetricsEntity.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionStatus.mqh>
 
 enum H1ElliotObservationAllSymbolStatus {

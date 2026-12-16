@@ -12,7 +12,7 @@
 
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertRunAnalysisProfileMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertRunExecutionProgressMigration.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

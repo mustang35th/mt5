@@ -886,7 +886,7 @@ H1 v1.05と共通のControllerで、LIVE履歴準備後に現在足を再取得�
 - [H1／M5観測Profile](../../Include/Mstng/Elliot/Profile/ZigZagElliotObservationProfile.mqh)
 - [M5専用DB Context](../../Include/Mstng/Database/ZigZagElliotM5ObservationDatabaseContext.mqh)
 - [M5 DB用途・スキーマ検査](../../Include/Mstng/Database/Service/ZigZagElliotObservationDatabaseGuard.mqh)
-- [取得品質Entity](../../Include/Mstng/Database/Entity/ZigZagElliotObservationCaptureMetricsEntity.mqh)
+- [取得品質Entity](../../Include/Mstng/Database/Entity/Observation/ZigZagElliotObservationCaptureMetricsEntity.mqh)
 - [取得品質DAO](../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationCaptureMetricsDao.mqh)
 - [M5 Observation DBスモークテスト](../../Scripts/Mstng/Database/ZigZagElliotM5ObservationDatabaseSmokeTest.mq5)
 - [Viewer README](../../Services/ZigZagElliotAlertViewer/README.md)

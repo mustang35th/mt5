@@ -12,9 +12,9 @@
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
-#include <Mstng\Database\Entity\CurrencyStrengthPairVoteEntity.mqh>
-#include <Mstng\Database\Entity\CurrencyStrengthResultEntity.mqh>
-#include <Mstng\Database\Entity\CurrencyStrengthRunEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthPersistenceService.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthYearlyRankQueryService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>

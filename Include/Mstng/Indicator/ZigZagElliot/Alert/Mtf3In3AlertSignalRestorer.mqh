@@ -9,7 +9,7 @@
 
 #include <Arrays\ArrayString.mqh>
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Service\ZigZagElliotAlertPersistenceService.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Signal\SignalCount.mqh>

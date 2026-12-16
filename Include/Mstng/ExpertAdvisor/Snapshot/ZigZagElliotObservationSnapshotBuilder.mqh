@@ -10,7 +10,7 @@
 #ifndef MSTNG_EXPERT_ADVISOR_ZIGZAG_ELLIOT_OBSERVATION_BUILDER_MQH
 #define MSTNG_EXPERT_ADVISOR_ZIGZAG_ELLIOT_OBSERVATION_BUILDER_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>

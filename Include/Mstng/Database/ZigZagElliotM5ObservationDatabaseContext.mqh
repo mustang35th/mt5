@@ -14,7 +14,7 @@
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationDatabaseGuard.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>

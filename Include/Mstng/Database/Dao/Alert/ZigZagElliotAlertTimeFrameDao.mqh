@@ -12,7 +12,7 @@
 
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertPriceMovementMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotObservationParentWaveMigration.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertTimeFrameEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

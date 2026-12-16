@@ -10,7 +10,7 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_H1_STUDY_OUTCOME_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_H1_STUDY_OUTCOME_DAO_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotH1StudyOutcomeEntity.mqh>
+#include <Mstng\Database\Entity\Outcome\ZigZagElliotH1StudyOutcomeEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

@@ -8,7 +8,7 @@
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_DATABASE_SESSION_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSignalRestorer.mqh>

@@ -7,7 +7,7 @@
 #ifndef MSTNG_INDICATOR_MTF3_IN3_ALERT_RUN_BUILDER_MQH
 #define MSTNG_INDICATOR_MTF3_IN3_ALERT_RUN_BUILDER_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertRunInputBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3StrategyVersion.mqh>

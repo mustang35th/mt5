@@ -7,7 +7,7 @@
 #ifndef MSTNG_MTF3_IN3_ALERT_POINT_SNAPSHOT_BUILDER_MQH
 #define MSTNG_MTF3_IN3_ALERT_POINT_SNAPSHOT_BUILDER_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertPointEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
 #include <Mstng\Elliot\Elliot.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ElliotSnapshotValue.mqh>
 

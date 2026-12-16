@@ -16,7 +16,7 @@ class AlertRunBuilderTests(unittest.TestCase):
     def test_modes_version_priority_hash_and_reused_entity(self):
         base = ROOT / "Include/Mstng"
         builder = (base / "Indicator/ZigZagElliot/Alert/Mtf3In3AlertRunBuilder.mqh").read_text(encoding="utf-8-sig")
-        entity = (base / "Database/Entity/ZigZagElliotAlertRunEntity.mqh").read_text(encoding="utf-8-sig")
+        entity = (base / "Database/Entity/Alert/ZigZagElliotAlertRunEntity.mqh").read_text(encoding="utf-8-sig")
         fields = re.findall(r"^\s*(string|int|long|datetime)\s+(\w+);", entity, re.M)
         declaration = "public class Run {" + "".join(
             "public " + ("long" if kind == "datetime" else kind) + " " + name + ";"

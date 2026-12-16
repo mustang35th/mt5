@@ -26,7 +26,8 @@ def saved_parent_fixture(alert=False):
     """Exercise production capture branching against the same calculator as the chart."""
     name = "ZigZagElliotAlertTimeFrameEntity" if alert else "ZigZagElliotObservationTimeFrameEntity"
     builder = "Mtf3In3AlertSnapshotBuilder" if alert else "ZigZagElliotObservationSnapshotBuilder"
-    entity = (ROOT / f"Include/Mstng/Database/Entity/{name}.mqh").read_text(encoding="utf-8-sig")
+    folder = "Alert" if alert else "Observation"
+    entity = (ROOT / f"Include/Mstng/Database/Entity/{folder}/{name}.mqh").read_text(encoding="utf-8-sig")
     fields = re.findall(r"^\s*(string|int|double|datetime) (parent\w+);", entity, re.M)
     result = "public class ZigZagElliotObservationTimeFrameEntity {" + "".join(
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"

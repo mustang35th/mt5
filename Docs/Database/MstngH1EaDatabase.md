@@ -1259,10 +1259,10 @@ All版1.11の結果は、CSVを介さずDBを読むViewerで参照できます�
 
 ```text
 Include/Mstng/Database/H1EaDatabaseContext.mqh
-Include/Mstng/Database/Entity/H1EaRunEntity.mqh
-Include/Mstng/Database/Entity/H1EaDecisionEntity.mqh
-Include/Mstng/Database/Entity/H1EaTradeEntity.mqh
-Include/Mstng/Database/Entity/H1EaTradeEventEntity.mqh
+Include/Mstng/Database/Entity/H1Ea/H1EaRunEntity.mqh
+Include/Mstng/Database/Entity/H1Ea/H1EaDecisionEntity.mqh
+Include/Mstng/Database/Entity/H1Ea/H1EaTradeEntity.mqh
+Include/Mstng/Database/Entity/H1Ea/H1EaTradeEventEntity.mqh
 Include/Mstng/Database/Dao/H1Ea/H1EaRunDao.mqh
 Include/Mstng/Database/Dao/H1Ea/H1EaDecisionDao.mqh
 Include/Mstng/Database/Dao/H1Ea/H1EaTradeDao.mqh

@@ -13,9 +13,9 @@
 #include <Mstng\Database\CurrencyStrengthDatabaseContext.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
-#include <Mstng\Database\Entity\CurrencyStrengthPairVoteEntity.mqh>
-#include <Mstng\Database\Entity\CurrencyStrengthResultEntity.mqh>
-#include <Mstng\Database\Entity\CurrencyStrengthRunEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculator.mqh>

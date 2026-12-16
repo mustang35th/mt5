@@ -12,7 +12,7 @@
 
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertH1DirectionAlignmentMigration.mqh>
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertW1ConfirmationMigration.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

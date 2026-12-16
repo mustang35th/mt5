@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
 #define MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotObservationCaptureMetricsEntity.mqh>
+#include <Mstng\Database\Entity\Observation\ZigZagElliotObservationCaptureMetricsEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

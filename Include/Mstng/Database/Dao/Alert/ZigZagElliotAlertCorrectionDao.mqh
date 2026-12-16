@@ -8,7 +8,7 @@
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_CORRECTION_DAO_MQH
 
 #include <Mstng\Database\Dao\Migration\ZigZagElliotAlertCorrectionTimeFrameMigration.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertCorrectionEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertCorrectionEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

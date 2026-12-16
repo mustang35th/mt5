@@ -9,11 +9,11 @@
 
 #include <Mstng\Common\JpyPipConversion.mqh>
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertCorrectionEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertPointEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertTimeFrameEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertCorrectionEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 
 /**
  * 保存分析の表示モード。

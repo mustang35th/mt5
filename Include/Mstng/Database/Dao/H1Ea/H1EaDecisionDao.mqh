@@ -8,7 +8,7 @@
 #define MSTNG_DATABASE_DAO_H1EADECISIONDAO_MQH
 
 #include <Mstng\Database\Dao\H1Ea\H1EaSql.mqh>
-#include <Mstng\Database\Entity\H1EaDecisionEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaDecisionEntity.mqh>
 
 /**
  * H1 EA DecisionのSQL保存と読み取りを担当する。

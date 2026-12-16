@@ -18,7 +18,7 @@ if not __package__:
 ROOT = Path(__file__).resolve().parents[5]
 DAO = ROOT / "Include/Mstng/Database/Dao"
 GUARD = ROOT / "Include/Mstng/Database/Service/ZigZagElliotObservationDatabaseGuard.mqh"
-ENTITY = ROOT / "Include/Mstng/Database/Entity/ZigZagElliotObservationCaptureMetricsEntity.mqh"
+ENTITY = ROOT / "Include/Mstng/Database/Entity/Observation/ZigZagElliotObservationCaptureMetricsEntity.mqh"
 RUNS = "zigzag_elliot_alert_runs"
 OBS = "zigzag_elliot_observations"
 METRICS = "zigzag_elliot_observation_capture_metrics"

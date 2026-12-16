@@ -10,7 +10,7 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_POINT_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_POINT_DAO_MQH
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertPointEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

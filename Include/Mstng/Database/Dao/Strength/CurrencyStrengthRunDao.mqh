@@ -10,7 +10,7 @@
 #ifndef MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_RUN_DAO_MQH
 #define MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_RUN_DAO_MQH
 
-#include <Mstng\Database\Entity\CurrencyStrengthRunEntity.mqh>
+#include <Mstng\Database\Entity\Strength\CurrencyStrengthRunEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**

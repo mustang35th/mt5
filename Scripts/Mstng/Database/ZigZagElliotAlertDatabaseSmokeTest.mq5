@@ -9,10 +9,10 @@
 #property version   "1.00"
 #property script_show_inputs
 
-#include <Mstng\Database\Entity\ZigZagElliotAlertEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertPointEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
-#include <Mstng\Database\Entity\ZigZagElliotAlertTimeFrameEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertTimeFrameEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>

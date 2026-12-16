@@ -7,8 +7,8 @@
 #ifndef MSTNGH1EA_RUNTIME_RESTORATIONSTATE_MQH
 #define MSTNGH1EA_RUNTIME_RESTORATIONSTATE_MQH
 
-#include <Mstng\Database\Entity\H1EaRunEntity.mqh>
-#include <Mstng\Database\Entity\H1EaTradeEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
+#include <Mstng\Database\Entity\H1Ea\H1EaTradeEntity.mqh>
 
 /**
  * 通貨別DB復元の読取専用スナップショット。broker照合完了・売買許可とは別の状態。
