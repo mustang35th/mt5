@@ -11,6 +11,7 @@
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelElements.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
+#include <Mstng\Draw\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -42,7 +43,7 @@ public:
             layout.jpyPipsTooltip = fromData.frames[i].jpyPipsTooltip;
             layout.parentTooltip = this.buildParentTooltip(fromData.frames[i].row, fromData.digits);
 
-            string rowPrefix = fromElements.objectPrefix + "Row" + IntegerToString(timeFrame) + "-";
+            string rowPrefix = ElliotPanelObjectName::rowPrefix(fromElements.objectPrefix, timeFrame);
             drawn = DrawElliotTable::drawRow(fromChartId, rowPrefix, fromData.frames[i].row,
                 fromData.digits, fromData.palette, layout);
             fromElements.drawingSucceeded = drawn && fromElements.drawingSucceeded;

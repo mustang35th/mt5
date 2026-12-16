@@ -421,6 +421,7 @@ def panel_fixture():
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
                       r"\1Clone(\2)\3", resolver)
+    body += drawing_fixture("ElliotPanelObjectName").replace("    static string rowPrefix(", "    public static string rowPrefix(")
     body += resolver + drawing_fixture("ElliotPanelHeaderView") + drawing_fixture("ElliotPanelTableView")
     body += drawing_fixture("ElliotPanelMessage").replace("    static string ", "    public static string ")
     # Count completed drawing passes at the header entry without replacing any

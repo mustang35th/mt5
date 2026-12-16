@@ -17,6 +17,7 @@
 #include <Mstng\Draw\ElliotPanelHeaderView.mqh>
 #include <Mstng\Draw\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\ElliotPanelMessage.mqh>
+#include <Mstng\Draw\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\ElliotPanelStatistics.mqh>
 #include <Mstng\Draw\ElliotPanelStrengthView.mqh>
 #include <Mstng\Draw\ElliotPanelTableView.mqh>
@@ -437,7 +438,7 @@ public:
 
         int rowCount = MathMax(0, MathMin(8, data.rowCount));
         for (int i = 0; i < rowCount; i++) {
-            string rowPrefix = this.elements.objectPrefix + "Row" + IntegerToString(data.frames[i].timeFrame) + "-";
+            string rowPrefix = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix, data.frames[i].timeFrame);
             if (StringFind(fromName, rowPrefix) == 0) {
                 this.controls.selectedTimeFrame = data.frames[i].timeFrame;
                 this.controls.expanded = true;
@@ -545,8 +546,8 @@ private:
             if (!replace && fromShowTable) {
                 replace = ObjectFind(this.chartId, this.elements.objectPrefix + "HeaderBackground") < 0;
                 for (int i = 0; i < fromRowCount && !replace; i++) {
-                    string name = this.elements.objectPrefix + "Row" + IntegerToString(fromData.frames[i].timeFrame)
-                        + "-Background";
+                    string name = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix,
+                        fromData.frames[i].timeFrame) + "Background";
                     replace = ObjectFind(this.chartId, name) < 0;
                 }
 
