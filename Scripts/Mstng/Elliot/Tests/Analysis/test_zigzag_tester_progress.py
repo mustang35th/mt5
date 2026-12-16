@@ -158,9 +158,10 @@ public class Fixture {
     def test_events_and_successful_save_are_wired_without_changing_decisions(self):
         controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
         alert = (DIRECTORY / 'Alert/Mtf3In3AlertController.mqh').read_text(encoding='utf-8-sig')
+        executor = (DIRECTORY / 'Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
         calculate = method(controller, 'onCalculate')
         self.assertIn('this.logTesterProgress("価格履歴待ち");', calculate)
-        self.assertIn('this.logTesterProgress(reason);', method(controller, 'recordUpdateProcessingTime'))
+        self.assertIn('this.logTesterProgress(reason);', method(executor, 'recordUpdateProcessingTime'))
         factory = (DIRECTORY / 'ZigZagElliotControllerFactory.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('fromAlert.setTesterProgress(GetPointer(fromTesterProgress));', method(factory, 'createAlertController'))
         report = method((DIRECTORY / 'Timing/ElliotUpdateDiagnostics.mqh').read_text(encoding='utf-8-sig'), 'logTesterProgress')

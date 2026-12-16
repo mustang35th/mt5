@@ -81,10 +81,12 @@ def migration_columns():
 class JpyPipConversionTests(unittest.TestCase):
     def test_live_capture_is_bound_to_analysis_not_panel_redraw(self):
         source = (BASE / "Indicator/ZigZagElliot/ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        controller = source
+        source = (BASE / "Indicator/ZigZagElliot/Analysis/ElliotAnalysisExecutor.mqh").read_text(encoding="utf-8-sig")
         execute = method(source, "analyzeAndDrawUpdate")
         capture = "JpyPipConversionCapture::capture"
         draw = (BASE / "Indicator/ZigZagElliot/Chart/ElliotAnalysisDrawController.mqh").read_text(encoding="utf-8-sig")
-        self.assertEqual((source + draw).count(capture), 1)
+        self.assertEqual((controller + source + draw).count(capture), 1)
         analysis = method(source, "runWaveAnalysis")
         self.assertIn("ElliotAnalysisDrawController::drawAnalyzedWaves(", method(source, "drawAnalyzedWaves"))
         drawing = method(draw, "drawAnalyzedWaves")
@@ -93,7 +95,7 @@ class JpyPipConversionTests(unittest.TestCase):
         self.assertLess(execute.index("if (!analysisSucceeded)"), execute.index("this.drawAnalyzedWaves("))
         self.assertLess(execute.index("if (analysisEndBarTime == 0)"), execute.index("this.drawAnalyzedWaves("))
         self.assertLess(drawing.index(capture), drawing.index("fromChart.drawAll("))
-        self.assertIn("this.liveJpyConversion.clear()", method(source, "destroy"))
+        self.assertIn("this.liveJpyConversion.clear()", method(controller, "destroy"))
         redraw = method(draw, "updateElliotPanelLive")
         self.assertIn("ZigZagElliotLivePanelController::update", redraw)
         self.assertIn("this.marketContext.timeFrame, this.liveJpyConversion)", method(source, "completeAnalysisDraw"))

@@ -29,10 +29,10 @@ def correction_validator_fixture():
 class LivePanelComparisonTests(unittest.TestCase):
     def test_live_panel_reuses_ranks_captured_for_analysis(self):
         directory = BASE / 'Indicator/ZigZagElliot'
-        source = (directory / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        source = (directory / 'Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
         analysis = (directory / 'Analysis/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
         self.assertEqual(source.count('this.currencyStrengthController.getExecutionInfo()'), 1)
-        self.assertIn('this.currencyStrengthController.getExecutionInfo()', method(source, 'execute'))
+        self.assertIn('this.currencyStrengthController.getExecutionInfo()', method(source, 'executeAnalysis'))
         analyze = method(analysis, 'analyze')
         self.assertLess(analyze.index('this.applyExecutionInfo('), analyze.index('analysis.analyze()'))
         self.assertIn('fromAnalysis.setCurrencyStrengthExecutionInfo(', method(analysis, 'applyExecutionInfo'))

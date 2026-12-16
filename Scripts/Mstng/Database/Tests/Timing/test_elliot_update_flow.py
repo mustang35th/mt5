@@ -25,7 +25,8 @@ def slow_operation_methods(source):
 
 
 def update_methods():
-    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+    controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
     status = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotUpdateResult.mqh').read_text(encoding='utf-8-sig')
     enum = re.search(r'enum ElliotUpdateResult\s*\{([^}]+)\}', status)
     methods = m5_bar_time_fixture() + '\nclass ElliotUpdateStatus {\n'
@@ -49,6 +50,7 @@ def update_methods():
     methods += '}\n'
     methods += slow_operation_methods(source)
     bar_methods = new_bar_methods(source)
+    bar_methods['execute'] = method(controller, 'execute')
     bar_methods['drawAnalyzedWaves'] = delegate(method(source, 'drawAnalyzedWaves'),
                                                 'ElliotAnalysisDrawController', 'drawAnalyzedWaves')
     finish = method(source, 'finishAnalysisUpdate')
@@ -71,6 +73,7 @@ def update_methods():
     methods += 'class ElliotAnalysisUpdate {' + ''.join('public ' + field.replace('datetime ', 'long ').replace('ElliotAnalysisSource ', 'int ') for field in fields) + '}\n'
     for name, signature in (
         ('execute', 'bool execute(int fromSource,bool fromAnalysisDataReady=false)'),
+        ('executeAnalysis', 'bool executeAnalysis(int fromSource,bool fromAnalysisDataReady,string fromMethod)'),
         ('beginAnalysisUpdate', 'bool beginAnalysisUpdate(ElliotAnalysisUpdate fromUpdate,string fromMethod)'),
         ('updateCurrencyStrengthForAnalysis', 'void updateCurrencyStrengthForAnalysis()'),
         ('prepareAnalysisUpdate', 'bool prepareAnalysisUpdate(bool fromAnalysisDataReady,ElliotAnalysisUpdate fromUpdate)'),
@@ -87,7 +90,7 @@ def update_methods():
         mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
         raw = bar_methods[name] if name in bar_methods else method(mapped, name)
         body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
-        if name == 'execute':
+        if name == 'executeAnalysis':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate',
                     'handleAnalysisFailure', 'finishAnalysisUpdate'):
@@ -447,6 +450,7 @@ public class Fixture {
 
     def test_analysis_and_chart_redraw_order(self):
         controller = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
+        executor = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
         source = API + strength_batch_fixture() + r'''
 public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
 public class Layer : Strength {
@@ -474,7 +478,7 @@ public class Layers : Api {
  }
  void updateElliotPanelLive(){events.Add("live");}
 '''
-        source += slow_operation_methods(controller)
+        source += slow_operation_methods(executor)
         layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
         source += saved_display_fixture(
             "bool hasAlerts()", "void updateAlerts(long fromBarTime)",
@@ -489,7 +493,7 @@ public class Layers : Api {
         source += '}\n'
         for name, args in (('completeAnalysisDraw', 'long fromBarTime,ZigZagElliotStrengthBatch fromStrengthBatch'),
                            ('completeRedraw', '')):
-            raw = method(controller, name)
+            raw = method(executor if name == 'completeAnalysisDraw' else controller, name)
             if name == 'completeAnalysisDraw':
                 panels = delegate(raw, 'ElliotAnalysisDrawController', 'restorePanels')
                 panels = re.sub(r'updateElliotPanelLive\([^;]+\);', 'this.updateElliotPanelLive();', panels)

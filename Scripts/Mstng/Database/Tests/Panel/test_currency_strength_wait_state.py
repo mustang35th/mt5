@@ -127,7 +127,9 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
 
     def test_controller_preserves_analysis_boundaries_and_reset_lifecycle(self):
         source = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-        entry = method(source, 'execute')
+        controller = source
+        source = (DIRECTORY / 'Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
+        entry = method(source, 'executeAnalysis')
         self.assertLess(entry.index('this.prepareAnalysisUpdate('), entry.index('this.currencyStrengthWaitState.prepare('))
         self.assertLess(entry.index('this.analyzeAndDrawUpdate('), entry.index('this.processAnalyzedBar('))
         mapped = source.replace('ElliotUpdateResult process', 'int process')
@@ -173,17 +175,17 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         self.assertLess(defer, alert)
         self.assertIn('fromExecutionInfo.targetM5BarTime != evaluationM5Time', execute[changed:defer])
         self.assertNotIn('barProcessingState.finish(', execute[analyze:defer])
-        reset = method(source, 'resetRuntimeState')
+        reset = method(controller, 'resetRuntimeState')
         for state in ('updateTimingStats', 'timingDiagnostics', 'eventTiming', 'currencyStrengthWaitState', 'barProcessingState'):
             self.assertEqual(reset.count(f'this.{state}.reset();'), 1)
         self.assertIn('this.normalTimerEvent = false;', reset)
         self.assertNotIn('analysisSchedule', reset)
         self.assertNotIn('historyReadiness', reset)
-        initialize = method(source, 'initialize')
+        initialize = method(controller, 'initialize')
         self.assertEqual(initialize.count('this.initializeRuntime();'), 1)
         self.assertLess(initialize.index('this.initializeRuntime();'), initialize.index('this.historyReadiness.initialize('))
         for name in ('ZigZagElliotController', 'initializeRuntime', 'destroy'):
-            body = method(source, name)
+            body = method(controller, name)
             self.assertEqual(body.count('this.resetRuntimeState();'), 1)
             interval = 'this.analysisSchedule.getIntervalSeconds()' if name == 'destroy' else 'ZZE_DEFAULT_ANALYSIS_SECONDS'
             self.assertLess(body.index(f'this.analysisSchedule.reset({interval});'), body.index('this.resetRuntimeState();'))

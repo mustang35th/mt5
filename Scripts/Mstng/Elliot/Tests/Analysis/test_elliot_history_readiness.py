@@ -329,6 +329,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.executor = (DIRECTORY / "Analysis/ElliotAnalysisExecutor.mqh").read_text(encoding="utf-8-sig")
 
     def test_initialize_and_destroy_keep_request_order_and_reset_state(self):
         initialize = code_only(method(self.controller, "initialize"))
@@ -350,7 +351,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         ])
         self.assertEqual(create.count("&&"), len(order) - 1)
         self.assertIn("this.historyReadiness.reset();", method(self.controller, "destroy"))
-        self.assertEqual(code_only(method(self.controller, "isAnalysisDataReady")).strip(),
+        self.assertEqual(code_only(method(self.executor, "isAnalysisDataReady")).strip(),
                          "return this.historyReadiness.isReady(this.logger);")
 
     def test_on_calculate_waits_before_chart_update_and_forwards_readiness(self):
@@ -368,27 +369,30 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertLess(masked.index("this.chartController.updateOnCalculate("), masked.index("this.execute(analysisTester, isAnalysisDataReady)"))
 
     def test_analysis_failure_does_not_advance_processed_bar(self):
-        execute = code_only(method(self.controller, "execute"))
+        self.assertIn("class ZigZagElliotController : public ElliotAnalysisExecutor", self.controller)
+        self.assertEqual(code_only(method(self.controller, "execute")).strip(),
+                         "return this.executeAnalysis(fromSource, fromAnalysisDataReady, __FUNCTION__);")
+        execute = code_only(method(self.executor, "executeAnalysis"))
         self.assertLess(execute.index("this.prepareAnalysisUpdate("), execute.index("this.analyzeAndDrawUpdate("))
         self.assertLess(execute.index("this.analyzeAndDrawUpdate("), execute.index("this.processAnalyzedBar("))
-        preparation = code_only(method(self.controller, "prepareAnalysisUpdate"))
+        preparation = code_only(method(self.executor, "prepareAnalysisUpdate"))
         self.assertIn("if (this.analysisController == NULL || this.currencyStrengthController == NULL "
                       "|| (!fromAnalysisDataReady && !this.isAnalysisDataReady())) { "
                       "this.finishAnalysisUpdate(fromUpdate, updatePreparing, fromStrengthBatch); return false;",
                       " ".join(preparation.split()))
-        masked = code_only(method(self.controller, "analyzeAndDrawUpdate"))
+        masked = code_only(method(self.executor, "analyzeAndDrawUpdate"))
         self.assertIn("bool analysisSucceeded = this.runWaveAnalysis(fromUpdate.executionInfo);", masked)
-        wave = code_only(method(self.controller, "runWaveAnalysis"))
+        wave = code_only(method(self.executor, "runWaveAnalysis"))
         self.assertIn("bool analysisSucceeded = this.analysisController.analyze(fromExecutionInfo, this.analysisSchedule.getIntervalSeconds());", wave)
         self.assertIn("return analysisSucceeded;", wave)
         self.assertNotIn("barProcessingState", wave)
-        self.assertNotIn("barProcessingState", code_only(method(self.controller, "drawAnalyzedWaves")))
+        self.assertNotIn("barProcessingState", code_only(method(self.executor, "drawAnalyzedWaves")))
         analysis = re.search(r"if\s*\(!analysisSucceeded\)\s*\{", masked)
         self.assertIsNotNone(analysis)
         end = block_end(masked, analysis.end() - 1)
         failure = masked[analysis.end():end]
         self.assertIn("this.handleAnalysisFailure(fromUpdate, true, fromStrengthBatch);", failure)
-        retry = code_only(method(self.controller, "handleAnalysisFailure"))
+        retry = code_only(method(self.executor, "handleAnalysisFailure"))
         self.assertIn("this.finishAnalysisUpdate(fromUpdate, updateRetry, fromStrengthBatch);", retry)
         self.assertNotIn("barProcessingState", retry)
         completion = (DIRECTORY / "Analysis/ElliotAnalysisCompletion.mqh").read_text(encoding="utf-8-sig")
@@ -397,9 +401,9 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("return 0;", failure)
         self.assertNotIn("barProcessingState", masked)
         self.assertNotIn("barProcessingState", preparation)
-        mapped = self.controller.replace("ElliotUpdateResult processAnalyzedBar(", "int processAnalyzedBar(")
+        mapped = self.executor.replace("ElliotUpdateResult processAnalyzedBar(", "int processAnalyzedBar(")
         self.assertNotIn("this.barProcessingState.finish(", method(mapped, "processAnalyzedBar"))
-        finish = " ".join(code_only(method(self.controller, "finishAnalysisUpdate")).split())
+        finish = " ".join(code_only(method(self.executor, "finishAnalysisUpdate")).split())
         self.assertIn("bool pending = ElliotAnalysisCompletion::finishBar(fromUpdate, fromResult,", finish)
         self.assertIn("if (!pending) { this.completeAnalysisDraw(", finish)
         self.assertLess(finish_bar.index("return true;"), finish_bar.index("fromBars.finish(fromUpdate.endBarTime, fromResult);"))
