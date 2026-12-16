@@ -11,7 +11,7 @@ import unittest
 from test_chart_view_cache import chart_view_fixture
 from test_m5_observation_history_reader import (
     ROOT, block_end, code_only, method, run_csharp, table_fixture, extracted_methods,
-    table_layout_fixture, frame_fixture, strength_fixture, DRAWER, saved_adapter_methods, parent_fixture,
+    table_layout_fixture, frame_fixture, strength_fixture, DRAWER, saved_adapter_methods, oscillator_adapter_fixture, parent_fixture,
     registry_fixture, text_fit_cache_fixture, hour_cache_fixture, saved_panel_cache_fixture,
 )
 
@@ -1644,7 +1644,7 @@ def live_fixture():
     body = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",
                   r"Convert.ToInt32(\1)", body)
     body = re.sub(r"^(\s{4})(?=static\s+)", r"\1public ", body, flags=re.M)
-    result += parent_fixture()
+    result += parent_fixture() + oscillator_adapter_fixture()
     result += "public class ElliotPanelLiveAdapter : CurrencyStrengthExecutionInfo {\n" + body + "}\n"
     return result
 

@@ -1200,10 +1200,17 @@ DRAWER = ROOT / "Include/Mstng/Draw/DrawZigZagElliotM5Observations.mqh"
 SAVED_ADAPTER = ROOT / "Include/Mstng/Draw/ElliotPanelSavedAdapter.mqh"
 
 
+def oscillator_adapter_fixture():
+    source = SAVED_ADAPTER.with_name("ElliotPanelOscillatorAdapter.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(source, ("fillEma200", "fillGmma", "fillMovement"))
+    return "\nstatic class ElliotPanelOscillatorAdapter {\n" + methods + "\n}\n"
+
+
 def saved_adapter_methods(names):
     """Specialize the shared MQL template for the saved observation fixture."""
     body = extracted_methods(SAVED_ADAPTER.read_text(encoding="utf-8-sig"), names)
     if "fillTableRow" in names:
+        body += oscillator_adapter_fixture()
         parent = SAVED_ADAPTER.with_name("ElliotPanelParentAdapter.mqh").read_text(encoding="utf-8-sig")
         values = extracted_methods(parent, ("fillValues",)).replace("ParentSource", "M5ObservationHistoryFrame")
         body += "\nstatic class ElliotPanelParentAdapter {\n" + values + "\n}\n"
@@ -1663,6 +1670,7 @@ public class LiveAdapter {
         live = re.sub(r"\b(Wave|ZigZagPoint)\s*\*", r"\1 ", live).replace("NULL", "null")
         live = re.sub(r"\(int\)((?:fromElliot|fromWave|point|fromPriceMovement)\.[\w.]+)",
                       r"Convert.ToInt32(\1)", live)
+        adapted += oscillator_adapter_fixture()
         adapted += live.replace("public static ", "public ") + "\n}\npublic class SavedAdapter {\n"
         adapted += saved_adapter_methods(("fillTableRow",))
         adapted += r'''

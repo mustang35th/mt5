@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_LIVE_ADAPTER_MQH
 
 #include <Mstng\Draw\ElliotPanelData.mqh>
+#include <Mstng\Draw\ElliotPanelOscillatorAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -117,12 +118,10 @@ public:
         fromRow.hasPointRate = true;
         ElliotPanelParentAdapter::fill(fromWave, fromRow);
 
-        fromRow.isEma200Buy = (int)fromElliot.oscillator.ema200.isBuy;
-        fromRow.isEma200Sell = (int)fromElliot.oscillator.ema200.isSell;
-        fromRow.gmmaTrendCount = fromElliot.oscillator.gmmaTrendCount;
-        fromRow.hasGmmaTrendCount = true;
-        fromRow.gmmaCrossCount = fromElliot.oscillator.gmmaCrossCount;
-        fromRow.hasGmmaCrossCount = true;
+        ElliotPanelOscillatorAdapter::fillEma200((int)fromElliot.oscillator.ema200.isBuy,
+            (int)fromElliot.oscillator.ema200.isSell, fromRow);
+        ElliotPanelOscillatorAdapter::fillGmma(fromElliot.oscillator.gmmaTrendCount, true,
+            fromElliot.oscillator.gmmaCrossCount, true, fromRow);
         fillPriceMovementRow(fromElliot.oscillator.priceMovement, fromRow);
 
         return true;
@@ -132,10 +131,8 @@ public:
      * 値動きの取得状態を保持し、計算済みのゼロを欠損と区別する。
      */
     static void fillPriceMovementRow(PriceMovementInfo &fromPriceMovement, ElliotTableRowData &fromRow) {
-        fromRow.isPriceMovementValid = (int)fromPriceMovement.isValid;
-        fromRow.priceMovementLevel = (int)fromPriceMovement.level;
-        fromRow.priceMovementActivityRatio = fromPriceMovement.activityRatio;
-        fromRow.hasPriceMovementActivityRatio = fromPriceMovement.isValid;
+        ElliotPanelOscillatorAdapter::fillMovement((int)fromPriceMovement.isValid, (int)fromPriceMovement.level,
+            fromPriceMovement.activityRatio, fromPriceMovement.isValid, fromRow);
     }
 
     /**

@@ -10,6 +10,7 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\ElliotPanelOscillatorAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 
@@ -107,16 +108,13 @@ public:
         fromRow.isBuy = fromFrame.isBuy;
         fromRow.isConfirmed = fromFrame.isConfirmed;
         fromRow.isAdded = fromFrame.isAdded;
-        fromRow.isEma200Buy = fromFrame.isEma200Buy;
-        fromRow.isEma200Sell = fromFrame.isEma200Sell;
-        fromRow.isPriceMovementValid = fromFrame.isPriceMovementValid;
-        fromRow.priceMovementLevel = fromFrame.priceMovementLevel;
-        fromRow.priceMovementActivityRatio = fromFrame.priceMovementActivityRatio;
-        fromRow.hasPriceMovementActivityRatio = fromFrame.hasPriceMovementActivityRatio;
-        fromRow.gmmaTrendCount = fromFrame.gmmaTrendCount;
-        fromRow.hasGmmaTrendCount = fromFrame.hasGmmaTrendCount;
-        fromRow.gmmaCrossCount = fromFrame.gmmaCrossCount;
-        fromRow.hasGmmaCrossCount = fromFrame.hasGmmaCrossCount;
+
+        ElliotPanelOscillatorAdapter::fillEma200(fromFrame.isEma200Buy, fromFrame.isEma200Sell, fromRow);
+        ElliotPanelOscillatorAdapter::fillMovement(fromFrame.isPriceMovementValid, fromFrame.priceMovementLevel,
+            fromFrame.priceMovementActivityRatio, fromFrame.hasPriceMovementActivityRatio, fromRow);
+        ElliotPanelOscillatorAdapter::fillGmma(fromFrame.gmmaTrendCount, fromFrame.hasGmmaTrendCount,
+            fromFrame.gmmaCrossCount, fromFrame.hasGmmaCrossCount, fromRow);
+
         fromRow.originalWaveIndex = fromFrame.originalWaveIndex;
         fromRow.previousMotiveSubElliotIndex = fromFrame.previousMotiveSubElliotIndex;
         fromRow.pointPipsDiff = fromFrame.pointPipsDiff;

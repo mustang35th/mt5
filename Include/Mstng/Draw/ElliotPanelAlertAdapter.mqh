@@ -10,6 +10,7 @@
 #include <Mstng\Draw\ElliotPanelData.mqh>
 #include <Mstng\Draw\ElliotPanelH1RangeWarningAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelJpyAdapter.mqh>
+#include <Mstng\Draw\ElliotPanelOscillatorAdapter.mqh>
 #include <Mstng\Draw\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -135,18 +136,14 @@ private:
         fromTarget.row.isUptrend = fromSource.isWaveUptrend;
         fromTarget.row.isConfirmed = fromSource.isWaveConfirmed;
         if (fromSource.timeFrame != PERIOD_MN1) {
-            fromTarget.row.isEma200Buy = fromSource.isEma200Buy;
-            fromTarget.row.isEma200Sell = fromSource.isEma200Sell;
+                ElliotPanelOscillatorAdapter::fillEma200(fromSource.isEma200Buy, fromSource.isEma200Sell, fromTarget.row);
         }
 
-        fromTarget.row.isPriceMovementValid = fromSource.isPriceMovementValid;
-        fromTarget.row.priceMovementLevel = fromSource.priceMovementLevel;
-        fromTarget.row.priceMovementActivityRatio = fromSource.priceMovementActivityRatio;
-        fromTarget.row.hasPriceMovementActivityRatio = fromSource.isPriceMovementValid == 1;
-        fromTarget.row.gmmaTrendCount = fromSource.gmmaTrendCount;
-        fromTarget.row.hasGmmaTrendCount = true;
-        fromTarget.row.gmmaCrossCount = fromSource.gmmaCrossCount;
-        fromTarget.row.hasGmmaCrossCount = true;
+        ElliotPanelOscillatorAdapter::fillMovement(fromSource.isPriceMovementValid, fromSource.priceMovementLevel,
+            fromSource.priceMovementActivityRatio, fromSource.isPriceMovementValid == 1, fromTarget.row);
+        ElliotPanelOscillatorAdapter::fillGmma(fromSource.gmmaTrendCount, true,
+            fromSource.gmmaCrossCount, true, fromTarget.row);
+
         fromTarget.extraCount = 4;
         string names[] = {"Oscillator", "Stoch短期", "Stoch中期", "Stoch長期"};
         int counts[] = {fromSource.oscillatorCount, fromSource.stochasticShortCount,
