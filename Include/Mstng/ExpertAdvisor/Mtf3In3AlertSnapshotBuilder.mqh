@@ -14,6 +14,7 @@
 #include <Mstng\ExpertAdvisor\ElliotOscillatorSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\ElliotSnapshotValue.mqh>
 #include <Mstng\ExpertAdvisor\ElliotTimeFrameSnapshotBuilder.mqh>
+#include <Mstng\ExpertAdvisor\Mtf3In3AlertPointSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -783,7 +784,7 @@ private:
 
             fromSnapshot.timeFrames[timeFrameOrder] = timeFrameEntity;
 
-            if (!appendPoints(
+            if (!Mtf3In3AlertPointSnapshotBuilder::appendPoints(
                 elliot,
                 latestWave,
                 fromSignalReferencePoint,
@@ -840,157 +841,6 @@ private:
         fromEntity.createdAtText = formatDateTime(fromCreatedAt);
 
         return fromEntity.pointCount > 0;
-    }
-
-    /**
-     * 1時間足の最新Waveポイントを配列へ追加する。
-     *
-     * @param fromElliot 対象時間足のElliott分析
-     * @param fromLatestWave 最新Wave
-     * @param fromSignalReferencePoint シグナル基準ポイント
-     * @param fromCurrentTimeFrame アラートの現在時間足
-     * @param fromCreatedAt レコード生成時刻
-     * @param fromEntities 追加先配列
-     * @return 全ポイントを追加できた場合true
-     */
-    static bool appendPoints(
-        Elliot *fromElliot,
-        Wave *fromLatestWave,
-        ZigZagPoint *fromSignalReferencePoint,
-        const ENUM_TIMEFRAMES fromCurrentTimeFrame,
-        const datetime fromCreatedAt,
-        ZigZagElliotAlertPointEntity &fromEntities[]
-    ) {
-        int pointCount = fromLatestWave.zigZagPointList.Total();
-
-        if (pointCount <= 0) {
-            return false;
-        }
-
-        bool isCurrentTimeFrame =
-            fromElliot.marketContext.timeFrame == fromCurrentTimeFrame;
-
-        for (int i = 0; i < pointCount; i++) {
-            ZigZagPoint *point = fromLatestWave.zigZagPointList.At(i);
-
-            if (point == NULL) {
-                return false;
-            }
-
-            bool isSignalReference = isCurrentTimeFrame
-                && fromSignalReferencePoint != NULL
-                && point.barTime == fromSignalReferencePoint.barTime;
-            ZigZagElliotAlertPointEntity pointEntity;
-            buildPoint(
-                point,
-                fromElliot.marketContext.timeFrame,
-                i,
-                pointCount,
-                isSignalReference,
-                fromCreatedAt,
-                pointEntity
-            );
-
-            int entityIndex = ArraySize(fromEntities);
-
-            if (ArrayResize(fromEntities, entityIndex + 1)
-                    != entityIndex + 1) {
-                return false;
-            }
-
-            fromEntities[entityIndex] = pointEntity;
-        }
-
-        return true;
-    }
-
-    /**
-     * 1つのZigZagポイントを生成する。
-     *
-     * @param fromPoint 元のZigZagポイント
-     * @param fromTimeFrame 親時間足
-     * @param fromPointOrder 最新Wave内の順序。0が最古
-     * @param fromPointCount 最新Waveのポイント数
-     * @param fromIsSignalReference シグナル基準ポイントの場合true
-     * @param fromCreatedAt レコード生成時刻
-     * @param fromEntity 生成先
-     */
-    static void buildPoint(
-        ZigZagPoint *fromPoint,
-        const ENUM_TIMEFRAMES fromTimeFrame,
-        const int fromPointOrder,
-        const int fromPointCount,
-        const bool fromIsSignalReference,
-        const datetime fromCreatedAt,
-        ZigZagElliotAlertPointEntity &fromEntity
-    ) {
-        ZeroMemory(fromEntity);
-
-        bool isFibonacciAvailable = fromPointOrder >= 2
-            && fromPointOrder % 2 == 0;
-        bool isFibonacciExpansionAvailable = fromPointOrder >= 3
-            && fromPointOrder % 2 != 0;
-
-        fromEntity.id = 0;
-        fromEntity.alertTimeFrameId = 0;
-        fromEntity.timeFrame = (int)fromTimeFrame;
-        fromEntity.pointOrder = fromPointOrder;
-        fromEntity.isLatest = boolToInteger(
-            fromPointOrder == fromPointCount - 1
-        );
-        fromEntity.isSignalReference = boolToInteger(
-            fromIsSignalReference
-        );
-        fromEntity.rate = fromPoint.rate;
-        fromEntity.barIndex = fromPoint.barIndex;
-        fromEntity.barTime = fromPoint.barTime;
-        fromEntity.barTimeText = formatDateTime(fromPoint.barTime);
-        fromEntity.isBarTimeNextAvailable = boolToInteger(
-            fromPoint.barTimeNext > 0
-        );
-        fromEntity.barTimeNext = fromPoint.barTimeNext;
-        fromEntity.barTimeNextText = formatDateTime(
-            fromPoint.barTimeNext
-        );
-        fromEntity.waveBarsFromStart = fromPoint.waveBarsFromStart;
-        fromEntity.isPeak = boolToInteger(fromPoint.isPeak);
-        fromEntity.isAddedPoint = boolToInteger(fromPoint.isAddedPoint);
-        fromEntity.pipsDiff = fromPoint.pipsDiff;
-        fromEntity.isFibonacciAvailable = boolToInteger(
-            isFibonacciAvailable
-        );
-        fromEntity.fibonacciPercent = fromPoint.fibonacciPercent;
-        fromEntity.fiboDepthZone = (int)fromPoint.fiboDepthZone;
-        fromEntity.fiboDepthZoneLabel = normalizeText(
-            fromPoint.fiboDepthZoneLabel
-        );
-        fromEntity.isFibonacciExpansionAvailable = boolToInteger(
-            isFibonacciExpansionAvailable
-        );
-        fromEntity.fibonacciExpansionPercent =
-            fromPoint.fibonacciExpansionPercent;
-        fromEntity.isElliotAlphabet = boolToInteger(
-            fromPoint.isElliotAlphabet
-        );
-        fromEntity.elliotIndex = fromPoint.elliotIndex;
-        fromEntity.elliotLabel = normalizeText(fromPoint.elliotLabel);
-        string subElliotLabel = normalizeText(fromPoint.subElliotLabel);
-        fromEntity.isSubElliotAvailable = boolToInteger(
-            subElliotLabel != ""
-                || fromPoint.subElliotIndex != 0
-        );
-        fromEntity.subElliotIndex = fromPoint.subElliotIndex;
-        fromEntity.subElliotLabel = subElliotLabel;
-        string orgElliotLabel = normalizeText(fromPoint.orgElliotLabel);
-        fromEntity.isOriginalElliotAvailable = boolToInteger(
-            orgElliotLabel != ""
-                || fromPoint.orgElliotIndex != 0
-        );
-        fromEntity.orgElliotIndex = fromPoint.orgElliotIndex;
-        fromEntity.orgElliotLabel = orgElliotLabel;
-        fromEntity.isCorrect = boolToInteger(fromPoint.isCorrect);
-        fromEntity.createdAt = fromCreatedAt;
-        fromEntity.createdAtText = formatDateTime(fromCreatedAt);
     }
 
     /**
