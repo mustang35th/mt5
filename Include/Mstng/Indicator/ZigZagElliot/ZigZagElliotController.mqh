@@ -84,20 +84,7 @@ public:
         this.initializeRuntime();
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
-        if (!this.validateInitializationSettings(__FUNCTION__)) {
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!this.historyReadiness.initialize(this.marketContext, this.timerMode)) {
-            this.logger.error(
-                __FUNCTION__,
-                "failed to build analysis timeframe range"
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!this.savedDisplays.initialize(this.marketContext, this.config, this.logger)) {
+        if (!this.prepareInitialization(__FUNCTION__)) {
             return INIT_PARAMETERS_INCORRECT;
         }
 
@@ -108,17 +95,7 @@ public:
         }
 
         this.historyReadiness.requestHistory();
-
-        if (!this.createControllers()) {
-            this.logger.error(
-                __FUNCTION__,
-                "ZigZagElliot controller initialization failed"
-            );
-
-            return INIT_FAILED;
-        }
-
-        if (!ZigZagElliotControllerFactory::createElliotPanel(this.elliotPanel)) {
+        if (!this.initializeControllers(__FUNCTION__)) {
             return INIT_FAILED;
         }
 
@@ -349,6 +326,26 @@ private:
     }
 
     /**
+     * 設定、分析時間足、保存表示の順に確認し、パラメーター不正となる失敗をまとめる。
+     */
+    bool prepareInitialization(const string fromMethod) {
+        if (!this.validateInitializationSettings(fromMethod)) {
+            return false;
+        }
+
+        if (!this.historyReadiness.initialize(this.marketContext, this.timerMode)) {
+            this.logger.error(
+                fromMethod,
+                "failed to build analysis timeframe range"
+            );
+
+            return false;
+        }
+
+        return this.savedDisplays.initialize(this.marketContext, this.config, this.logger);
+    }
+
+    /**
      * 履歴や表示の初期化前に設定を確認し、呼び出し元のメソッド名で記録する。
      */
     bool validateInitializationSettings(const string fromMethod) {
@@ -561,6 +558,22 @@ private:
         }
 
         return true;
+    }
+
+    /**
+     * 履歴要求後に各コントローラーを生成し、成功した場合だけ波動パネルを用意する。
+     */
+    bool initializeControllers(const string fromMethod) {
+        if (!this.createControllers()) {
+            this.logger.error(
+                fromMethod,
+                "ZigZagElliot controller initialization failed"
+            );
+
+            return false;
+        }
+
+        return ZigZagElliotControllerFactory::createElliotPanel(this.elliotPanel);
     }
 
     /**

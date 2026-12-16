@@ -787,7 +787,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertNotIn("applyH1EntryPolicy(", code_only(main))
                     self.assertNotIn("applyH1EntryPolicy(", code_only(source))
                     self.assertLess(method(main, "initialize").index("this.config = fromConfig;"),
-                                    method(main, "initialize").index("this.createControllers()"))
+                                    method(main, "initialize").index("this.initializeControllers("))
+                    self.assertIn("this.createControllers()", method(main, "initializeControllers"))
                     builder = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotControllerFactory.mqh")
                     self.assertIn("ZigZagElliotControllerFactory::createAlertController(this.marketContext, this.config,", method(main, "createControllers"))
                     self.assertRegex(method(builder, "createAlertController"), r"fromAlert\.initialize\(\s*fromMarketContext,\s*fromConfig\s*\)")

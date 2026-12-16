@@ -333,6 +333,11 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
 
     def test_initialize_and_destroy_keep_request_order_and_reset_state(self):
         initialize = code_only(method(self.controller, "initialize"))
+        for stage, error in (("prepareInitialization", "INIT_PARAMETERS_INCORRECT"), ("initializeControllers", "INIT_FAILED")):
+            call = f"this.{stage}(__FUNCTION__)"
+            self.assertEqual(initialize.count(call), 1)
+            self.assertIn(f"if(!{call}){{return{error};}}", "".join(initialize.split()))
+            initialize = initialize.replace(call, code_only(method(self.controller, stage)))
         positions = [initialize.index(token) for token in (
             "this.destroy()", "this.historyReadiness.initialize(",
             "this.savedDisplays.initialize(this.marketContext, this.config, this.logger)",
