@@ -12,6 +12,9 @@
  */
 class ElliotEntryReason {
 public:
+    /** 観測専用のためエントリー判定なし。 */
+    static const string OBSERVATION_ONLY;
+
     /** 未評価。 */
     static const string NOT_EVALUATED;
 
@@ -43,6 +46,7 @@ public:
     static const string H1_DISPLAY_WAVE_REGISTER_FAILED;
 };
 
+const string ElliotEntryReason::OBSERVATION_ONLY = "OBSERVATION_ONLY";
 const string ElliotEntryReason::NOT_EVALUATED = "NOT_EVALUATED";
 const string ElliotEntryReason::ENTRY = "ENTRY";
 const string ElliotEntryReason::ELLIOT_LABEL_REJECTED = "ELLIOT_LABEL_REJECTED";

@@ -291,10 +291,11 @@ def hour_cache_fixture():
 
 def resolve_result_codes(source):
     """Use the production MQL string constants in translated method bodies."""
-    for name in ("ElliotEntryReason",):
+    for name, folder in (("ElliotEntryReason", "ExpertAdvisor/Entry"),
+                         ("ElliotCorrectionReason", "Common"), ("ElliotCorrectionState", "Common")):
         if name not in source:
             continue
-        path = ROOT / "Include/Mstng/ExpertAdvisor/Entry" / (name + ".mqh")
+        path = ROOT / "Include/Mstng" / folder / (name + ".mqh")
         definitions = path.read_text(encoding="utf-8-sig")
         codes = dict(re.findall(r'const string ' + name + r'::(\w+) = "([^"]+)";', definitions))
         source = re.sub(r'\b' + name + r'(?:::|\.)(\w+)', lambda match: '"' + codes[match[1]] + '"', source)

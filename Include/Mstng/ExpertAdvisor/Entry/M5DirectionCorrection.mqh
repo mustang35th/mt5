@@ -7,6 +7,8 @@
 #ifndef MSTNG_M5_DIRECTION_CORRECTION_MQH
 #define MSTNG_M5_DIRECTION_CORRECTION_MQH
 
+#include <Mstng\Common\ElliotCorrectionReason.mqh>
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 
@@ -36,8 +38,8 @@ struct M5DirectionCorrectionResult {
      * 判定前の状態へ戻す。
      */
     void clear() {
-        this.state = "INPUT_INVALID";
-        this.reason = "M5_JUDGMENT_INPUT_INVALID";
+        this.state = ElliotCorrectionState::INPUT_INVALID;
+        this.reason = ElliotCorrectionReason::M5_JUDGMENT_INPUT_INVALID;
         this.timeFrame = PERIOD_CURRENT;
         this.originalDirection = -1;
         this.correctedDirection = -1;
@@ -98,19 +100,19 @@ public:
         }
 
         if (mismatches > 1) {
-            fromResult.state = "NOT_APPLICABLE";
-            fromResult.reason = "M5_CORRECTION_NOT_APPLICABLE";
+            fromResult.state = ElliotCorrectionState::NOT_APPLICABLE;
+            fromResult.reason = ElliotCorrectionReason::M5_CORRECTION_NOT_APPLICABLE;
             return;
         }
 
         fromResult.reason = "";
         if (mismatches == 0) {
-            fromResult.state = "NONE";
+            fromResult.state = ElliotCorrectionState::NONE;
             fromResult.analysis = fromOriginal;
             return;
         }
 
-        fromResult.state = "REQUIRED";
+        fromResult.state = ElliotCorrectionState::REQUIRED;
         fromResult.timeFrame = target;
         fromResult.originalDirection = (int)fromOriginal.getElliot(target).isBuy;
         fromResult.correctedDirection = (int)current.isBuy;
@@ -121,19 +123,19 @@ public:
      */
     static bool analyze(ElliotAll *fromOriginal, ElliotAll *fromCorrected,
             M5DirectionCorrectionResult &fromResult) {
-        if (fromResult.state != "REQUIRED") {
+        if (fromResult.state != ElliotCorrectionState::REQUIRED) {
             return false;
         }
 
         fromResult.analysis = NULL;
         if (fromCorrected == NULL || !fromCorrected.analyzeWithDirectionCorrection(
                 fromOriginal, fromResult.timeFrame, fromResult.correctedDirection == 1)) {
-            fromResult.state = "ANALYSIS_FAILED";
-            fromResult.reason = "M5_CORRECTION_ANALYSIS_FAILED";
+            fromResult.state = ElliotCorrectionState::ANALYSIS_FAILED;
+            fromResult.reason = ElliotCorrectionReason::M5_CORRECTION_ANALYSIS_FAILED;
             return false;
         }
 
-        fromResult.state = "APPLIED";
+        fromResult.state = ElliotCorrectionState::APPLIED;
         fromResult.reason = "";
         fromResult.analysis = fromCorrected;
 

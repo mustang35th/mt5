@@ -7,8 +7,10 @@
 #ifndef MSTNG_CORRECTION_HISTORY_CONTROLLER_MQH
 #define MSTNG_CORRECTION_HISTORY_CONTROLLER_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -182,7 +184,7 @@ public:
         } else if (action == ELLIOT_PANEL_ACTION_NEXT) {
             this.select(this.selected + 1, true);
         } else if (action == ELLIOT_PANEL_ACTION_ALTERNATE) {
-            if (this.recordReady && this.record.state == "APPLIED") {
+            if (this.recordReady && this.record.state == ElliotCorrectionState::APPLIED) {
                 this.corrected = !this.corrected;
                 this.showRecord();
             }
@@ -331,7 +333,7 @@ private:
         }
 
         ElliotPanelData data;
-        if (this.recordReady && this.record.state == "APPLIED") {
+        if (this.recordReady && this.record.state == ElliotCorrectionState::APPLIED) {
             data = this.record.original;
             data.title = "補正検証：元（判定時）";
             data.alternateLabel = "補正後へ";
@@ -370,12 +372,12 @@ private:
             }
             data.metadata += " / ENTRY " + entry + " / Alert=" + IntegerToString((int)this.record.isAlert)
                 + " / Judge=" + IntegerToString((int)this.record.isJudge);
-            if (this.record.entryResult == "OBSERVATION_ONLY") {
+            if (this.record.entryResult == ElliotEntryReason::OBSERVATION_ONLY) {
                 data.metadata = "Run " + IntegerToString(this.selectedRun) + " / ID " + IntegerToString(this.record.id)
                     + " / " + this.record.state + " / 観測専用：Judge・Alert・ENTRY 未判定";
             }
             data.hint = "保存値：" + this.record.reason + " / ENTRY " + entry;
-            if (this.record.entryResult != "" && this.record.entryResult != "OBSERVATION_ONLY") {
+            if (this.record.entryResult != "" && this.record.entryResult != ElliotEntryReason::OBSERVATION_ONLY) {
                 data.hint += " / " + this.record.entryResult;
             }
         }

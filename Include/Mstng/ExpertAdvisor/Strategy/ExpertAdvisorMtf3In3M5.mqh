@@ -10,6 +10,7 @@
 #ifndef MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M5_MQH
 #define MSTNG_EXPERT_ADVISOR_EXPERT_ADVISOR_MTF3_IN3_M5_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3HigherTimeFrameDecision.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
@@ -220,7 +221,7 @@ protected:
         M5DirectionCorrection::resolve(fromOriginal, this.marketContext,
             this.isD1ToM5EntryPolicyEnabled, this.isD1DirectionRequired(), result);
         this.judgmentAnalysisRejectReason = result.reason;
-        if (result.state != "REQUIRED") {
+        if (result.state != ElliotCorrectionState::REQUIRED) {
             return result.analysis;
         }
 

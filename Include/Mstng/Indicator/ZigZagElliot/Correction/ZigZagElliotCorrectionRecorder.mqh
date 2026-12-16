@@ -7,6 +7,8 @@
 #ifndef MSTNG_CORRECTION_RECORDER_MQH
 #define MSTNG_CORRECTION_RECORDER_MQH
 
+#include <Mstng\Common\ElliotCorrectionReason.mqh>
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
@@ -91,22 +93,22 @@ public:
     static string classify(const bool fromHasPair, const bool fromOriginalSelected,
             const bool fromPending, const string fromRejectReason, const bool fromHasSelected) {
         if (fromHasPair) {
-            return "APPLIED";
+            return ElliotCorrectionState::APPLIED;
         }
-        if (fromPending || fromRejectReason == "M5_CORRECTION_ANALYSIS_FAILED") {
-            return "ANALYSIS_FAILED";
+        if (fromPending || fromRejectReason == ElliotCorrectionReason::M5_CORRECTION_ANALYSIS_FAILED) {
+            return ElliotCorrectionState::ANALYSIS_FAILED;
         }
         if (fromOriginalSelected) {
-            return "NONE";
+            return ElliotCorrectionState::NONE;
         }
-        if (fromRejectReason == "M5_CORRECTION_NOT_APPLICABLE") {
-            return "NOT_APPLICABLE";
+        if (fromRejectReason == ElliotCorrectionReason::M5_CORRECTION_NOT_APPLICABLE) {
+            return ElliotCorrectionState::NOT_APPLICABLE;
         }
         if (!fromHasSelected) {
-            return "INPUT_INVALID";
+            return ElliotCorrectionState::INPUT_INVALID;
         }
 
-        return "SNAPSHOT_UNAVAILABLE";
+        return ElliotCorrectionState::SNAPSHOT_UNAVAILABLE;
     }
 
     /**

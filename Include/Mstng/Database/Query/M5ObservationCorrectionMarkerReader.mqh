@@ -1,9 +1,13 @@
 ﻿//+------------------------------------------------------------------+
 //|                          M5ObservationCorrectionMarkerReader.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_MARKER_READER_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
@@ -214,7 +218,7 @@ private:
             if (index >= 0) {
                 fromRecords[index].correctionState = state;
                 fromRecords[index].correctionTimeFrame = PERIOD_CURRENT;
-                if (state == "APPLIED") {
+                if (state == ElliotCorrectionState::APPLIED) {
                     fromRecords[index].correctionTimeFrame = timeFrame;
                 }
             }

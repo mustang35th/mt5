@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_COMPARISON_BUILDER_MQH
 #define MSTNG_M5_OBSERVATION_COMPARISON_BUILDER_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\Query\M5ObservationIdentity.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
@@ -77,7 +78,7 @@ public:
         }
 
         fromComparison.reason = fromRecord.reason;
-        if (fromRecord.state == "APPLIED") {
+        if (fromRecord.state == ElliotCorrectionState::APPLIED) {
             fromComparison.available = true;
             fromComparison.original = fromRecord.original;
             fromComparison.corrected = fromRecord.corrected;
@@ -95,7 +96,7 @@ public:
 
             fromComparison.reason = "補正あり " + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromRecord.correctionTimeFrame)
                 + " " + original + " → " + direction + " / 観測専用：ENTRY未判定";
-        } else if (fromRecord.state == "INPUT_INVALID") {
+        } else if (fromRecord.state == ElliotCorrectionState::INPUT_INVALID) {
             fromComparison.reason = "補正判定不能：必要な時間足の分析方向が未取得です。";
         }
     }

@@ -9,7 +9,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common import test_elliot_panel as panel
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, method, resolve_result_codes, run_csharp
 from Common.test_correction_history import CorrectionHistoryTests, DATABASE, sql_variable, sql_prepare
 
 BASE = ROOT / 'Include/Mstng'
@@ -115,7 +115,7 @@ public class Shared:Api {
         self.assertNotIn('SignalCount ', helper)
         builder = (BASE/'Indicator/ZigZagElliot/Correction/M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('M5CorrectionRecordBuilder::applyObservation(item.record, result)', helper)
-        self.assertIn('fromRecord.entryResult = "OBSERVATION_ONLY"', method(builder, 'applyObservation'))
+        self.assertIn('fromRecord.entryResult = "OBSERVATION_ONLY"', resolve_result_codes(method(builder, 'applyObservation')))
         self.assertNotIn('applyJudgment(', helper)
         collector = COLLECTOR.read_text(encoding='utf-8-sig')
         capture = method(collector, 'capturePendingObservation')

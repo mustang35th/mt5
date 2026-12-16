@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_CORRECTION_FILTER_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_CORRECTION_FILTER_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
+
 /** 全件、補正成功、対象時間足別の補正成功の順に並ぶ移動条件。 */
 const int ELLIOT_PANEL_CORRECTION_FILTERS[] = {0, -1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15};
 
@@ -85,7 +87,7 @@ public:
      * 補正条件に該当する保存観測か判定する。
      */
     static bool matches(const int fromFilter, const string fromState, const int fromTimeFrame) {
-        return fromFilter == 0 || (fromState == "APPLIED" && (fromFilter < 0 || fromTimeFrame == fromFilter));
+        return fromFilter == 0 || (fromState == ElliotCorrectionState::APPLIED && (fromFilter < 0 || fromTimeFrame == fromFilter));
     }
 };
 

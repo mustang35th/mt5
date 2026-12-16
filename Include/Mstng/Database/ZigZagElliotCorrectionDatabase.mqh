@@ -7,6 +7,7 @@
 #ifndef MSTNG_CORRECTION_DATABASE_MQH
 #define MSTNG_CORRECTION_DATABASE_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>
@@ -255,7 +256,7 @@ public:
 
         string originalPayload = "";
         string correctedPayload = "";
-        if (fromRecord.state == "APPLIED") {
+        if (fromRecord.state == ElliotCorrectionState::APPLIED) {
             if (fromRecord.original.symbolName != fromRecord.symbolName
                     || fromRecord.corrected.symbolName != fromRecord.symbolName
                     || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.original, originalPayload)
@@ -393,7 +394,7 @@ public:
                 break;
             }
             fromItems[count].barTime = (datetime)barTime;
-            fromItems[count].applied = state == "APPLIED";
+            fromItems[count].applied = state == ElliotCorrectionState::APPLIED;
             count++;
         }
 
@@ -515,7 +516,7 @@ public:
         fromRecord.isAlert = isAlert == 1;
         fromRecord.isEntryEvaluated = isEntryEvaluated == 1;
         fromRecord.isEntry = isEntry == 1;
-        if (success && fromRecord.state == "APPLIED") {
+        if (success && fromRecord.state == ElliotCorrectionState::APPLIED) {
             success = ZigZagElliotCorrectionPanelCodec::decode(originalPayload, fromRecord.original)
                 && ZigZagElliotCorrectionPanelCodec::decode(correctedPayload, fromRecord.corrected)
                 && fromRecord.original.symbolName == fromRecord.symbolName

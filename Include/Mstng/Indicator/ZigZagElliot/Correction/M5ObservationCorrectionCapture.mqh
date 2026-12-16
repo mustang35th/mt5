@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 #define MSTNG_M5_OBSERVATION_CORRECTION_CAPTURE_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelPairBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\ZigZagElliotObservationSnapshot.mqh>
@@ -79,7 +80,7 @@ public:
 
         M5DirectionCorrectionResult result;
         M5DirectionCorrection::resolve(fromOriginal, fromOriginal.marketContext, true, true, result);
-        if (result.state == "REQUIRED") {
+        if (result.state == ElliotCorrectionState::REQUIRED) {
             if (this.corrected == NULL) {
                 this.corrected = new ElliotAll(fromOriginal.marketContext);
             }
@@ -97,7 +98,7 @@ public:
 
         bool hasPair = false;
         string reason = result.reason;
-        if (result.state == "APPLIED") {
+        if (result.state == ElliotCorrectionState::APPLIED) {
             // 観測では通貨強弱・ENTRY条件を取得しない。表示時に現在値で補完しない。
             CurrencyStrengthExecutionInfo strength;
             strength.reset();
@@ -112,7 +113,7 @@ public:
 
         M5CorrectionOutcome::apply(item.record, result.state, hasPair, true, reason, "");
         if (iTime(item.record.symbolName, PERIOD_M5, 0) != item.record.barTime) {
-            item.record.state = "ANALYSIS_FAILED";
+            item.record.state = ElliotCorrectionState::ANALYSIS_FAILED;
             item.record.reason = "補正処理中にM5境界が変化したため、補正結果を破棄しました。元観測は保存します。";
             item.record.original.clear();
             item.record.corrected.clear();

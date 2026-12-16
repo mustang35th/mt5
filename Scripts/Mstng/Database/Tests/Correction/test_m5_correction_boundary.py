@@ -15,6 +15,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common import test_correction_history as history
+from Common.test_m5_observation_history_reader import resolve_result_codes
 from Observation.Persistence.test_observation_writer_contract import ROOT, CONTROLLER, body, execute_drain
 
 
@@ -38,6 +39,7 @@ def capture_scenarios(scenarios):
     source = re.sub(r'\b(?:ulong|bool|string|M5ObservationCorrectionItem)\s+\*?(\w+)\s*=', r'let \1 =', source)
     for kind in ('M5DirectionCorrectionResult', 'CurrencyStrengthExecutionInfo', 'JpyPipConversion'):
         source = re.sub(r'\b' + kind + r' (\w+);', r'let \1 = new ' + kind + '();', source)
+    source = resolve_result_codes(source)
     harness = r'''
 const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
 globalThis.NULL=null;globalThis.PERIOD_M5=5;

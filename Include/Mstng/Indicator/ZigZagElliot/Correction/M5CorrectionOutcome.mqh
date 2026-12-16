@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5_CORRECTION_OUTCOME_MQH
 #define MSTNG_M5_CORRECTION_OUTCOME_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 
 /**
@@ -22,12 +23,12 @@ public:
             const bool fromHasPair, const bool fromObservation, const string fromReason,
             const string fromRejectReason) {
         fromRecord.state = fromState;
-        if (fromState == "APPLIED" && !fromHasPair) {
-            fromRecord.state = "SNAPSHOT_UNAVAILABLE";
+        if (fromState == ElliotCorrectionState::APPLIED && !fromHasPair) {
+            fromRecord.state = ElliotCorrectionState::SNAPSHOT_UNAVAILABLE;
         }
 
         fromRecord.reason = fromReason;
-        if (fromRecord.state == "ANALYSIS_FAILED") {
+        if (fromRecord.state == ElliotCorrectionState::ANALYSIS_FAILED) {
             if (fromObservation) {
                 if (fromReason == "") {
                     fromRecord.reason = "補正波動の再分析に失敗しました。";
@@ -35,17 +36,17 @@ public:
             } else {
                 fromRecord.reason = "補正後の波動分析に失敗しました。";
             }
-        } else if (fromRecord.state == "NOT_APPLICABLE") {
+        } else if (fromRecord.state == ElliotCorrectionState::NOT_APPLICABLE) {
             if (fromObservation) {
                 fromRecord.reason = "補正対象外：逆方向の上位足が複数あります。";
             } else {
                 fromRecord.reason = "逆方向の上位足が複数あるため、片足補正の対象外です。";
             }
-        } else if (fromRecord.state == "INPUT_INVALID" && !fromObservation) {
+        } else if (fromRecord.state == ElliotCorrectionState::INPUT_INVALID && !fromObservation) {
             fromRecord.reason = "補正判定に必要な元分析の方向・時間足情報が不正または不足しています。";
-        } else if (fromRecord.state == "NONE" && fromObservation) {
+        } else if (fromRecord.state == ElliotCorrectionState::NONE && fromObservation) {
             fromRecord.reason = "補正なし：対象上位足はM5と同方向です。";
-        } else if (fromRecord.state == "SNAPSHOT_UNAVAILABLE" && fromObservation) {
+        } else if (fromRecord.state == ElliotCorrectionState::SNAPSHOT_UNAVAILABLE && fromObservation) {
             fromRecord.reason = "補正前後の表示情報を固定できませんでした。";
         }
 

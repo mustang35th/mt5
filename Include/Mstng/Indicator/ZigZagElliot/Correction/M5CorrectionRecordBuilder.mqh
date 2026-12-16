@@ -7,8 +7,10 @@
 #ifndef MSTNG_M5_CORRECTION_RECORD_BUILDER_MQH
 #define MSTNG_M5_CORRECTION_RECORD_BUILDER_MQH
 
+#include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
 
 /**
@@ -39,7 +41,7 @@ public:
         fromRecord.isEntryEvaluated = fromResult.isEntryEvaluated;
         fromRecord.isEntry = fromResult.isEntry;
         fromRecord.entryResult = fromResult.entryResult;
-        if (fromRecord.state != "APPLIED" || fromSelected == NULL) {
+        if (fromRecord.state != ElliotCorrectionState::APPLIED || fromSelected == NULL) {
             return;
         }
 
@@ -59,7 +61,7 @@ public:
      * 全通貨観測は売買判定を行わず、再分析失敗時も判明した補正対象と予定方向を記録する。
      */
     static void applyObservation(ZigZagElliotCorrectionRecord &fromRecord, const M5DirectionCorrectionResult &fromResult) {
-        fromRecord.entryResult = "OBSERVATION_ONLY";
+        fromRecord.entryResult = ElliotEntryReason::OBSERVATION_ONLY;
         fromRecord.correctionTimeFrame = (int)fromResult.timeFrame;
         fromRecord.originalDirection = fromResult.originalDirection;
         fromRecord.correctedDirection = fromResult.correctedDirection;
