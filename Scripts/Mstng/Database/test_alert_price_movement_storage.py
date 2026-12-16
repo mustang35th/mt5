@@ -262,7 +262,9 @@ class PriceMovementStorageTests(unittest.TestCase):
 
     def test_parent_capture_bind_reader_and_panel_match_for_both_analyses(self):
         adapter = source("Draw/ElliotPanelAlertAdapter.mqh")
-        self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        frame = source("ExpertAdvisor/ElliotTimeFrameSnapshotBuilder.mqh")
+        self.assertIn("fromTimeFrameOrder, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
+        self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(frame, "fillWave"))
         self.assertIn("this.readParentWave(fromRequest, fromEntity);", method(READER, "readTimeFrame"))
         self.assertIn("fromData.showParentWave = true;", method(adapter, "build"))
         read = method(READER, "readParentWave")

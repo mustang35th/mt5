@@ -12,8 +12,8 @@
 
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\ElliotOscillatorSnapshotBuilder.mqh>
-#include <Mstng\ExpertAdvisor\ElliotParentWaveSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\ElliotSnapshotValue.mqh>
+#include <Mstng\ExpertAdvisor\ElliotTimeFrameSnapshotBuilder.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertSnapshot.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3H1ElliotStructureDecision.mqh>
@@ -749,59 +749,17 @@ private:
     ) {
         ZeroMemory(fromEntity);
 
-        FiboExpansionPriceInfo *fiboInfo =
-            &(fromElliot.fiboExpansionPriceInfo);
-
         fromEntity.id = 0;
         fromEntity.alertId = 0;
-        fromEntity.timeFrame = (int)fromElliot.marketContext.timeFrame;
-        fromEntity.timeFrameText = normalizeText(
-            fromElliot.marketContext.timeFrameLabel
-        );
-        fromEntity.timeFrameOrder = fromTimeFrameOrder;
         fromEntity.isCurrentTimeFrame = boolToInteger(
             fromElliot.marketContext.timeFrame == fromCurrentTimeFrame
         );
-        fromEntity.isBuy = boolToInteger(fromElliot.isBuy);
-        fromEntity.buySellLabel = normalizeText(fromElliot.buySellLabel);
-        fromEntity.waveCount = fromElliot.waveList.Total();
-        fromEntity.latestWaveIndex = fromLatestWave.index;
-        fromEntity.isWaveConfirmed = boolToInteger(
-            fromLatestWave.isConfirmed
-        );
-        fromEntity.isWaveMotive = boolToInteger(fromLatestWave.isMotive);
-        fromEntity.isWaveUptrend = boolToInteger(
-            fromLatestWave.isUptrend
-        );
-        fromEntity.waveTrendLabel = normalizeText(
-            fromLatestWave.trendLabel
-        );
-        fromEntity.previousLastElliotLabel = normalizeText(
-            fromLatestWave.previousLastElliotLabel
-        );
-        fromEntity.pointCount = fromLatestWave.zigZagPointList.Total();
-        fromEntity.latestElliotIndex = fromLatestPoint.elliotIndex;
-        fromEntity.latestElliotLabel = normalizeText(
-            fromLatestPoint.elliotLabel
-        );
-        fromEntity.latestSubElliotIndex = fromLatestPoint.subElliotIndex;
-        fromEntity.latestSubElliotLabel = normalizeText(
-            fromLatestPoint.subElliotLabel
-        );
-        ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);
+
+        ElliotTimeFrameSnapshotBuilder::fillWave(fromElliot, fromLatestWave, fromLatestPoint,
+            fromTimeFrameOrder, true, fromEntity);
 
         ElliotOscillatorSnapshotBuilder::fillPrices(fromElliot, fromEntity);
-        fromEntity.isFiboExpansionAvailable = boolToInteger(
-            fiboInfo.FE618Price > 0.0 && fiboInfo.FE2000Price > 0.0
-        );
-        fromEntity.fe618Price = fiboInfo.FE618Price;
-        fromEntity.fe1000Price = fiboInfo.FE1000Price;
-        fromEntity.fe1272Price = fiboInfo.FE1272Price;
-        fromEntity.fe1618Price = fiboInfo.FE1618Price;
-        fromEntity.fe2000Price = fiboInfo.FE2000Price;
-        fromEntity.distanceToFe2000Pips =
-            fiboInfo.DistanceToFE2000Pips;
-
+        ElliotTimeFrameSnapshotBuilder::fillFibonacci(fromElliot, fromEntity);
         ElliotOscillatorSnapshotBuilder::fillOscillator(&(fromElliot.oscillator), true, fromEntity);
         fromEntity.rawCsvText = normalizeText(fromElliot.getCsv(true));
         fromEntity.createdAt = fromCreatedAt;

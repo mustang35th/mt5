@@ -25,7 +25,12 @@ def saved_parent_fixture(alert=False):
     result = "public class ZigZagElliotObservationTimeFrameEntity {" + "".join(
         "public " + ("long" if kind == "datetime" else kind) + " " + name + ";" for kind,name in fields) + "}\n"
     source = (ROOT / f"Include/Mstng/ExpertAdvisor/{builder}.mqh").read_text(encoding="utf-8-sig")
-    if "ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);" not in source:
+    flag = "true" if alert else "fromProfile.isM5()"
+    call = f"ElliotTimeFrameSnapshotBuilder::fillWave(fromElliot, fromLatestWave, fromLatestPoint, fromTimeFrameOrder, {flag}, fromEntity);"
+    if call not in " ".join(source.split()):
+        raise AssertionError(f"Incorrect parent capture mode in {builder}")
+    frame = (ROOT / "Include/Mstng/ExpertAdvisor/ElliotTimeFrameSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+    if "if (fromSaveParent) { ElliotParentWaveSnapshotBuilder::fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);" not in " ".join(frame.split()):
         raise AssertionError(f"Missing shared parent capture in {builder}")
     shared = (ROOT / "Include/Mstng/ExpertAdvisor/ElliotParentWaveSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
     body = extracted_methods(shared, ("fillParentWave",))
