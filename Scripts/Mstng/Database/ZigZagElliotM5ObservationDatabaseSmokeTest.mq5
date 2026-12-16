@@ -7,10 +7,10 @@
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property version   "1.01"
 
-#include <Mstng\Database\Dao\ZigZagElliotAlertRunDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationCaptureMetricsDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationDatabaseGuard.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\ZigZagElliotM5ObservationDatabaseContext.mqh>

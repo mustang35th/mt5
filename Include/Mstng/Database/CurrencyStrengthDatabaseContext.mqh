@@ -3,15 +3,16 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_CURRENCY_STRENGTH_DATABASE_CONTEXT_MQH
 #define MSTNG_CURRENCY_STRENGTH_DATABASE_CONTEXT_MQH
 
-#include <Mstng\Database\Dao\CurrencyStrengthPairVoteDao.mqh>
-#include <Mstng\Database\Dao\CurrencyStrengthResultDao.mqh>
-#include <Mstng\Database\Dao\CurrencyStrengthRunDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
 #include <Mstng\Database\Service\CurrencyStrengthPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 

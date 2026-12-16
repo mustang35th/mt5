@@ -3,19 +3,20 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 #define MSTNG_ZIGZAG_ELLIOT_ALERT_PERSISTENCE_MQH
 
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertPointDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertTimeFrameDao.mqh>
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertCorrectionDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertPointDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertRunDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertTimeFrameDao.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
 

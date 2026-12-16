@@ -3,14 +3,15 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 #property script_show_inputs
 
-#include <Mstng\Database\Dao\ZigZagElliotAlertRunDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationEntity.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>

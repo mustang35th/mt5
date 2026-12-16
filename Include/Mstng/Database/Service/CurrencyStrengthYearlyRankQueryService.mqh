@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -10,7 +11,7 @@
 #define MSTNG_CURRENCY_STRENGTH_YEARLY_RANK_QUERY_SERVICE_MQH
 
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
-#include <Mstng\Database\Dao\CurrencyStrengthResultDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\CurrencyStrengthAllRankPoint.mqh>

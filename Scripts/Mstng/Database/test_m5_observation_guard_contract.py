@@ -47,10 +47,11 @@ def sql_assignments(body, variables=None):
 def schema_statements():
     for name in ("ZigZagElliotAlertRun", "ZigZagElliotObservation",
                  "ZigZagElliotObservationTimeFrame", "ZigZagElliotObservationCaptureMetrics"):
-        body = source(DAO / f"{name}Dao.mqh").split("bool createTable(", 1)[1]
+        folder = "Alert" if name == "ZigZagElliotAlertRun" else "Observation"
+        body = source(DAO / folder / f"{name}Dao.mqh").split("bool createTable(", 1)[1]
         body = body.split("\n    /**", 1)[0]
         yield from sql_assignments(body)
-    body = source(DAO / "ZigZagElliotObservationJstMigration.mqh")
+    body = source(DAO / "Migration/ZigZagElliotObservationJstMigration.mqh")
     body = body.split("static bool ensureMissingIndex(", 1)[1].split("\n    /**", 1)[0]
     for table, column in ((OBS, "anchor_jst_time"),
                           ("zigzag_elliot_observation_timeframes", "latest_point_jst_time")):
@@ -113,9 +114,9 @@ def is_allowed(db):
 
 class M5ObservationGuardContractTest(unittest.TestCase):
     def add_price_movement_schema(self):
-        previous = source(DAO / "ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+        previous = source(DAO / "Migration/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
         self.db.execute(next(sql_assignments(previous.split("static bool execute(", 1)[1].split("private:", 1)[0])))
-        movement = source(DAO / "ZigZagElliotObservationPriceMovementMigration.mqh")
+        movement = source(DAO / "Migration/ZigZagElliotObservationPriceMovementMigration.mqh")
         arrays = []
         for name in ("columnNames", "columnDefinitions"):
             block = re.search(r"string " + name + r"\[\]\s*=\s*\{([^}]+)\}", movement)[1]
@@ -211,7 +212,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
         self.assertTrue(is_allowed(self.db))
 
     def test_timeframe_insert_columns_match_binding_order_for_h1_and_m5(self):
-        dao = source(DAO / "ZigZagElliotObservationTimeFrameDao.mqh")
+        dao = source(DAO / "Observation/ZigZagElliotObservationTimeFrameDao.mqh")
         prefix = dao.split("string buildInsertSql() {", 1)[1].split('sql += ") VALUES (";', 1)[0]
         bindings = dao.split("bool bindEntity(", 1)[1].split("int getInsertParameterCount()", 1)[0]
         fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)", bindings)
@@ -234,7 +235,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
         observation = self.add_observation()
         self.insert(table, observation_id=observation, time_frame=5, time_frame_order=0)
         self.db.commit()
-        migration = source(DAO / "ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+        migration = source(DAO / "Migration/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
         statement = next(sql_assignments(migration.split("static bool execute(", 1)[1].split("private:", 1)[0]))
         self.db.execute("BEGIN")
         self.db.execute(statement)
@@ -369,7 +370,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
 
     def test_entity_availability_and_dao_null_contract(self):
         entity = source(ENTITY)
-        dao = source(DAO / "ZigZagElliotObservationCaptureMetricsDao.mqh")
+        dao = source(DAO / "Observation/ZigZagElliotObservationCaptureMetricsDao.mqh")
         for name, invalid in (("QuoteTickTimeMsc", "<= 0"), ("CaptureMarketTime", "<= 0"),
                               ("AnalysisElapsedMs", "< 0"), ("CaptureElapsedMs", "< 0"),
                               ("AnalysisAttemptCount", "< 1")):
@@ -383,7 +384,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
         self.assertNotIn("OR REPLACE", dao)
 
     def test_mql_headers_bom_and_identifier_length(self):
-        for path in (ENTITY, GUARD, DAO / "ZigZagElliotObservationCaptureMetricsDao.mqh"):
+        for path in (ENTITY, GUARD, DAO / "Observation/ZigZagElliotObservationCaptureMetricsDao.mqh"):
             with self.subTest(path=path.name):
                 self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
                 guard = re.search(r"#ifndef (\w+)", source(path)).group(1)

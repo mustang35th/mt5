@@ -34,11 +34,11 @@ def create_fixture(path: Path, metrics: str = "full") -> sqlite3.Connection:
     connection = sqlite3.connect(path)
     connection.execute("PRAGMA foreign_keys=ON")
     files = [
-        "ZigZagElliotAlertRunDao.mqh", "ZigZagElliotObservationDao.mqh",
-        "ZigZagElliotObservationTimeFrameDao.mqh",
+        "Alert/ZigZagElliotAlertRunDao.mqh", "Observation/ZigZagElliotObservationDao.mqh",
+        "Observation/ZigZagElliotObservationTimeFrameDao.mqh",
     ]
     if metrics == "full":
-        files.append("ZigZagElliotObservationCaptureMetricsDao.mqh")
+        files.append("Observation/ZigZagElliotObservationCaptureMetricsDao.mqh")
     try:
         for filename in files:
             source = (PROJECT_ROOT / "Include/Mstng/Database/Dao" / filename).read_text(encoding="utf-8-sig")
@@ -248,7 +248,7 @@ class M5ObservationDatabaseTest(unittest.TestCase):
         self.assertTrue(all(row["previous_motive_sub_elliot_index"] is None
                             for row in self.database.detail(self.identifier)["timeframes"]))
         self.assertEqual(before, self.path.read_bytes())
-        migration = (PROJECT_ROOT / "Include/Mstng/Database/Dao/ZigZagElliotObservationPreviousMotiveSubMigration.mqh").read_text(encoding="utf-8-sig")
+        migration = (PROJECT_ROOT / "Include/Mstng/Database/Dao/Migration/ZigZagElliotObservationPreviousMotiveSubMigration.mqh").read_text(encoding="utf-8-sig")
         body = migration.split('string sql = "ALTER TABLE', 1)[1].split("ResetLastError();", 1)[0]
         statement = "ALTER TABLE" + "".join(re.findall(r'(?:^|sql \+= )"?([^"\r\n]*)";', body))
         self.writer.execute(statement)

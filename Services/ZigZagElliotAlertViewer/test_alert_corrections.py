@@ -35,7 +35,7 @@ TABLE_DAOS = {
 
 def production_columns(filename: str) -> dict[str, str]:
     """Use real MQL DAO columns while allowing malformed values in corruption fixtures."""
-    source = (DAO / filename).read_text(encoding="utf-8-sig")
+    source = (DAO / "Alert" / filename).read_text(encoding="utf-8-sig")
     start = source.index("bool createTable(")
     end = source.index("return true;", start)
     return dict(re.findall(r'sql \+= "([a-z_0-9]+) (INTEGER|REAL|TEXT)', source[start:end]))

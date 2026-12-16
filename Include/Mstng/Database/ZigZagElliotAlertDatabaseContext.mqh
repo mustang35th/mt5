@@ -3,19 +3,20 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_DATABASE_ZIGZAG_ELLIOT_ALERT_DATABASE_CONTEXT_MQH
 #define MSTNG_DATABASE_ZIGZAG_ELLIOT_ALERT_DATABASE_CONTEXT_MQH
 
-#include <Mstng\Database\Dao\ZigZagElliotAlertCorrectionDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertPointDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertRunDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotAlertTimeFrameDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertCorrectionDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertPointDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertTimeFrameDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Service\ZigZagElliotAlertPersistenceService.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>

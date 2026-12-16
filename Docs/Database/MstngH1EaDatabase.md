@@ -1263,11 +1263,11 @@ Include/Mstng/Database/Entity/H1EaRunEntity.mqh
 Include/Mstng/Database/Entity/H1EaDecisionEntity.mqh
 Include/Mstng/Database/Entity/H1EaTradeEntity.mqh
 Include/Mstng/Database/Entity/H1EaTradeEventEntity.mqh
-Include/Mstng/Database/Dao/H1EaRunDao.mqh
-Include/Mstng/Database/Dao/H1EaDecisionDao.mqh
-Include/Mstng/Database/Dao/H1EaTradeDao.mqh
-Include/Mstng/Database/Dao/H1EaTradeEventDao.mqh
-Include/Mstng/Database/Dao/H1EaSql.mqh
+Include/Mstng/Database/Dao/H1Ea/H1EaRunDao.mqh
+Include/Mstng/Database/Dao/H1Ea/H1EaDecisionDao.mqh
+Include/Mstng/Database/Dao/H1Ea/H1EaTradeDao.mqh
+Include/Mstng/Database/Dao/H1Ea/H1EaTradeEventDao.mqh
+Include/Mstng/Database/Dao/H1Ea/H1EaSql.mqh
 Include/Mstng/Database/Service/H1EaPersistenceService.mqh
 Scripts/Mstng/Database/H1EaDatabaseSmokeTest.mq5
 Scripts/Mstng/Database/test_h1_ea_database_contract.py
@@ -1332,7 +1332,7 @@ Allの新Runは設定canonicalへ`TESTER_FAST_WARMUP=ALL_IDLE_TIMER30_V1`を追�
 
 ### 19.2 追加テーブル
 
-DDLの正本は[H1EaResultDao.mqh](../../Include/Mstng/Database/Dao/H1EaResultDao.mqh)です。既存4表の列・Run保存契約V1・戦略V2は変更しません。
+DDLの正本は[H1EaResultDao.mqh](../../Include/Mstng/Database/Dao/H1Ea/H1EaResultDao.mqh)です。既存4表の列・Run保存契約V1・戦略V2は変更しません。
 
 **`h1_ea_sessions`：テスト単位の環境・標準統計・記録状態**
 
@@ -1418,6 +1418,6 @@ DDLの正本は[H1EaResultDao.mqh](../../Include/Mstng/Database/Dao/H1EaResultDa
 
 ### 19.5 実装・検証
 
-追加実装は[H1EaResultRecorder.mqh](../../Include/MstngH1Ea/Analysis/H1EaResultRecorder.mqh)と[H1EaResultDao.mqh](../../Include/Mstng/Database/Dao/H1EaResultDao.mqh)です。共通Contextに物理v4の作成・v1/v2/v3からの移行を追加しています。
+追加実装は[H1EaResultRecorder.mqh](../../Include/MstngH1Ea/Analysis/H1EaResultRecorder.mqh)と[H1EaResultDao.mqh](../../Include/Mstng/Database/Dao/H1Ea/H1EaResultDao.mqh)です。共通Contextに物理v4の作成・v1/v2/v3からの移行を追加しています。
 
 関連Expertテスト179件とSQLiteテスト49件が成功しました。新規3表の制約・移行rollback、初期口座取得失敗、約定件数取得失敗、双方向監査を確認しています。All版・単一通貨版・Database SmokeTestは隔離出力へのMetaEditorコンパイルでエラー0・警告0です。実MT5バックテストとSmokeTestのネイティブ実行は未実施です。

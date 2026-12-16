@@ -3,14 +3,15 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.00"
 #property script_show_inputs
 
-#include <Mstng\Database\Dao\CurrencyStrengthPairVoteDao.mqh>
-#include <Mstng\Database\Dao\CurrencyStrengthResultDao.mqh>
-#include <Mstng\Database\Dao\CurrencyStrengthRunDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
 #include <Mstng\Database\Entity\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Database\Entity\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Database\Entity\CurrencyStrengthRunEntity.mqh>

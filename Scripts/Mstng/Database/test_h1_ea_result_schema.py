@@ -14,7 +14,7 @@ from test_h1_ea_database_contract import (
 
 
 def result_statements():
-    source = (DAO / "H1EaResultDao.mqh").read_text(encoding="utf-8-sig")
+    source = (DAO / "H1Ea/H1EaResultDao.mqh").read_text(encoding="utf-8-sig")
     for method in ("createSessionSql", "createSampleSql", "createDealSql"):
         body = source.split(f"static string {method}() {{", 1)[1].split("return sql;", 1)[0]
         yield "".join(json.loads(value) for value in re.findall(

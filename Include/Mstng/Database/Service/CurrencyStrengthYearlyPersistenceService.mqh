@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,7 +12,7 @@
 
 #include <Mstng\Database\CurrencyStrengthDatabaseContext.mqh>
 #include <Mstng\Database\CurrencyStrengthDatabaseFileResolver.mqh>
-#include <Mstng\Database\Dao\CurrencyStrengthRunDao.mqh>
+#include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
 #include <Mstng\Database\Entity\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Database\Entity\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Database\Entity\CurrencyStrengthRunEntity.mqh>

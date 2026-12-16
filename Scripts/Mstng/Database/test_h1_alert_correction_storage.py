@@ -22,8 +22,8 @@ def source(relative):
     return (ROOT / "Include/Mstng" / relative).read_text(encoding="utf-8-sig")
 
 
-DAO = source("Database/Dao/ZigZagElliotAlertCorrectionDao.mqh")
-MIGRATION = source("Database/Dao/ZigZagElliotAlertCorrectionTimeFrameMigration.mqh")
+DAO = source("Database/Dao/Alert/ZigZagElliotAlertCorrectionDao.mqh")
+MIGRATION = source("Database/Dao/Migration/ZigZagElliotAlertCorrectionTimeFrameMigration.mqh")
 SERVICE = source("Database/Service/ZigZagElliotAlertPersistenceService.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
 BUILDER = source("ExpertAdvisor/Snapshot/Mtf3In3AlertSnapshotBuilder.mqh")

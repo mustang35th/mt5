@@ -11,9 +11,9 @@
 #define MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationCaptureMetricsDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationEntity.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotObservationTimeFrameEntity.mqh>
 #include <Mstng\Database\SqliteReusableRequest.mqh>

@@ -20,9 +20,9 @@ from test_m5_observation_profile_contract import canonical
 
 
 TABLE = "zigzag_elliot_observation_timeframes"
-DAO = guard.source(guard.DAO / "ZigZagElliotObservationTimeFrameDao.mqh")
-MIGRATION = guard.source(guard.DAO / "ZigZagElliotObservationPriceMovementMigration.mqh")
-PREVIOUS = guard.source(guard.DAO / "ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
+DAO = guard.source(guard.DAO / "Observation/ZigZagElliotObservationTimeFrameDao.mqh")
+MIGRATION = guard.source(guard.DAO / "Migration/ZigZagElliotObservationPriceMovementMigration.mqh")
+PREVIOUS = guard.source(guard.DAO / "Migration/ZigZagElliotObservationPreviousMotiveSubMigration.mqh")
 MOVEMENT = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ElliotPriceMovementSnapshotBuilder.mqh")
 BUILDER = guard.source(guard.ROOT / "Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh")
 

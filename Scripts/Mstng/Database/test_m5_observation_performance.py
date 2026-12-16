@@ -33,7 +33,7 @@ class ObservationPerformanceTest(unittest.TestCase):
         self.assertIn("if (!this.active)", timing)
 
     def test_reset_preserves_null_pattern_and_releases_failed_requests(self):
-        dao = read(MST / "Database/Dao/ZigZagElliotObservationTimeFrameDao.mqh")
+        dao = read(MST / "Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh")
         slot = dao[dao.index("    int getInsertSlot("):].split("\n    }", 1)[0] + "\n    }"
         slot = slot.replace("const ZigZagElliotObservationTimeFrameEntity &", "Row ")
         request = csharp_class(MST / "Database/SqliteReusableRequest.mqh", "SqliteReusableRequest")
@@ -202,7 +202,7 @@ public class Fixture {
 
     def test_reused_statements_rebind_every_parameter_and_verify_current_hash(self):
         service = read(MST / "Database/Service/ZigZagElliotObservationPersistenceService.mqh")
-        dao = read(MST / "Database/Dao/ZigZagElliotObservationDao.mqh")
+        dao = read(MST / "Database/Dao/Observation/ZigZagElliotObservationDao.mqh")
         correction = read(MST / "Database/ZigZagElliotCorrectionDatabase.mqh")
         verify = method(service, "compareStoredSnapshot")
         self.assertEqual(method(dao, "bindEntity").count("index++"), 19)

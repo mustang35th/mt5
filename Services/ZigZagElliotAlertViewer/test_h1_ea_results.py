@@ -19,7 +19,7 @@ DAO = Path(__file__).resolve().parents[2] / "Include/Mstng/Database/Dao"
 
 
 def ddl(name, method="createSql"):
-    source = (DAO / f"H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
+    source = (DAO / f"H1Ea/H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
     body = source.split(f"static string {method}() {{", 1)[1].split("return sql;", 1)[0]
     return "".join(json.loads(value) for value in re.findall(r'sql\s*(?:=|\+=)\s*("(?:[^"\\]|\\.)*")', body))
 

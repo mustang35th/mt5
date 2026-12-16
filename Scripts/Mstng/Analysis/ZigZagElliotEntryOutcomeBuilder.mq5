@@ -1,8 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                   ZigZagElliotEntryOutcomeBuilder.mq5 |
+//|                              ZigZagElliotEntryOutcomeBuilder.mq5 |
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 #property version   "1.01"
@@ -11,7 +12,7 @@
 #include <Mstng\Analysis\ZigZagElliotEntryCandidateQueryService.mqh>
 #include <Mstng\Analysis\ZigZagElliotEntryHistoryValidator.mqh>
 #include <Mstng\Analysis\ZigZagElliotEntryOutcomeCalculator.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotEntryOutcomeDao.mqh>
+#include <Mstng\Database\Dao\Outcome\ZigZagElliotEntryOutcomeDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\RateUtil.mqh>

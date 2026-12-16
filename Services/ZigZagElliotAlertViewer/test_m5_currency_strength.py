@@ -23,7 +23,7 @@ class CurrencyStrengthTest(unittest.TestCase):
         self.connection = sqlite3.connect(self.path)
         self.addCleanup(self.connection.close)
         for name in ("CurrencyStrengthRunDao.mqh", "CurrencyStrengthResultDao.mqh"):
-            source = (PROJECT_ROOT / "Include/Mstng/Database/Dao" / name).read_text(encoding="utf-8-sig")
+            source = (PROJECT_ROOT / "Include/Mstng/Database/Dao/Strength" / name).read_text(encoding="utf-8-sig")
             start = source.index('string sql = "CREATE TABLE')
             end = source.index('sql += ")";', start) + len('sql += ")";')
             fragments = re.findall(r'(?:string sql =|sql \+=) "(.*)";', source[start:end])

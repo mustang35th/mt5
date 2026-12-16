@@ -6,10 +6,10 @@
 
 #property version "1.00"
 
-#include <Mstng\Database\Dao\H1EaDecisionDao.mqh>
-#include <Mstng\Database\Dao\H1EaRunDao.mqh>
-#include <Mstng\Database\Dao\H1EaTradeDao.mqh>
-#include <Mstng\Database\Dao\H1EaTradeEventDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaDecisionDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaRunDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaTradeDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaTradeEventDao.mqh>
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
 #include <MstngH1Ea\Runtime\H1EaDecisionBuilder.mqh>
 

@@ -7,11 +7,11 @@
 #ifndef MSTNG_DATABASE_H1_EA_DATABASE_CONTEXT_MQH
 #define MSTNG_DATABASE_H1_EA_DATABASE_CONTEXT_MQH
 
-#include <Mstng\Database\Dao\H1EaDecisionDao.mqh>
-#include <Mstng\Database\Dao\H1EaResultDao.mqh>
-#include <Mstng\Database\Dao\H1EaRunDao.mqh>
-#include <Mstng\Database\Dao\H1EaTradeDao.mqh>
-#include <Mstng\Database\Dao\H1EaTradeEventDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaDecisionDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaResultDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaRunDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaTradeDao.mqh>
+#include <Mstng\Database\Dao\H1Ea\H1EaTradeEventDao.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 
 /**

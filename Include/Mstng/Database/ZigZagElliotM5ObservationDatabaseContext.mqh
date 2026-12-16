@@ -3,16 +3,17 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_DATABASE_ZIGZAG_ELLIOT_M5_OBSERVATION_CONTEXT_MQH
 #define MSTNG_DATABASE_ZIGZAG_ELLIOT_M5_OBSERVATION_CONTEXT_MQH
 
-#include <Mstng\Database\Dao\ZigZagElliotAlertRunDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationCaptureMetricsDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationDao.mqh>
-#include <Mstng\Database\Dao\ZigZagElliotObservationTimeFrameDao.mqh>
+#include <Mstng\Database\Dao\Alert\ZigZagElliotAlertRunDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
+#include <Mstng\Database\Dao\Observation\ZigZagElliotObservationTimeFrameDao.mqh>
 #include <Mstng\Database\Entity\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationDatabaseGuard.mqh>
 #include <Mstng\Database\Service\ZigZagElliotObservationPersistenceService.mqh>

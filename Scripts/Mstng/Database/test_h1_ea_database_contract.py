@@ -16,7 +16,7 @@ CONTEXT = ROOT / "Include" / "Mstng" / "Database" / "H1EaDatabaseContext.mqh"
 
 def decision_migration_sql():
     """Extract the production legacy-removal literal and ALTER SQL, not copies."""
-    source = (DAO / "H1EaDecisionDao.mqh").read_text(encoding="utf-8-sig")
+    source = (DAO / "H1Ea/H1EaDecisionDao.mqh").read_text(encoding="utf-8-sig")
     legacy = source.split("static string createLegacySql() {", 1)[1].split("return sql;", 1)[0]
     removal = re.search(r'StringReplace\(sql,\s*("(?:[^"\\]|\\.)*"),\s*""\)', legacy)
     removed_text = json.loads(removal.group(1))
@@ -30,7 +30,7 @@ def decision_migration_sql():
 
 
 def run_migration_sql():
-    source = (DAO / "H1EaRunDao.mqh").read_text(encoding="utf-8-sig")
+    source = (DAO / "H1Ea/H1EaRunDao.mqh").read_text(encoding="utf-8-sig")
     legacy = source.split("static string createLegacySql() {", 1)[1].split("return sql;", 1)[0]
     removal = json.loads(re.search(r'StringReplace\(sql,\s*("(?:[^"\\]|\\.)*"),\s*""\)', legacy).group(1))
     current = next(sql for sql in schema_statements() if sql.startswith("CREATE TABLE IF NOT EXISTS h1_ea_runs "))
@@ -41,7 +41,7 @@ def run_migration_sql():
 
 def schema_statements():
     for name in ("Run", "Decision", "Trade", "TradeEvent"):
-        source = (DAO / f"H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
+        source = (DAO / f"H1Ea/H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
         body = source.split("static string createSql() {", 1)[1].split("return sql;", 1)[0]
         literals = re.findall(r'sql\s*(?:=|\+=)\s*("(?:[^"\\]|\\.)*")', body)
         yield "".join(json.loads(value) for value in literals)
@@ -398,7 +398,7 @@ class DatabaseContractTest(unittest.TestCase):
 
     def test_quarantine_reads_actual_null_and_malformed_storage_types(self):
         trade = self.insert("trades", self.trade_values())
-        source = (DAO / "H1EaTradeDao.mqh").read_text(encoding="utf-8-sig")
+        source = (DAO / "H1Ea/H1EaTradeDao.mqh").read_text(encoding="utf-8-sig")
         body = source.split("static string pendingRawColumns() {", 1)[1].split("}", 1)[0]
         columns = json.loads(re.search(r'return\s+("[^"]+")', body).group(1))
         query = "SELECT " + columns + " FROM h1_ea_trades WHERE id=?"
@@ -518,7 +518,7 @@ class DatabaseContractTest(unittest.TestCase):
         for forbidden in ("snapshot_hash=", "analysis_snapshot_text=", "DecisionBuilder", ".evaluate(", "signal_count=", "decision="):
             self.assertNotIn(forbidden, backfill)
         self.assertIn('H1EaSql::execute(handle, "ROLLBACK")', context)
-        dao = (DAO / "H1EaDecisionDao.mqh").read_text(encoding="utf-8-sig")
+        dao = (DAO / "H1Ea/H1EaDecisionDao.mqh").read_text(encoding="utf-8-sig")
         insert = dao.split("static bool insert(", 1)[1].split("static bool read(", 1)[0]
         self.assertLess(insert.index("restoreEma200Diagnostics(diagnostics)"), insert.index("INSERT INTO h1_ea_decisions"))
         self.assertIn("diagnostics.d1Ema200Direction != fromEntity.d1Ema200Direction", insert)

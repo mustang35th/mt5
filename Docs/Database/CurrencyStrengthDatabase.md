@@ -950,9 +950,9 @@ vote_weight INTEGER NOT NULL DEFAULT 1 CHECK(vote_weight IN (1, 2))
 
 | テーブル | Entity | DAO |
 |---|---|---|
-| `currency_strength_runs` | [CurrencyStrengthRunEntity](../../Include/Mstng/Database/Entity/CurrencyStrengthRunEntity.mqh) | [CurrencyStrengthRunDao](../../Include/Mstng/Database/Dao/CurrencyStrengthRunDao.mqh) |
-| `currency_strength_pair_votes` | [CurrencyStrengthPairVoteEntity](../../Include/Mstng/Database/Entity/CurrencyStrengthPairVoteEntity.mqh) | [CurrencyStrengthPairVoteDao](../../Include/Mstng/Database/Dao/CurrencyStrengthPairVoteDao.mqh) |
-| `currency_strength_results` | [CurrencyStrengthResultEntity](../../Include/Mstng/Database/Entity/CurrencyStrengthResultEntity.mqh) | [CurrencyStrengthResultDao](../../Include/Mstng/Database/Dao/CurrencyStrengthResultDao.mqh) |
+| `currency_strength_runs` | [CurrencyStrengthRunEntity](../../Include/Mstng/Database/Entity/CurrencyStrengthRunEntity.mqh) | [CurrencyStrengthRunDao](../../Include/Mstng/Database/Dao/Strength/CurrencyStrengthRunDao.mqh) |
+| `currency_strength_pair_votes` | [CurrencyStrengthPairVoteEntity](../../Include/Mstng/Database/Entity/CurrencyStrengthPairVoteEntity.mqh) | [CurrencyStrengthPairVoteDao](../../Include/Mstng/Database/Dao/Strength/CurrencyStrengthPairVoteDao.mqh) |
+| `currency_strength_results` | [CurrencyStrengthResultEntity](../../Include/Mstng/Database/Entity/CurrencyStrengthResultEntity.mqh) | [CurrencyStrengthResultDao](../../Include/Mstng/Database/Dao/Strength/CurrencyStrengthResultDao.mqh) |
 
 関連実装:
 
