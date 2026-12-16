@@ -825,7 +825,10 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         prepare = method(loader, "prepareReadRequest")
         self.assertIn("fromRequest.requestedRunId = fromSource.runId;", prepare)
         self.assertIn("fromRequest.cachedRunId = fromState.getResolvedRunId();", prepare)
-        self.assertIn("fromReader.readRecords(request, result, fromSaved, fromError)", body)
+        self.assertIn("readRecords(fromReader, fromTiming, request, result, fromSaved, fromError)", body)
+        self.assertIn("fromReader.readRecords(fromRequest, fromResult, fromSaved, fromError)", method(loader, "readRecords"))
+        self.assertLess(body.index("fromReader.getDataVersion()"), body.index("checkCacheReuse("))
+        self.assertLess(body.index("checkCacheReuse("), body.index("prepareReadRequest("))
         read_source = (DISPLAY.parents[1] / "Read/M5ObservationReadSource.mqh").read_text(encoding="utf-8-sig")
         for name in ("update", "updateSavedCorrection"):
             self.assertIn("this.prepareReadSource(source);", code_only(method(source, name)))

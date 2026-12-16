@@ -290,7 +290,9 @@ public class Reader {
         source += display_update.replace('ENUM_M5_OBSERVATION_RECOVERY recoveryReason(', 'int recoveryReason(')
 
         def adapt(name):
-            body = direct_view_reads(method(loader if name in ('read', 'prepareReadRequest', 'applyReadResult') else source, name))
+            loader_methods = ('read', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
+                              'readRecords', 'handleReadFailure', 'applyReadResult')
+            body = direct_view_reads(method(loader if name in loader_methods else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
             body = re.sub(r'\bdatetime\b', 'long', body)
             body = re.sub(r'M5ObservationHistoryRecord (saved|previous)\[\];', r'M5ObservationHistoryRecord[] \1=new M5ObservationHistoryRecord[0];', body)
@@ -307,6 +309,9 @@ public class Reader {
                                 'prepareReadRequest(fromSource, fromState, fromRefresh, ref request)')
             body = body.replace('M5ObservationReadRequest request;', 'var request=new M5ObservationReadRequest();')
             body = body.replace('M5ObservationReadResult result = {};', 'var result=new M5ObservationReadResult();')
+            body = body.replace('fromReader, fromState, fromError)', 'fromReader, fromState, ref fromError)')
+            body = body.replace('fromRequest, fromResult, fromSaved, fromError)',
+                                'fromRequest, ref fromResult, ref fromSaved, ref fromError)')
             body = body.replace('request, result, fromSaved, fromError)', 'request, ref result, ref fromSaved, ref fromError)')
             body = body.replace('fromRefresh, fromSaved, fromError)', 'fromRefresh, ref fromSaved, ref fromError)')
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
@@ -512,6 +517,15 @@ public class Fixture {
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void closeConnections(Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,'
                     'M5ObservationReadState fromState){' + method(loader, 'closeConnections') + '}'
+                    'static void ensureConnection(M5ObservationReadSource fromSource,Reader fromReader,'
+                    'M5ObservationReadState fromState,ref string fromError){' + adapt('ensureConnection') + '}'
+                    'static bool checkCacheReuse(M5ObservationReadState fromState,M5ObservationRefresh fromRefresh){'
+                    + adapt('checkCacheReuse') + '}'
+                    'static bool readRecords(Reader fromReader,Timing fromTiming,M5ObservationReadRequest fromRequest,'
+                    'ref M5ObservationReadResult fromResult,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
+                    + adapt('readRecords') + '}'
+                    'static void handleReadFailure(Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,'
+                    'M5ObservationReadState fromState,Timing fromTiming){' + adapt('handleReadFailure') + '}'
                     'static void prepareReadRequest(M5ObservationReadSource fromSource,M5ObservationReadState fromState,'
                     'M5ObservationRefresh fromRefresh,ref M5ObservationReadRequest fromRequest){' + adapt('prepareReadRequest') + '}'
                     'static void applyReadResult(M5ObservationReadResult fromResult,M5ObservationReadSource fromSource,'

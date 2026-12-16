@@ -34,23 +34,14 @@ public:
             M5ObservationUpdateTiming &fromTiming,
             M5ObservationRefresh &fromRefresh, M5ObservationHistoryRecord &fromSaved[], string &fromError) {
         fromTiming.enter(observationDbOpen, GetMicrosecondCount());
-        if (!fromState.getConnected()) {
-            fromState.invalidate();
-            fromState.setConnected(fromReader.open(fromSource.fileName,
-                fromSource.useCommonFolder, fromError));
-        }
-
+        ensureConnection(fromSource, fromReader, fromState, fromError);
         fromRefresh.dataVersion = fromReader.getDataVersion();
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
-        fromRefresh.reused = M5ObservationRefreshPolicy::canReuseObservations(fromState, fromRefresh);
-        if (fromRefresh.reused) {
+
+        if (checkCacheReuse(fromState, fromRefresh)) {
             fromTiming.setPath("cache");
 
             return true;
-        }
-
-        if (fromRefresh.dataVersion != fromState.getObservationDataVersion()) {
-            fromRefresh.reuseRange.clear();
         }
 
         M5ObservationReadRequest request;
@@ -59,16 +50,8 @@ public:
         fromTiming.setPath("read-failed");
         fromTiming.enter(observationDatabase, GetMicrosecondCount());
         M5ObservationReadResult result = {};
-        bool success = false;
-        if (fromState.getConnected()) {
-            success = fromReader.readRecords(request, result, fromSaved, fromError);
-            fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
-                fromReader.getRestoreMicroseconds());
-        }
-
-        if (!success) {
-            fromTiming.enter(observationPrepare, GetMicrosecondCount());
-            closeConnections(fromReader, fromMarkers, fromState);
+        if (!fromState.getConnected() || !readRecords(fromReader, fromTiming, request, result, fromSaved, fromError)) {
+            handleReadFailure(fromReader, fromMarkers, fromState, fromTiming);
 
             return false;
         }
@@ -91,6 +74,30 @@ public:
 
 private:
     /**
+     * 初回・再接続時だけ以前の差分情報を破棄して接続を試みる。
+     */
+    static void ensureConnection(const M5ObservationReadSource &fromSource, ZigZagElliotM5ObservationHistoryReader &fromReader,
+            M5ObservationReadState &fromState, string &fromError) {
+        if (!fromState.getConnected()) {
+            fromState.invalidate();
+            fromState.setConnected(fromReader.open(fromSource.fileName,
+                fromSource.useCommonFolder, fromError));
+        }
+    }
+
+    /**
+     * 既存配列の再利用可否を記録し、DB更新時はスクロール用の再利用範囲も解除する。
+     */
+    static bool checkCacheReuse(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh) {
+        fromRefresh.reused = M5ObservationRefreshPolicy::canReuseObservations(fromState, fromRefresh);
+        if (!fromRefresh.reused && fromRefresh.dataVersion != fromState.getObservationDataVersion()) {
+            fromRefresh.reuseRange.clear();
+        }
+
+        return fromRefresh.reused;
+    }
+
+    /**
      * 表示用の目印だけを取得する読込条件を組み立てる。
      * 最新Run追従を維持するため、設定Runと前回選択したRunを別々に渡す。
      */
@@ -110,6 +117,29 @@ private:
         fromRequest.markersOnly = true;
         fromRequest.reuseRange = fromRefresh.reuseRange;
         fromRequest.reuseVersion = fromRefresh.dataVersion;
+    }
+
+    /**
+     * 接続済みの観測DBから取得し、成否を問わず実行したクエリの時間を記録する。
+     */
+    static bool readRecords(ZigZagElliotM5ObservationHistoryReader &fromReader, M5ObservationUpdateTiming &fromTiming,
+            const M5ObservationReadRequest &fromRequest, M5ObservationReadResult &fromResult,
+            M5ObservationHistoryRecord &fromSaved[], string &fromError) {
+        bool success = fromReader.readRecords(fromRequest, fromResult, fromSaved, fromError);
+        fromTiming.setQueryTimes(fromReader.getRunMicroseconds(), fromReader.getSqlMicroseconds(),
+            fromReader.getRestoreMicroseconds());
+
+        return success;
+    }
+
+    /**
+     * 失敗時はDB計測を終了してから観測と補正の接続を解放する。
+     */
+    static void handleReadFailure(ZigZagElliotM5ObservationHistoryReader &fromReader,
+            M5ObservationCorrectionMarkerReader &fromMarkers, M5ObservationReadState &fromState,
+            M5ObservationUpdateTiming &fromTiming) {
+        fromTiming.enter(observationPrepare, GetMicrosecondCount());
+        closeConnections(fromReader, fromMarkers, fromState);
     }
 
     /**
@@ -137,7 +167,6 @@ private:
         if (fromRefresh.readStartTime > fromRefresh.startTime) {
             fromTiming.setPath("incremental");
         }
-
     }
 };
 
