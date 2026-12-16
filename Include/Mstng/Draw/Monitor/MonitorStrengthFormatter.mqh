@@ -8,7 +8,7 @@
 #define MSTNG_MONITOR_STRENGTH_FORMATTER_MQH
 
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorStrengthSnapshot.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Snapshot\ZigZagElliotMonitorStrengthSnapshot.mqh>
 
 /**
  * 通貨強弱の順位差・変化・色と詳細を組み立てる。

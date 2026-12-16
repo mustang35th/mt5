@@ -10,7 +10,7 @@ MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
 def with_chart_status(source):
     """Use the production enum and its labels in the simulated terminal."""
-    raw = (MONITOR / 'ZigZagElliotMonitorChartStatus.mqh').read_text(encoding='utf-8-sig')
+    raw = (MONITOR / 'Chart/ZigZagElliotMonitorChartStatus.mqh').read_text(encoding='utf-8-sig')
     enum = raw[raw.index('enum ENUM_ZIGZAG_MONITOR_CHART_STATUS'):].split('};', 1)[0] + '}'
     status = raw[raw.index('class ZigZagElliotMonitorChartStatus'):raw.rindex('};') + 1]
     status = status.replace('public:', '').replace('private:', '').replace('::', '.').replace('const ', '')
@@ -22,7 +22,7 @@ def with_chart_status(source):
 
 
 def selection_fixture(name='ZigZagElliotMonitorSelection'):
-    source = (MONITOR / (name + '.mqh')).read_text(encoding='utf-8-sig')
+    source = (MONITOR / 'Selection' / (name + '.mqh')).read_text(encoding='utf-8-sig')
     result = 'public class ' + name + ':Api {\n'
     for kind, field in re.findall(r'^    (datetime|bool|string|int|double) (\w+);', source, re.M):
         result += 'public ' + syntax(kind) + ' ' + field + ';\n'

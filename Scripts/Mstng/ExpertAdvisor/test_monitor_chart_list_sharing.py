@@ -10,8 +10,8 @@ DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
 class MonitorChartListSharingTests(unittest.TestCase):
     def test_scope_mutation_failures_and_fresh_manual_access(self):
-        source = (DIRECTORY / 'ZigZagElliotMonitorChartManager.mqh').read_text(encoding='utf-8-sig')
-        registry = (DIRECTORY / 'ZigZagElliotMonitorChartRegistry.mqh').read_text(encoding='utf-8-sig')
+        source = (DIRECTORY / 'Chart/ZigZagElliotMonitorChartManager.mqh').read_text(encoding='utf-8-sig')
+        registry = (DIRECTORY / 'Chart/ZigZagElliotMonitorChartRegistry.mqh').read_text(encoding='utf-8-sig')
         signatures = {
             'count': 'int count()',
             'reserveOpen': 'bool reserveOpen()',

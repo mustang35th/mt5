@@ -1,11 +1,14 @@
 ﻿//+------------------------------------------------------------------+
 //|                           ZigZagElliotMonitorEvaluationGuard.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_MONITOR_EVALUATION_GUARD_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_MONITOR_EVALUATION_GUARD_MQH
 
 #include <Mstng\Elliot\ElliotAll.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
 /**

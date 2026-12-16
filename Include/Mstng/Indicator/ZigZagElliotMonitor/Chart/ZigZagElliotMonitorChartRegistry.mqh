@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                             ZigZagElliotMonitorChartRegistry.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_MONITOR_CHART_REGISTRY_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_MONITOR_CHART_REGISTRY_MQH
 

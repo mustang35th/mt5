@@ -12,12 +12,12 @@
 #include <Mstng\Elliot\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotStrategyFactory.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorAnalysisReadiness.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorAnalysisReadiness.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationGuard.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationObserver.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorResultBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationGuard.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluationObserver.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorResultBuilder.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * 1通貨ずつ通常版M1条件を評価し、分析資源への参照を残さず結果を返す。

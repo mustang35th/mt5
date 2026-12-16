@@ -1,12 +1,15 @@
 ﻿//+------------------------------------------------------------------+
-//|                               ZigZagElliotMonitorSelection.mqh   |
+//|                                 ZigZagElliotMonitorSelection.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_SELECTION_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_SELECTION_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEvaluator.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluator.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 
 /**
  * 共通M1枠の全対象が完了してから表示候補を1件選ぶ。

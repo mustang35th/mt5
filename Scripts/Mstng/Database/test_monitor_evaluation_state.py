@@ -10,7 +10,7 @@ MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
 
 def state_class():
-    source = (MONITOR / 'ZigZagElliotMonitorEvaluationState.mqh').read_text(encoding='utf-8-sig')
+    source = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluationState.mqh').read_text(encoding='utf-8-sig')
     fields = re.findall(r'^    (datetime|ulong) (\w+);', source, re.M)
     result = 'public class EvaluationState {\n'
     result += ''.join(syntax(kind) + ' ' + name + ';\n' for kind, name in fields)
@@ -22,9 +22,9 @@ def state_class():
 
 class MonitorEvaluationStateTests(unittest.TestCase):
     def test_retry_boundary_fixed_m5_missing_time_completion_and_reset(self):
-        guard = (MONITOR / 'ZigZagElliotMonitorEvaluationGuard.mqh').read_text(encoding='utf-8-sig')
-        evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
-        state = (MONITOR / 'ZigZagElliotMonitorSymbolState.mqh').read_text(encoding='utf-8-sig')
+        guard = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluationGuard.mqh').read_text(encoding='utf-8-sig')
+        evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        state = (MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh').read_text(encoding='utf-8-sig')
         # Use the actual acceptance prefix, up to the first observable evaluation-start event.
         begin = method(evaluator, 'evaluate').split('        if (fromObserver != NULL)')[0]
         source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
@@ -107,7 +107,7 @@ public class Fixture {
         self.assertIn('PASS timing lifecycle', run_csharp(source, '(New-Object Fixture).Run()'))
 
     def test_progress_uses_completed_timing_and_keeps_checking_priority(self):
-        progress = (MONITOR / 'ZigZagElliotMonitorProgress.mqh').read_text(encoding='utf-8-sig')
+        progress = (MONITOR / 'Scan/ZigZagElliotMonitorProgress.mqh').read_text(encoding='utf-8-sig')
         body = syntax(method(progress, 'updateCounts')).replace('ZigZagElliotMonitorSymbolState *', 'State ')
         source = 'using System;using System.Collections.Generic;\n' + state_class() + r'''
 public class Result {public long barTime;public int status;}

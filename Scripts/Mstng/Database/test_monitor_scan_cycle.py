@@ -7,7 +7,7 @@ from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 def scan_cycle_fixture():
-    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorScanCycle.mqh').read_text(encoding='utf-8-sig')
+    source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/Scan/ZigZagElliotMonitorScanCycle.mqh').read_text(encoding='utf-8-sig')
     # Expose fields only in this adapter so integration tests can inspect the cursor.
     result = 'public class ZigZagElliotMonitorScanCycle:Api {\n'
     result += ''.join('public '+kind+' '+name+';\n'

@@ -8,7 +8,7 @@
 #define MSTNG_MONITOR_WAVE_FORMATTER_MQH
 
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * M5・M1の波動と補正情報の文字列・色・詳細を組み立てる。

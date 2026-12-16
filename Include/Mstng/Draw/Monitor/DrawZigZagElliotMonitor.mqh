@@ -17,10 +17,10 @@
 #include <Mstng\Draw\Monitor\MonitorWaveFormatter.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSort.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSort.mqh>
 
 /**
  * 選択した対象通貨のM1判定とチャート表示状況を、独立した固定パネルに表示する。

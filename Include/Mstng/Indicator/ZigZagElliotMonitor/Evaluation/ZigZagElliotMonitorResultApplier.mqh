@@ -1,12 +1,15 @@
 ﻿//+------------------------------------------------------------------+
 //|                             ZigZagElliotMonitorResultApplier.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_MONITOR_RESULT_APPLIER_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_MONITOR_RESULT_APPLIER_MQH
 
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * 判定済みの結果を通貨状態と進捗に反映し、初回ENTRYを通知する。

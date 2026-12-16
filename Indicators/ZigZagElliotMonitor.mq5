@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 // 複数通貨ペアのM1エントリーを監視・通知し、同じM1の全件完了後に優先候補を1ペア自動表示する。
 // 通常版と同じくH1・H4 EMA200一致をシグナル条件とし、初回成立後にH1親波値幅でENTRYを判定する。
 // 表示優先度はH1親波P50未満、P50以上、比較不能の順。同区分はspread/P50、同点は直前表示を優先する。
@@ -15,10 +16,10 @@
 #property indicator_type1 DRAW_NONE
 #property indicator_label1 "MonitorHidden"
 
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorController.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorNotification.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
 

@@ -147,7 +147,7 @@ public class Fixture : Api {
         self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
 
     def test_borrowed_provider_lifetime(self):
-        close = body(MONITOR / 'ZigZagElliotMonitorStrengthProvider.mqh', 'close')
+        close = body(MONITOR / 'Evaluation/ZigZagElliotMonitorStrengthProvider.mqh', 'close')
         close = close.replace('delete this.gapProvider;', 'this.gapProvider.Dispose();')
         close = close.replace('delete this.executionProvider;', 'this.executionProvider.Dispose();')
         source = '''

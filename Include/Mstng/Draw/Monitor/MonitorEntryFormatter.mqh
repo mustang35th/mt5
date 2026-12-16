@@ -8,8 +8,8 @@
 #define MSTNG_MONITOR_ENTRY_FORMATTER_MQH
 
 #include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorProgress.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * エントリーの方向、判定内訳と通貨行の説明を組み立てる。

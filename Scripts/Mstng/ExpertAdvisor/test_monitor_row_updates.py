@@ -12,7 +12,7 @@ class MonitorRowUpdateTests(unittest.TestCase):
         row = method(DRAW.read_text(encoding='utf-8-sig'), 'drawRow')
         status = row[row.index('color rowColor'):row.index('string symbolText')]
         status = re.sub(r"C'(\d+,\d+,\d+)'", r'"\1"', status.replace('color ', 'string '))
-        sort = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorSort.mqh'
+        sort = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/Selection/ZigZagElliotMonitorSort.mqh'
         priority = method(sort.read_text(encoding='utf-8-sig'), 'getJudgmentPriority')
         source = r'''
 using System;

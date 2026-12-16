@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATION_OBSERVER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_EVALUATION_OBSERVER_MQH
 
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * スキップを除いた実際の確認開始を、判定処理から表示担当へ通知する。

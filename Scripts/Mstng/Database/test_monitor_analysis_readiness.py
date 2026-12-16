@@ -10,7 +10,7 @@ MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
 
 def readiness_fixture():
-    source = (MONITOR / 'ZigZagElliotMonitorAnalysisReadiness.mqh').read_text(encoding='utf-8-sig')
+    source = (MONITOR / 'Evaluation/ZigZagElliotMonitorAnalysisReadiness.mqh').read_text(encoding='utf-8-sig')
     fixture = r'''
 using System;using System.Collections.Generic;
 public class Api {
@@ -136,7 +136,7 @@ public class Fixture:Api {
         self.assertIn('PASS oscillator readiness', run_csharp(readiness_fixture() + script, '[Fixture]::Run()'))
 
     def test_evaluator_keeps_preparation_and_analysis_order(self):
-        source = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        source = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         body = method(source, 'evaluate')
         phases = ['fromResult.details.checkStrength(', 'this.analysisReadiness.prepareHistory(',
                   'this.prepareAnalysisResources(', 'this.analysisReadiness.prepareOscillatorData(',

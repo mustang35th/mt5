@@ -19,11 +19,11 @@ class MonitorTimeBudgetTests(unittest.TestCase):
         body = body.replace('ZigZagElliotMonitorResult result;',
                             'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
         body = body.replace("(*state,", "(state,")
-        applier = syntax((MONITOR / "ZigZagElliotMonitorResultApplier.mqh").read_text(encoding="utf-8-sig"))
+        applier = syntax((MONITOR / "Evaluation/ZigZagElliotMonitorResultApplier.mqh").read_text(encoding="utf-8-sig"))
         applier = applier[applier.index("class ZigZagElliotMonitorResultApplier"):applier.rindex("};") + 1]
         applier = applier.replace("public:", "").replace("static ", "public static ")
         applier = applier.replace("ResultApplier {", "ResultApplier : Api {").replace("ENUM_ZIGZAG_MONITOR_NOTIFY", "int")
-        auto = syntax((MONITOR / "ZigZagElliotMonitorAutoDisplay.mqh").read_text(encoding="utf-8-sig"))
+        auto = syntax((MONITOR / "Chart/ZigZagElliotMonitorAutoDisplay.mqh").read_text(encoding="utf-8-sig"))
         auto = auto[auto.index("class ZigZagElliotMonitorAutoDisplay"):auto.rindex("};") + 1]
         auto = auto.replace("public:", "").replace("static bool", "public static bool")
         auto = auto.replace("CArrayObj", "States").replace("ZigZagElliotMonitorEvaluator", "Evaluator")
@@ -167,7 +167,7 @@ public class Fixture : Api {
         self.assertIn('OK', run_csharp(with_chart_status(source), '[Fixture]::Run()'))
 
     def test_analysis_flag_lifetime(self):
-        evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         evaluate = method(evaluator, 'evaluate')
         self.assertRegex(evaluate, r'fromResult.analysisAttempted = true;\s*this.evaluateAnalysis\(')
         self.assertNotIn('analysisAttempted = false', method(evaluator, 'evaluateAnalysis'))

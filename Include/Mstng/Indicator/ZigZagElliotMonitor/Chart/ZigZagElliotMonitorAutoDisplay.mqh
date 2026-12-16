@@ -1,11 +1,14 @@
 ﻿//+------------------------------------------------------------------+
 //|                               ZigZagElliotMonitorAutoDisplay.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ZIG_ZAG_ELLIOT_MONITOR_AUTO_DISPLAY_MQH
 #define MSTNG_ZIG_ZAG_ELLIOT_MONITOR_AUTO_DISPLAY_MQH
 
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartManager.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSelection.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartManager.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSelection.mqh>
 
 /**
  * 全件確認後の候補選定と、起動直前の再確認・表示結果の記録を行う。

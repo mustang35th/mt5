@@ -107,7 +107,7 @@ M5・M1とも、EMA200距離・FE上限・通貨強弱の順位差の大きさ�
 | M5 EA・共通Factory | M5ポリシーを共有する箇所はあるが、共通M5クラスと通常版M5派生クラスは別。通常版固有のD1 Wave方向・H4 EMA200・H1親波の値幅制限・FE条件外はEAに適用しない |
 | [AlertHistory](ZigZagElliotAlertHistory.md) | 保存したアラートを表示・検証する。表示中のデータは保存時の条件・分析であり、現行条件で判定し直した結果ではない |
 
-比較元：[Factory](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh)、[M5共通生成設定](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3M5Policy.mqh)、[Monitorの生成処理](../../Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorEvaluator.mqh)。
+比較元：[Factory](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3Factory.mqh)、[M5共通生成設定](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3M5Policy.mqh)、[Monitorの生成処理](../../Include/Mstng/Indicator/ZigZagElliotMonitor/Evaluation/ZigZagElliotMonitorEvaluator.mqh)。
 
 ## 保存情報と現在表示
 

@@ -7,7 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_SORT_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_SORT_MQH
 
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * 監視一覧のソート設定を保持し、2通貨の表示順を比較する。

@@ -7,8 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_CHART_MANAGER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_CHART_MANAGER_MQH
 
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartRegistry.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorChartStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartRegistry.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorTypes.mqh>
 #include <Mstng\Log\Logger.mqh>

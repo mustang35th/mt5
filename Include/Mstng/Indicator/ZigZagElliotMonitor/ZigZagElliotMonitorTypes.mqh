@@ -7,11 +7,11 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_TYPES_MQH
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_TYPES_MQH
 
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorDirectionSnapshot.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorEntryDetails.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorPriority.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorStrengthSnapshot.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorWaveSnapshot.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEntryDetails.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorPriority.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Snapshot\ZigZagElliotMonitorDirectionSnapshot.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Snapshot\ZigZagElliotMonitorStrengthSnapshot.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Snapshot\ZigZagElliotMonitorWaveSnapshot.mqh>
 
 /**
  * 監視対象1通貨の判定状態。

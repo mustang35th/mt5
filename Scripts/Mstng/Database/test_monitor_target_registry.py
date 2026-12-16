@@ -30,9 +30,9 @@ def methods(source, declarations):
 
 class MonitorTargetRegistryTests(unittest.TestCase):
     def test_switch_rollback_progress_and_resource_ownership(self):
-        registry = (MONITOR / 'ZigZagElliotMonitorTargetRegistry.mqh').read_text(encoding='utf-8-sig')
+        registry = (MONITOR / 'Scan/ZigZagElliotMonitorTargetRegistry.mqh').read_text(encoding='utf-8-sig')
         controller = (MONITOR / 'ZigZagElliotMonitorController.mqh').read_text(encoding='utf-8-sig')
-        selector = (MONITOR / 'ZigZagElliotMonitorTarget.mqh').read_text(encoding='utf-8-sig')
+        selector = (MONITOR / 'Scan/ZigZagElliotMonitorTarget.mqh').read_text(encoding='utf-8-sig')
         definitions = (ROOT / 'Include/Mstng/Constant/SymbolNameInfoAll.mqh').read_text(encoding='utf-8-sig')
         # Use the repository's 28-symbol and GMO definitions, not a separate test list.
         symbol_methods = ''

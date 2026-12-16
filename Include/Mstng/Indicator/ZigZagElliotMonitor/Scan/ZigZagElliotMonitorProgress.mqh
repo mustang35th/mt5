@@ -8,7 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_PROGRESS_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 
 /**
  * 保持済みの通貨状態から、共通のM1枠に対する確認進捗を集計する。

@@ -58,12 +58,12 @@ public class GapProvider {
 public class Provider : Api {
  public CurrentProvider executionProvider=new CurrentProvider();public GapProvider gapProvider=new GapProvider();public object marketContext=new object();
 '''
-        source += wrap(MONITOR / 'ZigZagElliotMonitorStrengthProvider.mqh', 'load',
+        source += wrap(MONITOR / 'Evaluation/ZigZagElliotMonitorStrengthProvider.mqh', 'load',
                        'bool load(long fromTargetM5BarTime,CurrencyStrengthExecutionInfo fromInfo)')
         source += '''}
 public class Details {public string reason;public bool longMediumPullback;
 '''
-        source += wrap(MONITOR / 'ZigZagElliotMonitorEntryDetails.mqh', 'checkStrength',
+        source += wrap(MONITOR / 'Evaluation/ZigZagElliotMonitorEntryDetails.mqh', 'checkStrength',
                        'bool checkStrength(CurrencyStrengthExecutionInfo fromInfo)')
         source += r'''
 }
@@ -115,15 +115,15 @@ public class Fixture {
 
     def test_monitor_defaults_and_initialization_disable_gap_filter(self):
         config = (MONITOR / 'ZigZagElliotMonitorConfig.mqh').read_text(encoding='utf-8-sig')
-        evaluator = (MONITOR / 'ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
+        evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('m1CurrencyStrengthGapDirectionMode = M1_CURRENCY_STRENGTH_GAP_OFF', config)
         self.assertIn('!= M1_CURRENCY_STRENGTH_GAP_OFF', method(evaluator, 'initialize'))
-        details = (MONITOR / 'ZigZagElliotMonitorEntryDetails.mqh').read_text(encoding='utf-8-sig')
+        details = (MONITOR / 'Evaluation/ZigZagElliotMonitorEntryDetails.mqh').read_text(encoding='utf-8-sig')
         self.assertRegex(method(details, 'getJudgeReason'),
                          r'case MTF3IN3_JUDGE_EMA200:\s*return "H1 EMA200方向未達・取得不可";')
 
     def test_correction_marker_includes_d1_but_not_m5_or_m1(self):
-        snapshot = (MONITOR / 'ZigZagElliotMonitorDirectionSnapshot.mqh').read_text(encoding='utf-8-sig')
+        snapshot = (MONITOR / 'Snapshot/ZigZagElliotMonitorDirectionSnapshot.mqh').read_text(encoding='utf-8-sig')
         expression = re.search(r'bool corrected = ([^;]+);', method(snapshot, 'capture'))[1]
         source = '''
 using System;

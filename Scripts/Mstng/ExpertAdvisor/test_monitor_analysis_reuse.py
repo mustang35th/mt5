@@ -119,26 +119,26 @@ public class State {
  public ElliotAll analysis;public ExpertAdvisorMTF_3in3 strategy;public SignalCount signalCount;
  public State(string name){marketContext=new MarketContext(name);signalCount=new SignalCount(marketContext);signalCount.persistent=true;}
  public void clearAnalysisResults(){
-''' + adapt(MONITOR / 'ZigZagElliotMonitorSymbolState.mqh', 'clearAnalysisResults') + r'''}
+''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'clearAnalysisResults') + r'''}
  public void releaseAnalysisResources(){
-''' + adapt(MONITOR / 'ZigZagElliotMonitorSymbolState.mqh', 'releaseAnalysisResources') + r'''}
+''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'releaseAnalysisResources') + r'''}
 }
 public class ZigZagElliotMonitorResultBuilder:Api {
  public static void captureJudgment(ElliotAll fromOriginal,ExpertAdvisorMTF_3in3 fromStrategy,
   CurrencyStrengthExecutionInfo fromExecutionInfo,long fromSignalTime,bool fromSignalIsBuy,ZigZagElliotMonitorResult fromResult){
-''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
+''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'captureJudgment') + r'''}
  public static void applyPreparation(int fromDirection,ZigZagElliotMonitorResult fromResult){
-''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'applyPreparation') + r'''}
+''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applyPreparation') + r'''}
  public static void applySignalCount(ExpertAdvisorMTF_3in3 fromStrategy,Mtf3In3AlertResult fromAlertResult,
   int fromSignalCount,ZigZagElliotMonitorResult fromResult){
-''' + adapt(MONITOR / 'ZigZagElliotMonitorResultBuilder.mqh', 'applySignalCount') + r'''}
+''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applySignalCount') + r'''}
 }
 public class Evaluator : Api {
  public Config config=new Config();
  ExpertAdvisorMTF_3in3 createStrategy(MarketContext context){if(failStrategy)return null;return new ExpertAdvisorMTF_3in3(context);}
  bool isEvaluationStable(State state,ElliotAll original){stableCalls++;return !(mode==2 || (mode==3 && stableCalls==2));}
  public void evaluateAnalysis(State fromState,CurrencyStrengthExecutionInfo fromExecutionInfo,MqlTick fromQuote,ZigZagElliotMonitorResult fromResult){
-''' + adapt(MONITOR / 'ZigZagElliotMonitorEvaluator.mqh', 'evaluateAnalysis') + r'''}
+''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh', 'evaluateAnalysis') + r'''}
 }
 public class Fixture : Api {
  static ZigZagElliotMonitorResult Run(Evaluator evaluator,State state){
