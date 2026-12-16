@@ -1270,7 +1270,7 @@ Include/Mstng/Database/Dao/H1Ea/H1EaTradeEventDao.mqh
 Include/Mstng/Database/Dao/H1Ea/H1EaSql.mqh
 Include/Mstng/Database/Service/H1EaPersistenceService.mqh
 Scripts/Mstng/Database/H1EaDatabaseSmokeTest.mq5
-Scripts/Mstng/Database/Tests/test_h1_ea_database_contract.py
+Scripts/Mstng/Database/Tests/Storage/test_h1_ea_database_contract.py
 ```
 
 接続管理は[SqliteDatabase.mqh](../../Include/Mstng/Database/SqliteDatabase.mqh)を再利用し、複数Writer向け設定は[ZigZagElliotAlertDatabaseContext.mqh](../../Include/Mstng/Database/ZigZagElliotAlertDatabaseContext.mqh)の方式を踏襲します。

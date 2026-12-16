@@ -1,0 +1,1 @@
+"""Chart regression tests."""

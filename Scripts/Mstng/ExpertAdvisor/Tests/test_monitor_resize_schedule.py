@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp
-from test_elliot_chart_redraw_schedule import schedule_fixture
+from Timing.test_elliot_chart_redraw_schedule import schedule_fixture
 
 CONTROLLER = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMonitorController.mqh'
 

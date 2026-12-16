@@ -2,8 +2,8 @@
 import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp, syntax
-from test_monitor_scan_cycle import scan_cycle_fixture
-from test_monitor_selection import selection_fixture, PRIORITY_API, with_chart_status
+from Monitor.test_monitor_scan_cycle import scan_cycle_fixture
+from Monitor.test_monitor_selection import selection_fixture, PRIORITY_API, with_chart_status
 
 MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 

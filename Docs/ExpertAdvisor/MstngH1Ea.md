@@ -855,7 +855,7 @@ Viewer連携の起動引数と画面構成は、EA初版の実装後に別途設
 4. Tester用DBのRun、Decision、Trade、Eventで、初回消費・SL設定・決済理由を確認する。
 5. 再起動、部分約定、DB保存失敗、SL削除・緩和、SL候補跨ぎをデモ環境で確認してから運用判断する。
 
-SQL回帰テストは`Scripts/Mstng/Database/Tests/test_h1_ea_database_contract.py`です。MQL5の検証スクリプトは`H1EaDatabaseSmokeTest`、`MstngH1StrategySmokeTest`、`MstngH1InitialStopLossSmokeTest`、`MstngH1EaConfigSmokeTest`、`MstngH1EaEntryStateSmokeTest`、`H1EaProtectionPolicySmokeTest`、`H1EaTradeExecutorSmokeTest`です。コンパイル確認・SQL制約テストと、MT5での約定を含む実行時検証は区別します。コンパイル成功だけで実運用の受入完了とはしません。
+SQL回帰テストは`Scripts/Mstng/Database/Tests/Storage/test_h1_ea_database_contract.py`です。MQL5の検証スクリプトは`H1EaDatabaseSmokeTest`、`MstngH1StrategySmokeTest`、`MstngH1InitialStopLossSmokeTest`、`MstngH1EaConfigSmokeTest`、`MstngH1EaEntryStateSmokeTest`、`H1EaProtectionPolicySmokeTest`、`H1EaTradeExecutorSmokeTest`です。コンパイル確認・SQL制約テストと、MT5での約定を含む実行時検証は区別します。コンパイル成功だけで実運用の受入完了とはしません。
 
 テスター売買開始日時の追加前の確認記録（2026-09-05）は、上記7スクリプト・新EA・既存`MstngEa`・通常版`ZigZagElliot`・`ZigZagElliotList`がコンパイルエラー0・警告0、実装のCREATE文を使用するSQLite回帰テスト22件が成功です。この記録の時点では、MQL5スクリプトの実行、Strategy Testerによる取引確認、実口座への起動・売買は行っていません。
 

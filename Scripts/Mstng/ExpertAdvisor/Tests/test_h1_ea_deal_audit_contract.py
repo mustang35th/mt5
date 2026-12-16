@@ -30,7 +30,7 @@ def load_test_helpers(name, path):
 
 DATABASE_CONTRACT = load_test_helpers(
     "h1_deal_audit_database_helpers",
-    ROOT / "Scripts/Mstng/Database/Tests/test_h1_ea_database_contract.py",
+    ROOT / "Scripts/Mstng/Database/Tests/Storage/test_h1_ea_database_contract.py",
 )
 WIRING = load_test_helpers(
     "h1_deal_audit_wiring_helpers",

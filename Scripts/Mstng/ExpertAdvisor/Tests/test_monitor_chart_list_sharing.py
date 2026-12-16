@@ -3,7 +3,7 @@ import re
 import unittest
 
 from test_mtf3in3_factory_config import ROOT, method, run_csharp
-from test_monitor_selection import with_chart_status
+from Monitor.test_monitor_selection import with_chart_status
 
 DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 

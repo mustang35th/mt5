@@ -14,7 +14,7 @@ import report_m5_correction_performance as monitor
 
 DATABASE_TESTS = Path(__file__).resolve().parents[2] / 'Database/Tests'
 sys.path.insert(0, str(DATABASE_TESTS))
-import test_correction_history as history
+from Common import test_correction_history as history
 
 
 class CorrectionPerformanceTests(unittest.TestCase):

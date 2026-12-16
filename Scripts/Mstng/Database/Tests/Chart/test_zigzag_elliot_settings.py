@@ -1,0 +1,322 @@
+"""Exercise normal-chart settings with production MQL method bodies."""
+import re
+import unittest
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+DIRECTORY = ROOT / 'Include/Mstng/Indicator/ZigZagElliot'
+
+
+class SettingsTests(unittest.TestCase):
+    def test_input_application_and_controller_release_order(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        init = method(indicator, 'OnInit')
+        order = [init.index(token) for token in (
+            'validateInputs(', 'applyInputSettings(config);', 'new ZigZagElliotController()',
+            'gController.initialize(', 'if (initializeResult != INIT_SUCCEEDED)', 'releaseZigZagElliotController();')]
+        self.assertEqual(order, sorted(order))
+        settings = method(indicator, 'applyInputSettings')
+        self.assertEqual(re.findall(r'apply(\w+)Settings\(fromConfig\);', settings),
+                         ['Alert', 'Database', 'Observation', 'Entry', 'Strength', 'Display'])
+        self.assertIn('releaseZigZagElliotController();', method(indicator, 'OnDeinit'))
+        self.assertRegex(method(indicator, 'releaseZigZagElliotController'),
+                         r'if \(gController != NULL\)\s*\{\s*delete gController;\s*gController = NULL;\s*\}')
+        self.assertEqual(indicator.count('delete gController;'), 1)
+
+    def test_default_groups_initialize_each_field_once(self):
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        groups = re.findall(r'this\.(initialize\w+Defaults)\(\);', method(config, 'ZigZagElliotConfig'))
+        self.assertEqual(groups, ['initialize' + group + 'Defaults' for group in
+                                  ('Alert', 'Database', 'Observation', 'Entry', 'Strength', 'Display')])
+        defaults = ''.join(method(config, name) for name in groups)
+        self.assertEqual(defaults.count('this.applyH1EntryPolicy();'), 1)
+        fields = re.findall(r'^    \w+ (\w+);', config, re.M)
+        assignments = re.findall(r'this\.(\w+)\s*=', defaults + method(config, 'applyH1EntryPolicy'))
+        self.assertCountEqual(fields, assignments)
+        for assignment in ('h1RangeWarningEnabled = false', 'm5CurrencyStrengthMinimumRankDifference = 4',
+                           'm15H4MaxFibonacciExpansionPercent = 161.8', 'm15D1ToM15EntryPolicyEnabled = false',
+                           'entryVerticalLineEnabled = false'):
+            self.assertIn('this.' + assignment + ';', defaults)
+
+    def test_csv_output_is_fixed_off_and_disabled_tester_never_opens_file(self):
+        indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        analysis = (DIRECTORY / 'Analysis/ElliotAnalysisController.mqh').read_text(encoding='utf-8-sig')
+        for key in ('mtf3In3AlertCsvEnabled', 'testerAnalysisCsvEnabled'):
+            self.assertIn(f'const bool {key} = false;', indicator.splitlines())
+            self.assertIn(f'this.{key} = false;', config)
+            self.assertIn(f'fromConfig.{key} = {key};', method(indicator, 'applyAlertSettings'))
+        self.assertIn('this.testerAnalysisCsvEnabled = fromConfig.testerAnalysisCsvEnabled;',
+                      method(analysis, 'initialize'))
+        output = (DIRECTORY / 'Analysis/ElliotAnalysisCsvOutput.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.csvOutput.initializeOutput(this.marketContext, this.timerMode, this.testerAnalysisCsvEnabled,',
+                      method(analysis, 'initializeOutput'))
+        self.assertIn('this.csvOutput.writeCsv(this.results.getElliotAll(),', method(analysis, 'writeCsv'))
+        fixture = r'''
+using System;
+public class Fixture {
+ const int PERIOD_D1=16408,PERIOD_W1=32769,PERIOD_MN1=49153,CSV_FILE_WRITE_MODE_OVERWRITE=1;
+ bool fileInitialized,failOpen,failWrite;
+ int timeFrame,logStartTimeFrame,opens,closes,writes,errors;
+ Fixture elliotAllFile {get{return this;}}
+ bool isAnalysisSucceeded;
+ void error(string name,string message){errors++;}
+ void setupMultiTimeFrameSameFolder(string path,Fixture context,int start,bool common,string separator,bool header,bool shared,int mode){
+  if(path!="Logs\\ElliotAllStochasticMainOrderTrade" || !common || separator!="," || !header || !shared || mode!=1)
+   throw new Exception("CSV settings");
+ }
+ bool initializeMultiTimeFrame(int start,int frame){opens++;return !failOpen;}
+ string getCsv(bool full,int start){return full && start==logStartTimeFrame?"row":"";}
+ bool writeCsvTextValue(string row,int start,int frame){
+  if(row!="row" || start!=logStartTimeFrame || frame!=timeFrame)throw new Exception("CSV row");
+  writes++;return !failWrite;
+ }
+ void closeFile(){closes++;}
+'''
+        for name, signature in (
+            ('initializeOutput', 'bool initializeOutput(Fixture fromMarketContext,bool fromTimerMode,bool fromEnabled,Fixture fromLogger)'),
+            ('openFile', 'bool openFile(Fixture fromMarketContext,Fixture fromLogger)'),
+            ('writeCsv', 'bool writeCsv(Fixture fromAnalysis,int fromTimeFrame,Fixture fromLogger)'),
+            ('close', 'void close()'),
+        ):
+            body = method(output, name).replace('NULL', 'null').replace('__FUNCTION__', '"' + name + '"')
+            body = body.replace('this.elliotAllFile.close()', 'this.elliotAllFile.closeFile()')
+            fixture += signature + '{' + body + '}\n'
+        fixture += r'''
+ static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
+ public static string Run(){
+  foreach(bool live in new[]{false,true}){
+   foreach(bool enabled in new[]{false,true}){
+    var test=new Fixture();
+    Check(test.initializeOutput(test,live,enabled,test) && test.initializeOutput(test,live,enabled,test),"initialize");
+    Check(test.opens==(!live && enabled ? 1 : 0),"open count");
+    if(test.opens==0)Check(test.writeCsv(null,1,test) && test.writes==0,"disabled output");
+   }
+  }
+  var csv=new Fixture();
+  foreach(int frame in new[]{PERIOD_W1,PERIOD_MN1,5}){
+   csv.timeFrame=frame;
+   Check(csv.initializeOutput(csv,false,true,csv) && csv.logStartTimeFrame==(frame==5?PERIOD_D1:PERIOD_MN1),"timeframe");
+   csv.isAnalysisSucceeded=false;
+   Check(!csv.writeCsv(null,frame,csv) && !csv.writeCsv(csv,frame,csv),"incomplete analysis");
+   csv.isAnalysisSucceeded=true;
+   Check(csv.writeCsv(csv,frame,csv),"write");
+   csv.close();csv.close();
+  }
+  Check(csv.writes==3 && csv.closes==3,"one row and close per run");
+  csv.failOpen=true;
+  Check(!csv.initializeOutput(csv,false,true,csv) && csv.closes==4 && csv.errors==1,"open failure");
+  csv.failOpen=false;csv.failWrite=true;
+  Check(csv.initializeOutput(csv,false,true,csv) && !csv.writeCsv(csv,5,csv),"write failure");
+  Check(csv.writeCsv(csv,5,csv) && csv.writes==4 && csv.closes==5 && csv.errors==2,"failed output stays closed");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
+    def test_saved_display_time_frames(self):
+        observations = (DIRECTORY / 'Observation/M5ObservationDisplayController.mqh').read_text(encoding='utf-8-sig')
+        validate = method(observations, 'validateSettings').replace('ZigZagElliotConfig::supportsM5ObservationDisplay', 'observations')
+        config = (DIRECTORY / 'ZigZagElliotConfig.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ static bool alerts(int fromTimeFrame){
+''' + method(config, 'supportsDatabaseAlertDisplay') + r'''
+ }
+ static bool observations(int fromTimeFrame){
+''' + method(config, 'supportsM5ObservationDisplay') + r'''
+ }
+ class Settings {public string m5ObservationDisplayFileName;public long m5ObservationDisplayRunId;}
+ static bool valid(int fromTimeFrame,Settings fromConfig){
+''' + validate + r'''
+ }
+ public static string Run(){
+  foreach(int frame in new[]{0,1,2,5,15,30,16385,16388,16408,32769,49153}){
+   bool common = frame==1 || frame==5 || frame==16385;
+   foreach(string file in new[]{"","db"})foreach(long id in new long[]{-1,0,1}){
+    var input=new Settings{m5ObservationDisplayFileName=file,m5ObservationDisplayRunId=id};
+    if(valid(frame,input)!=(common && file!="" && id>=0))throw new System.Exception("invalid observation gate");
+   }
+   if(alerts(frame)!=(common || frame==15) || observations(frame)!=common)
+    throw new System.Exception("frame " + frame);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
+    def test_alert_search_keeps_run_and_entry_overrides_local(self):
+        source = (DIRECTORY / 'AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
+        initialize = method(source, 'initialize')
+        self.assertLess(initialize.index('this.configureSearch(fromConfig);'), initialize.index('this.config.getPeriod('))
+        fixture = r'''
+public class Fixture {
+ const int PERIOD_M1=1,DATABASE_ALERT_RUN_ALL=1;
+ class Config {
+  public string mtf3In3AlertDatabaseFileName="db";
+  public bool mtf3In3AlertDatabaseUseCommonFolder,databaseAlertDisplayEntryOnly;
+  public long databaseAlertDisplayRunId=42,databaseAlertDisplayStartDate=100,databaseAlertDisplayEndDate=200;
+  public int databaseAlertDisplayRunScope;
+ }
+ class Search {public string databaseFileName;public bool useCommonFolder,entryOnly;public long startDate,endDate,runId;}
+ class Market {public int timeFrame;}
+ Market marketContext=new Market();
+ Search config=new Search();
+ bool allRuns;
+ void configureSearch(Config fromConfig){
+''' + method(source, 'configureSearch') + r'''
+ }
+ public string Run(){
+  var input=new Config();
+  foreach(int frame in new[]{1,5,15,16385}){
+   marketContext.timeFrame=frame;
+   for(int mask=0;mask<8;mask++){
+    input.databaseAlertDisplayRunScope=mask&1;
+    input.databaseAlertDisplayEntryOnly=(mask&2)!=0;
+    input.mtf3In3AlertDatabaseUseCommonFolder=(mask&4)!=0;
+    configureSearch(input);
+    if(allRuns!=((mask&1)!=0) || (allRuns && config.runId!=0) || (!allRuns && config.runId!=42)
+       || config.entryOnly!=(frame==1 || (mask&2)!=0) || input.databaseAlertDisplayEntryOnly!=((mask&2)!=0)
+       || input.databaseAlertDisplayRunId!=42 || config.startDate!=100 || config.endDate!=200
+       || config.databaseFileName!="db" || config.useCommonFolder!=((mask&4)!=0))
+     throw new System.Exception("search "+frame+" "+mask);
+   }
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
+    def test_input_modes_and_database_gates(self):
+        source = (DIRECTORY / 'ZigZagElliotConfigValidator.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+using System;
+public class Config {
+ public int savedPanelAutoReturnSeconds,h1W1ConfirmationMode,h1DirectionAlignmentMode,h1Ema200ConfirmationMode;
+ public int elliotParentDisplayRange,elliotHigherTimeFrameDisplayCount,currencyStrengthVoteWeightMode;
+ public bool currencyStrengthEnabled,mtf3In3AlertDatabaseEnabled,mtf3In3AlertDatabaseUseCommonFolder;
+ public string mtf3In3AlertDatabaseFileName="db";public long mtf3In3AlertTesterSaveStartTime;
+}
+public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M15=15,H1_RANGE_WARNING_FIXED_JPY=0,H1_RANGE_WARNING_P90=3;
+ const int M1_CURRENCY_STRENGTH_GAP_OFF=0,M1_CURRENCY_STRENGTH_GAP_BOTH=2;
+ const double EMPTY_VALUE=double.MaxValue;
+ static bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
+ static double NormalizeDouble(double value,int digits){return Math.Round(value,digits);}
+ static bool isH1W1ConfirmationModeValid(int mode){return mode==0;}
+ static bool isH1DirectionAlignmentModeValid(int mode){return mode==0;}
+ static bool isH1Ema200ConfirmationModeValid(int mode){return mode==0;}
+ static bool isElliotParentDisplayRangeValid(int mode){return mode==0;}
+ static bool isElliotHigherTimeFrameDisplayCountValid(int mode){return mode==0;}
+ static class CurrencyStrengthCalculationProfile {public static bool isVoteWeightModeValid(int mode){return mode==0;}}
+ static string Input(int fromTimeFrame,int fromWarningMode,double fromJpyPips,int fromGapMode,double fromH1MaxFe){
+''' + method(source, 'validateInputs') + r'''
+ }
+ static string validatePanelSettings(Config fromConfig){
+''' + method(source, 'validatePanelSettings').replace('::', '.') + r'''
+ }
+ static string validateH1Settings(Config fromConfig){
+''' + method(source, 'validateH1Settings').replace('::', '.') + r'''
+ }
+ static string validateWaveDisplaySettings(Config fromConfig){
+''' + method(source, 'validateWaveDisplaySettings').replace('::', '.') + r'''
+ }
+ static string validateStrengthSettings(Config fromConfig){
+''' + method(source, 'validateStrengthSettings').replace('::', '.') + r'''
+ }
+ static string validateDatabaseSettings(Config fromConfig,bool fromTester,bool fromOptimization){
+''' + method(source, 'validateDatabaseSettings').replace('::', '.') + r'''
+ }
+ static string Settings(Config fromConfig,bool fromTester,bool fromOptimization){
+''' + method(source, 'validateSettings').replace('::', '.') + r'''
+ }
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public static string Run(){
+  foreach(double bad in new[]{-1.0,double.NaN,double.PositiveInfinity,EMPTY_VALUE}){
+   Check(Input(1,0,bad,0,0)!="" && Input(1,1,bad,0,bad)=="","fixed mode only");
+   Check(Input(15,0,1,0,bad)!="","invalid FE");
+  }
+  Check(Input(1,0,0,0,0)!="" && Input(1,4,1,0,0)!="","warning limits");
+  Check(Input(1,0,1,3,0)!="" && Input(5,0,1,3,0)=="","M1 gap mode");
+  Check(Input(15,0,1,0,0)=="" && Input(15,0,1,0,0.01)!="" && Input(15,0,1,0,0.1)=="","FE precision");
+  var c=new Config();c.mtf3In3AlertTesterSaveStartTime=-1;
+  Check(Settings(c,true,false)=="","disabled database");
+  c.mtf3In3AlertDatabaseEnabled=true;
+  Check(Settings(c,false,false)=="" && Settings(c,true,true)!="","tester start");
+  c.mtf3In3AlertTesterSaveStartTime=0;
+  Check(Settings(c,true,false)!="" && Settings(c,true,true)=="","optimization exception");
+  c.mtf3In3AlertDatabaseUseCommonFolder=true;Check(Settings(c,true,false)=="","common folder");
+  c.savedPanelAutoReturnSeconds=-1;c.h1W1ConfirmationMode=1;c.h1DirectionAlignmentMode=1;c.h1Ema200ConfirmationMode=1;
+  c.elliotParentDisplayRange=1;c.elliotHigherTimeFrameDisplayCount=1;c.currencyStrengthEnabled=true;
+  c.currencyStrengthVoteWeightMode=1;c.mtf3In3AlertDatabaseFileName="";
+  Check(Settings(c,false,false)=="保存表示の自動復帰秒数は0以上で指定してください。","panel first");
+  c.savedPanelAutoReturnSeconds=0;Check(Settings(c,false,false)=="H1 W1 confirmation mode is invalid.","W1");
+  c.h1W1ConfirmationMode=0;Check(Settings(c,false,false)=="H1 direction alignment mode is invalid.","alignment");
+  c.h1DirectionAlignmentMode=0;Check(Settings(c,false,false)=="H1 EMA200 confirmation mode is invalid.","EMA");
+  c.h1Ema200ConfirmationMode=0;Check(Settings(c,false,false)=="Elliott parent display range is invalid.","parent");
+  c.elliotParentDisplayRange=0;Check(Settings(c,false,false)=="Elliott higher timeframe display count is invalid.","count");
+  c.elliotHigherTimeFrameDisplayCount=0;Check(Settings(c,false,false)=="currency strength vote weight mode is invalid.","vote");
+  c.currencyStrengthEnabled=false;Check(Settings(c,false,false)=="ZigZagElliot database file name is empty.","database last");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))
+
+    def test_time_frame_overrides_preserve_common_settings(self):
+        source = (DIRECTORY / 'Alert/ZigZagElliotTimeFramePolicy.mqh').read_text(encoding='utf-8-sig')
+        fixture = r'''
+using System;
+public class Config {
+ public bool h1Mn1AndW1Ema200Required,h1H4WaveRestrictionEnabled,m5Mn1AndW1Ema200Required=true;
+ public bool m15D1ToM15EntryPolicyEnabled,m5D1ToM5EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled;
+ public bool currencyStrengthEntryFilterEnabled,policyApplied;
+ public int h1W1ConfirmationMode=-1,h1DirectionAlignmentMode=-1,h1Ema200ConfirmationMode=-1;
+ public int m5CurrencyStrengthMinimumRankDifference=4;
+ public void applyH1EntryPolicy(){policyApplied=h1Mn1AndW1Ema200Required;}
+}
+public class Fixture {
+ const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385;
+ const int H1_W1_CONFIRMATION_OFF=0,H1_DIRECTION_ALIGNMENT_D1_TO_H1=0,H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED=1;
+ static void applyWaveSettings(Config fromConfig,int fromTimeFrame){
+''' + method(source, 'applyWaveSettings') + r'''
+ }
+ static void applyStrengthFilter(Config fromConfig,int fromTimeFrame,bool fromM1Filter,bool fromM5Filter,
+                                 bool fromM15Filter,int fromM5MinimumRankDifference){
+''' + method(source, 'applyStrengthFilter') + r'''
+ }
+ static void Apply(Config fromConfig,int fromTimeFrame,bool fromM1Filter,bool fromM5Filter,
+                   bool fromM15Filter,int fromM5MinimumRankDifference){
+''' + method(source, 'apply') + r'''
+ }
+ public static string Run(){
+  foreach(int frame in new[]{1,5,15,16385,16388,16408}){
+   for(int mask=0;mask<16;mask++){
+    var c=new Config();c.currencyStrengthEntryFilterEnabled=(mask&1)!=0;
+    Apply(c,frame,(mask&2)!=0,(mask&4)!=0,(mask&8)!=0,1);
+    int bit=1;
+    if(frame==1){bit=2;}else if(frame==5){bit=4;}else if(frame==15){bit=8;}
+    bool high=frame==16385;
+    int minimum=4;if(frame==5){minimum=1;}
+    if(c.currencyStrengthEntryFilterEnabled!=((mask&bit)!=0) || c.m5CurrencyStrengthMinimumRankDifference!=minimum
+       || c.h1Mn1AndW1Ema200Required!=high || c.h1H4WaveRestrictionEnabled==(high||frame==15) || c.policyApplied!=high
+       || c.m5Mn1AndW1Ema200Required || c.m5D1ToM5EntryPolicyEnabled!=(frame==5)
+       || c.m15CurrencyEma200DistanceEnabled || c.m15LongMediumCurrencyStrengthEnabled
+       || c.m15D1ToM15EntryPolicyEnabled!=(frame==15)
+       || (frame==15 && (c.h1W1ConfirmationMode!=0 || c.h1DirectionAlignmentMode!=H1_DIRECTION_ALIGNMENT_D1_TO_H1
+           || c.h1Ema200ConfirmationMode!=H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED)))
+     throw new Exception("frame="+frame+" mask="+mask);
+   }
+  }
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(fixture, '[Fixture]::Run()'))

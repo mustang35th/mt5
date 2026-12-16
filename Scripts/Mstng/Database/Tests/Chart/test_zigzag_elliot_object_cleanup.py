@@ -1,0 +1,343 @@
+"""Verify production shutdown cleanup order and exact object ownership scope."""
+import re
+import unittest
+import sys
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Alert.test_alert_marker_drawing import alert_names_fixture
+from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+
+DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
+
+
+class ObjectCleanupTests(unittest.TestCase):
+    def test_retry_until_both_owners_are_checked(self):
+        cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        source = r'''
+public class Cleanup {
+ bool pending,alerts,panels;
+ string calls="";
+ bool clearOrphanedAlerts(bool active,string prefix){calls+=active?prefix:"?";return alerts;}
+ bool clearOrphanedPanels(bool active,string prefix){calls+=active?prefix:"?";return panels;}
+ void reset(){''' + method(cleanup,"reset") + r'''}
+ bool isPending(){''' + method(cleanup,"isPending") + r'''}
+ void collect(string fromAlertPrefix,string fromPanelPrefix){''' + method(cleanup,"collect") + r'''}
+ public string Run(){
+  reset();panels=true;collect("A","P");if(!isPending())return "alerts";
+  alerts=true;panels=false;collect("A","P");if(!isPending())return "panels";
+  panels=true;collect("A","P");if(isPending())return "complete";
+  collect("X","X");reset();collect("B","Q");
+  return calls;
+ }
+}
+'''
+        self.assertEqual("APAPAPBQ", run_csharp(source, "(New-Object Cleanup).Run()").strip())
+
+    def test_saved_displays_rollback_and_panel_ownership(self):
+        saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", method(controller, "connectElliotPanel"))
+        source = r'''
+using System;
+public class Fixture {
+ class Market {public int timeFrame;}
+ class ZigZagElliotConfig {
+  public bool databaseAlertDisplayEnabled=true,m5ObservationDisplayEnabled=true;
+  public static bool supportsDatabaseAlertDisplay(int frame){return frame==5 || frame==15;}
+  public static bool supportsM5ObservationDisplay(int frame){return frame==5;}
+ }
+ class Logger {public int errors;public void error(string name,string text){errors++;}}
+ class Display {
+  public static int live;public static Type fail;
+  public object panel;
+  public Display(){live++;}
+  public bool initialize(Market context,ZigZagElliotConfig config){return GetType()!=fail;}
+  public void setPanel(object value){panel=value;}
+  public void dispose(){live--;}
+ }
+ class DatabaseAlertDisplayController:Display{public string getObjectPrefix(){return "alert";}}
+ class Panel {public string getOwnerPrefix(){return "panel";}}
+ class Cleanup {
+  public string kept="";public bool pending=true;
+  public bool isPending(){return pending;}
+  public void collect(string alerts,string panel){kept+=alerts+"/"+panel;pending=false;}
+ }
+ class M5ObservationDisplayController:Display{}
+ DatabaseAlertDisplayController databaseAlertDisplayController;
+ M5ObservationDisplayController m5ObservationDisplayController;
+'''
+        args = "Market fromMarketContext,ZigZagElliotConfig fromConfig"
+        for name, signature in (("initialize", args + ",Logger fromLogger"),
+                                ("initializeDatabaseAlertDisplay", args),
+                                ("initializeObservationDisplay", args + ",Logger fromLogger"),
+                                ("connectPanel", "object fromPanel"), ("cleanupIfPending", "Cleanup fromCleanup,Panel fromPanel"), ("release", "")):
+            body = method(saved, name).replace("NULL", "null").replace("ZigZagElliotConfig::", "ZigZagElliotConfig.")
+            body = re.sub(r"delete this\.(\w+);", r"this.\1.dispose();", body)
+            result = "void" if name in ("release", "connectPanel", "cleanupIfPending") else "bool"
+            source += result + " " + name + "(" + signature + "){" + body + "}\n"
+        source += r'''
+ public string Run(){
+  var market=new Market{timeFrame=5};var config=new ZigZagElliotConfig();var log=new Logger();var panel=new object();
+  foreach(var failed in new[]{typeof(DatabaseAlertDisplayController),typeof(M5ObservationDisplayController)}){
+   Display.fail=failed;
+   if(initialize(market,config,log) || Display.live!=0 || databaseAlertDisplayController!=null
+       || m5ObservationDisplayController!=null)throw new Exception("rollback");
+   connectPanel(panel);release();
+  }
+  Display.fail=null;
+  if(log.errors!=1 || !initialize(market,config,log) || Display.live!=2)throw new Exception("recovery");
+  connectPanel(panel);
+  if(databaseAlertDisplayController.panel!=panel || m5ObservationDisplayController.panel!=panel)throw new Exception("shared panel");
+  var cleanup=new Cleanup();cleanupIfPending(cleanup,new Panel());cleanupIfPending(cleanup,null);
+  if(cleanup.kept!="alert/panel")throw new Exception("active prefixes or repeated cleanup");
+  market.timeFrame=15;
+  if(!initialize(market,config,log) || Display.live!=1 || m5ObservationDisplayController!=null)throw new Exception("M15");
+  config.databaseAlertDisplayEnabled=false;
+  if(!initialize(market,config,log) || Display.live!=0)throw new Exception("disabled");
+  cleanup.pending=true;cleanupIfPending(cleanup,null);
+  if(cleanup.kept!="alert/panel/")throw new Exception("disabled cleanup");
+  release();release();
+  if(Display.live!=0)throw new Exception("double release");
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_partial_initialization_and_repeated_shutdown(self):
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        owners = ["m5ObservationDisplayController", "databaseAlertDisplayController", "alertController",
+                  "chartController", "elliotPanel", "currencyStrengthController", "analysisController"]
+        timer = (DIRECTORY / "Schedule/ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
+        stop = method(timer, "stop").replace("fromRedraw", "this.chartRedrawSchedule")
+        stop = stop.replace("this.batchingEnabled", "this.chartChangeBatchingEnabled")
+        saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
+        factory = (DIRECTORY / "ZigZagElliotControllerFactory.mqh").read_text(encoding="utf-8-sig")
+        body = method(controller, "destroy").replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
+        body = body.replace("this.savedDisplays.release();", method(saved, "release"))
+        for name in ("releaseAlertAndChart", "releaseStrengthAndAnalysis"):
+            call = re.search(r"ZigZagElliotControllerFactory::" + name + r"\(([^)]+)\);", body)
+            params = re.search(r"static void " + name + r"\(([^)]+)\)", factory)[1]
+            release = method(factory, name)
+            for param, arg in zip(re.findall(r"&(\w+)", params), call[1].split(","), strict=True):
+                release = release.replace(param, arg.strip())
+            body = body.replace(call[0], release)
+        body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body.replace("NULL", "null"))
+        methods = "void destroy() {" + body + "}\n"
+        fields = "".join("string " + field + ";\n" for field in owners)
+        setup = "".join(f'if((mask & {1 << i}) != 0){{this.{key}="{key}";expected.Add("{key}");}}\n'
+                        for i, key in enumerate(owners))
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Fixture {
+ class State {
+  public void reset(int n=0){} public void clear(){} public void destroy(){} public int getIntervalSeconds(){return 30;}
+ }
+ State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
+ State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
+ bool chartChangeBatchingEnabled;
+ class Cleanup {public bool pending;public void reset(){pending=true;}}
+ Cleanup savedObjectCleanup=new Cleanup();
+ List<string> actual=new List<string>();
+ void EventKillTimer(){actual.Add("timer");}
+ void release(string name){actual.Add(name);}
+ void cleanupOrphanedObjects(){actual.Add("cleanup");}
+ void resetRuntimeState(){}
+''' + fields + methods + r'''
+ public string Run(){
+  for(int mask=0;mask<128;mask++){
+   actual.Clear();
+   var expected=new List<string>{"timer"};
+''' + setup + r'''
+   expected.AddRange(new[]{"cleanup","timer","cleanup"});
+   chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
+   destroy();
+   if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
+   destroy();
+   if(String.Join(",",actual)!=String.Join(",",expected))
+    throw new Exception("shutdown order or duplicate release: "+mask);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_live_alert_cleanup_keeps_saved_markers_and_runs_around_strategy_release(self):
+        display = (DIRECTORY / "Alert/Mtf3In3AlertDisplay.mqh").read_text(encoding="utf-8-sig")
+        controller = (DIRECTORY / "Alert/Mtf3In3AlertController.mqh").read_text(encoding="utf-8-sig")
+        destroy = method(controller, "destroy")
+        release = destroy.index("delete this.expertAdvisorMtf3In3")
+        self.assertLess(destroy.index("Mtf3In3AlertDisplay::clearEntryLines()"), release)
+        self.assertLess(release, destroy.index("Mtf3In3AlertDisplay::clearSignals()"))
+        self.assertNotIn("ObjectsDeleteAll(", destroy)
+        self.assertIn("DrawZigZagElliotEntryLines::clear()", method(display, "clearEntryLines"))
+        signals = re.sub(r"\s+", "", method(display, "clearSignals"))
+        self.assertEqual(signals, "".join(
+            f"ObjectsDeleteAll(0,Constant::PREFIX_FIXED+ElliotAlertObjectName::{suffix},0,-1);"
+            for suffix in ("LIVE_ARROW", "LIVE_TEXT")
+        ))
+
+    def test_owned_objects_removed_without_expanding_prefix_or_subwindow(self):
+        cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        body = method(cleanup, "clear").replace("::", ".")
+        body = re.sub(r"string (\w+)\[\]", r"string[] \1", body)
+        controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Api {
+ public static List<string> calls=new List<string>();
+ public static Dictionary<string,int> objects=new Dictionary<string,int>();
+ protected static int ArraySize(string[] values){return values.Length;}
+ protected static void ObjectsDeleteAll(long chart,string prefix,int subwindow,int type){
+  if(chart!=0 || subwindow!=0 || type!=-1)throw new Exception("deletion scope changed");
+  calls.Add("prefix:"+prefix);
+  foreach(string name in new List<string>(objects.Keys)){
+   if(objects[name]==subwindow && name.StartsWith(prefix,StringComparison.Ordinal))objects.Remove(name);
+  }
+ }
+ protected static void ObjectDelete(long chart,string name){
+  if(chart!=0)throw new Exception("wrong chart");calls.Add("name:"+name);objects.Remove(name);
+ }
+}
+public class Constant {public const string PREFIX="owned-",PREFIX_FIXED="fixed-";}
+public class DrawZigZagLineCache {public static string getPrefix(){return "zigzag-";}}
+public class DrawWaveObjectCache {public static string getPrefix(){return "wave-";}}
+public class DrawZigZagElliotEntryLines {public static void clear(){Api.calls.Add("entry:clear");}}
+public class DrawChartRedrawBatch {public static void request(){Api.calls.Add("redraw");}}
+public class ZigZagElliotObjectCleanup : Api {
+ public static void clearOrphanedAlerts(bool keep){if(keep)throw new Exception("shutdown cleanup must remove own orphaned alerts");Api.calls.Add("database:false");}
+ public static void clearOrphanedPanels(bool active){if(active)throw new Exception("shutdown expected");calls.Add("panel:false");}
+ public static void clear(){
+''' + body + r'''
+ }
+}
+public class Fixture : Api {
+ void cleanupOrphanedObjects(){
+''' + method(controller, "cleanupOrphanedObjects").replace("::", ".") + r'''
+ }
+ public string Run(){
+  string[] expected={"database:false","panel:false","entry:clear","prefix:owned-","prefix:zigzag-","prefix:wave-",
+   "prefix:fixed-ZigZagElliotRound","prefix:fixed-ZigZagElliotInfo","prefix:fixed-ArrowMTF_3in3",
+   "prefix:fixed-CurrencyStrengthPairRank","prefix:fixed-Ema200Label","prefix:fixed-JapanTimeAxis",
+   "prefix:fixed-ZigZagElliotProcessingTime","prefix:fixed-TextMTF_3in3",
+   "name:fixed-ElliotInfoButton","name:fixed-ElliotInfoModeButton","name:fixed-ElliotVerticalFitButton","redraw"};
+  foreach(string entry in expected){
+   if(entry.StartsWith("prefix:"))objects[entry.Substring(7)+"sample"]=0;
+   if(entry.StartsWith("name:"))objects[entry.Substring(5)]=0;
+  }
+  objects["user-line"]=0;objects["fixed-OtherIndicator"]=0;
+  objects["fixed-ElliotInfoButton-extra"]=0;objects["owned-subwindow"]=1;
+  cleanupOrphanedObjects();
+  if(string.Join("|",calls)!=string.Join("|",expected))throw new Exception("cleanup sequence or names changed");
+  if(objects.Count!=4 || !objects.ContainsKey("user-line") || !objects.ContainsKey("fixed-OtherIndicator")
+   || !objects.ContainsKey("fixed-ElliotInfoButton-extra") || !objects.ContainsKey("owned-subwindow"))throw new Exception("unrelated object deleted");
+  calls.Clear();cleanupOrphanedObjects();
+  if(objects.Count!=4 || string.Join("|",calls)!=string.Join("|",expected))throw new Exception("repeated shutdown");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source + alert_names_fixture(), "(New-Object Fixture).Run()"))
+
+    def test_orphan_panels_keep_live_instances_and_retry_api_failures(self):
+        cleanup = (DIRECTORY / "Chart/ZigZagElliotObjectCleanup.mqh").read_text(encoding="utf-8-sig")
+        def adapted(name):
+            body = method(cleanup, name).replace("::", ".")
+            return body.replace("ENUM_OBJECT", "int").replace("ushort character", "char character")
+        source = r'''
+using System;
+using System.Collections.Generic;
+public class Api {
+ public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,OBJPROP_TYPE=4;
+ public static Dictionary<string,int> objects=new Dictionary<string,int>();
+ public static List<string> indicators=new List<string>();
+ public static int error,window,redraw;
+ public static string failure="";
+ public static void ResetLastError(){error=0;}
+ public static int GetLastError(){return error;}
+ public static int ChartWindowFind(){return window;}
+ public static int ChartIndicatorsTotal(long chart,int sub){if(failure=="indicators")error=1;return indicators.Count;}
+ public static string ChartIndicatorName(long chart,int sub,int index){if(failure=="indicatorName")error=1;return indicators[index];}
+ public static int ObjectsTotal(long chart,int sub,int type){if(sub!=0)throw new Exception("scope");if(failure=="objects")error=1;return objects.Count;}
+ public static string ObjectName(long chart,int index,int sub,int type){if(failure=="objectName")error=1;return new List<string>(objects.Keys)[index];}
+ public static int ObjectGetInteger(long chart,string name,int property){if(failure=="type")error=1;return objects[name];}
+ public static bool ObjectDelete(long chart,string name){if(failure=="delete")return false;if(failure!="queued")objects.Remove(name);return true;}
+ public static int ObjectFind(long chart,string name){return objects.ContainsKey(name)?0:-1;}
+ public static int StringFind(string text,string needle,int start=0){return text.IndexOf(needle,start,StringComparison.Ordinal);}
+ public static int StringLen(string text){return text.Length;}
+ public static char StringGetCharacter(string text,int index){return text[index];}
+ public static void Check(bool value,string message){if(!value)throw new Exception(message);}
+}
+public class DrawChartRedrawBatch:Api {public static void request(){redraw++;}}
+public class ZigZagElliotObjectCleanup:Api {
+ const int OBJ_TREND=5,OBJ_VLINE=6;
+ static string StringSubstr(string value,int start){return value.Substring(start);}
+ static bool clearOrphans(bool fromActiveInstance,string fromKeepPrefix,bool fromPanel){
+''' + adapted("clearOrphans") + r'''
+ }
+ static bool isDatabaseAlertObject(string fromName,int fromType){
+''' + adapted("isDatabaseAlertObject") + r'''
+ }
+ static bool clearOrphanedAlerts(bool fromActiveInstance,string fromKeepPrefix=""){
+''' + adapted("clearOrphanedAlerts") + r'''
+ }
+ public static bool clearOrphanedPanels(bool fromActiveInstance,string fromKeepPrefix="") {
+''' + adapted("clearOrphanedPanels") + r'''
+ }
+ static bool isPanelObjectName(string fromName) {
+''' + adapted("isPanelObjectName") + r'''
+ }
+ public static string Run(){
+  objects["ZzePanel-11-Background"]=OBJ_RECTANGLE_LABEL;
+  objects["ZzePanel-11-L0-HeaderWave"]=OBJ_LABEL;
+  objects["ZzePanel-11-L1-Previous"]=OBJ_BUTTON;
+  objects["ZzePanel-22-L0-Background"]=OBJ_RECTANGLE_LABEL;
+  objects["ZzePanel-22-L1-Next"]=OBJ_BUTTON;
+  objects["ZzePanel-manual-Title"]=OBJ_LABEL;
+  objects["ZzePanel-33-"]=OBJ_LABEL;
+  objects["ZzePanel-44-Line"]=99;
+  objects["OtherPanel-Background"]=OBJ_RECTANGLE_LABEL;
+  Check(!clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"unregistered active instance");
+  indicators.Add("ZigZagElliot");indicators.Add("ZigZagElliot(2)");
+  Check(clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"other live instance protected");
+  indicators.RemoveAt(1);
+  Check(clearOrphanedPanels(false) && objects.Count==9,"deinit list may still contain self or another instance");
+  Check(!clearOrphanedPanels(true) && objects.Count==9,"empty owner must not remove active panel");
+  window=1;Check(!clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"subwindow guard");window=0;
+  foreach(string fault in new[]{"indicators","indicatorName","objects","objectName","type","delete","queued"}){
+   failure=fault;Check(!clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==9,"retry "+fault);
+  }
+  failure="";
+  Check(clearOrphanedPanels(true,"ZzePanel-22-") && objects.Count==6,"all orphan generations removed");
+  Check(objects.ContainsKey("ZzePanel-22-L0-Background") && objects.ContainsKey("ZzePanel-22-L1-Next"),"both live generations kept");
+  indicators.Clear();
+  Check(clearOrphanedPanels(false) && objects.Count==4,"last instance cleanup");
+  Check(objects.ContainsKey("ZzePanel-manual-Title") && objects.ContainsKey("ZzePanel-33-") && objects.ContainsKey("ZzePanel-44-Line") && objects.ContainsKey("OtherPanel-Background"),"unrelated names and types kept");
+  Check(clearOrphanedPanels(false) && objects.Count==4 && redraw==2,"idempotent cleanup");
+  objects["ZzeDbAlert-11-Marker-1"]=OBJ_LABEL;
+  objects["ZzeDbAlert-11-MarkerLink-2"]=OBJ_TREND;
+  objects["ZzeDbAlert-11-EntryLine-3"]=OBJ_VLINE;
+  objects["ZzeDbAlert-22-Marker-1"]=OBJ_LABEL;
+  objects["ZzeDbAlert-11-EntryLine-4"]=OBJ_LABEL;
+  objects["ZzeDbAlert-user-Marker-1"]=OBJ_LABEL;
+  objects["ZzePanel-11-Header"]=OBJ_LABEL;
+  indicators.Add("ZigZagElliot");indicators.Add("ZigZagElliot(2)");
+  Check(clearOrphanedAlerts(true) && objects.Count==11,"other alert instance protected");
+  indicators.RemoveAt(1);
+  Check(clearOrphanedAlerts(true,"ZzeDbAlert-22-") && objects.Count==8 && redraw==3,"three old alert types removed");
+  Check(objects.ContainsKey("ZzeDbAlert-22-Marker-1") && objects.ContainsKey("ZzeDbAlert-11-EntryLine-4")
+   && objects.ContainsKey("ZzeDbAlert-user-Marker-1") && objects.ContainsKey("ZzePanel-11-Header"),"owner, wrong type, manual name and panel protected");
+  Check(clearOrphanedAlerts(true) && objects.Count==7 && redraw==4,"disabled DB display allows empty prefix");
+  return "OK";
+ }
+}
+'''
+        self.assertIn("OK", run_csharp(source + alert_names_fixture(), "[ZigZagElliotObjectCleanup]::Run()"))
+
+
+if __name__ == "__main__":
+    unittest.main()
