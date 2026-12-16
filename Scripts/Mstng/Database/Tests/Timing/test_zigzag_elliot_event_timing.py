@@ -135,6 +135,20 @@ public class Fixture : Api {
   Check(activity.getTickDelta()==-1 && activity.getPendingBars()==-1,"missing processed bar and volume");
   activity.observe(0,0,0,new long[0],new long[0],30);
   Check(activity.getPendingBars()==-1,"missing chart series");
+  activity.reset();
+  activity.observe(2,0,120,bars,new long[]{5,8},120);
+  activity.beginWindow();
+  seriesVolumes=new long[]{3,10,5};
+  activity.observe(3,2,180,new long[]{60,120,180},seriesVolumes,120);
+  Check(activity.getTickDelta()==5 && activity.getPendingBars()==1,"independent volume series on bar change");
+  seriesTimes=new long[]{240,180,120,60};
+  activity.observe(4,3,240,seriesTimes,new long[]{5,10,2,1},180);
+  Check(activity.getTickDelta()==-1,"previous bar volume rolled back");
+  activity.observe(4,4,240,seriesTimes,new long[]{5,10,2,3},180);
+  Check(activity.getTickDelta()==-1,"invalid delta persists until next window");
+  activity.beginWindow();
+  activity.observe(4,4,240,seriesTimes,new long[]{5,10,2,4},180);
+  Check(activity.getTickDelta()==1,"next window uses latest volume");
   return "PASS";
  }
 }

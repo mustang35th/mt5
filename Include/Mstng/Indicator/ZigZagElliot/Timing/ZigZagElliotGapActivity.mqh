@@ -46,40 +46,18 @@ public:
             this.pendingBars = -1;
             this.lastBar = 0;
             this.lastVolume = -1;
+
             return;
         }
 
-        if (fromPrevious <= 0 || fromBar != this.lastBar || fromProcessed != this.lastProcessed) {
-            this.pendingBars = ElliotPendingBarRange::countPending(fromTimes, fromProcessed);
-            this.lastProcessed = fromProcessed;
-        }
+        this.updatePendingBars(fromPrevious, fromBar, fromTimes, fromProcessed);
 
         long volume = -1;
         if (ArraySize(fromVolumes) == fromTotal) {
-            int index = fromTotal - 1;
-            int step = -1;
-            if (ArrayGetAsSeries(fromVolumes)) {
-                index = 0;
-                step = 1;
-            }
-
-            volume = fromVolumes[index];
-            if (this.tickDelta >= 0 && fromPrevious > 0 && this.lastVolume >= 0 && volume >= 0) {
-                if (fromBar == this.lastBar && volume >= this.lastVolume) {
-                    this.tickDelta += volume - this.lastVolume;
-                } else if (fromBar > this.lastBar && fromTotal > 1
-                        && ElliotPendingBarRange::timeAt(fromTimes, 1) == this.lastBar && fromVolumes[index + step] >= this.lastVolume) {
-                    this.tickDelta += fromVolumes[index + step] - this.lastVolume + volume;
-                } else {
-                    this.tickDelta = -1;
-                }
-            } else {
-                this.tickDelta = -1;
-            }
-        } else {
-            this.tickDelta = -1;
+            volume = volumeAt(fromVolumes, 0);
         }
 
+        this.updateTickDelta(fromPrevious, fromBar, fromTimes, fromVolumes, volume);
         this.lastVolume = volume;
         this.lastBar = fromBar;
     }
@@ -120,6 +98,55 @@ private:
 
     /** 区間内のティック出来高増分。 */
     long tickDelta;
+
+    /**
+     * 履歴再読込・足交代・処理済み時刻の変更時だけ未処理足数を数え直す。
+     */
+    void updatePendingBars(const int fromPrevious, const datetime fromBar, const datetime &fromTimes[],
+            const datetime fromProcessed) {
+        if (fromPrevious <= 0 || fromBar != this.lastBar || fromProcessed != this.lastProcessed) {
+            this.pendingBars = ElliotPendingBarRange::countPending(fromTimes, fromProcessed);
+            this.lastProcessed = fromProcessed;
+        }
+    }
+
+    /**
+     * 時刻配列とは独立に出来高配列の向きを確認し、最新足から指定本数前の出来高を返す。
+     */
+    static long volumeAt(const long &fromVolumes[], const int fromShift) {
+        if (ArrayGetAsSeries(fromVolumes)) {
+            return fromVolumes[fromShift];
+        }
+
+        return fromVolumes[ArraySize(fromVolumes) - 1 - fromShift];
+    }
+
+    /**
+     * 同一足の差分または前足の残りと新足の出来高を加算し、不明になった区間は次の開始まで-1を保つ。
+     */
+    void updateTickDelta(const int fromPrevious, const datetime fromBar, const datetime &fromTimes[],
+            const long &fromVolumes[], const long fromVolume) {
+        if (this.tickDelta < 0 || fromPrevious <= 0 || this.lastVolume < 0 || fromVolume < 0) {
+            this.tickDelta = -1;
+            return;
+        }
+
+        if (fromBar == this.lastBar && fromVolume >= this.lastVolume) {
+            this.tickDelta += fromVolume - this.lastVolume;
+            return;
+        }
+
+        if (fromBar > this.lastBar && ArraySize(fromVolumes) > 1
+                && ElliotPendingBarRange::timeAt(fromTimes, 1) == this.lastBar) {
+            long previousVolume = volumeAt(fromVolumes, 1);
+            if (previousVolume >= this.lastVolume) {
+                this.tickDelta += previousVolume - this.lastVolume + fromVolume;
+                return;
+            }
+        }
+
+        this.tickDelta = -1;
+    }
 };
 
 #endif // MSTNG_ZIGZAG_ELLIOT_GAP_ACTIVITY_MQH
