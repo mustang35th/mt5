@@ -8,7 +8,8 @@ from unittest.mock import patch
 import zipfile
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 import archive_elliot_probe_files as archive
 import import_elliot_wave_history as importer

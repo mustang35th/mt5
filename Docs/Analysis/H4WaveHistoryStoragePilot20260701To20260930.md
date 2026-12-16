@@ -70,10 +70,10 @@
 
 | ファイル | 役割 |
 |---|---|
-| [elliot_frame_wave_history_schema.sql](../../Scripts/Mstng/Analysis/elliot_frame_wave_history_schema.sql) | ELFW・V1、17テーブル、複合FK、初回完了固定 |
-| [elliot_frame_wave_database.py](../../Scripts/Mstng/Analysis/elliot_frame_wave_database.py) | スキーマ照合、READYの変更禁止、Decimal正規化 |
-| [replay_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/replay_elliot_frame_wave_history.py) | 成果物ハッシュ・元観測検証、元価格からの抽出と追跡の再実行 |
-| [persist_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/persist_elliot_frame_wave_history.py) | 登録、中断再開、候補・追跡・集計保存、DB読戻し、同一Run再利用 |
+| [elliot_frame_wave_history_schema.sql](../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_history_schema.sql) | ELFW・V1、17テーブル、複合FK、初回完了固定 |
+| [elliot_frame_wave_database.py](../../Scripts/Mstng/Analysis/WaveHistory/elliot_frame_wave_database.py) | スキーマ照合、READYの変更禁止、Decimal正規化 |
+| [replay_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/replay_elliot_frame_wave_history.py) | 成果物ハッシュ・元観測検証、元価格からの抽出と追跡の再実行 |
+| [persist_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_frame_wave_history.py) | 登録、中断再開、候補・追跡・集計保存、DB読戻し、同一Run再利用 |
 | [test_persist_elliot_frame_wave_history.py](../../Scripts/Mstng/Analysis/Tests/test_persist_elliot_frame_wave_history.py) | DB制約・改変拒否・正確な統計等の11テスト |
 
 保存Runの識別には入力ハッシュ・元source binding・時間足・設定・実装ハッシュを含める。実装が変わった場合は別Runになり、READYを上書きしない。SQLの読戻し検索にはRun IDと観測IDの両方を渡して複合索引を使う。
@@ -83,7 +83,7 @@
 ## 再実行・DBの読取例
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_frame_wave_history.py --bundle output/h4-saved-points-USDJPY-20260701-20260930-verified --database output/elliot-frame-wave-history/USDJPY/elliot-frame-wave-history.sqlite --report output/elliot-frame-wave-history/USDJPY/recheck.json
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_frame_wave_history.py --bundle output/h4-saved-points-USDJPY-20260701-20260930-verified --database output/elliot-frame-wave-history/USDJPY/elliot-frame-wave-history.sqlite --report output/elliot-frame-wave-history/USDJPY/recheck.json
 python -X utf8 -B Scripts/Mstng/Analysis/Tests/test_persist_elliot_frame_wave_history.py
 ```
 

@@ -7,7 +7,8 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 from summarize_elliot_probe_timing import HEADER, summarize, verify_collection
 from test_verify_elliot_asof_probe import fixture

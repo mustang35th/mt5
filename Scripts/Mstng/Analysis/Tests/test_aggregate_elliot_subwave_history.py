@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 import aggregate_elliot_subwave_history as aggregate_writer
 from import_elliot_wave_history import import_collection

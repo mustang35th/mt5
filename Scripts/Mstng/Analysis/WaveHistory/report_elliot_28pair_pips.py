@@ -447,7 +447,7 @@ def publish(root,destination,rows,qualities,exclusions,provenance,hashes):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[3])
+    parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[4])
     parser.add_argument('--destination',type=Path)
     args=parser.parse_args()
     root=args.root.resolve()

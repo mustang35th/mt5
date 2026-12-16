@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 import aggregate_elliot_frame_wave_history as aggregate
 from elliot_frame_wave_database import connect_database,insert

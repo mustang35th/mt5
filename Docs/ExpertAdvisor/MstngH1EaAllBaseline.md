@@ -76,13 +76,13 @@ MQL5フォルダで実行します。`<sessionUid>`は出力されたフォル�
 
 ```powershell
 $baselineFolder = Join-Path $env:APPDATA 'MetaQuotes\Terminal\Common\Files\MstngH1Ea\Backtests\<sessionUid>'
-python -X utf8 -B Scripts/Mstng/Analysis/h1_ea_baseline_report.py $baselineFolder
+python -X utf8 -B Scripts/Mstng/Analysis/EA/h1_ea_baseline_report.py $baselineFolder
 ```
 
 Markdownファイルに保存する場合:
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/h1_ea_baseline_report.py $baselineFolder --output baseline-report.md
+python -X utf8 -B Scripts/Mstng/Analysis/EA/h1_ea_baseline_report.py $baselineFolder --output baseline-report.md
 ```
 
 既存の出力ファイルは上書きしません。異なる名前で再出力してください。元CSV・DBは変更しません。

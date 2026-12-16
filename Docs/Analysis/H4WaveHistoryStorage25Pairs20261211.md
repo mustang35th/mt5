@@ -72,7 +72,7 @@ $batchStatus.completed | Select-Object symbol, run_id, observations, database_by
 
 ## 実行制御
 
-[順次実行スクリプト](../../Scripts/Mstng/Analysis/run_h4_wave_history_batch.py)から既存CLIを呼び出す。集計ルールは変更していない。
+[順次実行スクリプト](../../Scripts/Mstng/Analysis/WaveHistory/run_h4_wave_history_batch.py)から既存CLIを呼び出す。集計ルールは変更していない。
 
 - 全25ペアの入力・事前検査結果と新規保存先を確認してから開始する。
 - 元DB・既存成果物・既存ペア保存先を上書きしない。再実行する場合は、停止状態を確認して再開対象を明示的に決める。

@@ -10,7 +10,8 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 import archive_elliot_probe_files as archive
 from elliot_probe_monthly import MONTHLY_FIELDS, index_rows, load_observation

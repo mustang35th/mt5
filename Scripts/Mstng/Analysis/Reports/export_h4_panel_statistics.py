@@ -6,12 +6,16 @@ parent-number groups. Runtime display never opens the large research databases.
 from pathlib import Path
 import json
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+
 from aggregate_elliot_frame_wave_history import stored_statistics
 from elliot_frame_wave_database import connect_database
 from report_h4_28pair_pips import load_pair, display
 from report_elliot_28pair_pips import SYMBOLS
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 TARGET = ROOT/'Include/Mstng/Analysis/ElliotH4WaveStatisticsData.mqh'
 
 

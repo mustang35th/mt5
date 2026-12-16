@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 from verify_elliot_asof_probe import FRAMES, HEADERS, compare, expected_legs, load, validate
 

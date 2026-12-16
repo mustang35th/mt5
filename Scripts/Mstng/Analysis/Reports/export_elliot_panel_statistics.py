@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 
-ROOT=Path(__file__).resolve().parents[3]
+ROOT=Path(__file__).resolve().parents[4]
 SOURCE=ROOT/'Docs/Analysis/H1WavePips28Pairs20210601To20260930'
 TARGET=ROOT/'Include/Mstng/Analysis/ElliotWaveStatisticsData.mqh'
 

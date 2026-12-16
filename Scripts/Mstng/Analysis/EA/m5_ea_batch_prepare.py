@@ -17,7 +17,7 @@ END = 1789171200
 VERSION = "pair-direction-weighted-closed-v1"
 CURRENCIES = set("USD EUR GBP AUD NZD CAD CHF JPY".split())
 TIMEFRAMES = {49153, 32769, 16408, 16388, 16385, 15, 5}
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 
 
 def openReadOnly(fromPath, fromImmutable=False):

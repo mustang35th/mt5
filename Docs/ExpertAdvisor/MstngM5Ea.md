@@ -628,12 +628,12 @@ GBPJPYの[旧版レポート](../../output/MstngM5Ea/Backtests/MstngM5Ea-GBPJPY-
 
 ## 28通貨ペアの実行準備（2026-11-27）
 
-[準備スクリプト](../../Scripts/Mstng/Analysis/m5_ea_batch_prepare.py)は、`SymbolNameInfoAll::setAll()`の28ペアを読み、上記USDJPYのv1.02標準INIから銘柄・レポート名だけを変えた28件のINIと`manifest.json`を生成します。期間は今回の比較に合わせて固定し、EAの入力13項目はそのまま複製します。MT5の起動やバックテストの開始は行いません。
+[準備スクリプト](../../Scripts/Mstng/Analysis/EA/m5_ea_batch_prepare.py)は、`SymbolNameInfoAll::setAll()`の28ペアを読み、上記USDJPYのv1.02標準INIから銘柄・レポート名だけを変えた28件のINIと`manifest.json`を生成します。期間は今回の比較に合わせて固定し、EAの入力13項目はそのまま複製します。MT5の起動やバックテストの開始は行いません。
 
 MQL5フォルダで次を実行します。`--reference-run`には、使用するサーバー・口座で完走したM5 v1.02のTester Run IDを指定します。下記の8は今回のGBPJPY検証です。`--stopped-tester-db`はテスター停止中かつ取引DBのWAL/SHMがない場合だけ使用できます。稼働中の通貨強弱DBはWALを含む読み取り専用接続で、同一トランザクションから検査します。
 
 ```powershell
-python -X utf8 Scripts/Mstng/Analysis/m5_ea_batch_prepare.py --common-files "../../Common/Files" --reference-run 8 --stopped-tester-db --tag Batch28-01
+python -X utf8 Scripts/Mstng/Analysis/EA/m5_ea_batch_prepare.py --common-files "../../Common/Files" --reference-run 8 --stopped-tester-db --tag Batch28-01
 ```
 
 生成先は`output/MstngM5Ea/Backtests/<tag>/`です。既存フォルダは上書きせず、再準備時は新しいtagを指定します。生成INIはUTF-16 BOM・CRLFです。今回のbuild 6230ではUTF-8 BOMのINIがGUIに反映されず、UTF-16で読込を確認したため出力形式を合わせました。生成したINI・実行記録はGit管理対象外で、スクリプトと本資料から再生成できます。準備スクリプトは口座番号・認証情報を出力しません。参照Runの口座情報との一致確認であり、現在の端末ログイン状態は検査していないため、実行前に端末側も照合します。

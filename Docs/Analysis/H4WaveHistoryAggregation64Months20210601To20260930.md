@@ -37,7 +37,7 @@
 ## 実行方法と参照ID
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_frame_wave_history.py --database output/elliot-frame-wave-history/USDJPY/elliot-frame-wave-history.sqlite --run-id 3 --start 2021-06-01 --end-exclusive 2026-10-01 --gap-filter NONE --report output/elliot-frame-wave-history/USDJPY/recheck-64months.json
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_frame_wave_history.py --database output/elliot-frame-wave-history/USDJPY/elliot-frame-wave-history.sqlite --run-id 3 --start 2021-06-01 --end-exclusive 2026-10-01 --gap-filter NONE --report output/elliot-frame-wave-history/USDJPY/recheck-64months.json
 ```
 
 `--report`には未作成のファイルを指定する。期間の初期値は上記64か月。既存DB・検証済みREADY Runが必須で、元collectionを超える期間、空期間、不明な欠測フィルターは拒否する。任意のサーバー時刻期間を指定でき、64か月以外も別設定として扱う。

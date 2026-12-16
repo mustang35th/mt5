@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 from import_elliot_wave_history import connect_database, import_collection
 import persist_elliot_wave_history as persistence

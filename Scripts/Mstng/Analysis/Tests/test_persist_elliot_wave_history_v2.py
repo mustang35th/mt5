@@ -9,7 +9,7 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 import aggregate_elliot_wave_history_v2 as old_aggregate
 import aggregate_elliot_wave_history_v3 as aggregate

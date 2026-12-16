@@ -77,7 +77,7 @@ DBは`output/elliot-frame-wave-history/<SYMBOL>/elliot-frame-wave-history.sqlite
 | GBPJPY | 1 | 7 | 8 | 9 |
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_frame_wave_history.py --database output/elliot-frame-wave-history/USDJPY/elliot-frame-wave-history.sqlite --run-id 3 --start 2021-06-01 --end-exclusive 2026-10-01 --gap-filter EXCLUDE --report output/elliot-frame-wave-history/USDJPY/recheck-64months-EXCLUDE.json
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_frame_wave_history.py --database output/elliot-frame-wave-history/USDJPY/elliot-frame-wave-history.sqlite --run-id 3 --start 2021-06-01 --end-exclusive 2026-10-01 --gap-filter EXCLUDE --report output/elliot-frame-wave-history/USDJPY/recheck-64months-EXCLUDE.json
 ```
 
 再実行のレポートは未作成ファイルを指定する。同じ条件・実装は既存集計を検証して再利用する。

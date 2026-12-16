@@ -116,7 +116,7 @@ USDJPYは起動設定方式、以降27ペアはログインを維持したGUIで
 - [価格欠損の診断結果](../../output/MstngM5Ea/Backtests/Batch28-01/price-gap-diagnostics.json)
 - [最終入力照合](../../output/MstngM5Ea/Backtests/Batch28-01/final-verification.json)
 - [診断EAソース](../../output/MstngM5Ea/Backtests/Batch28-01/tools/M5PriceGapProbe.mq5)
-- [準備スクリプト](../../Scripts/Mstng/Analysis/m5_ea_batch_prepare.py)
+- [準備スクリプト](../../Scripts/Mstng/Analysis/EA/m5_ea_batch_prepare.py)
 
 標準HTML・監査JSON・ネイティブログ抽出は同じBatch28-01フォルダの通貨名付きファイルです。output配下はGit管理対象外で、共有・別環境での閲覧には別途持ち出しが必要です。本資料は集計値を保持します。
 

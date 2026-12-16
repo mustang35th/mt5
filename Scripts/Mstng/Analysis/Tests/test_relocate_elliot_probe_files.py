@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Probe"))
 
 from relocate_elliot_probe_files import apply, connect, digest, plan
 from test_track_elliot_wave_history import collection

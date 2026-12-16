@@ -1,11 +1,11 @@
 # H1推進区間pipsの観測集計
 
-`Scripts/Mstng/Analysis/h1_motive_pips_report.py` はM5観測DB内のH1情報から、第1・第3・第5波の各区間を通貨ペア・分析設定・方向別に集計する読取専用ツールです。推進波全体（0→5）の距離とは異なります。
+`Scripts/Mstng/Analysis/Reports/h1_motive_pips_report.py` はM5観測DB内のH1情報から、第1・第3・第5波の各区間を通貨ペア・分析設定・方向別に集計する読取専用ツールです。推進波全体（0→5）の距離とは異なります。
 
 ## 実行
 
 ```powershell
-python -B Scripts/Mstng/Analysis/h1_motive_pips_report.py --source "C:/path/mstng-zigzag-elliot-m5-observation.sqlite" --output output/h1-motive-pips-study
+python -B Scripts/Mstng/Analysis/Reports/h1_motive_pips_report.py --source "C:/path/mstng-zigzag-elliot-m5-observation.sqlite" --output output/h1-motive-pips-study
 ```
 
 入力DBはSQLiteの `mode=ro` と `query_only` で開きます。読取トランザクション内で最大Observation IDを固定し、M5観測とH1項目を出力DBの `observations` 表へコピーしてから集計します。運用DBにテーブル追加・更新・削除を行いません。既存の出力DBがあるディレクトリへの再実行は拒否します。

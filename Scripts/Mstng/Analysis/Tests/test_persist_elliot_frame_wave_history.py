@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 from elliot_frame_wave_database import initialize,insert,connect_database
 from persist_elliot_frame_wave_history import exact_statistics

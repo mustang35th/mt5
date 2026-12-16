@@ -12,6 +12,10 @@ import json
 from pathlib import Path
 import sqlite3
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+
 from aggregate_elliot_wave_history import server_time, month_names
 from import_elliot_wave_history import canonical, read_observations
 from report_elliot_28pair_pips import SYMBOLS, sources

@@ -7,7 +7,7 @@
 2026-12-06の拡張では、USDJPY・EURUSD・GBPJPYのH1を2021-01-01以上2026-10-01未満まで連続収集し、
 元観測DBと副次波DBへの保存・追跡・2021年/2022年の年別集計・既存45か月との照合を完了した。結果は末尾の69か月完了記録を参照。
 
-DDLは [elliot_wave_history_schema.sql](../../Scripts/Mstng/Analysis/elliot_wave_history_schema.sql)、取込処理は [import_elliot_wave_history.py](../../Scripts/Mstng/Analysis/import_elliot_wave_history.py)、追跡保存は [persist_elliot_wave_history.py](../../Scripts/Mstng/Analysis/persist_elliot_wave_history.py)、集計保存は [aggregate_elliot_wave_history.py](../../Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py) を正とする。
+DDLは [elliot_wave_history_schema.sql](../../Scripts/Mstng/Analysis/WaveHistory/elliot_wave_history_schema.sql)、取込処理は [import_elliot_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/import_elliot_wave_history.py)、追跡保存は [persist_elliot_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_wave_history.py)、集計保存は [aggregate_elliot_wave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py) を正とする。
 
 `ElliotAsOfProbe` の確定足ごとの保存データを取り込み、推進区間（第1・第3・第5波）の完了・更新・消失・再出現を保持する。採用ルールを変更しても、保存当時の観測から再判定・再集計できる構造にする。
 
@@ -204,16 +204,16 @@ DBから元観測を復元して追跡し、既存JSONのstate・event順・関�
 
 ```powershell
 # 取込。既定出力は output/elliot-wave-history-study/elliot-wave-history.sqlite
-python -B Scripts/Mstng/Analysis/import_elliot_wave_history.py import "C:/path/series-index.csv"
+python -B Scripts/Mstng/Analysis/WaveHistory/import_elliot_wave_history.py import "C:/path/series-index.csv"
 
 # 512観測を追加した時点で終了。再度importを実行すると既存行を照合して続行
-python -B Scripts/Mstng/Analysis/import_elliot_wave_history.py import "C:/path/series-index.csv" --max-new-observations 512
+python -B Scripts/Mstng/Analysis/WaveHistory/import_elliot_wave_history.py import "C:/path/series-index.csv" --max-new-observations 512
 
 # 元CSVを参照せず、DB内の観測を検証
-python -B Scripts/Mstng/Analysis/import_elliot_wave_history.py verify --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1
+python -B Scripts/Mstng/Analysis/WaveHistory/import_elliot_wave_history.py verify --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1
 
 # READYの元観測を新規フォルダへ復元
-python -B Scripts/Mstng/Analysis/import_elliot_wave_history.py restore --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --output output/elliot-wave-history-study/restored
+python -B Scripts/Mstng/Analysis/WaveHistory/import_elliot_wave_history.py restore --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --output output/elliot-wave-history-study/restored
 ```
 
 `--database` で別の出力DBを指定できる。collection IDは取込結果に表示される。終了コードは正常取込READY／検証成功／復元成功が0、例外が1、取込がIMPORTING／PARTIALの段階では2。verifyの成功は記録の整合性を表すため、`collection_status` も確認する。
@@ -238,13 +238,13 @@ python -B Scripts/Mstng/Analysis/import_elliot_wave_history.py restore --databas
 
 ```powershell
 # 元観測DBだけを入力として、追跡履歴・イベント・関連候補を保存
-python -B Scripts/Mstng/Analysis/persist_elliot_wave_history.py persist --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --output output/elliot-wave-history-study/tracking-result.json
+python -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_wave_history.py persist --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --output output/elliot-wave-history-study/tracking-result.json
 
 # 任意の件数で区切る。次のpersistで既存履歴を照合して再開
-python -B Scripts/Mstng/Analysis/persist_elliot_wave_history.py persist --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --max-new-observations 512
+python -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_wave_history.py persist --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --max-new-observations 512
 
 # 保存した全列・完了根拠・関連候補を元観測から再計算して読取専用で照合
-python -B Scripts/Mstng/Analysis/persist_elliot_wave_history.py verify --database output/elliot-wave-history-study/elliot-wave-history.sqlite --run-id 1 --output output/elliot-wave-history-study/tracking-verification.json
+python -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_wave_history.py verify --database output/elliot-wave-history-study/elliot-wave-history.sqlite --run-id 1 --output output/elliot-wave-history-study/tracking-verification.json
 ```
 
 - 取込が完了したREADY／PARTIALのcollectionだけを対象にする。元CSVは参照しない。IMPORTING／FAILEDのcollectionは拒否する。
@@ -274,16 +274,16 @@ python -B Scripts/Mstng/Analysis/persist_elliot_wave_history.py verify --databas
 
 ```powershell
 # 追跡Run全期間・全観測を使って集計し、採否・参照先・集計値を保存
-python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py aggregate --database output/elliot-wave-history-study/elliot-wave-history.sqlite --tracking-run-id 1 --output output/elliot-wave-history-study/aggregation-result.json
+python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py aggregate --database output/elliot-wave-history-study/elliot-wave-history.sqlite --tracking-run-id 1 --output output/elliot-wave-history-study/aggregation-result.json
 
 # 期間指定。開始を含み、終了を含まない。入力はサーバー時刻
-python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py aggregate --database output/elliot-wave-history-study/elliot-wave-history.sqlite --tracking-run-id 1 --start 2026-07-01 --end 2026-10-01
+python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py aggregate --database output/elliot-wave-history-study/elliot-wave-history.sqlite --tracking-run-id 1 --start 2026-07-01 --end 2026-10-01
 
 # 観測の打切りを指定。以後の完了・関連候補・新しいキーは使わない
-python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py aggregate --database output/elliot-wave-history-study/elliot-wave-history.sqlite --tracking-run-id 1 --cutoff-sequence 512
+python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py aggregate --database output/elliot-wave-history-study/elliot-wave-history.sqlite --tracking-run-id 1 --cutoff-sequence 512
 
 # 保存した採否・全明細列・集計値を読取専用で再計算して照合
-python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py verify --database output/elliot-wave-history-study/elliot-wave-history.sqlite --aggregation-id 1 --output output/elliot-wave-history-study/aggregation-verification.json
+python -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history.py verify --database output/elliot-wave-history-study/elliot-wave-history.sqlite --aggregation-id 1 --output output/elliot-wave-history-study/aggregation-verification.json
 ```
 
 - 元観測・追跡結果を再検証し、どちらもREADYの場合だけ集計する。PARTIALを主集計に混ぜない。入力はDBであり、以前の試験集計JSONやCSVを計算入力にしない。
@@ -313,8 +313,8 @@ python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py verify --datab
 参照：
 
 - [収集EA](../../Experts/Analysis/ElliotAsOfProbe.mq5)
-- [保存データ検証](../../Scripts/Mstng/Analysis/verify_elliot_asof_probe.py)
-- [波動追跡処理](../../Scripts/Mstng/Analysis/track_elliot_wave_history.py)
+- [保存データ検証](../../Scripts/Mstng/Analysis/WaveHistory/verify_elliot_asof_probe.py)
+- [波動追跡処理](../../Scripts/Mstng/Analysis/WaveHistory/track_elliot_wave_history.py)
 - [従来のM5観測DBからのH1集計](../Analysis/H1MotivePipsReport.md)（今回と標本定義が異なる）
 - 作業環境内の試験結果：`output/elliot-wave-history-USDJPY-20260701-0930-combined-revalidation.json`、`output/elliot-wave-history-USDJPY-20260701-0930-trial-statistics.json`。outputはGit管理対象外のため別環境では再生成する。
 
@@ -445,7 +445,7 @@ python -B Scripts/Mstng/Analysis/aggregate_elliot_wave_history.py verify --datab
 
 ## 週明けの遅延・欠測を除外する集計V2（2026-12-05）
 
-`Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py` に
+`Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history_v2.py` に
 `FIRST_GAP_FREE_COMPLETION_V2` を追加した。元の観測・追跡処理とV1集計ファイルは変更せず、
 既存のソースハッシュとV1集計の再検証を維持する。DBスキーマはversion 1を継続する。
 
@@ -519,9 +519,9 @@ Pythonの関連テストは既存75件＋V2の18件、合計93件成功。今回
 ### 実行方法
 
 ```powershell
-python Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py aggregate `
+python Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history_v2.py aggregate `
   --database <検証DBのパス> --tracking-run-id 1 --output <新規結果JSONのパス>
-python Scripts/Mstng/Analysis/aggregate_elliot_wave_history_v2.py verify `
+python Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_wave_history_v2.py verify `
   --database <検証DBのパス> --aggregation-id 1 --output <新規検証JSONのパス>
 ```
 
@@ -1389,7 +1389,7 @@ P25・P75・P90・最小最大・平均・所要時間・完了確認遅延、�
 
 ### 抽出・追跡の試験仕様
 
-実装は `Scripts/Mstng/Analysis/study_elliot_subwaves.py`、試験ルール名は `H1_INTERNAL_SUBWAVE_PILOT_V1`。
+実装は `Scripts/Mstng/Analysis/WaveHistory/study_elliot_subwaves.py`、試験ルール名は `H1_INTERNAL_SUBWAVE_PILOT_V1`。
 親波動の既存採用ルールV2とは別の試験で、既存の親波動15件の集計・DBスキーマ・MQL5分析処理を変更しない。
 
 - H1の推進波で、親の第1・3・5波に保存された `sub_label` のi・iii・vを対象とする。
@@ -1474,7 +1474,7 @@ MQL5の変更はないため、MetaEditorでのコンパイル対象はない。
 次のコマンドは抽出明細と `result.json` を生成する。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/study_elliot_subwaves.py --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --policy H1_INTERNAL_SUBWAVE_PILOT_V1 --output output/elliot-subwave-study-repeat
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/study_elliot_subwaves.py --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --policy H1_INTERNAL_SUBWAVE_PILOT_V1 --output output/elliot-subwave-study-repeat
 python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_study_elliot_subwaves.py
 ```
 
@@ -1804,7 +1804,7 @@ V2の全1,584観測・28,568候補を元DBと照合し、ポイント参照91,33
 空の出力先へ再実行するコマンドは以下。比較監査JSONは今回別途作成したもので、コマンド単独では生成しない。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/study_elliot_subwaves.py --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --policy H1_INTERNAL_SUBWAVE_PILOT_V2 --output output/elliot-subwave-study-v2-repeat
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/study_elliot_subwaves.py --database output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --policy H1_INTERNAL_SUBWAVE_PILOT_V2 --output output/elliot-subwave-study-v2-repeat
 python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_study_elliot_subwaves.py
 ```
 
@@ -2033,7 +2033,7 @@ V1・V2の実行方法と成果物を維持し、まず同じ12か月を新ル�
 空の出力先へ正式集計を再実行する例は以下。比較監査ファイルは今回別途生成したもので、単独コマンドでは生成しない。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/study_elliot_subwaves.py --database output/elliot-wave-history-USDJPY-20251001-20260930/elliot-wave-history.sqlite --collection-id 1 --policy H1_INTERNAL_SUBWAVE_PILOT_V3 --output output/elliot-subwave-study-v3-repeat
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/study_elliot_subwaves.py --database output/elliot-wave-history-USDJPY-20251001-20260930/elliot-wave-history.sqlite --collection-id 1 --policy H1_INTERNAL_SUBWAVE_PILOT_V3 --output output/elliot-subwave-study-v3-repeat
 python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_study_elliot_subwaves.py
 ```
 
@@ -2536,8 +2536,8 @@ tracking明細の `(aggregation_run_id, disposition)` とする。
 
 ## 副次波DB・段階1の実装と元観測登録検証（2026-12-06）
 
-[elliot_subwave_history_schema.sql](../../Scripts/Mstng/Analysis/elliot_subwave_history_schema.sql) に専用13テーブル、
-[persist_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/persist_elliot_subwave_history.py) に専用接続・元DB検証・登録・登録検証を実装した。
+[elliot_subwave_history_schema.sql](../../Scripts/Mstng/Analysis/WaveHistory/elliot_subwave_history_schema.sql) に専用13テーブル、
+[persist_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_history.py) に専用接続・元DB検証・登録・登録検証を実装した。
 `application_id=0x454C5357`、`user_version=1` とテーブル一覧を確認し、既存の親波動DBや未対応版を拒否する。
 元DBは既存の読取専用接続を使い、既存スキーマ・インポーター・V3分析処理は変更していない。
 
@@ -2586,8 +2586,8 @@ tracking明細の `(aggregation_run_id, disposition)` とする。
 再実行例は以下。同じ元データ・登録先なら既存登録を照合・再利用する。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_subwave_history.py register --source output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite
-python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --source-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_history.py register --source output/elliot-wave-history-study/elliot-wave-history.sqlite --collection-id 1 --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --source-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
 python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_persist_elliot_subwave_history.py
 ```
 
@@ -2596,7 +2596,7 @@ python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_persist
 
 ## 副次波DB・段階2の追跡保存と再開検証（2026-12-06）
 
-[persist_elliot_subwave_tracking.py](../../Scripts/Mstng/Analysis/persist_elliot_subwave_tracking.py) を追加し、
+[persist_elliot_subwave_tracking.py](../../Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_tracking.py) を追加し、
 元観測の登録処理から副次波追跡の保存・再開・読取検証を分離した。
 既存の `study_elliot_subwaves.extract()` と `PilotTracker` を再利用し、V3の判定・初回値・採用ルールは変更していない。
 スキーマの変更・移行は不要で、段階1で登録したsource ID 1をそのまま使用した。
@@ -2668,8 +2668,8 @@ V3のrecords・events・gaps・形状明細・分類・除外理由・各summary
 ### 実行例と成果物
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_subwave_tracking.py track --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --source-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
-python -X utf8 -B Scripts/Mstng/Analysis/persist_elliot_subwave_tracking.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_tracking.py track --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --source-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/persist_elliot_subwave_tracking.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
 ```
 
 `track` の `--max-new-observations 400` は新規保存件数の上限。続行時はこの指定を外す。
@@ -2683,7 +2683,7 @@ MQL5の変更はないためMetaEditorのコンパイル対象はない。
 
 ## 副次波DB・段階3の採否と期間別集計の保存（2026-12-06）
 
-[aggregate_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py) を追加した。
+[aggregate_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_subwave_history.py) を追加した。
 段階2の追跡保存とは分離し、既存V3の採用条件・統計計算を再利用する。スキーマ変更はない。
 
 ### 保存内容と検証範囲
@@ -2730,10 +2730,10 @@ V3・登録・追跡保存と合わせて66テストが成功した。
 ### 実行例と成果物
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py aggregate --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
-python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py aggregate --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite --start 2026-07-01 --end 2026-08-01
-python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --aggregation-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
-python -X utf8 -B Scripts/Mstng/Analysis/aggregate_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --aggregation-id 1
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_subwave_history.py aggregate --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_subwave_history.py aggregate --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --tracking-run-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite --start 2026-07-01 --end 2026-08-01
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --aggregation-id 1 --source output/elliot-wave-history-study/elliot-wave-history.sqlite
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/aggregate_elliot_subwave_history.py verify --database output/elliot-subwave-history-study/elliot-subwave-history.sqlite --aggregation-id 1
 ```
 
 `--result-json` は新規ファイルだけに出力でき、採否明細・summary・検証範囲を含む。

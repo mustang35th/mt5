@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
 
 from aggregate_elliot_wave_history import aggregate, parse_time, statistics, verify_aggregation
 from import_elliot_wave_history import COLLECTION_FIELDS, INDEX_FIELDS, connect_database, import_collection

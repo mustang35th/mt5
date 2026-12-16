@@ -61,7 +61,7 @@ LIVE・TESTERのM5観測で、MN1～M5の各時間足の元分析に使った価
 
 ### ⑤ 処理時間・容量の確認ツール（2026-12-12）
 
-`Scripts/Mstng/Analysis/report_m5_correction_performance.py`で補正DBを読み取り専用で集計します。新たなMT5ログやDB列は追加せず、既存の`analysis_ms`・`correction_ms`を使います。
+`Scripts/Mstng/Analysis/EA/report_m5_correction_performance.py`で補正DBを読み取り専用で集計します。新たなMT5ログやDB列は追加せず、既存の`analysis_ms`・`correction_ms`を使います。
 
 - 既定では対応スキーマの最新Runを選び、直近10,000記録を対象に全体・通貨別・補正状態別の時間を集計します。`--run-id`・`--mode LIVE/TESTER`で対象を指定し、`--limit`で直近記録数を変更できます（1～100,000）。最新は記録ID順で、時刻順や全28通貨を均等に抽出する指定ではありません。
 - JSONに通常分析・補正それぞれの有効計測数・平均・P50・P90・最大値を出力します。Markdownには通常分析の平均と補正の分布を表示します。分位点は線形補間で、NULL・負値は除外し、有効な0msを含めます。観測への参照行がない旧記録は時間未計測として扱います。
@@ -73,12 +73,12 @@ LIVE・TESTERのM5観測で、MN1～M5の各時間足の元分析に使った価
 リポジトリ直下からの実行例（`python`は利用環境のPython実行ファイルへ置換可能）：
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/report_m5_correction_performance.py `
+python -X utf8 -B Scripts/Mstng/Analysis/EA/report_m5_correction_performance.py `
   "$env:APPDATA/MetaQuotes/Terminal/Common/Files/mstng-zigzag-elliot-correction-live.sqlite" `
   --mode LIVE --output-base output/m5-correction-live-first
 
 # 収集が進んだ後、別名へ保存する
-python -X utf8 -B Scripts/Mstng/Analysis/report_m5_correction_performance.py `
+python -X utf8 -B Scripts/Mstng/Analysis/EA/report_m5_correction_performance.py `
   "$env:APPDATA/MetaQuotes/Terminal/Common/Files/mstng-zigzag-elliot-correction-live.sqlite" `
   --mode LIVE --previous output/m5-correction-live-first.json `
   --output-base output/m5-correction-live-second

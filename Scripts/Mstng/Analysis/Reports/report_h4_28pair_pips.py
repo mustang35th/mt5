@@ -11,6 +11,10 @@ import hashlib
 import json
 from pathlib import Path
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "WaveHistory"))
+
 from aggregate_elliot_frame_wave_history import POLICY, STAT_FIELDS, stored_statistics
 from elliot_frame_wave_database import connect_database, digest
 from persist_elliot_frame_wave_history import statistic_groups
@@ -132,10 +136,10 @@ def markdown(report):
         '- 保存した採用明細の始終点価格から統計を再計算し、DB統計・DB内summary・実行レポートが一致した。各波番号の件数合計も全体件数と一致した。',
         '- DBファイルのサイズ・更新時刻は前後で一致。今回の一覧作成では全DBのSHA-256や全観測の元価格再分析は行っていない。',
         '- JSONには丸め前の値と参照元・Run・集計ID・設定・統計ハッシュを保存する。', '',
-        '[一覧生成スクリプト](../../Scripts/Mstng/Analysis/report_h4_28pair_pips.py) ／ '
+        '[一覧生成スクリプト](../../Scripts/Mstng/Analysis/Reports/report_h4_28pair_pips.py) ／ '
         '[正式登録の検証記録](H4WaveHistoryStorage25Pairs20261211.md)', '',
         '```powershell',
-        'python -X utf8 -B Scripts/Mstng/Analysis/report_h4_28pair_pips.py --gap-filter '+report['gap_filter']+' `',
+        'python -X utf8 -B Scripts/Mstng/Analysis/Reports/report_h4_28pair_pips.py --gap-filter '+report['gap_filter']+' `',
         '  --report output/h4-28pair-pips-64months-recheck/result.json `',
         '  --document Docs/Analysis/H4WavePips28PairsRecheck.md',
         '```','', '再実行には未使用の出力先を指定する。',''])

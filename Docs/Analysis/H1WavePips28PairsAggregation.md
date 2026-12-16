@@ -25,7 +25,7 @@ CSVはUTF-8 BOM付き。件数0の統計は空欄とし、値幅0と区別する
 MQL5ルートから実行する。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/report_elliot_28pair_pips.py
+python -X utf8 -B Scripts/Mstng/Analysis/WaveHistory/report_elliot_28pair_pips.py
 ```
 
 別の成果物フォルダーへ出力する場合は`--destination`を指定する。研究データの参照元を変える場合は`--root`でMQL5ルートを指定する。入力の配置はスクリプトの`sources()`で明示的に解決し、更新時刻が最新という理由で別Runを選ばない。
@@ -78,7 +78,7 @@ python -X utf8 -B -m unittest test_report_elliot_28pair_pips.ReportTests
 集計更新後はMQL5ルートで以下を実行し、使用する通常版・AlertHistory・List・MonitorをMetaEditorで再コンパイルする。実行中の旧版を差し替える場合はインジケーターを読み直す。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/export_elliot_panel_statistics.py
+python -X utf8 -B Scripts/Mstng/Analysis/Reports/export_elliot_panel_statistics.py
 python -X utf8 -B -m unittest discover -s Scripts/Mstng/Analysis -p test_export_elliot_panel_statistics.py
 ```
 
