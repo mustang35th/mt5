@@ -108,14 +108,19 @@ public class Fixture {
         timer = (DIRECTORY / "ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
         stop = method(timer, "stop").replace("fromRedraw", "this.chartRedrawSchedule")
         stop = stop.replace("this.batchingEnabled", "this.chartChangeBatchingEnabled")
-        methods = ""
         saved = (DIRECTORY / "ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
-        for name in ("destroy", "releaseAlertAndChart", "releaseStrengthAndAnalysis"):
-            body = method(controller, name).replace("NULL", "null")
-            body = body.replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
-            body = body.replace("this.savedDisplays.release();", method(saved, "release").replace("NULL", "null"))
-            body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body)
-            methods += "void " + name + "() {" + body + "}\n"
+        factory = (DIRECTORY / "ZigZagElliotControllerFactory.mqh").read_text(encoding="utf-8-sig")
+        body = method(controller, "destroy").replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
+        body = body.replace("this.savedDisplays.release();", method(saved, "release"))
+        for name in ("releaseAlertAndChart", "releaseStrengthAndAnalysis"):
+            call = re.search(r"ZigZagElliotControllerFactory::" + name + r"\(([^)]+)\);", body)
+            params = re.search(r"static void " + name + r"\(([^)]+)\)", factory)[1]
+            release = method(factory, name)
+            for param, arg in zip(re.findall(r"&(\w+)", params), call[1].split(","), strict=True):
+                release = release.replace(param, arg.strip())
+            body = body.replace(call[0], release)
+        body = re.sub(r"delete this\.(\w+);", r"release(this.\1);", body.replace("NULL", "null"))
+        methods = "void destroy() {" + body + "}\n"
         fields = "".join("string " + field + ";\n" for field in owners)
         setup = "".join(f'if((mask & {1 << i}) != 0){{this.{key}="{key}";expected.Add("{key}");}}\n'
                         for i, key in enumerate(owners))

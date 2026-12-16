@@ -38,6 +38,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotChartEventController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfigValidator.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotControllerFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotLivePanelController.mqh>
@@ -49,8 +50,8 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimerManager.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotUpdateInterval.mqh>
-#include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 #include <Mstng\Util\JpyPipConversionCapture.mqh>
@@ -138,7 +139,7 @@ public:
             return INIT_FAILED;
         }
 
-        if (!this.createElliotPanel()) {
+        if (!ZigZagElliotControllerFactory::createElliotPanel(this.elliotPanel)) {
             return INIT_FAILED;
         }
 
@@ -351,8 +352,8 @@ public:
 
         this.rankDeltaBand.destroy();
         this.savedDisplays.release();
-        this.releaseAlertAndChart();
-        this.releaseStrengthAndAnalysis();
+        ZigZagElliotControllerFactory::releaseAlertAndChart(this.alertController, this.chartController, this.elliotPanel);
+        ZigZagElliotControllerFactory::releaseStrengthAndAnalysis(this.currencyStrengthController, this.analysisController);
 
         this.cleanupOrphanedObjects();
 
@@ -480,41 +481,6 @@ private:
         }
 
         return true;
-    }
-
-    /**
-     * アラートとチャートを解放してから、両者の表示に使う共有パネルを解放する。
-     */
-    void releaseAlertAndChart() {
-        if (this.alertController != NULL) {
-            delete this.alertController;
-            this.alertController = NULL;
-        }
-
-        if (this.chartController != NULL) {
-            delete this.chartController;
-            this.chartController = NULL;
-        }
-
-        if (this.elliotPanel != NULL) {
-            delete this.elliotPanel;
-            this.elliotPanel = NULL;
-        }
-    }
-
-    /**
-     * 通貨強弱を解放し、チャートが参照していた分析用ハンドルを最後に解放する。
-     */
-    void releaseStrengthAndAnalysis() {
-        if (this.currencyStrengthController != NULL) {
-            delete this.currencyStrengthController;
-            this.currencyStrengthController = NULL;
-        }
-
-        if (this.analysisController != NULL) {
-            delete this.analysisController;
-            this.analysisController = NULL;
-        }
     }
 
     /**
@@ -748,78 +714,16 @@ private:
      * @return すべて初期化できた場合true
      */
     bool createControllers() {
-        return this.createAnalysisController()
-            && this.createAlertController()
-            && this.createChartController()
-            && this.createStrengthController()
+        return ZigZagElliotControllerFactory::createAnalysisController(this.marketContext, this.config,
+                this.timerMode, this.analysisController)
+            && ZigZagElliotControllerFactory::createAlertController(this.marketContext, this.config,
+                this.testerProgress, this.alertController)
+            && ZigZagElliotControllerFactory::createChartController(this.marketContext, this.config,
+                this.analysisController, this.chartController)
+            && ZigZagElliotControllerFactory::createStrengthController(this.marketContext, this.config,
+                this.gapRequirements, this.currencyStrengthController)
             && this.rankDeltaBand.initialize(this.marketContext.symbolName, this.config, this.timerMode)
             && this.analysisController.initializeOutput();
-    }
-
-    /**
-     * チャートと共有するハンドルプールを持つ分析処理を先に初期化する。
-     */
-    bool createAnalysisController() {
-        this.analysisController = new ElliotAnalysisController();
-
-        return this.analysisController != NULL
-            && this.analysisController.initialize(this.marketContext, this.config, this.timerMode);
-    }
-
-    /**
-     * アラートの初期化に成功した場合だけテスター進捗を接続する。
-     */
-    bool createAlertController() {
-        this.alertController = new Mtf3In3AlertController();
-        if (this.alertController == NULL || !this.alertController.initialize(this.marketContext, this.config)) {
-            return false;
-        }
-
-        this.alertController.setTesterProgress(GetPointer(this.testerProgress));
-
-        return true;
-    }
-
-    /**
-     * 初期化済みの分析用ハンドルと表示設定をチャートへ渡す。
-     */
-    bool createChartController() {
-        this.chartController = new ElliotChartController();
-
-        return this.chartController != NULL
-            && this.chartController.initialize(
-                this.marketContext,
-                this.analysisController.getOscillatorHandlePool(),
-                (int)this.config.elliotHigherTimeFrameDisplayCount,
-                this.config.currencyStrengthRankPanelXDistance,
-                this.config.elliotParentInfoVisible,
-                this.config.elliotParentDisplayRange
-            );
-    }
-
-    /**
-     * 順位帯の初期化に先立って通貨強弱の取得・表示を準備する。
-     */
-    bool createStrengthController() {
-        this.currencyStrengthController = new CurrencyStrengthPairRankController();
-        if (this.currencyStrengthController == NULL) {
-            return false;
-        }
-
-        this.currencyStrengthController.initialize(this.marketContext, this.config);
-        this.gapRequirements = this.currencyStrengthController.getGapRequirements();
-
-        return true;
-    }
-
-    /**
-     * 共有パネルを生成する。描画の保留と接続は初期化イベント側で行う。
-     */
-    bool createElliotPanel() {
-        this.elliotPanel = new DrawElliotPanel(0,
-            "ZzePanel-" + IntegerToString((long)GetMicrosecondCount()) + "-");
-
-        return this.elliotPanel != NULL;
     }
 
     /**

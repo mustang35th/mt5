@@ -336,13 +336,14 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
             "this.destroy()", "this.historyReadiness.initialize(",
             "this.savedDisplays.initialize(this.marketContext, this.config, this.logger)",
             "SymbolSelect(", "this.initializeTimer()", "this.historyReadiness.requestHistory()",
-            "this.createControllers()", "this.createElliotPanel()", "ZigZagElliotDrawBatch drawBatch(",
+            "this.createControllers()", "ZigZagElliotControllerFactory::createElliotPanel(this.elliotPanel)", "ZigZagElliotDrawBatch drawBatch(",
             "this.connectElliotPanel()", "this.showWaitingPanel()",
         )]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("new DrawElliotPanel(", method(self.controller, "createElliotPanel"))
+        factory = (DIRECTORY / "ZigZagElliotControllerFactory.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("new DrawElliotPanel(", method(factory, "createElliotPanel"))
         create = code_only(method(self.controller, "createControllers"))
-        order = re.findall(r"this\.(\w+(?:\.\w+)?)\(", create)
+        order = re.findall(r"(?:this\.|ZigZagElliotControllerFactory::)(\w+(?:\.\w+)?)\(", create)
         self.assertEqual(order, [
             "createAnalysisController", "createAlertController", "createChartController",
             "createStrengthController", "rankDeltaBand.initialize", "analysisController.initializeOutput",
