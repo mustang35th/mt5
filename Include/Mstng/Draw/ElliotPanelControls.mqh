@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                          ElliotPanelControls.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_ELLIOT_PANEL_CONTROLS_MQH
 #define MSTNG_ELLIOT_PANEL_CONTROLS_MQH
 
@@ -130,6 +133,42 @@ public:
             const bool fromSavedAvailable, const bool fromLiveEnabled, const bool fromLiveAvailable,
             bool &fromRedraw) {
         fromRedraw = false;
+        ENUM_ELLIOT_PANEL_ACTION action = this.handleSavedFilter(fromKey, fromPanelWidth,
+            fromHasSavedComparison, fromRedraw);
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            return action;
+        }
+
+        action = this.handleDisplayMode(fromKey, fromSavedData, fromRedraw);
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            return action;
+        }
+
+        action = this.handleSavedComparison(fromKey, fromHasSavedComparison, fromSavedAvailable, fromRedraw);
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            return action;
+        }
+
+        action = this.handleLiveComparison(fromKey, fromLiveEnabled, fromLiveAvailable, fromRedraw);
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            return action;
+        }
+
+        action = this.handleStatistics(fromKey, fromRedraw);
+        if (action != ELLIOT_PANEL_ACTION_NONE) {
+            return action;
+        }
+
+        return this.handleNavigation(fromKey, fromSavedData);
+    }
+
+private:
+
+    /**
+     * 保存フィルターの選択と、他の操作に移る際のメニュー閉鎖を先に処理する。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleSavedFilter(const string fromKey,
+            const int fromPanelWidth, const bool fromHasSavedComparison, bool &fromRedraw) {
         if (fromHasSavedComparison && fromKey == "SavedFilter") {
             if (ElliotPanelCorrectionFilter::isCompact(fromPanelWidth)) {
                 this.savedFilterIndex = (this.savedFilterIndex + 1) % ElliotPanelCorrectionFilter::count();
@@ -155,19 +194,18 @@ public:
             }
         }
 
+        return ELLIOT_PANEL_ACTION_NONE;
+    }
+
+    /**
+     * 閉じる・現在への復帰・代替表示・詳細の開閉を処理する。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleDisplayMode(const string fromKey,
+            const ElliotPanelData &fromSavedData, bool &fromRedraw) {
         if (fromKey == "Close") {
             this.visible = false;
 
             return ELLIOT_PANEL_ACTION_CLOSED;
-        }
-
-        if (fromKey == "SavedOriginal" || fromKey == "SavedComparison") {
-            if (fromHasSavedComparison && fromSavedAvailable) {
-                this.savedCorrected = fromKey == "SavedComparison";
-                fromRedraw = true;
-            }
-
-            return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
         if (fromKey == "Live") {
@@ -192,6 +230,31 @@ public:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
+        return ELLIOT_PANEL_ACTION_NONE;
+    }
+
+    /**
+     * 保存データの補正前後を切り替える。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleSavedComparison(const string fromKey,
+            const bool fromHasSavedComparison, const bool fromSavedAvailable, bool &fromRedraw) {
+        if (fromKey == "SavedOriginal" || fromKey == "SavedComparison") {
+            if (fromHasSavedComparison && fromSavedAvailable) {
+                this.savedCorrected = fromKey == "SavedComparison";
+                fromRedraw = true;
+            }
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        return ELLIOT_PANEL_ACTION_NONE;
+    }
+
+    /**
+     * 現在パネルの最新・元分析・補正後を切り替える。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleLiveComparison(const string fromKey,
+            const bool fromLiveEnabled, const bool fromLiveAvailable, bool &fromRedraw) {
         if (fromKey == "ComparisonOriginal"
                 || fromKey == "ComparisonCorrected"
                 || fromKey == "ComparisonLatest") {
@@ -211,6 +274,14 @@ public:
             return ELLIOT_PANEL_ACTION_HANDLED;
         }
 
+        return ELLIOT_PANEL_ACTION_NONE;
+    }
+
+    /**
+     * 値幅統計の開閉・時間足・親波選択を処理する。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleStatistics(const string fromKey,
+            bool &fromRedraw) {
         if (fromKey == "StatisticsToggle") {
             this.statisticsExpanded = !this.statisticsExpanded;
             fromRedraw = true;
@@ -240,10 +311,19 @@ public:
             }
         }
 
+        return ELLIOT_PANEL_ACTION_NONE;
+    }
+
+    /**
+     * 保存データで移動可能な場合だけ前後の移動要求を返す。
+     */
+    ENUM_ELLIOT_PANEL_ACTION handleNavigation(const string fromKey,
+            const ElliotPanelData &fromSavedData) {
         if (fromKey == "Previous" || fromKey == "Next") {
             if (this.savedMode && fromKey == "Previous" && fromSavedData.canPrevious) {
                 return ELLIOT_PANEL_ACTION_PREVIOUS;
             }
+
             if (this.savedMode && fromKey == "Next" && fromSavedData.canNext) {
                 return ELLIOT_PANEL_ACTION_NEXT;
             }

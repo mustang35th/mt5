@@ -384,7 +384,8 @@ def correction_filter_fixture():
 def controls_fixture(source):
     opening = source.index("{", source.index("class ElliotPanelControls"))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
-    body = body.replace("public:", "").replace("bool fromRedraw)", "ref bool fromRedraw)")
+    body = body.replace("public:", "").replace("private:", "")
+    body = body.replace("bool fromRedraw)", "ref bool fromRedraw)").replace(", fromRedraw);", ", ref fromRedraw);")
     body = re.sub(r"^    (?=(?:bool|int|void|ElliotPanelControls)\b)", "    public ", body, flags=re.M)
     return "public class ElliotPanelControls : MqlApi {\n" + body + "}\n"
 
