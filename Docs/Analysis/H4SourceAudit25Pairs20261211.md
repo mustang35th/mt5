@@ -98,12 +98,12 @@
 
 [全検査結果](../../output/h4-source-audit-25pairs-20261211/summary.json)に月別品質、欠測理由、元DBパス、元collectionハッシュ、観測payloadハッシュ列のハッシュ、入力成果物ハッシュを保存した。各ペアJSONにも全失敗と構造不備の観測IDを残す。
 
-[検査スクリプト](../../Scripts/Mstng/Analysis/audit_h4_saved_sources.py)／[集約スクリプト](../../Scripts/Mstng/Analysis/report_h4_source_audit.py)／[回帰テスト](../../Scripts/Mstng/Analysis/test_audit_h4_saved_sources.py)。
+[検査スクリプト](../../Scripts/Mstng/Analysis/audit_h4_saved_sources.py)／[集約スクリプト](../../Scripts/Mstng/Analysis/report_h4_source_audit.py)／[回帰テスト](../../Scripts/Mstng/Analysis/Tests/test_audit_h4_saved_sources.py)。
 
 ```powershell
 python -X utf8 -B Scripts/Mstng/Analysis/audit_h4_saved_sources.py --destination output/h4-source-audit-recheck --symbols EURJPY AUDJPY NZDJPY CADJPY CHFJPY GBPUSD AUDUSD NZDUSD USDCHF EURGBP GBPAUD GBPCHF EURAUD EURCHF AUDNZD USDCAD EURCAD GBPCAD AUDCAD NZDCAD CADCHF EURNZD GBPNZD AUDCHF NZDCHF
 python -X utf8 -B Scripts/Mstng/Analysis/report_h4_source_audit.py --directory output/h4-source-audit-recheck --document Docs/Analysis/H4SourceAuditRecheck.md
-python -X utf8 -B Scripts/Mstng/Analysis/test_audit_h4_saved_sources.py
+python -X utf8 -B Scripts/Mstng/Analysis/Tests/test_audit_h4_saved_sources.py
 ```
 
 元DBを変更せず、新しい出力先へ実行する。既存ペアJSONへの上書きは拒否する。H4欠落・重複、ポイント列欠落、確定境界、pipサイズ・分析条件不一致、月境界の回帰テスト6件に成功。MQL5の変更はないためMetaEditorコンパイルは対象外。

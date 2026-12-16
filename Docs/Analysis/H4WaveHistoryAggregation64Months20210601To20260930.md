@@ -79,7 +79,7 @@ GBPJPYの副次波・連続完了iは0件で統計値NULL。値幅0ではない�
 - 追加8テスト＋既存11テスト、計19件成功。開始／終了境界、既存除外・未完了・ラベル変更の保持、欠測追加除外の分離、0件NULL、初期集計との併存、再利用、未検証Run拒否、途中失敗の全件ロールバックを確認した。
 
 ```powershell
-python -X utf8 -B Scripts/Mstng/Analysis/test_aggregate_elliot_frame_wave_history.py
+python -X utf8 -B Scripts/Mstng/Analysis/Tests/test_aggregate_elliot_frame_wave_history.py
 ```
 
 記録：

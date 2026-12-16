@@ -4,7 +4,7 @@ import re
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Database'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Database/Tests'))
 from test_m5_observation_history_reader import ROOT, method, run_csharp
 
 

@@ -10,7 +10,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor"))
+sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor/Tests"))
 from test_h1_ea_tester_warmup_contract import block_end, code_only, method
 
 

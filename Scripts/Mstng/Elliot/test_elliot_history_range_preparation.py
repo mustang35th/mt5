@@ -9,7 +9,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database"))
+sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
 from test_m5_observation_history_reader import method, run_csharp
 
 DIRECTORY = ROOT / "Include/Mstng/Elliot/Analysis"

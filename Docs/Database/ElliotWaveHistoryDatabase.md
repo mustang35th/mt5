@@ -2561,7 +2561,7 @@ tracking明細の `(aggregation_run_id, disposition)` とする。
 
 ### 検証結果
 
-[test_persist_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/test_persist_elliot_subwave_history.py) の13テストが成功した。
+[test_persist_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/Tests/test_persist_elliot_subwave_history.py) の13テストが成功した。
 登録・再登録・移動・異なる元ID、PARTIALのエラー保持、元DBなしの内部検証、読取専用接続、メタデータ破損・行欠落、
 登録途中のロールバックと再実行、元payload改変・エラー理由改変・未完了・H1以外の拒否、
 元DBと出力先の同一ファイル指定・不正スキーマ・未対応版、複合外部キー・候補重複・初回値のUPDATE拒否を確認した。
@@ -2660,7 +2660,7 @@ V3のrecords・events・gaps・形状明細・分類・除外理由・各summary
 400観測から再開したDBとIDを含めて一致することを確認した。
 実データにはGAPがないため、観測失敗と末尾失敗の保存は単体テストの入力で確認した。
 
-[test_persist_elliot_subwave_tracking.py](../../Scripts/Mstng/Analysis/test_persist_elliot_subwave_tracking.py) の10テストと、
+[test_persist_elliot_subwave_tracking.py](../../Scripts/Mstng/Analysis/Tests/test_persist_elliot_subwave_tracking.py) の10テストと、
 登録13・V3集計35を合わせた58テストが成功した。
 中断時のロールバック、再開と一括実行の一致、初回値固定、消失・再出現、曖昧候補からの一意受理、GAP、
 保存済み値の破損・余分な行・処理版違いの拒否、FAILEDを読取検証で公開しないことを確認した。
@@ -2722,7 +2722,7 @@ MQL5の変更はないためMetaEditorのコンパイル対象はない。
 再実行・両検証モードの前後で専用DBのバイト列は一致し、元DB・既存V3結果・登録と追跡の全テーブルも変更されていない。
 SQLiteのintegrity_checkとforeign_key_checkも正常だった。
 
-[test_aggregate_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/test_aggregate_elliot_subwave_history.py) の8テストを追加し、
+[test_aggregate_elliot_subwave_history.py](../../Scripts/Mstng/Analysis/Tests/test_aggregate_elliot_subwave_history.py) の8テストを追加し、
 V3・登録・追跡保存と合わせて66テストが成功した。
 期間境界、持ち越し、初回値の固定、GAPの参考集計、末尾失敗時の両打切り、保存途中の全件取消し、
 再実行時の不変性、破損した集計値・明細・対応行・候補の拒否、BUILDING/FAILEDの公開拒否を確認した。
