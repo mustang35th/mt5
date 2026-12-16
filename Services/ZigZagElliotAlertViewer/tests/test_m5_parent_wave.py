@@ -4,6 +4,10 @@ import json
 import re
 import tempfile
 import unittest
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from m5_observations import M5ObservationDatabase, PARENT_WAVE_COLUMNS
 from test_m5_observations import PROJECT_ROOT, TIMEFRAME_TABLE, add_observation, add_run, create_fixture

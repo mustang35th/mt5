@@ -10,6 +10,10 @@ import threading
 import unittest
 from pathlib import Path
 from urllib.parse import urlencode
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import AlertDatabase, DEFAULT_HOST, SORT_COLUMNS, ViewerServer, W1_TIME_FRAME
 from test_app import (
@@ -230,7 +234,7 @@ class AlertNavigationTest(unittest.TestCase):
 
         server = ViewerServer(
             (DEFAULT_HOST, 0), self.database,
-            Path(__file__).resolve().parent / "static",
+            Path(__file__).resolve().parents[1] / "static",
         )
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()

@@ -10,6 +10,9 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from sqlalchemy import event
 
 from app import AlertDatabase

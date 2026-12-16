@@ -12,6 +12,10 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,7 +26,7 @@ from m5_observations import (
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 BASE_TIME = int(datetime(2026, 9, 8, 6, tzinfo=timezone.utc).timestamp())
 FRAME_IDS = (49153, 32769, 16408, 16388, 16385, 15, 5)
 FRAME_NAMES = ("MN1", "W1", "D1", "H4", "H1", "M15", "M5")

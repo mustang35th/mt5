@@ -15,6 +15,10 @@ import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app
 from m5_observations import M5ObservationDatabase, M5RequestError
@@ -37,7 +41,7 @@ class M5RouteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = app.ViewerServer(
-            (app.DEFAULT_HOST, 0), None, Path(__file__).parent / "static",
+            (app.DEFAULT_HOST, 0), None, Path(__file__).resolve().parents[1] / "static",
             m5_database=M5Stub(), primary_database_error="fixture primary unavailable",
         )
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -263,7 +267,7 @@ class M5LauncherProbeTest(unittest.TestCase):
     """Run only the launcher health expression, with HTTP calls replaced by fixtures."""
 
     def run_probe(self, primary, m5):
-        source = (Path(__file__).parent / "start-viewer.cmd").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parents[1] / "start-viewer.cmd").read_text(encoding="utf-8")
         match = re.search(r'^powershell.exe .*?-Command "(.*)" >nul 2>&1$', source, re.MULTILINE)
         self.assertIsNotNone(match)
         command = match.group(1)

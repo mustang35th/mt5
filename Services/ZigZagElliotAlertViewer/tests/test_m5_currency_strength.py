@@ -8,6 +8,10 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from m5_currency_strength import M5CurrencyStrengthReader, CURRENCIES
 from m5_observations import M5ObservationDatabase

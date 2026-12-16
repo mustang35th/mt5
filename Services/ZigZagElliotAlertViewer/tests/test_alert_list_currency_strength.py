@@ -9,6 +9,10 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import AlertDatabase
 from test_app import create_alert_summary_database

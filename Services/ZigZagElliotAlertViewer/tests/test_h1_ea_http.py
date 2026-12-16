@@ -11,6 +11,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import quote
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app
 from h1_ea_results import H1EaResultsDatabase, default_ea_database_path
@@ -25,7 +29,7 @@ class EaHttpTest(unittest.TestCase):
         cls.fixture.session()
         cls.trade_id = cls.fixture.trade(cls.fixture.run())
         cls.source = H1EaResultsDatabase(cls.fixture.path)
-        cls.server = app.ViewerServer((app.DEFAULT_HOST, 0), None, Path(__file__).parent/"static",
+        cls.server = app.ViewerServer((app.DEFAULT_HOST, 0), None, Path(__file__).resolve().parents[1]/"static",
                         ea_database=cls.source, primary_database_error="fixture primary unavailable")
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()

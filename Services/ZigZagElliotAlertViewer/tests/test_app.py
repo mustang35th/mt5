@@ -13,6 +13,10 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import combinations, product
 from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import (
     AlertDatabase,
@@ -141,7 +145,7 @@ class ViewerRouteTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         """Start an isolated HTTP server on an operating-system assigned port."""
 
-        static_path = Path(__file__).resolve().parent / "static"
+        static_path = Path(__file__).resolve().parents[1] / "static"
         cls.server = ViewerServer(
             (DEFAULT_HOST, 0),
             StubDatabase(),  # type: ignore[arg-type]
@@ -349,7 +353,7 @@ class ViewerRouteTest(unittest.TestCase):
     def test_unconfigured_viewer_keeps_local_only_host_allowlist(self) -> None:
         """Keep Tailscale authorities opt-in for the default server."""
 
-        static_path = Path(__file__).resolve().parent / "static"
+        static_path = Path(__file__).resolve().parents[1] / "static"
         server = ViewerServer(
             (DEFAULT_HOST, 0),
             StubDatabase(),  # type: ignore[arg-type]
@@ -364,7 +368,7 @@ class ViewerRouteTest(unittest.TestCase):
     def test_second_viewer_cannot_share_the_listening_port(self) -> None:
         """Reject a stale Viewer process attempting to share the same port."""
 
-        static_path = Path(__file__).resolve().parent / "static"
+        static_path = Path(__file__).resolve().parents[1] / "static"
         with self.assertRaises(OSError):
             duplicate_server = ViewerServer(
                 (DEFAULT_HOST, self.port),
@@ -376,7 +380,7 @@ class ViewerRouteTest(unittest.TestCase):
     def test_viewer_cannot_share_a_legacy_server_port(self) -> None:
         """Reject an older server that does not hold the instance mutex."""
 
-        static_path = Path(__file__).resolve().parent / "static"
+        static_path = Path(__file__).resolve().parents[1] / "static"
         legacy_server = ThreadingHTTPServer(
             (DEFAULT_HOST, 0),
             BaseHTTPRequestHandler,

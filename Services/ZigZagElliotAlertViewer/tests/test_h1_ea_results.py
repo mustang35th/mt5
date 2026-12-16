@@ -10,12 +10,16 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from h1_ea_results import EaRequestError, H1EaResultsDatabase, default_ea_database_path
 
 UID = "a" * 64
 KEY = "session:" + UID
-DAO = Path(__file__).resolve().parents[2] / "Include/Mstng/Database/Dao"
+DAO = Path(__file__).resolve().parents[3] / "Include/Mstng/Database/Dao"
 
 
 def ddl(name, method="createSql"):

@@ -11,6 +11,10 @@ import threading
 import unittest
 from contextlib import closing
 from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -18,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import AlertDatabase, RequestError, ViewerServer
 from alert_corrections import CORRECTION_TABLE, TIME_FRAME_TABLE, POINT_TABLE, TIME_FRAMES
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 DAO = ROOT / "Include" / "Mstng" / "Database" / "Dao"
 ORIGINAL_TIME_FRAME_TABLE = "zigzag_elliot_alert_timeframes"
 ORIGINAL_POINT_TABLE = "zigzag_elliot_alert_points"
@@ -496,7 +500,7 @@ class AlertCorrectionsTest(unittest.TestCase):
         self.assertEqual("new snapshot", self.correction()["metadata"]["selected_alert_text"])
 
     def test_http_contract_and_missing_alert_404(self) -> None:
-        server = ViewerServer(("127.0.0.1", 0), self.database, Path(__file__).parent / "static")
+        server = ViewerServer(("127.0.0.1", 0), self.database, Path(__file__).resolve().parents[1] / "static")
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:

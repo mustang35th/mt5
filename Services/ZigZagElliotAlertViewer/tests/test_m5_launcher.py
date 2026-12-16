@@ -11,6 +11,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import app
 
 
@@ -106,7 +109,7 @@ class InitialTabTest(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "Windows batch launcher")
 class M5BatchLauncherTest(unittest.TestCase):
     def test_real_launchers_reach_help_without_starting_a_server(self):
-        root = Path(__file__).resolve().parent
+        root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory(prefix="viewer-launcher-help-") as directory:
             environment = {
                 **os.environ,
@@ -129,7 +132,7 @@ class M5BatchLauncherTest(unittest.TestCase):
                     self.assertIn("--ea-database", result.stdout)
 
     def test_wrapper_passes_the_live_database_mode_tab_and_extra_arguments(self):
-        source = Path(__file__).parent / "start-m5-viewer.cmd"
+        source = Path(__file__).resolve().parents[1] / "start-m5-viewer.cmd"
         with tempfile.TemporaryDirectory(prefix="m5-launcher-batch-") as directory:
             root = Path(directory)
             launcher_folder = root / "viewer with spaces"

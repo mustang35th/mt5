@@ -303,7 +303,7 @@ Node.jsは開発・ビルド時だけ必要です。利用時はビルド済み�
 配信ルートはビューアフォルダーで次のテストを実行します。
 
 ```powershell
-& "$env:LOCALAPPDATA\Python\bin\python.exe" -m unittest -v test_app.py
+& "$env:LOCALAPPDATA\Python\bin\python.exe" -m unittest -v tests.test_app
 ```
 
 React画面は次の手順でテスト・ビルドします。
