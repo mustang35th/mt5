@@ -117,15 +117,11 @@ public:
             return false;
         }
 
-        int baseRank = 0;
-        int quoteRank = 0;
-        if (!getRanks(fromPoints[currentIndex], fromTime, fromLongMedium, baseRank, quoteRank)) {
+        if (!evaluatePointGap(fromPoints[currentIndex], fromTime, fromLongMedium,
+                fromBaseRank, fromQuoteRank, fromGap)) {
             return false;
         }
 
-        fromBaseRank = baseRank;
-        fromQuoteRank = quoteRank;
-        fromGap = quoteRank - baseRank;
         fromCurrentIndex = currentIndex;
 
         return true;
@@ -190,14 +186,20 @@ public:
 
         fromCurrentGap = currentGap;
         fromPreviousGap = previousGap;
-        fromDelta = currentGap - previousGap;
+        fromDelta = calculateDelta(currentGap, previousGap);
         fromCurrentIndex = currentIndex;
         fromPreviousIndex = previousIndex;
 
         return true;
     }
 
-private:
+    /**
+     * 有効な2時点の順位差から増減を求める。同順位・前回比ゼロも有効とする。
+     */
+    static int calculateDelta(const int fromCurrentGap, const int fromPreviousGap) {
+        return fromCurrentGap - fromPreviousGap;
+    }
+
     /**
      * 時刻と選択期間の順位を検証し、決済通貨順位から基軸通貨順位を引く。
      *
@@ -215,31 +217,28 @@ private:
     ) {
         int baseRank = 0;
         int quoteRank = 0;
-        if (!getRanks(fromPoint, fromTime, fromLongMedium, baseRank, quoteRank)) {
-            return false;
-        }
 
-        fromGap = quoteRank - baseRank;
-
-        return true;
+        return evaluatePointGap(fromPoint, fromTime, fromLongMedium, baseRank, quoteRank, fromGap);
     }
 
     /**
-     * 集計ID・時刻・選択期間の順位を検証し、両通貨順位を返す。
+     * 集計ID・時刻・選択期間の順位を検証し、両通貨順位と順位差を返す。
      *
      * @param fromPoint 判定する履歴点。
      * @param fromTime 必須のM5足開始時刻。
      * @param fromLongMedium 長中期の場合true。
      * @param fromBaseRank 基軸通貨順位の出力先。
      * @param fromQuoteRank 決済通貨順位の出力先。
+     * @param fromGap 決済通貨順位から基軸通貨順位を引いた値。
      * @return 両通貨順位が1～8の場合true。
      */
-    static bool getRanks(
+    static bool evaluatePointGap(
         const CurrencyStrengthPairRankPoint &fromPoint,
         const datetime fromTime,
         const bool fromLongMedium,
         int &fromBaseRank,
-        int &fromQuoteRank
+        int &fromQuoteRank,
+        int &fromGap
     ) {
         if (fromPoint.runId <= 0 || fromPoint.m5BarTime != fromTime) {
             return false;
@@ -258,6 +257,7 @@ private:
 
         fromBaseRank = baseRank;
         fromQuoteRank = quoteRank;
+        fromGap = quoteRank - baseRank;
 
         return true;
     }

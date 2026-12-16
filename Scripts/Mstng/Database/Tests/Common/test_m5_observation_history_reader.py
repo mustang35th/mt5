@@ -1255,7 +1255,10 @@ class M5ObservationDetailValueTests(unittest.TestCase):
         adapted += struct_fixture(point_source, "CurrencyStrengthPairRankPoint", "reset")
         adapted += "public class CurrencyStrengthRankDeltaEvaluator {\n"
         adapted += "static int ArraySize<T>(T[] values) { return values.Length; }\n"
-        adapted += extracted_methods(evaluator_source, ("findIndex",)) + "}\n"
+        evaluator = extracted_methods(evaluator_source, ("findIndex", "evaluatePointGap", "getGap", "calculateDelta"))
+        evaluator = re.sub(r"\bint (fromBaseRank|fromQuoteRank|fromGap)\b", r"ref int \1", evaluator)
+        evaluator = evaluator.replace("baseRank, quoteRank, fromGap)", "ref baseRank, ref quoteRank, ref fromGap)")
+        adapted += evaluator + "}\n"
         adapted += r'''
 public class StrengthJoinFixture {
     const long Bar=1795500000;
@@ -1322,6 +1325,9 @@ public class StrengthJoinFixture {
         adapted += extracted_methods((ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh").read_text(encoding="utf-8-sig"), (
             "applyStrengthPoint", "fillStrengthPeriod",
         )) + "\n}"
+        adapted = adapted.replace("fromPeriod.baseRank, fromPeriod.quoteRank, fromPeriod.gap)",
+                                  "ref fromPeriod.baseRank, ref fromPeriod.quoteRank, ref fromPeriod.gap)")
+        adapted = adapted.replace("fromLongMedium, previousGap)", "fromLongMedium, ref previousGap)")
         output = run_csharp(adapted + m5_bar_time_fixture(), "[StrengthJoinFixture]::Run()\n")
         self.assertRegex(output, r"PASS \d+ strength join assertions")
 

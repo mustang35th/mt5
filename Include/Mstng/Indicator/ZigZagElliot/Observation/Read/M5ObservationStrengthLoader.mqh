@@ -269,32 +269,21 @@ private:
             return;
         }
 
-        int baseRank = fromCurrent.baseMediumShortTermAverageRank;
-        int quoteRank = fromCurrent.quoteMediumShortTermAverageRank;
-        int previousBaseRank = fromPrevious.baseMediumShortTermAverageRank;
-        int previousQuoteRank = fromPrevious.quoteMediumShortTermAverageRank;
-        if (fromLongMedium) {
-            baseRank = fromCurrent.baseLongMediumTermAverageRank;
-            quoteRank = fromCurrent.quoteLongMediumTermAverageRank;
-            previousBaseRank = fromPrevious.baseLongMediumTermAverageRank;
-            previousQuoteRank = fromPrevious.quoteLongMediumTermAverageRank;
-        }
-        if (baseRank < 1 || baseRank > 8 || quoteRank < 1 || quoteRank > 8) {
+        if (!CurrencyStrengthRankDeltaEvaluator::evaluatePointGap(fromCurrent, fromCurrent.m5BarTime,
+                fromLongMedium, fromPeriod.baseRank, fromPeriod.quoteRank, fromPeriod.gap)) {
             return;
         }
 
         fromPeriod.valid = true;
-        fromPeriod.baseRank = baseRank;
-        fromPeriod.quoteRank = quoteRank;
-        fromPeriod.gap = quoteRank - baseRank;
-        if (!fromHasPrevious || fromPrevious.runId <= 0 || fromPrevious.sourceMode != fromCurrent.sourceMode
-                || fromPrevious.m5BarTime != M5BarTime::getPreviousBarTime(fromCurrent.m5BarTime)
-                || previousBaseRank < 1 || previousBaseRank > 8 || previousQuoteRank < 1 || previousQuoteRank > 8) {
+        int previousGap = 0;
+        if (!fromHasPrevious || fromPrevious.sourceMode != fromCurrent.sourceMode
+                || !CurrencyStrengthRankDeltaEvaluator::getGap(fromPrevious,
+                    M5BarTime::getPreviousBarTime(fromCurrent.m5BarTime), fromLongMedium, previousGap)) {
             return;
         }
 
         fromPeriod.comparable = true;
-        fromPeriod.delta = fromPeriod.gap - (previousQuoteRank - previousBaseRank);
+        fromPeriod.delta = CurrencyStrengthRankDeltaEvaluator::calculateDelta(fromPeriod.gap, previousGap);
     }
 };
 
