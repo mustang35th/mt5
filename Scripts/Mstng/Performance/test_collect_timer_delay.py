@@ -30,6 +30,23 @@ class TimingTest(unittest.TestCase):
         self.assertEqual((chart["unknown"], chart["skippedBars"], chart["allExpired"]), (1, 1, 1))
         self.assertEqual((chart["timerGaps"], chart["regularMeanMs"], chart["fallbackMeanMs"]), (3, 1, 4))
 
+    def test_m1_expiry_details_and_legacy_events(self):
+        self.event("BAR_DECISION skippedBars=0 result=EXPIRED")
+        _, _, values = self.event(
+            "BAR_DECISION currentSrv=2026.12.16 00:01:00 pendingBars=1 skippedBars=0 result=EXPIRED "
+            "firstSeenSrv=2026.12.16 00:01:57 firstSeenBy=CALCULATE firstAnalysisSrv=2026.12.16 00:02:02 "
+            "decisionSrv=2026.12.16 00:02:03 barAgeSec=63 rankWaits=0 refreshWaits=0 correctionWaits=0 "
+            "expiryReason=初回分析開始時")
+        self.assertEqual(values["firstSeenSrv"], "2026.12.16 00:01:57")
+        self.assertEqual(values["firstAnalysisSrv"], "2026.12.16 00:02:02")
+        self.assertEqual(values["decisionSrv"], "2026.12.16 00:02:03")
+        self.assertEqual(values["barAgeSec"], "63")
+        self.assertEqual(values["firstSeenBy"], "CALCULATE")
+        self.assertEqual([values[k] for k in ("rankWaits", "refreshWaits", "correctionWaits")], ["0"] * 3)
+        chart = self.stats.report()["charts"]["Codex/GBPUSD/M1"]
+        self.assertEqual(chart["allExpired"], 2)
+        self.assertEqual(chart["expiryReasons"], {"初回分析開始時": 1})
+
     def test_independent_timers(self):
         for ms in (100, 1000):
             for event in ("PROBE_GAP gapUs=5001000", "PROBE_WINDOW gaps=1 maxUs=5001000 calculate=23"):

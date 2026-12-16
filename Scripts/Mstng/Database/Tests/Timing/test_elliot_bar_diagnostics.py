@@ -115,6 +115,20 @@ public class Fixture:Api {
   ElliotBarDecision.now=3182;barDiagnostics.beginM1Analysis(3120);
   barDiagnostics.recordM1Time(3120,3182);result(3060,3120,updateRankExpired);
   Check(lines[15].Contains("firstSeenSrv=3182 firstSeenBy=ANALYSIS firstAnalysisSrv=3182"),lines[15]);
+  Check(lines[13].Contains("expiryReason=順位・補正待ち後"),lines[13]);
+  Check(lines[14].Contains("expiryReason=初回分析開始時"),lines[14]);
+  Check(lines[15].Contains("expiryReason=初回検知時") && barDiagnostics.getExpiryText(3120)=="M1期限切れ（初回検知時）",lines[15]);
+  Check(barDiagnostics.getExpiryText(3000)=="順位待機期限終了","different timeframe or bar keeps old label");
+  foreach(int wait in new[]{updateRankRefreshWaiting,updateRankDataWaiting,updateCorrectionWaiting,updateNormal}){
+   barDiagnostics.reset();ElliotBarDecision.now=3239;
+   observe(3120,3180,new long[]{3120,3180});barDiagnostics.beginM1Analysis(3180);
+   result(3120,3180,wait);
+   barDiagnostics.recordM1Time(3180,3240);result(3120,3180,updateRankExpired);
+   string reason=wait==updateRankRefreshWaiting?"更新待ち後":wait==updateRankDataWaiting?"順位待ち後":wait==updateCorrectionWaiting?"補正待ち後":"分析開始後";
+   Check(lines[lines.Count-1].Contains("expiryReason="+reason),reason);
+  }
+  barDiagnostics.recordM1Time(3240,3241);result(3180,3240,updateRankExpired);
+  Check(lines[lines.Count-1].Contains("expiryReason=M5枠変更"),"M5 window expiry");
   var attempts=new ElliotAnalysisAttemptStats();attempts.reset();
   attempts.recordAttempt(analysisTester,updateNewBar,1000);
   attempts.recordAttempt(analysisTimer,updateNewBar,200);

@@ -16,6 +16,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotBarDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -35,10 +36,13 @@ public:
      */
     static string recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate,
             const ElliotUpdateResult fromResult, ZigZagElliotTimingDiagnostics &fromDiagnostics,
-            UpdateTimingStats &fromStats, ElliotChartController *fromChart) {
+            UpdateTimingStats &fromStats, ElliotChartController *fromChart, ElliotBarDiagnostics &fromBars) {
         ulong elapsedMicroseconds = GetMicrosecondCount() - fromUpdate.started;
         bool succeeded = ElliotUpdateStatus::isSuccess(fromResult);
         string state = ElliotUpdateStatus::getText(fromResult);
+        if (fromResult == updateRankExpired && fromUpdate.source != analysisTester) {
+            state = fromBars.getExpiryText(fromUpdate.endBarTime);
+        }
 
         if (fromUpdate.source != analysisTester) {
             fromDiagnostics.recordAttempt(fromUpdate.source, fromResult, elapsedMicroseconds);

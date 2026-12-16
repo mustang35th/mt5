@@ -419,7 +419,7 @@ private:
      */
     void recordUpdateProcessingTime(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult) {
         string reason = ElliotUpdateDiagnostics::recordUpdateProcessingTime(fromUpdate, fromResult,
-            this.timingDiagnostics, this.updateTimingStats, this.chartController);
+            this.timingDiagnostics, this.updateTimingStats, this.chartController, this.barDiagnostics);
         this.logTesterProgress(reason);
     }
 };

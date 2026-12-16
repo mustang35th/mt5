@@ -160,6 +160,17 @@ public:
         this.waitBar = 0;
     }
 
+    /**
+     * LIVEのM1では期限に達した状況を表示し、それ以外は従来の表示を維持する。
+     */
+    string getExpiryText(const datetime fromBar) {
+        if (fromBar != this.m1Bar || this.decisionTime <= 0) {
+            return ElliotUpdateStatus::getText(updateRankExpired);
+        }
+
+        return "M1期限切れ（" + this.m1ExpiryReason() + "）";
+    }
+
 private:
     /** 観測時の処理済み足の開始時刻。 */
     datetime previous;
@@ -233,13 +244,54 @@ private:
     }
 
     /**
+     * 期限判定に使った時刻と同じ足の記録から、期限切れまでの経過を分類する。
+     * 60秒未満での期限切れは順位差の対象M5枠が変わった場合だけ発生する。
+     */
+    string m1ExpiryReason() {
+        datetime deadline = this.m1Bar + 60;
+        if (this.decisionTime < deadline) {
+            return "M5枠変更";
+        }
+
+        if (this.firstSeen >= deadline) {
+            return "初回検知時";
+        }
+
+        if (this.firstAnalysis >= deadline) {
+            return "初回分析開始時";
+        }
+
+        if (this.correctionWaits > 0 && this.rankWaits > 0) {
+            return "順位・補正待ち後";
+        }
+
+        if (this.correctionWaits > 0) {
+            return "補正待ち後";
+        }
+
+        if (this.rankWaits > 0) {
+            return "順位待ち後";
+        }
+
+        if (this.refreshWaits > 0) {
+            return "更新待ち後";
+        }
+
+        if (this.firstAnalysis <= 0) {
+            return "記録不足";
+        }
+
+        return "分析開始後";
+    }
+
+    /**
      * 期限切れ時だけ同じ足の検知・分析・判定の時刻と待機回数を出力する。
      */
     string buildM1Detail() {
-        return StringFormat(" firstSeenSrv=%s firstSeenBy=%s firstAnalysisSrv=%s decisionSrv=%s barAgeSec=%I64d rankWaits=%d refreshWaits=%d correctionWaits=%d",
+        return StringFormat(" firstSeenSrv=%s firstSeenBy=%s firstAnalysisSrv=%s decisionSrv=%s barAgeSec=%I64d rankWaits=%d refreshWaits=%d correctionWaits=%d expiryReason=%s",
             this.formatTime(this.firstSeen), this.firstSeenBy, this.formatTime(this.firstAnalysis),
             this.formatTime(this.decisionTime), (long)(this.decisionTime - this.m1Bar),
-            this.rankWaits, this.refreshWaits, this.correctionWaits);
+            this.rankWaits, this.refreshWaits, this.correctionWaits, this.m1ExpiryReason());
     }
 
     /**

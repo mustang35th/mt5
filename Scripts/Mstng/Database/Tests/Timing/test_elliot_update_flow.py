@@ -561,6 +561,7 @@ public class Fixture : Api {
  ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
  class DecisionTrace {
   public int calls;public long previous,current,started,decided;
+  public string getExpiryText(long bar){return decided>0 && started==bar?"M1期限切れ（初回検知時）":"順位待機期限終了";}
   public void beginM1Analysis(long bar){started=bar;}
   public void recordM1Time(long bar,long time){decided=time;}
   public int lastSource=-1;
@@ -686,6 +687,7 @@ public class Fixture : Api {
   server=1379;boundary.Attempt(1320,1320,1325);
   Check(events.Contains("alert"),"server time at 59 seconds remains eligible");
   server=1440;boundary.Attempt(1380,1380,1385);
+  Check(events.Contains("status:False:M1期限切れ（初回検知時）"),"M1 expiry detail reaches chart");
   Check(boundary.barDiagnostics.started==1380 && boundary.barDiagnostics.decided==1440,"log uses decision clock");
   Check(!events.Contains("alert") && boundary.barProcessingState.isProcessed(1380)
     && boundary.analysisSchedule.retries==0,"server time at 60 seconds expires the bar");

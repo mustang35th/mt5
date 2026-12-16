@@ -17,7 +17,8 @@ EVENT = re.compile(r"\b(PROBE_(?:START|WINDOW|GAP|STOP|ERROR)|EVENT_TIMING|TIMIN
 SOURCE = re.compile(r"(ZigZagElliot|TimerDelayMonitor) \(([^,]+),([^)]+)\)")
 FIELDS = re.compile(r"\b(\w+)=([^\s)]+)")
 KEYS = set(ATTEMPTS + ("chart intervalMs calls meanUs maxUs handlerMaxUs gaps calculate calculateMaxUs tickMs gapUs "
-                       "gapCount gapMs gapAgeMs pendingBars skippedBars state result analysisOverdueMs error").split())
+                       "gapCount gapMs gapAgeMs pendingBars skippedBars state result analysisOverdueMs error "
+                       "firstSeenBy barAgeSec rankWaits refreshWaits correctionWaits expiryReason").split())
 
 
 def journal(path, offsets):
@@ -63,6 +64,7 @@ def read_alerts(path, after):
 class Summary:
     def __init__(self):
         self.charts = defaultdict(Counter)
+        self.expiry_reasons = defaultdict(Counter)
         self.last = {}
         self.probes = {}
         self.chart_ids = set()
@@ -91,9 +93,8 @@ class Summary:
             return
         kind = match[1]
         values = {k: v for k, v in FIELDS.findall(msg) if k in KEYS}
-        bar = re.search(r"currentSrv=([\d.]+ [\d:]+)", msg)
-        if bar:
-            values["currentSrv"] = bar[1]
+        for field, value in re.findall(r"\b(currentSrv|firstSeenSrv|firstAnalysisSrv|decisionSrv)=([\d.]+ [\d:]+|-)", msg):
+            values[field] = value
         if program == "TimerDelayMonitor":
             if not kind.startswith("PROBE_"):
                 return
@@ -127,6 +128,8 @@ class Summary:
                 counts["unknown"] += int(skipped < 0)
                 counts["skippedBars"] += max(0, skipped)
                 counts["allExpired"] += int(values["result"] == "EXPIRED")
+                if values["result"] == "EXPIRED" and "expiryReason" in values:
+                    self.expiry_reasons[key][values["expiryReason"]] += 1
             elif kind == "CALCULATE_FALLBACK":
                 counts["fallbackLogs"] += 1
         else:
@@ -151,6 +154,8 @@ class Summary:
             for group in ("regular", "fallback"):
                 metrics[group+"MeanMs"] = round(c[group+"Us"]/1000/c[group], 3) if c[group] else None
             metrics["last"] = self.last[key]
+            if key in self.expiry_reasons:
+                metrics["expiryReasons"] = dict(self.expiry_reasons[key])
             charts[key] = metrics
         duplicates = {str(key): n for key, n in self.saved.items() if key[:3] in self.chart_ids and n > 1}
         return dict(charts=charts, probes=self.probes, dbError=self.db_error, dbSince=self.db_since,
