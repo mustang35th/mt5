@@ -189,34 +189,9 @@ private:
         bool succeeded = true;
         bool changed = false;
         for (int i = objectCount - 1; i >= 0; i--) {
-            ResetLastError();
-            string name = ObjectName(0, i, 0, -1);
-            if (GetLastError() != 0 || name == "") {
+            if (!removeOrphanAt(i, fromKeepPrefix, fromPanel, changed)) {
                 succeeded = false;
-                continue;
             }
-
-            if (!matchesOrphanName(name, fromKeepPrefix, fromPanel)) {
-                continue;
-            }
-
-            ResetLastError();
-            ENUM_OBJECT objectType = (ENUM_OBJECT)ObjectGetInteger(0, name, OBJPROP_TYPE);
-            if (GetLastError() != 0) {
-                succeeded = false;
-                continue;
-            }
-
-            if (!matchesOrphanType(name, objectType, fromPanel)) {
-                continue;
-            }
-
-            if (!ObjectDelete(0, name) || ObjectFind(0, name) >= 0) {
-                succeeded = false;
-                continue;
-            }
-
-            changed = true;
         }
 
         if (changed) {
@@ -224,6 +199,42 @@ private:
         }
 
         return succeeded;
+    }
+
+    /**
+     * 名前と型が一致した残存オブジェクトだけを削除し、削除確認後に再描画対象とする。
+     * @param fromChanged 一覧内で1件でも削除できた場合にtrueを保持する。
+     * @return 対象外または削除成功ならtrue。取得・削除失敗ならfalse。
+     */
+    static bool removeOrphanAt(const int fromIndex, const string fromKeepPrefix, const bool fromPanel,
+            bool &fromChanged) {
+        ResetLastError();
+        string name = ObjectName(0, fromIndex, 0, -1);
+        if (GetLastError() != 0 || name == "") {
+            return false;
+        }
+
+        if (!matchesOrphanName(name, fromKeepPrefix, fromPanel)) {
+            return true;
+        }
+
+        ResetLastError();
+        ENUM_OBJECT objectType = (ENUM_OBJECT)ObjectGetInteger(0, name, OBJPROP_TYPE);
+        if (GetLastError() != 0) {
+            return false;
+        }
+
+        if (!matchesOrphanType(name, objectType, fromPanel)) {
+            return true;
+        }
+
+        if (!ObjectDelete(0, name) || ObjectFind(0, name) >= 0) {
+            return false;
+        }
+
+        fromChanged = true;
+
+        return true;
     }
 
     /**

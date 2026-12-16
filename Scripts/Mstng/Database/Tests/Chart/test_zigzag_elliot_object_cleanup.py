@@ -266,7 +266,7 @@ public class Api {
  public static int ObjectsTotal(long chart,int sub,int type){if(sub!=0)throw new Exception("scope");if(failure=="objects")error=1;return objects.Count;}
  public static string ObjectName(long chart,int index,int sub,int type){if(failure=="objectName")error=1;return new List<string>(objects.Keys)[index];}
  public static int ObjectGetInteger(long chart,string name,int property){if(failure=="type")error=1;return objects[name];}
- public static bool ObjectDelete(long chart,string name){if(failure=="delete")return false;if(failure!="queued")objects.Remove(name);return true;}
+ public static bool ObjectDelete(long chart,string name){if(failure=="delete" || failure==name)return false;if(failure!="queued")objects.Remove(name);return true;}
  public static int ObjectFind(long chart,string name){return objects.ContainsKey(name)?0:-1;}
  public static int StringFind(string text,string needle,int start=0){return text.IndexOf(needle,start,StringComparison.Ordinal);}
  public static int StringLen(string text){return text.Length;}
@@ -286,7 +286,8 @@ public class ZigZagElliotObjectCleanup:Api {
  static int countInstances(){''' + adapted("countInstances") + r'''}
  static bool matchesOrphanName(string fromName,string fromKeepPrefix,bool fromPanel){''' + adapted("matchesOrphanName") + r'''}
  static bool matchesOrphanType(string fromName,int fromType,bool fromPanel){''' + adapted("matchesOrphanType") + r'''}
- static bool removeOrphans(string fromKeepPrefix,bool fromPanel){''' + adapted("removeOrphans") + r'''}
+ static bool removeOrphanAt(int fromIndex,string fromKeepPrefix,bool fromPanel,ref bool fromChanged){''' + adapted("removeOrphanAt") + r'''}
+ static bool removeOrphans(string fromKeepPrefix,bool fromPanel){''' + adapted("removeOrphans").replace("fromPanel, changed)", "fromPanel, ref changed)") + r'''}
  static bool clearOrphans(bool fromActiveInstance,string fromKeepPrefix,bool fromPanel){
 ''' + adapted("clearOrphans") + r'''
  }
@@ -341,6 +342,12 @@ public class ZigZagElliotObjectCleanup:Api {
   Check(objects.ContainsKey("ZzeDbAlert-22-Marker-1") && objects.ContainsKey("ZzeDbAlert-11-EntryLine-4")
    && objects.ContainsKey("ZzeDbAlert-user-Marker-1") && objects.ContainsKey("ZzePanel-11-Header"),"owner, wrong type, manual name and panel protected");
   Check(clearOrphanedAlerts(true) && objects.Count==7 && redraw==4,"disabled DB display allows empty prefix");
+  objects["ZzeDbAlert-11-Marker-5"]=OBJ_LABEL;
+  objects["ZzeDbAlert-11-Marker-6"]=OBJ_LABEL;
+  failure="ZzeDbAlert-11-Marker-6";
+  Check(!clearOrphanedAlerts(true) && objects.Count==8 && objects.ContainsKey(failure) && redraw==5,"partial cleanup still redraws once");
+  failure="";
+  Check(clearOrphanedAlerts(true) && objects.Count==7 && redraw==6,"retry removes only the remaining marker");
   return "OK";
  }
 }
