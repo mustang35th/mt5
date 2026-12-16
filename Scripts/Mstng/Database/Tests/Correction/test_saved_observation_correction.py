@@ -339,6 +339,9 @@ public class CachedReader:MqlApi {
  public ElliotPanelComparisonData comparison=new ElliotPanelComparisonData();
  public static ulong now;public int reads;public static ulong GetTickCount64(){return now;}
  void load(M5ObservationHistoryRecord record,M5ObservationReadSource source,ZigZagElliotM5ObservationHistoryReader reader){reads++;modeRead=source.mode;comparison.reason="補正記録なし";}
+ void reloadComparison(M5ObservationHistoryRecord fromRecord,M5ObservationReadSource fromSource,ZigZagElliotM5ObservationHistoryReader fromReader){
+''' + panel.syntax(method(source, 'reloadComparison')) + r'''
+ }
  public void update(M5ObservationHistoryRecord fromRecord,M5ObservationReadSource fromSource,ZigZagElliotM5ObservationHistoryReader fromReader,DrawElliotPanel fromPanel){
 ''' + update + r'''
  }

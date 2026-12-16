@@ -51,19 +51,7 @@ public:
 
         if (reload) {
             this.cacheState.beginAttempt(fromRecord, fromSource.symbol, nowTick);
-            if (M5ObservationComparisonBuilder::prepare(fromRecord, fromSource.symbol, this.comparison)) {
-                int folder = 0;
-                if (fromSource.useCommonFolder) {
-                    folder = FILE_COMMON;
-                }
-
-                // 補正DB未作成時は元観測の再照合と接続を省き、通常の再試行期限を待つ。
-                if (fromSource.correctionFile == "" || !FileIsExist(fromSource.correctionFile, folder)) {
-                    this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, true);
-                } else {
-                    this.load(fromRecord, fromSource, fromReader);
-                }
-            }
+            this.reloadComparison(fromRecord, fromSource, fromReader);
         }
 
         fromPanel.updateSavedComparison(this.comparison, changed);
@@ -75,6 +63,29 @@ private:
 
     /** 一件だけを保持する補正前後と状態説明。 */
     ElliotPanelComparisonData comparison;
+
+    /**
+     * 比較対象を準備し、補正DBがある場合だけ元観測の再照合と読込を行う。
+     */
+    void reloadComparison(const M5ObservationHistoryRecord &fromRecord, const M5ObservationReadSource &fromSource,
+            ZigZagElliotM5ObservationHistoryReader &fromReader) {
+        if (!M5ObservationComparisonBuilder::prepare(fromRecord, fromSource.symbol, this.comparison)) {
+            return;
+        }
+
+        int folder = 0;
+        if (fromSource.useCommonFolder) {
+            folder = FILE_COMMON;
+        }
+
+        if (fromSource.correctionFile == "" || !FileIsExist(fromSource.correctionFile, folder)) {
+            this.comparison.reason = M5ObservationComparisonBuilder::databaseError(fromSource.mode, true);
+
+            return;
+        }
+
+        this.load(fromRecord, fromSource, fromReader);
+    }
 
     /**
      * 既存DBを読み取り専用で開き、共通の復元処理を使って直ちに閉じる。
