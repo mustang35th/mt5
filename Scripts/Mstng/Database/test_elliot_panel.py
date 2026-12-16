@@ -414,7 +414,11 @@ def panel_fixture():
     body = syntax(body)
     body = re.sub(r"^(\s{4})(?=(?:static\s+)?(?:bool|void|string|int|long|DrawElliotPanel)\b[^\n;=]*\()",
                   r"\1public ", body, flags=re.M)
-    body = body.replace("ElliotPanelLayout.calculatePanel(layout,", "ElliotPanelLayout.calculatePanel(ref layout,")
+    body = body.replace("ElliotPanelLayout.calculatePanel(fromLayout,", "ElliotPanelLayout.calculatePanel(ref fromLayout,")
+    # Side-by-side fallback replaces the layout as well as returning a selected row.
+    body = body.replace("prepareLayout(ElliotPanelData fromData, ElliotPanelLayout fromLayout, int fromSelectedIndex)",
+                        "prepareLayout(ElliotPanelData fromData, ref ElliotPanelLayout fromLayout, ref int fromSelectedIndex)")
+    body = body.replace("this.prepareLayout(data, layout, selectedIndex)", "this.prepareLayout(data, ref layout, ref selectedIndex)")
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
@@ -423,11 +427,11 @@ def panel_fixture():
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
                       r"\1Clone(\2)\3", resolver)
     body += drawing_fixture("ElliotPanelObjectName").replace("    static string rowPrefix(", "    public static string rowPrefix(")
-    body += resolver + drawing_fixture("ElliotPanelHeaderView") + drawing_fixture("ElliotPanelTableView")
+    # Count only the header view, not the panel method that delegates to it.
+    header = drawing_fixture("ElliotPanelHeaderView")
+    header = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", header)
+    body += resolver + header + drawing_fixture("ElliotPanelTableView")
     body += drawing_fixture("ElliotPanelMessage").replace("    static string ", "    public static string ")
-    # Count completed drawing passes at the header entry without replacing any
-    # branch or chart-object operation in the production renderer.
-    body = re.sub(r"(void drawHeader\([^)]*\)\s*\{)", r"\1 DrawPasses++;", body)
     controls = (DRAW / "ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)

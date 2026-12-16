@@ -340,69 +340,27 @@ public:
 
         ElliotPanelData data = this.getDisplayData();
 
-        this.previousPanelWidth = this.panelWidth;
-        this.previousPanelHeight = this.panelHeight;
-        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         ElliotPanelLayout layout;
-        bool sizeAvailable = layout.setChartSize(chartWidth,
-            chartHeight - this.bottomReservedHeight, this.topOffset);
-        this.panelLeft = layout.panelLeft;
-        this.panelTop = layout.panelTop;
-        this.panelWidth = layout.panelWidth;
-        if (!sizeAvailable) {
-            this.clear();
-
+        int selectedIndex = -1;
+        if (!this.prepareLayout(data, layout, selectedIndex)) {
             return false;
         }
 
-        int selectedIndex = this.resolveSelectedIndex(data);
-        ElliotPanelLayout::calculatePanel(layout, data, selectedIndex, this.controls.expanded,
-            this.controls.statisticsExpanded, chartWidth, chartHeight, this.detailFallbackLeft);
-
-        this.panelLeft = layout.panelLeft;
-        this.panelTop = layout.panelTop;
-        this.panelWidth = layout.panelWidth;
-        this.panelHeight = layout.panelHeight;
         if (!this.prepareObjects(data, layout.rowCount, layout.showTable)) {
-            this.panelWidth = this.previousPanelWidth;
-            this.panelHeight = this.previousPanelHeight;
+            this.restorePanelSize();
             this.drawPending = true;
 
             return false;
         }
 
         this.elements.drawingSucceeded = true;
-        this.elements.drawBackground("Background", this.panelLeft, this.panelTop,
-            this.panelWidth, this.panelHeight, C'25,31,41', 30);
-        this.headerView.drawHeader(data, layout, this.elements, this.controls,
-            this.liveComparisonEnabled, this.liveComparison, this.hasSavedComparison(), this.savedComparison);
+        this.drawBackground();
+        this.drawHeader(data, layout);
         if (layout.rowCount == 0 || !layout.showTable) {
-            string key = "Small";
-            if (layout.rowCount == 0) {
-                key = "Empty";
-            }
-
-            this.elements.drawText(key, ElliotPanelMessage::getMessage(data.status, layout.rowCount),
-                layout.contentLeft, layout.getMessageTop(), layout.contentWidth, 11, clrSilver);
-
-            return this.completeDraw();
+            this.drawMessage(data, layout);
+        } else {
+            this.drawTable(data, layout, selectedIndex);
         }
-
-        this.tableView.drawTable(this.chartId, data, layout, this.elements, this.controls.selectedTimeFrame,
-            this.hasSavedComparison(), this.savedComparison);
-        this.statistics.draw(data, layout, this.controls, this.elements);
-        if (layout.showDetails) {
-            this.details.drawDetails(data.frames[selectedIndex], data.digits, layout, this.elements);
-            this.strengthView.drawStrength(data.strength, layout, this.elements);
-            if (layout.extraCount > 0) {
-                this.details.drawExtras(data.frames[selectedIndex], layout, this.elements);
-            }
-        }
-
-        string hint = ElliotPanelMessage::getHint(data.hint, layout, this.controls, this.savedAutoReturnSeconds);
-        this.elements.drawText("Hint", hint, layout.contentLeft,
-            layout.hintTop, layout.contentWidth, 9, clrSilver);
 
         return this.completeDraw();
     }
@@ -537,6 +495,102 @@ private:
     int panelHeight;
 
     /**
+     * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。
+     * @return 描画に必要なサイズを確保できた場合true
+     */
+    bool prepareLayout(const ElliotPanelData &fromData, ElliotPanelLayout &fromLayout, int &fromSelectedIndex) {
+        this.previousPanelWidth = this.panelWidth;
+        this.previousPanelHeight = this.panelHeight;
+        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        bool sizeAvailable = fromLayout.setChartSize(chartWidth,
+            chartHeight - this.bottomReservedHeight, this.topOffset);
+        this.panelLeft = fromLayout.panelLeft;
+        this.panelTop = fromLayout.panelTop;
+        this.panelWidth = fromLayout.panelWidth;
+        if (!sizeAvailable) {
+            this.clear();
+
+            return false;
+        }
+
+        fromSelectedIndex = this.resolveSelectedIndex(fromData);
+        ElliotPanelLayout::calculatePanel(fromLayout, fromData, fromSelectedIndex, this.controls.expanded,
+            this.controls.statisticsExpanded, chartWidth, chartHeight, this.detailFallbackLeft);
+
+        this.panelLeft = fromLayout.panelLeft;
+        this.panelTop = fromLayout.panelTop;
+        this.panelWidth = fromLayout.panelWidth;
+        this.panelHeight = fromLayout.panelHeight;
+
+        return true;
+    }
+
+    /**
+     * オブジェクトの準備または表示世代の切り替えに失敗した場合に旧サイズへ戻す。
+     */
+    void restorePanelSize() {
+        this.panelWidth = this.previousPanelWidth;
+        this.panelHeight = this.previousPanelHeight;
+    }
+
+    /**
+     * 表示領域全体の背景を描画する。
+     */
+    void drawBackground() {
+        this.elements.drawBackground("Background", this.panelLeft, this.panelTop,
+            this.panelWidth, this.panelHeight, C'25,31,41', 30);
+    }
+
+    /**
+     * 現在・保存・補正の表示状態を見出しに反映する。
+     */
+    void drawHeader(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
+        this.headerView.drawHeader(fromData, fromLayout, this.elements, this.controls,
+            this.liveComparisonEnabled, this.liveComparison, this.hasSavedComparison(), this.savedComparison);
+    }
+
+    /**
+     * 未記録または領域不足の場合に一覧に代わるメッセージを描画する。
+     */
+    void drawMessage(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout) {
+        string key = "Small";
+        if (fromLayout.rowCount == 0) {
+            key = "Empty";
+        }
+
+        this.elements.drawText(key, ElliotPanelMessage::getMessage(fromData.status, fromLayout.rowCount),
+            fromLayout.contentLeft, fromLayout.getMessageTop(), fromLayout.contentWidth, 11, clrSilver);
+    }
+
+    /**
+     * 波動一覧・統計・選択行の詳細と操作案内を順に描画する。
+     */
+    void drawTable(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout, const int fromSelectedIndex) {
+        this.tableView.drawTable(this.chartId, fromData, fromLayout, this.elements, this.controls.selectedTimeFrame,
+            this.hasSavedComparison(), this.savedComparison);
+        this.statistics.draw(fromData, fromLayout, this.controls, this.elements);
+        if (fromLayout.showDetails) {
+            this.drawDetails(fromData, fromLayout, fromSelectedIndex);
+        }
+
+        string hint = ElliotPanelMessage::getHint(fromData.hint, fromLayout, this.controls, this.savedAutoReturnSeconds);
+        this.elements.drawText("Hint", hint, fromLayout.contentLeft,
+            fromLayout.hintTop, fromLayout.contentWidth, 9, clrSilver);
+    }
+
+    /**
+     * 選択行の波動詳細・通貨強弱と追加指標を描画する。
+     */
+    void drawDetails(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout, const int fromSelectedIndex) {
+        this.details.drawDetails(fromData.frames[fromSelectedIndex], fromData.digits, fromLayout, this.elements);
+        this.strengthView.drawStrength(fromData.strength, fromLayout, this.elements);
+        if (fromLayout.extraCount > 0) {
+            this.details.drawExtras(fromData.frames[fromSelectedIndex], fromLayout, this.elements);
+        }
+    }
+
+    /**
      * 背景を追加する時と前面化する時だけ、旧表示を残して次世代を準備する。
      */
     bool prepareObjects(const ElliotPanelData &fromData, const int fromRowCount, const bool fromShowTable) {
@@ -568,8 +622,7 @@ private:
         bool success = this.generation.complete(this.elements);
         if (!success) {
             if (replacing) {
-                this.panelWidth = this.previousPanelWidth;
-                this.panelHeight = this.previousPanelHeight;
+                this.restorePanelSize();
             }
 
             this.drawPending = true;
