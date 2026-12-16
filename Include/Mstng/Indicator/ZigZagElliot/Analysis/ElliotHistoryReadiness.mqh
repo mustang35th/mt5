@@ -206,15 +206,7 @@ private:
 
         for (int i = 0; i < total; i++) {
             ENUM_TIMEFRAMES timeFrame = this.analysisTimeFrames[i];
-
-            if (WarmUpSeriesUtil::isSeriesSynchronized(
-                    this.marketContext.symbolName,
-                    timeFrame
-                )) {
-                if (isTesterWarmUp) {
-                    this.seriesRequests[i].reset();
-                }
-
+            if (this.isFrameSynchronized(i, timeFrame, isTesterWarmUp)) {
                 continue;
             }
 
@@ -225,28 +217,59 @@ private:
 
             isSynchronized = false;
 
-            if (isTesterWarmUp && this.seriesRequests[i].isRequested(currentBarTime)) {
-                continue;
-            }
-
-            this.requestSeriesHistory(timeFrame);
-            if (isTesterWarmUp) {
-                this.seriesRequests[i].record(currentBarTime);
-            }
-
-            if (shouldLogNotReady) {
-                fromLogger.info(
-                    "ZigZagElliotController::isAnalysisDataReady",
-                    StringFormat(
-                        "price series is not ready. symbol=%s timeframe=%s",
-                        this.marketContext.symbolName,
-                        EnumToString(timeFrame)
-                    )
-                );
+            if (this.requestMissingHistory(i, timeFrame, isTesterWarmUp, currentBarTime) && shouldLogNotReady) {
+                this.logMissingHistory(fromLogger, timeFrame);
             }
         }
 
         return isSynchronized;
+    }
+
+    /**
+     * 同期が回復した時間足は同じ足内で再び同期を失っても要求できるようにする。
+     */
+    bool isFrameSynchronized(const int fromIndex, const ENUM_TIMEFRAMES fromTimeFrame, const bool fromTesterWarmUp) {
+        if (!WarmUpSeriesUtil::isSeriesSynchronized(this.marketContext.symbolName, fromTimeFrame)) {
+            return false;
+        }
+
+        if (fromTesterWarmUp) {
+            this.seriesRequests[fromIndex].reset();
+        }
+
+        return true;
+    }
+
+    /**
+     * LIVEでは毎回再要求し、テスターの準備中だけ時間足ごとに同一足の重複要求を抑える。
+     * @return 今回履歴を要求した場合はtrue。
+     */
+    bool requestMissingHistory(const int fromIndex, const ENUM_TIMEFRAMES fromTimeFrame,
+            const bool fromTesterWarmUp, const datetime fromCurrentBarTime) {
+        if (fromTesterWarmUp && this.seriesRequests[fromIndex].isRequested(fromCurrentBarTime)) {
+            return false;
+        }
+
+        this.requestSeriesHistory(fromTimeFrame);
+        if (fromTesterWarmUp) {
+            this.seriesRequests[fromIndex].record(fromCurrentBarTime);
+        }
+
+        return true;
+    }
+
+    /**
+     * 未同期の時間足を既存のログ出力元と書式で記録する。
+     */
+    void logMissingHistory(Logger &fromLogger, const ENUM_TIMEFRAMES fromTimeFrame) {
+        fromLogger.info(
+            "ZigZagElliotController::isAnalysisDataReady",
+            StringFormat(
+                "price series is not ready. symbol=%s timeframe=%s",
+                this.marketContext.symbolName,
+                EnumToString(fromTimeFrame)
+            )
+        );
     }
 
     /**
