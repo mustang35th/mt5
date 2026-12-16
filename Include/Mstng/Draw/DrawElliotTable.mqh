@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\DrawTextFitCache.mqh>
+#include <Mstng\Draw\ElliotTableColumnDefinition.mqh>
 #include <Mstng\Draw\ElliotTableFormatter.mqh>
 
 /**
@@ -513,27 +514,13 @@ private:
             const ElliotTableRowData &fromRow, const int fromDigits,
             const ElliotTablePalette &fromPalette, const ElliotTableLayout &fromLayout,
             const bool fromHeader) {
-        int widths[] = {36, 36, 44, 36, 60, 36, 52, 102, 86, 88};
-        int totalWidth = 576;
-        if (fromLayout.showGmma) {
-            totalWidth = 536;
-            for (int i = 0; i < ArraySize(widths); i++) {
-                widths[i] -= 4;
-            }
-        }
-
-        int columns[12];
-        int columnCount = 0;
-        for (int i = 0; i < ArraySize(widths); i++) {
-            columns[columnCount++] = i;
-            if (i == 7 && fromLayout.showParentWave) {
-                columns[columnCount++] = 10;
-                totalWidth += 98;
-            }
-            if (i == 8 && fromLayout.showJpyPips) {
-                columns[columnCount++] = 11;
-                totalWidth += 68;
-            }
+        int columns[ELLIOT_COL_COUNT];
+        int widths[ELLIOT_COL_COUNT];
+        int columnCount = ElliotTableColumnDefinition::prepare(fromLayout.showGmma,
+            fromLayout.showParentWave, fromLayout.showJpyPips, columns, widths);
+        int totalWidth = 0;
+        for (int i = 0; i < columnCount; i++) {
+            totalWidth += widths[columns[i]];
         }
 
         int groupHeight = 0;
@@ -546,15 +533,8 @@ private:
         bool success = true;
         for (int i = 0; i < columnCount; i++) {
             int column = columns[i];
-            int width = 68;
-            if (column < 10) {
-                width = widths[column];
-            } else if (column == 10) {
-                width = 98;
-            }
-
             int left = fromLayout.columnWidths[4] * position / totalWidth;
-            position += width;
+            position += widths[column];
             int right = fromLayout.columnWidths[4] * position / totalWidth;
             int positionX = fromLayout.originX + fromLayout.columnXs[4] + left;
             string key = fromPrefix + "Elliot" + ElliotTableFormatter::elliotColumnKey(column);
@@ -562,35 +542,24 @@ private:
             string tooltip = ElliotTableFormatter::elliotColumnTooltip(column);
             color textColor = fromLayout.headerColor;
             if (!fromHeader) {
-                text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
-                tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, column, fromDigits);
                 textColor = ElliotTableFormatter::cellColor(fromRow, 4, fromPalette);
-            }
-
-            if (column == 10) {
-                key = fromPrefix + "ElliotParentFibonacci";
-                text = "親F/FE";
-                tooltip = "同じ時間足の親区間のF/FE。親1は対象外、基準不足は?。";
-                if (!fromHeader) {
+                if (column == ELLIOT_COL_PARENT_FIBONACCI) {
                     text = "";
                     tooltip = "";
                     if (StringLen(fromRow.subWave) > 0) {
                         text = ElliotTableFormatter::parentRatioText(fromRow);
                         tooltip = ElliotTableFormatter::parentTooltip(fromRow, fromDigits);
                     }
-                }
-            }
-            if (column == 11) {
-                key = fromPrefix + "ElliotJpyPips";
-                text = "円換算";
-                tooltip = "JPY換算pips（1pip=0.01円）。換算レート・取得時刻は各値のツールチップに表示。";
-                if (!fromHeader) {
+                } else if (column == ELLIOT_COL_JPY_PIPS) {
                     text = jpyCellText(fromLayout);
                     tooltip = fromLayout.jpyPipsTooltip;
+                } else {
+                    text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
+                    tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, column, fromDigits);
                 }
             }
 
-            if (!fromHeader && (column == 8 || column == 11)
+            if (!fromHeader && (column == ELLIOT_COL_PIPS || column == ELLIOT_COL_JPY_PIPS)
                     && fromRow.rangeWarningText != "") {
                 tooltip += "\n" + fromRow.rangeWarningText;
                 if (fromRow.rangeWarning) {

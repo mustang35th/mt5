@@ -28,8 +28,7 @@ class ParentGroupHistoryTests(unittest.TestCase):
 
     def test_reader_and_adapter_keep_parent_states_zero_and_direction(self):
         source = "using System;using System.Globalization;\n" + history.frame_fixture() + history.table_fixture()
-        adapter = history.SAVED_ADAPTER.read_text(encoding="utf-8-sig")
-        source += "public class SavedAdapter {\n" + history.extracted_methods(adapter, ("fillTableRow",)) + "}\n"
+        source += "public class SavedAdapter {\n" + history.saved_adapter_methods(("fillTableRow",)) + "}\n"
         source += r'''
 public class ReaderFixture {
     const int DATABASE_FIELD_TYPE_NULL=0,DATABASE_FIELD_TYPE_INTEGER=1,DATABASE_FIELD_TYPE_FLOAT=2,DATABASE_FIELD_TYPE_TEXT=3;

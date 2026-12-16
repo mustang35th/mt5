@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
 #define MSTNG_DRAW_ELLIOT_TABLE_FORMATTER_MQH
 
+#include <Mstng\Draw\ElliotTableColumnDefinition.mqh>
 #include <Mstng\Draw\ElliotTableRowData.mqh>
 
 /**
@@ -283,45 +284,27 @@ public:
     }
 
     /**
-     * Elliotを項目別に表示する10列の短い見出しを返す。
+     * 波動の基本列と任意表示列の短い見出しを返す。
      *
-     * @param fromColumn 方向から価格までの列番号。0から9。
+     * @param fromColumn 方向から円換算までの列番号。
      * @return 列見出し。範囲外は空文字列。
      */
     static string elliotColumnName(const int fromColumn) {
-        string names[] = {"向", "主", "副", "元", "確定", "補", "前副", "F／FE", "pips", "価格"};
-        if (fromColumn < 0 || fromColumn >= ArraySize(names)) {
-            return "";
-        }
-
-        return names[fromColumn];
+        return ElliotTableColumnDefinition::elliotColumnName(fromColumn);
     }
 
     /**
      * 短縮した波動見出しの正式名称と記号の意味を返す。
      */
     static string elliotColumnTooltip(const int fromColumn) {
-        string descriptions[] = {"波動方向：▲ 上昇／▼ 下降", "主波", "副次波", "元波：再分析前の主波",
-            "確定状態：確定／未確定", "補完状態：★ 補完ポイント", "前推進波の副次波",
-            "F：リトレースメント／FE：エクスパンション", "値幅（pips）", "ポイント価格"};
-        if (fromColumn < 0 || fromColumn >= ArraySize(descriptions)) {
-            return "";
-        }
-
-        return descriptions[fromColumn];
+        return ElliotTableColumnDefinition::elliotColumnTooltip(fromColumn);
     }
 
     /**
      * 分割したElliot列の、表示文字に依存しないオブジェクト名用キーを返す。
      */
     static string elliotColumnKey(const int fromColumn) {
-        string keys[] = {"Direction", "MainWave", "SubWave", "OriginalWave", "Confirmed",
-            "Added", "PreviousSub", "Fibonacci", "Pips", "Price"};
-        if (fromColumn < 0 || fromColumn >= ArraySize(keys)) {
-            return "";
-        }
-
-        return keys[fromColumn];
+        return ElliotTableColumnDefinition::elliotColumnKey(fromColumn);
     }
 
     /**
@@ -335,7 +318,7 @@ public:
      */
     static string elliotCellText(const ElliotTableRowData &fromRow, const int fromColumn,
             const int fromDigits) {
-        if (fromColumn < 0 || fromColumn >= 10) {
+        if (fromColumn < 0 || fromColumn > ELLIOT_COL_PRICE) {
             return "";
         }
 
@@ -343,11 +326,11 @@ public:
             return "?";
         }
 
-        if (fromColumn == 0) {
+        if (fromColumn == ELLIOT_COL_DIRECTION) {
             return compactText(stateText(fromRow.isUptrend, "▲", "▼"));
         }
 
-        if (fromColumn == 1) {
+        if (fromColumn == ELLIOT_COL_MAIN) {
             if (StringLen(fromRow.mainWave) == 0) {
                 return "?";
             }
@@ -355,7 +338,7 @@ public:
             return fromRow.mainWave;
         }
 
-        if (fromColumn == 2) {
+        if (fromColumn == ELLIOT_COL_SUB) {
             if (StringLen(fromRow.subWave) == 0) {
                 return "—";
             }
@@ -363,7 +346,7 @@ public:
             return fromRow.subWave;
         }
 
-        if (fromColumn == 3) {
+        if (fromColumn == ELLIOT_COL_ORIGINAL) {
             if (StringLen(fromRow.originalWave) == 0) {
                 return "?";
             }
@@ -371,15 +354,15 @@ public:
             return fromRow.originalWave;
         }
 
-        if (fromColumn == 4) {
+        if (fromColumn == ELLIOT_COL_CONFIRMED) {
             return compactText(stateText(fromRow.isConfirmed, "確定", "未確定"));
         }
 
-        if (fromColumn == 5) {
+        if (fromColumn == ELLIOT_COL_ADDED) {
             return compactText(stateText(fromRow.isAdded, "★", "—"));
         }
 
-        if (fromColumn == 6) {
+        if (fromColumn == ELLIOT_COL_PREVIOUS_SUB) {
             if (fromRow.previousMotiveSubElliotIndex < 0) {
                 return "?";
             }
@@ -391,7 +374,7 @@ public:
             return IntegerToString(fromRow.previousMotiveSubElliotIndex);
         }
 
-        if (fromColumn == 7) {
+        if (fromColumn == ELLIOT_COL_FIBONACCI) {
             if (fromRow.originalWaveIndex < 0) {
                 return "?";
             }
@@ -409,7 +392,7 @@ public:
                 fromRow.hasPointFibonacciExpansionPercent, 1, "%"));
         }
 
-        if (fromColumn == 8) {
+        if (fromColumn == ELLIOT_COL_PIPS) {
             return compactText(numberText(fromRow.pointPipsDiff, fromRow.hasPointPipsDiff, 1, "p"));
         }
 
@@ -421,27 +404,26 @@ public:
      */
     static string elliotCellTooltip(const ElliotTableRowData &fromRow, const int fromColumn,
             const int fromDigits) {
-        string names[] = {"波動方向", "主波", "副次波", "元波（再分析前の主波）", "確定状態",
-            "補完状態", "前推進波の副次波", "F／FE", "値幅（pips）", "ポイント価格"};
-        if (fromColumn < 0 || fromColumn >= ArraySize(names)) {
+        string label = ElliotTableColumnDefinition::cellName(fromColumn);
+        if (label == "") {
             return "";
         }
 
         string value = elliotCellText(fromRow, fromColumn, fromDigits);
-        string text = names[fromColumn] + "：" + value;
+        string text = label + "：" + value;
         if (value == "?" || StringFind(value, " ?") >= 0) {
             text += "（未記録・不明）";
         } else if (value == "—") {
             text += "（該当なし）";
-        } else if (fromColumn == 0 && value == "▲") {
+        } else if (fromColumn == ELLIOT_COL_DIRECTION && value == "▲") {
             text += "（上昇）";
-        } else if (fromColumn == 0 && value == "▼") {
+        } else if (fromColumn == ELLIOT_COL_DIRECTION && value == "▼") {
             text += "（下降）";
-        } else if (fromColumn == 5 && value == "★") {
+        } else if (fromColumn == ELLIOT_COL_ADDED && value == "★") {
             text += "（補完ポイント）";
         }
 
-        if (fromColumn == 7) {
+        if (fromColumn == ELLIOT_COL_FIBONACCI) {
             text += "\nF：リトレースメント / FE：エクスパンション";
         }
 

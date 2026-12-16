@@ -108,6 +108,10 @@ def column_names(connection, table):
     return "," + "".join(row[1] + "," for row in connection.execute(f"PRAGMA table_info({table})"))
 
 
+def table_column_source():
+    return (ROOT / "Include/Mstng/Draw/ElliotTableColumnDefinition.mqh").read_text(encoding="utf-8-sig")
+
+
 def extracted_methods(source, names):
     """Keep builder/formatter branches; adapt only MQL parameter/array syntax."""
     result = []
@@ -126,6 +130,9 @@ def extracted_methods(source, names):
         parameters = re.sub(r"\b(\w+)\s+(\w+)\[\]", r"\1[] \2", parameters)
         opening = signature.end() - 1
         body = source[opening + 1:block_end(code_only(source), opening)]
+        if "ELLIOT_COL_" in body:
+            constants = dict(re.findall(r"\b(ELLIOT_COL_\w+)\s*=\s*(\d+)", table_column_source()))
+            body = re.sub(r"\bELLIOT_COL_\w+\b", lambda match: constants[match[0]], body)
         if "static DrawTextFitCache cache;" in body:
             result.append("static DrawTextFitCache cache = new DrawTextFitCache();")
             body = body.replace("static DrawTextFitCache cache;", "")
@@ -377,6 +384,11 @@ public class ElliotTableFormatter {
     static int MathMax(int first,int second) { return Math.Max(first,second); }
     static int MathMin(int first,int second) { return Math.Min(first,second); }
 '''
+    definitions = extracted_methods(table_column_source(), (
+        "prepare", "elliotColumnName", "elliotColumnTooltip", "elliotColumnKey", "cellName",
+    ))
+    columns = ("public class ElliotTableColumnDefinition {\n"
+               "    static int ArraySize<T>(T[] values) { return values.Length; }\n" + definitions + "}\n")
     formatter = (directory / "ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig")
     names = re.findall(r"\bstatic\s+(?:string|color|int|bool)\s+(\w+)\s*\(", formatter)
     methods = extracted_methods(formatter, names)
@@ -385,7 +397,7 @@ public class ElliotTableFormatter {
                      lambda match: "readGmmaCount(" + ",".join(
                          ("ref " if index == 2 else "") + value.strip()
                          for index, value in enumerate(match[1].split(","))) + ")", methods)
-    return result + methods + "\n}\n"
+    return columns + result + methods + "\n}\n"
 
 
 def text_fit_cache_fixture(base="MqlApi"):
@@ -1788,6 +1800,38 @@ public class StrengthTextFixture {
         )) + "\n}"
         output = run_csharp(adapted, "[StrengthTextFixture]::Run()\n")
         self.assertRegex(output, r"PASS \d+ strength text assertions")
+
+    def test_split_column_layout_preserves_all_options(self):
+        adapted = "using System;using System.Globalization;\n" + table_fixture() + r'''
+public class SplitColumns {
+    public static string Run() {
+        int[] baseline={36,36,44,36,60,36,52,102,86,88,98,68};
+        string[] keys={"Direction","MainWave","SubWave","OriginalWave","Confirmed","Added",
+                       "PreviousSub","Fibonacci","Pips","Price","ParentFibonacci","JpyPips"};
+        for(int mask=0;mask<8;mask++) {
+            bool gmma=(mask&1)!=0,parent=(mask&2)!=0,jpy=(mask&4)!=0;
+            int[] columns=new int[12],widths=new int[12];
+            int count=ElliotTableColumnDefinition.prepare(gmma,parent,jpy,columns,widths);
+            string order="";
+            int total=0;
+            for(int i=0;i<count;i++) {
+                int column=columns[i];
+                order+=keys[column]+" ";
+                if(keys[column]!=ElliotTableFormatter.elliotColumnKey(column)
+                    || widths[column]!=baseline[column]-(gmma && column<10 ? 4 : 0))
+                    throw new Exception("column "+column+" mask "+mask);
+                total+=widths[column];
+            }
+            string expected="Direction MainWave SubWave OriginalWave Confirmed Added PreviousSub Fibonacci "
+                +(parent ? "ParentFibonacci " : "")+"Pips "+(jpy ? "JpyPips " : "")+"Price ";
+            if(order!=expected || total!=(gmma ? 536 : 576)+(parent ? 98 : 0)+(jpy ? 68 : 0))
+                throw new Exception("layout "+mask);
+        }
+        return "PASS";
+    }
+}
+'''
+        self.assertEqual("PASS", run_csharp(adapted, "[SplitColumns]::Run()\n").strip())
 
     def test_chart_table_formatters_match_saved_directions_states_and_numbers(self):
         adapted = "using System;using System.Globalization;\n" + table_fixture() + r'''
