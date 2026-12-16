@@ -15,7 +15,7 @@
 
 本書は、`ZigZagElliotH1ObservationAll`の収集対象、実行ライフサイクル、H1境界の扱い、分析内容、FIFO、DB保存、状態パネルおよび障害時の動作を定義します。
 
-DB全体のAlertテーブル、共通Runおよびデータ表現については、[ZigZagElliotアラートデータベース仕様書](../Database/ZigZagElliotAlertDatabase.md)も参照してください。
+DB全体のAlertテーブル、共通Runおよびデータ表現については、[ZigZagElliotアラートデータベース仕様書](../../Database/ZigZagElliotAlertDatabase.md)も参照してください。
 
 ## 2. 目的と対象範囲
 
@@ -37,7 +37,7 @@ DB全体のAlertテーブル、共通Runおよびデータ表現については�
 - 全ZigZagポイント履歴の保存
 - MFE、MAE、SL、TPまたは損益結果の保存（収集インジケーター単体）
 
-収集後のObservationから6／12／24／48H1のMFE、MAEおよび損益を計算する場合は、[ZigZagElliot H1推移 将来成績](../Analysis/H1/ZigZagElliotH1StudyOutcome.md)の後処理Scriptを使用します。結果は参照元とは別の研究用DBへ保存します。
+収集後のObservationから6／12／24／48H1のMFE、MAEおよび損益を計算する場合は、[ZigZagElliot H1推移 将来成績](../../Analysis/H1/ZigZagElliotH1StudyOutcome.md)の後処理Scriptを使用します。結果は参照元とは別の研究用DBへ保存します。
 
 ## 3. 全体構成
 
@@ -625,7 +625,7 @@ H1境界直後は一時的に`ANALYZING`または`WAITING`になります。
 
 ## 14. Viewerとの関係
 
-[ZigZagElliot Alert Viewer](../../Services/ZigZagElliotAlertViewer/README.md)の「H1推移」は、Observation親子テーブルを読み取って表示します。
+[ZigZagElliot Alert Viewer](../../../Services/ZigZagElliotAlertViewer/README.md)の「H1推移」は、Observation親子テーブルを読み取って表示します。
 
 Viewerは次を行います。
 
@@ -709,7 +709,7 @@ MN1の最低61本には約5年1か月が必要です。休日、履歴配信範�
 
 DB親子保存は次のScriptで検証します。
 
-[ZigZagElliotH1ObservationDatabaseSmokeTest.mq5](../../Scripts/Mstng/Database/ZigZagElliotH1ObservationDatabaseSmokeTest.mq5)
+[ZigZagElliotH1ObservationDatabaseSmokeTest.mq5](../../../Scripts/Mstng/Database/ZigZagElliotH1ObservationDatabaseSmokeTest.mq5)
 
 既定の専用DBは次です。
 
@@ -803,18 +803,18 @@ HAVING COUNT(time_frame.id) <> 5;
 
 ## 20. 関連実装
 
-- [ZigZagElliotH1ObservationAll.mq5](../../Indicators/ZigZagElliotH1ObservationAll.mq5)
-- [H1ElliotObservationAllController.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh)
-- [ZigZagElliotObservationWriterLock.mqh](../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
-- [ElliotHistoryPreparation.mqh](../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
-- [H1ElliotObservationAllStatus.mqh](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllStatus.mqh)
-- [DrawH1ElliotObservationAllStatus.mqh](../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
-- [ZigZagElliotAnalysisProfile.mqh](../../Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh)
-- [ZigZagElliotObservationSnapshotBuilder.mqh](../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)
-- [ZigZagElliotObservationPersistenceService.mqh](../../Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh)
-- [ZigZagElliotObservationDao.mqh](../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationDao.mqh)
-- [ZigZagElliotObservationTimeFrameDao.mqh](../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh)
-- [ZigZagElliotObservationAddedPointMigration.mqh](../../Include/Mstng/Database/Dao/Migration/Observation/ZigZagElliotObservationAddedPointMigration.mqh)
-- [ZigZagElliotObservationPointDetailsMigration.mqh](../../Include/Mstng/Database/Dao/Migration/Observation/ZigZagElliotObservationPointDetailsMigration.mqh)
-- [ZigZagElliotアラートデータベース仕様書](../Database/ZigZagElliotAlertDatabase.md)
-- [ZigZagElliot Alert Viewer README](../../Services/ZigZagElliotAlertViewer/README.md)
+- [ZigZagElliotH1ObservationAll.mq5](../../../Indicators/ZigZagElliotH1ObservationAll.mq5)
+- [H1ElliotObservationAllController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh)
+- [ZigZagElliotObservationWriterLock.mqh](../../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
+- [ElliotHistoryPreparation.mqh](../../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
+- [H1ElliotObservationAllStatus.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllStatus.mqh)
+- [DrawH1ElliotObservationAllStatus.mqh](../../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
+- [ZigZagElliotAnalysisProfile.mqh](../../../Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh)
+- [ZigZagElliotObservationSnapshotBuilder.mqh](../../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)
+- [ZigZagElliotObservationPersistenceService.mqh](../../../Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh)
+- [ZigZagElliotObservationDao.mqh](../../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationDao.mqh)
+- [ZigZagElliotObservationTimeFrameDao.mqh](../../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh)
+- [ZigZagElliotObservationAddedPointMigration.mqh](../../../Include/Mstng/Database/Dao/Migration/Observation/ZigZagElliotObservationAddedPointMigration.mqh)
+- [ZigZagElliotObservationPointDetailsMigration.mqh](../../../Include/Mstng/Database/Dao/Migration/Observation/ZigZagElliotObservationPointDetailsMigration.mqh)
+- [ZigZagElliotアラートデータベース仕様書](../../Database/ZigZagElliotAlertDatabase.md)
+- [ZigZagElliot Alert Viewer README](../../../Services/ZigZagElliotAlertViewer/README.md)

@@ -10,7 +10,7 @@
 | 状態 | 初版のM5画面・API・起動オプションを実装。自動テスト・r3読み取り確認済み。実ブラウザの広幅／狭幅表示確認は未実施 |
 | 参照時点 | 基本設計 `88b630a` を実装。収集データはM5 Collector v1.02のr3短期検証DB |
 | 前工程 | [M5全通貨観測の基本設計書](ZigZagElliotM5ObservationAll.md) |
-| 既存画面 | [Viewer README](../../Services/ZigZagElliotAlertViewer/README.md) |
+| 既存画面 | [Viewer README](../../../Services/ZigZagElliotAlertViewer/README.md) |
 
 本書は③ViewerのM5一覧・詳細に限った設計と実装記録である。Collector、DBの保存形式、H1・EAのエントリー条件は変更しない。実装と確認範囲は8.3節に記載する。
 
@@ -285,7 +285,7 @@ M5の一覧・詳細APIは各時間足に`previous_motive_sub_elliot_index`を�
 | 設定保存 | `m5Observation.*`の独立した名前空間。列設定、比較列、表示密度、更新間隔をH1と混在させない |
 | URL／画面状態 | `tab=m5`とM5専用parserを使用。Run・観測IDは接続DB識別情報と結び付け、別DBへの切替時に詳細・キャッシュを破棄 |
 
-既存[ObservationDetailDrawer](../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationDetailDrawer.tsx)はH1 ENTRY CHECKを表示し、[ObservationTable](../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationTable.tsx)は5足・FULL判定を前提にする。[observationSearchState](../../Services/ZigZagElliotAlertViewer/frontend/src/lib/search/observationSearchState.ts)もH1の時刻・Episode条件を持つため、名前だけM5へ変える実装は行わない。
+既存[ObservationDetailDrawer](../../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationDetailDrawer.tsx)はH1 ENTRY CHECKを表示し、[ObservationTable](../../../Services/ZigZagElliotAlertViewer/frontend/src/components/observation/ObservationTable.tsx)は5足・FULL判定を前提にする。[observationSearchState](../../../Services/ZigZagElliotAlertViewer/frontend/src/lib/search/observationSearchState.ts)もH1の時刻・Episode条件を持つため、名前だけM5へ変える実装は行わない。
 
 ## 7. 更新・性能・整合性の注意
 
@@ -331,7 +331,7 @@ M5の一覧・詳細APIは各時間足に`previous_motive_sub_elliot_index`を�
 
 ### 8.3 初版の実装・確認結果（2026-09-10）
 
-`m5_observations.py`にM5専用の読み取り接続・形式検査・metadata／一覧／詳細を追加した。`app.py`のM5 APIと`--m5-database`は既存接続から分離し、M5-only起動とAlert／H1側のエラー表示にも対応した。`start-viewer.cmd`の既存プロセス確認はM5-onlyも検出する。設定例は[README](../../Services/ZigZagElliotAlertViewer/README.md#m5推移の起動使い方)を参照する。
+`m5_observations.py`にM5専用の読み取り接続・形式検査・metadata／一覧／詳細を追加した。`app.py`のM5 APIと`--m5-database`は既存接続から分離し、M5-only起動とAlert／H1側のエラー表示にも対応した。`start-viewer.cmd`の既存プロセス確認はM5-onlyも検出する。設定例は[README](../../../Services/ZigZagElliotAlertViewer/README.md#m5推移の起動使い方)を参照する。
 
 React側にはM5専用View／Table／DetailDrawer、検索状態・API client・表示設定を追加した。比較は7足固定の表と横スクロール、追加詳細の展開ボタンを使用し、H1 ENTRY CHECK付きの比較部品へM5を渡さない。列幅・順序・表示密度・更新間隔・比較展開状態をM5用のキーに保存する。
 

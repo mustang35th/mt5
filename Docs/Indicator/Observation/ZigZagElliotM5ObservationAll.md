@@ -36,7 +36,7 @@ LIVE・TESTERのM5観測で、MN1～M5の各時間足の元分析に使った価
 
 補正Runの新規保存は`schema_version=2`で、実際の`source_mode`（LIVE／TESTER）を保存します。同一DBに別モードや未知のRun版がある場合は追記を拒否し、補正キューで再試行します。通常観測は継続します。旧TESTER専用DBはテーブル再構築や過去行の変更をせず、TESTERとしてV2 Runを追記できます。既存V1行はTESTERのみ読み込み、新V2行はLIVE・TESTERを読み込みます。比較パネルの形式は引き続き`ELLIOT_PANEL_V1`です。
 
-閲覧は`ZigZagElliotCorrectionHistory`または通常版の保存M5マーカーを使用します。通常版v3.46以降は観測のLIVE／TESTERに合わせて補正DBを自動選択します。専用履歴では収集時の補正DB名を指定してください。通常版は元観測のDB名・Common・モード・Run UID/ID・観測ID・ハッシュを照合し、過去の未収集補正を後付けしません。[マーカーと波動パネルの操作](ZigZagElliotCorrectionHistory.md)も参照してください。
+閲覧は`ZigZagElliotCorrectionHistory`または通常版の保存M5マーカーを使用します。通常版v3.46以降は観測のLIVE／TESTERに合わせて補正DBを自動選択します。専用履歴では収集時の補正DB名を指定してください。通常版は元観測のDB名・Common・モード・Run UID/ID・観測ID・ハッシュを照合し、過去の未収集補正を後付けしません。[マーカーと波動パネルの操作](../ZigZagElliot/ZigZagElliotCorrectionHistory.md)も参照してください。
 
 保存先選択、誤った同一パスの拒否、LIVE／TESTERの実SQL保存・履歴照合、V1互換性、異なるモードと未知版の拒否などを自動テストしました。実LIVEでの28通貨長時間収集・実DB障害復旧・チャート操作は未確認です。以下v1.08～v1.10のTESTER限定・入力ONの記述は各版時点の履歴です。
 
@@ -144,7 +144,7 @@ v1.09では保存待ち行列の分離を行いました。補正は引き続き
 4. M5以下のテスター時間足で短期間を実行します。保存開始日時・28通貨・履歴準備の条件は従来どおりです。ウォームアップ用に破棄する分析では補正しません。
 5. 終了後、対象通貨ペアの通常チャートへ `ZigZagElliotCorrectionHistory` を追加し、補正DBを指定します。Run 0はその銘柄・期間・状態に合う最新Runです。通常版からの補正記録と同居できますが、別Runとして扱います。
 
-操作は[補正検証の収集・閲覧手順](ZigZagElliotCorrectionHistory.md)と共通です。前後の波動パネルで親情報・FE・値幅・JPY換算を確認できます。通貨強弱とH1注意の閾値は観測収集では取得せず、現在値で補完しません。波動パネルの集計表は既存統計を参考表示します。
+操作は[補正検証の収集・閲覧手順](../ZigZagElliot/ZigZagElliotCorrectionHistory.md)と共通です。前後の波動パネルで親情報・FE・値幅・JPY換算を確認できます。通貨強弱とH1注意の閾値は観測収集では取得せず、現在値で補完しません。波動パネルの集計表は既存統計を参考表示します。
 
 観測専用なので **Judge・Alert・ENTRYは未判定**です。保存の `entry_result='OBSERVATION_ONLY'` で通常版の売買判定記録と区別し、falseのフラグを「不成立」と解釈しません。
 
@@ -178,7 +178,7 @@ JPY換算用6列の保存対応後、再起動時に `M5_DATABASE_REJECTED: unsu
 
 本書は、これまで整理したM5版の収集範囲、DB構成、観測設定、取得品質、H1互換性および受け入れ条件をまとめる。全体の目標仕様を含むため、実装・検証済みの範囲は14.4節で区別する。
 
-既存H1の詳細は[ZigZagElliotH1ObservationAll仕様書](ZigZagElliotH1ObservationAll.md)、共通のDB列定義は[アラートデータベース仕様書](../Database/ZigZagElliotAlertDatabase.md)を参照する。本書で明示したM5差分以外は、既存の計算・保存規則を維持する。
+既存H1の詳細は[ZigZagElliotH1ObservationAll仕様書](ZigZagElliotH1ObservationAll.md)、共通のDB列定義は[アラートデータベース仕様書](../../Database/ZigZagElliotAlertDatabase.md)を参照する。本書で明示したM5差分以外は、既存の計算・保存規則を維持する。
 
 ## 2. 目的と対象範囲
 
@@ -870,26 +870,26 @@ H1 v1.05と共通のControllerで、LIVE履歴準備後に現在足を再取得�
 
 参照元と今回追加した部品を以下に示す。
 
-- [M5観測インジケーター](../../Indicators/ZigZagElliotM5ObservationAll.mq5)
-- [M5収集Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/M5ElliotObservationAllController.mqh)
-- [H1／M5収集状態パネル](../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
-- [H1観測インジケーター](../../Indicators/ZigZagElliotH1ObservationAll.mq5)
-- [H1収集Controller](../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh)
-- [観測Writerの排他ロック](../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
-- [共通の履歴準備](../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
-- [現在の分析Profile](../../Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh)
-- [Observation Snapshot Builder](../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)
-- [Observation保存サービス](../../Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh)
-- [Observation親DAO](../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationDao.mqh)
-- [時間足別DAO](../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh)
-- [H1 Observation DBスモークテスト](../../Scripts/Mstng/Database/ZigZagElliotH1ObservationDatabaseSmokeTest.mq5)
-- [H1／M5観測Profile](../../Include/Mstng/Elliot/Profile/ZigZagElliotObservationProfile.mqh)
-- [M5専用DB Context](../../Include/Mstng/Database/ZigZagElliotM5ObservationDatabaseContext.mqh)
-- [M5 DB用途・スキーマ検査](../../Include/Mstng/Database/Service/ZigZagElliotObservationDatabaseGuard.mqh)
-- [取得品質Entity](../../Include/Mstng/Database/Entity/Observation/ZigZagElliotObservationCaptureMetricsEntity.mqh)
-- [取得品質DAO](../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationCaptureMetricsDao.mqh)
-- [M5 Observation DBスモークテスト](../../Scripts/Mstng/Database/ZigZagElliotM5ObservationDatabaseSmokeTest.mq5)
-- [Viewer README](../../Services/ZigZagElliotAlertViewer/README.md)
+- [M5観測インジケーター](../../../Indicators/ZigZagElliotM5ObservationAll.mq5)
+- [M5収集Controller](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/M5ElliotObservationAllController.mqh)
+- [H1／M5収集状態パネル](../../../Include/Mstng/Draw/Observation/DrawH1ElliotObservationAllStatus.mqh)
+- [H1観測インジケーター](../../../Indicators/ZigZagElliotH1ObservationAll.mq5)
+- [H1収集Controller](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh)
+- [観測Writerの排他ロック](../../../Include/Mstng/Database/ZigZagElliotObservationWriterLock.mqh)
+- [共通の履歴準備](../../../Include/Mstng/Util/ElliotHistoryPreparation.mqh)
+- [現在の分析Profile](../../../Include/Mstng/Elliot/Profile/ZigZagElliotAnalysisProfile.mqh)
+- [Observation Snapshot Builder](../../../Include/Mstng/ExpertAdvisor/Snapshot/ZigZagElliotObservationSnapshotBuilder.mqh)
+- [Observation保存サービス](../../../Include/Mstng/Database/Service/ZigZagElliotObservationPersistenceService.mqh)
+- [Observation親DAO](../../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationDao.mqh)
+- [時間足別DAO](../../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationTimeFrameDao.mqh)
+- [H1 Observation DBスモークテスト](../../../Scripts/Mstng/Database/ZigZagElliotH1ObservationDatabaseSmokeTest.mq5)
+- [H1／M5観測Profile](../../../Include/Mstng/Elliot/Profile/ZigZagElliotObservationProfile.mqh)
+- [M5専用DB Context](../../../Include/Mstng/Database/ZigZagElliotM5ObservationDatabaseContext.mqh)
+- [M5 DB用途・スキーマ検査](../../../Include/Mstng/Database/Service/ZigZagElliotObservationDatabaseGuard.mqh)
+- [取得品質Entity](../../../Include/Mstng/Database/Entity/Observation/ZigZagElliotObservationCaptureMetricsEntity.mqh)
+- [取得品質DAO](../../../Include/Mstng/Database/Dao/Observation/ZigZagElliotObservationCaptureMetricsDao.mqh)
+- [M5 Observation DBスモークテスト](../../../Scripts/Mstng/Database/ZigZagElliotM5ObservationDatabaseSmokeTest.mq5)
+- [Viewer README](../../../Services/ZigZagElliotAlertViewer/README.md)
 - [M5 Viewer一覧・詳細の基本設計書](ZigZagElliotM5ObservationViewer.md)
 
 ## 16. 更新履歴

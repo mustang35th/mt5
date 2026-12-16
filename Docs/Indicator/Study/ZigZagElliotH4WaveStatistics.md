@@ -36,11 +36,11 @@ H1の注意判定・閾値・残りpips欄は既存の動作を維持する。H4
 
 ## データ生成と実装
 
-- [生成スクリプト](../../Scripts/Mstng/Analysis/Reports/export_h4_panel_statistics.py)：全28 DBの指定EXCLUDE集計を読み取り専用で検証し、23行×28ペアを生成。
-- [H4組み込みデータ](../../Include/Mstng/Analysis/ElliotH4WaveStatisticsData.mqh)：H1互換の23行形式。主波3行、副次波全体4行、親番号0・1・3・5ごとに4行。
-- [共通統計クラス](../../Include/Mstng/Analysis/ElliotWaveStatistics.mqh)：銘柄と時間足が変わったときだけ読み直す。既存の1引数呼出しはH1を維持。
-- [H4参考差の共通表示](../../Include/Mstng/Draw/Panel/ElliotPanelH4RangeReference.mqh)：パネルとメールで同じ親区間・P50差の書式を使う。
-- [パネル](../../Include/Mstng/Draw/Panel/DrawElliotPanel.mqh)／[メール](../../Include/Mstng/Mail/Mail.mqh)。
+- [生成スクリプト](../../../Scripts/Mstng/Analysis/Reports/export_h4_panel_statistics.py)：全28 DBの指定EXCLUDE集計を読み取り専用で検証し、23行×28ペアを生成。
+- [H4組み込みデータ](../../../Include/Mstng/Analysis/ElliotH4WaveStatisticsData.mqh)：H1互換の23行形式。主波3行、副次波全体4行、親番号0・1・3・5ごとに4行。
+- [共通統計クラス](../../../Include/Mstng/Analysis/ElliotWaveStatistics.mqh)：銘柄と時間足が変わったときだけ読み直す。既存の1引数呼出しはH1を維持。
+- [H4参考差の共通表示](../../../Include/Mstng/Draw/Panel/ElliotPanelH4RangeReference.mqh)：パネルとメールで同じ親区間・P50差の書式を使う。
+- [パネル](../../../Include/Mstng/Draw/Panel/DrawElliotPanel.mqh)／[メール](../../../Include/Mstng/Mail/Mail.mqh)。
 
 インジケーター稼働中に約123 GBの研究DBへ接続することはなく、組み込みデータを参照する。再集計後は生成スクリプトを実行し、使用するインジケーターを再コンパイルする。
 
@@ -58,4 +58,4 @@ H4カタログ644行が保存済みEXCLUDE統計と一致し、0件154区分で�
 
 MetaEditorで通常版・Monitor・List・AlertHistory・CorrectionHistory・M5ObservationAll・H1ObservationAllの7本をコンパイルし、すべてエラー0・警告0。検証後にIndicators内のEX5へ反映し、ビルド成果物とのSHA-256一致を確認した。反映前のEX5は`output/h4-panel-build-20261212/before-deployment`、コンパイルログと反映記録は同ビルドフォルダーへ保存した。既にチャートへ適用中の場合は再適用してH1／H4ボタンを確認する。実チャートの操作・実メール送信は未確認。
 
-統計の解釈は[年別の偏り確認](../Analysis/H4/H4WaveYears28Pairs20210601To20260930.md)を参照する。少数標本や年構成への依存があるため、参考表示と売買判定への採用を分けている。
+統計の解釈は[年別の偏り確認](../../Analysis/H4/H4WaveYears28Pairs20210601To20260930.md)を参照する。少数標本や年構成への依存があるため、参考表示と売買判定への採用を分けている。

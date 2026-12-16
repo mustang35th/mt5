@@ -77,4 +77,4 @@ NZDCADとCADCHFは、EMA一致率と実際の週間変動が異なる例とし�
 4. **NZDCAD** で、H4がSELLのまま上昇した局面のH1と通貨強弱を確認する。
 5. **CADCHF** で、BUYが揃っていても上昇幅が残らなかった局面の波動を確認する。
 
-関連資料　[H4・H1のEMA200とエントリー後の値幅](../Indicator/ZigZagElliotEma200TrendStudy.md)
+関連資料　[H4・H1のEMA200とエントリー後の値幅](../Indicator/Study/ZigZagElliotEma200TrendStudy.md)

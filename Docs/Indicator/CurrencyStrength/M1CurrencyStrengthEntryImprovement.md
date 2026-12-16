@@ -140,13 +140,13 @@ M1の基本条件の最低順位差は1。例外に使う4や、候補一覧のR
 
 ## 関連する実装・仕様
 
-- [通常版の入力設定](../../Indicators/ZigZagElliot.mq5)
-- [通常版の仕様](ZigZagElliot.md)
-- [通貨強弱の集計範囲](../../Include/Mstng/Strength/CurrencyStrengthInfo.mqh)
-- [順位方向とM1例外の適用](../../Include/Mstng/Strength/CurrencyStrengthExecutionInfo.mqh)
-- [増減判定・押し目例外](../../Include/Mstng/Strength/Rank/CurrencyStrengthRankGapDirectionInfo.mqh)
-- [横ばい時の増減方向引き継ぎ](../../Include/Mstng/Strength/Rank/CurrencyStrengthRankGapDirectionEvaluator.mqh)
-- [エントリー前の通貨強弱判定](../../Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh)
-- [モニターの仕様](ZigZagElliotMonitor.md)
+- [通常版の入力設定](../../../Indicators/ZigZagElliot.mq5)
+- [通常版の仕様](../ZigZagElliot/ZigZagElliot.md)
+- [通貨強弱の集計範囲](../../../Include/Mstng/Strength/CurrencyStrengthInfo.mqh)
+- [順位方向とM1例外の適用](../../../Include/Mstng/Strength/CurrencyStrengthExecutionInfo.mqh)
+- [増減判定・押し目例外](../../../Include/Mstng/Strength/Rank/CurrencyStrengthRankGapDirectionInfo.mqh)
+- [横ばい時の増減方向引き継ぎ](../../../Include/Mstng/Strength/Rank/CurrencyStrengthRankGapDirectionEvaluator.mqh)
+- [エントリー前の通貨強弱判定](../../../Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh)
+- [モニターの仕様](../ZigZagElliotMonitor/ZigZagElliotMonitor.md)
 
 本書は改善案と比較手順の整理であり、設定変更や新条件の有効化を行った記録ではない。

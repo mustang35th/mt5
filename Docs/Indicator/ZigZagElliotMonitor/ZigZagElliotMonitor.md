@@ -96,9 +96,9 @@ GMO以外10ペアは `AUDCAD`、`AUDCHF`、`CADCHF`、`EURCAD`、`EURNZD`、`GBP
 
 ## M1エントリー条件
 
-通常チャートM1と同じ[順位待ち・補正待ちの条件](ZigZagElliotCurrent.md#m1の順位待ち補正待ち)を使います。未取得・不正・時刻不一致の中短期順位は通常のキャッシュ更新期限を待たず、次の確認時に再照会します。
+通常チャートM1と同じ[順位待ち・補正待ちの条件](../ZigZagElliot/ZigZagElliotCurrent.md#m1の順位待ち補正待ち)を使います。未取得・不正・時刻不一致の中短期順位は通常のキャッシュ更新期限を待たず、次の確認時に再照会します。
 
-通常版M1と同じ `ExpertAdvisorMtf3In3M1Indicator` を使用します。H4 EMA200とH1値幅は通常版と[共通の定数](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh)で設定します。
+通常版M1と同じ `ExpertAdvisorMtf3In3M1Indicator` を使用します。H4 EMA200とH1値幅は通常版と[共通の定数](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh)で設定します。
 
 | 項目 | 条件 |
 |---|---|
@@ -120,7 +120,7 @@ GMO以外10ペアは `AUDCAD`、`AUDCHF`、`CADCHF`、`EURCAD`、`EURNZD`、`GBP
 
 「H4逆方向」「H4 NONE」「H4取得不可」はシグナル未成立です。初回を消費せず、次のM1足で条件が揃えば初回ENTRY判定に進めます。「H1値幅」は初回シグナル成立後の見送りで、初回を消費します。いずれもその時点では自動表示のENTRY候補に含めません。
 
-EMA200の距離、MN1・W1の方向一致、M15の波動番号、FE上限はM1の条件に追加していません。通常版の仕様は [ZigZagElliot.md](ZigZagElliot.md) を参照してください。
+EMA200の距離、MN1・W1の方向一致、M15の波動番号、FE上限はM1の条件に追加していません。通常版の仕様は [ZigZagElliot.md](../ZigZagElliot/ZigZagElliot.md) を参照してください。
 
 ## 判定内訳の見方
 

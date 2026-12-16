@@ -178,7 +178,7 @@
  *   M1：ExpertAdvisorMtf3In3M1Indicator.mqhと基底のExpertAdvisorMtf3In3M1.mqh。
  * ・共通判定：ExpertAdvisorMTF_3in3.mqh・AbstractExpertAdvisor.mqh。
  * ・設定適用：本ファイルのOnInit()・ZigZagElliotConfig.mqh・Mtf3In3AlertController.mqh。
- * ・仕様説明：Docs/Indicator/ZigZagElliot.md。
+ * ・仕様説明：Docs/Indicator/ZigZagElliot/ZigZagElliot.md。
  */
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"

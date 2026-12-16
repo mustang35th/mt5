@@ -42,7 +42,7 @@ Common設定がfalseの場合は実行したテスターエージェントの `M
 
 `ZigZagElliotM5ObservationAll` v1.11では、LIVE・TESTERとも28通貨の補正を常時収集します。既定の補正DBはLIVEが`mstng-zigzag-elliot-correction-live.sqlite`、TESTERが`mstng-zigzag-elliot-correction-test.sqlite`です。閲覧側にも収集時と同じDB名を指定します。通常版と共通の `M5DirectionCorrection` を使い、売買判定は呼びません。履歴パネルでは **観測専用：Judge・Alert・ENTRY 未判定** と表示します。通常版ZigZagElliot自身の検証保存は引き続きM5 TESTER専用です。
 
-元の観測DBは別に保持し、`elliot_correction_observation_links` で元Run・観測ID・ハッシュと関連付けます。補正失敗・M5境界越えでは状態のみ記録します。詳しくは[M5ObservationAllの手順](ZigZagElliotM5ObservationAll.md)を参照してください。
+元の観測DBは別に保持し、`elliot_correction_observation_links` で元Run・観測ID・ハッシュと関連付けます。補正失敗・M5境界越えでは状態のみ記録します。詳しくは[M5ObservationAllの手順](../Observation/ZigZagElliotM5ObservationAll.md)を参照してください。
 
 ## ZigZagElliotで保存観測の補正前後を確認する
 

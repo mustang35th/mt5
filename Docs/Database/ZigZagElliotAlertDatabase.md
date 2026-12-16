@@ -37,7 +37,7 @@ JPY換算のレート・銘柄・取得時刻は親の `jpy_conversion_*` を共
 
 本書は、ZigZagElliotがアラートを出した時点の判定情報とElliott波動を、後からSQLで検索および再構成できる形式で保存する第1段階の仕様を定義します。
 
-全28通貨をH1新規足ごとに記録する収集処理については、[ZigZagElliotH1ObservationAll仕様書](../Indicator/ZigZagElliotH1ObservationAll.md)を参照してください。
+全28通貨をH1新規足ごとに記録する収集処理については、[ZigZagElliotH1ObservationAll仕様書](../Indicator/Observation/ZigZagElliotH1ObservationAll.md)を参照してください。
 
 ## 2. 第1段階の範囲
 
@@ -151,7 +151,7 @@ ON zigzag_elliot_alert_runs(started_at);
 
 `run_uid`は1回の実行中に変化しません。テスターを再実行した場合は新しいRunとして扱います。
 
-通常版v1.45のAlert Runは`schema_version = 7`を維持し、M5の`strategy_version`は`MTF3IN3_M5_CORRECTED_WAVES_V12`です。保存開始日時の追加ではスキーマや分析バージョンを更新しません。補正前後の追加保存領域については[ZigZagElliot仕様書](../Indicator/ZigZagElliot.md)を参照してください。現行のH1 Observation Runは`schema_version = 6`、`program_version = 1.04`、`strategy_version = H1_OBSERVATION_ALL_V5`です。既存Runのバージョンは書き換えません。
+通常版v1.45のAlert Runは`schema_version = 7`を維持し、M5の`strategy_version`は`MTF3IN3_M5_CORRECTED_WAVES_V12`です。保存開始日時の追加ではスキーマや分析バージョンを更新しません。補正前後の追加保存領域については[ZigZagElliot仕様書](../Indicator/ZigZagElliot/ZigZagElliot.md)を参照してください。現行のH1 Observation Runは`schema_version = 6`、`program_version = 1.04`、`strategy_version = H1_OBSERVATION_ALL_V5`です。既存Runのバージョンは書き換えません。
 
 通常版v1.66のH1では、`input_text`と`input_hash`に`h1H4WaveRestrictionEnabled=false`を含め、H4の波番号・第5波構造をエントリー制限に使わないことを記録します。`strategy_version`は`MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19`です。H4の波動データと構造ランクは引き続き保存します。Viewerは明示された解除設定を表示し、未記録の過去Runへ新条件を適用しません。DBスキーマと分析Profileは変更しません。
 

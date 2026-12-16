@@ -561,7 +561,7 @@ Strategy Testerの最適化中は複数Agentの同時書込を避けるため出
 
 追加先は`zigzag_elliot_alert_corrections`、`zigzag_elliot_alert_corrected_timeframes`、`zigzag_elliot_alert_corrected_points`です。元の`signalReferencePointTime`を比較キーとして維持し、補正基準点は`correctedReferencePointTime`へ分離します。採用後のアラート文字は追加メタデータ、元の文言は親Alertの`alert_text`へ保持します。元・補正後の`getText()`全文も保存します。保存対象は`isAlert`成立時であり、`isJudge()`拒否は対象外です。
 
-この追加はMstngEaの取引CSV・決済CSV・Alert検証CSV・利益戻し状態ファイルを変更しません。H1/M5観測DBも対象外です。Viewerの補正前後比較表示は未対応です。詳細は[ZigZagElliot仕様書](../Indicator/ZigZagElliot.md)を参照してください。
+この追加はMstngEaの取引CSV・決済CSV・Alert検証CSV・利益戻し状態ファイルを変更しません。H1/M5観測DBも対象外です。Viewerの補正前後比較表示は未対応です。詳細は[ZigZagElliot仕様書](../Indicator/ZigZagElliot/ZigZagElliot.md)を参照してください。
 
 ## 15. Strategy Testerとの差異
 

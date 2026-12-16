@@ -61,7 +61,7 @@
 
 EMA200の方向・距離、M15の波動番号、FE上限、MN1・W1の方向一致はM1のエントリー条件に使用しません。現行M1のメール送信は無効です。
 
-現行仕様の詳細は [ZigZagElliot.md](ZigZagElliot.md) を参照してください。
+現行仕様の詳細は [ZigZagElliot.md](../ZigZagElliot/ZigZagElliot.md) を参照してください。
 
 ## 既存機能との関係
 

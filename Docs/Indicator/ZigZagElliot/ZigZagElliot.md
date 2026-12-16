@@ -6,7 +6,7 @@
 |---|---|
 | 現在のエントリー条件・設定・保存表示・他版との違い | [現行仕様](ZigZagElliotCurrent.md) |
 | テスト・実チャートで確認できた内容と未確認の範囲 | [検証記録](ZigZagElliotVerification.md) |
-| 検討中の案 | [H4・H1のEMA200とM5・M1エントリー後の値幅](ZigZagElliotEma200TrendStudy.md) |
+| 検討中の案 | [H4・H1のEMA200とM5・M1エントリー後の値幅](../Study/ZigZagElliotEma200TrendStudy.md) |
 | 変更の経緯・各版で導入した処理・診断ログの詳細 | このページの以下の各項目 |
 
 以下は変更当時の仕様と検証記録です。**複数の版の条件を組み合わせて現行条件としないでください。** 特にM5のEMA200条件、M1のM5 GMMA、通貨強弱の順位差・増減条件は後の変更で置き換わっています。現行仕様は通常版の生成設定と専用判定クラスを基準にまとめています。EA・Listへそのまま適用できるとは限りません。
@@ -75,7 +75,7 @@
 
 ## M5判定テストの現行仕様への更新（2026-12-04）
 
-[Mtf3In3HigherTimeFrameDecisionSmokeTest](../../Scripts/Mstng/ExpertAdvisor/Mtf3In3/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02は、従来ポリシー・現行M5共通・通常版固有を別グループで集計します。旧テストに残っていたEMA3、補正なし、通常M5の順位差設定0・8を拒否する期待値を現行仕様へ更新しました。判定処理そのものは変更していません。
+[Mtf3In3HigherTimeFrameDecisionSmokeTest](../../../Scripts/Mstng/ExpertAdvisor/Mtf3In3/Mtf3In3HigherTimeFrameDecisionSmokeTest.mq5) v1.02は、従来ポリシー・現行M5共通・通常版固有を別グループで集計します。旧テストに残っていたEMA3、補正なし、通常M5の順位差設定0・8を拒否する期待値を現行仕様へ更新しました。判定処理そのものは変更していません。
 
 | グループ | 検証対象 | MT5実行結果 |
 |---|---|---|
@@ -714,7 +714,7 @@ M15・M5のEMA200はエントリー可否の条件から外しますが、計算
 
 DB関連の区間はSQL単体の時間ではありません。区間の入れ子や同期描画待ちも含むため合算せず、遅い処理を絞るために使用します。通常時の平均所要時間や速度改善率を示す計測ではありません。
 
-ZigZag線の差分更新も試作しましたが、隔離MT5での速度比較で短縮を確認できなかったため採用せず、元の描画コードへ戻しました。最終試作の200本×10回・20秒間隔相当・60秒再同期の合成比較では、従来17.3～18.7 msに対し試作69.1～86.1 msでした。各回のキュー同期を含み明示的なChartRedrawは含まない、限られた条件の比較です。実運用チャート全体の速度や、別の差分描画方式の性能を示すものではありません。[比較記録](../../output/ZigZagElliotUpdate-20261127/decision.json)と不採用試作をGit管理対象外の `output/` へ保存しています。
+ZigZag線の差分更新も試作しましたが、隔離MT5での速度比較で短縮を確認できなかったため採用せず、元の描画コードへ戻しました。最終試作の200本×10回・20秒間隔相当・60秒再同期の合成比較では、従来17.3～18.7 msに対し試作69.1～86.1 msでした。各回のキュー同期を含み明示的なChartRedrawは含まない、限られた条件の比較です。実運用チャート全体の速度や、別の差分描画方式の性能を示すものではありません。[比較記録](../../../output/ZigZagElliotUpdate-20261127/decision.json)と不採用試作をGit管理対象外の `output/` へ保存しています。
 
 検証：採用した集計クラスを隔離MT5で実行し、既存10区間と追加5区間の閾値・名称、件数・最大値、60秒の出力制限、保持・リセット・時刻逆行・インスタンス独立性の38項目が成功しました。通常版・List・Monitorと検証コードはMetaEditorでエラー0・警告0です。
 
@@ -737,7 +737,7 @@ ZigZag線の差分更新も試作しましたが、隔離MT5での速度比較�
 
 追加5区間の `SLOW_TIMING` は今回の範囲で0行でした。画面のバージョン表示3.03と再コンパイル成功（エラー0・警告0）は確認しましたが、既存インスタンスが新バイナリへ切り替わった証拠は取得できていません。1秒未満も出力されないため、0行を根拠に分析・DB更新が速いとは判断しません。次は実行中の計測版を識別できる状態で、UI操作を除いた同条件のログを採取し、同時に遅れるイベントを絞ります。
 
-同時稼働のMT5は12プロセスでしたが、10秒のCPU標本は合計約2.48コア相当（24論理CPU換算で約10.3%）です。この標本からCPU全体の飽和とは断定できません。[集計と抽出ログ](../../output/ZigZagElliotUpdate-20261127/live-capture/summary.json)、集計スクリプト、CPU標本、再コンパイルログはGit管理対象外の `output/ZigZagElliotUpdate-20261127/live-capture/` に保存しています。今回は計測と記録のみで、高速化の効果は未確認です。
+同時稼働のMT5は12プロセスでしたが、10秒のCPU標本は合計約2.48コア相当（24論理CPU換算で約10.3%）です。この標本からCPU全体の飽和とは断定できません。[集計と抽出ログ](../../../output/ZigZagElliotUpdate-20261127/live-capture/summary.json)、集計スクリプト、CPU標本、再コンパイルログはGit管理対象外の `output/ZigZagElliotUpdate-20261127/live-capture/` に保存しています。今回は計測と記録のみで、高速化の効果は未確認です。
 
 ## 通常版M5の判定設定をEAと共用（v3.02）
 
@@ -2098,7 +2098,7 @@ DB保存が有効な場合、初期化時に保存開始方針をINFOログへ�
 
 Viewerのアラート一覧では、M5詳細を全画面グリッドで開き、補正採用時は「補正後（採用）」を初期表示します。「補正前」「前後比較」へ切り替えられ、比較では時間足ごとに補正後・補正前の2行を並べます。変更セルを黄色で強調し、BUY青系・SELL赤系を維持します。「要点のみ／すべて表示」「差がある列のみ」で列を調整できます。ENTRY結果と採用SL候補は表示切り替えで再判定・変更せず、元SLは比較用として併記します。最新Waveポイント・分析本文も前後を確認できます。「直前推進波の副次波」列をWave状態の隣に表示し、要点表示・すべて表示・前後比較に対応します。補正前後それぞれの保存本文にある対象時間足の`[1副]`／`[3副]`を「1波に副次波あり」／「3波に副次波あり」と表示します。現在2・3波では1波、現在4・5波では3波が記録対象です。対象時間足の本文に印がなければ「記載なし」（副次波なしとは断定しない）、本文の欠落・重複・不明な印は「未記録」とします。元本文から補正後の値を補完したり、DBへ新しい値を保存したりはしません。
 
-旧DB・旧行は「補正情報未記録」、保存情報の不足・不整合は「補正データ不完全」とし、元分析を補正後として代用しません。M5ではH1用の参考判定を生成せず、保存済みM5判定を表示します。詳細は[Viewer README](../../Services/ZigZagElliotAlertViewer/README.md)を参照してください。H1/M5観測DB・観測Collector・MstngEaの取引履歴保存経路には追加しません。
+旧DB・旧行は「補正情報未記録」、保存情報の不足・不整合は「補正データ不完全」とし、元分析を補正後として代用しません。M5ではH1用の参考判定を生成せず、保存済みM5判定を表示します。詳細は[Viewer README](../../../Services/ZigZagElliotAlertViewer/README.md)を参照してください。H1/M5観測DB・観測Collector・MstngEaの取引履歴保存経路には追加しません。
 
 ## M5分析方向のH4・H1をOR化（2026-09-13）
 
@@ -2153,7 +2153,7 @@ M5の全条件は以下のとおりです（v1.43時点の変更を反映）。
 
 ## H1・M5の上位足条件共通化（2026-09-13）
 
-通常版v1.38のM5は、[Mtf3In3HigherTimeFrameDecision](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3HigherTimeFrameDecision.mqh)でH1と同じMN1・W1・D1条件を必須とします。基準は現在足の分析方向です。H1は既存の方向診断とEMA200確認から同じ共通クラスの各判定を呼び、判定順序・結果コード・設定値を維持します。
+通常版v1.38のM5は、[Mtf3In3HigherTimeFrameDecision](../../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3HigherTimeFrameDecision.mqh)でH1と同じMN1・W1・D1条件を必須とします。基準は現在足の分析方向です。H1は既存の方向診断とEMA200確認から同じ共通クラスの各判定を呼び、判定順序・結果コード・設定値を維持します。
 
 | 共通条件 | 内容 |
 |---|---|
@@ -2172,7 +2172,7 @@ v1.38時点のM5実効条件は、W1＝D1＝H4＝H1＝M15＝M5の分析方向一
 
 ## H1エントリー／Alertの共通設定（2026-09-09）
 
-通常版v1.37、List v1.34、MstngEa v1.09、MstngH1Ea v1.08は、[Mtf3In3H1Policy](../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh)の固定値を共通参照します。各`.mq5`への固定値の重複定義は行いません。
+通常版v1.37、List v1.34、MstngEa v1.09、MstngH1Ea v1.08は、[Mtf3In3H1Policy](../../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh)の固定値を共通参照します。各`.mq5`への固定値の重複定義は行いません。
 
 | 項目 | 共通設定 |
 |---|---|
@@ -2234,9 +2234,9 @@ D1-S／A／Bは従来どおり、D1に対するW1・MN1・W1 EMA200の一致度�
 
 追加inputはありません。D1固定モードの既存3条件すべてに自動適用します。v1.32での適用範囲はD1固定だけです。v1.33では上記のとおりH1一覧にもD1共通条件を追加しました。CHARTのD1チャート、H4固定、EA・AlertおよびDBの条件は変更しません。D1固定一覧を確認するときは、「一覧モード」をD1固定へ設定してください。
 
-- [D1固定モードの設定](../../Indicators/ZigZagElliotList.mq5)
-- [方向一致とD1 EMA200判定](../../Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh)
-- [固定値による回帰テスト](../../Scripts/Mstng/Elliot/ElliotDirectionAlignmentDecisionSmokeTest.mq5)
+- [D1固定モードの設定](../../../Indicators/ZigZagElliotList.mq5)
+- [方向一致とD1 EMA200判定](../../../Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh)
+- [固定値による回帰テスト](../../../Scripts/Mstng/Elliot/ElliotDirectionAlignmentDecisionSmokeTest.mq5)
 
 ## H1の方向一致（通常版v1.36）
 
@@ -2283,13 +2283,13 @@ v1.34へ更新し、通常の`ZigZagElliot`を再読み込みしてください�
 
 Runの設定記録には実際に使用するEMA200確認モードを保存します。通常版v1.34では固定値の`H1_AND_H4_AND_D1_REQUIRED`を記録します。既存Alert／H1 Observation DBのスキーマ変更や保存済み判定結果の更新は行いません。H1 Observationの検索でEMA200 D1を指定すると観測の絞り込みを確認できますが、Signal Countに関わる実際のエントリー時刻の変化はテスターで確認してください。
 
-`MstngH1Ea`の専用DBだけは、v1.07のRun登録前の初期接続フェーズ（失敗時の再試行を含む）に物理v2へ移行し、Decision末尾へD1 EMA200方向の個別列を追加します。正しい保存済み診断からD1列だけを補完し、未記録・`~`はNULL、`NONE`は評価済み中立として残します。診断テキスト・hash・過去のJudge判定は変更しません。DB内に未失効`RUNNING` LeaseやDecisionの独自triggerがある場合、またはschema・診断が不正な場合は移行を拒否します。Run登録後の再接続ではDDLを実行しません。更新前に同じDBを使う旧版EA・テスターをすべて停止してください。TesterのLeaseはテスト内時刻のため、異なるテスト期間間のWriter停止をLease比較だけでは保証しません。今回の実装作業で運用／Tester DBを直接変更するものではありません。詳細は[MstngH1Eaデータベース設計書](../Database/MstngH1EaDatabase.md)を参照してください。
+`MstngH1Ea`の専用DBだけは、v1.07のRun登録前の初期接続フェーズ（失敗時の再試行を含む）に物理v2へ移行し、Decision末尾へD1 EMA200方向の個別列を追加します。正しい保存済み診断からD1列だけを補完し、未記録・`~`はNULL、`NONE`は評価済み中立として残します。診断テキスト・hash・過去のJudge判定は変更しません。DB内に未失効`RUNNING` LeaseやDecisionの独自triggerがある場合、またはschema・診断が不正な場合は移行を拒否します。Run登録後の再接続ではDDLを実行しません。更新前に同じDBを使う旧版EA・テスターをすべて停止してください。TesterのLeaseはテスト内時刻のため、異なるテスト期間間のWriter停止をLease比較だけでは保証しません。今回の実装作業で運用／Tester DBを直接変更するものではありません。詳細は[MstngH1Eaデータベース設計書](../../Database/MstngH1EaDatabase.md)を参照してください。
 
 Viewerの`H1 ENTRY CHECK`は保存時のRun設定を使い、H4・D1を必須／対象外に分けます。設定が未記録・不正の場合やH1 Observationでは参考表示とし、現在の初期値から過去のモードを推測しません。保存済みENTRY結果と研究用FULL・Episodeの定義は変更しません。
 
 ### 実装と検証
 
-- [EMA200確認モード](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationMode.mqh)
-- [EMA200方向判定](../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecision.mqh)
-- [H1判定からの呼び出し](../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh)
-- [固定値による回帰テスト](../../Scripts/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecisionSmokeTest.mq5)
+- [EMA200確認モード](../../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationMode.mqh)
+- [EMA200方向判定](../../../Include/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecision.mqh)
+- [H1判定からの呼び出し](../../../Include/Mstng/ExpertAdvisor/Strategy/ExpertAdvisorMtf3In3H1.mqh)
+- [固定値による回帰テスト](../../../Scripts/Mstng/ExpertAdvisor/H1/H1Ema200ConfirmationDecisionSmokeTest.mq5)

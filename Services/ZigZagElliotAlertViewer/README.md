@@ -219,7 +219,7 @@ M5の分析方向はM5自身を基準に表示します。H1と逆方向の観�
 
 DBは`mode=ro`・`query_only`で元ファイルのWALを含めて読みます。テーブル・索引の追加やcheckpointは行いません。対応用途は`M5_OBSERVATION_ALL_V1`・M5アンカーで、H1混在DBや未対応形式は理由付きで拒否します。品質テーブル・行・列がない場合も、観測本体は「未記録」表示で閲覧できます。
 
-読み取りAPIは`/api/m5/metadata`、`/api/m5/observations`、`/api/m5/observations/{id}`です。一覧にはRunと日時範囲が必須です。H1専用パラメータの流用は400、DB識別の不一致は409、一時的な読取失敗は503として返します。検索がタイムアウトした場合は期間を狭めて再試行してください。詳しくは[M5 Viewer設計書](../../Docs/Indicator/ZigZagElliotM5ObservationViewer.md)を参照してください。
+読み取りAPIは`/api/m5/metadata`、`/api/m5/observations`、`/api/m5/observations/{id}`です。一覧にはRunと日時範囲が必須です。H1専用パラメータの流用は400、DB識別の不一致は409、一時的な読取失敗は503として返します。検索がタイムアウトした場合は期間を狭めて再試行してください。詳しくは[M5 Viewer設計書](../../Docs/Indicator/Observation/ZigZagElliotM5ObservationViewer.md)を参照してください。
 
 ## H1推移・M5推移のエリオット表示
 
