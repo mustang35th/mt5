@@ -126,9 +126,8 @@ public class Strategy {
         source = (DIRECTORY / "ExpertAdvisorMtf3In3M15Indicator.mqh").read_text(encoding="utf-8-sig")
         policy = DIRECTORY.parent / "Indicator/ZigZagElliot"
         ema = method(source.replace("Mtf3In3JudgeStep", "int"), "evaluateEma200JudgeStep")
-        self.assertIn("policy.loadM15();", ema)
-        self.assertIn("Mtf3In3IndicatorEntryFilter::evaluateEma200", ema)
-        self.assertIn("policy.requireH4Ema200, this.getSourceElliotAll()", ema)
+        self.assertIn("Mtf3In3IndicatorEntryFilter::evaluateFrameEma200(PERIOD_M15,", ema)
+        self.assertIn("this.isTimeFrameEma200ConditionMatched(), this.getSourceElliotAll()", ema)
         self.assertIn("ZZE_M15_H4_EMA200_FILTER_ENABLED = true;", (policy / "ZigZagElliotEntryPolicy.mqh").read_text(encoding="utf-8-sig"))
         run = method((policy / "Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig"), "appendM15Settings")
         for key in ("m15MainWaveCondition=H1_1_OR_3_OR_5_AND_M15_1_OR_3_OR_5",

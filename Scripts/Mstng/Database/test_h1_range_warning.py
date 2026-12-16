@@ -175,7 +175,14 @@ public class Fixture {
             self.assertRegex(policy, rf"const H1RangeWarningMode ZZE_{frame}_H1_RANGE_FILTER_MODE\s*=\s*H1_RANGE_WARNING_P50;")
             strategy = (BASE / f"ExpertAdvisor/ExpertAdvisorMtf3In3{frame}Indicator.mqh").read_text(encoding="utf-8-sig")
             body = warning_syntax(method(strategy, "isTimeFrameEntryConditionMatched"))
-            body = body.replace("ZigZagElliotEntryPolicy policy;", "").replace(f"policy.load{frame}();", "")
+            self.assertIn(f"isFrameRangeAllowed(PERIOD_{frame},", body)
+            gate = method(shared, "isFrameRangeAllowed")
+            self.assertIn("if (!policy.load(fromTimeFrame))", gate)
+            args = body.split(f"PERIOD_{frame},", 1)[1].split(");", 1)[0].split(",")
+            body = gate[gate.index("return isH1RangeAllowed("):]
+            params = ("fromAdopted", "fromIsBuy", "fromContext", "fromRange", "fromLogger", "fromRejectReason")
+            for param, arg in zip(params, args, strict=True):
+                body = body.replace(param, arg.strip())
             for field, value in re.findall(r"this\.(\w+)\s*=\s*(\w+);", method(policy, "load" + frame)):
                 body = body.replace("policy." + field, value)
             return body.replace("Mtf3In3IndicatorEntryFilter.", "").replace("this.logger, fromRejectReason", "this.logger, ref fromRejectReason")

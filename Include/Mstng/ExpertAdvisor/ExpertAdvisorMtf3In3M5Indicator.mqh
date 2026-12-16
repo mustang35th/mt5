@@ -9,7 +9,6 @@
 
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMtf3In3M5.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3IndicatorEntryFilter.mqh>
-#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 
 /**
  * 通常版M5では基底クラスのH1 EMA200に続いてH4を確認し、初回成立後にH1親波の値幅を確認する。
@@ -56,23 +55,16 @@ protected:
      * H1・H4のEMA200方向をシグナル回数の加算前に確認する。
      */
     virtual Mtf3In3JudgeStep evaluateEma200JudgeStep() override {
-        ZigZagElliotEntryPolicy policy;
-        policy.loadM5();
-
-        return Mtf3In3IndicatorEntryFilter::evaluateEma200(this.isTimeFrameEma200ConditionMatched(),
-            policy.requireH4Ema200, this.getSourceElliotAll(), this.marketContext.symbolName, this.isBuy);
+        return Mtf3In3IndicatorEntryFilter::evaluateFrameEma200(PERIOD_M5,
+            this.isTimeFrameEma200ConditionMatched(), this.getSourceElliotAll(), this.marketContext.symbolName, this.isBuy);
     }
 
     /**
      * 初回シグナル成立後、採用したH1親波の値幅でENTRYを判定する。
      */
     virtual bool isTimeFrameEntryConditionMatched(string &fromRejectReason) override {
-        ZigZagElliotEntryPolicy policy;
-        policy.loadM5();
-
-        return Mtf3In3IndicatorEntryFilter::isH1RangeAllowed(this.elliotAll, this.isBuy,
-            policy.limitH1Range, policy.rangeMode, this.marketContext,
-            this.entryH1Range, this.logger, fromRejectReason);
+        return Mtf3In3IndicatorEntryFilter::isFrameRangeAllowed(PERIOD_M5, this.elliotAll,
+            this.isBuy, this.marketContext, this.entryH1Range, this.logger, fromRejectReason);
     }
 };
 

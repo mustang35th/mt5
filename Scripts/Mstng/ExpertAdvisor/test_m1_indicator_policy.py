@@ -95,7 +95,14 @@ public class Legacy : Api {
         def wrap(text, name, signature):
             body = syntax(method(text.replace('Mtf3In3JudgeStep', 'int'), name))
             if name == 'evaluateEma200JudgeStep':
-                body = body.replace('ZigZagElliotEntryPolicy policy;', '').replace('policy.loadM1();', '')
+                self.assertIn('evaluateFrameEma200(PERIOD_M1,', body)
+                gate = method(shared.replace('Mtf3In3JudgeStep', 'int'), 'evaluateFrameEma200')
+                self.assertIn('if (!policy.load(fromTimeFrame))', gate)
+                call = gate[gate.index('return evaluateEma200('):].strip()
+                args = body.split('PERIOD_M1,', 1)[1].split(');', 1)[0].split(',')
+                for param, arg in zip(('fromH1Matched', 'fromSource', 'fromSymbol', 'fromIsBuy'), args, strict=True):
+                    call = call.replace(param, arg.strip())
+                body = call.replace('return evaluateEma200(', 'return Mtf3In3IndicatorEntryFilter.evaluateEma200(')
                 for field, value in re.findall(r'this\.(\w+)\s*=\s*(\w+);', method(policy, 'loadM1')):
                     body = body.replace('policy.' + field, value)
             body = re.sub(r'\b(Elliot|ElliotAll|OscillatorHandlePool)\s*\*', r'\1 ', body)

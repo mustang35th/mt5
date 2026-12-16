@@ -11,6 +11,7 @@
 #include <Mstng\Elliot\H1RangeWarningAnalyzer.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Mtf3In3HigherTimeFrameDecision.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -19,6 +20,34 @@
  */
 class Mtf3In3IndicatorEntryFilter {
 public:
+    /**
+     * 戦略の時間足からH4必須設定を取得し、補正前の分析でシグナルを確認する。
+     */
+    static Mtf3In3JudgeStep evaluateFrameEma200(const ENUM_TIMEFRAMES fromTimeFrame,
+            const bool fromH1Matched, ElliotAll *fromSource, const string fromSymbol, const bool fromIsBuy) {
+        ZigZagElliotEntryPolicy policy;
+        if (!policy.load(fromTimeFrame)) {
+            return MTF3IN3_JUDGE_NOT_EVALUATED;
+        }
+
+        return evaluateEma200(fromH1Matched, policy.requireH4Ema200, fromSource, fromSymbol, fromIsBuy);
+    }
+
+    /**
+     * 初回成立後に戦略の時間足の設定を適用し、採用分析のH1親波を確認する。
+     */
+    static bool isFrameRangeAllowed(const ENUM_TIMEFRAMES fromTimeFrame, ElliotAll *fromAdopted,
+            const bool fromIsBuy, const MarketContext &fromContext, H1RangeWarning &fromRange,
+            Logger &fromLogger, string &fromRejectReason) {
+        ZigZagElliotEntryPolicy policy;
+        if (!policy.load(fromTimeFrame)) {
+            return false;
+        }
+
+        return isH1RangeAllowed(fromAdopted, fromIsBuy, policy.limitH1Range, policy.rangeMode,
+            fromContext, fromRange, fromLogger, fromRejectReason);
+    }
+
     /**
      * 各時間足で判定済みのH1方向に続き、補正前のH4実測値を確認する。
      * 方向なし・逆方向・取得不可は初回シグナルを消費しない。
