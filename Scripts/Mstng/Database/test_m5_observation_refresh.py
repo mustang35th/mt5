@@ -274,6 +274,9 @@ public class Reader {
 
         loader = DISPLAY.with_name('M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
+        display_update = DISPLAY.with_name('M5ObservationDisplayUpdate.mqh').read_text(encoding='utf-8-sig')
+        source += display_update.replace('ENUM_M5_OBSERVATION_RECOVERY recoveryReason(', 'int recoveryReason(')
+
         def adapt(name):
             body = direct_view_reads(method(loader if name in ('read', 'prepareReadRequest', 'applyReadResult') else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
@@ -296,8 +299,10 @@ public class Reader {
             body = body.replace('M5ObservationReadSource source;', 'var source=new M5ObservationReadSource();')
             body = body.replace('M5ObservationDisplayRange.copyDisplayBarTimes(', 'this.copyDisplayBarTimes(')
             body = body.replace('fromRefresh.knownTime, fromBarTimes)', 'fromRefresh.knownTime, ref fromBarTimes)')
-            body = body.replace('prepareReuseRange(refresh, barTimes)', 'prepareReuseRange(refresh, ref barTimes)')
-            body = body.replace('prepareDisplayBarTimes(fromRefresh, fromBarTimes)', 'prepareDisplayBarTimes(fromRefresh, ref fromBarTimes)')
+            body = body.replace('M5ObservationDisplayUpdate.', '')
+            body = body.replace('this.records, refresh, barTimes)', 'this.records, refresh, ref barTimes)')
+            body = re.sub(r'prepareDisplayBarTimes\(([^,]+), fromRefresh, fromBarTimes\)',
+                          r'prepareDisplayBarTimes(\1, fromRefresh, ref fromBarTimes)', body)
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
             body = body.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
             body = body.replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
@@ -497,11 +502,13 @@ public class Fixture {
                     'Timing fromTiming,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){'
                     + adapt('read') + '}}\n')
         fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
-        fixture += 'bool prepareReuseRange(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
-        fixture += 'bool prepareDisplayBarTimes(M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
-        fixture += 'bool canUpdateRecordsInPlace(M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
+        fixture += 'bool prepareReuseRange(Context fromMarketContext,M5ObservationHistoryRecord[] fromRecords,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
+        fixture += 'bool prepareDisplayBarTimes(Context fromMarketContext,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
+        fixture += 'bool canUpdateRecordsInPlace(long fromResolvedRunId,M5ObservationHistoryRecord[] fromRecords,M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
         reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', display_status)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(reasons)) + ';\n'
+        fixture += 'int recoveryReason(int fromResult){' + adapt('recoveryReason') + '}\n'
+        fixture += 'bool shouldResetRange(int fromReason){' + adapt('shouldResetRange') + '}\n'
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
         fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('applyObservationRange') + '}\n'
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'

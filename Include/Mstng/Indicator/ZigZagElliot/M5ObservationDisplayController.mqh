@@ -20,6 +20,7 @@
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\M5ObservationDisplayUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\M5ObservationRecordCounts.mqh>
@@ -94,7 +95,9 @@ public:
         }
 
         datetime barTimes[];
-        if (!this.prepareReuseRange(refresh, barTimes)) {
+        if (!M5ObservationDisplayUpdate::prepareReuseRange(this.marketContext, this.records, refresh, barTimes)) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
+
             return;
         }
 
@@ -446,21 +449,21 @@ private:
     bool applyObservations(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const M5ObservationHistoryRecord &fromSaved[], datetime &fromBarTimes[]) {
         this.drawer.invalidateHourRepresentatives();
-        if (ArraySize(fromBarTimes) == 0 && !this.prepareDisplayBarTimes(fromRefresh, fromBarTimes)) {
+        if (ArraySize(fromBarTimes) == 0
+                && !M5ObservationDisplayUpdate::prepareDisplayBarTimes(this.marketContext, fromRefresh, fromBarTimes)) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
+
             return false;
         }
 
-        bool updateInPlace = this.canUpdateRecordsInPlace(fromRefresh, fromBarTimes);
+        bool updateInPlace = M5ObservationDisplayUpdate::canUpdateRecordsInPlace(this.readState.getResolvedRunId(),
+            this.records, fromRefresh, fromBarTimes);
         ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
             this.records, fromBarTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
             fromRefresh.selectedRunId, updateInPlace, this.recordCounts, fromRefresh.reuseRange);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult != M5_OBSERVATION_UPDATE_OK) {
-            if (updateResult == M5_OBSERVATION_UPDATE_PREVIOUS_FAILED) {
-                this.recoverDisplay(M5_OBSERVATION_WAIT_PREVIOUS);
-            } else {
-                this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
-            }
+            this.recoverDisplay(M5ObservationDisplayUpdate::recoveryReason(updateResult));
 
             return false;
         }
@@ -468,52 +471,6 @@ private:
         this.completeObservationUpdate(fromSource, fromRefresh, updateInPlace);
 
         return true;
-    }
-
-    /**
-     * 再利用候補がある場合だけ先に表示足を取得し、既存の観測時刻と照合する。
-     * 履歴不足は更新を中断し、時刻の不一致は取得済みの表示足を使って読み直す。
-     */
-    bool prepareReuseRange(M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
-        if (!fromRefresh.reuseRange.isAvailable()) {
-            return true;
-        }
-
-        if (!this.prepareDisplayBarTimes(fromRefresh, fromBarTimes)) {
-            return false;
-        }
-
-        if (!M5ObservationRecordUpdater::coversRange(this.records, fromBarTimes, fromRefresh.reuseRange)) {
-            fromRefresh.reuseRange.clear();
-        }
-
-        return true;
-    }
-
-    /**
-     * 表示足を取得する。履歴不足時は次のイベントで同じ範囲を再取得できるようにする。
-     * H1ではH1系列から既知時刻までのM5枠を作り、始値テストで下位足を参照しない。
-     */
-    bool prepareDisplayBarTimes(const M5ObservationRefresh &fromRefresh, datetime &fromBarTimes[]) {
-        int count = M5ObservationDisplayRange::copyDisplayBarTimes(this.marketContext,
-            fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, fromBarTimes);
-        if (count <= 0 || count > M5_OBSERVATION_MAX_SLOTS) {
-            this.recoverDisplay(M5_OBSERVATION_WAIT_DISPLAY);
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 同じRunで表示足の並びが変わらない差分読込だけ、既存配列を直接更新できる。
-     * 件数・両端が同じでも履歴補完で途中の足が変わった場合は再構築する。
-     */
-    bool canUpdateRecordsInPlace(const M5ObservationRefresh &fromRefresh, const datetime &fromBarTimes[]) {
-        return fromRefresh.readStartTime > fromRefresh.startTime && !fromRefresh.rangeInvalidated
-            && this.readState.getResolvedRunId() == fromRefresh.selectedRunId
-            && M5ObservationRecordUpdater::hasSameRecordTimes(this.records, fromBarTimes);
     }
 
     /**
@@ -528,7 +485,7 @@ private:
         }
 
         this.clearDisplay(message);
-        if (fromReason == M5_OBSERVATION_WAIT_CHART || fromReason == M5_OBSERVATION_WAIT_DISPLAY) {
+        if (M5ObservationDisplayUpdate::shouldResetRange(fromReason)) {
             this.readState.resetRange();
         }
     }
