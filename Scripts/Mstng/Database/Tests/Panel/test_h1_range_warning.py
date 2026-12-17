@@ -139,10 +139,10 @@ public class Fixture {
   Check(Text("Panel-StatisticsRemaining3")=="あと30.0p" && Number("Panel-StatisticsRemaining3",OBJPROP_COLOR)!=clrYellow,"remaining distance");
   Check(Number("Panel-StatisticsParentTitle",OBJPROP_YDISTANCE)>=Number("Panel-StatisticsRemaining3",OBJPROP_YDISTANCE)+24,"summary does not overlap table titles");
   Check(Objects["Panel-StatisticsRemaining3"].texts[OBJPROP_TOOLTIP].Contains("今後伸びる値幅の予測ではなく"),"meaning explained");
-  warning.pips=150;warning.evaluate();data=Data("USDJPY",true);ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);panel.showSaved(data);
+  warning.pips=150;warning.evaluate();data=Data("USDJPY",true);data.savedAlertId=123;ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);panel.showSaved(data);
   Check(Text("Panel-StatisticsRemaining3")=="到達 0.0p" && Number("Panel-StatisticsRemaining3",OBJPROP_COLOR)==clrYellow,"threshold equality");
   Check(Text("Panel-StatisticsRemaining2")=="閾値 P75 150.0p","saved threshold not replaced with embedded current catalog");
-  warning.pips=170;warning.entryDirection=-1;warning.evaluate();data=Data("USDJPY",true);
+  warning.pips=170;warning.entryDirection=-1;warning.evaluate();data=Data("USDJPY",true);data.savedAlertId=123;
   ElliotPanelH1RangeWarningAdapter.apply(warning,true,true,data);panel.showSaved(data);
   Check(warning.status=="CLEAR" && Text("Panel-StatisticsRemaining3")=="超過20.0p","distance independent of same-direction caution");
   Check(Objects["Panel-StatisticsRemaining3"].texts[OBJPROP_TOOLTIP].Contains("補正前") && Text("Panel-StatisticsRemaining0")=="保存 H1親3","adopted values explicitly distinguished from original comparison");
@@ -163,11 +163,14 @@ public class Fixture {
   Check(data.h1RangeValueText=="75.0 JPYp" && data.h1RangeRemainingText=="あと25.0 JPYp","frozen conversion used instead of native 130 pips or recalculation");
   warning.hasJpyPips=false;ElliotPanelH1RangeWarningAdapter.apply(warning,false,false,data);
   Check(data.h1RangeRemainingText=="—","missing conversion cannot fall back to native pips");
+  data=Data("USDJPY",true);data.savedAlertId=123;
   foreach(string status in new[]{"OFF","UNKNOWN","UNRECORDED","NOT_APPLICABLE"}){
    warning.status=status;ElliotPanelH1RangeWarningAdapter.apply(warning,true,false,data);panel.showSaved(data);
    Check(Text("Panel-StatisticsRemaining3")=="—" && data.h1RangeValueText=="—" && data.h1RangeThresholdText=="—","invalid status clears old numbers");
   }
-  data=Data("EURUSD",true);panel.showSaved(data);Check(Text("Panel-StatisticsRemaining3")=="—","observation without saved threshold never borrows live setting");
+  data=Data("EURUSD",true);panel.showSaved(data);
+  Check(Text("Panel-StatisticsRemaining1")=="値幅 —" && Text("Panel-StatisticsRemaining2")=="参考P50 —"
+    && Text("Panel-StatisticsRemaining3")=="P50差 —","observation without parent never borrows live or alert values");
   panel.showLive();Check(Text("Panel-StatisticsRemaining3")=="超過30.0 JPYp","live cached comparison restored");
   panel.onObjectClick("Panel-StatisticsToggle");Check(!Objects.ContainsKey("Panel-StatisticsRemaining3"),"collapse removes summary");
   panel.onObjectClick("Panel-StatisticsToggle");Check(Objects.ContainsKey("Panel-StatisticsRemaining3"),"expand restores summary");

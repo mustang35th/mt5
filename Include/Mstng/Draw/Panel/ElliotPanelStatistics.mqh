@@ -11,8 +11,8 @@
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelH4RangeReference.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelRangeReference.mqh>
 
 /**
  * 波動パネルのH1・H4参考統計と閾値までの値幅を描画する。
@@ -134,23 +134,20 @@ private:
     ElliotWaveStatistics statistics;
 
     /**
-     * H1は保存された値幅・閾値・残り、H4は表示中の親区間と参考P50との差を表示する。
-     * H4の全期間参考値を、保存当時の閾値や将来の伸び代として扱わない。
+     * M5保存観測のH1とすべてのH4は、画面で選択した親区間を参考P50と比較する。
+     * 現在・保存アラート・補正履歴のH1は、各分析で取得した閾値と残りを維持する。
      */
     void drawRangeRemaining(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
             const ElliotPanelControls &fromControls, ElliotPanelElements &fromElements) {
         string labels[];
-        ArrayResize(labels, 4);
-        labels[0] = fromData.h1RangeTargetText;
-        labels[1] = "値幅 " + fromData.h1RangeValueText;
-        labels[2] = "閾値 " + fromData.h1RangeThresholdText;
-        labels[3] = fromData.h1RangeRemainingText;
         string tooltip = fromData.h1RangeRemainingTooltip;
-        if (fromControls.statisticsTimeFrame == PERIOD_H4) {
+        color remainingColor = fromData.h1RangeRemainingColor;
+        bool savedObservation = fromControls.savedMode && fromData.allowLive && fromData.savedAlertId == 0;
+        if (fromControls.statisticsTimeFrame == PERIOD_H4 || savedObservation) {
             ElliotTableRowData row;
             row.clear();
             for (int i = 0; i < fromData.rowCount && i < 8; i++) {
-                if (fromData.frames[i].timeFrame == PERIOD_H4) {
+                if (fromData.frames[i].timeFrame == fromControls.statisticsTimeFrame) {
                     row = fromData.frames[i].row;
                     break;
                 }
@@ -161,7 +158,14 @@ private:
                 source = "保存";
             }
 
-            ElliotPanelH4RangeReference::fill(row, this.statistics, source, labels, tooltip);
+            remainingColor = ElliotPanelRangeReference::fill(row, this.statistics, fromControls.statisticsTimeFrame,
+                source, labels, tooltip);
+        } else {
+            ArrayResize(labels, 4);
+            labels[0] = fromData.h1RangeTargetText;
+            labels[1] = "値幅 " + fromData.h1RangeValueText;
+            labels[2] = "閾値 " + fromData.h1RangeThresholdText;
+            labels[3] = fromData.h1RangeRemainingText;
         }
 
         int positions[] = {0, 20, 45, 75, 100};
@@ -169,8 +173,8 @@ private:
             int left = fromLayout.contentLeft + fromLayout.contentWidth * positions[i] / 100;
             int width = fromLayout.contentWidth * (positions[i + 1] - positions[i]) / 100;
             color textColor = clrSilver;
-            if (i == 3 && fromControls.statisticsTimeFrame == PERIOD_H1) {
-                textColor = fromData.h1RangeRemainingColor;
+            if (i == 3) {
+                textColor = remainingColor;
             }
 
             fromElements.drawText("StatisticsRemaining" + IntegerToString(i), labels[i], left,

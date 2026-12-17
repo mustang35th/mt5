@@ -362,17 +362,26 @@ def statistics_fixture():
 
 def h4_reference_fixture():
     """Exercise the production reference formatter; substitute scalar/array APIs only."""
-    source = (DRAW / "Panel/ElliotPanelH4RangeReference.mqh").read_text(encoding="utf-8-sig")
-    body = syntax(method(source, "fill"))
+    source = (DRAW / "Panel/ElliotPanelRangeReference.mqh").read_text(encoding="utf-8-sig")
+    body = syntax(method(source.replace("static color fill", "static int fill"), "fill"))
     body = body.replace("ArrayResize(fromLabels, 4)", "ArrayResize(ref fromLabels, 4)")
+    h4 = (DRAW / "Panel/ElliotPanelH4RangeReference.mqh").read_text(encoding="utf-8-sig")
+    delegate = syntax(method(h4, "fill")).replace("fromLabels, fromTooltip)", "ref fromLabels, ref fromTooltip)")
     return r'''
-public class ElliotPanelH4RangeReference : MqlApi {
+public class ElliotPanelRangeReference : MqlApi {
     const double EMPTY_VALUE=2147483647;
     static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }
     static double StringToDouble(string value) { return double.Parse(value,CultureInfo.InvariantCulture); }
+    static double MathAbs(double value) { return Math.Abs(value); }
+    public static int fill(ElliotTableRowData fromRow,ElliotWaveStatistics fromStatistics,
+        int fromTimeFrame,string fromSource,ref string[] fromLabels,ref string fromTooltip) {
+''' + body + r'''
+    }
+}
+public class ElliotPanelH4RangeReference : MqlApi {
     public static void fill(ElliotTableRowData fromRow,ElliotWaveStatistics fromStatistics,
         string fromSource,ref string[] fromLabels,ref string fromTooltip) {
-''' + body + "}\n}\n"
+''' + delegate + "}\n}\n"
 
 
 def correction_filter_fixture():
@@ -515,6 +524,54 @@ def run_panel_csharp(source, script):
 
 
 class ElliotPanelViewTests(unittest.TestCase):
+    def test_saved_h1_parent_reference_navigation_correction_and_frozen_alert(self):
+        source = self.panel_source() + PANEL_SETUP + r"""
+    public static string Run() {
+        Width=1600;Height=1100;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        var live=Data("USDJPY");
+        live.h1RangeThresholdText="P75 238.2p";live.h1RangeRemainingText="あと20.0p";
+        panel.updateLive(live);
+        var saved=Data("USDJPY",true);
+        var h1=saved.frames[4].row;
+        h1.hasParentWave=true;h1.parentWaveIndex=1;h1.parentPipsDiff=100;
+        panel.showSaved(saved);
+        Check(Text("Panel-StatisticsRemaining0")=="保存 H1親1","saved H1 parent");
+        Check(Text("Panel-StatisticsRemaining1")=="値幅 100.0p","parent distance not latest leg");
+        Check(Text("Panel-StatisticsRemaining2")=="参考P50 165.2p","parent 1 median");
+        Check(Text("Panel-StatisticsRemaining3")=="あと65.2p","below reference");
+        Check(Objects["Panel-StatisticsRemaining3"].texts[OBJPROP_TOOLTIP].Contains("保存当時までの統計ではありません"),"reference disclosure");
+        saved.savedTime+=300;h1.parentWaveIndex=3;h1.parentPipsDiff=196;
+        panel.updateSaved(saved);
+        Check(Text("Panel-StatisticsRemaining3")=="到達 0.0p","next reaches parent 3 median");
+        Check(Number("Panel-StatisticsRemaining3",OBJPROP_COLOR)==clrYellow,"reached color");
+        var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,correctionTimeFrame=PERIOD_H1};
+        pair.original=Clone(saved);pair.corrected=Clone(saved);
+        pair.corrected.frames[4].row.parentWaveIndex=5;pair.corrected.frames[4].row.parentPipsDiff=152.6;
+        saved.limitToH1();panel.showSaved(saved);panel.updateSavedComparison(pair);panel.draw();
+        panel.onObjectClick("Panel-SavedComparison");
+        Check(Text("Panel-StatisticsRemaining2")=="参考P50 142.6p","H1 chart corrected parent 5");
+        Check(Text("Panel-StatisticsRemaining3")=="超過10.0p","corrected distance");
+        panel.onObjectClick("Panel-SavedOriginal");
+        Check(Text("Panel-StatisticsRemaining3")=="到達 0.0p","restored original");
+        saved.savedTime-=300;h1.hasParentWave=false;panel.updateSaved(saved);
+        Check(Text("Panel-StatisticsRemaining1")=="値幅 —" && Text("Panel-StatisticsRemaining2")=="参考P50 —","missing previous record clears values");
+        h1.hasParentWave=true;h1.parentWaveIndex=4;panel.updateSaved(saved);
+        Check(Text("Panel-StatisticsRemaining3")=="比較対象外","retracement not compared");
+        h1.parentWaveIndex=3;h1.parentPipsDiff=195.99;panel.updateSaved(saved);
+        Check(Text("Panel-StatisticsRemaining3")=="あと0.1p未満","sub-tenth gap");
+        saved.savedAlertId=77;saved.h1RangeThresholdText="P90 382.7p";saved.h1RangeRemainingText="あと186.7p";
+        panel.showSaved(saved);
+        Check(Text("Panel-StatisticsRemaining2")=="閾値 P90 382.7p" && Text("Panel-StatisticsRemaining3")=="あと186.7p","alert keeps saved threshold");
+        panel.showLive();
+        Check(Text("Panel-StatisticsRemaining2")=="閾値 P75 238.2p","live keeps own threshold");
+        panel.clear();
+        return "PASS saved H1";
+    }
+}
+"""
+        self.assertIn("PASS saved H1", run_panel_csharp(source, "[PanelFixture]::Run()\n"))
+
     def test_h4_switch_reference_saved_missing_and_h1_restoration(self):
         source = self.panel_source() + PANEL_SETUP + r'''
     public static string Run() {
