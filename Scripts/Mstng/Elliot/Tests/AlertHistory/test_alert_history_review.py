@@ -1,5 +1,6 @@
 """Verify isolated review persistence, optimistic updates and draft/navigation behavior."""
 import ast
+from contextlib import closing
 import re
 import sqlite3
 import unittest
@@ -20,7 +21,7 @@ class ReviewTests(unittest.TestCase):
         source = STORE.read_text(encoding='utf-8-sig')
         sql = lambda name: ''.join(ast.literal_eval(value) for value in re.findall(
             r'"(?:[^"\\]|\\.)*"', method(source, name)))
-        with sqlite3.connect(':memory:') as database:
+        with closing(sqlite3.connect(':memory:')) as database, database:
             database.execute(sql('createSql'))
             note = "押し目を確認 ' ; DROP TABLE alert_reviews; --"
             database.execute(sql('saveSql'), ('run-a', 7, 2, note, 100, 0))
