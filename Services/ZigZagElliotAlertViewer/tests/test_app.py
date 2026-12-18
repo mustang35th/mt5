@@ -6,10 +6,12 @@ import base64
 import http.client
 import json
 import re
+import socket
 import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import combinations, product
 from pathlib import Path
@@ -155,6 +157,9 @@ class ViewerRouteTest(unittest.TestCase):
                 "steelers.tail9d1d2a.ts.net:443",
             ),
         )
+        if sys.platform == "win32":
+            # Avoid closing a loopback connection with the tail of the JS bundle still buffered.
+            cls.server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 0)
         cls.port = int(cls.server.server_address[1])
         cls.server_thread = threading.Thread(
             target=cls.server.serve_forever,
@@ -178,15 +183,13 @@ class ViewerRouteTest(unittest.TestCase):
     ) -> tuple[int, dict[str, str], bytes]:
         """Perform a local GET with an explicitly controlled Host header."""
 
-        connection = http.client.HTTPConnection(DEFAULT_HOST, self.port, timeout=5)
         request_host = host or f"{DEFAULT_HOST}:{self.port}"
-        connection.request("GET", path, headers={"Host": request_host})
-        response = connection.getresponse()
-        payload = response.read()
-        headers = {key.lower(): value for key, value in response.getheaders()}
-        status = response.status
-        connection.close()
-        return status, headers, payload
+        with closing(http.client.HTTPConnection(DEFAULT_HOST, self.port, timeout=5)) as connection:
+            connection.request("GET", path, headers={"Host": request_host})
+            with connection.getresponse() as response:
+                payload = response.read()
+                headers = {key.lower(): value for key, value in response.getheaders()}
+                return response.status, headers, payload
 
     def assert_security_headers(self, headers: dict[str, str]) -> None:
         """Check headers shared by every viewer page and generated asset."""
@@ -290,9 +293,12 @@ class ViewerRouteTest(unittest.TestCase):
         self.assertIsNotNone(asset_match)
         assert asset_match is not None
         asset_path = asset_match.group(1).decode("ascii")
+
         asset_status, asset_headers, asset_payload = self.get(asset_path)
         self.assertEqual(200, asset_status)
         self.assertGreater(len(asset_payload), 0)
+        asset_file = self.server.static_path / asset_path.lstrip("/")
+        self.assertTrue(asset_payload == asset_file.read_bytes(), "Incomplete or changed JS bundle")
         self.assertTrue(
             asset_headers.get("content-type", "").startswith("text/javascript")
         )

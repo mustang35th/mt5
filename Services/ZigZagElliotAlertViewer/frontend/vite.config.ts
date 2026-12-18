@@ -1,5 +1,12 @@
+import { allowedNodeEnvironmentFlags } from "node:process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+// Let jsdom own localStorage and sessionStorage in Vitest workers.
+const testExecArgv: string[] = [];
+if (allowedNodeEnvironmentFlags.has("--no-experimental-webstorage")) {
+  testExecArgv.push("--no-experimental-webstorage");
+}
 
 export default defineConfig({
   base: "/react/",
@@ -29,6 +36,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    execArgv: testExecArgv,
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
   },
