@@ -1,0 +1,5 @@
+# Preserve the exact bytes used by the verified H1 report and its generated catalog.
+Docs/Analysis/H1WavePips28Pairs20210601To20260930/*.csv text eol=crlf
+Docs/Analysis/H1WavePips28Pairs20210601To20260930/README.md text eol=lf
+Docs/Analysis/H1WavePips28Pairs20210601To20260930/provenance.json text eol=lf
+Include/Mstng/Analysis/ElliotWaveStatisticsData.mqh text eol=lf
