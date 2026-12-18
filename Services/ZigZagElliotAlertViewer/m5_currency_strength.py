@@ -14,11 +14,12 @@ CALCULATION_VERSIONS = {
     "UNIFORM": "pair-direction-closed-v1",
     "WEIGHTED": "pair-direction-weighted-closed-v1",
 }
+SHARED_RANK_SERVER = "OANDA-Japan MT5 Live"
 CURRENCIES = ("USD", "EUR", "JPY", "GBP", "AUD", "NZD", "CAD", "CHF")
 
 
 class M5CurrencyStrengthReader:
-    """Match exact server time, environment, account and calculation method only."""
+    """Match the exact snapshot, preferring the observation account on the shared feed."""
 
     def __init__(self, directory: Path | None, database_path: Path | None = None,
                  calculation_mode: str = "WEIGHTED"):
@@ -72,17 +73,19 @@ class M5CurrencyStrengthReader:
                 connection.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
                 connection.execute("BEGIN")
                 runs = connection.execute("""
-                    SELECT id, m5_bar_time, valid_pair_count, expected_pair_count, vote_count
+                    SELECT id, m5_bar_time, valid_pair_count, expected_pair_count, vote_count, source_login
                     FROM currency_strength_runs
                     WHERE m5_bar_time = ? AND source_mode = ? AND source_server = ?
-                      AND source_login = ? AND calculation_version = ? AND is_complete = 1
+                      AND calculation_version = ? AND is_complete = 1 AND source_login > 0
+                      AND (source_login = ? OR source_server = ?)
+                    ORDER BY (source_login = ?) DESC, updated_at DESC, id DESC
                     LIMIT 2
                 """, (target, observation["source_mode"], observation["source_server"],
-                      source_login, result["calculationVersion"])).fetchall()
+                      result["calculationVersion"], source_login, SHARED_RANK_SERVER, source_login)).fetchall()
                 if not runs:
                     result["status"] = "RECORD_NOT_FOUND"
                     return result
-                if len(runs) != 1:
+                if len(runs) > 1 and runs[0]["source_login"] == runs[1]["source_login"]:
                     result["status"] = "AMBIGUOUS"
                     return result
                 run = runs[0]

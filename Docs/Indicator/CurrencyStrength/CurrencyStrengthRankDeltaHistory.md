@@ -167,7 +167,7 @@ v1.16で縦軸を±10固定へ、v1.19で±11固定へ広げました。高さ14
 - 表示期間の最古の足は、前足が表示期間外なら比較なしです。期間外の比較用データを追加取得せず、未来の時刻も参照しません。週末などチャート足自体がない区間では、直前に存在するチャート足との比較になります。
 - 日時は `yyyy/mm/dd hh:mm:ss SRV`。JST変換は行いません。
 
-DBは既存の `CurrencyStrengthRankHistory` と同じく、現在のサーバー・口座・計算方式に一致する履歴を参照します。LIVE優先／TESTER補完では同時刻のLIVEを優先し、LIVEがない時刻をTESTERで補完します。
+DBは既存の `CurrencyStrengthRankHistory` と同じく、現在のサーバーと計算方式に一致する履歴を参照します。口座は[通貨強弱DBの共有条件](../../Database/CurrencyStrengthDatabase.md#口座間の順位共有)に従い、同じM5時刻の自口座の完全集計を優先します。LIVE優先／TESTER補完では同時刻のLIVEを優先し、LIVEがない時刻をTESTERで補完します。
 
 ## 表示と再読込
 

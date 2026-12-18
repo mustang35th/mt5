@@ -78,6 +78,36 @@ class CurrencyStrengthTest(unittest.TestCase):
         self.observation["anchor_bar_time"] = BASE_TIME
         self.assertEqual("RECORD_NOT_FOUND", self.read()["status"])
 
+    def test_shared_feed_prefers_observation_account_and_keeps_login_private(self):
+        self.observation["source_server"] = "OANDA-Japan MT5 Live"
+        self.connection.execute("UPDATE currency_strength_runs SET source_server=?",
+                                (self.observation["source_server"],))
+        self.connection.commit()
+        shared = self.reader.read(self.observation, 234567891)
+        self.assertEqual(42, shared["runId"])
+        self.assertNotIn("123456789", json.dumps(shared))
+        self.assertNotIn("234567891", json.dumps(shared))
+        self.assertEqual("IDENTITY_UNAVAILABLE", self.reader.read(self.observation, 0)["status"])
+        insert_row(self.connection, "currency_strength_runs", {
+            "id": 43, "m5_bar_time": self.target, "source_mode": "TESTER",
+            "source_server": self.observation["source_server"], "source_login": 234567891,
+            "calculation_version": "pair-direction-closed-v1", "is_complete": 1,
+            "valid_pair_count": 28, "expected_pair_count": 28, "vote_count": 196, "updated_at": 99,
+        })
+        self.connection.execute("""
+            UPDATE currency_strength_results SET run_id=43 WHERE run_id=42 AND currency_name='CAD'
+        """)
+        self.connection.commit()
+        # A snapshot must never be assembled from several accounts.
+        self.assertEqual("INVALID_DATA", self.read()["status"])
+        self.connection.execute("UPDATE currency_strength_results SET run_id=42")
+        self.connection.commit()
+        self.assertEqual(42, self.read()["runId"])
+        self.assertEqual("INVALID_DATA", self.reader.read(self.observation, 234567891)["status"])
+        self.assertEqual("INVALID_DATA", self.reader.read(self.observation, 345678912)["status"])
+        self.observation["source_mode"] = "LIVE"
+        self.assertEqual("RECORD_NOT_FOUND", self.read()["status"])
+
     def test_weighted_is_explicit(self):
         weighted = M5CurrencyStrengthReader(self.directory, calculation_mode="WEIGHTED")
         self.assertEqual("RECORD_NOT_FOUND", weighted.read(self.observation, 123456789)["status"])

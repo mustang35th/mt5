@@ -328,12 +328,8 @@ public:
         sql += "AND quote_result.currency_name = ?2 ";
         sql += "AND runs.m5_bar_time > 0 ";
         sql += "AND runs.m5_bar_time <= ?3 ";
-        sql += "AND runs.calculation_version = ?4 ";
-        sql += "AND runs.source_mode = ?5 ";
-        sql += "AND runs.source_server = ?6 ";
-        sql += "AND runs.source_login = ?7 ";
-        sql += "AND runs.is_complete = 1 ";
-        sql += "ORDER BY runs.m5_bar_time DESC, ";
+        sql += this.buildRankSourceFilter(fromSourceServer, fromSourceLogin, fromSourceMode, true);
+        sql += "ORDER BY runs.m5_bar_time DESC, (runs.source_login = ?7) DESC, ";
         sql += "runs.updated_at DESC, runs.id DESC LIMIT 1";
 
         ResetLastError();
@@ -611,11 +607,7 @@ public:
         sql += "WHERE runs.m5_bar_time >= ?1 ";
         sql += "AND runs.m5_bar_time <= ?2 ";
         sql += "AND runs.m5_bar_time > 0 ";
-        sql += "AND runs.calculation_version = ?3 ";
-        sql += "AND runs.source_mode = ?4 ";
-        sql += "AND runs.source_server = ?5 ";
-        sql += "AND runs.source_login = ?6 ";
-        sql += "AND runs.is_complete = 1 ";
+        sql += this.buildRankSourceFilter(fromSourceServer, fromSourceLogin, fromSourceMode);
         sql += "GROUP BY runs.id, runs.m5_bar_time,";
         sql += " runs.updated_at, runs.source_mode ";
         sql += "HAVING COUNT(DISTINCT rank_result.currency_name) = 8 ";
@@ -808,11 +800,7 @@ public:
         sql += "WHERE runs.m5_bar_time >= ?3 ";
         sql += "AND runs.m5_bar_time <= ?4 ";
         sql += "AND runs.m5_bar_time > 0 ";
-        sql += "AND runs.calculation_version = ?5 ";
-        sql += "AND runs.source_mode = ?6 ";
-        sql += "AND runs.source_server = ?7 ";
-        sql += "AND runs.source_login = ?8 ";
-        sql += "AND runs.is_complete = 1 ";
+        sql += this.buildRankSourceFilter(fromSourceServer, fromSourceLogin, fromSourceMode);
         sql += "ORDER BY runs.m5_bar_time ASC LIMIT ?9";
 
         ResetLastError();
@@ -942,6 +930,61 @@ private:
 
     /** ロガー。 */
     Logger logger;
+
+    /**
+     * 順位参照専用の条件。計算方式・モード・サーバー・口座の順でバインドする。
+     * 同一配信を前提とするサーバーだけ、同じM5時刻の完了Runを口座間で共有する。
+     * 保存用の自然キーやアラート回数の照合には使用しない。
+     */
+    string buildRankSourceFilter(const string fromSourceServer, const long fromSourceLogin,
+            const string fromSourceMode, const bool fromLatest = false) {
+        if (fromSourceServer != "OANDA-Japan MT5 Live" || fromSourceLogin <= 0
+                || (fromSourceMode != "LIVE" && fromSourceMode != "TESTER")) {
+            return "AND runs.calculation_version = ? AND runs.source_mode = ? "
+                + "AND runs.source_server = ? AND runs.source_login = ? AND runs.is_complete = 1 ";
+        }
+
+        if (fromLatest) {
+            return this.buildLatestRankFilter();
+        }
+
+        // SQLiteの単項+で口座先頭の検索経路を避け、M5時刻から範囲を絞る。
+        string sql = "AND +runs.calculation_version = ? AND +runs.source_mode = ? ";
+        sql += "AND runs.source_server = ? AND runs.source_login > 0 AND runs.is_complete = 1 ";
+        // 結果行の結合・件数制限より先に、自口座、更新日時、Run IDの順で1件に絞る。
+        sql += "AND runs.id = (SELECT peer.id FROM currency_strength_runs peer ";
+        sql += "WHERE peer.m5_bar_time = runs.m5_bar_time AND peer.m5_bar_time > 0 ";
+        sql += "AND peer.calculation_version = runs.calculation_version ";
+        sql += "AND peer.source_mode = runs.source_mode AND peer.source_server = runs.source_server ";
+        sql += "AND peer.source_login > 0 AND peer.is_complete = 1 ";
+        sql += "ORDER BY (peer.source_login = ?) DESC, peer.updated_at DESC, peer.id DESC LIMIT 1) ";
+
+        return sql;
+    }
+
+    /**
+     * 最新順位検索の?3は上限時刻、?4～?7は計算方式・モード・サーバー・口座。
+     * 順位索引で次の口座番号へ進み、各口座の最新候補だけを比較する。
+     * 該当方式の履歴が古い年や該当なしの年でも全M5時刻を遡らない。
+     */
+    string buildLatestRankFilter() {
+        string sql = "AND runs.id IN (WITH RECURSIVE logins(login) AS (";
+        sql += "SELECT MIN(source_login) FROM currency_strength_runs ";
+        sql += "WHERE calculation_version = ?4 AND source_mode = ?5 AND source_server = ?6 ";
+        sql += "AND is_complete = 1 AND m5_bar_time > 0 AND source_login > 0 ";
+        sql += "UNION ALL SELECT (SELECT MIN(source_login) FROM currency_strength_runs ";
+        sql += "WHERE calculation_version = ?4 AND source_mode = ?5 AND source_server = ?6 ";
+        sql += "AND is_complete = 1 AND m5_bar_time > 0 AND source_login > logins.login) ";
+        sql += "FROM logins WHERE login IS NOT NULL) ";
+
+        sql += "SELECT (SELECT id FROM currency_strength_runs ";
+        sql += "WHERE calculation_version = ?4 AND source_mode = ?5 AND source_server = ?6 ";
+        sql += "AND is_complete = 1 AND m5_bar_time > 0 AND source_login = logins.login ";
+        sql += "AND m5_bar_time <= ?3 ORDER BY m5_bar_time DESC LIMIT 1) ";
+        sql += "FROM logins WHERE login IS NOT NULL) ";
+
+        return sql;
+    }
 
     /**
      * 既存の通貨別集計結果テーブルへMN1・W1・M5列を追加する。

@@ -381,9 +381,9 @@ M5 OBSERVATION SNAPSHOTの日時・方向行の下、時間足比較の上に、
 
 ViewerはM5観測DBと同じフォルダの`mstng-currency-strength-YYYY.sqlite`を読み取り専用で参照する。年は観測のServer M5開始時刻から決める。`--currency-strength-database`で固定ファイルを指定できる。計算方式は指定DBの現行運用に合わせWEIGHTEDを初期値とし、`--currency-strength-calculation UNIFORM`で切り替える。
 
-`currency_strength_runs`を、観測の`anchor_bar_time = m5_bar_time`、`source_mode`、`source_server`、親Runの`source_login`、指定`calculation_version`で照合する。口座番号はAPIレスポンスに返さない。`is_complete=1`、28ペア・196票、8通貨の両期間順位1～8を要求する。複数一致は任意選択せず利用不可とする。通貨ペアは8通貨の6文字コードを一意に抽出し、接頭辞・接尾辞を許容する。対象外・曖昧な銘柄は表示しない。
+`currency_strength_runs`を、観測の`anchor_bar_time = m5_bar_time`、`source_mode`、`source_server`、指定`calculation_version`で照合する。親Runの口座を優先し、`OANDA-Japan MT5 Live` に限り、該当する完全集計がない場合は[口座間の順位共有](../../Database/CurrencyStrengthDatabase.md#口座間の順位共有)を適用する。口座番号はAPIレスポンスに返さない。`is_complete=1`、28ペア・196票、8通貨の両期間順位1～8を要求する。選択した口座の同一キーに完全集計が重複している場合は利用不可とする。通貨ペアは8通貨の6文字コードを一意に抽出し、接頭辞・接尾辞を許容する。対象外・曖昧な銘柄は表示しない。
 
-詳細APIの`currencyStrength`に状態、DB名、方式・バージョン、対象／取得Server M5時刻、Run、左右通貨、2期間の順位・差・方向を追加する。DB不存在・該当なし・照合情報なし・不正値・取得失敗を区別し、通貨強弱の障害でもM5観測詳細は表示する。過去時刻、別口座、別実行モード、別方式へ自動代替しない。時刻・環境が一致するデータがあれば既存観測も表示できる。
+詳細APIの`currencyStrength`に状態、DB名、方式・バージョン、対象／取得Server M5時刻、Run、左右通貨、2期間の順位・差・方向を追加する。DB不存在・該当なし・照合情報なし・不正値・取得失敗を区別し、通貨強弱の障害でもM5観測詳細は表示する。過去時刻、別サーバー、別実行モード、別方式へ自動代替しない。時刻・環境が一致するデータがあれば既存観測も表示できる。
 
 参照元情報は折りたたみで表示する。これは閲覧時の別DB参照値であり、観測時点に固定保存されたSnapshotではない。元の強弱DBが更新されると次回詳細取得時の値も変わる。Collector、M5観測DBスキーマ・保存値は変更しない。
 
