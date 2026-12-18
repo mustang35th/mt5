@@ -58,3 +58,17 @@
 ```powershell
 python -B -X utf8 .\Scripts\Mstng\Performance\CollectTimerDelay.py D:\MT5Research\TimerDelay\NewRun\analysis
 ```
+
+## Windowsのメモリ上位を追加記録する場合
+
+既存の記録を止めず、集計の終了予定時刻まで別プロセスで採取する。計測フォルダーを指定し、MQL5直下から実行する。
+
+```powershell
+$run = 'D:\MT5Research\TimerDelay\NewRun'
+$summary = Get-Content -LiteralPath "$run\analysis\summary.json" -Encoding UTF8 -Raw | ConvertFrom-Json
+.\Scripts\Mstng\Performance\RecordProcessMemory.ps1 -OutputDirectory "$run\process-memory" -EndAt ([datetime]$summary.end)
+```
+
+- 空きメモリを約1秒ごとに確認する。通常は約30秒ごとに記録し、2 GiB未満になったら即時、以後は回復後2分まで約5秒ごとに記録する。モードは順に `normal`、`low`、`recovery`。追加計測だけを途中停止するには `process-memory\STOP` を作成する。
+- `process-memory\memory-YYYYMMDD.csv` は同名合計（`scope=name`）と個別（`scope=pid`）の各区分で、常駐量と専用メモリのそれぞれ上位10件を保存する。両方で上位の行は1件にまとめる。順位の空欄は上位外。メモリ量はMiB。実行パス、引数、ウィンドウ名は記録しない。
+- `localTime` が近いWindows側の記録と対応付け、`skipped`（取得できなかった件数）も確認する。同名合計と個別は同じメモリを含む。常駐量は共有ページの重複があり、上位外や採取間の変化もあるため、空きメモリの減少と一致するとは限らない。
