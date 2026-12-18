@@ -138,7 +138,7 @@ class TickWarmupLeaseContractTests(unittest.TestCase):
 
     def test_service_failures_cannot_update_controller_snapshot(self):
         body = method(self.service, "writeTesterWarmupLease")
-        for expected in ("MQLInfoInteger(MQL_TESTER)", 'fromRun.sourceMode != "TESTER"',
+        for expected in ("Util::isStrategyTester()", 'fromRun.sourceMode != "TESTER"',
                          "fromRequireReservation", "getTesterWarmupLeaseExpiresAt()", "changed == 1"):
             self.assertIn(expected, body)
         complete = body.index("if (!this.complete(success,")
@@ -222,7 +222,7 @@ class AbandonedWarmupCleanupContractTests(unittest.TestCase):
         self.assertLess(initialize.index(".initializePersistencePreparation("), cleanup)
         self.assertLess(cleanup, initialize.index("database.open(databaseFileName, true)"))
         body = method(self.parent, "cleanupTesterWarmupReservations")
-        self.assertLess(body.index("if (!MQLInfoInteger(MQL_TESTER))"), body.index("database.open()"))
+        self.assertLess(body.index("if (!Util::isStrategyTester())"), body.index("database.open()"))
         self.assertLess(body.index('"BEGIN IMMEDIATE"'), body.index("string sql ="))
         self.assertIn('H1EaSql::execute(handle, "ROLLBACK")', body)
         self.assertIn('if (success && H1EaSql::execute(handle, "COMMIT"))', body)

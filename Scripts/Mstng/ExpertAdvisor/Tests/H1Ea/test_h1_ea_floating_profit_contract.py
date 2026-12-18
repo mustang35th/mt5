@@ -211,7 +211,7 @@ class FloatingProfitContractTests(unittest.TestCase):
         self.assertRegex(draw, r"if \(now >= this.nextRefreshTick\) \{\s*this.nextRefreshTick = now \+ 60000;")
         self.assertIn("this.forceRefresh = false", draw)
         self.assertIn("this.canDraw() &&", code_only(method(self.panel, "isRefreshDue")))
-        self.assertIn("return this.enabled && (!MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_VISUAL_MODE));",
+        self.assertIn("return this.enabled && (!Util::isStrategyTester() || MQLInfoInteger(MQL_VISUAL_MODE));",
                       code_only(method(self.panel, "canDraw")))
 
     def test_real_collector_bodies_aggregate_and_cache_with_deterministic_position_api(self):

@@ -26,8 +26,11 @@ class MultiSymbolWarmupTests(unittest.TestCase):
         cls.timer = (ROOT / "Include/MstngH1Ea/Runtime/H1EaEventTimer.mqh").read_text(encoding="utf-8-sig")
 
     def test_all_idle_gate_is_tester_only_and_exits_at_trade_boundary(self):
+        util = (ROOT / "Include/Mstng/Util/Util.mqh").read_text(encoding="utf-8-sig")
+        self.assertEqual(code_only(method(util, "isStrategyTester")).strip(),
+                         "return (bool)MQLInfoInteger(MQL_TESTER);")
         before = code_only(method(self.parent, "isBeforeTesterTradeStart"))
-        for guard in ("MQLInfoInteger(MQL_TESTER)", "this.testerTradeStartTime > 0", "TimeCurrent() < this.testerTradeStartTime"):
+        for guard in ("Util::isStrategyTester()", "this.testerTradeStartTime > 0", "TimeCurrent() < this.testerTradeStartTime"):
             self.assertIn(guard, before)
         body = code_only(method(self.parent, "canUseFastTesterWarmup"))
         for guard in ("!this.started", "!this.timerStarted", "!this.isBeforeTesterTradeStart()",
@@ -44,7 +47,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
                 (True, 10000, 10000 + 3 * 86400, False),
                 (True, 0, 1, False), (False, 10000, 9999, False)):
             with self.subTest(tester=tester, start=start, now=now):
-                self.assertEqual(evaluate(expression, {"MQLInfoInteger(MQL_TESTER)": tester,
+                self.assertEqual(evaluate(expression, {"Util::isStrategyTester()": tester,
                     "this.testerTradeStartTime": start, "TimeCurrent()": now}), expected)
 
     def test_each_symbol_requires_restored_idle_and_owned_lease(self):

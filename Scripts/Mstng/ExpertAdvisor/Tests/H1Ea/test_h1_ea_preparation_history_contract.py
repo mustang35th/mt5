@@ -135,13 +135,13 @@ class PreparationHistoryContractTests(unittest.TestCase):
 
     def test_daily_summary_requires_tester_and_a_complete_warmup_or_28_timer_events(self):
         log = method(self.parent, "logHistoryWaitSummary")
-        guard = "if (!MQLInfoInteger(MQL_TESTER)"
+        guard = "if (!Util::isStrategyTester()"
         skip = condition(log, guard)
         for tester, count, warmups, expected in ((False, 28, 1, True), (True, 0, 0, True),
                 (True, 27, 0, True), (True, 28, 0, False), (True, 29, 0, False),
                 (True, 0, 1, False), (True, 1, 1, False)):
             with self.subTest(tester=tester, count=count, warmups=warmups):
-                self.assertEqual(evaluate(skip, {"MQLInfoInteger(MQL_TESTER)": tester,
+                self.assertEqual(evaluate(skip, {"Util::isStrategyTester()": tester,
                     "this.timerCount": count, "this.warmupCount": warmups, "ArraySize(this.controllers)": 28}), expected)
         self.assertEqual(branch(log, guard), "return;")
         record = method(self.parent, "recordTimerDuration")
@@ -212,7 +212,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
                     "OrderSend", "entryState.", "decisionQueue", "EventSet", "Sleep("):
                 self.assertNotIn(forbidden, body, name)
         body = method(self.parent, "onTimer")
-        self.assertIn("if (!MQLInfoInteger(MQL_TESTER) && (previousState.status != currentState.status", body)
+        self.assertIn("if (!Util::isStrategyTester() && (previousState.status != currentState.status", body)
         warmup = method(self.parent, "processWarmupPreparation")
         self.assertNotIn("this.logger.", warmup)
         self.assertIn("this.logHistoryWaitSummary()", warmup)

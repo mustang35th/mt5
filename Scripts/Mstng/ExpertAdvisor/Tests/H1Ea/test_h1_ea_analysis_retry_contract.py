@@ -231,7 +231,7 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         # String literals are masked; confirm the empty-symbol literal in the
         # same real guard separately rather than matching it in a comment.
         start, end, rejected = branch(
-            source, r"!MQLInfoInteger\(MQL_TESTER\)\s*\|\|\s*fromSymbol\s*=="
+            source, r"!Util::isStrategyTester\(\)\s*\|\|\s*fromSymbol\s*=="
                     r"\s*\|\|\s*fromH1BarTime\s*<=\s*0")
         self.assertIn('fromSymbol == ""', source[start:end])
         self.assertEqual(compact(rejected), "return;")
@@ -269,13 +269,24 @@ class AnalysisRetrySourceTests(unittest.TestCase):
     def test_log_repeat_cache_changes_with_symbol_bar_key_and_clears_on_success(self):
         begin = method(self.logger, "beginTesterRepeatScope")
         self.assertIn('Logger::repeatScopeKey = fromSymbol + "|" + IntegerToString((long)fromH1BarTime);', begin)
+        update = method(self.logger, "updateRepeatCacheKey")
+        _, _, changed = branch(update, r"Logger::repeatCacheKey\s*!=\s*Logger::repeatScopeKey")
+        self.assertEqual(compact(changed),
+                         "Logger::clearRepeatCache();Logger::repeatCacheKey=Logger::repeatScopeKey;")
+        self.assertEqual(compact(update).count("Logger::clearRepeatCache();"), 1)
+
+        call = "Logger::updateRepeatCacheKey();"
         for name in ("beginTesterRepeatScope", "isRepeatedOutput"):
             with self.subTest(method=name):
-                source = method(self.logger, name)
-                _, _, changed = branch(source, r"Logger::repeatCacheKey\s*!=\s*Logger::repeatScopeKey")
-                self.assertEqual(compact(changed),
-                                 "Logger::clearRepeatCache();Logger::repeatCacheKey=Logger::repeatScopeKey;")
-                self.assertEqual(compact(source).count("Logger::clearRepeatCache();"), 1)
+                body = compact(method(self.logger, name))
+                self.assertEqual(body.count(call), 1)
+                self.assertNotIn("Logger::clearRepeatCache();", body)
+                if name == "beginTesterRepeatScope":
+                    self.assertLess(body.index("Logger::repeatScopeKey="), body.index(call))
+                else:
+                    self.assertLess(body.index("returnfalse;"), body.index(call))
+                    self.assertLess(body.index(call), body.index("for(inti=0;"))
+
         ending = method(self.logger, "endTesterRepeatScope")
         _, _, success = branch(ending, r"fromSucceeded")
         self.assertEqual(compact(success), "Logger::clearRepeatCache();")

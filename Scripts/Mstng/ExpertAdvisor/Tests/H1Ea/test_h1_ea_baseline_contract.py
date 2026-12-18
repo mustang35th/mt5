@@ -21,10 +21,10 @@ class BaselineContractTests(unittest.TestCase):
 
     def test_tester_only_before_reading_run_or_creating_files(self):
         init = code_only(method(self.expert, "initializeBaselineReport"))
-        self.assertLess(init.index("!MQLInfoInteger(MQL_TESTER)"), init.index("getRestorationState"))
+        self.assertLess(init.index("!Util::isStrategyTester()"), init.index("getRestorationState"))
         self.assertIn("!InpExportBaselineReport", init)
         report = code_only(method(self.report, "initialize"))
-        self.assertLess(report.index("!MQLInfoInteger(MQL_TESTER)"), report.index("FolderCreate"))
+        self.assertLess(report.index("!Util::isStrategyTester()"), report.index("FolderCreate"))
         self.assertIn('sourceMode != "TESTER"', method(self.report, "initialize"))
         self.assertIn("ArraySize(fromRuns) != 28", report)
 

@@ -60,10 +60,10 @@ class ResultRecorderContractTests(unittest.TestCase):
     def test_csv_flag_does_not_disable_database_recording(self):
         body = method(self.expert, "initializeResultRecorder")
         self.assertNotIn("InpExportBaselineReport", body)
-        self.assertLess(body.index("!MQLInfoInteger(MQL_TESTER)"), body.index("getRestorationState"))
+        self.assertLess(body.index("!Util::isStrategyTester()"), body.index("getRestorationState"))
         self.assertIn("resultRecorder.initialize(runs, InpTesterTradeStartTime)", body)
         init = method(self.recorder, "initialize")
-        self.assertLess(init.index("!MQLInfoInteger(MQL_TESTER)"), init.index("ensureSession()"))
+        self.assertLess(init.index("!Util::isStrategyTester()"), init.index("ensureSession()"))
         self.assertIn("MQLInfoInteger(MQL_OPTIMIZATION)", init)
         self.assertIn("ArraySize(fromRuns) != 28", init)
 
