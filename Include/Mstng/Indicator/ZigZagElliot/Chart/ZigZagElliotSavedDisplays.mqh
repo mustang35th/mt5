@@ -11,6 +11,7 @@
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotLayerController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayController.mqh>
@@ -103,6 +104,40 @@ public:
     void updateAlerts(const datetime fromBarTime) {
         if (this.hasAlerts()) {
             this.databaseAlertDisplayController.update(fromBarTime, TimeCurrent(), AccountInfoString(ACCOUNT_SERVER));
+        }
+    }
+
+    /**
+     * スクロール中の通常更新を保留し、確定した表示範囲で観測を更新する。
+     * チャートの初期化前でも観測とログは処理し、時間計測だけを省く。
+     */
+    void refreshObservations(const bool fromViewChanged, ElliotChartRedrawSchedule &fromSchedule,
+            ElliotChartController *fromChart, Logger &fromLogger, const string fromMethod) {
+        if (!this.hasObservations() || (!fromViewChanged && fromSchedule.isPending())) {
+            return;
+        }
+
+        ulong started = 0;
+        if (fromChart != NULL) {
+            started = fromChart.startSlowOperation();
+        }
+
+        string timing = this.updateObservations(fromViewChanged);
+        if (fromChart != NULL) {
+            fromChart.completeSlowOperation(stageM5ObservationUpdate, started);
+        }
+
+        if (timing == "") {
+            return;
+        }
+
+        if (fromChart != NULL) {
+            started = fromChart.startSlowOperation();
+        }
+
+        fromLogger.info(fromMethod, timing);
+        if (fromChart != NULL) {
+            fromChart.completeSlowOperation(stageLogOutput, started);
         }
     }
 

@@ -496,19 +496,8 @@ private:
      * M5保存情報の取得・整形・描画全体を、更新省略と失敗も含めて計測する。
      */
     void updateM5ObservationDisplay(bool fromViewChanged = false) {
-        if (!this.savedDisplays.hasObservations()
-                || (!fromViewChanged && this.chartRedrawSchedule.isPending())) {
-            return;
-        }
-
-        ulong startMicroseconds = this.startSlowOperation();
-        string timing = this.savedDisplays.updateObservations(fromViewChanged);
-        this.completeSlowOperation(stageM5ObservationUpdate, startMicroseconds);
-        if (timing != "") {
-            ulong logStartMicroseconds = this.startSlowOperation();
-            this.logger.info(__FUNCTION__, timing);
-            this.completeSlowOperation(stageLogOutput, logStartMicroseconds);
-        }
+        this.savedDisplays.refreshObservations(fromViewChanged, this.chartRedrawSchedule,
+            this.chartController, this.logger, __FUNCTION__);
     }
 
     /**

@@ -390,7 +390,10 @@ public class Controller : Api {
 '''
         source += chart_change_layers_fixture("Band", "Dependency", "object")
         source += chart_event_fixture("Controller", "Dependency", "Dependency", "object", "Band")
-        source += saved_display_fixture("bool hasObservations()", "string updateObservations(bool fromViewChanged)")
+        source += saved_display_fixture(
+            "bool hasObservations()", "string updateObservations(bool fromViewChanged)",
+            "void refreshObservations(bool fromViewChanged,ElliotChartRedrawSchedule fromSchedule,"
+            "Dependency fromChart,Dependency fromLogger,string fromMethod)")
         for name, signature in (
             ("onCalculate", "int onCalculate(int fromRatesTotal,int fromPrevCalculated,long fromCurrentBarTime)"),
             ("prepareCalculate", "bool prepareCalculate()"),
@@ -642,6 +645,11 @@ public class Fixture : Api {
   now=6000;Check(retry.executeTimerAnalysisIfDue(now,0,false) && retry.updateTimingStats.interval==5
     && retry.analysisSchedule.getIntervalSeconds()==15,"sample retry interval before clearing reservation");
 
+  var detached=new Controller();detached.chartController=null;
+  detached.updateM5ObservationDisplay();
+  Check(detached.m5ObservationDisplayController.m5Calls==1,"missing timing controller still updates saved data");
+  detached.m5ObservationDisplayController=null;
+  detached.updateM5ObservationDisplay(true);
   var controller=new Controller();controller.chartRedrawSchedule.reset(0);
   now=10;position=1;controller.chartRedrawSchedule.request(now);
   now=50;position=2;controller.chartRedrawSchedule.request(now);
