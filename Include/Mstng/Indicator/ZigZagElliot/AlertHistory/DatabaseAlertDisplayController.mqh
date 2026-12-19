@@ -38,7 +38,6 @@ public:
         this.panel = NULL;
         this.objectPrefix = "";
         this.entryVerticalLineEnabled = false;
-        this.lastUnavailableCount = -1;
     }
 
     /**
@@ -216,9 +215,6 @@ private:
     /** 差分読込の可否・正常反映済みSnapshot情報・全体照合期限。 */
     DatabaseAlertReadState markerReadState;
 
-    /** 直前の表示値不足件数。 */
-    int lastUnavailableCount;
-
     /** 表示用診断ログ。 */
     Logger logger;
 
@@ -250,7 +246,6 @@ private:
         if (action == DATABASE_ALERT_READ_RESET) {
             this.closeReader();
             ArrayFree(this.markers);
-            this.lastUnavailableCount = -1;
         }
 
         return true;
@@ -261,16 +256,14 @@ private:
      */
     void acceptMarkerRead(const AlertMarkerReadResult &fromResult, const ulong fromNowTick, const string fromMethod) {
         int unavailableCount = DatabaseAlertMarkerUpdater::countUnavailableMarkers(this.markers);
-        if (this.session.hasError() || this.markerReadState.getResolvedRunId() != fromResult.resolvedRunId
-                || this.lastUnavailableCount != unavailableCount) {
+        if (this.markerReadState.shouldLogRead(fromResult.resolvedRunId, unavailableCount, this.session.hasError())) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
                 fromResult.resolvedRunId, (int)this.search.allRuns, EnumToString(this.marketContext.timeFrame),
                 ArraySize(this.markers), unavailableCount, this.search.sourceMode, this.markerReadState.getSourceServer()));
         }
 
         this.markerReadState.accept(fromResult.resolvedRunId, fromResult.maxId, fromResult.schemaVersion,
-            fromResult.readStart, fromNowTick);
-        this.lastUnavailableCount = unavailableCount;
+            fromResult.readStart, fromNowTick, unavailableCount);
         this.session.clearError();
     }
 

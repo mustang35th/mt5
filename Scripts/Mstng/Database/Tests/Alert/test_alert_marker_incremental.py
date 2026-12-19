@@ -26,7 +26,7 @@ def merge_body():
 def read_state_fixture():
     """Run production state transitions; expose fields only for test assertions."""
     source = (display_tests.BASE / 'Indicator/ZigZagElliot/AlertHistory/DatabaseAlertReadState.mqh').read_text(encoding='utf-8-sig')
-    fields = re.findall(r'^    (bool|long|ulong|string|datetime) (\w+);', source, re.M)
+    fields = re.findall(r'^    (bool|int|long|ulong|string|datetime) (\w+);', source, re.M)
     header = 'public ' + source[source.index('enum ENUM_DATABASE_ALERT_READ_ACTION'):source.index('};') + 1]
     result = '\npublic class DatabaseAlertReadState {\n'
     result += ''.join('public ' + syntax(kind) + ' ' + name + ';\n' for kind, name in fields)
@@ -34,7 +34,7 @@ def read_state_fixture():
     result += 'public DatabaseAlertReadState(){' + syntax(method(source, 'DatabaseAlertReadState')) + '}\n'
     # The shared method extractor recognizes primitive return types.
     mapped = source.replace('ENUM_DATABASE_ALERT_READ_ACTION prepare(', 'int prepare(')
-    for match in re.finditer(r'^    (void|long|datetime|string|ENUM_DATABASE_ALERT_READ_ACTION) (\w+)\(([^)]*)\)\s*\{', source, re.M):
+    for match in re.finditer(r'^    (bool|void|long|datetime|string|ENUM_DATABASE_ALERT_READ_ACTION) (\w+)\(([^)]*)\)\s*\{', source, re.M):
         result += 'public ' + syntax(match[0].strip()) + syntax(method(mapped, match[2])) + '}\n'
     return header + qualify_actions(result) + '}\n'
 
@@ -234,7 +234,6 @@ public class Fixture {
  Panel panel=new Panel();PanelData savedPanelData=new PanelData();
  int findAdjacentMarkerIndex(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex,int fromDirection){''' + adjacent + r'''}
  void applyNavigation(ZigZagElliotAlertHistoryMarker[] fromMarkers,int fromIndex){''' + navigation + r'''}
- int lastUnavailableCount=-1;
  ulong tick=1000;public int redraws;bool failAllocation;
  ZigZagElliotAlertHistoryMarker[] markers=new ZigZagElliotAlertHistoryMarker[0];
  ulong GetTickCount64(){return tick;}int PeriodSeconds(int frame){return frame;}
@@ -275,7 +274,7 @@ public class Fixture {
   tick=61000;reader.maximum=2;reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=2,barTime=1260}};
   update(1260,1310,"A");Check(reader.refresh==1140 && reader.previousKnown==1250 && reader.requestedRun==1,"delta preserves run and old clock");
   Check(markers.Length==2 && markerReadState.getMaxId()==2 && markerReadState.fullReadTick==1000 && markerReadState.getSchemaVersion()==3,"delta retains prefix and deadline");
-  Check(logger.notices==1 && lastUnavailableCount==0,"unchanged status only logs initial read");
+  Check(logger.notices==1 && markerReadState.lastUnavailableCount==0,"unchanged status only logs initial read");
   tick=121000;reader.fail=true;reader.maximum=3;update(1320,1370,"A");
   Check(!markerReadState.cacheValid && markerReadState.getMaxId()==2 && markers.Length==2,"failed read preserves cache but invalidates reuse");
   Check(lastError=="failed" && markerReadState.getResolvedRunId()==1 && logger.notices==1,"failure does not accept results");
@@ -286,7 +285,7 @@ public class Fixture {
   Check(lastError=="" && logger.notices==2,"recovery logged once and error cleared");
   reader.rows[0].available=false;
   tick=781000;update(1440,1490,"A");Check(reader.refresh==0 && markerReadState.fullReadTick==781000,"full deadline");
-  Check(lastUnavailableCount==1 && logger.notices==3,"changed unavailable count logged");
+  Check(markerReadState.lastUnavailableCount==1 && logger.notices==3,"changed unavailable count logged");
   tick=782000;reader.rows=new ZigZagElliotAlertHistoryMarker[0];update(1440,1490,"B");
   Check(reader.refresh==0 && reader.requestedRun==0 && markers.Length==0,"server change clears cache and run");
   tick=783000;update(1200,1250,"B");Check(reader.refresh==0,"time rollback");
@@ -355,7 +354,9 @@ public class Fixture {
   markerReadState.accept(1,10,3,0,1000);
   Check(markerReadState.getReadRunId(false,0)==1 && markerReadState.getReadRunId(false,8)==8
         && markerReadState.getReadRunId(true,0)==0,"automatic, fixed and all runs");
-  markerReadState.accept(2,11,4,1140,2000);
+  markerReadState.accept(2,11,4,1140,2000,3);
+  Check(!markerReadState.shouldLogRead(2,3,false) && markerReadState.shouldLogRead(2,3,true)
+        && markerReadState.shouldLogRead(1,3,false) && markerReadState.shouldLogRead(2,0,false),"read log changes");
   Check(markerReadState.getResolvedRunId()==2 && markerReadState.getMaxId()==11 && markerReadState.getSchemaVersion()==4
         && markerReadState.fullReadTick==1000 && markerReadState.cacheValid,"delta commits run and cursor without extending full read deadline");
   Check(getMarkerRefreshTime(600999)==1140,"tail before fixed deadline");

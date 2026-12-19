@@ -35,6 +35,7 @@ public:
         this.maxId = 0;
         this.schemaVersion = -1;
         this.fullReadTick = 0;
+        this.lastUnavailableCount = -1;
     }
 
     /**
@@ -54,6 +55,7 @@ public:
         if (this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
                 || fromBarTime < this.lastBarTime) {
             this.resolvedRunId = 0;
+            this.lastUnavailableCount = -1;
             this.invalidate();
 
             return DATABASE_ALERT_READ_RESET;
@@ -126,11 +128,19 @@ public:
     }
 
     /**
+     * 読込結果の確定前に、エラー復帰・Run変更・表示値不足件数の変化を判定する。
+     */
+    bool shouldLogRead(const long fromResolvedRunId, const int fromUnavailableCount, const bool fromHadError) {
+        return fromHadError || this.resolvedRunId != fromResolvedRunId
+            || this.lastUnavailableCount != fromUnavailableCount;
+    }
+
+    /**
      * DB読込とマーカー反映の両方が成功した後に、選択Runと差分読込位置をまとめて確定する。
      * 全体照合時刻は全体読込（開始時刻0）の場合だけ更新する。
      */
     void accept(const long fromResolvedRunId, const long fromMaxId, const long fromSchemaVersion,
-            const datetime fromReadStart, const ulong fromNowTick) {
+            const datetime fromReadStart, const ulong fromNowTick, const int fromUnavailableCount = -1) {
         this.setResolvedRunId(fromResolvedRunId);
         this.maxId = fromMaxId;
         this.schemaVersion = fromSchemaVersion;
@@ -138,6 +148,7 @@ public:
             this.fullReadTick = fromNowTick;
         }
 
+        this.lastUnavailableCount = fromUnavailableCount;
         this.cacheValid = true;
     }
 
@@ -200,6 +211,9 @@ private:
 
     /** 一覧全体を最後に照合した単調増加ミリ秒。差分読込では延長しない。 */
     ulong fullReadTick;
+
+    /** 直前の表示値不足件数。 */
+    int lastUnavailableCount;
 };
 
 #endif // MSTNG_DATABASE_ALERT_READ_STATE_MQH
