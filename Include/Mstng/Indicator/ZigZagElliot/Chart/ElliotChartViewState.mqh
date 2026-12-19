@@ -92,6 +92,15 @@ struct ElliotChartViewState {
     }
 
     /**
+     * 今回の表示条件を取得でき、前回の正常値から変化した場合だけEMAラベルの再配置を許可する。
+     * 取得先は今回の一時変数とし、取得失敗時に前回値を上書きしない。
+     */
+    bool captureChange(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame,
+            const ElliotChartViewState &fromPrevious) {
+        return this.capture(fromSymbol, fromTimeFrame) && !this.matches(fromPrevious);
+    }
+
+    /**
      * 取得済みの表示条件がすべて一致するかを比較する。
      */
     bool matches(const ElliotChartViewState &fromOther) const {

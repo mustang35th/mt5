@@ -270,8 +270,8 @@ public:
      */
     bool onChartChange(ElliotAll *fromElliotAll, const bool fromDeferRedraw = false) {
         ElliotChartViewState view;
-        bool horizontalChanged = view.capture(this.marketContext.symbolName, this.marketContext.timeFrame)
-            && !view.matches(this.lastHorizontalView);
+        bool horizontalChanged = view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame,
+            this.lastHorizontalView);
         bool verticalChanged = this.verticalFit.updateView(fromElliotAll);
         if (!horizontalChanged && !verticalChanged) {
             return false;
@@ -450,16 +450,9 @@ private:
     }
 
     /**
-     * 横方向の表示条件が変わった場合だけ、取得済みEMAの文字位置を更新する。
-     * 通常の全描画と画面変更のどちらが先でも、ラベルの再配置を省略しない。
-     *
-     * @param fromView 今回の横方向の表示条件。
+     * 変更を確認した表示条件でEMAラベルを再配置し、次回比較用の正常値を確定する。
      */
     void updateHorizontalView(const ElliotChartViewState &fromView) {
-        if (!fromView.valid || fromView.matches(this.lastHorizontalView)) {
-            return;
-        }
-
         this.auxiliary.refreshEmaLabels();
         this.lastHorizontalView = fromView;
     }
@@ -487,7 +480,7 @@ private:
         this.draw.drawAll(fromElliotAll, options, timing);
 
         ElliotChartViewState view;
-        if (view.capture(this.marketContext.symbolName, this.marketContext.timeFrame)) {
+        if (view.captureChange(this.marketContext.symbolName, this.marketContext.timeFrame, this.lastHorizontalView)) {
             this.updateHorizontalView(view);
         }
 

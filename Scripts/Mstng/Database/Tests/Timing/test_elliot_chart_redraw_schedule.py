@@ -36,7 +36,12 @@ class ChartRedrawScheduleTests(unittest.TestCase):
         auxiliary = (DIRECTORY / "Chart/ElliotAuxiliaryDisplayController.mqh").read_text(encoding="utf-8-sig")
         chart = (DIRECTORY / "Chart/ElliotChartController.mqh").read_text(encoding="utf-8-sig")
         capture = direct_view_reads(method(state, "capture")).replace(", 0, this.", ", 0, out this.")
-        change = method(chart, "onChartChange").replace("ElliotChartViewState view;", "var view=new ElliotChartViewState();")
+        declaration = "ElliotChartViewState view;"
+        create_view = "var view=new ElliotChartViewState();"
+        change = method(chart, "onChartChange").replace(declaration, create_view)
+        redraw = method(chart, "redraw")
+        after_draw = redraw[redraw.index(declaration):redraw.index("WaveDrawTiming::mark(timing, waveDrawView)")].replace(
+            declaration, create_view)
         source = r'''
 using System;
 public class ElliotChartViewState {
@@ -54,6 +59,9 @@ public class ElliotChartViewState {
  public bool capture(string fromSymbol,int fromTimeFrame){
 ''' + capture + r'''
  }
+ public bool captureChange(string fromSymbol,int fromTimeFrame,ElliotChartViewState fromPrevious){
+''' + method(state, "captureChange") + r'''
+ }
  public bool matches(ElliotChartViewState fromOther){
 ''' + method(state, "matches") + r'''
  }
@@ -69,7 +77,10 @@ public class Chart {
  void refreshEmaLabels(){
 ''' + method(auxiliary, "refreshEmaLabels").replace("NULL", "null") + r'''
  }
- void redraw(object data){draws++;}
+ void redraw(object data){
+  draws++;
+''' + after_draw + r'''
+ }
  void updateHorizontalView(ElliotChartViewState fromView){
 ''' + method(chart, "updateHorizontalView").replace("NULL", "null") + r'''
  }
@@ -95,6 +106,12 @@ public class Chart {
   int oldDraws=draws,oldLabels=labels;v[2]++;
   if(!onChartChange(null,true)||draws!=oldDraws||labels!=oldLabels+1)throw new Exception("defer only waves");
   Check(false,"horizontal state was captured");
+  v[1]++;ElliotChartViewState.fail=1;redraw(null);
+  if(labels!=oldLabels+1)throw new Exception("failed redraw keeps last view");
+  ElliotChartViewState.fail=-1;redraw(null);redraw(null);
+  if(labels!=oldLabels+2)throw new Exception("redraw retries once");
+  Check(false,"redraw and chart events share last view");
+  oldDraws=draws;
   vertical=true;
   if(!onChartChange(null,true)||draws!=oldDraws)throw new Exception("deferred vertical change");
   return "OK";
