@@ -11,8 +11,19 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationBarBoundary.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterPreflight.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterSaveGate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
+
+/**
+ * 通貨ごとの分析実行区分。
+ */
+enum ObservationSymbolAction {
+    OBSERVATION_SYMBOL_WAIT,
+    OBSERVATION_SYMBOL_PREFLIGHT,
+    OBSERVATION_SYMBOL_CAPTURE
+};
 
 /**
  * H1・M5観測で通貨ごとの履歴と分析対象を準備する。
@@ -20,7 +31,7 @@
 class ObservationSymbolProcessor {
 public:
     /**
-     * 通貨の初回準備で共有する参照を設定する。
+     * 通貨ごとの観測処理で共有する参照を設定する。
      */
     void configure(
         ZigZagElliotObservationProfile &fromProfile,
@@ -46,6 +57,97 @@ public:
             fromIndex, this.symbols.symbolNames[fromIndex], this.cycleTiming, this.logger
         );
     }
+
+    /**
+     * 現在足を確認し、今回の通貨で実行すべき分析を返す。保存処理は呼出元で行う。
+     */
+    ObservationSymbolAction decideAction(
+        const int fromIndex,
+        const bool fromTesterMode,
+        ObservationTesterSaveGate &fromTesterGate
+    ) {
+        string symbolName = this.symbols.symbolNames[fromIndex];
+        ResetLastError();
+        datetime currentH1BarTime = iTime(
+            symbolName,
+            this.observationProfile.getAnchorTimeFrame(),
+            0
+        );
+
+        if (currentH1BarTime <= 0) {
+            this.symbols.currentH1BarTimes[fromIndex] = 0;
+            if (fromTesterGate.isTesterSaveWindowEnabled() && !fromTesterGate.isOpen()) {
+                this.symbols.analysisReadyFlags[fromIndex] = false;
+                this.symbols.testerPreflightH1BarTimes[fromIndex] = 0;
+            }
+            this.symbols.symbolRetryCounts[fromIndex]++;
+            this.symbols.setSymbolStatus(
+                fromIndex,
+                "RETRY",
+                "H1系列を取得待ち"
+            );
+            this.warmUpSymbol(fromIndex);
+
+            return OBSERVATION_SYMBOL_WAIT;
+        }
+
+        this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime);
+        this.symbols.currentH1BarTimes[fromIndex] = currentH1BarTime;
+
+        if (currentH1BarTime > this.symbols.currentBatchH1BarTime) {
+            this.symbols.currentBatchH1BarTime = currentH1BarTime;
+        }
+
+        if (fromTesterGate.isTesterSaveWindowEnabled()
+                && !fromTesterGate.isOpen()) {
+            if (ObservationTesterPreflight::preparePreflight(
+                    this.symbols, fromIndex, currentH1BarTime, fromTesterGate.getStartTime(),
+                    this.isAnalysisSeriesReady(fromIndex)
+                )) {
+                return OBSERVATION_SYMBOL_PREFLIGHT;
+            }
+
+            return OBSERVATION_SYMBOL_WAIT;
+        }
+
+        if (fromTesterMode
+                && !this.symbols.analysisReadyFlags[fromIndex]) {
+            if (this.prepareInitialTester(fromIndex, currentH1BarTime)) {
+                return OBSERVATION_SYMBOL_CAPTURE;
+            }
+
+            return OBSERVATION_SYMBOL_WAIT;
+        }
+
+        // LIVE準備中は境界を処理せず、準備完了後の現在足をbaselineにする。
+        if (!fromTesterMode
+                && !this.symbols.analysisReadyFlags[fromIndex]) {
+            this.prepareLiveBaseline(fromIndex);
+
+            return OBSERVATION_SYMBOL_WAIT;
+        }
+
+        return this.resolveReadyAction(fromIndex, currentH1BarTime, fromTesterMode);
+    }
+
+private:
+    /** 観測対象の時間足 */
+    ZigZagElliotObservationProfile *observationProfile;
+
+    /** 通貨別の処理状態 */
+    ObservationSymbolState *symbols;
+
+    /** 観測足の初検出と切替 */
+    ObservationBarBoundary *boundary;
+
+    /** 履歴準備 */
+    ObservationHistoryPreparation *history;
+
+    /** M5収集の処理時間 */
+    M5ObservationCycleTiming *cycleTiming;
+
+    /** 履歴不足の記録先 */
+    Logger *logger;
 
     /**
      * TESTERで初回分析を同じ足に繰り返さず、履歴準備後に分析対象を設定する。
@@ -129,24 +231,71 @@ public:
         );
     }
 
-private:
-    /** 観測対象の時間足 */
-    ZigZagElliotObservationProfile *observationProfile;
+    /**
+     * 準備済みの通貨で足の切替・巻き戻り・分析待ちを処理する。
+     */
+    ObservationSymbolAction resolveReadyAction(
+        const int fromIndex,
+        const datetime fromBarTime,
+        const bool fromTesterMode
+    ) {
+        bool countPreviousGaps = !this.observationProfile.isM5()
+            || this.symbols.analysisReadyFlags[fromIndex];
 
-    /** 通貨別の処理状態 */
-    ObservationSymbolState *symbols;
+        if (this.symbols.lastDetectedH1BarTimes[fromIndex] == 0) {
+            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromBarTime;
 
-    /** 観測足の初検出と切替 */
-    ObservationBarBoundary *boundary;
+            if (!fromTesterMode) {
+                this.symbols.setSymbolStatus(
+                    fromIndex,
+                    "BASE",
+                    "現在H1をbaselineに設定"
+                );
 
-    /** 履歴準備 */
-    ObservationHistoryPreparation *history;
+                return OBSERVATION_SYMBOL_WAIT;
+            }
 
-    /** M5収集の処理時間 */
-    M5ObservationCycleTiming *cycleTiming;
+            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = fromBarTime;
+        } else if (fromBarTime
+                < this.symbols.lastDetectedH1BarTimes[fromIndex]) {
+            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromBarTime;
+            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+            this.symbols.symbolRetryCounts[fromIndex] = 0;
+            this.symbols.setSymbolStatus(
+                fromIndex,
+                "ERR",
+                "H1時刻が過去へ移動したためbaselineを再設定"
+            );
 
-    /** 履歴不足の記録先 */
-    Logger *logger;
+            return OBSERVATION_SYMBOL_WAIT;
+        } else if (fromBarTime
+                > this.symbols.lastDetectedH1BarTimes[fromIndex]) {
+            this.boundary.handleNewBoundary(fromIndex, fromBarTime, countPreviousGaps);
+        }
+
+        if (this.symbols.pendingAnalysisH1BarTimes[fromIndex] > 0) {
+            return OBSERVATION_SYMBOL_CAPTURE;
+        }
+
+        if (this.symbols.symbolQueuedCounts[fromIndex] > 0) {
+            this.symbols.setSymbolStatus(fromIndex, "DB", "DB保存待ち");
+
+            return OBSERVATION_SYMBOL_WAIT;
+        }
+
+        this.symbols.setSymbolStatus(fromIndex, "WAIT", "次のH1待ち");
+
+        return OBSERVATION_SYMBOL_WAIT;
+    }
+
+    /**
+     * 指定通貨の履歴を共通間隔で再確認し、不足系列を取得要求する。
+     *
+     * @param fromIndex 対象通貨インデックス
+     */
+    void warmUpSymbol(const int fromIndex) {
+        this.isAnalysisSeriesReady(fromIndex);
+    }
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_SYMBOL_PROCESSOR_MQH
