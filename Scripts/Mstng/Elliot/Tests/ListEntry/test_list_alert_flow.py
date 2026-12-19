@@ -23,12 +23,32 @@ class ListAlertFlowTests(unittest.TestCase):
         resources = read("List/ZigZagElliotListResources")
         self.assert_order(method(controller, "initialize"), "this.decisions.initializeDecisions(",
                           "this.history.initialize(", "this.resources.initialize(",
-                          "this.alertAllController.initialize(", "this.panels.initialize(", "this.retry.initialize(")
+                          "this.alerts.initialize(", "this.panels.initialize(", "this.retry.initialize(")
         self.assert_order(method(resources, "initialize"), "setAll()", "resolveTargetSymbols(",
                           "this.getTargetSymbolCount()", "warmUpTargetSymbols(", "new OscillatorHandleManager(",
                           "setSymbolNameInfoAll(", "setTimeframesFromMn1ToAll()")
         self.assert_order(method(controller, "destroy"), "EventKillTimer()", "this.retry.reset()",
-                          "this.panels.destroy()", "delete this.alertAllController", "this.decisions.destroy()",
+                          "this.panels.destroy()", "this.alerts.destroy()", "this.decisions.destroy()",
                           "this.resources.destroy()", "this.history.reset()")
         self.assert_order(method(resources, "destroy"), "delete this.oscillatorHandleManager",
                           "delete this.symbolNameInfoAll")
+
+    def test_all_symbol_gate_and_pending_paths(self):
+        controller = read("List/ZigZagElliotListController")
+        alerts = read("List/ZigZagElliotListAlerts")
+        self.assert_order(method(controller, "execute"), "this.alerts.stopIfFatal()", "iTime(",
+                          "this.retry.begin(", "isTesterAnalysisHistoryReady(", "this.alerts.prepare(",
+                          "this.executeAnalysis(")
+        self.assert_order(method(alerts, "unavailable"), "handleUnavailableAnalysis(", "fromRetry.skip(", "stopIfFatal()")
+        prepare = method(alerts, "prepare")
+        self.assert_order(prepare, "if (!this.isEnabled())", "prepareEvaluationWindow(", "ANCHOR_SKIPPED",
+                          "ANCHOR_FATAL", "prepareAnchor(", "ANCHOR_COMPLETED", "hasFatalError()")
+        self.assertEqual(prepare.count("fromRetry.skip("), 3)
+        self.assertEqual(prepare.count("TesterStop()"), 2)
+        self.assertEqual(prepare.count("fromRetry.hasPendingAnalysis = true"), 1)
+        apply = method(alerts, "applyAnalysis")
+        self.assert_order(apply, "containsPendingAnalysis(", "handlePendingAnalysis(", "ANCHOR_PENDING",
+                          "!= MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED", "this.alertAllController.execute(",
+                          "isCollectionCompleted()", "TesterStop()")
+        self.assertIn("fromRetry.hasPendingAnalysis = listAnalysisPending;", apply)
+        self.assertNotIn("TesterStop(", controller)

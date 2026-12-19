@@ -20,6 +20,7 @@ class H1ListD1WiringTests(unittest.TestCase):
         paths = {
             "indicator": "Indicators/ZigZagElliotList.mq5",
             "decisions": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListDecisions.mqh",
+            "alerts": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListAlerts.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh",
             "decision": "Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh",
             "drawer": "Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh",
@@ -72,7 +73,7 @@ class H1ListD1WiringTests(unittest.TestCase):
                       "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
                       "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
                       "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
-        initialize = method(self.controller, "initialize") + method(self.decisions, "initializeDecisions")
+        initialize = method(self.controller, "initialize") + method(self.decisions, "initializeDecisions") + method(self.alerts, "initialize")
         _, primary = branch(initialize, r"fromMarketContext\.timeFrame\s*==\s*PERIOD_H1")
         call = ".setH1D1Condition(fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule);"
         self.assertIn("this.alignmentDecision" + call, compact(primary))

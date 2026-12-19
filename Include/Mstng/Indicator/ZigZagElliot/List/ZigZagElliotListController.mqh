@@ -15,7 +15,7 @@
 #include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListAlerts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListDecisions.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListPanels.mqh>
@@ -38,7 +38,6 @@ public:
      * 保持ポインタと実行状態を初期化する。
      */
     ZigZagElliotListController() {
-        this.alertAllController = NULL;
         this.initialized = false;
         this.executing = false;
         this.timerEnabled = false;
@@ -153,42 +152,16 @@ public:
             return INIT_FAILED;
         }
 
-        if (fromAlertConfig.mtf3In3AlertDatabaseEnabled) {
-            this.alertAllController = new Mtf3In3AlertAllController();
+        int alertInitializeResult = this.alerts.initialize(
+            this.marketContext, this.logger, this.resources.getSymbols(), fromAlertConfig,
+            fromAlertTesterStartTime, fromAlertTesterEvaluationStartTime, fromAlertTesterSaveStartTime,
+            fromAlertTesterExpectedLastH1BarTime, fromAlertTesterMinimumWarmUpH1Bars,
+            fromAlertTesterOneMinuteOhlcConfirmed
+        );
+        if (alertInitializeResult != INIT_SUCCEEDED) {
+            this.destroy();
 
-            if (this.alertAllController == NULL) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to create all-symbol alert controller"
-                );
-                this.destroy();
-
-                return INIT_FAILED;
-            }
-
-            int alertInitializeResult =
-                this.alertAllController.initialize(
-                    this.marketContext,
-                    fromAlertConfig,
-                    this.resources.getSymbols(),
-                    fromAlertTesterStartTime,
-                    fromAlertTesterEvaluationStartTime,
-                    fromAlertTesterSaveStartTime,
-                    fromAlertTesterExpectedLastH1BarTime,
-                    fromAlertTesterMinimumWarmUpH1Bars,
-                    fromAlertTesterOneMinuteOhlcConfirmed
-                );
-
-            if (alertInitializeResult != INIT_SUCCEEDED) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to initialize all-symbol alert controller"
-                );
-                this.destroy();
-
-                return alertInitializeResult;
-            }
-
+            return alertInitializeResult;
         }
 
         if (!this.panels.initialize(fromSortType, this.h1M5IndependentModeEnabled,
@@ -249,6 +222,9 @@ public:
     }
 
 private:
+    /** 全通貨アラートとの連携 */
+    ZigZagElliotListAlerts alerts;
+
     /** 対象銘柄一覧と共有分析ハンドル */
     ZigZagElliotListResources resources;
 
@@ -266,9 +242,6 @@ private:
 
     /** 一覧基準の市場コンテキスト。 */
     MarketContext marketContext;
-
-    /** 28通貨MTF_3in3 Alert判定制御。 */
-    Mtf3In3AlertAllController *alertAllController;
 
     /** ロガー。 */
     Logger logger;
@@ -307,10 +280,7 @@ private:
             return;
         }
 
-        if (this.alertAllController != NULL
-                && this.alertAllController.hasFatalError()) {
-            TesterStop();
-
+        if (this.alerts.stopIfFatal()) {
             return;
         }
 
@@ -329,64 +299,14 @@ private:
         }
 
         if (!this.history.isTesterAnalysisHistoryReady(currentBarTime, this.resources.getSymbols(), this.logger)) {
-            if (this.alertAllController != NULL) {
-                this.alertAllController.handleUnavailableAnalysis(
-                    currentBarTime,
-                    "all-symbol analysis history is not ready"
-                );
-                this.retry.skip(currentBarTime);
-
-                if (this.alertAllController.hasFatalError()) {
-                    TesterStop();
-                }
-            }
+            this.alerts.unavailable(currentBarTime, "all-symbol analysis history is not ready", this.retry);
 
             return;
         }
 
-        if (this.alertAllController != NULL) {
-            Mtf3In3AlertAllAnchorStatus evaluationWindowStatus =
-                this.alertAllController.prepareEvaluationWindow(
-                    currentBarTime
-                );
-
-            if (evaluationWindowStatus
-                    == MTF3_IN3_ALERT_ALL_ANCHOR_SKIPPED) {
-                this.retry.skip(currentBarTime);
-
-                return;
-            }
-
-            if (evaluationWindowStatus
-                    == MTF3_IN3_ALERT_ALL_ANCHOR_FATAL) {
-                this.retry.skip(currentBarTime);
-                TesterStop();
-
-                return;
-            }
-        }
-
-        Mtf3In3AlertAllAnchorStatus alertAnchorStatus =
-            MTF3_IN3_ALERT_ALL_ANCHOR_READY;
-
-        if (this.alertAllController != NULL) {
-            alertAnchorStatus = this.alertAllController.prepareAnchor(
-                currentBarTime
-            );
-
-            if (alertAnchorStatus
-                    != MTF3_IN3_ALERT_ALL_ANCHOR_READY
-                    && alertAnchorStatus
-                        != MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED) {
-                if (this.alertAllController.hasFatalError()) {
-                    this.retry.skip(currentBarTime);
-                    TesterStop();
-                } else {
-                    this.retry.hasPendingAnalysis = true;
-                }
-
-                return;
-            }
+        Mtf3In3AlertAllAnchorStatus alertAnchorStatus = MTF3_IN3_ALERT_ALL_ANCHOR_READY;
+        if (!this.alerts.prepare(currentBarTime, this.retry, alertAnchorStatus)) {
+            return;
         }
 
         this.executing = true;
@@ -406,16 +326,8 @@ private:
         if (elliotAllList == NULL) {
             this.logger.error(__FUNCTION__, "failed to create ElliotAllList");
 
-            if (this.alertAllController != NULL) {
-                this.alertAllController.handleUnavailableAnalysis(
-                    currentBarTime,
-                    "failed to create all-symbol List batch"
-                );
-                this.retry.skip(currentBarTime);
-
-                if (this.alertAllController.hasFatalError()) {
-                    TesterStop();
-                }
+            if (this.alerts.isEnabled()) {
+                this.alerts.unavailable(currentBarTime, "failed to create all-symbol List batch", this.retry);
             } else {
                 this.retry.hasPendingAnalysis = true;
             }
@@ -432,14 +344,14 @@ private:
             this.resources.getSymbols()
         );
 
-        this.applyAnalysis(elliotAllList, currentBarTime, alertAnchorStatus);
+        this.alerts.applyAnalysis(elliotAllList, currentBarTime, alertAnchorStatus, this.retry);
 
         // 複数パネルの再描画要求を、一覧全体の描画終了時にまとめて反映する。
         DrawChartRedrawBatch redrawBatch;
 
         bool drawn = this.panels.draw(elliotAllList, currentBarTime, this.updateTimeFrame,
             this.marketContext.timeFrame, this.decisions.getPrimary(), this.decisions.getIndependentH1(), this.logger);
-        if (!drawn && this.alertAllController == NULL) {
+        if (!drawn && !this.alerts.isEnabled()) {
             this.retry.hasPendingAnalysis = true;
         }
 
@@ -448,51 +360,6 @@ private:
         delete elliotAllList;
 
         this.retry.complete(currentBarTime);
-    }
-
-    /**
-     * 分析待ちと全通貨アラートの実行結果を次回の再試行に反映する。
-     */
-    void applyAnalysis(ElliotAllList *elliotAllList, datetime currentBarTime,
-            Mtf3In3AlertAllAnchorStatus alertAnchorStatus) {
-        bool listAnalysisPending =
-            this.retry.containsPendingAnalysis(elliotAllList);
-
-        if (this.alertAllController != NULL) {
-            this.retry.hasPendingAnalysis = false;
-
-            if (listAnalysisPending) {
-                Mtf3In3AlertAllAnchorStatus unavailableStatus =
-                    this.alertAllController.handlePendingAnalysis(
-                    currentBarTime,
-                    "List analysis prerequisites are incomplete"
-                );
-
-                if (unavailableStatus
-                        == MTF3_IN3_ALERT_ALL_ANCHOR_PENDING) {
-                    this.retry.hasPendingAnalysis = true;
-                }
-            } else if (alertAnchorStatus
-                    != MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED) {
-                bool alertAnalysisCompleted =
-                    this.alertAllController.execute(
-                    elliotAllList,
-                    currentBarTime
-                );
-
-                if (!alertAnalysisCompleted
-                        && !this.alertAllController.hasFatalError()) {
-                    this.retry.hasPendingAnalysis = true;
-                }
-            }
-
-            if (this.alertAllController.hasFatalError()
-                    || this.alertAllController.isCollectionCompleted()) {
-                TesterStop();
-            }
-        } else {
-            this.retry.hasPendingAnalysis = listAnalysisPending;
-        }
     }
 
     /**
@@ -507,11 +374,7 @@ private:
         this.retry.reset();
         this.panels.destroy();
 
-        if (this.alertAllController != NULL) {
-            delete this.alertAllController;
-            this.alertAllController = NULL;
-        }
-
+        this.alerts.destroy();
         this.decisions.destroy();
 
         this.resources.destroy();

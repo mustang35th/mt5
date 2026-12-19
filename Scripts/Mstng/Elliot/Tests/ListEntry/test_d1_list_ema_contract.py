@@ -43,6 +43,7 @@ class D1ListEmaWiringTests(unittest.TestCase):
         paths = {
             "indicator": "Indicators/ZigZagElliotList.mq5",
             "decisions": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListDecisions.mqh",
+            "alerts": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListAlerts.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh",
             "decision": "Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh",
             "drawer": "Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh",
@@ -69,7 +70,7 @@ class D1ListEmaWiringTests(unittest.TestCase):
                       "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
                       "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
                       "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
-        initialize = compact(method(self.controller, "initialize") + method(self.decisions, "initializeDecisions"))
+        initialize = compact(method(self.controller, "initialize") + method(self.decisions, "initializeDecisions") + method(self.alerts, "initialize"))
         self.assertIn("this.alignmentDecision=newElliotDirectionAlignmentDecision("
                       "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required);", initialize)
         self.assertIn("this.h1AlignmentDecision=newElliotDirectionAlignmentDecision("

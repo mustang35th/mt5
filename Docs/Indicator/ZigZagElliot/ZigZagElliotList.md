@@ -441,6 +441,7 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 | [ZigZagElliotListController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | 初期化、分析実行、アラートへの反映、終了 |
 | [ZigZagElliotListDecisions.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListDecisions.mqh) | 表示足と独立H1の方向一致条件・対象時間足の検証と判定の解放 |
 | [ZigZagElliotListResources.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListResources.mqh) | 対象銘柄の解決、履歴準備の開始、分析ハンドルの生成と解放 |
+| [ZigZagElliotListAlerts.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListAlerts.mqh) | 全通貨アラートの開始、対象足の確認、分析結果の反映とテスター停止 |
 | [ZigZagElliotListHistory.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListHistory.mqh) | 対象銘柄の履歴準備、テスターの同期待ちと本数確認 |
 | [ZigZagElliotListRetry.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListRetry.mqh) | 同一足の再試行、分析待ち判定、診断 |
 | [ZigZagElliotListPanels.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListPanels.mqh) | 一覧パネルの生成、初回の残存オブジェクト削除、描画と解放 |
