@@ -438,7 +438,8 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 | ファイル | 主な責務・確認箇所 |
 |---|---|
 | [ZigZagElliotList.mq5](../../../Indicators/ZigZagElliotList.mq5) | 入力、OnInitの実効設定、イベント転送 |
-| [ZigZagElliotListController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | initialize、execute、履歴準備、シンボル解決、destroy |
+| [ZigZagElliotListController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | initialize、execute、履歴準備、destroy |
+| [ElliotTargetSymbolResolver.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh) | H1・M5観測と共通の28通貨のシンボル解決 |
 | [ElliotDirectionAlignmentDecision.mqh](../../../Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh) | isReady、getAlignType、D1共通条件、H1次点候補、M15の4分類判定 |
 | [DrawAlignedElliotAllList.mqh](../../../Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh) | 描画、件数集計、行抽出・ソート、EMA3、重複強調、M15分類別描画 |
 | [Mtf3In3EntryPriorityDecision.mqh](../../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3EntryPriorityDecision.mqh) | 表示用READY／NEAR等の判定 |

@@ -12,6 +12,7 @@
 #include <Mstng\Database\ZigZagElliotM5ObservationDatabaseContext.mqh>
 #include <Mstng\Database\ZigZagElliotObservationWriterLock.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -85,6 +86,31 @@ public:
     }
 
     /**
+     * 通常観測の生成前に、未取得のRun実行元を補う。事前分析では呼ばない。
+     */
+    bool prepareCaptureSource(const int fromIndex) {
+        if (this.databaseRun.sourceServer == "") {
+            this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
+            if (this.observationProfile.isM5()) {
+                this.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
+            }
+
+            if (this.databaseRun.sourceServer == "") {
+                this.symbols.symbolRetryCounts[fromIndex]++;
+                this.symbols.setSymbolStatus(
+                    fromIndex,
+                    "RETRY",
+                    "取引サーバー情報を取得待ち"
+                );
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * M5の収集前・保存前に実行元を確認し、別口座の値を同じRunへ混在させない。
      *
      * @return H1、または固定したM5実行元が現在と一致する場合true。
@@ -145,7 +171,7 @@ public:
                 this.settings.databaseFileName,
                 this.settings.databaseUseCommonFolder,
                 this.databaseRun.sourceMode,
-                this.getAnchorTimeFrameText()
+                ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5())
             )) {
             return true;
         }
@@ -164,7 +190,7 @@ public:
             this.settings.databaseFileName,
             (int)this.settings.databaseUseCommonFolder,
             this.databaseRun.sourceMode,
-            this.getAnchorTimeFrameText(),
+            ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
             errorCode
         ));
 
@@ -368,17 +394,6 @@ private:
         ));
 
         return true;
-    }
-
-    /**
-     * @return 表示・ログ用の固定基準足名。
-     */
-    string getAnchorTimeFrameText() {
-        if (this.observationProfile.isM5()) {
-            return "M5";
-        }
-
-        return "H1";
     }
 };
 

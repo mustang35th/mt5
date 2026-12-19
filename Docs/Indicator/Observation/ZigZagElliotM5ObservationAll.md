@@ -229,7 +229,7 @@ M5専用SQLite
 |---|---|
 | 共通Elliott計算 | 既存の`ElliotAll`と計算パラメーターを利用。M5専用の波動計算式は作らない |
 | 観測Profile | `ZigZagElliotObservationProfile`でH1／M5の基準足・足順序・識別値を管理 |
-| 収集制御 | 既存`H1ElliotObservationAllController`を固定Profile対応にし、M5用の薄い`M5ElliotObservationAllController`から利用。境界検出、再試行、FIFO、Run管理を共通利用 |
+| 収集制御 | 既存`H1ElliotObservationAllController`を固定Profile対応にし、M5用の薄い`M5ElliotObservationAllController`から利用。境界検出、再試行、FIFO、Run管理を共通利用。[共通クラスの役割](ZigZagElliotH1ObservationAll.md#3-全体構成) |
 | Snapshot Builder | 指定Profileの足数・順序・アンカーを使用して既存項目を変換 |
 | 保存検証 | H1は既存5足、M5は7足として厳密に検証。任意足数を無条件に受け入れない |
 | 取得品質 | M5の追加Entity／DAOとして分離。H1には保存を要求しない |

@@ -41,7 +41,7 @@ def execute_startup_scenario(source, *, period, steps, tester=False):
     ):
         methods[name] = re.sub(
             r"\b(?:string|datetime|bool|int)\s+(?=[A-Za-z]\w*\s*=)",
-            "let ", body(source, signature),
+            "let ", body(source, signature).replace("ObservationLogFormat::", "this."),
         )
 
     harness = r"""
@@ -152,7 +152,12 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh")
+        builder = read("Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotBuilder.mqh")
+        cls.source += builder
         cls.capture = body(cls.source, "void capturePendingObservation(")
+        cls.build = body(builder, "*build(")
+        cls.analyze = body(builder, "bool analyze(")
+        cls.freeze = body(builder, "*freezeSnapshot(")
         cls.process = body(cls.source, "void processSymbol(")
         cls.drain = body(cls.source, "void drainSnapshotQueue(")
 
@@ -282,48 +287,73 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_attempts_only_count_real_observation_analysis(self):
         self.assertEqual(self.source.count("this.symbols.captureAnalysisAttempts[fromIndex]++"), 1)
-        self.assertRegex(self.capture, r"if \(!fromDiscard\)\s*\{\s*this.symbols.captureAnalysisAttempts\[fromIndex\]\+\+;")
+        self.assertRegex(self.analyze, r"if \(!fromDiscard\)\s*\{\s*this.symbols.captureAnalysisAttempts\[fromIndex\]\+\+;")
         self.assertLess(self.capture.index("this.isAnalysisSeriesReady(fromIndex)"),
-                        self.capture.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
-        self.assertLess(self.capture.index("SymbolInfoTick(symbolName, quoteTick)"),
-                        self.capture.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
+                        self.capture.index("this.snapshotBuilder.build("))
+        self.assertLess(self.analyze.index("SymbolInfoTick(symbolName, quoteTick)"),
+                        self.analyze.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
         self.assertNotIn("captureAnalysisAttempts", self.drain)
 
     def test_same_quote_is_passed_to_analysis_and_snapshot(self):
-        self.assertEqual(self.capture.count("SymbolInfoTick("), 1)
-        self.assertIn("elliotAll.analyze(quoteTick)", self.capture)
-        self.assertRegex(self.capture, r"this.observationProfile,\s*quoteTick,\s*captureMetrics")
-        self.assertNotIn("SymbolInfoDouble", self.capture)
-        self.assertIn("quoteServerTime >= targetH1BarTime + PeriodSeconds(PERIOD_M5)", self.capture)
+        self.assertEqual(self.analyze.count("SymbolInfoTick("), 1)
+        self.assertIn("elliotAll.analyze(quoteTick)", self.analyze)
+        self.assertRegex(self.freeze, r"this.observationProfile,\s*quoteTick,\s*captureMetrics")
+        self.assertNotIn("SymbolInfoDouble", self.capture + self.build + self.analyze + self.freeze)
+        self.assertIn("quoteServerTime >= targetH1BarTime + PeriodSeconds(PERIOD_M5)", self.analyze)
 
     def test_analysis_and_capture_use_real_counters_not_market_clock(self):
-        self.assertIn("GetTickCount64() - analysisStartedTick", self.capture)
-        self.assertIn("captureFinishedTick - this.symbols.captureDetectedTicks[fromIndex]", self.capture)
-        self.assertIn("long captureMarketTime = (long)TimeCurrent()", self.capture)
-        self.assertNotIn("TimeLocal()", self.capture)
-        self.assertLess(self.capture.index("ulong analysisElapsed"), self.capture.index("bool isBuilt"))
-        self.assertLess(self.capture.index("bool isBuilt"), self.capture.index("ulong captureFinishedTick"))
+        self.assertIn("GetTickCount64() - analysisStartedTick", self.analyze)
+        self.assertIn("captureFinishedTick - this.symbols.captureDetectedTicks[fromIndex]", self.freeze)
+        self.assertIn("long captureMarketTime = (long)TimeCurrent()", self.freeze)
+        self.assertNotIn("TimeLocal()", self.capture + self.build + self.analyze + self.freeze)
+        self.assertLess(self.build.index("this.analyze("), self.build.index("this.freezeSnapshot("))
+        self.assertLess(self.freeze.index("bool isBuilt"), self.freeze.index("ulong captureFinishedTick"))
 
     def test_snapshot_boundary_checked_before_enqueue(self):
-        self.assertIn("beforeH1BarTime != targetH1BarTime", self.capture)
-        self.assertIn("afterH1BarTime != targetH1BarTime", self.capture)
-        self.assertIn("finalBarTime != targetH1BarTime", self.capture)
-        self.assertLess(self.capture.index("finalBarTime != targetH1BarTime"), self.capture.index("this.writer.enqueue(queueItem)"))
+        self.assertIn("beforeH1BarTime != targetH1BarTime", self.build)
+        self.assertIn("afterH1BarTime != targetH1BarTime", self.analyze)
+        self.assertIn("finalBarTime != targetH1BarTime", self.freeze)
+        self.assertLess(self.capture.index("this.snapshotBuilder.build("), self.capture.index("this.writer.enqueue(queueItem)"))
 
     def test_metrics_frozen_before_queue_and_not_recomputed_on_save(self):
-        self.assertLess(self.capture.index("queueItem.snapshot.captureMetrics.captureElapsedMs"),
-                        self.capture.index("this.writer.enqueue(queueItem)"))
+        self.assertLess(self.freeze.index("queueItem.snapshot.captureMetrics.captureElapsedMs"),
+                        self.freeze.index("return queueItem;"))
         self.assertIn("saveSnapshot(queueItem.snapshot)", self.drain)
         for forbidden in ("captureMetrics", "GetTickCount64", "SymbolInfoTick", "analyze("):
             self.assertNotIn(forbidden, self.drain)
 
     def test_fifo_full_checks_before_analysis_and_failure_keeps_head(self):
         self.assertLess(self.capture.index("this.writer.pendingCount() >= this.settings.queueCapacity"),
-                        self.capture.index("elliotAll.analyze(quoteTick)"))
+                        self.capture.index("this.snapshotBuilder.build("))
         failure = self.drain.split("if (!isSaved)", 1)[1].split("bool isExistingRun", 1)[0]
         self.assertIn("fromDatabase.releaseDatabase(false)", failure)
         self.assertIn("return;", failure)
         self.assertNotIn("snapshotQueue.Delete", failure)
+
+    def test_capture_source_is_required_only_for_persisted_observations(self):
+        self.assertIn("if (!fromDiscard && !this.database.prepareCaptureSource(fromIndex))", self.capture)
+        self.assertLess(self.capture.index("this.database.prepareCaptureSource("),
+                        self.capture.index("this.isAnalysisSeriesReady("))
+        source = body(self.source, "bool prepareCaptureSource(")
+        self.assertIn("this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER)", source)
+        self.assertIn("AccountInfoInteger(ACCOUNT_LOGIN)", body(source, "if (this.observationProfile.isM5())"))
+        self.assertIn("return false;", source)
+
+    def test_builder_returns_each_changed_boundary_before_enqueue(self):
+        for method, bar in ((self.build, "beforeH1BarTime"), (self.analyze, "quoteBarTime"),
+                            (self.analyze, "afterH1BarTime"), (self.freeze, "finalBarTime")):
+            with self.subTest(bar=bar):
+                changed = body(method, f"if ({bar} != targetH1BarTime")
+                self.assertIn("boundaryChanged = true;", changed)
+                self.assertIn(f"currentBarTime = {bar};", changed)
+                self.assertRegex(changed, r"return (?:false|NULL);")
+        handler = body(self.capture, "if (boundaryChanged)")
+        self.assertIn("this.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime)", handler)
+        self.assertIn("this.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime)", handler)
+        self.assertTrue(handler.rstrip().endswith("return;"))
+        self.assertLess(self.capture.index("if (boundaryChanged)"), self.capture.index("this.writer.enqueue("))
+        self.assertIn("quoteTick, analysisElapsed, boundaryChanged, currentBarTime", self.build)
+        self.assertIn("targetH1BarTime, elliotAll, quoteTick,", self.build)
 
     def test_competing_writer_and_wrong_database_stop_future_collection(self):
         execute = body(self.source, "void execute()")

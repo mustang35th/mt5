@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_OBSERVATION_TESTER_SAVE_GATE_MQH
 #define MSTNG_ZZE_OBSERVATION_TESTER_SAVE_GATE_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -106,7 +107,7 @@ public:
             this.testerWarmupActive = true;
             fromLogger.info(__FUNCTION__, StringFormat(
                 "TESTER_WARMUP saveStart=%s intervalSeconds=3600 保存開始前の準備確認を間引き",
-                this.formatDateTime(this.observationTesterSaveStartTime)
+                ObservationLogFormat::formatDateTime(this.observationTesterSaveStartTime)
             ));
         }
 
@@ -175,11 +176,11 @@ public:
             __FUNCTION__,
             StringFormat(
                 "TESTER observation save gate opened. saveStart=%s %s=%s",
-                this.formatDateTime(
+                ObservationLogFormat::formatDateTime(
                     this.observationTesterSaveStartTime
                 ),
                 fromAnchor,
-                this.formatDateTime(fromSymbols.currentBatchH1BarTime)
+                ObservationLogFormat::formatDateTime(fromSymbols.currentBatchH1BarTime)
             )
         );
 
@@ -206,20 +207,6 @@ private:
 
     /** TESTERで観測保存を開始するサーバー時刻。 */
     datetime observationTesterSaveStartTime;
-
-    /**
-     * datetimeをログ表示用文字列へ変換する。
-     *
-     * @param fromDateTime 変換対象日時
-     * @return 日時文字列
-     */
-    string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
-    }
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_TESTER_SAVE_GATE_MQH

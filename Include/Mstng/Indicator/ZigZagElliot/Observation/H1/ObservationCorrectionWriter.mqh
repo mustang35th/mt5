@@ -12,6 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -67,7 +68,7 @@ public:
         this.correctionDroppedCount++;
         fromLogger.error(__FUNCTION__, StringFormat(
             "Correction queue unavailable; new correction discarded, original saved. symbol=%s bar=%s observationId=%I64d queued=%d dropped=%d",
-            fromItem.symbolName, this.formatDateTime(fromItem.anchorBarTime), fromItem.snapshot.observation.id,
+            fromItem.symbolName, ObservationLogFormat::formatDateTime(fromItem.anchorBarTime), fromItem.snapshot.observation.id,
             this.correctionQueue.Total(), this.correctionDroppedCount
         ));
 
@@ -162,20 +163,6 @@ private:
 
     /** 通常DBと独立した補正保存・元観測照合の再試行時刻。 */
     datetime nextCorrectionRetryTime;
-
-    /**
-     * datetimeをログ表示用文字列へ変換する。
-     *
-     * @param fromDateTime 変換対象日時
-     * @return 日時文字列
-     */
-    string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
-    }
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_CORRECTION_WRITER_MQH

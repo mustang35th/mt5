@@ -29,6 +29,7 @@ class ObservationPerformanceTest(unittest.TestCase):
         control += read(IND / "Observation/H1/ObservationHistoryPreparation.mqh")
         control += read(IND / "Observation/H1/ObservationSnapshotWriter.mqh")
         control += read(IND / "Observation/H1/ObservationCorrectionWriter.mqh")
+        control += read(IND / "Observation/H1/ObservationSnapshotBuilder.mqh")
         timing = read(IND / "Observation/Update/M5ObservationCycleTiming.mqh")
         indicator = read(ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5")
         self.assertLess(indicator.index("gObservationStatusView.draw("), indicator.index("finishM5Cycle("))
@@ -133,7 +134,8 @@ public struct Metrics {
 """, "[Row]::Check()")
 
     def test_analysis_lifetime_is_per_symbol_and_empty_while_in_use(self):
-        src = read(IND / "Observation/H1/H1ElliotObservationAllController.mqh")
+        controller = read(IND / "Observation/H1/H1ElliotObservationAllController.mqh")
+        src = read(IND / "Observation/H1/ObservationSnapshotBuilder.mqh")
         methods = src[src.index("    ElliotAll *acquireAnalysis("):]
         methods = methods[:methods.index("\n    }", methods.index("    void recycleAnalysis(")) + 6]
         methods = methods.replace("const int", "int").replace("ElliotAll *", "ElliotAll ").replace("&fromContext", "fromContext")
@@ -171,10 +173,11 @@ public class Fixture {
  }
 }
 """, "(New-Object Fixture).Run()")
-        capture = src.split("void capturePendingObservation(", 1)[1].split("\n    }", 1)[0]
-        self.assertLess(capture.index("this.acquireAnalysis("), capture.index("setOscillatorHandlePool("))
+        capture = src.split("*freezeSnapshot(", 1)[1].split("\n    }", 1)[0]
+        self.assertLess(src.index("this.acquireAnalysis("), src.index("setOscillatorHandlePool("))
         self.assertLess(capture.index("this.correctionCapture.capture("), capture.index("this.recycleAnalysis("))
-        self.assertLess(src.index("delete this.availableAnalyses[i]"), src.index("delete this.oscillatorHandleManager"))
+        self.assertIn("delete this.availableAnalyses[i]", method(src, "clear"))
+        self.assertLess(controller.index("this.snapshotBuilder.clear()"), controller.index("delete this.oscillatorHandleManager"))
 
     def test_saved_log_groups_only_committed_new_observations(self):
         src = read(MST / "Database/Service/ZigZagElliotObservationPersistenceService.mqh")

@@ -41,7 +41,7 @@ def execute_drain(source, *, is_m5, save_results, correction_results=None, resum
         signature = ('bool ' if name == 'retainCorrectionSnapshot' else 'void ') + name + '('
         methods[name] = re.sub(
             r"\b(?:datetime|ulong|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
-            r"let \1 =", body(source, signature),
+            r"let \1 =", body(source, signature).replace("ObservationLogFormat::", "this."),
         )
     harness = r"""
 const scenario = JSON.parse(require('fs').readFileSync(0, 'utf8'));
@@ -372,7 +372,7 @@ class ObservationWriterContractTest(unittest.TestCase):
         held = body(acquire, "if (this.writerLock.isHeld())")
         self.assertEqual(held.strip(), "return true;")
         for argument in ("this.settings.databaseFileName", "this.settings.databaseUseCommonFolder",
-                         "this.databaseRun.sourceMode", "this.getAnchorTimeFrameText()"):
+                         "this.databaseRun.sourceMode", "ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5())"):
             self.assertIn(argument, acquire)
         self.assertLess(acquire.index("this.writerLock.acquire("),
                         acquire.index("this.competingWriterDetected = true"))

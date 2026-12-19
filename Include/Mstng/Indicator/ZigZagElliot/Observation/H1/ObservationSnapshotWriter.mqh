@@ -12,6 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
@@ -141,7 +142,7 @@ public:
                     StringFormat(
                         "Existing observation from another run is retained. symbol=%s anchor=%s currentRunId=%I64d existingRunId=%I64d",
                         queueItem.symbolName,
-                        this.formatDateTime(queueItem.anchorBarTime),
+                        ObservationLogFormat::formatDateTime(queueItem.anchorBarTime),
                         expectedRunId,
                         queueItem.snapshot.observation.runId
                     )
@@ -188,20 +189,6 @@ public:
 private:
     /** Snapshotの所有権を持つ先入れ先出しキュー。 */
     CArrayObj snapshotQueue;
-
-    /**
-     * datetimeをログ表示用文字列へ変換する。
-     *
-     * @param fromDateTime 変換対象日時
-     * @return 日時文字列
-     */
-    string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
-    }
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_SNAPSHOT_WRITER_MQH

@@ -172,10 +172,14 @@ class ObservationWarmupContractTest(unittest.TestCase):
                         preflight.index("if (!saveStartReached"))
         self.assertNotIn("this.symbols.analysisReadyFlags[fromIndex] = true", preflight)
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
-        capture = body(self.source, "void capturePendingObservation(")
+        builder = (CONTROLLER.parent / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+        capture = body(builder, "*build(")
+        analyze = body(builder, "bool analyze(")
+        self.assertIn("return false;", body(analyze, "if (!elliotAll.isAnalysisSucceeded"))
+        self.assertIn("return NULL;", body(capture, "if (!this.analyze("))
         successful_discard = body(capture, "if (fromDiscard) {\n            delete elliotAll;")
         self.assertIn("this.symbols.analysisReadyFlags[fromIndex] = true", successful_discard)
-        self.assertLess(capture.index("if (!elliotAll.isAnalysisSucceeded"),
+        self.assertLess(capture.index("if (!this.analyze("),
                         capture.index("this.symbols.analysisReadyFlags[fromIndex] = true"))
 
     def test_common_timeframes_counts_and_initial_reference_order(self):
@@ -564,8 +568,8 @@ class ObservationWarmupContractTest(unittest.TestCase):
             self.assertNotIn(forbidden, comparison_key)
         emitted = progress[progress.index("fromLogger.info"):]
         for field in ("M5_TESTER_PROGRESS", "saveStart=%s", "serverTime=%s", "lastM5=%s",
-                      "this.formatDateTime(fromStartTime)",
-                      "this.formatDateTime(currentTime)", "this.formatDateTime(fromBatchTime)",
+                      "ObservationLogFormat::formatDateTime(fromStartTime)",
+                      "ObservationLogFormat::formatDateTime(currentTime)", "ObservationLogFormat::formatDateTime(fromBatchTime)",
                       "progressText"):
             self.assertIn(field, emitted)
 

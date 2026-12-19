@@ -8,6 +8,7 @@
 #define MSTNG_ZZE_OBSERVATION_TESTER_PROGRESS_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -60,9 +61,9 @@ public:
 
         fromLogger.info(__FUNCTION__, StringFormat(
             "M5_TESTER_PROGRESS saveStart=%s serverTime=%s lastM5=%s %s",
-            this.formatDateTime(fromStartTime),
-            this.formatDateTime(currentTime),
-            this.formatDateTime(fromBatchTime),
+            ObservationLogFormat::formatDateTime(fromStartTime),
+            ObservationLogFormat::formatDateTime(currentTime),
+            ObservationLogFormat::formatDateTime(fromBatchTime),
             progressText
         ));
         this.lastM5TesterProgressText = progressText;
@@ -115,20 +116,6 @@ private:
         }
 
         return "COLLECTING";
-    }
-
-    /**
-     * datetimeをログ表示用文字列へ変換する。
-     *
-     * @param fromDateTime 変換対象日時
-     * @return 日時文字列
-     */
-    string formatDateTime(const datetime fromDateTime) {
-        if (fromDateTime <= 0) {
-            return "";
-        }
-
-        return TimeToString(fromDateTime, TIME_DATE | TIME_SECONDS);
     }
 };
 

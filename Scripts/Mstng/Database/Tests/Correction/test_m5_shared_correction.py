@@ -9,6 +9,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common import test_elliot_panel as panel
+from Observation.Persistence.test_observation_writer_contract import body
 from Common.test_m5_observation_history_reader import ROOT, method, resolve_result_codes, run_csharp
 from Common.test_correction_history import CorrectionHistoryTests, DATABASE, sql_variable, sql_prepare
 
@@ -118,11 +119,14 @@ public class Shared:Api {
         self.assertIn('fromRecord.entryResult = "OBSERVATION_ONLY"', resolve_result_codes(method(builder, 'applyObservation')))
         self.assertNotIn('applyJudgment(', helper)
         collector = COLLECTOR.read_text(encoding='utf-8-sig')
-        capture = method(collector, 'capturePendingObservation')
-        self.assertLess(capture.index('if (fromDiscard)'), capture.index('this.correctionCapture.capture('))
+        builder = (COLLECTOR.parent / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+        collect = method(collector, 'capturePendingObservation')
+        build = body(builder, '*build(')
+        capture = body(builder, '*freezeSnapshot(')
+        self.assertLess(build.index('if (fromDiscard)'), build.index('this.freezeSnapshot('))
         self.assertLess(capture.index('finalBarTime != targetH1BarTime'), capture.index('this.correctionCapture.capture('))
         self.assertLess(capture.index('captureMetrics.captureElapsedMs'), capture.index('this.correctionCapture.capture('))
-        self.assertLess(capture.index('finalBarTime != targetH1BarTime'), capture.index('this.writer.enqueue(queueItem)'))
+        self.assertLess(collect.index('this.snapshotBuilder.build('), collect.index('this.writer.enqueue(queueItem)'))
         self.assertIn('iTime(item.record.symbolName, PERIOD_M5, 0) != item.record.barTime', helper)
         self.assertIn('元観測は保存します', helper)
         writer = (COLLECTOR.parent / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")

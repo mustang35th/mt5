@@ -63,7 +63,16 @@ SQLite
 | コンポーネント | 主な責務 |
 |---|---|
 | `ZigZagElliotH1ObservationAll.mq5` | 入力値、MT5イベント、状態パネルの生成と破棄 |
-| `H1ElliotObservationAllController` | 28通貨の境界検出、分析、FIFO、DB再接続、状態集約 |
+| `H1ElliotObservationAllController` | 28通貨の境界検出、事前分析・保存・状態更新の実行順序 |
+| [ElliotTargetSymbolResolver](../../../Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh) | H1・M5観測とListで使う実銘柄名の解決 |
+| [ObservationSymbolState](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh) / [ObservationStatusBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationStatusBuilder.mqh) | 通貨別の進捗管理、履歴準備・分析成功・保存件数の集計 |
+| [ObservationHistoryPreparation](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh) | 履歴準備とM5の不足通知 |
+| [ObservationTesterSaveGate](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh) / [ObservationTesterProgress](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationTesterProgress.mqh) | TESTERの保存開始判定とM5の進捗通知 |
+| [ObservationRunSettings](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationRunSettings.mqh) / [ObservationRunBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh) | 起動設定とRun情報の生成 |
+| [ObservationDatabaseSession](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh) | 実行元確認、Writer排他、DB接続と再接続 |
+| [ObservationSnapshotBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotBuilder.mqh) | 通貨別の分析領域、気配と基準足の確認、保存用データの固定 |
+| [ObservationSnapshotWriter](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh) / [ObservationCorrectionWriter](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationCorrectionWriter.mqh) | 通常観測のFIFO保存と、M5補正専用の照合・再試行 |
+| [ObservationLogFormat](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationLogFormat.mqh) | 観測基準足とログ日時の表記 |
 | `ElliotHistoryPreparation` | 通貨別の履歴取得、同期・最低本数の確認、再確認間隔の管理。M5観測・H1 EAと共用 |
 | `ZigZagElliotAnalysisProfile` | 分析パラメーターと固定時間足順序の正本 |
 | `ZigZagElliotObservationSnapshotBuilder` | `ElliotAll`を親1行・時間足別5行へ変換 |
