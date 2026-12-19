@@ -21,7 +21,7 @@ def analysis_schedule_fixture():
     source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Schedule/ElliotAnalysisSchedule.mqh').read_text(encoding='utf-8-sig')
     result = '''public class ElliotAnalysisSchedule {
  const int PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15;
- int intervalSeconds=30,liveSlot=-1;bool initialized,m1RetryPending;ulong lastAttemptTick;
+ int intervalSeconds=30,liveSlot=-1;bool initialized,m1RetryPending;ulong lastAttemptTick;long lastM1Bar;
  static int StringLen(string value){return value.Length;}
  static int StringGetCharacter(string value,int index){return value[index];}
 '''
@@ -31,6 +31,8 @@ def analysis_schedule_fixture():
         ('resolveLiveSlot', 'static int resolveLiveSlot(string fromTerminalPath,long fromChartId)'),
         ('prepare', 'void prepare(int fromTimeFrame)'),
         ('isDue', 'bool isDue(ulong fromNowTick)'),
+        ('observeM1Bar', 'bool observeM1Bar(long fromBar)'),
+        ('getRemainingMilliseconds', 'ulong getRemainingMilliseconds(ulong fromNowTick)'),
         ('getOverdueMilliseconds', 'long getOverdueMilliseconds(ulong fromNowTick)'),
         ('getAttemptIntervalMilliseconds', 'ulong getAttemptIntervalMilliseconds()'),
         ('recordAttempt', 'void recordAttempt(ulong fromNowTick)'),
@@ -77,6 +79,29 @@ public class Fixture {
   Check(schedule.getOverdueMilliseconds(1)==-1,"rollback delay unknown");
   schedule.reset(30);Check(schedule.getOverdueMilliseconds(100)==-1,"no prior attempt");
   schedule.reset(30);Check(schedule.isDue(1) && schedule.getLastAttemptTick()==0,"reset releases previous attempt");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '[Fixture]::Run()'))
+
+    def test_first_m1_bar_and_remaining_time_follow_slot_and_retry(self):
+        source = 'using System;\n' + analysis_schedule_fixture() + '''
+public class Fixture {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var schedule=new ElliotAnalysisSchedule();
+  schedule.reset(1);schedule.prepare(1);schedule.setLiveSlot("",2);
+  Check(schedule.getRemainingMilliseconds(12000)==0,"first attempt already due");
+  Check(!schedule.observeM1Bar(0) && schedule.observeM1Bar(120),"first valid bar");
+  Check(!schedule.observeM1Bar(120) && !schedule.observeM1Bar(60) && schedule.observeM1Bar(180),"new bars only");
+  schedule.recordAttempt(13700);
+  Check(schedule.getRemainingMilliseconds(14000)==13000,"next chart slot is at 27000");
+  Check(schedule.getRemainingMilliseconds(26999)==1 && schedule.getRemainingMilliseconds(27000)==0,"slot boundary");
+  Check(schedule.getRemainingMilliseconds(13000)==0 && schedule.getRemainingMilliseconds(28000)==0,"rollback and overdue");
+  schedule.requestM1Retry();
+  Check(schedule.getRemainingMilliseconds(14000)==4700 && schedule.getIntervalSeconds()==5,"retry not consumed");
+  schedule.reset(1);Check(schedule.observeM1Bar(120),"new session");
   return "OK";
  }
 }

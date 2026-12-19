@@ -29,6 +29,7 @@ public:
         this.intervalSeconds = fromInitialSeconds;
         this.initialized = false;
         this.lastAttemptTick = 0;
+        this.lastM1Bar = 0;
         this.m1RetryPending = false;
         this.liveSlot = -1;
     }
@@ -88,6 +89,30 @@ public:
         }
 
         return fromNowTick - this.lastAttemptTick >= this.getAttemptIntervalMilliseconds();
+    }
+
+    /**
+     * M1の新しい足を最初に確認したときだけtrueを返す。順位・補正待ちでも同じ足を前倒ししない。
+     */
+    bool observeM1Bar(const datetime fromBar) {
+        if (fromBar <= this.lastM1Bar) {
+            return false;
+        }
+
+        this.lastM1Bar = fromBar;
+
+        return true;
+    }
+
+    /**
+     * 担当秒と再試行を反映した次回分析までの残り時間を返す。実行可能な場合は0。
+     */
+    ulong getRemainingMilliseconds(const ulong fromNowTick) {
+        if (this.isDue(fromNowTick)) {
+            return 0;
+        }
+
+        return this.getAttemptIntervalMilliseconds() - (fromNowTick - this.lastAttemptTick);
     }
 
     /**
@@ -153,6 +178,9 @@ private:
 
     /** 前回試行開始の単調増加時刻。 */
     ulong lastAttemptTick;
+
+    /** 価格更新または分析開始で確認した最新のM1足 */
+    datetime lastM1Bar;
 
     /** 通常チャートの担当秒（0～4）。未設定・テスターは-1。 */
     int liveSlot;

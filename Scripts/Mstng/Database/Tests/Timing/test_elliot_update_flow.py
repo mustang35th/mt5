@@ -38,6 +38,7 @@ def update_methods():
     decision = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotBarDecision.mqh').read_text(encoding='utf-8-sig')
     mapped = decision.replace('ElliotUpdateResult resolve', 'int resolve')
     methods += 'class ElliotBarDecision : Api {\n'
+    methods += 'public static long m1Deadline(long fromBar){' + syntax(method(decision, 'm1Deadline')) + '}\n'
     methods += 'public static long serverNow(){' + syntax(method(decision, 'serverNow')) + '}\n'
     inputs = 'long fromStartBarTime,long fromCurrentBarTime,CurrencyStrengthExecutionInfo fromExecutionInfo,'
     wait_inputs = 'Requirements fromRequirements,WaitState fromWaitState'
@@ -207,7 +208,9 @@ public class WaitState : Api {public void prepare(bool gap,long start,long previ
   return waiting?CURRENCY_STRENGTH_WAIT_PENDING:CURRENCY_STRENGTH_WAIT_READY;
  }
 }
-public class Schedule {public int getIntervalSeconds(){return 20;}public int retries;public void requestM1Retry(){retries++;}}
+public class Schedule {
+ public long observed;public bool observeM1Bar(long bar){observed=bar;return true;}
+ public int getIntervalSeconds(){return 20;}public int retries;public void requestM1Retry(){retries++;}}
 public class Logger : Api {
  public bool enabled;
  public bool isDebugOutputEnabled(){return enabled;}
@@ -663,6 +666,7 @@ public class Fixture : Api {
   ranks.ready=false;test.Attempt(1200,1200,1201);
   Check(!events.Contains("alert") && events.Contains("status:False:順位データ待ち") &&
    test.barProcessingState.getLastProcessedTime()==0 && test.analysisSchedule.retries==1,"missing M1 ranks wait");
+  Check(test.analysisSchedule.observed==1200,"timer marks the M1 bar before waiting for ranks");
   ranks.ready=true;ranks.targetM5BarTime=900;test.Attempt(1200,1200,1206);
   Check(!events.Contains("alert") && test.analysisSchedule.retries==2,"stale ranks wait");
   ranks.targetM5BarTime=1200;test.alertController.pending=true;test.Attempt(1200,1200,1211);

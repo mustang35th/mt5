@@ -207,6 +207,7 @@ public class Fixture {
         batch = scoped_class_fixture(draw_scope_source().replace("ElliotChartController *", "Dependency "),
                                      "ZigZagElliotProcessingBatch").replace(": MqlApi,", ": Api,")
         stats = (ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh").read_text(encoding="utf-8-sig")
+        decision = (DIRECTORY / "Analysis/ElliotBarDecision.mqh").read_text(encoding="utf-8-sig")
         timer = (DIRECTORY / "Schedule/ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
         deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
@@ -310,9 +311,17 @@ public class Controller : Api {
  const string timerSavedDisplay="saved",timerChartChange="chart",timerAuxiliary="aux",
   timerUpdate="update",timerStatus="status",timerPanel="panel",timerViewCache="view",timerChartRedraw="flush",timerDiagnostics="diagnostics";
  static long TimeLocal(){return (long)now/1000;}
+ const int PERIOD_M1=1;
+ public static long server;
+ static class ElliotBarDecision {
+  static long serverNow(){return server;}
+  static long m1Deadline(long fromBar){''' + method(decision, "m1Deadline") + r'''}
+  public static bool wouldMissM1Deadline(long fromBar,ulong fromDelayMs){
+''' + method(decision, "wouldMissM1Deadline").replace("datetime ", "long ") + r'''}
+ }
  static class ElliotTimerAnalysis {
   public static bool beginIfDue(ElliotAnalysisSchedule fromSchedule,Stats fromStats,int fromTimeFrame,
-      ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves){
+      ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromForceAttempt){
 ''' + method(timer, "beginIfDue") + r'''}
   public static bool finish(ElliotDeferredWaveRedraw fromRedraw,TimerTrace fromTiming,bool fromDrawn){
 ''' + method(timer, "finish") + r'''}
@@ -342,7 +351,10 @@ public class Controller : Api {
  public const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
  const int scheduledAnalysisSkipped=0,scheduledAnalysisAttempted=1,scheduledAnalysisDrawn=2;
  public int lastSource=-1;
- void recordFallback(long bar,ulong gap,string state,Dependency log){fallbackCalls++;fallbackBar=bar;fallbackGap=gap;}
+ public bool advanced;
+ void recordFallback(long bar,ulong gap,string state,Dependency log,bool advance=false){
+  advanced=advance;fallbackCalls++;fallbackBar=bar;fallbackGap=gap;
+ }
  public Stats updateTimingStats=new Stats();
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
@@ -395,7 +407,7 @@ public class Controller : Api {
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
-            ("executeScheduledAnalysis", "int executeScheduledAnalysis(int fromSource,ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves,bool fromAnalysisDataReady)"),
+            ("executeScheduledAnalysis", "int executeScheduledAnalysis(int fromSource,ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves,bool fromAnalysisDataReady,bool fromAdvanceM1=false)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
@@ -533,6 +545,42 @@ public class Fixture : Api {
   delay.onTimer();
   Check(delay.lastSource==Controller.analysisTimer && delay.executions==3,"ordinary timer keeps periodic wave updates on processed bars");
 
+  // GBPUSD 2026-12-18 first ticks in ms, assuming the last timer analysis at :54.000.
+  foreach(int firstTickMs in new int[]{54081,57190,55140}){
+   var late=new Controller();late.chartRedrawSchedule.reset(0);late.marketContext.timeFrame=1;
+   now=1000;late.onTimer();late.processed=60;
+   Controller.server=120+firstTickMs/1000;now=1000+(ulong)(firstTickMs-54000);
+   late.onCalculate(101,100,120);
+   Check(late.executions==2 && late.advanced && late.fallbackGap<5000 && late.fallbackBar==120
+    && late.analysisSchedule.getLastAttemptTick()==now,"late M1 tick advances next analysis");
+   late.analysisSchedule.requestM1Retry();Controller.server=179;
+   now+=100;late.onCalculate(101,101,120);late.onTimer();
+   Check(late.executions==2 && late.fallbackCalls==1 && late.analysisSchedule.getIntervalSeconds()==5,
+    "no repeat while waiting, timer resumes without consuming retry");
+  }
+  foreach(int second in new int[]{-1,0,44,45,46,59,60,61}){
+   var edge=new Controller();edge.chartRedrawSchedule.reset(0);edge.marketContext.timeFrame=1;
+   now=1000;edge.onTimer();edge.processed=60;Controller.server=120+second;
+   edge.onCalculate(101,100,120);
+   Check(edge.advanced==(second>=45 && second<60),"next attempt vs exclusive M1 deadline");
+  }
+  var early=new Controller();early.chartRedrawSchedule.reset(0);early.marketContext.timeFrame=1;
+  now=1000;early.onTimer();early.processed=60;now=1001;Controller.server=165;early.onCalculate(101,100,120);
+  Check(early.executions==1,"one millisecond before deadline stays scheduled");
+  Controller.server=179;now=1100;early.onCalculate(101,101,120);
+  Check(early.executions==1,"later ticks do not re-evaluate a previously seen bar");
+  var pendingRetry=new Controller();pendingRetry.chartRedrawSchedule.reset(0);pendingRetry.marketContext.timeFrame=1;
+  now=1000;pendingRetry.onTimer();pendingRetry.analysisSchedule.requestM1Retry();
+  now=1100;Controller.server=174;pendingRetry.onCalculate(101,100,120);
+  Check(pendingRetry.executions==1 && pendingRetry.analysisSchedule.getIntervalSeconds()==5,"pending retry fits before expiry");
+  Controller.server=179;
+  var firstTimer=new Controller();firstTimer.chartRedrawSchedule.reset(0);firstTimer.marketContext.timeFrame=1;
+  now=1000;firstTimer.onTimer();firstTimer.analysisSchedule.observeM1Bar(120);firstTimer.analysisSchedule.requestM1Retry();
+  now=1100;firstTimer.onCalculate(101,100,120);
+  Check(firstTimer.executions==1,"timer already attempted this bar");
+  var other=new Controller();other.chartRedrawSchedule.reset(0);now=1000;other.onTimer();now=1100;
+  other.onCalculate(101,100,120);Check(other.executions==1,"no deadline bypass on M5");
+  Controller.server=0;
   var waiting=new Controller();waiting.chartRedrawSchedule.reset(0);waiting.marketContext.timeFrame=1;
   now=1000;waiting.onTimer();waiting.analysisSchedule.requestM1Retry();
   now=5999;waiting.onCalculate(100,100,60);

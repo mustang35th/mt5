@@ -28,15 +28,15 @@ enum ElliotScheduledAnalysisResult {
 class ElliotTimerAnalysis {
 public:
     /**
-     * 描画を保留済みの場合は必ず試行する。未到達の場合は計測を開始しない。
+     * 保留描画とM1の前倒しは必ず試行する。通常は予定時刻まで計測を開始しない。
      *
      * @return 分析を開始する場合true。
      */
     static bool beginIfDue(ElliotAnalysisSchedule &fromSchedule, UpdateTimingStats &fromStats,
             const ENUM_TIMEFRAMES fromTimeFrame, const ulong fromEntryTick,
-            const ulong fromAuxiliaryMicroseconds, const bool fromDeferredWaves) {
+            const ulong fromAuxiliaryMicroseconds, const bool fromForceAttempt) {
         fromSchedule.prepare(fromTimeFrame);
-        if (!fromDeferredWaves && !fromSchedule.isDue(GetTickCount64())) {
+        if (!fromForceAttempt && !fromSchedule.isDue(GetTickCount64())) {
             return false;
         }
 

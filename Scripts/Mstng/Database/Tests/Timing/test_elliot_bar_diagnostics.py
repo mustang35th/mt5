@@ -129,6 +129,9 @@ public class Fixture:Api {
   }
   barDiagnostics.recordM1Time(3240,3241);result(3180,3240,updateRankExpired);
   Check(lines[lines.Count-1].Contains("expiryReason=M5枠変更"),"M5 window expiry");
+  barDiagnostics.recordFallback(3300,250,"waiting",logger,true);
+  Check(lines[lines.Count-1]=="CALCULATE_FALLBACK currentSrv=3300 gapMs=250 state=waiting reason=M1_DEADLINE",
+    "distinguish M1 deadline from timer gap");
   var attempts=new ElliotAnalysisAttemptStats();attempts.reset();
   attempts.recordAttempt(analysisTester,updateNewBar,1000);
   attempts.recordAttempt(analysisTimer,updateNewBar,200);

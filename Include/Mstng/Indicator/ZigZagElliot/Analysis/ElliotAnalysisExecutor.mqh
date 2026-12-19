@@ -263,6 +263,7 @@ private:
      */
     datetime analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
         if (this.isLiveM1()) {
+            this.analysisSchedule.observeM1Bar(fromUpdate.startBarTime);
             this.barDiagnostics.beginM1Analysis(fromUpdate.startBarTime);
         }
 

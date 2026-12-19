@@ -31,6 +31,23 @@ public:
     }
 
     /**
+     * 次回分析の予定が判定期限以降になる場合だけ、期限内の新しいM1足を前倒しする。
+     */
+    static bool wouldMissM1Deadline(const datetime fromBar, const ulong fromDelayMs) {
+        if (fromDelayMs == 0) {
+            return false;
+        }
+
+        datetime now = serverNow();
+        datetime deadline = m1Deadline(fromBar);
+        if (now < fromBar || now >= deadline) {
+            return false;
+        }
+
+        return fromDelayMs >= (ulong)(deadline - now) * 1000;
+    }
+
+    /**
      * 通常チャートのM1は足交代と中短期順位を確認し、従来の増減待ちとは独立に判定する。
      * 方向不明や不一致は取得済みとして通常のアラート判定に渡す。
      * @param fromM1DecisionTime 期限判定に実際に使った時刻。判定していない場合は0。
@@ -82,6 +99,13 @@ private:
     }
 
     /**
+     * 前倒しと分析完了時の判定で共通のM1期限を返す。
+     */
+    static datetime m1Deadline(const datetime fromBar) {
+        return fromBar + 60;
+    }
+
+    /**
      * 分析中の足交代と時刻の逆転を先に確認し、足の開始から60秒未満だけ順位確認へ進める。
      */
     static ElliotUpdateResult resolveM1Window(const datetime fromStartBarTime,
@@ -91,7 +115,7 @@ private:
         }
 
         // 無配信時も同じ過去足の順位や補正を無期限に再試行しない。
-        if (fromNow >= fromCurrentBarTime + 60) {
+        if (fromNow >= m1Deadline(fromCurrentBarTime)) {
             return updateRankExpired;
         }
 

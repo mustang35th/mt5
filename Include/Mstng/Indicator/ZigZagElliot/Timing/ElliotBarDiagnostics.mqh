@@ -109,15 +109,21 @@ public:
     /**
      * 補完を試行した足と終了状態を記録する。同じ足の同一状態が続く間は再出力しない。
      */
-    void recordFallback(const datetime fromBar, const ulong fromGap, const string fromState, Logger &fromLogger) {
+    void recordFallback(const datetime fromBar, const ulong fromGap, const string fromState, Logger &fromLogger,
+            const bool fromAdvanceM1 = false) {
         if (this.fallbackBar == fromBar && this.fallbackState == fromState) {
             return;
         }
 
         this.fallbackBar = fromBar;
         this.fallbackState = fromState;
-        fromLogger.info(__FUNCTION__, StringFormat("CALCULATE_FALLBACK currentSrv=%s gapMs=%I64d state=%s",
-            this.formatTime(fromBar), (long)fromGap, fromState));
+        string detail = StringFormat("CALCULATE_FALLBACK currentSrv=%s gapMs=%I64d state=%s",
+            this.formatTime(fromBar), (long)fromGap, fromState);
+        if (fromAdvanceM1) {
+            detail += " reason=M1_DEADLINE";
+        }
+
+        fromLogger.info(__FUNCTION__, detail);
     }
 
     /**

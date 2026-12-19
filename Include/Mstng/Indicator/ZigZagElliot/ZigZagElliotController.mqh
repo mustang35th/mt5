@@ -17,6 +17,7 @@
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisExecutor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartEventController.mqh>
@@ -432,7 +433,7 @@ private:
     }
 
     /**
-     * 通常タイマーが途切れた場合に、処理済み足より新しい最新足だけを補完する。
+     * タイマー途絶時の補完と、初回検出時に判定期限が迫ったM1足の前倒しを行う。
      * 期限と再試行予約は通常分析と共有し、タイマー自体の更新・計測は進めない。
      * @return 波動とともにBid・Askを描画した場合true。
      */
@@ -443,17 +444,24 @@ private:
 
         ulong now = GetTickCount64();
         ulong gap = this.updateTimingStats.getElapsedSinceTimer(now);
-        if (gap < (ulong)ZZE_CALCULATE_FALLBACK_MS) {
+        bool advanceM1 = false;
+        if (this.marketContext.timeFrame == PERIOD_M1 && this.analysisSchedule.observeM1Bar(fromCurrentBarTime)) {
+            advanceM1 = ElliotBarDecision::wouldMissM1Deadline(
+                fromCurrentBarTime, this.analysisSchedule.getRemainingMilliseconds(now));
+        }
+
+        if (!advanceM1 && gap < (ulong)ZZE_CALCULATE_FALLBACK_MS) {
             return false;
         }
 
         ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(
-            analysisCalculateFallback, now, 0, false, fromAnalysisDataReady);
+            analysisCalculateFallback, now, 0, false, fromAnalysisDataReady, advanceM1);
         if (result == scheduledAnalysisSkipped) {
             return false;
         }
 
-        this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(), this.logger);
+        this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(),
+            this.logger, advanceM1);
 
         return result == scheduledAnalysisDrawn;
     }
@@ -541,9 +549,10 @@ private:
      */
     ElliotScheduledAnalysisResult executeScheduledAnalysis(const ElliotAnalysisSource fromSource,
             const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
-            const bool fromDeferredWaves, const bool fromAnalysisDataReady) {
+            const bool fromDeferredWaves, const bool fromAnalysisDataReady, const bool fromAdvanceM1 = false) {
         if (!ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
-                this.marketContext.timeFrame, fromEntryTick, fromAuxiliaryMicroseconds, fromDeferredWaves)) {
+                this.marketContext.timeFrame, fromEntryTick, fromAuxiliaryMicroseconds,
+                fromDeferredWaves || fromAdvanceM1)) {
             return scheduledAnalysisSkipped;
         }
 
