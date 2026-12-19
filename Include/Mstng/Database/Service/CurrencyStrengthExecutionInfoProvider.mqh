@@ -96,13 +96,15 @@ public:
      * @param fromExecutionTime 分析または売買判定の実行時刻。
      * @param fromInfo 取得結果の格納先。
      * @param fromMediumShortOnly M1用に中短期だけを必須とする場合true。キャッシュも方式別に分ける。
+     * @param fromLongMediumOnly 通常版H1で長中期だけを必須とする場合true。
      * @return 実行時通貨強弱情報の取得状態。
      */
     ENUM_CURRENCY_STRENGTH_EXECUTION_STATUS load(
         MarketContext &fromMarketContext,
         const datetime fromExecutionTime,
         CurrencyStrengthExecutionInfo &fromInfo,
-        const bool fromMediumShortOnly = false
+        const bool fromMediumShortOnly = false,
+        const bool fromLongMediumOnly = false
     ) {
         fromInfo.reset();
         datetime targetM5BarTime = this.floorToM5(fromExecutionTime);
@@ -175,6 +177,8 @@ public:
         );
         if (fromMediumShortOnly) {
             cacheKey += "|MEDIUM_SHORT_ONLY";
+        } else if (fromLongMediumOnly) {
+            cacheKey += "|LONG_MEDIUM_ONLY";
         }
 
         if (this.canUseCache(cacheKey, runtimeTester)
@@ -207,6 +211,8 @@ public:
         bool validRanks = fromInfo.hasValidRanks();
         if (fromMediumShortOnly) {
             validRanks = fromInfo.hasValidMediumShortRanks();
+        } else if (fromLongMediumOnly) {
+            validRanks = fromInfo.hasValidLongMediumRanks();
         }
 
         if (fromInfo.status == CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND && !validRanks) {
@@ -233,6 +239,9 @@ public:
         this.lastQueryTickCount = GetTickCount64();
         // 通常チャートのM1で未取得・時刻不一致を保持すると、再試行時も古い失敗を返してしまう。
         this.cacheReady = !fromMediumShortOnly || runtimeTester || fromInfo.hasMediumShortRanksAt(targetM5BarTime);
+        if (fromLongMediumOnly) {
+            this.cacheReady = runtimeTester || fromInfo.isExactLongMediumM5Bar();
+        }
 
         return fromInfo.status;
     }

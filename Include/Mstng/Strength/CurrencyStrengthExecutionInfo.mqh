@@ -189,6 +189,42 @@ struct CurrencyStrengthExecutionInfo {
     }
 
     /**
+     * 通常版H1の方向判定に必要な通貨名と長中期順位だけを検証する。
+     */
+    bool hasValidLongMediumRanks() const {
+        return this.pairRankInfo.baseCurrency != "" && this.pairRankInfo.quoteCurrency != ""
+            && this.pairRankInfo.baseCurrency != this.pairRankInfo.quoteCurrency
+            && this.pairRankInfo.baseLongMediumTermAverageRank >= 1
+            && this.pairRankInfo.baseLongMediumTermAverageRank <= 8
+            && this.pairRankInfo.quoteLongMediumTermAverageRank >= 1
+            && this.pairRankInfo.quoteLongMediumTermAverageRank <= 8;
+    }
+
+    /**
+     * 中短期の欠損に依存せず、対象M5の長中期順位だけが揃っているか確認する。
+     */
+    bool isExactLongMediumM5Bar() const {
+        return this.status == CURRENCY_STRENGTH_EXECUTION_STATUS_FOUND
+            && this.hasValidLongMediumRanks() && this.targetM5BarTime > 0
+            && this.pairRankInfo.m5BarTime == this.targetM5BarTime;
+    }
+
+    /**
+     * 長中期順位で基軸通貨と決済通貨の強弱を比較する。同順位は一致としない。
+     */
+    bool isLongMediumDirectionAligned(const bool fromIsBuy) const {
+        if (!this.isExactLongMediumM5Bar()) {
+            return false;
+        }
+
+        if (fromIsBuy) {
+            return this.pairRankInfo.baseLongMediumTermAverageRank < this.pairRankInfo.quoteLongMediumTermAverageRank;
+        }
+
+        return this.pairRankInfo.baseLongMediumTermAverageRank > this.pairRankInfo.quoteLongMediumTermAverageRank;
+    }
+
+    /**
      * M1の方向判定に必要な通貨名と中短期順位だけを検証する。
      */
     bool hasValidMediumShortRanks() const {

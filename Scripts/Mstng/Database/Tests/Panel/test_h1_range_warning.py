@@ -95,6 +95,7 @@ public class Fixture {
   void loadM1(){rangeMode=1;}
   void loadM5(){rangeMode=2;}
   void loadM15(){rangeMode=3;}
+  void loadH1(){rangeMode=1;}
   public bool load(int fromTimeFrame){
 ''' + load + r'''}
  }
@@ -110,9 +111,10 @@ public class Fixture {
   var data=new ElliotPanelData();var config=new ZigZagElliotConfig();
   foreach(int mode in new[]{0,1,2,3}){
    h1RangeWarningMode=mode;
+   if(resolveH1RangeWarningMode(16388)!=mode)throw new Exception("H4 input fallback changed");
    foreach(int frame in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1}){
     config.h1RangeWarningMode=resolveH1RangeWarningMode(frame);
-    int expected=frame==PERIOD_M1?1:frame==PERIOD_M5?2:frame==PERIOD_M15?3:mode;
+    int expected=frame==PERIOD_M1||frame==PERIOD_H1?1:frame==PERIOD_M5?2:3;
     if(!build(new ElliotAll(),new CurrencyStrengthExecutionInfo(),config,frame,new JpyPipConversion(),data) || data.receivedMode!=expected)throw new Exception("selected mode lost");
    }
   }
@@ -210,7 +212,8 @@ public class Fixture {
   public H1RangeWarning entryH1Range=new H1RangeWarning();
   public bool ZZE_M1_H1_RANGE_FILTER_ENABLED=true,isBuy=true;
   public bool ZZE_M5_H1_RANGE_FILTER_ENABLED=true,ZZE_M15_H1_RANGE_FILTER_ENABLED=true;
-  public int ZZE_M1_H1_RANGE_FILTER_MODE=1,ZZE_M5_H1_RANGE_FILTER_MODE=1,ZZE_M15_H1_RANGE_FILTER_MODE=1;
+  public bool ZZE_H1_H1_RANGE_FILTER_ENABLED=true;
+  public int ZZE_H1_H1_RANGE_FILTER_MODE=1,ZZE_M1_H1_RANGE_FILTER_MODE=1,ZZE_M5_H1_RANGE_FILTER_MODE=1,ZZE_M15_H1_RANGE_FILTER_MODE=1;
   public ElliotAll elliotAll;
   MarketContext marketContext {get{return elliotAll.marketContext;}}
   const string __FUNCTION__="isTimeFrameEntryConditionMatched";
@@ -224,7 +227,8 @@ public class Fixture {
   public bool allow(ref string fromRejectReason){""" + adapter("M1") + """
   }
   public bool allowM5(ref string fromRejectReason){""" + adapter("M5") + """}
-  public bool allowM15(ref string fromRejectReason){""" + adapter("M15") + "}}\n"
+  public bool allowM15(ref string fromRejectReason){""" + adapter("M15") + """}
+  public bool allowH1(ref string fromRejectReason){""" + adapter("H1") + "}}\n"
 
     def test_statistics_use_whole_parent_native_pips_and_matching_wave(self):
         analyzer = (BASE / "Elliot/Decision/H1RangeWarningAnalyzer.mqh").read_text(encoding="utf-8-sig")
@@ -262,6 +266,8 @@ public class Fixture {
   var warning=new H1RangeWarning();var rate=new JpyPipConversion();
   var filter=new Filter{elliotAll=analysis};string reason="old";
   Check(!filter.allow(ref reason) && reason=="H1_RANGE_REJECTED","M1 rejects adopted parent, independent of display settings");
+  Check(!filter.allowH1(ref reason) && reason=="H1_RANGE_REJECTED" && filter.entryH1Range.mode==1
+      && filter.entryH1Range.pips==250 && filter.entryH1Range.threshold==165.2,"H1 uses full parent, not last leg");
   var settings=new H1RangeWarning{enabled=true,mode=1};settings.conversion.rate=133;
   int previous=reads;
   buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
@@ -281,6 +287,10 @@ public class Fixture {
   settings.enabled=true;previous=reads;
   buildForNotification(analysis,true,filter.entryH1Range,settings,ref warning);
   Check(reads==previous+1 && warning.status=="WARN","disabled filter does not disable warning");
+  Check(!filter.allowH1(ref reason) && reason=="H1_RANGE_REJECTED","H1 independent of M1 switch");
+  filter.ZZE_H1_H1_RANGE_FILTER_ENABLED=false;
+  Check(filter.allowH1(ref reason) && reason=="" && !filter.entryH1Range.enabled,"H1 off clears previous rejection");
+  filter.ZZE_H1_H1_RANGE_FILTER_ENABLED=true;
   Check(!filter.allowM5(ref reason) && reason=="H1_RANGE_REJECTED","M5 independent of M1 switch");
   filter.ZZE_M5_H1_RANGE_FILTER_ENABLED=false;
   Check(filter.allowM5(ref reason) && reason=="","M5 disabled");
@@ -290,7 +300,7 @@ public class Fixture {
   filter.ZZE_M1_H1_RANGE_FILTER_ENABLED=true;
   filter.ZZE_M1_H1_RANGE_FILTER_MODE=3;Check(filter.allow(ref reason),"P90 allows 250 pips");
   filter.ZZE_M1_H1_RANGE_FILTER_MODE=1;filter.isBuy=false;
-  Check(filter.allow(ref reason) && filter.allowM5(ref reason) && filter.allowM15(ref reason),"opposite direction remains eligible");
+  Check(filter.allow(ref reason) && filter.allowM5(ref reason) && filter.allowM15(ref reason) && filter.allowH1(ref reason),"opposite direction remains eligible");
   filter.isBuy=true;
   build(analysis,true,100,true,rate,warning,2);
   Check(warning.status=="WARN" && warning.pips==250 && warning.threshold==238.2 && warning.sampleCount==194,"parent 1 uses entire 250-pip range, not 7.7-pip last point");
@@ -301,20 +311,20 @@ public class Fixture {
   warning.pips=165.199;warning.evaluate();Check(warning.status=="CLEAR","comparison does not round live value");
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="CLEAR","opposite direction");
   foreach(var point in analysis.h1.wave.zigZagPointList.values)point.rate=300-point.rate;
-  filter.isBuy=false;Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason),"sell parent rejected");filter.isBuy=true;
+  filter.isBuy=false;Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason) && !filter.allowH1(ref reason),"sell parent rejected");filter.isBuy=true;
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="WARN" && warning.waveDirection==-1,"sell parent direction");
   analysis.h1.wave=Make(new int[]{0,1,2,3,3,3},new double[]{100,101,100.5,102,101.5,103.5});
   build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==3 && warning.pips==300 && warning.threshold==284.7 && warning.status=="WARN","parent 3 matching statistics");
   analysis.h1.wave=Make(new int[]{0,1,2,3,4,5},new double[]{100,101,100.5,103,102,105});
   build(analysis,true,100,true,rate,warning,2);Check(warning.parentWaveIndex==5 && warning.threshold==251.0 && warning.status=="WARN","parent 5 matching statistics");
   analysis.h1.wave.point.rate=104.00;
-  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason) && reason=="H1_RANGE_REJECTED","200 pips between P50 and P75 rejected");
+  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason) && !filter.allowH1(ref reason) && reason=="H1_RANGE_REJECTED","200 pips between P50 and P75 rejected");
   analysis.h1.wave.point.rate=103.427;
-  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason),"142.7 pips above P50 rejected");
+  Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason) && !filter.allowH1(ref reason),"142.7 pips above P50 rejected");
   analysis.h1.wave.point.rate=103.425;
-  Check(filter.allow(ref reason) && reason=="" && filter.allowM5(ref reason) && filter.allowM15(ref reason),"142.5 pips below P50 allowed");
+  Check(filter.allow(ref reason) && reason=="" && filter.allowM5(ref reason) && filter.allowM15(ref reason) && filter.allowH1(ref reason),"142.5 pips below P50 allowed");
   analysis.h1.wave=Make(new int[]{1,2},new double[]{103,100});
-  Check(filter.allow(ref reason) && filter.unknown==0 && filter.allowM5(ref reason) && filter.allowM15(ref reason),"out of scope does not log a data failure");
+  Check(filter.allow(ref reason) && filter.unknown==0 && filter.allowM5(ref reason) && filter.allowM15(ref reason) && filter.allowH1(ref reason),"out of scope does not log a data failure");
   build(analysis,true,100,false,rate,warning,2);Check(warning.status=="NOT_APPLICABLE" && warning.flag()==-1,"corrective parent excluded");
   analysis.h1.wave=Make(new int[]{1,3},new double[]{100,103});
   build(analysis,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && !warning.hasPips,"missing boundary not replaced with last leg");
@@ -327,6 +337,7 @@ public class Fixture {
   Check(filter.allow(ref reason) && filter.unknown==1 && reason=="","unknown statistics allow and log");
   Check(filter.allowM5(ref reason) && filter.unknown==2 && reason=="","M5 unknown statistics allow and log");
   Check(filter.allowM15(ref reason) && filter.unknown==3 && reason=="","M15 unknown statistics allow and log");
+  Check(filter.allowH1(ref reason) && filter.unknown==4 && reason=="","H1 unknown statistics allow and log");
   build(analysis,false,100,true,rate,warning,2);Check(warning.status=="OFF","disabled statistics");
   build(null,true,100,true,rate,warning,2);Check(warning.status=="UNKNOWN" && warning.parentWaveIndex==-1,"missing analysis clears old data");
   return "PASS";

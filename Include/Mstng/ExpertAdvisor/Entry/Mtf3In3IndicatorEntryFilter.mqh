@@ -16,7 +16,8 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 通常版M1・M5・M15とMonitorのシグナル成立前のEMA200確認と、初回成立後の値幅制限を共有する。
+ * 通常版M1・M5・M15とMonitorでシグナル成立前のEMA200確認を共有する。
+ * 初回成立後のH1親波の値幅制限は通常版H1でも共有する。
  * 回数管理や波動の再分析は行わない。
  */
 class Mtf3In3IndicatorEntryFilter {

@@ -80,6 +80,9 @@ public class ExpertAdvisorMTF_3in3 {
 public class ExpertAdvisorMtf3In3H1 : ExpertAdvisorMTF_3in3 {
     public ExpertAdvisorMtf3In3H1(MarketContext context,params object[] args) : base(context,args) {}
 }
+public class ExpertAdvisorMtf3In3H1Indicator : ExpertAdvisorMtf3In3H1 {
+    public ExpertAdvisorMtf3In3H1Indicator(MarketContext context,ExpertAdvisorMtf3In3Config config) : base(context,config) {}
+}
 public class ExpertAdvisorMtf3In3M15 : ExpertAdvisorMTF_3in3 {
     public ExpertAdvisorMtf3In3M15(MarketContext context,params object[] args) : base(context,args) {}
 }
@@ -190,7 +193,7 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
         if callers:
             # Only the normal indicator config has this switch. The fixture shares its config stub with the factory.
             header = "public class ExpertAdvisorMtf3In3Config : MqlApi {"
-            source = source.replace(header, header + "\n    public bool m15D1ToM15EntryPolicyEnabled;")
+            source = source.replace(header, header + "\n    public bool m15D1ToM15EntryPolicyEnabled,h1D1ToH1EntryPolicyEnabled;")
             source += caller_fixture()
         source += SETUP + "public static string Run() {\n" + body
         source += '\nreturn "PASS "+checks+" factory assertions"; } }\n'
@@ -250,7 +253,12 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
                 ExpertAdvisorMtf3In3Config input=Config(mask),expected=Config(mask);
                 expected.isDrawArrow=true;expected.m1M5AndM1WavePolicyEnabled=frame==PERIOD_M1;
                 input.m15D1ToM15EntryPolicyEnabled=frame==PERIOD_M15;
-                if(frame==PERIOD_M15) {
+                input.h1D1ToH1EntryPolicyEnabled=frame==PERIOD_H1;
+                if(frame==PERIOD_H1) {
+                    CheckArgs(normal.Run(context,input),"ExpertAdvisorMtf3In3H1Indicator",context,input);
+                    Check(ExpertAdvisorMtf3In3Factory.create(context,input).GetType()==typeof(ExpertAdvisorMtf3In3H1),"EA H1 remains legacy");
+                    Check(list.Run(context,input).GetType()==typeof(ExpertAdvisorMtf3In3H1),"List H1 remains legacy");
+                } else if(frame==PERIOD_M15) {
                     CheckArgs(normal.Run(context,input),"ExpertAdvisorMtf3In3M15Indicator",context,input);
                     Check(ExpertAdvisorMtf3In3Factory.create(context,input).GetType()==typeof(ExpertAdvisorMtf3In3M15),"EA M15 remains legacy");
                     Check(list.Run(context,input).GetType()==typeof(ExpertAdvisorMtf3In3M15),"List M15 remains legacy");

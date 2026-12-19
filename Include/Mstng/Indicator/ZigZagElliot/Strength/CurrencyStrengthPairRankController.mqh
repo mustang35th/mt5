@@ -53,6 +53,7 @@ public:
         this.destroy();
 
         this.marketContext = fromMarketContext;
+        this.longMediumOnly = fromConfig.h1D1ToH1EntryPolicyEnabled && fromMarketContext.timeFrame == PERIOD_H1;
         this.gapRequirements.initialize(fromConfig, this.marketContext.timeFrame);
 
         CurrencyStrengthReadSettings settings;
@@ -102,11 +103,15 @@ public:
 
     /**
      * 最新の取得結果が対象M5と一致するか確認する。進捗表示のための順位配列の複製を避ける。
-     * 通常版M1は中短期を確認し、それ以外は両期間を確認する。
+     * 通常版H1は長中期、M1は中短期、それ以外は両期間を確認する。
      */
     bool hasExactEntryRanks() const {
         if (this.marketContext.timeFrame == PERIOD_M1) {
             return this.executionInfo.isExactMediumShortM5Bar();
+        }
+
+        if (this.longMediumOnly) {
+            return this.executionInfo.isExactLongMediumM5Bar();
         }
 
         return this.executionInfo.isExactM5Bar();
@@ -168,6 +173,9 @@ private:
     /** 市場コンテキスト。 */
     MarketContext marketContext;
 
+    /** 通常版H1の長中期順位だけを必須にする場合true。 */
+    bool longMediumOnly;
+
     /** 順位パネルの表示制御。 */
     CurrencyStrengthRankPresenter presenter;
 
@@ -199,7 +207,7 @@ private:
         datetime executionTime = this.resolveExecutionTime();
 
         return this.providers.getExecutionInfoProvider().load(this.marketContext, executionTime,
-            this.executionInfo, this.marketContext.timeFrame == PERIOD_M1);
+            this.executionInfo, this.marketContext.timeFrame == PERIOD_M1, this.longMediumOnly);
     }
 
     /**
@@ -214,6 +222,7 @@ private:
      * 全状態を初期値へ戻す。
      */
     void resetState() {
+        this.longMediumOnly = false;
         this.gapRequirements.reset();
         this.executionInfo.reset();
     }

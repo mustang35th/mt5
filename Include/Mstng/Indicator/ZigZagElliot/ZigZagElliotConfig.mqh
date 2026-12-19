@@ -111,10 +111,13 @@ public:
     /** M1でD1・M5の元方向一致を必須にし、H4・H1・M15の逆方向1足を補正する場合true。 */
     bool m1DirectionCorrectionEnabled;
 
-    /** 通常版H1でMN1方向とW1 EMA200の両方を必須にする場合true。 */
+    /** 通常版H1でD1～H1の方向とH1の主波（1・3）を判定する。 */
+    bool h1D1ToH1EntryPolicyEnabled;
+
+    /** 従来条件でMN1方向とW1 EMA200の両方を必須にする場合true。 */
     bool h1Mn1AndW1Ema200Required;
 
-    /** H1・M15エントリーでH4の波番号と第5波構造を制限する場合true。 */
+    /** H4の波番号を制限する場合true。従来条件では第5波の構造も確認する。 */
     bool h1H4WaveRestrictionEnabled;
 
     /** 通常版M5でMN1方向とW1 EMA200の両方を必須にする場合true。 */
@@ -356,6 +359,7 @@ private:
     void initializeEntryDefaults() {
         this.h1DirectionCorrectionEnabled = false;
         this.m1DirectionCorrectionEnabled = false;
+        this.h1D1ToH1EntryPolicyEnabled = false;
         this.h1Mn1AndW1Ema200Required = false;
         this.h1H4WaveRestrictionEnabled = true;
         this.m5Mn1AndW1Ema200Required = false;

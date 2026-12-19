@@ -87,6 +87,10 @@ private:
      * H1ではH4波動制限の解除を方向補正より優先する。
      */
     static string resolveH1Version(const ZigZagElliotConfig &fromConfig, const string fromDefault) {
+        if (fromConfig.h1D1ToH1EntryPolicyEnabled) {
+            return "MTF3IN3_H1_D1_WAVE_EMA_H4_H1_H1_RANGE_WAVES13_V52";
+        }
+
         if (!fromConfig.h1H4WaveRestrictionEnabled) {
             return "MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19";
         }

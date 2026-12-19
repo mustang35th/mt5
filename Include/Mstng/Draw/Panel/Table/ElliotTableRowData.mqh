@@ -27,7 +27,10 @@ struct ElliotTableRowData {
     /** 最新点の副次波番号。ラベルだけを保持する保存データは-1。 */
     int subWaveIndex;
 
-    /** 表示中のH1副次波に対する注意文。対象外は空文字。 */
+    /** H1エントリー用のH4親値幅注意。対象外は空文字。 */
+    string parentRangeWarningText;
+
+    /** 表示中のH1・H4副次波に対する注意文。対象外は空文字。 */
     string subWaveWarningText;
 
     /** 再分析前の主波ラベル。 */
@@ -163,6 +166,7 @@ struct ElliotTableRowData {
         this.mainWave = "";
         this.subWave = "";
         this.subWaveIndex = -1;
+        this.parentRangeWarningText = "";
         this.subWaveWarningText = "";
         this.originalWave = "";
         this.isUptrend = -1;

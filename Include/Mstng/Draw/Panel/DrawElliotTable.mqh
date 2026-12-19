@@ -314,6 +314,10 @@ private:
                     text += " JPY:" + jpyCellText(fromLayout);
                     tooltip = tooltip + "\n" + text + "\n" + fromLayout.jpyPipsTooltip;
                 }
+                if (i == 4 && StringLen(fromRow.parentRangeWarningText) > 0) {
+                    textColor = clrYellow;
+                    tooltip = fromRow.parentRangeWarningText + "\n" + tooltip;
+                }
                 if (i == 4 && StringLen(fromRow.subWaveWarningText) > 0) {
                     textColor = clrOrange;
                     tooltip = fromRow.subWaveWarningText + "\n" + tooltip;
@@ -388,6 +392,11 @@ private:
                         textColor = fromPalette.downColor;
                     }
                 }
+            }
+
+            if (!fromHeader && i == 2 && StringLen(fromRow.parentRangeWarningText) > 0) {
+                textColor = clrYellow;
+                tooltip = fromRow.parentRangeWarningText + "\n" + tooltip;
             }
 
             int positionX = fromLayout.originX + fromLayout.parentColumnXs[i];
@@ -561,6 +570,12 @@ private:
                     text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
                     tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, column, fromDigits);
                 }
+            }
+
+            if (!fromHeader && column == ELLIOT_COL_PIPS && StringLen(fromRow.subWave) == 0
+                    && StringLen(fromRow.parentRangeWarningText) > 0) {
+                textColor = clrYellow;
+                tooltip = fromRow.parentRangeWarningText + "\n" + tooltip;
             }
 
             if (!fromHeader && column == ELLIOT_COL_SUB && StringLen(fromRow.subWaveWarningText) > 0) {

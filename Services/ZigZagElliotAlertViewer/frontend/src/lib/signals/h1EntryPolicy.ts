@@ -34,6 +34,15 @@ export function isH1H4WaveRestrictionDisabled(
   return fromTimeFrame === "H1" && isH4WaveRestrictionDisabled(fromTimeFrame, fromInputText);
 }
 
+/** 保存時のH1主波条件が明記されたRunだけ第5波を除外します。 */
+export function isH1MainWaveLimitedToOneOrThree(
+  fromTimeFrame: unknown,
+  fromInputText: unknown,
+): boolean {
+  return fromTimeFrame === "H1"
+    && hasUniqueSavedSetting(fromInputText, "h1MainWaveCondition", "H1_1_OR_3");
+}
+
 /** M15の解除RunでH4 FE上限も明示的に0.0と保存されている場合だけ対象外とします。 */
 export function isM15H4FeLimitDisabled(
   fromTimeFrame: unknown,

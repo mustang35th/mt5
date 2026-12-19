@@ -36,6 +36,12 @@ const bool ZZE_M15_H1_RANGE_FILTER_ENABLED = true;
 /** 通常版M15のENTRY・パネル・メールで共有する銘柄・親波番号別の閾値。 */
 const H1RangeWarningMode ZZE_M15_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P50;
 
+/** 通常版H1の初回シグナルで、同方向のH1親波の値幅を制限する。 */
+const bool ZZE_H1_H1_RANGE_FILTER_ENABLED = true;
+
+/** 通常版H1のENTRY・波動パネル・保存に使う銘柄・親波番号別の閾値。 */
+const H1RangeWarningMode ZZE_H1_H1_RANGE_FILTER_MODE = H1_RANGE_WARNING_P50;
+
 /**
  * 通常版の売買判定とRun保存で共有する、時間足ごとのエントリー条件。
  * Monitorは通常版M1と同じ設定を使用する。
@@ -64,6 +70,9 @@ struct ZigZagElliotEntryPolicy {
                 break;
             case PERIOD_M15:
                 this.loadM15();
+                break;
+            case PERIOD_H1:
+                this.loadH1();
                 break;
             default:
                 return false;
@@ -97,6 +106,15 @@ struct ZigZagElliotEntryPolicy {
         this.requireH4Ema200 = ZZE_M15_H4_EMA200_FILTER_ENABLED;
         this.limitH1Range = ZZE_M15_H1_RANGE_FILTER_ENABLED;
         this.rangeMode = ZZE_M15_H1_RANGE_FILTER_MODE;
+    }
+
+    /**
+     * 通常版H1ではH4・H1の実測EMA200を確認し、初回成立後にH1親波の値幅を判定する。
+     */
+    void loadH1() {
+        this.requireH4Ema200 = true;
+        this.limitH1Range = ZZE_H1_H1_RANGE_FILTER_ENABLED;
+        this.rangeMode = ZZE_H1_H1_RANGE_FILTER_MODE;
     }
 };
 

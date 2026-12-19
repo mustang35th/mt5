@@ -5,7 +5,11 @@ import type {
 } from "../../api/types";
 import { evaluateCurrencyStrengthSnapshot } from "../../lib/signals/currencyStrengthSnapshot";
 import { formatNumber, formatSignedNumber } from "../../lib/format/format";
-import { H4_WAVE_UNRESTRICTED_DESCRIPTION, isH1H4WaveRestrictionDisabled } from "../../lib/signals/h1EntryPolicy";
+import {
+  H4_WAVE_UNRESTRICTED_DESCRIPTION,
+  isH1H4WaveRestrictionDisabled,
+  isH1MainWaveLimitedToOneOrThree,
+} from "../../lib/signals/h1EntryPolicy";
 
 export type H1EntryCheckStatus = "OK" | "NG" | "参考" | "対象外" | "不明";
 
@@ -49,8 +53,6 @@ type H1Ema200ConfirmationMode =
   | "H1_ONLY"
   | "H1_AND_H4_REQUIRED"
   | "H1_AND_H4_AND_D1_REQUIRED";
-
-const ENTRY_WAVE_LABELS = new Set(["1", "3", "5"]);
 
 /** 保存形式のキー・値が完全一致する単一設定だけを採用します。 */
 function savedEma200ConfirmationMode(
@@ -438,7 +440,11 @@ function buildAdditionalDirectionItem(
 function buildElliottItem(
   fromH1: EntryCheckTimeFrame | undefined,
   fromSavedDecision: AlertDetail | null | undefined,
+  fromSavedRunInputText: string | null | undefined,
 ): H1EntryCheckItem {
+  const labels = isH1MainWaveLimitedToOneOrThree(fromSavedDecision?.time_frame_text, fromSavedRunInputText)
+    ? ["1", "3"] : ["1", "3", "5"];
+  const expected = `最新ラベルが${labels.join("・")}`;
   const label = String(fromH1?.latest_elliot_label ?? "").trim();
   if (
     fromSavedDecision
@@ -449,7 +455,7 @@ function buildElliottItem(
       "Judge",
       "H1 Elliott",
       label ? `wave ${label}` : `wave ${fromSavedDecision.current_elliot_label || "記録なし"}`,
-      "最新ラベルが1・3・5（保存判定）",
+      `${expected}（保存判定）`,
       fromSavedDecision.is_entry_wave,
     );
   }
@@ -459,7 +465,7 @@ function buildElliottItem(
       "Judge",
       "H1 Elliott",
       "記録なし",
-      "最新ラベルが1・3・5",
+      expected,
       null,
     );
   }
@@ -468,8 +474,8 @@ function buildElliottItem(
     "Judge",
     "H1 Elliott",
     `wave ${label}`,
-    "最新ラベルが1・3・5（Entry時も再確認）",
-    ENTRY_WAVE_LABELS.has(label),
+    `${expected}（Entry時も再確認）`,
+    labels.includes(label),
   );
 }
 
@@ -877,7 +883,7 @@ export function buildH1EntryCheckSnapshot(
     buildWaveDirectionItem(h1, h1Direction),
     buildRequiredDirectionItem(d1, h4, h1, h1Direction),
     buildAdditionalDirectionItem(mn1, w1, fromSavedDecision),
-    buildElliottItem(h1, fromSavedDecision),
+    buildElliottItem(h1, fromSavedDecision, fromSavedRunInputText),
     buildGmmaItem(
       "h1_gmma_trend",
       "H1 GMMA trend",

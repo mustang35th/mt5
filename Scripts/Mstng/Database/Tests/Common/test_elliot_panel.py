@@ -385,6 +385,12 @@ public class ElliotPanelRangeReference : MqlApi {
     }
 }
 public class ElliotPanelH4RangeReference : MqlApi {
+    const double EMPTY_VALUE=2147483647;
+    static bool MathIsValidNumber(double value) { return !Double.IsNaN(value) && !Double.IsInfinity(value); }
+    static double StringToDouble(string value) { return double.Parse(value,CultureInfo.InvariantCulture); }
+    public static string warningText(ElliotTableRowData fromRow,ElliotWaveStatistics fromStatistics) {
+''' + syntax(method(h4, "warningText")) + r'''
+    }
     public static void fill(ElliotTableRowData fromRow,ElliotWaveStatistics fromStatistics,
         string fromSource,ref string[] fromLabels,ref string fromTooltip) {
 ''' + delegate + "}\n}\n"
@@ -456,6 +462,7 @@ def panel_fixture():
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
     body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
+    body = body.replace("ElliotWaveStatistics h4WarningStatistics;", "ElliotWaveStatistics h4WarningStatistics=new ElliotWaveStatistics();")
     resolver = drawing_fixture("ElliotPanelDisplayDataResolver")
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
@@ -564,7 +571,18 @@ class ElliotPanelViewTests(unittest.TestCase):
             Check(tip.Contains("vi（第6波）") && tip.Contains("v超") && tip.Contains("ENTRY制限なし"),"tooltip");
         }
         live.sourceTimeFrame=PERIOD_H1;panel.updateLive(live);
-        Check(!Text("Panel-Metadata").Contains("副次波注意"),"H1 entry excluded");
+        Check(!Text("Panel-Metadata").Contains("H1副次波注意"),"H1 entry excludes H1 warning");
+        var h4=live.frames[3].row;
+        Check(Text("Panel-Metadata").StartsWith("H4副次波注意：3.vii"),"H1 entry monitors H4");
+        h4.hasParentWave=true;h4.parentWaveIndex=3;h4.parentPipsDiff=329.9;panel.updateLive(live);
+        Check(Text("Panel-Metadata").StartsWith("H4副次波注意：3.vii / H4値幅注意"),"both H4 warnings at P50");
+        h4.parentPipsDiff=329.89;h4.subWave="v";h4.subWaveIndex=5;panel.updateLive(live);
+        Check(!Text("Panel-Metadata").Contains("H4"),"below both H4 thresholds");
+        h4.parentPipsDiff=340;h4.subWave="";panel.updateLive(live);
+        Check(Text("Panel-Metadata").StartsWith("H4値幅注意"),"parent without subwave");
+        h4.hasParentWave=false;panel.updateLive(live);
+        Check(!Text("Panel-Metadata").Contains("H4"),"no fabricated range");
+        h4.hasParentWave=true;h4.subWave="vii";h4.subWaveIndex=7;
         live.sourceTimeFrame=PERIOD_M5;row.hasData=false;panel.updateLive(live);
         Check(!Text("Panel-Metadata").Contains("副次波注意"),"no data");
         row.hasData=true;row.subWave="";row.subWaveIndex=0;panel.updateLive(live);

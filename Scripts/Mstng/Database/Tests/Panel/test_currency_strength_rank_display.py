@@ -63,7 +63,8 @@ public class Rank {
 }
 public class CurrencyStrengthExecutionInfo {
  public Rank pairRankInfo = new Rank();
- public bool exactBoth,exactMediumShort;
+ public bool exactBoth,exactMediumShort,exactLongMedium;
+ public bool isExactLongMediumM5Bar(){return exactLongMedium;}
  public bool isExactM5Bar(){return exactBoth;}
  public bool isExactMediumShortM5Bar(){return exactMediumShort;}
  public void reset(){targetM5BarTime=0;}
@@ -101,11 +102,11 @@ public class Fixture {
  Fixture presenter {get{return this;}}
  int calls,answer=3;
  long now=1250;
- bool m1;
+ bool m1,longMediumOnly,h1;
  long TimeCurrent(){return now;}
  long iTime(string symbol,int frame,int shift){return 900;}
- int load(Market context,long time,CurrencyStrengthExecutionInfo info,bool useM1){
-  calls++;info.targetM5BarTime=time;m1=useM1;return answer;
+ int load(Market context,long time,CurrencyStrengthExecutionInfo info,bool useM1,bool useH1){
+  calls++;info.targetM5BarTime=time;m1=useM1;h1=useH1;return answer;
  }
  int loaded;
  void load(CurrencyStrengthExecutionInfo info, params CurrencyStrengthRankGapDirectionInfo[] results){
@@ -148,6 +149,13 @@ public class Fixture {
   executionInfoProvider=gapDirectionProvider=this;
   executionInfo.exactMediumShort=true;
   if(!hasExactEntryRanks())throw new Exception("M1 only needs medium-short");
+  marketContext.timeFrame=16385;longMediumOnly=true;
+  if(hasExactEntryRanks())throw new Exception("H1 needs long-medium");
+  executionInfo.exactLongMedium=true;
+  if(!hasExactEntryRanks())throw new Exception("H1 ready without both");
+  loadExecutionInfo();
+  if(!h1 || m1)throw new Exception("H1 request mode");
+  calls=0;longMediumOnly=false;
   marketContext.timeFrame=5;
   if(hasExactEntryRanks())throw new Exception("M5 needs both");
   executionInfo.exactBoth=true;

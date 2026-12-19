@@ -65,7 +65,7 @@ public struct CurrencyStrengthExecutionInfo {
  public Pair pairRankInfo;public Rank[] currencyRankInfos;
  public void reset(){this=new CurrencyStrengthExecutionInfo();currencyRankInfos=new Rank[8];}
 '''
-        for name in ('hasAllCurrencyRanks', 'hasValidRanks', 'hasValidMediumShortRanks', 'isAvailable', 'isExactM5Bar', 'isExactMediumShortM5Bar'):
+        for name in ('hasAllCurrencyRanks', 'hasValidRanks', 'hasValidLongMediumRanks', 'isExactLongMediumM5Bar', 'hasValidMediumShortRanks', 'isAvailable', 'isExactM5Bar', 'isExactMediumShortM5Bar'):
             source += 'public bool ' + name + '(){' + body(STRENGTH / 'CurrencyStrengthExecutionInfo.mqh', name) + '}\n'
         source += ('public bool hasMediumShortRanksAt(long fromTargetM5BarTime){'
                    + body(STRENGTH / 'CurrencyStrengthExecutionInfo.mqh', 'hasMediumShortRanksAt') + '}')
@@ -92,7 +92,7 @@ public class Provider : Api {
  }
 '''
         for name, signature in (
-            ('load', 'int load(MarketContext fromMarketContext,long fromExecutionTime,ref CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false)'),
+            ('load', 'int load(MarketContext fromMarketContext,long fromExecutionTime,ref CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false,bool fromLongMediumOnly=false)'),
             ('copyCachedPair', 'bool copyCachedPair(string fromSymbolName,string fromBaseCurrency,string fromQuoteCurrency,ref CurrencyStrengthExecutionInfo fromInfo)'),
             ('canUseCache', 'bool canUseCache(string fromCacheKey,bool fromRuntimeTester)'),
             ('createCacheKey', 'string createCacheKey(string fromSymbolName,long fromTargetM5BarTime,bool fromRuntimeTester,string fromSourceServer,long fromSourceLogin,string fromCalculationVersion)'),

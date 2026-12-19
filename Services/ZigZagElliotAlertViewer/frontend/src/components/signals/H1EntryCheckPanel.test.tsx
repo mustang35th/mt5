@@ -57,6 +57,27 @@ function item(
 }
 
 describe("buildH1EntryCheckSnapshot", () => {
+  it("limits H1 to waves 1 and 3 only for an explicit saved main wave rule", () => {
+    const input = "h1H4WaveRestrictionEnabled=false|h1MainWaveCondition=H1_1_OR_3";
+    const decision = { time_frame_text: "H1" } as AlertDetail;
+    const frames = [timeFrame("H1", { latest_elliot_label: "5" })];
+    const check = (settings: string, saved: AlertDetail | null = decision) => item(
+      buildH1EntryCheckSnapshot(frames, 1, saved, settings).items, "h1_elliott_wave",
+    );
+    expect(check(input)).toMatchObject({ status: "NG", expected: "最新ラベルが1・3（Entry時も再確認）" });
+    expect(check(input, { ...decision, is_entry_wave: true })).toMatchObject({
+      status: "OK", expected: "最新ラベルが1・3（保存判定）",
+    });
+    expect(check("h1H4WaveRestrictionEnabled=false").status).toBe("OK");
+    expect(check(`${input}|${input}`).status).toBe("OK");
+    expect(check(input, null).status).toBe("OK");
+    expect(check(input, { ...decision, time_frame_text: "M5" }).status).toBe("OK");
+    for (const label of ["1", "3"]) {
+      frames[0] = timeFrame("H1", { latest_elliot_label: label });
+      expect(check(input).status).toBe("OK");
+    }
+  });
+
   it("marks unrestricted H4 waves as reference without changing H1 or the saved result", () => {
     const timeFrames = passingBuyTimeFrames().map((frame) => (
       frame.time_frame_text === "H4" ? { ...frame, latest_elliot_label: "2" } : frame

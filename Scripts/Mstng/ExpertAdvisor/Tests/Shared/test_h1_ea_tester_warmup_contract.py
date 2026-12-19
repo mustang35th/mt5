@@ -655,14 +655,15 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertLess(apply.index("fromConfig.applyH1EntryPolicy();"), apply.index("applyStrengthFilter("))
                     wave = re.sub(r"\s+", "", code_only(method(policy, "applyWaveSettings")))
                     for assignment in (
-                        "h1Mn1AndW1Ema200Required=fromTimeFrame==PERIOD_H1",
+                        "h1D1ToH1EntryPolicyEnabled=fromTimeFrame==PERIOD_H1",
+                        "h1Mn1AndW1Ema200Required=false",
                         "m15D1ToM15EntryPolicyEnabled=fromTimeFrame==PERIOD_M15",
-                        "h1H4WaveRestrictionEnabled=!fromConfig.h1Mn1AndW1Ema200Required&&!fromConfig.m15D1ToM15EntryPolicyEnabled",
+                        "h1H4WaveRestrictionEnabled=!fromConfig.h1D1ToH1EntryPolicyEnabled&&!fromConfig.m15D1ToM15EntryPolicyEnabled",
                         "m5Mn1AndW1Ema200Required=false",
                         "m5D1ToM5EntryPolicyEnabled=fromTimeFrame==PERIOD_M5",
                     ):
                         self.assertIn("fromConfig." + assignment + ";", wave)
-                    self.assertIn("if(fromConfig.m15D1ToM15EntryPolicyEnabled){"
+                    self.assertIn("if(fromConfig.h1D1ToH1EntryPolicyEnabled||fromConfig.m15D1ToM15EntryPolicyEnabled){"
                                   "fromConfig.h1W1ConfirmationMode=H1_W1_CONFIRMATION_OFF;"
                                   "fromConfig.h1DirectionAlignmentMode=H1_DIRECTION_ALIGNMENT_D1_TO_H1;"
                                   "fromConfig.h1Ema200ConfirmationMode=H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED;}", apply)

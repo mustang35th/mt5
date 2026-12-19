@@ -21,37 +21,42 @@
  * ・EMA200の「方向一致」は既存のEMA200判定値との一致を指す。方向不明・取得失敗は不可。
  * ・通貨強弱を条件に使う場合、有効かつ対象時刻に一致するDB順位が必要。
  *   買いの方向一致：基軸通貨が決済通貨より強い。売りは逆。同順位は一致としない。
- * ・H1値幅注意【初期ON】はM1・M5・M15でENTRYと同じ閾値を使う。注意をOFFにしてもENTRY制限は有効。
+ * ・H1値幅注意【初期ON】はM1・M5・M15・H1でENTRYと同じ閾値を使う。注意をOFFにしてもENTRY制限は有効。
  * ・通常版M1・M5の背景は準備（ZigZag・GMMA待ち）とENTRYを青／赤の濃淡で表示する。
  *   H1値幅制限による見送りだけは暗いオレンジ、その他の見送り・未成立は黒。
  *
  * ■ H1エントリー条件
  *
  * 【方向一致・補正】設定可能：補正ON
- * ・D1・H4のうち、元H1と逆方向の1足まで補正可能。
- * ・採用分析ではMN1・W1・D1・H4・H1がすべて同方向。
- * ・補正OFFでは、補正前から全5足の方向一致が必要。
+ * ・元H1を基準にD1・H4のうち逆方向の1足まで補正し、採用したD1・H4・H1の売買方向が一致。
+ * ・補正OFFでは元分析で一致が必要。MN1・W1は参考表示のみ。
  *
  * 【エリオット波動】固定
- * ・H1が第1波・第3波、または同じWaveの第3波に副次波がない有効な第5波。
+ * ・採用したD1・H1の波動方向も売買と一致。買いは▲、売りは▼。
+ * ・H1の主波は第1波・第3波のみ。副次波の有無・番号とD1・H4の波番号は制限しない。
  *
  * 【EMA200】固定
- * ・W1・D1・H4・H1のEMA200判定が売買方向と一致。
+ * ・H4・H1の実測EMA200方向が売買方向と一致。D1のEMA200方向・現在足とEMA200の距離は制限しない。
  *
  * 【GMMA】固定
  * ・H1のトレンド・クロス継続値が、買いは両方2以上、売りは両方-2以下。
  *
- * 【通貨強弱】設定可能：OFF
- * ・初期設定ではENTRY条件に使用しない。
+ * 【通貨強弱】設定可能：ON
+ * ・長中期だけを使用し、買いは基軸通貨が決済通貨より強いこと。売りは逆。
  *
  * 【ポイント・スプレッド】固定
- * ・最新ZigZagポイントの確定状態は条件に使用しない。スプレッド5pips以下。
+ * ・H1の最新ZigZagポイントが追加点ではないこと。スプレッド5pips以下。
  *
  * 【エントリー回数】固定
- * ・元H1の基準ポイント時刻・売買方向ごとの初回シグナルが対象。
+ * ・上記を満たした元H1の基準ポイント時刻・売買方向ごとの初回シグナルが対象。
  *
- * 【制限しない条件】
- * ・H4の波番号（有効な分析は必要）、現在足とEMA200の距離。
+ * 【H1値幅によるENTRY制限】H1用定数：ON／P50
+ * ・採用した同方向のH1親波（1・3）の区間全体を、銘柄・親波番号別の通常pipsで比較する。
+ * ・P50以上なら初回を消費してアラートを残し、ENTRYを見送る。保存時はH1_RANGE_REJECTEDを記録する。
+ * ・対象外・統計不明は制限しない。
+ *
+ * 【H4注意】固定
+ * ・H4親波の値幅が参考P50以上、または副次波がv超の場合は注意表示。ENTRYは制限しない。
  *
  * ■ M15エントリー条件
  *
@@ -258,8 +263,8 @@ input group "03a. H1値幅の注意"
 /** H1値幅が大きい同方向エントリーへ注意を表示する。成立条件は変更しない。 */
 input(name="H1値幅のエントリー注意") bool h1RangeWarningEnabled = true;
 
-/** M1・M5・M15以外の注意方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
-input(name="H1値幅注意の閾値方式（M1・M5・M15はENTRY連動）") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
+/** M1・M5・M15・H1以外の注意方式。統計は同じ銘柄・親波番号の通常pipsを使用する。 */
+input(name="H1値幅注意の閾値方式（M1・M5・M15・H1はENTRY連動）") H1RangeWarningMode h1RangeWarningMode = H1_RANGE_WARNING_P75;
 
 /** 検証用初期値。H1ポイント間値幅のJPY換算pips以上で注意する。 */
 input(name="H1値幅注意の固定閾値（固定方式のみ・JPY換算pips）") double h1RangeWarningJpyPips = 100.0;
@@ -269,9 +274,13 @@ input group "04. 通貨強弱"
 /** 通貨強弱を利用する場合true。 */
 input(name="通貨強弱を使用") bool currencyStrengthEnabled = true;
 
-/** M1・M5・M15以外で通貨強弱の方向一致をエントリー条件として使用する場合true。 */
-input(name="エントリー条件に使用（M1・M5・M15以外）")
+/** 専用設定のない時間足で通貨強弱の方向一致を使用する場合true。 */
+input(name="エントリー条件に使用（M1・M5・M15・H1以外）")
 bool currencyStrengthEntryFilterEnabled = false;
+
+/** 通常版H1で長中期の方向一致だけを使用する場合true。 */
+input(name="H1エントリー条件に使用（長中期の方向一致）")
+bool h1CurrencyStrengthEntryFilterEnabled = true;
 
 /** M1で中短期の方向一致だけをエントリー条件として使用する場合true。 */
 input(name="M1エントリー条件に使用（中短期の方向一致）")
@@ -405,7 +414,7 @@ input(name="LIVE補正DBファイル名") string m5ObservationCorrectionLiveFile
 ZigZagElliotController *gController = NULL;
 
 /**
- * M1・M5・M15のパネル、メール、保存用の注意閾値をENTRY判定と揃える。
+ * M1・M5・M15・H1のパネル、メール、保存用の注意閾値をENTRY判定と揃える。
  * その他の時間足では入力設定を使用する。
  */
 H1RangeWarningMode resolveH1RangeWarningMode(const ENUM_TIMEFRAMES fromTimeFrame) {
@@ -469,6 +478,10 @@ void applyEntrySettings(ZigZagElliotConfig &fromConfig) {
     fromConfig.h1DisplayWaveEntryLimitEnabled = h1DisplayWaveEntryLimitEnabled;
     fromConfig.currencyStrengthEnabled = currencyStrengthEnabled;
     fromConfig.currencyStrengthEntryFilterEnabled = currencyStrengthEntryFilterEnabled;
+    if (_Period == PERIOD_H1) {
+        fromConfig.currencyStrengthEntryFilterEnabled = h1CurrencyStrengthEntryFilterEnabled;
+    }
+
     fromConfig.m5LongMediumGapDirectionEnabled = m5LongMediumGapDirectionEnabled;
     fromConfig.m15LongMediumGapDirectionEnabled = m15LongMediumGapDirectionEnabled;
     fromConfig.m1CurrencyStrengthGapDirectionMode = m1CurrencyStrengthGapDirectionMode;

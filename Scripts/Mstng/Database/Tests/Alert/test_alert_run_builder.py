@@ -59,7 +59,7 @@ public class ZigZagElliotAnalysisProfile {
  public static string getAnalysisVersion(){return "ANALYSIS";}public static string createCanonicalText(){return "PROFILE";}public static string createHash(){return "SHA";}
 }
 public class Config {
- public bool m1DirectionCorrectionEnabled,h1DirectionCorrectionEnabled,h1H4WaveRestrictionEnabled=true,
+ public bool m1DirectionCorrectionEnabled,h1D1ToH1EntryPolicyEnabled,h1DirectionCorrectionEnabled,h1H4WaveRestrictionEnabled=true,
  m5Mn1AndW1Ema200Required,m5D1ToM5EntryPolicyEnabled,m15D1ToM15EntryPolicyEnabled,m15CurrencyEma200DistanceEnabled,m15LongMediumCurrencyStrengthEnabled,lm,ms;
  public bool isLongMediumGapDirectionEnabled(int frame){return lm;}public bool isMediumShortGapDirectionEnabled(int frame){return ms;}
 }
@@ -98,6 +98,9 @@ public class Fixture:MqlApi {
   config.lm=false;Builder.build(config,PERIOD_M1,0,run);Check(run.strategyVersion.EndsWith("_MS_GAP_CARRY"),"M1 medium short suffix");
   config.ms=false;config.h1DirectionCorrectionEnabled=true;config.h1H4WaveRestrictionEnabled=false;
   Builder.build(config,PERIOD_H1,0,run);Check(run.strategyVersion=="MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19","H1 priority");
+  config.h1D1ToH1EntryPolicyEnabled=true;config.h1H4WaveRestrictionEnabled=false;
+  Builder.build(config,PERIOD_H1,0,run);Check(run.strategyVersion=="MTF3IN3_H1_D1_WAVE_EMA_H4_H1_H1_RANGE_WAVES13_V52","H1 normal");
+  config.h1D1ToH1EntryPolicyEnabled=false;config.h1H4WaveRestrictionEnabled=false;
   config.m5Mn1AndW1Ema200Required=true;config.m5D1ToM5EntryPolicyEnabled=true;
   Builder.build(config,PERIOD_M5,0,run);Check(run.strategyVersion=="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47","M5 priority");
   config.m15CurrencyEma200DistanceEnabled=true;config.m15LongMediumCurrencyStrengthEnabled=true;config.lm=true;

@@ -20,7 +20,7 @@ def methods(path, signatures):
 
 
 def info_fixture():
-    names = ("hasValidRanks", "isAvailable", "isExactM5Bar", "hasValidMediumShortRanks", "isExactMediumShortM5Bar")
+    names = ("hasValidRanks", "hasValidLongMediumRanks", "isExactLongMediumM5Bar", "isAvailable", "isExactM5Bar", "hasValidMediumShortRanks", "isExactMediumShortM5Bar")
     result = r'''
 public class Pair {
  public string baseCurrency="USD",quoteCurrency="JPY";public long m5BarTime=3600,runId=1;
@@ -38,7 +38,7 @@ public class CurrencyStrengthExecutionInfo {
     result += methods(BASE / "Strength/CurrencyStrengthExecutionInfo.mqh",
                       [(name, "public bool " + name + "()") for name in names]
                       + [("hasMediumShortRanksAt", "public bool hasMediumShortRanksAt(long fromTargetM5BarTime)")]
-                      + [(name, "public bool " + name + "(bool fromIsBuy)") for name in ("isDirectionAligned", "isMediumShortDirectionAligned")]
+                      + [(name, "public bool " + name + "(bool fromIsBuy)") for name in ("isDirectionAligned", "isMediumShortDirectionAligned", "isLongMediumDirectionAligned")]
                       + [(name, "public int " + name + "()") for name in ("getLongMediumRankDifference", "getMediumShortRankDifference")])
     return result + "}\n"
 
@@ -70,7 +70,7 @@ public class Provider {
   queries++;result.status=1;result.pairRankInfo.baseLongMediumTermAverageRank=longRank;result.pairRankInfo.baseMediumShortTermAverageRank=shortRank;result.pairRankInfo.m5BarTime=time;
  }
  void loadLiveThenTester(long time,string server,long login,string baseCurrency,string quoteCurrency,CurrencyStrengthExecutionInfo result){throw new Exception("unexpected profile");}
- public int load(MarketContext fromMarketContext,long fromExecutionTime,CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false){
+ public int load(MarketContext fromMarketContext,long fromExecutionTime,CurrencyStrengthExecutionInfo fromInfo,bool fromMediumShortOnly=false,bool fromLongMediumOnly=false){
 ''' + body + r'''}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public static string Run(){
@@ -84,6 +84,17 @@ public class Provider {
   provider.shortRank=3;next=new CurrencyStrengthExecutionInfo();
   Check(provider.load(context,3900,next,true)==1 && next.hasMediumShortRanksAt(3900) && !next.hasMediumShortRanksAt(3600),"same M5 recovers without waiting for cache expiry");
   provider.longRank=1;next=new CurrencyStrengthExecutionInfo();Check(provider.load(context,4200,next,false)==1&&next.isAvailable(),"complete ranks retain old behavior");
+  provider.shortRank=0;var h1=new CurrencyStrengthExecutionInfo();
+  Check(provider.load(context,4200,h1,false,true)==1&&!h1.isAvailable()&&h1.isExactLongMediumM5Bar(),"H1 cache separate and only long-medium required");
+  Check(h1.isLongMediumDirectionAligned(true)&&!h1.isLongMediumDirectionAligned(false),"H1 BUY");
+  h1.pairRankInfo.baseLongMediumTermAverageRank=2;
+  Check(!h1.isLongMediumDirectionAligned(true)&&!h1.isLongMediumDirectionAligned(false),"ties blocked");
+  h1.pairRankInfo.baseLongMediumTermAverageRank=3;
+  Check(!h1.isLongMediumDirectionAligned(true)&&h1.isLongMediumDirectionAligned(false),"H1 SELL");
+  h1.pairRankInfo.m5BarTime=3900;Check(!h1.isLongMediumDirectionAligned(false),"stale ranks");
+  provider.longRank=0;Check(provider.load(context,4500,h1,false,true)==2,"missing H1 rank");
+  provider.longRank=1;Check(provider.load(context,4500,h1,false,true)==1&&h1.isExactLongMediumM5Bar(),"same bar recovery");
+  Check(provider.load(context,4500,h1,false)==2,"partial H1 never reused as both periods");
   return "PASS";
  }
 }

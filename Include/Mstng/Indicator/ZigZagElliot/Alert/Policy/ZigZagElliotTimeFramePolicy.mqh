@@ -17,7 +17,7 @@ class ZigZagElliotTimeFramePolicy {
 public:
     /**
      * 共通入力を設定した直後の新しい設定に、時間足固有の条件を反映する。
-     * M1・M5・M15以外は通貨強弱フィルターの共通入力を維持する。
+     * H1の通貨強弱は呼び出し元で指定した長中期の設定を維持する。
      */
     static void apply(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame,
             const bool fromM1Filter, const bool fromM5Filter, const bool fromM15Filter,
@@ -26,7 +26,7 @@ public:
         fromConfig.applyH1EntryPolicy();
 
         fromConfig.m15CurrencyEma200DistanceEnabled = false;
-        if (fromConfig.m15D1ToM15EntryPolicyEnabled) {
+        if (fromConfig.h1D1ToH1EntryPolicyEnabled || fromConfig.m15D1ToM15EntryPolicyEnabled) {
             fromConfig.h1W1ConfirmationMode = H1_W1_CONFIRMATION_OFF;
             fromConfig.h1DirectionAlignmentMode = H1_DIRECTION_ALIGNMENT_D1_TO_H1;
             fromConfig.h1Ema200ConfirmationMode = H1_EMA200_CONFIRMATION_H1_AND_H4_REQUIRED;
@@ -42,8 +42,10 @@ private:
      */
     static void applyWaveSettings(ZigZagElliotConfig &fromConfig, const ENUM_TIMEFRAMES fromTimeFrame) {
         fromConfig.m15D1ToM15EntryPolicyEnabled = fromTimeFrame == PERIOD_M15;
-        fromConfig.h1Mn1AndW1Ema200Required = fromTimeFrame == PERIOD_H1;
-        fromConfig.h1H4WaveRestrictionEnabled = !fromConfig.h1Mn1AndW1Ema200Required && !fromConfig.m15D1ToM15EntryPolicyEnabled;
+        fromConfig.h1D1ToH1EntryPolicyEnabled = fromTimeFrame == PERIOD_H1;
+        fromConfig.h1Mn1AndW1Ema200Required = false;
+        fromConfig.h1H4WaveRestrictionEnabled = !fromConfig.h1D1ToH1EntryPolicyEnabled
+            && !fromConfig.m15D1ToM15EntryPolicyEnabled;
         fromConfig.m5Mn1AndW1Ema200Required = false;
         fromConfig.m5D1ToM5EntryPolicyEnabled = fromTimeFrame == PERIOD_M5;
     }

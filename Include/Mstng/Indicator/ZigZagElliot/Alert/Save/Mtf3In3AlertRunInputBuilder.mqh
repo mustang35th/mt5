@@ -47,6 +47,9 @@ public:
         }
 
         appendH1Settings(inputText, fromConfig);
+        if (fromTimeFrame == PERIOD_H1 && fromConfig.h1D1ToH1EntryPolicyEnabled) {
+            appendH1IndicatorSettings(inputText, fromConfig);
+        }
 
         if (fromTimeFrame == PERIOD_M15) {
             appendM15Settings(inputText, fromConfig);
@@ -181,6 +184,28 @@ private:
             + getH1Ema200ConfirmationModeText(
                 fromConfig.h1Ema200ConfirmationMode
             );
+    }
+
+    /**
+     * 通常版H1の初回判定と、売買を制限しないH4注意を従来条件と区別して保存する。
+     */
+    static void appendH1IndicatorSettings(string &inputText, const ZigZagElliotConfig &fromConfig) {
+        ZigZagElliotEntryPolicy policy;
+        policy.loadH1();
+        inputText += "|h1D1ToH1EntryPolicyEnabled=true";
+        if (fromConfig.h1DirectionCorrectionEnabled) {
+            inputText += "|h1DirectionCorrectionCondition=D1_OR_H4_ONE";
+        }
+
+        inputText += "|h1MainWaveCondition=H1_1_OR_3";
+        inputText += "|h1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
+        inputText += "|h1ZigZagCondition=NOT_ADDED_BEFORE_COUNT";
+        inputText += "|h1GmmaCondition=H1_TREND_CROSS_2";
+        inputText += "|h1LongMediumStrengthCondition=DIRECTION_ONLY";
+        inputText += "|h1MediumShortStrengthCondition=NOT_REQUIRED";
+        inputText += getRangeFilterText("h1", policy.limitH1Range, policy.rangeMode);
+        inputText += "|h1H4RangeWarning=EXCLUDE_P50_REFERENCE_ONLY";
+        inputText += "|h1H4SubwaveWarning=ABOVE_V_REFERENCE_ONLY";
     }
 
     /**
