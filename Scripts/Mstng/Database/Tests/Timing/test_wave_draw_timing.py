@@ -195,22 +195,25 @@ public class Fixture {
         chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         redraw = method(chart, 'redraw')
-        self.assertLess(redraw.index('this.buildDrawOptions(options);'),
+        self.assertLess(redraw.index('this.displaySettings.buildDrawOptions(options, this.panelDisplay,'),
                         redraw.index('this.draw.drawAll(fromElliotAll, options, timing);'))
         init = method(chart, 'initialize')
         self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
         settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
         self.assertIn('this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()', method(settings, 'initialize'))
         self.assertEqual(method(settings, 'initializeButtons').count('this.infoRightDistance'), 3)
-        build = method(chart, 'buildDrawOptions')
+        self.assertIn("this.displaySettings.buildDrawOptions(options, this.panelDisplay, "
+                      "this.verticalFit.isLabelClampEnabled(), this.entryBackground.isEnabled());",
+                      " ".join(redraw.split()))
+        build = method(settings, 'buildDrawOptions')
         settings = {
-            'infoVisible': 'this.panelDisplay.shouldDrawTable()',
-            'clampVertical': 'this.verticalFit.isLabelClampEnabled()',
-            'simpleInfo': 'this.panelDisplay.isElliotInfoSimple()',
-            'higherTimeFrameCount': 'this.displaySettings.elliotHigherTimeFrameDisplayCount',
-            'drawBackground': '!this.entryBackground.isEnabled()',
-            'parentInfoVisible': 'this.displaySettings.elliotParentInfoVisible',
-            'parentDisplayRange': 'this.displaySettings.elliotParentDisplayRange',
+            'infoVisible': 'fromPanel.shouldDrawTable()',
+            'clampVertical': 'fromClampVertical',
+            'simpleInfo': 'fromPanel.isElliotInfoSimple()',
+            'higherTimeFrameCount': 'this.elliotHigherTimeFrameDisplayCount',
+            'drawBackground': '!fromEntryBackgroundEnabled',
+            'parentInfoVisible': 'this.elliotParentInfoVisible',
+            'parentDisplayRange': 'this.elliotParentDisplayRange',
         }
         for field, value in settings.items():
             self.assertIn(f'fromOptions.{field} = {value};', build)

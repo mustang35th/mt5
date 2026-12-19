@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
+#include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
 
@@ -53,6 +54,20 @@ public:
 
         this.elliotParentInfoVisible = fromParentInfoVisible;
         this.elliotParentDisplayRange = fromParentDisplayRange;
+    }
+
+    /**
+     * 分析後とチャート操作後の両方で、描画直前の表示状態から設定を組み立てる。
+     */
+    void buildDrawOptions(ElliotDrawOptions &fromOptions, ElliotPanelDisplayState &fromPanel,
+            const bool fromClampVertical, const bool fromEntryBackgroundEnabled) {
+        fromOptions.infoVisible = fromPanel.shouldDrawTable();
+        fromOptions.clampVertical = fromClampVertical;
+        fromOptions.simpleInfo = fromPanel.isElliotInfoSimple();
+        fromOptions.higherTimeFrameCount = this.elliotHigherTimeFrameDisplayCount;
+        fromOptions.drawBackground = !fromEntryBackgroundEnabled;
+        fromOptions.parentInfoVisible = this.elliotParentInfoVisible;
+        fromOptions.parentDisplayRange = this.elliotParentDisplayRange;
     }
 
     /**

@@ -13,6 +13,17 @@
 
 既存の見出しと本文は履歴として保持しています。今後の条件変更では現行仕様も更新し、検証結果には対象・実行日・確認方法を併記してください。
 
+## 通常版のイベント処理と描画設定（2026-12-19）
+
+| 処理 | 担当 | 維持する動作 |
+|---|---|---|
+| 初期化と終了 | [ZigZagElliotChartLifecycle](../../../Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotChartLifecycle.mqh) | 分析予約と判定状態を合わせてリセット。終了時は適用中の分析間隔を保持する。 |
+| LIVEの計測 | [ElliotUpdateDiagnostics](../../../Include/Mstng/Indicator/ZigZagElliot/Timing/ElliotUpdateDiagnostics.mqh) | 未処理足を観測し、イベント本体と診断ログ出力の所要時間を分けて記録する。 |
+| 保存M5観測 | [ZigZagElliotSavedDisplays](../../../Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotSavedDisplays.mqh) | スクロール中は通常更新を保留し、表示範囲が確定したら更新する。 |
+| 分析の補完 | [ElliotTimerAnalysis](../../../Include/Mstng/Indicator/ZigZagElliot/Schedule/ElliotTimerAnalysis.mqh) | タイマー遅延時に補完し、M1の初検出時は次回予定が判定期限に間に合わない場合に前倒しする。 |
+| 波動の再描画 | [ZigZagElliotChartEventController](../../../Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotChartEventController.mqh) | 画面変更と分析が重なり描画を保留した場合、分析失敗時に直前の波動を描き直し、固定表示を前面に戻す。 |
+| 描画オプション | [ElliotChartDisplaySettings](../../../Include/Mstng/Indicator/ZigZagElliot/Chart/ElliotChartDisplaySettings.mqh) | 上下FITの反映後にパネル・上位足・親波・背景の表示条件を設定する。 |
+
 ## 波動描画の遅延内訳（2026-12-12）
 
 通常版のツールボックス「エキスパート」で `WaveDrawDetail` を検索します。波動描画が1秒以上かかると、既存の `SLOW_TIMING` 行に `WaveDrawDetail` と `ElliotLabelDetail` が付きます。出力はチャートごとに最大60秒に1回です。テスターでは計測しません。
