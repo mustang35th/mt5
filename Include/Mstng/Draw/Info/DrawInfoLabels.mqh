@@ -9,6 +9,7 @@
 
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 右上情報欄の各ラベルに対応する差分描画用の管理番号。
@@ -45,6 +46,7 @@ public:
      * チャート上のラベルは残したまま、初回描画に備える。
      */
     DrawInfoLabels() {
+        this.throttleClockChecks = !Util::isStrategyTester();
         this.reset();
     }
 
@@ -99,7 +101,7 @@ public:
      * 情報ラベルを再利用し、表示文字と説明文をそれぞれ変更時だけ更新する。
      * 各ラベルの色・フォント・サイズ・座標は固定し、初回と再試行時だけ反映する。
      * 手動削除時は再作成し、設定に失敗した場合は次回に全属性を再試行する。
-     * 更新診断ラベルだけ、作成済みなら存在確認を5秒ごとに間引く。
+     * 通常チャートの時計と更新診断は、設定済みなら存在確認だけを5秒間隔にする。
      *
      * @param fromIndex 時計・銘柄・当日レートの項目名と値に対応するキャッシュ番号
      * @param fromObjectName 接頭辞を除いたラベル名
@@ -124,18 +126,21 @@ public:
         ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER,
         bool fromTimingEnabled = false
     ) {
-        string objectName = this.getInfoLabelObjectName(fromObjectName);
         bool checkExistence = true;
-        if (fromIndex == infoExecTime && fromTimingEnabled) {
+        if ((fromIndex == infoExecTime && fromTimingEnabled)
+                || (this.throttleClockChecks && this.isClockLabel(fromIndex))) {
             ulong currentTick = GetTickCount64();
             checkExistence = !this.infoLabelReady[fromIndex]
-                || currentTick < this.lastTimingLabelCheckTick
-                || currentTick - this.lastTimingLabelCheckTick >= 5000;
+                || currentTick < this.lastLabelCheckTicks[fromIndex]
+                || currentTick - this.lastLabelCheckTicks[fromIndex] >= 5000;
             if (checkExistence) {
-                this.lastTimingLabelCheckTick = currentTick;
+                this.lastLabelCheckTicks[fromIndex] = currentTick;
+            } else if (this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
+                return;
             }
         }
 
+        string objectName = this.getInfoLabelObjectName(fromObjectName);
         if (checkExistence && ObjectFind(0, objectName) < 0) {
             this.infoLabelReady[fromIndex] = false;
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
@@ -191,15 +196,26 @@ private:
     /** 情報ラベルへ最後に反映した説明文。 */
     string infoLabelTooltips[infoLabelCount];
 
-    /** 更新診断ラベルの存在を最後に確認した単調増加ミリ秒。 */
-    ulong lastTimingLabelCheckTick;
+    /** 通常チャートで時計の存在確認を間引く場合true。 */
+    bool throttleClockChecks;
+
+    /** 時計・更新診断のラベルごとの最終確認時刻（ミリ秒）。 */
+    ulong lastLabelCheckTicks[infoLabelCount];
 
     /**
-     * 各ラベルの反映履歴と更新診断の確認時刻を初期化する。
+     * 時計の値・項目名・サーバー時差と、診断開始前の実行時間を対象にする。
+     */
+    bool isClockLabel(const int fromIndex) {
+        return fromIndex == infoJst || fromIndex == infoServer || fromIndex == infoExecTime
+            || fromIndex == infoJstTitle || fromIndex == infoServerTitle || fromIndex == infoServerOffset;
+    }
+
+    /**
+     * 各ラベルの反映履歴と確認時刻を初期化する。
      */
     void reset() {
-        this.lastTimingLabelCheckTick = 0;
         for (int i = 0; i < infoLabelCount; i++) {
+            this.lastLabelCheckTicks[i] = 0;
             this.infoLabelReady[i] = false;
             this.infoLabelTexts[i] = "";
             this.infoLabelTooltips[i] = "";

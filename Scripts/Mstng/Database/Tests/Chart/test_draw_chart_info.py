@@ -18,6 +18,9 @@ def production(name):
     if name == "UpdateTimingStats":
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
     body = csharp_class(DRAW / "Info" / (name + ".mqh"), name)
+    if name == "DrawProcessingTime":
+        body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
+        body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
     body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
     body = body.replace("&from", "from").replace("::", ".").replace("ENUM_ANCHOR_POINT", "int")
     body = re.sub(r"\bcolor\b", "int", body)
@@ -41,6 +44,7 @@ public class Api {
  public const int """ + slots + r""";
  public const int clrWhite=11;
  public static string StringFormat(string format,params object[] args){
+  format=format.Replace("%7","%");
   int index=0;
   return System.Text.RegularExpressions.Regex.Replace(format,@"%I64d|%\.1f|%s|%\+d|%d",match=>{
    object value=args[index++];
@@ -55,12 +59,26 @@ public class Api {
  public class Constant {public const string PREFIX_FIXED="fixed-";}
  public const string prefix="fixed-ZigZagElliotInfo";
  public static ulong now=1000;
- public static int finds,writes;
+ public static int finds,writes,clockReads;
+ public class Util {public static bool tester;public static bool isStrategyTester(){return tester;}}
+ public const int processingAnalysis=0,processingEma200=1,processingGmma=2,processingJapanTime=3,processingMetricCount=4;
+ public const int clrNONE=-1,clrSilver=15,clrOrange=16,OBJPROP_BACK=11,OBJPROP_SELECTABLE=12,OBJPROP_SELECTED=13,OBJPROP_HIDDEN=14;
+ public bool ObjectSetInteger(int id,string name,int prop,bool value){writes++;return true;}
+ public class ProcessingTimeStats {
+  public int value;
+  public int getCount(){return value;}
+  public double getLatestMilliseconds(){return value;}
+  public double getAverageMilliseconds(){return value;}
+  public double getMaximumMilliseconds(){return value;}
+  public int getLastAttemptTime(){return value;}
+  public bool isLastSucceeded(){return true;}
+  public string getState(){return "";}
+ }
  public static bool failText;
  public static string failDelete="";
  public static Dictionary<string,string> labels=new Dictionary<string,string>(),tips=new Dictionary<string,string>();
  public static Dictionary<string,int> positions=new Dictionary<string,int>(),colors=new Dictionary<string,int>();
- public ulong GetTickCount64(){return now;}
+ public ulong GetTickCount64(){clockReads++;return now;}
  public int ObjectFind(int id,string name){finds++;return labels.ContainsKey(name)?0:-1;}
  public bool ObjectDelete(int id,string name){return name!=failDelete && labels.Remove(name);}
  public void ObjectsDeleteAll(int id,string start,int window,int type){
@@ -152,6 +170,50 @@ class ChartInfoTests(unittest.TestCase):
   time.jstOffsetHour=-1;clock.draw(view,time,12,10);
   Check(labels[prefix+"ServerOffset"]=="(+1h)" && labels[prefix+"execTime"]=="[12ms]<10s> 更新--","next analysis");
 """, ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime"]))
+
+    def test_clock_checks_and_repair(self):
+        self.assertIn("PASS", exercise(r"""
+  var clock=new DrawTradeTime();var time=new TradeTimeInfo();
+  Action render=()=>clock.draw(view,time,35,20);
+  clock.reset();render();
+  Check(finds==6,"initial");
+  writes=0;
+  for(int i=0;i<49;i++){now+=100;render();}
+  Check(finds==6 && writes==0,"unchanged redraws");
+  time.jstTime="new";render();
+  Check(labels[prefix+"SysdateJST"]=="new JST" && writes==1 && finds==6,"immediate text");
+  labels.Remove(prefix+"JstTitle");now=6000;render();
+  Check(labels[prefix+"JstTitle"]=="分析" && finds==12,"scheduled restore");
+  failText=true;time.serverTime="retry";render();failText=false;render();
+  Check(labels[prefix+"SysdateGMT"]=="retry" && finds==13,"retry failed label only");
+  labels.Remove(prefix+"ServerOffset");now=1;render();
+  Check(labels.ContainsKey(prefix+"ServerOffset") && finds==19,"clock reversed");
+  Util.tester=true;view=new DrawInfoLabels();render();labels.Remove(prefix+"SysdateGMT");render();
+  Check(labels[prefix+"SysdateGMT"]=="retry" && finds==31,"tester checks");
+""", ["UpdateTimingStats", "DrawUpdateTiming", "DrawTradeTime"]))
+
+    def test_processing_time_batch_and_repair(self):
+        self.assertIn("PASS", exercise(r"""
+  var panel=new DrawProcessingTime();var stats=new ProcessingTimeStats();
+  string name="fixed-ZigZagElliotProcessingTime";
+  Check(panel.initialize(200,"font") && finds==2 && clockReads==1,"shared clock");
+  writes=0;clockReads=0;stats.value=9;
+  panel.beginUpdateBatch();panel.updateRow(processingGmma,stats);panel.updateRow(processingAnalysis,stats);
+  Check(writes==0 && clockReads==0,"batch");
+  Check(panel.endUpdateBatch() && clockReads==1 && finds==2,"one timestamp");
+  string tip=tips[name+0];
+  Check(tip==tips[name+1] && tip.Contains("GMMA 9.0") && labels[name+1].Contains("9.0"),"new values");
+  writes=0;now=5999;panel.endUpdateBatch();Check(writes==0 && finds==2,"no change");
+  labels.Remove(name+0);now=6000;panel.endUpdateBatch();
+  Check(finds==4 && tips[name+0]==tip && labels.ContainsKey(name+0),"header repaired");
+  stats.value=10;failText=true;Check(!panel.updateRow(processingAnalysis,stats),"write failure");
+  failText=false;Check(panel.endUpdateBatch() && finds==5 && labels[name+1].Contains("10.0"),"row retry");
+  panel.clear();panel.initialize(200,"font");
+  Check(!tips[name+0].Contains("GMMA 9.0"),"reset tooltip");
+  panel.clear();Util.tester=true;panel=new DrawProcessingTime();panel.initialize(200,"font");
+  labels.Remove(name+1);panel.updateRow(processingAnalysis,stats);
+  Check(labels.ContainsKey(name+1),"tester restore");
+""", ["DrawProcessingTime"]))
 
     def test_today_rate_jpy_hide_retry_and_return(self):
         self.assertIn("PASS", exercise(r"""

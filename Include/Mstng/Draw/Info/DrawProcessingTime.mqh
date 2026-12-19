@@ -108,6 +108,7 @@ public:
         string tooltip = this.getTooltip(fromIndex, fromStats);
         if (this.metricTooltips[fromIndex] != tooltip) {
             this.metricTooltips[fromIndex] = tooltip;
+            this.displayTooltip = "";
             this.displayUpdatePending = true;
         }
 
@@ -197,6 +198,9 @@ private:
     /** 各処理の数値と失敗状態を1行にまとめた説明文字。 */
     string metricTooltips[processingMetricCount];
 
+    /** 見出しと数値行で共有する説明文。計測行の変更時に破棄する。 */
+    string displayTooltip;
+
     /** 画面に残す更新処理行の文字色。 */
     color updateTextColor;
 
@@ -217,6 +221,7 @@ private:
      * 各処理の集計表示を未計測へ戻す。
      */
     void resetMetricCache() {
+        this.displayTooltip = "";
         ProcessingTimeStats emptyStats;
         for (int i = 0; i < processingMetricCount; i++) {
             this.metricTooltips[i] = this.getTooltip((ProcessingTimeMetric)i, emptyStats);
@@ -242,18 +247,18 @@ private:
             return true;
         }
 
-        if (!this.displayUpdatePending) {
-            if (!this.labelCheckThrottled) {
-                return true;
-            }
-
-            ulong currentTick = GetTickCount64();
-            if (!this.shouldCheckLabel(0, currentTick) && !this.shouldCheckLabel(1, currentTick)) {
-                return true;
-            }
+        if (!this.displayUpdatePending && !this.labelCheckThrottled) {
+            return true;
         }
 
-        bool isSucceeded = this.updateDisplay();
+        ulong currentTick = GetTickCount64();
+        bool checkHeader = this.shouldCheckLabel(0, currentTick);
+        bool checkRow = this.shouldCheckLabel(1, currentTick);
+        if (!this.displayUpdatePending && !checkHeader && !checkRow) {
+            return true;
+        }
+
+        bool isSucceeded = this.updateDisplay(currentTick, checkHeader, checkRow);
         this.displayUpdatePending = !isSucceeded;
 
         return isSucceeded;
@@ -264,22 +269,21 @@ private:
      *
      * @return 更新要求に成功した場合true
      */
-    bool updateDisplay() {
-        // 標準ツールチップの後半が省略されないよう、画面にない処理を先頭へ短くまとめる。
-        string tooltip = "直近/平均/最大(ms・直近20回)";
-        for (int i = processingEma200; i < processingMetricCount; i++) {
-            tooltip += "\n" + this.metricTooltips[i];
+    bool updateDisplay(ulong fromCurrentTick, bool fromCheckHeader, bool fromCheckRow) {
+        if (this.displayTooltip == "") {
+            // 標準ツールチップの後半が省略されないよう、画面にない処理を先頭へ短くまとめる。
+            this.displayTooltip = "直近/平均/最大(ms・直近20回)";
+            for (int i = processingEma200; i < processingMetricCount; i++) {
+                this.displayTooltip += "\n" + this.metricTooltips[i];
+            }
+
+            this.displayTooltip += "\n" + this.metricTooltips[processingAnalysis];
         }
 
-        tooltip += "\n" + this.metricTooltips[processingAnalysis];
-
-        bool headerSucceeded = this.updateLabel(
-            0,
-            "処理時間(ms)  直近    平均    最大",
-            tooltip,
-            clrSilver
-        );
-        bool rowSucceeded = this.updateLabel(1, this.updateText, tooltip, this.updateTextColor);
+        bool headerSucceeded = this.updateLabel(0, "処理時間(ms)  直近    平均    最大",
+            this.displayTooltip, clrSilver, fromCurrentTick, fromCheckHeader);
+        bool rowSucceeded = this.updateLabel(1, this.updateText, this.displayTooltip,
+            this.updateTextColor, fromCurrentTick, fromCheckRow);
 
         return headerSucceeded && rowSucceeded;
     }
@@ -366,18 +370,21 @@ private:
      * @param fromText 表示文字
      * @param fromTooltip 説明文字
      * @param fromColor 文字色
+     * @param fromCurrentTick 見出しと数値行に共通の確認時刻
+     * @param fromCheckExistence 存在確認の対象ならtrue
      * @return 全設定要求に成功した場合true
      */
-    bool updateLabel(int fromIndex, string fromText, string fromTooltip, color fromColor) {
-        string objectName = this.getObjectName(fromIndex);
-
-        ulong currentTick = GetTickCount64();
-        bool checkExistence = this.shouldCheckLabel(fromIndex, currentTick);
-        if (checkExistence) {
-            this.lastLabelCheckTicks[fromIndex] = currentTick;
+    bool updateLabel(int fromIndex, string fromText, string fromTooltip, color fromColor,
+            ulong fromCurrentTick, bool fromCheckExistence) {
+        if (fromCheckExistence) {
+            this.lastLabelCheckTicks[fromIndex] = fromCurrentTick;
+        } else if (this.labelTexts[fromIndex] == fromText && this.labelTooltips[fromIndex] == fromTooltip
+                && this.labelColors[fromIndex] == fromColor) {
+            return true;
         }
 
-        if (checkExistence && ObjectFind(0, objectName) < 0) {
+        string objectName = this.getObjectName(fromIndex);
+        if (fromCheckExistence && ObjectFind(0, objectName) < 0) {
             this.labelReady[fromIndex] = false;
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return false;
