@@ -19,7 +19,7 @@ class VisibleRangeCacheTests(unittest.TestCase):
                              'M5ObservationVisibleRangeCache')
         cache = cache.replace('datetime &', 'ref long ').replace('bool &', 'ref bool ')
         cache = cache.replace('datetime', 'long')
-        body = method((DIRECTORY / 'Observation/Display/M5ObservationDisplayController.mqh').read_text(
+        body = method((DIRECTORY / 'Observation/Display/M5ObservationDisplayRead.mqh').read_text(
             encoding='utf-8-sig'), 'getVisibleRange')
         body = direct_view_reads(body).replace('::', '.').replace('GetPointer(this.updateTiming)', 'this.updateTiming')
         body = body.replace('fromStart, fromEnd, fromLimited)', 'ref fromStart, ref fromEnd, ref fromLimited)')

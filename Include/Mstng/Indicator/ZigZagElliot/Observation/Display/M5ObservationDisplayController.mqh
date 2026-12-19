@@ -8,30 +8,23 @@
 #define MSTNG_INDICATOR_M5_OBSERVATION_DISPLAY_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Database\Query\M5ObservationCorrectionMarkerReader.mqh>
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
-#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Chart\ChartMouseMoveSubscription.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Observation\DrawZigZagElliotM5Observations.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationSavedCorrection.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRead.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationVisibleRangeCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationStrengthLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordCounts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshPolicy.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -39,7 +32,7 @@
  * 表示範囲内の保存波動と、同M5時刻の通貨強弱履歴を目印・詳細パネルへ渡す。
  * Run未指定時は最新Runへ追従する。補正状態は一括で読み、前後パネルは選択時だけ復元する。
  */
-class M5ObservationDisplayController {
+class M5ObservationDisplayController : public M5ObservationDisplayRead {
 public:
     /**
      * 未接続・未表示の状態を設定する。
@@ -231,38 +224,11 @@ private:
         this.savedCorrection.update(this.records[first], source, this.reader, this.panel);
     }
 
-    /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
-    M5ObservationVisibleRangeCache visibleRangeCache;
-
-    /** 保存観測更新1回の区間別所要時間。 */
-    M5ObservationUpdateTiming updateTiming;
-
-    /** 初期化時に決めた定期読込の担当時刻（ミリ秒）。 */
-    ulong pollPhase;
-
-    /** 表示対象の銘柄とチャート時間足。 */
-    MarketContext marketContext;
-
-    /** 起動時に固定する表示設定。 */
-    ZigZagElliotConfig config;
-
-    /** 読み取り専用の観測DB接続。 */
-    ZigZagElliotM5ObservationHistoryReader reader;
-
-    /** 表示配列と同じ期間の補正マーカーを照合する読取接続。 */
-    M5ObservationCorrectionMarkerReader correctionMarkers;
-
-    /** Run・取得範囲・試行時刻・正常反映済みDB情報。 */
-    M5ObservationReadState readState;
-
     /** 表示範囲だけの通貨強弱履歴を読む専用キャッシュ。 */
     M5ObservationStrengthLoader strengthLoader;
 
     /** このインスタンスが所有する目印・パネル。 */
     DrawZigZagElliotM5Observations *drawer;
-
-    /** 順位帯などと共同管理する、ホバー用のマウス移動通知。 */
-    ChartMouseMoveSubscription mouseMoveSubscription;
 
     /** 表示範囲のM5足。未収録足もid=0として保持する。 */
     M5ObservationHistoryRecord records[];
@@ -302,14 +268,6 @@ private:
     }
 
     /**
-     * 端末とチャートごとの巡回位相、指定Runを読込状態に設定する。
-     */
-    void initializeRefreshState() {
-        this.pollPhase = M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
-        this.readState.setRunId(this.config.m5ObservationDisplayRunId);
-    }
-
-    /**
      * 描画先を作成できた場合だけ詳細の取得先を接続し、マウス移動を購読する。
      */
     bool initializeDrawer() {
@@ -329,20 +287,15 @@ private:
      * @return 今回DBの更新確認へ進む場合はtrue。
      */
     bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh) {
-        ulong nowTick = GetTickCount64();
-        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
-        datetime chartBarTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        fromRefresh.knownTime = TimeCurrent();
-        fromRefresh.nowTick = nowTick;
-        fromRefresh.pollPhase = this.pollPhase;
-
         M5ObservationRefreshPlan plan;
-        if (!plan.prepare(this.readState, fromRefresh, chartBarTime, fromViewChanged)) {
+        datetime chartBarTime = 0;
+        if (!this.prepareObservationCheck(fromViewChanged, fromRefresh, plan, chartBarTime)) {
             return false;
         }
 
         if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || fromRefresh.clockRewound)) {
+            this.recoverDisplay(M5_OBSERVATION_WAIT_CHART);
+
             return false;
         }
 
@@ -396,33 +349,6 @@ private:
     }
 
     /**
-     * マウス移動の購読を確認し、今回の表示範囲を取得する。履歴不足なら旧表示を消す。
-     */
-    bool prepareObservationRange(M5ObservationRefresh &fromRefresh, const datetime fromChartBarTime,
-            const bool fromForce) {
-        this.readState.markChecked(fromRefresh.nowTick);
-        this.updateTiming.setPath(M5_OBSERVATION_PATH_RANGE);
-        this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
-        this.mouseMoveSubscription.acquire(ChartID());
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        datetime startTime = 0;
-        datetime endTime = 0;
-        bool limited = false;
-        if (fromRefresh.knownTime <= 0 || !this.getVisibleRange(fromRefresh.nowTick, fromChartBarTime,
-                fromForce || Util::isStrategyTester(), startTime, endTime, limited)) {
-            this.recoverDisplay(M5_OBSERVATION_WAIT_CHART);
-
-            return false;
-        }
-
-        fromRefresh.startTime = startTime;
-        fromRefresh.endTime = endTime;
-        fromRefresh.limited = limited;
-
-        return true;
-    }
-
-    /**
      * 初期化時と参照元の再設定時に、観測と通貨強弱の参照口座を記録する。
      */
     void captureObservationAccount() {
@@ -436,15 +362,6 @@ private:
     bool hasObservationSourceChanged() {
         return this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
             || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
-    }
-
-    /**
-     * 設定Runと差分読込状態を分けて渡し、観測の取得または再利用を行う。
-     */
-    bool readObservations(const M5ObservationReadSource &fromSource, M5ObservationRefresh &fromRefresh,
-            M5ObservationHistoryRecord &fromSaved[], string &fromError) {
-        return M5ObservationDataLoader::read(fromSource, this.reader, this.correctionMarkers, this.readState,
-            this.updateTiming, fromRefresh, fromSaved, fromError);
     }
 
     /**
@@ -566,31 +483,6 @@ private:
         }
 
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-    }
-
-    /**
-     * 可視チャート足を上限内のM5枠へ対応付ける。H1は1時間を分断しない。
-     * 通常更新は最大15秒再利用し、表示変更・新足・履歴変化では取り直す。
-     */
-    bool getVisibleRange(const ulong fromNowTick, const datetime fromBarTime, const bool fromForce,
-            datetime &fromStart, datetime &fromEnd, bool &fromLimited) {
-        this.updateTiming.enter(observationSeries, GetMicrosecondCount());
-        int barCount = DrawChartViewCache::barCount(this.marketContext.symbolName, this.marketContext.timeFrame);
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
-        if (this.visibleRangeCache.tryGet(fromNowTick, fromBarTime, barCount, fromForce,
-                fromStart, fromEnd, fromLimited)) {
-            return true;
-        }
-
-        this.visibleRangeCache.invalidate();
-        if (!M5ObservationDisplayRange::getVisibleRange(this.marketContext, fromStart, fromEnd, fromLimited,
-                GetPointer(this.updateTiming))) {
-            return false;
-        }
-
-        this.visibleRangeCache.store(fromNowTick, fromBarTime, barCount, fromStart, fromEnd, fromLimited);
-
-        return true;
     }
 
     /**
