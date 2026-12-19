@@ -26,6 +26,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
+#include <Mstng\Log\LogUtil.mqh>
 
 /**
  * ZigZagElliotインジケータのライフサイクルと実行順序を管理するクラス。
