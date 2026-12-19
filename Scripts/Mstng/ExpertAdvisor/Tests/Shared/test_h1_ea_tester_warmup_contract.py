@@ -774,7 +774,6 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
         for name in ("Mtf3In3AlertController", "Mtf3In3AlertAllController"):
             with self.subTest(controller=name):
                 source = self.read(f"Include/Mstng/Indicator/ZigZagElliot/Alert/{name}.mqh")
-                # The List file also contains the per-symbol state class.
                 source = source[source.index(f"class {name} {{"):]
                 initialize = code_only(method(source, "initialize"))
                 if name == "Mtf3In3AlertController":
