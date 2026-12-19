@@ -116,7 +116,10 @@ public class Fixture : Api {
 }
 '''
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
-        execute = method(controller, 'execute')
+        self.assertIn('this.executeAnalysis(currentBarTime, alertAnchorStatus);', method(controller, 'execute'))
+        execute = method(controller, 'executeAnalysis')
+        self.assertLess(execute.index('this.applyAnalysis('), execute.index('this.panels.draw('))
+        self.assertIn('!drawn && this.alertAllController == NULL', execute)
         self.assertLess(execute.index('redrawBatch.finish();'), execute.index('this.retry.logRetryOutcome(currentBarTime, elliotAllList);'))
         self.assertLess(execute.index('this.retry.logRetryOutcome(currentBarTime, elliotAllList);'), execute.index('delete elliotAllList;'))
         self.assertIn('this.retry.logRetryOutcome(currentBarTime, NULL);', execute)

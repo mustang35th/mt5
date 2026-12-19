@@ -8,6 +8,8 @@
 #define MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_PANELS_MQH
 
 #include <Mstng\Draw\Summary\DrawAlignedElliotAllList.mqh>
+#include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
+#include <Mstng\Elliot\ElliotAllList.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -16,15 +18,6 @@
  */
 class ZigZagElliotListPanels {
 public:
-    /** BUY、SELL別一覧描画。 */
-    DrawAlignedElliotAllList *drawer;
-
-    /** 独立2段表示で使用するH1一覧描画。 */
-    DrawAlignedElliotAllList *h1Drawer;
-
-    /** M15の全一致以外の3分類で使用する追加一覧描画。 */
-    DrawAlignedElliotAllList *m15Drawers[3];
-
     /**
      * 部分初期化時にも解放できるように全パネルを未生成にする。
      */
@@ -46,6 +39,8 @@ public:
         const bool fromM15Groups,
         Logger &fromLogger
     ) {
+        this.h1M5IndependentModeEnabled = fromIndependent;
+        this.m15AlignmentGroupsEnabled = fromM15Groups;
         int drawerInstanceIndex = 0;
 
         if (fromIndependent) {
@@ -119,6 +114,106 @@ public:
     }
 
     /**
+     * 一覧を上段から順に描画し、全パネルの成否を返す。
+     */
+    bool draw(ElliotAllList *fromList, datetime fromBarTime, ENUM_TIMEFRAMES fromUpdateTimeFrame,
+            ENUM_TIMEFRAMES fromTimeFrame, ElliotDirectionAlignmentDecision *fromDecision,
+            ElliotDirectionAlignmentDecision *fromH1Decision, Logger &fromLogger) {
+        bool succeeded = true;
+        int m5PanelYDistance = 12;
+
+        if (this.h1M5IndependentModeEnabled) {
+            if (this.h1Drawer != NULL) {
+                this.h1Drawer.setUpdateSchedule(
+                    fromUpdateTimeFrame,
+                    fromBarTime
+                );
+            }
+
+            bool h1DrawSucceeded = this.h1Drawer != NULL
+                && fromH1Decision != NULL
+                && this.h1Drawer.draw(
+                    fromList,
+                    fromH1Decision,
+                    PERIOD_H1,
+                    fromDecision,
+                    PERIOD_M5
+                );
+
+            if (!h1DrawSucceeded) {
+                fromLogger.error(
+                    __FUNCTION__,
+                    "failed to draw independent H1 Elliot list"
+                );
+
+                succeeded = false;
+            } else {
+                m5PanelYDistance += this.h1Drawer.getRenderedHeight() + 8;
+            }
+
+            this.drawer.setYDistance(m5PanelYDistance);
+        }
+
+        ElliotDirectionAlignmentDecision *overlapDecision = NULL;
+        ENUM_TIMEFRAMES overlapTimeFrame = PERIOD_CURRENT;
+
+        if (this.h1M5IndependentModeEnabled) {
+            overlapDecision = fromH1Decision;
+            overlapTimeFrame = PERIOD_H1;
+        }
+
+        this.drawer.setUpdateSchedule(fromUpdateTimeFrame, fromBarTime);
+
+        if (this.m15AlignmentGroupsEnabled) {
+            this.drawer.setYDistance(12);
+        }
+
+        if (!this.drawer.draw(
+            fromList,
+            fromDecision,
+            fromTimeFrame,
+            overlapDecision,
+            overlapTimeFrame
+        )) {
+            fromLogger.error(__FUNCTION__, "failed to draw aligned Elliot list");
+
+            succeeded = false;
+        }
+
+        if (this.m15AlignmentGroupsEnabled) {
+            int groupPanelYDistance =
+                12 + this.drawer.getRenderedHeight() + 8;
+
+            for (int i = 0; i < ArraySize(this.m15Drawers); i++) {
+                this.m15Drawers[i].setYDistance(groupPanelYDistance);
+                this.m15Drawers[i].setUpdateSchedule(
+                    fromUpdateTimeFrame,
+                    fromBarTime
+                );
+
+                if (!this.m15Drawers[i].draw(
+                    fromList,
+                    fromDecision,
+                    PERIOD_M15
+                )) {
+                    fromLogger.error(
+                        __FUNCTION__,
+                        "failed to draw M15 alignment group="
+                            + IntegerToString(i + 1)
+                    );
+
+                    succeeded = false;
+                }
+
+                groupPanelYDistance +=
+                    this.m15Drawers[i].getRenderedHeight() + 8;
+            }
+        }
+
+        return succeeded;
+    }
+
+    /**
      * 生成済みパネルと各パネルのチャートオブジェクトを解放する。
      */
     void destroy() {
@@ -142,6 +237,22 @@ public:
             }
         }
     }
+
+private:
+    /** BUY、SELL別一覧描画。 */
+    DrawAlignedElliotAllList *drawer;
+
+    /** 独立2段表示で使用するH1一覧描画。 */
+    DrawAlignedElliotAllList *h1Drawer;
+
+    /** M15の全一致以外の3分類で使用する追加一覧描画。 */
+    DrawAlignedElliotAllList *m15Drawers[3];
+
+    /** H1・M5を独立した上下2段で表示する場合true。 */
+    bool h1M5IndependentModeEnabled;
+
+    /** M15を方向一致状態別の4段で表示する場合true。 */
+    bool m15AlignmentGroupsEnabled;
 };
 
 #endif // MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_PANELS_MQH

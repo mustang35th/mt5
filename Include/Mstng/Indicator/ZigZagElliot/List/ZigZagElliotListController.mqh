@@ -554,6 +554,14 @@ private:
         }
 
         this.executing = true;
+        this.executeAnalysis(currentBarTime, alertAnchorStatus);
+        this.executing = false;
+    }
+
+    /**
+     * 分析用一覧を生成し、アラート判定と描画が完了してから解放する。
+     */
+    void executeAnalysis(datetime currentBarTime, Mtf3In3AlertAllAnchorStatus alertAnchorStatus) {
         ElliotAllList *elliotAllList = new ElliotAllList(
             this.marketContext.timeFrame,
             false
@@ -577,7 +585,6 @@ private:
             }
 
             this.retry.logRetryOutcome(currentBarTime, NULL);
-            this.executing = false;
 
             return;
         }
@@ -589,6 +596,30 @@ private:
             this.symbolNameInfoAll
         );
 
+        this.applyAnalysis(elliotAllList, currentBarTime, alertAnchorStatus);
+
+        // 複数パネルの再描画要求を、一覧全体の描画終了時にまとめて反映する。
+        DrawChartRedrawBatch redrawBatch;
+        this.cleanupOrphanedPanelObjects();
+
+        bool drawn = this.panels.draw(elliotAllList, currentBarTime, this.updateTimeFrame,
+            this.marketContext.timeFrame, this.alignmentDecision, this.h1AlignmentDecision, this.logger);
+        if (!drawn && this.alertAllController == NULL) {
+            this.retry.hasPendingAnalysis = true;
+        }
+
+        redrawBatch.finish();
+        this.retry.logRetryOutcome(currentBarTime, elliotAllList);
+        delete elliotAllList;
+
+        this.retry.complete(currentBarTime);
+    }
+
+    /**
+     * 分析待ちと全通貨アラートの実行結果を次回の再試行に反映する。
+     */
+    void applyAnalysis(ElliotAllList *elliotAllList, datetime currentBarTime,
+            Mtf3In3AlertAllAnchorStatus alertAnchorStatus) {
         bool listAnalysisPending =
             this.retry.containsPendingAnalysis(elliotAllList);
 
@@ -627,113 +658,6 @@ private:
         } else {
             this.retry.hasPendingAnalysis = listAnalysisPending;
         }
-
-        // 複数パネルの再描画要求を、一覧全体の描画終了時にまとめて反映する。
-        DrawChartRedrawBatch redrawBatch;
-        this.cleanupOrphanedPanelObjects();
-
-        int m5PanelYDistance = 12;
-
-        if (this.h1M5IndependentModeEnabled) {
-            if (this.panels.h1Drawer != NULL) {
-                this.panels.h1Drawer.setUpdateSchedule(
-                    this.updateTimeFrame,
-                    currentBarTime
-                );
-            }
-
-            bool h1DrawSucceeded = this.panels.h1Drawer != NULL
-                && this.h1AlignmentDecision != NULL
-                && this.panels.h1Drawer.draw(
-                    elliotAllList,
-                    this.h1AlignmentDecision,
-                    PERIOD_H1,
-                    this.alignmentDecision,
-                    PERIOD_M5
-                );
-
-            if (!h1DrawSucceeded) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to draw independent H1 Elliot list"
-                );
-
-                if (this.alertAllController == NULL) {
-                    this.retry.hasPendingAnalysis = true;
-                }
-            } else {
-                m5PanelYDistance += this.panels.h1Drawer.getRenderedHeight() + 8;
-            }
-
-            this.panels.drawer.setYDistance(m5PanelYDistance);
-        }
-
-        ElliotDirectionAlignmentDecision *overlapDecision = NULL;
-        ENUM_TIMEFRAMES overlapTimeFrame = PERIOD_CURRENT;
-
-        if (this.h1M5IndependentModeEnabled) {
-            overlapDecision = this.h1AlignmentDecision;
-            overlapTimeFrame = PERIOD_H1;
-        }
-
-        this.panels.drawer.setUpdateSchedule(this.updateTimeFrame, currentBarTime);
-
-        if (this.m15AlignmentGroupsEnabled) {
-            this.panels.drawer.setYDistance(12);
-        }
-
-        if (!this.panels.drawer.draw(
-            elliotAllList,
-            this.alignmentDecision,
-            this.marketContext.timeFrame,
-            overlapDecision,
-            overlapTimeFrame
-        )) {
-            this.logger.error(__FUNCTION__, "failed to draw aligned Elliot list");
-
-            if (this.alertAllController == NULL) {
-                this.retry.hasPendingAnalysis = true;
-            }
-        }
-
-        if (this.m15AlignmentGroupsEnabled) {
-            int groupPanelYDistance =
-                12 + this.panels.drawer.getRenderedHeight() + 8;
-
-            for (int i = 0; i < ArraySize(this.panels.m15Drawers); i++) {
-                this.panels.m15Drawers[i].setYDistance(groupPanelYDistance);
-                this.panels.m15Drawers[i].setUpdateSchedule(
-                    this.updateTimeFrame,
-                    currentBarTime
-                );
-
-                if (!this.panels.m15Drawers[i].draw(
-                    elliotAllList,
-                    this.alignmentDecision,
-                    PERIOD_M15
-                )) {
-                    this.logger.error(
-                        __FUNCTION__,
-                        "failed to draw M15 alignment group="
-                            + IntegerToString(i + 1)
-                    );
-
-                    if (this.alertAllController == NULL) {
-                        this.retry.hasPendingAnalysis = true;
-                    }
-                }
-
-                groupPanelYDistance +=
-                    this.panels.m15Drawers[i].getRenderedHeight() + 8;
-            }
-        }
-
-        redrawBatch.finish();
-        this.retry.logRetryOutcome(currentBarTime, elliotAllList);
-        delete elliotAllList;
-
-        this.retry.complete(currentBarTime);
-        this.executing = false;
     }
 
     /**
