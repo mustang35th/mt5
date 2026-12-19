@@ -16,12 +16,12 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Draw.mqh>
-#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotAuxiliaryDisplayController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartDisplaySettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartViewState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotVerticalFitController.mqh>
@@ -42,11 +42,7 @@ public:
      */
     ElliotChartController() {
         this.buttons.reset();
-        this.elliotHigherTimeFrameDisplayCount = 2;
-        this.elliotParentInfoVisible = false;
-        this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
         this.panelDisplay.reset();
-        this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.lastHorizontalView.valid = false;
     }
 
@@ -84,13 +80,13 @@ public:
 
         this.initializeDisplaySettings(fromMarketContext, fromElliotHigherTimeFrameDisplayCount,
             fromInfoRightDistance, fromParentInfoVisible, fromParentDisplayRange);
-        if (!this.auxiliary.initialize(this.marketContext, fromOscillatorHandlePool, this.infoRightDistance)
-                || !this.verticalFit.initialize(this.elliotHigherTimeFrameDisplayCount)) {
+        if (!this.auxiliary.initialize(this.marketContext, fromOscillatorHandlePool, this.displaySettings.infoRightDistance)
+                || !this.verticalFit.initialize(this.displaySettings.elliotHigherTimeFrameDisplayCount)) {
             return false;
         }
 
-        this.initializeButtons();
-        this.chartTiming.initializeProcessingTimeDraw(this.infoRightDistance);
+        this.displaySettings.initializeButtons(this.buttons, this.panelDisplay, this.verticalFit.isEnabled());
+        this.chartTiming.initializeProcessingTimeDraw(this.displaySettings.infoRightDistance);
 
         return true;
     }
@@ -399,6 +395,9 @@ public:
     }
 
 private:
+    /** 情報欄と波動描画の共通設定。 */
+    ElliotChartDisplaySettings displaySettings;
+
     /** チャートの処理時間表示と遅延診断。 */
     ElliotChartTiming chartTiming;
 
@@ -417,9 +416,6 @@ private:
     /** 全体描画。 */
     Draw draw;
 
-    /** 右側情報欄に共用するチャート右端からの余白。 */
-    int infoRightDistance;
-
     /** 波動ラベルを最後に配置した横方向の表示条件。 */
     ElliotChartViewState lastHorizontalView;
 
@@ -428,15 +424,6 @@ private:
 
     /** Elliott上下FIT。 */
     ElliotVerticalFitController verticalFit;
-
-    /** 波動ラベルを表示する上位時間足数。 */
-    int elliotHigherTimeFrameDisplayCount;
-
-    /** 現在足・上位足の副次波に各時間足の親波情報を添える場合true。 */
-    bool elliotParentInfoVisible;
-
-    /** 親情報を表示する波動の範囲。 */
-    ElliotParentDisplayRange elliotParentDisplayRange;
 
     /** 操作ボタンの描画と差分キャッシュ。 */
     DrawElliotButtons buttons;
@@ -455,27 +442,11 @@ private:
 
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
-        this.elliotHigherTimeFrameDisplayCount =
-            fromElliotHigherTimeFrameDisplayCount;
-        this.infoRightDistance = fromInfoRightDistance;
-        if (this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
-            this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
-        }
 
-        this.elliotParentInfoVisible = fromParentInfoVisible;
-        this.elliotParentDisplayRange = fromParentDisplayRange;
-        this.draw.setInfoRightDistance(this.infoRightDistance);
+        this.displaySettings.initialize(fromElliotHigherTimeFrameDisplayCount, fromInfoRightDistance,
+            fromParentInfoVisible, fromParentDisplayRange);
+        this.draw.setInfoRightDistance(this.displaySettings.infoRightDistance);
         this.lastHorizontalView.valid = false;
-    }
-
-    /**
-     * 表示設定と上下FITの初期状態を操作ボタンへ反映する。
-     */
-    void initializeButtons() {
-        this.buttons.createElliotInfoButton(this.infoRightDistance, this.panelDisplay.isElliotInfoVisible());
-        this.buttons.createElliotInfoModeButton(this.infoRightDistance, this.panelDisplay.isElliotInfoSimple());
-        this.buttons.createElliotVerticalFitButton(
-            this.infoRightDistance, this.verticalFit.isEnabled());
     }
 
     /**
@@ -530,10 +501,10 @@ private:
         fromOptions.infoVisible = this.panelDisplay.shouldDrawTable();
         fromOptions.clampVertical = this.verticalFit.isLabelClampEnabled();
         fromOptions.simpleInfo = this.panelDisplay.isElliotInfoSimple();
-        fromOptions.higherTimeFrameCount = this.elliotHigherTimeFrameDisplayCount;
+        fromOptions.higherTimeFrameCount = this.displaySettings.elliotHigherTimeFrameDisplayCount;
         fromOptions.drawBackground = !this.entryBackground.isEnabled();
-        fromOptions.parentInfoVisible = this.elliotParentInfoVisible;
-        fromOptions.parentDisplayRange = this.elliotParentDisplayRange;
+        fromOptions.parentInfoVisible = this.displaySettings.elliotParentInfoVisible;
+        fromOptions.parentDisplayRange = this.displaySettings.elliotParentDisplayRange;
     }
 };
 

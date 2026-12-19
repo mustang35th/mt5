@@ -197,15 +197,20 @@ public class Fixture {
         redraw = method(chart, 'redraw')
         self.assertLess(redraw.index('this.buildDrawOptions(options);'),
                         redraw.index('this.draw.drawAll(fromElliotAll, options, timing);'))
+        init = method(chart, 'initialize')
+        self.assertLess(init.index('this.initializeDisplaySettings('), init.index('this.displaySettings.initializeButtons('))
+        settings = (DIRECTORY / 'Chart/ElliotChartDisplaySettings.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()', method(settings, 'initialize'))
+        self.assertEqual(method(settings, 'initializeButtons').count('this.infoRightDistance'), 3)
         build = method(chart, 'buildDrawOptions')
         settings = {
             'infoVisible': 'this.panelDisplay.shouldDrawTable()',
             'clampVertical': 'this.verticalFit.isLabelClampEnabled()',
             'simpleInfo': 'this.panelDisplay.isElliotInfoSimple()',
-            'higherTimeFrameCount': 'this.elliotHigherTimeFrameDisplayCount',
+            'higherTimeFrameCount': 'this.displaySettings.elliotHigherTimeFrameDisplayCount',
             'drawBackground': '!this.entryBackground.isEnabled()',
-            'parentInfoVisible': 'this.elliotParentInfoVisible',
-            'parentDisplayRange': 'this.elliotParentDisplayRange',
+            'parentInfoVisible': 'this.displaySettings.elliotParentInfoVisible',
+            'parentDisplayRange': 'this.displaySettings.elliotParentDisplayRange',
         }
         for field, value in settings.items():
             self.assertIn(f'fromOptions.{field} = {value};', build)

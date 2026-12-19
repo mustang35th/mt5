@@ -1,0 +1,69 @@
+﻿//+------------------------------------------------------------------+
+//|                                   ElliotChartDisplaySettings.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_ELLIOT_CHART_DISPLAY_SETTINGS_MQH
+#define MSTNG_ZZE_ELLIOT_CHART_DISPLAY_SETTINGS_MQH
+
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
+#include <Mstng\Draw\Wave\ElliotParentDisplayRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
+
+/**
+ * チャートの描画設定と操作ボタンで同じ右余白を使用する。
+ */
+class ElliotChartDisplaySettings {
+public:
+    /** 右側情報欄に共用するチャート右端からの余白。 */
+    int infoRightDistance;
+
+    /** 波動ラベルを表示する上位時間足数。 */
+    int elliotHigherTimeFrameDisplayCount;
+
+    /** 現在足・上位足の副次波に各時間足の親波情報を添える場合true。 */
+    bool elliotParentInfoVisible;
+
+    /** 親情報を表示する波動の範囲。 */
+    ElliotParentDisplayRange elliotParentDisplayRange;
+
+    /**
+     * 初回設定前の表示条件を用意する。
+     */
+    ElliotChartDisplaySettings() {
+        this.elliotHigherTimeFrameDisplayCount = 2;
+        this.elliotParentInfoVisible = false;
+        this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
+        this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
+    }
+
+    /**
+     * 上位足と親波の表示条件を保持し、右余白の下限を適用する。
+     */
+    void initialize(const int fromElliotHigherTimeFrameDisplayCount, const int fromInfoRightDistance,
+            const bool fromParentInfoVisible, const ElliotParentDisplayRange fromParentDisplayRange) {
+        this.elliotHigherTimeFrameDisplayCount =
+            fromElliotHigherTimeFrameDisplayCount;
+        this.infoRightDistance = fromInfoRightDistance;
+        if (this.infoRightDistance < DrawZigZagElliotInfoLayout::getMinimumRightDistance()) {
+            this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
+        }
+
+        this.elliotParentInfoVisible = fromParentInfoVisible;
+        this.elliotParentDisplayRange = fromParentDisplayRange;
+    }
+
+    /**
+     * 表示設定と上下FITの初期状態を操作ボタンへ反映する。
+     */
+    void initializeButtons(DrawElliotButtons &fromButtons, ElliotPanelDisplayState &fromPanel, bool fromFit) {
+        fromButtons.createElliotInfoButton(this.infoRightDistance, fromPanel.isElliotInfoVisible());
+        fromButtons.createElliotInfoModeButton(this.infoRightDistance, fromPanel.isElliotInfoSimple());
+        fromButtons.createElliotVerticalFitButton(
+            this.infoRightDistance, fromFit);
+    }
+};
+
+#endif // MSTNG_ZZE_ELLIOT_CHART_DISPLAY_SETTINGS_MQH
