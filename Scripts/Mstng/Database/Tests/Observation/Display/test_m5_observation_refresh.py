@@ -285,7 +285,8 @@ public class Reader {
     def test_production_refresh_skips_unchanged_but_recovers_on_changes_and_failure(self):
         source = DISPLAY.read_text(encoding='utf-8-sig')
         self.assertIn('class M5ObservationDisplayController : public M5ObservationDisplayRead', source)
-        source += DISPLAY.with_name('M5ObservationDisplayRead.mqh').read_text(encoding='utf-8-sig')
+        display_read = DISPLAY.with_name('M5ObservationDisplayRead.mqh').read_text(encoding='utf-8-sig')
+        source += display_read.replace('ENUM_M5_OBSERVATION_PLAN_STATUS', 'int')
 
         loader = (DISPLAY.parents[1] / 'Read/M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
@@ -303,7 +304,8 @@ public class Reader {
             body = body.replace('startTime, endTime, limited)',
                                 'ref startTime, ref endTime, ref limited)')
             body = body.replace('M5ObservationRefresh refresh;', 'var refresh = new M5ObservationRefresh();')
-            body = body.replace('fromRefresh, plan, chartBarTime)', 'fromRefresh, plan, ref chartBarTime)')
+            body = body.replace('fromRefresh, fromPlan, chartBarTime)', 'fromRefresh, fromPlan, ref chartBarTime)')
+            body = body.replace('ENUM_M5_OBSERVATION_PLAN_STATUS', 'int')
             body = body.replace('M5ObservationRefreshPlan plan;', 'var plan = new M5ObservationRefreshPlan();')
             body = body.replace('readObservations(source, refresh, saved, error)',
                                 'readObservations(source, refresh, ref saved, ref error)')
@@ -502,6 +504,9 @@ public class Fixture {
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
         fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged){' + adapt('applyObservationReadAction') + '}\n'
         fixture += 'void prepareReadSource(M5ObservationReadSource fromSource){' + adapt('prepareReadSource') + '}\n'
+        statuses = re.search(r'enum ENUM_M5_OBSERVATION_PLAN_STATUS\s*\{([^}]+)\}', display_read)[1].split(',')
+        fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(statuses)) + ';\n'
+        fixture += 'int prepareObservationPlan(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan){' + adapt('prepareObservationPlan') + '}\n'
         fixture += 'bool prepareObservationCheck(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,ref long fromChartBarTime){' + adapt('prepareObservationCheck') + '}\n'
         fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')

@@ -31,6 +31,15 @@
 #include <Mstng\Util\Util.mqh>
 
 /**
+ * 読込計画の準備結果。更新時刻前は表示を保ち、範囲未確定時だけチャート待ちに戻す。
+ */
+enum ENUM_M5_OBSERVATION_PLAN_STATUS {
+    M5_OBSERVATION_PLAN_SKIP,
+    M5_OBSERVATION_PLAN_WAIT_CHART,
+    M5_OBSERVATION_PLAN_READY
+};
+
+/**
  * 保存観測の読込状態を保持し、更新確認と可視範囲の取得、履歴読込を行う。
  */
 class M5ObservationDisplayRead {
@@ -118,6 +127,30 @@ protected:
     void initializeRefreshState() {
         this.pollPhase = M5ObservationRefreshPolicy::resolvePollPhase(TerminalInfoString(TERMINAL_DATA_PATH), ChartID());
         this.readState.setRunId(this.config.m5ObservationDisplayRunId);
+    }
+
+    /**
+     * 同じ確認時刻の足・表示範囲・保存元を使い、今回の読込計画を決定する。
+     * 読込試行の開始は表示側が再描画・保留・リセットを処理した後に行う。
+     */
+    ENUM_M5_OBSERVATION_PLAN_STATUS prepareObservationPlan(const bool fromViewChanged,
+            M5ObservationRefresh &fromRefresh, M5ObservationRefreshPlan &fromPlan) {
+        datetime chartBarTime = 0;
+        if (!this.prepareObservationCheck(fromViewChanged, fromRefresh, fromPlan, chartBarTime)) {
+            return M5_OBSERVATION_PLAN_SKIP;
+        }
+
+        if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || fromRefresh.clockRewound)) {
+            return M5_OBSERVATION_PLAN_WAIT_CHART;
+        }
+
+        this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
+        bool sourceChanged = this.hasObservationSourceChanged();
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+
+        fromPlan.resolve(this.readState, fromRefresh, sourceChanged);
+
+        return M5_OBSERVATION_PLAN_READY;
     }
 
     /**

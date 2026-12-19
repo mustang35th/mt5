@@ -238,22 +238,17 @@ private:
      */
     bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh) {
         M5ObservationRefreshPlan plan;
-        datetime chartBarTime = 0;
-        if (!this.prepareObservationCheck(fromViewChanged, fromRefresh, plan, chartBarTime)) {
-            return false;
-        }
-
-        if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || fromRefresh.clockRewound)) {
+        ENUM_M5_OBSERVATION_PLAN_STATUS planStatus = this.prepareObservationPlan(fromViewChanged, fromRefresh, plan);
+        if (planStatus == M5_OBSERVATION_PLAN_WAIT_CHART) {
             this.recoverDisplay(M5_OBSERVATION_WAIT_CHART);
 
             return false;
         }
 
-        this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
-        bool sourceChanged = this.hasObservationSourceChanged();
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        if (planStatus == M5_OBSERVATION_PLAN_SKIP) {
+            return false;
+        }
 
-        plan.resolve(this.readState, fromRefresh, sourceChanged);
         if (!this.applyObservationReadAction(plan.action, plan.rangeChanged)) {
             return false;
         }
