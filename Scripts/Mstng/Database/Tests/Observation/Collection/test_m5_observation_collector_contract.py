@@ -31,10 +31,11 @@ def body(source, signature):
     return source[start:position - 1]
 
 
-def execute_startup_scenario(source, *, period, steps, tester=False):
+def execute_startup_scenario(source, *, period, steps, tester=False, save_start=0):
     """Run real branch/assignment code, replacing only MQL local declarations."""
     methods = {}
     for name, signature in (
+        ("preparePreflight", "bool preparePreflight("),
         ("markCaptured", "void markCaptured("),
         ("processSymbol", "void processSymbol("),
         ("handleNewBoundary", "void handleNewBoundary("),
@@ -42,7 +43,8 @@ def execute_startup_scenario(source, *, period, steps, tester=False):
     ):
         methods[name] = re.sub(
             r"\b(?:string|datetime|bool|int)\s+(?=[A-Za-z]\w*\s*=)",
-            "let ", body(source, signature).replace("ObservationLogFormat::", "this."),
+            "let ", body(source, signature).replace("ObservationLogFormat::", "this.")
+            .replace("ObservationTesterPreflight::", "this."),
         )
 
     harness = r"""
@@ -76,6 +78,7 @@ const controller = {
     analysisReadyFlags: [false],
     symbolRetryCounts: [0],
     testerPreflightH1BarTimes: [0],
+    testerPreflightAttemptH1BarTimes: [0],
     symbolQueuedCounts: [0],
     symbolCompetingWriterFlags: [false],
     captureTargetBarTimes: [0],
@@ -83,7 +86,9 @@ const controller = {
     captureAnalysisAttempts: [0],
     totalGapCount: 0,
     logger: {error: () => {}},
-    isTesterSaveWindowEnabled: () => false,
+    isTesterSaveWindowEnabled: () => scenario.saveStart > 0,
+    isOpen: () => false,
+    getStartTime: () => scenario.saveStart,
     isAnalysisSeriesReady() {
         trace.push(['readiness']);
         return step.ready;
@@ -94,12 +99,20 @@ const controller = {
     formatDateTime: value => String(value),
     countSkippedH1Bars: (symbol, previous, current) =>
         Math.max(0, Math.floor((current - previous) / scenario.period) - 1),
-    capturePendingObservation(index) {
+    capturePendingObservation(index, discard) {
+        if (discard) {
+            trace.push(['preflight', this.pendingAnalysisH1BarTimes[index]]);
+            return;
+        }
         trace.push(['capture', this.pendingAnalysisH1BarTimes[index]]);
         captures.push(this.pendingAnalysisH1BarTimes[index]);
         this.markCaptured(index, this.pendingAnalysisH1BarTimes[index]);
     },
 };
+controller.preparePreflight = new Function(
+    'fromSymbols', 'fromIndex', 'fromCurrentH1BarTime', 'fromSaveStartTime', 'fromSeriesReady',
+    scenario.methods.preparePreflight,
+);
 controller.markCaptured = new Function('fromIndex', 'fromBarTime', scenario.methods.markCaptured);
 controller.boundary = controller;
 controller.symbols = controller;
@@ -141,7 +154,7 @@ process.stdout.write(JSON.stringify(results));
     completed = subprocess.run(
         [shutil.which("node"), "-e", harness],
         input=json.dumps({"methods": methods, "period": period,
-                          "steps": steps, "tester": tester}),
+                          "steps": steps, "tester": tester, "saveStart": save_start}),
         text=True, encoding="utf-8", capture_output=True, timeout=10, check=True,
     )
     return json.loads(completed.stdout)
@@ -153,6 +166,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterPreflight.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationBarBoundary.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
@@ -227,17 +241,34 @@ class ObservationCollectorContractTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(body(self.source, signature).encode()).hexdigest(), expected)
 
     def test_preflight_retains_analysis_retry_and_save_start_gates(self):
-        preflight = body(self.source, "void processTesterPreflight(")
-        self.assertIn("this.isAnalysisSeriesReady(fromIndex)", preflight)
-        self.assertRegex(preflight, r"fromCurrentH1BarTime\s*>= this.testerGate.getStartTime\(\)")
+        preflight = body(self.source, "bool preparePreflight(")
+        self.assertIn("fromSeriesReady", preflight)
+        self.assertRegex(preflight, r"fromCurrentH1BarTime\s*>= fromSaveStartTime")
         self.assertIn("if (!saveStartReached", preflight)
-        self.assertRegex(preflight, r"if \(saveStartReached\s*&& this.symbols.testerPreflightH1BarTimes\[fromIndex\]\s*!= fromCurrentH1BarTime\)\s*\{\s*this.symbols.analysisReadyFlags\[fromIndex\] = false;")
-        once_per_bar = body(preflight, "if (this.symbols.testerPreflightAttemptH1BarTimes[fromIndex]")
-        self.assertIn("return;", once_per_bar)
-        self.assertLess(preflight.index("this.symbols.testerPreflightAttemptH1BarTimes[fromIndex] ="),
-                        preflight.index("this.capturePendingObservation(fromIndex, true)"))
+        self.assertRegex(preflight, r"if \(saveStartReached\s*&& fromSymbols.testerPreflightH1BarTimes\[fromIndex\]\s*!= fromCurrentH1BarTime\)\s*\{\s*fromSymbols.analysisReadyFlags\[fromIndex\] = false;")
+        once_per_bar = body(preflight, "if (fromSymbols.testerPreflightAttemptH1BarTimes[fromIndex]")
+        self.assertIn("return false;", once_per_bar)
+        self.assertLess(preflight.index("fromSymbols.testerPreflightAttemptH1BarTimes[fromIndex] ="),
+                        preflight.index("return true;"))
+        decision = body(self.process, "if (ObservationTesterPreflight::preparePreflight(")
+        self.assertIn("this.capturePendingObservation(fromIndex, true)", decision)
+        self.assertIn("this.symbols, fromIndex, currentH1BarTime, this.testerGate.getStartTime(),", self.process)
+        self.assertIn("this.isAnalysisSeriesReady(fromIndex)", self.process)
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
         self.assertNotIn("this.writer.enqueue(", preflight)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
+    def test_preflight_retries_on_next_bar_without_persisting(self):
+        for period in (300, 3600):
+            steps = [{"bars": [period * bar], "ready": ready}
+                     for bar, ready in ((1, False), (1, True), (1, True), (2, True))]
+            result = execute_startup_scenario(self.source, period=period, steps=steps,
+                                              tester=True, save_start=period)
+            attempts = [event for step in result for event in step["trace"] if event[0] == "preflight"]
+            self.assertEqual(attempts, [["preflight", period], ["preflight", 2 * period]])
+            self.assertEqual(result[2]["status"], "RETRY")
+            self.assertEqual(result[-1]["queued"], 0)
+            self.assertEqual(result[-1]["captures"], [])
 
     def test_fixed_profile_is_per_instance_and_m5_wrapper_is_thin(self):
         self.assertIn("fromAnchorTimeFrame = PERIOD_H1", self.source)

@@ -133,6 +133,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterPreflight.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterSaveGate.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationRunBuilder.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig")
@@ -161,16 +162,16 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertIn("this.logM5HistoryStatus(", m5)
 
     def test_preflight_rechecks_history_before_reusing_analysis_success(self):
-        preflight = body(self.source, "void processTesterPreflight(")
-        missing = body(preflight, "if (!this.isAnalysisSeriesReady(fromIndex))")
-        for reset in ("this.symbols.analysisReadyFlags[fromIndex] = false",
-                      "this.symbols.testerPreflightH1BarTimes[fromIndex] = 0",
-                      "this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0"):
+        preflight = body(self.source, "bool preparePreflight(")
+        missing = body(preflight, "if (!fromSeriesReady)")
+        for reset in ("fromSymbols.analysisReadyFlags[fromIndex] = false",
+                      "fromSymbols.testerPreflightH1BarTimes[fromIndex] = 0",
+                      "fromSymbols.pendingAnalysisH1BarTimes[fromIndex] = 0"):
             self.assertIn(reset, missing)
-        self.assertTrue(missing.rstrip().endswith("return;"))
-        self.assertLess(preflight.index("this.isAnalysisSeriesReady(fromIndex)"),
+        self.assertTrue(missing.rstrip().endswith("return false;"))
+        self.assertLess(preflight.index("fromSeriesReady"),
                         preflight.index("if (!saveStartReached"))
-        self.assertNotIn("this.symbols.analysisReadyFlags[fromIndex] = true", preflight)
+        self.assertNotIn("fromSymbols.analysisReadyFlags[fromIndex] = true", preflight)
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
         builder = (CONTROLLER.parent / "ObservationSnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
         capture = body(builder, "*build(")

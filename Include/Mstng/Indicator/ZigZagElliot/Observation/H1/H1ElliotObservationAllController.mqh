@@ -29,6 +29,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationStatusBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterPreflight.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterSaveGate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
@@ -589,10 +590,12 @@ private:
 
         if (this.testerGate.isTesterSaveWindowEnabled()
                 && !this.testerGate.isOpen()) {
-            this.processTesterPreflight(
-                fromIndex,
-                currentH1BarTime
-            );
+            if (ObservationTesterPreflight::preparePreflight(
+                    this.symbols, fromIndex, currentH1BarTime, this.testerGate.getStartTime(),
+                    this.isAnalysisSeriesReady(fromIndex)
+                )) {
+                this.capturePendingObservation(fromIndex, true);
+            }
 
             return;
         }
@@ -724,100 +727,6 @@ private:
         }
 
         this.symbols.setSymbolStatus(fromIndex, "WAIT", "次のH1待ち");
-    }
-
-    /**
-     * TESTER保存開始前の1通貨を実分析し、結果を保存せず破棄する。
-     *
-     * 保存開始時刻までは最初の成功後にH1時刻だけ追従する。保存開始時刻へ
-     * 到達したH1では改めて実分析し、全通貨同一passの成功を確認する。
-     *
-     * @param fromIndex 対象通貨インデックス
-     * @param fromCurrentH1BarTime 現在H1バー開始時刻
-     */
-    void processTesterPreflight(
-        const int fromIndex,
-        const datetime fromCurrentH1BarTime
-    ) {
-        if (!this.isAnalysisSeriesReady(fromIndex)) {
-            this.symbols.analysisReadyFlags[fromIndex] = false;
-            this.symbols.testerPreflightH1BarTimes[fromIndex] = 0;
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-            this.symbols.setSymbolStatus(fromIndex, "RETRY", "TESTER履歴を準備中");
-
-            return;
-        }
-
-        bool saveStartReached =
-            fromCurrentH1BarTime
-                >= this.testerGate.getStartTime();
-
-        if (!saveStartReached
-                && this.symbols.analysisReadyFlags[fromIndex]) {
-            this.symbols.lastDetectedH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-            this.symbols.symbolRetryCounts[fromIndex] = 0;
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "WAIT",
-                "TESTER保存開始前ウォームアップ"
-            );
-
-            return;
-        }
-
-        if (this.symbols.lastDetectedH1BarTimes[fromIndex]
-                != fromCurrentH1BarTime) {
-            this.symbols.lastDetectedH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            this.symbols.symbolRetryCounts[fromIndex] = 0;
-        }
-
-        if (saveStartReached
-                && this.symbols.testerPreflightH1BarTimes[fromIndex]
-                    != fromCurrentH1BarTime) {
-            this.symbols.analysisReadyFlags[fromIndex] = false;
-        }
-
-        if (this.symbols.analysisReadyFlags[fromIndex]
-                && (!saveStartReached
-                    || this.symbols.testerPreflightH1BarTimes[fromIndex]
-                        == fromCurrentH1BarTime)) {
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-            this.symbols.symbolRetryCounts[fromIndex] = 0;
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "WAIT",
-                "全通貨のTESTER事前分析成功待ち"
-            );
-
-            return;
-        }
-
-        if (this.symbols.testerPreflightAttemptH1BarTimes[fromIndex]
-                == fromCurrentH1BarTime) {
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "RETRY",
-                "次のH1でTESTER事前分析を再試行"
-            );
-
-            return;
-        }
-
-        if (this.symbols.pendingAnalysisH1BarTimes[fromIndex] <= 0) {
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-        }
-        this.symbols.testerPreflightAttemptH1BarTimes[fromIndex] =
-            fromCurrentH1BarTime;
-
-        this.capturePendingObservation(fromIndex, true);
     }
 
     /**
