@@ -63,7 +63,11 @@ SQLite
 | コンポーネント | 主な責務 |
 |---|---|
 | `ZigZagElliotH1ObservationAll.mq5` | 入力値、MT5イベント、状態パネルの生成と破棄 |
-| `H1ElliotObservationAllController` | 28通貨の境界検出、事前分析・保存・状態更新の実行順序 |
+| `H1ElliotObservationAllController` | 28通貨の巡回、事前分析・保存・状態更新の実行順序 |
+| [ObservationControllerLifecycle](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationControllerLifecycle.mqh) | 通貨一覧・分析ハンドルの生成と解放、LIVEタイマーの開始と停止 |
+| [ObservationSymbolProcessor](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSymbolProcessor.mqh) | 通貨ごとの初回準備、待機・事前分析・保存対象分析の選択 |
+| [ObservationTesterPreflight](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationTesterPreflight.mqh) | TESTERの通貨別事前分析の要否と同一足での再試行制御 |
+| [ObservationBarBoundary](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationBarBoundary.mqh) | 観測足の切替、M5の初検出時刻、分析中の足変更と欠損集計 |
 | [ElliotTargetSymbolResolver](../../../Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh) | H1・M5観測とListで使う実銘柄名の解決 |
 | [ObservationSymbolState](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh) / [ObservationStatusBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationStatusBuilder.mqh) | 通貨別の進捗管理、履歴準備・分析成功・保存件数の集計 |
 | [ObservationHistoryPreparation](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh) | 履歴準備とM5の不足通知 |

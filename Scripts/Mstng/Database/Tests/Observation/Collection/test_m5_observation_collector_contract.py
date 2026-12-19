@@ -178,6 +178,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationControllerLifecycle.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolProcessor.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterPreflight.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationBarBoundary.mqh")
@@ -206,8 +207,10 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_h1_unchanged_symbol_resolution_and_inputs(self):
         resolver = read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh")
-        for caller in (self.source, read("Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh")):
-            self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, this.logger)", caller)
+        listing = read("Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh")
+        self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, this.logger)", listing)
+        resources = body(self.source, "bool prepareResources(")
+        self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, fromLogger)", resources)
         golden = {
             "string createInputText(": "1409058a87f3bfa2777d6c90b124a31a7074daaa0f06cdd012ba021d6b3b476c",
             "string createTextHash(": "8a395b492fab2b66b6584351ff5e2b16fef6d33be616c5469595b8f811b18ae3",
@@ -241,7 +244,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
                     self.assertIn(correction_only, actual)
                     actual = actual.replace(correction_only, "", 1)
                     # H1 initialization rejects enabling correction, so its serialized input is unchanged.
-                    initialize = body(self.source, 'int initialize(')
+                    initialize = body(self.source, 'bool applySettings(')
                     self.assertIn('fromCorrectionEnabled && (!this.observationProfile.isM5()', initialize)
                 self.assertEqual(hashlib.sha256(actual.encode()).hexdigest(), expected)
 
@@ -329,9 +332,32 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_m5_rejects_upper_tester_period_before_warmup(self):
         initialize = body(self.source, "int initialize(")
-        self.assertLess(initialize.index("PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)"),
-                        initialize.index("this.history.warmUpTargetSymbols("))
-        self.assertIn("MQLInfoInteger(MQL_OPTIMIZATION)", initialize)
+        settings = body(self.source, "bool applySettings(")
+        self.assertIn("PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)", settings)
+        self.assertIn("MQLInfoInteger(MQL_OPTIMIZATION)", settings)
+        self.assertLess(initialize.index("this.applySettings("), initialize.index("this.lifecycle.prepareResources("))
+        self.assertIn("return INIT_PARAMETERS_INCORRECT;", body(initialize, "if (!this.applySettings("))
+        self.assertIn("fromHistory.warmUpTargetSymbols(", body(self.source, "bool prepareResources("))
+
+    def test_lifecycle_cleanup_order_and_partial_failures(self):
+        initialize = body(self.source, "int initialize(")
+        for failure in ("if (!this.lifecycle.prepareResources(", "if (!this.testerMode && !this.lifecycle.startTimer("):
+            branch = body(initialize, failure)
+            self.assertLess(branch.index("this.destroy()"), branch.index("return INIT_FAILED;"))
+        resources = body(self.source, "bool prepareResources(")
+        self.assertLess(resources.index("resolveTargetSymbols("), resources.index("fromHistory.warmUpTargetSymbols("))
+        self.assertLess(resources.index("fromHistory.warmUpTargetSymbols("), resources.index("new OscillatorHandleManager("))
+        self.assertEqual(resources.count("return false;"), 3)
+        destroy = body(self.source, "void destroy()")
+        order = ["this.lifecycle.stopTimer()", "this.writer.clear()", "this.correctionWriter.clear()",
+                 "this.correctionCapture.close()", "this.database.close()", "this.snapshotBuilder.clear()",
+                 "this.lifecycle.releaseResources()", "this.history.clearStateArrays()", "this.symbols.clearStateArrays()"]
+        self.assertEqual(sorted(order, key=destroy.index), order)
+        release = body(self.source, "void releaseResources()")
+        self.assertLess(release.index("delete this.oscillatorHandleManager"), release.index("delete this.symbolNameInfoAll"))
+        for field in ("oscillatorHandleManager", "symbolNameInfoAll"):
+            guarded = body(release, f"if (this.{field} != NULL)")
+            self.assertLess(guarded.index(f"delete this.{field}"), guarded.index(f"this.{field} = NULL;"))
 
     def test_live_baseline_does_not_capture_current_bar(self):
         baseline = self.ready.split("if (this.symbols.lastDetectedH1BarTimes[fromIndex] == 0)", 1)[1]

@@ -177,7 +177,9 @@ public class Fixture {
         self.assertLess(src.index("this.acquireAnalysis("), src.index("setOscillatorHandlePool("))
         self.assertLess(capture.index("this.correctionCapture.capture("), capture.index("this.recycleAnalysis("))
         self.assertIn("delete this.availableAnalyses[i]", method(src, "clear"))
-        self.assertLess(controller.index("this.snapshotBuilder.clear()"), controller.index("delete this.oscillatorHandleManager"))
+        lifecycle = read(IND / "Observation/H1/ObservationControllerLifecycle.mqh")
+        self.assertLess(controller.index("this.snapshotBuilder.clear()"), controller.index("this.lifecycle.releaseResources()"))
+        self.assertIn("delete this.oscillatorHandleManager", lifecycle.split("void releaseResources()", 1)[1])
 
     def test_saved_log_groups_only_committed_new_observations(self):
         src = read(MST / "Database/Service/ZigZagElliotObservationPersistenceService.mqh")

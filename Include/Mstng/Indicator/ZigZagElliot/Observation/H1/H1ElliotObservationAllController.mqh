@@ -11,14 +11,13 @@
 #define MSTNG_ZZE_H1_OBSERVATION_ALL_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotTargetSymbolResolver.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationBarBoundary.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationControllerLifecycle.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
@@ -34,7 +33,6 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterSaveGate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -47,19 +45,16 @@
 class H1ElliotObservationAllController {
 public:
     /**
-     * 保持ポインタと実行状態を初期化する。
+     * 収集設定と実行状態を初期化する。
      *
      * @param fromAnchorTimeFrame 固定観測基準足。省略時は既存H1。
      */
     H1ElliotObservationAllController(
         const ENUM_TIMEFRAMES fromAnchorTimeFrame = PERIOD_H1
     ) : observationProfile(fromAnchorTimeFrame) {
-        this.symbolNameInfoAll = NULL;
-        this.oscillatorHandleManager = NULL;
 
         this.initialized = false;
         this.executing = false;
-        this.timerEnabled = false;
         this.testerMode = false;
         this.testerGate.reset();
         this.testerProgress.reset();
@@ -117,45 +112,10 @@ public:
         this.status.reset();
         this.status.anchorTimeFrameText = ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5());
 
-        if (MQLInfoInteger(MQL_OPTIMIZATION)) {
-            this.status.message = "最適化では利用できません";
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (!this.observationProfile.isValid()
-                || fromDatabaseFileName == ""
-                || fromTimerSeconds <= 0
-                || fromTimerSeconds > 60
-                || fromDatabaseRetrySeconds <= 0
-                || fromDatabaseRetrySeconds > 3600
-                || fromTesterSaveStartTime < 0
-                || fromQueueCapacity < 28) {
-            this.status.message = "入力値が不正です";
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (fromCorrectionEnabled && (!this.observationProfile.isM5()
-                || !M5ObservationCorrectionSettings::isSeparate(fromCorrectionDatabaseFileName, fromDatabaseFileName))) {
-            this.status.message = "補正収集はM5専用です。観測DBと異なる補正DBを指定してください";
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        this.correctionCapture.configure(fromCorrectionEnabled, fromCorrectionDatabaseFileName, fromUseCommonFolder);
-        this.settings.databaseFileName = fromDatabaseFileName;
-        this.settings.databaseUseCommonFolder = fromUseCommonFolder;
-        this.settings.timerSeconds = fromTimerSeconds;
-        this.settings.databaseRetrySeconds = fromDatabaseRetrySeconds;
-        this.settings.queueCapacity = fromQueueCapacity;
-        this.testerMode = Util::isStrategyTester();
-        this.testerGate.initialize(this.testerMode, fromTesterSaveStartTime);
-
-        if (this.observationProfile.isM5() && this.testerMode
-                && PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)) {
-            this.status.message = "TESTERはM5以下の時間足を指定してください";
-
+        if (!this.applySettings(
+                fromDatabaseFileName, fromUseCommonFolder, fromTimerSeconds, fromDatabaseRetrySeconds,
+                fromTesterSaveStartTime, fromQueueCapacity, fromCorrectionEnabled, fromCorrectionDatabaseFileName
+            )) {
             return INIT_PARAMETERS_INCORRECT;
         }
 
@@ -176,44 +136,14 @@ public:
                 mode, this.correctionCapture.getFileName()));
         }
 
-        this.symbolNameInfoAll = new SymbolNameInfoAll();
-
-        if (this.symbolNameInfoAll == NULL) {
-            this.status.message = "通貨一覧を生成できません";
+        if (!this.lifecycle.prepareResources(
+                this.observationProfile, this.symbols, this.history, this.testerGate.getStartTime(),
+                this.logger, this.status
+            )) {
             this.destroy();
 
             return INIT_FAILED;
         }
-
-        this.symbolNameInfoAll.setAll();
-
-        if (!ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, this.logger)) {
-            this.status.message = "28通貨を解決できません";
-            this.destroy();
-
-            return INIT_FAILED;
-        }
-
-        this.symbols.initializeStateArrays(this.symbolNameInfoAll, this.observationProfile.isM5());
-        this.history.warmUpTargetSymbols(
-            this.symbols, this.observationProfile, this.testerGate.getStartTime()
-        );
-        this.oscillatorHandleManager =
-            new OscillatorHandleManager(
-                this.observationProfile.getAnchorTimeFrame()
-            );
-
-        if (this.oscillatorHandleManager == NULL
-                || !this.oscillatorHandleManager.setSymbolNameInfoAll(
-                    this.symbolNameInfoAll
-                )) {
-            this.status.message = "分析ハンドルを生成できません";
-            this.destroy();
-
-            return INIT_FAILED;
-        }
-
-        this.oscillatorHandleManager.setTimeframesFromMn1ToAll();
 
         this.boundary.configure(
             this.observationProfile, this.symbols, this.logger,
@@ -223,7 +153,7 @@ public:
             this.observationProfile, this.symbols, this.boundary, this.history, this.cycleTiming, this.logger
         );
         this.snapshotBuilder.configure(
-            this.observationProfile, this.symbols, this.cycleTiming, this.oscillatorHandleManager,
+            this.observationProfile, this.symbols, this.cycleTiming, this.lifecycle.getHandleManager(),
             this.correctionCapture, this.logger, this.settings.timerSeconds
         );
         this.database.configure(this.settings, this.observationProfile, this.symbols, this.logger);
@@ -234,23 +164,19 @@ public:
         this.database.nextDatabaseRetryTime =
             TimeLocal() + this.settings.databaseRetrySeconds;
 
-        if (!this.testerMode) {
-            this.timerEnabled = EventSetTimer(this.settings.timerSeconds);
+        if (!this.testerMode && !this.lifecycle.startTimer(this.settings.timerSeconds)) {
+            this.logger.error(
+                __FUNCTION__,
+                StringFormat(
+                    "EventSetTimer failed. seconds=%d error=%d",
+                    this.settings.timerSeconds,
+                    GetLastError()
+                )
+            );
+            this.status.message = "タイマーを開始できません";
+            this.destroy();
 
-            if (!this.timerEnabled) {
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "EventSetTimer failed. seconds=%d error=%d",
-                        this.settings.timerSeconds,
-                        GetLastError()
-                    )
-                );
-                this.status.message = "タイマーを開始できません";
-                this.destroy();
-
-                return INIT_FAILED;
-            }
+            return INIT_FAILED;
         }
 
         this.initialized = true;
@@ -299,10 +225,7 @@ public:
      * DB接続、分析ハンドル、シンボル一覧およびFIFOを解放する。
      */
     void destroy() {
-        if (this.timerEnabled) {
-            EventKillTimer();
-            this.timerEnabled = false;
-        }
+        this.lifecycle.stopTimer();
 
         if (this.observationProfile.isM5() && this.writer.pendingCount() > 0) {
             this.logger.error(__FUNCTION__, StringFormat(
@@ -331,15 +254,7 @@ public:
         this.database.close();
         this.snapshotBuilder.clear();
 
-        if (this.oscillatorHandleManager != NULL) {
-            delete this.oscillatorHandleManager;
-            this.oscillatorHandleManager = NULL;
-        }
-
-        if (this.symbolNameInfoAll != NULL) {
-            delete this.symbolNameInfoAll;
-            this.symbolNameInfoAll = NULL;
-        }
+        this.lifecycle.releaseResources();
 
         this.initialized = false;
         this.executing = false;
@@ -365,6 +280,9 @@ public:
     }
 
 private:
+    /** 通貨一覧・分析ハンドル・タイマーの管理 */
+    ObservationControllerLifecycle lifecycle;
+
     /** 通貨ごとの観測準備 */
     ObservationSymbolProcessor processor;
 
@@ -410,12 +328,6 @@ private:
     /** 最後の補正FIFO進捗出力時刻。サーバー時刻。 */
     datetime lastCorrectionProgressTime;
 
-    /** 全対象シンボル一覧。 */
-    SymbolNameInfoAll *symbolNameInfoAll;
-
-    /** 全対象シンボルの共有オシレーターハンドル管理。 */
-    OscillatorHandleManager *oscillatorHandleManager;
-
     /** インスタンス生成時に固定する観測基準足・保存契約。 */
     ZigZagElliotObservationProfile observationProfile;
 
@@ -431,14 +343,69 @@ private:
     /** 一括処理中の場合true。 */
     bool executing;
 
-    /** タイマー開始済みの場合true。 */
-    bool timerEnabled;
-
     /** ストラテジーテスターの場合true。 */
     bool testerMode;
 
     /** 直近一括処理時間。ミリ秒。 */
     int lastExecutionMilliseconds;
+
+    /**
+     * 起動設定を検証・反映し、TESTERの保存条件を初期化する。
+     */
+    bool applySettings(
+        const string fromDatabaseFileName,
+        const bool fromUseCommonFolder,
+        const int fromTimerSeconds,
+        const int fromDatabaseRetrySeconds,
+        const datetime fromTesterSaveStartTime,
+        const int fromQueueCapacity,
+        const bool fromCorrectionEnabled,
+        const string fromCorrectionDatabaseFileName
+    ) {
+        if (MQLInfoInteger(MQL_OPTIMIZATION)) {
+            this.status.message = "最適化では利用できません";
+
+            return false;
+        }
+
+        if (!this.observationProfile.isValid()
+                || fromDatabaseFileName == ""
+                || fromTimerSeconds <= 0
+                || fromTimerSeconds > 60
+                || fromDatabaseRetrySeconds <= 0
+                || fromDatabaseRetrySeconds > 3600
+                || fromTesterSaveStartTime < 0
+                || fromQueueCapacity < 28) {
+            this.status.message = "入力値が不正です";
+
+            return false;
+        }
+
+        if (fromCorrectionEnabled && (!this.observationProfile.isM5()
+                || !M5ObservationCorrectionSettings::isSeparate(fromCorrectionDatabaseFileName, fromDatabaseFileName))) {
+            this.status.message = "補正収集はM5専用です。観測DBと異なる補正DBを指定してください";
+
+            return false;
+        }
+
+        this.correctionCapture.configure(fromCorrectionEnabled, fromCorrectionDatabaseFileName, fromUseCommonFolder);
+        this.settings.databaseFileName = fromDatabaseFileName;
+        this.settings.databaseUseCommonFolder = fromUseCommonFolder;
+        this.settings.timerSeconds = fromTimerSeconds;
+        this.settings.databaseRetrySeconds = fromDatabaseRetrySeconds;
+        this.settings.queueCapacity = fromQueueCapacity;
+        this.testerMode = Util::isStrategyTester();
+        this.testerGate.initialize(this.testerMode, fromTesterSaveStartTime);
+
+        if (this.observationProfile.isM5() && this.testerMode
+                && PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)) {
+            this.status.message = "TESTERはM5以下の時間足を指定してください";
+
+            return false;
+        }
+
+        return true;
+    }
 
     /**
      * H1境界検出、対象通貨分析およびFIFO保存を1回実行する。
