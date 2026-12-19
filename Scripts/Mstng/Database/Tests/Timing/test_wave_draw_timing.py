@@ -191,6 +191,48 @@ public class Fixture {
 }'''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
+    def test_temporary_cleanup_only_when_needed(self):
+        source = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        draw = method(source, 'drawAll')
+        self.assertLess(draw.index('this.prepareTemporaryObjects(fromOptions.infoVisible);'),
+                        draw.index('WaveDrawTiming::mark(fromTiming, waveDrawCleanup);'))
+        self.assertNotIn('ObjectsDeleteAll(', draw)
+        self.assertIn('this.temporaryCleanupPending = true;', method(source, 'clearWaveObjects'))
+        self.assertIn('this.temporaryCleanupPending = true;', source.split('    Draw() {')[1].split('    }')[0])
+        prepare = method(source, 'prepareTemporaryObjects').replace('Constant::PREFIX', '"Mstng"')
+        fixture = r'''
+public class Fixture {
+ bool temporaryCleanupPending=true,fail;
+ int calls,temporary=6;
+ int ObjectsDeleteAll(int chart,string prefix,int window,int type){
+  if(chart!=0 || prefix!="Mstng" || window!=0 || type!=-1)throw new System.Exception("scope");
+  calls++;
+  if(fail)return -1;
+  int count=temporary;temporary=0;return count;
+ }
+ void prepareTemporaryObjects(bool fromTableVisible){''' + prepare + r'''}
+ void draw(bool visible){
+  prepareTemporaryObjects(visible);
+  if(visible)temporary+=10;
+ }
+ public string Run(){
+  for(int i=0;i<600;i++)draw(false);
+  if(calls!=1 || temporary!=0)throw new System.Exception("legacy cleanup once");
+  draw(true);draw(true);
+  if(calls!=3 || temporary!=10)throw new System.Exception("replace table");
+  draw(false);draw(false);
+  if(calls!=4 || temporary!=0)throw new System.Exception("hide table once");
+  draw(true);fail=true;draw(false);
+  if(calls!=6 || temporary!=10)throw new System.Exception("failed cleanup");
+  fail=false;draw(false);draw(false);
+  if(calls!=7 || temporary!=0)throw new System.Exception("retry then stop");
+  temporaryCleanupPending=true;draw(false);draw(false);
+  if(calls!=8)throw new System.Exception("reinitialize after empty cleanup");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
     def test_wave_options_from_chart(self):
         chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         draw = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')

@@ -36,7 +36,7 @@
  *
  * Elliotの解析結果に基づき、ZigZag、Elliottラベル、補助線、
  * レート情報、背景色などをまとめて描画する。
- * 再描画時はZigZag線・波動文字・水平線・FEを差分更新し、残る一時描画を再作成する。
+ * 再描画時はZigZag線・波動文字・水平線・FEを差分更新し、共通パネル未接続時の表だけを再作成する。
  * 時計・銘柄名・当日高安・気配の情報ラベルは専用の固定接頭辞で再利用する。
  */
 class Draw {
@@ -48,6 +48,7 @@ public:
      */
     Draw() {
         this.logger.setLevel(LOG_INFO);
+        this.temporaryCleanupPending = true;
         this.roundLinesDraw = NULL;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
@@ -104,7 +105,7 @@ public:
     /**
      * すべての描画を実行する。
      *
-     * 固定接頭辞の描画を保持して一時描画を削除し、描画モジュールを順に更新する。
+     * 固定接頭辞の描画を保持し、一時描画の削除が必要な場合だけ整理してから更新する。
      *
      * @param fromElliotAll Elliot解析結果
      * @param fromOptions 波動と背景の表示設定
@@ -119,8 +120,7 @@ public:
         
         this.elliotAll = fromElliotAll;
         
-        // ZigZag線・波動文字・水平線・FE・気配は固定接頭辞で保持し、残る一時描画だけ削除する。
-        ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
+        this.prepareTemporaryObjects(fromOptions.infoVisible);
         WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
         
         this.drawRoundLines();
@@ -269,6 +269,7 @@ public:
      * 再初期化・終了時に保持中の波動文字・水平線・FEを解放する。
      */
     void clearWaveObjects() {
+        this.temporaryCleanupPending = true;
         this.waveObjectCache.clear();
         this.clearLabelPositions();
     }
@@ -303,6 +304,9 @@ private:
     /** ZigZag線の反映値を描画間で保持する。 */
     DrawZigZag zigZagDraw;
 
+    /** 初回・一時表の描画後・削除失敗後に一括削除が必要な場合true。 */
+    bool temporaryCleanupPending;
+
     /** 波動文字・水平線・FEを描画順に保持する。 */
     DrawWaveObjectCache waveObjectCache;
 
@@ -326,6 +330,21 @@ private:
 
     /** チャート右端から共通情報欄までの余白。 */
     int infoRightDistance;
+
+    /**
+     * 旧版の残存物と共通パネル未接続時の表を整理する。
+     * 通常の差分描画では固定接頭辞の要素だけを使うため、毎回の一括削除を省く。
+     *
+     * @param fromTableVisible 今回の波動描画で一時表を作成する場合true
+     */
+    void prepareTemporaryObjects(const bool fromTableVisible) {
+        if (!this.temporaryCleanupPending && !fromTableVisible) {
+            return;
+        }
+
+        int deleted = ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
+        this.temporaryCleanupPending = deleted < 0 || fromTableVisible;
+    }
 
     /**
      * 対象時間足ではラウンドラインを再利用し、対象外では既存の線を消去する。
