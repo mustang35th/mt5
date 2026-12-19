@@ -16,8 +16,6 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Draw.mqh>
-#include <Mstng\Draw\DrawProperties.mqh>
-#include <Mstng\Draw\Info\DrawProcessingTime.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
@@ -29,6 +27,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotVerticalFitController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ElliotPanelDisplayState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotAuxiliaryTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotChartTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandlePool.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -43,7 +42,6 @@ public:
      */
     ElliotChartController() {
         this.buttons.reset();
-        this.slowTimingEnabled = false;
         this.elliotHigherTimeFrameDisplayCount = 2;
         this.elliotParentInfoVisible = false;
         this.elliotParentDisplayRange = ELLIOT_PARENT_LATEST_POINT;
@@ -92,7 +90,7 @@ public:
         }
 
         this.initializeButtons();
-        this.initializeProcessingTimeDraw();
+        this.chartTiming.initializeProcessingTimeDraw(this.infoRightDistance);
 
         return true;
     }
@@ -156,16 +154,14 @@ public:
      * イベント内の処理時間ラベル更新をまとめる。
      */
     void beginProcessingTimeUpdateBatch() {
-        this.processingTimeDraw.beginUpdateBatch();
+        this.chartTiming.beginProcessingTimeUpdateBatch();
     }
 
     /**
      * イベント内で保持した集計を反映し、前回の描画失敗も再試行する。
      */
     void endProcessingTimeUpdateBatch() {
-        ulong startMicroseconds = this.startSlowOperation();
-        this.processingTimeDraw.endUpdateBatch();
-        this.completeSlowOperation(stageLabels, startMicroseconds);
+        this.chartTiming.endProcessingTimeUpdateBatch();
     }
 
     /**
@@ -174,11 +170,7 @@ public:
      * @return 計測開始マイクロ秒。無効時は0
      */
     ulong startSlowOperation() {
-        if (!this.slowTimingEnabled) {
-            return 0;
-        }
-
-        return GetMicrosecondCount();
+        return this.chartTiming.startSlowOperation();
     }
 
     /**
@@ -188,11 +180,7 @@ public:
      * @param fromStartMicroseconds 同じイベント内で取得した開始時刻
      */
     void completeSlowOperation(SlowOperationTimingStage fromStage, ulong fromStartMicroseconds) {
-        if (!this.slowTimingEnabled) {
-            return;
-        }
-
-        this.slowOperationTimes.record(fromStage, GetMicrosecondCount() - fromStartMicroseconds);
+        this.chartTiming.completeSlowOperation(fromStage, fromStartMicroseconds);
     }
 
     /**
@@ -202,11 +190,7 @@ public:
      * @param fromElapsedMicroseconds 区間の経過マイクロ秒
      */
     void recordSlowOperation(SlowOperationTimingStage fromStage, ulong fromElapsedMicroseconds) {
-        if (!this.slowTimingEnabled) {
-            return;
-        }
-
-        this.slowOperationTimes.record(fromStage, fromElapsedMicroseconds);
+        this.chartTiming.recordSlowOperation(fromStage, fromElapsedMicroseconds);
     }
 
     /**
@@ -214,21 +198,7 @@ public:
      * ログ生成・出力を計測し、完了時刻から次回の出力間隔を数える。
      */
     void flushSlowOperationDiagnostics() {
-        if (!this.slowTimingEnabled) {
-            return;
-        }
-
-        ulong currentTick = GetTickCount64();
-        if (!this.slowOperationTimes.isLogDue(currentTick)) {
-            return;
-        }
-
-        ulong startMicroseconds = GetMicrosecondCount();
-        string message = this.slowOperationTimes.takeLog(currentTick);
-        message += this.waveDrawTiming.takeLog();
-        this.logger.info(__FUNCTION__, message);
-        this.completeSlowOperation(stageLogOutput, startMicroseconds);
-        this.slowOperationTimes.markLogCompleted(GetTickCount64());
+        this.chartTiming.flushSlowOperationDiagnostics(this.logger, __FUNCTION__);
     }
 
     /**
@@ -241,12 +211,7 @@ public:
      */
     void recordProcessingTime(const ProcessingTimeMetric fromIndex, ulong fromElapsedMicroseconds,
             bool fromSucceeded, string fromState) {
-        if (fromIndex < 0 || fromIndex >= processingMetricCount) {
-            return;
-        }
-
-        this.processingTimes[fromIndex].record(fromElapsedMicroseconds, fromSucceeded, fromState);
-        this.processingTimeDraw.updateRow(fromIndex, this.processingTimes[fromIndex]);
+        this.chartTiming.recordProcessingTime(fromIndex, fromElapsedMicroseconds, fromSucceeded, fromState);
     }
 
     /**
@@ -412,16 +377,10 @@ public:
         this.buttons.reset();
         this.panelDisplay.reset();
         this.entryBackground.destroy();
-        this.slowTimingEnabled = false;
-        this.slowOperationTimes.reset();
-        this.waveDrawTiming.reset();
+        this.chartTiming.resetDiagnostics();
         this.draw.clearInfoLabels();
         this.draw.clearRoundLines();
-        this.processingTimeDraw.clear();
-
-        for (int i = 0; i < processingMetricCount; i++) {
-            this.processingTimes[i].reset();
-        }
+        this.chartTiming.clearProcessingTime();
 
         this.auxiliary.destroy();
         this.verticalFit.destroy();
@@ -440,6 +399,9 @@ public:
     }
 
 private:
+    /** チャートの処理時間表示と遅延診断。 */
+    ElliotChartTiming chartTiming;
+
     /** 波動パネルと通常表の表示切り替え。 */
     ElliotPanelDisplayState panelDisplay;
 
@@ -449,26 +411,11 @@ private:
     /** ロガー。 */
     Logger logger;
 
-    /** 通常チャートで遅延診断を記録する場合true。 */
-    bool slowTimingEnabled;
-
     /** M1・M5共通の判定背景と同一足の確定状態。 */
     ElliotEntryBackground entryBackground;
 
-    /** 未出力の遅延件数・最大経過時間。 */
-    SlowOperationTimingStats slowOperationTimes;
-
-    /** 波動描画の今回分と、未出力の最大値に対応する内訳。 */
-    WaveDrawTiming waveDrawTiming;
-
     /** 全体描画。 */
     Draw draw;
-
-    /** 更新処理・EMA200・GMMA・日本時間軸の独立した処理時間集計。 */
-    ProcessingTimeStats processingTimes[processingMetricCount];
-
-    /** 時計の下の処理時間表示。 */
-    DrawProcessingTime processingTimeDraw;
 
     /** 右側情報欄に共用するチャート右端からの余白。 */
     int infoRightDistance;
@@ -501,7 +448,7 @@ private:
             const int fromInfoRightDistance, const bool fromParentInfoVisible,
             const ElliotParentDisplayRange fromParentDisplayRange) {
         bool isTester = Util::isStrategyTester();
-        this.slowTimingEnabled = !isTester;
+        this.chartTiming.setEnabled(!isTester);
         this.marketContext = fromMarketContext;
         bool backgroundEnabled = ElliotEntryBackground::supportsChart(this.marketContext.timeFrame, isTester);
         this.entryBackground.initialize(this.marketContext.symbolName, backgroundEnabled, this.marketContext.timeFrame);
@@ -532,17 +479,6 @@ private:
     }
 
     /**
-     * 情報欄と同じ余白とフォントで処理時間表示を初期化する。
-     */
-    void initializeProcessingTimeDraw() {
-        DrawProperties displayProperties;
-        this.processingTimeDraw.initialize(
-            DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance),
-            displayProperties.elliotFontFace
-        );
-    }
-
-    /**
      * 横方向の表示条件が変わった場合だけ、取得済みEMAの文字位置を更新する。
      * 通常の全描画と画面変更のどちらが先でも、ラベルの再配置を省略しない。
      *
@@ -568,7 +504,7 @@ private:
             return;
         }
 
-        WaveDrawTiming *timing = this.beginWaveDrawTiming(fromAnalysis);
+        WaveDrawTiming *timing = this.chartTiming.beginWaveDrawTiming(fromAnalysis);
         if (fromAnalysis) {
             this.verticalFit.updateAfterAnalysis(fromElliotAll, this.buttons, this.logger);
             WaveDrawTiming::mark(timing, waveDrawFit);
@@ -584,7 +520,7 @@ private:
         }
 
         WaveDrawTiming::mark(timing, waveDrawView);
-        this.completeWaveDrawTiming(timing);
+        this.chartTiming.completeWaveDrawTiming(timing);
     }
 
     /**
@@ -598,31 +534,6 @@ private:
         fromOptions.drawBackground = !this.entryBackground.isEnabled();
         fromOptions.parentInfoVisible = this.elliotParentInfoVisible;
         fromOptions.parentDisplayRange = this.elliotParentDisplayRange;
-    }
-
-    /**
-     * 波動描画の計測を開始し、計測無効時にはNULLを返す。
-     *
-     * @param fromAnalysis 分析後の描画の場合true
-     */
-    WaveDrawTiming *beginWaveDrawTiming(const bool fromAnalysis) {
-        if (!this.slowTimingEnabled) {
-            return NULL;
-        }
-
-        WaveDrawTiming *timing = GetPointer(this.waveDrawTiming);
-        timing.begin(fromAnalysis);
-
-        return timing;
-    }
-
-    /**
-     * 描画時間を記録し、最大時間を更新した回の内訳だけを保持する。
-     */
-    void completeWaveDrawTiming(WaveDrawTiming *fromTiming) {
-        if (fromTiming != NULL && this.slowOperationTimes.record(stageWaveDraw, fromTiming.total())) {
-            fromTiming.keepPeak();
-        }
     }
 };
 

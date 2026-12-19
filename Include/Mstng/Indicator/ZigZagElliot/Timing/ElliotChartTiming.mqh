@@ -1,0 +1,207 @@
+﻿//+------------------------------------------------------------------+
+//|                                            ElliotChartTiming.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH
+#define MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH
+
+#include <Mstng\Common\ProcessingTimeStats.mqh>
+#include <Mstng\Common\SlowOperationTimingStats.mqh>
+#include <Mstng\Draw\DrawProperties.mqh>
+#include <Mstng\Draw\Info\DrawProcessingTime.mqh>
+#include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
+#include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
+#include <Mstng\Log\Logger.mqh>
+
+/**
+ * チャートの処理時間表示、遅延診断および最大遅延時の描画内訳を管理する。
+ */
+class ElliotChartTiming {
+public:
+    /**
+     * 初期化前は遅延診断を停止する。
+     */
+    ElliotChartTiming() {
+        this.slowTimingEnabled = false;
+    }
+
+    /**
+     * テスターでは描画の遅延診断だけを停止する。
+     */
+    void setEnabled(const bool fromEnabled) {
+        this.slowTimingEnabled = fromEnabled;
+    }
+
+    /**
+     * 情報欄と同じ余白とフォントで処理時間表示を初期化する。
+     */
+    void initializeProcessingTimeDraw(int fromRightDistance) {
+        DrawProperties displayProperties;
+        this.processingTimeDraw.initialize(
+            DrawZigZagElliotInfoLayout::getXDistance(fromRightDistance),
+            displayProperties.elliotFontFace
+        );
+    }
+
+    /**
+     * イベント内の処理時間ラベル更新をまとめる。
+     */
+    void beginProcessingTimeUpdateBatch() {
+        this.processingTimeDraw.beginUpdateBatch();
+    }
+
+    /**
+     * イベント内で保持した集計を反映し、前回の描画失敗も再試行する。
+     */
+    void endProcessingTimeUpdateBatch() {
+        ulong startMicroseconds = this.startSlowOperation();
+        this.processingTimeDraw.endUpdateBatch();
+        this.completeSlowOperation(stageLabels, startMicroseconds);
+    }
+
+    /**
+     * 通常チャートの遅延計測を開始する。テスターでは時刻を取得しない。
+     *
+     * @return 計測開始マイクロ秒。無効時は0
+     */
+    ulong startSlowOperation() {
+        if (!this.slowTimingEnabled) {
+            return 0;
+        }
+
+        return GetMicrosecondCount();
+    }
+
+    /**
+     * 遅延計測を終了し、しきい値以上の区間だけ保持する。
+     *
+     * @param fromStage 計測区間
+     * @param fromStartMicroseconds 同じイベント内で取得した開始時刻
+     */
+    void completeSlowOperation(SlowOperationTimingStage fromStage, ulong fromStartMicroseconds) {
+        if (!this.slowTimingEnabled) {
+            return;
+        }
+
+        this.slowOperationTimes.record(fromStage, GetMicrosecondCount() - fromStartMicroseconds);
+    }
+
+    /**
+     * 既存計測を使い、失敗・待機を含む遅い区間を記録する。
+     *
+     * @param fromStage 計測区間
+     * @param fromElapsedMicroseconds 区間の経過マイクロ秒
+     */
+    void recordSlowOperation(SlowOperationTimingStage fromStage, ulong fromElapsedMicroseconds) {
+        if (!this.slowTimingEnabled) {
+            return;
+        }
+
+        this.slowOperationTimes.record(fromStage, fromElapsedMicroseconds);
+    }
+
+    /**
+     * 保持した遅延を最大60秒に1回出力する。出力自身の遅延は次回分に残す。
+     * ログ生成・出力を計測し、完了時刻から次回の出力間隔を数える。
+     */
+    void flushSlowOperationDiagnostics(Logger &fromLogger, const string fromMethod) {
+        if (!this.slowTimingEnabled) {
+            return;
+        }
+
+        ulong currentTick = GetTickCount64();
+        if (!this.slowOperationTimes.isLogDue(currentTick)) {
+            return;
+        }
+
+        ulong startMicroseconds = GetMicrosecondCount();
+        string message = this.slowOperationTimes.takeLog(currentTick);
+        message += this.waveDrawTiming.takeLog();
+        fromLogger.info(fromMethod, message);
+        this.completeSlowOperation(stageLogOutput, startMicroseconds);
+        this.slowOperationTimes.markLogCompleted(GetTickCount64());
+    }
+
+    /**
+     * 処理時間を集計して表示内容を保持し、まとめ更新中はイベント終了時に反映する。
+     *
+     * @param fromIndex 更新処理・EMA200・GMMA・日本時間軸に対応する行番号
+     * @param fromElapsedMicroseconds 今回の処理時間。単位はマイクロ秒
+     * @param fromSucceeded 正常終了として集計する場合true
+     * @param fromState 更新内容または再試行状態
+     */
+    void recordProcessingTime(const ProcessingTimeMetric fromIndex, ulong fromElapsedMicroseconds,
+            bool fromSucceeded, string fromState) {
+        if (fromIndex < 0 || fromIndex >= processingMetricCount) {
+            return;
+        }
+
+        this.processingTimes[fromIndex].record(fromElapsedMicroseconds, fromSucceeded, fromState);
+        this.processingTimeDraw.updateRow(fromIndex, this.processingTimes[fromIndex]);
+    }
+
+    /**
+     * 波動描画の計測を開始し、計測無効時にはNULLを返す。
+     *
+     * @param fromAnalysis 分析後の描画の場合true
+     */
+    WaveDrawTiming *beginWaveDrawTiming(const bool fromAnalysis) {
+        if (!this.slowTimingEnabled) {
+            return NULL;
+        }
+
+        WaveDrawTiming *timing = GetPointer(this.waveDrawTiming);
+        timing.begin(fromAnalysis);
+
+        return timing;
+    }
+
+    /**
+     * 描画時間を記録し、最大時間を更新した回の内訳だけを保持する。
+     */
+    void completeWaveDrawTiming(WaveDrawTiming *fromTiming) {
+        if (fromTiming != NULL && this.slowOperationTimes.record(stageWaveDraw, fromTiming.total())) {
+            fromTiming.keepPeak();
+        }
+    }
+
+    /**
+     * 未出力の遅延と最大所要時間の内訳を破棄する。
+     */
+    void resetDiagnostics() {
+        this.slowTimingEnabled = false;
+        this.slowOperationTimes.reset();
+        this.waveDrawTiming.reset();
+    }
+
+    /**
+     * 処理時間ラベルと各行の統計を初期化する。
+     */
+    void clearProcessingTime() {
+        this.processingTimeDraw.clear();
+
+        for (int i = 0; i < processingMetricCount; i++) {
+            this.processingTimes[i].reset();
+        }
+    }
+
+private:
+    /** 通常チャートで遅延診断を記録する場合true。 */
+    bool slowTimingEnabled;
+
+    /** 未出力の遅延件数・最大経過時間。 */
+    SlowOperationTimingStats slowOperationTimes;
+
+    /** 波動描画の今回分と、未出力の最大値に対応する内訳。 */
+    WaveDrawTiming waveDrawTiming;
+
+    /** 時計の下の処理時間表示。 */
+    DrawProcessingTime processingTimeDraw;
+
+    /** 更新処理・EMA200・GMMA・日本時間軸の独立した処理時間集計。 */
+    ProcessingTimeStats processingTimes[processingMetricCount];
+};
+
+#endif // MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH

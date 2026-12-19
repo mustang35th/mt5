@@ -52,7 +52,7 @@ class WaveDrawTimingTests(unittest.TestCase):
  public static ulong clock,tick,reads;
  public static ulong GetTickCount64(){return tick;}
 ''').replace('return clock;', 'reads++;return clock;')
-        controller = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        controller = (DIRECTORY / 'Timing/ElliotChartTiming.mqh').read_text(encoding='utf-8-sig')
         begin = method(controller.replace('WaveDrawTiming *beginWaveDrawTiming(', 'void beginWaveDrawTiming('),
                        'beginWaveDrawTiming')
         begin = begin.replace('WaveDrawTiming *timing', 'WaveDrawTiming timing').replace('NULL', 'null')
@@ -232,9 +232,11 @@ public class Fixture {
         self.assertIn('DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance) + 12', prepare)
         self.assertIn('this.redraw(fromElliotAll, true)', method(controller, 'drawAll'))
         redraw = method(controller, 'redraw')
-        self.assertLess(redraw.index('this.beginWaveDrawTiming(fromAnalysis)'), redraw.index('if (fromAnalysis)'))
-        self.assertLess(redraw.index('waveDrawView'), redraw.index('this.completeWaveDrawTiming(timing)'))
-        self.assertIn('this.waveDrawTiming.takeLog()', method(controller, 'flushSlowOperationDiagnostics'))
+        self.assertLess(redraw.index('this.chartTiming.beginWaveDrawTiming(fromAnalysis)'), redraw.index('if (fromAnalysis)'))
+        self.assertLess(redraw.index('waveDrawView'), redraw.index('this.chartTiming.completeWaveDrawTiming(timing)'))
+        self.assertIn('this.chartTiming.flushSlowOperationDiagnostics(this.logger, __FUNCTION__)', method(controller, 'flushSlowOperationDiagnostics'))
+        timing = (DIRECTORY / 'Timing/ElliotChartTiming.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('this.waveDrawTiming.takeLog()', method(timing, 'flushSlowOperationDiagnostics'))
         phases = re.findall(r'WaveDrawTiming::mark\(\w+, waveDraw(\w+)\)', redraw.replace('this.draw.drawAll(', draw))
         self.assertEqual(phases, ['Fit', 'Cleanup', 'Round', 'ZigZag', 'Elliot', 'Horizontal', 'Fe',
                                   'Apply', 'Today', 'Clock', 'BidAsk', 'Background', 'View'])
