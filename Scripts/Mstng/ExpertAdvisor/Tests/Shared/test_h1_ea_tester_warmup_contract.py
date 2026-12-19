@@ -783,6 +783,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     policy = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotTimeFramePolicy.mqh")
                     self.assertEqual(code_only(method(policy, "apply")).count("fromConfig.applyH1EntryPolicy();"), 1)
                     main = self.read("Include/Mstng/Indicator/ZigZagElliot/ZigZagElliotController.mqh")
+                    main += self.read("Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotChartLifecycle.mqh")
                     self.assertNotIn("applyH1EntryPolicy(", code_only(main))
                     self.assertNotIn("applyH1EntryPolicy(", code_only(source))
                     self.assertLess(method(main, "initialize").index("this.config = fromConfig;"),

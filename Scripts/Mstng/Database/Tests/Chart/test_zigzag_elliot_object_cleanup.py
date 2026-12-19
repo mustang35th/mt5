@@ -39,7 +39,8 @@ public class Cleanup {
     def test_saved_displays_rollback_and_panel_ownership(self):
         saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", method(controller, "connectElliotPanel"))
+        lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.savedDisplays.connectPanel(this.elliotPanel);", method(lifecycle, "connectElliotPanel"))
         source = r'''
 using System;
 public class Fixture {
@@ -116,6 +117,8 @@ public class Fixture {
         saved = (DIRECTORY / "Chart/ZigZagElliotSavedDisplays.mqh").read_text(encoding="utf-8-sig")
         factory = (DIRECTORY / "ZigZagElliotControllerFactory.mqh").read_text(encoding="utf-8-sig")
         body = method(controller, "destroy").replace("this.timerManager.stop(this.chartRedrawSchedule);", stop)
+        lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
+        body = body.replace("this.releaseControllers();", method(lifecycle, "releaseControllers"))
         body = body.replace("this.savedDisplays.release();", method(saved, "release"))
         for name in ("releaseAlertAndChart", "releaseStrengthAndAnalysis"):
             call = re.search(r"ZigZagElliotControllerFactory::" + name + r"\(([^)]+)\);", body)

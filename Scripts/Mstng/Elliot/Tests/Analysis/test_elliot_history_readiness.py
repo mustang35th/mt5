@@ -329,6 +329,7 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.controller += (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.executor = (DIRECTORY / "Analysis/ElliotAnalysisExecutor.mqh").read_text(encoding="utf-8-sig")
 
     def test_initialize_and_destroy_keep_request_order_and_reset_state(self):
@@ -382,7 +383,8 @@ class ElliotHistoryReadinessWiringTests(unittest.TestCase):
         self.assertIn("this.execute(analysisTester, fromAnalysisDataReady)", method(self.controller, "processTesterCalculate"))
 
     def test_analysis_failure_does_not_advance_processed_bar(self):
-        self.assertIn("class ZigZagElliotController : public ElliotAnalysisExecutor", self.controller)
+        self.assertIn("class ZigZagElliotController : public ZigZagElliotChartLifecycle", self.controller)
+        self.assertIn("class ZigZagElliotChartLifecycle : public ElliotAnalysisExecutor", self.controller)
         self.assertEqual(code_only(method(self.controller, "execute")).strip(),
                          "return this.executeAnalysis(fromSource, fromAnalysisDataReady, __FUNCTION__);")
         execute = code_only(method(self.executor, "executeAnalysis"))

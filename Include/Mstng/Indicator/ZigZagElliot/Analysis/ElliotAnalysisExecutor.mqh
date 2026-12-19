@@ -36,14 +36,14 @@
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
-#include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Strength\CurrencyStrengthExecutionInfo.mqh>
 
 /**
  * 通常タイマー・遅延時の補完・テスターで共通の分析を1回実行する。
  * イベント側と同じ処理済み足・待機状態・計測値を使い、判定と描画の順序を揃える。
- * 制御クラスの生成・解放と状態の初期化は派生クラスのZigZagElliotControllerが担当する。
+ * 制御クラスの生成・解放と状態の初期化は派生クラスのZigZagElliotChartLifecycleが担当する。
  */
 class ElliotAnalysisExecutor {
 protected:

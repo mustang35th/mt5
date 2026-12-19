@@ -105,7 +105,8 @@ public class Chart {
 
     def test_live_timer_fallback_tester_and_shutdown(self):
         controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
-        timer_block = method(controller, "initializeTimer")
+        lifecycle = (DIRECTORY / "Chart/ZigZagElliotChartLifecycle.mqh").read_text(encoding="utf-8-sig")
+        timer_block = method(lifecycle, "initializeTimer")
         manager = (DIRECTORY / "Schedule/ZigZagElliotTimerManager.mqh").read_text(encoding="utf-8-sig")
         manager_code = "class ZigZagElliotTimerManager {bool batchingEnabled;"
         for name, signature in (
@@ -116,7 +117,7 @@ public class Chart {
         ):
             manager_code += "public " + signature + "{" + resolve_update_intervals(method(manager, name)) + "}"
         manager_code += "}"
-        shutdown = method(controller, "destroy").split("this.rankDeltaBand.destroy();")[0]
+        shutdown = method(controller, "destroy").split("this.releaseControllers();")[0]
         source = "using System;\n" + schedule_fixture() + analysis_schedule_fixture() + r'''
 public class Logger {public int errors;public void error(string method,string text){errors++;}}
 public class ResetState {public void reset(){}public void clear(){}}

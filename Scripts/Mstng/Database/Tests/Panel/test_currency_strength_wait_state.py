@@ -128,7 +128,7 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
 
     def test_controller_preserves_analysis_boundaries_and_reset_lifecycle(self):
         source = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-        controller = source
+        controller = source + (DIRECTORY / 'Chart/ZigZagElliotChartLifecycle.mqh').read_text(encoding='utf-8-sig')
         source = (DIRECTORY / 'Analysis/ElliotAnalysisExecutor.mqh').read_text(encoding='utf-8-sig')
         entry = method(source, 'executeAnalysis')
         self.assertLess(entry.index('this.prepareAnalysisUpdate('), entry.index('this.currencyStrengthWaitState.prepare('))
