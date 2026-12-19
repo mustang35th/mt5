@@ -7,8 +7,10 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_CORRECTION_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_CORRECTION_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertCorrectionTimeFrameMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertCorrectionEntity.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertCorrectionMapper.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -109,43 +111,8 @@ public:
             return false;
         }
 
-        string sql = "INSERT INTO zigzag_elliot_alert_corrections (";
-        sql += "alert_id,";
-        sql += "correction_status,";
-        sql += "correction_time_frame,";
-        sql += "original_direction,";
-        sql += "corrected_direction,";
-        sql += "selected_analysis,";
-        sql += "selected_alert_text,";
-        sql += "selected_current_elliot_label,";
-        sql += "selected_wave_summary_text,";
-        sql += "reference_price,";
-        sql += "is_selected_stop_loss_available,";
-        sql += "selected_stop_loss,";
-        sql += "selected_risk_pips,";
-        sql += "original_lc0,";
-        sql += "original_lc5,";
-        sql += "original_lc10,";
-        sql += "original_lc15,";
-        sql += "original_loss_cut_diff_pips,";
-        sql += "original_loss_cut_diff_jpy,";
-        sql += "corrected_lc0,";
-        sql += "corrected_lc5,";
-        sql += "corrected_lc10,";
-        sql += "corrected_lc15,";
-        sql += "corrected_loss_cut_diff_pips,";
-        sql += "corrected_loss_cut_diff_jpy,";
-        sql += "corrected_reference_point_time,";
-        sql += "original_analysis_text,";
-        sql += "corrected_analysis_text,";
-        sql += "corrected_elliot_csv_text,";
-        sql += "comparison_hash,";
-        sql += "created_at,";
-        sql += "created_at_text) VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ";
-        sql += "?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ";
-        sql += "?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ";
-        sql += "?31, ?32)";
+        string columns = ZigZagElliotAlertCorrectionMapper::getInsertColumns();
+        string sql = SqliteInsertBuilder::build("zigzag_elliot_alert_corrections", columns);
 
         ResetLastError();
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
@@ -156,7 +123,7 @@ public:
             return false;
         }
 
-        bool isBound = this.bindEntity(requestHandle, fromEntity);
+        bool isBound = ZigZagElliotAlertCorrectionMapper::bindEntity(requestHandle, fromEntity);
         if (!isBound) {
             int errorCode = GetLastError();
             DatabaseFinalize(requestHandle);
@@ -187,118 +154,6 @@ private:
     /** ロガー。 */
     Logger logger;
 
-    /**
-     * 補正比較情報をINSERTパラメーターへ設定する。
-     *
-     * @param fromRequestHandle 準備済みSQLハンドル。
-     * @param fromEntity 保存対象。
-     * @return 全項目設定に成功した場合true。
-     */
-    bool bindEntity(
-        const int fromRequestHandle,
-        ZigZagElliotAlertCorrectionEntity &fromEntity
-    ) {
-        int index = 0;
-        bool isBound = true;
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.alertId);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctionStatus);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctionTimeFrame);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalDirection);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedDirection);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.selectedAnalysis);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.selectedAlertText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.selectedCurrentElliotLabel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.selectedWaveSummaryText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.referencePrice);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isSelectedStopLossAvailable);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.selectedStopLoss);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.selectedRiskPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalLc0);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalLc5);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalLc10);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalLc15);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalLossCutDiffPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalLossCutDiffJpy);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedLc0);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedLc5);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedLc10);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedLc15);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedLossCutDiffPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedLossCutDiffJpy);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, (long)fromEntity.correctedReferencePointTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.originalAnalysisText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedAnalysisText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.correctedElliotCsvText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.comparisonHash);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, (long)fromEntity.createdAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAtText);
-        }
-
-        return isBound && index == 32;
-    }
 };
 
 #endif // MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_CORRECTION_DAO_MQH

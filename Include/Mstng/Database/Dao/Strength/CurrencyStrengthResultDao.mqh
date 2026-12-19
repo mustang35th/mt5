@@ -10,6 +10,9 @@
 #ifndef MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_RESULT_DAO_MQH
 #define MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_RESULT_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthResultEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthAllRankPoint.mqh>
@@ -132,23 +135,19 @@ public:
             return true;
         }
 
-        string sql = "INSERT INTO currency_strength_results (";
-        sql += "run_id, currency_name, total_score, total_sample_count,";
-        sql += " long_medium_term_average_score, long_medium_term_average_rank,";
-        sql += " medium_short_term_average_score, medium_short_term_average_rank,";
-        sql += " long_term_average_score, long_term_average_rank,";
-        sql += " medium_term_average_score, medium_term_average_rank,";
-        sql += " short_term_average_score, short_term_average_rank,";
-        sql += " mn1_score, w1_score, d1_score, h4_score, h1_score,";
-        sql += " m15_score, m5_score, mn1_sample_count, w1_sample_count,";
-        sql += " d1_sample_count, h4_sample_count, h1_sample_count,";
-        sql += " m15_sample_count, m5_sample_count,";
-        sql += " updated_at, updated_at_text";
-        sql += ") VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,";
-        sql += " ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,";
-        sql += " ?24, ?25, ?26, ?27, ?28, ?29, ?30";
-        sql += ")";
+        string columns = "run_id, currency_name, total_score, total_sample_count,";
+        columns += " long_medium_term_average_score, long_medium_term_average_rank,";
+        columns += " medium_short_term_average_score, medium_short_term_average_rank,";
+        columns += " long_term_average_score, long_term_average_rank,";
+        columns += " medium_term_average_score, medium_term_average_rank,";
+        columns += " short_term_average_score, short_term_average_rank,";
+        columns += " mn1_score, w1_score, d1_score, h4_score, h1_score,";
+        columns += " m15_score, m5_score, mn1_sample_count, w1_sample_count,";
+        columns += " d1_sample_count, h4_sample_count, h1_sample_count,";
+        columns += " m15_sample_count, m5_sample_count,";
+        columns += " updated_at, updated_at_text";
+
+        string sql = SqliteInsertBuilder::build("currency_strength_results", columns);
 
         ResetLastError();
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
@@ -199,8 +198,8 @@ public:
                 return false;
             }
 
-            if (!this.executeRequest(
-                requestHandle,
+            if (!SqliteExecutor::executeRequest(
+                this.logger, requestHandle,
                 __FUNCTION__,
                 StringFormat("insert result index=%d", i)
             )) {
@@ -254,8 +253,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "delete results by run id"
         );
@@ -1436,40 +1435,6 @@ private:
     }
 
     /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合はtrue。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        // INSERTは結果行を返さないため正常時もNO_MORE_DATAとなる
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * SQLを直接実行する。
      *
      * @param fromSql SQL文字列。
@@ -1480,22 +1445,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1505,13 +1455,7 @@ private:
      * @return 利用可能な場合はtrue。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

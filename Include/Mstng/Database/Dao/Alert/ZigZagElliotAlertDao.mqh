@@ -10,9 +10,13 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertH1DirectionAlignmentMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertW1ConfirmationMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertEntity.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertMapper.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -257,7 +261,7 @@ public:
             return false;
         }
 
-        if (!this.bindEntity(requestHandle, fromEntity)) {
+        if (!ZigZagElliotAlertMapper::bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
             DatabaseFinalize(requestHandle);
             this.logger.error(
@@ -268,8 +272,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "insert alert"
         );
@@ -495,457 +499,9 @@ private:
      * @return パラメーター化したINSERT文。
      */
     string buildInsertSql() {
-        string sql = "INSERT INTO zigzag_elliot_alerts (";
-        sql += "run_id, event_uid, market_signal_key, snapshot_hash,";
-        sql += " server_time, server_time_text, jst_time, jst_time_text,";
-        sql += " current_bar_time, current_bar_time_text,";
-        sql += " signal_reference_point_time, signal_reference_point_time_text,";
-        sql += " symbol_name, time_frame, time_frame_text, magic_number,";
-        sql += " strategy, side, is_judge, signal_count, entry_count,";
-        sql += " is_entry_count_match, is_entry_evaluated, is_alert, is_entry,";
-        sql += " entry_result, is_send_mail, current_elliot_label, is_entry_wave,";
-        sql += " close_ema200_diff_pips, max_close_ema200_diff_pips,";
-        sql += " is_ema200_distance_within, w1_confirmation_mode,";
-        sql += " w1_confirmation_state, is_w1_confirmation_available,";
-        sql += " is_w1_confirmation_valid, is_w1_direction_matched,";
-        sql += " w1_ema200_direction, is_w1_ema200_matched,";
-        sql += " is_w1_confirmation_passed, h1_direction_alignment_mode,";
-        sql += " h1_direction_alignment_state,";
-        sql += " is_h1_direction_alignment_available,";
-        sql += " is_h1_direction_alignment_valid,";
-        sql += " h1_direction_alignment_direction,";
-        sql += " is_h1_mn1_direction_matched,";
-        sql += " is_h1_w1_direction_matched,";
-        sql += " is_h1_direction_alignment_passed, spread_pips,";
-        sql += " is_currency_strength_enabled, currency_strength_status,";
-        sql += " is_currency_strength_available,";
-        sql += " currency_strength_calculation_version, currency_strength_run_id,";
-        sql += " currency_strength_source_mode,";
-        sql += " currency_strength_target_m5_bar_time,";
-        sql += " currency_strength_m5_bar_time, base_currency,";
-        sql += " base_long_medium_rank, base_medium_short_rank, quote_currency,";
-        sql += " quote_long_medium_rank, quote_medium_short_rank,";
-        sql += " long_medium_rank_difference, medium_short_rank_difference,";
-        sql += " reference_price, is_stop_loss_available, stop_loss, risk_pips,";
-        sql += " h1_structure_rank, is_h1_structure_valid, is_h1_structure_late,";
-        sql += " is_h1_direction_exception, alert_title, alert_text,";
-        sql += " wave_summary_text, elliot_csv_text, created_at, created_at_text";
-        sql += ") VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,";
-        sql += " ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,";
-        sql += " ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34,";
-        sql += " ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45,";
-        sql += " ?46, ?47, ?48, ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56,";
-        sql += " ?57, ?58, ?59, ?60, ?61, ?62, ?63, ?64, ?65, ?66, ?67,";
-        sql += " ?68, ?69, ?70, ?71, ?72, ?73, ?74, ?75, ?76, ?77, ?78,";
-        sql += " ?79";
-        sql += ")";
+        string columns = ZigZagElliotAlertMapper::getInsertColumns();
 
-        return sql;
-    }
-
-    /**
-     * アラートINSERTパラメーターを設定する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromEntity 保存対象エンティティ。
-     * @return 全パラメーターを設定できた場合はtrue。
-     */
-    bool bindEntity(
-        const int fromRequestHandle,
-        ZigZagElliotAlertEntity &fromEntity
-    ) {
-        int index = 0;
-        bool isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.runId);
-
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.eventUid);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.marketSignalKey);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.snapshotHash);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.serverTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.serverTimeText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.jstTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.jstTimeText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.currentBarTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.currentBarTimeText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.signalReferencePointTime
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.signalReferencePointTimeText
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.symbolName);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.timeFrame);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.timeFrameText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.magicNumber);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.strategy);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.side);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isJudge);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.signalCount);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.entryCount);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isEntryCountMatch);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isEntryEvaluated);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isAlert);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isEntry);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.entryResult);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isSendMail);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.currentElliotLabel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isEntryWave);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.closeEma200DiffPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.maxCloseEma200DiffPips
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isEma200DistanceWithin
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.w1ConfirmationMode
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.w1ConfirmationState
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isW1ConfirmationAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isW1ConfirmationValid
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isW1DirectionMatched
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.w1Ema200Direction
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isW1Ema200Matched
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isW1ConfirmationPassed
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.h1DirectionAlignmentMode
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.h1DirectionAlignmentState
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1DirectionAlignmentAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1DirectionAlignmentValid
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.h1DirectionAlignmentDirection
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1Mn1DirectionMatched
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1W1DirectionMatched
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1DirectionAlignmentPassed
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.spreadPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isCurrencyStrengthEnabled
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.currencyStrengthStatus
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isCurrencyStrengthAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.currencyStrengthCalculationVersion
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.currencyStrengthRunId
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.currencyStrengthSourceMode
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.currencyStrengthTargetM5BarTime
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.currencyStrengthM5BarTime
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.baseCurrency);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.baseLongMediumRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.baseMediumShortRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.quoteCurrency);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.quoteLongMediumRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.quoteMediumShortRank
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.longMediumRankDifference
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.mediumShortRankDifference
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.referencePrice);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isStopLossAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.stopLoss);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.riskPips);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.h1StructureRank);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1StructureValid
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1StructureLate
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isH1DirectionException
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.alertTitle);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.alertText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.waveSummaryText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.elliotCsvText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAtText);
-        }
-
-        return isBound && index == 79;
+        return SqliteInsertBuilder::build("zigzag_elliot_alerts", columns);
     }
 
     /**
@@ -955,92 +511,7 @@ private:
      * @return IDを取得できた場合はtrue。
      */
     bool getLastInsertId(long &fromInsertId) {
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "SELECT last_insert_rowid()"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        if (fromInsertId <= 0) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("Invalid insert id. id=%I64d", fromInsertId)
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合はtrue。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1054,22 +525,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1079,13 +535,7 @@ private:
      * @return 利用可能な場合はtrue。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

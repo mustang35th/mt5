@@ -22,6 +22,7 @@ if not __package__:
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/ExpertAdvisor/Tests"))
 from Shared.test_h1_ea_tester_warmup_contract import code_only, method
+from Alert.test_alert_mappers import resolve_columns
 
 
 def source(relative):
@@ -29,6 +30,7 @@ def source(relative):
 
 
 DAO = source("Database/Dao/Alert/ZigZagElliotAlertTimeFrameDao.mqh")
+MAPPER = resolve_columns(source("Database/Mapper/Alert/ZigZagElliotAlertTimeFrameMapper.mqh"))
 MIGRATION = source("Database/Dao/Migration/Alert/ZigZagElliotAlertPriceMovementMigration.mqh")
 READER = source("Database/Query/ZigZagElliotAlertHistoryReader.mqh")
 MOVEMENT = source("ExpertAdvisor/Snapshot/ElliotPriceMovementSnapshotBuilder.mqh")
@@ -58,9 +60,9 @@ def expression(text, **names):
     return eval(compile(tree, "<extracted SQL>", "eval"), {"__builtins__": {}}, names)
 
 
-def sql_assignments(body, **names):
+def sql_assignments(body, target="sql", **names):
     return "".join(expression(value, **names) for value in
-                   re.findall(r"\bsql\s*(?:\+=|=)\s*([^;]+);", body))
+                   re.findall(rf"\b{target}\s*(?:\+=|=)\s*([^;]+);", body))
 
 
 def ddl(table):
@@ -133,10 +135,17 @@ def migrate_parent(connection, table):
 
 def insert_current(connection, table, sample, parent=None):
     migrate_parent(connection, table)
-    sql = sql_assignments(method(DAO, "buildInsertSql"), tableName=table)
+    body = method(DAO, "buildInsertSql")
+    if "return SqliteInsertBuilder::build(this.tableName, columns);" not in body:
+        raise AssertionError("Unexpected alert frame INSERT")
+    if "ZigZagElliotAlertTimeFrameMapper::getInsertColumns()" not in body:
+        raise AssertionError("Unexpected alert frame column source")
+    fields = sql_assignments(method(MAPPER, "getInsertColumns"), target="columns")
+    parameters = ", ".join(f"?{i}" for i in range(1, len(fields.split(",")) + 1))
+    sql = f"INSERT INTO {table} ({fields}) VALUES ({parameters})"
     column_names = re.search(r"\(([^)]+)\) VALUES", sql)[1].replace(" ", "").split(",")
     bind_fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)",
-                             method(DAO, "bindEntity"))
+                             method(MAPPER, "bindEntity"))
     types = columns(connection, table)
     entity = {field: "" if types[column] == "TEXT" else 0
               for field, column in zip(bind_fields, column_names, strict=True)}
@@ -149,11 +158,11 @@ def insert_current(connection, table, sample, parent=None):
 
 
 def movement_columns():
-    return expression(re.search(r"return (.*?);", method(READER, "getPriceMovementColumns"), re.S)[1])
+    return expression(re.search(r"return (.*?);", method(MAPPER, "getPriceMovementColumns"), re.S)[1])
 
 
 def frame_columns():
-    return expression(re.search(r"return (.*?);", method(READER, "getTimeFrameColumns"), re.S)[1],
+    return expression(re.search(r"return (.*?);", method(MAPPER, "getSelectColumns"), re.S)[1],
                       movementColumns=movement_columns()).split(",")
 
 
@@ -204,12 +213,13 @@ def read_value(row, index, name, values, kind, flag=False):
 
 def extracted_reader():
     """Translate only the production pure reader statements, rejecting unknown blocks."""
-    body = code_only(method(READER, "readPriceMovement"))
+    body = code_only(method(MAPPER, "readPriceMovement"))
+    body = re.sub(r"SqliteColumnReader::readFlag\(([^)]+)\)", r"SqliteColumnReader::readIntValue(\1, true)", body)
     names = re.findall(r"\b(?:int|long|double)\s+(\w+)\s*=", body)
     for name in names:
         body = re.sub(r"\b" + name + r"\b", 'values["' + name + '"]', body)
     body = re.sub(r"\b(?:int|long|double)\s+(?=values\[)", "", body)
-    body = re.sub(r'this\.read(Int|Long|Double)Value\(fromRequest,\s*(\d+),\s*values\["(\w+)"\](,\s*true)?\)',
+    body = re.sub(r'SqliteColumnReader::read(Int|Long|Double)Value\(fromRequest,\s*(\d+),\s*values\["(\w+)"\](,\s*true)?\)',
                   lambda match: f'read_value(row, {match[2]}, "{match[3]}", values, "{match[1].lower()}"'
                   + (", True)" if match[4] else ")"), body)
     body = body.replace("fromEntity.", "entity.").replace("&&", " and ").replace("||", " or ")
@@ -274,10 +284,10 @@ class PriceMovementStorageTests(unittest.TestCase):
         frame = source("ExpertAdvisor/Snapshot/ElliotTimeFrameSnapshotBuilder.mqh")
         self.assertIn("fromTimeFrameOrder, true, fromEntity);", method(BUILDER, "buildTimeFrame"))
         self.assertIn("fillParentWave(fromLatestWave, fromLatestPoint, fromEntity);", method(frame, "fillWave"))
-        self.assertIn("this.readParentWave(fromRequest, fromEntity);", method(READER, "readTimeFrame"))
+        self.assertIn("readParentWave(fromRequest, fromEntity);", method(MAPPER, "readEntity"))
         self.assertIn("fromData.showParentWave = true;", method(adapter, "build"))
-        read = method(READER, "readParentWave")
-        self.assertIn("index == 89", method(DAO, "bindEntity"))
+        read = method(MAPPER, "readParentWave")
+        self.assertIn("index == 89", method(MAPPER, "bindEntity"))
         for i, table in enumerate(TABLES):
             self.connection.execute(ddl(table))
             parent = dict(parentInfoStatus="AVAILABLE", parentWaveIndex=3, parentWaveLabel="3",

@@ -10,6 +10,9 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationPipSizeMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationSpreadMigration.mqh>
@@ -242,8 +245,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "insert observation"
         );
@@ -378,18 +381,16 @@ private:
      * @return パラメーター化したINSERT文。
      */
     string buildInsertSql() {
-        string sql = "INSERT INTO zigzag_elliot_observations (";
-        sql += "run_id, source_mode, source_server, symbol_name,";
-        sql += " anchor_time_frame, anchor_time_frame_text,";
-        sql += " anchor_bar_time, anchor_bar_time_text,";
-        sql += " anchor_jst_time, anchor_jst_time_text, capture_phase,";
-        sql += " spread_pips, pip_size, analysis_version, analysis_input_hash,";
-        sql += " snapshot_hash,";
-        sql += " time_frame_count, created_at, created_at_text";
-        sql += ") VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,";
-        sql += " ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19";
-        sql += ") ON CONFLICT(";
+        string columns = "run_id, source_mode, source_server, symbol_name,";
+        columns += " anchor_time_frame, anchor_time_frame_text,";
+        columns += " anchor_bar_time, anchor_bar_time_text,";
+        columns += " anchor_jst_time, anchor_jst_time_text, capture_phase,";
+        columns += " spread_pips, pip_size, analysis_version, analysis_input_hash,";
+        columns += " snapshot_hash,";
+        columns += " time_frame_count, created_at, created_at_text";
+
+        string sql = SqliteInsertBuilder::build("zigzag_elliot_observations", columns);
+        sql += " ON CONFLICT(";
         sql += "source_mode, source_server, symbol_name,";
         sql += " anchor_time_frame, anchor_bar_time, capture_phase,";
         sql += " analysis_version, analysis_input_hash";
@@ -643,92 +644,8 @@ private:
      * @return IDを取得できた場合true。
      */
     bool getLastInsertId(long &fromInsertId) {
-        ResetLastError();
-        int requestHandle = this.idRequest.prepare(
-            this.databaseHandle,
-            "SELECT last_insert_rowid()"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            this.idRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
-            int columnErrorCode = GetLastError();
-            this.idRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        this.idRequest.finish(this.reuseRequests);
-
-        if (fromInsertId <= 0) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("Invalid insert id. id=%I64d", fromInsertId)
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合true。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
+            this.idRequest, this.reuseRequests);
     }
 
     /**
@@ -742,22 +659,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -767,13 +669,7 @@ private:
      * @return 利用可能な場合true。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

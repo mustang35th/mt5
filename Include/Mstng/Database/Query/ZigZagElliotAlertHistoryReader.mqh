@@ -7,13 +7,18 @@
 #ifndef MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 #define MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 
+#include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertCorrectionMapper.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertMapper.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertPointMapper.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertRunMapper.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertTimeFrameMapper.mqh>
 #include <Mstng\Database\SqliteDatabase.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryText.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Oscillator\PriceMovementInfo.mqh>
 
 /**
  * アラートマーカーの抽出条件と前回の差分読込位置。
@@ -1016,58 +1021,39 @@ private:
      * INTEGERを型変換で補完せず読み取る。
      */
     bool readLongValue(const int fromRequest, const int fromColumn, long &fromValue) {
-        return DatabaseColumnType(fromRequest, fromColumn) == DATABASE_FIELD_TYPE_INTEGER
-            && DatabaseColumnLong(fromRequest, fromColumn, fromValue);
+        return SqliteColumnReader::readLongValue(fromRequest, fromColumn, fromValue);
     }
 
     /**
      * 32bit整数と状態フラグの範囲を検証する。
      */
     bool readIntValue(const int fromRequest, const int fromColumn, int &fromValue, const bool fromFlag = false) {
-        long value = 0;
-        if (!this.readLongValue(fromRequest, fromColumn, value) || value < -2147483648 || value > 2147483647) {
-            return false;
+        if (fromFlag) {
+            return SqliteColumnReader::readFlag(fromRequest, fromColumn, fromValue);
         }
 
-        if (fromFlag && value != 0 && value != 1) {
-            return false;
-        }
-
-        fromValue = (int)value;
-
-        return true;
+        return SqliteColumnReader::readIntValue(fromRequest, fromColumn, fromValue);
     }
 
     /**
      * 保存された整数日時を読み取る。
      */
     bool readTimeValue(const int fromRequest, const int fromColumn, datetime &fromValue) {
-        long value = 0;
-        if (!this.readLongValue(fromRequest, fromColumn, value) || value < 0) {
-            return false;
-        }
-
-        fromValue = (datetime)value;
-
-        return true;
+        return SqliteColumnReader::readTimeValue(fromRequest, fromColumn, fromValue);
     }
 
     /**
      * NULLや非有限値を価格の0へ変換しない。
      */
     bool readDoubleValue(const int fromRequest, const int fromColumn, double &fromValue) {
-        ENUM_DATABASE_FIELD_TYPE fieldType = DatabaseColumnType(fromRequest, fromColumn);
-
-        return (fieldType == DATABASE_FIELD_TYPE_INTEGER || fieldType == DATABASE_FIELD_TYPE_FLOAT)
-            && DatabaseColumnDouble(fromRequest, fromColumn, fromValue) && MathIsValidNumber(fromValue);
+        return SqliteColumnReader::readDoubleValue(fromRequest, fromColumn, fromValue);
     }
 
     /**
      * TEXTを型変換で補完せず読み取る。
      */
     bool readTextValue(const int fromRequest, const int fromColumn, string &fromValue) {
-        return DatabaseColumnType(fromRequest, fromColumn) == DATABASE_FIELD_TYPE_TEXT
-            && DatabaseColumnText(fromRequest, fromColumn, fromValue);
+        return SqliteColumnReader::readTextValue(fromRequest, fromColumn, fromValue);
     }
 
     /**
@@ -1131,11 +1117,12 @@ private:
         }
 
         // 値動き列が一部だけ存在するDBでも、未記録の項目を有効値として扱わない。
-        string priceMovementColumns = "," + this.getPriceMovementColumns() + ",";
+        string movementColumnNames = ZigZagElliotAlertTimeFrameMapper::getPriceMovementColumns();
+        string priceMovementColumns = "," + movementColumnNames + ",";
         bool hasPriceMovementColumns = true;
         if (fromAllowLegacyTimeFrame) {
             string movementColumns[];
-            int movementColumnCount = StringSplit(this.getPriceMovementColumns(), ',', movementColumns);
+            int movementColumnCount = StringSplit(movementColumnNames, ',', movementColumns);
             for (int i = 0; i < movementColumnCount; i++) {
                 if (StringFind(columns, "," + movementColumns[i] + ",") < 0) {
                     hasPriceMovementColumns = false;
@@ -1188,7 +1175,8 @@ private:
     bool loadParents(const long fromAlertId, ZigZagElliotAlertHistorySnapshot &fromSnapshot, string &fromError) {
         string columns = "";
         string reason = "";
-        if (!this.projection("zigzag_elliot_alerts", this.getAlertColumns(), "", false, columns, reason, fromError)) {
+        if (!this.projection("zigzag_elliot_alerts", ZigZagElliotAlertMapper::getSelectColumns(),
+                "", false, columns, reason, fromError)) {
             if (fromError == "") {
                 fromError = "元アラート: " + reason;
             }
@@ -1202,7 +1190,7 @@ private:
 
         bool hasRow = false;
         bool success = this.readNext(request, hasRow, fromError);
-        if (success && (!hasRow || !this.readAlert(request, fromSnapshot.alert))) {
+        if (success && (!hasRow || !ZigZagElliotAlertMapper::readEntity(request, fromSnapshot.alert))) {
             fromError = "元アラートが存在しないか保存値が不正です。";
             success = false;
         }
@@ -1240,7 +1228,8 @@ private:
             return false;
         }
 
-        if (!this.projection("zigzag_elliot_alert_runs", this.getRunColumns(), "", false, columns, reason, fromError)) {
+        if (!this.projection("zigzag_elliot_alert_runs", ZigZagElliotAlertRunMapper::getSelectColumns(),
+                "", false, columns, reason, fromError)) {
             if (fromError == "") {
                 fromError = "Run: " + reason;
             }
@@ -1253,7 +1242,7 @@ private:
         }
 
         success = this.readNext(request, hasRow, fromError);
-        if (success && (!hasRow || !this.readRun(request, fromSnapshot.run))) {
+        if (success && (!hasRow || !ZigZagElliotAlertRunMapper::readEntity(request, fromSnapshot.run))) {
             fromError = "保存元Runが存在しないか保存値が不正です。";
             success = false;
         }
@@ -1287,8 +1276,10 @@ private:
         }
         string frameProjection = "";
         string pointProjection = "";
-        if (!this.projection(frameTable, this.getTimeFrameColumns(), "", true, frameProjection, fromReason, fromError)
-                || !this.projection(pointTable, this.getPointColumns(), "p.", false, pointProjection, fromReason, fromError)) {
+        if (!this.projection(frameTable, ZigZagElliotAlertTimeFrameMapper::getSelectColumns(),
+                "", true, frameProjection, fromReason, fromError)
+                || !this.projection(pointTable, ZigZagElliotAlertPointMapper::getSelectColumns(),
+                "p.", false, pointProjection, fromReason, fromError)) {
             return fromError == "";
         }
 
@@ -1310,7 +1301,7 @@ private:
             }
 
             ZigZagElliotAlertTimeFrameEntity entity;
-            if (!this.readTimeFrame(request, entity)) {
+            if (!ZigZagElliotAlertTimeFrameMapper::readEntity(request, entity)) {
                 fromReason = "時間足の保存値または型が不正です。";
                 continue;
             }
@@ -1347,7 +1338,7 @@ private:
             }
 
             ZigZagElliotAlertPointEntity entity;
-            if (!this.readPoint(request, entity)
+            if (!ZigZagElliotAlertPointMapper::readEntity(request, entity)
                     || !this.readIntValue(request, DatabaseColumnsCount(request) - 1, entity.timeFrame)) {
                 fromReason = "波動ポイントの保存値または型が不正です。";
                 continue;
@@ -1509,7 +1500,7 @@ private:
         }
 
         string columns = "";
-        if (!this.projection("zigzag_elliot_alert_corrections", this.getCorrectionColumns(), "", false,
+        if (!this.projection("zigzag_elliot_alert_corrections", ZigZagElliotAlertCorrectionMapper::getSelectColumns(), "", false,
                 columns, fromSnapshot.correctionReason, fromError)) {
             fromSnapshot.correctionStatus = "INCOMPLETE";
             return fromError == "";
@@ -1524,7 +1515,7 @@ private:
         bool hasRow = false;
         bool success = this.readNext(request, hasRow, fromError);
         if (success && hasRow) {
-            if (!this.readCorrection(request, fromSnapshot.correction)) {
+            if (!ZigZagElliotAlertCorrectionMapper::readEntity(request, fromSnapshot.correction)) {
                 fromSnapshot.correctionStatus = "INCOMPLETE";
                 fromSnapshot.correctionReason = "補正情報の保存値または型が不正です。";
             } else {
@@ -1744,13 +1735,6 @@ private:
     }
 
     /**
-     * Alertの読取列を固定順で取得する。
-     */
-    string getAlertColumns() {
-        return "id,run_id,server_time,server_time_text,jst_time,jst_time_text,current_bar_time,current_bar_time_text,signal_reference_point_time,signal_reference_point_time_text,symbol_name,time_frame,time_frame_text,side,is_alert,is_entry,entry_result,signal_count,entry_count,is_entry_evaluated,current_elliot_label,reference_price,is_stop_loss_available,stop_loss,risk_pips,spread_pips,alert_title,alert_text,wave_summary_text";
-    }
-
-    /**
      * 判定詳細の任意列を同じ読取トランザクションで取得する。
      * 旧DBの列不足や不正値は状態に残し、波動表示を妨げない。
      */
@@ -1903,343 +1887,6 @@ private:
         fromSnapshot.alert = value;
         fromSnapshot.strengthState = "取得済み";
     }
-
-    /**
-     * Alertの列型と値を確認して読み取る。
-     */
-    bool readAlert(const int fromRequest, ZigZagElliotAlertEntity &fromEntity) {
-        ZeroMemory(fromEntity);
-
-        return this.readLongValue(fromRequest, 0, fromEntity.id)
-            && this.readLongValue(fromRequest, 1, fromEntity.runId)
-            && this.readTimeValue(fromRequest, 2, fromEntity.serverTime)
-            && this.readTextValue(fromRequest, 3, fromEntity.serverTimeText)
-            && this.readTimeValue(fromRequest, 4, fromEntity.jstTime)
-            && this.readTextValue(fromRequest, 5, fromEntity.jstTimeText)
-            && this.readTimeValue(fromRequest, 6, fromEntity.currentBarTime)
-            && this.readTextValue(fromRequest, 7, fromEntity.currentBarTimeText)
-            && this.readTimeValue(fromRequest, 8, fromEntity.signalReferencePointTime)
-            && this.readTextValue(fromRequest, 9, fromEntity.signalReferencePointTimeText)
-            && this.readTextValue(fromRequest, 10, fromEntity.symbolName)
-            && this.readIntValue(fromRequest, 11, fromEntity.timeFrame)
-            && this.readTextValue(fromRequest, 12, fromEntity.timeFrameText)
-            && this.readTextValue(fromRequest, 13, fromEntity.side)
-            && this.readIntValue(fromRequest, 14, fromEntity.isAlert, true)
-            && this.readIntValue(fromRequest, 15, fromEntity.isEntry, true)
-            && this.readTextValue(fromRequest, 16, fromEntity.entryResult)
-            && this.readIntValue(fromRequest, 17, fromEntity.signalCount)
-            && this.readIntValue(fromRequest, 18, fromEntity.entryCount)
-            && this.readIntValue(fromRequest, 19, fromEntity.isEntryEvaluated, true)
-            && this.readTextValue(fromRequest, 20, fromEntity.currentElliotLabel)
-            && this.readDoubleValue(fromRequest, 21, fromEntity.referencePrice)
-            && this.readIntValue(fromRequest, 22, fromEntity.isStopLossAvailable, true)
-            && this.readDoubleValue(fromRequest, 23, fromEntity.stopLoss)
-            && this.readDoubleValue(fromRequest, 24, fromEntity.riskPips)
-            && this.readDoubleValue(fromRequest, 25, fromEntity.spreadPips)
-            && this.readTextValue(fromRequest, 26, fromEntity.alertTitle)
-            && this.readTextValue(fromRequest, 27, fromEntity.alertText)
-            && this.readTextValue(fromRequest, 28, fromEntity.waveSummaryText);
-    }
-
-    /**
-     * Runの読取列を固定順で取得する。
-     */
-    string getRunColumns() {
-        return "id,run_uid,schema_version,source_mode,source,source_server,program_name,program_version,strategy,strategy_version,input_text,started_at,started_at_text";
-    }
-
-    /**
-     * Runの列型と値を確認して読み取る。
-     */
-    bool readRun(const int fromRequest, ZigZagElliotAlertRunEntity &fromEntity) {
-        ZeroMemory(fromEntity);
-
-        return this.readLongValue(fromRequest, 0, fromEntity.id)
-            && this.readTextValue(fromRequest, 1, fromEntity.runUid)
-            && this.readIntValue(fromRequest, 2, fromEntity.schemaVersion)
-            && this.readTextValue(fromRequest, 3, fromEntity.sourceMode)
-            && this.readTextValue(fromRequest, 4, fromEntity.source)
-            && this.readTextValue(fromRequest, 5, fromEntity.sourceServer)
-            && this.readTextValue(fromRequest, 6, fromEntity.programName)
-            && this.readTextValue(fromRequest, 7, fromEntity.programVersion)
-            && this.readTextValue(fromRequest, 8, fromEntity.strategy)
-            && this.readTextValue(fromRequest, 9, fromEntity.strategyVersion)
-            && this.readTextValue(fromRequest, 10, fromEntity.inputText)
-            && this.readTimeValue(fromRequest, 11, fromEntity.startedAt)
-            && this.readTextValue(fromRequest, 12, fromEntity.startedAtText);
-    }
-
-    /**
-     * Correctionの読取列を固定順で取得する。
-     */
-    string getCorrectionColumns() {
-        return "alert_id,correction_status,correction_time_frame,original_direction,corrected_direction,selected_analysis,selected_alert_text,selected_current_elliot_label,selected_wave_summary_text,reference_price,is_selected_stop_loss_available,selected_stop_loss,selected_risk_pips,original_lc0,original_lc5,original_lc10,original_lc15,original_loss_cut_diff_pips,original_loss_cut_diff_jpy,corrected_lc0,corrected_lc5,corrected_lc10,corrected_lc15,corrected_loss_cut_diff_pips,corrected_loss_cut_diff_jpy,corrected_reference_point_time,original_analysis_text,corrected_analysis_text,corrected_elliot_csv_text,comparison_hash,created_at,created_at_text";
-    }
-
-    /**
-     * Correctionの列型と値を確認して読み取る。
-     */
-    bool readCorrection(const int fromRequest, ZigZagElliotAlertCorrectionEntity &fromEntity) {
-        ZeroMemory(fromEntity);
-
-        return this.readLongValue(fromRequest, 0, fromEntity.alertId)
-            && this.readTextValue(fromRequest, 1, fromEntity.correctionStatus)
-            && this.readIntValue(fromRequest, 2, fromEntity.correctionTimeFrame)
-            && this.readTextValue(fromRequest, 3, fromEntity.originalDirection)
-            && this.readTextValue(fromRequest, 4, fromEntity.correctedDirection)
-            && this.readTextValue(fromRequest, 5, fromEntity.selectedAnalysis)
-            && this.readTextValue(fromRequest, 6, fromEntity.selectedAlertText)
-            && this.readTextValue(fromRequest, 7, fromEntity.selectedCurrentElliotLabel)
-            && this.readTextValue(fromRequest, 8, fromEntity.selectedWaveSummaryText)
-            && this.readDoubleValue(fromRequest, 9, fromEntity.referencePrice)
-            && this.readIntValue(fromRequest, 10, fromEntity.isSelectedStopLossAvailable, true)
-            && this.readDoubleValue(fromRequest, 11, fromEntity.selectedStopLoss)
-            && this.readDoubleValue(fromRequest, 12, fromEntity.selectedRiskPips)
-            && this.readDoubleValue(fromRequest, 13, fromEntity.originalLc0)
-            && this.readDoubleValue(fromRequest, 14, fromEntity.originalLc5)
-            && this.readDoubleValue(fromRequest, 15, fromEntity.originalLc10)
-            && this.readDoubleValue(fromRequest, 16, fromEntity.originalLc15)
-            && this.readDoubleValue(fromRequest, 17, fromEntity.originalLossCutDiffPips)
-            && this.readDoubleValue(fromRequest, 18, fromEntity.originalLossCutDiffJpy)
-            && this.readDoubleValue(fromRequest, 19, fromEntity.correctedLc0)
-            && this.readDoubleValue(fromRequest, 20, fromEntity.correctedLc5)
-            && this.readDoubleValue(fromRequest, 21, fromEntity.correctedLc10)
-            && this.readDoubleValue(fromRequest, 22, fromEntity.correctedLc15)
-            && this.readDoubleValue(fromRequest, 23, fromEntity.correctedLossCutDiffPips)
-            && this.readDoubleValue(fromRequest, 24, fromEntity.correctedLossCutDiffJpy)
-            && this.readTimeValue(fromRequest, 25, fromEntity.correctedReferencePointTime)
-            && this.readTextValue(fromRequest, 26, fromEntity.originalAnalysisText)
-            && this.readTextValue(fromRequest, 27, fromEntity.correctedAnalysisText)
-            && this.readTextValue(fromRequest, 28, fromEntity.correctedElliotCsvText)
-            && this.readTextValue(fromRequest, 29, fromEntity.comparisonHash)
-            && this.readTimeValue(fromRequest, 30, fromEntity.createdAt)
-            && this.readTextValue(fromRequest, 31, fromEntity.createdAtText);
-    }
-
-    /**
-     * 値動きの読取列を固定順で取得する。
-     *
-     * @return 有効性・判定値・根拠時刻の8列。
-     */
-    string getPriceMovementColumns() {
-        return "is_price_movement_valid,price_movement_level,price_movement_average_range_pips,"
-            + "price_movement_reference_atr_pips,price_movement_activity_ratio,is_price_movement_spread_valid,"
-            + "price_movement_range_spread_ratio,price_movement_reference_bar_time";
-    }
-
-    /**
-     * TimeFrameの読取列を固定順で取得する。
-     */
-    string getTimeFrameColumns() {
-        return "id,alert_id,time_frame,time_frame_text,time_frame_order,is_current_time_frame,is_buy,buy_sell_label,wave_count,latest_wave_index,is_wave_confirmed,is_wave_motive,is_wave_uptrend,wave_trend_label,previous_last_elliot_label,point_count,latest_elliot_index,latest_elliot_label,latest_sub_elliot_index,latest_sub_elliot_label,previous_open,previous_high,previous_low,previous_close,current_open,current_high,current_low,current_close,is_fibo_expansion_available,fe618_price,fe1000_price,fe1272_price,fe1618_price,fe2000_price,distance_to_fe2000_pips,oscillator_count,is_oscillator_buy,stochastic_short_count,stochastic_middle_count,stochastic_long_count,gmma_trend_count,gmma_cross_count,ema200_shift1,is_ema200_buy,is_ema200_sell," + this.getPriceMovementColumns()
-            + ",parent_info_status,parent_wave_index,parent_wave_label,parent_is_uptrend,parent_pips_diff"
-            + ",parent_ratio_status,parent_ratio_type,parent_ratio,parent_start_time,parent_end_time,parent_start_rate,parent_end_rate";
-    }
-
-    /**
-     * TimeFrameの列型と値を確認して読み取る。
-     */
-    bool readTimeFrame(const int fromRequest, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
-        ZeroMemory(fromEntity);
-
-        bool isTimeFrameValid = this.readLongValue(fromRequest, 0, fromEntity.id)
-            && this.readLongValue(fromRequest, 1, fromEntity.alertId)
-            && this.readIntValue(fromRequest, 2, fromEntity.timeFrame)
-            && this.readTextValue(fromRequest, 3, fromEntity.timeFrameText)
-            && this.readIntValue(fromRequest, 4, fromEntity.timeFrameOrder)
-            && this.readIntValue(fromRequest, 5, fromEntity.isCurrentTimeFrame, true)
-            && this.readIntValue(fromRequest, 6, fromEntity.isBuy, true)
-            && this.readTextValue(fromRequest, 7, fromEntity.buySellLabel)
-            && this.readIntValue(fromRequest, 8, fromEntity.waveCount)
-            && this.readIntValue(fromRequest, 9, fromEntity.latestWaveIndex)
-            && this.readIntValue(fromRequest, 10, fromEntity.isWaveConfirmed, true)
-            && this.readIntValue(fromRequest, 11, fromEntity.isWaveMotive, true)
-            && this.readIntValue(fromRequest, 12, fromEntity.isWaveUptrend, true)
-            && this.readTextValue(fromRequest, 13, fromEntity.waveTrendLabel)
-            && this.readTextValue(fromRequest, 14, fromEntity.previousLastElliotLabel)
-            && this.readIntValue(fromRequest, 15, fromEntity.pointCount)
-            && this.readIntValue(fromRequest, 16, fromEntity.latestElliotIndex)
-            && this.readTextValue(fromRequest, 17, fromEntity.latestElliotLabel)
-            && this.readIntValue(fromRequest, 18, fromEntity.latestSubElliotIndex)
-            && this.readTextValue(fromRequest, 19, fromEntity.latestSubElliotLabel)
-            && this.readDoubleValue(fromRequest, 20, fromEntity.previousOpen)
-            && this.readDoubleValue(fromRequest, 21, fromEntity.previousHigh)
-            && this.readDoubleValue(fromRequest, 22, fromEntity.previousLow)
-            && this.readDoubleValue(fromRequest, 23, fromEntity.previousClose)
-            && this.readDoubleValue(fromRequest, 24, fromEntity.currentOpen)
-            && this.readDoubleValue(fromRequest, 25, fromEntity.currentHigh)
-            && this.readDoubleValue(fromRequest, 26, fromEntity.currentLow)
-            && this.readDoubleValue(fromRequest, 27, fromEntity.currentClose)
-            && this.readIntValue(fromRequest, 28, fromEntity.isFiboExpansionAvailable, true)
-            && this.readDoubleValue(fromRequest, 29, fromEntity.fe618Price)
-            && this.readDoubleValue(fromRequest, 30, fromEntity.fe1000Price)
-            && this.readDoubleValue(fromRequest, 31, fromEntity.fe1272Price)
-            && this.readDoubleValue(fromRequest, 32, fromEntity.fe1618Price)
-            && this.readDoubleValue(fromRequest, 33, fromEntity.fe2000Price)
-            && this.readDoubleValue(fromRequest, 34, fromEntity.distanceToFe2000Pips)
-            && this.readIntValue(fromRequest, 35, fromEntity.oscillatorCount)
-            && this.readIntValue(fromRequest, 36, fromEntity.isOscillatorBuy, true)
-            && this.readIntValue(fromRequest, 37, fromEntity.stochasticShortCount)
-            && this.readIntValue(fromRequest, 38, fromEntity.stochasticMiddleCount)
-            && this.readIntValue(fromRequest, 39, fromEntity.stochasticLongCount)
-            && this.readIntValue(fromRequest, 40, fromEntity.gmmaTrendCount)
-            && this.readIntValue(fromRequest, 41, fromEntity.gmmaCrossCount)
-            && this.readDoubleValue(fromRequest, 42, fromEntity.ema200Shift1)
-            && this.readIntValue(fromRequest, 43, fromEntity.isEma200Buy, true)
-            && this.readIntValue(fromRequest, 44, fromEntity.isEma200Sell, true);
-        if (!isTimeFrameValid) {
-            return false;
-        }
-
-        this.readPriceMovement(fromRequest, fromEntity);
-        this.readParentWave(fromRequest, fromEntity);
-
-        return true;
-    }
-
-    /**
-     * 保存した親波だけを復元する。旧行のNULLは未記録とし、不正な親情報は他の列に影響させない。
-     */
-    void readParentWave(const int fromRequest, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
-        string status = "";
-        if (!this.readTextValue(fromRequest, 53, status)) {
-            return;
-        }
-
-        if (status == "NOT_APPLICABLE" || status == "UNAVAILABLE") {
-            fromEntity.parentInfoStatus = status;
-
-            return;
-        }
-
-        fromEntity.parentInfoStatus = "UNAVAILABLE";
-        if (status != "AVAILABLE" || fromEntity.latestSubElliotLabel == ""
-                || !this.readIntValue(fromRequest, 54, fromEntity.parentWaveIndex)
-                || fromEntity.parentWaveIndex < 1 || fromEntity.parentWaveIndex != fromEntity.latestElliotIndex
-                || !this.readTextValue(fromRequest, 55, fromEntity.parentWaveLabel) || fromEntity.parentWaveLabel == ""
-                || !this.readIntValue(fromRequest, 56, fromEntity.parentIsUptrend)
-                || fromEntity.parentIsUptrend < -1 || fromEntity.parentIsUptrend > 1
-                || !this.readDoubleValue(fromRequest, 57, fromEntity.parentPipsDiff) || fromEntity.parentPipsDiff < 0.0
-                || !this.readTimeValue(fromRequest, 61, fromEntity.parentStartTime) || fromEntity.parentStartTime <= 0
-                || !this.readTimeValue(fromRequest, 62, fromEntity.parentEndTime)
-                || fromEntity.parentEndTime <= fromEntity.parentStartTime
-                || !this.readDoubleValue(fromRequest, 63, fromEntity.parentStartRate) || fromEntity.parentStartRate <= 0.0
-                || !this.readDoubleValue(fromRequest, 64, fromEntity.parentEndRate) || fromEntity.parentEndRate <= 0.0) {
-            return;
-        }
-
-        fromEntity.parentInfoStatus = "AVAILABLE";
-        if (fromEntity.parentWaveIndex == 1) {
-            fromEntity.parentRatioStatus = "NOT_APPLICABLE";
-
-            return;
-        }
-
-        // 比率の基準区間がない場合でも親波自体の値幅は表示できる。
-        fromEntity.parentRatioStatus = "UNAVAILABLE";
-        string expectedType = "FE";
-        if (fromEntity.parentWaveIndex % 2 == 0) {
-            expectedType = "F";
-        }
-
-        string ratioStatus = "";
-        if (this.readTextValue(fromRequest, 58, ratioStatus) && ratioStatus == "AVAILABLE"
-                && this.readTextValue(fromRequest, 59, fromEntity.parentRatioType)
-                && fromEntity.parentRatioType == expectedType
-                && this.readDoubleValue(fromRequest, 60, fromEntity.parentRatio) && fromEntity.parentRatio >= 0.0) {
-            fromEntity.parentRatioStatus = "AVAILABLE";
-        }
-    }
-
-    /**
-     * 初期化済みTimeFrameへ有効な値動きだけを復元する。
-     * 値動きの未保存・不正値で既存の波動履歴を破棄しない。
-     *
-     * @param fromRequest 時間足別SELECTのリクエスト。
-     * @param fromEntity 値動きが未知状態に初期化された時間足別分析。
-     */
-    void readPriceMovement(const int fromRequest, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
-        int isValid = 0;
-        int level = 0;
-        double averageRangePips = 0.0;
-        double referenceAtrPips = 0.0;
-        double activityRatio = 0.0;
-        long referenceBarTime = 0;
-        if (!this.readIntValue(fromRequest, 45, isValid, true) || isValid != 1
-                || !this.readIntValue(fromRequest, 46, level)
-                || level < PRICE_MOVEMENT_CALM || level > PRICE_MOVEMENT_ACTIVE
-                || !this.readDoubleValue(fromRequest, 47, averageRangePips)
-                || averageRangePips < 0.0 || averageRangePips == EMPTY_VALUE
-                || !this.readDoubleValue(fromRequest, 48, referenceAtrPips)
-                || referenceAtrPips <= 0.0 || referenceAtrPips == EMPTY_VALUE
-                || !this.readDoubleValue(fromRequest, 49, activityRatio)
-                || activityRatio < 0.0 || activityRatio == EMPTY_VALUE
-                || !this.readLongValue(fromRequest, 52, referenceBarTime) || referenceBarTime <= 0) {
-            return;
-        }
-
-        fromEntity.isPriceMovementValid = 1;
-        fromEntity.priceMovementLevel = level;
-        fromEntity.priceMovementAverageRangePips = averageRangePips;
-        fromEntity.priceMovementReferenceAtrPips = referenceAtrPips;
-        fromEntity.priceMovementActivityRatio = activityRatio;
-        fromEntity.priceMovementReferenceBarTime = referenceBarTime;
-
-        // スプレッド比較の取得可否は、値幅とATRの判定結果から独立して扱う。
-        int isSpreadValid = 0;
-        double rangeSpreadRatio = 0.0;
-        if (this.readIntValue(fromRequest, 50, isSpreadValid, true) && isSpreadValid == 1
-                && this.readDoubleValue(fromRequest, 51, rangeSpreadRatio)
-                && rangeSpreadRatio >= 0.0 && rangeSpreadRatio != EMPTY_VALUE) {
-            fromEntity.isPriceMovementSpreadValid = 1;
-            fromEntity.priceMovementRangeSpreadRatio = rangeSpreadRatio;
-        }
-    }
-
-    /**
-     * Pointの読取列を固定順で取得する。
-     */
-    string getPointColumns() {
-        return "id,alert_timeframe_id,point_order,is_latest,is_signal_reference,rate,bar_index,bar_time,bar_time_text,is_bar_time_next_available,bar_time_next,wave_bars_from_start,is_peak,is_added_point,pips_diff,is_fibonacci_available,fibonacci_percent,is_fibonacci_expansion_available,fibonacci_expansion_percent,is_elliot_alphabet,elliot_index,elliot_label,is_sub_elliot_available,sub_elliot_index,sub_elliot_label,is_original_elliot_available,org_elliot_index,org_elliot_label,is_correct";
-    }
-
-    /**
-     * Pointの列型と値を確認して読み取る。
-     */
-    bool readPoint(const int fromRequest, ZigZagElliotAlertPointEntity &fromEntity) {
-        ZeroMemory(fromEntity);
-
-        return this.readLongValue(fromRequest, 0, fromEntity.id)
-            && this.readLongValue(fromRequest, 1, fromEntity.alertTimeFrameId)
-            && this.readIntValue(fromRequest, 2, fromEntity.pointOrder)
-            && this.readIntValue(fromRequest, 3, fromEntity.isLatest, true)
-            && this.readIntValue(fromRequest, 4, fromEntity.isSignalReference, true)
-            && this.readDoubleValue(fromRequest, 5, fromEntity.rate)
-            && this.readIntValue(fromRequest, 6, fromEntity.barIndex)
-            && this.readTimeValue(fromRequest, 7, fromEntity.barTime)
-            && this.readTextValue(fromRequest, 8, fromEntity.barTimeText)
-            && this.readIntValue(fromRequest, 9, fromEntity.isBarTimeNextAvailable, true)
-            && this.readTimeValue(fromRequest, 10, fromEntity.barTimeNext)
-            && this.readIntValue(fromRequest, 11, fromEntity.waveBarsFromStart)
-            && this.readIntValue(fromRequest, 12, fromEntity.isPeak, true)
-            && this.readIntValue(fromRequest, 13, fromEntity.isAddedPoint, true)
-            && this.readDoubleValue(fromRequest, 14, fromEntity.pipsDiff)
-            && this.readIntValue(fromRequest, 15, fromEntity.isFibonacciAvailable, true)
-            && this.readDoubleValue(fromRequest, 16, fromEntity.fibonacciPercent)
-            && this.readIntValue(fromRequest, 17, fromEntity.isFibonacciExpansionAvailable, true)
-            && this.readDoubleValue(fromRequest, 18, fromEntity.fibonacciExpansionPercent)
-            && this.readIntValue(fromRequest, 19, fromEntity.isElliotAlphabet, true)
-            && this.readIntValue(fromRequest, 20, fromEntity.elliotIndex)
-            && this.readTextValue(fromRequest, 21, fromEntity.elliotLabel)
-            && this.readIntValue(fromRequest, 22, fromEntity.isSubElliotAvailable, true)
-            && this.readIntValue(fromRequest, 23, fromEntity.subElliotIndex)
-            && this.readTextValue(fromRequest, 24, fromEntity.subElliotLabel)
-            && this.readIntValue(fromRequest, 25, fromEntity.isOriginalElliotAvailable, true)
-            && this.readIntValue(fromRequest, 26, fromEntity.orgElliotIndex)
-            && this.readTextValue(fromRequest, 27, fromEntity.orgElliotLabel)
-            && this.readIntValue(fromRequest, 28, fromEntity.isCorrect, true);
-    }
-
 };
 
 #endif

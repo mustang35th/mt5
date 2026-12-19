@@ -4,6 +4,9 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
+// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/Alert.csv
+// generate_alert_mappings.py で再生成する。
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -13,9 +16,8 @@
 #include <Mstng\Common\H1RangeWarning.mqh>
 
 /**
- * ZigZagElliotアラート本体のデータベースレコード。
- *
- * 主項目はDAOの論理列順とし、付随する注意判定は別テーブルへ保存する。
+ * アラート本体のデータベースレコード。
+ * 付随するH1値幅注意は別テーブルへ保存する。
  */
 struct ZigZagElliotAlertEntity {
     /** 別テーブルへ保存する通常版のH1値幅注意。旧呼出元は未記録。 */

@@ -10,7 +10,11 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_POINT_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_POINT_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertPointEntity.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertPointMapper.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -163,7 +167,7 @@ public:
             return false;
         }
 
-        if (!this.bindEntity(requestHandle, fromEntity)) {
+        if (!ZigZagElliotAlertPointMapper::bindEntity(requestHandle, fromEntity)) {
             int bindErrorCode = GetLastError();
             DatabaseFinalize(requestHandle);
             this.logger.error(
@@ -174,8 +178,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "insert alert point"
         );
@@ -207,171 +211,9 @@ private:
      * @return パラメーター化したINSERT文。
      */
     string buildInsertSql() {
-        string sql = "INSERT INTO " + this.tableName + " (";
-        sql += "alert_timeframe_id, point_order, is_latest,";
-        sql += " is_signal_reference, rate, bar_index, bar_time, bar_time_text,";
-        sql += " is_bar_time_next_available, bar_time_next, bar_time_next_text,";
-        sql += " wave_bars_from_start, is_peak, is_added_point, pips_diff,";
-        sql += " is_fibonacci_available, fibonacci_percent, fibo_depth_zone,";
-        sql += " fibo_depth_zone_label, is_fibonacci_expansion_available,";
-        sql += " fibonacci_expansion_percent, is_elliot_alphabet, elliot_index,";
-        sql += " elliot_label, is_sub_elliot_available, sub_elliot_index,";
-        sql += " sub_elliot_label, is_original_elliot_available,";
-        sql += " org_elliot_index, org_elliot_label, is_correct,";
-        sql += " created_at, created_at_text";
-        sql += ") VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,";
-        sql += " ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,";
-        sql += " ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33";
-        sql += ")";
+        string columns = ZigZagElliotAlertPointMapper::getInsertColumns();
 
-        return sql;
-    }
-
-    /**
-     * Wave構成ポイントINSERTパラメーターを設定する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromEntity 保存対象エンティティ。
-     * @return 全パラメーターを設定できた場合はtrue。
-     */
-    bool bindEntity(
-        const int fromRequestHandle,
-        ZigZagElliotAlertPointEntity &fromEntity
-    ) {
-        int index = 0;
-        bool isBound = DatabaseBind(
-            fromRequestHandle,
-            index++,
-            fromEntity.alertTimeFrameId
-        );
-
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.pointOrder);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isLatest);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isSignalReference
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.rate);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.barIndex);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.barTime);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.barTimeText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isBarTimeNextAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.barTimeNext);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.barTimeNextText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.waveBarsFromStart);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isPeak);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isAddedPoint);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.pipsDiff);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isFibonacciAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.fibonacciPercent);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.fiboDepthZone);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.fiboDepthZoneLabel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isFibonacciExpansionAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.fibonacciExpansionPercent
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isElliotAlphabet);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.elliotIndex);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.elliotLabel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isSubElliotAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.subElliotIndex);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.subElliotLabel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                fromRequestHandle,
-                index++,
-                fromEntity.isOriginalElliotAvailable
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.orgElliotIndex);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.orgElliotLabel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.isCorrect);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(fromRequestHandle, index++, fromEntity.createdAtText);
-        }
-
-        return isBound && index == 33;
+        return SqliteInsertBuilder::build(this.tableName, columns);
     }
 
     /**
@@ -381,92 +223,7 @@ private:
      * @return IDを取得できた場合はtrue。
      */
     bool getLastInsertId(long &fromInsertId) {
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "SELECT last_insert_rowid()"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        if (fromInsertId <= 0) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("Invalid insert id. id=%I64d", fromInsertId)
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合はtrue。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
     }
 
     /**
@@ -480,22 +237,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -505,13 +247,7 @@ private:
      * @return 利用可能な場合はtrue。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

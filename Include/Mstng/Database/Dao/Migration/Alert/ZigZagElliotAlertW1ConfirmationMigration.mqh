@@ -10,6 +10,8 @@
 #ifndef MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 #define MSTNG_ZZE_ALERT_W1_CONFIRMATION_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -39,17 +41,7 @@ public:
             return true;
         }
 
-        ResetLastError();
-
-        if (!DatabaseTransactionBegin(fromDatabaseHandle)) {
-            logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionBegin failed. error=%d",
-                    GetLastError()
-                )
-            );
-
+        if (!SqliteTransaction::begin(fromDatabaseHandle, logger, __FUNCTION__)) {
             return false;
         }
 
@@ -65,23 +57,7 @@ public:
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseTransactionCommit(fromDatabaseHandle)) {
-            int commitErrorCode = GetLastError();
-            rollback(fromDatabaseHandle, logger);
-            logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionCommit failed. error=%d",
-                    commitErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteTransaction::commitMigration(fromDatabaseHandle, logger, __FUNCTION__);
     }
 
 private:
@@ -100,22 +76,7 @@ private:
         const string fromOperationName,
         Logger &fromLogger
     ) {
-        ResetLastError();
-
-        if (DatabaseExecute(fromDatabaseHandle, fromSql)) {
-            return true;
-        }
-
-        fromLogger.error(
-            __FUNCTION__,
-            StringFormat(
-                "DatabaseExecute failed. operation=%s error=%d",
-                fromOperationName,
-                GetLastError()
-            )
-        );
-
-        return false;
+        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
     }
 
     /**
@@ -128,17 +89,7 @@ private:
         const int fromDatabaseHandle,
         Logger &fromLogger
     ) {
-        ResetLastError();
-
-        if (!DatabaseTransactionRollback(fromDatabaseHandle)) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionRollback failed. error=%d",
-                    GetLastError()
-                )
-            );
-        }
+        SqliteTransaction::rollback(fromDatabaseHandle, fromLogger, __FUNCTION__);
     }
 
     /**

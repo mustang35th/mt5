@@ -10,6 +10,8 @@
 #ifndef MSTNG_CURRENCY_STRENGTH_PERSISTENCE_SERVICE_MQH
 #define MSTNG_CURRENCY_STRENGTH_PERSISTENCE_SERVICE_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthPairVoteDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthResultDao.mqh>
 #include <Mstng\Database\Dao\Strength\CurrencyStrengthRunDao.mqh>
@@ -230,17 +232,7 @@ public:
         fromRunEntity.id = 0;
         fromRunEntity.voteCount = ArraySize(fromVoteEntities);
 
-        ResetLastError();
-
-        if (!DatabaseTransactionBegin(this.databaseHandle)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionBegin failed. error=%d",
-                    GetLastError()
-                )
-            );
-
+        if (!SqliteTransaction::begin(this.databaseHandle, this.logger, __FUNCTION__)) {
             return false;
         }
 
@@ -292,17 +284,7 @@ public:
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseTransactionCommit(this.databaseHandle)) {
-            int commitErrorCode = GetLastError();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionCommit failed. error=%d",
-                    commitErrorCode
-                )
-            );
+        if (!SqliteTransaction::commit(this.databaseHandle, this.logger, __FUNCTION__)) {
             this.rollbackTransaction(__FUNCTION__);
             this.clearSnapshotIds(
                 fromRunEntity,
@@ -708,71 +690,7 @@ private:
      * @return 外部キー制約を有効化できた場合true。
      */
     bool enableForeignKeys() {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, "PRAGMA foreign_keys = ON")) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseExecute failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA foreign_keys"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        int isEnabled = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnInteger(requestHandle, 0, isEnabled)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnInteger failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        if (isEnabled != 1) {
-            this.logger.error(__FUNCTION__, "foreign key setting is disabled.");
-
-            return false;
-        }
-
-        return true;
+        return SqliteConnectionCheck::enableForeignKeys(this.databaseHandle, this.logger, __FUNCTION__);
     }
 
     /**
@@ -832,17 +750,7 @@ private:
      * @param fromMethodName 呼び出し元メソッド名。
      */
     void rollbackTransaction(const string fromMethodName) {
-        ResetLastError();
-
-        if (!DatabaseTransactionRollback(this.databaseHandle)) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseTransactionRollback failed. error=%d",
-                    GetLastError()
-                )
-            );
-        }
+        SqliteTransaction::rollback(this.databaseHandle, this.logger, fromMethodName);
     }
 
     /**

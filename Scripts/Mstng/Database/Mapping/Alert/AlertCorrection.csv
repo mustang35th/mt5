@@ -1,0 +1,33 @@
+﻿field,type,column,bind,selectOrder,reader,comment
+alertId,long,alert_id,value,0,value,アラートID。親と1対1。
+correctionStatus,string,correction_status,value,1,value,補正状態。NONEまたはAPPLIED。
+correctionTimeFrame,int,correction_time_frame,value,2,value,補正した時間足。補正なしは0。
+originalDirection,string,original_direction,value,3,value,補正対象足の元方向。補正なしは空。
+correctedDirection,string,corrected_direction,value,4,value,補正対象足の採用方向。補正なしは空。
+selectedAnalysis,string,selected_analysis,value,5,value,採用分析。ORIGINALまたはCORRECTED。
+selectedAlertText,string,selected_alert_text,value,6,value,採用分析のチャートアラート文字。
+selectedCurrentElliotLabel,string,selected_current_elliot_label,value,7,value,採用した現在足の主波ラベル。
+selectedWaveSummaryText,string,selected_wave_summary_text,value,8,value,採用分析の全時間足波動概要。
+referencePrice,double,reference_price,value,9,value,判定時の参照価格。元アラートと同じ値。
+isSelectedStopLossAvailable,int,is_selected_stop_loss_available,value,10,flag,採用SL候補が利用できる場合1。
+selectedStopLoss,double,selected_stop_loss,value,11,value,新規エントリーに採用したSL候補。
+selectedRiskPips,double,selected_risk_pips,value,12,value,参照価格から採用SL候補までのpips。
+originalLc0,double,original_lc0,value,13,value,元分析の基準SL。
+originalLc5,double,original_lc5,value,14,value,元分析の5 pips余裕のSL。
+originalLc10,double,original_lc10,value,15,value,元分析の10 pips余裕のSL。
+originalLc15,double,original_lc15,value,16,value,元分析の15 pips余裕のSL。
+originalLossCutDiffPips,double,original_loss_cut_diff_pips,value,17,value,元分析の基準SLまでのpips。
+originalLossCutDiffJpy,double,original_loss_cut_diff_jpy,value,18,value,元分析の基準SLまでの参考円換算額。
+correctedLc0,double,corrected_lc0,value,19,value,補正分析の基準SL。
+correctedLc5,double,corrected_lc5,value,20,value,補正分析の5 pips余裕のSL。
+correctedLc10,double,corrected_lc10,value,21,value,補正分析の10 pips余裕のSL。
+correctedLc15,double,corrected_lc15,value,22,value,補正分析の15 pips余裕のSL。
+correctedLossCutDiffPips,double,corrected_loss_cut_diff_pips,value,23,value,補正分析の基準SLまでのpips。
+correctedLossCutDiffJpy,double,corrected_loss_cut_diff_jpy,value,24,value,補正分析の基準SLまでの参考円換算額。
+correctedReferencePointTime,datetime,corrected_reference_point_time,epoch,25,value,補正後のSL基準ポイント時刻。元シグナル識別キーとは別。
+originalAnalysisText,string,original_analysis_text,value,26,value,元分析の全時間足表示テキスト。
+correctedAnalysisText,string,corrected_analysis_text,value,27,value,補正分析の全時間足表示テキスト。補正なしは空。
+correctedElliotCsvText,string,corrected_elliot_csv_text,value,28,value,補正分析の詳細CSV。補正なしは空。
+comparisonHash,string,comparison_hash,value,29,value,元分析と補正情報をまとめた比較ハッシュ。
+createdAt,datetime,created_at,epoch,30,value,レコード生成時刻。
+createdAtText,string,created_at_text,value,31,value,レコード生成時刻表示文字列。

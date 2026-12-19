@@ -1,0 +1,98 @@
+    /**
+     * 保存した親波だけを復元する。旧行のNULLは未記録とし、不正な親情報は他の列に影響させない。
+     */
+    static void readParentWave(const int fromRequest, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        string status = "";
+        if (!SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_INFO_STATUS, status)) {
+            return;
+        }
+
+        if (status == "NOT_APPLICABLE" || status == "UNAVAILABLE") {
+            fromEntity.parentInfoStatus = status;
+
+            return;
+        }
+
+        fromEntity.parentInfoStatus = "UNAVAILABLE";
+        if (status != "AVAILABLE" || fromEntity.latestSubElliotLabel == ""
+                || !SqliteColumnReader::readIntValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_WAVE_INDEX, fromEntity.parentWaveIndex)
+                || fromEntity.parentWaveIndex < 1 || fromEntity.parentWaveIndex != fromEntity.latestElliotIndex
+                || !SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_WAVE_LABEL, fromEntity.parentWaveLabel) || fromEntity.parentWaveLabel == ""
+                || !SqliteColumnReader::readIntValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_IS_UPTREND, fromEntity.parentIsUptrend)
+                || fromEntity.parentIsUptrend < -1 || fromEntity.parentIsUptrend > 1
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_PIPS_DIFF, fromEntity.parentPipsDiff) || fromEntity.parentPipsDiff < 0.0
+                || !SqliteColumnReader::readTimeValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_START_TIME, fromEntity.parentStartTime) || fromEntity.parentStartTime <= 0
+                || !SqliteColumnReader::readTimeValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_END_TIME, fromEntity.parentEndTime)
+                || fromEntity.parentEndTime <= fromEntity.parentStartTime
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_START_RATE, fromEntity.parentStartRate) || fromEntity.parentStartRate <= 0.0
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_END_RATE, fromEntity.parentEndRate) || fromEntity.parentEndRate <= 0.0) {
+            return;
+        }
+
+        fromEntity.parentInfoStatus = "AVAILABLE";
+        if (fromEntity.parentWaveIndex == 1) {
+            fromEntity.parentRatioStatus = "NOT_APPLICABLE";
+
+            return;
+        }
+
+        // 比率の基準区間がない場合でも親波自体の値幅は表示できる。
+        fromEntity.parentRatioStatus = "UNAVAILABLE";
+        string expectedType = "FE";
+        if (fromEntity.parentWaveIndex % 2 == 0) {
+            expectedType = "F";
+        }
+
+        string ratioStatus = "";
+        if (SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_RATIO_STATUS, ratioStatus) && ratioStatus == "AVAILABLE"
+                && SqliteColumnReader::readTextValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_RATIO_TYPE, fromEntity.parentRatioType)
+                && fromEntity.parentRatioType == expectedType
+                && SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PARENT_RATIO, fromEntity.parentRatio) && fromEntity.parentRatio >= 0.0) {
+            fromEntity.parentRatioStatus = "AVAILABLE";
+        }
+    }
+
+    /**
+     * 初期化済みTimeFrameへ有効な値動きだけを復元する。
+     * 値動きの未保存・不正値で既存の波動履歴を破棄しない。
+     *
+     * @param fromRequest 時間足別SELECTのリクエスト。
+     * @param fromEntity 値動きが未知状態に初期化された時間足別分析。
+     */
+    static void readPriceMovement(const int fromRequest, ZigZagElliotAlertTimeFrameEntity &fromEntity) {
+        int isValid = 0;
+        int level = 0;
+        double averageRangePips = 0.0;
+        double referenceAtrPips = 0.0;
+        double activityRatio = 0.0;
+        long referenceBarTime = 0;
+        if (!SqliteColumnReader::readFlag(fromRequest, ZZE_ALERT_TF_COL_IS_PRICE_MOVEMENT_VALID, isValid) || isValid != 1
+                || !SqliteColumnReader::readIntValue(fromRequest, ZZE_ALERT_TF_COL_PRICE_MOVEMENT_LEVEL, level)
+                || level < PRICE_MOVEMENT_CALM || level > PRICE_MOVEMENT_ACTIVE
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PRICE_MOVEMENT_AVERAGE_RANGE_PIPS, averageRangePips)
+                || averageRangePips < 0.0 || averageRangePips == EMPTY_VALUE
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PRICE_MOVEMENT_REFERENCE_ATR_PIPS, referenceAtrPips)
+                || referenceAtrPips <= 0.0 || referenceAtrPips == EMPTY_VALUE
+                || !SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PRICE_MOVEMENT_ACTIVITY_RATIO, activityRatio)
+                || activityRatio < 0.0 || activityRatio == EMPTY_VALUE
+                || !SqliteColumnReader::readLongValue(fromRequest, ZZE_ALERT_TF_COL_PRICE_MOVEMENT_REFERENCE_BAR_TIME, referenceBarTime) || referenceBarTime <= 0) {
+            return;
+        }
+
+        fromEntity.isPriceMovementValid = 1;
+        fromEntity.priceMovementLevel = level;
+        fromEntity.priceMovementAverageRangePips = averageRangePips;
+        fromEntity.priceMovementReferenceAtrPips = referenceAtrPips;
+        fromEntity.priceMovementActivityRatio = activityRatio;
+        fromEntity.priceMovementReferenceBarTime = referenceBarTime;
+
+        // スプレッド比較の取得可否は、値幅とATRの判定結果から独立して扱う。
+        int isSpreadValid = 0;
+        double rangeSpreadRatio = 0.0;
+        if (SqliteColumnReader::readFlag(fromRequest, ZZE_ALERT_TF_COL_IS_PRICE_MOVEMENT_SPREAD_VALID, isSpreadValid) && isSpreadValid == 1
+                && SqliteColumnReader::readDoubleValue(fromRequest, ZZE_ALERT_TF_COL_PRICE_MOVEMENT_RANGE_SPREAD_RATIO, rangeSpreadRatio)
+                && rangeSpreadRatio >= 0.0 && rangeSpreadRatio != EMPTY_VALUE) {
+            fromEntity.isPriceMovementSpreadValid = 1;
+            fromEntity.priceMovementRangeSpreadRatio = rangeSpreadRatio;
+        }
+    }

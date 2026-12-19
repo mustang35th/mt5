@@ -1,0 +1,245 @@
+"""Generate the ZigZagElliot alert entities and mappers. No database access."""
+import argparse
+import csv
+import re
+import sys
+from dataclasses import dataclass
+from itertools import groupby
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DB = HERE.parents[3] / "Include/Mstng/Database"
+SPECS = HERE / "Alert"
+# Short prefixes keep the generated MQL identifiers within 63 characters.
+TABLES = {
+    "Alert": ("MAIN", "アラート本体", "付随するH1値幅注意は別テーブルへ保存する。"),
+    "AlertRun": ("RUN", "アラート実行情報", "アラート記録を生成した1回の実行を表す。"),
+    "AlertTimeFrame": ("TF", "通常・補正後のアラート時間足情報", "分析時点の時間足別スナップショット。"),
+    "AlertPoint": ("POINT", "通常・補正後のアラートポイント", "timeFrameは親時間足IDの割り当てに使い、DBへ保存しない。"),
+    "AlertCorrection": ("CORRECTION", "アラート補正情報", "行がない過去アラートは未記録であり、NONEとして補完しない。"),
+}
+READERS = {"long": "LongValue", "int": "IntValue", "datetime": "TimeValue",
+           "string": "TextValue", "double": "DoubleValue"}
+CONDITIONS = {"parent": 'fromEntity.parentInfoStatus == "AVAILABLE"',
+              "ratioType": 'fromEntity.parentRatioType != ""',
+              "ratio": 'fromEntity.parentRatioStatus == "AVAILABLE"'}
+
+
+@dataclass(frozen=True)
+class Field:
+    field: str
+    type: str
+    column: str
+    bind: str
+    selectOrder: str
+    reader: str
+    comment: str
+
+
+def load_fields(key, directory=SPECS):
+    path = directory / (key + ".csv")
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        rows = csv.reader(file, strict=True)
+        if next(rows, []) != list(Field.__annotations__):
+            raise ValueError(f"{path.name}: invalid CSV header")
+        fields = []
+        for row in rows:
+            if len(row) != len(Field.__annotations__):
+                raise ValueError(f"{path.name}:{rows.line_num}: invalid field count")
+            fields.append(Field(*row))
+    names, columns, positions = set(), set(), set()
+    for line, f in enumerate(fields, 2):
+        def require(valid, message):
+            if not valid:
+                raise ValueError(f"{path.name}:{line}: {f.field}: {message}")
+
+        require(re.fullmatch(r"[a-z][a-zA-Z0-9]{1,62}", f.field) and f.field not in names, "invalid or duplicate field")
+        names.add(f.field)
+        require(f.comment and not any(s in f.comment for s in ("*/", "/*", "\n", "\r")), "invalid comment")
+        require(f.type in READERS or (key == "Alert" and f.type == "H1RangeWarning" and not f.column), "invalid type")
+        require(bool(f.column) == (f.bind != "skip" or bool(f.reader)), "column use mismatch")
+        if f.column:
+            require(re.fullmatch(r"[a-z][a-z0-9_]*", f.column) and f.column not in columns, "invalid or duplicate column")
+            columns.add(f.column)
+        require(f.bind in ("skip", "value") or (f.bind == "epoch" and f.type == "datetime")
+                or (key == "AlertTimeFrame" and f.bind in CONDITIONS), "invalid bind")
+        if f.bind in CONDITIONS:
+            require(f.reader == "parent", "conditional bind outside parent wave")
+        require(bool(f.reader) == bool(f.selectOrder), "reader/order mismatch")
+        if f.reader:
+            require(f.reader == "value" or (f.reader == "flag" and f.type == "int")
+                    or (key == "AlertTimeFrame" and f.reader in ("movement", "parent")), "invalid reader")
+            require(re.fullmatch(r"0|[1-9][0-9]*", f.selectOrder) and int(f.selectOrder) not in positions,
+                    "invalid or duplicate read position")
+            positions.add(int(f.selectOrder))
+            require(len(symbol(key, f)) <= 63, "column constant too long")
+    if not positions or positions != set(range(len(positions))) or not any(f.bind != "skip" for f in fields):
+        raise ValueError(f"{path.name}: missing INSERT columns or non-contiguous SELECT positions")
+    return fields
+
+
+def symbol(key, field):
+    return f"ZZE_ALERT_{TABLES[key][0]}_COL_{field.column.upper()}"
+
+
+def header(key, kind):
+    name = f"ZigZagElliot{key}{kind}.mqh"
+    guard_key = re.sub(r"([a-z])([A-Z])", r"\1_\2", key).upper()
+    guard = f"MSTNG_DATABASE_{kind.upper()}_ZIGZAG_ELLIOT_{guard_key}_{kind.upper()}_MQH"
+    if key == "AlertTimeFrame" and kind == "Entity":
+        guard = "MSTNG_DATABASE_ENTITY_ZZ_ELLIOT_ALERT_TF_ENTITY_MQH"
+    lines = ["//+" + "-" * 66 + "+"]
+    for text in (name, "Copyright 2026, MetaQuotes Ltd.", "https://www.mql5.com"):
+        lines.append(f"//|{text:>65} |")
+    lines += [lines[0], "", f"// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/{key}.csv",
+              "// generate_alert_mappings.py で再生成する。", ""]
+    if kind == "Entity" and key != "AlertCorrection":
+        lines += ['#property copyright "Copyright 2026, MetaQuotes Ltd."', '#property link      "https://www.mql5.com"', ""]
+    lines += [f"#ifndef {guard}", f"#define {guard}", ""]
+    return lines, guard
+
+
+def entity(key, fields):
+    lines, guard = header(key, "Entity")
+    if key == "Alert":
+        lines += [r"#include <Mstng\Common\H1RangeWarning.mqh>", ""]
+    _, label, note = TABLES[key]
+    lines += ["/**", f" * {label}のデータベースレコード。", " * " + note, " */", f"struct ZigZagElliot{key}Entity {{"]
+    for f in fields:
+        lines += [f"    /** {f.comment} */", f"    {f.type} {f.field};", ""]
+    return "\n".join(lines[:-1] + ["};", "", "#endif // " + guard, ""])
+
+
+def strings(fields, separator):
+    """Split only at column boundaries. Preserve the existing SQL including spaces."""
+    chunks = [""]
+    for i, f in enumerate(fields):
+        token = (separator if i else "") + f.column
+        if len(chunks[-1]) + len(token) > 90:
+            chunks.append("")
+        chunks[-1] += token
+    return chunks
+
+
+def binding(entity_name, fields):
+    lines = ["    /**", "     * 保存列と同じ順にバインドする。", "     */",
+             "    static bool bindEntity(", "        const int fromRequestHandle,",
+             f"        {entity_name} &fromEntity", "    ) {", "        int index = 0;", "        bool isBound = true;"]
+    if any(f.bind in CONDITIONS for f in fields):
+        lines += ["", "        // 新規リクエストの未バインド列はSQL NULLのまま残す。"]
+    for mode, group in groupby(fields, key=lambda f: f.bind):
+        batch = list(group)
+        condition = CONDITIONS.get(mode)
+        for start in range(0, len(batch), 6):
+            block = batch[start:start + 6]
+            guard = "isBound" + (" && " + condition if condition else "")
+            lines.append(f"        if ({guard}) {{")
+            cast = "(long)" if mode == "epoch" else ""
+            calls = [f"DatabaseBind(fromRequestHandle, index++, {cast}fromEntity.{f.field})" for f in block]
+            lines.append("            isBound = " + "\n                && ".join(calls) + ";")
+            if condition:
+                lines += ["        } else {", f"            index += {len(block)};"]
+            lines.append("        }")
+    return lines + ["", f"        return isBound && index == {len(fields)};", "    }", ""]
+
+
+def select_method(name, label, fields):
+    text = '"\n            + "'.join(strings(fields, ","))
+    return ["    /**", "     * " + label, "     */", f"    static string {name}() {{",
+            f'        return "{text}";', "    }", ""]
+
+
+def mapper(key, fields, directory=SPECS):
+    prefix = "ZigZagElliot" + key
+    written = [f for f in fields if f.bind != "skip"]
+    selected = sorted((f for f in fields if f.reader), key=lambda f: int(f.selectOrder))
+    lines, guard = header(key, "Mapper")
+    lines += [r"#include <Mstng\Database\Core\SqliteColumnReader.mqh>",
+              rf"#include <Mstng\Database\Entity\Alert\{prefix}Entity.mqh>"]
+    if key == "AlertTimeFrame":
+        lines.append(r"#include <Mstng\Oscillator\PriceMovementInfo.mqh>")
+    lines += ["", "/**", " * 履歴復元用SELECTの列番号。", " */", f"enum {prefix}ReadColumn {{"]
+    lines.append(",\n".join(f"    {symbol(key, f)} = {f.selectOrder}" for f in selected))
+    lines += ["};", "", "/**", f" * {TABLES[key][1]}の保存列・バインドと履歴表示用の読込列・復元を管理する。",
+              " * 読込時は履歴に必要な項目のみを復元し、未取得の項目は初期値のままにする。",
+              " */", f"class {prefix}Mapper {{", "public:", "    /**", "     * INSERTのバインド順に保存列を返す。",
+              "     */", "    static string getInsertColumns() {"]
+    chunks = strings(written, "," if key == "AlertCorrection" else ", ")
+    lines.append(f'        string columns = "{chunks[0]}";')
+    lines.extend(f'        columns += "{chunk}";' for chunk in chunks[1:])
+    lines += ["", "        return columns;", "    }", ""]
+    lines += binding(prefix + "Entity", written)
+    if key == "AlertTimeFrame":
+        lines += select_method("getPriceMovementColumns", "旧DBで一括確認する値動き列を返す。",
+                               [f for f in selected if f.reader == "movement"])
+    lines += select_method("getSelectColumns", "履歴の読取列を固定順で取得する。", selected)
+    lines += ["    /**", "     * 必須列の型と値を確認して履歴を復元する。", "     */",
+              f"    static bool readEntity(const int fromRequest, {prefix}Entity &fromEntity) {{",
+              "        ZeroMemory(fromEntity);", ""]
+    reads = []
+    for f in selected:
+        if f.reader in ("value", "flag"):
+            reader = "Flag" if f.reader == "flag" else READERS[f.type]
+            reads.append(f"SqliteColumnReader::read{reader}(fromRequest, {symbol(key, f)}, fromEntity.{f.field})")
+    expr = "\n            && ".join(reads)
+    if not expr:
+        raise ValueError(f"{key}: missing required columns")
+    if key == "AlertTimeFrame":
+        special = (directory / "TimeFrameReaders.mqh.in").read_text(encoding="utf-8").rstrip()
+        for group, function in (("movement", "readPriceMovement"), ("parent", "readParentWave")):
+            expected = sorted(symbol(key, f) for f in selected if f.reader == group)
+            body = special.split("static void " + function + "(", 1)
+            if len(body) != 2 or not expected or sorted(re.findall(
+                    r"\bZZE_ALERT_TF_COL_\w+", body[1].split("\n    }", 1)[0])) != expected:
+                raise ValueError(f"AlertTimeFrame: {group} fields differ from TimeFrameReaders.mqh.in")
+        lines += ["        bool isTimeFrameValid = " + expr + ";", "        if (!isTimeFrameValid) {",
+                  "            return false;", "        }", "", "        readPriceMovement(fromRequest, fromEntity);",
+                  "        readParentWave(fromRequest, fromEntity);", "", "        return true;", "    }", "",
+                  "private:", special]
+    else:
+        lines += ["        return " + expr + ";", "    }"]
+    return "\n".join(lines + ["};", "", "#endif // " + guard, ""])
+
+
+def render(directory=SPECS):
+    outputs = {}
+    for key in TABLES:
+        fields = load_fields(key, directory)
+        for kind, text in (("Entity", entity(key, fields)), ("Mapper", mapper(key, fields, directory))):
+            path = Path(kind) / "Alert" / f"ZigZagElliot{key}{kind}.mqh"
+            outputs[path] = text.replace("\n", "\r\n").encode("utf-8-sig")
+    return outputs
+
+
+def generate(check, directory=SPECS, destination=DB):
+    # Validate all inputs before touching any output.
+    outputs = render(directory)
+    changed = []
+    for relative, data in outputs.items():
+        path = destination / relative
+        if path.exists() and path.read_bytes().replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n"):
+            continue
+        changed.append(relative)
+        if not check:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    return changed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="report stale files without writing")
+    args = parser.parse_args()
+    try:
+        changed = generate(args.check)
+    except (ValueError, OSError, csv.Error) as error:
+        parser.error(str(error))
+    for file in changed:
+        print("stale" if args.check else "generated", file)
+    if not changed:
+        print("Alert mappings up to date.")
+    return int(args.check and bool(changed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -10,6 +10,10 @@
 #ifndef MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_PAIR_VOTE_DAO_MQH
 #define MSTNG_DATABASE_DAO_CURRENCY_STRENGTH_PAIR_VOTE_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Entity\Strength\CurrencyStrengthPairVoteEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -120,16 +124,13 @@ public:
             return true;
         }
 
-        string sql = "INSERT INTO currency_strength_pair_votes (";
-        sql += "run_id, canonical_symbol_name, resolved_symbol_name, pair_order,";
-        sql += " time_frame, time_frame_text, time_frame_order, bar_time,";
-        sql += " bar_time_text, is_buy, oscillator_count, base_currency,";
-        sql += " base_score, vote_weight, base_score_after, quote_currency,";
-        sql += " quote_score_after, updated_at, updated_at_text";
-        sql += ") VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,";
-        sql += " ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19";
-        sql += ")";
+        string columns = "run_id, canonical_symbol_name, resolved_symbol_name, pair_order,";
+        columns += " time_frame, time_frame_text, time_frame_order, bar_time,";
+        columns += " bar_time_text, is_buy, oscillator_count, base_currency,";
+        columns += " base_score, vote_weight, base_score_after, quote_currency,";
+        columns += " quote_score_after, updated_at, updated_at_text";
+
+        string sql = SqliteInsertBuilder::build("currency_strength_pair_votes", columns);
 
         ResetLastError();
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
@@ -180,8 +181,8 @@ public:
                 return false;
             }
 
-            if (!this.executeRequest(
-                requestHandle,
+            if (!SqliteExecutor::executeRequest(
+                this.logger, requestHandle,
                 __FUNCTION__,
                 StringFormat("insert pair vote index=%d", i)
             )) {
@@ -235,8 +236,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "delete pair votes by run id"
         );
@@ -542,17 +543,7 @@ private:
      * @return 移行に成功した場合はtrue。
      */
     bool migrateTimeFrameOrder() {
-        ResetLastError();
-
-        if (!DatabaseTransactionBegin(this.databaseHandle)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionBegin failed. error=%d",
-                    GetLastError()
-                )
-            );
-
+        if (!SqliteTransaction::begin(this.databaseHandle, this.logger, __FUNCTION__)) {
             return false;
         }
 
@@ -611,40 +602,14 @@ private:
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseTransactionCommit(this.databaseHandle)) {
-            int commitErrorCode = GetLastError();
-            this.rollbackTimeFrameOrderMigration();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionCommit failed. error=%d",
-                    commitErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteTransaction::commitMigration(this.databaseHandle, this.logger, __FUNCTION__);
     }
 
     /**
      * 時間足順移行トランザクションをロールバックする。
      */
     void rollbackTimeFrameOrderMigration() {
-        ResetLastError();
-
-        if (!DatabaseTransactionRollback(this.databaseHandle)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionRollback failed. error=%d",
-                    GetLastError()
-                )
-            );
-        }
+        SqliteTransaction::rollback(this.databaseHandle, this.logger, __FUNCTION__);
     }
 
     /**
@@ -892,40 +857,6 @@ private:
     }
 
     /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合はtrue。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        // INSERTは結果行を返さないため正常時もNO_MORE_DATAとなる
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * SQLを直接実行する。
      *
      * @param fromSql SQL文字列。
@@ -936,22 +867,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -961,13 +877,7 @@ private:
      * @return 利用可能な場合はtrue。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

@@ -524,9 +524,10 @@ def reader_value_methods(extra_names=()):
     """Keep validation branches; adapt references and stub only the MT5 column API."""
     source = READER.with_name("M5ObservationFrameReader.mqh").read_text(encoding="utf-8-sig")
     columns = READER.with_name("M5ObservationColumnReader.mqh").read_text(encoding="utf-8-sig")
+    columns += (READER.parents[1] / "Core/SqliteColumnReader.mqh").read_text(encoding="utf-8-sig")
     source = resolve_observation_columns(source).replace("M5ObservationColumnReader::", "") + columns
     names = ("readFrameDetails", "readOptionalFlag", "readOptionalInteger", "readOptionalSignedInteger", "readOptionalDouble",
-             "readFlag", "readLongValue", "readDoubleValue", "readOptionalTime", "readTimeValue") + extra_names
+             "readFlag", "readLongValue", "readIntValue", "readDoubleValue", "readOptionalTime", "readTimeValue") + extra_names
     references = {"DatabaseColumnLong": [2], "DatabaseColumnDouble": [2], "DatabaseColumnText": [2]}
     signatures = {}
     for name in names:

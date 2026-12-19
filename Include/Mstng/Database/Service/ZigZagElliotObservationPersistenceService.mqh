@@ -10,6 +10,8 @@
 #ifndef MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 #define MSTNG_DATABASE_SERVICE_ZZ_ELLIOT_OBSERVATION_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteTransaction.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationCaptureMetricsDao.mqh>
 #include <Mstng\Database\Dao\Observation\ZigZagElliotObservationDao.mqh>
@@ -289,17 +291,7 @@ private:
             return false;
         }
 
-        ResetLastError();
-
-        if (!DatabaseTransactionBegin(this.databaseHandle)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseTransactionBegin failed. error=%d",
-                    GetLastError()
-                )
-            );
-
+        if (!SqliteTransaction::begin(this.databaseHandle, this.logger, __FUNCTION__)) {
             return false;
         }
 
@@ -965,71 +957,7 @@ private:
      * @return 有効化に成功した場合true。
      */
     bool enableForeignKeys() {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, "PRAGMA foreign_keys = ON")) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseExecute failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "PRAGMA foreign_keys"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        int isEnabled = 0;
-        ResetLastError();
-
-        if (!DatabaseColumnInteger(requestHandle, 0, isEnabled)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseColumnInteger failed. error=%d",
-                    columnErrorCode
-                )
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        if (isEnabled != 1) {
-            this.logger.error(__FUNCTION__, "foreign key setting is disabled.");
-
-            return false;
-        }
-
-        return true;
+        return SqliteConnectionCheck::enableForeignKeys(this.databaseHandle, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1039,21 +967,7 @@ private:
      * @return 成功した場合true。
      */
     bool commitTransaction(const string fromMethodName) {
-        ResetLastError();
-
-        if (!DatabaseTransactionCommit(this.databaseHandle)) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseTransactionCommit failed. error=%d",
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteTransaction::commit(this.databaseHandle, this.logger, fromMethodName);
     }
 
     /**
@@ -1062,17 +976,7 @@ private:
      * @param fromMethodName 呼び出し元メソッド名。
      */
     void rollbackTransaction(const string fromMethodName) {
-        ResetLastError();
-
-        if (!DatabaseTransactionRollback(this.databaseHandle)) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseTransactionRollback failed. error=%d",
-                    GetLastError()
-                )
-            );
-        }
+        SqliteTransaction::rollback(this.databaseHandle, this.logger, fromMethodName);
     }
 
     /**

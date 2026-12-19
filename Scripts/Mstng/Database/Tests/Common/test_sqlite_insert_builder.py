@@ -1,0 +1,157 @@
+"""Run the MQL INSERT builder and the DAO column lists against in-memory SQLite."""
+import re
+import sqlite3
+import sys
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Common.test_m5_observation_history_reader import ROOT, run_csharp
+from Common.test_zigzag_elliot_diagnostics import csharp_class
+
+DB = ROOT / "Include/Mstng/Database"
+
+
+def builder_source():
+    """Adapt MQL string functions and local static cache lifetime to the C# fixture."""
+    source = csharp_class(DB / "Core/SqliteInsertBuilder.mqh", "SqliteInsertBuilder")
+    source = source.replace("static string build(", "public static string build(")
+    source = source.replace('static string sequence = "";', "").replace("static int ends[];", "")
+    source = source.replace("static string parameters(", """
+        static string sequence = "";
+        static int[] ends = new int[0];
+        static string parameters(""")
+    source = re.sub(r"string (\w+)\[\];", r"string[] \1;", source)
+    source = source.replace("ArrayResize(ends,", "ArrayResize(ref ends,")
+    source = re.sub(r"(StringSplit\(\w+, ',', )(\w+)", r"\1out \2", source)
+    source = re.sub(r"StringTrim(Left|Right)\(", r"StringTrim\1(ref ", source)
+    return source
+
+
+def insert_bodies():
+    """Extract production statements, including conditional columns, NULLs and conflict clauses."""
+    for path in sorted((DB / "Dao").rglob("*.mqh")):
+        text = path.read_text(encoding="utf-8-sig")
+        for body in re.findall(r"(?ms)^    (?:bool|string) \w+\(.*?^    }", text):
+            if "SqliteInsertBuilder::build(" not in body:
+                continue
+            code = body[body.index("string columns ="):].split("ResetLastError();")[0]
+            mapped = re.search(r"string columns = (\w+Mapper)::getInsertColumns\(\);", code)
+            if mapped:
+                mapper = DB / "Mapper" / path.parent.name / (mapped[1] + ".mqh")
+                columns = re.search(r"static string getInsertColumns\(\) \{(.*?)return columns;",
+                                    mapper.read_text(encoding="utf-8-sig"), re.S)
+                code = code.replace(mapped[0], columns[1])
+            code = code.split("\n    }")[0].replace("SqliteInsertBuilder::", "SqliteInsertBuilder.")
+            code = code.replace("return SqliteInsertBuilder.", "string sql = SqliteInsertBuilder.")
+            code = code.replace("return sql;", "")
+            tables = re.findall(r'this.tableName = "(\w+)";', text) if "this.tableName" in code else [""]
+            flags = re.findall(r"(?:this\.\w+|fromIsCalculated)", code.replace("this.tableName", ""))
+            variants = [[False] * len(flags), [True] * len(flags)] if flags else [[]]
+            if "this.saveParentWave" in flags:
+                variants.append([True, True, False])
+            for table in tables:
+                for values in variants:
+                    sql = code.replace("this.tableName", f'"{table}"')
+                    declarations = []
+                    for name, value in zip(flags, values, strict=True):
+                        flag = name.removeprefix("this.")
+                        declarations.append(f"bool {flag} = {str(value).lower()};")
+                        sql = sql.replace(name, flag)
+                    yield "{ " + " ".join(declarations) + sql + " statements.Add(sql); }"
+
+
+API = r"""
+using System;
+using System.Collections.Generic;
+public class Api {
+    protected static int StringFind(string s,string part,int start=0){return s.IndexOf(part,start);}
+    protected static int StringLen(string s){return s.Length;}
+    protected static string StringSubstr(string s,int start,int length){return s.Substring(start,length);}
+    protected static string IntegerToString(int n){return n.ToString();}
+    protected static int ArraySize(int[] a){return a.Length;}
+    protected static int ArrayResize(ref int[] a,int n){Array.Resize(ref a,n);return a.Length;}
+    protected static int StringSplit(string s,char separator,out string[] a){a=s.Split(separator);return a.Length;}
+    protected static void StringTrimLeft(ref string s){s=s.TrimStart();}
+    protected static void StringTrimRight(ref string s){s=s.TrimEnd();}
+}
+public class Fixture {
+    public static string[] Run(){
+        if(SqliteInsertBuilder.build("test","a,b","b,a")!="" ||
+           SqliteInsertBuilder.build("test","a,b","missing")!="")throw new Exception("invalid NULL target");
+        var statements=new List<string>();
+        BODY
+        return statements.ToArray();
+    }
+}
+"""
+
+
+def generated_statements():
+    source = API.replace("BODY", "\n".join(insert_bodies())) + builder_source()
+    return run_csharp(source, "[Fixture]::Run()").splitlines()
+
+
+class SqliteInsertBuilderTests(unittest.TestCase):
+    def test_parameter_order_nulls_and_conflict_updates(self):
+        counts = {}
+        for sql in generated_statements():
+            match = re.fullmatch(r"INSERT INTO (\w+) \(([^)]+)\) VALUES \(([^)]+)\)(.*)", sql)
+            self.assertIsNotNone(match, sql)
+            table, names, values, suffix = match.groups()
+            columns = [name.strip() for name in names.split(",")]
+            markers = [value.strip() for value in values.split(",")]
+            nulls = set()
+            if table.endswith("outcome_runs"):
+                nulls.add("completed_at")
+            if table.endswith("_outcomes") and "NULL" in markers:
+                if table.endswith("entry_outcomes"):
+                    nulls.update("mfe_pips mfe_r mae_pips mae_r profit_pips profit_r exit_time exit_price bars_held_m1 bars_held_h1".split())
+                else:
+                    nulls.update("evaluation_end_observation_id evaluation_end_time exit_price gross_profit_pips net_profit_pips gross_profit_atr net_profit_atr mfe_pips mae_pips max_profit_h1_bars".split())
+            self.assertEqual(len(columns), len(markers), table)
+            self.assertEqual({c for c, m in zip(columns, markers) if m == "NULL"}, nulls)
+            bound = [m for m in markers if m != "NULL"]
+            self.assertEqual(bound, [f"?{i+1}" for i in range(len(bound))])
+            counts.setdefault(table, set()).add(len(bound))
+            key = re.search(r"ON CONFLICT\(([^)]+)\)", suffix)
+            constraint = f", UNIQUE({key[1]})" if key else ""
+            with closing(sqlite3.connect(":memory:")) as conn:
+                conn.execute(f"CREATE TABLE {table} ({names}{constraint})")
+                params = list(range(1, len(bound) + 1))
+                conn.execute(sql, params)
+                expected = tuple(None if m == "NULL" else int(m[1:]) for m in markers)
+                self.assertEqual(conn.execute(f"SELECT * FROM {table}").fetchall(), [expected], table)
+                if key:
+                    conn.execute(sql, params)
+                    updated = dict(zip(columns, expected, strict=True))
+                    if table.endswith("outcome_runs"):
+                        if table.endswith("study_outcome_runs"):
+                            updated["status"] = "RUNNING"
+                        for name in columns:
+                            if name.endswith("_count"):
+                                updated[name] = 0
+                    self.assertEqual(conn.execute(f"SELECT * FROM {table}").fetchall(), [tuple(updated.values())], table)
+        self.assertEqual(counts, {
+            "zigzag_elliot_alert_corrections": {32},
+            "zigzag_elliot_alerts": {79},
+            "zigzag_elliot_alert_points": {33},
+            "zigzag_elliot_alert_corrected_points": {33},
+            "zigzag_elliot_alert_runs": {33},
+            "zigzag_elliot_alert_timeframes": {89},
+            "zigzag_elliot_alert_corrected_timeframes": {89},
+            "zigzag_elliot_observations": {19},
+            "zigzag_elliot_observation_timeframes": {87, 96, 108},
+            "oscillator_values": {5},
+            "zigzag_elliot_entry_outcome_runs": {27},
+            "zigzag_elliot_entry_outcomes": {27, 37},
+            "zigzag_elliot_h1_study_outcome_runs": {35},
+            "zigzag_elliot_h1_study_entries": {44},
+            "zigzag_elliot_h1_study_outcomes": {10, 20},
+            "currency_strength_pair_votes": {19},
+            "currency_strength_results": {30},
+            "currency_strength_runs": {14, 15},
+        })

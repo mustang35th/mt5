@@ -4,6 +4,9 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
+// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/AlertTimeFrame.csv
+// generate_alert_mappings.py で再生成する。
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,9 +14,8 @@
 #define MSTNG_DATABASE_ENTITY_ZZ_ELLIOT_ALERT_TF_ENTITY_MQH
 
 /**
- * ZigZagElliotアラートの時間足別分析スナップショット。
- *
- * DAOが保存する論理列順にフィールドを定義する。
+ * 通常・補正後のアラート時間足情報のデータベースレコード。
+ * 分析時点の時間足別スナップショット。
  */
 struct ZigZagElliotAlertTimeFrameEntity {
     /** 時間足別分析ID。 */

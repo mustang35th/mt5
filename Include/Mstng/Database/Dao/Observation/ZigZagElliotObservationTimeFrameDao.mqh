@@ -10,6 +10,9 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_TF_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_TF_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationAddedPointMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationJstMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Observation\ZigZagElliotObservationParentWaveMigration.mqh>
@@ -283,8 +286,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "insert observation timeframe"
         );
@@ -344,81 +347,68 @@ private:
      * @return パラメーター化したINSERT文。
      */
     string buildInsertSql() {
-        string sql = "INSERT INTO zigzag_elliot_observation_timeframes (";
-        sql += "observation_id, time_frame, time_frame_text, time_frame_order,";
-        sql += " is_anchor_time_frame, is_buy, buy_sell_label, wave_count,";
-        sql += " latest_wave_index, is_wave_confirmed, is_wave_motive,";
-        sql += " is_wave_uptrend, wave_trend_label, previous_last_elliot_label,";
-        sql += " point_count, latest_elliot_index, latest_elliot_label,";
-        sql += " latest_sub_elliot_index, latest_sub_elliot_label,";
-        sql += " latest_point_time, latest_point_time_text,";
-        sql += " latest_point_jst_time, latest_point_jst_time_text,";
-        sql += " latest_point_rate, latest_point_is_added,";
-        sql += " latest_point_bar_index, latest_point_time_next,";
-        sql += " latest_point_wave_bars_from_start, latest_point_is_peak,";
-        sql += " latest_point_pips_diff, latest_point_fibonacci_percent,";
-        sql += " latest_point_fibo_depth_zone,";
-        sql += " latest_point_fibo_depth_zone_label,";
-        sql += " latest_point_fibonacci_expansion_percent,";
-        sql += " latest_point_is_elliot_alphabet,";
-        sql += " latest_point_org_elliot_index,";
-        sql += " latest_point_org_elliot_label, latest_point_is_correct,";
-        sql += " previous_open, previous_high, previous_low, previous_close,";
-        sql += " current_open, current_high, current_low, current_close,";
-        sql += " is_fibo_expansion_available, fe618_price, fe1000_price,";
-        sql += " fe1272_price, fe1618_price, fe2000_price,";
-        sql += " distance_to_fe2000_pips, oscillator_count, is_oscillator_buy,";
-        sql += " stochastic_main_order, stochastic_main_order_text,";
-        sql += " stochastic_main_direction_text, stochastic_short_count,";
-        sql += " stochastic_short_main, stochastic_short_signal,";
-        sql += " stochastic_middle_count, stochastic_middle_main,";
-        sql += " stochastic_middle_signal, stochastic_long_count,";
-        sql += " stochastic_long_main, stochastic_long_signal,";
-        sql += " gmma_trend_count, gmma_cross_count, ema30, ema60,";
-        sql += " ema30_ema60_diff_pips, atr14_pips, ema200_close1,";
-        sql += " ema200_shift1, ema200_compare, ema200_slope_pips,";
-        sql += " ema200_close_diff_pips, ema200_close_position,";
-        sql += " ema200_slope_direction, ema200_up_count, ema200_down_count,";
-        sql += " ema200_trend_count, is_ema200_buy, is_ema200_sell,";
-        sql += " created_at, created_at_text";
+        string columns = "observation_id, time_frame, time_frame_text, time_frame_order,";
+        columns += " is_anchor_time_frame, is_buy, buy_sell_label, wave_count,";
+        columns += " latest_wave_index, is_wave_confirmed, is_wave_motive,";
+        columns += " is_wave_uptrend, wave_trend_label, previous_last_elliot_label,";
+        columns += " point_count, latest_elliot_index, latest_elliot_label,";
+        columns += " latest_sub_elliot_index, latest_sub_elliot_label,";
+        columns += " latest_point_time, latest_point_time_text,";
+        columns += " latest_point_jst_time, latest_point_jst_time_text,";
+        columns += " latest_point_rate, latest_point_is_added,";
+        columns += " latest_point_bar_index, latest_point_time_next,";
+        columns += " latest_point_wave_bars_from_start, latest_point_is_peak,";
+        columns += " latest_point_pips_diff, latest_point_fibonacci_percent,";
+        columns += " latest_point_fibo_depth_zone,";
+        columns += " latest_point_fibo_depth_zone_label,";
+        columns += " latest_point_fibonacci_expansion_percent,";
+        columns += " latest_point_is_elliot_alphabet,";
+        columns += " latest_point_org_elliot_index,";
+        columns += " latest_point_org_elliot_label, latest_point_is_correct,";
+        columns += " previous_open, previous_high, previous_low, previous_close,";
+        columns += " current_open, current_high, current_low, current_close,";
+        columns += " is_fibo_expansion_available, fe618_price, fe1000_price,";
+        columns += " fe1272_price, fe1618_price, fe2000_price,";
+        columns += " distance_to_fe2000_pips, oscillator_count, is_oscillator_buy,";
+        columns += " stochastic_main_order, stochastic_main_order_text,";
+        columns += " stochastic_main_direction_text, stochastic_short_count,";
+        columns += " stochastic_short_main, stochastic_short_signal,";
+        columns += " stochastic_middle_count, stochastic_middle_main,";
+        columns += " stochastic_middle_signal, stochastic_long_count,";
+        columns += " stochastic_long_main, stochastic_long_signal,";
+        columns += " gmma_trend_count, gmma_cross_count, ema30, ema60,";
+        columns += " ema30_ema60_diff_pips, atr14_pips, ema200_close1,";
+        columns += " ema200_shift1, ema200_compare, ema200_slope_pips,";
+        columns += " ema200_close_diff_pips, ema200_close_position,";
+        columns += " ema200_slope_direction, ema200_up_count, ema200_down_count,";
+        columns += " ema200_trend_count, is_ema200_buy, is_ema200_sell,";
+        columns += " created_at, created_at_text";
         if (this.savePreviousMotiveSubElliot) {
-            sql += ", previous_motive_sub_elliot_index";
+            columns += ", previous_motive_sub_elliot_index";
         }
         if (this.savePriceMovement) {
-            sql += ", is_price_movement_valid, price_movement_level";
-            sql += ", price_movement_average_range_pips, price_movement_reference_atr_pips";
-            sql += ", price_movement_activity_ratio, is_price_movement_spread_valid";
-            sql += ", price_movement_range_spread_ratio, price_movement_reference_bar_time";
+            columns += ", is_price_movement_valid, price_movement_level";
+            columns += ", price_movement_average_range_pips, price_movement_reference_atr_pips";
+            columns += ", price_movement_activity_ratio, is_price_movement_spread_valid";
+            columns += ", price_movement_range_spread_ratio, price_movement_reference_bar_time";
         }
 
         if (this.saveParentWave) {
-            sql += ", parent_info_status";
-            sql += ", parent_wave_index";
-            sql += ", parent_wave_label";
-            sql += ", parent_is_uptrend";
-            sql += ", parent_pips_diff";
-            sql += ", parent_ratio_status";
-            sql += ", parent_ratio_type";
-            sql += ", parent_ratio";
-            sql += ", parent_start_time";
-            sql += ", parent_end_time";
-            sql += ", parent_start_rate";
-            sql += ", parent_end_rate";
+            columns += ", parent_info_status";
+            columns += ", parent_wave_index";
+            columns += ", parent_wave_label";
+            columns += ", parent_is_uptrend";
+            columns += ", parent_pips_diff";
+            columns += ", parent_ratio_status";
+            columns += ", parent_ratio_type";
+            columns += ", parent_ratio";
+            columns += ", parent_start_time";
+            columns += ", parent_end_time";
+            columns += ", parent_start_rate";
+            columns += ", parent_end_rate";
         }
 
-        sql += ") VALUES (";
-
-        for (int i = 1; i <= this.getInsertParameterCount(); i++) {
-            if (i > 1) {
-                sql += ", ";
-            }
-
-            sql += "?" + IntegerToString(i);
-        }
-
-        sql += ")";
-
-        return sql;
+        return SqliteInsertBuilder::build("zigzag_elliot_observation_timeframes", columns);
     }
 
     /**
@@ -1040,92 +1030,8 @@ private:
      * @return IDを取得できた場合true。
      */
     bool getLastInsertId(long &fromInsertId) {
-        ResetLastError();
-        int requestHandle = this.idRequest.prepare(
-            this.databaseHandle,
-            "SELECT last_insert_rowid()"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            this.idRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
-            int columnErrorCode = GetLastError();
-            this.idRequest.close();
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        this.idRequest.finish(this.saveParentWave);
-
-        if (fromInsertId <= 0) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("Invalid insert id. id=%I64d", fromInsertId)
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合true。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__,
+            this.idRequest, this.saveParentWave);
     }
 
     /**
@@ -1139,22 +1045,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1164,13 +1055,7 @@ private:
      * @return 利用可能な場合true。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

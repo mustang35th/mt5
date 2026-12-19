@@ -4,6 +4,9 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
+// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/AlertPoint.csv
+// generate_alert_mappings.py で再生成する。
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,9 +14,8 @@
 #define MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_POINT_ENTITY_MQH
 
 /**
- * ZigZagElliotアラートの最新Waveを構成するポイントレコード。
- *
- * timeFrameは親時間足IDを割り当てるための論理項目でありDBへ保存しない。
+ * 通常・補正後のアラートポイントのデータベースレコード。
+ * timeFrameは親時間足IDの割り当てに使い、DBへ保存しない。
  */
 struct ZigZagElliotAlertPointEntity {
     /** ポイントID。 */

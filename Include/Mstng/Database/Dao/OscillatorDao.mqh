@@ -3,12 +3,15 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
 #ifndef MSTNG_DATABASE_DAO_OSCILLATOR_DAO_MQH
 #define MSTNG_DATABASE_DAO_OSCILLATOR_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Entity\OscillatorEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -73,9 +76,9 @@ public:
             return false;
         }
 
-        string sql = "INSERT INTO oscillator_values (";
-        sql += "calculated_at, symbol_name, time_frame, oscillator_count, is_buy";
-        sql += ") VALUES (?1, ?2, ?3, ?4, ?5)";
+        string columns = "calculated_at, symbol_name, time_frame, oscillator_count, is_buy";
+
+        string sql = SqliteInsertBuilder::build("oscillator_values", columns);
 
         ResetLastError();
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
@@ -229,13 +232,7 @@ private:
      * @return 利用可能な場合はtrue。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

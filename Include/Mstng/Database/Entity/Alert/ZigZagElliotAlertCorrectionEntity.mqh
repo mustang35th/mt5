@@ -4,12 +4,14 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
+// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/AlertCorrection.csv
+// generate_alert_mappings.py で再生成する。
+
 #ifndef MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_CORRECTION_ENTITY_MQH
 #define MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_CORRECTION_ENTITY_MQH
 
 /**
- * アラート時点の補正採用結果と補正前後の比較値を保持する。
- *
+ * アラート補正情報のデータベースレコード。
  * 行がない過去アラートは未記録であり、NONEとして補完しない。
  */
 struct ZigZagElliotAlertCorrectionEntity {
@@ -108,7 +110,6 @@ struct ZigZagElliotAlertCorrectionEntity {
 
     /** レコード生成時刻表示文字列。 */
     string createdAtText;
-
 };
 
 #endif // MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_CORRECTION_ENTITY_MQH

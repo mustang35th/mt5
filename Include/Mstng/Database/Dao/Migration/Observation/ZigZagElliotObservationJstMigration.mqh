@@ -10,6 +10,7 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_JST_MIGRATION_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_OBSERVATION_JST_MIGRATION_MQH
 
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -947,22 +948,7 @@ private:
         const string fromOperationName,
         Logger &fromLogger
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(fromDatabaseHandle, fromSql)) {
-            fromLogger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(fromDatabaseHandle, fromSql, fromOperationName, fromLogger, __FUNCTION__);
     }
 
     /**

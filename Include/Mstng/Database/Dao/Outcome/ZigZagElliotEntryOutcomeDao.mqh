@@ -10,6 +10,9 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ENTRY_OUTCOME_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ENTRY_OUTCOME_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Entity\Outcome\ZigZagElliotEntryOutcomeEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -268,8 +271,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "upsert entry outcome run"
         );
@@ -352,8 +355,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "upsert entry outcome"
         );
@@ -455,8 +458,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "complete entry outcome run"
         );
@@ -498,21 +501,19 @@ private:
      * @return パラメーター化したUPSERT文。
      */
     string buildRunUpsertSql() {
-        string sql = "INSERT INTO zigzag_elliot_entry_outcome_runs (";
-        sql += "run_key, source_database_file_name, source_run_id,";
-        sql += " source_run_uid, source_mode, source_server, source_login,";
-        sql += " source_program_name, source_program_version,";
-        sql += " source_strategy, source_strategy_version,";
-        sql += " source_analysis_version, source_analysis_input_hash,";
-        sql += " source_input_hash, source_tester_from, source_tester_to,";
-        sql += " source_tester_model, horizon_h1_bars, price_model,";
-        sql += " evaluation_version, status, total_count, success_count,";
-        sql += " failure_count, started_at, completed_at, created_at,";
-        sql += " updated_at) VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,";
-        sql += " ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20,";
-        sql += " ?21, ?22, ?23, ?24, ?25, NULL, ?26, ?27) ";
-        sql += "ON CONFLICT(run_key) DO UPDATE SET ";
+        string columns = "run_key, source_database_file_name, source_run_id,";
+        columns += " source_run_uid, source_mode, source_server, source_login,";
+        columns += " source_program_name, source_program_version,";
+        columns += " source_strategy, source_strategy_version,";
+        columns += " source_analysis_version, source_analysis_input_hash,";
+        columns += " source_input_hash, source_tester_from, source_tester_to,";
+        columns += " source_tester_model, horizon_h1_bars, price_model,";
+        columns += " evaluation_version, status, total_count, success_count,";
+        columns += " failure_count, started_at, completed_at, created_at,";
+        columns += " updated_at";
+
+        string sql = SqliteInsertBuilder::build("zigzag_elliot_entry_outcome_runs", columns, "completed_at");
+        sql += " ON CONFLICT(run_key) DO UPDATE SET ";
         sql += "source_database_file_name = excluded.source_database_file_name,";
         sql += " source_run_id = excluded.source_run_id,";
         sql += " source_run_uid = excluded.source_run_uid,";
@@ -695,30 +696,27 @@ private:
      * @return パラメーター化したUPSERT文。
      */
     string buildOutcomeUpsertSql(const bool fromIsCalculated) {
-        string sql = "INSERT INTO zigzag_elliot_entry_outcomes (";
-        sql += "outcome_run_id, source_alert_id, source_run_id,";
-        sql += " market_signal_key, source_server, symbol_name, side,";
-        sql += " current_bar_time, entry_time, entry_price, spread_pips,";
-        sql += " stop_loss, source_risk_pips, calculated_risk_pips,";
-        sql += " horizon_h1_bars, evaluation_start_time,";
-        sql += " evaluation_end_time, is_calculated, mfe_pips, mfe_r,";
-        sql += " mae_pips, mae_r, profit_pips, profit_r, exit_time,";
-        sql += " exit_price, exit_reason, bars_held_m1, bars_held_h1,";
-        sql += " copied_m1_bars, data_status, calculation_note,";
-        sql += " is_zero_spread, is_order_unknown, price_model,";
-        sql += " evaluation_version, created_at) VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,";
-        sql += " ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,";
+        string columns = "outcome_run_id, source_alert_id, source_run_id,";
+        columns += " market_signal_key, source_server, symbol_name, side,";
+        columns += " current_bar_time, entry_time, entry_price, spread_pips,";
+        columns += " stop_loss, source_risk_pips, calculated_risk_pips,";
+        columns += " horizon_h1_bars, evaluation_start_time,";
+        columns += " evaluation_end_time, is_calculated, mfe_pips, mfe_r,";
+        columns += " mae_pips, mae_r, profit_pips, profit_r, exit_time,";
+        columns += " exit_price, exit_reason, bars_held_m1, bars_held_h1,";
+        columns += " copied_m1_bars, data_status, calculation_note,";
+        columns += " is_zero_spread, is_order_unknown, price_model,";
+        columns += " evaluation_version, created_at";
 
-        if (fromIsCalculated) {
-            sql += " ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27,";
-            sql += " ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37";
-        } else {
-            sql += " NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?19,";
-            sql += " NULL, NULL, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27";
+        string nullColumns = "";
+        if (!fromIsCalculated) {
+            nullColumns = "mfe_pips,mfe_r,mae_pips,mae_r,";
+            nullColumns += "profit_pips,profit_r,exit_time,exit_price,";
+            nullColumns += "bars_held_m1,bars_held_h1";
         }
 
-        sql += ") ON CONFLICT(outcome_run_id, source_alert_id) DO UPDATE SET ";
+        string sql = SqliteInsertBuilder::build("zigzag_elliot_entry_outcomes", columns, nullColumns);
+        sql += " ON CONFLICT(outcome_run_id, source_alert_id) DO UPDATE SET ";
         sql += "source_run_id = excluded.source_run_id,";
         sql += " market_signal_key = excluded.market_signal_key,";
         sql += " source_server = excluded.source_server,";
@@ -1426,39 +1424,6 @@ private:
     }
 
     /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行できた場合true。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * SQLを直接実行する。
      *
      * @param fromSql 実行SQL。
@@ -1469,22 +1434,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -1494,13 +1444,8 @@ private:
      * @return 使用可能な場合true。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "Database handle is invalid.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName,
+            "Database handle is invalid.");
     }
 };
 

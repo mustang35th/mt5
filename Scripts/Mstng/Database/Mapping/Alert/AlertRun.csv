@@ -1,0 +1,35 @@
+﻿field,type,column,bind,selectOrder,reader,comment
+id,long,id,skip,0,value,実行ID。
+runUid,string,run_uid,value,1,value,実行を一意に識別するUID。
+schemaVersion,int,schema_version,value,2,value,データベーススキーマバージョン。
+sourceMode,string,source_mode,value,3,value,実行モード。LIVE、TESTERまたはOPTIMIZATION。
+source,string,source,value,4,value,呼び出し元識別子。
+programName,string,program_name,value,6,value,実行プログラム名。
+programVersion,string,program_version,value,7,value,実行プログラムバージョン。
+strategy,string,strategy,value,8,value,戦略名。
+strategyVersion,string,strategy_version,value,9,value,戦略バージョン。
+analysisVersion,string,analysis_version,value,,,Elliott分析バージョン。
+analysisInputText,string,analysis_input_text,value,,,分析結果へ影響する設定のCanonical Text。Legacy行は空文字。
+analysisInputHash,string,analysis_input_hash,value,,,分析設定Canonical TextのSHA-256。Legacy行は空文字。
+sourceServer,string,source_server,value,5,value,取引サーバー名。
+sourceLogin,long,source_login,value,,,口座ログイン番号。
+sourceChartId,long,source_chart_id,value,,,チャートID。
+terminalBuild,int,terminal_build,value,,,ターミナルビルド番号。
+testerFrom,datetime,tester_from,value,,,テスター開始時刻。対象外または取得できない場合は0。
+testerTo,datetime,tester_to,value,,,テスター終了時刻。対象外または取得できない場合は0。
+testerModel,string,tester_model,value,,,テスターモデル識別子。対象外または取得できない場合は空文字。
+inputText,string,input_text,value,10,value,実行時の入力設定文字列。取得できない場合は空文字。
+inputHash,string,input_hash,value,,,入力設定を識別するハッシュ。取得できない場合は空文字。
+startedAt,datetime,started_at,value,11,value,プログラム実行開始時刻。
+startedAtText,string,started_at_text,value,12,value,プログラム実行開始時刻表示文字列。
+marketStartedAt,datetime,market_started_at,value,,,実行開始時点の市場時刻。取得できない場合は0。
+marketStartedAtText,string,market_started_at_text,value,,,実行開始時点の市場時刻表示文字列。
+createdAt,datetime,created_at,value,,,レコード作成時刻。
+createdAtText,string,created_at_text,value,,,レコード作成時刻表示文字列。
+status,string,status,value,,,Run実行状態。
+evaluationStartedAt,datetime,evaluation_started_at,value,,,H1評価開始時刻。未開始の場合は0。
+lastCompletedH1BarTime,datetime,last_completed_h1_bar_time,value,,,最後に評価完了したH1バー開始時刻。未完了の場合は0。
+evaluatedH1Count,int,evaluated_h1_count,value,,,評価完了したH1バー数。
+savedAlertCount,int,saved_alert_count,value,,,保存済みAlert件数。
+completedAt,datetime,completed_at,value,,,Run完了時刻。未完了の場合は0。
+errorText,string,error_text,value,,,Run継続不能または不完全終了の理由。

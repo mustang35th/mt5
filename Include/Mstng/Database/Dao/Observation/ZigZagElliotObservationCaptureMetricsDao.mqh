@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
 #define MSTNG_ZZE_OBSERVATION_CAPTURE_METRICS_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
 #include <Mstng\Database\Entity\Observation\ZigZagElliotObservationCaptureMetricsEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -121,24 +123,11 @@ private:
      * @return 成功時true。
      */
     bool executeSql(const string fromSql, const string fromOperationName) {
-        if (this.databaseHandle == INVALID_HANDLE) {
-            this.logger.error(__FUNCTION__, "databaseHandle is INVALID_HANDLE.");
+        if (!SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, __FUNCTION__)) {
             return false;
         }
 
-        ResetLastError();
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName, GetLastError()
-                )
-            );
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 };
 

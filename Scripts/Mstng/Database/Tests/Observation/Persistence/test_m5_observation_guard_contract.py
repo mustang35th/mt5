@@ -49,6 +49,12 @@ def sql_assignments(body, variables=None):
         yield current
 
 
+def frame_insert_columns(body):
+    """Read just the ordered column literals selected by the observation profile."""
+    names = "".join(re.findall(r'(?:string columns =|columns \+=) "([^"]*)";', body))
+    return [name.strip() for name in names.split(",")]
+
+
 def schema_statements():
     for name in ("ZigZagElliotAlertRun", "ZigZagElliotObservation",
                  "ZigZagElliotObservationTimeFrame", "ZigZagElliotObservationCaptureMetrics"):
@@ -218,7 +224,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
 
     def test_timeframe_insert_columns_match_binding_order_for_h1_and_m5(self):
         dao = source(DAO / "Observation/ZigZagElliotObservationTimeFrameDao.mqh")
-        prefix = dao.split("string buildInsertSql() {", 1)[1].split('sql += ") VALUES (";', 1)[0]
+        prefix = dao.split("string buildInsertSql() {", 1)[1].split("return SqliteInsertBuilder::", 1)[0]
         bindings = dao.split("bool bindEntity(", 1)[1].split("int getInsertParameterCount()", 1)[0]
         fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)", bindings)
         bound_columns = [re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", field).lower() for field in fields]
@@ -227,8 +233,7 @@ class M5ObservationGuardContractTest(unittest.TestCase):
                 body = prefix
                 if not m5:
                     body = re.sub(r"if \(this.(?:savePreviousMotiveSubElliot|savePriceMovement|saveParentWave)\) \{.*?\}", "", body, flags=re.S)
-                sql = "".join(re.findall(r'(?:string sql =|sql \+=) "([^"]*)";', body))
-                columns = [part.strip() for part in sql.split("(", 1)[1].split(",")]
+                columns = frame_insert_columns(body)
                 self.assertEqual(len(columns), count)
                 self.assertEqual(columns, bound_columns[:count])
         self.assertIn("int count = 87;", dao)

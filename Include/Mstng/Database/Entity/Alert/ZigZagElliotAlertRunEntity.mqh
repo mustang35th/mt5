@@ -4,6 +4,9 @@
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
 
+// 自動生成元: Scripts/Mstng/Database/Mapping/Alert/AlertRun.csv
+// generate_alert_mappings.py で再生成する。
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,9 +14,8 @@
 #define MSTNG_DATABASE_ENTITY_ZIGZAG_ELLIOT_ALERT_RUN_ENTITY_MQH
 
 /**
- * ZigZagElliotアラート記録を生成した1回の実行を表すデータベースレコード。
- *
- * DAOが保存する論理列順にフィールドを定義する。
+ * アラート実行情報のデータベースレコード。
+ * アラート記録を生成した1回の実行を表す。
  */
 struct ZigZagElliotAlertRunEntity {
     /** 実行ID。 */

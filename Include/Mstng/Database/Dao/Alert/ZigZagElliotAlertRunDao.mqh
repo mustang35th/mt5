@@ -10,9 +10,13 @@
 #ifndef MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_RUN_DAO_MQH
 #define MSTNG_DATABASE_DAO_ZIGZAG_ELLIOT_ALERT_RUN_DAO_MQH
 
+#include <Mstng\Database\Core\SqliteConnectionCheck.mqh>
+#include <Mstng\Database\Core\SqliteExecutor.mqh>
+#include <Mstng\Database\Core\SqliteInsertBuilder.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertRunAnalysisProfileMigration.mqh>
 #include <Mstng\Database\Dao\Migration\Alert\ZigZagElliotAlertRunExecutionProgressMigration.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
+#include <Mstng\Database\Mapper\Alert\ZigZagElliotAlertRunMapper.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
@@ -140,22 +144,8 @@ public:
 
         fromEntity.id = 0;
 
-        string sql = "INSERT INTO zigzag_elliot_alert_runs (";
-        sql += "run_uid, schema_version, source_mode, source, program_name,";
-        sql += " program_version, strategy, strategy_version, analysis_version,";
-        sql += " analysis_input_text, analysis_input_hash, source_server,";
-        sql += " source_login, source_chart_id, terminal_build,";
-        sql += " tester_from, tester_to, tester_model, input_text, input_hash,";
-        sql += " started_at, started_at_text, market_started_at,";
-        sql += " market_started_at_text, created_at, created_at_text,";
-        sql += " status, evaluation_started_at,";
-        sql += " last_completed_h1_bar_time, evaluated_h1_count,";
-        sql += " saved_alert_count, completed_at, error_text";
-        sql += ") VALUES (";
-        sql += "?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,";
-        sql += " ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,";
-        sql += " ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33";
-        sql += ")";
+        string columns = ZigZagElliotAlertRunMapper::getInsertColumns();
+        string sql = SqliteInsertBuilder::build("zigzag_elliot_alert_runs", columns);
 
         ResetLastError();
         int requestHandle = DatabasePrepare(this.databaseHandle, sql);
@@ -169,121 +159,7 @@ public:
             return false;
         }
 
-        bool isBound = DatabaseBind(requestHandle, 0, fromEntity.runUid);
-
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 1, fromEntity.schemaVersion);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 2, fromEntity.sourceMode);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 3, fromEntity.source);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 4, fromEntity.programName);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 5, fromEntity.programVersion);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 6, fromEntity.strategy);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 7, fromEntity.strategyVersion);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 8, fromEntity.analysisVersion);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 9, fromEntity.analysisInputText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 10, fromEntity.analysisInputHash);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 11, fromEntity.sourceServer);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 12, fromEntity.sourceLogin);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 13, fromEntity.sourceChartId);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 14, fromEntity.terminalBuild);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 15, fromEntity.testerFrom);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 16, fromEntity.testerTo);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 17, fromEntity.testerModel);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 18, fromEntity.inputText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 19, fromEntity.inputHash);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 20, fromEntity.startedAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 21, fromEntity.startedAtText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 22, fromEntity.marketStartedAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 23, fromEntity.marketStartedAtText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 24, fromEntity.createdAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 25, fromEntity.createdAtText);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 26, fromEntity.status);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                27,
-                fromEntity.evaluationStartedAt
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                28,
-                fromEntity.lastCompletedH1BarTime
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                29,
-                fromEntity.evaluatedH1Count
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(
-                requestHandle,
-                30,
-                fromEntity.savedAlertCount
-            );
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 31, fromEntity.completedAt);
-        }
-        if (isBound) {
-            isBound = DatabaseBind(requestHandle, 32, fromEntity.errorText);
-        }
-
+        bool isBound = ZigZagElliotAlertRunMapper::bindEntity(requestHandle, fromEntity);
         if (!isBound) {
             int bindErrorCode = GetLastError();
             DatabaseFinalize(requestHandle);
@@ -295,8 +171,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "insert alert run"
         );
@@ -430,8 +306,8 @@ public:
             return false;
         }
 
-        bool isExecuted = this.executeRequest(
-            requestHandle,
+        bool isExecuted = SqliteExecutor::executeRequest(
+            this.logger, requestHandle,
             __FUNCTION__,
             "update alert run execution progress"
         );
@@ -534,92 +410,7 @@ private:
      * @return IDを取得できた場合はtrue。
      */
     bool getLastInsertId(long &fromInsertId) {
-        ResetLastError();
-        int requestHandle = DatabasePrepare(
-            this.databaseHandle,
-            "SELECT last_insert_rowid()"
-        );
-
-        if (requestHandle == INVALID_HANDLE) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabasePrepare failed. error=%d", GetLastError())
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseRead(requestHandle)) {
-            int readErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseRead failed. error=%d", readErrorCode)
-            );
-
-            return false;
-        }
-
-        ResetLastError();
-
-        if (!DatabaseColumnLong(requestHandle, 0, fromInsertId)) {
-            int columnErrorCode = GetLastError();
-            DatabaseFinalize(requestHandle);
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("DatabaseColumnLong failed. error=%d", columnErrorCode)
-            );
-
-            return false;
-        }
-
-        DatabaseFinalize(requestHandle);
-
-        if (fromInsertId <= 0) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat("Invalid insert id. id=%I64d", fromInsertId)
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 結果行を返さない準備済みリクエストを実行する。
-     *
-     * @param fromRequestHandle リクエストハンドル。
-     * @param fromMethodName 呼び出し元メソッド名。
-     * @param fromOperationName 操作名。
-     * @return 実行に成功した場合はtrue。
-     */
-    bool executeRequest(
-        const int fromRequestHandle,
-        const string fromMethodName,
-        const string fromOperationName
-    ) {
-        ResetLastError();
-        bool isRead = DatabaseRead(fromRequestHandle);
-        int errorCode = GetLastError();
-
-        if (!isRead && errorCode != ERR_DATABASE_NO_MORE_DATA) {
-            this.logger.error(
-                fromMethodName,
-                StringFormat(
-                    "DatabaseRead failed. operation=%s error=%d",
-                    fromOperationName,
-                    errorCode
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::getLastInsertId(this.databaseHandle, fromInsertId, this.logger, __FUNCTION__);
     }
 
     /**
@@ -633,22 +424,7 @@ private:
         const string fromSql,
         const string fromOperationName
     ) {
-        ResetLastError();
-
-        if (!DatabaseExecute(this.databaseHandle, fromSql)) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "DatabaseExecute failed. operation=%s error=%d",
-                    fromOperationName,
-                    GetLastError()
-                )
-            );
-
-            return false;
-        }
-
-        return true;
+        return SqliteExecutor::executeSql(this.databaseHandle, fromSql, fromOperationName, this.logger, __FUNCTION__);
     }
 
     /**
@@ -658,13 +434,7 @@ private:
      * @return 利用可能な場合はtrue。
      */
     bool isDatabaseReady(const string fromMethodName) {
-        if (this.databaseHandle != INVALID_HANDLE) {
-            return true;
-        }
-
-        this.logger.error(fromMethodName, "databaseHandle is INVALID_HANDLE.");
-
-        return false;
+        return SqliteConnectionCheck::isDatabaseReady(this.databaseHandle, this.logger, fromMethodName);
     }
 };
 

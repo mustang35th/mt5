@@ -65,7 +65,9 @@ def migrate(db, fail_after=None):
 
 
 def insert_contract(m5, include_parent=False):
-    body = method(DAO, "buildInsertSql").split('sql += ") VALUES (";', 1)[0]
+    body = method(DAO, "buildInsertSql")
+    if f'return SqliteInsertBuilder::build("{TABLE}", columns);' not in body:
+        raise AssertionError("Unexpected observation frame INSERT")
     bindings = method(DAO, "bindEntity")
     if not m5 or not include_parent:
         body = re.sub(r"(?m)^        if \(this\.saveParentWave\) \{.*?^        \}", "", body, flags=re.S)
@@ -75,10 +77,10 @@ def insert_contract(m5, include_parent=False):
                       "", body, flags=re.S)
         bindings = re.sub(r"if \(isBound && this\.(?:savePreviousMotiveSubElliot|savePriceMovement)\) \{.*?\}",
                           "", bindings, flags=re.S)
-    prefix = next(guard.sql_assignments(body))
-    names = [name.strip() for name in prefix.split("(", 1)[1].split(",")]
+    names = guard.frame_insert_columns(body)
+    parameters = ", ".join(f"?{i}" for i in range(1, len(names) + 1))
     fields = re.findall(r"DatabaseBind\(\s*fromRequestHandle,\s*index\+\+,\s*fromEntity\.(\w+)\s*\)", bindings)
-    return prefix + ") VALUES (" + ",".join("?" for _ in fields) + ")", names, fields
+    return f"INSERT INTO {TABLE} ({','.join(names)}) VALUES ({parameters})", names, fields
 
 
 class M5ObservationPriceMovementStorageTest(unittest.TestCase):
