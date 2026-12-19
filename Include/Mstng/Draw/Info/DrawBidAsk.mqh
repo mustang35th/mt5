@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Util\RateUtil.mqh>
 
@@ -50,8 +51,10 @@ public:
      * @param fromMarketContext 描画対象の市場コンテキスト
      * @param fromRightDistance チャート右端から情報欄までの距離
      * @param fromFontFace 情報欄のフォント
+     * @param fromTiming 単独描画の計測先。テスター・波動描画内ではNULL。
      */
-    void draw(MarketContext &fromMarketContext, const int fromRightDistance, const string &fromFontFace) {
+    void draw(MarketContext &fromMarketContext, const int fromRightDistance, const string &fromFontFace,
+            BidAskDrawTiming *fromTiming = NULL) {
         this.infoRightDistance = fromRightDistance;
         this.fontFace = fromFontFace;
 
@@ -67,7 +70,16 @@ public:
         int digits = fromMarketContext.digits;
         double spread = 0.0;
 
+        ulong tickStart = 0;
+        if (fromTiming != NULL) {
+            tickStart = GetMicrosecondCount();
+        }
+
         bool isSuccess = SymbolInfoTick(fromMarketContext.symbolName, tick);
+        if (fromTiming != NULL) {
+            fromTiming.tickUs = GetMicrosecondCount() - tickStart;
+        }
+
 
         if (isSuccess) {
             spread = RateUtil::getDiffPips(tick.bid, tick.ask, fromMarketContext);
@@ -80,37 +92,37 @@ public:
         string text = "";
 
         if (isSuccess) {
-            text = this.getBidAskValueText(0, tick.ask, digits, canReuseTextValues);
+            text = this.getBidAskValueText(0, tick.ask, digits, canReuseTextValues, fromTiming);
         }
 
-        this.updateBidAskLabel(3, "AskTitle", "A:", 0, 116, clrAqua, checkLabelExistence);
+        this.updateBidAskLabel(3, "AskTitle", "A:", 0, 116, clrAqua, checkLabelExistence, fromTiming);
         this.updateBidAskLabel(0, "Ask", text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 116, clrAqua, checkLabelExistence, ANCHOR_RIGHT_UPPER);
+            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 116, clrAqua, checkLabelExistence, fromTiming, ANCHOR_RIGHT_UPPER);
 
         text = "";
 
         if (isSuccess) {
-            text = this.getBidAskValueText(1, tick.bid, digits, canReuseTextValues);
+            text = this.getBidAskValueText(1, tick.bid, digits, canReuseTextValues, fromTiming);
         }
 
-        this.updateBidAskLabel(4, "BidTitle", "B:", 0, 146, clrHotPink, checkLabelExistence);
+        this.updateBidAskLabel(4, "BidTitle", "B:", 0, 146, clrHotPink, checkLabelExistence, fromTiming);
         this.updateBidAskLabel(1, "Bid", text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 146, clrHotPink, checkLabelExistence, ANCHOR_RIGHT_UPPER);
+            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 146, clrHotPink, checkLabelExistence, fromTiming, ANCHOR_RIGHT_UPPER);
 
         text = "";
         color spreadColor = clrSilver;
 
         if (isSuccess) {
-            text = this.getBidAskValueText(2, spread, 1, canReuseTextValues);
+            text = this.getBidAskValueText(2, spread, 1, canReuseTextValues, fromTiming);
             if (spread > 5.0) {
                 spreadColor = clrOrange;
             }
         }
 
         this.updateBidAskLabel(5, "SpreadTitle", "S:",
-            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 116, spreadColor, checkLabelExistence);
+            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 116, spreadColor, checkLabelExistence, fromTiming);
         this.updateBidAskLabel(2, "Spread", text,
-            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, checkLabelExistence);
+            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, checkLabelExistence, fromTiming);
 
         this.bidAskTextValuesValid = isSuccess;
         if (isSuccess) {
@@ -160,15 +172,29 @@ private:
      * @param fromValue 表示する数値。
      * @param fromDigits 表示する小数桁数。
      * @param fromCanReuse 同じ銘柄・小数桁数の数値を保持している場合true。
+     * @param fromTiming 単独描画の計測先。
      * @return 今回反映する表示文字。
      */
-    string getBidAskValueText(int fromIndex, double fromValue, int fromDigits, bool fromCanReuse) {
+    string getBidAskValueText(int fromIndex, double fromValue, int fromDigits, bool fromCanReuse,
+            BidAskDrawTiming *fromTiming) {
         if (fromCanReuse && this.bidAskLabelReady[fromIndex]
             && this.bidAskTextValues[fromIndex] == fromValue) {
+            if (fromTiming != NULL) {
+                fromTiming.textHits++;
+            }
+
             return this.bidAskLabelTexts[fromIndex];
         }
 
-        return DoubleToString(fromValue, fromDigits);
+        if (fromTiming == NULL) {
+            return DoubleToString(fromValue, fromDigits);
+        }
+
+        ulong start = GetMicrosecondCount();
+        string text = DoubleToString(fromValue, fromDigits);
+        fromTiming.textUs += GetMicrosecondCount() - start;
+
+        return text;
     }
 
     /**
@@ -184,6 +210,7 @@ private:
      * @param fromY Y座標
      * @param fromColor 表示色
      * @param fromCheckExistence 定期的な存在確認を行う場合true。
+     * @param fromTiming 単独描画の計測先。
      * @param fromAnchor 左揃え・右揃えの基準点
      */
     void updateBidAskLabel(
@@ -194,48 +221,98 @@ private:
         int fromY,
         color fromColor,
         bool fromCheckExistence,
+        BidAskDrawTiming *fromTiming,
         ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER
     ) {
         string objectName = Constant::PREFIX + fromObjectName;
 
-        if ((!this.bidAskLabelReady[fromIndex] || fromCheckExistence)
-                && ObjectFind(0, objectName) < 0) {
-            this.bidAskLabelReady[fromIndex] = false;
+        if (!this.bidAskLabelReady[fromIndex] || fromCheckExistence) {
+            ulong start = 0;
+            if (fromTiming != NULL) {
+                start = GetMicrosecondCount();
+            }
 
-            if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
-                return;
+            bool found = ObjectFind(0, objectName) >= 0;
+            if (fromTiming != NULL) {
+                fromTiming.findUs += GetMicrosecondCount() - start;
+                fromTiming.finds++;
+            }
+
+            if (!found) {
+                this.bidAskLabelReady[fromIndex] = false;
+                if (fromTiming != NULL) {
+                    start = GetMicrosecondCount();
+                }
+
+                bool created = ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0);
+                if (fromTiming != NULL) {
+                    fromTiming.createUs += GetMicrosecondCount() - start;
+                    fromTiming.creates++;
+                }
+
+                if (!created) {
+                    return;
+                }
             }
         }
 
+        if (this.bidAskLabelReady[fromIndex] && this.bidAskLabelColors[fromIndex] == fromColor
+                && this.bidAskLabelTexts[fromIndex] == fromText) {
+            if (fromTiming != NULL) {
+                fromTiming.skipped++;
+            }
+
+            return;
+        }
+
+        ulong setStart = 0;
+        if (fromTiming != NULL) {
+            setStart = GetMicrosecondCount();
+        }
+
+        bool applied = this.applyProperties(fromIndex, objectName, fromText, fromX, fromY, fromColor, fromAnchor);
+        if (fromTiming != NULL) {
+            fromTiming.setUs += GetMicrosecondCount() - setStart;
+        }
+
+        this.bidAskLabelReady[fromIndex] = applied;
+        if (applied) {
+            this.bidAskLabelTexts[fromIndex] = fromText;
+            this.bidAskLabelColors[fromIndex] = fromColor;
+        }
+    }
+
+    /**
+     * 固定設定と差分の色・文字を反映する。失敗した場合も呼出側で所要時間を集計する。
+     */
+    bool applyProperties(const int fromIndex, const string &fromName, const string &fromText, const int fromX,
+            const int fromY, const color fromColor, const ENUM_ANCHOR_POINT fromAnchor) {
         bool initializeProperties = !this.bidAskLabelReady[fromIndex];
-        this.bidAskLabelReady[fromIndex] = false;
         if (initializeProperties) {
-            if (!ObjectSetInteger(0, objectName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_ANCHOR, fromAnchor)
-                    || !ObjectSetString(0, objectName, OBJPROP_FONT, this.fontFace)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_FONTSIZE, 20)
-                    || !ObjectSetInteger(0, objectName, OBJPROP_XDISTANCE,
+            if (!ObjectSetInteger(0, fromName, OBJPROP_CORNER, CORNER_RIGHT_UPPER)
+                    || !ObjectSetInteger(0, fromName, OBJPROP_ANCHOR, fromAnchor)
+                    || !ObjectSetString(0, fromName, OBJPROP_FONT, this.fontFace)
+                    || !ObjectSetInteger(0, fromName, OBJPROP_FONTSIZE, 20)
+                    || !ObjectSetInteger(0, fromName, OBJPROP_XDISTANCE,
                         DrawZigZagElliotInfoLayout::getXDistance(this.infoRightDistance, fromX))
-                    || !ObjectSetInteger(0, objectName, OBJPROP_YDISTANCE, fromY)) {
-                return;
+                    || !ObjectSetInteger(0, fromName, OBJPROP_YDISTANCE, fromY)) {
+                return false;
             }
         }
 
         if (initializeProperties || this.bidAskLabelColors[fromIndex] != fromColor) {
-            if (!ObjectSetInteger(0, objectName, OBJPROP_COLOR, fromColor)) {
-                return;
+            if (!ObjectSetInteger(0, fromName, OBJPROP_COLOR, fromColor)) {
+                return false;
             }
         }
 
         if (initializeProperties || this.bidAskLabelTexts[fromIndex] != fromText) {
-            if (!ObjectSetString(0, objectName, OBJPROP_TEXT, fromText)) {
-                return;
+            if (!ObjectSetString(0, fromName, OBJPROP_TEXT, fromText)) {
+                return false;
             }
         }
 
-        this.bidAskLabelTexts[fromIndex] = fromText;
-        this.bidAskLabelColors[fromIndex] = fromColor;
-        this.bidAskLabelReady[fromIndex] = true;
+        return true;
     }
 };
 

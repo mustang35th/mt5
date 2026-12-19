@@ -15,6 +15,9 @@ class QuoteTests(unittest.TestCase):
     def test_price_cache_and_repair(self):
         path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
         body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
+        body = body.replace('BidAskDrawTiming *', 'BidAskDrawTiming ').replace('NULL', 'null')
+        timing = csharp_class(path.with_name('BidAskDrawTiming.mqh'), 'BidAskDrawTiming')
+        timing = re.sub(r'^    (ulong|int) (\w+);', r'    public \1 \2;', timing, flags=re.M)
         body = body.replace('ENUM_ANCHOR_POINT', 'int').replace('color ', 'int ')
         body = re.sub(r'(\w+) (\w+)\[(\d+)\];', r'\1[] \2=new \1[\3];', body)
         body = body.replace('MqlTick tick;', 'MqlTick tick=new MqlTick();')
@@ -36,8 +39,11 @@ public class Api {
  public const int clrNONE=-1,clrSilver=0,clrOrange=1,clrAqua=2,clrHotPink=3,ANCHOR_RIGHT_UPPER=1,
   ANCHOR_LEFT_UPPER=0,OBJ_LABEL=1,OBJPROP_CORNER=2,CORNER_RIGHT_UPPER=1,OBJPROP_ANCHOR=3,
   OBJPROP_FONT=4,OBJPROP_FONTSIZE=5,OBJPROP_XDISTANCE=6,OBJPROP_YDISTANCE=7,OBJPROP_COLOR=8,OBJPROP_TEXT=9;
+ protected static ulong micros;
+ protected static ulong GetMicrosecondCount(){return ++micros;}
+ protected static string StringFormat(string template,params object[] args){return String.Join(",",args);}
  public ulong now=1000;
- public int finds,formats,writes;
+ public int findCalls,formats,writes;
  public bool available=true,failAsk;
  public double ask=105;
  public Dictionary<string,string> labels=new Dictionary<string,string>();
@@ -45,7 +51,7 @@ public class Api {
  protected ulong GetTickCount64(){return now;}
  protected bool SymbolInfoTick(string symbol,MqlTick tick){tick.ask=ask;tick.bid=100;return available;}
  protected string DoubleToString(double value,int digits){formats++;return value.ToString("F"+digits,CultureInfo.InvariantCulture);}
- protected int ObjectFind(int id,string name){finds++;return labels.ContainsKey(name)?0:-1;}
+ protected int ObjectFind(int id,string name){findCalls++;return labels.ContainsKey(name)?0:-1;}
  protected bool ObjectCreate(int id,string name,params int[] args){labels.Add(name,"");return true;}
  protected bool ObjectSetInteger(int id,string name,int prop,int value){
   writes++;if(prop==OBJPROP_COLOR)colors[name]=value;if(prop==OBJPROP_XDISTANCE)positions[name]=value;return true;
@@ -54,18 +60,25 @@ public class Api {
   writes++;if(prop==OBJPROP_TEXT){if(failAsk && name=="PAsk")return false;labels[name]=value;}return true;
  }
 }
-""" + body + r"""
+""" + timing + body + r"""
 public class Fixture : DrawBidAsk {
  void Check(bool value,string name){if(!value)throw new Exception(name);}
  public string Run(){
   var market=new MarketContext();
-  draw(market,300,"font");
+  var detail=new BidAskDrawTiming();detail.begin();
+  draw(market,300,"font",detail);
+  Check(detail.tickUs==1 && detail.findUs==6 && detail.createUs==6 && detail.textUs==3 &&
+        detail.setUs==6 && detail.total()>0,"initial timings");
+  detail.keepPeak();detail.begin();
   Check(labels.Count==6 && labels["PAsk"]=="105.00" && labels["PBid"]=="100.00" &&
     labels["PSpread"]=="5.0" && colors["PSpread"]==clrSilver,"initial");
-  writes=0;now=1999;draw(market,300,"font");
-  Check(finds==6 && writes==0 && formats==3,"unchanged");
+  writes=0;now=1999;draw(market,300,"font",detail);
+  Check(detail.skipped==6 && detail.textHits==3 && detail.finds==0 && detail.setUs==0,"reuse details");
+  Check(detail.takeLog()=="1,3,6,6,6,6,6,0,0" && detail.takeLog()=="","retain peak once");
+  ulong before=micros;draw(market,300,"font");Check(micros==before,"disabled timing");
+  Check(findCalls==6 && writes==0 && formats==3,"unchanged");
   labels.Remove("PBid");now=2000;draw(market,300,"font");
-  Check(labels["PBid"]=="100.00" && finds==12,"periodic repair");
+  Check(labels["PBid"]=="100.00" && findCalls==12,"periodic repair");
   failAsk=true;ask=106;draw(market,300,"font");
   Check(labels["PAsk"]=="105.00" && colors["PSpread"]==clrOrange && colors["PSpreadTitle"]==clrOrange,"failed write");
   failAsk=false;draw(market,300,"font");Check(labels["PAsk"]=="106.00","retry");

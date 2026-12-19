@@ -10,6 +10,7 @@
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
+#include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawProcessingTime.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
@@ -119,6 +120,7 @@ public:
         ulong startMicroseconds = GetMicrosecondCount();
         string message = this.slowOperationTimes.takeLog(currentTick);
         message += this.waveDrawTiming.takeLog();
+        message += this.bidAskTiming.takeLog();
         fromLogger.info(fromMethod, message);
         this.completeSlowOperation(stageLogOutput, startMicroseconds);
         this.slowOperationTimes.markLogCompleted(GetTickCount64());
@@ -140,6 +142,28 @@ public:
 
         this.processingTimes[fromIndex].record(fromElapsedMicroseconds, fromSucceeded, fromState);
         this.processingTimeDraw.updateRow(fromIndex, this.processingTimes[fromIndex]);
+    }
+
+    /**
+     * 通常チャートの気配単独更新だけを計測する。
+     */
+    BidAskDrawTiming *beginBidAskTiming() {
+        if (!this.slowTimingEnabled) {
+            return NULL;
+        }
+
+        this.bidAskTiming.begin();
+
+        return GetPointer(this.bidAskTiming);
+    }
+
+    /**
+     * 既存の遅延集計で最大値を更新した回の内訳を残す。
+     */
+    void completeBidAskTiming(BidAskDrawTiming *fromTiming) {
+        if (fromTiming != NULL && this.slowOperationTimes.record(stageBidAsk, fromTiming.total())) {
+            fromTiming.keepPeak();
+        }
     }
 
     /**
@@ -174,6 +198,7 @@ public:
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
         this.waveDrawTiming.reset();
+        this.bidAskTiming.reset();
     }
 
     /**
@@ -196,6 +221,9 @@ private:
 
     /** 波動描画の今回分と、未出力の最大値に対応する内訳。 */
     WaveDrawTiming waveDrawTiming;
+
+    /** 気配ラベル単独描画の今回分と最大値の内訳。 */
+    BidAskDrawTiming bidAskTiming;
 
     /** 時計の下の処理時間表示。 */
     DrawProcessingTime processingTimeDraw;

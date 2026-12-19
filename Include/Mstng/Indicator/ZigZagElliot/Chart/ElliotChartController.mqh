@@ -16,6 +16,7 @@
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Draw.mqh>
+#include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
@@ -128,9 +129,9 @@ public:
      * BidおよびAskを描画する。
      */
     void drawBidAsk() {
-        ulong startMicroseconds = this.startSlowOperation();
-        this.draw.drawBidAsk(this.marketContext);
-        this.completeSlowOperation(stageBidAsk, startMicroseconds);
+        BidAskDrawTiming *timing = this.chartTiming.beginBidAskTiming();
+        this.draw.drawBidAsk(this.marketContext, timing);
+        this.chartTiming.completeBidAskTiming(timing);
     }
 
     /**

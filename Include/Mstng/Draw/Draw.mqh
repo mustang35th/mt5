@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Chart\DrawHorizontalLine.mqh>
 #include <Mstng\Draw\Chart\DrawRoundLines.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
+#include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawBidAsk.mqh>
 #include <Mstng\Draw\Info\DrawChartInfo.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
@@ -190,8 +191,8 @@ public:
      *
      * @param fromMarketContext 描画対象の市場コンテキスト
      */
-    void drawBidAsk(MarketContext &fromMarketContext) {
-        this.bidAskDraw.draw(fromMarketContext, this.infoRightDistance, this.drawProperties.elliotFontFace);
+    void drawBidAsk(MarketContext &fromMarketContext, BidAskDrawTiming *fromTiming = NULL) {
+        this.bidAskDraw.draw(fromMarketContext, this.infoRightDistance, this.drawProperties.elliotFontFace, fromTiming);
     }
 
     /**
