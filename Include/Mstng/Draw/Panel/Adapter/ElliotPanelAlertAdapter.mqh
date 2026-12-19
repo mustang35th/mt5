@@ -28,6 +28,7 @@ public:
             const bool fromOriginal, const int fromDigits, ElliotPanelData &fromData) {
         fromData.clear();
         fromData.showParentWave = true;
+        fromData.sourceTimeFrame = fromSnapshot.alert.timeFrame;
         fromData.symbolName = fromSnapshot.alert.symbolName;
         fromData.digits = fromDigits;
         fromData.savedTime = fromSnapshot.alert.currentBarTime;
@@ -129,6 +130,7 @@ private:
         fromTarget.row.hasData = true;
         fromTarget.row.mainWave = fromSource.latestElliotLabel;
         fromTarget.row.subWave = fromSource.latestSubElliotLabel;
+        fromTarget.row.subWaveIndex = fromSource.latestSubElliotIndex;
         ElliotPanelParentAdapter::fillValues(fromSource, fromSource.parentInfoStatus,
             fromSource.parentInfoStatus == "AVAILABLE", fromSource.parentRatioStatus == "AVAILABLE", fromTarget.row);
 

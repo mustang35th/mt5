@@ -186,6 +186,9 @@ API = r'''
 public class MqlApi {
     public const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,
         PERIOD_H4=16388,PERIOD_D1=16408,PERIOD_W1=32769,PERIOD_MN1=49153;
+    public const int clrOrange=14,MQL_PROGRAM_NAME=1;
+    public static string programName="ZigZagElliot";
+    public static string MQLInfoString(int key){return programName;}
     public const int clrSilver=1,clrWhite=2,clrAqua=3,clrHotPink=4,clrDodgerBlue=5,clrMagenta=6,
         clrDeepSkyBlue=7,clrPlum=8,clrSlateGray=9,clrWhiteSmoke=10,clrGray=11,clrGold=12,clrYellow=13;
     public const int OBJ_LABEL=1,OBJ_RECTANGLE_LABEL=2,OBJ_BUTTON=3,CORNER_LEFT_UPPER=0,
@@ -422,6 +425,16 @@ def drawing_fixture(name):
     return "public class " + name + " : MqlApi {\n" + body + "}\n"
 
 
+def subwave_warning_fixture():
+    source = (DRAW.parent / "Common/H1SubwaveWarning.mqh").read_text(encoding="utf-8-sig")
+    util = (DRAW.parent / "Util/StringUtil.mqh").read_text(encoding="utf-8-sig")
+    limit = re.search(r"H1SubwaveWarning::limit = (\d+);", source)[1]
+    body = syntax(extracted_methods(source, ["isTarget", "warningIndex", "thresholdText"]))
+    body = body.replace("StringUtil.toRoman(", "toRoman(")
+    return ("public class H1SubwaveWarning : MqlApi {\nconst int limit=" + limit + ";\n"
+            + "static string toRoman(int value) {" + syntax(method(util, "toRoman")) + "}\n" + body + "}\n")
+
+
 def panel_fixture():
     source = (DRAW / "Panel/DrawElliotPanel.mqh").read_text(encoding="utf-8-sig")
     opening = re.search(r"\bclass DrawElliotPanel\s*\{", source).end() - 1
@@ -442,6 +455,7 @@ def panel_fixture():
     # MQL DTO assignments copy values, including fixed arrays. C# fixture DTOs
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
+    body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
     resolver = drawing_fixture("ElliotPanelDisplayDataResolver")
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
@@ -474,7 +488,7 @@ def panel_fixture():
                 next_value = int(parts[1].strip())
             constants.append(f"public const int {parts[0].strip()}={next_value};")
             next_value += 1
-    return chart_view_fixture() + statistics_fixture() + h4_reference_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
+    return subwave_warning_fixture() + chart_view_fixture() + statistics_fixture() + h4_reference_fixture() + "public class DrawElliotPanel : MqlApi {\n" + "\n".join(constants) + body + "\n}\n"
 
 
 def table_renderer_fixture():
@@ -527,6 +541,60 @@ def run_panel_csharp(source, script):
 
 
 class ElliotPanelViewTests(unittest.TestCase):
+    def test_h1_subwave_warning_tracks_displayed_analysis(self):
+        source = self.panel_source() + PANEL_SETUP + r"""
+    public static string Run() {
+        Width=1600;Height=1100;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        var live=Data("USDJPY");
+        live.status="H1値幅注意";
+        var row=live.frames[4].row;
+        row.subWave="v";row.subWaveIndex=5;
+        live.frames[3].row.subWave="vii";live.frames[3].row.subWaveIndex=7;
+        live.sourceTimeFrame=PERIOD_M1;panel.updateLive(live);
+        Check(Text("Panel-Metadata").StartsWith("H1値幅注意"),"v passes");
+        Check(Number("Panel-Row16388-ElliotSubWave",OBJPROP_COLOR)!=clrOrange,"H4 unchanged");
+        row.subWave="vi";row.subWaveIndex=6;
+        foreach(int tf in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15}){
+            live.sourceTimeFrame=tf;panel.updateLive(live);panel.draw();
+            Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)==clrOrange,"vi warning");
+            Check(Number("Panel-Row16385-ElliotMainWave",OBJPROP_COLOR)!=clrOrange,"only subwave");
+            Check(Text("Panel-Metadata").StartsWith("H1副次波注意：3.vi / H1値幅注意"),"both warnings once");
+            string tip=Objects["Panel-Row16385-ElliotSubWave"].texts[OBJPROP_TOOLTIP];
+            Check(tip.Contains("vi（第6波）") && tip.Contains("v超") && tip.Contains("ENTRY制限なし"),"tooltip");
+        }
+        live.sourceTimeFrame=PERIOD_H1;panel.updateLive(live);
+        Check(!Text("Panel-Metadata").Contains("副次波注意"),"H1 entry excluded");
+        live.sourceTimeFrame=PERIOD_M5;row.hasData=false;panel.updateLive(live);
+        Check(!Text("Panel-Metadata").Contains("副次波注意"),"no data");
+        row.hasData=true;row.subWave="";row.subWaveIndex=0;panel.updateLive(live);
+        Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)!=clrOrange,"no subwave");
+        var saved=Data("USDJPY",true);
+        saved.frames[4].row.subWave="vii";saved.frames[4].row.mainWave="A";
+        var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,correctionTimeFrame=PERIOD_H1};
+        pair.original=Clone(saved);pair.corrected=Clone(saved);pair.corrected.frames[4].row.subWave="iii";
+        saved.limitToH1();panel.showSaved(saved);panel.updateSavedComparison(pair);panel.draw();
+        Check(Text("Panel-Metadata").StartsWith("H1副次波注意：A.vii"),"saved M5 displayed on H1");
+        panel.onObjectClick("Panel-SavedComparison");
+        Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)!=clrOrange,"corrected clears warning");
+        Check(!Objects["Panel-Row16385-ElliotSubWave"].texts[OBJPROP_TOOLTIP].Contains("副次波注意"),"corrected tooltip reset");
+        panel.onObjectClick("Panel-SavedOriginal");
+        Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)==clrOrange,"original restored");
+        Width=1067;panel.draw();
+        Check(Number("Panel-Row16385-Elliot",OBJPROP_COLOR)==clrOrange &&
+            Objects["Panel-Row16385-Elliot"].texts[OBJPROP_TOOLTIP].Contains("第7波"),"combined cell");
+        Width=1600;saved.savedAlertId=16;saved.sourceTimeFrame=PERIOD_M15;panel.showSaved(saved);
+        Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)==clrOrange,"saved alert");
+        saved.sourceTimeFrame=PERIOD_H1;panel.showSaved(saved);
+        Check(Number("Panel-Row16385-ElliotSubWave",OBJPROP_COLOR)!=clrOrange,"H1 alert excluded");
+        Check(H1SubwaveWarning.warningIndex(-1,"ix")==9 && H1SubwaveWarning.warningIndex(-1,"?")==0
+            && H1SubwaveWarning.warningIndex(7,"iii")==0,"label validation");
+        return "PASS";
+    }
+}
+"""
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
     def test_saved_h1_parent_reference_navigation_correction_and_frozen_alert(self):
         source = self.panel_source() + PANEL_SETUP + r"""
     public static string Run() {
@@ -1649,7 +1717,7 @@ public class Oscillator {
 }
 public class ZigZagPoint {
     public string elliotLabel="3",subElliotLabel="i",orgElliotLabel="2";
-    public int orgElliotIndex=2,elliotIndex=3;public bool isAddedPoint;
+    public int orgElliotIndex=2,elliotIndex=3,subElliotIndex=1;public bool isAddedPoint;
     public long barTime=1795499700;
     public double pipsDiff=-12.5,fibonacciPercent=61.8,fibonacciExpansionPercent=161.8,rate=159.234;
 }

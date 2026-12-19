@@ -189,6 +189,9 @@ struct ElliotPanelData {
     /** 取得時刻・参照元などの補足。 */
     string metadata;
 
+    /** 分析・アラートの対象足。保存観測の対象足は表示切替後もM5。 */
+    int sourceTimeFrame;
+
     /** パネル下端の操作説明。 */
     string hint;
 
@@ -275,6 +278,7 @@ struct ElliotPanelData {
         this.alternateLabel = "";
         this.headerTime = "";
         this.metadata = "";
+        this.sourceTimeFrame = PERIOD_CURRENT;
         this.hint = "";
         this.status = "";
         this.digits = 0;

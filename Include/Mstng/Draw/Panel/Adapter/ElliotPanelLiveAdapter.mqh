@@ -43,6 +43,7 @@ public:
             return false;
         }
 
+        fromData.sourceTimeFrame = fromElliotAll.marketContext.timeFrame;
         fromData.symbolName = fromElliotAll.marketContext.symbolName;
         fromData.digits = fromElliotAll.marketContext.digits;
         fromData.headerTime = "分析時刻 未取得";
@@ -104,6 +105,7 @@ public:
         fromRow.isAdded = (int)point.isAddedPoint;
         fromRow.mainWave = point.elliotLabel;
         fromRow.subWave = point.subElliotLabel;
+        fromRow.subWaveIndex = point.subElliotIndex;
         fromRow.originalWave = point.orgElliotLabel;
         fromRow.originalWaveIndex = point.orgElliotIndex;
         fromRow.previousMotiveSubElliotIndex = fromWave.getPreviousMotiveSubElliotIndex();

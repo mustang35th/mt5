@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
+#include <Mstng\Common\H1SubwaveWarning.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
@@ -339,6 +340,7 @@ public:
         }
 
         ElliotPanelData data = this.getDisplayData();
+        this.applyH1SubwaveWarning(data);
 
         ElliotPanelLayout layout;
         int selectedIndex = -1;
@@ -493,6 +495,45 @@ private:
 
     /** 描画したパネルの高さ。 */
     int panelHeight;
+
+    /**
+     * 元・補正後を選択した後の表示用コピーへ注意を付ける。保存内容や次回表示には残さない。
+     */
+    void applyH1SubwaveWarning(ElliotPanelData &fromData) {
+        int timeFrame = fromData.sourceTimeFrame;
+        if (this.isSavedObservationMode()) {
+            timeFrame = PERIOD_M5;
+        }
+
+        if (!H1SubwaveWarning::isTarget(timeFrame) || MQLInfoString(MQL_PROGRAM_NAME) != "ZigZagElliot") {
+            return;
+        }
+
+        for (int i = 0; i < fromData.rowCount && i < 8; i++) {
+            if (fromData.frames[i].timeFrame != PERIOD_H1 || !fromData.frames[i].row.hasData) {
+                continue;
+            }
+
+            string mainWave = fromData.frames[i].row.mainWave;
+            string subWave = fromData.frames[i].row.subWave;
+            int index = H1SubwaveWarning::warningIndex(fromData.frames[i].row.subWaveIndex, subWave);
+            if (index == 0 || StringLen(mainWave) == 0) {
+                return;
+            }
+
+            string summary = "H1副次波注意：" + mainWave + "." + subWave;
+            if (StringLen(fromData.status) > 0) {
+                summary += " / " + fromData.status;
+            }
+
+            fromData.status = summary;
+            fromData.frames[i].row.subWaveWarningText = "【H1副次波注意】\n親波動：" + mainWave
+                + "\n副次波：" + subWave + "（第" + IntegerToString(index) + "波）"
+                + "\n注意基準：" + H1SubwaveWarning::thresholdText()
+                + "\n波動の進行に注意\n副次波によるENTRY制限なし";
+            return;
+        }
+    }
 
     /**
      * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。

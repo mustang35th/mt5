@@ -8,6 +8,7 @@
 #property link      "https://www.mql5.com"
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
+#include <Mstng\Common\H1SubwaveWarning.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelH4RangeReference.mqh>
@@ -83,14 +84,17 @@ public:
             body = getBody(fromSource, fromIsEntry);
         }
 
-        // 補正前後の分析本文には含めず、通知銘柄の参考統計を末尾に一度だけ追加する。
-        body += "\n" + getH1WaveStatisticsBody(fromSource.marketContext.symbolName);
-
         ElliotAll *selectedAnalysis = fromSource;
         if (hasCorrection) {
             selectedAnalysis = fromJudgment;
         }
 
+        // 補正メールでも採用分析の注意だけを、H1統計の直前に一度だけ載せる。
+        if (MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot") {
+            body += getH1SubwaveWarningBody(selectedAnalysis);
+        }
+
+        body += "\n" + getH1WaveStatisticsBody(fromSource.marketContext.symbolName);
         body += "\n" + getH4WaveStatisticsBody(selectedAnalysis);
 
         if (fromSource.h1RangeWarning.enabled) {
@@ -141,6 +145,39 @@ public:
     }
 
 private:
+    /**
+     * 採用時点のH1最新点で副次波が進んでいる場合だけ、波動方向と注意基準を返す。
+     */
+    static string getH1SubwaveWarningBody(ElliotAll *fromSelected) {
+        if (fromSelected == NULL || !H1SubwaveWarning::isTarget(fromSelected.marketContext.timeFrame)) {
+            return "";
+        }
+
+        Elliot *h1 = fromSelected.getElliot(PERIOD_H1);
+        if (h1 == NULL) {
+            return "";
+        }
+
+        Wave *wave = h1.getLatestWave();
+        if (wave == NULL) {
+            return "";
+        }
+
+        ZigZagPoint *point = wave.getLatestPoint();
+        if (point == NULL || StringLen(point.elliotLabel) == 0
+                || H1SubwaveWarning::warningIndex(point.subElliotIndex, point.subElliotLabel) == 0) {
+            return "";
+        }
+
+        string direction = "▼";
+        if (wave.isUptrend) {
+            direction = "▲";
+        }
+
+        return "\n■ H1副次波注意\n  波動：" + direction + point.elliotLabel + "." + point.subElliotLabel
+            + "\n  基準：" + H1SubwaveWarning::thresholdText() + "\n";
+    }
+
     /**
      * H4の採用分析の親区間と、パネル共通のEXCLUDE参考統計を末尾に一度だけ表示する。
      * 補正メールでは採用した補正分析を使用し、参考値を売買閾値にしない。

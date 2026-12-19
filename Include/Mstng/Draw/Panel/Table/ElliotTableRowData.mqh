@@ -24,6 +24,12 @@ struct ElliotTableRowData {
     /** 副次波ラベル。 */
     string subWave;
 
+    /** 最新点の副次波番号。ラベルだけを保持する保存データは-1。 */
+    int subWaveIndex;
+
+    /** 表示中のH1副次波に対する注意文。対象外は空文字。 */
+    string subWaveWarningText;
+
     /** 再分析前の主波ラベル。 */
     string originalWave;
 
@@ -156,6 +162,8 @@ struct ElliotTableRowData {
         this.hasData = false;
         this.mainWave = "";
         this.subWave = "";
+        this.subWaveIndex = -1;
+        this.subWaveWarningText = "";
         this.originalWave = "";
         this.isUptrend = -1;
         this.isBuy = -1;

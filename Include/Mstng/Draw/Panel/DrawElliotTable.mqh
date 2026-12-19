@@ -314,6 +314,10 @@ private:
                     text += " JPY:" + jpyCellText(fromLayout);
                     tooltip = tooltip + "\n" + text + "\n" + fromLayout.jpyPipsTooltip;
                 }
+                if (i == 4 && StringLen(fromRow.subWaveWarningText) > 0) {
+                    textColor = clrOrange;
+                    tooltip = fromRow.subWaveWarningText + "\n" + tooltip;
+                }
             }
             if (fromLayout.clipText) {
                 text = fitText(text, textWidth,
@@ -557,6 +561,11 @@ private:
                     text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
                     tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, column, fromDigits);
                 }
+            }
+
+            if (!fromHeader && column == ELLIOT_COL_SUB && StringLen(fromRow.subWaveWarningText) > 0) {
+                textColor = clrOrange;
+                tooltip = fromRow.subWaveWarningText;
             }
 
             if (!fromHeader && (column == ELLIOT_COL_PIPS || column == ELLIOT_COL_JPY_PIPS)

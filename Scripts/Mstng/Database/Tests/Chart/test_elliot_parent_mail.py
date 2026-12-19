@@ -7,19 +7,24 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_elliot_panel import API, live_fixture, panel_data_fixture, table_fixture, statistics_fixture, h4_reference_fixture, syntax
+from Common.test_elliot_panel import API, live_fixture, panel_data_fixture, table_fixture, statistics_fixture, h4_reference_fixture, subwave_warning_fixture, syntax
 from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
 
 
 class ElliotParentMailTests(unittest.TestCase):
     def test_parent_rows_preserve_body_and_use_each_correction_analysis(self):
         source = (ROOT / "Include/Mstng/Mail/Mail.mqh").read_text(encoding="utf-8-sig")
+        warning = "body += getH1SubwaveWarningBody(selectedAnalysis);"
+        self.assertEqual(source.count(warning), 1)
+        self.assertLess(source.index("selectedAnalysis = fromJudgment;"), source.index(warning))
+        self.assertLess(source.index(warning), source.index("getH1WaveStatisticsBody("))
         methods = ""
         for name, args in (
             ("getParentWaveText", "Wave fromWave"),
             ("getElliotBody", "ElliotAll fromElliotAll"),
             ("getAnalysisBody", "ElliotAll fromElliotAll,bool fromIncludePriceMovement=true"),
             ("getCorrectionBody", "ElliotAll fromSource,ElliotAll fromJudgment,int fromCorrectionTimeFrame"),
+            ("getH1SubwaveWarningBody", "ElliotAll fromSelected"),
             ("getH4WaveStatisticsBody", "ElliotAll fromSelected"),
             ("getH1WaveStatisticsBody", "string fromSymbolName"),
             ("getWaveStatisticsRow", "ElliotWaveStatistics fromStatistics,bool fromParent,string fromWave,string fromLabel,bool fromShowP90=false"),
@@ -40,7 +45,7 @@ class ElliotParentMailTests(unittest.TestCase):
 """)
         api = API.replace("public class TimeUtil {", "public class TimeUtil {public static string convertTimeFrameToString(int frame){return \"H1\";}")
         program = ("using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n"
-                   + api + table_fixture() + panel_data_fixture() + live + statistics_fixture() + h4_reference_fixture() + r'''
+                   + api + table_fixture() + panel_data_fixture() + live + subwave_warning_fixture() + statistics_fixture() + h4_reference_fixture() + r'''
 public class LossCut {public string getText(){return "LOSS";}}
 public class MailFixture : MqlApi {
  public static string StringFormat(string format,params string[] values){
@@ -60,6 +65,17 @@ public class MailFixture : MqlApi {
  static Elliot Frame(string label,int frame,Wave wave){return new Elliot{marketContext=new MarketContext{timeFrameLabel=label,timeFrame=frame},wave=wave};}
  static ElliotAll All(params Elliot[] frames){return new ElliotAll{elliotList=new ElliotList{values=frames}};}
  public static string Run(){
+  var h1=Frame("H1",PERIOD_H1,Make(102));var selected=All(h1);
+  h1.wave.point.subElliotIndex=5;h1.wave.point.subElliotLabel="v";
+  Check(getH1SubwaveWarningBody(selected)=="","v not warned");
+  h1.wave.point.subElliotIndex=7;h1.wave.point.subElliotLabel="vii";
+  foreach(int tf in new[]{PERIOD_M1,PERIOD_M5,PERIOD_M15}){
+   selected.marketContext.timeFrame=tf;
+   Check(getH1SubwaveWarningBody(selected).Contains("▼3.vii\n  基準：v超"),"mail warning");
+  }
+  h1.wave.isUptrend=true;Check(getH1SubwaveWarningBody(selected).Contains("▲3.vii"),"uptrend");
+  selected.marketContext.timeFrame=PERIOD_H1;
+  Check(getH1SubwaveWarningBody(selected)=="" && getH1SubwaveWarningBody(All())=="","non-target and missing");
   var current=Frame("M5",5,Make(102));var higher=Frame("H1",60,Make(103));var all=All(current,higher);
   string original=higher.getText(true)+"\n"+current.getText(true)+"\n";
   string body=getElliotBody(all);
