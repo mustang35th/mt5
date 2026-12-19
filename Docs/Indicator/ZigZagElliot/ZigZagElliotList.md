@@ -438,7 +438,10 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 | ファイル | 主な責務・確認箇所 |
 |---|---|
 | [ZigZagElliotList.mq5](../../../Indicators/ZigZagElliotList.mq5) | 入力、OnInitの実効設定、イベント転送 |
-| [ZigZagElliotListController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | initialize、execute、履歴準備、destroy |
+| [ZigZagElliotListController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | 初期化、分析実行、アラートへの反映、終了 |
+| [ZigZagElliotListHistory.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListHistory.mqh) | 対象銘柄の履歴準備、テスターの同期待ちと本数確認 |
+| [ZigZagElliotListRetry.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListRetry.mqh) | 同一足の再試行、分析待ち判定、診断 |
+| [ZigZagElliotListPanels.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListPanels.mqh) | 一覧パネルの生成、初回の残存オブジェクト削除、描画と解放 |
 | [ElliotTargetSymbolResolver.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh) | H1・M5観測と共通の28通貨のシンボル解決 |
 | [ElliotDirectionAlignmentDecision.mqh](../../../Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh) | isReady、getAlignType、D1共通条件、H1次点候補、M15の4分類判定 |
 | [DrawAlignedElliotAllList.mqh](../../../Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh) | 描画、件数集計、行抽出・ソート、EMA3、重複強調、M15分類別描画 |

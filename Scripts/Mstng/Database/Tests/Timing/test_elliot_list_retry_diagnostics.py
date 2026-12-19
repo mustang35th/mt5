@@ -127,5 +127,17 @@ public class Fixture : Api {
         self.assertIn('this.retryDiagnostics.reset();', method(retry, 'reset'))
 
 
+    def test_first_draw_cleanup_protects_other_instances(self):
+        panels = (DIRECTORY / 'List/ZigZagElliotListPanels.mqh').read_text(encoding='utf-8-sig')
+        draw = method(panels, 'draw')
+        self.assertLess(draw.index('this.cleanupOrphanedPanelObjects('), draw.index('this.drawer.draw('))
+        cleanup = method(panels, 'cleanupOrphanedPanelObjects')
+        self.assertLess(cleanup.index('if (this.initialPanelCleanupAttempted)'), cleanup.index('ChartIndicatorsTotal('))
+        self.assertLess(cleanup.index('this.initialPanelCleanupAttempted = true;'), cleanup.index('ChartIndicatorsTotal('))
+        self.assertLess(cleanup.index('listIndicatorCount != 1'), cleanup.index('ObjectsDeleteAll('))
+        self.assertIn('Constant::PREFIX_FIXED + "ZzElList_"', cleanup)
+        self.assertIn('this.initialPanelCleanupAttempted = false;', method(panels, 'destroy'))
+
+
 if __name__ == '__main__':
     unittest.main()

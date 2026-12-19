@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_PANELS_MQH
 #define MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_PANELS_MQH
 
+#include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Summary\DrawAlignedElliotAllList.mqh>
 #include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
@@ -22,6 +23,7 @@ public:
      * 部分初期化時にも解放できるように全パネルを未生成にする。
      */
     ZigZagElliotListPanels() {
+        this.initialPanelCleanupAttempted = false;
         this.drawer = NULL;
         this.h1Drawer = NULL;
 
@@ -119,6 +121,7 @@ public:
     bool draw(ElliotAllList *fromList, datetime fromBarTime, ENUM_TIMEFRAMES fromUpdateTimeFrame,
             ENUM_TIMEFRAMES fromTimeFrame, ElliotDirectionAlignmentDecision *fromDecision,
             ElliotDirectionAlignmentDecision *fromH1Decision, Logger &fromLogger) {
+        this.cleanupOrphanedPanelObjects(fromLogger);
         bool succeeded = true;
         int m5PanelYDistance = 12;
 
@@ -217,6 +220,7 @@ public:
      * 生成済みパネルと各パネルのチャートオブジェクトを解放する。
      */
     void destroy() {
+        this.initialPanelCleanupAttempted = false;
         if (this.drawer != NULL) {
             this.drawer.clear();
             delete this.drawer;
@@ -239,6 +243,9 @@ public:
     }
 
 private:
+    /** 初回描画前の旧パネル除去を試行済みの場合true。 */
+    bool initialPanelCleanupAttempted;
+
     /** BUY、SELL別一覧描画。 */
     DrawAlignedElliotAllList *drawer;
 
@@ -253,6 +260,58 @@ private:
 
     /** M15を方向一致状態別の4段で表示する場合true。 */
     bool m15AlignmentGroupsEnabled;
+
+    /**
+     * 初回描画前にチャートへ保存された旧インスタンスの一覧を除去する。
+     *
+     * 同じ一覧が複数稼働している場合や指標の列挙に失敗した場合は、
+     * 他インスタンスの描画を保護するため除去しない。
+     */
+    void cleanupOrphanedPanelObjects(Logger &fromLogger) {
+        if (this.initialPanelCleanupAttempted) {
+            return;
+        }
+
+        this.initialPanelCleanupAttempted = true;
+        ResetLastError();
+        int indicatorCount = ChartIndicatorsTotal(0, 0);
+
+        if (GetLastError() != 0 || indicatorCount < 1) {
+            return;
+        }
+
+        int listIndicatorCount = 0;
+
+        for (int i = 0; i < indicatorCount; i++) {
+            ResetLastError();
+            string indicatorName = ChartIndicatorName(0, 0, i);
+
+            if (GetLastError() != 0 || indicatorName == "") {
+                return;
+            }
+
+            if (StringFind(indicatorName, "ZigZag Elliott List ALL ") == 0
+                    || indicatorName == "ZigZagElliotList") {
+                listIndicatorCount++;
+            }
+        }
+
+        if (listIndicatorCount != 1) {
+            return;
+        }
+
+        ResetLastError();
+        ObjectsDeleteAll(0, Constant::PREFIX_FIXED + "ZzElList_", 0, -1);
+        int cleanupError = GetLastError();
+
+        if (cleanupError != 0) {
+            fromLogger.error(
+                __FUNCTION__,
+                "failed to remove orphaned Elliot list panels error="
+                    + IntegerToString(cleanupError)
+            );
+        }
+    }
 };
 
 #endif // MSTNG_ZZE_ZIG_ZAG_ELLIOT_LIST_PANELS_MQH
