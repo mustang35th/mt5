@@ -130,6 +130,7 @@ def expanded_readiness(source):
 class ObservationWarmupContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationRunBuilder.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig")
@@ -146,9 +147,9 @@ class ObservationWarmupContractTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(body(self.source, signature).encode()).hexdigest(), expected)
 
     def test_h1_and_m5_delegate_history_without_promoting_analysis(self):
-        readiness = body(self.source, "bool isAnalysisSeriesReady(")
-        self.assertIn("return this.isM5AnalysisSeriesReady(fromIndex)", readiness)
-        m5 = body(self.source, "bool isM5AnalysisSeriesReady(")
+        readiness = body(self.preparation, "bool isAnalysisSeriesReady(")
+        self.assertIn("return this.isM5AnalysisSeriesReady(fromIndex, fromSymbol, fromTiming, fromLogger)", readiness)
+        m5 = body(self.preparation, "bool isM5AnalysisSeriesReady(")
         for method in (readiness, m5):
             self.assertIn("this.historyPreparations[fromIndex].prepare(", method)
             self.assertIn("this.observationTesterSaveStartTime", method)
@@ -260,7 +261,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         builder = (CONTROLLER.parent / "ObservationStatusBuilder.mqh").read_text(encoding="utf-8-sig")
         refresh = body(builder, "static void refreshSymbols(")
         self.assertIn("fromStatus.historyReadyCount = 0", refresh)
-        self.assertIn("fromStatus.symbolHistoryReady[i] = fromHistory[i].isReady()", refresh)
+        self.assertIn("fromStatus.symbolHistoryReady[i] = fromHistory.isReady(i)", refresh)
         self.assertIn("&& fromSymbols.currentH1BarTimes[i] > 0", refresh)
         self.assertIn("fromStatus.historyReadyCount++", body(refresh, "if (fromStatus.symbolHistoryReady[i])"))
         for forbidden in (".prepare(", "Bars(", "CopyRates(", "fromSymbols.analysisReadyFlags[i] =",
@@ -273,11 +274,11 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertIn("this.symbols.testerPreflightH1BarTimes[i]", gate)
 
     def test_history_instances_and_display_state_reset_between_runs(self):
-        self.assertIn("ElliotHistoryPreparation historyPreparations[28]", self.source)
-        clear = body(self.source, "void clearStateArrays()")
+        self.assertIn("ElliotHistoryPreparation historyPreparations[28]", self.preparation)
+        clear = body(self.preparation, "void clearStateArrays()")
         self.assertIn("this.historyPreparations[i].reset()", clear)
         for signature in ("H1ElliotObservationAllController(", "void destroy()"):
-            self.assertIn("this.clearStateArrays()", body(self.source, signature))
+            self.assertIn("this.history.clearStateArrays()", body(self.source, signature))
         reset = body(self.history, "void reset()")
         for initial in ("this.checked = false", "this.ready = false", "this.lastCheckTick = 0",
                         "this.nextRequestTick = 0", 'this.missingStatusText = ""'):
@@ -368,8 +369,8 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertTrue(helper.rstrip().endswith("return false;"))
 
     def test_history_log_arrays_created_and_cleared_per_symbol(self):
-        initialize = body(self.source, "void initializeStateArrays()")
-        clear = body(self.source, "void clearStateArrays()")
+        initialize = body(self.preparation, "void initializeStateArrays(")
+        clear = body(self.preparation, "void clearStateArrays()")
         for name, initial in (("lastHistoryLogTexts", '""'), ("lastHistoryLogTimes", "0")):
             with self.subTest(name=name):
                 self.assertIn("ArrayResize(this." + name + ", total)", initialize)
@@ -412,7 +413,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertTrue(readiness.rstrip().endswith("return this.ready;"))
 
     def test_history_log_first_change_day_boundary_and_clock_rollback(self):
-        log = body(self.source, "void logM5HistoryStatus(")
+        log = body(self.preparation, "void logM5HistoryStatus(")
         throttle = condition(log, 'if (this.lastHistoryLogTexts[fromIndex] != "" &&')
         cases = [("first immediate", "", "A", 0, False),
                  ("changed at 3599", "A", "B", 3599, True),
@@ -433,7 +434,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertIn("this.lastHistoryLogTimes[fromIndex] = currentTime", log)
 
     def test_history_ready_is_immediate_once_and_clears_previous_log_state(self):
-        log = body(self.source, "void logM5HistoryStatus(")
+        log = body(self.preparation, "void logM5HistoryStatus(")
         ready = body(log, 'if (fromHistoryText == "")')
         emit = condition(ready, 'if (this.lastHistoryLogTexts[fromIndex] != "")')
         self.assertTrue(evaluate_predicate(emit, last_history="A"))
@@ -452,9 +453,9 @@ class ObservationWarmupContractTest(unittest.TestCase):
         warmup = body(self.source, "void warmUpSymbol(")
         self.assertIn("this.isAnalysisSeriesReady(fromIndex)", warmup)
         self.assertNotIn("CopyRates(", warmup)
-        readiness = body(self.source, "bool isAnalysisSeriesReady(")
-        self.assertIn("return this.isM5AnalysisSeriesReady(fromIndex)", readiness)
-        self.assertIn("getMissingStatusText()", body(self.source, "bool isM5AnalysisSeriesReady("))
+        readiness = body(self.preparation, "bool isAnalysisSeriesReady(")
+        self.assertIn("return this.isM5AnalysisSeriesReady(fromIndex, fromSymbol, fromTiming, fromLogger)", readiness)
+        self.assertIn("getMissingStatusText()", body(self.preparation, "bool isM5AnalysisSeriesReady("))
 
     def test_missing_anchor_discards_stale_preflight_before_opening_save_gate(self):
         process = body(self.source, "void processSymbol(")
@@ -629,7 +630,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         for signature in ("bool shouldSkipM5TesterWarmup()", "bool isM5AnalysisSeriesReady(",
                           "void logM5HistoryStatus(", "void logM5TesterProgress()", "void report(",
                           "string getM5TesterProgressPhase("):
-            method = body(self.source, signature)
+            method = body(self.source + self.preparation, signature)
             with self.subTest(signature=signature):
                 for forbidden in ("OrderSend(", "SendMail(", "Alert(", "SendNotification(",
                                   "DatabaseOpen(", "DatabaseExecute(", "saveSnapshot(",

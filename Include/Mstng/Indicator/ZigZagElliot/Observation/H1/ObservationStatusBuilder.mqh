@@ -8,8 +8,8 @@
 #define MSTNG_ZZE_OBSERVATION_STATUS_BUILDER_MQH
 
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
-#include <Mstng\Util\ElliotHistoryPreparation.mqh>
 
 /**
  * 履歴の準備、事前分析、対象足の検出・分析・保存を区別して表示状態へ集計する。
@@ -22,7 +22,7 @@ public:
     static void refreshSymbols(
         H1ElliotObservationAllStatus &fromStatus,
         const ObservationSymbolState &fromSymbols,
-        ElliotHistoryPreparation &fromHistory[],
+        const ObservationHistoryPreparation &fromHistory,
         const bool fromAllowed
     ) {
         fromStatus.targetCount = ArraySize(fromSymbols.symbolNames);
@@ -33,7 +33,7 @@ public:
         fromStatus.savedCount = getCurrentSavedCount(fromSymbols, fromAllowed);
 
         for (int i = 0; i < ArraySize(fromSymbols.symbolNames); i++) {
-            fromStatus.symbolHistoryReady[i] = fromHistory[i].isReady()
+            fromStatus.symbolHistoryReady[i] = fromHistory.isReady(i)
                 && fromSymbols.currentH1BarTimes[i] > 0;
             if (fromStatus.symbolHistoryReady[i]) {
                 fromStatus.historyReadyCount++;

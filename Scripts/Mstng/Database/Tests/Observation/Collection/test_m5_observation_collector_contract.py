@@ -145,6 +145,7 @@ process.stdout.write(JSON.stringify(results));
 class ObservationCollectorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
         cls.capture = body(cls.source, "void capturePendingObservation(")
@@ -226,11 +227,11 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_profile_drives_anchor_series_warmup_and_hash(self):
         self.assertNotIn("ZigZagElliotAnalysisProfile::getAnchorTimeFrame", self.source)
         self.assertNotIn("ZigZagElliotAnalysisProfile::getObservationTimeFrame", self.source)
-        warmup = body(self.source, "void warmUpTargetSymbols()")
-        readiness = body(self.source, "bool isAnalysisSeriesReady(")
+        warmup = body(self.preparation, "void warmUpTargetSymbols(")
+        readiness = body(self.preparation, "bool isAnalysisSeriesReady(")
         self.assertIn("this.historyPreparations[i].initialize(", warmup)
-        self.assertIn("this.symbols.symbolNames[i]", warmup)
-        self.assertIn("this.observationProfile.getAnchorTimeFrame()", warmup)
+        self.assertIn("fromSymbols.symbolNames[i]", warmup)
+        self.assertIn("fromProfile.getAnchorTimeFrame()", warmup)
         self.assertIn("this.historyPreparations[fromIndex].prepare(", readiness)
         self.assertIn("this.observationTesterSaveStartTime", readiness)
         for forbidden in ("CopyRates(", "requiredBars =", "WarmUpSeriesUtil::"):
@@ -242,7 +243,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_m5_rejects_upper_tester_period_before_warmup(self):
         initialize = body(self.source, "int initialize(")
         self.assertLess(initialize.index("PeriodSeconds(_Period) > PeriodSeconds(PERIOD_M5)"),
-                        initialize.index("this.warmUpTargetSymbols()"))
+                        initialize.index("this.history.warmUpTargetSymbols("))
         self.assertIn("MQLInfoInteger(MQL_OPTIMIZATION)", initialize)
 
     def test_live_baseline_does_not_capture_current_bar(self):
