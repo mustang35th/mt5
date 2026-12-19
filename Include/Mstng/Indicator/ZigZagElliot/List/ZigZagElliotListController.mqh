@@ -21,7 +21,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotTargetSymbolResolver.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListPanels.mqh>
-#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetryDiagnostics.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetry.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Log\LogUtil.mqh>
@@ -51,13 +51,9 @@ public:
         this.initialPanelCleanupAttempted = false;
         this.timerEnabled = false;
         this.isTester = false;
-        this.hasPendingAnalysis = false;
         this.h1M5IndependentModeEnabled = false;
         this.m15AlignmentGroupsEnabled = false;
         this.updateTimeFrame = PERIOD_M5;
-        this.lastProcessedBarTime = 0;
-        this.pendingRetryCount = 0;
-        this.maxPendingRetryCount = 3;
         this.retrySeconds = 2;
     }
 
@@ -130,10 +126,6 @@ public:
             this.updateTimeFrame = this.marketContext.timeFrame;
         }
 
-        this.lastProcessedBarTime = 0;
-        this.pendingRetryCount = 0;
-        this.maxPendingRetryCount = 3;
-        this.hasPendingAnalysis = false;
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
@@ -272,6 +264,8 @@ public:
             }
         }
 
+        this.retry.initialize(this.marketContext, this.logger, this.isTester, this.updateTimeFrame,
+            this.alignmentDecision, this.h1AlignmentDecision, this.h1M5IndependentModeEnabled);
         this.initialized = true;
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
@@ -306,6 +300,9 @@ public:
     }
 
 private:
+    /** 更新基準足の分析待ちと再試行の管理。 */
+    ZigZagElliotListRetry retry;
+
     /** 対象銘柄の履歴準備状態。 */
     ZigZagElliotListHistory history;
 
@@ -348,9 +345,6 @@ private:
     /** ストラテジーテスターの場合true。 */
     bool isTester;
 
-    /** 分析未完了の対象が存在する場合true。 */
-    bool hasPendingAnalysis;
-
     /** H1・M5を独立した上下2段で表示する場合true。 */
     bool h1M5IndependentModeEnabled;
 
@@ -360,20 +354,8 @@ private:
     /** 分析更新の基準時間足。ライブではM5。 */
     ENUM_TIMEFRAMES updateTimeFrame;
 
-    /** 最後に分析した更新基準足のバー時刻。 */
-    datetime lastProcessedBarTime;
-
-    /** 現在バーで実行した分析再試行回数。 */
-    int pendingRetryCount;
-
-    /** 1バー内の最大分析再試行回数。 */
-    int maxPendingRetryCount;
-
     /** 分析再試行タイマー秒数。 */
     int retrySeconds;
-
-    /** 通常チャートの再試行結果と重複出力の管理。 */
-    ZigZagElliotListRetryDiagnostics retryDiagnostics;
 
     /**
      * 表示足と独立H1に対応する判定条件を作成し、対象時間足を検証する。
@@ -506,18 +488,8 @@ private:
             return;
         }
 
-        bool isNewBar = currentBarTime != this.lastProcessedBarTime;
-
-        if (!isNewBar) {
-            if (!fromAllowPendingRetry
-                    || !this.hasPendingAnalysis
-                    || this.pendingRetryCount >= this.maxPendingRetryCount) {
-                return;
-            }
-
-            this.pendingRetryCount++;
-        } else {
-            this.pendingRetryCount = 0;
+        if (!this.retry.begin(currentBarTime, fromAllowPendingRetry)) {
+            return;
         }
 
         if (!this.history.isTesterAnalysisHistoryReady(currentBarTime, this.symbolNameInfoAll, this.logger)) {
@@ -526,8 +498,7 @@ private:
                     currentBarTime,
                     "all-symbol analysis history is not ready"
                 );
-                this.lastProcessedBarTime = currentBarTime;
-                this.hasPendingAnalysis = false;
+                this.retry.skip(currentBarTime);
 
                 if (this.alertAllController.hasFatalError()) {
                     TesterStop();
@@ -545,16 +516,14 @@ private:
 
             if (evaluationWindowStatus
                     == MTF3_IN3_ALERT_ALL_ANCHOR_SKIPPED) {
-                this.lastProcessedBarTime = currentBarTime;
-                this.hasPendingAnalysis = false;
+                this.retry.skip(currentBarTime);
 
                 return;
             }
 
             if (evaluationWindowStatus
                     == MTF3_IN3_ALERT_ALL_ANCHOR_FATAL) {
-                this.lastProcessedBarTime = currentBarTime;
-                this.hasPendingAnalysis = false;
+                this.retry.skip(currentBarTime);
                 TesterStop();
 
                 return;
@@ -574,11 +543,10 @@ private:
                     && alertAnchorStatus
                         != MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED) {
                 if (this.alertAllController.hasFatalError()) {
-                    this.lastProcessedBarTime = currentBarTime;
-                    this.hasPendingAnalysis = false;
+                    this.retry.skip(currentBarTime);
                     TesterStop();
                 } else {
-                    this.hasPendingAnalysis = true;
+                    this.retry.hasPendingAnalysis = true;
                 }
 
                 return;
@@ -599,17 +567,16 @@ private:
                     currentBarTime,
                     "failed to create all-symbol List batch"
                 );
-                this.lastProcessedBarTime = currentBarTime;
-                this.hasPendingAnalysis = false;
+                this.retry.skip(currentBarTime);
 
                 if (this.alertAllController.hasFatalError()) {
                     TesterStop();
                 }
             } else {
-                this.hasPendingAnalysis = true;
+                this.retry.hasPendingAnalysis = true;
             }
 
-            this.logRetryOutcome(currentBarTime, NULL);
+            this.retry.logRetryOutcome(currentBarTime, NULL);
             this.executing = false;
 
             return;
@@ -623,10 +590,10 @@ private:
         );
 
         bool listAnalysisPending =
-            this.containsPendingAnalysis(elliotAllList);
+            this.retry.containsPendingAnalysis(elliotAllList);
 
         if (this.alertAllController != NULL) {
-            this.hasPendingAnalysis = false;
+            this.retry.hasPendingAnalysis = false;
 
             if (listAnalysisPending) {
                 Mtf3In3AlertAllAnchorStatus unavailableStatus =
@@ -637,7 +604,7 @@ private:
 
                 if (unavailableStatus
                         == MTF3_IN3_ALERT_ALL_ANCHOR_PENDING) {
-                    this.hasPendingAnalysis = true;
+                    this.retry.hasPendingAnalysis = true;
                 }
             } else if (alertAnchorStatus
                     != MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED) {
@@ -649,7 +616,7 @@ private:
 
                 if (!alertAnalysisCompleted
                         && !this.alertAllController.hasFatalError()) {
-                    this.hasPendingAnalysis = true;
+                    this.retry.hasPendingAnalysis = true;
                 }
             }
 
@@ -658,7 +625,7 @@ private:
                 TesterStop();
             }
         } else {
-            this.hasPendingAnalysis = listAnalysisPending;
+            this.retry.hasPendingAnalysis = listAnalysisPending;
         }
 
         // 複数パネルの再描画要求を、一覧全体の描画終了時にまとめて反映する。
@@ -692,7 +659,7 @@ private:
                 );
 
                 if (this.alertAllController == NULL) {
-                    this.hasPendingAnalysis = true;
+                    this.retry.hasPendingAnalysis = true;
                 }
             } else {
                 m5PanelYDistance += this.panels.h1Drawer.getRenderedHeight() + 8;
@@ -725,7 +692,7 @@ private:
             this.logger.error(__FUNCTION__, "failed to draw aligned Elliot list");
 
             if (this.alertAllController == NULL) {
-                this.hasPendingAnalysis = true;
+                this.retry.hasPendingAnalysis = true;
             }
         }
 
@@ -752,7 +719,7 @@ private:
                     );
 
                     if (this.alertAllController == NULL) {
-                        this.hasPendingAnalysis = true;
+                        this.retry.hasPendingAnalysis = true;
                     }
                 }
 
@@ -762,10 +729,10 @@ private:
         }
 
         redrawBatch.finish();
-        this.logRetryOutcome(currentBarTime, elliotAllList);
+        this.retry.logRetryOutcome(currentBarTime, elliotAllList);
         delete elliotAllList;
 
-        this.lastProcessedBarTime = currentBarTime;
+        this.retry.complete(currentBarTime);
         this.executing = false;
     }
 
@@ -846,121 +813,6 @@ private:
     }
 
     /**
-     * 一致判定に必要な分析結果が欠けた対象があるか判定する。
-     *
-     * @param fromElliotAllList 複数シンボル分析結果
-     * @return 分析未完了の対象が存在する場合true
-     */
-    bool containsPendingAnalysis(ElliotAllList *fromElliotAllList) {
-        if (fromElliotAllList == NULL) {
-            return true;
-        }
-
-        int total = fromElliotAllList.elliotAllList.Total();
-
-        if (total != fromElliotAllList.targetCount) {
-            return true;
-        }
-
-        for (int i = 0; i < total; i++) {
-            ElliotAll *elliotAll = fromElliotAllList.elliotAllList.At(i);
-
-            if (this.alignmentDecision == NULL
-                    || !this.alignmentDecision.isReady(
-                elliotAll,
-                this.marketContext.timeFrame
-            )) {
-                return true;
-            }
-
-            if (this.h1M5IndependentModeEnabled
-                    && (this.h1AlignmentDecision == NULL
-                        || !this.h1AlignmentDecision.isReady(
-                            elliotAll,
-                            PERIOD_H1
-                        ))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * 通常チャートの再試行結果だけを出力する。
-     */
-    void logRetryOutcome(const datetime fromBarTime, ElliotAllList *fromList) {
-        if (this.isTester) {
-            return;
-        }
-
-        string details = "";
-        if (this.hasPendingAnalysis) {
-            details = this.buildPendingAnalysisDetails(fromList);
-        }
-
-        string message = this.retryDiagnostics.record(fromBarTime, this.pendingRetryCount,
-            this.maxPendingRetryCount, this.hasPendingAnalysis, details);
-        if (message == "") {
-            return;
-        }
-
-        message += " updateTimeFrame=" + TimeUtil::convertTimeFrameToString(this.updateTimeFrame);
-        if (this.hasPendingAnalysis) {
-            this.logger.error(__FUNCTION__, message);
-        } else {
-            this.logger.info(__FUNCTION__, message);
-        }
-    }
-
-    /**
-     * 未完了時だけ通貨を列挙し、分析待ちと描画失敗を区別する。
-     * 欠落した分析オブジェクトの通貨名は推測せず件数で記録する。
-     */
-    string buildPendingAnalysisDetails(ElliotAllList *fromList) {
-        if (fromList == NULL) {
-            return "reason=BATCH_ALLOCATION symbols=UNKNOWN";
-        }
-
-        string symbols = "";
-        int total = fromList.elliotAllList.Total();
-        for (int i = 0; i < total; i++) {
-            ElliotAll *elliotAll = fromList.elliotAllList.At(i);
-            bool ready = this.alignmentDecision != NULL
-                && this.alignmentDecision.isReady(elliotAll, this.marketContext.timeFrame);
-            if (this.h1M5IndependentModeEnabled) {
-                ready = ready && this.h1AlignmentDecision != NULL
-                    && this.h1AlignmentDecision.isReady(elliotAll, PERIOD_H1);
-            }
-
-            if (!ready) {
-                if (symbols != "") {
-                    symbols += ",";
-                }
-
-                if (elliotAll == NULL) {
-                    symbols += "UNKNOWN";
-                } else {
-                    symbols += elliotAll.marketContext.symbolName;
-                }
-            }
-        }
-
-        string reason = "ANALYSIS";
-        if (symbols == "" && total == fromList.targetCount) {
-            reason = "DRAW";
-        }
-
-        if (symbols == "") {
-            symbols = "--";
-        }
-
-        return "reason=" + reason + " symbols=" + symbols
-            + " analyzed=" + IntegerToString(total)
-            + "/" + IntegerToString(fromList.targetCount);
-    }
-
-    /**
      * 保持している描画、判定、ハンドル、シンボル一覧を解放する。
      */
     void destroy() {
@@ -969,6 +821,7 @@ private:
             this.timerEnabled = false;
         }
 
+        this.retry.reset();
         this.panels.destroy();
 
         if (this.alertAllController != NULL) {
@@ -999,14 +852,9 @@ private:
         this.initialized = false;
         this.executing = false;
         this.initialPanelCleanupAttempted = false;
-        this.hasPendingAnalysis = false;
         this.h1M5IndependentModeEnabled = false;
         this.m15AlignmentGroupsEnabled = false;
         this.updateTimeFrame = PERIOD_M5;
-        this.lastProcessedBarTime = 0;
-        this.pendingRetryCount = 0;
-        this.maxPendingRetryCount = 3;
-        this.retryDiagnostics.reset();
         this.history.reset();
     }
 };

@@ -79,16 +79,24 @@ public class Fixture : Api {
 
     def test_controller_symbols_draw_failures_tester_and_wiring(self):
         controller = (DIRECTORY / 'List/ZigZagElliotListController.mqh').read_text(encoding='utf-8-sig')
-        methods = extracted_methods(controller, ('logRetryOutcome', 'buildPendingAnalysisDetails'))
+        retry = (DIRECTORY / 'List/ZigZagElliotListRetry.mqh').read_text(encoding='utf-8-sig')
+        methods = extracted_methods(retry, ('begin', 'skip', 'complete', 'logRetryOutcome', 'buildPendingAnalysisDetails'))
         methods = re.sub(r'\b(ElliotAllList|ElliotAll)\s*\*', r'\1 ', methods)
         source = API + diagnostics() + r'''
 public class Fixture : Api {
+ long lastProcessedBarTime=0;
  bool isTester=false,hasPendingAnalysis=false,h1M5IndependentModeEnabled=false;
  int pendingRetryCount=0,maxPendingRetryCount=3,updateTimeFrame=5;
  Context marketContext=new Context();Decision alignmentDecision=new Decision(),h1AlignmentDecision=new Decision();
  Logger logger=new Logger();ZigZagElliotListRetryDiagnostics retryDiagnostics=new ZigZagElliotListRetryDiagnostics();
 ''' + methods + r'''
  public string Run(){
+  Check(begin(50,false),"first bar");
+  hasPendingAnalysis=true;complete(50);
+  Check(!begin(50,false) && pendingRetryCount==0,"retry permission");
+  Check(begin(50,true) && begin(50,true) && begin(50,true) && !begin(50,true),"retry limit");
+  Check(begin(60,true) && pendingRetryCount==0,"next bar");
+  skip(60);Check(!begin(60,true) && !hasPendingAnalysis,"skip is final");
   var list=new ElliotAllList();var item=new ElliotAll();list.elliotAllList.items.Add(item);
   hasPendingAnalysis=true;item.ready=false;logRetryOutcome(100,list);
   item.ready=true;hasPendingAnalysis=false;pendingRetryCount=1;logRetryOutcome(100,list);
@@ -109,10 +117,11 @@ public class Fixture : Api {
 '''
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
         execute = method(controller, 'execute')
-        self.assertLess(execute.index('redrawBatch.finish();'), execute.index('this.logRetryOutcome(currentBarTime, elliotAllList);'))
-        self.assertLess(execute.index('this.logRetryOutcome(currentBarTime, elliotAllList);'), execute.index('delete elliotAllList;'))
-        self.assertIn('this.logRetryOutcome(currentBarTime, NULL);', execute)
-        self.assertIn('this.retryDiagnostics.reset();', method(controller, 'destroy'))
+        self.assertLess(execute.index('redrawBatch.finish();'), execute.index('this.retry.logRetryOutcome(currentBarTime, elliotAllList);'))
+        self.assertLess(execute.index('this.retry.logRetryOutcome(currentBarTime, elliotAllList);'), execute.index('delete elliotAllList;'))
+        self.assertIn('this.retry.logRetryOutcome(currentBarTime, NULL);', execute)
+        self.assertIn('this.retry.reset();', method(controller, 'destroy'))
+        self.assertIn('this.retryDiagnostics.reset();', method(retry, 'reset'))
 
 
 if __name__ == '__main__':
