@@ -125,6 +125,8 @@ protected:
             const string fromMethod) {
         ElliotAnalysisUpdate update;
         update.source = fromSource;
+        update.timerMode = this.timerMode;
+        update.liveM1 = this.isLiveM1();
         if (!this.beginAnalysisUpdate(update, fromMethod)) {
             return false;
         }
@@ -216,7 +218,7 @@ private:
             return false;
         }
 
-        if (!this.timerMode && this.barProcessingState.isProcessed(fromUpdate.startBarTime)) {
+        if (!fromUpdate.timerMode && this.barProcessingState.isProcessed(fromUpdate.startBarTime)) {
             this.logTesterProgress("");
 
             return false;
@@ -262,7 +264,7 @@ private:
      * @return 分析または足時刻取得失敗時は終了処理を済ませて0。
      */
     datetime analyzeAndDrawUpdate(ElliotAnalysisUpdate &fromUpdate, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        if (this.isLiveM1()) {
+        if (fromUpdate.liveM1) {
             this.analysisSchedule.observeM1Bar(fromUpdate.startBarTime);
             this.barDiagnostics.beginM1Analysis(fromUpdate.startBarTime);
         }
@@ -335,7 +337,7 @@ private:
     ElliotUpdateResult processAnalyzedBar(const ElliotAnalysisUpdate &fromUpdate) {
         ElliotAll *elliotAll = this.analysisController.getElliotAll();
 
-        bool liveM1 = this.isLiveM1();
+        bool liveM1 = fromUpdate.liveM1;
         bool requireRanks = liveM1 && elliotAll != NULL && elliotAll.isCurrencyStrengthEntryFilterEnabled;
         datetime decisionTime = 0;
         ElliotUpdateResult result = ElliotBarDecision::resolve(this.barProcessingState.isProcessed(fromUpdate.endBarTime),
@@ -378,7 +380,7 @@ private:
     void finishAnalysisUpdate(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
             ZigZagElliotStrengthBatch &fromStrengthBatch) {
         bool pending = ElliotAnalysisCompletion::finishBar(fromUpdate, fromResult,
-            fromStrengthBatch, this.isLiveM1(), this.timerMode, this.analysisSchedule,
+            fromStrengthBatch, this.analysisSchedule,
             this.barProcessingState, this.barDiagnostics, this.logger);
         if (!pending) {
             this.completeAnalysisDraw(fromUpdate.endBarTime, fromStrengthBatch);

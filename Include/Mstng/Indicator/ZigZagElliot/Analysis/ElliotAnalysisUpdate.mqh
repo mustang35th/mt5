@@ -26,6 +26,12 @@ struct ElliotAnalysisUpdate {
     /** 今回の分析を開始した処理。 */
     ElliotAnalysisSource source;
 
+    /** 分析開始時に通常チャートのタイマー更新を使用している場合true。 */
+    bool timerMode;
+
+    /** 通常チャートのM1で期限判定と待機時の再試行を行う場合true。 */
+    bool liveM1;
+
     /** 処理時間を計測する起点。マイクロ秒。 */
     ulong started;
 

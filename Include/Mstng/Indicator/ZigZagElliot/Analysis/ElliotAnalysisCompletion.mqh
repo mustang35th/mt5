@@ -29,9 +29,8 @@ public:
      * @return 足の反映と分析後の描画を保留する場合true
      */
     static bool finishBar(const ElliotAnalysisUpdate &fromUpdate, const ElliotUpdateResult fromResult,
-            ZigZagElliotStrengthBatch &fromStrengthBatch, const bool fromLiveM1, const bool fromTimerMode,
-            ElliotAnalysisSchedule &fromSchedule, ElliotBarProcessingState &fromBars,
-            ElliotBarDiagnostics &fromDiagnostics, Logger &fromLogger) {
+            ZigZagElliotStrengthBatch &fromStrengthBatch, ElliotAnalysisSchedule &fromSchedule,
+            ElliotBarProcessingState &fromBars, ElliotBarDiagnostics &fromDiagnostics, Logger &fromLogger) {
         if (ElliotUpdateStatus::isAnalysisPending(fromResult)) {
             fromStrengthBatch.finish();
 
@@ -39,11 +38,11 @@ public:
         }
 
         // 未取得・足交代・補正待ちは未処理のまま次回に回す。通常の条件未達は再判定しない。
-        if (fromLiveM1 && ElliotUpdateStatus::shouldRetryM1(fromResult)) {
+        if (fromUpdate.liveM1 && ElliotUpdateStatus::shouldRetryM1(fromResult)) {
             fromSchedule.requestM1Retry();
         }
 
-        if (fromTimerMode) {
+        if (fromUpdate.timerMode) {
             fromDiagnostics.recordDecision(fromBars.getLastProcessedTime(),
                 fromUpdate.endBarTime, fromResult, fromLogger);
         }
