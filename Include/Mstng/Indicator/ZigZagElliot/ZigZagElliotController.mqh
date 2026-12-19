@@ -147,9 +147,18 @@ public:
      */
     void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
             const datetime &fromTimes[], const long &fromVolumes[]) {
-        ElliotUpdateDiagnostics::recordLiveCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes,
-            this.timerMode, this.marketContext.timeFrame, this.barProcessingState, this.eventTiming,
-            this.barDiagnostics, this.logger);
+        if (!this.timerMode) {
+            return;
+        }
+
+        ElliotLiveCalculation calculation;
+        calculation.ratesTotal = fromTotal;
+        calculation.prevCalculated = fromPrevious;
+        calculation.barTime = fromBar;
+        calculation.timeFrame = this.marketContext.timeFrame;
+
+        ElliotUpdateDiagnostics::recordLiveCalculation(calculation, fromTimes, fromVolumes,
+            this.barProcessingState, this.eventTiming, this.barDiagnostics, this.logger);
     }
 
     /**

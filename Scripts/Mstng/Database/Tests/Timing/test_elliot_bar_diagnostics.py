@@ -29,8 +29,14 @@ def fixture():
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
     body = body.replace("this.firstSkipped, this.lastSkipped", "ref this.firstSkipped, ref this.lastSkipped")
     body = body.replace("__FUNCTION__", '"diagnostic"')
-    observe = delegate(method(controller, "recordLiveCalculation"), "ElliotUpdateDiagnostics",
-                       "recordLiveCalculation", keep_params=5).replace("datetime ", "long ")
+    observe = method(controller, "recordLiveCalculation")
+    record = delegate(observe, "ElliotUpdateDiagnostics", "recordLiveCalculation").replace("datetime ", "long ")
+    observe = re.sub(r"ElliotUpdateDiagnostics::recordLiveCalculation\([^;]+;", lambda _: record, observe)
+    diagnostics = (DIRECTORY / "Timing/ElliotUpdateDiagnostics.mqh").read_text(encoding="utf-8-sig")
+    fields = diagnostics.split("struct ElliotLiveCalculation {", 1)[1].split("};", 1)[0]
+    body += "public struct ElliotLiveCalculation {" + re.sub(
+        r"^    (int|datetime|ENUM_TIMEFRAMES) ", lambda match: "    public long " if match[1] == "datetime"
+        else "    public int ", fields, flags=re.M) + "}"
     return with_attempt_stats(API) + event_timing_fixture() + body + r"""
 public class ElliotBarDecision {
  public static long now;

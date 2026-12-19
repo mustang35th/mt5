@@ -23,6 +23,23 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
+ * LIVEのOnCalculateで受け取った足数と今回の対象足。時系列配列は複製せず別途参照する。
+ */
+struct ElliotLiveCalculation {
+    /** 現在の足数。 */
+    int ratesTotal;
+
+    /** 前回の計算済み本数。 */
+    int prevCalculated;
+
+    /** 今回の最新足の開始時刻。 */
+    datetime barTime;
+
+    /** 表示中のチャート時間足。 */
+    ENUM_TIMEFRAMES timeFrame;
+};
+
+/**
  * 通常版の分析時間・テスター進捗・タイマー診断の記録と出力を管理する。
  */
 class ElliotUpdateDiagnostics {
@@ -30,20 +47,18 @@ public:
     /**
      * LIVEの価格更新で未処理足とM1の初検出を記録する。処理済み時刻は更新しない。
      */
-    static void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
-            const datetime &fromTimes[], const long &fromVolumes[], const bool fromTimerMode,
-            const ENUM_TIMEFRAMES fromTimeFrame, ElliotBarProcessingState &fromState,
+    static void recordLiveCalculation(const ElliotLiveCalculation &fromCalculation,
+            const datetime &fromTimes[], const long &fromVolumes[], ElliotBarProcessingState &fromState,
             ZigZagElliotEventTiming &fromTiming, ElliotBarDiagnostics &fromBars, Logger &fromLogger) {
-        if (fromTimerMode) {
-            if (fromTimeFrame == PERIOD_M1) {
-                fromBars.observeM1(fromBar);
-            }
-
-            datetime processed = fromState.getLastProcessedTime();
-            fromTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes, processed);
-            fromBars.observe(processed, fromBar, fromTiming.getPendingBars(),
-                fromTimes, fromPrevious, fromLogger);
+        if (fromCalculation.timeFrame == PERIOD_M1) {
+            fromBars.observeM1(fromCalculation.barTime);
         }
+
+        datetime processed = fromState.getLastProcessedTime();
+        fromTiming.recordCalculation(fromCalculation.ratesTotal, fromCalculation.prevCalculated,
+            fromCalculation.barTime, fromTimes, fromVolumes, processed);
+        fromBars.observe(processed, fromCalculation.barTime, fromTiming.getPendingBars(),
+            fromTimes, fromCalculation.prevCalculated, fromLogger);
     }
 
     /**
