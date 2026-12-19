@@ -13,6 +13,8 @@
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertMarkerUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
  * 保存アラートの一覧・詳細で使用する検索設定と一覧の抽出範囲。
@@ -32,6 +34,44 @@ struct DatabaseAlertMarkerSearch {
 
     /** LIVEまたはTESTER。 */
     string sourceMode;
+
+    /**
+     * 保存アラートの検索条件を設定する。全Runでは指定IDを無視し、M1ではENTRYだけを表示する。
+     */
+    bool configureSearch(const ENUM_TIMEFRAMES fromTimeFrame, const ZigZagElliotConfig &fromConfig,
+            string &fromError) {
+        this.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
+        this.config.useCommonFolder = fromConfig.mtf3In3AlertDatabaseUseCommonFolder;
+
+        this.allRuns = fromConfig.databaseAlertDisplayRunScope == DATABASE_ALERT_RUN_ALL;
+        this.config.runId = fromConfig.databaseAlertDisplayRunId;
+        if (this.allRuns) {
+            this.config.runId = 0;
+        }
+
+        this.config.startDate = fromConfig.databaseAlertDisplayStartDate;
+        this.config.endDate = fromConfig.databaseAlertDisplayEndDate;
+        this.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
+        if (fromTimeFrame == PERIOD_M1) {
+            this.config.entryOnly = true;
+        }
+
+        if (!ZigZagElliotConfig::supportsDatabaseAlertDisplay(fromTimeFrame)
+                || (fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_SELECTED
+                    && fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_ALL)) {
+            fromError = "DBアラート表示の時間足・Run対象を確認してください。";
+
+            return false;
+        }
+
+        if (!this.config.getPeriod(this.startTime, this.endTime, fromError)) {
+            return false;
+        }
+
+        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(false);
+
+        return true;
+    }
 };
 
 /**

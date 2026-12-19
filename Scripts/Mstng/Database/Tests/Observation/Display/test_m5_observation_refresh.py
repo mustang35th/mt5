@@ -480,8 +480,8 @@ public class Fixture {
         fixture += re.sub(r'^    (?=(bool|int|void) )', '    public ', plan, flags=re.M)
         fixture += observation_limit_fixture() + marker_symbol_fixture()
         display_source = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotDisplaySource.mqh').read_text(encoding='utf-8-sig')
-        alerts = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
-        self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'initialize'))
+        alerts = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/AlertHistory/DatabaseAlertMarkerLoader.mqh').read_text(encoding='utf-8-sig')
+        self.assertIn('ZigZagElliotDisplaySource::resolveMode(false)', method(alerts, 'configureSearch'))
         initialize = method(source, 'initialize')
         steps = ['validateSettings', 'initializeReadSource', 'initializeRefreshState', 'initializeDrawer']
         positions = [initialize.index('this.' + step + '(') for step in steps]

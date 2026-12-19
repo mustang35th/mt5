@@ -20,7 +20,6 @@
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertReaderSession.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -81,25 +80,16 @@ public:
         this.closeReader();
         this.marketContext = fromMarketContext;
         this.entryVerticalLineEnabled = fromConfig.entryVerticalLineEnabled;
-        this.configureSearch(fromConfig);
 
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
 
         string error = "";
-        if (!ZigZagElliotConfig::supportsDatabaseAlertDisplay(this.marketContext.timeFrame)
-                || (fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_SELECTED
-                    && fromConfig.databaseAlertDisplayRunScope != DATABASE_ALERT_RUN_ALL)) {
-            this.reportError("DBアラート表示の時間足・Run対象を確認してください。");
-            return false;
-        }
-
-        if (!this.search.config.getPeriod(this.search.startTime, this.search.endTime, error)) {
+        if (!this.search.configureSearch(this.marketContext.timeFrame, fromConfig, error)) {
             this.reportError(error);
+
             return false;
         }
-
-        this.search.sourceMode = ZigZagElliotDisplaySource::resolveMode(false);
 
         this.objectPrefix = ElliotAlertObjectName::DB_PREFIX + IntegerToString((long)GetMicrosecondCount()) + "-";
         this.drawer = new DrawZigZagElliotAlertMarkers(ChartID(), this.objectPrefix);
@@ -242,27 +232,6 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
-
-    /**
-     * 保存アラートの検索条件を設定する。全Runでは指定IDを無視し、M1ではENTRYだけを表示する。
-     */
-    void configureSearch(const ZigZagElliotConfig &fromConfig) {
-        this.search.config.databaseFileName = fromConfig.mtf3In3AlertDatabaseFileName;
-        this.search.config.useCommonFolder = fromConfig.mtf3In3AlertDatabaseUseCommonFolder;
-
-        this.search.allRuns = fromConfig.databaseAlertDisplayRunScope == DATABASE_ALERT_RUN_ALL;
-        this.search.config.runId = fromConfig.databaseAlertDisplayRunId;
-        if (this.search.allRuns) {
-            this.search.config.runId = 0;
-        }
-
-        this.search.config.startDate = fromConfig.databaseAlertDisplayStartDate;
-        this.search.config.endDate = fromConfig.databaseAlertDisplayEndDate;
-        this.search.config.entryOnly = fromConfig.databaseAlertDisplayEntryOnly;
-        if (this.marketContext.timeFrame == PERIOD_M1) {
-            this.search.config.entryOnly = true;
-        }
-    }
 
     /**
      * ラベル・引出線はID、通常ラベルは時刻、縦線は時間足・方向・時刻で照合する。

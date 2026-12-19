@@ -155,33 +155,50 @@ public class Fixture {
     def test_alert_search_keeps_run_and_entry_overrides_local(self):
         source = (DIRECTORY / 'AlertHistory/DatabaseAlertDisplayController.mqh').read_text(encoding='utf-8-sig')
         initialize = method(source, 'initialize')
-        self.assertLess(initialize.index('this.configureSearch(fromConfig);'), initialize.index('this.search.config.getPeriod('))
+        self.assertIn('this.search.configureSearch(this.marketContext.timeFrame, fromConfig, error)', initialize)
+        loader = (DIRECTORY / 'AlertHistory/DatabaseAlertMarkerLoader.mqh').read_text(encoding='utf-8-sig')
+        configure = method(loader, 'configureSearch').replace('::', '.').replace('this.startTime, this.endTime, fromError',
+                                                                               'ref this.startTime, ref this.endTime, ref fromError')
         fixture = r'''
 public class Fixture {
- const int PERIOD_M1=1,DATABASE_ALERT_RUN_ALL=1;
+ const int PERIOD_M1=1,DATABASE_ALERT_RUN_ALL=1,DATABASE_ALERT_RUN_SELECTED=0;
  class Config {
   public string mtf3In3AlertDatabaseFileName="db";
   public bool mtf3In3AlertDatabaseUseCommonFolder,databaseAlertDisplayEntryOnly;
   public long databaseAlertDisplayRunId=42,databaseAlertDisplayStartDate=100,databaseAlertDisplayEndDate=200;
   public int databaseAlertDisplayRunScope;
  }
- class Search {public string databaseFileName;public bool useCommonFolder,entryOnly;public long startDate,endDate,runId;}
- class Market {public int timeFrame;}
- Market marketContext=new Market();
- class Filters {public Search config=new Search();public bool allRuns;}
- Filters search=new Filters();
- void configureSearch(Config fromConfig){
-''' + method(source, 'configureSearch') + r'''
+ class Search {
+  public string databaseFileName;
+  public bool useCommonFolder,entryOnly;
+  public long startDate,endDate,runId;
+  public bool getPeriod(ref long start,ref long end,ref string error){
+   if(startDate>endDate){error="period";return false;}
+   start=startDate;end=endDate+1;return true;
+  }
+ }
+ class ZigZagElliotConfig {public static bool supportsDatabaseAlertDisplay(int frame){return frame!=0;}}
+ class ZigZagElliotDisplaySource {public static string resolveMode(bool requested){return requested?"TESTER":"LIVE";}}
+ class Filters {
+  public Search config=new Search();
+  public bool allRuns;
+  public long startTime,endTime;
+  public string sourceMode;
+  public bool configureSearch(int fromTimeFrame,Config fromConfig,ref string fromError){
+''' + configure + r'''
+  }
  }
  public string Run(){
   var input=new Config();
+  var search=new Filters();
+  string error="";
   foreach(int frame in new[]{1,5,15,16385}){
-   marketContext.timeFrame=frame;
    for(int mask=0;mask<8;mask++){
     input.databaseAlertDisplayRunScope=mask&1;
     input.databaseAlertDisplayEntryOnly=(mask&2)!=0;
     input.mtf3In3AlertDatabaseUseCommonFolder=(mask&4)!=0;
-    configureSearch(input);
+    if(!search.configureSearch(frame,input,ref error) || search.startTime!=100 || search.endTime!=201
+       || search.sourceMode!="LIVE")throw new System.Exception("filters");
     var config=search.config;
     bool allRuns=search.allRuns;
     if(allRuns!=((mask&1)!=0) || (allRuns && config.runId!=0) || (!allRuns && config.runId!=42)
@@ -191,6 +208,12 @@ public class Fixture {
      throw new System.Exception("search "+frame+" "+mask);
    }
   }
+  if(search.configureSearch(0,input,ref error) || error=="")throw new System.Exception("frame");
+  input.databaseAlertDisplayRunScope=2;
+  if(search.configureSearch(5,input,ref error))throw new System.Exception("scope");
+  input.databaseAlertDisplayRunScope=0;
+  input.databaseAlertDisplayStartDate=300;
+  if(search.configureSearch(5,input,ref error) || error!="period")throw new System.Exception("period");
   return "PASS";
  }
 }'''
