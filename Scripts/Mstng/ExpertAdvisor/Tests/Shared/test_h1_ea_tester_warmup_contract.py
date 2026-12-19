@@ -843,6 +843,8 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                         re.sub(r"\s+", "", text),
                     )
                 else:
+                    self.assertIn("this.run.initializeDatabase()", initialize)
+                    source = self.read("Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertAllRun.mqh")
                     text = method(source, "createInputText")
                 for suffix in ("DirectionAlignmentMode", "W1ConfirmationMode", "Ema200ConfirmationMode"):
                     self.assertRegex(

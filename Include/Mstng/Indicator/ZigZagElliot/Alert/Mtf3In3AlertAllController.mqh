@@ -11,23 +11,20 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_ALL_CONTROLLER_MQH
 
 #include <Arrays\ArrayObj.mqh>
-#include <Mstng\Analysis\PriceMovementAnalyzer.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
-#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllWindow.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertAllRun.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\TextHashUtil.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -45,16 +42,11 @@ public:
      * Initializes owned pointers and execution state.
      */
     Mtf3In3AlertAllController() {
+        this.run.bind(this.config, this.settings, this.window, this.symbolStates, this.logger);
         this.window.bind(this.settings, this.symbolStates, this.logger);
-        this.databaseContext = NULL;
-        this.databaseReady = false;
         this.initialized = false;
-        this.fatalError = false;
         this.settings.reset();
         this.window.reset();
-        this.totalSavedCount = 0;
-        this.fatalErrorText = "";
-        ZeroMemory(this.databaseRun);
     }
 
     /**
@@ -165,7 +157,7 @@ public:
         }
 
         if (this.symbolStates.Total() != Mtf3In3AlertAllSettings::requiredTargetSymbolCount
-                || !this.initializeDatabase()) {
+                || !this.run.initializeDatabase()) {
             this.destroy();
 
             return INIT_FAILED;
@@ -176,7 +168,7 @@ public:
             __FUNCTION__,
             StringFormat(
                 "MTF_3in3 all-symbol alert is ready. runId=%I64d symbols=%d testerStart=%s evaluationStart=%s saveStart=%s expectedLast=%s warmUpH1=%d model=1_MINUTE_OHLC",
-                this.databaseRun.id,
+                this.run.databaseRun.id,
                 this.symbolStates.Total(),
                 this.window.formatDateTime(this.settings.testerStartTime),
                 this.window.formatDateTime(this.settings.testerEvaluationStartTime),
@@ -198,7 +190,7 @@ public:
     Mtf3In3AlertAllAnchorStatus prepareEvaluationWindow(
         const datetime fromH1BarTime
     ) {
-        if (!this.initialized || this.fatalError) {
+        if (!this.initialized || this.run.fatalError) {
             return MTF3_IN3_ALERT_ALL_ANCHOR_FATAL;
         }
 
@@ -214,7 +206,7 @@ public:
     Mtf3In3AlertAllAnchorStatus prepareAnchor(
         const datetime fromH1BarTime
     ) {
-        if (!this.initialized || this.fatalError) {
+        if (!this.initialized || this.run.fatalError) {
             return MTF3_IN3_ALERT_ALL_ANCHOR_FATAL;
         }
 
@@ -315,7 +307,7 @@ public:
         }
 
         if (this.hasPendingSnapshots()) {
-            this.setFatalError(
+            this.run.setFatalError(
                 __FUNCTION__,
                 "pending snapshot remained before H1 evaluation"
             );
@@ -325,7 +317,7 @@ public:
 
         if (this.window.evaluationStartedH1BarTime == 0) {
             this.window.evaluationStartedH1BarTime = fromH1BarTime;
-            this.databaseRun.evaluationStartedAt = fromH1BarTime;
+            this.run.databaseRun.evaluationStartedAt = fromH1BarTime;
         }
 
         bool persistenceAllowed = this.settings.isPersistenceAllowed(
@@ -357,7 +349,7 @@ public:
                     symbolName = state.symbolName;
                 }
 
-                this.setFatalError(
+                this.run.setFatalError(
                     __FUNCTION__,
                     "invalid symbol state before alert analysis symbol="
                         + symbolName
@@ -383,7 +375,7 @@ public:
                         fromH1BarTime,
                         decisionTime
                     )) {
-                this.setFatalError(
+                this.run.setFatalError(
                     __FUNCTION__,
                     "H1 boundary changed during alert analysis symbol="
                         + state.symbolName
@@ -405,7 +397,7 @@ public:
             bool isBuilt = Mtf3In3AlertSnapshotBuilder::build(
                 elliotAll,
                 alertResult,
-                this.databaseRun.runUid,
+                this.run.databaseRun.runUid,
                 "ZIGZAG_ELLIOT",
                 0,
                 state.expertAdvisor.alertText,
@@ -426,7 +418,7 @@ public:
                         decisionTime
                     )) {
                 state.pendingSnapshot.clear();
-                this.setFatalError(
+                this.run.setFatalError(
                     __FUNCTION__,
                     "failed to build synchronized H1 snapshot symbol="
                         + state.symbolName
@@ -435,12 +427,12 @@ public:
                 return false;
             }
 
-            state.pendingSnapshot.alert.runId = this.databaseRun.id;
+            state.pendingSnapshot.alert.runId = this.run.databaseRun.id;
             state.hasPendingSnapshot = true;
         }
 
         if (!this.savePendingSnapshots()) {
-            this.setFatalError(
+            this.run.setFatalError(
                 __FUNCTION__,
                 "all-symbol Alert snapshot save failed"
             );
@@ -448,50 +440,7 @@ public:
             return false;
         }
 
-        this.window.lastCompletedH1BarTime = fromH1BarTime;
-        this.window.evaluatedH1Count++;
-        this.databaseRun.lastCompletedH1BarTime = fromH1BarTime;
-        this.databaseRun.evaluatedH1Count = this.window.evaluatedH1Count;
-        this.databaseRun.savedAlertCount = this.totalSavedCount;
-        bool collectionCompleted = fromH1BarTime
-            == this.settings.testerExpectedLastH1BarTime;
-
-        if (collectionCompleted) {
-            this.databaseRun.status = "COMPLETED";
-            this.databaseRun.completedAt = TimeLocal();
-        } else {
-            this.databaseRun.status = "RUNNING";
-            this.databaseRun.completedAt = 0;
-        }
-
-        this.databaseRun.errorText = "";
-
-        if (!this.persistRunProgress()) {
-            this.setFatalError(
-                __FUNCTION__,
-                "failed to update common Alert Run progress"
-            );
-
-            return false;
-        }
-
-        if (this.window.evaluatedH1Count == 1
-                || this.window.evaluatedH1Count % 100 == 0
-                || fromH1BarTime == this.settings.testerSaveStartTime
-                || collectionCompleted) {
-            this.logger.info(
-                __FUNCTION__,
-                StringFormat(
-                    "all-symbol H1 evaluation completed. runId=%I64d anchor=%s evaluated=%d saved=%d",
-                    this.databaseRun.id,
-                    this.window.formatDateTime(fromH1BarTime),
-                    this.window.evaluatedH1Count,
-                    this.totalSavedCount
-                )
-            );
-        }
-
-        return true;
+        return this.run.completeEvaluation(fromH1BarTime);
     }
 
     /**
@@ -500,7 +449,7 @@ public:
      * @return True when the common Run is invalid.
      */
     bool hasFatalError() const {
-        return this.fatalError;
+        return this.run.fatalError;
     }
 
     /**
@@ -520,26 +469,26 @@ public:
      * @return Run ID, or zero before database initialization.
      */
     long getRunId() const {
-        return this.databaseRun.id;
+        return this.run.databaseRun.id;
     }
 
     /**
      * Finalizes the common Run and releases all owned resources.
      */
     void destroy() {
-        this.finalizeRun();
-        this.releaseDatabase();
+        this.run.finalizeRun(this.countPendingSnapshots());
+        this.run.releaseDatabase();
 
         this.symbolStates.Clear();
         this.initialized = false;
-        this.fatalError = false;
         this.settings.reset();
         this.window.reset();
-        this.totalSavedCount = 0;
-        this.fatalErrorText = "";
     }
 
 private:
+    /** 全通貨で共有するDB接続と評価Run。 */
+    Mtf3In3AlertAllRun run;
+
     /** H1基準足と全通貨の連続評価状態。 */
     Mtf3In3AlertAllWindow window;
 
@@ -552,29 +501,11 @@ private:
     /** Per-symbol MTF_3in3 states. */
     CArrayObj symbolStates;
 
-    /** Shared Alert database context. */
-    ZigZagElliotAlertDatabaseContext *databaseContext;
-
-    /** Shared Run for all 28 symbols. */
-    ZigZagElliotAlertRunEntity databaseRun;
-
     /** Execution logger. */
     Logger logger;
 
-    /** True while the database can persist records. */
-    bool databaseReady;
-
     /** True after successful controller initialization. */
     bool initialized;
-
-    /** True after an unrecoverable Run integrity failure. */
-    bool fatalError;
-
-    /** Number of Alert snapshots saved to the shared Run. */
-    int totalSavedCount;
-
-    /** First unrecoverable error recorded for the Run. */
-    string fatalErrorText;
 
     /**
      * Converts an unavailable H1 into same-H1 pending or fatal failure.
@@ -601,7 +532,7 @@ private:
      */
     Mtf3In3AlertAllAnchorStatus checkWindowResult(const Mtf3In3AlertAllAnchorStatus fromResult) {
         if (fromResult == MTF3_IN3_ALERT_ALL_ANCHOR_FATAL) {
-            this.setFatalError(this.window.errorMethod, this.window.errorText);
+            this.run.setFatalError(this.window.errorMethod, this.window.errorText);
         }
 
         return fromResult;
@@ -630,12 +561,12 @@ private:
      * @return True when every staged snapshot was saved.
      */
     bool savePendingSnapshots() {
-        if (!this.databaseReady || this.databaseContext == NULL) {
+        if (!this.run.databaseReady || this.run.databaseContext == NULL) {
             return false;
         }
 
         ZigZagElliotAlertPersistenceService *persistenceService =
-            this.databaseContext.getPersistenceService();
+            this.run.databaseContext.getPersistenceService();
 
         if (persistenceService == NULL) {
             return false;
@@ -668,293 +599,10 @@ private:
             state.lastSavedH1BarTime =
                 state.pendingSnapshot.alert.currentBarTime;
             state.clearPendingSnapshot();
-            this.totalSavedCount++;
+            this.run.totalSavedCount++;
         }
 
         return true;
-    }
-
-    /**
-     * Opens the shared database and creates one RUNNING Run.
-     *
-     * @return True when the Run is ready for persistence.
-     */
-    bool initializeDatabase() {
-        this.databaseContext = new ZigZagElliotAlertDatabaseContext(
-            this.config.mtf3In3AlertDatabaseFileName,
-            this.config.mtf3In3AlertDatabaseUseCommonFolder,
-            false,
-            true
-        );
-
-        if (this.databaseContext == NULL
-                || !this.databaseContext.open()) {
-            this.logger.error(
-                __FUNCTION__,
-                "all-symbol Alert database initialization failed"
-            );
-            this.releaseDatabase();
-
-            return false;
-        }
-
-        this.setDatabaseRun();
-        ZigZagElliotAlertPersistenceService *persistenceService =
-            this.databaseContext.getPersistenceService();
-
-        if (persistenceService == NULL
-                || !persistenceService.saveRun(this.databaseRun)) {
-            this.logger.error(
-                __FUNCTION__,
-                "all-symbol Alert database Run save failed"
-            );
-            this.releaseDatabase();
-
-            return false;
-        }
-
-        this.databaseReady = true;
-
-        return true;
-    }
-
-    /**
-     * Builds metadata for the common 28-symbol Run.
-     */
-    void setDatabaseRun() {
-        ZeroMemory(this.databaseRun);
-        datetime localTime = TimeLocal();
-        datetime marketTime = TimeCurrent();
-        string inputText = this.createInputText();
-        this.databaseRun.runUid = StringFormat(
-            "%s_%I64u_%I64d",
-            TimeUtil::formatYyyymmddhhmiss(localTime),
-            GetTickCount64(),
-            ChartID()
-        );
-        this.databaseRun.schemaVersion = 10;
-        this.databaseRun.sourceMode = "TESTER";
-        this.databaseRun.source = "ZIGZAG_ELLIOT";
-        this.databaseRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
-        this.databaseRun.programVersion = "1.34";
-        this.databaseRun.strategy = "MTF_3in3";
-        this.databaseRun.strategyVersion = "MTF3IN3_V6";
-        this.databaseRun.analysisVersion =
-            ZigZagElliotAnalysisProfile::getAnalysisVersion();
-        this.databaseRun.analysisInputText =
-            ZigZagElliotAnalysisProfile::createCanonicalText();
-        this.databaseRun.analysisInputHash =
-            ZigZagElliotAnalysisProfile::createHash();
-        this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        this.databaseRun.sourceLogin =
-            (long)AccountInfoInteger(ACCOUNT_LOGIN);
-        this.databaseRun.sourceChartId = ChartID();
-        this.databaseRun.terminalBuild =
-            (int)TerminalInfoInteger(TERMINAL_BUILD);
-        this.databaseRun.testerFrom = this.settings.testerStartTime;
-        this.databaseRun.testerTo =
-            this.settings.testerExpectedLastH1BarTime
-                + PeriodSeconds(PERIOD_H1);
-        this.databaseRun.testerModel = "1_MINUTE_OHLC";
-        this.databaseRun.inputText = inputText;
-        this.databaseRun.inputHash = this.createTextHash(inputText);
-        this.databaseRun.startedAt = localTime;
-        this.databaseRun.startedAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        this.databaseRun.marketStartedAt = marketTime;
-        this.databaseRun.marketStartedAtText =
-            TimeUtil::formatYyyymmddhhmiss(marketTime);
-        this.databaseRun.createdAt = localTime;
-        this.databaseRun.createdAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        this.databaseRun.status = "RUNNING";
-        this.databaseRun.evaluationStartedAt = 0;
-        this.databaseRun.lastCompletedH1BarTime = 0;
-        this.databaseRun.evaluatedH1Count = 0;
-        this.databaseRun.savedAlertCount = 0;
-        this.databaseRun.completedAt = 0;
-        this.databaseRun.errorText = "";
-    }
-
-    /**
-     * Creates canonical execution settings for Run comparison.
-     *
-     * @return Alert settings, tester model, scope, and symbols.
-     */
-    string createInputText() {
-        string inputText = "h1DisplayWaveEntryLimitEnabled="
-            + (string)this.config.h1DisplayWaveEntryLimitEnabled;
-        inputText += "|h1W1ConfirmationMode="
-            + getH1W1ConfirmationModeText(
-                this.config.h1W1ConfirmationMode
-            );
-        inputText += "|h1DirectionAlignmentMode="
-            + getH1DirectionAlignmentModeText(
-                this.config.h1DirectionAlignmentMode
-            );
-        inputText += "|h1Ema200ConfirmationMode="
-            + getH1Ema200ConfirmationModeText(
-                this.config.h1Ema200ConfirmationMode
-            );
-        inputText += "|currencyStrengthEnabled="
-            + (string)this.config.currencyStrengthEnabled;
-        inputText += "|currencyStrengthEntryFilterEnabled="
-            + (string)this.config.currencyStrengthEntryFilterEnabled;
-        inputText += "|currencyStrengthDatabaseProfile="
-            + IntegerToString(
-                (int)this.config.currencyStrengthDatabaseProfile
-            );
-        inputText += "|currencyStrengthVoteWeightMode="
-            + IntegerToString(
-                (int)this.config.currencyStrengthVoteWeightMode
-            );
-        inputText += "|executionScope=ALL_28";
-        inputText += "|testerModel=1_MINUTE_OHLC";
-        inputText += "|oneMinuteOhlcConfirmed="
-            + (string)this.settings.oneMinuteOhlcConfirmed;
-        inputText += "|testerStartTime="
-            + StringFormat("%I64d", (long)this.settings.testerStartTime);
-        inputText += "|testerEvaluationStartTime="
-            + StringFormat(
-                "%I64d",
-                (long)this.settings.testerEvaluationStartTime
-            );
-        inputText += "|testerSaveStartTime="
-            + StringFormat("%I64d", (long)this.settings.testerSaveStartTime);
-        inputText += "|testerExpectedLastH1BarTime="
-            + StringFormat(
-                "%I64d",
-                (long)this.settings.testerExpectedLastH1BarTime
-            );
-        inputText += "|testerMinimumWarmUpH1Bars="
-            + IntegerToString(this.settings.testerMinimumWarmUpH1Bars);
-        inputText += "|hostSymbol=" + this.settings.hostSymbolName;
-
-        for (int i = 0; i < this.symbolStates.Total(); i++) {
-            Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
-            inputText += "|symbol" + IntegerToString(i) + "=";
-
-            if (state != NULL) {
-                inputText += state.symbolName;
-            }
-        }
-
-        inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
-
-        return inputText;
-    }
-
-    /**
-     * Updates mutable execution progress for the shared Run.
-     *
-     * @return True when the database row was updated.
-     */
-    bool persistRunProgress() {
-        if (!this.databaseReady
-                || this.databaseContext == NULL
-                || this.databaseRun.id <= 0) {
-            return false;
-        }
-
-        ZigZagElliotAlertPersistenceService *persistenceService =
-            this.databaseContext.getPersistenceService();
-
-        if (persistenceService == NULL) {
-            return false;
-        }
-
-        return persistenceService.updateRunExecutionProgress(
-            this.databaseRun
-        );
-    }
-
-    /**
-     * Marks the shared Run COMPLETED or FAILED before closing the DB.
-     */
-    void finalizeRun() {
-        if (!this.databaseReady
-                || this.databaseContext == NULL
-                || this.databaseRun.id <= 0) {
-            return;
-        }
-
-        if (!this.fatalError
-                && this.databaseRun.status == "COMPLETED"
-                && this.databaseRun.completedAt > 0
-                && this.window.lastCompletedH1BarTime
-                    == this.settings.testerExpectedLastH1BarTime
-                && !this.hasPendingSnapshots()) {
-            return;
-        }
-
-        if (!this.fatalError && this.hasPendingSnapshots()) {
-            this.setFatalError(
-                __FUNCTION__,
-                "pending Alert snapshot remained at shutdown"
-            );
-        }
-
-        if (!this.fatalError && this.window.evaluatedH1Count <= 0) {
-            this.setFatalError(
-                __FUNCTION__,
-                "no all-symbol H1 evaluation completed"
-            );
-        }
-
-        if (!this.fatalError
-                && this.window.lastCompletedH1BarTime
-                    != this.settings.testerExpectedLastH1BarTime) {
-            this.setFatalError(
-                __FUNCTION__,
-                "expected final H1 was not reached expected="
-                    + this.window.formatDateTime(
-                        this.settings.testerExpectedLastH1BarTime
-                    )
-                    + " actual="
-                    + this.window.formatDateTime(this.window.lastCompletedH1BarTime)
-            );
-        }
-
-        if (!this.fatalError) {
-            this.databaseRun.status = "COMPLETED";
-            this.databaseRun.completedAt = TimeLocal();
-            this.databaseRun.errorText = "";
-        } else {
-            this.databaseRun.status = "FAILED";
-
-            if (this.databaseRun.completedAt <= 0) {
-                this.databaseRun.completedAt = TimeLocal();
-            }
-
-            this.databaseRun.errorText = this.fatalErrorText;
-        }
-
-        this.databaseRun.evaluationStartedAt =
-            this.window.evaluationStartedH1BarTime;
-        this.databaseRun.lastCompletedH1BarTime =
-            this.window.lastCompletedH1BarTime;
-        this.databaseRun.evaluatedH1Count = this.window.evaluatedH1Count;
-        this.databaseRun.savedAlertCount = this.totalSavedCount;
-
-        bool isPersisted = this.persistRunProgress();
-        string summary = StringFormat(
-            "all-symbol Alert Run finalized. runId=%I64d status=%s evaluationStart=%s lastCompleted=%s expectedLast=%s evaluated=%d saved=%d pending=%d persisted=%d",
-            this.databaseRun.id,
-            this.databaseRun.status,
-            this.window.formatDateTime(this.window.evaluationStartedH1BarTime),
-            this.window.formatDateTime(this.window.lastCompletedH1BarTime),
-            this.window.formatDateTime(this.settings.testerExpectedLastH1BarTime),
-            this.window.evaluatedH1Count,
-            this.totalSavedCount,
-            this.countPendingSnapshots(),
-            (int)isPersisted
-        );
-
-        if (this.fatalError || !isPersisted) {
-            this.logger.error(__FUNCTION__, summary);
-        } else {
-            this.logger.info(__FUNCTION__, summary);
-        }
     }
 
     /**
@@ -976,67 +624,6 @@ private:
         return pendingCount;
     }
 
-    /**
-     * Records the first unrecoverable Run integrity error.
-     *
-     * @param fromMethodName Calling method.
-     * @param fromMessage Error detail.
-     */
-    void setFatalError(
-        const string fromMethodName,
-        const string fromMessage
-    ) {
-        if (this.fatalError) {
-            return;
-        }
-
-        this.fatalError = true;
-        this.fatalErrorText = fromMessage;
-        this.logger.error(fromMethodName, fromMessage);
-
-        if (this.databaseReady && this.databaseRun.id > 0) {
-            this.databaseRun.status = "FAILED";
-            this.databaseRun.evaluationStartedAt =
-                this.window.evaluationStartedH1BarTime;
-            this.databaseRun.lastCompletedH1BarTime =
-                this.window.lastCompletedH1BarTime;
-            this.databaseRun.evaluatedH1Count = this.window.evaluatedH1Count;
-            this.databaseRun.savedAlertCount = this.totalSavedCount;
-            this.databaseRun.completedAt = TimeLocal();
-            this.databaseRun.errorText = this.fatalErrorText;
-
-            if (!this.persistRunProgress()) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to persist FAILED Run status"
-                );
-            }
-        }
-    }
-
-    /**
-     * Creates an FNV-1a hash for execution settings.
-     *
-     * @param fromText Source text.
-     * @return Unsigned 64-bit decimal text.
-     */
-    string createTextHash(const string fromText) {
-        return TextHashUtil::createFnv1a64(fromText);
-    }
-
-    /**
-     * Releases shared Alert database resources.
-     */
-    void releaseDatabase() {
-        this.databaseReady = false;
-        ZeroMemory(this.databaseRun);
-
-        if (this.databaseContext != NULL) {
-            this.databaseContext.close();
-            delete this.databaseContext;
-            this.databaseContext = NULL;
-        }
-    }
 };
 
 #endif // MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_ALL_CONTROLLER_MQH

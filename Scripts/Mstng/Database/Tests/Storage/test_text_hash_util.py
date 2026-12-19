@@ -16,7 +16,7 @@ from Common.test_m5_observation_history_reader import ROOT, code_only, method, r
 
 
 DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
-CONTROLLERS = ("Mtf3In3AlertAllController",)
+CONTROLLERS = ("Mtf3In3AlertAllRun",)
 UTILITY = ROOT / "Include/Mstng/Util/TextHashUtil.mqh"
 VECTORS = (
     ("", "14695981039346656037"),
@@ -60,7 +60,7 @@ public class MqlApi {
 public class HashFixture {
     public static string Run(string text) {
         return TextHashUtil.createFnv1a64(text) + "|"
-            + new Mtf3In3AlertAllController().createTextHash(text);
+            + new Mtf3In3AlertAllRun().createTextHash(text);
     }
 }
 '''
@@ -71,7 +71,7 @@ class TextHashUtilTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.controllers = {
-            name: (DIRECTORY / "Alert" / (name + ".mqh")).read_text(encoding="utf-8-sig")
+            name: (DIRECTORY / "Alert/Save" / (name + ".mqh")).read_text(encoding="utf-8-sig")
             for name in CONTROLLERS
         }
         utility = UTILITY.read_text(encoding="utf-8-sig")
