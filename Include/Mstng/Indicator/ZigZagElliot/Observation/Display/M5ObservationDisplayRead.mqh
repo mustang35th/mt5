@@ -13,12 +13,18 @@
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryReader.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\ChartMouseMoveSubscription.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDisplaySource.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationSavedCorrection.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRange.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationVisibleRangeCache.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationDataLoader.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationStrengthLoader.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordCounts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationUpdateTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -52,6 +58,59 @@ protected:
 
     /** 表示操作・足・履歴本数が変わらない間の可視範囲。 */
     M5ObservationVisibleRangeCache visibleRangeCache;
+
+    /** 読取対象のLIVEまたはTESTER。 */
+    string sourceMode;
+
+    /** 選択中の保存観測だけの補正読込状態。 */
+    M5ObservationSavedCorrection savedCorrection;
+
+    /** 表示範囲だけの通貨強弱履歴を読む専用キャッシュ。 */
+    M5ObservationStrengthLoader strengthLoader;
+
+    /** 表示範囲のM5足。未収録足もid=0として保持する。 */
+    M5ObservationHistoryRecord records[];
+
+    /** 表示中の保存件数と過去Runからの補完件数。 */
+    M5ObservationRecordCounts recordCounts;
+
+    /** DB・Run・取得状態の表示文。 */
+    string status;
+
+    /**
+     * 参照元が未確定の状態で、最初の正常読込を待つ。
+     */
+    M5ObservationDisplayRead() {
+        this.sourceLogin = 0;
+        this.recordCounts.reset();
+        this.status = M5ObservationDisplayStatus::waiting();
+    }
+
+    /**
+     * 保存観測の参照モードと口座を確定し、以前の表示範囲を無効化する。
+     */
+    void initializeReadSource(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
+        this.marketContext = fromMarketContext;
+        this.visibleRangeCache.invalidate();
+        this.config = fromConfig;
+        this.sourceMode = ZigZagElliotDisplaySource::resolveMode(this.config.m5ObservationDisplayTesterData);
+        this.captureObservationAccount();
+    }
+
+    /**
+     * 通常の観測読込と選択中の補正読込に、同じ銘柄・モード・接続先を設定する。
+     */
+    void prepareReadSource(M5ObservationReadSource &fromSource) {
+        fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);
+    }
+
+    /**
+     * 保存観測の参照先となるサーバーまたは口座が変わったか確認する。
+     */
+    bool hasObservationSourceChanged() {
+        return this.sourceServer != AccountInfoString(ACCOUNT_SERVER)
+            || this.sourceLogin != AccountInfoInteger(ACCOUNT_LOGIN);
+    }
 
     /**
      * 端末とチャートごとの巡回位相、指定Runを読込状態に設定する。
@@ -111,9 +170,64 @@ protected:
             this.updateTiming, fromRefresh, fromSaved, fromError);
     }
 
+    /**
+     * 参照元変更・時刻巻戻り時に接続と通貨強弱を破棄し、設定Runから読み直す。
+     */
+    void resetSource() {
+        this.releaseSource();
+        this.readState.setRunId(this.config.m5ObservationDisplayRunId);
+
+        this.captureObservationAccount();
+    }
+
+    /**
+     * 終了時と参照元の切替時に、接続と参照元に依存するキャッシュを解放する。
+     */
+    void releaseSource() {
+        this.savedCorrection.invalidate();
+        M5ObservationDataLoader::closeConnections(this.reader, this.correctionMarkers, this.readState);
+        this.strengthLoader.reset();
+    }
+
+    /**
+     * 古い読込結果を破棄し、表示内容が変わる場合だけ再描画を要求する。
+     */
+    bool clearReadResult(const string fromStatus) {
+        this.readState.invalidate();
+        bool changed = this.status != fromStatus || ArraySize(this.records) > 0;
+        ArrayFree(this.records);
+        this.recordCounts.reset();
+        this.status = fromStatus;
+
+        return changed;
+    }
+
+    /**
+     * 待機表示の反映後、範囲を取得できなかった場合だけ再取得を予約する。
+     */
+    void finishRecovery(const ENUM_M5_OBSERVATION_RECOVERY fromReason) {
+        if (M5ObservationDisplayUpdate::shouldResetRange(fromReason)) {
+            this.readState.resetRange();
+        }
+    }
+
 private:
+    /** 読取対象の取引サーバー。 */
+    string sourceServer;
+
+    /** 通貨強弱DBの参照口座。切替時に別口座のキャッシュを破棄する。 */
+    long sourceLogin;
+
     /** 初期化時に決めた定期読込の担当時刻（ミリ秒）。 */
     ulong pollPhase;
+
+    /**
+     * 初期化時と参照元の再設定時に、観測と通貨強弱の参照口座を記録する。
+     */
+    void captureObservationAccount() {
+        this.sourceServer = AccountInfoString(ACCOUNT_SERVER);
+        this.sourceLogin = AccountInfoInteger(ACCOUNT_LOGIN);
+    }
 
     /**
      * 可視チャート足を上限内のM5枠へ対応付ける。H1は1時間を分断しない。

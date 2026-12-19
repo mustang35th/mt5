@@ -834,7 +834,7 @@ class M5ObservationHistorySqlTests(unittest.TestCase):
         for name in ("update", "updateSavedCorrection"):
             self.assertIn("this.prepareReadSource(source);", code_only(method(source, name)))
         self.assertIn("fromSource.prepare(this.config, this.marketContext.symbolName, this.sourceMode, this.sourceServer);",
-                      code_only(method(source, "prepareReadSource")))
+                      code_only(method(display_read, "prepareReadSource")))
         assignment = re.search(r"this\.runId\s*=\s*([^;]+);", code_only(method(read_source, "prepare")))
         self.assertIsNotNone(assignment)
         requested_path = assignment[1].strip().split(".")

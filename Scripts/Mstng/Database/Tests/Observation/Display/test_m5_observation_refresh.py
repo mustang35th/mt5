@@ -564,6 +564,8 @@ public class Fixture {
         fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
         fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
+        fixture += 'bool clearReadResult(string fromStatus){' + adapt('clearReadResult') + '}\n'
+        fixture += 'void finishRecovery(int fromReason){' + adapt('finishRecovery') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
         loader = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Observation/Read/M5ObservationStrengthLoader.mqh').read_text(encoding='utf-8-sig')
         fixture += 'bool forceStrength(ulong fromNowTick,bool fromForce){' + method(loader, 'needsFullRefresh').replace('::', '.') + '}\n'
