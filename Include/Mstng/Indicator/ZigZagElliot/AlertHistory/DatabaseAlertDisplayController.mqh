@@ -113,38 +113,27 @@ public:
             return false;
         }
 
-        string key = "";
-        string kind = ElliotAlertObjectName::resolveClick(fromName, this.objectPrefix, Constant::PREFIX_FIXED, key);
-        if (kind == "") {
+        int index = this.savedPanel.findClickedMarkerIndex(this.markers, this.marketContext.timeFrame,
+            fromName, this.objectPrefix);
+        if (index < 0) {
             return false;
         }
 
-        for (int i = ArraySize(this.markers) - 1; i >= 0; i--) {
-            if (this.markers[i].available && this.matchesMarker(i, kind, key)) {
-                this.showMarker(i);
+        // 詳細読込に失敗しても対象マーカーのクリックは処理済みにする。
+        this.showMarker(index);
 
-                return true;
-            }
-        }
-
-        return false;
+        return true;
     }
 
     /**
      * 表示対象として読み取ったM1エントリーの前後へ移動する。
      */
     bool navigatePanel(const int fromDirection) {
-        if (this.panel == NULL || this.marketContext.timeFrame != PERIOD_M1
-                || (fromDirection != -1 && fromDirection != 1)) {
+        if (this.panel == NULL || this.marketContext.timeFrame != PERIOD_M1) {
             return false;
         }
 
-        int index = this.savedPanel.findMarkerIndex(this.markers, this.panel.getSavedAlertId());
-        if (index < 0) {
-            return false;
-        }
-
-        int targetIndex = this.savedPanel.findAdjacentMarkerIndex(this.markers, index, fromDirection);
+        int targetIndex = this.savedPanel.findNavigationTarget(this.markers, this.panel.getSavedAlertId(), fromDirection);
 
         return targetIndex >= 0 && this.showMarker(targetIndex);
     }
@@ -232,22 +221,6 @@ private:
 
     /** 表示用診断ログ。 */
     Logger logger;
-
-    /**
-     * ラベル・引出線はID、通常ラベルは時刻、縦線は時間足・方向・時刻で照合する。
-     */
-    bool matchesMarker(const int fromIndex, const string fromKind, const string fromKey) {
-        if (fromKind == ElliotAlertObjectName::MARKER) {
-            return fromKey == IntegerToString(this.markers[fromIndex].alertId);
-        }
-
-        if (fromKind == ElliotAlertObjectName::LIVE_TEXT) {
-            return fromKey == IntegerToString((long)this.markers[fromIndex].barTime);
-        }
-
-        return fromKey == ElliotAlertObjectName::lineKey(this.marketContext.timeFrame,
-            this.markers[fromIndex].side, this.markers[fromIndex].barTime);
-    }
 
     /**
      * 更新対象の足か確認し、サーバー変更・時刻巻戻し時は前の表示キャッシュを破棄する。

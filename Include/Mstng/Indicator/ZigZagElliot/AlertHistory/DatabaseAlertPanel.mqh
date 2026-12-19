@@ -8,7 +8,9 @@
 #define MSTNG_DATABASE_ALERT_PANEL_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
+#include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelAlertAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 
@@ -18,6 +20,43 @@
  */
 class DatabaseAlertPanel {
 public:
+    /**
+     * クリック対象に一致する表示可能な行を末尾から探し、同時刻なら後の行を優先する。
+     */
+    int findClickedMarkerIndex(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const ENUM_TIMEFRAMES fromTimeFrame,
+            const string fromName, const string fromPrefix) {
+        string key = "";
+        string kind = ElliotAlertObjectName::resolveClick(fromName, fromPrefix, Constant::PREFIX_FIXED, key);
+        if (kind == "") {
+            return -1;
+        }
+
+        for (int i = ArraySize(fromMarkers) - 1; i >= 0; i--) {
+            if (fromMarkers[i].available && this.matchesMarker(fromMarkers[i], fromTimeFrame, kind, key)) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * 保存IDを起点に前後の移動先を求める。選択行が一覧から消えた場合は移動しない。
+     */
+    int findNavigationTarget(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const long fromAlertId,
+            const int fromDirection) {
+        if (fromDirection != -1 && fromDirection != 1) {
+            return -1;
+        }
+
+        int index = this.findMarkerIndex(fromMarkers, fromAlertId);
+        if (index < 0) {
+            return -1;
+        }
+
+        return this.findAdjacentMarkerIndex(fromMarkers, index, fromDirection);
+    }
+
     /**
      * 表示対象内の保存IDを検索する。
      */
@@ -84,6 +123,23 @@ public:
 private:
     /** 詳細読込に成功した保存分析。現在表示や他の保存表示には反映しない。 */
     ElliotPanelData savedPanelData;
+
+    /**
+     * ラベル・引出線はID、通常ラベルは時刻、縦線は時間足・方向・時刻で照合する。
+     */
+    bool matchesMarker(const ZigZagElliotAlertHistoryMarker &fromMarker, const ENUM_TIMEFRAMES fromTimeFrame,
+            const string fromKind, const string fromKey) {
+        if (fromKind == ElliotAlertObjectName::MARKER) {
+            return fromKey == IntegerToString(fromMarker.alertId);
+        }
+
+        if (fromKind == ElliotAlertObjectName::LIVE_TEXT) {
+            return fromKey == IntegerToString((long)fromMarker.barTime);
+        }
+
+        return fromKey == ElliotAlertObjectName::lineKey(fromTimeFrame,
+            fromMarker.side, fromMarker.barTime);
+    }
 
     /**
      * 初回表示と一覧更新で同じ前後判定を使う。選択行が消えた場合は両方無効にする。

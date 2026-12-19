@@ -82,17 +82,18 @@ class M1SelectionTests(unittest.TestCase):
 class M1DisplayBehaviorTests(unittest.TestCase):
     def test_clicks_and_navigation_use_saved_ids_and_skip_unavailable_rows(self):
         methods = ""
-        for name in ("onObjectClick", "matchesMarker", "navigatePanel", "findMarkerIndex", "findAdjacentMarkerIndex"):
-            signature = {"onObjectClick": "bool onObjectClick(string fromName)",
-                         "matchesMarker": "bool matchesMarker(int fromIndex,string fromKind,string fromKey)",
-                         "navigatePanel": "bool navigatePanel(int fromDirection)",
-                         "findMarkerIndex": "int findMarkerIndex(long fromAlertId)",
-                         "findAdjacentMarkerIndex": "int findAdjacentMarkerIndex(int fromIndex,int fromDirection)"}[name]
-            body = syntax(method(PANEL if name.startswith("find") else DISPLAY, name))
+        for name, signature in (
+            ("onObjectClick", "bool onObjectClick(string fromName)"),
+            ("navigatePanel", "bool navigatePanel(int fromDirection)"),
+            ("matchesMarker", "bool matchesMarker(Marker fromMarker,int fromTimeFrame,string fromKind,string fromKey)"),
+            ("findClickedMarkerIndex", "int findClickedMarkerIndex(Marker[] fromMarkers,int fromTimeFrame,string fromName,string fromPrefix)"),
+            ("findNavigationTarget", "int findNavigationTarget(Marker[] fromMarkers,long fromAlertId,int fromDirection)"),
+            ("findMarkerIndex", "int findMarkerIndex(Marker[] fromMarkers,long fromAlertId)"),
+            ("findAdjacentMarkerIndex", "int findAdjacentMarkerIndex(Marker[] fromMarkers,int fromIndex,int fromDirection)"),
+        ):
+            owner = DISPLAY if name in ("onObjectClick", "navigatePanel") else PANEL
+            body = syntax(method(owner, name)).replace("this.savedPanel.", "this.")
             body = body.replace("Constant.PREFIX_FIXED, key)", "Constant.PREFIX_FIXED, ref key)")
-            body = body.replace("fromMarkers", "this.markers")
-            body = body.replace("this.savedPanel.findMarkerIndex(this.markers, ", "this.findMarkerIndex(")
-            body = body.replace("this.savedPanel.findAdjacentMarkerIndex(this.markers, ", "this.findAdjacentMarkerIndex(")
             methods += signature + " {" + body + "}\n"
         source = r'''
 using System;
@@ -125,7 +126,8 @@ public class Fixture {
         Check(onObjectClick("Live-EntryLineMTF3in31SELL300") && panel.id==13,"merged live line remains clickable");
         Check(onObjectClick("Live-TextMTF_3in3100") && panel.id==10,"merged live label remains clickable");
         Check(!onObjectClick("Other-Marker-10") && !onObjectClick("Db-Marker-11"),"foreign and unavailable labels ignored");
-        fail=true;Check(!navigatePanel(1) && panel.id==10,"load failure keeps previous selection");fail=false;
+        fail=true;Check(onObjectClick("Db-Marker-12") && panel.id==10,"failed click consumed without changing selection");
+        Check(!navigatePanel(1) && panel.id==10,"load failure keeps previous selection");fail=false;
         panel.id=0;Check(!navigatePanel(1),"observation and current selections cannot navigate alerts");
         marketContext.timeFrame=5;Check(!onObjectClick("Db-Marker-10"),"other timeframes retain behavior");
         return "PASS M1 click navigation";
