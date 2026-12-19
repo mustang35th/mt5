@@ -15,9 +15,6 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Database\Entity\Alert\ZigZagElliotAlertRunEntity.mqh>
-#include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
-#include <Mstng\Database\ZigZagElliotM5ObservationDatabaseContext.mqh>
-#include <Mstng\Database\ZigZagElliotObservationWriterLock.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotObservationProfile.mqh>
@@ -27,6 +24,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
@@ -64,22 +62,15 @@ public:
             this.availableAnalyses[i] = NULL;
         }
 
-        this.databaseContext = NULL;
-        this.m5DatabaseContext = NULL;
-        this.databaseRejected = false;
-        this.observationPersistenceService = NULL;
         this.initialized = false;
         this.executing = false;
         this.timerEnabled = false;
         this.testerMode = false;
         this.testerGate.reset();
         this.testerProgress.reset();
-        this.databaseReady = false;
-        this.competingWriterDetected = false;
         this.settings.timerSeconds = 2;
         this.settings.databaseRetrySeconds = 5;
         this.settings.queueCapacity = 672;
-        this.nextDatabaseRetryTime = 0;
         this.nextCorrectionRetryTime = 0;
         this.correctionDroppedCount = 0;
         this.lastCorrectionProgressText = "";
@@ -91,8 +82,6 @@ public:
         this.totalGapCount = 0;
         this.settings.databaseFileName = "";
         this.settings.databaseUseCommonFolder = true;
-        this.lastDatabaseMessage = "";
-        ZeroMemory(this.databaseRun);
         this.status.reset();
         this.history.clearStateArrays();
         this.symbols.clearStateArrays();
@@ -233,11 +222,12 @@ public:
 
         this.oscillatorHandleManager.setTimeframesFromMn1ToAll();
 
+        this.database.configure(this.settings, this.observationProfile, this.symbols, this.logger);
         ObservationRunBuilder::setDatabaseRun(
-            this.databaseRun, this.settings, this.observationProfile, this.symbols,
+            this.database.databaseRun, this.settings, this.observationProfile, this.symbols,
             this.correctionCapture, this.testerMode, this.testerGate.getStartTime()
         );
-        this.nextDatabaseRetryTime =
+        this.database.nextDatabaseRetryTime =
             TimeLocal() + this.settings.databaseRetrySeconds;
 
         if (!this.testerMode) {
@@ -336,8 +326,7 @@ public:
         this.nextCorrectionRetryTime = 0;
         this.correctionDroppedCount = 0;
         this.correctionCapture.close();
-        this.releaseDatabase(false);
-        this.writerLock.release();
+        this.database.close();
         for (int i = 0; i < ArraySize(this.availableAnalyses); i++) {
             if (this.availableAnalyses[i] != NULL) {
                 delete this.availableAnalyses[i];
@@ -360,17 +349,11 @@ public:
         this.testerMode = false;
         this.testerGate.reset();
         this.testerProgress.reset();
-        this.databaseReady = false;
-        this.competingWriterDetected = false;
-        this.databaseRejected = false;
-        this.nextDatabaseRetryTime = 0;
         this.symbols.currentBatchH1BarTime = 0;
         this.lastDatabaseSaveServerTime = 0;
         this.lastExecutionMilliseconds = 0;
         this.totalSavedCount = 0;
         this.totalGapCount = 0;
-        this.lastDatabaseMessage = "";
-        ZeroMemory(this.databaseRun);
         this.history.clearStateArrays();
         this.symbols.clearStateArrays();
         this.status.reset();
@@ -387,6 +370,9 @@ public:
     }
 
 private:
+    /** 通常観測用の単一DB接続とWriter排他。 */
+    ObservationDatabaseSession database;
+
     /** テスター保存開始条件と準備間隔。 */
     ObservationTesterSaveGate testerGate;
 
@@ -435,22 +421,6 @@ private:
     /** インスタンス生成時に固定する観測基準足・保存契約。 */
     ZigZagElliotObservationProfile observationProfile;
 
-    /** M5専用の用途検査付きDB接続。H1では生成しない。 */
-    ZigZagElliotM5ObservationDatabaseContext *m5DatabaseContext;
-
-    /** 別用途DBまたは実行元変更を検出し収集を停止した場合true。 */
-    bool databaseRejected;
-
-    /** 単一SQLite接続と永続化Serviceの所有者。 */
-    ZigZagElliotAlertDatabaseContext *databaseContext;
-
-    /** DB Contextが所有する観測永続化Serviceへの非所有参照。 */
-    ZigZagElliotObservationPersistenceService
-        *observationPersistenceService;
-
-    /** 全観測に紐付ける単一Run。 */
-    ZigZagElliotAlertRunEntity databaseRun;
-
     /** Snapshotの所有権を持つ先入れ先出しキュー。 */
     CArrayObj snapshotQueue;
 
@@ -472,18 +442,6 @@ private:
     /** ストラテジーテスターの場合true。 */
     bool testerMode;
 
-    /** 観測を保存可能なDB接続がある場合true。 */
-    bool databaseReady;
-
-    /** Writer排他ハンドルを取得できず収集を停止した場合true。 */
-    bool competingWriterDetected;
-
-    /** 稼働中の観測WriterをDB・モード・基準足ごとに排他制御する。 */
-    ZigZagElliotObservationWriterLock writerLock;
-
-    /** 次にDB接続または保存を再試行できるローカル時刻。 */
-    datetime nextDatabaseRetryTime;
-
     /** 最後にDB保存できたサーバー時刻。 */
     datetime lastDatabaseSaveServerTime;
 
@@ -496,9 +454,6 @@ private:
     /** 起動後に検出した欠損総数。 */
     int totalGapCount;
 
-    /** DB状態の表示用メッセージ。 */
-    string lastDatabaseMessage;
-
     /**
      * H1境界検出、対象通貨分析およびFIFO保存を1回実行する。
      */
@@ -507,7 +462,7 @@ private:
             return;
         }
 
-        if (this.competingWriterDetected || this.databaseRejected) {
+        if (this.database.competingWriterDetected || this.database.databaseRejected) {
             this.lastExecutionMilliseconds = 0;
             this.refreshStatus();
             this.logM5TesterProgress();
@@ -515,14 +470,14 @@ private:
             return;
         }
 
-        if (!this.ensureExecutionSource()) {
+        if (!this.database.ensureExecutionSource()) {
             this.refreshStatus();
             this.logM5TesterProgress();
 
             return;
         }
 
-        if (!this.ensureWriterLock()) {
+        if (!this.database.ensureWriterLock()) {
             this.refreshStatus();
             this.logM5TesterProgress();
 
@@ -550,8 +505,8 @@ private:
         );
 
         if (testerSaveGateOpened) {
-            this.nextDatabaseRetryTime = 0;
-            this.lastDatabaseMessage = "";
+            this.database.nextDatabaseRetryTime = 0;
+            this.database.lastDatabaseMessage = "";
 
             for (int i = 0; i < total; i++) {
                 this.processSymbol(i);
@@ -559,7 +514,7 @@ private:
         }
 
         // 一括解析の途中で口座が切り替わった場合も、旧Runへ保存しない。
-        if (!this.ensureExecutionSource()) {
+        if (!this.database.ensureExecutionSource()) {
             this.lastExecutionMilliseconds = (int)(GetTickCount64() - startTick);
             this.executing = false;
             this.refreshStatus();
@@ -569,16 +524,16 @@ private:
         }
 
         if (this.testerGate.isPersistenceAllowed()) {
-            this.tryReconnectDatabaseIfDue();
+            this.database.tryReconnectDatabaseIfDue();
             this.drainSnapshotQueue();
             this.drainCorrectionQueue();
         } else {
-            this.lastDatabaseMessage =
+            this.database.lastDatabaseMessage =
                 "TESTER保存開始前ウォームアップ";
 
             if (this.symbols.currentBatchH1BarTime
                     >= this.testerGate.getStartTime()) {
-                this.lastDatabaseMessage =
+                this.database.lastDatabaseMessage =
                     "全通貨のTESTER事前分析成功待ち";
             }
         }
@@ -604,7 +559,7 @@ private:
 
         this.testerProgress.report(
             this.logger, this.status, this.symbols.currentBatchH1BarTime, this.totalSavedCount,
-            this.competingWriterDetected || this.databaseRejected, this.databaseRun.sourceServer,
+            this.database.competingWriterDetected || this.database.databaseRejected, this.database.databaseRun.sourceServer,
             this.testerGate.isTesterSaveWindowEnabled(), this.testerGate.getStartTime(), this.testerGate.isOpen()
         );
     }
@@ -1034,13 +989,13 @@ private:
             return;
         }
 
-        if (!fromDiscard && this.databaseRun.sourceServer == "") {
-            this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
+        if (!fromDiscard && this.database.databaseRun.sourceServer == "") {
+            this.database.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
             if (this.observationProfile.isM5()) {
-                this.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
+                this.database.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
             }
 
-            if (this.databaseRun.sourceServer == "") {
+            if (this.database.databaseRun.sourceServer == "") {
                 this.symbols.symbolRetryCounts[fromIndex]++;
                 this.symbols.setSymbolStatus(
                     fromIndex,
@@ -1259,7 +1214,7 @@ private:
             return;
         }
 
-        ZigZagElliotAlertRunEntity snapshotRun = this.databaseRun;
+        ZigZagElliotAlertRunEntity snapshotRun = this.database.databaseRun;
 
         if (snapshotRun.id <= 0) {
             snapshotRun.id = 1;
@@ -1435,14 +1390,14 @@ private:
      */
     void drainSnapshotQueue() {
         if (this.snapshotQueue.Total() == 0
-                || !this.databaseReady
-                || this.observationPersistenceService == NULL) {
+                || !this.database.databaseReady
+                || this.database.observationPersistenceService == NULL) {
             return;
         }
 
         datetime localTime = TimeLocal();
 
-        if (this.nextDatabaseRetryTime > localTime) {
+        if (this.database.nextDatabaseRetryTime > localTime) {
             return;
         }
 
@@ -1455,7 +1410,7 @@ private:
                 continue;
             }
 
-            long expectedRunId = this.databaseRun.id;
+            long expectedRunId = this.database.databaseRun.id;
             if (!queueItem.observationSaved) {
                 queueItem.snapshot.observation.runId = expectedRunId;
             }
@@ -1463,11 +1418,11 @@ private:
             bool isSaved = queueItem.observationSaved;
             if (!isSaved && this.observationProfile.isM5()) {
                 ulong saveStart = GetMicrosecondCount();
-                isSaved = this.observationPersistenceService.saveSnapshot(queueItem.snapshot);
+                isSaved = this.database.observationPersistenceService.saveSnapshot(queueItem.snapshot);
                 this.cycleTiming.saveUs += GetMicrosecondCount() - saveStart;
                 this.cycleTiming.saves++;
             } else if (!isSaved) {
-                isSaved = this.observationPersistenceService.saveSnapshot(
+                isSaved = this.database.observationPersistenceService.saveSnapshot(
                     queueItem.snapshot.observation,
                     queueItem.snapshot.timeFrames
                 );
@@ -1489,9 +1444,9 @@ private:
                     );
                 }
 
-                this.lastDatabaseMessage = "DB保存失敗、再接続待ち";
-                this.releaseDatabase(false);
-                this.nextDatabaseRetryTime =
+                this.database.lastDatabaseMessage = "DB保存失敗、再接続待ち";
+                this.database.releaseDatabase(false);
+                this.database.nextDatabaseRetryTime =
                     localTime + this.settings.databaseRetrySeconds;
 
                 return;
@@ -1544,7 +1499,7 @@ private:
 
             this.totalSavedCount++;
             this.lastDatabaseSaveServerTime = TimeCurrent();
-            this.nextDatabaseRetryTime = 0;
+            this.database.nextDatabaseRetryTime = 0;
             if (this.retainCorrectionSnapshot(queueItem)) {
                 this.snapshotQueue.Detach(0);
             } else {
@@ -1562,7 +1517,7 @@ private:
             return false;
         }
 
-        if (fromItem.snapshot.observation.runId != this.databaseRun.id) {
+        if (fromItem.snapshot.observation.runId != this.database.databaseRun.id) {
             this.status.correction.skipped++;
             return false;
         }
@@ -1586,8 +1541,8 @@ private:
      * 復旧時は1巡回28件までとし、残りは次回へ持ち越す。
      */
     void drainCorrectionQueue() {
-        if (this.correctionQueue.Total() == 0 || !this.databaseReady
-                || this.observationPersistenceService == NULL) {
+        if (this.correctionQueue.Total() == 0 || !this.database.databaseReady
+                || this.database.observationPersistenceService == NULL) {
             return;
         }
 
@@ -1605,7 +1560,7 @@ private:
                 continue;
             }
 
-            if (queueItem.snapshot.observation.runId != this.databaseRun.id) {
+            if (queueItem.snapshot.observation.runId != this.database.databaseRun.id) {
                 this.status.correction.skipped++;
                 this.logger.error(__FUNCTION__, "Correction run changed; frozen correction is not attached");
                 this.correctionQueue.Delete(0);
@@ -1614,7 +1569,7 @@ private:
 
             if (!queueItem.correctionSourceVerified) {
                 ulong verifyStart = GetMicrosecondCount();
-                int snapshotMatch = this.observationPersistenceService.compareStoredSnapshot(queueItem.snapshot.observation);
+                int snapshotMatch = this.database.observationPersistenceService.compareStoredSnapshot(queueItem.snapshot.observation);
                 this.cycleTiming.verifyUs += GetMicrosecondCount() - verifyStart;
                 if (snapshotMatch < 0) {
                     this.status.correction.verificationFailures++;
@@ -1635,7 +1590,7 @@ private:
             }
 
             ulong correctionSaveStart = GetMicrosecondCount();
-            bool correctionSaved = this.correctionCapture.save(queueItem.correction, this.databaseRun, queueItem.snapshot,
+            bool correctionSaved = this.correctionCapture.save(queueItem.correction, this.database.databaseRun, queueItem.snapshot,
                 this.settings.databaseFileName, this.settings.databaseUseCommonFolder);
             this.cycleTiming.correctionSaveUs += GetMicrosecondCount() - correctionSaveStart;
             this.cycleTiming.correctionSaves++;
@@ -1650,161 +1605,6 @@ private:
             this.status.correction.waitReason = "";
             this.nextCorrectionRetryTime = 0;
             this.correctionQueue.Delete(0);
-        }
-    }
-
-    /**
-     * DB接続とは独立して、稼働中Writerの排他ハンドルを確保する。
-     *
-     * 取得失敗時は収集を停止する。既存SnapshotのRun番号は競合判定に使わない。
-     *
-     * @return このインスタンスが排他ハンドルを保持している場合true。
-     */
-    bool ensureWriterLock() {
-        if (this.writerLock.isHeld()) {
-            return true;
-        }
-
-        ResetLastError();
-        if (this.writerLock.acquire(
-                this.settings.databaseFileName,
-                this.settings.databaseUseCommonFolder,
-                this.databaseRun.sourceMode,
-                this.getAnchorTimeFrameText()
-            )) {
-            return true;
-        }
-
-        int errorCode = GetLastError();
-        this.competingWriterDetected = true;
-        this.lastDatabaseMessage =
-            "Writerロック取得失敗（別Writer稼働またはファイルアクセス不可）";
-
-        for (int i = 0; i < ArraySize(this.symbols.symbolNames); i++) {
-            this.symbols.setSymbolStatus(i, "ERR", this.lastDatabaseMessage);
-        }
-
-        this.logger.error(__FUNCTION__, StringFormat(
-            "Observation writer lock unavailable. database=%s common=%d mode=%s anchor=%s error=%d",
-            this.settings.databaseFileName,
-            (int)this.settings.databaseUseCommonFolder,
-            this.databaseRun.sourceMode,
-            this.getAnchorTimeFrameText(),
-            errorCode
-        ));
-
-        return false;
-    }
-
-    /**
-     * 再試行時刻に達している場合、DB接続と同一Runを再準備する。
-     */
-    void tryReconnectDatabaseIfDue() {
-        if (this.databaseReady || this.databaseRejected) {
-            return;
-        }
-
-        datetime localTime = TimeLocal();
-
-        if (this.nextDatabaseRetryTime > localTime) {
-            return;
-        }
-
-        if (!this.tryInitializeDatabase()) {
-            this.nextDatabaseRetryTime =
-                localTime + this.settings.databaseRetrySeconds;
-        }
-    }
-
-    /**
-     * SQLite接続、観測Serviceおよび単一Runを準備する。
-     *
-     * @return 観測を保存可能になった場合true
-     */
-    bool tryInitializeDatabase() {
-        this.releaseDatabase(false);
-
-        if (this.observationProfile.isM5()) {
-            return this.tryInitializeM5Database();
-        }
-
-        this.databaseRun.sourceServer =
-            AccountInfoString(ACCOUNT_SERVER);
-        this.databaseRun.sourceLogin =
-            (long)AccountInfoInteger(ACCOUNT_LOGIN);
-
-        if (this.databaseRun.sourceServer == "") {
-            this.lastDatabaseMessage = "取引サーバー接続を待機中";
-
-            return false;
-        }
-
-        this.databaseContext = new ZigZagElliotAlertDatabaseContext(
-            this.settings.databaseFileName,
-            this.settings.databaseUseCommonFolder,
-            true
-        );
-
-        if (this.databaseContext == NULL
-                || !this.databaseContext.open()) {
-            this.lastDatabaseMessage = "DB接続を再試行中";
-            this.releaseDatabase(false);
-
-            return false;
-        }
-
-        ZigZagElliotAlertPersistenceService *alertPersistenceService =
-            this.databaseContext.getPersistenceService();
-        this.observationPersistenceService =
-            this.databaseContext.getObservationPersistenceService();
-
-        if (alertPersistenceService == NULL
-                || this.observationPersistenceService == NULL
-                || !alertPersistenceService.saveRun(this.databaseRun)) {
-            this.lastDatabaseMessage = "DB Run保存を再試行中";
-            this.releaseDatabase(false);
-
-            return false;
-        }
-
-        this.databaseReady = true;
-        this.nextDatabaseRetryTime = 0;
-        this.lastDatabaseMessage = "";
-        this.logger.info(
-            __FUNCTION__,
-            StringFormat(
-                "H1 observation database is ready. runId=%I64d runUid=%s",
-                this.databaseRun.id,
-                this.databaseRun.runUid
-            )
-        );
-
-        return true;
-    }
-
-    /**
-     * DB関連リソースを解放する。
-     *
-     * @param fromClearRun Run情報も初期化する場合true
-     */
-    void releaseDatabase(const bool fromClearRun) {
-        this.databaseReady = false;
-        this.observationPersistenceService = NULL;
-
-        if (this.databaseContext != NULL) {
-            this.databaseContext.close();
-            delete this.databaseContext;
-            this.databaseContext = NULL;
-        }
-
-        if (this.m5DatabaseContext != NULL) {
-            this.m5DatabaseContext.close();
-            delete this.m5DatabaseContext;
-            this.m5DatabaseContext = NULL;
-        }
-
-        if (fromClearRun) {
-            ZeroMemory(this.databaseRun);
         }
     }
 
@@ -1874,13 +1674,11 @@ private:
         this.status.isRunning = this.initialized;
         this.status.isWriterActive =
             this.initialized
-                && this.writerLock.isHeld()
-                && !this.competingWriterDetected
-                && !this.databaseRejected
+                && this.database.isWriterActive()
                 && this.testerGate.isPersistenceAllowed();
-        this.status.isDatabaseConnected = this.databaseReady;
-        this.status.runId = this.databaseRun.id;
-        this.status.sourceMode = this.databaseRun.sourceMode;
+        this.status.isDatabaseConnected = this.database.databaseReady;
+        this.status.runId = this.database.databaseRun.id;
+        this.status.sourceMode = this.database.databaseRun.sourceMode;
         this.status.currentH1JapanTime = 0;
         this.status.lastSavedJapanTime = 0;
 
@@ -1908,14 +1706,14 @@ private:
         this.status.correction.dropped = this.correctionDroppedCount;
         if (this.status.correction.queued == 0) {
             this.status.correction.waitReason = "";
-        } else if (!this.databaseReady) {
+        } else if (!this.database.databaseReady) {
             this.status.correction.waitReason = "通常DB待ち";
         }
 
         this.status.gapCount = this.totalGapCount;
         this.status.elapsedMilliseconds =
             this.lastExecutionMilliseconds;
-        this.status.message = this.lastDatabaseMessage;
+        this.status.message = this.database.lastDatabaseMessage;
 
         this.logCorrectionProgress();
     }
@@ -1935,7 +1733,7 @@ private:
             return;
         }
 
-        this.logger.info(__FUNCTION__, "M5_CORRECTION_QUEUE " + this.databaseRun.sourceMode + " " + progress);
+        this.logger.info(__FUNCTION__, "M5_CORRECTION_QUEUE " + this.database.databaseRun.sourceMode + " " + progress);
         this.lastCorrectionProgressText = progress;
         this.lastCorrectionProgressTime = currentTime;
     }
@@ -1955,99 +1753,6 @@ private:
         this.symbols.captureTargetBarTimes[fromIndex] = fromBarTime;
         this.symbols.captureDetectedTicks[fromIndex] = GetTickCount64();
         this.symbols.captureAnalysisAttempts[fromIndex] = 0;
-    }
-
-    /**
-     * M5用途検査付きDBと同じRunを再準備する。
-     *
-     * @return 保存可能な接続を準備できた場合true。
-     */
-    bool tryInitializeM5Database() {
-        if (!this.ensureExecutionSource()) {
-            return false;
-        }
-
-        this.m5DatabaseContext = new ZigZagElliotM5ObservationDatabaseContext(
-            this.settings.databaseFileName, this.settings.databaseUseCommonFolder
-        );
-        if (this.m5DatabaseContext == NULL || !this.m5DatabaseContext.open()) {
-            if (this.m5DatabaseContext != NULL
-                    && this.m5DatabaseContext.isDatabaseRejected()) {
-                this.databaseRejected = true;
-                this.lastDatabaseMessage = "別用途・未対応DBのため収集を停止。M5専用DBを指定してください";
-                for (int i = 0; i < ArraySize(this.symbols.symbolNames); i++) {
-                    this.symbols.setSymbolStatus(i, "ERR", this.lastDatabaseMessage);
-                }
-            } else {
-                this.lastDatabaseMessage = "DB接続を再試行中";
-            }
-            this.releaseDatabase(false);
-
-            return false;
-        }
-
-        this.observationPersistenceService = this.m5DatabaseContext.getPersistenceService();
-        if (this.observationPersistenceService == NULL
-                || !this.m5DatabaseContext.saveRun(this.databaseRun)) {
-            this.lastDatabaseMessage = "DB Run保存を再試行中";
-            this.releaseDatabase(false);
-
-            return false;
-        }
-
-        this.databaseReady = true;
-        this.nextDatabaseRetryTime = 0;
-        this.lastDatabaseMessage = "";
-        this.logger.info(__FUNCTION__, StringFormat(
-            "M5 observation database is ready. runId=%I64d runUid=%s",
-            this.databaseRun.id, this.databaseRun.runUid
-        ));
-
-        return true;
-    }
-
-    /**
-     * M5の収集前・保存前に実行元を確認し、別口座の値を同じRunへ混在させない。
-     *
-     * @return H1、または固定したM5実行元が現在と一致する場合true。
-     */
-    bool ensureExecutionSource() {
-        if (!this.observationProfile.isM5()) {
-            return true;
-        }
-
-        string sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        long sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-        if (sourceServer == "") {
-            this.lastDatabaseMessage = "取引サーバー情報を取得待ち";
-
-            return false;
-        }
-
-        if (this.databaseRun.sourceServer == "") {
-            this.databaseRun.sourceServer = sourceServer;
-            this.databaseRun.sourceLogin = sourceLogin;
-
-            return true;
-        }
-
-        if (this.databaseRun.sourceServer != sourceServer
-                || this.databaseRun.sourceLogin != sourceLogin) {
-            this.databaseRejected = true;
-            this.lastDatabaseMessage = "実行元口座の変更を検出。収集を停止しました";
-            this.releaseDatabase(false);
-            for (int i = 0; i < ArraySize(this.symbols.symbolNames); i++) {
-                this.symbols.setSymbolStatus(i, "ERR", this.lastDatabaseMessage);
-            }
-
-            return false;
-        }
-
-        if (this.lastDatabaseMessage == "取引サーバー情報を取得待ち") {
-            this.lastDatabaseMessage = "";
-        }
-
-        return true;
     }
 
     /**

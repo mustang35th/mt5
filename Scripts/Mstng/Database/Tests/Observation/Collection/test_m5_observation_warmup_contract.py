@@ -295,7 +295,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def test_warmup_skip_checked_after_source_identity_before_symbol_loop(self):
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"), 1)
-        self.assertLess(execute.index("this.ensureExecutionSource()"),
+        self.assertLess(execute.index("this.database.ensureExecutionSource()"),
                         execute.index("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"))
         self.assertLess(execute.index("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"),
                         execute.index("this.executing = true"))
@@ -488,14 +488,14 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def test_progress_called_after_drain_and_for_each_stop_or_source_wait_return(self):
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.logM5TesterProgress()"), 5)
-        stopped = body(execute, "if (this.competingWriterDetected || this.databaseRejected)")
+        stopped = body(execute, "if (this.database.competingWriterDetected || this.database.databaseRejected)")
         self.assertIn("this.logM5TesterProgress()", stopped)
         self.assertLess(stopped.index("this.logM5TesterProgress()"), stopped.index("return;"))
-        failures = list(re.finditer(r"if \(!this\.ensureExecutionSource\(\)\)", execute))
+        failures = list(re.finditer(r"if \(!this\.database\.ensureExecutionSource\(\)\)", execute))
         self.assertEqual(len(failures), 2)
         for index, match in enumerate(failures):
             with self.subTest(source_check=index):
-                branch = body(execute[match.start():], "if (!this.ensureExecutionSource())")
+                branch = body(execute[match.start():], "if (!this.database.ensureExecutionSource())")
                 self.assertIn("this.logM5TesterProgress()", branch)
                 self.assertLess(branch.index("this.logM5TesterProgress()"), branch.index("return;"))
         self.assertLess(execute.index("this.drainSnapshotQueue()"),
@@ -523,7 +523,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
                                                     tester=tester), expected)
         self.assertEqual(body(progress, "if (!this.initialized").strip(), "return;")
         self.assertLess(progress.index("if (!this.initialized"), progress.index("this.testerProgress.report("))
-        self.assertIn("this.competingWriterDetected || this.databaseRejected", progress)
+        self.assertIn("this.database.competingWriterDetected || this.database.databaseRejected", progress)
         self.assertNotIn("TimeCurrent()", progress)
         self.assertNotIn("this.logger.info", progress)
 

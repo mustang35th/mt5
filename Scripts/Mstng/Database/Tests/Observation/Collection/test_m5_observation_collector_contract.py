@@ -150,6 +150,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh")
         cls.capture = body(cls.source, "void capturePendingObservation(")
         cls.process = body(cls.source, "void processSymbol(")
         cls.drain = body(cls.source, "void drainSnapshotQueue()")
@@ -268,7 +269,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("iTime(fromSymbols.symbolNames[i], PERIOD_M5, 0)", gate)
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.processSymbol(i)"), 2)
-        self.assertLess(execute.index("if (testerSaveGateOpened)"), execute.index("this.tryReconnectDatabaseIfDue()"))
+        self.assertLess(execute.index("if (testerSaveGateOpened)"), execute.index("this.database.tryReconnectDatabaseIfDue()"))
 
     def test_initial_detection_precedes_all_readiness_and_analysis(self):
         self.assertLess(self.process.index("this.observeCaptureBoundary(fromIndex, currentH1BarTime)"),
@@ -319,14 +320,14 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertLess(self.capture.index("this.snapshotQueue.Total() >= this.settings.queueCapacity"),
                         self.capture.index("elliotAll.analyze(quoteTick)"))
         failure = self.drain.split("if (!isSaved)", 1)[1].split("bool isExistingRun", 1)[0]
-        self.assertIn("this.releaseDatabase(false)", failure)
+        self.assertIn("this.database.releaseDatabase(false)", failure)
         self.assertIn("return;", failure)
         self.assertNotIn("snapshotQueue.Delete", failure)
 
     def test_competing_writer_and_wrong_database_stop_future_collection(self):
         execute = body(self.source, "void execute()")
-        self.assertIn("this.competingWriterDetected || this.databaseRejected", execute)
-        self.assertLess(execute.index("this.competingWriterDetected || this.databaseRejected"),
+        self.assertIn("this.database.competingWriterDetected || this.database.databaseRejected", execute)
+        self.assertLess(execute.index("this.database.competingWriterDetected || this.database.databaseRejected"),
                         execute.index("this.processSymbol(i)"))
         database = body(self.source, "bool tryInitializeM5Database()")
         self.assertIn("this.m5DatabaseContext.isDatabaseRejected()", database)
@@ -344,9 +345,9 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_account_identity_is_checked_even_when_db_is_ready(self):
         execute = body(self.source, "void execute()")
-        self.assertEqual(execute.count("this.ensureExecutionSource()"), 2)
-        self.assertLess(execute.index("this.ensureExecutionSource()"), execute.index("this.processSymbol(i)"))
-        self.assertLess(execute.rindex("this.ensureExecutionSource()"), execute.index("this.drainSnapshotQueue()"))
+        self.assertEqual(execute.count("this.database.ensureExecutionSource()"), 2)
+        self.assertLess(execute.index("this.database.ensureExecutionSource()"), execute.index("this.processSymbol(i)"))
+        self.assertLess(execute.rindex("this.database.ensureExecutionSource()"), execute.index("this.drainSnapshotQueue()"))
         source = body(self.source, "bool ensureExecutionSource()")
         self.assertIn("this.databaseRun.sourceLogin = sourceLogin", source)
         self.assertIn("this.databaseRun.sourceServer = sourceServer", source)

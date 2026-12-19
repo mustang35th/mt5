@@ -135,6 +135,7 @@ const controller = {
 };
 controller.symbols = controller;
 controller.settings = controller;
+controller.database = controller;
 for(const [name,method] of Object.entries(scenario.methods)) {
     controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
 }
@@ -191,6 +192,7 @@ class ObservationWriterContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (CONTROLLER.parent / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_correction_failure_keeps_frozen_head_and_does_not_resave_original(self):
@@ -329,18 +331,18 @@ class ObservationWriterContractTest(unittest.TestCase):
 
     def test_writer_lock_is_acquired_after_source_check_before_analysis(self):
         execute = body(self.source, "void execute()")
-        self.assertLess(execute.index("this.ensureExecutionSource()"),
-                        execute.index("this.ensureWriterLock()"))
-        self.assertLess(execute.index("this.ensureWriterLock()"),
+        self.assertLess(execute.index("this.database.ensureExecutionSource()"),
+                        execute.index("this.database.ensureWriterLock()"))
+        self.assertLess(execute.index("this.database.ensureWriterLock()"),
                         execute.index("this.processSymbol(i)"))
-        failed = body(execute, "if (!this.ensureWriterLock())")
+        failed = body(execute, "if (!this.database.ensureWriterLock())")
         self.assertIn("this.refreshStatus()", failed)
         self.assertIn("this.logM5TesterProgress()", failed)
         self.assertTrue(failed.rstrip().endswith("return;"))
         self.assertNotIn("this.processSymbol", failed)
-        self.assertLess(execute.index("this.ensureWriterLock()"),
-                        execute.index("this.tryReconnectDatabaseIfDue()"))
-        self.assertLess(execute.index("this.ensureWriterLock()"),
+        self.assertLess(execute.index("this.database.ensureWriterLock()"),
+                        execute.index("this.database.tryReconnectDatabaseIfDue()"))
+        self.assertLess(execute.index("this.database.ensureWriterLock()"),
                         execute.index("this.drainSnapshotQueue()"))
 
     def test_held_writer_lock_is_reused_and_acquisition_failure_stops_collection(self):
@@ -363,9 +365,11 @@ class ObservationWriterContractTest(unittest.TestCase):
         self.assertIn("this.releaseDatabase(false)", reconnect)
         self.assertNotIn("this.writerLock.release()", reconnect)
         destroy = body(self.source, "void destroy()")
-        self.assertEqual(destroy.count("this.writerLock.release()"), 1)
-        self.assertLess(destroy.index("this.releaseDatabase(false)"),
-                        destroy.index("this.writerLock.release()"))
+        self.assertEqual(destroy.count("this.database.close()"), 1)
+        close = body(self.source, "void close()")
+        self.assertEqual(close.count("this.writerLock.release()"), 1)
+        self.assertLess(close.index("this.releaseDatabase(false)"),
+                        close.index("this.writerLock.release()"))
 
 
 if __name__ == "__main__":

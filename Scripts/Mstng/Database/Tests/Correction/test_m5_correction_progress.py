@@ -44,7 +44,7 @@ progress.waitReason='補正DB再試行待ち';
 check(progress.getSummaryText(0).includes('待ち 2/672')&&progress.getSummaryText(0).includes('保存失敗 3回'),'counters');
 check(progress.getSummaryText(1).includes('補正DB再試行待ち'),'current wait');
 let logs=[];
-const runner={initialized:true,status:{correction:progress},databaseRun:{sourceMode:'LIVE'},
+const runner={initialized:true,status:{correction:progress},database:{databaseRun:{sourceMode:'LIVE'}},
  lastCorrectionProgressText:'',lastCorrectionProgressTime:0,logger:{info:(...args)=>logs.push(args)},
  logCorrectionProgress:new Function(methods.logCorrectionProgress)};
 runner.logCorrectionProgress();runner.logCorrectionProgress();check(logs.length===1,'unchanged suppressed');
