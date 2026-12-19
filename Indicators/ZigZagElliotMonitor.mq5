@@ -16,6 +16,7 @@
 #property indicator_type1 DRAW_NONE
 #property indicator_label1 "MonitorHidden"
 
+#include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorController.mqh>
@@ -116,8 +117,10 @@ int OnInit() {
  * 画面変更の描画を集約し、時間制限付きの監視巡回は1秒周期で行う。
  */
 void OnTimer() {
+    ulong eventStarted = GetMicrosecondCount();
     if (monitorController != NULL) {
         monitorController.onTimer();
+        IndicatorMemoryTiming::recordTimer(eventStarted);
     }
 }
 

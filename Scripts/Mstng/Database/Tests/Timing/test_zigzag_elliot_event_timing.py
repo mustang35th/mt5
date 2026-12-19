@@ -7,7 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 
@@ -328,6 +328,46 @@ public class Fixture : Api {
 '''
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
 
+    def test_indicator_memory_local_windows_and_aggregation(self):
+        src=(ROOT / 'Include/Mstng/Common/IndicatorMemoryTiming.mqh').read_text(encoding='utf-8-sig')
+        body=method(src,'recordTimer')
+        fields='\n'.join(re.findall(r'(?m)^ +static .*?;',body))
+        body=re.sub(r'(?m)^ +static .*?;','',body)
+        body=body.replace('Logger logger(LOG_INFO);','').replace('__FUNCTION__','"Timer"').replace('Util::','').replace('datetime ','long ')
+        code="""using System;
+public class Fixture {
+ static long now,chart=43;static int logged;static bool tester;
+ static ulong end;const int MQL_MEMORY_USED=1;
+ static long TimeLocal(){return now;}
+ static ulong GetMicrosecondCount(){return end;}
+ static long ChartID(){return chart;}
+ static bool isStrategyTester(){return tester;}
+ static int MQLInfoInteger(int n){return 16;}
+ static string StringFormat(string fmt,long id,int mem,int count,ulong total,ulong maximum){return count+"/"+total+"/"+maximum;}
+ class Logger { public string last;public void info(string n,string msg){logged++;last=msg;} }
+ static Logger logger=new Logger();
+ static void Check(bool ok){if(!ok)throw new Exception("time="+now+" log="+logger.last);}
+"""+fields.replace("datetime ","long ")+"""
+ static bool inWindow(long fromTime){"""+method(src,'inWindow')+"""}
+ static void recordTimer(ulong fromStart){"""+body+"""}
+ public static string Run(){
+  for(int i=0;i<86400;i++){
+   int minute=i/60;
+   Check(inWindow(i)==((minute>=400 && minute<436)||(minute>=1120 && minute<1156)));
+  }
+  now=24000; tester=true;end=120;recordTimer(100);Check(logged==0);
+  tester=false;recordTimer(100);Check(logger.last=="1/20/20");
+  now++;recordTimer(10);now++;recordTimer(110);Check(logged==1);
+  now++;recordTimer(80);Check(logged==2 && logger.last=="3/160/110");
+  now+=100;recordTimer(100);Check(logged==3 && logger.last=="1/20/20");
+  now--;recordTimer(100);Check(logged==4);
+  now=26160;recordTimer(100);Check(logged==4);
+  now=67200;recordTimer(90);Check(logged==5 && logger.last=="1/30/30");
+  return "OK";
+ }
+}"""
+        self.assertIn('OK', run_csharp(code, '[Fixture]::Run()'))
+
     def test_outer_event_wrappers_include_preparation_and_returned_draws(self):
         indicator = (ROOT / 'Indicators/ZigZagElliot.mq5').read_text(encoding='utf-8-sig')
         methods = extracted_methods(indicator, ('OnCalculate', 'OnTimer', 'OnChartEvent'))
@@ -345,6 +385,10 @@ public class Controller : Api {
  public void completeEventTiming(int type,ulong start){measured=clock-start;lastType=type;}
 }
 public class Fixture : Api {
+ static class IndicatorMemoryTiming {
+  public static int samples;
+  public static void recordTimer(ulong start){Check(clock-start==500000,"memory sample covers timer");samples++;}
+ }
  Controller gController=new Controller();
  static int ArraySize<T>(T[] values){return values.Length;}
  static bool ArrayGetAsSeries(long[] times){return false;}
@@ -356,6 +400,7 @@ public class Fixture : Api {
   OnTimer();Check(gController.measured==500000 && gController.lastType==elliotTimerEvent,"raw timer measured");
   OnChartEvent(CHARTEVENT_MOUSE_MOVE,0,0,"");Check(gController.measured==600000 && gController.lastType==elliotMouseEvent,"mouse measured");
   gController=null;OnTimer();OnChartEvent(999,0,0,"");
+  Check(IndicatorMemoryTiming.samples==1,"only the bound timer contributes to memory samples");
   Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==1,"unbound controller safe");
   return "PASS";
  }

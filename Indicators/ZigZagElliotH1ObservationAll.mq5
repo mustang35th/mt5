@@ -13,6 +13,7 @@
 #property indicator_label1  "H1ObservationAllHidden"
 #property indicator_type1   DRAW_NONE
 
+#include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Draw\Observation\DrawH1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllController.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -187,12 +188,14 @@ int OnCalculate(
  * H1境界確認と保存処理をコントローラーへ通知する。
  */
 void OnTimer() {
+    ulong eventStarted = GetMicrosecondCount();
     if (gObservationController == NULL) {
         return;
     }
 
     gObservationController.onTimer();
     updateStatusPanel();
+    IndicatorMemoryTiming::recordTimer(eventStarted);
 }
 
 /**
