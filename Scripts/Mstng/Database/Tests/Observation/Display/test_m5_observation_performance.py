@@ -27,11 +27,12 @@ class ObservationPerformanceTest(unittest.TestCase):
     def test_cycle_includes_display_and_separates_writes(self):
         control = read(IND / "Observation/H1/H1ElliotObservationAllController.mqh")
         control += read(IND / "Observation/H1/ObservationHistoryPreparation.mqh")
+        control += read(IND / "Observation/H1/ObservationSnapshotWriter.mqh")
         timing = read(IND / "Observation/Update/M5ObservationCycleTiming.mqh")
         indicator = read(ROOT / "Indicators/ZigZagElliotM5ObservationAll.mq5")
         self.assertLess(indicator.index("gObservationStatusView.draw("), indicator.index("finishM5Cycle("))
         for name in ("history", "analysis", "snapshot", "correction", "save", "verify", "correctionSave"):
-            timer = "fromTiming" if name == "history" else "this.cycleTiming"
+            timer = "fromTiming" if name in ("history", "save") else "this.cycleTiming"
             self.assertIn(f"{timer}.{name}Us += GetMicrosecondCount() - {name}Start;", control)
             self.assertIn(f"this.{name}Us = 0;", timing)
             self.assertIn(name + "Ms=", timing)

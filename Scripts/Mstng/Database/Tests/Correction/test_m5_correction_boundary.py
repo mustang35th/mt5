@@ -16,7 +16,7 @@ if not __package__:
 
 from Common import test_correction_history as history
 from Common.test_m5_observation_history_reader import resolve_result_codes
-from Observation.Persistence.test_observation_writer_contract import ROOT, CONTROLLER, body, execute_drain
+from Observation.Persistence.test_observation_writer_contract import ROOT, read_writer_source, body, execute_drain
 
 
 CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationCorrectionCapture.mqh'
@@ -220,7 +220,7 @@ class CorrectionBoundaryTests(unittest.TestCase):
             {'state': 'REQUIRED', 'targetBar': 600},
         ])
         records = [item['item']['record'] for item in captured]
-        result = execute_drain(CONTROLLER.read_text(encoding='utf-8-sig'), is_m5=True,
+        result = execute_drain(read_writer_source(), is_m5=True,
                                save_results=[2452, 2452], correction_results=[False, True, True],
                                frozen_records=records, resume=True)
         self.assertEqual(result['savedCount'], 2)

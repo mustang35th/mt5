@@ -16,6 +16,13 @@ ROOT = Path(__file__).resolve().parents[6]
 CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh"
 
 
+def read_writer_source():
+    source = CONTROLLER.read_text(encoding="utf-8-sig")
+    source += "\n" + (CONTROLLER.parent / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (CONTROLLER.parent / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
+    return source
+
+
 def body(source, signature):
     start = source.index("{", source.index(signature)) + 1
     position, depth = start, 1
@@ -135,6 +142,14 @@ const controller = {
 };
 controller.symbols = controller;
 controller.settings = controller;
+controller.writer = controller;
+globalThis.fromDatabase = controller;
+globalThis.fromSymbols = controller;
+globalThis.fromSettings = controller;
+globalThis.fromTiming = controller.cycleTiming;
+globalThis.fromLogger = controller.logger;
+globalThis.fromStatus = controller.status;
+globalThis.fromM5 = scenario.isM5;
 controller.database = controller;
 for(const [name,method] of Object.entries(scenario.methods)) {
     controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
@@ -191,8 +206,7 @@ process.stdout.write(JSON.stringify({
 class ObservationWriterContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
-        cls.source += "\n" + (CONTROLLER.parent / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
+        cls.source = read_writer_source()
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required")
     def test_correction_failure_keeps_frozen_head_and_does_not_resave_original(self):
@@ -343,7 +357,7 @@ class ObservationWriterContractTest(unittest.TestCase):
         self.assertLess(execute.index("this.database.ensureWriterLock()"),
                         execute.index("this.database.tryReconnectDatabaseIfDue()"))
         self.assertLess(execute.index("this.database.ensureWriterLock()"),
-                        execute.index("this.drainSnapshotQueue()"))
+                        execute.index("this.writer.drainSnapshotQueue("))
 
     def test_held_writer_lock_is_reused_and_acquisition_failure_stops_collection(self):
         acquire = body(self.source, "bool ensureWriterLock()")
@@ -355,7 +369,7 @@ class ObservationWriterContractTest(unittest.TestCase):
         self.assertLess(acquire.index("this.writerLock.acquire("),
                         acquire.index("this.competingWriterDetected = true"))
         self.assertTrue(acquire.rstrip().endswith("return false;"))
-        drain = body(self.source, "void drainSnapshotQueue()")
+        drain = body(self.source, "void drainSnapshotQueue(")
         self.assertNotIn("this.competingWriterDetected = true", drain)
 
     def test_database_reconnect_keeps_lock_and_destroy_releases_it(self):

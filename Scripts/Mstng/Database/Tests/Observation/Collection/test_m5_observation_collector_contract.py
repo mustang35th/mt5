@@ -151,9 +151,10 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh")
         cls.capture = body(cls.source, "void capturePendingObservation(")
         cls.process = body(cls.source, "void processSymbol(")
-        cls.drain = body(cls.source, "void drainSnapshotQueue()")
+        cls.drain = body(cls.source, "void drainSnapshotQueue(")
 
     def test_h1_unchanged_symbol_resolution_and_inputs(self):
         resolver = read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh")
@@ -217,7 +218,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertLess(preflight.index("this.symbols.testerPreflightAttemptH1BarTimes[fromIndex] ="),
                         preflight.index("this.capturePendingObservation(fromIndex, true)"))
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
-        self.assertNotIn("this.snapshotQueue.Add(", preflight)
+        self.assertNotIn("this.writer.enqueue(", preflight)
 
     def test_fixed_profile_is_per_instance_and_m5_wrapper_is_thin(self):
         self.assertIn("fromAnchorTimeFrame = PERIOD_H1", self.source)
@@ -307,20 +308,20 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("beforeH1BarTime != targetH1BarTime", self.capture)
         self.assertIn("afterH1BarTime != targetH1BarTime", self.capture)
         self.assertIn("finalBarTime != targetH1BarTime", self.capture)
-        self.assertLess(self.capture.index("finalBarTime != targetH1BarTime"), self.capture.index("this.snapshotQueue.Add(queueItem)"))
+        self.assertLess(self.capture.index("finalBarTime != targetH1BarTime"), self.capture.index("this.writer.enqueue(queueItem)"))
 
     def test_metrics_frozen_before_queue_and_not_recomputed_on_save(self):
         self.assertLess(self.capture.index("queueItem.snapshot.captureMetrics.captureElapsedMs"),
-                        self.capture.index("this.snapshotQueue.Add(queueItem)"))
+                        self.capture.index("this.writer.enqueue(queueItem)"))
         self.assertIn("saveSnapshot(queueItem.snapshot)", self.drain)
         for forbidden in ("captureMetrics", "GetTickCount64", "SymbolInfoTick", "analyze("):
             self.assertNotIn(forbidden, self.drain)
 
     def test_fifo_full_checks_before_analysis_and_failure_keeps_head(self):
-        self.assertLess(self.capture.index("this.snapshotQueue.Total() >= this.settings.queueCapacity"),
+        self.assertLess(self.capture.index("this.writer.pendingCount() >= this.settings.queueCapacity"),
                         self.capture.index("elliotAll.analyze(quoteTick)"))
         failure = self.drain.split("if (!isSaved)", 1)[1].split("bool isExistingRun", 1)[0]
-        self.assertIn("this.database.releaseDatabase(false)", failure)
+        self.assertIn("fromDatabase.releaseDatabase(false)", failure)
         self.assertIn("return;", failure)
         self.assertNotIn("snapshotQueue.Delete", failure)
 
@@ -347,7 +348,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.database.ensureExecutionSource()"), 2)
         self.assertLess(execute.index("this.database.ensureExecutionSource()"), execute.index("this.processSymbol(i)"))
-        self.assertLess(execute.rindex("this.database.ensureExecutionSource()"), execute.index("this.drainSnapshotQueue()"))
+        self.assertLess(execute.rindex("this.database.ensureExecutionSource()"), execute.index("this.writer.drainSnapshotQueue("))
         source = body(self.source, "bool ensureExecutionSource()")
         self.assertIn("this.databaseRun.sourceLogin = sourceLogin", source)
         self.assertIn("this.databaseRun.sourceServer = sourceServer", source)

@@ -498,7 +498,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
                 branch = body(execute[match.start():], "if (!this.database.ensureExecutionSource())")
                 self.assertIn("this.logM5TesterProgress()", branch)
                 self.assertLess(branch.index("this.logM5TesterProgress()"), branch.index("return;"))
-        self.assertLess(execute.index("this.drainSnapshotQueue()"),
+        self.assertLess(execute.index("this.writer.drainSnapshotQueue("),
                         execute.rindex("this.logM5TesterProgress()"))
         self.assertLess(execute.rindex("this.executing = false"),
                         execute.rindex("this.logM5TesterProgress()"))
@@ -638,7 +638,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
             with self.subTest(signature=signature):
                 for forbidden in ("OrderSend(", "SendMail(", "Alert(", "SendNotification(",
                                   "DatabaseOpen(", "DatabaseExecute(", "saveSnapshot(",
-                                  "this.testerGate.tryOpenTesterSaveGate(", "this.snapshotQueue.Add(",
+                                  "this.testerGate.tryOpenTesterSaveGate(", "this.writer.enqueue(",
                                   "this.capturePendingObservation("):
                     self.assertNotIn(forbidden, method)
 

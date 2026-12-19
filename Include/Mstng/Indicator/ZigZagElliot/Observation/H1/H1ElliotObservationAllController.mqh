@@ -28,6 +28,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationStatusBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterProgress.mqh>
@@ -71,14 +72,13 @@ public:
         this.settings.timerSeconds = 2;
         this.settings.databaseRetrySeconds = 5;
         this.settings.queueCapacity = 672;
+        this.writer.clear();
         this.nextCorrectionRetryTime = 0;
-        this.correctionDroppedCount = 0;
+        this.writer.correctionDroppedCount = 0;
         this.lastCorrectionProgressText = "";
         this.lastCorrectionProgressTime = 0;
         this.symbols.currentBatchH1BarTime = 0;
-        this.lastDatabaseSaveServerTime = 0;
         this.lastExecutionMilliseconds = 0;
-        this.totalSavedCount = 0;
         this.totalGapCount = 0;
         this.settings.databaseFileName = "";
         this.settings.databaseUseCommonFolder = true;
@@ -300,31 +300,31 @@ public:
             this.timerEnabled = false;
         }
 
-        if (this.observationProfile.isM5() && this.snapshotQueue.Total() > 0) {
+        if (this.observationProfile.isM5() && this.writer.pendingCount() > 0) {
             this.logger.error(__FUNCTION__, StringFormat(
                 "Unsaved observation snapshots are discarded on shutdown. count=%d",
-                this.snapshotQueue.Total()
+                this.writer.pendingCount()
             ));
         }
-        this.snapshotQueue.Clear();
+        this.writer.clear();
         if (this.correctionCapture.isEnabled()) {
-            this.status.correction.queued = this.correctionQueue.Total();
-            this.status.correction.dropped = this.correctionDroppedCount;
+            this.status.correction.queued = this.writer.correctionQueue.Total();
+            this.status.correction.dropped = this.writer.correctionDroppedCount;
             this.logger.info(__FUNCTION__, "M5_CORRECTION_QUEUE closed " + this.status.correction.getLogText());
         }
 
-        if (this.correctionQueue.Total() > 0) {
+        if (this.writer.correctionQueue.Total() > 0) {
             this.logger.error(__FUNCTION__, StringFormat(
                 "Unsaved correction snapshots are discarded on shutdown. count=%d dropped=%d",
-                this.correctionQueue.Total(), this.correctionDroppedCount
+                this.writer.correctionQueue.Total(), this.writer.correctionDroppedCount
             ));
         }
 
-        this.correctionQueue.Clear();
+        this.writer.correctionQueue.Clear();
         this.lastCorrectionProgressText = "";
         this.lastCorrectionProgressTime = 0;
         this.nextCorrectionRetryTime = 0;
-        this.correctionDroppedCount = 0;
+        this.writer.correctionDroppedCount = 0;
         this.correctionCapture.close();
         this.database.close();
         for (int i = 0; i < ArraySize(this.availableAnalyses); i++) {
@@ -350,9 +350,7 @@ public:
         this.testerGate.reset();
         this.testerProgress.reset();
         this.symbols.currentBatchH1BarTime = 0;
-        this.lastDatabaseSaveServerTime = 0;
         this.lastExecutionMilliseconds = 0;
-        this.totalSavedCount = 0;
         this.totalGapCount = 0;
         this.history.clearStateArrays();
         this.symbols.clearStateArrays();
@@ -370,6 +368,9 @@ public:
     }
 
 private:
+    /** 通常観測のFIFOと保存結果。 */
+    ObservationSnapshotWriter writer;
+
     /** 通常観測用の単一DB接続とWriter排他。 */
     ObservationDatabaseSession database;
 
@@ -394,14 +395,8 @@ private:
     /** M5だけが明示的に利用する共通補正の収集と保存。 */
     M5ObservationCorrectionCapture correctionCapture;
 
-    /** 通常観測の保存後に所有権を引き継ぐ補正専用FIFO。 */
-    CArrayObj correctionQueue;
-
     /** 通常DBと独立した補正保存・元観測照合の再試行時刻。 */
     datetime nextCorrectionRetryTime;
-
-    /** 補正FIFO満杯・追加失敗で破棄した新規補正記録数。 */
-    int correctionDroppedCount;
 
     /** 最後に出力した補正FIFO進捗。 */
     string lastCorrectionProgressText;
@@ -421,9 +416,6 @@ private:
     /** インスタンス生成時に固定する観測基準足・保存契約。 */
     ZigZagElliotObservationProfile observationProfile;
 
-    /** Snapshotの所有権を持つ先入れ先出しキュー。 */
-    CArrayObj snapshotQueue;
-
     /** 表示用状態。 */
     H1ElliotObservationAllStatus status;
 
@@ -442,14 +434,8 @@ private:
     /** ストラテジーテスターの場合true。 */
     bool testerMode;
 
-    /** 最後にDB保存できたサーバー時刻。 */
-    datetime lastDatabaseSaveServerTime;
-
     /** 直近一括処理時間。ミリ秒。 */
     int lastExecutionMilliseconds;
-
-    /** 起動後に保存完了したSnapshot総数。 */
-    int totalSavedCount;
 
     /** 起動後に検出した欠損総数。 */
     int totalGapCount;
@@ -525,7 +511,10 @@ private:
 
         if (this.testerGate.isPersistenceAllowed()) {
             this.database.tryReconnectDatabaseIfDue();
-            this.drainSnapshotQueue();
+            this.writer.drainSnapshotQueue(
+                this.database, this.symbols, this.cycleTiming, this.settings,
+                this.logger, this.status, this.observationProfile.isM5()
+            );
             this.drainCorrectionQueue();
         } else {
             this.database.lastDatabaseMessage =
@@ -558,7 +547,7 @@ private:
         }
 
         this.testerProgress.report(
-            this.logger, this.status, this.symbols.currentBatchH1BarTime, this.totalSavedCount,
+            this.logger, this.status, this.symbols.currentBatchH1BarTime, this.writer.totalSavedCount,
             this.database.competingWriterDetected || this.database.databaseRejected, this.database.databaseRun.sourceServer,
             this.testerGate.isTesterSaveWindowEnabled(), this.testerGate.getStartTime(), this.testerGate.isOpen()
         );
@@ -979,7 +968,7 @@ private:
         const bool fromDiscard = false
     ) {
         if (!fromDiscard
-                && this.snapshotQueue.Total() >= this.settings.queueCapacity) {
+                && this.writer.pendingCount() >= this.settings.queueCapacity) {
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "DB",
@@ -1301,7 +1290,7 @@ private:
         queueItem.symbolName = symbolName;
         queueItem.anchorBarTime = targetH1BarTime;
 
-        if (!this.snapshotQueue.Add(queueItem)) {
+        if (!this.writer.enqueue(queueItem)) {
             delete queueItem;
             this.symbols.symbolRetryCounts[fromIndex]++;
             this.symbols.setSymbolStatus(
@@ -1384,164 +1373,11 @@ private:
     }
 
     /**
-     * FIFO先頭からSnapshotを直列保存する。
-     *
-     * 1件でも失敗した場合は順序を維持して停止し、DB接続を再初期化する。
-     */
-    void drainSnapshotQueue() {
-        if (this.snapshotQueue.Total() == 0
-                || !this.database.databaseReady
-                || this.database.observationPersistenceService == NULL) {
-            return;
-        }
-
-        datetime localTime = TimeLocal();
-
-        if (this.database.nextDatabaseRetryTime > localTime) {
-            return;
-        }
-
-        while (this.snapshotQueue.Total() > 0) {
-            H1ElliotObservationQueueItem *queueItem =
-                this.snapshotQueue.At(0);
-
-            if (queueItem == NULL) {
-                this.snapshotQueue.Delete(0);
-                continue;
-            }
-
-            long expectedRunId = this.database.databaseRun.id;
-            if (!queueItem.observationSaved) {
-                queueItem.snapshot.observation.runId = expectedRunId;
-            }
-
-            bool isSaved = queueItem.observationSaved;
-            if (!isSaved && this.observationProfile.isM5()) {
-                ulong saveStart = GetMicrosecondCount();
-                isSaved = this.database.observationPersistenceService.saveSnapshot(queueItem.snapshot);
-                this.cycleTiming.saveUs += GetMicrosecondCount() - saveStart;
-                this.cycleTiming.saves++;
-            } else if (!isSaved) {
-                isSaved = this.database.observationPersistenceService.saveSnapshot(
-                    queueItem.snapshot.observation,
-                    queueItem.snapshot.timeFrames
-                );
-            }
-
-            if (!isSaved) {
-                queueItem.retryCount++;
-                int stateIndex = this.symbols.findSymbolIndex(
-                    queueItem.symbolName
-                );
-
-                if (stateIndex >= 0) {
-                    this.symbols.symbolRetryCounts[stateIndex] =
-                        queueItem.retryCount;
-                    this.symbols.setSymbolStatus(
-                        stateIndex,
-                        "DB",
-                        "DB保存を再試行"
-                    );
-                }
-
-                this.database.lastDatabaseMessage = "DB保存失敗、再接続待ち";
-                this.database.releaseDatabase(false);
-                this.database.nextDatabaseRetryTime =
-                    localTime + this.settings.databaseRetrySeconds;
-
-                return;
-            }
-
-            queueItem.observationSaved = true;
-
-            int stateIndex = this.symbols.findSymbolIndex(queueItem.symbolName);
-            bool isExistingRun =
-                queueItem.snapshot.observation.runId != expectedRunId;
-            string savedMessage = "DB保存完了";
-
-            if (isExistingRun) {
-                savedMessage = "既存の観測を保持（保存済み）";
-                this.logger.info(
-                    __FUNCTION__,
-                    StringFormat(
-                        "Existing observation from another run is retained. symbol=%s anchor=%s currentRunId=%I64d existingRunId=%I64d",
-                        queueItem.symbolName,
-                        this.formatDateTime(queueItem.anchorBarTime),
-                        expectedRunId,
-                        queueItem.snapshot.observation.runId
-                    )
-                );
-            }
-
-            if (stateIndex >= 0) {
-                if (this.symbols.symbolQueuedCounts[stateIndex] > 0) {
-                    this.symbols.symbolQueuedCounts[stateIndex]--;
-                }
-
-                this.symbols.lastSavedH1BarTimes[stateIndex] =
-                    queueItem.anchorBarTime;
-                this.symbols.symbolRetryCounts[stateIndex] = 0;
-
-                if (this.symbols.symbolQueuedCounts[stateIndex] > 0) {
-                    this.symbols.setSymbolStatus(
-                        stateIndex,
-                        "DB",
-                        "後続Snapshotを保存待ち"
-                    );
-                } else {
-                    this.symbols.setSymbolStatus(
-                        stateIndex,
-                        "OK",
-                        savedMessage
-                    );
-                }
-            }
-
-            this.totalSavedCount++;
-            this.lastDatabaseSaveServerTime = TimeCurrent();
-            this.database.nextDatabaseRetryTime = 0;
-            if (this.retainCorrectionSnapshot(queueItem)) {
-                this.snapshotQueue.Detach(0);
-            } else {
-                this.snapshotQueue.Delete(0);
-            }
-        }
-    }
-
-    /**
-     * 保存済みの元観測と固定補正を専用FIFOへ引き継ぐ。失敗しても通常観測は保存済み。
-     * @return 所有権を引き継いだ場合true。falseの場合は呼出元が解放する。
-     */
-    bool retainCorrectionSnapshot(H1ElliotObservationQueueItem *fromItem) {
-        if (fromItem.correction == NULL) {
-            return false;
-        }
-
-        if (fromItem.snapshot.observation.runId != this.database.databaseRun.id) {
-            this.status.correction.skipped++;
-            return false;
-        }
-
-        if (this.correctionQueue.Total() < this.settings.queueCapacity && this.correctionQueue.Add(fromItem)) {
-            return true;
-        }
-
-        this.correctionDroppedCount++;
-        this.logger.error(__FUNCTION__, StringFormat(
-            "Correction queue unavailable; new correction discarded, original saved. symbol=%s bar=%s observationId=%I64d queued=%d dropped=%d",
-            fromItem.symbolName, this.formatDateTime(fromItem.anchorBarTime), fromItem.snapshot.observation.id,
-            this.correctionQueue.Total(), this.correctionDroppedCount
-        ));
-
-        return false;
-    }
-
-    /**
      * 通常観測の保存後に補正だけを再試行する。照合失敗も通常FIFOへ戻さない。
      * 復旧時は1巡回28件までとし、残りは次回へ持ち越す。
      */
     void drainCorrectionQueue() {
-        if (this.correctionQueue.Total() == 0 || !this.database.databaseReady
+        if (this.writer.correctionQueue.Total() == 0 || !this.database.databaseReady
                 || this.database.observationPersistenceService == NULL) {
             return;
         }
@@ -1552,18 +1388,18 @@ private:
         }
 
         int processed = 0;
-        while (this.correctionQueue.Total() > 0 && processed < 28) {
-            H1ElliotObservationQueueItem *queueItem = this.correctionQueue.At(0);
+        while (this.writer.correctionQueue.Total() > 0 && processed < 28) {
+            H1ElliotObservationQueueItem *queueItem = this.writer.correctionQueue.At(0);
             processed++;
             if (queueItem == NULL) {
-                this.correctionQueue.Delete(0);
+                this.writer.correctionQueue.Delete(0);
                 continue;
             }
 
             if (queueItem.snapshot.observation.runId != this.database.databaseRun.id) {
                 this.status.correction.skipped++;
                 this.logger.error(__FUNCTION__, "Correction run changed; frozen correction is not attached");
-                this.correctionQueue.Delete(0);
+                this.writer.correctionQueue.Delete(0);
                 continue;
             }
 
@@ -1582,7 +1418,7 @@ private:
                 if (snapshotMatch == 0) {
                     this.status.correction.skipped++;
                     this.logger.info(__FUNCTION__, "Stored observation differs from captured analysis; correction is not attached");
-                    this.correctionQueue.Delete(0);
+                    this.writer.correctionQueue.Delete(0);
                     continue;
                 }
 
@@ -1604,7 +1440,7 @@ private:
             this.status.correction.saved++;
             this.status.correction.waitReason = "";
             this.nextCorrectionRetryTime = 0;
-            this.correctionQueue.Delete(0);
+            this.writer.correctionQueue.Delete(0);
         }
     }
 
@@ -1689,21 +1525,21 @@ private:
                 );
         }
 
-        if (this.lastDatabaseSaveServerTime > 0) {
+        if (this.writer.lastDatabaseSaveServerTime > 0) {
             this.status.lastSavedJapanTime =
                 TimeJapanUtil::getJapanTime(
-                    this.lastDatabaseSaveServerTime
+                    this.writer.lastDatabaseSaveServerTime
                 );
         }
         ObservationStatusBuilder::refreshSymbols(
             this.status, this.symbols, this.history, this.testerGate.isPersistenceAllowed()
         );
-        this.status.queueSize = this.snapshotQueue.Total();
+        this.status.queueSize = this.writer.pendingCount();
         this.status.queueCapacity = this.settings.queueCapacity;
         this.status.correction.enabled = this.correctionCapture.isEnabled();
-        this.status.correction.queued = this.correctionQueue.Total();
+        this.status.correction.queued = this.writer.correctionQueue.Total();
         this.status.correction.capacity = this.settings.queueCapacity;
-        this.status.correction.dropped = this.correctionDroppedCount;
+        this.status.correction.dropped = this.writer.correctionDroppedCount;
         if (this.status.correction.queued == 0) {
             this.status.correction.waitReason = "";
         } else if (!this.database.databaseReady) {
