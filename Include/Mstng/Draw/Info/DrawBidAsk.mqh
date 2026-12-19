@@ -23,6 +23,7 @@ public:
      */
     DrawBidAsk() {
         this.lastBidAskLabelCheckTick = 0;
+        this.nextBidAskLabelCheckIndex = 0;
         this.bidAskTextValuesValid = false;
 
         for (int i = 0; i < 6; i++) {
@@ -44,7 +45,7 @@ public:
     /**
      * 市場コンテキストを使用してBid、Askおよびスプレッドを描画する。
      *
-     * ラベルの存在は未準備時と1秒経過後の描画時だけ確認する。
+     * 未準備のラベルは直ちに、準備済みのラベルは1秒以上の間隔で1件ずつ順番に確認する。
      * 価格・色は描画呼び出しごとに変更を反映する。
      * 同じ銘柄・小数桁数・数値では、反映済みラベルの文字を再利用する。
      *
@@ -60,10 +61,12 @@ public:
 
         const ulong labelCheckIntervalMilliseconds = 1000;
         ulong currentTick = GetTickCount64();
-        bool checkLabelExistence =
-            currentTick - this.lastBidAskLabelCheckTick >= labelCheckIntervalMilliseconds;
-        if (checkLabelExistence) {
+        int checkIndex = -1;
+        if (currentTick < this.lastBidAskLabelCheckTick
+                || currentTick - this.lastBidAskLabelCheckTick >= labelCheckIntervalMilliseconds) {
             this.lastBidAskLabelCheckTick = currentTick;
+            checkIndex = this.nextBidAskLabelCheckIndex;
+            this.nextBidAskLabelCheckIndex = (checkIndex + 1) % 6;
         }
 
         MqlTick tick;
@@ -80,7 +83,6 @@ public:
             fromTiming.tickUs = GetMicrosecondCount() - tickStart;
         }
 
-
         if (isSuccess) {
             spread = RateUtil::getDiffPips(tick.bid, tick.ask, fromMarketContext);
         }
@@ -95,9 +97,9 @@ public:
             text = this.getBidAskValueText(0, tick.ask, digits, canReuseTextValues, fromTiming);
         }
 
-        this.updateBidAskLabel(3, "AskTitle", "A:", 0, 116, clrAqua, checkLabelExistence, fromTiming);
+        this.updateBidAskLabel(3, "AskTitle", "A:", 0, 116, clrAqua, checkIndex, fromTiming);
         this.updateBidAskLabel(0, "Ask", text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 116, clrAqua, checkLabelExistence, fromTiming, ANCHOR_RIGHT_UPPER);
+            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 116, clrAqua, checkIndex, fromTiming, ANCHOR_RIGHT_UPPER);
 
         text = "";
 
@@ -105,9 +107,9 @@ public:
             text = this.getBidAskValueText(1, tick.bid, digits, canReuseTextValues, fromTiming);
         }
 
-        this.updateBidAskLabel(4, "BidTitle", "B:", 0, 146, clrHotPink, checkLabelExistence, fromTiming);
+        this.updateBidAskLabel(4, "BidTitle", "B:", 0, 146, clrHotPink, checkIndex, fromTiming);
         this.updateBidAskLabel(1, "Bid", text,
-            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 146, clrHotPink, checkLabelExistence, fromTiming, ANCHOR_RIGHT_UPPER);
+            DrawZigZagElliotInfoLayout::getPriceValueRightOffset(), 146, clrHotPink, checkIndex, fromTiming, ANCHOR_RIGHT_UPPER);
 
         text = "";
         color spreadColor = clrSilver;
@@ -120,9 +122,9 @@ public:
         }
 
         this.updateBidAskLabel(5, "SpreadTitle", "S:",
-            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 116, spreadColor, checkLabelExistence, fromTiming);
+            DrawZigZagElliotInfoLayout::getSecondaryTitleLeftOffset(), 116, spreadColor, checkIndex, fromTiming);
         this.updateBidAskLabel(2, "Spread", text,
-            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, checkLabelExistence, fromTiming);
+            DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, checkIndex, fromTiming);
 
         this.bidAskTextValuesValid = isSuccess;
         if (isSuccess) {
@@ -144,8 +146,11 @@ private:
     /** Ask・Bid・Spreadラベルの初期設定および文字・色反映が成功した場合true。 */
     bool bidAskLabelReady[6];
 
-    /** レートラベル6件の存在を定期確認した最後の単調増加時刻。単位: ミリ秒。 */
+    /** 最後にレートラベルを定期確認した時刻（ミリ秒）。 */
     ulong lastBidAskLabelCheckTick;
+
+    /** 次回の定期確認対象。値3件、項目名3件を巡回する。 */
+    int nextBidAskLabelCheckIndex;
 
     /** Ask・Bid・Spreadラベルへ最後に反映した文字。 */
     string bidAskLabelTexts[6];
@@ -209,7 +214,7 @@ private:
      * @param fromX 情報欄左端からのX位置
      * @param fromY Y座標
      * @param fromColor 表示色
-     * @param fromCheckExistence 定期的な存在確認を行う場合true。
+     * @param fromCheckIndex 定期確認するラベル番号。対象なしの場合は-1。
      * @param fromTiming 単独描画の計測先。
      * @param fromAnchor 左揃え・右揃えの基準点
      */
@@ -220,13 +225,13 @@ private:
         int fromX,
         int fromY,
         color fromColor,
-        bool fromCheckExistence,
+        int fromCheckIndex,
         BidAskDrawTiming *fromTiming,
         ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER
     ) {
         string objectName = Constant::PREFIX + fromObjectName;
 
-        if (!this.bidAskLabelReady[fromIndex] || fromCheckExistence) {
+        if (!this.bidAskLabelReady[fromIndex] || fromCheckIndex == fromIndex) {
             ulong start = 0;
             if (fromTiming != NULL) {
                 start = GetMicrosecondCount();

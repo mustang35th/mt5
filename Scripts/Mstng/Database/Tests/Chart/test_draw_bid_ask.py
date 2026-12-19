@@ -78,7 +78,7 @@ public class Fixture : DrawBidAsk {
   ulong before=micros;draw(market,300,"font");Check(micros==before,"disabled timing");
   Check(findCalls==6 && writes==0 && formats==3,"unchanged");
   labels.Remove("PBid");now=2000;draw(market,300,"font");
-  Check(labels["PBid"]=="100.00" && findCalls==12,"periodic repair");
+  Check(labels["PBid"]=="100.00" && findCalls==7,"periodic repair");
   failAsk=true;ask=106;draw(market,300,"font");
   Check(labels["PAsk"]=="105.00" && colors["PSpread"]==clrOrange && colors["PSpreadTitle"]==clrOrange,"failed write");
   failAsk=false;draw(market,300,"font");Check(labels["PAsk"]=="106.00","retry");
@@ -88,6 +88,16 @@ public class Fixture : DrawBidAsk {
   Check(labels["PAsk"]=="" && labels["PBid"]=="" && labels["PSpread"]=="","missing tick");
   available=true;invalidate();draw(market,310,"font");
   Check(positions["PBid"]==290 && labels["PBid"]=="100.000","restore");
+  int previous=findCalls;writes=0;
+  for(int i=0;i<600;i++){now+=100;draw(market,310,"font");}
+  Check(findCalls-previous==60 && writes==0,"one check per second");
+  labels.Clear();
+  for(int i=1;i<=6;i++){
+   previous=findCalls;now+=1000;draw(market,310,"font");
+   Check(findCalls==previous+1 && labels.Count==i,"round robin repair");
+  }
+  previous=findCalls;now+=60000;draw(market,310,"font");
+  Check(findCalls==previous+1,"no catch-up burst");
   return "PASS";
  }
 }"""
