@@ -254,7 +254,7 @@ private:
      * 60秒未満での期限切れは順位差の対象M5枠が変わった場合だけ発生する。
      */
     string m1ExpiryReason() {
-        datetime deadline = this.m1Bar + 60;
+        datetime deadline = ElliotBarDecision::m1Deadline(this.m1Bar);
         if (this.decisionTime < deadline) {
             return "M5枠変更";
         }

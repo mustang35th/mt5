@@ -31,6 +31,13 @@ public:
     }
 
     /**
+     * 前倒し・分析完了時の判定・期限切れ診断で共通のM1期限を返す。
+     */
+    static datetime m1Deadline(const datetime fromBar) {
+        return fromBar + 60;
+    }
+
+    /**
      * 次回分析の予定が判定期限以降になる場合だけ、期限内の新しいM1足を前倒しする。
      */
     static bool wouldMissM1Deadline(const datetime fromBar, const ulong fromDelayMs) {
@@ -96,13 +103,6 @@ private:
         }
 
         return updateNewBar;
-    }
-
-    /**
-     * 前倒しと分析完了時の判定で共通のM1期限を返す。
-     */
-    static datetime m1Deadline(const datetime fromBar) {
-        return fromBar + 60;
     }
 
     /**

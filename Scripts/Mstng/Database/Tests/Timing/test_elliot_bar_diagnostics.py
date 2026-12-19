@@ -14,6 +14,7 @@ from Timing.test_zigzag_elliot_event_timing import API, event_timing_fixture
 
 def fixture():
     controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
+    decision = (DIRECTORY / "Analysis/ElliotBarDecision.mqh").read_text(encoding="utf-8-sig")
     body = csharp_class(DIRECTORY / "Timing/ElliotBarDiagnostics.mqh", "ElliotBarDiagnostics")
     body = body.replace("Logger &", "Logger ").replace("datetime &fromTimes[]", "long[] fromTimes")
     body = body.replace("datetime ", "long ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
@@ -26,6 +27,7 @@ def fixture():
 public class ElliotBarDecision {
  public static long now;
  public static long serverNow(){return now;}
+ public static long m1Deadline(long fromBar){""" + method(decision, "m1Deadline") + r"""}
 }
 public class Logger {
  public System.Collections.Generic.List<string> lines=new System.Collections.Generic.List<string>();
@@ -129,7 +131,7 @@ public class Fixture:Api {
    string reason=wait==updateRankRefreshWaiting?"更新待ち後":wait==updateRankDataWaiting?"順位待ち後":wait==updateCorrectionWaiting?"補正待ち後":"分析開始後";
    Check(lines[lines.Count-1].Contains("expiryReason="+reason),reason);
   }
-  barDiagnostics.recordM1Time(3240,3241);result(3180,3240,updateRankExpired);
+  barDiagnostics.recordM1Time(3240,3299);result(3180,3240,updateRankExpired);
   Check(lines[lines.Count-1].Contains("expiryReason=M5枠変更"),"M5 window expiry");
   barDiagnostics.recordFallback(3300,250,"waiting",logger,true);
   Check(lines[lines.Count-1]=="CALCULATE_FALLBACK currentSrv=3300 gapMs=250 state=waiting reason=M1_DEADLINE",
