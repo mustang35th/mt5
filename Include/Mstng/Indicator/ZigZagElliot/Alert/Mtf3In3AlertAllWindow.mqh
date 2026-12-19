@@ -9,6 +9,7 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -178,7 +179,7 @@ public:
             Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
 
             if (state == NULL
-                    || !this.isSymbolAnchorReady(
+                    || !Mtf3In3AlertReadiness::isSymbolAnchorReady(
                         state.symbolName,
                         fromH1BarTime,
                         actualDecisionTime
@@ -285,36 +286,6 @@ public:
         }
 
         return fromDecisionTime < fromH1BarTime + h1Seconds;
-    }
-
-    /**
-     * Checks one symbol for the anchored H1 and a current-H1 tick.
-     *
-     * @param fromSymbolName Broker symbol name.
-     * @param fromH1BarTime Expected H1 open.
-     * @param fromDecisionTime Actual common decision time.
-     * @return True when the symbol has reached the common H1 without a future tick.
-     */
-    bool isSymbolAnchorReady(
-        const string fromSymbolName,
-        const datetime fromH1BarTime,
-        const datetime fromDecisionTime
-    ) {
-        if (fromSymbolName == ""
-                || iTime(fromSymbolName, PERIOD_H1, 0)
-                    != fromH1BarTime) {
-            return false;
-        }
-
-        MqlTick tick;
-        ZeroMemory(tick);
-
-        if (!SymbolInfoTick(fromSymbolName, tick)) {
-            return false;
-        }
-
-        return tick.time >= fromH1BarTime
-            && tick.time <= fromDecisionTime;
     }
 
     /**

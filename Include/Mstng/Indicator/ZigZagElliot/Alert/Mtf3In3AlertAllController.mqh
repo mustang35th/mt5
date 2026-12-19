@@ -23,6 +23,7 @@
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllWindow.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -297,7 +298,8 @@ public:
             return false;
         }
 
-        if (!this.isBatchReady(
+        if (!Mtf3In3AlertReadiness::isBatchReady(
+                this.symbolStates,
                 fromElliotAllList,
                 fromH1BarTime,
                 decisionTime
@@ -336,13 +338,14 @@ public:
             ElliotAll *elliotAll = NULL;
 
             if (state != NULL) {
-                elliotAll = this.findElliotAll(
+                elliotAll = Mtf3In3AlertReadiness::findElliotAll(
                     fromElliotAllList,
                     state.symbolName
                 );
             }
 
-            if (!this.isSymbolStateReady(
+            if (!Mtf3In3AlertReadiness::isSymbolStateReady(
+                    this.window.lastCompletedH1BarTime,
                     state,
                     elliotAll,
                     fromH1BarTime,
@@ -375,7 +378,7 @@ public:
             if (TimeCurrent() != decisionTime
                     || elliotAll.tradeTimeInfo.serverTime
                         != decisionTime
-                    || !this.window.isSymbolAnchorReady(
+                    || !Mtf3In3AlertReadiness::isSymbolAnchorReady(
                         state.symbolName,
                         fromH1BarTime,
                         decisionTime
@@ -417,7 +420,7 @@ public:
                         != decisionTime
                     || state.pendingSnapshot.alert.currentBarTime
                         != fromH1BarTime
-                    || !this.window.isSymbolAnchorReady(
+                    || !Mtf3In3AlertReadiness::isSymbolAnchorReady(
                         state.symbolName,
                         fromH1BarTime,
                         decisionTime
@@ -602,168 +605,6 @@ private:
         }
 
         return fromResult;
-    }
-
-    /**
-     * Checks that the List batch has one successful result per state.
-     *
-     * @param fromElliotAllList List analysis batch.
-     * @param fromH1BarTime Expected H1 open.
-     * @param fromDecisionTime Actual common decision time.
-     * @return True when all 28 results are usable at the common H1.
-     */
-    bool isBatchReady(
-        ElliotAllList *fromElliotAllList,
-        const datetime fromH1BarTime,
-        const datetime fromDecisionTime
-    ) {
-        if (fromElliotAllList == NULL
-                || fromElliotAllList.targetCount
-                    != Mtf3In3AlertAllSettings::requiredTargetSymbolCount
-                || fromElliotAllList.elliotAllList.Total()
-                    != Mtf3In3AlertAllSettings::requiredTargetSymbolCount) {
-            return false;
-        }
-
-        for (int i = 0; i < this.symbolStates.Total(); i++) {
-            Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
-
-            if (state == NULL) {
-                return false;
-            }
-
-            ElliotAll *elliotAll = this.findElliotAll(
-                fromElliotAllList,
-                state.symbolName
-            );
-
-            if (elliotAll == NULL
-                    || !elliotAll.isAnalysisSucceeded
-                    || elliotAll.marketContext.timeFrame != PERIOD_H1
-                    || !this.areAlertElliotsReady(elliotAll)
-                    || elliotAll.tradeTimeInfo.serverTime
-                        != fromDecisionTime
-                    || !this.window.isSymbolAnchorReady(
-                        state.symbolName,
-                        fromH1BarTime,
-                        fromDecisionTime
-                    )) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Checks Elliott objects dereferenced by the H1 MTF_3in3 engine.
-     *
-     * @param fromElliotAll Reused List analysis.
-     * @return True when MN1 through H1 and two current points are available.
-     */
-    bool areAlertElliotsReady(ElliotAll *fromElliotAll) {
-        if (fromElliotAll == NULL
-                || fromElliotAll.elliotCurrent == NULL
-                || fromElliotAll.elliotCurrent.getLatestPoint2()
-                    == NULL) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1,
-            PERIOD_W1,
-            PERIOD_D1,
-            PERIOD_H4,
-            PERIOD_H1
-        };
-
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromElliotAll.getElliot(timeFrames[i]);
-
-            if (elliot == NULL
-                    || elliot.getLatestWave() == NULL
-                    || elliot.getLatestPoint() == NULL) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Checks per-symbol continuity immediately before EA evaluation.
-     *
-     * @param fromState Per-symbol state.
-     * @param fromElliotAll Reused List analysis.
-     * @param fromH1BarTime Expected H1 open.
-     * @param fromDecisionTime Actual common decision time.
-     * @return True when the state can be advanced once.
-     */
-    bool isSymbolStateReady(
-        Mtf3In3AlertSymbolState *fromState,
-        ElliotAll *fromElliotAll,
-        const datetime fromH1BarTime,
-        const datetime fromDecisionTime
-    ) {
-        if (fromState == NULL
-                || fromState.expertAdvisor == NULL
-                || fromState.signalCount == NULL
-                || fromElliotAll == NULL
-                || fromState.hasPendingSnapshot
-                || fromState.lastEvaluatedH1BarTime
-                    == fromH1BarTime
-                || fromState.lastEvaluatedH1BarTime
-                    > fromH1BarTime) {
-            return false;
-        }
-
-        if (this.window.lastCompletedH1BarTime == 0) {
-            if (fromState.lastEvaluatedH1BarTime != 0) {
-                return false;
-            }
-        } else if (fromState.lastEvaluatedH1BarTime
-                != this.window.lastCompletedH1BarTime) {
-            return false;
-        }
-
-        return fromElliotAll.tradeTimeInfo.serverTime
-                == fromDecisionTime
-            && this.window.isSymbolAnchorReady(
-                fromState.symbolName,
-                fromH1BarTime,
-                fromDecisionTime
-            );
-    }
-
-    /**
-     * Finds one symbol result in the reused List batch.
-     *
-     * @param fromElliotAllList List analysis batch.
-     * @param fromSymbolName Broker symbol name.
-     * @return Matching result, or NULL.
-     */
-    ElliotAll *findElliotAll(
-        ElliotAllList *fromElliotAllList,
-        const string fromSymbolName
-    ) {
-        if (fromElliotAllList == NULL) {
-            return NULL;
-        }
-
-        int total = fromElliotAllList.elliotAllList.Total();
-
-        for (int i = 0; i < total; i++) {
-            ElliotAll *elliotAll =
-                fromElliotAllList.elliotAllList.At(i);
-
-            if (elliotAll != NULL
-                    && elliotAll.marketContext.symbolName
-                        == fromSymbolName) {
-                return elliotAll;
-            }
-        }
-
-        return NULL;
     }
 
     /**
