@@ -28,6 +28,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSnapshotWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationStatusBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolProcessor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterPreflight.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterProgress.mqh>
@@ -219,6 +220,9 @@ public:
             this.observationProfile, this.symbols, this.logger,
             this.testerMode && !this.testerGate.isTesterSaveWindowEnabled()
         );
+        this.processor.configure(
+            this.observationProfile, this.symbols, this.boundary, this.history, this.cycleTiming, this.logger
+        );
         this.snapshotBuilder.configure(
             this.observationProfile, this.symbols, this.cycleTiming, this.oscillatorHandleManager,
             this.correctionCapture, this.logger, this.settings.timerSeconds
@@ -362,6 +366,9 @@ public:
     }
 
 private:
+    /** 通貨ごとの観測準備 */
+    ObservationSymbolProcessor processor;
+
     /** 観測足の切替と欠損集計 */
     ObservationBarBoundary boundary;
 
@@ -592,7 +599,7 @@ private:
                 && !this.testerGate.isOpen()) {
             if (ObservationTesterPreflight::preparePreflight(
                     this.symbols, fromIndex, currentH1BarTime, this.testerGate.getStartTime(),
-                    this.isAnalysisSeriesReady(fromIndex)
+                    this.processor.isAnalysisSeriesReady(fromIndex)
                 )) {
                 this.capturePendingObservation(fromIndex, true);
             }
@@ -602,29 +609,9 @@ private:
 
         if (this.testerMode
                 && !this.symbols.analysisReadyFlags[fromIndex]) {
-            datetime previousDetectedH1BarTime =
-                this.symbols.lastDetectedH1BarTimes[fromIndex];
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = currentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-
-            if (previousDetectedH1BarTime == currentH1BarTime) {
-                return;
+            if (this.processor.prepareInitialTester(fromIndex, currentH1BarTime)) {
+                this.capturePendingObservation(fromIndex);
             }
-
-            if (!this.isAnalysisSeriesReady(fromIndex)) {
-                this.symbols.symbolRetryCounts[fromIndex]++;
-                this.symbols.setSymbolStatus(
-                    fromIndex,
-                    "RETRY",
-                    "TESTER履歴を準備中"
-                );
-                return;
-            }
-
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = currentH1BarTime;
-            this.symbols.symbolRetryCounts[fromIndex] = 0;
-
-            this.capturePendingObservation(fromIndex);
 
             return;
         }
@@ -634,51 +621,7 @@ private:
             || this.symbols.analysisReadyFlags[fromIndex];
         if (!this.testerMode
                 && !this.symbols.analysisReadyFlags[fromIndex]) {
-            if (!this.isAnalysisSeriesReady(fromIndex)) {
-                this.symbols.symbolRetryCounts[fromIndex]++;
-                this.symbols.setSymbolStatus(
-                    fromIndex,
-                    "RETRY",
-                    "LIVE履歴を準備中"
-                );
-
-                return;
-            }
-
-            ResetLastError();
-            currentH1BarTime = iTime(
-                symbolName,
-                this.observationProfile.getAnchorTimeFrame(),
-                0
-            );
-
-            if (currentH1BarTime <= 0) {
-                this.symbols.currentH1BarTimes[fromIndex] = 0;
-                this.symbols.symbolRetryCounts[fromIndex]++;
-                this.symbols.setSymbolStatus(
-                    fromIndex,
-                    "RETRY",
-                    "H1系列を取得待ち"
-                );
-
-                return;
-            }
-
-            this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime);
-            this.symbols.currentH1BarTimes[fromIndex] = currentH1BarTime;
-            if (currentH1BarTime > this.symbols.currentBatchH1BarTime) {
-                this.symbols.currentBatchH1BarTime = currentH1BarTime;
-            }
-
-            this.symbols.analysisReadyFlags[fromIndex] = true;
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = currentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-            this.symbols.symbolRetryCounts[fromIndex] = 0;
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "BASE",
-                "準備完了後の現在H1をbaselineに設定"
-            );
+            this.processor.prepareLiveBaseline(fromIndex);
 
             return;
         }
@@ -754,7 +697,7 @@ private:
             return;
         }
 
-        if (!this.isAnalysisSeriesReady(fromIndex)) {
+        if (!this.processor.isAnalysisSeriesReady(fromIndex)) {
             this.symbols.symbolRetryCounts[fromIndex]++;
             this.symbols.setSymbolStatus(
                 fromIndex,
@@ -811,16 +754,7 @@ private:
      * @param fromIndex 対象通貨インデックス
      */
     void warmUpSymbol(const int fromIndex) {
-        this.isAnalysisSeriesReady(fromIndex);
-    }
-
-    /**
-     * 対象通貨の履歴を確認し、M5だけに不足通知と計測を適用する。
-     */
-    bool isAnalysisSeriesReady(const int fromIndex) {
-        return this.history.isAnalysisSeriesReady(
-            fromIndex, this.symbols.symbolNames[fromIndex], this.cycleTiming, this.logger
-        );
+        this.processor.isAnalysisSeriesReady(fromIndex);
     }
 
     /**

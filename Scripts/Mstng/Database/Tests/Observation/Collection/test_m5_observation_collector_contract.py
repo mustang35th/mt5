@@ -35,6 +35,8 @@ def execute_startup_scenario(source, *, period, steps, tester=False, save_start=
     """Run real branch/assignment code, replacing only MQL local declarations."""
     methods = {}
     for name, signature in (
+        ("prepareInitialTester", "bool prepareInitialTester("),
+        ("prepareLiveBaseline", "void prepareLiveBaseline("),
         ("preparePreflight", "bool preparePreflight("),
         ("markCaptured", "void markCaptured("),
         ("processSymbol", "void processSymbol("),
@@ -114,6 +116,9 @@ controller.preparePreflight = new Function(
     scenario.methods.preparePreflight,
 );
 controller.markCaptured = new Function('fromIndex', 'fromBarTime', scenario.methods.markCaptured);
+controller.processor = controller;
+controller.prepareInitialTester = new Function('fromIndex', 'fromBarTime', scenario.methods.prepareInitialTester);
+controller.prepareLiveBaseline = new Function('fromIndex', scenario.methods.prepareLiveBaseline);
 controller.boundary = controller;
 controller.symbols = controller;
 controller.testerGate = controller;
@@ -166,6 +171,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolProcessor.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterPreflight.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationBarBoundary.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh")
@@ -253,7 +259,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         decision = body(self.process, "if (ObservationTesterPreflight::preparePreflight(")
         self.assertIn("this.capturePendingObservation(fromIndex, true)", decision)
         self.assertIn("this.symbols, fromIndex, currentH1BarTime, this.testerGate.getStartTime(),", self.process)
-        self.assertIn("this.isAnalysisSeriesReady(fromIndex)", self.process)
+        self.assertIn("this.processor.isAnalysisSeriesReady(fromIndex)", self.process)
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
         self.assertNotIn("this.writer.enqueue(", preflight)
 
@@ -308,8 +314,12 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_initial_tester_retry_is_per_symbol_and_once_per_bar(self):
         initial = self.process.split("if (this.testerMode", 1)[1].split("if (!this.testerMode", 1)[0]
         self.assertIn("!this.symbols.analysisReadyFlags[fromIndex]", initial)
-        self.assertLess(initial.index("previousDetectedH1BarTime == currentH1BarTime"),
-                        initial.index("this.capturePendingObservation(fromIndex)"))
+        ready = body(initial, "if (this.processor.prepareInitialTester(fromIndex, currentH1BarTime))")
+        self.assertIn("this.capturePendingObservation(fromIndex)", ready)
+        initial = body(self.source, "bool prepareInitialTester(")
+        self.assertLess(initial.index("previousDetectedH1BarTime == fromBarTime"),
+                        initial.index("this.isAnalysisSeriesReady(fromIndex)"))
+        self.assertTrue(initial.rstrip().endswith("return true;"))
         self.assertNotIn("getReadyCount()", initial)
         self.assertNotIn("lastSavedH1BarTimes", initial)
 
@@ -324,7 +334,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_initial_detection_precedes_all_readiness_and_analysis(self):
         self.assertLess(self.process.index("this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime)"),
-                        self.process.index("this.isAnalysisSeriesReady(fromIndex)"))
+                        self.process.index("this.processor.isAnalysisSeriesReady(fromIndex)"))
         detection = body(self.source, "void observeCaptureBoundary(")
         self.assertLess(detection.index("== fromBarTime"), detection.index("GetTickCount64()"))
         self.assertIn("this.symbols.captureAnalysisAttempts[fromIndex] = 0", detection)
@@ -333,7 +343,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_attempts_only_count_real_observation_analysis(self):
         self.assertEqual(self.source.count("this.symbols.captureAnalysisAttempts[fromIndex]++"), 1)
         self.assertRegex(self.analyze, r"if \(!fromDiscard\)\s*\{\s*this.symbols.captureAnalysisAttempts\[fromIndex\]\+\+;")
-        self.assertLess(self.capture.index("this.isAnalysisSeriesReady(fromIndex)"),
+        self.assertLess(self.capture.index("this.processor.isAnalysisSeriesReady(fromIndex)"),
                         self.capture.index("this.snapshotBuilder.build("))
         self.assertLess(self.analyze.index("SymbolInfoTick(symbolName, quoteTick)"),
                         self.analyze.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
@@ -378,7 +388,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_capture_source_is_required_only_for_persisted_observations(self):
         self.assertIn("if (!fromDiscard && !this.database.prepareCaptureSource(fromIndex))", self.capture)
         self.assertLess(self.capture.index("this.database.prepareCaptureSource("),
-                        self.capture.index("this.isAnalysisSeriesReady("))
+                        self.capture.index("this.processor.isAnalysisSeriesReady("))
         source = body(self.source, "bool prepareCaptureSource(")
         self.assertIn("this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER)", source)
         self.assertIn("AccountInfoInteger(ACCOUNT_LOGIN)", body(source, "if (this.observationProfile.isM5())"))
@@ -448,7 +458,11 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("symbolCaptureMetricsBarTimes[28]", status)
 
     def test_live_readiness_transition_does_not_count_preparation_as_gap(self):
-        startup = body(self.process, "if (!this.testerMode")
+        live = body(self.process, "if (!this.testerMode")
+        self.assertIn("this.processor.prepareLiveBaseline(fromIndex)", live)
+        self.assertNotIn("capturePendingObservation", live)
+        self.assertTrue(live.rstrip().endswith("return;"))
+        startup = body(self.source, "void prepareLiveBaseline(")
         unavailable = body(startup, "if (!this.isAnalysisSeriesReady(fromIndex))")
         self.assertTrue(unavailable.rstrip().endswith("return;"))
         self.assertNotIn("lastDetectedH1BarTimes", unavailable)
@@ -461,7 +475,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0", startup)
         self.assertNotIn("handleNewBoundary", startup)
         self.assertNotIn("capturePendingObservation", startup)
-        self.assertTrue(startup.rstrip().endswith("return;"))
+        self.assertIn('"BASE"', startup)
         self.assertIn("this.boundary.handleNewBoundary(fromIndex, currentH1BarTime, countPreviousGaps)", self.process)
         boundary = body(self.source, "void handleNewBoundary(")
         self.assertIn("if (fromCountGaps && skippedBarCount > 0)", boundary)

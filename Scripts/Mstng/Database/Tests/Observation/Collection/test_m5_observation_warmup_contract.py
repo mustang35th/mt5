@@ -460,7 +460,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         self.assertEqual(missing.count("this.warmUpSymbol(fromIndex)"), 1)
         self.assertLess(missing.index("this.warmUpSymbol(fromIndex)"), missing.index("return;"))
         warmup = body(self.source, "void warmUpSymbol(")
-        self.assertIn("this.isAnalysisSeriesReady(fromIndex)", warmup)
+        self.assertIn("this.processor.isAnalysisSeriesReady(fromIndex)", warmup)
         self.assertNotIn("CopyRates(", warmup)
         readiness = body(self.preparation, "bool isAnalysisSeriesReady(")
         self.assertIn("return this.isM5AnalysisSeriesReady(fromIndex, fromSymbol, fromTiming, fromLogger)", readiness)
