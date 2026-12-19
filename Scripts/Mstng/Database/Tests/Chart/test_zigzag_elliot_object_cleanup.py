@@ -148,7 +148,7 @@ public class Fixture {
  void EventKillTimer(){actual.Add("timer");}
  void release(string name){actual.Add(name);}
  void cleanupOrphanedObjects(){actual.Add("cleanup");}
- void resetRuntimeState(){}
+ void resetRuntimeState(int interval){analysisSchedule.reset(interval);}
 ''' + fields + methods + r'''
  public string Run(){
   for(int mask=0;mask<128;mask++){

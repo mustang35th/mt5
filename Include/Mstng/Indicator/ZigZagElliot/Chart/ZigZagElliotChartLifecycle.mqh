@@ -44,14 +44,28 @@ protected:
     ZigZagElliotObjectCleanup savedObjectCleanup;
 
     /**
+     * 初回の解放処理を安全に呼び出せるように参照と分析状態を初期化する。
+     */
+    void initializeDefaults() {
+        this.currencyStrengthController = NULL;
+        this.elliotPanel = NULL;
+        this.savedObjectCleanup.reset();
+        this.analysisController = NULL;
+        this.chartController = NULL;
+        this.alertController = NULL;
+        this.timerMode = true;
+        this.resetRuntimeState(ZZE_DEFAULT_ANALYSIS_SECONDS);
+        this.historyReadiness.reset();
+    }
+
+    /**
      * 設定を受け取った後に実行モード、テスター進捗、分析間隔とログを初期化する。
      */
     void initializeRuntime() {
         this.timerMode = !Util::isStrategyTester();
         this.testerProgress.reset(!this.timerMode, GetTickCount64(),
             this.config.mtf3In3AlertTesterSaveStartTime, this.config.mtf3In3AlertDatabaseEnabled);
-        this.analysisSchedule.reset(ZZE_DEFAULT_ANALYSIS_SECONDS);
-        this.resetRuntimeState();
+        this.resetRuntimeState(ZZE_DEFAULT_ANALYSIS_SECONDS);
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(this.marketContext);
     }
@@ -129,9 +143,11 @@ protected:
 
     /**
      * 生成・初期化・終了時に共通する診断と判定の実行状態を初期化する。
-     * 分析間隔と履歴準備は呼び出し元ごとに設定する。
+     * 生成・初期化時は既定の間隔、終了時は適用中の間隔で予約を解除する。
+     * 履歴準備のリセットは生成・終了時だけ呼び出し元で行う。
      */
-    void resetRuntimeState() {
+    void resetRuntimeState(const int fromIntervalSeconds) {
+        this.analysisSchedule.reset(fromIntervalSeconds);
         this.updateTimingStats.reset();
         this.timingDiagnostics.reset();
         this.eventTiming.reset();

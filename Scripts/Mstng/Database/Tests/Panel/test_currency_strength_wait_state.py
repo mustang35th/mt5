@@ -182,18 +182,22 @@ class CurrencyStrengthWaitStateTests(unittest.TestCase):
         for state in ('updateTimingStats', 'timingDiagnostics', 'eventTiming', 'currencyStrengthWaitState', 'barProcessingState'):
             self.assertEqual(reset.count(f'this.{state}.reset();'), 1)
         self.assertIn('this.normalTimerEvent = false;', reset)
-        self.assertNotIn('analysisSchedule', reset)
+        self.assertEqual(reset.count('this.analysisSchedule.reset(fromIntervalSeconds);'), 1)
+        self.assertLess(reset.index('this.analysisSchedule.reset('), reset.index('this.updateTimingStats.reset()'))
         self.assertNotIn('historyReadiness', reset)
         initialize = method(controller, 'initialize')
         self.assertEqual(initialize.count('this.initializeRuntime();'), 1)
         self.assertLess(initialize.index('this.initializeRuntime();'), initialize.index('this.prepareInitialization('))
-        for name in ('ZigZagElliotController', 'initializeRuntime', 'destroy'):
+        self.assertEqual(method(controller, 'ZigZagElliotController').strip(), 'this.initializeDefaults();')
+        for name in ('initializeDefaults', 'initializeRuntime', 'destroy'):
             body = method(controller, name)
-            self.assertEqual(body.count('this.resetRuntimeState();'), 1)
             interval = 'this.analysisSchedule.getIntervalSeconds()' if name == 'destroy' else 'ZZE_DEFAULT_ANALYSIS_SECONDS'
-            self.assertLess(body.index(f'this.analysisSchedule.reset({interval});'), body.index('this.resetRuntimeState();'))
+            call = f'this.resetRuntimeState({interval});'
+            self.assertEqual(body.count(call), 1)
             if name != 'initializeRuntime':
-                self.assertLess(body.index('this.resetRuntimeState();'), body.index('this.historyReadiness.reset();'))
+                self.assertLess(body.index(call), body.index('this.historyReadiness.reset();'))
+            else:
+                self.assertNotIn('historyReadiness.reset()', body)
 
 
 if __name__ == '__main__':

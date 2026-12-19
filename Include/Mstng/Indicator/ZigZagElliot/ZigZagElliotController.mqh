@@ -42,16 +42,7 @@ public:
      * 実行状態と保持ポインタを初期化する。
      */
     ZigZagElliotController() {
-        this.currencyStrengthController = NULL;
-        this.elliotPanel = NULL;
-        this.savedObjectCleanup.reset();
-        this.analysisController = NULL;
-        this.chartController = NULL;
-        this.alertController = NULL;
-        this.timerMode = true;
-        this.analysisSchedule.reset(ZZE_DEFAULT_ANALYSIS_SECONDS);
-        this.resetRuntimeState();
-        this.historyReadiness.reset();
+        this.initializeDefaults();
     }
 
     /**
@@ -271,8 +262,7 @@ public:
         this.cleanupOrphanedObjects();
 
         this.savedObjectCleanup.reset();
-        this.analysisSchedule.reset(this.analysisSchedule.getIntervalSeconds());
-        this.resetRuntimeState();
+        this.resetRuntimeState(this.analysisSchedule.getIntervalSeconds());
         this.historyReadiness.reset();
     }
 
