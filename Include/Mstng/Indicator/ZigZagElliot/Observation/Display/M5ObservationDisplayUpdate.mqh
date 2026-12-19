@@ -9,11 +9,12 @@
 
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordCounts.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshPolicy.mqh>
 
 /**
- * 保存観測の表示足を準備し、配列再利用と失敗時の再取得範囲を判定する。
+ * 保存観測の表示足を準備し、表示配列と件数を更新して失敗時の再取得範囲を判定する。
  * DB接続・表示の消去・読込状態の変更は呼出側が管理する。
  */
 class M5ObservationDisplayUpdate {
@@ -49,6 +50,22 @@ public:
             fromRefresh.startTime, fromRefresh.endTime, fromRefresh.knownTime, fromBarTimes);
 
         return count > 0 && count <= M5_OBSERVATION_MAX_SLOTS;
+    }
+
+    /**
+     * 読込済みの観測を表示足に合わせて反映する。差分で直接更新できた場合だけ変更範囲を絞る。
+     * @param fromUpdateInPlace 同一の表示足配列へ差分を反映する場合true。
+     * @return 更新結果。失敗時は呼出側で表示を復旧し、読込位置を確定しない。
+     */
+    static ENUM_M5_OBSERVATION_UPDATE_RESULT applyRecords(const long fromResolvedRunId,
+            const M5ObservationRefresh &fromRefresh, const datetime &fromBarTimes[],
+            const M5ObservationHistoryRecord &fromSaved[], M5ObservationHistoryRecord &fromRecords[],
+            M5ObservationRecordCounts &fromCounts, bool &fromUpdateInPlace) {
+        fromUpdateInPlace = canUpdateRecordsInPlace(fromResolvedRunId, fromRecords, fromRefresh, fromBarTimes);
+
+        return M5ObservationRecordUpdater::update(fromRecords, fromBarTimes, fromSaved,
+            fromRefresh.readStartTime, fromRefresh.startTime, fromRefresh.selectedRunId,
+            fromUpdateInPlace, fromCounts, fromRefresh.reuseRange);
     }
 
     /**

@@ -291,7 +291,8 @@ public class Reader {
         loader = (DISPLAY.parents[1] / 'Read/M5ObservationDataLoader.mqh').read_text(encoding='utf-8-sig')
 
         display_update = DISPLAY.with_name('M5ObservationDisplayUpdate.mqh').read_text(encoding='utf-8-sig')
-        source += display_update.replace('ENUM_M5_OBSERVATION_RECOVERY recoveryReason(', 'int recoveryReason(')
+        source += display_update.replace('ENUM_M5_OBSERVATION_RECOVERY recoveryReason(', 'int recoveryReason(').replace(
+            'ENUM_M5_OBSERVATION_UPDATE_RESULT applyRecords(', 'int applyRecords(')
 
         def adapt(name):
             loader_methods = ('read', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
@@ -330,7 +331,9 @@ public class Reader {
             body = body.replace('ArrayFree(this.records)', 'ArrayFree(ref this.records)')
             body = body.replace('ENUM_M5_OBSERVATION_READ_ACTION', 'int')
             body = body.replace('ENUM_M5_OBSERVATION_UPDATE_RESULT', 'int')
-            body = body.replace('this.records, fromBarTimes, fromSaved,', 'ref this.records, fromBarTimes, fromSaved,')
+            body = body.replace('this.records, this.recordCounts, updateInPlace)',
+                                'ref this.records, this.recordCounts, ref updateInPlace)')
+            body = body.replace('update(fromRecords, fromBarTimes, fromSaved,', 'update(ref fromRecords, fromBarTimes, fromSaved,')
             return body
 
         fixture = r'''
@@ -559,6 +562,9 @@ public class Fixture {
         fixture += 'bool readObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,ref M5ObservationHistoryRecord[] fromSaved,ref string fromError){' + adapt('readObservations') + '}\n'
         fixture += 'bool prepareReuseRange(Context fromMarketContext,M5ObservationHistoryRecord[] fromRecords,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareReuseRange') + '}\n'
         fixture += 'bool prepareDisplayBarTimes(Context fromMarketContext,M5ObservationRefresh fromRefresh,ref long[] fromBarTimes){' + adapt('prepareDisplayBarTimes') + '}\n'
+        fixture += ('int applyRecords(long fromResolvedRunId,M5ObservationRefresh fromRefresh,long[] fromBarTimes,'
+                    'M5ObservationHistoryRecord[] fromSaved,ref M5ObservationHistoryRecord[] fromRecords,'
+                    'M5ObservationRecordCounts fromCounts,ref bool fromUpdateInPlace){' + adapt('applyRecords') + '}\n')
         fixture += 'bool canUpdateRecordsInPlace(long fromResolvedRunId,M5ObservationHistoryRecord[] fromRecords,M5ObservationRefresh fromRefresh,long[] fromBarTimes){' + adapt('canUpdateRecordsInPlace') + '}\n'
         reasons = re.search(r'enum ENUM_M5_OBSERVATION_RECOVERY\s*\{([^}]+)\}', display_status)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(reasons)) + ';\n'

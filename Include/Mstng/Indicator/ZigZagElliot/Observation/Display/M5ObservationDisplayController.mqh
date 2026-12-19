@@ -307,11 +307,10 @@ private:
             return false;
         }
 
-        bool updateInPlace = M5ObservationDisplayUpdate::canUpdateRecordsInPlace(this.readState.getResolvedRunId(),
-            this.records, fromRefresh, fromBarTimes);
-        ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationRecordUpdater::update(
-            this.records, fromBarTimes, fromSaved, fromRefresh.readStartTime, fromRefresh.startTime,
-            fromRefresh.selectedRunId, updateInPlace, this.recordCounts, fromRefresh.reuseRange);
+        bool updateInPlace = false;
+        ENUM_M5_OBSERVATION_UPDATE_RESULT updateResult = M5ObservationDisplayUpdate::applyRecords(
+            this.readState.getResolvedRunId(), fromRefresh, fromBarTimes, fromSaved,
+            this.records, this.recordCounts, updateInPlace);
         this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
         if (updateResult != M5_OBSERVATION_UPDATE_OK) {
             this.recoverDisplay(M5ObservationDisplayUpdate::recoveryReason(updateResult));
