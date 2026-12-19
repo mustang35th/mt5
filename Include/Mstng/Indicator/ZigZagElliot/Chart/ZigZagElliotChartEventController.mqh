@@ -17,6 +17,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 
 /**
  * 通常版の画面操作を振り分け、描画順と更新の保留を管理する。
@@ -98,6 +99,19 @@ public:
         fromChart.completeSlowOperation(stageChartEvent, startMicroseconds);
 
         return fromDeferWaves && needsRedraw;
+    }
+
+    /**
+     * 分析失敗で復帰した直前の波動を描き、保存表示とパネルを元の順に重ねる。
+     * この描画時間を分析本体ではなく画面変更の計測区間に戻す。
+     */
+    static void redrawRecoveredWaves(ElliotChartController *fromChart, ElliotAnalysisController *fromAnalysis,
+            CurrencyStrengthPairRankController *fromStrength, ZigZagElliotSavedDisplays &fromSaved,
+            DrawElliotPanel *fromPanel, ZigZagElliotEventTiming &fromTiming) {
+        fromTiming.markTimer(timerUpdate);
+        fromChart.redrawDeferredWaves(fromAnalysis.getElliotAll());
+        completeRedraw(fromChart, fromStrength, fromSaved, fromPanel);
+        fromTiming.markTimer(timerChartChange);
     }
 
     /**

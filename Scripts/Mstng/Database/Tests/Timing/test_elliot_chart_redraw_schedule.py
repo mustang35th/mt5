@@ -392,7 +392,7 @@ public class Controller : Api {
  }
 '''
         source += chart_change_layers_fixture("Band", "Dependency", "object")
-        source += chart_event_fixture("Controller", "Dependency", "Dependency", "object", "Band")
+        source += chart_event_fixture("Controller", "Dependency", "Dependency", "object", "Band", recovery=True)
         source += saved_display_fixture(
             "bool hasObservations()", "string updateObservations(bool fromViewChanged)",
             "void refreshObservations(bool fromViewChanged,ElliotChartRedrawSchedule fromSchedule,"
@@ -450,7 +450,7 @@ public class Controller : Api {
             body = body.replace("NULL", "null").replace("::", ".")
             body = body.replace("GetPointer(this.eventTiming)", "this.eventTiming")
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
-            if name in ("processChartChange", "completeRedraw"):
+            if name in ("processChartChange", "completeRedraw", "executeScheduledAnalysis"):
                 body = body.replace("ZigZagElliotChartEventController.", "this.")
             if name == "tryCalculateFallback":
                 body = body.replace("this.analysisSchedule, advanceM1)", "this.analysisSchedule, ref advanceM1)")
@@ -508,6 +508,8 @@ public class Fixture : Api {
    merged.drawSuccess=success;merged.chartRedrawSchedule.request(800);now=1000;merged.onTimer();
    var analysis=merged.analysisController;var chart=merged.chartController;
    Check(merged.executions==1 && chart.waveDraws==1 && chart.viewCalls==1,"one combined wave draw");
+   Check(merged.eventTiming.phases.Contains("update chart update ")==!success,"charge recovery to chart phase only after failure");
+   Check(chart.strengthStarts==chart.strengthEnds && chart.strengthStarts==(success?1:2),"recovered waves restore fixed layers once");
    Check(analysis.holds==1 && analysis.commits==(success?1:0) && analysis.rollbacks==(success?0:1),"finish matching result");
    Check(merged.m5ObservationDisplayController.changedCalls==1 && merged.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"retain chart layers");
    Check(merged.analysisSchedule.getLastAttemptTick()==1000,"attempt tick");

@@ -407,10 +407,8 @@ private:
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
         bool drawn = this.execute(fromSource, fromAnalysisDataReady);
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
-            this.eventTiming.markTimer(timerUpdate);
-            this.chartController.redrawDeferredWaves(this.analysisController.getElliotAll());
-            this.completeRedraw();
-            this.eventTiming.markTimer(timerChartChange);
+            ZigZagElliotChartEventController::redrawRecoveredWaves(this.chartController, this.analysisController,
+                this.currencyStrengthController, this.savedDisplays, this.elliotPanel, this.eventTiming);
         }
 
         if (drawn) {

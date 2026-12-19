@@ -97,11 +97,13 @@ def chart_change_layers_fixture(band_type, strength_type, panel_type):
             .replace("ZigZagElliotLayerController.", "this."))
 
 
-def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False):
+def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False, recovery=False):
     """Exercise the chart event methods with the caller's existing MT5 doubles."""
     path = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotChartEventController.mqh"
     source = path.read_text(encoding="utf-8-sig")
     names = ["completeRedraw"]
+    if recovery:
+        names.append("redrawRecoveredWaves")
     if band:
         names.append("processChartChange")
     if clicks:
@@ -113,7 +115,8 @@ def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False):
         for kind, replacement in (("ElliotChartController", chart), ("ElliotAnalysisController", chart),
                                   ("CurrencyStrengthPairRankController", strength), ("DrawElliotPanel", panel),
                                   ("ZigZagElliotRankDeltaBandController", band or "object"),
-                                  ("ZigZagElliotSavedDisplays", owner), ("ZigZagElliotObjectCleanup", "object")):
+                                  ("ZigZagElliotSavedDisplays", owner), ("ZigZagElliotObjectCleanup", "object"),
+                                  ("ZigZagElliotEventTiming", "TimerTrace")):
             signature = signature.replace(kind, replacement)
         body = syntax(method(source, name)).replace("ElliotAll *", "ElliotAll ")
         body = body.replace("ZigZagElliotLayerController.", "this.")
