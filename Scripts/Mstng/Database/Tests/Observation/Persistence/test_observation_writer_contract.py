@@ -20,6 +20,7 @@ def read_writer_source():
     source = CONTROLLER.read_text(encoding="utf-8-sig")
     source += "\n" + (CONTROLLER.parent / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
     source += "\n" + (CONTROLLER.parent / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (CONTROLLER.parent / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
     return source
 
 
@@ -140,9 +141,8 @@ const controller = {
         return scenario.correctionResults[correctionIndex++] !== false;
     } },
 };
-controller.symbols = controller;
-controller.settings = controller;
-controller.writer = controller;
+globalThis.fromCorrections = controller;
+globalThis.fromCapture = controller.correctionCapture;
 globalThis.fromDatabase = controller;
 globalThis.fromSymbols = controller;
 globalThis.fromSettings = controller;
@@ -150,7 +150,6 @@ globalThis.fromTiming = controller.cycleTiming;
 globalThis.fromLogger = controller.logger;
 globalThis.fromStatus = controller.status;
 globalThis.fromM5 = scenario.isM5;
-controller.database = controller;
 for(const [name,method] of Object.entries(scenario.methods)) {
     controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
 }
@@ -342,6 +341,15 @@ class ObservationWriterContractTest(unittest.TestCase):
                 self.assertFalse(result["competing"])
                 self.assertEqual(result["nextRetry"], 1030)
                 self.assertEqual(result["message"], "DB保存失敗、再接続待ち")
+
+    def test_correction_handoff_preserves_order_and_cycle_limit(self):
+        execute = body(self.source, "void execute()")
+        self.assertLess(execute.index("this.writer.drainSnapshotQueue("),
+                        execute.index("this.correctionWriter.drainCorrectionQueue("))
+        self.assertIn("this.correctionWriter", execute.split("this.writer.drainSnapshotQueue(", 1)[1].split(");", 1)[0])
+        drain = body(self.source, "void drainCorrectionQueue(")
+        self.assertIn("processed < 28", drain)
+        self.assertNotIn("saveSnapshot(", drain)
 
     def test_writer_lock_is_acquired_after_source_check_before_analysis(self):
         execute = body(self.source, "void execute()")

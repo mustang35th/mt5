@@ -129,8 +129,9 @@ public class Shared:Api {
         save = method(writer, 'drainSnapshotQueue')
         self.assertNotIn('M5DirectionCorrection::analyze', save)
         self.assertNotIn('this.correctionCapture.save(', save)
-        correction = method(collector, 'drainCorrectionQueue')
-        self.assertLess(correction.index('compareStoredSnapshot('), correction.index('this.correctionCapture.save('))
+        corrections = (COLLECTOR.parent / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
+        correction = method(corrections, 'drainCorrectionQueue')
+        self.assertLess(correction.index('compareStoredSnapshot('), correction.index('fromCapture.save('))
         self.assertNotIn('saveSnapshot(', correction)
 
 

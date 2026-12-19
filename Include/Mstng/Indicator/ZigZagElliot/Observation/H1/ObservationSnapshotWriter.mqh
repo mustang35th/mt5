@@ -10,6 +10,7 @@
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
@@ -26,12 +27,6 @@ public:
 
     /** 起動後に保存完了したSnapshot総数。 */
     int totalSavedCount;
-
-    /** 通常観測の保存後に所有権を引き継ぐ補正専用FIFO。 */
-    CArrayObj correctionQueue;
-
-    /** 補正FIFO満杯・追加失敗で破棄した新規補正記録数。 */
-    int correctionDroppedCount;
 
     /**
      * 保存済み件数と未保存の観測を初期化する。
@@ -66,6 +61,7 @@ public:
         const ObservationRunSettings &fromSettings,
         Logger &fromLogger,
         H1ElliotObservationAllStatus &fromStatus,
+        ObservationCorrectionWriter &fromCorrections,
         const bool fromM5
     ) {
         if (this.snapshotQueue.Total() == 0
@@ -179,7 +175,9 @@ public:
             this.totalSavedCount++;
             this.lastDatabaseSaveServerTime = TimeCurrent();
             fromDatabase.nextDatabaseRetryTime = 0;
-            if (this.retainCorrectionSnapshot(queueItem, fromDatabase, fromSettings, fromLogger, fromStatus)) {
+            if (fromCorrections.retainCorrectionSnapshot(
+                    queueItem, fromDatabase, fromSettings, fromLogger, fromStatus
+                )) {
                 this.snapshotQueue.Detach(0);
             } else {
                 this.snapshotQueue.Delete(0);
@@ -190,40 +188,6 @@ public:
 private:
     /** Snapshotの所有権を持つ先入れ先出しキュー。 */
     CArrayObj snapshotQueue;
-
-    /**
-     * 保存済みの元観測と固定補正を専用FIFOへ引き継ぐ。失敗しても通常観測は保存済み。
-     * @return 所有権を引き継いだ場合true。falseの場合は呼出元が解放する。
-     */
-    bool retainCorrectionSnapshot(
-        H1ElliotObservationQueueItem *fromItem,
-        ObservationDatabaseSession &fromDatabase,
-        const ObservationRunSettings &fromSettings,
-        Logger &fromLogger,
-        H1ElliotObservationAllStatus &fromStatus
-    ) {
-        if (fromItem.correction == NULL) {
-            return false;
-        }
-
-        if (fromItem.snapshot.observation.runId != fromDatabase.databaseRun.id) {
-            fromStatus.correction.skipped++;
-            return false;
-        }
-
-        if (this.correctionQueue.Total() < fromSettings.queueCapacity && this.correctionQueue.Add(fromItem)) {
-            return true;
-        }
-
-        this.correctionDroppedCount++;
-        fromLogger.error(__FUNCTION__, StringFormat(
-            "Correction queue unavailable; new correction discarded, original saved. symbol=%s bar=%s observationId=%I64d queued=%d dropped=%d",
-            fromItem.symbolName, this.formatDateTime(fromItem.anchorBarTime), fromItem.snapshot.observation.id,
-            this.correctionQueue.Total(), this.correctionDroppedCount
-        ));
-
-        return false;
-    }
 
     /**
      * datetimeをログ表示用文字列へ変換する。

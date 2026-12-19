@@ -24,6 +24,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunBuilder.mqh>
@@ -73,8 +74,7 @@ public:
         this.settings.databaseRetrySeconds = 5;
         this.settings.queueCapacity = 672;
         this.writer.clear();
-        this.nextCorrectionRetryTime = 0;
-        this.writer.correctionDroppedCount = 0;
+        this.correctionWriter.clear();
         this.lastCorrectionProgressText = "";
         this.lastCorrectionProgressTime = 0;
         this.symbols.currentBatchH1BarTime = 0;
@@ -308,23 +308,21 @@ public:
         }
         this.writer.clear();
         if (this.correctionCapture.isEnabled()) {
-            this.status.correction.queued = this.writer.correctionQueue.Total();
-            this.status.correction.dropped = this.writer.correctionDroppedCount;
+            this.status.correction.queued = this.correctionWriter.pendingCount();
+            this.status.correction.dropped = this.correctionWriter.droppedCount();
             this.logger.info(__FUNCTION__, "M5_CORRECTION_QUEUE closed " + this.status.correction.getLogText());
         }
 
-        if (this.writer.correctionQueue.Total() > 0) {
+        if (this.correctionWriter.pendingCount() > 0) {
             this.logger.error(__FUNCTION__, StringFormat(
                 "Unsaved correction snapshots are discarded on shutdown. count=%d dropped=%d",
-                this.writer.correctionQueue.Total(), this.writer.correctionDroppedCount
+                this.correctionWriter.pendingCount(), this.correctionWriter.droppedCount()
             ));
         }
 
-        this.writer.correctionQueue.Clear();
         this.lastCorrectionProgressText = "";
         this.lastCorrectionProgressTime = 0;
-        this.nextCorrectionRetryTime = 0;
-        this.writer.correctionDroppedCount = 0;
+        this.correctionWriter.clear();
         this.correctionCapture.close();
         this.database.close();
         for (int i = 0; i < ArraySize(this.availableAnalyses); i++) {
@@ -368,6 +366,9 @@ public:
     }
 
 private:
+    /** 補正専用の保存待ちと再試行状態。 */
+    ObservationCorrectionWriter correctionWriter;
+
     /** 通常観測のFIFOと保存結果。 */
     ObservationSnapshotWriter writer;
 
@@ -394,9 +395,6 @@ private:
 
     /** M5だけが明示的に利用する共通補正の収集と保存。 */
     M5ObservationCorrectionCapture correctionCapture;
-
-    /** 通常DBと独立した補正保存・元観測照合の再試行時刻。 */
-    datetime nextCorrectionRetryTime;
 
     /** 最後に出力した補正FIFO進捗。 */
     string lastCorrectionProgressText;
@@ -513,9 +511,12 @@ private:
             this.database.tryReconnectDatabaseIfDue();
             this.writer.drainSnapshotQueue(
                 this.database, this.symbols, this.cycleTiming, this.settings,
-                this.logger, this.status, this.observationProfile.isM5()
+                this.logger, this.status, this.correctionWriter, this.observationProfile.isM5()
             );
-            this.drainCorrectionQueue();
+            this.correctionWriter.drainCorrectionQueue(
+                this.database, this.cycleTiming, this.settings, this.logger,
+                this.status, this.correctionCapture
+            );
         } else {
             this.database.lastDatabaseMessage =
                 "TESTER保存開始前ウォームアップ";
@@ -1373,78 +1374,6 @@ private:
     }
 
     /**
-     * 通常観測の保存後に補正だけを再試行する。照合失敗も通常FIFOへ戻さない。
-     * 復旧時は1巡回28件までとし、残りは次回へ持ち越す。
-     */
-    void drainCorrectionQueue() {
-        if (this.writer.correctionQueue.Total() == 0 || !this.database.databaseReady
-                || this.database.observationPersistenceService == NULL) {
-            return;
-        }
-
-        datetime localTime = TimeLocal();
-        if (this.nextCorrectionRetryTime > localTime) {
-            return;
-        }
-
-        int processed = 0;
-        while (this.writer.correctionQueue.Total() > 0 && processed < 28) {
-            H1ElliotObservationQueueItem *queueItem = this.writer.correctionQueue.At(0);
-            processed++;
-            if (queueItem == NULL) {
-                this.writer.correctionQueue.Delete(0);
-                continue;
-            }
-
-            if (queueItem.snapshot.observation.runId != this.database.databaseRun.id) {
-                this.status.correction.skipped++;
-                this.logger.error(__FUNCTION__, "Correction run changed; frozen correction is not attached");
-                this.writer.correctionQueue.Delete(0);
-                continue;
-            }
-
-            if (!queueItem.correctionSourceVerified) {
-                ulong verifyStart = GetMicrosecondCount();
-                int snapshotMatch = this.database.observationPersistenceService.compareStoredSnapshot(queueItem.snapshot.observation);
-                this.cycleTiming.verifyUs += GetMicrosecondCount() - verifyStart;
-                if (snapshotMatch < 0) {
-                    this.status.correction.verificationFailures++;
-                    this.status.correction.waitReason = "元観測照合待ち";
-                    this.logger.error(__FUNCTION__, "Correction source verification failed; original observations continue");
-                    this.nextCorrectionRetryTime = localTime + this.settings.databaseRetrySeconds;
-                    return;
-                }
-
-                if (snapshotMatch == 0) {
-                    this.status.correction.skipped++;
-                    this.logger.info(__FUNCTION__, "Stored observation differs from captured analysis; correction is not attached");
-                    this.writer.correctionQueue.Delete(0);
-                    continue;
-                }
-
-                queueItem.correctionSourceVerified = true;
-            }
-
-            ulong correctionSaveStart = GetMicrosecondCount();
-            bool correctionSaved = this.correctionCapture.save(queueItem.correction, this.database.databaseRun, queueItem.snapshot,
-                this.settings.databaseFileName, this.settings.databaseUseCommonFolder);
-            this.cycleTiming.correctionSaveUs += GetMicrosecondCount() - correctionSaveStart;
-            this.cycleTiming.correctionSaves++;
-            if (!correctionSaved) {
-                this.status.correction.saveFailures++;
-                this.status.correction.waitReason = "補正DB再試行待ち";
-                this.nextCorrectionRetryTime = localTime + this.settings.databaseRetrySeconds;
-                return;
-            }
-
-            this.status.correction.saved++;
-            this.status.correction.waitReason = "";
-            this.nextCorrectionRetryTime = 0;
-            this.writer.correctionQueue.Delete(0);
-        }
-    }
-
-    /**
      * 指定通貨の履歴を共通間隔で再確認し、不足系列を取得要求する。
      *
      * @param fromIndex 対象通貨インデックス
@@ -1537,9 +1466,9 @@ private:
         this.status.queueSize = this.writer.pendingCount();
         this.status.queueCapacity = this.settings.queueCapacity;
         this.status.correction.enabled = this.correctionCapture.isEnabled();
-        this.status.correction.queued = this.writer.correctionQueue.Total();
+        this.status.correction.queued = this.correctionWriter.pendingCount();
         this.status.correction.capacity = this.settings.queueCapacity;
-        this.status.correction.dropped = this.writer.correctionDroppedCount;
+        this.status.correction.dropped = this.correctionWriter.droppedCount();
         if (this.status.correction.queued == 0) {
             this.status.correction.waitReason = "";
         } else if (!this.database.databaseReady) {

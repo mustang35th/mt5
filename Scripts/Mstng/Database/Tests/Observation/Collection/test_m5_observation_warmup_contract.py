@@ -304,7 +304,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         skip_branch = body(execute, "if (this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger))")
         self.assertIn("return;", skip_branch)
         self.assertNotIn("this.processSymbol", skip_branch)
-        self.assertNotIn("this.drainSnapshotQueue", skip_branch)
+        self.assertNotIn("drainSnapshotQueue", skip_branch)
 
     def test_warmup_clock_and_activity_reset_at_construction_and_destruction(self):
         for signature in ("H1ElliotObservationAllController(", "void destroy()"):
