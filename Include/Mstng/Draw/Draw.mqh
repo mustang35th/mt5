@@ -37,7 +37,7 @@
  * Elliotの解析結果に基づき、ZigZag、Elliottラベル、補助線、
  * レート情報、背景色などをまとめて描画する。
  * 再描画時はZigZag線・波動文字・水平線・FEを差分更新し、残る一時描画を再作成する。
- * 時計・銘柄名・当日高安の情報ラベルは専用の固定接頭辞で再利用する。
+ * 時計・銘柄名・当日高安・気配の情報ラベルは専用の固定接頭辞で再利用する。
  */
 class Draw {
 public:
@@ -59,6 +59,7 @@ public:
     ~Draw() {
         this.clearWaveObjects();
         this.clearInfoLabels();
+        this.clearBidAskLabels();
         this.clearRoundLines();
         if (this.roundLinesDraw != NULL) {
             delete this.roundLinesDraw;
@@ -94,9 +95,16 @@ public:
     }
 
     /**
+     * 終了時に固定接頭辞の気配ラベルを削除する。
+     */
+    void clearBidAskLabels() {
+        this.bidAskDraw.clear();
+    }
+
+    /**
      * すべての描画を実行する。
      *
-     * ZigZag線を保持してその他の既存描画を削除し、描画モジュールを順に更新する。
+     * 固定接頭辞の描画を保持して一時描画を削除し、描画モジュールを順に更新する。
      *
      * @param fromElliotAll Elliot解析結果
      * @param fromOptions 波動と背景の表示設定
@@ -111,9 +119,8 @@ public:
         
         this.elliotAll = fromElliotAll;
         
-        // ZigZag線・波動文字・水平線・FEは固定接頭辞で保持し、残る一時描画だけ削除する。
+        // ZigZag線・波動文字・水平線・FE・気配は固定接頭辞で保持し、残る一時描画だけ削除する。
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
-        this.invalidateBidAskLabels();
         WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
         
         this.drawRoundLines();
@@ -190,6 +197,7 @@ public:
      * 市場コンテキストを使用してBid、Askおよびスプレッドを描画する。
      *
      * @param fromMarketContext 描画対象の市場コンテキスト
+     * @param fromTiming 通常チャートの単独描画の計測先
      */
     void drawBidAsk(MarketContext &fromMarketContext, BidAskDrawTiming *fromTiming = NULL) {
         this.bidAskDraw.draw(fromMarketContext, this.infoRightDistance, this.drawProperties.elliotFontFace, fromTiming);

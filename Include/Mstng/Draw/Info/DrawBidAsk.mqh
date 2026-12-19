@@ -22,6 +22,7 @@ public:
      * 初回描画時に全ラベルを準備する。
      */
     DrawBidAsk() {
+        this.ownsLabels = false;
         this.lastBidAskLabelCheckTick = 0;
         this.nextBidAskLabelCheckIndex = 0;
         this.bidAskTextValuesValid = false;
@@ -43,6 +44,22 @@ public:
     }
 
     /**
+     * この描画で使用したメインチャートの気配ラベルだけを終了時に削除する。
+     * 削除失敗時はデストラクタから再試行できるようにする。
+     */
+    void clear() {
+        if (!this.ownsLabels) {
+            return;
+        }
+
+        if (ObjectsDeleteAll(0, this.getPrefix(), 0, OBJ_LABEL) >= 0) {
+            this.ownsLabels = false;
+        }
+
+        this.invalidate();
+    }
+
+    /**
      * 市場コンテキストを使用してBid、Askおよびスプレッドを描画する。
      *
      * 未準備のラベルは直ちに、準備済みのラベルは1秒以上の間隔で1件ずつ順番に確認する。
@@ -56,8 +73,12 @@ public:
      */
     void draw(MarketContext &fromMarketContext, const int fromRightDistance, const string &fromFontFace,
             BidAskDrawTiming *fromTiming = NULL) {
-        this.infoRightDistance = fromRightDistance;
-        this.fontFace = fromFontFace;
+        if (!this.ownsLabels || this.infoRightDistance != fromRightDistance || this.fontFace != fromFontFace) {
+            this.invalidate();
+            this.infoRightDistance = fromRightDistance;
+            this.fontFace = fromFontFace;
+            this.ownsLabels = true;
+        }
 
         const ulong labelCheckIntervalMilliseconds = 1000;
         ulong currentTick = GetTickCount64();
@@ -137,6 +158,9 @@ public:
     }
 
 private:
+    /** 気配ラベルを描画し、終了時の削除が必要な場合true。 */
+    bool ownsLabels;
+
     /** チャート右端から情報欄までの距離。 */
     int infoRightDistance;
 
@@ -169,6 +193,13 @@ private:
 
     /** 直前に取得したAsk・Bidと計算したSpreadの数値。 */
     double bidAskTextValues[3];
+
+    /**
+     * 波動再描画時の一括削除から気配ラベルを除くための専用接頭辞を返す。
+     */
+    string getPrefix() {
+        return Constant::PREFIX_FIXED + "ZigZagElliotBidAsk-";
+    }
 
     /**
      * 数値が同じ反映済みレートラベルは、文字列へ再変換せずに再利用する。
@@ -205,7 +236,7 @@ private:
     /**
      * レートラベルを再利用し、表示文字と色をそれぞれ変更時だけ更新する。
      *
-     * 全体再描画時は即座に、手動削除時は次回の定期確認で固定設定ごと復元する。
+     * 全体再描画時にもラベルを保持し、手動削除時は対象の定期確認で固定設定ごと復元する。
      * 設定に失敗した場合はキャッシュを確定せず、次回描画で再試行する。
      *
      * @param fromIndex Ask・Bid・Spreadの値0～2・項目名3～5に対応するキャッシュ番号
@@ -229,7 +260,7 @@ private:
         BidAskDrawTiming *fromTiming,
         ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER
     ) {
-        string objectName = Constant::PREFIX + fromObjectName;
+        string objectName = this.getPrefix() + fromObjectName;
 
         if (!this.bidAskLabelReady[fromIndex] || fromCheckIndex == fromIndex) {
             ulong start = 0;

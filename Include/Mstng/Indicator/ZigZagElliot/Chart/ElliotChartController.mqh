@@ -385,7 +385,7 @@ public:
         ObjectsDeleteAll(0, Constant::PREFIX, 0, -1);
         this.draw.clearZigZagLines();
         this.draw.clearWaveObjects();
-        this.draw.invalidateBidAskLabels();
+        this.draw.clearBidAskLabels();
     }
 
     /**

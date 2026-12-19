@@ -7,11 +7,21 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import run_csharp
+from Common.test_m5_observation_history_reader import method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
 
 class QuoteTests(unittest.TestCase):
+    def test_redraw_and_shutdown(self):
+        draw = (DIRECTORY.parents[1] / 'Draw/Draw.mqh').read_text(encoding='utf-8-sig')
+        chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
+        redraw = method(draw, "drawAll")
+        self.assertIn("ObjectsDeleteAll(0, Constant::PREFIX, 0, -1)", redraw)
+        self.assertNotIn("invalidateBidAskLabels", redraw)
+        self.assertNotIn("clearBidAskLabels", redraw)
+        self.assertIn("this.draw.clearBidAskLabels();", method(chart, "destroy"))
+        self.assertIn("this.bidAskDraw.clear();", method(draw, "clearBidAskLabels"))
+
     def test_price_cache_and_repair(self):
         path = DIRECTORY.parents[1] / 'Draw/Info/DrawBidAsk.mqh'
         body = csharp_class(path, 'DrawBidAsk').replace('::', '.').replace('&from', 'from')
@@ -28,7 +38,8 @@ using System.Globalization;
 public class Api {
  public class MarketContext { public int digits=2;public string symbolName="A"; }
  public class MqlTick { public double bid,ask; }
- public class Constant { public const string PREFIX="P"; }
+ public class Constant { public const string PREFIX="P",PREFIX_FIXED="F"; }
+ public const string quotePrefix="FZigZagElliotBidAsk-";
  public class RateUtil { public static double getDiffPips(double bid,double ask,MarketContext market){return ask-bid;} }
  public class DrawZigZagElliotInfoLayout {
   public static int getXDistance(int right,int offset){return right-offset;}
@@ -51,13 +62,25 @@ public class Api {
  protected ulong GetTickCount64(){return now;}
  protected bool SymbolInfoTick(string symbol,MqlTick tick){tick.ask=ask;tick.bid=100;return available;}
  protected string DoubleToString(double value,int digits){formats++;return value.ToString("F"+digits,CultureInfo.InvariantCulture);}
+ public int cleanups;
+ public bool failCleanup;
+ protected int ObjectsDeleteAll(int id,string prefix,int window,int type){
+  cleanups++;
+  if(failCleanup)return -1;
+  if(id!=0 || window!=0 || (type!=OBJ_LABEL && type!=-1))throw new Exception("scope");
+  int count=0;
+  foreach(string name in new List<string>(labels.Keys)){
+   if(name.StartsWith(prefix)){labels.Remove(name);count++;}
+  }
+  return count;
+ }
  protected int ObjectFind(int id,string name){findCalls++;return labels.ContainsKey(name)?0:-1;}
  protected bool ObjectCreate(int id,string name,params int[] args){labels.Add(name,"");return true;}
  protected bool ObjectSetInteger(int id,string name,int prop,int value){
   writes++;if(prop==OBJPROP_COLOR)colors[name]=value;if(prop==OBJPROP_XDISTANCE)positions[name]=value;return true;
  }
  protected bool ObjectSetString(int id,string name,int prop,string value){
-  writes++;if(prop==OBJPROP_TEXT){if(failAsk && name=="PAsk")return false;labels[name]=value;}return true;
+  writes++;if(prop==OBJPROP_TEXT){if(failAsk && name==quotePrefix+"Ask")return false;labels[name]=value;}return true;
  }
 }
 """ + timing + body + r"""
@@ -70,24 +93,24 @@ public class Fixture : DrawBidAsk {
   Check(detail.tickUs==1 && detail.findUs==6 && detail.createUs==6 && detail.textUs==3 &&
         detail.setUs==6 && detail.total()>0,"initial timings");
   detail.keepPeak();detail.begin();
-  Check(labels.Count==6 && labels["PAsk"]=="105.00" && labels["PBid"]=="100.00" &&
-    labels["PSpread"]=="5.0" && colors["PSpread"]==clrSilver,"initial");
+  Check(labels.Count==6 && labels[quotePrefix+"Ask"]=="105.00" && labels[quotePrefix+"Bid"]=="100.00" &&
+    labels[quotePrefix+"Spread"]=="5.0" && colors[quotePrefix+"Spread"]==clrSilver,"initial");
   writes=0;now=1999;draw(market,300,"font",detail);
   Check(detail.skipped==6 && detail.textHits==3 && detail.finds==0 && detail.setUs==0,"reuse details");
   Check(detail.takeLog()=="1,3,6,6,6,6,6,0,0" && detail.takeLog()=="","retain peak once");
   ulong before=micros;draw(market,300,"font");Check(micros==before,"disabled timing");
   Check(findCalls==6 && writes==0 && formats==3,"unchanged");
-  labels.Remove("PBid");now=2000;draw(market,300,"font");
-  Check(labels["PBid"]=="100.00" && findCalls==7,"periodic repair");
+  labels.Remove(quotePrefix+"Bid");now=2000;draw(market,300,"font");
+  Check(labels[quotePrefix+"Bid"]=="100.00" && findCalls==7,"periodic repair");
   failAsk=true;ask=106;draw(market,300,"font");
-  Check(labels["PAsk"]=="105.00" && colors["PSpread"]==clrOrange && colors["PSpreadTitle"]==clrOrange,"failed write");
-  failAsk=false;draw(market,300,"font");Check(labels["PAsk"]=="106.00","retry");
+  Check(labels[quotePrefix+"Ask"]=="105.00" && colors[quotePrefix+"Spread"]==clrOrange && colors[quotePrefix+"SpreadTitle"]==clrOrange,"failed write");
+  failAsk=false;draw(market,300,"font");Check(labels[quotePrefix+"Ask"]=="106.00","retry");
   market.symbolName="B";formats=0;draw(market,300,"font");Check(formats==3,"symbol");
-  market.digits=3;draw(market,300,"font");Check(labels["PBid"]=="100.000","digits");
+  market.digits=3;draw(market,300,"font");Check(labels[quotePrefix+"Bid"]=="100.000","digits");
   available=false;draw(market,300,"font");
-  Check(labels["PAsk"]=="" && labels["PBid"]=="" && labels["PSpread"]=="","missing tick");
+  Check(labels[quotePrefix+"Ask"]=="" && labels[quotePrefix+"Bid"]=="" && labels[quotePrefix+"Spread"]=="","missing tick");
   available=true;invalidate();draw(market,310,"font");
-  Check(positions["PBid"]==290 && labels["PBid"]=="100.000","restore");
+  Check(positions[quotePrefix+"Bid"]==290 && labels[quotePrefix+"Bid"]=="100.000","restore");
   int previous=findCalls;writes=0;
   for(int i=0;i<600;i++){now+=100;draw(market,310,"font");}
   Check(findCalls-previous==60 && writes==0,"one check per second");
@@ -98,6 +121,20 @@ public class Fixture : DrawBidAsk {
   }
   previous=findCalls;now+=60000;draw(market,310,"font");
   Check(findCalls==previous+1,"no catch-up burst");
+  previous=findCalls;writes=0;
+  labels.Add("PAsk","legacy");
+  ObjectsDeleteAll(0,Constant.PREFIX,0,-1);draw(market,310,"font");
+  Check(labels.Count==6 && !labels.ContainsKey("PAsk") && findCalls==previous && writes==0,"full redraw");
+  draw(market,320,"font");
+  Check(positions[quotePrefix+"Bid"]==300,"move");
+  writes=0;draw(market,320,"other");
+  Check(writes>0,"font change");
+  labels.Add("FZigZagElliotInfoBid","unrelated");
+  cleanups=0;failCleanup=true;clear();
+  Check(labels.Count==7,"failed cleanup");
+  failCleanup=false;clear();clear();
+  Check(cleanups==2 && labels.Count==1 && labels.ContainsKey("FZigZagElliotInfoBid"),"owned cleanup");
+  draw(market,320,"other");Check(labels.Count==7,"rebuild");
   return "PASS";
  }
 }"""
