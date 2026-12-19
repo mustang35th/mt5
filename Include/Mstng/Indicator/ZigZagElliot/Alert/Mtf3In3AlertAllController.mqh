@@ -23,6 +23,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertAllRun.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertPendingSnapshots.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
@@ -306,7 +307,7 @@ public:
             return false;
         }
 
-        if (this.hasPendingSnapshots()) {
+        if (Mtf3In3AlertPendingSnapshots::hasPendingSnapshots(this.symbolStates)) {
             this.run.setFatalError(
                 __FUNCTION__,
                 "pending snapshot remained before H1 evaluation"
@@ -431,7 +432,7 @@ public:
             state.hasPendingSnapshot = true;
         }
 
-        if (!this.savePendingSnapshots()) {
+        if (!Mtf3In3AlertPendingSnapshots::savePendingSnapshots(this.symbolStates, this.run, this.logger)) {
             this.run.setFatalError(
                 __FUNCTION__,
                 "all-symbol Alert snapshot save failed"
@@ -476,7 +477,7 @@ public:
      * Finalizes the common Run and releases all owned resources.
      */
     void destroy() {
-        this.run.finalizeRun(this.countPendingSnapshots());
+        this.run.finalizeRun(Mtf3In3AlertPendingSnapshots::countPendingSnapshots(this.symbolStates));
         this.run.releaseDatabase();
 
         this.symbolStates.Clear();
@@ -537,93 +538,6 @@ private:
 
         return fromResult;
     }
-
-    /**
-     * Returns true when at least one staged snapshot exists.
-     *
-     * @return True when a staged snapshot exists.
-     */
-    bool hasPendingSnapshots() {
-        for (int i = 0; i < this.symbolStates.Total(); i++) {
-            Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
-
-            if (state != NULL && state.hasPendingSnapshot) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Saves all staged Alerts under the same Run ID.
-     *
-     * @return True when every staged snapshot was saved.
-     */
-    bool savePendingSnapshots() {
-        if (!this.run.databaseReady || this.run.databaseContext == NULL) {
-            return false;
-        }
-
-        ZigZagElliotAlertPersistenceService *persistenceService =
-            this.run.databaseContext.getPersistenceService();
-
-        if (persistenceService == NULL) {
-            return false;
-        }
-
-        for (int i = 0; i < this.symbolStates.Total(); i++) {
-            Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
-
-            if (state == NULL || !state.hasPendingSnapshot) {
-                continue;
-            }
-
-            if (!persistenceService.saveSnapshot(
-                    state.pendingSnapshot.alert,
-                    state.pendingSnapshot.timeFrames,
-                    state.pendingSnapshot.points,
-                    state.pendingSnapshot.correction,
-                    state.pendingSnapshot.correctedTimeFrames,
-                    state.pendingSnapshot.correctedPoints
-                )) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "all-symbol Alert database save failed symbol="
-                        + state.symbolName
-                );
-
-                return false;
-            }
-
-            state.lastSavedH1BarTime =
-                state.pendingSnapshot.alert.currentBarTime;
-            state.clearPendingSnapshot();
-            this.run.totalSavedCount++;
-        }
-
-        return true;
-    }
-
-    /**
-     * Counts staged snapshots that were not saved.
-     *
-     * @return Number of pending snapshots.
-     */
-    int countPendingSnapshots() {
-        int pendingCount = 0;
-
-        for (int i = 0; i < this.symbolStates.Total(); i++) {
-            Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
-
-            if (state != NULL && state.hasPendingSnapshot) {
-                pendingCount++;
-            }
-        }
-
-        return pendingCount;
-    }
-
 };
 
 #endif // MSTNG_INDICATOR_ZIGZAG_ELLIOT_MTF3_IN3_ALERT_ALL_CONTROLLER_MQH

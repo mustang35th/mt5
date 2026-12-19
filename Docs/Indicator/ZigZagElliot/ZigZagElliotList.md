@@ -446,7 +446,13 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 | [D1ElliotEmaSortDecision.mqh](../../../Include/Mstng/Elliot/Decision/D1ElliotEmaSortDecision.mqh) | D1条件ランクとD1ソート |
 | [H1D1EntrySortDecision.mqh](../../../Include/Mstng/Elliot/Decision/H1D1EntrySortDecision.mqh) | H1のD1環境優先ソート |
 | [M15ElliotEmaSortDecision.mqh](../../../Include/Mstng/Elliot/Decision/M15ElliotEmaSortDecision.mqh) | M15専用ソート |
-| [Mtf3In3AlertAllController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllController.mqh) | 全28通貨Alert収集、入力検証、評価期間管理 |
+| [Mtf3In3AlertAllController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllController.mqh) | 全28通貨の判定・保存の進行管理 |
+| [Mtf3In3AlertSymbolState.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertSymbolState.mqh) | 通貨別の判定エンジン・シグナル回数・未保存Snapshot |
+| [Mtf3In3AlertAllSettings.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllSettings.mqh) | テスター入力・対象期間の検証 |
+| [Mtf3In3AlertAllWindow.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertAllWindow.mqh) | H1基準足、評価期間、再試行の判定 |
+| [Mtf3In3AlertReadiness.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertReadiness.mqh) | 全通貨の気配と波動分析の準備確認 |
+| [Mtf3In3AlertAllRun.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertAllRun.mqh) | 共通Runの生成・進捗記録・終了処理 |
+| [Mtf3In3AlertPendingSnapshots.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertPendingSnapshots.mqh) | 保存待ちSnapshotの件数確認と順次保存 |
 | [Mtf3In3H1Policy.mqh](../../../Include/Mstng/ExpertAdvisor/Entry/Mtf3In3H1Policy.mqh) | H1 Alert／エントリーの共通固定設定 |
 | [ZigZagElliot関連仕様](ZigZagElliot.md) | 共通設定および過去の変更説明 |
 
