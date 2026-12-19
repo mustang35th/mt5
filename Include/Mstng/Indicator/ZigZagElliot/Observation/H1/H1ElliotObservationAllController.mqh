@@ -27,6 +27,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationRunSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationStatusBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterProgress.mqh>
@@ -74,9 +76,9 @@ public:
         this.testerProgress.reset();
         this.databaseReady = false;
         this.competingWriterDetected = false;
-        this.timerSeconds = 2;
-        this.databaseRetrySeconds = 5;
-        this.queueCapacity = 672;
+        this.settings.timerSeconds = 2;
+        this.settings.databaseRetrySeconds = 5;
+        this.settings.queueCapacity = 672;
         this.observationTesterSaveStartTime = 0;
         this.nextDatabaseRetryTime = 0;
         this.nextCorrectionRetryTime = 0;
@@ -88,8 +90,8 @@ public:
         this.lastExecutionMilliseconds = 0;
         this.totalSavedCount = 0;
         this.totalGapCount = 0;
-        this.databaseFileName = "";
-        this.databaseUseCommonFolder = true;
+        this.settings.databaseFileName = "";
+        this.settings.databaseUseCommonFolder = true;
         this.lastDatabaseMessage = "";
         ZeroMemory(this.databaseRun);
         this.status.reset();
@@ -160,11 +162,11 @@ public:
         }
 
         this.correctionCapture.configure(fromCorrectionEnabled, fromCorrectionDatabaseFileName, fromUseCommonFolder);
-        this.databaseFileName = fromDatabaseFileName;
-        this.databaseUseCommonFolder = fromUseCommonFolder;
-        this.timerSeconds = fromTimerSeconds;
-        this.databaseRetrySeconds = fromDatabaseRetrySeconds;
-        this.queueCapacity = fromQueueCapacity;
+        this.settings.databaseFileName = fromDatabaseFileName;
+        this.settings.databaseUseCommonFolder = fromUseCommonFolder;
+        this.settings.timerSeconds = fromTimerSeconds;
+        this.settings.databaseRetrySeconds = fromDatabaseRetrySeconds;
+        this.settings.queueCapacity = fromQueueCapacity;
         this.testerMode = Util::isStrategyTester();
         this.observationTesterSaveStartTime = 0;
 
@@ -236,19 +238,22 @@ public:
 
         this.oscillatorHandleManager.setTimeframesFromMn1ToAll();
 
-        this.setDatabaseRun();
+        ObservationRunBuilder::setDatabaseRun(
+            this.databaseRun, this.settings, this.observationProfile, this.symbols,
+            this.correctionCapture, this.testerMode, this.observationTesterSaveStartTime
+        );
         this.nextDatabaseRetryTime =
-            TimeLocal() + this.databaseRetrySeconds;
+            TimeLocal() + this.settings.databaseRetrySeconds;
 
         if (!this.testerMode) {
-            this.timerEnabled = EventSetTimer(this.timerSeconds);
+            this.timerEnabled = EventSetTimer(this.settings.timerSeconds);
 
             if (!this.timerEnabled) {
                 this.logger.error(
                     __FUNCTION__,
                     StringFormat(
                         "EventSetTimer failed. seconds=%d error=%d",
-                        this.timerSeconds,
+                        this.settings.timerSeconds,
                         GetLastError()
                     )
                 );
@@ -389,6 +394,9 @@ public:
     }
 
 private:
+    /** Runと保存処理で共有する起動設定。 */
+    ObservationRunSettings settings;
+
     /** M5テスターの進捗通知。 */
     ObservationTesterProgress testerProgress;
 
@@ -487,21 +495,6 @@ private:
 
     /** 稼働中の観測WriterをDB・モード・基準足ごとに排他制御する。 */
     ZigZagElliotObservationWriterLock writerLock;
-
-    /** 観測保存先DBファイル名。 */
-    string databaseFileName;
-
-    /** 観測DBで共通フォルダを使用する場合true。 */
-    bool databaseUseCommonFolder;
-
-    /** H1境界確認間隔秒。 */
-    int timerSeconds;
-
-    /** DB初期化または保存失敗後の再試行間隔秒。 */
-    int databaseRetrySeconds;
-
-    /** Snapshotキュー最大数。 */
-    int queueCapacity;
 
     /** TESTERで観測保存を開始するサーバー時刻。 */
     datetime observationTesterSaveStartTime;
@@ -1185,7 +1178,7 @@ private:
         const bool fromDiscard = false
     ) {
         if (!fromDiscard
-                && this.snapshotQueue.Total() >= this.queueCapacity) {
+                && this.snapshotQueue.Total() >= this.settings.queueCapacity) {
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "DB",
@@ -1293,7 +1286,7 @@ private:
         }
 
         elliotAll.isTimer = true;
-        elliotAll.timerSeconds = this.timerSeconds;
+        elliotAll.timerSeconds = this.settings.timerSeconds;
         elliotAll.setAnalysisStartTimeFrame(
             this.observationProfile.getAnalysisStartTimeFrame()
         );
@@ -1653,7 +1646,7 @@ private:
                 this.lastDatabaseMessage = "DB保存失敗、再接続待ち";
                 this.releaseDatabase(false);
                 this.nextDatabaseRetryTime =
-                    localTime + this.databaseRetrySeconds;
+                    localTime + this.settings.databaseRetrySeconds;
 
                 return;
             }
@@ -1728,7 +1721,7 @@ private:
             return false;
         }
 
-        if (this.correctionQueue.Total() < this.queueCapacity && this.correctionQueue.Add(fromItem)) {
+        if (this.correctionQueue.Total() < this.settings.queueCapacity && this.correctionQueue.Add(fromItem)) {
             return true;
         }
 
@@ -1781,7 +1774,7 @@ private:
                     this.status.correction.verificationFailures++;
                     this.status.correction.waitReason = "元観測照合待ち";
                     this.logger.error(__FUNCTION__, "Correction source verification failed; original observations continue");
-                    this.nextCorrectionRetryTime = localTime + this.databaseRetrySeconds;
+                    this.nextCorrectionRetryTime = localTime + this.settings.databaseRetrySeconds;
                     return;
                 }
 
@@ -1797,13 +1790,13 @@ private:
 
             ulong correctionSaveStart = GetMicrosecondCount();
             bool correctionSaved = this.correctionCapture.save(queueItem.correction, this.databaseRun, queueItem.snapshot,
-                this.databaseFileName, this.databaseUseCommonFolder);
+                this.settings.databaseFileName, this.settings.databaseUseCommonFolder);
             this.cycleTiming.correctionSaveUs += GetMicrosecondCount() - correctionSaveStart;
             this.cycleTiming.correctionSaves++;
             if (!correctionSaved) {
                 this.status.correction.saveFailures++;
                 this.status.correction.waitReason = "補正DB再試行待ち";
-                this.nextCorrectionRetryTime = localTime + this.databaseRetrySeconds;
+                this.nextCorrectionRetryTime = localTime + this.settings.databaseRetrySeconds;
                 return;
             }
 
@@ -1828,8 +1821,8 @@ private:
 
         ResetLastError();
         if (this.writerLock.acquire(
-                this.databaseFileName,
-                this.databaseUseCommonFolder,
+                this.settings.databaseFileName,
+                this.settings.databaseUseCommonFolder,
                 this.databaseRun.sourceMode,
                 this.getAnchorTimeFrameText()
             )) {
@@ -1847,8 +1840,8 @@ private:
 
         this.logger.error(__FUNCTION__, StringFormat(
             "Observation writer lock unavailable. database=%s common=%d mode=%s anchor=%s error=%d",
-            this.databaseFileName,
-            (int)this.databaseUseCommonFolder,
+            this.settings.databaseFileName,
+            (int)this.settings.databaseUseCommonFolder,
             this.databaseRun.sourceMode,
             this.getAnchorTimeFrameText(),
             errorCode
@@ -1873,7 +1866,7 @@ private:
 
         if (!this.tryInitializeDatabase()) {
             this.nextDatabaseRetryTime =
-                localTime + this.databaseRetrySeconds;
+                localTime + this.settings.databaseRetrySeconds;
         }
     }
 
@@ -1901,8 +1894,8 @@ private:
         }
 
         this.databaseContext = new ZigZagElliotAlertDatabaseContext(
-            this.databaseFileName,
-            this.databaseUseCommonFolder,
+            this.settings.databaseFileName,
+            this.settings.databaseUseCommonFolder,
             true
         );
 
@@ -2136,117 +2129,6 @@ private:
     }
 
     /**
-     * 起動単位のDB Run情報を構築する。
-     */
-    void setDatabaseRun() {
-        ZeroMemory(this.databaseRun);
-        datetime localTime = TimeLocal();
-        datetime marketTime = TimeCurrent();
-        string inputText = this.createInputText();
-
-        this.databaseRun.runUid = StringFormat(
-            "%s_%I64u_%I64d",
-            TimeUtil::formatYyyymmddhhmiss(localTime),
-            GetTickCount64(),
-            ChartID()
-        );
-        this.databaseRun.schemaVersion = this.observationProfile.getSchemaVersion();
-        this.databaseRun.sourceMode = "LIVE";
-
-        if (this.testerMode) {
-            this.databaseRun.sourceMode = "TESTER";
-        }
-
-        this.databaseRun.source = "ZIGZAG_ELLIOT";
-        this.databaseRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
-        this.databaseRun.programVersion = "1.06";
-        if (this.observationProfile.isM5()) {
-            this.databaseRun.programVersion = "1.12";
-        }
-        this.databaseRun.strategy = this.observationProfile.getStrategy();
-        this.databaseRun.strategyVersion = this.observationProfile.getStrategyVersion();
-        this.databaseRun.analysisVersion =
-            ZigZagElliotAnalysisProfile::getAnalysisVersion();
-        this.databaseRun.analysisInputText =
-            this.observationProfile.createCanonicalText();
-        this.databaseRun.analysisInputHash =
-            this.observationProfile.createHash();
-        this.databaseRun.sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        this.databaseRun.sourceLogin =
-            (long)AccountInfoInteger(ACCOUNT_LOGIN);
-        this.databaseRun.sourceChartId = ChartID();
-        this.databaseRun.terminalBuild =
-            (int)TerminalInfoInteger(TERMINAL_BUILD);
-        this.databaseRun.testerFrom = 0;
-        this.databaseRun.testerTo = 0;
-        this.databaseRun.testerModel = "";
-        this.databaseRun.inputText = inputText;
-        this.databaseRun.inputHash = this.createTextHash(inputText);
-        this.databaseRun.startedAt = localTime;
-        this.databaseRun.startedAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-        this.databaseRun.marketStartedAt = marketTime;
-        this.databaseRun.marketStartedAtText =
-            TimeUtil::formatYyyymmddhhmiss(marketTime);
-        this.databaseRun.createdAt = localTime;
-        this.databaseRun.createdAtText =
-            TimeUtil::formatYyyymmddhhmiss(localTime);
-    }
-
-    /**
-     * Run比較用の入力設定文字列を生成する。
-     *
-     * @return 入力設定文字列
-     */
-    string createInputText() {
-        string inputText = "databaseFileName=" + this.databaseFileName;
-        inputText += "|databaseUseCommonFolder="
-            + (string)this.databaseUseCommonFolder;
-        inputText += "|timerSeconds=" + IntegerToString(this.timerSeconds);
-        inputText += "|databaseRetrySeconds="
-            + IntegerToString(this.databaseRetrySeconds);
-        inputText += "|observationTesterSaveStartTime="
-            + StringFormat(
-                "%I64d",
-                (long)this.observationTesterSaveStartTime
-            );
-        inputText += "|queueCapacity="
-            + IntegerToString(this.queueCapacity);
-        if (this.correctionCapture.isEnabled()) {
-            inputText += "|correction=M5_SHARED_V1|correctionDatabase=" + this.correctionCapture.getFileName();
-        }
-
-        for (int i = 0; i < ArraySize(this.symbols.symbolNames); i++) {
-            inputText += "|symbol" + IntegerToString(i) + "="
-                + this.symbols.symbolNames[i];
-        }
-
-        if (this.observationProfile.isM5()) {
-            inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();
-            inputText += "|parentWaveSnapshot=V1";
-        }
-
-        return inputText;
-    }
-
-    /**
-     * 文字列から比較用FNV-1aハッシュを生成する。
-     *
-     * @param fromText 対象文字列
-     * @return 符号なし64bit整数の10進文字列
-     */
-    string createTextHash(const string fromText) {
-        ulong hashValue = 14695981039346656037;
-
-        for (int i = 0; i < StringLen(fromText); i++) {
-            hashValue ^= (ulong)StringGetCharacter(fromText, i);
-            hashValue *= 1099511628211;
-        }
-
-        return StringFormat("%I64u", hashValue);
-    }
-
-    /**
      * 内部状態を描画用Modelへ反映する。
      */
     void refreshStatus() {
@@ -2281,10 +2163,10 @@ private:
             this.status, this.symbols, this.historyPreparations, this.isPersistenceAllowed()
         );
         this.status.queueSize = this.snapshotQueue.Total();
-        this.status.queueCapacity = this.queueCapacity;
+        this.status.queueCapacity = this.settings.queueCapacity;
         this.status.correction.enabled = this.correctionCapture.isEnabled();
         this.status.correction.queued = this.correctionQueue.Total();
-        this.status.correction.capacity = this.queueCapacity;
+        this.status.correction.capacity = this.settings.queueCapacity;
         this.status.correction.dropped = this.correctionDroppedCount;
         if (this.status.correction.queued == 0) {
             this.status.correction.waitReason = "";
@@ -2348,7 +2230,7 @@ private:
         }
 
         this.m5DatabaseContext = new ZigZagElliotM5ObservationDatabaseContext(
-            this.databaseFileName, this.databaseUseCommonFolder
+            this.settings.databaseFileName, this.settings.databaseUseCommonFolder
         );
         if (this.m5DatabaseContext == NULL || !this.m5DatabaseContext.open()) {
             if (this.m5DatabaseContext != NULL

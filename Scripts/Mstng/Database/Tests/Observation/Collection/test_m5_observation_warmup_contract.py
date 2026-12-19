@@ -131,6 +131,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (CONTROLLER.parent / "ObservationRunBuilder.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig")
         cls.history = HISTORY.read_text(encoding="utf-8-sig")
 
@@ -614,15 +615,15 @@ class ObservationWarmupContractTest(unittest.TestCase):
                 self.assertEqual(actual, expected)
 
     def test_h1_and_m5_indicators_and_run_share_program_versions(self):
-        run = body(self.source, "void setDatabaseRun()")
+        run = body(self.source, "void setDatabaseRun(")
         for profile in ("H1", "M5"):
             with self.subTest(profile=profile):
                 indicator = (ROOT / f"Indicators/ZigZagElliot{profile}ObservationAll.mq5").read_text(encoding="utf-8-sig")
                 version = re.search(r'#property version\s+"([^"]+)"', indicator).group(1)
-                branch = run.split("if (this.observationProfile.isM5())", 1)[0]
+                branch = run.split("if (fromProfile.isM5())", 1)[0]
                 if profile == "M5":
-                    branch = body(run, "if (this.observationProfile.isM5())")
-                self.assertIn(f'this.databaseRun.programVersion = "{version}"', branch)
+                    branch = body(run, "if (fromProfile.isM5())")
+                self.assertIn(f'fromRun.programVersion = "{version}"', branch)
 
     def test_new_diagnostics_do_not_trade_persist_or_rewrite_gate(self):
         for signature in ("bool shouldSkipM5TesterWarmup()", "bool isM5AnalysisSeriesReady(",

@@ -146,6 +146,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
         cls.capture = body(cls.source, "void capturePendingObservation(")
         cls.process = body(cls.source, "void processSymbol(")
         cls.drain = body(cls.source, "void drainSnapshotQueue()")
@@ -155,7 +156,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         for caller in (self.source, read("Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh")):
             self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, this.logger)", caller)
         golden = {
-            "string createInputText()": "1409058a87f3bfa2777d6c90b124a31a7074daaa0f06cdd012ba021d6b3b476c",
+            "string createInputText(": "1409058a87f3bfa2777d6c90b124a31a7074daaa0f06cdd012ba021d6b3b476c",
             "string createTextHash(": "8a395b492fab2b66b6584351ff5e2b16fef6d33be616c5469595b8f811b18ae3",
             "string resolveSymbolName(": "6e21922208effd4b6a52dadc6babd69e310b505c1b76b3800fabc8eb330effba",
             "bool resolveTargetSymbols(": "3b5f118bf4dacd0d2ee7589830f4beb3d11e2ed69a58c9f40f06b265b7c973d1",
@@ -169,8 +170,12 @@ class ObservationCollectorContractTest(unittest.TestCase):
                               .replace("fromLogger", "this.logger")
                               .replace("resolveSymbolName(", "this.resolveSymbolName(")
                               .replace(".size() != 28", ".size()\n                    != requiredTargetSymbolCount"))
-                if signature == "string createInputText()":
-                    actual = actual.replace("this.symbols.symbolNames", "this.symbolNames")
+                if signature == "string createInputText(":
+                    actual = (actual.replace("fromSymbols.symbolNames", "this.symbolNames")
+                              .replace("fromSettings.", "this.")
+                              .replace("fromCorrection.", "this.correctionCapture.")
+                              .replace("fromProfile.", "this.observationProfile.")
+                              .replace("fromStartTime", "this.observationTesterSaveStartTime"))
                     m5_only = ('        if (this.observationProfile.isM5()) {\n'
                                '            inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();\n'
                                '            inputText += "|parentWaveSnapshot=V1";\n'
@@ -230,9 +235,9 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("this.observationTesterSaveStartTime", readiness)
         for forbidden in ("CopyRates(", "requiredBars =", "WarmUpSeriesUtil::"):
             self.assertNotIn(forbidden, self.source)
-        run = body(self.source, "void setDatabaseRun()")
+        run = body(self.source, "void setDatabaseRun(")
         for method in ("getSchemaVersion", "getStrategy", "getStrategyVersion", "createCanonicalText", "createHash"):
-            self.assertIn("this.observationProfile." + method + "()", run)
+            self.assertIn("fromProfile." + method + "()", run)
 
     def test_m5_rejects_upper_tester_period_before_warmup(self):
         initialize = body(self.source, "int initialize(")
@@ -308,7 +313,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
             self.assertNotIn(forbidden, self.drain)
 
     def test_fifo_full_checks_before_analysis_and_failure_keeps_head(self):
-        self.assertLess(self.capture.index("this.snapshotQueue.Total() >= this.queueCapacity"),
+        self.assertLess(self.capture.index("this.snapshotQueue.Total() >= this.settings.queueCapacity"),
                         self.capture.index("elliotAll.analyze(quoteTick)"))
         failure = self.drain.split("if (!isSaved)", 1)[1].split("bool isExistingRun", 1)[0]
         self.assertIn("this.releaseDatabase(false)", failure)

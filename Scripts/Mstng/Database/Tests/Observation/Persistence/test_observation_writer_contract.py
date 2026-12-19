@@ -134,6 +134,7 @@ const controller = {
     } },
 };
 controller.symbols = controller;
+controller.settings = controller;
 for(const [name,method] of Object.entries(scenario.methods)) {
     controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
 }
@@ -346,7 +347,7 @@ class ObservationWriterContractTest(unittest.TestCase):
         acquire = body(self.source, "bool ensureWriterLock()")
         held = body(acquire, "if (this.writerLock.isHeld())")
         self.assertEqual(held.strip(), "return true;")
-        for argument in ("this.databaseFileName", "this.databaseUseCommonFolder",
+        for argument in ("this.settings.databaseFileName", "this.settings.databaseUseCommonFolder",
                          "this.databaseRun.sourceMode", "this.getAnchorTimeFrameText()"):
             self.assertIn(argument, acquire)
         self.assertLess(acquire.index("this.writerLock.acquire("),
