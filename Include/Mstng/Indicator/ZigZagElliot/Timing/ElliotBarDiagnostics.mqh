@@ -13,6 +13,151 @@
 #include <Mstng\Log\Logger.mqh>
 
 /**
+ * M1の同一足で集めた時刻と待機回数から期限切れの経過を分類する。
+ * 全時間足共通の未処理足、補完履歴、直近の待機結果は呼出側が管理する。
+ */
+struct ElliotM1BarDiagnostics {
+    /** 診断対象のM1開始時刻。 */
+    datetime barTime;
+
+    /** 初めて対象足を検知したサーバー時刻。 */
+    datetime firstSeen;
+
+    /** 初回検知の処理箇所。 */
+    string firstSeenBy;
+
+    /** 初回の波動分析開始時刻。 */
+    datetime firstAnalysis;
+
+    /** M1期限判定に使用した時刻。 */
+    datetime decisionTime;
+
+    /** 順位データ未取得による待機回数。 */
+    int rankWaits;
+
+    /** 足交代や時刻不一致による更新待機回数。 */
+    int refreshWaits;
+
+    /** 補正分析待ちの回数。 */
+    int correctionWaits;
+
+    /**
+     * 初期化または対象足の変更時だけM1の計測を開始し直す。
+     */
+    void reset(const datetime fromBar, const datetime fromTime, const string fromSource) {
+        this.barTime = fromBar;
+        this.firstSeen = fromTime;
+        this.firstSeenBy = fromSource;
+        this.firstAnalysis = 0;
+        this.decisionTime = 0;
+        this.rankWaits = 0;
+        this.refreshWaits = 0;
+        this.correctionWaits = 0;
+    }
+
+    /**
+     * 期限判定に使った時刻と同じ足の記録から、期限切れまでの経過を分類する。
+     * 60秒未満での期限切れは順位差の対象M5枠が変わった場合だけ発生する。
+     */
+    string expiryReason() {
+        datetime deadline = ElliotBarDecision::m1Deadline(this.barTime);
+        if (this.decisionTime < deadline) {
+            return "M5枠変更";
+        }
+
+        if (this.firstSeen >= deadline) {
+            return "初回検知時";
+        }
+
+        if (this.firstAnalysis >= deadline) {
+            return "初回分析開始時";
+        }
+
+        if (this.correctionWaits > 0 && this.rankWaits > 0) {
+            return "順位・補正待ち後";
+        }
+
+        if (this.correctionWaits > 0) {
+            return "補正待ち後";
+        }
+
+        if (this.rankWaits > 0) {
+            return "順位待ち後";
+        }
+
+        if (this.refreshWaits > 0) {
+            return "更新待ち後";
+        }
+
+        if (this.firstAnalysis <= 0) {
+            return "記録不足";
+        }
+
+        return "分析開始後";
+    }
+
+    /**
+     * OnCalculateで初めて見えたM1足だけを記録する。同じ足では時計を読み直さない。
+     */
+    void observeM1(const datetime fromBar) {
+        if (fromBar > 0 && fromBar != this.barTime) {
+            this.reset(fromBar, ElliotBarDecision::serverNow(), "CALCULATE");
+        }
+    }
+
+    /**
+     * 実際に波動分析を開始した最初の時刻を保持する。タイマーが先に足を検知する場合もある。
+     */
+    void beginM1Analysis(const datetime fromBar) {
+        if (fromBar <= 0 || (this.barTime == fromBar && this.firstAnalysis > 0)) {
+            return;
+        }
+
+        datetime now = ElliotBarDecision::serverNow();
+        if (fromBar != this.barTime) {
+            this.reset(fromBar, now, "ANALYSIS");
+        }
+
+        this.firstAnalysis = now;
+    }
+
+    /**
+     * 判定に使った時刻を保持する。分析中に足が交代した場合は前足の分析時刻を引き継がない。
+     */
+    void recordM1Time(const datetime fromBar, const datetime fromDecisionTime) {
+        if (fromBar != this.barTime) {
+            this.reset(fromBar, fromDecisionTime, "ANALYSIS_END");
+        }
+
+        this.decisionTime = fromDecisionTime;
+    }
+
+    /**
+     * 同じM1足で発生した待機だけを理由別に加算する。
+     */
+    void recordWait(const datetime fromCurrent, const ElliotUpdateResult fromResult) {
+        if (fromCurrent <= 0 || this.barTime != fromCurrent) {
+            return;
+        }
+
+        if (fromResult == updateRankDataWaiting) {
+            this.rankWaits++;
+        } else if (fromResult == updateRankRefreshWaiting) {
+            this.refreshWaits++;
+        } else if (fromResult == updateCorrectionWaiting) {
+            this.correctionWaits++;
+        }
+    }
+
+    /**
+     * 表示とログのどちらも、対象足の判定時刻が記録された場合だけ詳細を使う。
+     */
+    bool hasDecision(const datetime fromBar) const {
+        return this.barTime == fromBar && this.decisionTime > 0;
+    }
+};
+
+/**
  * LIVEの未処理足と、処理済み時刻が進んだ際の中間足を区別して記録する。
  * M1の各時刻は端末での観測値であり、配信元のティック時刻や売買成立を推定しない。
  */
@@ -33,43 +178,28 @@ public:
         this.fallbackState = "";
         this.waitBar = 0;
         this.waitResult = updateNormal;
-        this.resetM1(0, 0, "");
+        this.m1.reset(0, 0, "");
     }
 
     /**
      * OnCalculateで初めて見えたM1足だけを記録する。同じ足では時計を読み直さない。
      */
     void observeM1(const datetime fromBar) {
-        if (fromBar > 0 && fromBar != this.m1Bar) {
-            this.resetM1(fromBar, ElliotBarDecision::serverNow(), "CALCULATE");
-        }
+        this.m1.observeM1(fromBar);
     }
 
     /**
      * 実際に波動分析を開始した最初の時刻を保持する。タイマーが先に足を検知する場合もある。
      */
     void beginM1Analysis(const datetime fromBar) {
-        if (fromBar <= 0 || (this.m1Bar == fromBar && this.firstAnalysis > 0)) {
-            return;
-        }
-
-        datetime now = ElliotBarDecision::serverNow();
-        if (fromBar != this.m1Bar) {
-            this.resetM1(fromBar, now, "ANALYSIS");
-        }
-
-        this.firstAnalysis = now;
+        this.m1.beginM1Analysis(fromBar);
     }
 
     /**
      * 判定に使った時刻を保持する。分析中に足が交代した場合は前足の分析時刻を引き継がない。
      */
     void recordM1Time(const datetime fromBar, const datetime fromDecisionTime) {
-        if (fromBar != this.m1Bar) {
-            this.resetM1(fromBar, fromDecisionTime, "ANALYSIS_END");
-        }
-
-        this.decisionTime = fromDecisionTime;
+        this.m1.recordM1Time(fromBar, fromDecisionTime);
     }
 
     /**
@@ -133,16 +263,7 @@ public:
     void recordDecision(const datetime fromPrevious, const datetime fromCurrent,
             const ElliotUpdateResult fromResult, Logger &fromLogger) {
         if (ElliotUpdateStatus::shouldRetryM1(fromResult)) {
-            if (this.m1Bar == fromCurrent && fromCurrent > 0) {
-                if (fromResult == updateRankDataWaiting) {
-                    this.rankWaits++;
-                } else if (fromResult == updateRankRefreshWaiting) {
-                    this.refreshWaits++;
-                } else if (fromResult == updateCorrectionWaiting) {
-                    this.correctionWaits++;
-                }
-            }
-
+            this.m1.recordWait(fromCurrent, fromResult);
             this.waitBar = fromCurrent;
             this.waitResult = fromResult;
             return;
@@ -170,11 +291,11 @@ public:
      * LIVEのM1では期限に達した状況を表示し、それ以外は従来の表示を維持する。
      */
     string getExpiryText(const datetime fromBar) {
-        if (fromBar != this.m1Bar || this.decisionTime <= 0) {
+        if (!this.m1.hasDecision(fromBar)) {
             return ElliotUpdateStatus::getText(updateRankExpired);
         }
 
-        return "M1期限切れ（" + this.m1ExpiryReason() + "）";
+        return "M1期限切れ（" + this.m1.expiryReason() + "）";
     }
 
 private:
@@ -211,93 +332,17 @@ private:
     /** 最後に観測した待機状態。遅延原因を表すものではない。 */
     ElliotUpdateResult waitResult;
 
-    /** 診断対象のM1開始時刻。 */
-    datetime m1Bar;
-
-    /** 初めて対象足を検知したサーバー時刻。 */
-    datetime firstSeen;
-
-    /** 初回検知の処理箇所。 */
-    string firstSeenBy;
-
-    /** 初回の波動分析開始時刻。 */
-    datetime firstAnalysis;
-
-    /** M1期限判定に使用した時刻。 */
-    datetime decisionTime;
-
-    /** 順位データ未取得による待機回数。 */
-    int rankWaits;
-
-    /** 足交代や時刻不一致による更新待機回数。 */
-    int refreshWaits;
-
-    /** 補正分析待ちの回数。 */
-    int correctionWaits;
-
-    /**
-     * 初期化または対象足の変更時だけM1の計測を開始し直す。
-     */
-    void resetM1(const datetime fromBar, const datetime fromTime, const string fromSource) {
-        this.m1Bar = fromBar;
-        this.firstSeen = fromTime;
-        this.firstSeenBy = fromSource;
-        this.firstAnalysis = 0;
-        this.decisionTime = 0;
-        this.rankWaits = 0;
-        this.refreshWaits = 0;
-        this.correctionWaits = 0;
-    }
-
-    /**
-     * 期限判定に使った時刻と同じ足の記録から、期限切れまでの経過を分類する。
-     * 60秒未満での期限切れは順位差の対象M5枠が変わった場合だけ発生する。
-     */
-    string m1ExpiryReason() {
-        datetime deadline = ElliotBarDecision::m1Deadline(this.m1Bar);
-        if (this.decisionTime < deadline) {
-            return "M5枠変更";
-        }
-
-        if (this.firstSeen >= deadline) {
-            return "初回検知時";
-        }
-
-        if (this.firstAnalysis >= deadline) {
-            return "初回分析開始時";
-        }
-
-        if (this.correctionWaits > 0 && this.rankWaits > 0) {
-            return "順位・補正待ち後";
-        }
-
-        if (this.correctionWaits > 0) {
-            return "補正待ち後";
-        }
-
-        if (this.rankWaits > 0) {
-            return "順位待ち後";
-        }
-
-        if (this.refreshWaits > 0) {
-            return "更新待ち後";
-        }
-
-        if (this.firstAnalysis <= 0) {
-            return "記録不足";
-        }
-
-        return "分析開始後";
-    }
+    /** 現在のM1足だけに属する検知・分析・判定時刻と待機回数。 */
+    ElliotM1BarDiagnostics m1;
 
     /**
      * 期限切れ時だけ同じ足の検知・分析・判定の時刻と待機回数を出力する。
      */
     string buildM1Detail() {
         return StringFormat(" firstSeenSrv=%s firstSeenBy=%s firstAnalysisSrv=%s decisionSrv=%s barAgeSec=%I64d rankWaits=%d refreshWaits=%d correctionWaits=%d expiryReason=%s",
-            this.formatTime(this.firstSeen), this.firstSeenBy, this.formatTime(this.firstAnalysis),
-            this.formatTime(this.decisionTime), (long)(this.decisionTime - this.m1Bar),
-            this.rankWaits, this.refreshWaits, this.correctionWaits, this.m1ExpiryReason());
+            this.formatTime(this.m1.firstSeen), this.m1.firstSeenBy, this.formatTime(this.m1.firstAnalysis),
+            this.formatTime(this.m1.decisionTime), (long)(this.m1.decisionTime - this.m1.barTime),
+            this.m1.rankWaits, this.m1.refreshWaits, this.m1.correctionWaits, this.m1.expiryReason());
     }
 
     /**
@@ -338,7 +383,7 @@ private:
                 this.formatTime(this.waitBar), ElliotUpdateStatus::getText(this.waitResult));
         }
 
-        if (fromExpired && this.m1Bar == fromCurrent && this.decisionTime > 0) {
+        if (fromExpired && this.m1.hasDecision(fromCurrent)) {
             detail += this.buildM1Detail();
         }
 

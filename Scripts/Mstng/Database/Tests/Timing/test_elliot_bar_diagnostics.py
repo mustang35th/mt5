@@ -1,4 +1,5 @@
 """Validate live bar diagnostics with simulated chart series and production code adapted to C#."""
+import re
 import unittest
 import sys
 from pathlib import Path
@@ -15,7 +16,14 @@ from Timing.test_zigzag_elliot_event_timing import API, event_timing_fixture
 def fixture():
     controller = (DIRECTORY / "ZigZagElliotController.mqh").read_text(encoding="utf-8-sig")
     decision = (DIRECTORY / "Analysis/ElliotBarDecision.mqh").read_text(encoding="utf-8-sig")
-    body = csharp_class(DIRECTORY / "Timing/ElliotBarDiagnostics.mqh", "ElliotBarDiagnostics")
+    path = DIRECTORY / "Timing/ElliotBarDiagnostics.mqh"
+    source = path.read_text(encoding="utf-8-sig")
+    state = source.split("struct ElliotM1BarDiagnostics {", 1)[1].split("};", 1)[0]
+    state = re.sub(r"^    (?=(?:datetime|string|int|bool|void) )", "    public ", state, flags=re.M)
+    state = re.sub(r"\bconst\s+", "", state)
+    body = "public class ElliotM1BarDiagnostics : Api {" + state + "}\n"
+    body += csharp_class(path, "ElliotBarDiagnostics").replace(
+        "ElliotM1BarDiagnostics m1;", "ElliotM1BarDiagnostics m1=new ElliotM1BarDiagnostics();")
     body = body.replace("Logger &", "Logger ").replace("datetime &fromTimes[]", "long[] fromTimes")
     body = body.replace("datetime ", "long ").replace("ElliotUpdateResult ", "int ").replace("::", ".")
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
@@ -108,6 +116,7 @@ public class Fixture:Api {
   barDiagnostics.beginM1Analysis(3000);
   result(2940,3000,updateRankDataWaiting);result(2940,3000,updateRankDataWaiting);
   result(2940,3000,updateCorrectionWaiting);
+  result(2880,2940,updateRankRefreshWaiting);
   ElliotBarDecision.now=3062;barDiagnostics.beginM1Analysis(3000);
   barDiagnostics.recordM1Time(3000,3062);result(2940,3000,updateRankExpired);
   Check(lines[13].Contains("firstSeenSrv=3050 firstSeenBy=CALCULATE firstAnalysisSrv=3054 decisionSrv=3062 barAgeSec=62 rankWaits=2 refreshWaits=0 correctionWaits=1"),lines[13]);
