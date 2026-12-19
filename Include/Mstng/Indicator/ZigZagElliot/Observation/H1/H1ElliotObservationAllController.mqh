@@ -27,8 +27,9 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationStatusBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
@@ -70,8 +71,7 @@ public:
         this.testerSaveGateOpen = false;
         this.lastTesterWarmupTime = 0;
         this.testerWarmupActive = false;
-        this.lastM5TesterProgressText = "";
-        this.lastM5TesterProgressTime = 0;
+        this.testerProgress.reset();
         this.databaseReady = false;
         this.competingWriterDetected = false;
         this.timerSeconds = 2;
@@ -361,8 +361,7 @@ public:
         this.testerSaveGateOpen = false;
         this.lastTesterWarmupTime = 0;
         this.testerWarmupActive = false;
-        this.lastM5TesterProgressText = "";
-        this.lastM5TesterProgressTime = 0;
+        this.testerProgress.reset();
         this.databaseReady = false;
         this.competingWriterDetected = false;
         this.databaseRejected = false;
@@ -390,6 +389,9 @@ public:
     }
 
 private:
+    /** M5テスターの進捗通知。 */
+    ObservationTesterProgress testerProgress;
+
     /** 観測対象全通貨の状態。 */
     ObservationSymbolState symbols;
 
@@ -476,12 +478,6 @@ private:
 
     /** M5 TESTER保存開始前の間引き区間へ入った場合true。 */
     bool testerWarmupActive;
-
-    /** 最後に出力したM5 TESTER進捗。日時は比較へ含めない。 */
-    string lastM5TesterProgressText;
-
-    /** 最後にM5 TESTER進捗を出力したサーバー時刻。 */
-    datetime lastM5TesterProgressTime;
 
     /** 観測を保存可能なDB接続がある場合true。 */
     bool databaseReady;
@@ -685,68 +681,11 @@ private:
             return;
         }
 
-        datetime currentTime = TimeCurrent();
-        string progressText = StringFormat(
-            "phase=%s gateOpened=%d ready=%d/%d dbReady=%d saved=%d queued=%d gaps=%d message=%s",
-            this.getM5TesterProgressPhase(currentTime),
-            (int)this.testerSaveGateOpen,
-            this.symbols.getReadyCount(),
-            requiredTargetSymbolCount,
-            (int)this.databaseReady,
-            this.totalSavedCount,
-            this.snapshotQueue.Total(),
-            this.totalGapCount,
-            this.lastDatabaseMessage
+        this.testerProgress.report(
+            this.logger, this.status, this.symbols.currentBatchH1BarTime, this.totalSavedCount,
+            this.competingWriterDetected || this.databaseRejected, this.databaseRun.sourceServer,
+            this.isTesterSaveWindowEnabled(), this.observationTesterSaveStartTime, this.testerSaveGateOpen
         );
-        long elapsedSeconds = (long)(currentTime - this.lastM5TesterProgressTime);
-        if (this.lastM5TesterProgressText != ""
-                && progressText == this.lastM5TesterProgressText
-                && elapsedSeconds >= 0 && elapsedSeconds < 3600) {
-            return;
-        }
-
-        this.logger.info(__FUNCTION__, StringFormat(
-            "M5_TESTER_PROGRESS saveStart=%s serverTime=%s lastM5=%s %s",
-            this.formatDateTime(this.observationTesterSaveStartTime),
-            this.formatDateTime(currentTime),
-            this.formatDateTime(this.symbols.currentBatchH1BarTime),
-            progressText
-        ));
-        this.lastM5TesterProgressText = progressText;
-        this.lastM5TesterProgressTime = currentTime;
-    }
-
-    /**
-     * M5 TESTERの進捗区分を取得する。STOPPEDは収集停止でありテスター終了ではない。
-     *
-     * @param fromCurrentTime 現在のサーバー時刻。
-     * @return 実行元待機・準備・開始待ち・DB待機・収集中・異常停止の区分。
-     */
-    string getM5TesterProgressPhase(const datetime fromCurrentTime) {
-        if (this.competingWriterDetected || this.databaseRejected) {
-            return "STOPPED";
-        }
-
-        if (this.databaseRun.sourceServer == ""
-                || this.lastDatabaseMessage == "取引サーバー情報を取得待ち") {
-            return "SOURCE_WAIT";
-        }
-
-        if (this.isTesterSaveWindowEnabled()) {
-            if (fromCurrentTime < this.observationTesterSaveStartTime) {
-                return "WARMUP";
-            }
-
-            if (!this.testerSaveGateOpen) {
-                return "WAIT_GATE";
-            }
-        }
-
-        if (!this.databaseReady) {
-            return "DB_WAIT";
-        }
-
-        return "COLLECTING";
     }
 
     /**

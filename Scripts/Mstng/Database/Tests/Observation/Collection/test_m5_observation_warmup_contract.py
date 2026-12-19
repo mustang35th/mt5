@@ -40,6 +40,13 @@ def condition(source, prefix):
 def evaluate_predicate(expression, **values):
     """Evaluate only known identifiers, constants, booleans, and comparisons."""
     replacements = {
+        "fromStopped": "stopped",
+        "fromSourceServer": "source_server",
+        "fromStatus.message": "message",
+        "fromWindowEnabled": "save_window",
+        "fromStartTime": "save_start",
+        "fromGateOpen": "gate_open",
+        "fromStatus.isDatabaseConnected": "db_ready",
         "this.observationProfile.isM5()": "is_m5",
         "this.isTesterSaveWindowEnabled()": "save_window",
         "this.observationTesterSaveStartTime": "save_start",
@@ -124,6 +131,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterProgress.mqh").read_text(encoding="utf-8-sig")
         cls.history = HISTORY.read_text(encoding="utf-8-sig")
 
     def test_h1_event_paths_unchanged(self):
@@ -466,7 +474,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         for obsolete in ("logM5TesterCompletion", "M5_TESTER_SUMMARY",
                          "TESTER_SAVE_START_NOT_REACHED", "TESTER_SAVE_NOT_STARTED"):
             self.assertNotIn(obsolete, self.source)
-        progress = body(self.source, "void logM5TesterProgress()")
+        progress = body(self.source, "void report(")
         self.assertIn("M5_TESTER_PROGRESS", progress)
         self.assertNotIn("SUMMARY", progress)
         self.assertNotIn("COMPLETE", progress)
@@ -493,8 +501,10 @@ class ObservationWarmupContractTest(unittest.TestCase):
         for signature in ("H1ElliotObservationAllController(", "void destroy()"):
             method = body(self.source, signature)
             with self.subTest(signature=signature):
-                self.assertIn('this.lastM5TesterProgressText = ""', method)
-                self.assertIn("this.lastM5TesterProgressTime = 0", method)
+                self.assertIn("this.testerProgress.reset()", method)
+        reset = body(self.source, "void reset()")
+        self.assertIn('this.lastM5TesterProgressText = ""', reset)
+        self.assertIn("this.lastM5TesterProgressTime = 0", reset)
 
     def test_progress_excludes_uninitialized_h1_and_live_before_reading_status(self):
         progress = body(self.source, "void logM5TesterProgress()")
@@ -506,11 +516,13 @@ class ObservationWarmupContractTest(unittest.TestCase):
                 self.assertEqual(evaluate_predicate(guard, initialized=initialized, is_m5=m5,
                                                     tester=tester), expected)
         self.assertEqual(body(progress, "if (!this.initialized").strip(), "return;")
-        self.assertLess(progress.index("if (!this.initialized"), progress.index("TimeCurrent()"))
-        self.assertLess(progress.index("if (!this.initialized"), progress.index("this.logger.info"))
+        self.assertLess(progress.index("if (!this.initialized"), progress.index("this.testerProgress.report("))
+        self.assertIn("this.competingWriterDetected || this.databaseRejected", progress)
+        self.assertNotIn("TimeCurrent()", progress)
+        self.assertNotIn("this.logger.info", progress)
 
     def test_progress_first_change_hour_boundary_and_clock_rollback(self):
-        progress = body(self.source, "void logM5TesterProgress()")
+        progress = body(self.source, "void report(")
         throttle = condition(progress, 'if (this.lastM5TesterProgressText != ""')
         cases = [("first", "", "COLLECTING saved=0", 0, False),
                  ("same second", "WAIT_GATE", "WAIT_GATE", 0, True),
@@ -533,21 +545,21 @@ class ObservationWarmupContractTest(unittest.TestCase):
                         progress.index("this.lastM5TesterProgressTime = currentTime"))
 
     def test_progress_comparison_key_has_state_counters_but_no_timestamp_values(self):
-        progress = body(self.source, "void logM5TesterProgress()")
+        progress = body(self.source, "void report(")
         comparison_key = progress.split("string progressText =", 1)[1].split(");", 1)[0]
         for field in ("phase=%s", "gateOpened=%d", "ready=%d/%d", "dbReady=%d",
                       "saved=%d", "queued=%d", "gaps=%d", "message=%s"):
             self.assertIn(field, comparison_key)
-        for field in ("this.getM5TesterProgressPhase(currentTime)", "this.testerSaveGateOpen",
-                      "this.symbols.getReadyCount()", "this.databaseReady", "this.totalSavedCount",
-                      "this.snapshotQueue.Total()", "this.totalGapCount", "this.lastDatabaseMessage"):
+        for field in ("this.getM5TesterProgressPhase(currentTime", "fromGateOpen",
+                      "fromStatus.readyCount", "fromStatus.isDatabaseConnected", "fromSavedCount",
+                      "fromStatus.queueSize", "fromStatus.gapCount", "fromStatus.message"):
             self.assertIn(field, comparison_key)
-        for forbidden in ("formatDateTime", "this.symbols.currentBatchH1BarTime", "saveStart=", "serverTime=", "lastM5="):
+        for forbidden in ("formatDateTime", "fromBatchTime", "saveStart=", "serverTime=", "lastM5="):
             self.assertNotIn(forbidden, comparison_key)
-        emitted = progress[progress.index("this.logger.info"):]
+        emitted = progress[progress.index("fromLogger.info"):]
         for field in ("M5_TESTER_PROGRESS", "saveStart=%s", "serverTime=%s", "lastM5=%s",
-                      "this.formatDateTime(this.observationTesterSaveStartTime)",
-                      "this.formatDateTime(currentTime)", "this.formatDateTime(this.symbols.currentBatchH1BarTime)",
+                      "this.formatDateTime(fromStartTime)",
+                      "this.formatDateTime(currentTime)", "this.formatDateTime(fromBatchTime)",
                       "progressText"):
             self.assertIn(field, emitted)
 
@@ -555,24 +567,24 @@ class ObservationWarmupContractTest(unittest.TestCase):
         phase = body(self.source, "string getM5TesterProgressPhase(")
         self.assertEqual(re.findall(r'return "([A-Z_]+)";', phase),
                          ["STOPPED", "SOURCE_WAIT", "WARMUP", "WAIT_GATE", "DB_WAIT", "COLLECTING"])
-        stop = condition(phase, "if (this.competingWriterDetected || this.databaseRejected)")
-        source_wait = condition(phase, 'if (this.databaseRun.sourceServer == ""')
-        window = condition(phase, "if (this.isTesterSaveWindowEnabled())")
-        window_body = body(phase, "if (this.isTesterSaveWindowEnabled())")
-        warmup = condition(window_body, "if (fromCurrentTime < this.observationTesterSaveStartTime)")
-        wait_gate = condition(window_body, "if (!this.testerSaveGateOpen)")
-        database_wait = condition(phase, "if (!this.databaseReady)")
-        self.assertEqual(body(window_body, "if (fromCurrentTime < this.observationTesterSaveStartTime)").strip(),
+        stop = condition(phase, "if (fromStopped)")
+        source_wait = condition(phase, 'if (fromSourceServer == ""')
+        window = condition(phase, "if (fromWindowEnabled)")
+        window_body = body(phase, "if (fromWindowEnabled)")
+        warmup = condition(window_body, "if (fromCurrentTime < fromStartTime)")
+        wait_gate = condition(window_body, "if (!fromGateOpen)")
+        database_wait = condition(phase, "if (!fromStatus.isDatabaseConnected)")
+        self.assertEqual(body(window_body, "if (fromCurrentTime < fromStartTime)").strip(),
                          'return "WARMUP";')
-        self.assertEqual(body(window_body, "if (!this.testerSaveGateOpen)").strip(), 'return "WAIT_GATE";')
-        self.assertEqual(body(phase, "if (!this.databaseReady)").strip(), 'return "DB_WAIT";')
+        self.assertEqual(body(window_body, "if (!fromGateOpen)").strip(), 'return "WAIT_GATE";')
+        self.assertEqual(body(phase, "if (!fromStatus.isDatabaseConnected)").strip(), 'return "DB_WAIT";')
         self.assertTrue(phase.rstrip().endswith('return "COLLECTING";'))
-        defaults = dict(competing_writer=False, rejected=False, source_server="server", message="",
+        defaults = dict(stopped=False, source_server="server", message="",
                         save_window=True, save_start=10000, current=10000, gate_open=True, db_ready=True)
         cases = [
             ("collecting", {}, "COLLECTING"),
-            ("competing writer beats source wait", {"competing_writer": True, "source_server": ""}, "STOPPED"),
-            ("rejected beats warmup", {"rejected": True, "current": 9999}, "STOPPED"),
+            ("competing writer beats source wait", {"stopped": True, "source_server": ""}, "STOPPED"),
+            ("rejected beats warmup", {"stopped": True, "current": 9999}, "STOPPED"),
             ("empty source beats warmup", {"source_server": "", "current": 9999}, "SOURCE_WAIT"),
             ("explicit source wait", {"message": "取引サーバー情報を取得待ち"}, "SOURCE_WAIT"),
             ("before start beats gate and DB wait", {"current": 9999, "gate_open": False, "db_ready": False}, "WARMUP"),
@@ -614,7 +626,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
 
     def test_new_diagnostics_do_not_trade_persist_or_rewrite_gate(self):
         for signature in ("bool shouldSkipM5TesterWarmup()", "bool isM5AnalysisSeriesReady(",
-                          "void logM5HistoryStatus(", "void logM5TesterProgress()",
+                          "void logM5HistoryStatus(", "void logM5TesterProgress()", "void report(",
                           "string getM5TesterProgressPhase("):
             method = body(self.source, signature)
             with self.subTest(signature=signature):
