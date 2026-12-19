@@ -265,6 +265,8 @@ public class Judgment {public ElliotAll selected;public bool pending;public int 
 public class Store:MqlApi {public bool fail;public List<ZigZagElliotCorrectionRecord> records=new List<ZigZagElliotCorrectionRecord>();public long getRunId(){return 1;}public bool save(ZigZagElliotCorrectionRecord record){if(fail)return false;records.Add(Clone(record));return true;}}
 public class Logger {public void info(string name,string text){}public void error(string name,string text){}}
 public class M5CorrectionOutcome {
+ static string resolveReason(string fromState,bool fromObservation,string fromReason){
+''' + method(outcome, 'resolveReason') + r'''}
  public static void apply(ZigZagElliotCorrectionRecord fromRecord,string fromState,bool fromHasPair,bool fromObservation,string fromReason,string fromRejectReason){
 ''' + method(outcome, 'apply') + r'''}
 }
@@ -293,6 +295,17 @@ public class CaptureTest:MqlApi {
  void resetRecordingState(){''' + recording_body('resetRecordingState') + r'''}
  public static string Run(){var test=new CaptureTest();test.RunCases();return "PASS";}
  void RunCases(){
+  var check=new ZigZagElliotCorrectionRecord();
+  M5CorrectionOutcome.apply(check,"APPLIED",false,true,"old","");
+  Check(check.state=="SNAPSHOT_UNAVAILABLE" && check.reason=="補正前後の表示情報を固定できませんでした。","missing observation pair");
+  M5CorrectionOutcome.apply(check,"ANALYSIS_FAILED",false,true,"detail","");
+  Check(check.reason=="detail","observation retains specific reason");
+  M5CorrectionOutcome.apply(check,"ANALYSIS_FAILED",false,true,"","");
+  Check(check.reason=="補正波動の再分析に失敗しました。","observation failure fallback");
+  M5CorrectionOutcome.apply(check,"NOT_APPLICABLE",false,false,"old","reject");
+  Check(check.reason=="逆方向の上位足が複数あるため、片足補正の対象外です。 / reject","judgment rejection");
+  M5CorrectionOutcome.apply(check,"NOT_APPLICABLE",false,true,"old","");
+  Check(check.reason=="補正対象外：逆方向の上位足が複数あります。","observation rejection");
   var original=new ElliotAll();var strategy=new Judgment{selected=new ElliotAll()};
   strategy.selected.elliotCurrent.isBuy=true;strategy.result.isJudge=true;
   var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",timeFrame=5,barTime=600};
