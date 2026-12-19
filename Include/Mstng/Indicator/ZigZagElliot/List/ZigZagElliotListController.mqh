@@ -18,6 +18,7 @@
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotTargetSymbolResolver.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListDecisions.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListPanels.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetry.mqh>
@@ -25,7 +26,6 @@
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Log\LogUtil.mqh>
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -42,8 +42,6 @@ public:
     ZigZagElliotListController() {
         this.symbolNameInfoAll = NULL;
         this.oscillatorHandleManager = NULL;
-        this.alignmentDecision = NULL;
-        this.h1AlignmentDecision = NULL;
         this.alertAllController = NULL;
         this.initialized = false;
         this.executing = false;
@@ -129,7 +127,8 @@ public:
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
-        int decisionResult = this.initializeDecisions(
+        int decisionResult = this.decisions.initializeDecisions(
+            this.marketContext, this.logger, this.h1M5IndependentModeEnabled,
             fromAlignmentStartTimeFrame, fromAlignmentRule, fromD1Ema200Required,
             fromH1AlignmentStartTimeFrame, fromH1AlignmentRule,
             fromH1D1AlignmentStartTimeFrame, fromH1D1AlignmentRule
@@ -263,7 +262,7 @@ public:
         }
 
         this.retry.initialize(this.marketContext, this.logger, this.isTester, this.updateTimeFrame,
-            this.alignmentDecision, this.h1AlignmentDecision, this.h1M5IndependentModeEnabled);
+            this.decisions.getPrimary(), this.decisions.getIndependentH1(), this.h1M5IndependentModeEnabled);
         this.initialized = true;
         LogUtil::printMethodEnd(this.logger, __FUNCTION__, true);
 
@@ -298,6 +297,9 @@ public:
     }
 
 private:
+    /** 表示足と独立H1の方向判定 */
+    ZigZagElliotListDecisions decisions;
+
     /** 更新基準足の分析待ちと再試行の管理。 */
     ZigZagElliotListRetry retry;
 
@@ -315,12 +317,6 @@ private:
 
     /** 対象シンボル別オシレーターハンドル管理。 */
     OscillatorHandleManager *oscillatorHandleManager;
-
-    /** 指定開始足から表示足までの方向一致判定。 */
-    ElliotDirectionAlignmentDecision *alignmentDecision;
-
-    /** 独立2段表示で使用するH1方向一致判定。 */
-    ElliotDirectionAlignmentDecision *h1AlignmentDecision;
 
     /** 28通貨MTF_3in3 Alert判定制御。 */
     Mtf3In3AlertAllController *alertAllController;
@@ -351,110 +347,6 @@ private:
 
     /** 分析再試行タイマー秒数。 */
     int retrySeconds;
-
-    /**
-     * 表示足と独立H1に対応する判定条件を作成し、対象時間足を検証する。
-     */
-    int initializeDecisions(
-        const ENUM_TIMEFRAMES fromAlignmentStartTimeFrame,
-        const ElliotDirectionAlignmentRule fromAlignmentRule,
-        const bool fromD1Ema200Required,
-        const ENUM_TIMEFRAMES fromH1AlignmentStartTimeFrame,
-        const ElliotDirectionAlignmentRule fromH1AlignmentRule,
-        const ENUM_TIMEFRAMES fromH1D1AlignmentStartTimeFrame,
-        const ElliotDirectionAlignmentRule fromH1D1AlignmentRule
-    ) {
-        this.alignmentDecision = new ElliotDirectionAlignmentDecision(
-            fromAlignmentStartTimeFrame,
-            fromAlignmentRule,
-            fromD1Ema200Required
-        );
-
-        if (this.alignmentDecision == NULL) {
-            this.logger.error(__FUNCTION__, "failed to create alignment decision");
-
-            return INIT_FAILED;
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_H1) {
-            this.alignmentDecision.setH1D1Condition(
-                fromH1D1AlignmentStartTimeFrame,
-                fromH1D1AlignmentRule
-            );
-        }
-
-        ENUM_TIMEFRAMES alignmentTimeFrames[];
-
-        if (!this.alignmentDecision.buildTargetTimeFrames(
-            this.marketContext.timeFrame,
-            alignmentTimeFrames
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "failed to build alignment timeframe range start=%s current=%s",
-                    TimeUtil::convertTimeFrameToString(
-                        fromAlignmentStartTimeFrame
-                    ),
-                    this.marketContext.timeFrameLabel
-                )
-            );
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (this.h1M5IndependentModeEnabled) {
-            if (this.marketContext.timeFrame != PERIOD_M5) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "H1/M5 independent mode requires M5 market context"
-                );
-
-                return INIT_PARAMETERS_INCORRECT;
-            }
-
-            this.h1AlignmentDecision =
-                new ElliotDirectionAlignmentDecision(
-                    fromH1AlignmentStartTimeFrame,
-                    fromH1AlignmentRule
-                );
-
-            if (this.h1AlignmentDecision == NULL) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to create H1 alignment decision"
-                );
-
-                return INIT_FAILED;
-            }
-
-            this.h1AlignmentDecision.setH1D1Condition(
-                fromH1D1AlignmentStartTimeFrame,
-                fromH1D1AlignmentRule
-            );
-
-            ENUM_TIMEFRAMES h1AlignmentTimeFrames[];
-
-            if (!this.h1AlignmentDecision.buildTargetTimeFrames(
-                PERIOD_H1,
-                h1AlignmentTimeFrames
-            )) {
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "failed to build H1 alignment timeframe range start=%s",
-                        TimeUtil::convertTimeFrameToString(
-                            fromH1AlignmentStartTimeFrame
-                        )
-                    )
-                );
-
-                return INIT_PARAMETERS_INCORRECT;
-            }
-        }
-
-        return INIT_SUCCEEDED;
-    }
 
     /**
      * 更新基準足の新規バーまたは未完了時に全対象通貨を分析する。
@@ -597,7 +489,7 @@ private:
         DrawChartRedrawBatch redrawBatch;
 
         bool drawn = this.panels.draw(elliotAllList, currentBarTime, this.updateTimeFrame,
-            this.marketContext.timeFrame, this.alignmentDecision, this.h1AlignmentDecision, this.logger);
+            this.marketContext.timeFrame, this.decisions.getPrimary(), this.decisions.getIndependentH1(), this.logger);
         if (!drawn && this.alertAllController == NULL) {
             this.retry.hasPendingAnalysis = true;
         }
@@ -695,15 +587,7 @@ private:
             this.alertAllController = NULL;
         }
 
-        if (this.alignmentDecision != NULL) {
-            delete this.alignmentDecision;
-            this.alignmentDecision = NULL;
-        }
-
-        if (this.h1AlignmentDecision != NULL) {
-            delete this.h1AlignmentDecision;
-            this.h1AlignmentDecision = NULL;
-        }
+        this.decisions.destroy();
 
         if (this.oscillatorHandleManager != NULL) {
             delete this.oscillatorHandleManager;

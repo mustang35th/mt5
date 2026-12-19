@@ -42,6 +42,7 @@ class D1ListEmaWiringTests(unittest.TestCase):
     def setUpClass(cls):
         paths = {
             "indicator": "Indicators/ZigZagElliotList.mq5",
+            "decisions": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListDecisions.mqh",
             "controller": "Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh",
             "decision": "Include/Mstng/Elliot/Decision/ElliotDirectionAlignmentDecision.mqh",
             "drawer": "Include/Mstng/Draw/Summary/DrawAlignedElliotAllList.mqh",
@@ -50,6 +51,10 @@ class D1ListEmaWiringTests(unittest.TestCase):
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))
 
     def test_only_d1_fixed_mode_enables_flag_and_keeps_three_existing_modes(self):
+        self.assertIn("this.decisions.initializeDecisions(this.marketContext,this.logger,this.h1M5IndependentModeEnabled,"
+                      "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
+                      "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
+                      "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
         initialize = method(self.indicator, "OnInit")
         position, fixed = branch(initialize, r"listMode\s*==\s*ZIGZAG_ELLIOT_LIST_MODE_D1")
         self.assertIn("boold1Ema200Required=false;", compact(initialize[:position]))
@@ -64,7 +69,11 @@ class D1ListEmaWiringTests(unittest.TestCase):
                          r"\s*h1D1AlignmentStartTimeFrame\s*,\s*h1D1AlignmentRule\s*\)")
 
     def test_controller_forwards_flag_only_to_primary_list_decision(self):
-        initialize = compact(method(self.controller, "initialize") + method(self.controller, "initializeDecisions"))
+        self.assertIn("this.decisions.initializeDecisions(this.marketContext,this.logger,this.h1M5IndependentModeEnabled,"
+                      "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
+                      "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
+                      "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
+        initialize = compact(method(self.controller, "initialize") + method(self.decisions, "initializeDecisions"))
         self.assertIn("this.alignmentDecision=newElliotDirectionAlignmentDecision("
                       "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required);", initialize)
         self.assertIn("this.h1AlignmentDecision=newElliotDirectionAlignmentDecision("

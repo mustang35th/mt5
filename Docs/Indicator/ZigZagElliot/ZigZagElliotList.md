@@ -439,6 +439,7 @@ DB収集はCHARTモードのH1・Strategy Testerのみで使用できる。最�
 |---|---|
 | [ZigZagElliotList.mq5](../../../Indicators/ZigZagElliotList.mq5) | 入力、OnInitの実効設定、イベント転送 |
 | [ZigZagElliotListController.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh) | 初期化、分析実行、アラートへの反映、終了 |
+| [ZigZagElliotListDecisions.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListDecisions.mqh) | 表示足と独立H1の方向一致条件・対象時間足の検証と判定の解放 |
 | [ZigZagElliotListHistory.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListHistory.mqh) | 対象銘柄の履歴準備、テスターの同期待ちと本数確認 |
 | [ZigZagElliotListRetry.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListRetry.mqh) | 同一足の再試行、分析待ち判定、診断 |
 | [ZigZagElliotListPanels.mqh](../../../Include/Mstng/Indicator/ZigZagElliot/List/ZigZagElliotListPanels.mqh) | 一覧パネルの生成、初回の残存オブジェクト削除、描画と解放 |
