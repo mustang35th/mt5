@@ -242,7 +242,6 @@ public:
         int lastHighPos = 0;
         int lastLowPos = 0;
         double val = 0;
-        double res = 0;
         double lastHigh = 0;
         double lastLow = 0;
 
@@ -250,11 +249,11 @@ public:
         ArrayInitialize(this.zigZagBuffer, 0.0);
         ArrayInitialize(this.searchModeBuffer, 0);
         
-        ArrayInitialize(this.highMapBuffer, 0.0);
-        ArrayInitialize(this.lowMapBuffer, 0.0);
+        ArrayInitialize(this.highMapBuffer, false);
+        ArrayInitialize(this.lowMapBuffer, false);
         start = this.depth;
         
-        // 高値と安値の候補（Map）を検索
+        // 候補価格は必ず同じ足の高値・安値と一致する。従来どおり価格0は候補から除く。
         for (int shift = start; shift < ratesTotal; shift++) {
             // 安値の検索
             val = low[this.getLowestIndex(low, this.depth, shift)];
@@ -268,20 +267,14 @@ public:
                     val = 0.0;
                 } else {
                     for (int j = 1; j <= this.backstep && j <= shift; j++) {
-                        res = this.lowMapBuffer[shift - j];
-                        
-                        if ((res != 0) && (res > val)) {
-                            this.lowMapBuffer[shift - j] = 0.0;
+                        if (this.lowMapBuffer[shift - j] && low[shift - j] > val) {
+                            this.lowMapBuffer[shift - j] = false;
                         }
                     }
                 }
             }
             
-            if (low[shift] == val) {
-                this.lowMapBuffer[shift] = val;
-            } else {
-                this.lowMapBuffer[shift] = 0.0;
-            }
+            this.lowMapBuffer[shift] = val != 0.0 && low[shift] == val;
 
             // 高値の検索
             val = high[this.getHighestIndex(high, this.depth, shift)];
@@ -295,20 +288,14 @@ public:
                     val = 0.0;
                 } else {
                     for (int j = 1; j <= this.backstep && j <= shift; j++) {
-                        res = this.highMapBuffer[shift - j];
-                        
-                        if ((res != 0) && (res < val)) {
-                            this.highMapBuffer[shift - j] = 0.0;
+                        if (this.highMapBuffer[shift - j] && high[shift - j] < val) {
+                            this.highMapBuffer[shift - j] = false;
                         }
                     }
                 }
             }
             
-            if (high[shift] == val) {
-                this.highMapBuffer[shift] = val;
-            } else {
-                this.highMapBuffer[shift] = 0.0;
-            }
+            this.highMapBuffer[shift] = val != 0.0 && high[shift] == val;
         }
 
         // 最終的な極値の決定ロジック
@@ -318,67 +305,57 @@ public:
         }
 
         for (int shift = start; shift < ratesTotal; shift++) {
-            res = 0.0;
-            
             switch (extremeSearch) {
                 case Extremum:
                     if (lastLow == 0.0 && lastHigh == 0.0) {
-                        if (this.highMapBuffer[shift] != 0) {
+                        if (this.highMapBuffer[shift]) {
                             lastHigh = high[shift];
                             lastHighPos = shift;
                             extremeSearch = Bottom;
                             this.zigZagBuffer[shift] = lastHigh;
-                            res = 1;
-                            
                             this.searchModeBuffer[shift] = Peak;
                         }
                         
-                        if (this.lowMapBuffer[shift] != 0.0) {
+                        if (this.lowMapBuffer[shift]) {
                             lastLow = low[shift];
                             lastLowPos = shift;
                             extremeSearch = Peak;
                             this.zigZagBuffer[shift] = lastLow;
-                            res = 1;
-                            
                             this.searchModeBuffer[shift] = Bottom;
                         }
                     }
                     break;
                     
                 case Peak:
-                    if (this.lowMapBuffer[shift] != 0.0 && this.lowMapBuffer[shift] < lastLow && this.highMapBuffer[shift] == 0.0) {
+                    if (this.lowMapBuffer[shift] && low[shift] < lastLow && !this.highMapBuffer[shift]) {
                         this.zigZagBuffer[lastLowPos] = 0.0;
                         lastLowPos = shift;
-                        lastLow = this.lowMapBuffer[shift];
+                        lastLow = low[shift];
                         this.zigZagBuffer[shift] = lastLow;
-                        res = 1;
-                        
                         this.searchModeBuffer[shift] = Bottom;
                     }
                     
-                    if (this.highMapBuffer[shift] != 0.0 && this.lowMapBuffer[shift] == 0.0) {
-                        lastHigh = this.highMapBuffer[shift];
+                    if (this.highMapBuffer[shift] && !this.lowMapBuffer[shift]) {
+                        lastHigh = high[shift];
                         lastHighPos = shift;
                         this.zigZagBuffer[shift] = lastHigh;
                         extremeSearch = Bottom;
-                        res = 1;
-                        
                         this.searchModeBuffer[shift] = Peak;
                     }
                     break;
                     
                 case Bottom:
-                    if (this.highMapBuffer[shift] != 0.0 && this.highMapBuffer[shift] > lastHigh && this.lowMapBuffer[shift] == 0.0) {
+                    if (this.highMapBuffer[shift] && high[shift] > lastHigh && !this.lowMapBuffer[shift]) {
                         this.zigZagBuffer[lastHighPos] = 0.0;
                         lastHighPos = shift;
-                        lastHigh = this.highMapBuffer[shift];
+                        lastHigh = high[shift];
                         this.zigZagBuffer[shift] = lastHigh;
                         
                         this.searchModeBuffer[shift] = Peak;
                     }
                     
-                    if (this.lowMapBuffer[shift] != 0.0 && this.highMapBuffer[shift] == 0.0) {
-                        lastLow = this.lowMapBuffer[shift];
+                    if (this.lowMapBuffer[shift] && !this.highMapBuffer[shift]) {
+                        lastLow = low[shift];
                         lastLowPos = shift;
                         this.zigZagBuffer[shift] = lastLow;
                         extremeSearch = Peak;
@@ -410,11 +387,11 @@ private:
     /** 対象シンボルの1ポイントの価格。 */
     double pointSize;
 
-    /** 高値候補を格納する内部計算バッファ。 */
-    double highMapBuffer[];
+    /** 高値候補の有無。候補価格は取得済みの高値配列を参照する。 */
+    bool highMapBuffer[];
 
-    /** 安値候補を格納する内部計算バッファ。 */
-    double lowMapBuffer[];
+    /** 安値候補の有無。候補価格は取得済みの安値配列を参照する。 */
+    bool lowMapBuffer[];
 
     /**
      * 市場コンテキスト、互換用フィールドおよびZigZagパラメータを初期化する。

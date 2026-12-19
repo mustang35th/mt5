@@ -97,8 +97,8 @@ public class ZigZagPriceData : Api {
         source += r'''}
 public class ZigZagLogic : Api {
  public MarketContext marketContext=new MarketContext{symbolName="USDJPY",timeFrame=1};Logger logger=new Logger();
- int depth=12,deviation=5,backstep=3;double pointSize=0.001;
- public double[] zigZagBuffer=new double[0];public int[] searchModeBuffer=new int[0];double[] highMapBuffer=new double[0],lowMapBuffer=new double[0];
+ public int depth=12,deviation=5,backstep=3;double pointSize=0.001;
+ public double[] zigZagBuffer=new double[0];public int[] searchModeBuffer=new int[0];bool[] highMapBuffer=new bool[0],lowMapBuffer=new bool[0];
 '''
         source += wrap(logic, 'calculate', 'int calculate(int fromRatesTotal,ZigZagPriceData fromPriceData=null)')
         source += wrap(logic, 'getHighestIndex', 'int getHighestIndex(double[] array,int fromDepth,int start)')
@@ -128,6 +128,30 @@ public class Fixture : Api {
  static MarketContext Context(){return new MarketContext{symbolName="USDJPY",timeFrame=1};}
  static void Same(ZigZagPoint first,ZigZagPoint second){Check(first.rate==second.rate && first.barIndex==second.barIndex && first.barTime==second.barTime && first.barTimeNext==second.barTimeNext,"point price/index/time parity");}
  public static string Run(){
+  // 変更前の価格配列版で取得した全価格・探索方向の照合値。再利用、同値、ゼロ、負値を含む。
+  var replay=new ZigZagLogic();
+  var bytes=new System.IO.MemoryStream();
+  var writer=new System.IO.BinaryWriter(bytes);
+  for(int n=0;n<256;n++){
+   int size=100+(n*73)%901;Reset(size);
+   replay.depth=2+n%29;replay.backstep=n%replay.depth;
+   for(int i=0;i<size;i++){
+    int center=((i*97+n*43)^(i/3+n*79))%37;
+    if(n%8==0)center=5;
+    if(n%8==1)center=i;
+    if(n%8==2)center=-i;
+    live[i].high=center+(i%5);
+    live[i].low=center-(i%7);
+   }
+   Check(replay.calculate(size)==size,"replay size");
+   for(int i=0;i<size;i++){
+    writer.Write(replay.zigZagBuffer[i]);writer.Write(replay.searchModeBuffer[i]);
+   }
+  }
+  writer.Flush();
+  string digest=BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(bytes.ToArray()));
+  Check(digest=="00-A8-A6-06-85-58-DB-90-85-82-D9-97-F2-1A-79-86-6C-28-47-E9-2B-B0-EE-E8-5F-EF-C3-49-7B-F1-F6-2A","ZigZag replay "+digest);
+
   var random=new Random(7281);
   for(int run=0;run<100;run++){
    Reset(30+run);for(int i=0;i<live.Length;i++){live[i].high=100+random.Next(0,10);live[i].low=live[i].high-random.Next(0,5);}
