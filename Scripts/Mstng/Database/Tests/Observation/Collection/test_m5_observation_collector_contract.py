@@ -102,6 +102,7 @@ const controller = {
     },
 };
 controller.symbols = controller;
+controller.testerGate = controller;
 controller.processSymbol = new Function('fromIndex', scenario.methods.processSymbol);
 controller.handleNewBoundary = new Function(
     'fromIndex', 'fromCurrentH1BarTime', 'fromCountGaps',
@@ -148,6 +149,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
         cls.capture = body(cls.source, "void capturePendingObservation(")
         cls.process = body(cls.source, "void processSymbol(")
         cls.drain = body(cls.source, "void drainSnapshotQueue()")
@@ -206,14 +208,14 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_preflight_retains_analysis_retry_and_save_start_gates(self):
         preflight = body(self.source, "void processTesterPreflight(")
         self.assertIn("this.isAnalysisSeriesReady(fromIndex)", preflight)
-        self.assertRegex(preflight, r"fromCurrentH1BarTime\s*>= this.observationTesterSaveStartTime")
+        self.assertRegex(preflight, r"fromCurrentH1BarTime\s*>= this.testerGate.getStartTime\(\)")
         self.assertIn("if (!saveStartReached", preflight)
         self.assertRegex(preflight, r"if \(saveStartReached\s*&& this.symbols.testerPreflightH1BarTimes\[fromIndex\]\s*!= fromCurrentH1BarTime\)\s*\{\s*this.symbols.analysisReadyFlags\[fromIndex\] = false;")
         once_per_bar = body(preflight, "if (this.symbols.testerPreflightAttemptH1BarTimes[fromIndex]")
         self.assertIn("return;", once_per_bar)
         self.assertLess(preflight.index("this.symbols.testerPreflightAttemptH1BarTimes[fromIndex] ="),
                         preflight.index("this.capturePendingObservation(fromIndex, true)"))
-        self.assertNotIn("this.testerSaveGateOpen = true", preflight)
+        self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
         self.assertNotIn("this.snapshotQueue.Add(", preflight)
 
     def test_fixed_profile_is_per_instance_and_m5_wrapper_is_thin(self):
@@ -260,10 +262,10 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertNotIn("lastSavedH1BarTimes", initial)
 
     def test_gate_requires_28_same_actual_bars_then_second_pass(self):
-        gate = body(self.source, "bool tryOpenTesterSaveGate()")
+        gate = body(self.source, "bool tryOpenTesterSaveGate(")
         self.assertIn("!= requiredTargetSymbolCount", gate)
-        self.assertIn("this.symbols.testerPreflightH1BarTimes[i]", gate)
-        self.assertIn("iTime(this.symbols.symbolNames[i], PERIOD_M5, 0)", gate)
+        self.assertIn("fromSymbols.testerPreflightH1BarTimes[i]", gate)
+        self.assertIn("iTime(fromSymbols.symbolNames[i], PERIOD_M5, 0)", gate)
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.processSymbol(i)"), 2)
         self.assertLess(execute.index("if (testerSaveGateOpened)"), execute.index("this.tryReconnectDatabaseIfDue()"))
