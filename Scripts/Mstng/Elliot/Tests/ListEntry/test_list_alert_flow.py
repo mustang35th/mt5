@@ -1,0 +1,34 @@
+"""List and all-symbol alert lifecycle and execution order contracts."""
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[5]
+BASE = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
+sys.path.insert(0, str(ROOT / "Scripts/Mstng/Elliot/Tests"))
+from ListEntry.test_d1_list_ema_contract import branch, compact, method, typed_body
+
+
+def read(name):
+    return (BASE / (name + ".mqh")).read_text(encoding="utf-8-sig")
+
+
+class ListAlertFlowTests(unittest.TestCase):
+    def assert_order(self, source, *steps):
+        positions = [source.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions), steps)
+
+    def test_list_initialization_and_release_order(self):
+        controller = read("List/ZigZagElliotListController")
+        resources = read("List/ZigZagElliotListResources")
+        self.assert_order(method(controller, "initialize"), "this.decisions.initializeDecisions(",
+                          "this.history.initialize(", "this.resources.initialize(",
+                          "this.alertAllController.initialize(", "this.panels.initialize(", "this.retry.initialize(")
+        self.assert_order(method(resources, "initialize"), "setAll()", "resolveTargetSymbols(",
+                          "this.getTargetSymbolCount()", "warmUpTargetSymbols(", "new OscillatorHandleManager(",
+                          "setSymbolNameInfoAll(", "setTimeframesFromMn1ToAll()")
+        self.assert_order(method(controller, "destroy"), "EventKillTimer()", "this.retry.reset()",
+                          "this.panels.destroy()", "delete this.alertAllController", "this.decisions.destroy()",
+                          "this.resources.destroy()", "this.history.reset()")
+        self.assert_order(method(resources, "destroy"), "delete this.oscillatorHandleManager",
+                          "delete this.symbolNameInfoAll")

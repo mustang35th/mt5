@@ -11,21 +11,19 @@
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_LIST_CONTROLLER_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotTargetSymbolResolver.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListDecisions.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListPanels.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListResources.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetry.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Log\LogUtil.mqh>
-#include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\Util.mqh>
 
 /**
@@ -40,8 +38,6 @@ public:
      * 保持ポインタと実行状態を初期化する。
      */
     ZigZagElliotListController() {
-        this.symbolNameInfoAll = NULL;
-        this.oscillatorHandleManager = NULL;
         this.alertAllController = NULL;
         this.initialized = false;
         this.executing = false;
@@ -149,57 +145,13 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
-        this.symbolNameInfoAll = new SymbolNameInfoAll();
-
-        if (this.symbolNameInfoAll == NULL) {
-            this.logger.error(__FUNCTION__, "failed to create symbol list");
+        if (!this.resources.initialize(
+                this.marketContext.timeFrame, fromAlertConfig.mtf3In3AlertDatabaseEnabled, this.history, this.logger
+            )) {
             this.destroy();
 
             return INIT_FAILED;
         }
-
-        this.symbolNameInfoAll.setAll();
-
-        if (fromAlertConfig.mtf3In3AlertDatabaseEnabled
-                && !ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, this.logger)) {
-            this.logger.error(
-                __FUNCTION__,
-                "failed to resolve all-symbol alert targets"
-            );
-            this.destroy();
-
-            return INIT_FAILED;
-        }
-
-        if (this.getTargetSymbolCount() == 0) {
-            this.logger.error(__FUNCTION__, "target symbol list is empty");
-            this.destroy();
-
-            return INIT_FAILED;
-        }
-
-        this.history.warmUpTargetSymbols(this.symbolNameInfoAll, this.logger);
-
-        this.oscillatorHandleManager =
-            new OscillatorHandleManager(this.marketContext.timeFrame);
-
-        if (this.oscillatorHandleManager == NULL) {
-            this.logger.error(__FUNCTION__, "failed to create handle manager");
-            this.destroy();
-
-            return INIT_FAILED;
-        }
-
-        if (!this.oscillatorHandleManager.setSymbolNameInfoAll(
-            this.symbolNameInfoAll
-        )) {
-            this.logger.error(__FUNCTION__, "failed to configure handle pools");
-            this.destroy();
-
-            return INIT_FAILED;
-        }
-
-        this.oscillatorHandleManager.setTimeframesFromMn1ToAll();
 
         if (fromAlertConfig.mtf3In3AlertDatabaseEnabled) {
             this.alertAllController = new Mtf3In3AlertAllController();
@@ -218,7 +170,7 @@ public:
                 this.alertAllController.initialize(
                     this.marketContext,
                     fromAlertConfig,
-                    this.symbolNameInfoAll,
+                    this.resources.getSymbols(),
                     fromAlertTesterStartTime,
                     fromAlertTesterEvaluationStartTime,
                     fromAlertTesterSaveStartTime,
@@ -297,6 +249,9 @@ public:
     }
 
 private:
+    /** 対象銘柄一覧と共有分析ハンドル */
+    ZigZagElliotListResources resources;
+
     /** 表示足と独立H1の方向判定 */
     ZigZagElliotListDecisions decisions;
 
@@ -311,12 +266,6 @@ private:
 
     /** 一覧基準の市場コンテキスト。 */
     MarketContext marketContext;
-
-    /** 全対象シンボル一覧。 */
-    SymbolNameInfoAll *symbolNameInfoAll;
-
-    /** 対象シンボル別オシレーターハンドル管理。 */
-    OscillatorHandleManager *oscillatorHandleManager;
 
     /** 28通貨MTF_3in3 Alert判定制御。 */
     Mtf3In3AlertAllController *alertAllController;
@@ -379,7 +328,7 @@ private:
             return;
         }
 
-        if (!this.history.isTesterAnalysisHistoryReady(currentBarTime, this.symbolNameInfoAll, this.logger)) {
+        if (!this.history.isTesterAnalysisHistoryReady(currentBarTime, this.resources.getSymbols(), this.logger)) {
             if (this.alertAllController != NULL) {
                 this.alertAllController.handleUnavailableAnalysis(
                     currentBarTime,
@@ -479,8 +428,8 @@ private:
         elliotAllList.setAnalysisStartTimeFrame(PERIOD_MN1);
 
         elliotAllList.setList(
-            this.oscillatorHandleManager,
-            this.symbolNameInfoAll
+            this.resources.getHandleManager(),
+            this.resources.getSymbols()
         );
 
         this.applyAnalysis(elliotAllList, currentBarTime, alertAnchorStatus);
@@ -547,30 +496,6 @@ private:
     }
 
     /**
-     * 対象シンボル数を取得する。
-     *
-     * @return isTargetがtrueのシンボル数
-     */
-    int getTargetSymbolCount() {
-        if (this.symbolNameInfoAll == NULL) {
-            return 0;
-        }
-
-        int count = 0;
-        int total = this.symbolNameInfoAll.size();
-
-        for (int i = 0; i < total; i++) {
-            SymbolNameInfo *info = this.symbolNameInfoAll.getSymbolNameInfo(i);
-
-            if (info != NULL && info.isTarget) {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    /**
      * 保持している描画、判定、ハンドル、シンボル一覧を解放する。
      */
     void destroy() {
@@ -589,15 +514,7 @@ private:
 
         this.decisions.destroy();
 
-        if (this.oscillatorHandleManager != NULL) {
-            delete this.oscillatorHandleManager;
-            this.oscillatorHandleManager = NULL;
-        }
-
-        if (this.symbolNameInfoAll != NULL) {
-            delete this.symbolNameInfoAll;
-            this.symbolNameInfoAll = NULL;
-        }
+        this.resources.destroy();
 
         this.initialized = false;
         this.executing = false;

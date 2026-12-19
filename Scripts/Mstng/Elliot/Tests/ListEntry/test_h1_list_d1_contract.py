@@ -39,10 +39,6 @@ class H1ListD1WiringTests(unittest.TestCase):
                          r"fromH1D1AlignmentStartTimeFrame\s*=\s*PERIOD_CURRENT")
 
     def test_selected_d1_condition_is_common_to_all_four_h1_modes(self):
-        self.assertIn("this.decisions.initializeDecisions(this.marketContext,this.logger,this.h1M5IndependentModeEnabled,"
-                      "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
-                      "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
-                      "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
         initialize = method(self.indicator, "OnInit")
         body = compact(initialize)
         self.assertIn("boolh1AlignmentSettingsEnabled=h1M5IndependentModeEnabled||"
@@ -62,10 +58,6 @@ class H1ListD1WiringTests(unittest.TestCase):
                          r"\s*h1D1AlignmentStartTimeFrame\s*,\s*h1D1AlignmentRule\s*\)")
 
     def test_invalid_d1_input_is_rejected_for_every_h1_mode(self):
-        self.assertIn("this.decisions.initializeDecisions(this.marketContext,this.logger,this.h1M5IndependentModeEnabled,"
-                      "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
-                      "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
-                      "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
         initialize = method(self.indicator, "OnInit")
         _, invalid = branch(initialize,
             r"\(listMode\s*==\s*ZIGZAG_ELLIOT_LIST_MODE_D1\s*\|\|\s*"

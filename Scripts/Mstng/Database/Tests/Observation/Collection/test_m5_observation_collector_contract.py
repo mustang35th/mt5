@@ -208,7 +208,11 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_h1_unchanged_symbol_resolution_and_inputs(self):
         resolver = read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh")
         listing = read("Indicator/ZigZagElliot/List/ZigZagElliotListController.mqh")
-        self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, this.logger)", listing)
+        self.assertIn("this.resources.initialize(", listing)
+        self.assertIn("this.marketContext.timeFrame, fromAlertConfig.mtf3In3AlertDatabaseEnabled, this.history, this.logger", listing)
+        targets = read("Indicator/ZigZagElliot/List/ZigZagElliotListResources.mqh")
+        self.assertIn("if (fromResolveTargets", targets)
+        self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, fromLogger)", targets)
         resources = body(self.source, "bool prepareResources(")
         self.assertIn("ElliotTargetSymbolResolver::resolveTargetSymbols(this.symbolNameInfoAll, fromLogger)", resources)
         golden = {

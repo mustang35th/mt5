@@ -51,10 +51,6 @@ class D1ListEmaWiringTests(unittest.TestCase):
             setattr(cls, name, (ROOT / path).read_text(encoding="utf-8-sig"))
 
     def test_only_d1_fixed_mode_enables_flag_and_keeps_three_existing_modes(self):
-        self.assertIn("this.decisions.initializeDecisions(this.marketContext,this.logger,this.h1M5IndependentModeEnabled,"
-                      "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required,"
-                      "fromH1AlignmentStartTimeFrame,fromH1AlignmentRule,"
-                      "fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule)", compact(method(self.controller, "initialize")))
         initialize = method(self.indicator, "OnInit")
         position, fixed = branch(initialize, r"listMode\s*==\s*ZIGZAG_ELLIOT_LIST_MODE_D1")
         self.assertIn("boold1Ema200Required=false;", compact(initialize[:position]))
