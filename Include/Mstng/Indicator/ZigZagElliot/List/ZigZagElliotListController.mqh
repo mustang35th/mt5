@@ -17,9 +17,9 @@
 #include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
-#include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotTargetSymbolResolver.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListHistory.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListPanels.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetryDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -28,7 +28,6 @@
 #include <Mstng\Oscillator\OscillatorHandleManager.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
-#include <Mstng\Util\WarmUpSeriesUtil.mqh>
 
 /**
  * 複数通貨Elliott一覧のライフサイクルと実行順序を管理するクラス。
@@ -52,20 +51,14 @@ public:
         this.initialPanelCleanupAttempted = false;
         this.timerEnabled = false;
         this.isTester = false;
-        this.testerHistoryWarmUpEnabled = false;
         this.hasPendingAnalysis = false;
         this.h1M5IndependentModeEnabled = false;
         this.m15AlignmentGroupsEnabled = false;
         this.updateTimeFrame = PERIOD_M5;
         this.lastProcessedBarTime = 0;
-        this.lastTesterWarmUpCheckBarTime = 0;
-        this.testerWarmUpCheckCount = 0;
-        this.lastAnalysisWarmUpProgress = -1;
         this.pendingRetryCount = 0;
         this.maxPendingRetryCount = 3;
         this.retrySeconds = 2;
-        ArrayResize(this.analysisTimeFrames, 0);
-        ArrayResize(this.historyWarmUpTimeFrames, 0);
     }
 
     /**
@@ -129,8 +122,6 @@ public:
             this.marketContext.timeFrame == PERIOD_M15
             && fromAlignmentRule
                 == ELLIOT_DIRECTION_ALIGNMENT_RULE_M15_MN1_WITH_EMA200;
-        this.testerHistoryWarmUpEnabled =
-            fromTesterHistoryWarmUpEnabled && this.isTester;
         this.updateTimeFrame = PERIOD_M5;
 
         if (this.isTester
@@ -140,9 +131,6 @@ public:
         }
 
         this.lastProcessedBarTime = 0;
-        this.lastTesterWarmUpCheckBarTime = 0;
-        this.testerWarmUpCheckCount = 0;
-        this.lastAnalysisWarmUpProgress = -1;
         this.pendingRetryCount = 0;
         this.maxPendingRetryCount = 3;
         this.hasPendingAnalysis = false;
@@ -162,11 +150,7 @@ public:
             return decisionResult;
         }
 
-        if (!ElliotTimeFrameRange::build(
-            PERIOD_MN1,
-            this.marketContext.timeFrame,
-            this.analysisTimeFrames
-        )) {
+        if (!this.history.initialize(this.marketContext.timeFrame, fromTesterHistoryWarmUpEnabled && this.isTester)) {
             this.logger.error(
                 __FUNCTION__,
                 "failed to build MN1 analysis timeframe range"
@@ -175,8 +159,6 @@ public:
 
             return INIT_PARAMETERS_INCORRECT;
         }
-
-        this.buildHistoryWarmUpTimeFrames();
 
         this.symbolNameInfoAll = new SymbolNameInfoAll();
 
@@ -207,7 +189,7 @@ public:
             return INIT_FAILED;
         }
 
-        this.warmUpTargetSymbols(this.historyWarmUpTimeFrames);
+        this.history.warmUpTargetSymbols(this.symbolNameInfoAll, this.logger);
 
         this.oscillatorHandleManager =
             new OscillatorHandleManager(this.marketContext.timeFrame);
@@ -324,15 +306,11 @@ public:
     }
 
 private:
+    /** 対象銘柄の履歴準備状態。 */
+    ZigZagElliotListHistory history;
+
     /** 表示モードに合わせて生成した一覧パネル。 */
     ZigZagElliotListPanels panels;
-
-    enum AnalysisWarmUpBarCount {
-        /** MN1のEMA60現在値と前値を取得するための必要本数。 */
-        monthlyAnalysisWarmUpBars = 61,
-        /** W1以下のEMA200最大shiftに安全余裕を加えた必要本数。 */
-        standardAnalysisWarmUpBars = 206
-    };
 
     /** 一覧基準の市場コンテキスト。 */
     MarketContext marketContext;
@@ -370,9 +348,6 @@ private:
     /** ストラテジーテスターの場合true。 */
     bool isTester;
 
-    /** テスター履歴ウォームアップゲートを使用する場合true。 */
-    bool testerHistoryWarmUpEnabled;
-
     /** 分析未完了の対象が存在する場合true。 */
     bool hasPendingAnalysis;
 
@@ -387,21 +362,6 @@ private:
 
     /** 最後に分析した更新基準足のバー時刻。 */
     datetime lastProcessedBarTime;
-
-    /** 最後にテスター履歴本数を確認した更新基準足のバー時刻。 */
-    datetime lastTesterWarmUpCheckBarTime;
-
-    /** テスター履歴を確認した更新基準足の本数。 */
-    int testerWarmUpCheckCount;
-
-    /** 最後に通知したテスター分析履歴の進捗率。 */
-    int lastAnalysisWarmUpProgress;
-
-    /** MN1から一覧基準足までの分析対象時間足。 */
-    ENUM_TIMEFRAMES analysisTimeFrames[];
-
-    /** 価格系列を取得要求する安全な参照順の時間足。 */
-    ENUM_TIMEFRAMES historyWarmUpTimeFrames[];
 
     /** 現在バーで実行した分析再試行回数。 */
     int pendingRetryCount;
@@ -520,266 +480,6 @@ private:
     }
 
     /**
-     * 時間足ごとのテスター分析開始に必要な価格バー数を取得する。
-     *
-     * @param fromTimeFrame 判定対象の時間足
-     * @return 分析開始に必要な価格バー数
-     */
-    int getRequiredAnalysisBars(ENUM_TIMEFRAMES fromTimeFrame) {
-        if (fromTimeFrame == PERIOD_MN1) {
-            return monthlyAnalysisWarmUpBars;
-        }
-
-        return standardAnalysisWarmUpBars;
-    }
-
-    /**
-     * 価格系列を取得要求する時間足順を構築する。
-     *
-     * Open Pricesテスターでは一覧基準足を最初に参照し、そこから
-     * 上位足へ進める。その他の実行では既存の分析順を維持する。
-     */
-    void buildHistoryWarmUpTimeFrames() {
-        int total = ArraySize(this.analysisTimeFrames);
-        ArrayResize(this.historyWarmUpTimeFrames, total);
-
-        for (int i = 0; i < total; i++) {
-            if (this.testerHistoryWarmUpEnabled) {
-                this.historyWarmUpTimeFrames[i] =
-                    this.analysisTimeFrames[total - i - 1];
-            } else {
-                this.historyWarmUpTimeFrames[i] =
-                    this.analysisTimeFrames[i];
-            }
-        }
-    }
-
-    /**
-     * 全対象シンボルのテスター分析履歴が準備済みか判定する。
-     *
-     * 価格系列を同期した後、全シンボル・全分析時間足のうち最も低い
-     * 達成率を進捗率として、変化した場合だけINFOへ出力する。
-     * インジケーターハンドルの計算完了は既存CopyBuffer再試行へ委ねる。
-     *
-     * @param fromCurrentBarTime 現在の更新基準足バー時刻
-     * @return 全対象シンボルの価格履歴が十分な場合true
-     */
-    bool isTesterAnalysisHistoryReady(datetime fromCurrentBarTime) {
-        if (!this.testerHistoryWarmUpEnabled) {
-            return true;
-        }
-
-        if (this.lastAnalysisWarmUpProgress == 100) {
-            return true;
-        }
-
-        if (this.lastTesterWarmUpCheckBarTime == fromCurrentBarTime) {
-            return false;
-        }
-
-        if (this.symbolNameInfoAll == NULL
-                || ArraySize(this.analysisTimeFrames) == 0
-                || ArraySize(this.historyWarmUpTimeFrames)
-                    != ArraySize(this.analysisTimeFrames)) {
-            return false;
-        }
-
-        this.testerWarmUpCheckCount++;
-        bool heartbeatRequired =
-            this.testerWarmUpCheckCount % 30 == 0;
-
-        bool isSeriesReady = true;
-        string firstPendingSymbol = "";
-        ENUM_TIMEFRAMES firstPendingTimeFrame = PERIOD_CURRENT;
-        int symbolTotal = this.symbolNameInfoAll.size();
-        int warmUpTimeFrameTotal =
-            ArraySize(this.historyWarmUpTimeFrames);
-        int synchronizedSeries = 0;
-        int synchronizationSeriesTotal = 0;
-
-        for (int i = 0; i < symbolTotal; i++) {
-            SymbolNameInfo *info =
-                this.symbolNameInfoAll.getSymbolNameInfo(i);
-
-            if (info == NULL || !info.isTarget) {
-                continue;
-            }
-
-            ENUM_TIMEFRAMES pendingTimeFrames[];
-            ArrayResize(pendingTimeFrames, 0);
-
-            for (int j = 0; j < warmUpTimeFrameTotal; j++) {
-                ENUM_TIMEFRAMES timeFrame =
-                    this.historyWarmUpTimeFrames[j];
-                synchronizationSeriesTotal++;
-
-                if (WarmUpSeriesUtil::isSeriesSynchronized(
-                    info.symbolName,
-                    timeFrame
-                )) {
-                    synchronizedSeries++;
-                    continue;
-                }
-
-                isSeriesReady = false;
-                int pendingTotal = ArraySize(pendingTimeFrames);
-                ArrayResize(pendingTimeFrames, pendingTotal + 1);
-                pendingTimeFrames[pendingTotal] = timeFrame;
-
-                if (firstPendingSymbol == "") {
-                    firstPendingSymbol = info.symbolName;
-                    firstPendingTimeFrame = timeFrame;
-                }
-            }
-
-            if (ArraySize(pendingTimeFrames) > 0) {
-                MarketContext symbolContext(
-                    info.symbolName,
-                    this.marketContext.timeFrame
-                );
-                WarmUpSeriesUtil::warmUp(
-                    symbolContext,
-                    pendingTimeFrames,
-                    500
-                );
-            }
-        }
-
-        if (!isSeriesReady) {
-            this.lastTesterWarmUpCheckBarTime = fromCurrentBarTime;
-
-            if (this.lastAnalysisWarmUpProgress != -2
-                    || heartbeatRequired) {
-                this.logger.info(
-                    __FUNCTION__,
-                    StringFormat(
-                        "tester list history synchronization is in progress. simulatedTime=%s synchronizedSeries=%d/%d firstPending=%s,%s",
-                        TimeToString(
-                            fromCurrentBarTime,
-                            TIME_DATE | TIME_MINUTES
-                        ),
-                        synchronizedSeries,
-                        synchronizationSeriesTotal,
-                        firstPendingSymbol,
-                        TimeUtil::convertTimeFrameToString(
-                            firstPendingTimeFrame
-                        )
-                    )
-                );
-                this.lastAnalysisWarmUpProgress = -2;
-            }
-
-            return false;
-        }
-
-        bool isReady = true;
-        int overallProgress = 100;
-        int totalSeries = 0;
-        int readySeries = 0;
-        string bottleneckSymbol = "";
-        ENUM_TIMEFRAMES bottleneckTimeFrame = PERIOD_CURRENT;
-        int bottleneckProgressBars = 0;
-        int bottleneckAvailableBars = 0;
-        int bottleneckRequiredBars = 1;
-
-        for (int i = 0; i < symbolTotal; i++) {
-            SymbolNameInfo *info =
-                this.symbolNameInfoAll.getSymbolNameInfo(i);
-
-            if (info == NULL || !info.isTarget) {
-                continue;
-            }
-
-            for (int j = 0; j < warmUpTimeFrameTotal; j++) {
-                ENUM_TIMEFRAMES timeFrame =
-                    this.historyWarmUpTimeFrames[j];
-                int requiredBars = this.getRequiredAnalysisBars(timeFrame);
-                int availableBars = Bars(info.symbolName, timeFrame);
-                int progressBars = availableBars;
-
-                if (progressBars < 0) {
-                    progressBars = 0;
-                }
-
-                if (progressBars > requiredBars) {
-                    progressBars = requiredBars;
-                }
-
-                int timeFrameProgress = progressBars * 100 / requiredBars;
-                totalSeries++;
-
-                if (availableBars >= requiredBars) {
-                    readySeries++;
-                } else {
-                    isReady = false;
-                }
-
-                if (bottleneckSymbol == ""
-                        || (long)progressBars * bottleneckRequiredBars
-                            < (long)bottleneckProgressBars * requiredBars) {
-                    bottleneckSymbol = info.symbolName;
-                    bottleneckTimeFrame = timeFrame;
-                    bottleneckProgressBars = progressBars;
-                    bottleneckAvailableBars = availableBars;
-                    bottleneckRequiredBars = requiredBars;
-                }
-
-                if (timeFrameProgress < overallProgress) {
-                    overallProgress = timeFrameProgress;
-                }
-            }
-        }
-
-        if (totalSeries == 0) {
-            return false;
-        }
-
-        this.lastTesterWarmUpCheckBarTime = fromCurrentBarTime;
-
-        if (overallProgress != this.lastAnalysisWarmUpProgress
-                || heartbeatRequired) {
-            if (isReady) {
-                this.logger.info(
-                    __FUNCTION__,
-                    StringFormat(
-                        "tester list history warm-up completed. simulatedTime=%s progress=100%% readySeries=%d/%d",
-                        TimeToString(
-                            fromCurrentBarTime,
-                            TIME_DATE | TIME_MINUTES
-                        ),
-                        readySeries,
-                        totalSeries
-                    )
-                );
-            } else {
-                this.logger.info(
-                    __FUNCTION__,
-                    StringFormat(
-                        "tester list history warm-up progress. simulatedTime=%s progress=%d%% readySeries=%d/%d bottleneck=%s,%s bars=%d/%d",
-                        TimeToString(
-                            fromCurrentBarTime,
-                            TIME_DATE | TIME_MINUTES
-                        ),
-                        overallProgress,
-                        readySeries,
-                        totalSeries,
-                        bottleneckSymbol,
-                        TimeUtil::convertTimeFrameToString(
-                            bottleneckTimeFrame
-                        ),
-                        bottleneckAvailableBars,
-                        bottleneckRequiredBars
-                    )
-                );
-            }
-
-            this.lastAnalysisWarmUpProgress = overallProgress;
-        }
-
-        return isReady;
-    }
-
-    /**
      * 更新基準足の新規バーまたは未完了時に全対象通貨を分析する。
      *
      * @param fromAllowPendingRetry 同一更新基準足の未完了分析を再試行する場合true
@@ -820,7 +520,7 @@ private:
             this.pendingRetryCount = 0;
         }
 
-        if (!this.isTesterAnalysisHistoryReady(currentBarTime)) {
+        if (!this.history.isTesterAnalysisHistoryReady(currentBarTime, this.symbolNameInfoAll, this.logger)) {
             if (this.alertAllController != NULL) {
                 this.alertAllController.handleUnavailableAnalysis(
                     currentBarTime,
@@ -1146,44 +846,6 @@ private:
     }
 
     /**
-     * 対象シンボルの価格系列を非同期取得対象へ登録する。
-     *
-     * @param fromTimeFrames MN1から表示足までの対象時間足一覧
-     */
-    void warmUpTargetSymbols(const ENUM_TIMEFRAMES &fromTimeFrames[]) {
-        int total = this.symbolNameInfoAll.size();
-
-        for (int i = 0; i < total; i++) {
-            SymbolNameInfo *info = this.symbolNameInfoAll.getSymbolNameInfo(i);
-
-            if (info == NULL || !info.isTarget) {
-                continue;
-            }
-
-            if (!SymbolSelect(info.symbolName, true)) {
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "SymbolSelect failed symbol=%s error=%d",
-                        info.symbolName,
-                        GetLastError()
-                    )
-                );
-            }
-
-            MarketContext symbolContext(
-                info.symbolName,
-                this.marketContext.timeFrame
-            );
-            WarmUpSeriesUtil::warmUp(
-                symbolContext,
-                fromTimeFrames,
-                500
-            );
-        }
-    }
-
-    /**
      * 一致判定に必要な分析結果が欠けた対象があるか判定する。
      *
      * @param fromElliotAllList 複数シンボル分析結果
@@ -1337,20 +999,15 @@ private:
         this.initialized = false;
         this.executing = false;
         this.initialPanelCleanupAttempted = false;
-        this.testerHistoryWarmUpEnabled = false;
         this.hasPendingAnalysis = false;
         this.h1M5IndependentModeEnabled = false;
         this.m15AlignmentGroupsEnabled = false;
         this.updateTimeFrame = PERIOD_M5;
         this.lastProcessedBarTime = 0;
-        this.lastTesterWarmUpCheckBarTime = 0;
-        this.testerWarmUpCheckCount = 0;
-        this.lastAnalysisWarmUpProgress = -1;
         this.pendingRetryCount = 0;
         this.maxPendingRetryCount = 3;
         this.retryDiagnostics.reset();
-        ArrayResize(this.analysisTimeFrames, 0);
-        ArrayResize(this.historyWarmUpTimeFrames, 0);
+        this.history.reset();
     }
 };
 
