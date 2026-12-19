@@ -404,7 +404,7 @@ public class Controller : Api {
             ("completeRedraw", "void completeRedraw()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ulong fromEntryTick,ulong fromStarted,ZigZagElliotDrawBatch fromDrawBatch,bool fromDeferredWaves)"),
             ("updateTimerStatus", "ulong updateTimerStatus(bool fromAnalysisAttempted)"),
-            ("completeTimerTiming", "ulong completeTimerTiming(ulong fromEntryTick,ulong fromStartMicroseconds,ulong fromLabelMicroseconds,bool fromAnalysisExecuted,ZigZagElliotProcessingBatch fromBatch)"),
+            ("completeTimerTiming", "ulong completeTimerTiming(ulong fromEntryTick,ulong fromStartMicroseconds,ulong fromLabelMicroseconds,bool fromAnalysisExecuted,ZigZagElliotProcessingBatch fromBatch,ZigZagElliotDrawBatch fromDrawBatch)"),
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick)"),
             ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
@@ -416,9 +416,15 @@ public class Controller : Api {
             ("updateM5ObservationDisplay", "void updateM5ObservationDisplay(bool fromViewChanged=false)"),
         ):
             mapped = controller.replace("ElliotScheduledAnalysisResult ", "int ")
-            timer_params = {"updateTimerAuxiliary": 1, "updateTimerStatus": 1, "completeTimerTiming": 5}
+            timer_params = {"updateTimerAuxiliary": 1, "updateTimerStatus": 1, "completeTimerTiming": 6}
             timer_class = "ZigZagElliotTimerUpdateController"
-            if name in timer_params:
+            if name == "prepareTimerTasks":
+                body = delegate(method(mapped, "onTimer"), timer_class, name, keep_params=2)
+            elif name == "onTimer":
+                body = re.sub(timer_class + r"::prepareTimerTasks\(timerEntryTick, tasks,[^;]+?\)\) \{",
+                              "this.prepareTimerTasks(timerEntryTick, tasks)) {", method(mapped, name))
+                self.assertIn("this.prepareTimerTasks(timerEntryTick, tasks)", body)
+            elif name in timer_params:
                 body = delegate(method(mapped, "executeTimerUpdate"), timer_class, name, keep_params=timer_params[name])
                 body = body.replace("ZigZagElliotChartEventController::completeRedraw(this.chartController, "
                                     "this.currencyStrengthController, this.savedDisplays, this.elliotPanel);",

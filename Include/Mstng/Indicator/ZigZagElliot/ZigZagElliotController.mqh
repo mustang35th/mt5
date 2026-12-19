@@ -224,7 +224,9 @@ public:
         ulong timerStartMicroseconds = GetMicrosecondCount();
         ulong timerEntryTick = GetTickCount64();
         ElliotTimerTasks tasks;
-        if (!this.prepareTimerTasks(timerEntryTick, tasks)) {
+        if (!ZigZagElliotTimerUpdateController::prepareTimerTasks(timerEntryTick, tasks,
+                this.chartRedrawSchedule, this.timerManager.isBatchingEnabled(), this.normalTimerEvent,
+                this.eventTiming, this.analysisSchedule)) {
             return;
         }
 
@@ -367,22 +369,6 @@ private:
     }
 
     /**
-     * 今回の更新対象を確定し、通常更新がある場合だけ復旧前の状態を記録する。
-     */
-    bool prepareTimerTasks(const ulong fromEntryTick, ElliotTimerTasks &fromTasks) {
-        if (!this.chartRedrawSchedule.resolveTimerTasks(fromEntryTick, this.timerManager.isBatchingEnabled(), fromTasks)) {
-            return false;
-        }
-
-        this.normalTimerEvent = fromTasks.timerUpdateDue;
-        if (fromTasks.timerUpdateDue) {
-            this.eventTiming.captureNormalTimer(TimeLocal(), this.analysisSchedule.getOverdueMilliseconds(fromEntryTick));
-        }
-
-        return true;
-    }
-
-    /**
      * 画面変更時は最新範囲で保存表示も更新するため、通常の保存表示更新と重ねない。
      * @return 波動の再描画を通常分析まで保留した場合true。
      */
@@ -423,11 +409,10 @@ private:
         ulong labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(analysisAttempted,
             this.chartController, this.updateTimingStats, this.analysisSchedule, this.analysisController,
             this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
-        this.eventTiming.markTimer(timerStatus);
-        fromDrawBatch.finish(GetPointer(this.eventTiming));
 
         ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromEntryTick, fromStarted,
-            labelMicroseconds, analysisAttempted, processingBatch, this.updateTimingStats, this.chartController);
+            labelMicroseconds, analysisAttempted, processingBatch, fromDrawBatch, this.eventTiming,
+            this.updateTimingStats, this.chartController);
         this.flushTimerDiagnostics(endTick);
         this.eventTiming.markTimer(timerDiagnostics);
     }
