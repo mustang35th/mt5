@@ -63,7 +63,7 @@ public:
      * 市場コンテキストを使用してBid、Askおよびスプレッドを描画する。
      *
      * 未準備のラベルは直ちに、準備済みのラベルは1秒以上の間隔で1件ずつ順番に確認する。
-     * 価格・色は描画呼び出しごとに変更を反映する。
+     * 価格が変わらず全ラベルを反映済みなら、定期確認時以外は計算と更新を省く。
      * 同じ銘柄・小数桁数・数値では、反映済みラベルの文字を再利用する。
      *
      * @param fromMarketContext 描画対象の市場コンテキスト
@@ -104,17 +104,25 @@ public:
             fromTiming.tickUs = GetMicrosecondCount() - tickStart;
         }
 
-        if (isSuccess) {
-            spread = RateUtil::getDiffPips(tick.bid, tick.ask, fromMarketContext);
-        }
-
         bool canReuseTextValues = isSuccess && this.bidAskTextValuesValid
             && this.bidAskTextSymbolName == fromMarketContext.symbolName
             && this.bidAskTextDigits == digits;
 
+        // ポイント値の取得失敗でスプレッドが0になった可能性がある場合は再計算する。
+        if (canReuseTextValues && checkIndex < 0
+                && this.bidAskTextValues[0] == tick.ask && this.bidAskTextValues[1] == tick.bid
+                && (this.bidAskTextValues[2] > 0.0 || tick.ask == tick.bid) && this.allLabelsReady()) {
+            if (fromTiming != NULL) {
+                fromTiming.skipped = 6;
+            }
+
+            return;
+        }
+
         string text = "";
 
         if (isSuccess) {
+            spread = RateUtil::getDiffPips(tick.bid, tick.ask, fromMarketContext);
             text = this.getBidAskValueText(0, tick.ask, digits, canReuseTextValues, fromTiming);
         }
 
@@ -199,6 +207,19 @@ private:
      */
     string getPrefix() {
         return Constant::PREFIX_FIXED + "ZigZagElliotBidAsk-";
+    }
+
+    /**
+     * 未作成・再設定待ち・書き込み失敗のラベルがない場合だけ更新を省略できる。
+     */
+    bool allLabelsReady() {
+        for (int i = 0; i < 6; i++) {
+            if (!this.bidAskLabelReady[i]) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

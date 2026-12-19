@@ -40,7 +40,13 @@ public class Api {
  public class MqlTick { public double bid,ask; }
  public class Constant { public const string PREFIX="P",PREFIX_FIXED="F"; }
  public const string quotePrefix="FZigZagElliotBidAsk-";
- public class RateUtil { public static double getDiffPips(double bid,double ask,MarketContext market){return ask-bid;} }
+ public class RateUtil {
+  public static int calls;
+  public static bool noPoint;
+  public static double getDiffPips(double bid,double ask,MarketContext market){
+   calls++;if(noPoint)return 0;return ask-bid;
+  }
+ }
  public class DrawZigZagElliotInfoLayout {
   public static int getXDistance(int right,int offset){return right-offset;}
   public static int getPriceValueRightOffset(){return 20;}
@@ -55,7 +61,7 @@ public class Api {
  protected static string StringFormat(string template,params object[] args){return String.Join(",",args);}
  public ulong now=1000;
  public int findCalls,formats,writes;
- public bool available=true,failAsk;
+ public bool available=true,failAsk,failCreate;
  public double ask=105;
  public Dictionary<string,string> labels=new Dictionary<string,string>();
  public Dictionary<string,int> colors=new Dictionary<string,int>(),positions=new Dictionary<string,int>();
@@ -75,7 +81,7 @@ public class Api {
   return count;
  }
  protected int ObjectFind(int id,string name){findCalls++;return labels.ContainsKey(name)?0:-1;}
- protected bool ObjectCreate(int id,string name,params int[] args){labels.Add(name,"");return true;}
+ protected bool ObjectCreate(int id,string name,params int[] args){if(failCreate)return false;labels.Add(name,"");return true;}
  protected bool ObjectSetInteger(int id,string name,int prop,int value){
   writes++;if(prop==OBJPROP_COLOR)colors[name]=value;if(prop==OBJPROP_XDISTANCE)positions[name]=value;return true;
  }
@@ -96,7 +102,7 @@ public class Fixture : DrawBidAsk {
   Check(labels.Count==6 && labels[quotePrefix+"Ask"]=="105.00" && labels[quotePrefix+"Bid"]=="100.00" &&
     labels[quotePrefix+"Spread"]=="5.0" && colors[quotePrefix+"Spread"]==clrSilver,"initial");
   writes=0;now=1999;draw(market,300,"font",detail);
-  Check(detail.skipped==6 && detail.textHits==3 && detail.finds==0 && detail.setUs==0,"reuse details");
+  Check(detail.skipped==6 && detail.textHits==0 && RateUtil.calls==1 && detail.finds==0 && detail.setUs==0,"reuse details");
   Check(detail.takeLog()=="1,3,6,6,6,6,6,0,0" && detail.takeLog()=="","retain peak once");
   ulong before=micros;draw(market,300,"font");Check(micros==before,"disabled timing");
   Check(findCalls==6 && writes==0 && formats==3,"unchanged");
@@ -111,9 +117,11 @@ public class Fixture : DrawBidAsk {
   Check(labels[quotePrefix+"Ask"]=="" && labels[quotePrefix+"Bid"]=="" && labels[quotePrefix+"Spread"]=="","missing tick");
   available=true;invalidate();draw(market,310,"font");
   Check(positions[quotePrefix+"Bid"]==290 && labels[quotePrefix+"Bid"]=="100.000","restore");
-  int previous=findCalls;writes=0;
+  int previous=findCalls;writes=0;RateUtil.calls=0;
   for(int i=0;i<600;i++){now+=100;draw(market,310,"font");}
-  Check(findCalls-previous==60 && writes==0,"one check per second");
+  Check(findCalls-previous==60 && writes==0 && RateUtil.calls==60,"one check per second");
+  detail.begin();now+=1000;draw(market,310,"font",detail);
+  Check(detail.skipped==6 && detail.textHits==3 && detail.finds==1,"scheduled check");
   labels.Clear();
   for(int i=1;i<=6;i++){
    previous=findCalls;now+=1000;draw(market,310,"font");
@@ -135,6 +143,16 @@ public class Fixture : DrawBidAsk {
   failCleanup=false;clear();clear();
   Check(cleanups==2 && labels.Count==1 && labels.ContainsKey("FZigZagElliotInfoBid"),"owned cleanup");
   draw(market,320,"other");Check(labels.Count==7,"rebuild");
+  labels.Remove(quotePrefix+"AskTitle");invalidate();failCreate=true;draw(market,320,"other");
+  Check(labels.Count==6,"failed title creation");
+  failCreate=false;draw(market,320,"other");
+  Check(labels[quotePrefix+"AskTitle"]=="A:","same price title retry");
+  RateUtil.noPoint=true;ask=107;draw(market,320,"other");
+  Check(labels[quotePrefix+"Spread"]=="0.0","no point");
+  RateUtil.noPoint=false;draw(market,320,"other");
+  Check(labels[quotePrefix+"Spread"]=="7.0","point retry");
+  available=false;draw(market,320,"other");available=true;draw(market,320,"other");
+  Check(labels[quotePrefix+"Ask"]=="107.000","same price tick recovery");
   return "PASS";
  }
 }"""
