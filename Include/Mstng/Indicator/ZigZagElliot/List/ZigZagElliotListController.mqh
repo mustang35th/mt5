@@ -14,13 +14,13 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
-#include <Mstng\Draw\Summary\DrawAlignedElliotAllList.mqh>
 #include <Mstng\Elliot\Decision\ElliotDirectionAlignmentDecision.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
 #include <Mstng\Elliot\ElliotListSortType.mqh>
 #include <Mstng\Elliot\ElliotTimeFrameRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotTargetSymbolResolver.mqh>
+#include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListPanels.mqh>
 #include <Mstng\Indicator\ZigZagElliot\List\ZigZagElliotListRetryDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -46,13 +46,6 @@ public:
         this.oscillatorHandleManager = NULL;
         this.alignmentDecision = NULL;
         this.h1AlignmentDecision = NULL;
-        this.drawer = NULL;
-        this.h1Drawer = NULL;
-
-        for (int i = 0; i < ArraySize(this.m15Drawers); i++) {
-            this.m15Drawers[i] = NULL;
-        }
-
         this.alertAllController = NULL;
         this.initialized = false;
         this.executing = false;
@@ -158,98 +151,15 @@ public:
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
-        this.alignmentDecision = new ElliotDirectionAlignmentDecision(
-            fromAlignmentStartTimeFrame,
-            fromAlignmentRule,
-            fromD1Ema200Required
+        int decisionResult = this.initializeDecisions(
+            fromAlignmentStartTimeFrame, fromAlignmentRule, fromD1Ema200Required,
+            fromH1AlignmentStartTimeFrame, fromH1AlignmentRule,
+            fromH1D1AlignmentStartTimeFrame, fromH1D1AlignmentRule
         );
-
-        if (this.alignmentDecision == NULL) {
-            this.logger.error(__FUNCTION__, "failed to create alignment decision");
+        if (decisionResult != INIT_SUCCEEDED) {
             this.destroy();
 
-            return INIT_FAILED;
-        }
-
-        if (this.marketContext.timeFrame == PERIOD_H1) {
-            this.alignmentDecision.setH1D1Condition(
-                fromH1D1AlignmentStartTimeFrame,
-                fromH1D1AlignmentRule
-            );
-        }
-
-        ENUM_TIMEFRAMES alignmentTimeFrames[];
-
-        if (!this.alignmentDecision.buildTargetTimeFrames(
-            this.marketContext.timeFrame,
-            alignmentTimeFrames
-        )) {
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "failed to build alignment timeframe range start=%s current=%s",
-                    TimeUtil::convertTimeFrameToString(
-                        fromAlignmentStartTimeFrame
-                    ),
-                    this.marketContext.timeFrameLabel
-                )
-            );
-            this.destroy();
-
-            return INIT_PARAMETERS_INCORRECT;
-        }
-
-        if (this.h1M5IndependentModeEnabled) {
-            if (this.marketContext.timeFrame != PERIOD_M5) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "H1/M5 independent mode requires M5 market context"
-                );
-                this.destroy();
-
-                return INIT_PARAMETERS_INCORRECT;
-            }
-
-            this.h1AlignmentDecision =
-                new ElliotDirectionAlignmentDecision(
-                    fromH1AlignmentStartTimeFrame,
-                    fromH1AlignmentRule
-                );
-
-            if (this.h1AlignmentDecision == NULL) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to create H1 alignment decision"
-                );
-                this.destroy();
-
-                return INIT_FAILED;
-            }
-
-            this.h1AlignmentDecision.setH1D1Condition(
-                fromH1D1AlignmentStartTimeFrame,
-                fromH1D1AlignmentRule
-            );
-
-            ENUM_TIMEFRAMES h1AlignmentTimeFrames[];
-
-            if (!this.h1AlignmentDecision.buildTargetTimeFrames(
-                PERIOD_H1,
-                h1AlignmentTimeFrames
-            )) {
-                this.logger.error(
-                    __FUNCTION__,
-                    StringFormat(
-                        "failed to build H1 alignment timeframe range start=%s",
-                        TimeUtil::convertTimeFrameToString(
-                            fromH1AlignmentStartTimeFrame
-                        )
-                    )
-                );
-                this.destroy();
-
-                return INIT_PARAMETERS_INCORRECT;
-            }
+            return decisionResult;
         }
 
         if (!ElliotTimeFrameRange::build(
@@ -358,76 +268,11 @@ public:
 
         }
 
-        int drawerInstanceIndex = 0;
-
-        if (this.h1M5IndependentModeEnabled) {
-            drawerInstanceIndex = 1;
-        }
-
-        this.drawer = new DrawAlignedElliotAllList(
-            0,
-            drawerInstanceIndex,
-            fromSortType
-        );
-
-        if (this.drawer == NULL) {
-            this.logger.error(__FUNCTION__, "failed to create list drawer");
+        if (!this.panels.initialize(fromSortType, this.h1M5IndependentModeEnabled,
+                this.m15AlignmentGroupsEnabled, this.logger)) {
             this.destroy();
 
             return INIT_FAILED;
-        }
-
-        if (this.h1M5IndependentModeEnabled) {
-            this.h1Drawer = new DrawAlignedElliotAllList(
-                0,
-                0,
-                ELLIOT_LIST_SORT_H1_D1_ENTRY
-            );
-
-            if (this.h1Drawer == NULL) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to create H1 list drawer"
-                );
-                this.destroy();
-
-                return INIT_FAILED;
-            }
-
-            this.h1Drawer.setMinimumPanelWidth(900);
-            this.h1Drawer.setSectionTitle("H1 ENVIRONMENT");
-            this.h1Drawer.setEntryLegendEnabled(false);
-            this.h1Drawer.setH1RunnerUpEnabled(false);
-            this.drawer.setMinimumPanelWidth(900);
-            this.drawer.setSectionTitle("M5 INDEPENDENT");
-            this.drawer.setEntryLegendEnabled(false);
-        }
-
-        if (this.m15AlignmentGroupsEnabled) {
-            this.drawer.setM15AlignmentGroup(m15ElliotAlignmentAll);
-
-            for (int i = 0; i < ArraySize(this.m15Drawers); i++) {
-                this.m15Drawers[i] = new DrawAlignedElliotAllList(
-                    0,
-                    i + 1,
-                    fromSortType
-                );
-
-                if (this.m15Drawers[i] == NULL) {
-                    this.logger.error(
-                        __FUNCTION__,
-                        "failed to create M15 alignment group drawer"
-                    );
-                    this.destroy();
-
-                    return INIT_FAILED;
-                }
-
-                this.m15Drawers[i].setM15AlignmentGroup(
-                    (M15ElliotAlignmentGroup)(i + 1),
-                    false
-                );
-            }
         }
 
         if (!this.isTester) {
@@ -479,6 +324,9 @@ public:
     }
 
 private:
+    /** 表示モードに合わせて生成した一覧パネル。 */
+    ZigZagElliotListPanels panels;
+
     enum AnalysisWarmUpBarCount {
         /** MN1のEMA60現在値と前値を取得するための必要本数。 */
         monthlyAnalysisWarmUpBars = 61,
@@ -500,15 +348,6 @@ private:
 
     /** 独立2段表示で使用するH1方向一致判定。 */
     ElliotDirectionAlignmentDecision *h1AlignmentDecision;
-
-    /** BUY、SELL別一覧描画。 */
-    DrawAlignedElliotAllList *drawer;
-
-    /** 独立2段表示で使用するH1一覧描画。 */
-    DrawAlignedElliotAllList *h1Drawer;
-
-    /** M15の全一致以外の3分類で使用する追加一覧描画。 */
-    DrawAlignedElliotAllList *m15Drawers[3];
 
     /** 28通貨MTF_3in3 Alert判定制御。 */
     Mtf3In3AlertAllController *alertAllController;
@@ -575,6 +414,110 @@ private:
 
     /** 通常チャートの再試行結果と重複出力の管理。 */
     ZigZagElliotListRetryDiagnostics retryDiagnostics;
+
+    /**
+     * 表示足と独立H1に対応する判定条件を作成し、対象時間足を検証する。
+     */
+    int initializeDecisions(
+        const ENUM_TIMEFRAMES fromAlignmentStartTimeFrame,
+        const ElliotDirectionAlignmentRule fromAlignmentRule,
+        const bool fromD1Ema200Required,
+        const ENUM_TIMEFRAMES fromH1AlignmentStartTimeFrame,
+        const ElliotDirectionAlignmentRule fromH1AlignmentRule,
+        const ENUM_TIMEFRAMES fromH1D1AlignmentStartTimeFrame,
+        const ElliotDirectionAlignmentRule fromH1D1AlignmentRule
+    ) {
+        this.alignmentDecision = new ElliotDirectionAlignmentDecision(
+            fromAlignmentStartTimeFrame,
+            fromAlignmentRule,
+            fromD1Ema200Required
+        );
+
+        if (this.alignmentDecision == NULL) {
+            this.logger.error(__FUNCTION__, "failed to create alignment decision");
+
+            return INIT_FAILED;
+        }
+
+        if (this.marketContext.timeFrame == PERIOD_H1) {
+            this.alignmentDecision.setH1D1Condition(
+                fromH1D1AlignmentStartTimeFrame,
+                fromH1D1AlignmentRule
+            );
+        }
+
+        ENUM_TIMEFRAMES alignmentTimeFrames[];
+
+        if (!this.alignmentDecision.buildTargetTimeFrames(
+            this.marketContext.timeFrame,
+            alignmentTimeFrames
+        )) {
+            this.logger.error(
+                __FUNCTION__,
+                StringFormat(
+                    "failed to build alignment timeframe range start=%s current=%s",
+                    TimeUtil::convertTimeFrameToString(
+                        fromAlignmentStartTimeFrame
+                    ),
+                    this.marketContext.timeFrameLabel
+                )
+            );
+
+            return INIT_PARAMETERS_INCORRECT;
+        }
+
+        if (this.h1M5IndependentModeEnabled) {
+            if (this.marketContext.timeFrame != PERIOD_M5) {
+                this.logger.error(
+                    __FUNCTION__,
+                    "H1/M5 independent mode requires M5 market context"
+                );
+
+                return INIT_PARAMETERS_INCORRECT;
+            }
+
+            this.h1AlignmentDecision =
+                new ElliotDirectionAlignmentDecision(
+                    fromH1AlignmentStartTimeFrame,
+                    fromH1AlignmentRule
+                );
+
+            if (this.h1AlignmentDecision == NULL) {
+                this.logger.error(
+                    __FUNCTION__,
+                    "failed to create H1 alignment decision"
+                );
+
+                return INIT_FAILED;
+            }
+
+            this.h1AlignmentDecision.setH1D1Condition(
+                fromH1D1AlignmentStartTimeFrame,
+                fromH1D1AlignmentRule
+            );
+
+            ENUM_TIMEFRAMES h1AlignmentTimeFrames[];
+
+            if (!this.h1AlignmentDecision.buildTargetTimeFrames(
+                PERIOD_H1,
+                h1AlignmentTimeFrames
+            )) {
+                this.logger.error(
+                    __FUNCTION__,
+                    StringFormat(
+                        "failed to build H1 alignment timeframe range start=%s",
+                        TimeUtil::convertTimeFrameToString(
+                            fromH1AlignmentStartTimeFrame
+                        )
+                    )
+                );
+
+                return INIT_PARAMETERS_INCORRECT;
+            }
+        }
+
+        return INIT_SUCCEEDED;
+    }
 
     /**
      * 時間足ごとのテスター分析開始に必要な価格バー数を取得する。
@@ -1025,16 +968,16 @@ private:
         int m5PanelYDistance = 12;
 
         if (this.h1M5IndependentModeEnabled) {
-            if (this.h1Drawer != NULL) {
-                this.h1Drawer.setUpdateSchedule(
+            if (this.panels.h1Drawer != NULL) {
+                this.panels.h1Drawer.setUpdateSchedule(
                     this.updateTimeFrame,
                     currentBarTime
                 );
             }
 
-            bool h1DrawSucceeded = this.h1Drawer != NULL
+            bool h1DrawSucceeded = this.panels.h1Drawer != NULL
                 && this.h1AlignmentDecision != NULL
-                && this.h1Drawer.draw(
+                && this.panels.h1Drawer.draw(
                     elliotAllList,
                     this.h1AlignmentDecision,
                     PERIOD_H1,
@@ -1052,10 +995,10 @@ private:
                     this.hasPendingAnalysis = true;
                 }
             } else {
-                m5PanelYDistance += this.h1Drawer.getRenderedHeight() + 8;
+                m5PanelYDistance += this.panels.h1Drawer.getRenderedHeight() + 8;
             }
 
-            this.drawer.setYDistance(m5PanelYDistance);
+            this.panels.drawer.setYDistance(m5PanelYDistance);
         }
 
         ElliotDirectionAlignmentDecision *overlapDecision = NULL;
@@ -1066,13 +1009,13 @@ private:
             overlapTimeFrame = PERIOD_H1;
         }
 
-        this.drawer.setUpdateSchedule(this.updateTimeFrame, currentBarTime);
+        this.panels.drawer.setUpdateSchedule(this.updateTimeFrame, currentBarTime);
 
         if (this.m15AlignmentGroupsEnabled) {
-            this.drawer.setYDistance(12);
+            this.panels.drawer.setYDistance(12);
         }
 
-        if (!this.drawer.draw(
+        if (!this.panels.drawer.draw(
             elliotAllList,
             this.alignmentDecision,
             this.marketContext.timeFrame,
@@ -1088,16 +1031,16 @@ private:
 
         if (this.m15AlignmentGroupsEnabled) {
             int groupPanelYDistance =
-                12 + this.drawer.getRenderedHeight() + 8;
+                12 + this.panels.drawer.getRenderedHeight() + 8;
 
-            for (int i = 0; i < ArraySize(this.m15Drawers); i++) {
-                this.m15Drawers[i].setYDistance(groupPanelYDistance);
-                this.m15Drawers[i].setUpdateSchedule(
+            for (int i = 0; i < ArraySize(this.panels.m15Drawers); i++) {
+                this.panels.m15Drawers[i].setYDistance(groupPanelYDistance);
+                this.panels.m15Drawers[i].setUpdateSchedule(
                     this.updateTimeFrame,
                     currentBarTime
                 );
 
-                if (!this.m15Drawers[i].draw(
+                if (!this.panels.m15Drawers[i].draw(
                     elliotAllList,
                     this.alignmentDecision,
                     PERIOD_M15
@@ -1114,7 +1057,7 @@ private:
                 }
 
                 groupPanelYDistance +=
-                    this.m15Drawers[i].getRenderedHeight() + 8;
+                    this.panels.m15Drawers[i].getRenderedHeight() + 8;
             }
         }
 
@@ -1364,25 +1307,7 @@ private:
             this.timerEnabled = false;
         }
 
-        if (this.drawer != NULL) {
-            this.drawer.clear();
-            delete this.drawer;
-            this.drawer = NULL;
-        }
-
-        if (this.h1Drawer != NULL) {
-            this.h1Drawer.clear();
-            delete this.h1Drawer;
-            this.h1Drawer = NULL;
-        }
-
-        for (int i = 0; i < ArraySize(this.m15Drawers); i++) {
-            if (this.m15Drawers[i] != NULL) {
-                this.m15Drawers[i].clear();
-                delete this.m15Drawers[i];
-                this.m15Drawers[i] = NULL;
-            }
-        }
+        this.panels.destroy();
 
         if (this.alertAllController != NULL) {
             delete this.alertAllController;

@@ -67,7 +67,7 @@ class H1ListD1WiringTests(unittest.TestCase):
         self.assertIn("returnINIT_PARAMETERS_INCORRECT;", compact(invalid))
 
     def test_controller_configures_chart_h1_and_upper_h1_but_not_primary_m5_or_alert(self):
-        initialize = method(self.controller, "initialize")
+        initialize = method(self.controller, "initialize") + method(self.controller, "initializeDecisions")
         _, primary = branch(initialize, r"this\.marketContext\.timeFrame\s*==\s*PERIOD_H1")
         call = ".setH1D1Condition(fromH1D1AlignmentStartTimeFrame,fromH1D1AlignmentRule);"
         self.assertIn("this.alignmentDecision" + call, compact(primary))

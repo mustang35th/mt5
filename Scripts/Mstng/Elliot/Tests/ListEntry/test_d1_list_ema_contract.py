@@ -64,7 +64,7 @@ class D1ListEmaWiringTests(unittest.TestCase):
                          r"\s*h1D1AlignmentStartTimeFrame\s*,\s*h1D1AlignmentRule\s*\)")
 
     def test_controller_forwards_flag_only_to_primary_list_decision(self):
-        initialize = compact(method(self.controller, "initialize"))
+        initialize = compact(method(self.controller, "initialize") + method(self.controller, "initializeDecisions"))
         self.assertIn("this.alignmentDecision=newElliotDirectionAlignmentDecision("
                       "fromAlignmentStartTimeFrame,fromAlignmentRule,fromD1Ema200Required);", initialize)
         self.assertIn("this.h1AlignmentDecision=newElliotDirectionAlignmentDecision("
