@@ -209,10 +209,12 @@ public:
             return;
         }
 
-        ulong timerStartMicroseconds = GetMicrosecondCount();
-        ulong timerEntryTick = GetTickCount64();
+        ElliotTimerMeasurement measurement;
+        measurement.startMicroseconds = GetMicrosecondCount();
+        measurement.entryTick = GetTickCount64();
+
         ElliotTimerTasks tasks;
-        if (!ZigZagElliotTimerUpdateController::prepareTimerTasks(timerEntryTick, tasks,
+        if (!ZigZagElliotTimerUpdateController::prepareTimerTasks(measurement.entryTick, tasks,
                 this.chartRedrawSchedule, this.timerManager.isBatchingEnabled(), this.normalTimerEvent,
                 this.eventTiming, this.analysisSchedule)) {
             return;
@@ -222,7 +224,7 @@ public:
         this.eventTiming.beginTimer(tasks.chartChangeDue);
         bool deferredWaves = this.updateTimerDisplays(tasks);
         if (tasks.timerUpdateDue) {
-            this.executeTimerUpdate(timerEntryTick, timerStartMicroseconds, drawBatch, deferredWaves);
+            this.executeTimerUpdate(measurement, drawBatch, deferredWaves);
         } else {
             drawBatch.finish(GetPointer(this.eventTiming));
         }
@@ -365,27 +367,27 @@ private:
     /**
      * 通常更新を実行し、描画を反映してからタイマーの計測を完了する。
      */
-    void executeTimerUpdate(const ulong fromEntryTick, const ulong fromStarted,
+    void executeTimerUpdate(ElliotTimerMeasurement &fromMeasurement,
             ZigZagElliotDrawBatch &fromDrawBatch, const bool fromDeferredWaves) {
         if (this.chartController == NULL) {
             return;
         }
 
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
-        ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(fromEntryTick,
-            this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
+        ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
+            fromMeasurement.entryTick, this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
 
-        bool analysisAttempted = this.executeTimerAnalysisIfDue(fromEntryTick, auxiliaryMicroseconds, fromDeferredWaves);
+        fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
+            auxiliaryMicroseconds, fromDeferredWaves);
         this.eventTiming.markTimer(timerUpdate);
 
-        ulong labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(analysisAttempted,
-            this.chartController, this.updateTimingStats, this.analysisSchedule, this.analysisController,
-            this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
+        fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
+            fromMeasurement.analysisAttempted, this.chartController, this.updateTimingStats, this.analysisSchedule,
+            this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
 
-        ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromEntryTick, fromStarted,
-            labelMicroseconds, analysisAttempted, processingBatch, fromDrawBatch, this.eventTiming,
-            this.updateTimingStats, this.chartController);
+        ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,
+            processingBatch, fromDrawBatch, this.eventTiming, this.updateTimingStats, this.chartController);
         this.flushTimerDiagnostics(endTick);
         this.eventTiming.markTimer(timerDiagnostics);
     }

@@ -21,6 +21,24 @@
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 
 /**
+ * 1回のタイマー処理で入口から描画完了まで引き継ぐ計測情報。
+ * 経過時間の計測と遅延判定で使用する時計を分けて保持する。
+ */
+struct ElliotTimerMeasurement {
+    /** タイマー開始時刻（マイクロ秒）。 */
+    ulong startMicroseconds;
+
+    /** 遅延判定用の開始時刻（ミリ秒）。 */
+    ulong entryTick;
+
+    /** 今回の更新で分析を試みた場合true。 */
+    bool analysisAttempted;
+
+    /** 描画完了前に診断ラベルの更新に要した時間（マイクロ秒）。 */
+    ulong labelMicroseconds;
+};
+
+/**
  * タイマーの実行対象確定、補助表示・状態表示、描画と計測の確定を担当し、分析の実行判定は呼び出し元に残す。
  */
 class ZigZagElliotTimerUpdateController {
@@ -83,17 +101,14 @@ public:
      * 既存の処理時間表示を反映し、完了Timerの計測を保存する。
      * 診断表示は次のTimerへ反映し、自己計測のための二重描画は行わない。
      *
-     * @param fromEntryTick Timer入口の単調増加ミリ秒
-     * @param fromStartMicroseconds Timer入口の単調増加マイクロ秒
-     * @param fromLabelMicroseconds 先に実行した更新診断ラベルの反映マイクロ秒
-     * @param fromAnalysisExecuted 分析試行を含む場合true
+     * @param fromMeasurement 今回の開始時刻・分析試行の有無・診断ラベルの更新時間。
      * @param fromBatch 計測ラベルの反映時間を今回のTimerに含めるための更新管理。
      * @param fromDrawBatch 計測ラベルより先に完了するチャート描画。
      * @param fromTiming イベント内の処理区間の計測。
      * @return 診断ログの出力時刻判定にも使う計測終了時刻（ミリ秒）。
      */
-    static ulong completeTimerTiming(const ulong fromEntryTick, const ulong fromStartMicroseconds,
-            const ulong fromLabelMicroseconds, const bool fromAnalysisExecuted, ZigZagElliotProcessingBatch &fromBatch,
+    static ulong completeTimerTiming(const ElliotTimerMeasurement &fromMeasurement,
+            ZigZagElliotProcessingBatch &fromBatch,
             ZigZagElliotDrawBatch &fromDrawBatch, ZigZagElliotEventTiming &fromTiming,
             UpdateTimingStats &fromStats, ElliotChartController *fromChart) {
         fromTiming.markTimer(timerStatus);
@@ -103,10 +118,10 @@ public:
         fromBatch.finish();
         ulong endMicroseconds = GetMicrosecondCount();
         ulong endTick = GetTickCount64();
-        ulong labelMicroseconds = fromLabelMicroseconds
+        ulong labelMicroseconds = fromMeasurement.labelMicroseconds
             + endMicroseconds - labelStartMicroseconds;
-        fromStats.recordTimer(fromEntryTick, endTick,
-            endMicroseconds - fromStartMicroseconds, labelMicroseconds, fromAnalysisExecuted);
+        fromStats.recordTimer(fromMeasurement.entryTick, endTick,
+            endMicroseconds - fromMeasurement.startMicroseconds, labelMicroseconds, fromMeasurement.analysisAttempted);
         if (fromStats.hasTimerGap()) {
             fromChart.recordSlowOperation(stageTimerGap,
                 fromStats.getTimerGapMilliseconds() * 1000);
