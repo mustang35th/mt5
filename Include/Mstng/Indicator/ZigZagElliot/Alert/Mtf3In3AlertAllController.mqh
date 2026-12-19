@@ -21,6 +21,7 @@
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -57,14 +58,7 @@ public:
         this.databaseReady = false;
         this.initialized = false;
         this.fatalError = false;
-        this.testerMode = false;
-        this.oneMinuteOhlcConfirmed = false;
-        this.hostSymbolName = "";
-        this.testerStartTime = 0;
-        this.testerEvaluationStartTime = 0;
-        this.testerSaveStartTime = 0;
-        this.testerExpectedLastH1BarTime = 0;
-        this.testerMinimumWarmUpH1Bars = 0;
+        this.settings.reset();
         this.firstObservedH1BarTime = 0;
         this.lastSkippedH1BarTime = 0;
         this.evaluationStartedH1BarTime = 0;
@@ -111,21 +105,21 @@ public:
 
         this.config = fromConfig;
         this.config.applyH1EntryPolicy();
-        this.testerMode = Util::isStrategyTester();
-        this.oneMinuteOhlcConfirmed = fromOneMinuteOhlcConfirmed;
-        this.hostSymbolName = fromMarketContext.symbolName;
-        this.testerStartTime = fromTesterStartTime;
-        this.testerEvaluationStartTime =
+        this.settings.testerMode = Util::isStrategyTester();
+        this.settings.oneMinuteOhlcConfirmed = fromOneMinuteOhlcConfirmed;
+        this.settings.hostSymbolName = fromMarketContext.symbolName;
+        this.settings.testerStartTime = fromTesterStartTime;
+        this.settings.testerEvaluationStartTime =
             fromTesterEvaluationStartTime;
 
-        if (this.testerEvaluationStartTime <= 0) {
-            this.testerEvaluationStartTime = this.testerStartTime;
+        if (this.settings.testerEvaluationStartTime <= 0) {
+            this.settings.testerEvaluationStartTime = this.settings.testerStartTime;
         }
 
-        this.testerSaveStartTime = fromTesterSaveStartTime;
-        this.testerExpectedLastH1BarTime =
+        this.settings.testerSaveStartTime = fromTesterSaveStartTime;
+        this.settings.testerExpectedLastH1BarTime =
             fromTesterExpectedLastH1BarTime;
-        this.testerMinimumWarmUpH1Bars =
+        this.settings.testerMinimumWarmUpH1Bars =
             fromTesterMinimumWarmUpH1Bars;
         MarketContext allContext(
             "ALL",
@@ -136,9 +130,9 @@ public:
         this.logger.setLevel(LOG_INFO);
         this.logger.setMarketContext(allContext);
 
-        if (!this.validateInputs(
+        if (!this.settings.validateInputs(
                 fromMarketContext,
-                fromSymbolNameInfoAll
+                fromSymbolNameInfoAll, this.config, this.logger
             )) {
             this.destroy();
 
@@ -182,7 +176,7 @@ public:
             }
         }
 
-        if (this.symbolStates.Total() != requiredTargetSymbolCount
+        if (this.symbolStates.Total() != Mtf3In3AlertAllSettings::requiredTargetSymbolCount
                 || !this.initializeDatabase()) {
             this.destroy();
 
@@ -196,11 +190,11 @@ public:
                 "MTF_3in3 all-symbol alert is ready. runId=%I64d symbols=%d testerStart=%s evaluationStart=%s saveStart=%s expectedLast=%s warmUpH1=%d model=1_MINUTE_OHLC",
                 this.databaseRun.id,
                 this.symbolStates.Total(),
-                this.formatDateTime(this.testerStartTime),
-                this.formatDateTime(this.testerEvaluationStartTime),
-                this.formatDateTime(this.testerSaveStartTime),
-                this.formatDateTime(this.testerExpectedLastH1BarTime),
-                this.testerMinimumWarmUpH1Bars
+                this.formatDateTime(this.settings.testerStartTime),
+                this.formatDateTime(this.settings.testerEvaluationStartTime),
+                this.formatDateTime(this.settings.testerSaveStartTime),
+                this.formatDateTime(this.settings.testerExpectedLastH1BarTime),
+                this.settings.testerMinimumWarmUpH1Bars
             )
         );
 
@@ -224,7 +218,7 @@ public:
             return MTF3_IN3_ALERT_ALL_ANCHOR_FATAL;
         }
 
-        if (fromH1BarTime < this.testerEvaluationStartTime) {
+        if (fromH1BarTime < this.settings.testerEvaluationStartTime) {
             return MTF3_IN3_ALERT_ALL_ANCHOR_SKIPPED;
         }
 
@@ -253,9 +247,9 @@ public:
         }
 
         if (this.lastCompletedH1BarTime
-                == this.testerExpectedLastH1BarTime
+                == this.settings.testerExpectedLastH1BarTime
                 && fromH1BarTime
-                    > this.testerExpectedLastH1BarTime) {
+                    > this.settings.testerExpectedLastH1BarTime) {
             return MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED;
         }
 
@@ -265,7 +259,7 @@ public:
             return MTF3_IN3_ALERT_ALL_ANCHOR_FATAL;
         }
 
-        if (fromH1BarTime > this.testerExpectedLastH1BarTime) {
+        if (fromH1BarTime > this.settings.testerExpectedLastH1BarTime) {
             this.setFatalError(
                 __FUNCTION__,
                 "expected final H1 was not completed before anchor="
@@ -275,16 +269,16 @@ public:
             return MTF3_IN3_ALERT_ALL_ANCHOR_FATAL;
         }
 
-        if (fromH1BarTime >= this.testerSaveStartTime
+        if (fromH1BarTime >= this.settings.testerSaveStartTime
                 && this.evaluatedH1Count
-                    < this.testerMinimumWarmUpH1Bars) {
+                    < this.settings.testerMinimumWarmUpH1Bars) {
             this.setFatalError(
                 __FUNCTION__,
                 StringFormat(
                     "insufficient Alert state warm-up before saveStart anchor=%s actualH1=%d requiredH1=%d",
                     this.formatDateTime(fromH1BarTime),
                     this.evaluatedH1Count,
-                    this.testerMinimumWarmUpH1Bars
+                    this.settings.testerMinimumWarmUpH1Bars
                 )
             );
 
@@ -452,7 +446,7 @@ public:
             this.databaseRun.evaluationStartedAt = fromH1BarTime;
         }
 
-        bool persistenceAllowed = this.isPersistenceAllowed(
+        bool persistenceAllowed = this.settings.isPersistenceAllowed(
             fromH1BarTime
         );
         int total = this.symbolStates.Total();
@@ -577,7 +571,7 @@ public:
         this.databaseRun.evaluatedH1Count = this.evaluatedH1Count;
         this.databaseRun.savedAlertCount = this.totalSavedCount;
         bool collectionCompleted = fromH1BarTime
-            == this.testerExpectedLastH1BarTime;
+            == this.settings.testerExpectedLastH1BarTime;
 
         if (collectionCompleted) {
             this.databaseRun.status = "COMPLETED";
@@ -600,7 +594,7 @@ public:
 
         if (this.evaluatedH1Count == 1
                 || this.evaluatedH1Count % 100 == 0
-                || fromH1BarTime == this.testerSaveStartTime
+                || fromH1BarTime == this.settings.testerSaveStartTime
                 || collectionCompleted) {
             this.logger.info(
                 __FUNCTION__,
@@ -634,7 +628,7 @@ public:
     bool isCollectionCompleted() const {
         return this.lastCompletedH1BarTime > 0
             && this.lastCompletedH1BarTime
-                == this.testerExpectedLastH1BarTime;
+                == this.settings.testerExpectedLastH1BarTime;
     }
 
     /**
@@ -656,14 +650,7 @@ public:
         this.symbolStates.Clear();
         this.initialized = false;
         this.fatalError = false;
-        this.testerMode = false;
-        this.oneMinuteOhlcConfirmed = false;
-        this.hostSymbolName = "";
-        this.testerStartTime = 0;
-        this.testerEvaluationStartTime = 0;
-        this.testerSaveStartTime = 0;
-        this.testerExpectedLastH1BarTime = 0;
-        this.testerMinimumWarmUpH1Bars = 0;
+        this.settings.reset();
         this.firstObservedH1BarTime = 0;
         this.lastSkippedH1BarTime = 0;
         this.evaluationStartedH1BarTime = 0;
@@ -674,10 +661,8 @@ public:
     }
 
 private:
-    enum TargetSymbolCount {
-        /** Required number of FX symbols. */
-        requiredTargetSymbolCount = 28
-    };
+    /** 全通貨テスターの期間・対象条件。 */
+    Mtf3In3AlertAllSettings settings;
 
     /** Alert decision and database configuration. */
     ZigZagElliotConfig config;
@@ -703,30 +688,6 @@ private:
     /** True after an unrecoverable Run integrity failure. */
     bool fatalError;
 
-    /** True in Strategy Tester. */
-    bool testerMode;
-
-    /** Explicit user confirmation of the required tester model. */
-    bool oneMinuteOhlcConfirmed;
-
-    /** Host symbol used as the common H1 clock. */
-    string hostSymbolName;
-
-    /** Configured Strategy Tester start time. */
-    datetime testerStartTime;
-
-    /** First H1 open eligible for all-symbol Alert evaluation. */
-    datetime testerEvaluationStartTime;
-
-    /** First H1 open eligible for Alert persistence. */
-    datetime testerSaveStartTime;
-
-    /** Required final H1 open for a COMPLETED Run. */
-    datetime testerExpectedLastH1BarTime;
-
-    /** Required continuous H1 evaluations before saveStart. */
-    int testerMinimumWarmUpH1Bars;
-
     /** H1 open observed at the first Strategy Tester server time. */
     datetime firstObservedH1BarTime;
 
@@ -749,124 +710,6 @@ private:
     string fatalErrorText;
 
     /**
-     * Validates tester mode, H1 scope, symbols, and Alert settings.
-     *
-     * @param fromMarketContext Host List market context.
-     * @param fromSymbolNameInfoAll Resolved target symbols.
-     * @return True when all inputs are safe for collection.
-     */
-    bool validateInputs(
-        MarketContext &fromMarketContext,
-        SymbolNameInfoAll &fromSymbolNameInfoAll
-    ) {
-        if (!this.testerMode) {
-            this.logger.error(
-                __FUNCTION__,
-                "all-symbol Alert collection is available in Strategy Tester only"
-            );
-
-            return false;
-        }
-
-        if (MQLInfoInteger(MQL_OPTIMIZATION)) {
-            this.logger.error(
-                __FUNCTION__,
-                "all-symbol Alert collection is unavailable during optimization"
-            );
-
-            return false;
-        }
-
-        if (fromMarketContext.timeFrame != PERIOD_H1
-                || fromSymbolNameInfoAll.size()
-                    != requiredTargetSymbolCount
-                || !this.isHostTarget(fromSymbolNameInfoAll)
-                || this.testerStartTime <= 0
-                || this.testerEvaluationStartTime
-                    < this.testerStartTime
-                || this.testerEvaluationStartTime
-                    >= this.testerSaveStartTime
-                || this.testerSaveStartTime <= this.testerStartTime
-                || (long)(this.testerSaveStartTime
-                    - this.testerEvaluationStartTime)
-                    < (long)this.testerMinimumWarmUpH1Bars
-                        * PeriodSeconds(PERIOD_H1)
-                || this.testerExpectedLastH1BarTime
-                    < this.testerSaveStartTime
-                || this.testerMinimumWarmUpH1Bars < 1
-                || this.testerMinimumWarmUpH1Bars > 100000
-                || !this.isH1OpenTime(this.testerStartTime)
-                || !this.isH1OpenTime(
-                    this.testerEvaluationStartTime
-                )
-                || !this.isH1OpenTime(this.testerSaveStartTime)
-                || !this.isH1OpenTime(
-                    this.testerExpectedLastH1BarTime
-                )
-                || !this.oneMinuteOhlcConfirmed
-                || !this.config.mtf3In3AlertDatabaseEnabled
-                || this.config.mtf3In3AlertDatabaseFileName == ""
-                || !this.config.mtf3In3AlertDatabaseUseCommonFolder
-                || this.config.currencyStrengthEntryFilterEnabled
-                || !isH1W1ConfirmationModeValid(
-                    this.config.h1W1ConfirmationMode
-                )
-                || !isH1DirectionAlignmentModeValid(
-                    this.config.h1DirectionAlignmentMode
-                )
-                || !isH1Ema200ConfirmationModeValid(
-                    this.config.h1Ema200ConfirmationMode
-                )) {
-            this.logger.error(
-                __FUNCTION__,
-                "all-symbol Alert input is invalid; tester start/evaluationStart/saveStart/expectedLast, minimum elapsed warm-up, H1 target FX, and 1 minute OHLC confirmation are required"
-            );
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Checks whether the host is one of the resolved 28 targets.
-     *
-     * @param fromSymbolNameInfoAll Resolved target symbols.
-     * @return True when the host belongs to the target set.
-     */
-    bool isHostTarget(SymbolNameInfoAll &fromSymbolNameInfoAll) {
-        for (int i = 0; i < fromSymbolNameInfoAll.size(); i++) {
-            SymbolNameInfo *info =
-                fromSymbolNameInfoAll.getSymbolNameInfo(i);
-
-            if (info != NULL
-                    && info.isTarget
-                    && info.symbolName == this.hostSymbolName) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Checks whether a configured datetime is aligned to an H1 open.
-     *
-     * @param fromTime Configured server time.
-     * @return True when minutes and seconds are zero.
-     */
-    bool isH1OpenTime(const datetime fromTime) {
-        MqlDateTime dateTime;
-        ZeroMemory(dateTime);
-
-        if (!TimeToStruct(fromTime, dateTime)) {
-            return false;
-        }
-
-        return dateTime.min == 0 && dateTime.sec == 0;
-    }
-
-    /**
      * Verifies that the declared tester start is the first server time.
      *
      * @param fromH1BarTime H1 open observed for diagnostics.
@@ -879,11 +722,11 @@ private:
             this.firstObservedH1BarTime = fromH1BarTime;
             datetime firstObservedServerTime = TimeCurrent();
 
-            if (firstObservedServerTime != this.testerStartTime) {
+            if (firstObservedServerTime != this.settings.testerStartTime) {
                 this.setFatalError(
                     __FUNCTION__,
                     "tester start does not match first observation expected="
-                        + this.formatDateTime(this.testerStartTime)
+                        + this.formatDateTime(this.settings.testerStartTime)
                         + " actualH1="
                         + this.formatDateTime(
                             this.firstObservedH1BarTime
@@ -924,13 +767,13 @@ private:
         bool isCurrentH1 = this.isDecisionWithinH1Anchor(
             decisionTime,
             fromH1BarTime
-        ) && iTime(this.hostSymbolName, PERIOD_H1, 0)
+        ) && iTime(this.settings.hostSymbolName, PERIOD_H1, 0)
             == fromH1BarTime;
 
         bool strictFailureRequired =
             this.evaluationStartedH1BarTime > 0
-            || (this.testerSaveStartTime > 0
-                && fromH1BarTime >= this.testerSaveStartTime);
+            || (this.settings.testerSaveStartTime > 0
+                && fromH1BarTime >= this.settings.testerSaveStartTime);
 
         if (strictFailureRequired
                 && (!fromAllowSameH1Retry || !isCurrentH1)) {
@@ -973,13 +816,13 @@ private:
     bool isNextHostH1Bar(const datetime fromH1BarTime) {
         if (this.lastCompletedH1BarTime <= 0
                 || fromH1BarTime <= this.lastCompletedH1BarTime
-                || iTime(this.hostSymbolName, PERIOD_H1, 0)
+                || iTime(this.settings.hostSymbolName, PERIOD_H1, 0)
                     != fromH1BarTime) {
             return false;
         }
 
         int previousShift = iBarShift(
-            this.hostSymbolName,
+            this.settings.hostSymbolName,
             PERIOD_H1,
             this.lastCompletedH1BarTime,
             true
@@ -1055,9 +898,9 @@ private:
     ) {
         if (fromElliotAllList == NULL
                 || fromElliotAllList.targetCount
-                    != requiredTargetSymbolCount
+                    != Mtf3In3AlertAllSettings::requiredTargetSymbolCount
                 || fromElliotAllList.elliotAllList.Total()
-                    != requiredTargetSymbolCount) {
+                    != Mtf3In3AlertAllSettings::requiredTargetSymbolCount) {
             return false;
         }
 
@@ -1200,20 +1043,6 @@ private:
         }
 
         return NULL;
-    }
-
-    /**
-     * Checks whether the current H1 belongs to the save period.
-     *
-     * @param fromH1BarTime Current H1 open.
-     * @return True when Alerts may be saved.
-     */
-    bool isPersistenceAllowed(const datetime fromH1BarTime) {
-        if (!this.testerMode || this.testerSaveStartTime <= 0) {
-            return true;
-        }
-
-        return fromH1BarTime >= this.testerSaveStartTime;
     }
 
     /**
@@ -1360,9 +1189,9 @@ private:
         this.databaseRun.sourceChartId = ChartID();
         this.databaseRun.terminalBuild =
             (int)TerminalInfoInteger(TERMINAL_BUILD);
-        this.databaseRun.testerFrom = this.testerStartTime;
+        this.databaseRun.testerFrom = this.settings.testerStartTime;
         this.databaseRun.testerTo =
-            this.testerExpectedLastH1BarTime
+            this.settings.testerExpectedLastH1BarTime
                 + PeriodSeconds(PERIOD_H1);
         this.databaseRun.testerModel = "1_MINUTE_OHLC";
         this.databaseRun.inputText = inputText;
@@ -1420,24 +1249,24 @@ private:
         inputText += "|executionScope=ALL_28";
         inputText += "|testerModel=1_MINUTE_OHLC";
         inputText += "|oneMinuteOhlcConfirmed="
-            + (string)this.oneMinuteOhlcConfirmed;
+            + (string)this.settings.oneMinuteOhlcConfirmed;
         inputText += "|testerStartTime="
-            + StringFormat("%I64d", (long)this.testerStartTime);
+            + StringFormat("%I64d", (long)this.settings.testerStartTime);
         inputText += "|testerEvaluationStartTime="
             + StringFormat(
                 "%I64d",
-                (long)this.testerEvaluationStartTime
+                (long)this.settings.testerEvaluationStartTime
             );
         inputText += "|testerSaveStartTime="
-            + StringFormat("%I64d", (long)this.testerSaveStartTime);
+            + StringFormat("%I64d", (long)this.settings.testerSaveStartTime);
         inputText += "|testerExpectedLastH1BarTime="
             + StringFormat(
                 "%I64d",
-                (long)this.testerExpectedLastH1BarTime
+                (long)this.settings.testerExpectedLastH1BarTime
             );
         inputText += "|testerMinimumWarmUpH1Bars="
-            + IntegerToString(this.testerMinimumWarmUpH1Bars);
-        inputText += "|hostSymbol=" + this.hostSymbolName;
+            + IntegerToString(this.settings.testerMinimumWarmUpH1Bars);
+        inputText += "|hostSymbol=" + this.settings.hostSymbolName;
 
         for (int i = 0; i < this.symbolStates.Total(); i++) {
             Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
@@ -1491,7 +1320,7 @@ private:
                 && this.databaseRun.status == "COMPLETED"
                 && this.databaseRun.completedAt > 0
                 && this.lastCompletedH1BarTime
-                    == this.testerExpectedLastH1BarTime
+                    == this.settings.testerExpectedLastH1BarTime
                 && !this.hasPendingSnapshots()) {
             return;
         }
@@ -1512,12 +1341,12 @@ private:
 
         if (!this.fatalError
                 && this.lastCompletedH1BarTime
-                    != this.testerExpectedLastH1BarTime) {
+                    != this.settings.testerExpectedLastH1BarTime) {
             this.setFatalError(
                 __FUNCTION__,
                 "expected final H1 was not reached expected="
                     + this.formatDateTime(
-                        this.testerExpectedLastH1BarTime
+                        this.settings.testerExpectedLastH1BarTime
                     )
                     + " actual="
                     + this.formatDateTime(this.lastCompletedH1BarTime)
@@ -1552,7 +1381,7 @@ private:
             this.databaseRun.status,
             this.formatDateTime(this.evaluationStartedH1BarTime),
             this.formatDateTime(this.lastCompletedH1BarTime),
-            this.formatDateTime(this.testerExpectedLastH1BarTime),
+            this.formatDateTime(this.settings.testerExpectedLastH1BarTime),
             this.evaluatedH1Count,
             this.totalSavedCount,
             this.countPendingSnapshots(),
