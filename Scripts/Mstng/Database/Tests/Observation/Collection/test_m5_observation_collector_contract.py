@@ -35,6 +35,7 @@ def execute_startup_scenario(source, *, period, steps, tester=False):
     """Run real branch/assignment code, replacing only MQL local declarations."""
     methods = {}
     for name, signature in (
+        ("markCaptured", "void markCaptured("),
         ("processSymbol", "void processSymbol("),
         ("handleNewBoundary", "void handleNewBoundary("),
         ("observeCaptureBoundary", "void observeCaptureBoundary("),
@@ -96,11 +97,10 @@ const controller = {
     capturePendingObservation(index) {
         trace.push(['capture', this.pendingAnalysisH1BarTimes[index]]);
         captures.push(this.pendingAnalysisH1BarTimes[index]);
-        this.lastCapturedH1BarTimes[index] = this.pendingAnalysisH1BarTimes[index];
-        this.pendingAnalysisH1BarTimes[index] = 0;
-        this.analysisReadyFlags[index] = true;
+        this.markCaptured(index, this.pendingAnalysisH1BarTimes[index]);
     },
 };
+controller.markCaptured = new Function('fromIndex', 'fromBarTime', scenario.methods.markCaptured);
 controller.symbols = controller;
 controller.testerGate = controller;
 controller.processSymbol = new Function('fromIndex', scenario.methods.processSymbol);
@@ -125,6 +125,9 @@ for (step of scenario.steps) {
         ready: controller.analysisReadyFlags[0],
         gaps: controller.totalGapCount,
         captures: [...captures],
+        captured: controller.lastCapturedH1BarTimes[0],
+        queued: controller.symbolQueuedCounts[0],
+        retries: controller.symbolRetryCounts[0],
         captureTarget: controller.captureTargetBarTimes[0],
         captureDetectedTick: controller.captureDetectedTicks[0],
         status: controller.statusCode,
@@ -149,6 +152,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh")
@@ -160,6 +164,14 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.freeze = body(builder, "*freezeSnapshot(")
         cls.process = body(cls.source, "void processSymbol(")
         cls.drain = body(cls.source, "void drainSnapshotQueue(")
+
+    def test_capture_state_advances_only_after_successful_enqueue(self):
+        failure = body(self.capture, "if (!this.writer.enqueue(queueItem))")
+        self.assertIn("return;", failure)
+        self.assertNotIn("markCaptured", failure)
+        self.assertEqual(self.capture.count("markCaptured("), 1)
+        self.assertLess(self.capture.index("this.writer.enqueue(queueItem)"),
+                        self.capture.index("this.symbols.markCaptured(fromIndex, targetH1BarTime)"))
 
     def test_h1_unchanged_symbol_resolution_and_inputs(self):
         resolver = read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh")
@@ -481,6 +493,12 @@ class ObservationCollectorContractTest(unittest.TestCase):
                 self.assertEqual(result[1]["captures"], [])
                 self.assertNotIn(["readiness"], result[1]["trace"])
                 self.assertEqual(result[2]["captures"], [2 * period])
+                self.assertEqual(result[2]["captured"], 2 * period)
+                self.assertEqual(result[2]["queued"], 1)
+                self.assertEqual(result[2]["retries"], 0)
+                self.assertEqual(result[2]["pending"], 0)
+                self.assertTrue(result[2]["ready"])
+                self.assertEqual(result[2]["status"], "DB")
                 self.assertEqual(result[2]["reads"], 1)
                 self.assertEqual(result[2]["gaps"], 0)
                 self.assertEqual(result[2]["trace"][0], ["detect", 2 * period])

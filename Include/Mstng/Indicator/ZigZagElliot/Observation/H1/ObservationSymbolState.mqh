@@ -149,6 +149,21 @@ public:
     }
 
     /**
+     * Snapshotのキュー追加成功後に分析待ちを解除し、DB保存待ちへ移す。
+     *
+     * @param fromIndex 対象通貨インデックス
+     * @param fromBarTime 生成したSnapshotの対象足開始時刻
+     */
+    void markCaptured(const int fromIndex, const datetime fromBarTime) {
+        this.analysisReadyFlags[fromIndex] = true;
+        this.pendingAnalysisH1BarTimes[fromIndex] = 0;
+        this.lastCapturedH1BarTimes[fromIndex] = fromBarTime;
+        this.symbolQueuedCounts[fromIndex]++;
+        this.symbolRetryCounts[fromIndex] = 0;
+        this.setSymbolStatus(fromIndex, "DB", "Snapshot生成済み");
+    }
+
+    /**
      * 通貨ごとの状態コードと補足メッセージを更新する。
      *
      * @param fromIndex 対象通貨インデックス

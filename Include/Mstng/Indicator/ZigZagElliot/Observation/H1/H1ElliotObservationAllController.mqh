@@ -987,12 +987,7 @@ private:
             this.status.symbolCaptureMetrics[fromIndex] = queueItem.snapshot.captureMetrics;
             this.status.symbolCaptureMetricsBarTimes[fromIndex] = targetH1BarTime;
         }
-        this.symbols.analysisReadyFlags[fromIndex] = true;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-        this.symbols.lastCapturedH1BarTimes[fromIndex] = targetH1BarTime;
-        this.symbols.symbolQueuedCounts[fromIndex]++;
-        this.symbols.symbolRetryCounts[fromIndex] = 0;
-        this.symbols.setSymbolStatus(fromIndex, "DB", "Snapshot生成済み");
+        this.symbols.markCaptured(fromIndex, targetH1BarTime);
     }
 
     /**
