@@ -101,6 +101,7 @@ const controller = {
     },
 };
 controller.markCaptured = new Function('fromIndex', 'fromBarTime', scenario.methods.markCaptured);
+controller.boundary = controller;
 controller.symbols = controller;
 controller.testerGate = controller;
 controller.processSymbol = new Function('fromIndex', scenario.methods.processSymbol);
@@ -152,6 +153,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationBarBoundary.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh")
@@ -290,7 +292,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertLess(execute.index("if (testerSaveGateOpened)"), execute.index("this.database.tryReconnectDatabaseIfDue()"))
 
     def test_initial_detection_precedes_all_readiness_and_analysis(self):
-        self.assertLess(self.process.index("this.observeCaptureBoundary(fromIndex, currentH1BarTime)"),
+        self.assertLess(self.process.index("this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime)"),
                         self.process.index("this.isAnalysisSeriesReady(fromIndex)"))
         detection = body(self.source, "void observeCaptureBoundary(")
         self.assertLess(detection.index("== fromBarTime"), detection.index("GetTickCount64()"))
@@ -360,8 +362,8 @@ class ObservationCollectorContractTest(unittest.TestCase):
                 self.assertIn(f"currentBarTime = {bar};", changed)
                 self.assertRegex(changed, r"return (?:false|NULL);")
         handler = body(self.capture, "if (boundaryChanged)")
-        self.assertIn("this.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime)", handler)
-        self.assertIn("this.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime)", handler)
+        self.assertIn("this.boundary.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime)", handler)
+        self.assertIn("this.boundary.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime)", handler)
         self.assertTrue(handler.rstrip().endswith("return;"))
         self.assertLess(self.capture.index("if (boundaryChanged)"), self.capture.index("this.writer.enqueue("))
         self.assertIn("quoteTick, analysisElapsed, boundaryChanged, currentBarTime", self.build)
@@ -377,6 +379,15 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("this.databaseRejected = true", database)
         self.assertIn("this.m5DatabaseContext.saveRun(this.databaseRun)", database)
         self.assertNotIn("setDatabaseRun()", database)
+
+    def test_boundary_counter_is_shared_by_collection_and_status(self):
+        initialize = body(self.source, "int initialize(")
+        self.assertIn("this.testerMode && !this.testerGate.isTesterSaveWindowEnabled()", initialize)
+        self.assertLess(initialize.index("this.boundary.configure("), initialize.index("this.execute()"))
+        self.assertIn("this.boundary.reset()", body(self.source, "void destroy()"))
+        self.assertIn("this.status.gapCount = this.boundary.getGapCount()", body(self.source, "void refreshStatus()"))
+        self.assertIn("this.observationProfile.isM5() && this.testerWithoutSaveWindow",
+                      body(self.source, "void handleBoundaryChangedDuringAnalysis("))
 
     def test_m5_initial_preparation_and_empty_weekends_are_not_gaps(self):
         changed = body(self.source, "void handleBoundaryChangedDuringAnalysis(")
@@ -420,7 +431,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertNotIn("handleNewBoundary", startup)
         self.assertNotIn("capturePendingObservation", startup)
         self.assertTrue(startup.rstrip().endswith("return;"))
-        self.assertIn("this.handleNewBoundary(fromIndex, currentH1BarTime, countPreviousGaps)", self.process)
+        self.assertIn("this.boundary.handleNewBoundary(fromIndex, currentH1BarTime, countPreviousGaps)", self.process)
         boundary = body(self.source, "void handleNewBoundary(")
         self.assertIn("if (fromCountGaps && skippedBarCount > 0)", boundary)
         self.assertIn("if (fromCountGaps && pendingBarTime > 0", boundary)

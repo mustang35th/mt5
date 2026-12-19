@@ -18,6 +18,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationBarBoundary.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
@@ -70,7 +71,7 @@ public:
         this.lastCorrectionProgressTime = 0;
         this.symbols.currentBatchH1BarTime = 0;
         this.lastExecutionMilliseconds = 0;
-        this.totalGapCount = 0;
+        this.boundary.reset();
         this.settings.databaseFileName = "";
         this.settings.databaseUseCommonFolder = true;
         this.status.reset();
@@ -213,6 +214,10 @@ public:
 
         this.oscillatorHandleManager.setTimeframesFromMn1ToAll();
 
+        this.boundary.configure(
+            this.observationProfile, this.symbols, this.logger,
+            this.testerMode && !this.testerGate.isTesterSaveWindowEnabled()
+        );
         this.snapshotBuilder.configure(
             this.observationProfile, this.symbols, this.cycleTiming, this.oscillatorHandleManager,
             this.correctionCapture, this.logger, this.settings.timerSeconds
@@ -339,7 +344,7 @@ public:
         this.testerProgress.reset();
         this.symbols.currentBatchH1BarTime = 0;
         this.lastExecutionMilliseconds = 0;
-        this.totalGapCount = 0;
+        this.boundary.reset();
         this.history.clearStateArrays();
         this.symbols.clearStateArrays();
         this.status.reset();
@@ -356,6 +361,9 @@ public:
     }
 
 private:
+    /** 観測足の切替と欠損集計 */
+    ObservationBarBoundary boundary;
+
     /** 分析領域の再利用と保存用データの固定。 */
     ObservationSnapshotBuilder snapshotBuilder;
 
@@ -424,9 +432,6 @@ private:
 
     /** 直近一括処理時間。ミリ秒。 */
     int lastExecutionMilliseconds;
-
-    /** 起動後に検出した欠損総数。 */
-    int totalGapCount;
 
     /**
      * H1境界検出、対象通貨分析およびFIFO保存を1回実行する。
@@ -575,7 +580,7 @@ private:
             return;
         }
 
-        this.observeCaptureBoundary(fromIndex, currentH1BarTime);
+        this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime);
         this.symbols.currentH1BarTimes[fromIndex] = currentH1BarTime;
 
         if (currentH1BarTime > this.symbols.currentBatchH1BarTime) {
@@ -656,7 +661,7 @@ private:
                 return;
             }
 
-            this.observeCaptureBoundary(fromIndex, currentH1BarTime);
+            this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime);
             this.symbols.currentH1BarTimes[fromIndex] = currentH1BarTime;
             if (currentH1BarTime > this.symbols.currentBatchH1BarTime) {
                 this.symbols.currentBatchH1BarTime = currentH1BarTime;
@@ -703,7 +708,7 @@ private:
             return;
         } else if (currentH1BarTime
                 > this.symbols.lastDetectedH1BarTimes[fromIndex]) {
-            this.handleNewBoundary(fromIndex, currentH1BarTime, countPreviousGaps);
+            this.boundary.handleNewBoundary(fromIndex, currentH1BarTime, countPreviousGaps);
         }
 
         if (this.symbols.pendingAnalysisH1BarTimes[fromIndex] > 0) {
@@ -816,105 +821,6 @@ private:
     }
 
     /**
-     * TESTER事前分析中のH1境界変化を欠損にせず現在足へ追従する。
-     *
-     * @param fromIndex 対象通貨インデックス
-     * @param fromCurrentH1BarTime 現在H1バー開始時刻
-     */
-    void handleTesterPreflightBoundaryChanged(
-        const int fromIndex,
-        const datetime fromCurrentH1BarTime
-    ) {
-        this.observeCaptureBoundary(fromIndex, fromCurrentH1BarTime);
-        this.symbols.analysisReadyFlags[fromIndex] = false;
-        this.symbols.lastDetectedH1BarTimes[fromIndex] =
-            fromCurrentH1BarTime;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-        this.symbols.currentH1BarTimes[fromIndex] =
-            fromCurrentH1BarTime;
-        this.symbols.symbolRetryCounts[fromIndex]++;
-
-        if (fromCurrentH1BarTime > 0) {
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-        }
-
-        if (fromCurrentH1BarTime > this.symbols.currentBatchH1BarTime) {
-            this.symbols.currentBatchH1BarTime = fromCurrentH1BarTime;
-        }
-        this.symbols.setSymbolStatus(
-            fromIndex,
-            "WAIT",
-            "H1境界更新後にTESTER事前分析を再試行"
-        );
-    }
-
-    /**
-     * 新しいH1境界を通貨状態へ反映する。
-     *
-     * 前の分析待ちが残っている場合は復元不能な欠損として記録し、現在足を
-     * 新しい分析対象にする。
-     *
-     * @param fromIndex 対象通貨インデックス
-     * @param fromCurrentH1BarTime 新しいH1バー開始時刻
-     * @param fromCountGaps 前区間を通常の欠損として集計する場合true
-     */
-    void handleNewBoundary(
-        const int fromIndex,
-        const datetime fromCurrentH1BarTime,
-        const bool fromCountGaps
-    ) {
-        datetime previousBarTime =
-            this.symbols.lastDetectedH1BarTimes[fromIndex];
-        datetime pendingBarTime =
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex];
-        int skippedBarCount = this.countSkippedH1Bars(
-            this.symbols.symbolNames[fromIndex],
-            previousBarTime,
-            fromCurrentH1BarTime
-        );
-
-        if (fromCountGaps && skippedBarCount > 0) {
-            this.totalGapCount += skippedBarCount;
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "Skipped %s observations detected. symbol=%s previous=%s current=%s gaps=%d",
-                    ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
-                    this.symbols.symbolNames[fromIndex],
-                    ObservationLogFormat::formatDateTime(previousBarTime),
-                    ObservationLogFormat::formatDateTime(fromCurrentH1BarTime),
-                    skippedBarCount
-                )
-            );
-        }
-
-        if (fromCountGaps && pendingBarTime > 0 && pendingBarTime < fromCurrentH1BarTime) {
-            this.totalGapCount++;
-            this.logger.error(
-                __FUNCTION__,
-                StringFormat(
-                    "%s observation gap detected. symbol=%s pending=%s current=%s",
-                    ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
-                    this.symbols.symbolNames[fromIndex],
-                    ObservationLogFormat::formatDateTime(pendingBarTime),
-                    ObservationLogFormat::formatDateTime(fromCurrentH1BarTime)
-                )
-            );
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "GAP",
-                "前H1の分析が完了せず欠損"
-            );
-        }
-
-        this.observeCaptureBoundary(fromIndex, fromCurrentH1BarTime);
-        this.symbols.lastDetectedH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-        this.symbols.symbolRetryCounts[fromIndex] = 0;
-    }
-
-    /**
      * 1通貨の分析待ちH1について分析し、固定SnapshotをFIFOへ追加する。
      *
      * @param fromIndex 対象通貨インデックス
@@ -959,9 +865,9 @@ private:
 
         if (boundaryChanged) {
             if (fromDiscard) {
-                this.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime);
+                this.boundary.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime);
             } else {
-                this.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime);
+                this.boundary.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime);
             }
 
             return;
@@ -991,64 +897,6 @@ private:
     }
 
     /**
-     * 分析前後にH1境界が変化した場合、旧対象を欠損として現在足へ進める。
-     *
-     * @param fromIndex 対象通貨インデックス
-     * @param fromTargetH1BarTime 旧分析対象H1バー開始時刻
-     * @param fromCurrentH1BarTime 現在のH1バー開始時刻
-     */
-    void handleBoundaryChangedDuringAnalysis(
-        const int fromIndex,
-        const datetime fromTargetH1BarTime,
-        const datetime fromCurrentH1BarTime
-    ) {
-        if (this.observationProfile.isM5() && this.testerMode
-                && !this.testerGate.isTesterSaveWindowEnabled()
-                && this.symbols.lastCapturedH1BarTimes[fromIndex] <= 0
-                && fromCurrentH1BarTime > fromTargetH1BarTime) {
-            this.handleTesterPreflightBoundaryChanged(fromIndex, fromCurrentH1BarTime);
-            // 移行先ではまだ解析していないので、次イベントの初回試行を許可する。
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromTargetH1BarTime;
-
-            return;
-        }
-
-        if (fromCurrentH1BarTime > fromTargetH1BarTime) {
-            this.totalGapCount++;
-            if (this.observationProfile.isM5()) {
-                this.totalGapCount += this.countSkippedH1Bars(
-                    this.symbols.symbolNames[fromIndex], fromTargetH1BarTime, fromCurrentH1BarTime
-                );
-                this.observeCaptureBoundary(fromIndex, fromCurrentH1BarTime);
-            }
-
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            this.symbols.currentH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-
-            if (fromCurrentH1BarTime > this.symbols.currentBatchH1BarTime) {
-                this.symbols.currentBatchH1BarTime = fromCurrentH1BarTime;
-            }
-
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "GAP",
-                "分析中にH1境界が変化"
-            );
-
-            return;
-        }
-
-        this.symbols.symbolRetryCounts[fromIndex]++;
-        this.symbols.setSymbolStatus(
-            fromIndex,
-            "RETRY",
-            "H1時刻の再確認待ち"
-        );
-    }
-
-    /**
      * 指定通貨の履歴を共通間隔で再確認し、不足系列を取得要求する。
      *
      * @param fromIndex 対象通貨インデックス
@@ -1064,46 +912,6 @@ private:
         return this.history.isAnalysisSeriesReady(
             fromIndex, this.symbols.symbolNames[fromIndex], this.cycleTiming, this.logger
         );
-    }
-
-    /**
-     * 前回確認後に通過済みとなった中間H1バー数を取得する。
-     *
-     * 週末など取引バーが存在しない時間は欠損へ含めない。
-     *
-     * @param fromSymbolName 対象シンボル名
-     * @param fromPreviousBarTime 前回確認したH1バー開始時刻
-     * @param fromCurrentBarTime 現在のH1バー開始時刻
-     * @return 観測できなかった中間H1バー数
-     */
-    int countSkippedH1Bars(
-        const string fromSymbolName,
-        const datetime fromPreviousBarTime,
-        const datetime fromCurrentBarTime
-    ) {
-        if (fromPreviousBarTime <= 0
-                || fromCurrentBarTime <= fromPreviousBarTime
-                || fromCurrentBarTime - fromPreviousBarTime
-                    <= PeriodSeconds(
-                        this.observationProfile.getAnchorTimeFrame()
-                    )) {
-            return 0;
-        }
-
-        datetime barTimes[];
-        int copiedCount = CopyTime(
-            fromSymbolName,
-            this.observationProfile.getAnchorTimeFrame(),
-            fromPreviousBarTime + 1,
-            fromCurrentBarTime,
-            barTimes
-        );
-
-        if (copiedCount <= 1) {
-            return 0;
-        }
-
-        return copiedCount - 1;
     }
 
     /**
@@ -1150,7 +958,7 @@ private:
             this.status.correction.waitReason = "通常DB待ち";
         }
 
-        this.status.gapCount = this.totalGapCount;
+        this.status.gapCount = this.boundary.getGapCount();
         this.status.elapsedMilliseconds =
             this.lastExecutionMilliseconds;
         this.status.message = this.database.lastDatabaseMessage;
@@ -1176,23 +984,6 @@ private:
         this.logger.info(__FUNCTION__, "M5_CORRECTION_QUEUE " + this.database.databaseRun.sourceMode + " " + progress);
         this.lastCorrectionProgressText = progress;
         this.lastCorrectionProgressTime = currentTime;
-    }
-
-    /**
-     * M5用の初検出計測を更新する。バーが同じなら待機時間と試行回数を保持する。
-     *
-     * @param fromIndex 対象通貨インデックス。
-     * @param fromBarTime 検出した観測基準バー。
-     */
-    void observeCaptureBoundary(const int fromIndex, const datetime fromBarTime) {
-        if (!this.observationProfile.isM5() || fromBarTime <= 0
-                || this.symbols.captureTargetBarTimes[fromIndex] == fromBarTime) {
-            return;
-        }
-
-        this.symbols.captureTargetBarTimes[fromIndex] = fromBarTime;
-        this.symbols.captureDetectedTicks[fromIndex] = GetTickCount64();
-        this.symbols.captureAnalysisAttempts[fromIndex] = 0;
     }
 };
 
