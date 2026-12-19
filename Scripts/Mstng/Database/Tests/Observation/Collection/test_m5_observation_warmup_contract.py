@@ -151,20 +151,20 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def test_preflight_rechecks_history_before_reusing_analysis_success(self):
         preflight = body(self.source, "void processTesterPreflight(")
         missing = body(preflight, "if (!this.isAnalysisSeriesReady(fromIndex))")
-        for reset in ("this.analysisReadyFlags[fromIndex] = false",
-                      "this.testerPreflightH1BarTimes[fromIndex] = 0",
-                      "this.pendingAnalysisH1BarTimes[fromIndex] = 0"):
+        for reset in ("this.symbols.analysisReadyFlags[fromIndex] = false",
+                      "this.symbols.testerPreflightH1BarTimes[fromIndex] = 0",
+                      "this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0"):
             self.assertIn(reset, missing)
         self.assertTrue(missing.rstrip().endswith("return;"))
         self.assertLess(preflight.index("this.isAnalysisSeriesReady(fromIndex)"),
                         preflight.index("if (!saveStartReached"))
-        self.assertNotIn("this.analysisReadyFlags[fromIndex] = true", preflight)
+        self.assertNotIn("this.symbols.analysisReadyFlags[fromIndex] = true", preflight)
         self.assertNotIn("this.testerSaveGateOpen = true", preflight)
         capture = body(self.source, "void capturePendingObservation(")
         successful_discard = body(capture, "if (fromDiscard) {\n            delete elliotAll;")
-        self.assertIn("this.analysisReadyFlags[fromIndex] = true", successful_discard)
+        self.assertIn("this.symbols.analysisReadyFlags[fromIndex] = true", successful_discard)
         self.assertLess(capture.index("if (!elliotAll.isAnalysisSucceeded"),
-                        capture.index("this.analysisReadyFlags[fromIndex] = true"))
+                        capture.index("this.symbols.analysisReadyFlags[fromIndex] = true"))
 
     def test_common_timeframes_counts_and_initial_reference_order(self):
         feet = re.findall(r"PERIOD_[A-Z0-9]+", body(self.history, "ENUM_TIMEFRAMES getTimeFrame("))
@@ -247,19 +247,21 @@ class ObservationWarmupContractTest(unittest.TestCase):
                         prepare.index("this.unsynchronizedMask |= 1 << i;"))
 
     def test_history_status_refresh_is_read_only_and_independent_from_gate(self):
-        refresh = body(self.source, "void refreshStatus()")
-        self.assertIn("this.status.historyReadyCount = 0", refresh)
-        self.assertIn("this.status.symbolHistoryReady[i] = this.historyPreparations[i].isReady()", refresh)
-        self.assertIn("&& this.currentH1BarTimes[i] > 0", refresh)
-        self.assertIn("this.status.historyReadyCount++", body(refresh, "if (this.status.symbolHistoryReady[i])"))
-        for forbidden in (".prepare(", "Bars(", "CopyRates(", "this.analysisReadyFlags[i] =",
+        self.assertIn("ObservationStatusBuilder::refreshSymbols(", body(self.source, "void refreshStatus()"))
+        builder = (CONTROLLER.parent / "ObservationStatusBuilder.mqh").read_text(encoding="utf-8-sig")
+        refresh = body(builder, "static void refreshSymbols(")
+        self.assertIn("fromStatus.historyReadyCount = 0", refresh)
+        self.assertIn("fromStatus.symbolHistoryReady[i] = fromHistory[i].isReady()", refresh)
+        self.assertIn("&& fromSymbols.currentH1BarTimes[i] > 0", refresh)
+        self.assertIn("fromStatus.historyReadyCount++", body(refresh, "if (fromStatus.symbolHistoryReady[i])"))
+        for forbidden in (".prepare(", "Bars(", "CopyRates(", "fromSymbols.analysisReadyFlags[i] =",
                           "this.testerSaveGateOpen ="):
             self.assertNotIn(forbidden, refresh)
-        self.assertIn("this.status.readyCount = this.getReadyCount()", refresh)
+        self.assertIn("fromStatus.readyCount = fromSymbols.getReadyCount()", refresh)
         gate = body(self.source, "bool tryOpenTesterSaveGate()")
         self.assertNotIn("historyReadyCount", gate)
-        self.assertIn("this.getReadyCount()", gate)
-        self.assertIn("this.testerPreflightH1BarTimes[i]", gate)
+        self.assertIn("this.symbols.getReadyCount()", gate)
+        self.assertIn("this.symbols.testerPreflightH1BarTimes[i]", gate)
 
     def test_history_instances_and_display_state_reset_between_runs(self):
         self.assertIn("ElliotHistoryPreparation historyPreparations[28]", self.source)
@@ -448,15 +450,15 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def test_missing_anchor_discards_stale_preflight_before_opening_save_gate(self):
         process = body(self.source, "void processSymbol(")
         missing = body(process, "if (currentH1BarTime <= 0)")
-        self.assertIn("this.currentH1BarTimes[fromIndex] = 0", missing)
+        self.assertIn("this.symbols.currentH1BarTimes[fromIndex] = 0", missing)
         closed_gate = body(missing, "if (this.isTesterSaveWindowEnabled() && !this.testerSaveGateOpen)")
-        self.assertIn("this.analysisReadyFlags[fromIndex] = false", closed_gate)
-        self.assertIn("this.testerPreflightH1BarTimes[fromIndex] = 0", closed_gate)
-        self.assertLess(missing.index("this.analysisReadyFlags[fromIndex] = false"), missing.index("return;"))
+        self.assertIn("this.symbols.analysisReadyFlags[fromIndex] = false", closed_gate)
+        self.assertIn("this.symbols.testerPreflightH1BarTimes[fromIndex] = 0", closed_gate)
+        self.assertLess(missing.index("this.symbols.analysisReadyFlags[fromIndex] = false"), missing.index("return;"))
         self.assertNotIn("this.testerSaveGateOpen = true", missing)
         gate = body(self.source, "bool tryOpenTesterSaveGate()")
-        self.assertRegex(gate, r"this.currentH1BarTimes\[i\]\s*< this.observationTesterSaveStartTime")
-        self.assertRegex(gate, r"this.testerPreflightH1BarTimes\[i\]\s*!= this.currentH1BarTimes\[i\]")
+        self.assertRegex(gate, r"this.symbols.currentH1BarTimes\[i\]\s*< this.observationTesterSaveStartTime")
+        self.assertRegex(gate, r"this.symbols.testerPreflightH1BarTimes\[i\]\s*!= this.symbols.currentH1BarTimes\[i\]")
 
     def test_progress_does_not_depend_on_shutdown_or_claim_completion(self):
         destroy = body(self.source, "void destroy()")
@@ -537,15 +539,15 @@ class ObservationWarmupContractTest(unittest.TestCase):
                       "saved=%d", "queued=%d", "gaps=%d", "message=%s"):
             self.assertIn(field, comparison_key)
         for field in ("this.getM5TesterProgressPhase(currentTime)", "this.testerSaveGateOpen",
-                      "this.getReadyCount()", "this.databaseReady", "this.totalSavedCount",
+                      "this.symbols.getReadyCount()", "this.databaseReady", "this.totalSavedCount",
                       "this.snapshotQueue.Total()", "this.totalGapCount", "this.lastDatabaseMessage"):
             self.assertIn(field, comparison_key)
-        for forbidden in ("formatDateTime", "this.currentBatchH1BarTime", "saveStart=", "serverTime=", "lastM5="):
+        for forbidden in ("formatDateTime", "this.symbols.currentBatchH1BarTime", "saveStart=", "serverTime=", "lastM5="):
             self.assertNotIn(forbidden, comparison_key)
         emitted = progress[progress.index("this.logger.info"):]
         for field in ("M5_TESTER_PROGRESS", "saveStart=%s", "serverTime=%s", "lastM5=%s",
                       "this.formatDateTime(this.observationTesterSaveStartTime)",
-                      "this.formatDateTime(currentTime)", "this.formatDateTime(this.currentBatchH1BarTime)",
+                      "this.formatDateTime(currentTime)", "this.formatDateTime(this.symbols.currentBatchH1BarTime)",
                       "progressText"):
             self.assertIn(field, emitted)
 

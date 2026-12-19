@@ -101,6 +101,7 @@ const controller = {
         this.analysisReadyFlags[index] = true;
     },
 };
+controller.symbols = controller;
 controller.processSymbol = new Function('fromIndex', scenario.methods.processSymbol);
 controller.handleNewBoundary = new Function(
     'fromIndex', 'fromCurrentH1BarTime', 'fromCountGaps',
@@ -169,6 +170,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
                               .replace("resolveSymbolName(", "this.resolveSymbolName(")
                               .replace(".size() != 28", ".size()\n                    != requiredTargetSymbolCount"))
                 if signature == "string createInputText()":
+                    actual = actual.replace("this.symbols.symbolNames", "this.symbolNames")
                     m5_only = ('        if (this.observationProfile.isM5()) {\n'
                                '            inputText += "|" + PriceMovementAnalyzer::getCalculationProfileText();\n'
                                '            inputText += "|parentWaveSnapshot=V1";\n'
@@ -200,10 +202,10 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("this.isAnalysisSeriesReady(fromIndex)", preflight)
         self.assertRegex(preflight, r"fromCurrentH1BarTime\s*>= this.observationTesterSaveStartTime")
         self.assertIn("if (!saveStartReached", preflight)
-        self.assertRegex(preflight, r"if \(saveStartReached\s*&& this.testerPreflightH1BarTimes\[fromIndex\]\s*!= fromCurrentH1BarTime\)\s*\{\s*this.analysisReadyFlags\[fromIndex\] = false;")
-        once_per_bar = body(preflight, "if (this.testerPreflightAttemptH1BarTimes[fromIndex]")
+        self.assertRegex(preflight, r"if \(saveStartReached\s*&& this.symbols.testerPreflightH1BarTimes\[fromIndex\]\s*!= fromCurrentH1BarTime\)\s*\{\s*this.symbols.analysisReadyFlags\[fromIndex\] = false;")
+        once_per_bar = body(preflight, "if (this.symbols.testerPreflightAttemptH1BarTimes[fromIndex]")
         self.assertIn("return;", once_per_bar)
-        self.assertLess(preflight.index("this.testerPreflightAttemptH1BarTimes[fromIndex] ="),
+        self.assertLess(preflight.index("this.symbols.testerPreflightAttemptH1BarTimes[fromIndex] ="),
                         preflight.index("this.capturePendingObservation(fromIndex, true)"))
         self.assertNotIn("this.testerSaveGateOpen = true", preflight)
         self.assertNotIn("this.snapshotQueue.Add(", preflight)
@@ -222,7 +224,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         warmup = body(self.source, "void warmUpTargetSymbols()")
         readiness = body(self.source, "bool isAnalysisSeriesReady(")
         self.assertIn("this.historyPreparations[i].initialize(", warmup)
-        self.assertIn("this.symbolNames[i]", warmup)
+        self.assertIn("this.symbols.symbolNames[i]", warmup)
         self.assertIn("this.observationProfile.getAnchorTimeFrame()", warmup)
         self.assertIn("this.historyPreparations[fromIndex].prepare(", readiness)
         self.assertIn("this.observationTesterSaveStartTime", readiness)
@@ -239,13 +241,13 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("MQLInfoInteger(MQL_OPTIMIZATION)", initialize)
 
     def test_live_baseline_does_not_capture_current_bar(self):
-        baseline = self.process.split("if (this.lastDetectedH1BarTimes[fromIndex] == 0)", 1)[1]
+        baseline = self.process.split("if (this.symbols.lastDetectedH1BarTimes[fromIndex] == 0)", 1)[1]
         self.assertLess(baseline.index("if (!this.testerMode)"), baseline.index('"BASE"'))
-        self.assertLess(baseline.index("return;"), baseline.index("this.pendingAnalysisH1BarTimes[fromIndex] = currentH1BarTime"))
+        self.assertLess(baseline.index("return;"), baseline.index("this.symbols.pendingAnalysisH1BarTimes[fromIndex] = currentH1BarTime"))
 
     def test_initial_tester_retry_is_per_symbol_and_once_per_bar(self):
         initial = self.process.split("if (this.testerMode", 1)[1].split("if (!this.testerMode", 1)[0]
-        self.assertIn("!this.analysisReadyFlags[fromIndex]", initial)
+        self.assertIn("!this.symbols.analysisReadyFlags[fromIndex]", initial)
         self.assertLess(initial.index("previousDetectedH1BarTime == currentH1BarTime"),
                         initial.index("this.capturePendingObservation(fromIndex)"))
         self.assertNotIn("getReadyCount()", initial)
@@ -254,8 +256,8 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_gate_requires_28_same_actual_bars_then_second_pass(self):
         gate = body(self.source, "bool tryOpenTesterSaveGate()")
         self.assertIn("!= requiredTargetSymbolCount", gate)
-        self.assertIn("this.testerPreflightH1BarTimes[i]", gate)
-        self.assertIn("iTime(this.symbolNames[i], PERIOD_M5, 0)", gate)
+        self.assertIn("this.symbols.testerPreflightH1BarTimes[i]", gate)
+        self.assertIn("iTime(this.symbols.symbolNames[i], PERIOD_M5, 0)", gate)
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.processSymbol(i)"), 2)
         self.assertLess(execute.index("if (testerSaveGateOpened)"), execute.index("this.tryReconnectDatabaseIfDue()"))
@@ -265,16 +267,16 @@ class ObservationCollectorContractTest(unittest.TestCase):
                         self.process.index("this.isAnalysisSeriesReady(fromIndex)"))
         detection = body(self.source, "void observeCaptureBoundary(")
         self.assertLess(detection.index("== fromBarTime"), detection.index("GetTickCount64()"))
-        self.assertIn("this.captureAnalysisAttempts[fromIndex] = 0", detection)
+        self.assertIn("this.symbols.captureAnalysisAttempts[fromIndex] = 0", detection)
         self.assertNotIn("captureDetectedTicks[fromIndex] == 0", detection)
 
     def test_attempts_only_count_real_observation_analysis(self):
-        self.assertEqual(self.source.count("this.captureAnalysisAttempts[fromIndex]++"), 1)
-        self.assertRegex(self.capture, r"if \(!fromDiscard\)\s*\{\s*this.captureAnalysisAttempts\[fromIndex\]\+\+;")
+        self.assertEqual(self.source.count("this.symbols.captureAnalysisAttempts[fromIndex]++"), 1)
+        self.assertRegex(self.capture, r"if \(!fromDiscard\)\s*\{\s*this.symbols.captureAnalysisAttempts\[fromIndex\]\+\+;")
         self.assertLess(self.capture.index("this.isAnalysisSeriesReady(fromIndex)"),
-                        self.capture.index("this.captureAnalysisAttempts[fromIndex]++"))
+                        self.capture.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
         self.assertLess(self.capture.index("SymbolInfoTick(symbolName, quoteTick)"),
-                        self.capture.index("this.captureAnalysisAttempts[fromIndex]++"))
+                        self.capture.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
         self.assertNotIn("captureAnalysisAttempts", self.drain)
 
     def test_same_quote_is_passed_to_analysis_and_snapshot(self):
@@ -286,7 +288,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_analysis_and_capture_use_real_counters_not_market_clock(self):
         self.assertIn("GetTickCount64() - analysisStartedTick", self.capture)
-        self.assertIn("captureFinishedTick - this.captureDetectedTicks[fromIndex]", self.capture)
+        self.assertIn("captureFinishedTick - this.symbols.captureDetectedTicks[fromIndex]", self.capture)
         self.assertIn("long captureMarketTime = (long)TimeCurrent()", self.capture)
         self.assertNotIn("TimeLocal()", self.capture)
         self.assertLess(self.capture.index("ulong analysisElapsed"), self.capture.index("bool isBuilt"))
@@ -326,8 +328,8 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_m5_initial_preparation_and_empty_weekends_are_not_gaps(self):
         changed = body(self.source, "void handleBoundaryChangedDuringAnalysis(")
-        self.assertLess(changed.index("this.lastCapturedH1BarTimes[fromIndex] <= 0"), changed.index("this.totalGapCount++"))
-        self.assertIn("this.lastDetectedH1BarTimes[fromIndex] = fromTargetH1BarTime", changed)
+        self.assertLess(changed.index("this.symbols.lastCapturedH1BarTimes[fromIndex] <= 0"), changed.index("this.totalGapCount++"))
+        self.assertIn("this.symbols.lastDetectedH1BarTimes[fromIndex] = fromTargetH1BarTime", changed)
         skipped = body(self.source, "int countSkippedH1Bars(")
         self.assertIn("CopyTime(", skipped)
         self.assertIn("return copiedCount - 1", skipped)
@@ -360,9 +362,9 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertLess(startup.index("this.isAnalysisSeriesReady(fromIndex)"),
                         startup.index("currentH1BarTime = iTime("))
         self.assertLess(startup.index("currentH1BarTime = iTime("),
-                        startup.index("this.analysisReadyFlags[fromIndex] = true"))
-        self.assertIn("this.lastDetectedH1BarTimes[fromIndex] = currentH1BarTime", startup)
-        self.assertIn("this.pendingAnalysisH1BarTimes[fromIndex] = 0", startup)
+                        startup.index("this.symbols.analysisReadyFlags[fromIndex] = true"))
+        self.assertIn("this.symbols.lastDetectedH1BarTimes[fromIndex] = currentH1BarTime", startup)
+        self.assertIn("this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0", startup)
         self.assertNotIn("handleNewBoundary", startup)
         self.assertNotIn("capturePendingObservation", startup)
         self.assertTrue(startup.rstrip().endswith("return;"))
@@ -370,7 +372,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         boundary = body(self.source, "void handleNewBoundary(")
         self.assertIn("if (fromCountGaps && skippedBarCount > 0)", boundary)
         self.assertIn("if (fromCountGaps && pendingBarTime > 0", boundary)
-        self.assertNotIn("this.analysisReadyFlags", boundary)
+        self.assertNotIn("this.symbols.analysisReadyFlags", boundary)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
     def test_live_restart_stale_anchor_is_not_saved_or_counted_as_gap(self):

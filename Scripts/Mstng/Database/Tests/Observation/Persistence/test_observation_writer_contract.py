@@ -133,6 +133,7 @@ const controller = {
         return scenario.correctionResults[correctionIndex++] !== false;
     } },
 };
+controller.symbols = controller;
 for(const [name,method] of Object.entries(scenario.methods)) {
     controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
 }
