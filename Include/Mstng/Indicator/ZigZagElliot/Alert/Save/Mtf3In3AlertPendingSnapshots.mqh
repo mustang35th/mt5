@@ -9,12 +9,16 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
+#include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
+#include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertAllRun.mqh>
 #include <Mstng\Log\Logger.mqh>
 
 /**
- * 通貨別に固定したSnapshotを通貨順に保存する。失敗時は未保存分を残し、保存済みだけを解放する。
+ * 通貨ごとのSnapshotを固定し、全通貨の判定後に通貨順で保存する。失敗時は未保存分を残し、保存済みだけを解放する。
  */
 class Mtf3In3AlertPendingSnapshots {
 public:
@@ -33,6 +37,53 @@ public:
         }
 
         return false;
+    }
+
+    /**
+     * 1通貨の判定結果と補正情報を固定し、判定時刻とH1足が一致した場合だけ保存待ちにする。
+     */
+    static bool stageSnapshot(
+        Mtf3In3AlertSymbolState *fromState,
+        ElliotAll *fromElliotAll,
+        Mtf3In3AlertAllRun &fromRun,
+        const datetime fromH1BarTime,
+        const datetime fromDecisionTime
+    ) {
+        Mtf3In3AlertResult alertResult =
+            fromState.expertAdvisor.getAlertResult();
+        fromState.pendingSnapshot.clear();
+        bool isBuilt = Mtf3In3AlertSnapshotBuilder::build(
+            fromElliotAll,
+            alertResult,
+            fromRun.databaseRun.runUid,
+            "ZIGZAG_ELLIOT",
+            0,
+            fromState.expertAdvisor.alertText,
+            fromState.pendingSnapshot,
+            fromState.expertAdvisor.getJudgmentElliotAll(),
+            fromState.expertAdvisor.getCorrectionTimeFrame(),
+            fromState.expertAdvisor.getJudgmentAlertText()
+        );
+
+        if (!isBuilt
+                || fromState.pendingSnapshot.alert.serverTime
+                    != fromDecisionTime
+                || fromState.pendingSnapshot.alert.currentBarTime
+                    != fromH1BarTime
+                || !Mtf3In3AlertReadiness::isSymbolAnchorReady(
+                    fromState.symbolName,
+                    fromH1BarTime,
+                    fromDecisionTime
+                )) {
+            fromState.pendingSnapshot.clear();
+
+            return false;
+        }
+
+        fromState.pendingSnapshot.alert.runId = fromRun.databaseRun.id;
+        fromState.hasPendingSnapshot = true;
+
+        return true;
     }
 
     /**

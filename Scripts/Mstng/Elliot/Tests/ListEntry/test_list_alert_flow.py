@@ -67,3 +67,18 @@ class ListAlertFlowTests(unittest.TestCase):
                           "this.symbolStates.Add(state)", "delete state", "requiredTargetSymbolCount")
         self.assertIn("this.symbolStates.Total() == Mtf3In3AlertAllSettings::requiredTargetSymbolCount", symbols)
         self.assert_order(method(controller, "destroy"), "finalizeRun(", "releaseDatabase()", "symbolStates.Clear()")
+
+    def test_snapshot_uses_same_clock_and_judgment_before_queueing(self):
+        source = read("Alert/Save/Mtf3In3AlertPendingSnapshots")
+        stage = compact(method(source, "stageSnapshot"))
+        self.assert_order(stage, "fromState.pendingSnapshot.clear()", "Mtf3In3AlertSnapshotBuilder::build(",
+                          "fromRun.databaseRun.runUid", "getJudgmentElliotAll()", "getCorrectionTimeFrame()",
+                          "getJudgmentAlertText()", "if(!isBuilt", "alert.serverTime!=fromDecisionTime",
+                          "alert.currentBarTime!=fromH1BarTime",
+                          "isSymbolAnchorReady(fromState.symbolName,fromH1BarTime,fromDecisionTime)",
+                          "returnfalse;", "alert.runId=fromRun.databaseRun.id", "hasPendingSnapshot=true;")
+        self.assertEqual(stage.count("fromState.pendingSnapshot.clear()"), 2)
+        self.assertNotIn("saveSnapshot(", stage)
+        save = compact(method(source, "savePendingSnapshots"))
+        self.assert_order(save, "saveSnapshot(", "state.lastSavedH1BarTime=", "state.clearPendingSnapshot()",
+                          "fromRun.totalSavedCount++")

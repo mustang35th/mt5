@@ -16,8 +16,6 @@
 #include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
-#include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
-#include <Mstng\ExpertAdvisor\Snapshot\Mtf3In3AlertSnapshotBuilder.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllWindow.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
@@ -344,33 +342,9 @@ public:
                 continue;
             }
 
-            Mtf3In3AlertResult alertResult =
-                state.expertAdvisor.getAlertResult();
-            state.pendingSnapshot.clear();
-            bool isBuilt = Mtf3In3AlertSnapshotBuilder::build(
-                elliotAll,
-                alertResult,
-                this.run.databaseRun.runUid,
-                "ZIGZAG_ELLIOT",
-                0,
-                state.expertAdvisor.alertText,
-                state.pendingSnapshot,
-                state.expertAdvisor.getJudgmentElliotAll(),
-                state.expertAdvisor.getCorrectionTimeFrame(),
-                state.expertAdvisor.getJudgmentAlertText()
-            );
-
-            if (!isBuilt
-                    || state.pendingSnapshot.alert.serverTime
-                        != decisionTime
-                    || state.pendingSnapshot.alert.currentBarTime
-                        != fromH1BarTime
-                    || !Mtf3In3AlertReadiness::isSymbolAnchorReady(
-                        state.symbolName,
-                        fromH1BarTime,
-                        decisionTime
-                    )) {
-                state.pendingSnapshot.clear();
+            if (!Mtf3In3AlertPendingSnapshots::stageSnapshot(
+                    state, elliotAll, this.run, fromH1BarTime, decisionTime
+                )) {
                 this.run.setFatalError(
                     __FUNCTION__,
                     "failed to build synchronized H1 snapshot symbol="
@@ -379,9 +353,6 @@ public:
 
                 return false;
             }
-
-            state.pendingSnapshot.alert.runId = this.run.databaseRun.id;
-            state.hasPendingSnapshot = true;
         }
 
         if (!Mtf3In3AlertPendingSnapshots::savePendingSnapshots(this.symbolStates, this.run, this.logger)) {
