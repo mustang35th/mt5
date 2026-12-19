@@ -27,7 +27,6 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * Evaluates 28 symbols with per-symbol state and one shared Alert DB Run.
@@ -86,22 +85,12 @@ public:
 
         this.config = fromConfig;
         this.config.applyH1EntryPolicy();
-        this.settings.testerMode = Util::isStrategyTester();
-        this.settings.oneMinuteOhlcConfirmed = fromOneMinuteOhlcConfirmed;
-        this.settings.hostSymbolName = fromMarketContext.symbolName;
-        this.settings.testerStartTime = fromTesterStartTime;
-        this.settings.testerEvaluationStartTime =
-            fromTesterEvaluationStartTime;
+        this.settings.applyInputs(
+            fromMarketContext.symbolName, fromTesterStartTime, fromTesterEvaluationStartTime,
+            fromTesterSaveStartTime, fromTesterExpectedLastH1BarTime, fromTesterMinimumWarmUpH1Bars,
+            fromOneMinuteOhlcConfirmed
+        );
 
-        if (this.settings.testerEvaluationStartTime <= 0) {
-            this.settings.testerEvaluationStartTime = this.settings.testerStartTime;
-        }
-
-        this.settings.testerSaveStartTime = fromTesterSaveStartTime;
-        this.settings.testerExpectedLastH1BarTime =
-            fromTesterExpectedLastH1BarTime;
-        this.settings.testerMinimumWarmUpH1Bars =
-            fromTesterMinimumWarmUpH1Bars;
         MarketContext allContext(
             "ALL",
             PERIOD_H1,
@@ -120,44 +109,7 @@ public:
             return INIT_PARAMETERS_INCORRECT;
         }
 
-        int total = fromSymbolNameInfoAll.size();
-
-        for (int i = 0; i < total; i++) {
-            SymbolNameInfo *info =
-                fromSymbolNameInfoAll.getSymbolNameInfo(i);
-
-            if (info == NULL || !info.isTarget) {
-                this.logger.error(
-                    __FUNCTION__,
-                    "target symbol state is invalid"
-                );
-                this.destroy();
-
-                return INIT_FAILED;
-            }
-
-            Mtf3In3AlertSymbolState *state =
-                new Mtf3In3AlertSymbolState();
-
-            if (state == NULL
-                    || !state.initialize(info.symbolName, this.config)
-                    || !this.symbolStates.Add(state)) {
-                if (state != NULL) {
-                    delete state;
-                }
-
-                this.logger.error(
-                    __FUNCTION__,
-                    "failed to create symbol alert state symbol="
-                        + info.symbolName
-                );
-                this.destroy();
-
-                return INIT_FAILED;
-            }
-        }
-
-        if (this.symbolStates.Total() != Mtf3In3AlertAllSettings::requiredTargetSymbolCount
+        if (!this.initializeSymbolStates(fromSymbolNameInfoAll)
                 || !this.run.initializeDatabase()) {
             this.destroy();
 
@@ -507,6 +459,48 @@ private:
 
     /** True after successful controller initialization. */
     bool initialized;
+
+    /**
+     * 検証済みの銘柄順で判定状態を生成する。配列へ移した状態はdestroyで一括解放する。
+     */
+    bool initializeSymbolStates(SymbolNameInfoAll &fromSymbolNameInfoAll) {
+        int total = fromSymbolNameInfoAll.size();
+
+        for (int i = 0; i < total; i++) {
+            SymbolNameInfo *info =
+                fromSymbolNameInfoAll.getSymbolNameInfo(i);
+
+            if (info == NULL || !info.isTarget) {
+                this.logger.error(
+                    __FUNCTION__,
+                    "target symbol state is invalid"
+                );
+
+                return false;
+            }
+
+            Mtf3In3AlertSymbolState *state =
+                new Mtf3In3AlertSymbolState();
+
+            if (state == NULL
+                    || !state.initialize(info.symbolName, this.config)
+                    || !this.symbolStates.Add(state)) {
+                if (state != NULL) {
+                    delete state;
+                }
+
+                this.logger.error(
+                    __FUNCTION__,
+                    "failed to create symbol alert state symbol="
+                        + info.symbolName
+                );
+
+                return false;
+            }
+        }
+
+        return this.symbolStates.Total() == Mtf3In3AlertAllSettings::requiredTargetSymbolCount;
+    }
 
     /**
      * Converts an unavailable H1 into same-H1 pending or fatal failure.

@@ -11,6 +11,7 @@
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 全通貨収集に必要なテスター期間・銘柄・売買設定の整合性を確認する。
@@ -58,6 +59,36 @@ public:
         this.testerSaveStartTime = 0;
         this.testerExpectedLastH1BarTime = 0;
         this.testerMinimumWarmUpH1Bars = 0;
+    }
+
+    /**
+     * テスターの収集条件を反映する。評価開始が未指定ならテスト開始時刻を使う。
+     */
+    void applyInputs(
+        const string fromHostSymbolName,
+        const datetime fromTesterStartTime,
+        const datetime fromTesterEvaluationStartTime,
+        const datetime fromTesterSaveStartTime,
+        const datetime fromTesterExpectedLastH1BarTime,
+        const int fromTesterMinimumWarmUpH1Bars,
+        const bool fromOneMinuteOhlcConfirmed
+    ) {
+        this.testerMode = Util::isStrategyTester();
+        this.oneMinuteOhlcConfirmed = fromOneMinuteOhlcConfirmed;
+        this.hostSymbolName = fromHostSymbolName;
+        this.testerStartTime = fromTesterStartTime;
+        this.testerEvaluationStartTime =
+            fromTesterEvaluationStartTime;
+
+        if (this.testerEvaluationStartTime <= 0) {
+            this.testerEvaluationStartTime = this.testerStartTime;
+        }
+
+        this.testerSaveStartTime = fromTesterSaveStartTime;
+        this.testerExpectedLastH1BarTime =
+            fromTesterExpectedLastH1BarTime;
+        this.testerMinimumWarmUpH1Bars =
+            fromTesterMinimumWarmUpH1Bars;
     }
 
     /**

@@ -52,3 +52,18 @@ class ListAlertFlowTests(unittest.TestCase):
                           "isCollectionCompleted()", "TesterStop()")
         self.assertIn("fromRetry.hasPendingAnalysis = listAnalysisPending;", apply)
         self.assertNotIn("TesterStop(", controller)
+
+    def test_normalized_settings_and_full_batch_precede_database_open(self):
+        controller = read("Alert/Mtf3In3AlertAllController")
+        settings = read("Alert/Mtf3In3AlertAllSettings")
+        self.assert_order(method(controller, "initialize"), "this.config.applyH1EntryPolicy()",
+                          "this.settings.applyInputs(", "this.settings.validateInputs(",
+                          "this.initializeSymbolStates(", "this.run.initializeDatabase()", "this.initialized = true")
+        self.assert_order(method(settings, "applyInputs"), "this.testerEvaluationStartTime =",
+                          "if (this.testerEvaluationStartTime <= 0)",
+                          "this.testerEvaluationStartTime = this.testerStartTime;")
+        symbols = method(controller, "initializeSymbolStates")
+        self.assert_order(symbols, "!info.isTarget", "new Mtf3In3AlertSymbolState", "state.initialize(",
+                          "this.symbolStates.Add(state)", "delete state", "requiredTargetSymbolCount")
+        self.assertIn("this.symbolStates.Total() == Mtf3In3AlertAllSettings::requiredTargetSymbolCount", symbols)
+        self.assert_order(method(controller, "destroy"), "finalizeRun(", "releaseDatabase()", "symbolStates.Clear()")

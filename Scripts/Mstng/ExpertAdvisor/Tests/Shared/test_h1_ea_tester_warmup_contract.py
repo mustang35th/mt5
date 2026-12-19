@@ -807,7 +807,10 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
                     self.assertLess(initialize.index("this.config = fromConfig;"),
                                     initialize.index("this.config.applyH1EntryPolicy();"))
                     self.assertLess(initialize.index("this.config.applyH1EntryPolicy();"),
-                                    initialize.index("state.initialize(info.symbolName, this.config)"))
+                                    initialize.index("this.initializeSymbolStates(fromSymbolNameInfoAll)"))
+                    symbols = code_only(method(source, "initializeSymbolStates"))
+                    self.assertLess(symbols.index("state.initialize(info.symbolName, this.config)"),
+                                    symbols.index("this.symbolStates.Add(state)"))
                     self.assertNotIn("h1Mn1AndW1Ema200Required", code_only(source))
                     self.assertNotIn("h1H4WaveRestrictionEnabled", code_only(source))
                     self.assertNotIn("m5Mn1AndW1Ema200Required", code_only(source))
