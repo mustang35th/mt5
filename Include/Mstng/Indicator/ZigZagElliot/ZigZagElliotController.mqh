@@ -12,11 +12,9 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
-#include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartEventController.mqh>
@@ -26,12 +24,8 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
-#include <Mstng\Log\LogUtil.mqh>
-#include <Mstng\Util\TimeUtil.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * ZigZagElliotインジケータのライフサイクルと実行順序を管理するクラス。
@@ -320,12 +314,8 @@ private:
         ulong now = GetTickCount64();
         ulong gap = this.updateTimingStats.getElapsedSinceTimer(now);
         bool advanceM1 = false;
-        if (this.marketContext.timeFrame == PERIOD_M1 && this.analysisSchedule.observeM1Bar(fromCurrentBarTime)) {
-            advanceM1 = ElliotBarDecision::wouldMissM1Deadline(
-                fromCurrentBarTime, this.analysisSchedule.getRemainingMilliseconds(now));
-        }
-
-        if (!advanceM1 && gap < (ulong)ZZE_CALCULATE_FALLBACK_MS) {
+        if (!ElliotTimerAnalysis::shouldCalculateFallback(fromCurrentBarTime, now, gap,
+                this.marketContext.timeFrame, this.analysisSchedule, advanceM1)) {
             return false;
         }
 

@@ -321,6 +321,9 @@ public class Controller : Api {
 ''' + method(decision, "wouldMissM1Deadline").replace("datetime ", "long ") + r'''}
  }
  static class ElliotTimerAnalysis {
+  public static bool shouldCalculateFallback(long fromCurrentBarTime,ulong fromNow,ulong fromGap,
+      int fromTimeFrame,ElliotAnalysisSchedule fromSchedule,ref bool advanceM1){
+''' + resolve_update_intervals(method(timer, "shouldCalculateFallback").replace("::", ".")) + r'''}
   public static bool beginIfDue(ElliotAnalysisSchedule fromSchedule,Stats fromStats,int fromTimeFrame,
       ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromForceAttempt){
 ''' + method(timer, "beginIfDue") + r'''}
@@ -450,7 +453,7 @@ public class Controller : Api {
             if name in ("processChartChange", "completeRedraw"):
                 body = body.replace("ZigZagElliotChartEventController.", "this.")
             if name == "tryCalculateFallback":
-                body = resolve_update_intervals(body)
+                body = body.replace("this.analysisSchedule, advanceM1)", "this.analysisSchedule, ref advanceM1)")
             if name == "executeScheduledAnalysis":
                 body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
                                     "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromDeferredWaves)) {") + "}"

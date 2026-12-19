@@ -8,8 +8,10 @@
 #define MSTNG_ZZE_ELLIOT_TIMER_ANALYSIS_MQH
 
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotBarDecision.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 
 /**
@@ -27,6 +29,24 @@ enum ElliotScheduledAnalysisResult {
  */
 class ElliotTimerAnalysis {
 public:
+    /**
+     * タイマーの途絶、または次回分析がM1の判定期限に間に合わない場合に補完する。
+     * 初検出の記録だけを進め、分析予約の更新はbeginIfDueに任せる。
+     *
+     * @param advanceM1 分析間隔を待たずにM1分析を試行する場合true
+     */
+    static bool shouldCalculateFallback(const datetime fromCurrentBarTime, const ulong fromNow,
+            const ulong fromGap, const ENUM_TIMEFRAMES fromTimeFrame,
+            ElliotAnalysisSchedule &fromSchedule, bool &advanceM1) {
+        advanceM1 = false;
+        if (fromTimeFrame == PERIOD_M1 && fromSchedule.observeM1Bar(fromCurrentBarTime)) {
+            advanceM1 = ElliotBarDecision::wouldMissM1Deadline(
+                fromCurrentBarTime, fromSchedule.getRemainingMilliseconds(fromNow));
+        }
+
+        return advanceM1 || fromGap >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
+    }
+
     /**
      * 保留描画とM1の前倒しは必ず試行する。通常は予定時刻まで計測を開始しない。
      *
