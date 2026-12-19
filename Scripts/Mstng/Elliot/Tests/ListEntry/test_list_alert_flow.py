@@ -1,12 +1,16 @@
 """List and all-symbol alert lifecycle and execution order contracts."""
+import json
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[5]
 BASE = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Elliot/Tests"))
-from ListEntry.test_d1_list_ema_contract import branch, compact, method, typed_body
+from ListEntry.test_d1_list_ema_contract import compact, method
 
 
 def read(name):
@@ -82,3 +86,72 @@ class ListAlertFlowTests(unittest.TestCase):
         save = compact(method(source, "savePendingSnapshots"))
         self.assert_order(save, "saveSnapshot(", "state.lastSavedH1BarTime=", "state.clearPendingSnapshot()",
                           "fromRun.totalSavedCount++")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
+    def test_all_symbols_are_evaluated_before_any_save(self):
+        # Execute the actual control flow with deterministic quotes, decisions and a fake DB.
+        source = {}
+        for name, owner in (("execute", "Mtf3In3AlertAllController"), ("evaluateSymbol", "Mtf3In3AlertAllEvaluator")):
+            code = method(read("Alert/" + owner), name).replace("::", ".")
+            source[name] = re.sub(r"\b(?:Mtf3In3AlertAllAnchorStatus|ElliotAll|bool|string|int|datetime)\s+\*?",
+                                  "let ", code)
+        harness = r"""
+const code = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const execute = new Function("fromElliotAllList", "fromH1BarTime", code.execute);
+const evaluate = new Function("fromState", "fromElliotAllList", "fromH1BarTime",
+                              "fromDecisionTime", "fromPersistenceAllowed", "fromMethod", code.evaluateSymbol);
+globalThis.MTF3_IN3_ALERT_ALL_ANCHOR_READY = 1;
+globalThis.MTF3_IN3_ALERT_ALL_ANCHOR_COMPLETED = 2;
+globalThis.NULL = null;
+globalThis.__FUNCTION__ = "execute";
+function simulate(mode) {
+    const events = [];
+    let index = 0;
+    const state = {
+        symbolName: "test",
+        expertAdvisor: {isAlert: mode !== "no-alert", analyze() {events.push("evaluate");}},
+    };
+    globalThis.TimeCurrent = () => mode === "clock" && index === 12 ? 1001 : 1000;
+    globalThis.Mtf3In3AlertReadiness = {
+        isBatchReady: () => mode !== "incomplete",
+        findElliotAll: () => ({tradeTimeInfo: {serverTime: 1000}}),
+        isSymbolStateReady: () => mode !== "invalid" || index !== 12,
+        isSymbolAnchorReady: () => mode !== "anchor" || index !== 12,
+    };
+    globalThis.Mtf3In3AlertPendingSnapshots = {
+        hasPendingSnapshots: () => mode === "pending",
+        stageSnapshot() {events.push("stage"); return mode !== "build" || index !== 12;},
+        savePendingSnapshots() {events.push("save"); return mode !== "save";},
+    };
+    const context = {
+        prepareAnchor: () => mode === "completed" ? 2 : 1,
+        handleUnavailableAnchor() {events.push("retry");},
+        window: {isDecisionWithinH1Anchor: () => true, evaluationStartedH1BarTime: 0},
+        settings: {isPersistenceAllowed: () => mode !== "warmup"},
+        symbolStates: {Total: () => 28, At(i) {index = i; return state;}},
+        config: {},
+        run: {databaseRun: {}, setFatalError() {events.push("fatal");},
+              completeEvaluation() {events.push("complete"); return true;}},
+        evaluateSymbol: evaluate,
+    };
+    context.evaluator = context;
+    return [execute.call(context, {}, 900), events];
+}
+const modes = ["ok", "no-alert", "warmup", "completed", "pending", "incomplete",
+               "invalid", "clock", "anchor", "build", "save"];
+process.stdout.write(JSON.stringify(Object.fromEntries(modes.map(m => [m, simulate(m)]))));
+"""
+        completed = subprocess.run([shutil.which("node"), "-e", harness], input=json.dumps(source),
+                                   text=True, encoding="utf8", capture_output=True, timeout=10)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        result = json.loads(completed.stdout)
+        batch = ["evaluate", "stage"] * 28
+        self.assertEqual(result["ok"], [True, batch + ["save", "complete"]])
+        for mode in ("warmup", "no-alert"):
+            self.assertEqual(result[mode], [True, ["evaluate"] * 28 + ["save", "complete"]])
+        self.assertEqual(result["completed"], [True, []])
+        self.assertEqual(result["pending"], [False, ["fatal"]])
+        self.assertEqual(result["incomplete"], [False, ["retry"]])
+        for mode, size in (("invalid", 24), ("clock", 25), ("anchor", 25), ("build", 26)):
+            self.assertEqual(result[mode], [False, batch[:size] + ["fatal"]])
+        self.assertEqual(result["save"], [False, batch + ["save", "fatal"]])

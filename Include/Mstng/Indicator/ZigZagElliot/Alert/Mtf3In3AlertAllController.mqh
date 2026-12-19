@@ -13,9 +13,8 @@
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
-#include <Mstng\Database\ZigZagElliotAlertDatabaseContext.mqh>
-#include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Elliot\ElliotAllList.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllEvaluator.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertAllWindow.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Mtf3In3AlertReadiness.mqh>
@@ -42,6 +41,7 @@ public:
     Mtf3In3AlertAllController() {
         this.run.bind(this.config, this.settings, this.window, this.symbolStates, this.logger);
         this.window.bind(this.settings, this.symbolStates, this.logger);
+        this.evaluator.bind(this.config, this.window, this.run);
         this.initialized = false;
         this.settings.reset();
         this.window.reset();
@@ -277,80 +277,10 @@ public:
         int total = this.symbolStates.Total();
 
         for (int i = 0; i < total; i++) {
-            Mtf3In3AlertSymbolState *state = this.symbolStates.At(i);
-            ElliotAll *elliotAll = NULL;
-
-            if (state != NULL) {
-                elliotAll = Mtf3In3AlertReadiness::findElliotAll(
-                    fromElliotAllList,
-                    state.symbolName
-                );
-            }
-
-            if (!Mtf3In3AlertReadiness::isSymbolStateReady(
-                    this.window.lastCompletedH1BarTime,
-                    state,
-                    elliotAll,
-                    fromH1BarTime,
-                    decisionTime
+            if (!this.evaluator.evaluateSymbol(
+                    this.symbolStates.At(i), fromElliotAllList, fromH1BarTime,
+                    decisionTime, persistenceAllowed, __FUNCTION__
                 )) {
-                string symbolName = "NULL";
-
-                if (state != NULL) {
-                    symbolName = state.symbolName;
-                }
-
-                this.run.setFatalError(
-                    __FUNCTION__,
-                    "invalid symbol state before alert analysis symbol="
-                        + symbolName
-                );
-
-                return false;
-            }
-
-            elliotAll.isH1DisplayWaveEntryLimitEnabled =
-                this.config.h1DisplayWaveEntryLimitEnabled;
-            elliotAll.isCurrencyStrengthEntryFilterEnabled = false;
-
-            state.expertAdvisor.analyze(
-                elliotAll,
-                state.signalCount
-            );
-
-            if (TimeCurrent() != decisionTime
-                    || elliotAll.tradeTimeInfo.serverTime
-                        != decisionTime
-                    || !Mtf3In3AlertReadiness::isSymbolAnchorReady(
-                        state.symbolName,
-                        fromH1BarTime,
-                        decisionTime
-                    )) {
-                this.run.setFatalError(
-                    __FUNCTION__,
-                    "H1 boundary changed during alert analysis symbol="
-                        + state.symbolName
-                );
-
-                return false;
-            }
-
-            state.lastEvaluatedH1BarTime = fromH1BarTime;
-
-            if (!state.expertAdvisor.isAlert
-                    || !persistenceAllowed) {
-                continue;
-            }
-
-            if (!Mtf3In3AlertPendingSnapshots::stageSnapshot(
-                    state, elliotAll, this.run, fromH1BarTime, decisionTime
-                )) {
-                this.run.setFatalError(
-                    __FUNCTION__,
-                    "failed to build synchronized H1 snapshot symbol="
-                        + state.symbolName
-                );
-
                 return false;
             }
         }
@@ -410,6 +340,9 @@ public:
     }
 
 private:
+    /** 通貨別のH1アラート評価 */
+    Mtf3In3AlertAllEvaluator evaluator;
+
     /** 全通貨で共有するDB接続と評価Run。 */
     Mtf3In3AlertAllRun run;
 
