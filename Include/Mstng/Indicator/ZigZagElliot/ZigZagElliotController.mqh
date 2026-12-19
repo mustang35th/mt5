@@ -152,16 +152,9 @@ public:
      */
     void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
             const datetime &fromTimes[], const long &fromVolumes[]) {
-        if (this.timerMode) {
-            if (this.marketContext.timeFrame == PERIOD_M1) {
-                this.barDiagnostics.observeM1(fromBar);
-            }
-
-            datetime processed = this.barProcessingState.getLastProcessedTime();
-            this.eventTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes, processed);
-            this.barDiagnostics.observe(processed, fromBar, this.eventTiming.getPendingBars(),
-                fromTimes, fromPrevious, this.logger);
-        }
+        ElliotUpdateDiagnostics::recordLiveCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes,
+            this.timerMode, this.marketContext.timeFrame, this.barProcessingState, this.eventTiming,
+            this.barDiagnostics, this.logger);
     }
 
     /**
@@ -236,18 +229,8 @@ public:
      * この診断ログの生成と出力だけは別区間として、次のTimer間隔へ対応付ける。
      */
     void completeEventTiming(const ZigZagElliotEventType fromType, const ulong fromStarted) {
-        if (!this.timerMode) {
-            return;
-        }
-
-        ulong ended = GetMicrosecondCount();
-        bool normalTimer = fromType == elliotTimerEvent && this.normalTimerEvent;
-        this.eventTiming.record(fromType, fromStarted, ended, normalTimer);
-        string detail = this.eventTiming.takeLog(ended);
-        if (detail != "") {
-            this.logger.info(__FUNCTION__, detail);
-            this.eventTiming.recordDiagnostic(ended, GetMicrosecondCount());
-        }
+        ElliotUpdateDiagnostics::completeEventTiming(fromType, fromStarted, this.timerMode,
+            this.normalTimerEvent, this.eventTiming, this.logger, __FUNCTION__);
     }
 
     /**

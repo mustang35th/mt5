@@ -17,6 +17,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotBarDiagnostics.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotTimingDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -26,6 +27,45 @@
  */
 class ElliotUpdateDiagnostics {
 public:
+    /**
+     * LIVEの価格更新で未処理足とM1の初検出を記録する。処理済み時刻は更新しない。
+     */
+    static void recordLiveCalculation(const int fromTotal, const int fromPrevious, const datetime fromBar,
+            const datetime &fromTimes[], const long &fromVolumes[], const bool fromTimerMode,
+            const ENUM_TIMEFRAMES fromTimeFrame, ElliotBarProcessingState &fromState,
+            ZigZagElliotEventTiming &fromTiming, ElliotBarDiagnostics &fromBars, Logger &fromLogger) {
+        if (fromTimerMode) {
+            if (fromTimeFrame == PERIOD_M1) {
+                fromBars.observeM1(fromBar);
+            }
+
+            datetime processed = fromState.getLastProcessedTime();
+            fromTiming.recordCalculation(fromTotal, fromPrevious, fromBar, fromTimes, fromVolumes, processed);
+            fromBars.observe(processed, fromBar, fromTiming.getPendingBars(),
+                fromTimes, fromPrevious, fromLogger);
+        }
+    }
+
+    /**
+     * イベント本体の終了時刻を先に確定し、診断ログの出力時間だけを別区間に記録する。
+     */
+    static void completeEventTiming(const ZigZagElliotEventType fromType, const ulong fromStarted,
+            const bool fromTimerMode, const bool fromNormalTimer, ZigZagElliotEventTiming &fromTiming,
+            Logger &fromLogger, const string fromMethod) {
+        if (!fromTimerMode) {
+            return;
+        }
+
+        ulong ended = GetMicrosecondCount();
+        bool normalTimer = fromType == elliotTimerEvent && fromNormalTimer;
+        fromTiming.record(fromType, fromStarted, ended, normalTimer);
+        string detail = fromTiming.takeLog(ended);
+        if (detail != "") {
+            fromLogger.info(fromMethod, detail);
+            fromTiming.recordDiagnostic(ended, GetMicrosecondCount());
+        }
+    }
+
     /**
      * 更新処理の所要時間と終了状態をチャートへ通知する。
      * 通知後の統計・ラベル更新時間は計測に含めない。

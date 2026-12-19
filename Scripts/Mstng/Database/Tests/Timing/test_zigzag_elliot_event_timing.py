@@ -7,6 +7,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Common.elliot_controller_fixture import delegate
 from Common.test_m5_observation_history_reader import ROOT, extracted_methods, method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class
 
@@ -409,7 +410,9 @@ public class Fixture : Api {
 
     def test_controller_reports_log_cost_without_recursive_output(self):
         controller = (DIRECTORY / 'ZigZagElliotController.mqh').read_text(encoding='utf-8-sig')
-        method = extracted_methods(controller, ('completeEventTiming',)).replace('ZigZagElliotEventType', 'int')
+        body = delegate(method(controller, 'completeEventTiming'), 'ElliotUpdateDiagnostics',
+                        'completeEventTiming', keep_params=2)
+        completion = 'void completeEventTiming(int fromType,ulong fromStarted){' + body + '}'
         source = API + event_timing_fixture() + r'''
 public class Logger : Api {
  public string message;public int calls;
@@ -433,7 +436,7 @@ public class Fixture : Api {
   Check(logger.calls==2,"tester path remains quiet");
   return "PASS";
  }
-'''+method+'}'
+'''+completion+'}'
         self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
 
 

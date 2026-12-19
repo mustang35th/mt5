@@ -6,6 +6,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Common.elliot_controller_fixture import delegate
 from Common.test_m5_observation_history_reader import method, run_csharp
 from Common.test_zigzag_elliot_diagnostics import DIRECTORY, csharp_class, with_attempt_stats
 from Timing.test_zigzag_elliot_event_timing import API, event_timing_fixture
@@ -19,7 +20,8 @@ def fixture():
     body = body.replace("ArrayGetAsSeries(", "Series(").replace("ArraySize(", "Size(")
     body = body.replace("this.firstSkipped, this.lastSkipped", "ref this.firstSkipped, ref this.lastSkipped")
     body = body.replace("__FUNCTION__", '"diagnostic"')
-    observe = method(controller, "recordLiveCalculation").replace("datetime ", "long ")
+    observe = delegate(method(controller, "recordLiveCalculation"), "ElliotUpdateDiagnostics",
+                       "recordLiveCalculation", keep_params=5).replace("datetime ", "long ")
     return with_attempt_stats(API) + event_timing_fixture() + body + r"""
 public class ElliotBarDecision {
  public static long now;
