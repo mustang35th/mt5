@@ -41,22 +41,20 @@ public:
     }
 
     /**
-     * 全28通貨ペアから方向一致候補を構築する。
+     * 全28通貨ペアの順位差を保持する。期間ごとの方向はEMA取得後に確認する。
      * 各通貨の長中期・中短期順位は、構築ごとに一度だけ取得する。
      *
      * @param fromCalculator 通貨強弱集計結果。
-     * @param fromMinimumRankDifference 候補とする最小順位差。両期間とも方向に合う端順位でも通過する。
+     * @param fromMinimumRankDifference 通常版は順位差1に固定。
      * @return 構築処理に成功した場合true。
      */
     bool build(
         CurrencyStrengthCalculator *fromCalculator,
-        const int fromMinimumRankDifference
+        const int fromMinimumRankDifference = 1
     ) {
         this.clear();
 
-        if (fromCalculator == NULL
-                || fromMinimumRankDifference < 1
-                || fromMinimumRankDifference > 7) {
+        if (fromCalculator == NULL || fromMinimumRankDifference != 1) {
             return false;
         }
 
@@ -113,22 +111,12 @@ public:
             }
         }
 
-        this.sort();
-
         return true;
     }
 
     /**
-     * 全候補のH1 EMA200を集計時点に対応する共通判定で更新する。
-     *
-     * 取得できなかった候補は未取得へ戻し、次回の更新で再試行する。
-     * 通貨順位による候補順序とREADY判定は変更しない。
-     * 全票を一度だけ走査してH1票の位置を対応付け、EMA判定は候補順に毎回実行する。
-     *
-     * @param fromCalculator 通貨強弱集計結果。
-     * @param fromProvider シンボル別H1 EMA200保持クラス。
-     * @param fromTargetM5BarTime 集計対象のM5足開始時刻。
-     * @return 全候補のH1 EMA200を取得できた場合true。
+     * H1票と同じ銘柄のH4・H1確定足EMA200を取得し、時間足別の候補を確定する。
+     * 取得失敗したペアは未判定へ戻し、他のペアは表示を続ける。
      */
     bool updateH1Ema(
         CurrencyStrengthCalculator *fromCalculator,
@@ -138,6 +126,7 @@ public:
         int candidateCount = ArraySize(this.candidates);
 
         for (int i = 0; i < candidateCount; i++) {
+            this.candidates[i].resetH4Ema();
             this.candidates[i].resetH1Ema();
             this.candidates[i].resolvedSymbolName = "";
         }
@@ -193,7 +182,11 @@ public:
             if (!fromProvider.update(pairVote, fromTargetM5BarTime, this.candidates[i])) {
                 isReady = false;
             }
+
+            this.candidates[i].evaluateFrames();
         }
+
+        this.sort();
 
         return isReady;
     }
@@ -469,54 +462,20 @@ private:
         int baseMediumShortRank = fromMediumShortRanks[baseCurrencyIndex];
         int quoteMediumShortRank = fromMediumShortRanks[quoteCurrencyIndex];
 
-        if (!this.isValidRank(baseLongMediumRank)
-                || !this.isValidRank(quoteLongMediumRank)
-                || !this.isValidRank(baseMediumShortRank)
-                || !this.isValidRank(quoteMediumShortRank)) {
-            return true;
-        }
-
-        int longMediumDifference = quoteLongMediumRank - baseLongMediumRank;
-        int mediumShortDifference = quoteMediumShortRank - baseMediumShortRank;
-        bool isBuy = false;
-
-        if (longMediumDifference > 0 && mediumShortDifference > 0) {
-            isBuy = true;
-        } else if (longMediumDifference >= 0 || mediumShortDifference >= 0) {
-            return true;
-        }
-
-        int absoluteLongMediumDifference = this.getAbsoluteValue(
-            longMediumDifference
-        );
-        int absoluteMediumShortDifference = this.getAbsoluteValue(
-            mediumShortDifference
-        );
-
         CurrencyStrengthEntryCandidate candidate;
         candidate.reset();
         candidate.symbolName = symbolName;
-        candidate.isBuy = isBuy;
         candidate.baseLongMediumRank = baseLongMediumRank;
         candidate.quoteLongMediumRank = quoteLongMediumRank;
         candidate.baseMediumShortRank = baseMediumShortRank;
         candidate.quoteMediumShortRank = quoteMediumShortRank;
-        candidate.longMediumRankDifference = longMediumDifference;
-        candidate.mediumShortRankDifference = mediumShortDifference;
-
-        if (!candidate.isLongMediumRankConditionMatched(this.minimumRankDifference)
-                || !candidate.isMediumShortRankConditionMatched(this.minimumRankDifference)) {
-            return true;
+        if (this.isValidRank(baseLongMediumRank) && this.isValidRank(quoteLongMediumRank)) {
+            candidate.longMediumRankDifference = quoteLongMediumRank - baseLongMediumRank;
         }
 
-        candidate.minimumRankDifference = absoluteLongMediumDifference;
-
-        if (absoluteMediumShortDifference < candidate.minimumRankDifference) {
-            candidate.minimumRankDifference = absoluteMediumShortDifference;
+        if (this.isValidRank(baseMediumShortRank) && this.isValidRank(quoteMediumShortRank)) {
+            candidate.mediumShortRankDifference = quoteMediumShortRank - baseMediumShortRank;
         }
-
-        candidate.totalRankDifference = absoluteLongMediumDifference
-            + absoluteMediumShortDifference;
 
         int candidateIndex = ArraySize(this.candidates);
 
@@ -530,7 +489,7 @@ private:
     }
 
     /**
-     * READYをWATCHより優先し、同じ状態では従来の順位差順に並び替える。
+     * 両期間一致を優先し、同条件では一致した期間の順位差が大きい順に並べる。
      */
     void sort() {
         int candidateCount = ArraySize(this.candidates);
@@ -563,12 +522,6 @@ private:
         CurrencyStrengthEntryCandidate &fromCurrentCandidate,
         CurrencyStrengthEntryCandidate &fromPreviousCandidate
     ) {
-        bool currentReady = fromCurrentCandidate.isReady();
-        bool previousReady = fromPreviousCandidate.isReady();
-        if (currentReady != previousReady) {
-            return currentReady;
-        }
-
         if (fromCurrentCandidate.minimumRankDifference
                 != fromPreviousCandidate.minimumRankDifference) {
             return fromCurrentCandidate.minimumRankDifference
@@ -595,20 +548,6 @@ private:
      */
     bool isValidRank(const int fromRank) {
         return fromRank >= 1 && fromRank <= 8;
-    }
-
-    /**
-     * 整数の絶対値を取得する。
-     *
-     * @param fromValue 対象値。
-     * @return 絶対値。
-     */
-    int getAbsoluteValue(const int fromValue) {
-        if (fromValue < 0) {
-            return 0 - fromValue;
-        }
-
-        return fromValue;
     }
 };
 

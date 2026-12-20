@@ -6,7 +6,7 @@
 
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
-#property version   "1.38"
+#property version   "1.40"
 #property indicator_chart_window
 #property indicator_buffers 1
 #property indicator_plots   1
@@ -30,9 +30,7 @@
 #include <Mstng\Strength\CurrencyStrengthCalculator.mqh>
 #include <Mstng\Strength\CurrencyStrengthSortType.mqh>
 #include <Mstng\Strength\Ema\CurrencyStrengthH1EmaProvider.mqh>
-#include <Mstng\Strength\Ema\CurrencyStrengthM1EmaProvider.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
-#include <Mstng\Strength\Entry\CurrencyStrengthEntryGapDirectionProvider.mqh>
 #include <Mstng\Strength\Range\CurrencyStrengthDailyRangeList.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankHistoryNavigation.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankHistorySelection.mqh>
@@ -78,9 +76,6 @@ input(name="売買候補一覧を表示") bool showEntryCandidates = true;
 
 /** 売買候補一覧の最大表示件数。 */
 input(name="候補の最大表示件数") int entryCandidateMaxCount = 10;
-
-/** 候補に必要な最小順位差。長中期・中短期とも方向に合う1位・8位でも通過する。 */
-input(name="候補に必要な順位差（1～7・各期間は端順位可）") int entryCandidateMinRankDifference = 2;
 
 input group "03. 計算・更新"
 
@@ -170,19 +165,15 @@ OscillatorHandleManager *gOscillatorHandleManager;
 CurrencyStrengthCalculator *gCurrencyStrengthCalculator;
 CurrencyStrengthEntryCandidateList *gCurrencyStrengthEntryCandidateList = NULL;
 CurrencyStrengthH1EmaProvider *gCurrencyStrengthH1EmaProvider = NULL;
-CurrencyStrengthM1EmaProvider *gCurrencyStrengthM1EmaProvider = NULL;
 
 /** 継続モードで必要になったときだけ生成する履歴取得担当。 */
 CurrencyStrengthTrendContinuationProvider *gCurrencyStrengthTrendContinuationProvider = NULL;
 
-/** 選択した期間の増減フィルタで全候補に共用する過去M5履歴。 */
-CurrencyStrengthEntryGapDirectionProvider *gCurrencyStrengthEntryGapDirectionProvider = NULL;
-
 /** 最新候補を構築したM5集計時刻。0は候補未準備。 */
 datetime gEntryCandidateM5BarTime = 0;
 
-/** 最新候補のM1 EMA200を確認したサーバー時刻の分。0は候補未準備。 */
-datetime gLastEntryCandidateM1Minute = 0;
+/** H4・H1の確定足EMAを再取得する時刻。0は再取得不要。 */
+ulong gEntryEmaRetryTick = 0;
 
 bool gEntryCandidateSnapshotReady = false;
 
@@ -195,7 +186,7 @@ int gScorePanelOffset = 0;
 /** 初期化後に、保存チャート由来の旧スコア・日足値幅描画を一度確認する。 */
 bool gScoreOrphanCleanupPending = true;
 
-/** AND強調のユーザー設定。一時的な集計・描画失敗では解除しない。 */
+/** 候補強調のユーザー設定。一時的な集計・描画失敗では解除しない。 */
 bool gReadyHighlightRequested = false;
 
 CurrencyStrengthYearlyPersistenceService *gCurrencyStrengthPersistenceService;
@@ -300,10 +291,7 @@ int OnInit() {
                 voteWeightMode
             )
             || (showEntryCandidates
-                && (entryCandidateMaxCount < 1
-                    || entryCandidateMaxCount > 28
-                    || entryCandidateMinRankDifference < 1
-                    || entryCandidateMinRankDifference > 7))) {
+                && (entryCandidateMaxCount < 1 || entryCandidateMaxCount > 28))) {
         return INIT_PARAMETERS_INCORRECT;
     }
 
@@ -379,7 +367,6 @@ int OnInit() {
         gCurrencyStrengthEntryCandidateList =
             new CurrencyStrengthEntryCandidateList();
         gCurrencyStrengthH1EmaProvider = new CurrencyStrengthH1EmaProvider();
-        gCurrencyStrengthM1EmaProvider = new CurrencyStrengthM1EmaProvider();
     }
 
     nextPanelXDistance = MathMax(nextPanelXDistance, panelXDistance + snapshotHeaderWidth + panelGap);
@@ -446,8 +433,7 @@ int OnInit() {
             || (showEntryCandidates
                 && (gDrawCurrencyStrengthEntryCandidateList == NULL
                     || gCurrencyStrengthEntryCandidateList == NULL
-                    || gCurrencyStrengthH1EmaProvider == NULL
-                    || gCurrencyStrengthM1EmaProvider == NULL))) {
+                    || gCurrencyStrengthH1EmaProvider == NULL))) {
         releaseResources();
 
         return INIT_FAILED;
@@ -553,6 +539,7 @@ void OnTimer() {
             processLiveSnapshot(false, "H1_RETRY");
         }
 
+        retryEntryEma();
         updateLiveTimer();
 
         return;
@@ -700,14 +687,10 @@ void OnChartEvent(
     }
 
     if (gDrawCurrencyStrengthEntryCandidateList != NULL
-            && (gDrawCurrencyStrengthEntryCandidateList.handleFilterClick(fromStringValue)
-                || gDrawCurrencyStrengthEntryCandidateList.handleEmaModeClick(fromStringValue)
-                || gDrawCurrencyStrengthEntryCandidateList.handleContinuationModeClick(fromStringValue)
-                || gDrawCurrencyStrengthEntryCandidateList.handleGapModeClick(fromStringValue))) {
+            && gDrawCurrencyStrengthEntryCandidateList.handleFilterClick(fromStringValue)) {
         saveEntryDisplaySettings();
-        refreshEntryGapDirections();
         refreshEntryContinuation();
-        bool isDrawn = gDrawCurrencyStrengthEntryCandidateList.draw(
+        bool isDrawn = gScoreSnapshotReady && gDrawCurrencyStrengthEntryCandidateList.draw(
             gCurrencyStrengthEntryCandidateList, false
         );
         synchronizePairSelection(gEntryCandidateSnapshotReady && isDrawn);
@@ -928,7 +911,7 @@ void drawSelectedRegionRanks() {
  * @return 端末グローバル変数名。同一チャート・同一計算方式では共通。
  */
 string getEntryDisplaySettingsKey() {
-    return "Mstng.CSE.Ui.v1." + IntegerToString(ChartID())
+    return "Mstng.CSE.Ui.v3." + IntegerToString(ChartID())
         + "." + IntegerToString((int)voteWeightMode);
 }
 
@@ -941,24 +924,17 @@ void loadEntryDisplaySettings() {
         return;
     }
 
-    loadEntryGapDisplaySettings();
     double savedValue = 0;
     if (!GlobalVariableGet(getEntryDisplaySettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue)
-            || savedValue < 0 || savedValue > 27
-            || savedValue != MathFloor(savedValue)
-            || (((int)savedValue & 15) > 11)) {
+            || !MathIsValidNumber(savedValue) || savedValue < 0 || savedValue > 63
+            || savedValue != MathFloor(savedValue) || ((int)savedValue & 7) > 3) {
         return;
     }
 
-    // 既存の下位4ビットを保持し、継続モードは追加の第5ビットへ保存する。
     int settings = (int)savedValue;
-    CurrencyStrengthEntryEmaMode emaMode = (CurrencyStrengthEntryEmaMode)((settings & 12) / 4);
-    gDrawCurrencyStrengthEntryCandidateList.restoreDisplaySettings(
-        (settings & 1) != 0, emaMode
-    );
+    gDrawCurrencyStrengthEntryCandidateList.restoreDisplaySettings(settings);
     gDrawCurrencyStrengthEntryCandidateList.setContinuationMode((settings & 16) != 0);
-    gReadyHighlightRequested = (settings & 2) != 0;
+    gReadyHighlightRequested = (settings & 32) != 0;
 }
 
 /**
@@ -971,14 +947,9 @@ void saveEntryDisplaySettings() {
         return;
     }
 
-    saveEntryGapDisplaySettings();
-    int settings = (int)gDrawCurrencyStrengthEntryCandidateList.getEmaMode() * 4;
-    if (gDrawCurrencyStrengthEntryCandidateList.isAndOnly()) {
-        settings += 1;
-    }
-
+    int settings = gDrawCurrencyStrengthEntryCandidateList.getFilterSettings();
     if (gReadyHighlightRequested) {
-        settings += 2;
+        settings |= 32;
     }
 
     if (gDrawCurrencyStrengthEntryCandidateList.isContinuationMode()) {
@@ -994,81 +965,6 @@ void saveEntryDisplaySettings() {
     if (GlobalVariableSet(settingsKey, settings) == 0) {
         gLogger.error(__FUNCTION__, StringFormat(
             "entry candidate display settings save failed. error=%d", GetLastError()
-        ));
-
-        return;
-    }
-
-    GlobalVariablesFlush();
-}
-
-/**
- * 増減フィルタ専用の保存キーを取得し、既存のEMA・AND設定と分離する。
- */
-string getEntryGapDisplaySettingsKey() {
-    return "Mstng.CSE.Gap.v2." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
-}
-
-/**
- * 長中期ON／OFFだけを保存していた旧設定の読み取り用キーを取得する。
- */
-string getLegacyEntryGapDisplaySettingsKey() {
-    return "Mstng.CSE.Gap.v1." + IntegerToString(ChartID())
-        + "." + IntegerToString((int)voteWeightMode);
-}
-
-/**
- * 増減の選択期間を復元し、旧ONは長中期、旧OFFはOFFとして引き継ぐ。
- * 未保存・不正な値は初期の両方を維持し、不正な新設定から旧設定へ戻さない。
- */
-void loadEntryGapDisplaySettings() {
-    if (Util::isStrategyTester() || gDrawCurrencyStrengthEntryCandidateList == NULL) {
-        return;
-    }
-
-    double savedValue = 0;
-    if (GlobalVariableGet(getEntryGapDisplaySettingsKey(), savedValue)) {
-        if (MathIsValidNumber(savedValue) && savedValue >= 0 && savedValue <= 3
-                && savedValue == MathFloor(savedValue)) {
-            gDrawCurrencyStrengthEntryCandidateList.setGapMode((CurrencyStrengthEntryGapMode)(int)savedValue);
-        }
-
-        return;
-    }
-
-    if (!GlobalVariableGet(getLegacyEntryGapDisplaySettingsKey(), savedValue)
-            || !MathIsValidNumber(savedValue)
-            || (savedValue != 0 && savedValue != 1)) {
-        return;
-    }
-
-    CurrencyStrengthEntryGapMode mode = currencyStrengthEntryGapOff;
-    if (savedValue == 1) {
-        mode = currencyStrengthEntryGapLongMedium;
-    }
-
-    gDrawCurrencyStrengthEntryCandidateList.setGapMode(mode);
-}
-
-/**
- * 操作した増減フィルタの設定だけを保存し、同じ値の再書き込みを省く。
- */
-void saveEntryGapDisplaySettings() {
-    if (Util::isStrategyTester() || gDrawCurrencyStrengthEntryCandidateList == NULL) {
-        return;
-    }
-
-    int settings = (int)gDrawCurrencyStrengthEntryCandidateList.getGapMode();
-    string settingsKey = getEntryGapDisplaySettingsKey();
-    double previousValue = 0;
-    if (GlobalVariableGet(settingsKey, previousValue) && previousValue == settings) {
-        return;
-    }
-
-    if (GlobalVariableSet(settingsKey, settings) == 0) {
-        gLogger.error(__FUNCTION__, StringFormat(
-            "entry candidate gap display settings save failed. error=%d", GetLastError()
         ));
 
         return;
@@ -1551,9 +1447,8 @@ void clearRegionSelection() {
 }
 
 /**
- * 最新候補に合わせてペア選択・AND強調とクリック可否を同期する。
- * 表示上限より下の候補も検索し、通貨名からの手動選択は候補の増減で解除しない。
- * AND強調は表示中のREADYかつ選択したEMA200条件が同方向の候補だけを対象にする。
+ * 最新候補に合わせてペア選択・候補強調とクリック可否を同期する。
+ * 表示上限より下も検索する。強調には絞り込み後の表示行だけを使用する。
  * ON/OFF設定を保持し、取得・描画待ちでは強調だけを止め、正常表示時に再開する。
  *
  * @param fromCandidatesReady 最新候補一覧の構築と描画に成功した場合true。
@@ -1608,7 +1503,8 @@ void synchronizePairSelection(const bool fromCandidatesReady) {
             for (int i = 0; i < gCurrencyStrengthEntryCandidateList.size(); i++) {
                 CurrencyStrengthEntryCandidate candidate;
                 if (gCurrencyStrengthEntryCandidateList.get(i, candidate)
-                        && candidate.symbolName == selectedPair) {
+                        && candidate.symbolName == selectedPair && gDrawCurrencyStrengthEntryCandidateList != NULL
+                        && gDrawCurrencyStrengthEntryCandidateList.matchesFilter(candidate)) {
                     isCandidate = true;
                     break;
                 }
@@ -1692,8 +1588,6 @@ void processLiveSnapshot(const bool fromForceRefresh, const string fromTrigger =
             }
         } else if (!fromForceRefresh
                 || nowTick - gLastLiveAttemptTick < (ulong)MathMin(refreshSeconds, liveH1RetrySeconds) * 1000) {
-            refreshEntryCandidateM1(TimeCurrent());
-
             return;
         }
     }
@@ -1705,7 +1599,7 @@ void processLiveSnapshot(const bool fromForceRefresh, const string fromTrigger =
     gLiveCalculationMilliseconds = 0.0;
     ulong executionStartMicroseconds = GetMicrosecondCount();
     gLiveTimingStatus = execute(currentM5BarTime);
-    if (gPendingH1M5BarTime > 0 || wasWaitingForH1) {
+    if (gPendingH1M5BarTime > 0 || wasWaitingForH1 || gEntryEmaRetryTick > 0) {
         updateLiveTimer();
     }
 
@@ -1836,49 +1730,6 @@ void logLiveTiming(const string fromTrigger, const double fromHeaderMilliseconds
 }
 
 /**
- * 増減フィルタが有効な場合だけ、全候補へ選択した期間の直近増減方向を付与する。
- * 正常な同一M5履歴は再利用し、候補の現在値は毎回反映する。
- */
-void refreshEntryGapDirections() {
-    if (gDrawCurrencyStrengthEntryCandidateList == NULL || gCurrencyStrengthEntryCandidateList == NULL) {
-        return;
-    }
-
-    gDrawCurrencyStrengthEntryCandidateList.setGapStatus("");
-    if (!gDrawCurrencyStrengthEntryCandidateList.isGapEnabled()) {
-        gCurrencyStrengthEntryCandidateList.clearGapDirections();
-
-        return;
-    }
-
-    if (!gScoreSnapshotReady || gEntryCandidateM5BarTime <= 0
-            || !gCurrencyStrengthEntryCandidateList.isRankingReady()) {
-        gCurrencyStrengthEntryCandidateList.clearGapDirections();
-        gDrawCurrencyStrengthEntryCandidateList.setGapStatus("集計待ち");
-
-        return;
-    }
-
-    if (gCurrencyStrengthEntryCandidateList.size() == 0) {
-        return;
-    }
-
-    if (gCurrencyStrengthEntryGapDirectionProvider == NULL) {
-        gCurrencyStrengthEntryGapDirectionProvider = new CurrencyStrengthEntryGapDirectionProvider(
-            databaseFileName, databaseSplitByYear, databaseUseCommonFolder, voteWeightMode,
-            AccountInfoString(ACCOUNT_SERVER), AccountInfoInteger(ACCOUNT_LOGIN), Util::isStrategyTester());
-    }
-
-    if (gCurrencyStrengthEntryGapDirectionProvider == NULL
-            || !gCurrencyStrengthEntryGapDirectionProvider.update(
-                gCurrencyStrengthEntryCandidateList, gEntryCandidateM5BarTime,
-                gDrawCurrencyStrengthEntryCandidateList.getGapMode())) {
-        gCurrencyStrengthEntryCandidateList.clearGapDirections();
-        gDrawCurrencyStrengthEntryCandidateList.setGapStatus("履歴取得失敗");
-    }
-}
-
-/**
  * 継続モードでだけ履歴を参照し、現在候補へ3時間の継続判定を付与する。
  * 通常モード・テスター・集計待ちでは履歴検索を行わない。
  */
@@ -1919,45 +1770,33 @@ void refreshEntryContinuation() {
 }
 
 /**
- * LIVEの分が進んだ場合、候補のM1 EMA200と連動表示だけを更新する。
- * 通貨強弱の再集計とDB保存は行わない。
- *
- * @param fromTargetTime 最新確定足を選ぶ基準のサーバー時刻。
+ * EMAの履歴準備待ちだけを再試行する。集計時刻をまたいだときは通常の新足処理に任せる。
  */
-void refreshEntryCandidateM1(const datetime fromTargetTime) {
-    if (Util::isStrategyTester()
-            || fromTargetTime <= 0
-            || gLastEntryCandidateM1Minute <= 0
-            || gCurrencyStrengthEntryCandidateList == NULL
-            || gCurrencyStrengthM1EmaProvider == NULL
-            || gDrawCurrencyStrengthEntryCandidateList == NULL
-            || !gCurrencyStrengthEntryCandidateList.isRankingReady()) {
+void retryEntryEma() {
+    if (gEntryEmaRetryTick == 0 || GetTickCount64() < gEntryEmaRetryTick) {
         return;
     }
 
-    datetime targetMinute = fromTargetTime - fromTargetTime % 60;
-    if (targetMinute == gLastEntryCandidateM1Minute) {
+    gEntryEmaRetryTick = 0;
+    if (!gScoreSnapshotReady || gPendingH1M5BarTime > 0 || gEntryCandidateM5BarTime <= 0
+            || gEntryCandidateM5BarTime != iTime(_Symbol, PERIOD_M5, 0)
+            || gCurrencyStrengthEntryCandidateList == NULL || gDrawCurrencyStrengthEntryCandidateList == NULL) {
         return;
     }
 
-    if (!gCurrencyStrengthEntryCandidateList.updateM1Ema(
-        gCurrencyStrengthM1EmaProvider, fromTargetTime
-    )) {
-        gLogger.debug(__FUNCTION__, "currency strength M1 EMA200 is not ready");
+    if (!gCurrencyStrengthEntryCandidateList.updateH1Ema(gCurrencyStrengthCalculator,
+            gCurrencyStrengthH1EmaProvider, gEntryCandidateM5BarTime)) {
+        gEntryEmaRetryTick = GetTickCount64() + (ulong)liveH1RetrySeconds * 1000;
     }
 
-    gLastEntryCandidateM1Minute = targetMinute;
-    refreshEntryGapDirections();
     refreshEntryContinuation();
     DrawChartRedrawBatch redrawBatch;
-    bool isDrawn = gDrawCurrencyStrengthEntryCandidateList.draw(
-        gCurrencyStrengthEntryCandidateList
-    );
-    synchronizePairSelection(isDrawn);
+    bool drawn = gDrawCurrencyStrengthEntryCandidateList.draw(gCurrencyStrengthEntryCandidateList);
+    synchronizePairSelection(drawn);
 }
 
 /**
- * H1待機中だけ短周期にし、完了後は通常更新の残り時間に合わせる。
+ * H1票またはEMA取得待ちでは短周期にし、通常集計の周期は維持する。
  */
 void updateLiveTimer() {
     ulong nowTick = GetTickCount64();
@@ -1966,7 +1805,7 @@ void updateLiveTimer() {
         seconds = (int)((gNextRegularTimerTick - nowTick + 999) / 1000);
     }
 
-    if (gPendingH1M5BarTime > 0) {
+    if (gPendingH1M5BarTime > 0 || gEntryEmaRetryTick > 0) {
         seconds = MathMin(seconds, liveH1RetrySeconds);
     }
 
@@ -2493,7 +2332,7 @@ CurrencyStrengthExecutionStatus execute(const datetime fromM5BarTime) {
 
     gPendingH1M5BarTime = 0;
     gReadyH1PairCount = -1;
-    gLastEntryCandidateM1Minute = 0;
+    gEntryEmaRetryTick = 0;
     bool isCalculated = gCurrencyStrengthCalculator.calculateAt(
         gOscillatorHandleManager,
         _Symbol,
@@ -2579,10 +2418,7 @@ CurrencyStrengthExecutionStatus execute(const datetime fromM5BarTime) {
         if (showEntryCandidates
                 && gCurrencyStrengthEntryCandidateList != NULL
                 && gDrawCurrencyStrengthEntryCandidateList != NULL) {
-            if (!gCurrencyStrengthEntryCandidateList.build(
-                gCurrencyStrengthCalculator,
-                entryCandidateMinRankDifference
-            )) {
+            if (!gCurrencyStrengthEntryCandidateList.build(gCurrencyStrengthCalculator)) {
                 gLogger.error(
                     __FUNCTION__,
                     "currency strength entry candidate build failed"
@@ -2596,21 +2432,12 @@ CurrencyStrengthExecutionStatus execute(const datetime fromM5BarTime) {
                     gCurrencyStrengthH1EmaProvider,
                     m5BarTime
                 )) {
-                    gLogger.debug(__FUNCTION__, "currency strength H1 EMA200 is not ready");
-                }
-
-                if (!isTester) {
-                    datetime m1TargetTime = TimeCurrent();
-                    if (!gCurrencyStrengthEntryCandidateList.updateM1Ema(
-                        gCurrencyStrengthM1EmaProvider, m1TargetTime
-                    )) {
-                        gLogger.debug(__FUNCTION__, "currency strength M1 EMA200 is not ready");
+                    gLogger.debug(__FUNCTION__, "currency strength H4/H1 EMA200 is not ready");
+                    if (!isTester) {
+                        gEntryEmaRetryTick = GetTickCount64() + (ulong)liveH1RetrySeconds * 1000;
                     }
-
-                    gLastEntryCandidateM1Minute = m1TargetTime - m1TargetTime % 60;
                 }
 
-                refreshEntryGapDirections();
                 refreshEntryContinuation();
                 if (!gDrawCurrencyStrengthEntryCandidateList.draw(
                     gCurrencyStrengthEntryCandidateList
@@ -2888,11 +2715,6 @@ void releaseResources() {
         gCurrencyStrengthTrendContinuationProvider = NULL;
     }
 
-    if (gCurrencyStrengthEntryGapDirectionProvider != NULL) {
-        delete gCurrencyStrengthEntryGapDirectionProvider;
-        gCurrencyStrengthEntryGapDirectionProvider = NULL;
-    }
-
     gEntryCandidateM5BarTime = 0;
     if (gCurrencyStrengthEntryCandidateList != NULL) {
         delete gCurrencyStrengthEntryCandidateList;
@@ -2904,12 +2726,7 @@ void releaseResources() {
         gCurrencyStrengthH1EmaProvider = NULL;
     }
 
-    if (gCurrencyStrengthM1EmaProvider != NULL) {
-        delete gCurrencyStrengthM1EmaProvider;
-        gCurrencyStrengthM1EmaProvider = NULL;
-    }
-
-    gLastEntryCandidateM1Minute = 0;
+    gEntryEmaRetryTick = 0;
     gEntryCandidateSnapshotReady = false;
     gScoreSnapshotReady = false;
     gScorePanelOffset = 0;

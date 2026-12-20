@@ -65,10 +65,10 @@ struct CurrencyStrengthEntryCandidate {
     /** 中短期の決済通貨順位と基軸通貨順位の差。 */
     int mediumShortRankDifference;
 
-    /** 長中期と中短期の小さいほうの絶対順位差。 */
+    /** 両期間一致なら小さいほうの絶対順位差、片方だけの場合は0。 */
     int minimumRankDifference;
 
-    /** 長中期と中短期の絶対順位差合計。 */
+    /** 候補方向に一致した期間の絶対順位差合計。 */
     int totalRankDifference;
 
     /** 直近3時間の通貨強弱方向の継続判定。 */
@@ -79,6 +79,33 @@ struct CurrencyStrengthEntryCandidate {
 
     /** 中短期順位差の直近増減方向。横ばいでは連続する過去M5の方向を維持する。 */
     CurrencyStrengthRankGapDirectionInfo mediumShortGapDirection;
+
+    /** H4 EMA200の判定値を取得済みの場合true。 */
+    bool h4EmaAvailable;
+
+    /** H4 EMA200がBUYの場合true。 */
+    bool h4EmaIsBuy;
+
+    /** H4 EMA200がSELLの場合true。 */
+    bool h4EmaIsSell;
+
+    /** H4 EMA200の判定に使用した確定足の開始時刻。 */
+    datetime h4EmaBarTime;
+
+    /** 判定対象のH4確定足に対応するEMA200価格。 */
+    double h4EmaValue;
+
+    /** H4 EMA200価格の実シンボル小数桁数。 */
+    int h4EmaDigits;
+
+    /** H4確定足終値とEMA200の価格差pips。 */
+    double h4EmaCloseDiffPips;
+
+    /** 共通ルールの比較足に対するH4 EMA200の傾きpips。 */
+    double h4EmaSlopePips;
+
+    /** H1・M15・M5・M1の順に各ビットを立てた候補判定。 */
+    int frameMask;
 
     /** H1 EMA200の判定値を取得済みの場合true。 */
     bool h1EmaAvailable;
@@ -146,8 +173,75 @@ struct CurrencyStrengthEntryCandidate {
         this.continuation.reset();
         this.longMediumGapDirection.reset();
         this.mediumShortGapDirection.reset();
+        this.resetH4Ema();
         this.resetH1Ema();
         this.resetM1Ema();
+    }
+
+    /**
+     * H4 EMA200の取得状態と判定値を初期化する。
+     */
+    void resetH4Ema() {
+        this.frameMask = 0;
+        this.h4EmaAvailable = false;
+        this.h4EmaIsBuy = false;
+        this.h4EmaIsSell = false;
+        this.h4EmaBarTime = 0;
+        this.h4EmaValue = 0.0;
+        this.h4EmaDigits = 0;
+        this.h4EmaCloseDiffPips = 0.0;
+        this.h4EmaSlopePips = 0.0;
+    }
+
+    /**
+     * 必要な期間だけ順位の有効性を確認する。同順位は取得済みの不一致として扱う。
+     */
+    bool hasFrameData(const ENUM_TIMEFRAMES fromFrame) const {
+        bool longValid = this.baseLongMediumRank >= 1 && this.baseLongMediumRank <= 8
+            && this.quoteLongMediumRank >= 1 && this.quoteLongMediumRank <= 8;
+        bool shortValid = this.baseMediumShortRank >= 1 && this.baseMediumShortRank <= 8
+            && this.quoteMediumShortRank >= 1 && this.quoteMediumShortRank <= 8;
+
+        return this.h4EmaAvailable && this.h1EmaAvailable
+            && (fromFrame == PERIOD_M1 || longValid) && (fromFrame == PERIOD_H1 || shortValid);
+    }
+
+    /**
+     * 実測EMA200で売買方向を決め、長中期だけでH1、中短期だけでM1、両方でM15・M5を判定する。
+     * 並び順には方向が一致した期間の順位差だけを使う。
+     */
+    void evaluateFrames() {
+        this.frameMask = 0;
+        this.minimumRankDifference = 0;
+        this.totalRankDifference = 0;
+        this.isBuy = this.h4EmaIsBuy;
+        if (!this.h4EmaAvailable || this.h4EmaIsBuy == this.h4EmaIsSell || !this.isH1EmaMatched()) {
+            return;
+        }
+
+        int sign = 1;
+        if (!this.isBuy) {
+            sign = -1;
+        }
+
+        int longGap = this.longMediumRankDifference * sign;
+        int shortGap = this.mediumShortRankDifference * sign;
+        bool h1Matched = this.hasFrameData(PERIOD_H1) && longGap > 0;
+        bool m1Matched = this.hasFrameData(PERIOD_M1) && shortGap > 0;
+        if (h1Matched) {
+            this.frameMask |= 1 << 0;
+            this.totalRankDifference += longGap;
+        }
+
+        if (m1Matched) {
+            this.frameMask |= 1 << 3;
+            this.totalRankDifference += shortGap;
+        }
+
+        if (h1Matched && m1Matched) {
+            this.frameMask |= (1 << 1) | (1 << 2);
+            this.minimumRankDifference = (int)MathMin(longGap, shortGap);
+        }
     }
 
     /**
@@ -227,6 +321,7 @@ struct CurrencyStrengthEntryCandidate {
      * H1 EMA200の取得状態と判定値を初期化する。
      */
     void resetH1Ema() {
+        this.frameMask = 0;
         this.h1EmaAvailable = false;
         this.h1EmaIsBuy = false;
         this.h1EmaIsSell = false;

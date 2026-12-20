@@ -104,17 +104,26 @@ public:
         const datetime fromServerTime,
         const ulong fromNowMilliseconds
     ) {
+        this.observeResult(fromCandidate.symbolName, fromCandidate.isBuy, this.isResultKnown(fromCandidate, fromMode),
+            fromCandidate.isAndReady(fromMode), fromServerTime, fromNowMilliseconds);
+    }
+
+    /**
+     * 銘柄・売買方向ごとに判定済みの結果を追跡する。未取得からの復帰ではNEWにしない。
+     */
+    void observeResult(const string fromSymbolName, const bool fromIsBuy, const bool fromKnown,
+            const bool fromMatched, const datetime fromServerTime, const ulong fromNowMilliseconds) {
         if (!this.updateActive) {
             return;
         }
 
-        if (fromCandidate.symbolName == "") {
+        if (fromSymbolName == "") {
             this.suspend();
 
             return;
         }
 
-        int stateIndex = this.findIndex(fromCandidate.symbolName, fromCandidate.isBuy);
+        int stateIndex = this.findIndex(fromSymbolName, fromIsBuy);
         if (stateIndex < 0) {
             int stateCount = ArraySize(this.states);
             if (ArrayResize(this.states, stateCount + 1) != stateCount + 1) {
@@ -124,8 +133,8 @@ public:
             }
 
             stateIndex = stateCount;
-            this.states[stateIndex].symbolName = fromCandidate.symbolName;
-            this.states[stateIndex].isBuy = fromCandidate.isBuy;
+            this.states[stateIndex].symbolName = fromSymbolName;
+            this.states[stateIndex].isBuy = fromIsBuy;
             this.states[stateIndex].known = this.baselineCompleted;
             this.states[stateIndex].matched = false;
             this.states[stateIndex].seen = false;
@@ -134,13 +143,13 @@ public:
         }
 
         this.states[stateIndex].seen = true;
-        if (!this.isResultKnown(fromCandidate, fromMode)) {
+        if (!fromKnown) {
             this.clearMatch(stateIndex, false);
 
             return;
         }
 
-        if (!fromCandidate.isAndReady(fromMode)) {
+        if (!fromMatched) {
             this.clearMatch(stateIndex, true);
 
             return;

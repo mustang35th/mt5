@@ -1,0 +1,239 @@
+"""Exercise CurrencyStrengthElliot's MQL candidate methods with the shared C# adapter."""
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
+from Common.test_m5_observation_history_reader import method, run_csharp
+
+BASE = ROOT / "Include/Mstng"
+ENTRY = BASE / "Strength/Entry"
+CANDIDATE = (ENTRY / "CurrencyStrengthEntryCandidate.mqh").read_text(encoding="utf-8-sig")
+TRACKER = (ENTRY / "CurrencyStrengthEntryAndTracker.mqh").read_text(encoding="utf-8-sig")
+DRAW = (BASE / "Draw/Strength/DrawCurrencyStrengthEntryCandidateList.mqh").read_text(encoding="utf-8-sig")
+EMA = (BASE / "Strength/Ema/CurrencyStrengthH1EmaProvider.mqh").read_text(encoding="utf-8-sig")
+
+
+def wrap(source, signature):
+    name = signature.split("(")[0].split()[-1]
+    body = method(source, name).replace("ENUM_TIMEFRAMES frames[]", "int[] frames")
+    body = body.replace("string labels[]", "string[] labels")
+    body = body.replace("ArraySize(this.states)", "this.states.Length")
+    body = body.replace("ArrayResize(this.states,", "Resize(ref this.states,").replace("MathMin", "Math.Min")
+    return "public " + signature + "{" + body + "}\n"
+
+
+class CandidateTests(unittest.TestCase):
+    def test_default_filter_is_all_frames_and_gmo(self):
+        constructor = method(DRAW, "DrawCurrencyStrengthEntryCandidateList")
+        self.assertIn("this.frameFilter = 1;", constructor)
+        self.assertIn("this.gmoOnly = true;", constructor)
+
+    def test_frame_directions_filters_and_new(self):
+        fixture = r"""
+using System;
+public class Api {
+ public const int PERIOD_H1=16385,PERIOD_M15=15,PERIOD_M5=5,PERIOD_M1=1;
+}
+public class Candidate:Api {
+ public string symbolName="USDJPY";
+ public bool isBuy,h1EmaAvailable=true,h4EmaAvailable=true,h1EmaIsBuy,h1EmaIsSell,h4EmaIsBuy,h4EmaIsSell;
+ public int baseLongMediumRank=4,quoteLongMediumRank,baseMediumShortRank=4,quoteMediumShortRank;
+ public int longMediumRankDifference,mediumShortRankDifference,frameMask,totalRankDifference,minimumRankDifference;
+ public void Set(int h4,int h1,int lm,int ms){
+  h4EmaIsBuy=h4>0;h4EmaIsSell=h4<0;h1EmaIsBuy=h1>0;h1EmaIsSell=h1<0;
+  quoteLongMediumRank=4+lm;quoteMediumShortRank=4+ms;
+  longMediumRankDifference=lm;mediumShortRankDifference=ms;evaluateFrames();
+ }
+""" + wrap(CANDIDATE, "bool hasFrameData(int fromFrame)") + wrap(CANDIDATE, "bool isH1EmaMatched()")
+        fixture += wrap(CANDIDATE, "void evaluateFrames()") + r"""
+}
+public class Tracker {
+ struct State {
+  public bool known,matched,seen,isBuy; public string symbolName;
+  public int detectedAt;public ulong newUntilMilliseconds;
+ }
+ State[] states=new State[0];bool baselineCompleted,updateActive;
+ int Resize(ref State[] data,int length){Array.Resize(ref data,length);return length;}
+"""
+        for signature in (
+            "void beginUpdate(bool fromRankingReady)", "void endUpdate()", "void suspend()",
+            "int findIndex(string fromSymbolName,bool fromIsBuy)", "void clearMatch(int fromStateIndex,bool fromKnown)",
+            "void observeResult(string fromSymbolName,bool fromIsBuy,bool fromKnown,bool fromMatched,int fromServerTime,ulong fromNowMilliseconds)",
+            "bool isNew(string fromSymbolName,bool fromIsBuy,ulong fromNowMilliseconds)",
+        ):
+            fixture += wrap(TRACKER, signature)
+        fixture += r"""
+}
+public class Panel:Api {
+ Tracker[] trackers={new Tracker(),new Tracker(),new Tracker(),new Tracker()};
+ int frameFilter;bool gmoOnly;
+ Panel gmoSymbolNameInfoAll {get{return this;}}
+ bool isTarget(string symbol){return symbol=="USDJPY";}
+ void Update(Candidate c,ulong now){
+  foreach(var item in trackers)item.beginUpdate(true);
+  trackCandidate(c,1,now);
+  foreach(var item in trackers)item.endUpdate();
+ }
+ int New(ulong now){
+  int mask=0;
+  for(int i=0;i<4;i++)if(trackers[i].isNew("USDJPY",true,now))mask|=1<<i;
+  return mask;
+ }
+"""
+        for signature in ("void trackCandidate(Candidate fromCandidate,int fromTime,ulong fromNowMs)",
+                          "int getCandidateGroup(int fromMask)", "bool matchesGroup(int fromGroup)",
+                          "string getGroupLabel(int fromGroup)",
+                          "string getFrameStatus(Candidate fromCandidate,int fromFrame,int fromIndex)",
+                          "string getCandidateTooltip(Candidate fromCandidate,string fromSide,string fromLongRanks,string fromShortRanks)",
+                          "bool hasNewFrame(string fromSymbol,bool fromIsBuy,ulong fromNowMs)",
+                          "bool matchesFilter(Candidate fromCandidate)", "int getFilterSettings()",
+                          "void restoreDisplaySettings(int fromSettings)"):
+            fixture += wrap(DRAW, signature)
+        fixture += r"""
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);}
+ public static string Run(){
+  var panel=new Panel();var c=new Candidate();
+  foreach(int h4 in new[]{-1,0,1})foreach(int h1 in new[]{-1,0,1})
+   foreach(int lm in new[]{-3,-1,0,1,4})foreach(int ms in new[]{-3,-1,0,1,4}){
+    c.Set(h4,h1,lm,ms);
+    int expected=0;
+    if(h4==h1 && h1!=0){
+     if(lm*h1>0)expected=1;
+     if(ms*h1>0)expected=expected==1?15:8;
+    }
+    Check(c.frameMask==expected && (expected==0 || c.isBuy==(h4>0)),"EMA and ranks");
+    int group=expected==15?1:expected==1?2:expected==8?3:0;
+    Check(panel.getCandidateGroup(c.frameMask)==group,"exclusive group");
+    Check(panel.getGroupLabel(group)==new[]{" ","全足","H1のみ","M1のみ"}[group],"candidate label");
+    for(int filter=0;filter<=3;filter++){
+     panel.restoreDisplaySettings(8+filter);
+     Check(panel.getFilterSettings()==8+filter,"saved filter");
+     Check(panel.matchesFilter(c)==(group!=0 && (filter==0 || group==filter)),"group filter");
+    }
+   }
+  panel.restoreDisplaySettings(12);Check(panel.getFilterSettings()==8,"invalid group");
+  c.Set(1,1,1,1);c.symbolName="USDCAD";
+  Check(!panel.matchesFilter(c),"GMO only");panel.restoreDisplaySettings(0);
+  Check(panel.matchesFilter(c),"all pairs");c.symbolName="USDJPY";
+  c.quoteLongMediumRank=0;c.evaluateFrames();Check(c.frameMask==8,"M1 ignores missing long ranks");
+  string tip=panel.getCandidateTooltip(c,"BUY","long","short");
+  Check(tip.Contains("H4 BUY / H1 BUY") && tip.Contains("H1  未取得") && tip.Contains("M1  一致"),"missing rank tooltip");
+  c.Set(1,1,1,1);c.quoteMediumShortRank=9;c.evaluateFrames();Check(c.frameMask==1,"H1 ignores missing short ranks");
+  c.Set(1,1,1,-1);panel.Update(c,10);Check(panel.New(10)==0,"first snapshot");
+  tip=panel.getCandidateTooltip(c,"BUY","long","short");
+  Check(tip.Contains("H1  一致") && tip.Contains("M15 不一致") && tip.Contains("M5  不一致")
+    && tip.Contains("M1  不一致"),"H1 only tooltip");
+  c.Set(1,1,1,1);panel.Update(c,20);Check(panel.New(20)==14,"only newly aligned frames");
+  panel.restoreDisplaySettings(1);Check(panel.New(60019)==14 && panel.New(60020)==0,"NEW expiry");
+  Check(panel.hasNewFrame("USDJPY",true,60019) && !panel.hasNewFrame("USDJPY",true,60020)
+    && !panel.hasNewFrame("USDJPY",false,60019),"group highlight expiry and direction");
+  c.h4EmaAvailable=false;c.evaluateFrames();panel.Update(c,70000);Check(c.frameMask==0,"H4 missing");
+  c.h4EmaAvailable=true;c.evaluateFrames();panel.Update(c,70001);Check(panel.New(70001)==0,"data recovery");
+  c.h1EmaIsSell=true;c.evaluateFrames();Check(c.frameMask==0,"conflicting H1");
+  c.Set(1,1,1,1);c.h1EmaAvailable=false;c.evaluateFrames();Check(c.frameMask==0,"H1 missing");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "[Panel]::Run()"))
+
+    def test_closed_bars_reuse_only_successful_ema_results(self):
+        update = method(EMA, "update").replace("datetime bars[2];", "int[] bars=new int[2];")
+        read = method(EMA, "readClosed").replace("::", ".").replace("datetime ", "int ")
+        read = read.replace("MarketContext context(", "var context=new MarketContext(")
+        read = read.replace("ENUM_TIMEFRAMES timeFrames[]", "int[] timeFrames").replace("Ema200 *", "Ema200 ")
+        fixture = r"""
+using System;
+public class MarketContext {
+ public int digits=3;
+ public MarketContext(string name,int frame){}
+}
+public class Vote {
+ public int timeFrame=1,barTime=7;
+ public string canonicalSymbolName="USDJPY",resolvedSymbolName="USDJPY.a";
+}
+public class Candidate {
+ public string symbolName="USDJPY";
+ public bool h4EmaAvailable,h4EmaIsBuy,h4EmaIsSell,h1EmaAvailable,h1EmaIsBuy,h1EmaIsSell;
+ public double h4EmaBarTime,h4EmaValue,h4EmaDigits,h4EmaCloseDiffPips,h4EmaSlopePips;
+ public double h1EmaBarTime,h1EmaValue,h1EmaDigits,h1EmaCloseDiffPips,h1EmaSlopePips;
+ public void resetH4Ema(){h4EmaAvailable=false;}
+ public void resetH1Ema(){h1EmaAvailable=false;}
+}
+public class Ema200 {
+ public bool fail,isBuy=true,isSell;
+ public double ema200Shift1=100,closeEma200DiffPips=5,slopePips=1;
+ public int calls;
+ public bool update(MarketContext c,int compare,int count,int minSlope,int close){
+  calls++;return !fail && close==1 && compare==3;
+ }
+}
+public class ZigZagElliotAnalysisProfile {
+ public static int getEma200CloseShift(){return 1;}
+ public static int getEma200CompareBarIndex(){return 3;}
+ public static int getEma200CountBars(){return 2;}
+ public static int getEma200Period(){return 200;}
+ public static int getEma200MinSlopePips(){return 1;}
+}
+public class WarmUpSeriesUtil {
+ public static bool isSeriesSynchronized(MarketContext c){return true;}
+ public static void warmUp(MarketContext c,int[] frames,int count){}
+}
+public class Provider {
+ const int PERIOD_H1=1,PERIOD_H4=4;
+ const double EMPTY_VALUE=double.MaxValue;
+ int[] cachedTimes=new int[5];
+ Ema200[] ema200Values={null,new Ema200(),null,null,new Ema200()};
+ int h4=8,h1=8;
+ int getOrCreate(string symbol,int frame){return frame;}
+ int PeriodSeconds(int frame){return frame;}
+ int Bars(string name,int frame){return 400;}
+ int iBarShift(string name,int frame,int time,bool exact){return 1;}
+ int iTime(string name,int frame,int shift){return (frame==4?h4:h1)-shift*frame;}
+ int CopyTime(string name,int frame,int time,int count,int[] bars){bars[0]=h4-4;bars[1]=h4;return 2;}
+ bool MathIsValidNumber(double value){return !double.IsNaN(value);}
+ bool update(Vote fromPairVote,int fromTargetM5BarTime,Candidate fromCandidate){""" + update + r"""}
+ bool readClosed(string fromSymbolName,int fromFrame,int fromClosedTime,Candidate fromResult){""" + read + r"""}
+ public string Run(){
+  var vote=new Vote();var c=new Candidate();var hourly=ema200Values[1];var four=ema200Values[4];
+  if(!update(vote,8,c)||!update(vote,8,c)||hourly.calls!=1||four.calls!=1)throw new Exception("same bars");
+  h1=9;vote.barTime=8;
+  if(!update(vote,9,c)||hourly.calls!=2||four.calls!=1)throw new Exception("H1 change");
+  h1=12;vote.barTime=11;
+  if(update(vote,12,c)||c.h4EmaAvailable||c.h1EmaAvailable)throw new Exception("H4 rollover pending");
+  h4=12;four.fail=true;
+  if(update(vote,12,c)||c.h4EmaAvailable)throw new Exception("invalid result reused");
+  four.fail=false;
+  if(!update(vote,12,c)||hourly.calls!=3||four.calls!=3||c.h4EmaBarTime!=8||c.h1EmaBarTime!=11)
+   throw new Exception("retry");
+  return "PASS";
+ }
+}
+"""
+        self.assertIn("PASS", run_csharp(fixture, "(New-Object Provider).Run()"))
+
+    def test_ema_cache_and_refresh_boundaries(self):
+        self.assertIn("marketContext.timeFrame == fromFrame", method(EMA, "getOrCreate"))
+        indicator = (ROOT / "Indicators/CurrencyStrengthElliot.mq5").read_text(encoding="utf-8-sig")
+        self.assertNotIn("updateM1Ema", indicator)
+        self.assertNotIn("entryCandidateMinRankDifference", indicator)
+        self.assertNotIn("refreshEntryGapDirections", indicator)
+        self.assertNotIn("calculateAt(", method(indicator, "retryEntryEma"))
+        draw = method(DRAW, "draw")
+        self.assertLess(draw.index("trackCandidate("), draw.index("this.gmoOnly"))
+        self.assertLess(draw.index("this.gmoOnly"), draw.index("groupCounts[group]++"))
+        self.assertLess(draw.index("groupCounts[group]++"), draw.index("matchesGroup("))
+        self.assertLess(draw.index("matchesGroup("), draw.index("visible < this.maximumCount"))
+        self.assertNotIn("isQualified(", draw)
+
+    def test_compact_columns_and_click_targets(self):
+        self.assertIn("return 6;", method(DRAW, "getColumnCount"))
+        for name in ("getClickedSymbol", "getDisplayedReadySymbols"):
+            self.assertIn("getCellObjectName(i, 0)", method(DRAW, name))
+        row = method(DRAW, "drawRow")
+        self.assertIn("setCell(fromRowIndex, 0, fromCandidate.symbolName", row)
+        self.assertIn("setCell(fromRowIndex, 4, this.getGroupLabel", row)
+        self.assertIn("setCell(i, 4, this.getGroupLabel", method(DRAW, "refreshNewMarkers"))
+        self.assertIn("setCell(fromRowIndex, 5, percent", row)

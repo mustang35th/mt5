@@ -14,8 +14,8 @@
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
+#include <Mstng\Strength\Entry\CurrencyStrengthEntryAndTracker.mqh>
 #include <Mstng\Strength\Entry\CurrencyStrengthEntryCandidateList.mqh>
-#include <Mstng\Strength\Entry\CurrencyStrengthEntryEmaState.mqh>
 #include <Mstng\Util\TimeUtil.mqh>
 #include <Mstng\Util\Util.mqh>
 
@@ -27,8 +27,8 @@ class DrawCurrencyStrengthEntryCandidateList {
 public:
     /**
      * 描画対象チャートと表示位置を指定して初期化する。
-     * 初期表示はAND成立候補のみに絞り込む。
-     * EMA200初期モードは通常チャートでH1＋M1優先、テスターではH1を使用する。
+     * 初期表示は全足一致のGMO対象ペアに絞り込む。
+     * 通常チャート・テスターともH4・H1の確定足EMA200を使用する。
      *
      * @param fromChartId 描画対象チャートID。0の場合はカレント。
      * @param fromXDistance チャート左端からの距離。
@@ -67,19 +67,10 @@ public:
         this.created = false;
         this.pairSelectionEnabled = false;
         this.readyHighlightEnabled = false;
-        this.andOnly = true;
+        this.frameFilter = 1;
+        this.gmoOnly = true;
         this.continuationMode = false;
         this.continuationStatus = "";
-        this.gapMode = currencyStrengthEntryGapBoth;
-        this.gapStatus = "";
-        this.summarySource = "";
-        this.summaryDisplay = "";
-        CurrencyStrengthEntryEmaMode initialMode = currencyStrengthEntryEmaH1AndM1;
-        if (Util::isStrategyTester()) {
-            initialMode = currencyStrengthEntryEmaH1;
-        }
-
-        this.emaState.setMode(initialMode, !Util::isStrategyTester());
         this.selectedSymbol = "";
         this.hasNewMarkers = false;
         this.displayedSelectedRow = -2;
@@ -88,7 +79,7 @@ public:
         this.yDistance = fromYDistance;
         this.maximumCount = fromMaximumCount;
         this.gmoSymbolNameInfoAll.setGmo();
-        this.panelWidth = 630;
+        this.panelWidth = 500;
         this.headerHeight = 25;
         this.columnHeaderYDistance = 87;
         this.separatorYDistance = 106;
@@ -122,139 +113,93 @@ public:
      * エントリー候補一覧を描画する。
      *
      * @param fromCandidateList 描画対象の候補一覧。
-     * @param fromUpdateTracking 実データ更新としてAND成立の変化を観測する場合true。
+     * @param fromUpdateTracking 実データ更新で時間足別の成立を追跡する場合true。
      * @return 描画に成功した場合true。
      */
     bool draw(CurrencyStrengthEntryCandidateList *fromCandidateList,
             const bool fromUpdateTracking = true) {
-        if (fromCandidateList == NULL) {
+        if (fromCandidateList == NULL || !fromCandidateList.isRankingReady()) {
             this.suspendAndTracking();
-            this.updateLongMediumGapSummary(false, 0, 0, 0);
-            for (int i = 0; i < ArraySize(this.displayedSymbols); i++) {
-                this.clearRow(i);
+            if (!this.created && !this.create()) {
+                return false;
             }
 
-            this.updatePairTooltips();
-            this.updateSelectionBackground();
-            DrawChartRedrawBatch::request(this.chartId);
+            this.updateSummary("集計待ち");
 
-            return false;
-        }
-
-        datetime serverTime = TimeCurrent();
-        ulong nowMs = GetTickCount64();
-        if (Util::isStrategyTester()) {
-            nowMs = (ulong)serverTime * 1000;
-        }
-
-        bool isRankingReady = fromCandidateList.isRankingReady();
-        CurrencyStrengthEntryEmaMode previousEffectiveMode = this.emaState.getEffectiveMode();
-        bool wasSelectionPending = this.emaState.isSelectionPending();
-        bool wasDisplayPending = this.emaState.isDisplayPending();
-        this.emaState.update(fromCandidateList, fromUpdateTracking, serverTime, nowMs);
-        if (this.created && (previousEffectiveMode != this.emaState.getEffectiveMode()
-                || wasSelectionPending != this.emaState.isSelectionPending()
-                || wasDisplayPending != this.emaState.isDisplayPending())) {
-            this.updateEmaModeButton();
-            this.updateFilterButton();
-            this.updateReadyButton();
+            return fromCandidateList != NULL;
         }
 
         if (!this.created && !this.create()) {
             return false;
         }
 
-        int candidateCount = fromCandidateList.size();
-        int andCount = 0;
-        int visibleCount = 0;
-        int continuationCount = 0;
-        int insufficientCount = 0;
-        int gapTargetCount = 0;
-        int gapPassedCount = 0;
-        int gapUnknownCount = 0;
-        int displayOrder[];
-        if (this.continuationMode && ArrayResize(displayOrder, candidateCount) != candidateCount) {
-            this.suspendAndTracking();
-
-            return false;
-        }
-
-        int displayCount = 0;
-
+        datetime serverTime = TimeCurrent();
+        ulong nowMs = this.markerTime();
+        int visible = 0;
+        int matches = 0;
+        int waiting = 0;
+        int groupCounts[4] = {0, 0, 0, 0};
         this.hasNewMarkers = false;
-        if (isRankingReady) {
-            for (int i = 0; i < candidateCount; i++) {
-                CurrencyStrengthEntryCandidate candidate;
-                candidate.reset();
-                if (!fromCandidateList.get(i, candidate)) {
-                    continue;
-                }
-
-                if (candidate.isAndReady(this.emaState.getEffectiveMode())) {
-                    andCount++;
-                }
-
-                if (this.continuationMode) {
-                    if (!candidate.continuation.available || candidate.continuation.validCount < 36) {
-                        insufficientCount++;
-                    }
-
-                    if (!candidate.continuation.isQualified()) {
-                        continue;
-                    }
-
-                    continuationCount++;
-                }
-
-                if (this.andOnly && !candidate.isAndReady(this.emaState.getEffectiveMode())) {
-                    continue;
-                }
-
-                if (this.isGapEnabled()) {
-                    gapTargetCount++;
-                    if (!candidate.isGapDirectionAvailable(this.gapMode)) {
-                        gapUnknownCount++;
-
-                        continue;
-                    }
-
-                    if (!candidate.isGapDirectionMatched(this.gapMode)) {
-                        continue;
-                    }
-
-                    gapPassedCount++;
-                }
-
-                if (this.continuationMode) {
-                    displayOrder[displayCount] = i;
-                    displayCount++;
-                } else if (visibleCount < this.maximumCount) {
-                    this.drawRow(visibleCount, candidate, serverTime, nowMs);
-                    visibleCount++;
-                }
+        if (fromUpdateTracking) {
+            for (int i = 0; i < 4; i++) {
+                this.trackers[i].beginUpdate(true);
             }
         }
 
-        if (this.continuationMode) {
-            this.sortContinuationOrder(fromCandidateList, displayOrder, displayCount);
+        for (int i = 0; i < fromCandidateList.size(); i++) {
+            CurrencyStrengthEntryCandidate candidate;
+            if (!fromCandidateList.get(i, candidate)) {
+                this.suspendAndTracking();
 
-            for (int i = 0; i < displayCount && visibleCount < this.maximumCount; i++) {
-                CurrencyStrengthEntryCandidate candidate;
-                candidate.reset();
-                if (fromCandidateList.get(displayOrder[i], candidate)) {
-                    this.drawRow(visibleCount, candidate, serverTime, nowMs);
-                    visibleCount++;
-                }
+                return false;
+            }
+
+            if (fromUpdateTracking) {
+                this.trackCandidate(candidate, serverTime, nowMs);
+            }
+
+            if (this.gmoOnly && !this.gmoSymbolNameInfoAll.isTarget(candidate.symbolName)) {
+                continue;
+            }
+
+            if (!candidate.h4EmaAvailable || !candidate.h1EmaAvailable) {
+                waiting++;
+            }
+
+            int group = this.getCandidateGroup(candidate.frameMask);
+            groupCounts[group]++;
+            if (!this.matchesGroup(group)) {
+                continue;
+            }
+
+            matches++;
+            if (visible < this.maximumCount) {
+                this.drawRow(visible, candidate, group, nowMs);
+                visible++;
             }
         }
 
-        for (int i = visibleCount; i < this.maximumCount; i++) {
+        if (fromUpdateTracking) {
+            for (int i = 0; i < 4; i++) {
+                this.trackers[i].endUpdate();
+            }
+        }
+
+        for (int i = visible; i < this.maximumCount; i++) {
             this.clearRow(i);
         }
 
-        this.updateTitle(fromCandidateList, andCount, visibleCount, continuationCount, insufficientCount);
-        this.updateLongMediumGapSummary(isRankingReady, gapPassedCount,
-            gapTargetCount, gapUnknownCount);
+        string summary = StringFormat("表示 %d / %d件", visible, matches);
+        if (waiting > 0) {
+            summary += StringFormat("   EMA取得待ち %d件", waiting);
+        }
+
+        if (this.continuationMode && this.continuationStatus != "") {
+            summary += "   3h：" + this.continuationStatus;
+        }
+
+        this.updateSummary(summary, StringFormat("全足 %d件     H1のみ %d件     M1のみ %d件",
+            groupCounts[1], groupCounts[2], groupCounts[3]));
         this.updatePairTooltips();
         this.updateSelectionBackground();
         DrawChartRedrawBatch::request(this.chartId);
@@ -263,70 +208,62 @@ public:
     }
 
     /**
-     * データ取得失敗時にAND成立の比較を止め、残っているNEW表示を解除する。
-     * 次の正常な実データ更新を新しい比較基準とする。
+     * 未集計時の候補とNEWを消去する。復旧直後の成立は新規扱いしない。
      */
     void suspendAndTracking() {
-        this.emaState.suspend();
-        this.updateEmaModeButton();
-        this.updateFilterButton();
-        this.updateReadyButton();
-        this.refreshNewMarkers();
-        if (this.created) {
-            ObjectSetString(this.chartId, this.objectPrefix + "Summary", OBJPROP_TEXT,
-                "取得待ち：候補データを再確認中");
-            ObjectSetInteger(this.chartId, this.objectPrefix + "Summary", OBJPROP_COLOR,
-                this.warningColor);
-            DrawChartRedrawBatch::request(this.chartId);
+        for (int i = 0; i < 4; i++) {
+            this.trackers[i].suspend();
         }
+
+        this.hasNewMarkers = false;
+        if (!this.created) {
+            return;
+        }
+
+        for (int i = 0; i < this.maximumCount; i++) {
+            this.clearRow(i);
+        }
+
+        this.updateSummary("集計待ち");
+        this.updateSelectionBackground();
+        DrawChartRedrawBatch::request(this.chartId);
     }
 
     /**
-     * 分析を行わず、表示中のNEW文字の期限と反映失敗だけを再確認する。
+     * 新たに成立した時間足がすべて60秒を過ぎたら、候補の区分色に戻す。
      */
     void refreshNewMarkers() {
         if (!this.created || !this.hasNewMarkers) {
             return;
         }
 
-        ulong nowMs = GetTickCount64();
-        if (Util::isStrategyTester()) {
-            nowMs = (ulong)TimeCurrent() * 1000;
-        }
-
-        bool hasPendingMarkers = false;
-        bool isChanged = false;
-        for (int i = 0; i < ArraySize(this.displayedSymbols); i++) {
-            if (!this.displayedNewPending[i]) {
+        ulong nowMs = this.markerTime();
+        bool changed = false;
+        this.hasNewMarkers = false;
+        for (int i = 0; i < this.maximumCount; i++) {
+            int group = this.displayedNewGroup[i];
+            if (group == 0) {
                 continue;
             }
 
-            bool isNew = this.displayedReady[i]
-                && this.emaState.isNew(this.displayedSymbols[i], this.displayedBuy[i], nowMs);
-            string andText = this.displayedAndTexts[i];
-            if (isNew) {
-                andText += " NEW";
+            if (this.hasNewFrame(this.displayedSymbols[i], this.displayedBuy[i], nowMs)) {
+                this.hasNewMarkers = true;
+
+                continue;
             }
 
-            int cellIndex = i * this.getColumnCount() + 9;
-            string previousText = this.displayedCellTexts[cellIndex];
-            color previousColor = this.displayedCellColors[cellIndex];
-            this.setCell(i, 9, andText, this.displayedAndColors[i]);
-            if (previousText != this.displayedCellTexts[cellIndex]
-                    || previousColor != this.displayedCellColors[cellIndex]) {
-                isChanged = true;
+            color shade = this.getGroupColor(group);
+            this.setCell(i, 4, this.getGroupLabel(group), shade);
+            if (this.displayedCellColors[i * this.getColumnCount() + 4] == shade) {
+                this.displayedNewGroup[i] = 0;
+            } else {
+                this.hasNewMarkers = true;
             }
 
-            this.displayedNewPending[i] = isNew
-                || this.displayedCellTexts[cellIndex] != andText
-                || this.displayedCellColors[cellIndex] != this.displayedAndColors[i];
-            if (this.displayedNewPending[i]) {
-                hasPendingMarkers = true;
-            }
+            changed = true;
         }
 
-        this.hasNewMarkers = hasPendingMarkers;
-        if (isChanged) {
+        if (changed) {
             DrawChartRedrawBatch::request(this.chartId);
         }
     }
@@ -348,266 +285,82 @@ public:
      * @return 自身の生成済みボタンを操作した場合true。
      */
     bool handleFilterClick(const string fromObjectName) {
-        if (!this.created || fromObjectName != this.objectPrefix + "FilterButton") {
+        if (!this.created) {
             return false;
         }
 
-        this.andOnly = !this.andOnly;
-        this.updateFilterButton();
-        DrawChartRedrawBatch::request(this.chartId);
+        for (int i = 0; i < 6; i++) {
+            if (fromObjectName != this.objectPrefix + "Filter" + IntegerToString(i)) {
+                continue;
+            }
 
-        return true;
-    }
+            if (i == 5) {
+                this.continuationMode = !this.continuationMode;
+            } else if (i == 4) {
+                this.gmoOnly = !this.gmoOnly;
+            } else {
+                this.frameFilter = i;
+            }
 
-    /**
-     * 増減対象をOFF、長中期、中短期、両方の順に切り替える。
-     * 呼び出し元で一覧を再描画し、比較パネルの強調対象を更新する。
-     *
-     * @param fromObjectName クリックされたチャートオブジェクト名。
-     * @return 自身の生成済みボタンを操作した場合true。
-     */
-    bool handleGapModeClick(const string fromObjectName) {
-        if (!this.created || fromObjectName != this.objectPrefix + "LongMediumGapButton") {
-            return false;
+            this.updateFilterButtons();
+
+            return true;
         }
 
-        CurrencyStrengthEntryGapMode nextMode = currencyStrengthEntryGapOff;
-        if (this.gapMode == currencyStrengthEntryGapOff) {
-            nextMode = currencyStrengthEntryGapLongMedium;
-        } else if (this.gapMode == currencyStrengthEntryGapLongMedium) {
-            nextMode = currencyStrengthEntryGapMediumShort;
-        } else if (this.gapMode == currencyStrengthEntryGapMediumShort) {
-            nextMode = currencyStrengthEntryGapBoth;
+        return false;
+    }
+
+    /**
+     * 通貨強弱とEMAが一致した候補を時間足・GMO対象で絞り込む。
+     */
+    bool matchesFilter(CurrencyStrengthEntryCandidate &fromCandidate) {
+        return (!this.gmoOnly || this.gmoSymbolNameInfoAll.isTarget(fromCandidate.symbolName))
+            && this.matchesGroup(this.getCandidateGroup(fromCandidate.frameMask));
+    }
+
+    /**
+     * 全て・全足一致・H1のみ・M1のみの選択とGMO絞り込みを保存する。
+     */
+    int getFilterSettings() const {
+        int settings = this.frameFilter;
+        if (this.gmoOnly) {
+            settings |= 8;
         }
 
-        this.setGapMode(nextMode);
-
-        return true;
+        return settings;
     }
 
     /**
-     * 直近増減方向による追加絞り込みの対象期間を取得する。
-     *
-     * @return 現在の増減対象モード。
+     * 初回描画前に保存済みの絞り込みを復元する。
      */
-    CurrencyStrengthEntryGapMode getGapMode() const {
-        return this.gapMode;
-    }
-
-    /**
-     * 直近増減方向で表示候補を絞り込むか取得する。
-     *
-     * @return 追加絞り込みが有効な場合true。
-     */
-    bool isGapEnabled() const {
-        return this.gapMode != currencyStrengthEntryGapOff;
-    }
-
-    /**
-     * 追加絞り込みの設定だけを変更し、EMA判定とNEW追跡は維持する。
-     *
-     * @param fromMode 増減判定の対象期間。不正な値は変更しない。
-     */
-    void setGapMode(const CurrencyStrengthEntryGapMode fromMode) {
-        if (fromMode != currencyStrengthEntryGapOff
-                && fromMode != currencyStrengthEntryGapLongMedium
-                && fromMode != currencyStrengthEntryGapMediumShort
-                && fromMode != currencyStrengthEntryGapBoth) {
-            return;
+    void restoreDisplaySettings(const int fromSettings) {
+        this.frameFilter = fromSettings & 7;
+        if (this.frameFilter > 3) {
+            this.frameFilter = 0;
         }
 
-        if (this.gapMode == fromMode) {
-            return;
-        }
-
-        this.gapMode = fromMode;
-        if (this.created) {
-            this.updateLongMediumGapButton();
-            DrawChartRedrawBatch::request(this.chartId);
-        }
+        this.gmoOnly = (fromSettings & 8) != 0;
     }
 
     /**
-     * 増減履歴の取得失敗などの補助状態を保持する。
-     *
-     * @param fromStatus 補助状態。正常時は空文字列。
-     */
-    void setGapStatus(const string fromStatus) {
-        if (this.gapStatus == fromStatus) {
-            return;
-        }
-
-        this.gapStatus = fromStatus;
-        if (this.created) {
-            this.updateLongMediumGapButton();
-        }
-    }
-
-    /**
-     * 既存の長中期ボタン操作を4段階の増減対象切替へ引き継ぐ。
-     *
-     * @param fromObjectName クリックされたチャートオブジェクト名。
-     * @return 自身の生成済みボタンを操作した場合true。
-     */
-    bool handleLongMediumGapClick(const string fromObjectName) {
-        return this.handleGapModeClick(fromObjectName);
-    }
-
-    /**
-     * 選択中の増減対象に長中期が含まれるか取得する。
-     *
-     * @return 長中期または両方を選択している場合true。
-     */
-    bool isLongMediumGapEnabled() const {
-        return this.gapMode == currencyStrengthEntryGapLongMedium
-            || this.gapMode == currencyStrengthEntryGapBoth;
-    }
-
-    /**
-     * 既存のON/OFF設定を長中期またはOFFへ変換する。
-     *
-     * @param fromEnabled 長中期を選択する場合true。
-     */
-    void setLongMediumGapEnabled(const bool fromEnabled) {
-        if (fromEnabled) {
-            this.setGapMode(currencyStrengthEntryGapLongMedium);
-        } else {
-            this.setGapMode(currencyStrengthEntryGapOff);
-        }
-    }
-
-    /**
-     * 既存の長中期取得状態を増減対象共通の補助状態として保持する。
-     *
-     * @param fromStatus 補助状態。正常時は空文字列。
-     */
-    void setLongMediumGapStatus(const string fromStatus) {
-        this.setGapStatus(fromStatus);
-    }
-
-    /**
-     * EMA200のAND判定対象をH1、M1、H1＋M1優先の順に切り替える。
-     * 呼び出し元で一覧を再描画し、比較パネルの強調対象を更新する。
-     *
-     * @param fromObjectName クリックされたチャートオブジェクト名。
-     * @return 自身の生成済みボタンを操作した場合true。
-     */
-    bool handleEmaModeClick(const string fromObjectName) {
-        if (!this.created || fromObjectName != this.objectPrefix + "EmaModeButton") {
-            return false;
-        }
-
-        CurrencyStrengthEntryEmaMode nextMode = currencyStrengthEntryEmaH1;
-        if (this.emaState.getConfiguredMode() == currencyStrengthEntryEmaH1) {
-            nextMode = currencyStrengthEntryEmaM1;
-        } else if (this.emaState.getConfiguredMode() == currencyStrengthEntryEmaM1) {
-            nextMode = currencyStrengthEntryEmaH1AndM1;
-        }
-
-        this.emaState.setMode(nextMode, !Util::isStrategyTester());
-        this.updateEmaModeButton();
-        this.updateFilterButton();
-        this.updateReadyButton();
-        DrawChartRedrawBatch::request(this.chartId);
-
-        return true;
-    }
-
-    /**
-     * 通常一覧と過去3時間の方向継続候補を切り替える。
-     * 候補の再取得・再描画と比較パネル連携は呼び出し元で行う。
-     */
-    bool handleContinuationModeClick(const string fromObjectName) {
-        if (!this.created || fromObjectName != this.objectPrefix + "TrendButton") {
-            return false;
-        }
-
-        this.setContinuationMode(!this.continuationMode);
-
-        return true;
-    }
-
-    /**
-     * 過去3時間の方向継続で表示候補を絞る場合trueを返す。
+     * 3時間の継続率を参考表示する場合true。
      */
     bool isContinuationMode() const {
         return this.continuationMode;
     }
 
     /**
-     * 表示モードを変更する。EMA判定・NEW追跡・元候補順序は変更しない。
+     * 3時間の継続率の表示設定を復元する。
      */
     void setContinuationMode(const bool fromEnabled) {
-        if (this.continuationMode == fromEnabled) {
-            return;
-        }
-
         this.continuationMode = fromEnabled;
-        if (this.created) {
-            this.updateContinuationModeButton();
-            this.updateContinuationHeaders();
-            DrawChartRedrawBatch::request(this.chartId);
-        }
     }
 
     /**
-     * 履歴取得失敗・通常チャート専用などの補助状態を保持する。
-     * 空文字列の場合は通常の候補件数を表示する。
+     * 継続履歴の取得状態を反映する。
      */
     void setContinuationStatus(const string fromStatus) {
-        if (this.continuationStatus == fromStatus) {
-            return;
-        }
-
         this.continuationStatus = fromStatus;
-        if (this.created) {
-            this.updateContinuationModeButton();
-        }
-    }
-
-    /**
-     * AND成立候補だけに絞り込んでいるか取得する。
-     *
-     * @return AND成立候補だけを表示する場合true。
-     */
-    bool isAndOnly() const {
-        return this.andOnly;
-    }
-
-    /**
-     * 保存対象となるユーザー指定のEMA200時間足を取得する。
-     * M1自動補完中もH1＋M1優先の設定値を返す。
-     *
-     * @return 現在のEMA200設定モード。
-     */
-    CurrencyStrengthEntryEmaMode getEmaMode() const {
-        return this.emaState.getConfiguredMode();
-    }
-
-    /**
-     * 保存済みの表示設定を復元し、モードが変わる場合だけAND追跡を初期化する。
-     * 不正なモードの場合は変更せず、未生成時はチャートオブジェクトに触れない。
-     *
-     * @param fromAndOnly AND成立候補だけを表示する場合true。
-     * @param fromEmaMode 保存済みのEMA200判定モード。
-     */
-    void restoreDisplaySettings(const bool fromAndOnly,
-            const CurrencyStrengthEntryEmaMode fromEmaMode) {
-        if (fromEmaMode != currencyStrengthEntryEmaH1
-                && fromEmaMode != currencyStrengthEntryEmaM1
-                && fromEmaMode != currencyStrengthEntryEmaH1AndM1) {
-            return;
-        }
-
-        this.andOnly = fromAndOnly;
-        this.emaState.setMode(fromEmaMode, !Util::isStrategyTester());
-
-        if (this.created) {
-            this.updateEmaModeButton();
-            this.updateFilterButton();
-            this.updateReadyButton();
-            DrawChartRedrawBatch::request(this.chartId);
-        }
     }
 
     /**
@@ -624,7 +377,7 @@ public:
         }
 
         for (int i = 0; i < ArraySize(this.displayedSymbols); i++) {
-            string pairObjectName = this.getCellObjectName(i, 1);
+            string pairObjectName = this.getCellObjectName(i, 0);
             string gmoObjectName = this.getGmoObjectName(i);
             if (this.displayedSymbols[i] == ""
                     || (fromObjectName != pairObjectName
@@ -655,7 +408,7 @@ public:
     }
 
     /**
-     * 自身のAND強調ボタンのクリックか確認し、押下状態を解除する。
+     * 自身の候補強調ボタンのクリックか確認し、押下状態を解除する。
      * 取得待ち中もON/OFF設定を変更できる。比較パネルの有無は呼び出し元で判定する。
      *
      * @param fromObjectName クリックされたチャートオブジェクト名。
@@ -675,9 +428,9 @@ public:
     }
 
     /**
-     * 現在表示中の有効なAND成立候補だけを取得する。
+     * 現在表示中の有効な候補だけを取得する。
      *
-     * @param fromSymbols 表示順位順のAND成立通貨ペア名を格納する配列。
+     * @param fromSymbols 表示順位順の表示中の通貨ペア名を格納する配列。
      * @return 取得した通貨ペア数。連携無効や未生成の場合は0。
      */
     int getDisplayedReadySymbols(string &fromSymbols[]) const {
@@ -690,7 +443,7 @@ public:
         for (int i = 0; i < ArraySize(this.displayedSymbols); i++) {
             string symbolName = "";
             if (!this.displayedReady[i]
-                    || !this.getClickedSymbol(this.getCellObjectName(i, 1), symbolName)) {
+                    || !this.getClickedSymbol(this.getCellObjectName(i, 0), symbolName)) {
                 continue;
             }
 
@@ -708,10 +461,10 @@ public:
     }
 
     /**
-     * READY強調のON/OFF設定をボタン表示へ反映する。取得待ちでも設定を保持する。
+     * 候補強調のON/OFF設定をボタン表示へ反映する。取得待ちでも設定を保持する。
      * 手動選択している候補行の背景は変更しない。
      *
-     * @param fromEnabled READY強調モードが有効な場合true。
+     * @param fromEnabled 候補強調モードが有効な場合true。
      */
     void setReadyHighlightEnabled(const bool fromEnabled) {
         if (this.readyHighlightEnabled == fromEnabled) {
@@ -828,26 +581,20 @@ private:
     /** 表示行ごとの有効な通貨ペア名。空行は空文字列。 */
     string displayedSymbols[];
 
-    /** 表示行ごとのAND成立状態。空行や未成立はfalse。 */
+    /** 表示行が有効な候補の場合true。 */
     bool displayedReady[];
 
     /** 表示行ごとの候補方向。追跡キーの通貨ペア名と組み合わせて使う。 */
     bool displayedBuy[];
 
-    /** NEW期限の確認、またはNEWセルの再反映が必要な行。 */
-    bool displayedNewPending[];
+    /** 新規表示中の候補区分。通常色に戻した行は0。 */
+    int displayedNewGroup[];
 
-    /** 表示行ごとのNEWを付ける前のAND判定文字列。 */
-    string displayedAndTexts[];
-
-    /** 表示行ごとのAND判定文字色。反映失敗時も期待値を保持する。 */
-    color displayedAndColors[];
-
-    /** NEW期限の確認または再反映が必要な表示行がある場合true。 */
+    /** NEW期限の確認が必要な表示行がある場合true。 */
     bool hasNewMarkers;
 
-    /** 保存用設定・実効モードと、全候補のモード別AND成立変化を保持する。 */
-    CurrencyStrengthEntryEmaState emaState;
+    /** H1・M15・M5・M1の順に全ペアの候補成立を追跡する。 */
+    CurrencyStrengthEntryAndTracker trackers[4];
 
     /** 表示行ごとのGMO対象状態。空行や対象外はfalse。 */
     bool displayedGmo[];
@@ -873,29 +620,20 @@ private:
     /** メールと共通のGMO対象判定に使用する通貨ペア定義。 */
     SymbolNameInfoAll gmoSymbolNameInfoAll;
 
-    /** READY強調のON設定。取得待ち中も保持する。 */
+    /** 候補強調のON設定。 */
     bool readyHighlightEnabled;
 
-    /** AND成立候補だけを表示する場合true。 */
-    bool andOnly;
+    /** 全てが0、全足一致・H1のみ・M1のみが順に1～3。 */
+    int frameFilter;
 
-    /** 過去3時間の方向継続候補だけを表示する場合true。 */
+    /** GMO対象ペアだけを表示する場合true。 */
+    bool gmoOnly;
+
+    /** 過去3時間の継続率を参考表示する場合true。 */
     bool continuationMode;
 
-    /** 履歴取得失敗などの補助状態。正常時は空文字列。 */
+    /** 継続履歴の取得状態。 */
     string continuationStatus;
-
-    /** 直近増減方向による追加絞り込みの対象期間。 */
-    CurrencyStrengthEntryGapMode gapMode;
-
-    /** 増減履歴の取得失敗などの補助状態。正常時は空文字列。 */
-    string gapStatus;
-
-    /** 幅計測済みの件数行の全文。 */
-    string summarySource;
-
-    /** モードボタンの手前に収めた件数行の文字列。 */
-    string summaryDisplay;
 
     /** 選択中の通貨ペア名。表示順位の圏外でも保持する。 */
     string selectedSymbol;
@@ -986,9 +724,7 @@ private:
         if (ArrayResize(this.displayedSymbols, this.maximumCount) != this.maximumCount
                 || ArrayResize(this.displayedReady, this.maximumCount) != this.maximumCount
                 || ArrayResize(this.displayedBuy, this.maximumCount) != this.maximumCount
-                || ArrayResize(this.displayedNewPending, this.maximumCount) != this.maximumCount
-                || ArrayResize(this.displayedAndTexts, this.maximumCount) != this.maximumCount
-                || ArrayResize(this.displayedAndColors, this.maximumCount) != this.maximumCount
+                || ArrayResize(this.displayedNewGroup, this.maximumCount) != this.maximumCount
                 || ArrayResize(this.displayedGmo, this.maximumCount) != this.maximumCount
                 || ArrayResize(this.clearedRows, this.maximumCount) != this.maximumCount
                 || ArrayResize(this.displayedGmoTooltips, this.maximumCount) != this.maximumCount
@@ -1054,36 +790,29 @@ private:
             5,
             this.titleFontSize,
             this.titleColor,
-            "売買候補一覧"
+            "売買候補一覧   EMA200 H4・H1一致"
         )) {
             this.destroyObjects();
 
             return false;
         }
 
-        if (!this.createReadyButton() || !this.createFilterButton()
-                || !this.createEmaModeButton() || !this.createContinuationModeButton()
-                || !this.createLongMediumGapButton()) {
+        if (!this.createButton("ReadyButton", 320, 3, 166)) {
             this.destroyObjects();
 
             return false;
         }
 
-        if (!this.createLabel(
-            this.objectPrefix + "Summary",
-            14,
-            35,
-            this.bodyFontSize,
-            this.headerColor,
-            "集計待ち"
-        ) || !this.createLabel(
-            this.objectPrefix + "LongMediumGapSummary",
-            14,
-            58,
-            this.bodyFontSize,
-            this.headerColor,
-            "増減（両方）：集計待ち"
-        )) {
+        for (int i = 0; i < 6; i++) {
+            if (!this.createButton("Filter" + IntegerToString(i), 14 + i * 79, 32, 75)) {
+                this.destroyObjects();
+
+                return false;
+            }
+        }
+
+        if (!this.createLabel(this.objectPrefix + "Summary", 14, 59, this.bodyFontSize,
+                this.headerColor, "集計待ち")) {
             this.destroyObjects();
 
             return false;
@@ -1103,12 +832,9 @@ private:
                 return false;
             }
 
-            if (i >= 3 && i <= 5) {
-                ObjectSetString(this.chartId, this.getHeaderObjectName(i),
-                    OBJPROP_TOOLTIP, this.getContinuationHeaderTooltip(i));
-            } else if (i == 7 || i == 8) {
-                ObjectSetString(this.chartId, this.getHeaderObjectName(i),
-                    OBJPROP_TOOLTIP, this.getHeaderText(i) + " EMA200の確定足判定");
+            if (i == 4) {
+                ObjectSetString(this.chartId, this.getHeaderObjectName(i), OBJPROP_TOOLTIP,
+                    "全足はH1・M15・M5・M1。候補にカーソルを合わせると判定の内訳を表示します。");
             }
         }
 
@@ -1168,7 +894,7 @@ private:
 
             if (!this.createLabel(
                 this.getGmoObjectName(i),
-                this.getColumnLeftOffset(1) + 60,
+                this.getColumnLeftOffset(0) + 66,
                 rowYDistance,
                 this.bodyFontSize,
                 this.headerColor,
@@ -1196,26 +922,26 @@ private:
         }
 
         if (!this.createLabel(
-            this.objectPrefix + "Description",
+            this.objectPrefix + "GroupCounts",
             14,
             footerYDistance,
             this.bodyFontSize,
-            this.mutedColor,
-            "READY：方向一致＋各期間(差4以上or端) ／ WATCH：未達"
+            this.normalColor,
+            " "
         ) || !this.createLabel(
             this.objectPrefix + "ReadyHint",
             14,
             footerYDistance + 19,
             this.bodyFontSize,
             this.mutedColor,
-            " "
+            "全足＝H1・M15・M5・M1    金色＝新規60秒    [G]＝GMO"
         ) || !this.createLabel(
             this.objectPrefix + "WatchHint",
             14,
             footerYDistance + 2 * 19,
             this.bodyFontSize,
             this.mutedColor,
-            "EMA200は確定足 ／ NONE：方向なし ／ —：取得待ち ／ [G]：GMO対象"
+            "候補にマウスを合わせて内訳を確認。エントリーはZigZagElliotで"
         )) {
             this.destroyObjects();
 
@@ -1223,270 +949,26 @@ private:
         }
 
         this.created = true;
-        this.updateEmaModeButton();
         this.updateReadyButton();
-        this.updateFilterButton();
-        this.updateContinuationModeButton();
-        this.updateLongMediumGapButton();
-        this.updateContinuationHeaders();
+        this.updateFilterButtons();
 
         return true;
     }
 
     /**
-     * 追加件数行の右側へ増減対象の切替ボタンを生成する。
-     *
-     * @return ボタンを生成できた場合true。
+     * 操作ボタンを指定位置に生成する。
      */
-    bool createLongMediumGapButton() {
-        string objectName = this.objectPrefix + "LongMediumGapButton";
-        if (!ObjectCreate(this.chartId, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return false;
-        }
-
-        return ObjectSetInteger(this.chartId, objectName, OBJPROP_CORNER, this.corner)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + this.panelWidth - 188)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + 54)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, 176)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, 20)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, this.bodyFontSize)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, this.borderColor)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTED, false)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_ZORDER, 3)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false)
-            && ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-    }
-
-    /**
-     * 選択中の増減対象を表示する短い名前を返す。
-     *
-     * @return OFF、長中期、中短期または両方。
-     */
-    string getGapModeLabel() const {
-        if (this.gapMode == currencyStrengthEntryGapLongMedium) {
-            return "長中期";
-        }
-
-        if (this.gapMode == currencyStrengthEntryGapMediumShort) {
-            return "中短期";
-        }
-
-        if (this.gapMode == currencyStrengthEntryGapBoth) {
-            return "両方";
-        }
-
-        return "OFF";
-    }
-
-    /**
-     * 選択期間の増減判定規則と取得状態を説明する。
-     *
-     * @return ボタンと件数行に共通の説明。
-     */
-    string getLongMediumGapTooltip() const {
-        string tooltip = "増減対象：" + this.getGapModeLabel()
-            + "\nクリックで OFF → 長中期 → 中短期 → 両方 → OFF。OFFで追加絞り込みを解除。"
-            + "\n選択した期間の直近増減が候補方向に合う場合だけ表示。両方は長中期・中短期の両条件が必要です。"
-            + "\n順位差＝決済通貨順位－基軸通貨順位。BUYは正の順位差かつ直近増加、SELLは負の順位差かつ直近減少。"
-            + "\nM5単位で判定し、横ばいは各期間で最後に増減した方向を引き継ぎます。"
-            + "\n選択期間に履歴未取得・欠損・方向不明があれば除外します。READY・AND成立・EMA自動補完とNEW追跡は変更しません。";
-        if (this.isGapEnabled() && this.gapStatus != "") {
-            tooltip += "\n" + this.gapStatus;
-        }
-
-        return tooltip;
-    }
-
-    /**
-     * 増減対象の表示設定だけをボタンへ反映する。
-     */
-    void updateLongMediumGapButton() {
-        if (!this.created) {
-            return;
-        }
-
-        string text = "増減：" + this.getGapModeLabel();
-        color textColor = this.normalColor;
-        color backgroundColor = C'35,35,35';
-        if (this.isGapEnabled()) {
-            textColor = clrBlack;
-            backgroundColor = clrGold;
-        }
-
-        string objectName = this.objectPrefix + "LongMediumGapButton";
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, text);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP, this.getLongMediumGapTooltip());
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, textColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, backgroundColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-    }
-
-    /**
-     * 既存の表示条件を通過した候補に対する増減判定件数を表示する。
-     *
-     * @param fromRankingReady 通貨順位が集計済みの場合true。
-     * @param fromPassedCount 増減条件を通過した候補数。
-     * @param fromTargetCount 継続・AND条件を適用後の候補数。
-     * @param fromUnknownCount 対象候補中、選択期間の増減方向が不明な候補数。
-     */
-    void updateLongMediumGapSummary(const bool fromRankingReady, const int fromPassedCount,
-            const int fromTargetCount, const int fromUnknownCount) {
-        if (!this.created) {
-            return;
-        }
-
-        string text = "増減：OFF（追加絞り込みなし）";
-        color textColor = this.mutedColor;
-        string tooltip = this.getLongMediumGapTooltip();
-        if (this.isGapEnabled()) {
-            text = "増減（" + this.getGapModeLabel() + "）：集計待ち";
-            textColor = this.warningColor;
-            if (fromRankingReady) {
-                text = StringFormat("%s：通過%d/対象%d・不明%d",
-                    this.getGapModeLabel(), fromPassedCount, fromTargetCount, fromUnknownCount);
-                textColor = this.headerColor;
-                if (fromTargetCount > 0 && fromPassedCount == 0) {
-                    textColor = this.warningColor;
-                }
-
-                tooltip += StringFormat("\n対象%d＝継続・AND条件を適用後、表示上限前。通過%d、不明%d、不一致%d。",
-                    fromTargetCount, fromPassedCount, fromUnknownCount,
-                    fromTargetCount - fromPassedCount - fromUnknownCount);
-                if (fromTargetCount == 0) {
-                    tooltip += "\n追加絞り込み前の候補が0件です。";
-                }
-            }
-        }
-
-        string objectName = this.objectPrefix + "LongMediumGapSummary";
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, text);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP, tooltip);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, textColor);
-    }
-
-    /**
-     * 件数行の右端へ通常・継続3hの切替ボタンを生成する。
-     */
-    bool createContinuationModeButton() {
-        string objectName = this.objectPrefix + "TrendButton";
-        if (!ObjectCreate(this.chartId, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return false;
-        }
-
-        return ObjectSetInteger(this.chartId, objectName, OBJPROP_CORNER, this.corner)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + this.panelWidth - 104)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + 31)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, 92)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, 20)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, this.bodyFontSize)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, this.borderColor)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_BACK, false)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTABLE, false)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTED, false)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_HIDDEN, true)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_ZORDER, 3)
-            && ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false)
-            && ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-    }
-
-    /**
-     * 履歴条件の表示モードだけをボタンへ反映する。
-     */
-    void updateContinuationModeButton() {
-        if (!this.created) {
-            return;
-        }
-
-        string text = "通常";
-        color textColor = this.normalColor;
-        color backgroundColor = C'35,35,35';
-        if (this.continuationMode) {
-            text = "継続3h";
-            textColor = clrBlack;
-            backgroundColor = clrGold;
-        }
-
-        string tooltip = "クリックして通常／継続3hを切替。継続は直近M5 36本の方向維持80%以上＋直近30分以上連続。"
-            + "\n全36本の取得が必要。維持率は勝率ではありません。AND絞り込みとEMA判定は引き続き適用します。";
-        if (this.continuationMode && this.continuationStatus != "") {
-            tooltip += "\n" + this.continuationStatus;
-        }
-
-        string objectName = this.objectPrefix + "TrendButton";
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, text);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP, tooltip);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, textColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, backgroundColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-    }
-
-    /**
-     * 履歴表示の3列と下部説明だけを切り替える。
-     */
-    void updateContinuationHeaders() {
-        if (!this.created) {
-            return;
-        }
-
-        for (int i = 3; i <= 5; i++) {
-            ObjectSetString(this.chartId, this.getHeaderObjectName(i), OBJPROP_TEXT, this.getHeaderText(i));
-            ObjectSetString(this.chartId, this.getHeaderObjectName(i), OBJPROP_TOOLTIP,
-                this.getContinuationHeaderTooltip(i));
-        }
-
-        string description = "READY：方向一致＋各期間(差4以上or端) ／ WATCH：未達";
-        string watchHint = "EMA200は確定足 ／ NONE：方向なし ／ —：取得待ち ／ [G]：GMO対象";
-        if (this.continuationMode) {
-            description = "継続3h：方向維持80%以上＋直近30分連続（M5全36本が必要）";
-            watchHint = "維持率は勝率ではありません ／ 順位・補完状況・差の平均はツールチップ";
-        }
-
-        ObjectSetString(this.chartId, this.objectPrefix + "Description", OBJPROP_TEXT, description);
-        ObjectSetString(this.chartId, this.objectPrefix + "WatchHint", OBJPROP_TEXT, watchHint);
-    }
-
-    /**
-     * 通常順位と継続条件の列説明を返す。
-     */
-    string getContinuationHeaderTooltip(const int fromColumnIndex) {
-        if (!this.continuationMode) {
-            if (fromColumnIndex == 5) {
-                return "長中期と中短期の小さい絶対順位差／絶対順位差合計";
-            }
-
-            return "基軸通貨順位/決済通貨順位(符号付き順位差)";
-        }
-
-        if (fromColumnIndex == 3) {
-            return "直近3時間のM5 36本中、長中期・中短期が候補方向に一致した割合。全36本取得・29本以上一致が条件。勝率ではありません。";
-        }
-
-        if (fromColumnIndex == 4) {
-            return "直近から候補方向を連続して維持した時間。30分以上が条件、表示上限は3時間です。";
-        }
-
-        return "候補方向に換算した中短期順位差の直近30分平均と、その前30分平均を比較。+0.5以上は拡大、-0.5以下は縮小、それ以外は横ばい。";
-    }
-
-    /**
-     * タイトル右側へAND強調モードを切り替えるボタンを生成する。
-     *
-     * @return ボタンを生成できた場合true。
-     */
-    bool createReadyButton() {
-        string objectName = this.objectPrefix + "ReadyButton";
+    bool createButton(const string fromName, const int fromLeft, const int fromTop, const int fromWidth) {
+        string objectName = this.objectPrefix + fromName;
         if (!ObjectCreate(this.chartId, objectName, OBJ_BUTTON, 0, 0, 0)) {
             return false;
         }
 
         ObjectSetInteger(this.chartId, objectName, OBJPROP_CORNER, this.corner);
         ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE,
-            this.xDistance + this.panelWidth - 204);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + 3);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, 192);
+            this.xDistance + fromLeft);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + fromTop);
+        ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, fromWidth);
         ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, 20);
         ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, this.bodyFontSize);
         ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, this.borderColor);
@@ -1502,190 +984,40 @@ private:
     }
 
     /**
-     * 全候補とAND成立候補の表示を切り替えるボタンを生成する。
-     *
-     * @return ボタンを生成できた場合true。
+     * 候補区分は単一選択、GMO絞り込み・3時間の参考表示は個別に切り替える。
      */
-    bool createFilterButton() {
-        string objectName = this.objectPrefix + "FilterButton";
-        if (!ObjectCreate(this.chartId, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_CORNER, this.corner);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE,
-            this.xDistance + this.panelWidth - 352);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + 3);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, 140);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, 20);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, this.bodyFontSize);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, this.borderColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_ZORDER, 3);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-        ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-
-        return true;
-    }
-
-    /**
-     * AND判定に使用するEMA200時間足の切り替えボタンを生成する。
-     *
-     * @return ボタンを生成できた場合true。
-     */
-    bool createEmaModeButton() {
-        string objectName = this.objectPrefix + "EmaModeButton";
-        if (!ObjectCreate(this.chartId, objectName, OBJ_BUTTON, 0, 0, 0)) {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_CORNER, this.corner);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XDISTANCE, this.xDistance + 132);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YDISTANCE, this.yDistance + 3);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_XSIZE, 136);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_YSIZE, 20);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_FONTSIZE, this.bodyFontSize);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BORDER_COLOR, this.borderColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BACK, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTABLE, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_SELECTED, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_HIDDEN, true);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_ZORDER, 3);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, this.normalColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, C'35,35,35');
-        ObjectSetString(this.chartId, objectName, OBJPROP_FONT, this.fontName);
-
-        return true;
-    }
-
-    /**
-     * 実際にAND判定へ適用しているEMA200時間足を短い表示名へ変換する。
-     *
-     * @return H1、M1、H1＋M1のいずれか。
-     */
-    string getEmaModeLabel() const {
-        if (this.emaState.getEffectiveMode() == currencyStrengthEntryEmaM1) {
-            return "M1";
-        }
-
-        if (this.emaState.getEffectiveMode() == currencyStrengthEntryEmaH1AndM1) {
-            return "H1＋M1";
-        }
-
-        return "H1";
-    }
-
-    /**
-     * EMA200の設定と、自動補完または切替保留の理由を説明する。
-     *
-     * @return 実際の判定モードと選択理由を含む説明。
-     */
-    string getEmaSelectionTooltip() const {
-        string tooltip = "適用：" + this.getEmaModeLabel();
-        if (Util::isStrategyTester()
-                || this.emaState.getConfiguredMode() != currencyStrengthEntryEmaH1AndM1) {
-            if (this.emaState.isDisplayPending()) {
-                tooltip += "\n取得待ち：必要な順位・EMAの取得が揃っていません";
+    void updateFilterButtons() {
+        string labels[] = {"全て", "全足一致", "H1のみ", "M1のみ", "GMO", "継続3h"};
+        string hints[] = {
+            "全足・H1のみ・M1のみの候補を表示します",
+            "長中期と中短期の両方がEMA200方向と一致したペアを表示します",
+            "長中期だけがEMA200方向と一致したペアを表示します",
+            "中短期だけがEMA200方向と一致したペアを表示します",
+            "GMO対象の通貨ペアだけを表示します",
+            "過去3時間の方向維持率を参考表示します。候補の絞り込みには使いません。"
+        };
+        for (int i = 0; i < ArraySize(labels); i++) {
+            string name = this.objectPrefix + "Filter" + IntegerToString(i);
+            bool active = i == this.frameFilter || (i == 4 && this.gmoOnly) || (i == 5 && this.continuationMode);
+            color background = C'35,35,35';
+            color foreground = this.normalColor;
+            if (active) {
+                background = this.headerBackgroundColor;
+                foreground = this.warningColor;
             }
 
-            return tooltip;
+            ObjectSetString(this.chartId, name, OBJPROP_TEXT, labels[i]);
+            ObjectSetString(this.chartId, name, OBJPROP_TOOLTIP, hints[i]);
+            ObjectSetInteger(this.chartId, name, OBJPROP_COLOR, foreground);
+            ObjectSetInteger(this.chartId, name, OBJPROP_BGCOLOR, background);
+            ObjectSetInteger(this.chartId, name, OBJPROP_STATE, false);
         }
 
-        tooltip = "設定：H1＋M1優先\n" + tooltip;
-        if (this.emaState.isSelectionPending()) {
-            tooltip += "\n取得待ち：H1＋M1成立0件を確認できないため、自動切替を保留します";
-        } else if (this.emaState.isAutoFallback()) {
-            tooltip += "（自動）\nH1＋M1成立が0件のため、M1成立候補を表示します";
-        } else {
-            tooltip += "\nH1＋M1成立を優先し、0件のときだけM1成立候補を表示します";
-        }
-
-        tooltip += "\n表示上限・絞り込み前の全候補で判定し、H1＋M1成立が戻れば自動で復帰します"
-            + "\nM1補完中も通貨強弱READYは必須です。H1の逆向き・NONEは許可します";
-
-        return tooltip;
+        ObjectSetString(this.chartId, this.getHeaderObjectName(5), OBJPROP_TEXT, this.getHeaderText(5));
     }
 
     /**
-     * EMA200モードボタンとAND成立条件の説明を更新する。
-     */
-    void updateEmaModeButton() {
-        if (!this.created) {
-            return;
-        }
-
-        string objectName = this.objectPrefix + "EmaModeButton";
-        string modeLabel = this.getEmaModeLabel();
-        string buttonLabel = modeLabel + " 固定";
-        color textColor = clrWhite;
-        color backgroundColor = C'32,60,96';
-        if (this.emaState.isDisplayPending()) {
-            buttonLabel = modeLabel + " 待機";
-            backgroundColor = C'72,72,72';
-        } else if (this.emaState.isAutoFallback()) {
-            buttonLabel = "M1 補完中";
-            textColor = clrBlack;
-            backgroundColor = clrOrange;
-        } else if (!Util::isStrategyTester()
-                && this.emaState.getConfiguredMode() == currencyStrengthEntryEmaH1AndM1) {
-            buttonLabel = "H1＋M1 優先";
-            backgroundColor = C'24,88,48';
-        }
-
-        string tooltip = "EMA200判定：クリックで H1 → M1 → H1＋M1 の順に切り替えます"
-            + "\n" + this.getEmaSelectionTooltip()
-            + "\nAND成立：READY＋適用中の時間足のEMA200が候補方向と一致"
-            + "\nH1は通貨強弱の集計時点、M1は最新確定足で判定します"
-            + "\nNEW：未成立から成立への変化を検出してから60秒間"
-            + "\n条件ごとに成立を追跡し、自動切替だけではNEWを付けません"
-            + "\n初回観測・取得復旧・手動モード切替後の基準状態にはNEWを付けません";
-        if (Util::isStrategyTester()) {
-            tooltip += "\nテスターでは下位足参照制限への対応のためM1は取得対象外です";
-        }
-
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, buttonLabel);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP, tooltip);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, textColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, backgroundColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-        ObjectSetString(this.chartId, this.objectPrefix + "ReadyHint", OBJPROP_TEXT,
-            "AND成立：READY＋" + modeLabel + " EMA200が候補方向と一致 ／ NEW：60秒");
-    }
-
-    /**
-     * 絞り込みボタンへ現在の表示対象を反映する。
-     */
-    void updateFilterButton() {
-        if (!this.created) {
-            return;
-        }
-
-        string objectName = this.objectPrefix + "FilterButton";
-        string buttonText = "表示：全候補";
-        color textColor = this.normalColor;
-        color backgroundColor = C'35,35,35';
-        if (this.andOnly) {
-            buttonText = "AND成立のみ";
-            textColor = this.warningColor;
-            backgroundColor = C'58,62,42';
-        }
-
-        ObjectSetString(this.chartId, objectName, OBJPROP_TEXT, buttonText);
-        ObjectSetString(this.chartId, objectName, OBJPROP_TOOLTIP,
-            "全候補／READYかつ" + this.getEmaModeLabel()
-                + " EMA200が候補方向と一致する候補を切り替えます"
-                + "\n" + this.getEmaSelectionTooltip());
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_COLOR, textColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_BGCOLOR, backgroundColor);
-        ObjectSetInteger(this.chartId, objectName, OBJPROP_STATE, false);
-    }
-
-    /**
-     * AND強調ボタンの状態表示と操作可否を更新する。
+     * 候補強調ボタンの状態表示と操作可否を更新する。
      */
     void updateReadyButton() {
         if (!this.created) {
@@ -1693,22 +1025,21 @@ private:
         }
 
         string objectName = this.objectPrefix + "ReadyButton";
-        string buttonText = "AND強調：OFF";
+        string buttonText = "候補強調：OFF";
         string tooltip = "\n";
         color textColor = this.mutedColor;
         color backgroundColor = C'35,35,35';
         if (this.pairSelectionEnabled) {
             textColor = this.normalColor;
-            tooltip = "表示中のAND成立候補に含まれる通貨を比較パネルで強調します"
-                + "\n" + this.getEmaSelectionTooltip();
+            tooltip = "表示中の候補ペアに含まれる通貨を比較パネルで強調します";
         }
 
         if (this.readyHighlightEnabled) {
-            buttonText = "AND強調：ON";
+            buttonText = "候補強調：ON";
             textColor = this.warningColor;
             backgroundColor = C'58,62,42';
             if (!this.pairSelectionEnabled) {
-                buttonText = "AND強調：ON(待機)";
+                buttonText = "候補強調：ON(待機)";
                 tooltip = "ON設定を保持しています。データ復旧後に強調を再開します。クリックでOFF。";
             }
         }
@@ -1721,199 +1052,140 @@ private:
     }
 
     /**
-     * 件数行へ表示する実効EMAモードと、補完または取得待ちの理由をまとめる。
-     *
-     * @param fromAndCount 現在の実効モードで成立する全候補の件数。
-     * @return 判定モードと成立件数。未取得は0件と表示しない。
+     * テスターでは再生中のサーバー時刻を使う。
      */
-    string getEmaSummary(const int fromAndCount) const {
-        string modeLabel = this.getEmaModeLabel();
-        if (this.emaState.isDisplayPending()) {
-            if (this.emaState.isSelectionPending() && this.emaState.isAutoFallback()) {
-                return "H1＋M1：取得待ち → M1維持";
-            }
-
-            return modeLabel + "：取得待ち";
+    ulong markerTime() {
+        if (Util::isStrategyTester()) {
+            return (ulong)TimeCurrent() * 1000;
         }
 
-        if (this.emaState.isAutoFallback()) {
-            return StringFormat("H1＋M1：0件 → M1補完：%d件", fromAndCount);
-        }
-
-        if (!Util::isStrategyTester()
-                && this.emaState.getConfiguredMode() == currencyStrengthEntryEmaH1AndM1) {
-            return StringFormat("H1＋M1優先：%d件", fromAndCount);
-        }
-
-        return modeLabel + StringFormat("固定：%d件", fromAndCount);
+        return GetTickCount64();
     }
 
     /**
-     * 表示用インデックスだけを維持率、連続時間の降順にする。同値は元の候補順を保つ。
-     * 継続候補は全36本が有効なため、維持率は一致本数で比較できる。
+     * 取得待ち中は両方向を不明にする。再取得やフィルタ変更でNEWを作らない。
      */
-    void sortContinuationOrder(CurrencyStrengthEntryCandidateList *fromList,
-            int &fromOrder[], const int fromCount) {
-        for (int i = 1; i < fromCount; i++) {
-            int currentIndex = fromOrder[i];
-            CurrencyStrengthEntryCandidate current;
-            if (!fromList.get(currentIndex, current)) {
-                continue;
-            }
-
-            int position = i - 1;
-            while (position >= 0) {
-                CurrencyStrengthEntryCandidate previous;
-                if (!fromList.get(fromOrder[position], previous)) {
-                    break;
-                }
-
-                if (previous.continuation.matchedCount > current.continuation.matchedCount
-                        || (previous.continuation.matchedCount == current.continuation.matchedCount
-                            && previous.continuation.consecutiveSeconds >= current.continuation.consecutiveSeconds)) {
-                    break;
-                }
-
-                fromOrder[position + 1] = fromOrder[position];
-                position--;
-            }
-
-            fromOrder[position + 1] = currentIndex;
+    void trackCandidate(CurrencyStrengthEntryCandidate &fromCandidate, const datetime fromTime, const ulong fromNowMs) {
+        ENUM_TIMEFRAMES frames[] = {PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
+        for (int i = 0; i < 4; i++) {
+            bool known = fromCandidate.hasFrameData(frames[i]);
+            bool matched = (fromCandidate.frameMask & (1 << i)) != 0;
+            this.trackers[i].observeResult(fromCandidate.symbolName, true, known,
+                matched && fromCandidate.isBuy, fromTime, fromNowMs);
+            this.trackers[i].observeResult(fromCandidate.symbolName, false, known,
+                matched && !fromCandidate.isBuy, fromTime, fromNowMs);
         }
     }
 
     /**
-     * 件数行が変わったときだけ幅を測り、右端のモードボタンと重ならないよう省略する。
+     * 表示件数と、GMO絞り込み後・区分選択前の内訳を表示する。
      */
-    string fitSummary(const string fromText) {
-        if (this.summarySource == fromText) {
-            return this.summaryDisplay;
-        }
-
-        string result = fromText;
-        uint width = 0;
-        uint height = 0;
-        uint maximumWidth = (uint)MathMax(1, this.panelWidth - 132);
-        if (!TextSetFont(this.fontName, -10 * this.bodyFontSize)
-                || !TextGetSize(fromText, width, height)) {
-            if (StringLen(fromText) > 34) {
-                result = StringSubstr(fromText, 0, 34) + "…";
-            }
-        } else if (width > maximumWidth) {
-            int lower = 0;
-            int upper = StringLen(fromText);
-            while (lower < upper) {
-                int middle = (lower + upper + 1) / 2;
-                string candidate = StringSubstr(fromText, 0, middle) + "…";
-                if (TextGetSize(candidate, width, height) && width <= maximumWidth) {
-                    lower = middle;
-                } else {
-                    upper = middle - 1;
-                }
-            }
-
-            result = StringSubstr(fromText, 0, lower) + "…";
-        }
-
-        this.summarySource = fromText;
-        this.summaryDisplay = result;
-
-        return result;
+    void updateSummary(const string fromText, const string fromCounts = " ") {
+        ObjectSetString(this.chartId, this.objectPrefix + "Summary", OBJPROP_TEXT, fromText);
+        ObjectSetString(this.chartId, this.objectPrefix + "GroupCounts", OBJPROP_TEXT, fromCounts);
     }
 
     /**
-     * 日本語タイトルと、候補条件・件数・集計状態を更新する。
-     *
-     * @param fromCandidateList 候補一覧。
-     * @param fromAndCount 全候補中のAND成立件数。
-     * @param fromVisibleCount 現在の表示件数。
-     * @param fromContinuationCount AND絞り込み前の継続条件成立件数。
-     * @param fromInsufficientCount 継続履歴を36本取得できていない候補数。
+     * 確定済みの時間足判定を重複しない表示区分へ変換する。
+     * 下位ビットからH1・M15・M5・M1。0は表示対象外。
      */
-    void updateTitle(
-        CurrencyStrengthEntryCandidateList *fromCandidateList,
-        const int fromAndCount,
-        const int fromVisibleCount,
-        const int fromContinuationCount,
-        const int fromInsufficientCount
-    ) {
-        string summaryText = StringFormat(
-            "集計待ち：%d/%dペア",
-            fromCandidateList.getValidPairCount(),
-            fromCandidateList.getExpectedPairCount()
-        );
-        color displayColor = this.warningColor;
-
-        if (fromCandidateList.isRankingReady()) {
-            if (this.continuationMode) {
-                summaryText = StringFormat("継続3h 候補%d / 表示%d / データ不足%d",
-                    fromContinuationCount, fromVisibleCount, fromInsufficientCount);
-            } else {
-                summaryText = StringFormat(
-                    "候補差%d以上(端可)｜候補%d・表示%d｜",
-                    fromCandidateList.getMinimumRankDifference(),
-                    fromCandidateList.size(),
-                    fromVisibleCount
-                ) + this.getEmaSummary(fromAndCount);
-            }
-
-            displayColor = this.headerColor;
-            if (this.emaState.isDisplayPending()) {
-                displayColor = this.warningColor;
-            } else if (this.emaState.isAutoFallback()) {
-                displayColor = clrOrange;
-            }
+    int getCandidateGroup(const int fromMask) {
+        if (fromMask == 15) {
+            return 1;
         }
 
-        string summaryTooltip = summaryText;
-        if (this.continuationMode) {
-            summaryTooltip += "\n候補数は継続条件を満たす件数、表示数はAND・選択期間の増減条件と表示上限を適用後の件数です。"
-                + "\n" + this.getEmaSummary(fromAndCount);
-            if (this.continuationStatus != "") {
-                summaryText = "継続3h " + this.continuationStatus;
-                summaryTooltip = summaryText + "\n" + summaryTooltip;
-                displayColor = this.warningColor;
-            }
+        if (fromMask == 1) {
+            return 2;
         }
 
-        ObjectSetString(
-            this.chartId,
-            this.objectPrefix + "Title",
-            OBJPROP_TEXT,
-            "売買候補一覧"
-        );
-        ObjectSetString(
-            this.chartId,
-            this.objectPrefix + "Summary",
-            OBJPROP_TEXT,
-            this.fitSummary(summaryText)
-        );
-        ObjectSetInteger(
-            this.chartId,
-            this.objectPrefix + "Summary",
-            OBJPROP_COLOR,
-            displayColor
-        );
-        ObjectSetString(this.chartId, this.objectPrefix + "Summary", OBJPROP_TOOLTIP, summaryTooltip);
+        if (fromMask == 8) {
+            return 3;
+        }
+
+        return 0;
     }
 
     /**
-     * 候補1件分を表示する。
-     *
-     * @param fromRowIndex 表示行番号。
-     * @param fromCandidate 表示対象候補。
-     * @param fromServerTime 今回の表示サーバー時刻。
-     * @param fromNowMs NEW表示期限に使用するミリ秒時刻。
+     * 候補一覧と順位比較で同じ表示区分を選択する。
+     */
+    bool matchesGroup(const int fromGroup) {
+        return fromGroup != 0 && (this.frameFilter == 0 || this.frameFilter == fromGroup);
+    }
+
+    /**
+     * 候補欄の短い表示名を取得する。
+     */
+    string getGroupLabel(const int fromGroup) {
+        string labels[] = {" ", "全足", "H1のみ", "M1のみ"};
+
+        return labels[fromGroup];
+    }
+
+    /**
+     * 両期間が一致した候補を黄緑で区別する。
+     */
+    color getGroupColor(const int fromGroup) {
+        if (fromGroup == 1) {
+            return clrGreenYellow;
+        }
+
+        return clrWhite;
+    }
+
+    /**
+     * 表示方向で新規成立から60秒以内の時間足があるかを確認する。
+     */
+    bool hasNewFrame(const string fromSymbol, const bool fromIsBuy, const ulong fromNowMs) {
+        for (int i = 0; i < 4; i++) {
+            if (this.trackers[i].isNew(fromSymbol, fromIsBuy, fromNowMs)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 時間足ごとの候補判定と未取得を区別する。
+     */
+    string getFrameStatus(CurrencyStrengthEntryCandidate &fromCandidate,
+            const ENUM_TIMEFRAMES fromFrame, const int fromIndex) {
+        if (!fromCandidate.hasFrameData(fromFrame)) {
+            return "未取得";
+        }
+
+        if ((fromCandidate.frameMask & (1 << fromIndex)) != 0) {
+            return "一致";
+        }
+
+        return "不一致";
+    }
+
+    /**
+     * 確定足EMAの方向、通貨別の順位と各時間足の判定を候補欄にまとめる。
+     */
+    string getCandidateTooltip(CurrencyStrengthEntryCandidate &fromCandidate, const string fromSide,
+            const string fromLongRanks, const string fromShortRanks) {
+        return fromCandidate.symbolName + "   EMA200  H4 " + fromSide + " / H1 " + fromSide
+            + "\n" + fromLongRanks + "\n" + fromShortRanks
+            + "\nH1  " + this.getFrameStatus(fromCandidate, PERIOD_H1, 0)
+            + "    M15 " + this.getFrameStatus(fromCandidate, PERIOD_M15, 1)
+            + "\nM5  " + this.getFrameStatus(fromCandidate, PERIOD_M5, 2)
+            + "    M1  " + this.getFrameStatus(fromCandidate, PERIOD_M1, 3);
+    }
+
+    /**
+     * 共通の売買方向・順位差と候補区分を1行で表示する。
      */
     void drawRow(
         const int fromRowIndex,
         CurrencyStrengthEntryCandidate &fromCandidate,
-        const datetime fromServerTime,
+        const int fromGroup,
         const ulong fromNowMs
     ) {
         this.clearedRows[fromRowIndex] = false;
         this.displayedSymbols[fromRowIndex] = fromCandidate.symbolName;
-        this.displayedReady[fromRowIndex] = fromCandidate.isAndReady(this.emaState.getEffectiveMode());
+        this.displayedReady[fromRowIndex] = true;
         this.displayedBuy[fromRowIndex] = fromCandidate.isBuy;
         this.displayedGmo[fromRowIndex] =
             this.gmoSymbolNameInfoAll.isTarget(fromCandidate.symbolName);
@@ -1927,211 +1199,84 @@ private:
             OBJPROP_TEXT, gmoText);
 
         color directionColor = this.sellColor;
-
+        string sideText = "SELL";
         if (fromCandidate.isBuy) {
             directionColor = this.buyColor;
-        }
-
-        string sideText = "SELL";
-
-        if (fromCandidate.isBuy) {
             sideText = "BUY";
         }
 
-        string stateText = "WATCH";
-        color stateColor = this.warningColor;
+        this.setCell(fromRowIndex, 0, fromCandidate.symbolName, directionColor);
+        this.setCell(fromRowIndex, 1, sideText, directionColor);
+        this.setCellTooltip(fromRowIndex, 1, this.getH4EmaTooltip(fromCandidate)
+            + "\n" + this.getEmaTooltip(fromCandidate));
 
-        if (fromCandidate.isReady()) {
-            stateText = "READY";
-            stateColor = directionColor;
-        }
+        string longRanks = this.drawRank(fromRowIndex, 2, fromCandidate.baseLongMediumRank,
+            fromCandidate.quoteLongMediumRank);
+        string shortRanks = this.drawRank(fromRowIndex, 3, fromCandidate.baseMediumShortRank,
+            fromCandidate.quoteMediumShortRank);
 
-        this.setCell(
-            fromRowIndex,
-            0,
-            IntegerToString(fromRowIndex + 1),
-            this.mutedColor
-        );
-        this.setCell(
-            fromRowIndex,
-            1,
-            fromCandidate.symbolName,
-            directionColor
-        );
-        this.setCell(fromRowIndex, 2, sideText, directionColor);
-
-        if (this.continuationMode) {
-            this.drawContinuationCells(fromRowIndex, fromCandidate);
-        } else {
-            string longMediumText = this.formatRanks(
-                fromCandidate.baseLongMediumRank,
-                fromCandidate.quoteLongMediumRank,
-                fromCandidate.longMediumRankDifference
-            );
-            if (MathAbs(fromCandidate.longMediumRankDifference) < 4
-                    && fromCandidate.isLongMediumExtremeRankMatched()) {
-                longMediumText += "端";
-            }
-
-            this.setCell(fromRowIndex, 3, longMediumText, this.normalColor);
-            this.setCellTooltip(fromRowIndex, 3, this.getPeriodRankTooltip(fromCandidate, true));
-
-            string mediumShortText = this.formatRanks(
-                fromCandidate.baseMediumShortRank,
-                fromCandidate.quoteMediumShortRank,
-                fromCandidate.mediumShortRankDifference
-            );
-            if (MathAbs(fromCandidate.mediumShortRankDifference) < 4
-                    && fromCandidate.isMediumShortExtremeRankMatched()) {
-                mediumShortText += "端";
-            }
-
-            this.setCell(fromRowIndex, 4, mediumShortText, this.normalColor);
-            this.setCellTooltip(fromRowIndex, 4, this.getPeriodRankTooltip(fromCandidate, false));
-            this.setCell(
-                fromRowIndex,
-                5,
-                StringFormat("%d / %d", fromCandidate.minimumRankDifference,
-                    fromCandidate.totalRankDifference),
-                this.normalColor
-            );
-            this.setCellTooltip(fromRowIndex, 5, "長中期と中短期の小さい絶対順位差／絶対順位差合計");
-        }
-
-        this.setCell(fromRowIndex, 6, stateText, stateColor);
-
-        color emaColor = this.mutedColor;
-        if (fromCandidate.h1EmaAvailable) {
-            emaColor = this.warningColor;
-            if (fromCandidate.h1EmaIsBuy) {
-                emaColor = this.buyColor;
-            } else if (fromCandidate.h1EmaIsSell) {
-                emaColor = this.sellColor;
-            }
-        }
-
-        color m1EmaColor = this.mutedColor;
-        if (fromCandidate.m1EmaAvailable) {
-            m1EmaColor = this.warningColor;
-            if (fromCandidate.m1EmaIsBuy) {
-                m1EmaColor = this.buyColor;
-            } else if (fromCandidate.m1EmaIsSell) {
-                m1EmaColor = this.sellColor;
-            }
-        }
-
-        color andColor = this.mutedColor;
-        if (fromCandidate.isAndReady(this.emaState.getEffectiveMode())) {
-            andColor = directionColor;
-        } else if (fromCandidate.isReady()) {
-            andColor = this.warningColor;
-        }
-
-        this.setCell(fromRowIndex, 7, fromCandidate.getH1EmaLabel(), emaColor);
-        this.setCell(fromRowIndex, 8, fromCandidate.getM1EmaLabel(), m1EmaColor);
-        string andText = fromCandidate.getAndStatusLabel(this.emaState.getEffectiveMode());
-        this.displayedAndTexts[fromRowIndex] = andText;
-        this.displayedAndColors[fromRowIndex] = andColor;
-        bool isNew = this.displayedReady[fromRowIndex]
-            && this.emaState.isNew(fromCandidate.symbolName, fromCandidate.isBuy, fromNowMs);
-        if (isNew) {
-            andText += " NEW";
-        }
-
-        int andCellIndex = fromRowIndex * this.getColumnCount() + 9;
-        bool hadNewMarker = this.displayedNewPending[fromRowIndex];
-        this.setCell(fromRowIndex, 9, andText, andColor);
-        this.displayedNewPending[fromRowIndex] = isNew
-            || (hadNewMarker && (this.displayedCellTexts[andCellIndex] != andText
-                || this.displayedCellColors[andCellIndex] != andColor));
-        if (this.displayedNewPending[fromRowIndex]) {
+        this.displayedNewGroup[fromRowIndex] = 0;
+        color shade = this.getGroupColor(fromGroup);
+        if (this.hasNewFrame(fromCandidate.symbolName, fromCandidate.isBuy, fromNowMs)) {
+            this.displayedNewGroup[fromRowIndex] = fromGroup;
             this.hasNewMarkers = true;
+            shade = this.warningColor;
         }
 
-        string h1EmaTooltip = this.getEmaTooltip(fromCandidate);
-        string m1EmaTooltip = this.getM1EmaTooltip(fromCandidate);
-        this.setCellTooltip(fromRowIndex, 7, h1EmaTooltip);
-        this.setCellTooltip(fromRowIndex, 8, m1EmaTooltip);
-        string andTooltip = "EMA200判定：" + this.getEmaModeLabel()
-            + " ／ AND：" + fromCandidate.getAndStatusLabel(this.emaState.getEffectiveMode())
-            + "\n" + this.getEmaSelectionTooltip();
-        if (this.displayedReady[fromRowIndex]) {
-            datetime detectedAt = this.emaState.getDetectedAt(
-                fromCandidate.symbolName, fromCandidate.isBuy);
-            if (detectedAt > 0) {
-                andTooltip += "\n新規成立検出：" + this.formatServerDateTime(detectedAt);
-                if (fromServerTime >= detectedAt) {
-                    long elapsedSeconds = fromServerTime - detectedAt;
-                    andTooltip += StringFormat("\n表示更新時の検出経過：%I64d分%I64d秒",
-                        elapsedSeconds / 60, elapsedSeconds % 60);
+        this.setCell(fromRowIndex, 4, this.getGroupLabel(fromGroup), shade);
+        this.setCellTooltip(fromRowIndex, 4,
+            this.getCandidateTooltip(fromCandidate, sideText, longRanks, shortRanks));
+
+        string percent = " ";
+        string detail = "\n";
+        if (this.continuationMode) {
+            percent = "―";
+            detail = "過去3時間の順位履歴を取得できません";
+            if (fromCandidate.continuation.available && fromCandidate.continuation.validCount > 0) {
+                percent = StringFormat("%.0f%%", 100.0 * fromCandidate.continuation.matchedCount
+                    / fromCandidate.continuation.validCount);
+                detail = StringFormat("両期間の方向維持 %d/%d本（全36本）\n直近の継続 %d分",
+                    fromCandidate.continuation.matchedCount, fromCandidate.continuation.validCount,
+                    fromCandidate.continuation.consecutiveSeconds / 60);
+                if (fromCandidate.continuation.supplemented) {
+                    detail += "\nTESTER補完あり";
                 }
-            } else {
-                andTooltip += "\n新規成立検出：—（未検出）"
-                    + "\n初回観測・復旧・手動モード切替後の基準状態";
             }
         }
 
-        this.setCellTooltip(fromRowIndex, 9,
-            andTooltip + "\n" + h1EmaTooltip + "\n\n" + m1EmaTooltip);
+        this.setCell(fromRowIndex, 5, percent, this.headerColor);
+        this.setCellTooltip(fromRowIndex, 5, detail);
     }
 
     /**
-     * 継続表示の3列を更新し、元の順位と履歴の品質をツールチップへ残す。
+     * 売買方向と一致する順位差だけを方向色にし、候補欄でも使う説明を返す。
      */
-    void drawContinuationCells(const int fromRowIndex, CurrencyStrengthEntryCandidate &fromCandidate) {
-        string rankText = "最新順位（基軸/決済・符号付き差）\n長中期 "
-            + this.formatRanks(fromCandidate.baseLongMediumRank, fromCandidate.quoteLongMediumRank,
-                fromCandidate.longMediumRankDifference)
-            + "\n中短期 " + this.formatRanks(fromCandidate.baseMediumShortRank, fromCandidate.quoteMediumShortRank,
-                fromCandidate.mediumShortRankDifference);
-        string supplementText = "LIVEのみ";
-        if (fromCandidate.continuation.supplemented) {
-            supplementText = "TESTER補完あり";
+    string drawRank(const int fromRow, const int fromColumn, const int fromBase, const int fromQuote) {
+        string detail = this.getHeaderText(fromColumn) + "  ";
+        if (fromBase < 1 || fromBase > 8 || fromQuote < 1 || fromQuote > 8) {
+            detail += "順位未取得";
+            this.setCell(fromRow, fromColumn, "―", this.mutedColor);
+            this.setCellTooltip(fromRow, fromColumn, detail);
+
+            return detail;
         }
 
-        string rateText = "—";
-        if (fromCandidate.continuation.available && fromCandidate.continuation.validCount > 0) {
-            rateText = StringFormat("%.1f%%", 100.0 * fromCandidate.continuation.matchedCount
-                / fromCandidate.continuation.validCount);
+        int gap = fromQuote - fromBase;
+        color shade = this.mutedColor;
+        if (gap > 0 && this.displayedBuy[fromRow]) {
+            shade = this.buyColor;
+        } else if (gap < 0 && !this.displayedBuy[fromRow]) {
+            shade = this.sellColor;
         }
 
-        string rateTooltip = StringFormat("方向維持 %d/%d本（%s）\n全36本・29本以上一致が条件。維持率は勝率ではありません。\n",
-            fromCandidate.continuation.matchedCount, fromCandidate.continuation.validCount, rateText)
-            + supplementText + "\n" + rankText;
-        this.setCell(fromRowIndex, 3, rateText, this.normalColor);
-        this.setCellTooltip(fromRowIndex, 3, rateTooltip);
+        string symbolName = this.displayedSymbols[fromRow];
+        string difference = this.formatDifference(gap);
+        detail += StringFormat("%s %d位 / %s %d位  差 %s", StringSubstr(symbolName, 0, 3), fromBase,
+            StringSubstr(symbolName, 3, 3), fromQuote, difference);
+        this.setCell(fromRow, fromColumn, difference, shade);
+        this.setCellTooltip(fromRow, fromColumn, detail);
 
-        int minutes = (int)MathMax(0, MathMin(10800, fromCandidate.continuation.consecutiveSeconds)) / 60;
-        string continuousText = StringFormat("%dh%02dm", minutes / 60, minutes % 60);
-        this.setCell(fromRowIndex, 4, continuousText, this.normalColor);
-        this.setCellTooltip(fromRowIndex, 4,
-            "直近からの方向維持：" + continuousText + "\n30分以上が条件、最大3時間。\n"
-            + supplementText + "\n" + rankText);
-
-        string gapText = "—";
-        string gapTooltip = "差変化：直近・前30分の履歴を取得できていません。";
-        color gapColor = this.mutedColor;
-        if (fromCandidate.continuation.gapAvailable) {
-            gapText = "横ばい";
-            gapColor = this.normalColor;
-            if (fromCandidate.continuation.gapChange > 0) {
-                gapText = "拡大";
-                gapColor = clrLimeGreen;
-            } else if (fromCandidate.continuation.gapChange < 0) {
-                gapText = "縮小";
-                gapColor = this.warningColor;
-            }
-
-            gapTooltip = StringFormat("候補方向の中短期順位差平均\n直近30分 %.2f / 前30分 %.2f\n差分 %+.2f：%s",
-                fromCandidate.continuation.recentAverageDifference,
-                fromCandidate.continuation.previousAverageDifference,
-                fromCandidate.continuation.recentAverageDifference - fromCandidate.continuation.previousAverageDifference,
-                gapText)
-                + "\n+0.5以上は拡大、-0.5以下は縮小、それ以外は横ばい。";
-        }
-
-        this.setCell(fromRowIndex, 5, gapText, gapColor);
-        this.setCellTooltip(fromRowIndex, 5, gapTooltip + "\n" + supplementText);
+        return detail;
     }
 
     /**
@@ -2144,13 +1289,10 @@ private:
             return;
         }
 
-        bool hadNewMarker = this.displayedNewPending[fromRowIndex];
         this.displayedSymbols[fromRowIndex] = "";
         this.displayedReady[fromRowIndex] = false;
         this.displayedBuy[fromRowIndex] = false;
-        this.displayedNewPending[fromRowIndex] = false;
-        this.displayedAndTexts[fromRowIndex] = " ";
-        this.displayedAndColors[fromRowIndex] = this.mutedColor;
+        this.displayedNewGroup[fromRowIndex] = 0;
         this.displayedGmo[fromRowIndex] = false;
 
         // 空文字はMT5の既定文字Labelになるため、空白1文字で非表示にする。
@@ -2174,14 +1316,6 @@ private:
         this.setGmoTooltip(fromRowIndex, "\n");
         this.clearedRows[fromRowIndex] = isCleared
             && this.displayedGmoTooltips[fromRowIndex] == "\n";
-
-        int andCellIndex = fromRowIndex * this.getColumnCount() + 9;
-        this.displayedNewPending[fromRowIndex] = hadNewMarker
-            && (this.displayedCellTexts[andCellIndex] != " "
-                || this.displayedCellColors[andCellIndex] != this.mutedColor);
-        if (this.displayedNewPending[fromRowIndex]) {
-            this.hasNewMarkers = true;
-        }
     }
 
     /**
@@ -2190,13 +1324,11 @@ private:
     void clearDisplayedSymbols() {
         for (int i = 0; i < ArraySize(this.displayedSymbols); i++) {
             this.displayedSymbols[i] = "";
-            this.displayedAndTexts[i] = "";
         }
 
         ArrayInitialize(this.displayedReady, false);
         ArrayInitialize(this.displayedBuy, false);
-        ArrayInitialize(this.displayedNewPending, false);
-        ArrayInitialize(this.displayedAndColors, this.mutedColor);
+        ArrayInitialize(this.displayedNewGroup, 0);
         ArrayInitialize(this.displayedGmo, false);
         this.hasNewMarkers = false;
     }
@@ -2223,7 +1355,7 @@ private:
                 }
             }
 
-            this.setCellTooltip(i, 1, tooltip);
+            this.setCellTooltip(i, 0, tooltip);
             this.setGmoTooltip(i, gmoTooltip);
         }
     }
@@ -2268,23 +1400,6 @@ private:
     }
 
     /**
-     * 基軸通貨順位、決済通貨順位と符号付き順位差を1行へまとめる。
-     *
-     * @param fromBaseRank 基軸通貨順位。
-     * @param fromQuoteRank 決済通貨順位。
-     * @param fromDifference 順位差。
-     * @return 基軸通貨順位/決済通貨順位(符号付き順位差)。
-     */
-    string formatRanks(
-        const int fromBaseRank,
-        const int fromQuoteRank,
-        const int fromDifference
-    ) {
-        return StringFormat("%d/%d(%s)", fromBaseRank, fromQuoteRank,
-            this.formatDifference(fromDifference));
-    }
-
-    /**
      * 順位差を符号付き表示用文字列へ変換する。
      *
      * @param fromDifference 順位差。
@@ -2296,78 +1411,6 @@ private:
         }
 
         return IntegerToString(fromDifference);
-    }
-
-    /**
-     * 指定期間の順位条件と、候補方向に合う端順位の成立理由をまとめる。
-     *
-     * @param fromCandidate 表示対象候補。
-     * @param fromLongMedium 長中期を説明する場合true。falseは中短期。
-     * @return 順位差と端順位の判定理由を含む説明。
-     */
-    string getPeriodRankTooltip(
-        CurrencyStrengthEntryCandidate &fromCandidate,
-        const bool fromLongMedium
-    ) {
-        string periodLabel = "長中期";
-        int baseRank = fromCandidate.baseLongMediumRank;
-        int quoteRank = fromCandidate.quoteLongMediumRank;
-        int rankDifference = fromCandidate.longMediumRankDifference;
-        bool rankConditionMatched = false;
-        bool extremeRankMatched = false;
-        if (fromLongMedium) {
-            rankConditionMatched = fromCandidate.isLongMediumRankConditionMatched(4);
-            extremeRankMatched = fromCandidate.isLongMediumExtremeRankMatched();
-        } else {
-            periodLabel = "中短期";
-            baseRank = fromCandidate.baseMediumShortRank;
-            quoteRank = fromCandidate.quoteMediumShortRank;
-            rankDifference = fromCandidate.mediumShortRankDifference;
-            rankConditionMatched = fromCandidate.isMediumShortRankConditionMatched(4);
-            extremeRankMatched = fromCandidate.isMediumShortExtremeRankMatched();
-        }
-
-        string conditionText = periodLabel + "：差4・端順位条件は未達";
-        if (rankConditionMatched) {
-            conditionText = periodLabel + "：順位差4以上で成立";
-            if (MathAbs(rankDifference) < 4) {
-                conditionText = periodLabel + "：端順位で成立（差4未満）";
-            }
-        }
-
-        string sideText = "BUY";
-        string baseCurrency = StringSubstr(fromCandidate.symbolName, 0, 3);
-        string quoteCurrency = StringSubstr(fromCandidate.symbolName, 3, 3);
-        string strongCurrency = baseCurrency;
-        string weakCurrency = quoteCurrency;
-        int strongRank = baseRank;
-        int weakRank = quoteRank;
-        if (!fromCandidate.isBuy) {
-            sideText = "SELL";
-            strongCurrency = quoteCurrency;
-            weakCurrency = baseCurrency;
-            strongRank = quoteRank;
-            weakRank = baseRank;
-        }
-
-        string tooltip = conditionText + " / " + sideText
-            + StringFormat("\n%s %d位 / %s %d位（差%s）",
-                baseCurrency, baseRank,
-                quoteCurrency, quoteRank,
-                this.formatDifference(rankDifference));
-        if (MathAbs(rankDifference) < 4 && extremeRankMatched) {
-            if (strongRank == 1) {
-                tooltip += "\n強い通貨（買う" + strongCurrency + "）が1位";
-            }
-            if (weakRank == 8) {
-                tooltip += "\n弱い通貨（売る" + weakCurrency + "）が8位";
-            }
-        }
-
-        tooltip += "\n端＝強い通貨1位または弱い通貨8位"
-            + "\nREADYには両期間の方向一致と、各期間の差4以上または端順位が必要";
-
-        return tooltip;
     }
 
     /**
@@ -2398,37 +1441,28 @@ private:
 
         string tooltip = "H1確定足：" + this.formatServerDateTime(fromCandidate.h1EmaBarTime)
             + "\nEMA200：" + DoubleToString(fromCandidate.h1EmaValue, fromCandidate.h1EmaDigits)
-            + StringFormat("\n終値－EMA200：%+.1f p\nEMA200傾き：%+.1f p",
-                fromCandidate.h1EmaCloseDiffPips, fromCandidate.h1EmaSlopePips)
-            + "\n共通判定：" + fromCandidate.getH1EmaLabel()
-            + "\n通貨強弱のM5集計時点に対応するH1確定足";
+            + StringFormat("  終値差 %+.1fp  傾き %+.1fp", fromCandidate.h1EmaCloseDiffPips,
+                fromCandidate.h1EmaSlopePips);
 
         return tooltip;
     }
 
     /**
-     * M1 EMA200の最新確定足と値を操作案内へまとめる。
+     * H4 EMA200の共通判定に使った確定足と値を操作案内へまとめる。
      *
      * @param fromCandidate 表示対象候補。
-     * @return 判定時刻、EMA値、終値との差、傾き、未取得理由を含む操作案内。
+     * @return 判定時刻、EMA値、終値との差、傾きを含む操作案内。
      */
-    string getM1EmaTooltip(CurrencyStrengthEntryCandidate &fromCandidate) {
-        if (Util::isStrategyTester()) {
-            return "M1確定足：—（取得対象外）\nM1 EMA200：取得対象外"
-                + "\nテスターの下位足参照制限に対応するため取得しません";
+    string getH4EmaTooltip(CurrencyStrengthEntryCandidate &fromCandidate) {
+        if (!fromCandidate.h4EmaAvailable) {
+            return "H4確定足：—（取得待ち）\nH4 EMA200：取得待ち"
+                + "\n確定足の共通判定を取得できていません";
         }
 
-        if (!fromCandidate.m1EmaAvailable) {
-            return "M1確定足：—（取得待ち）\nM1 EMA200：取得待ち"
-                + "\n最新確定足の共通判定を取得できていません";
-        }
-
-        string tooltip = "M1確定足：" + this.formatServerDateTime(fromCandidate.m1EmaBarTime)
-            + "\nEMA200：" + DoubleToString(fromCandidate.m1EmaValue, fromCandidate.m1EmaDigits)
-            + StringFormat("\n終値－EMA200：%+.1f p\nEMA200傾き：%+.1f p",
-                fromCandidate.m1EmaCloseDiffPips, fromCandidate.m1EmaSlopePips)
-            + "\n共通判定：" + fromCandidate.getM1EmaLabel()
-            + "\nM1は最新確定足。H1の集計基準時刻とは異なります";
+        string tooltip = "H4確定足：" + this.formatServerDateTime(fromCandidate.h4EmaBarTime)
+            + "\nEMA200：" + DoubleToString(fromCandidate.h4EmaValue, fromCandidate.h4EmaDigits)
+            + StringFormat("  終値差 %+.1fp  傾き %+.1fp", fromCandidate.h4EmaCloseDiffPips,
+                fromCandidate.h4EmaSlopePips);
 
         return tooltip;
     }
@@ -2619,85 +1653,28 @@ private:
      * @return 全列数。
      */
     int getColumnCount() {
-        return 10;
+        return 6;
     }
 
     /**
-     * 列の左位置を取得する。
-     *
-     * @param fromColumnIndex 列番号。
-     * @return パネル左端からの位置。
+     * 500pxに通貨ペア・売買・両期間の順位差・候補・任意の継続率を配置する。
      */
     int getColumnLeftOffset(const int fromColumnIndex) {
-        switch (fromColumnIndex) {
-            case 0:
-                return 14;
-            case 1:
-                return 36;
-            case 2:
-                return 128;
-            case 3:
-                return 172;
-            case 4:
-                return 258;
-            case 5:
-                return 336;
-            case 6:
-                return 402;
-            case 7:
-                return 454;
-            case 8:
-                return 500;
-            case 9:
-                return 548;
-        }
+        int positions[] = {14, 125, 192, 269, 348, 439};
 
-        return 14;
+        return positions[fromColumnIndex];
     }
 
     /**
-     * 列ヘッダー文字列を取得する。
-     *
-     * @param fromColumnIndex 列番号。
-     * @return 列ヘッダー文字列。
+     * 継続率を有効にした場合のみ参考列の見出しを表示する。
      */
     string getHeaderText(const int fromColumnIndex) {
-        switch (fromColumnIndex) {
-            case 0:
-                return "#";
-            case 1:
-                return "PAIR";
-            case 2:
-                return "SIDE";
-            case 3:
-                if (this.continuationMode) {
-                    return "維持率";
-                }
-
-                return "長中期";
-            case 4:
-                if (this.continuationMode) {
-                    return "連続";
-                }
-
-                return "中短期";
-            case 5:
-                if (this.continuationMode) {
-                    return "差変化";
-                }
-
-                return "差/合計";
-            case 6:
-                return "強弱";
-            case 7:
-                return "H1";
-            case 8:
-                return "M1";
-            case 9:
-                return "AND判定";
+        string labels[] = {"通貨ペア", "売買", "長中期", "中短期", "候補", "3h"};
+        if (fromColumnIndex == 5 && !this.continuationMode) {
+            return " ";
         }
 
-        return "";
+        return labels[fromColumnIndex];
     }
 
     /**
@@ -2747,14 +1724,10 @@ private:
         this.readyHighlightEnabled = false;
         this.displayedSelectedRow = -2;
         this.hasNewMarkers = false;
-        this.summarySource = "";
-        this.summaryDisplay = "";
         ArrayResize(this.displayedSymbols, 0);
         ArrayResize(this.displayedReady, 0);
         ArrayResize(this.displayedBuy, 0);
-        ArrayResize(this.displayedNewPending, 0);
-        ArrayResize(this.displayedAndTexts, 0);
-        ArrayResize(this.displayedAndColors, 0);
+        ArrayResize(this.displayedNewGroup, 0);
         ArrayResize(this.displayedGmo, 0);
         ArrayResize(this.clearedRows, 0);
         ArrayResize(this.displayedCellTexts, 0);

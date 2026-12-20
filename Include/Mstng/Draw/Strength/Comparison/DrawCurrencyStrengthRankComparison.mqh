@@ -1169,10 +1169,10 @@ private:
             displayText = "地域：" + this.selectedRegion;
             displayColor = clrWhite;
         } else if (this.rankingReady && this.readyHighlightEnabled) {
-            displayText = "AND対象なし";
+            displayText = "候補なし";
             displayColor = this.mutedColor;
             if (this.readyCurrencyCount > 0) {
-                displayText = StringFormat("AND成立：%d通貨", this.readyCurrencyCount);
+                displayText = StringFormat("候補：%d通貨", this.readyCurrencyCount);
                 displayColor = clrWhite;
             }
         } else if (hasSelection) {
