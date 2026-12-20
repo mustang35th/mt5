@@ -22,7 +22,7 @@
  */
 class ObservationDatabaseSession {
 public:
-    /** 別用途DBまたは実行元変更を検出し収集を停止した場合true。 */
+    /** 別用途DBまたは取引サーバー変更を検出し収集を停止した場合true。 */
     bool databaseRejected;
 
     /** 観測を保存可能なDB接続がある場合true。 */
@@ -111,9 +111,10 @@ public:
     }
 
     /**
-     * M5の収集前・保存前に実行元を確認し、別口座の値を同じRunへ混在させない。
+     * M5の収集前・保存前に取引サーバーを確認する。
+     * ログインIDはRun開始時の記録として保持し、同一サーバー内の変更は許可する。
      *
-     * @return H1、または固定したM5実行元が現在と一致する場合true。
+     * @return H1、またはM5の取引サーバーがRunと一致する場合true。
      */
     bool ensureExecutionSource() {
         if (!this.observationProfile.isM5()) {
@@ -121,7 +122,6 @@ public:
         }
 
         string sourceServer = AccountInfoString(ACCOUNT_SERVER);
-        long sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
         if (sourceServer == "") {
             this.lastDatabaseMessage = "取引サーバー情報を取得待ち";
 
@@ -130,16 +130,16 @@ public:
 
         if (this.databaseRun.sourceServer == "") {
             this.databaseRun.sourceServer = sourceServer;
-            this.databaseRun.sourceLogin = sourceLogin;
+            this.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN);
 
             return true;
         }
 
-        if (this.databaseRun.sourceServer != sourceServer
-                || this.databaseRun.sourceLogin != sourceLogin) {
+        if (this.databaseRun.sourceServer != sourceServer) {
             this.databaseRejected = true;
-            this.lastDatabaseMessage = "実行元口座の変更を検出。収集を停止しました";
+            this.lastDatabaseMessage = "取引サーバーの変更を検出。収集を停止しました";
             this.releaseDatabase(false);
+
             for (int i = 0; i < ArraySize(this.symbols.symbolNames); i++) {
                 this.symbols.setSymbolStatus(i, "ERR", this.lastDatabaseMessage);
             }

@@ -466,7 +466,7 @@ private:
             }
         }
 
-        // 一括解析の途中で口座が切り替わった場合も、旧Runへ保存しない。
+        // 一括解析の途中で取引サーバーが切り替わった場合も、旧Runへ保存しない。
         if (!this.database.ensureExecutionSource()) {
             this.lastExecutionMilliseconds = (int)(GetTickCount64() - startTick);
             this.executing = false;

@@ -495,17 +495,55 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("CopyTime(", skipped)
         self.assertIn("return copiedCount - 1", skipped)
 
-    def test_account_identity_is_checked_even_when_db_is_ready(self):
+    def test_server_is_checked_before_collection_and_save_even_when_db_is_ready(self):
         execute = body(self.source, "void execute()")
         self.assertEqual(execute.count("this.database.ensureExecutionSource()"), 2)
         self.assertLess(execute.index("this.database.ensureExecutionSource()"), execute.index("this.processSymbol(i)"))
         self.assertLess(execute.rindex("this.database.ensureExecutionSource()"), execute.index("this.writer.drainSnapshotQueue("))
         source = body(self.source, "bool ensureExecutionSource()")
-        self.assertIn("this.databaseRun.sourceLogin = sourceLogin", source)
-        self.assertIn("this.databaseRun.sourceServer = sourceServer", source)
-        self.assertIn("this.databaseRun.sourceLogin != sourceLogin", source)
-        self.assertIn("this.releaseDatabase(false)", source)
-        self.assertNotIn("sourceLogin <= 0", source)
+        initial = body(source, 'if (this.databaseRun.sourceServer == "")')
+        self.assertIn("this.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN)", initial)
+        self.assertEqual(source.count("ACCOUNT_LOGIN"), 1)
+        self.assertEqual(source.count("this.databaseRun.sourceLogin"), 1)
+        self.assertIn("this.releaseDatabase(false)", body(source, "if (this.databaseRun.sourceServer != sourceServer)"))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for extracted MQL control flow")
+    def test_m5_login_switch_keeps_run_and_server_switch_stops_collection(self):
+        method = body(self.source, "bool ensureExecutionSource()")
+        method = method.replace("string sourceServer", "let sourceServer").replace("(long)", "").replace("int i =", "let i =")
+        harness = r"""
+const assert = require('node:assert/strict');
+const ACCOUNT_SERVER = 1, ACCOUNT_LOGIN = 2;
+let server = 'A', login = 11, releases = 0;
+const AccountInfoString = () => server, AccountInfoInteger = () => login;
+const ArraySize = values => values.length;
+const errors = [];
+const session = {
+    observationProfile: { isM5: () => true },
+    databaseRun: { sourceServer: '', sourceLogin: 0 },
+    databaseRejected: false, lastDatabaseMessage: '',
+    symbols: { symbolNames: ['USDJPY', 'EURUSD'], setSymbolStatus: (i, state) => errors.push([i, state]) },
+    releaseDatabase(clear) { assert.equal(clear, false); releases++; },
+    check() { METHOD }
+};
+assert.equal(session.check(), true);
+login = 22;
+assert.equal(session.check(), true);
+server = '';
+assert.equal(session.check(), false);
+assert.equal(session.databaseRejected, false);
+assert.equal(releases, 0);
+server = 'A';
+assert.equal(session.check(), true);
+assert.equal(session.lastDatabaseMessage, '');
+assert.deepEqual(session.databaseRun, { sourceServer: 'A', sourceLogin: 11 });
+server = 'B';
+assert.equal(session.check(), false);
+assert.equal(session.databaseRejected, true);
+assert.equal(releases, 1);
+assert.deepEqual(errors, [[0, 'ERR'], [1, 'ERR']]);
+"""
+        subprocess.run([shutil.which("node"), "-e", harness.replace("METHOD", method)], timeout=10, check=True)
 
     def test_last_successful_quality_survives_status_refresh(self):
         refresh = body(self.source, "void refreshStatus()")
