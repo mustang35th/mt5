@@ -197,7 +197,7 @@ private:
             inputText += "|h1DirectionCorrectionCondition=D1_OR_H4_ONE";
         }
 
-        inputText += "|h1MainWaveCondition=H1_1_OR_3";
+        inputText += "|h1MainWaveCondition=H1_1_OR_3_OR_5";
         inputText += "|h1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY";
         inputText += "|h1ZigZagCondition=NOT_ADDED_BEFORE_COUNT";
         inputText += "|h1GmmaCondition=H1_TREND_CROSS_2";

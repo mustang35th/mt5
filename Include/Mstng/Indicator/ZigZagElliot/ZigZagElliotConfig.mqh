@@ -111,7 +111,7 @@ public:
     /** M1でD1・M5の元方向一致を必須にし、H4・H1・M15の逆方向1足を補正する場合true。 */
     bool m1DirectionCorrectionEnabled;
 
-    /** 通常版H1でD1～H1の方向とH1の主波（1・3）を判定する。 */
+    /** 通常版H1でD1～H1の方向とH1の主波（1・3・5）を判定する。 */
     bool h1D1ToH1EntryPolicyEnabled;
 
     /** 従来条件でMN1方向とW1 EMA200の両方を必須にする場合true。 */

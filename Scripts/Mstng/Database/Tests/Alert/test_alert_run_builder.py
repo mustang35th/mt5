@@ -99,7 +99,7 @@ public class Fixture:MqlApi {
   config.ms=false;config.h1DirectionCorrectionEnabled=true;config.h1H4WaveRestrictionEnabled=false;
   Builder.build(config,PERIOD_H1,0,run);Check(run.strategyVersion=="MTF3IN3_H1_H4_WAVE_UNRESTRICTED_V19","H1 priority");
   config.h1D1ToH1EntryPolicyEnabled=true;config.h1H4WaveRestrictionEnabled=false;
-  Builder.build(config,PERIOD_H1,0,run);Check(run.strategyVersion=="MTF3IN3_H1_D1_WAVE_EMA_H4_H1_H1_RANGE_WAVES13_V52","H1 normal");
+  Builder.build(config,PERIOD_H1,0,run);Check(run.strategyVersion=="MTF3IN3_H1_D1_WAVE_EMA_H4_H1_H1_RANGE_WAVES135_V53","H1 normal");
   config.h1D1ToH1EntryPolicyEnabled=false;config.h1H4WaveRestrictionEnabled=false;
   config.m5Mn1AndW1Ema200Required=true;config.m5D1ToM5EntryPolicyEnabled=true;
   Builder.build(config,PERIOD_M5,0,run);Check(run.strategyVersion=="MTF3IN3_M5_D1_WAVE_EMA_H1_H4_H1_RANGE_NO_FE_WAVES135_V47","M5 priority");

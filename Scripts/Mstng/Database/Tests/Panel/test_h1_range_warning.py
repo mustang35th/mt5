@@ -321,6 +321,9 @@ public class Fixture {
   Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason) && !filter.allowH1(ref reason) && reason=="H1_RANGE_REJECTED","200 pips between P50 and P75 rejected");
   analysis.h1.wave.point.rate=103.427;
   Check(!filter.allow(ref reason) && !filter.allowM5(ref reason) && !filter.allowM15(ref reason) && !filter.allowH1(ref reason),"142.7 pips above P50 rejected");
+  analysis.h1.wave.point.rate=103.426;
+  Check(!filter.allowH1(ref reason) && reason=="H1_RANGE_REJECTED" && filter.entryH1Range.parentWaveIndex==5
+      && filter.entryH1Range.threshold==142.6 && filter.entryH1Range.pips==142.6,"H1 fifth wave at P50 rejected");
   analysis.h1.wave.point.rate=103.425;
   Check(filter.allow(ref reason) && reason=="" && filter.allowM5(ref reason) && filter.allowM15(ref reason) && filter.allowH1(ref reason),"142.5 pips below P50 allowed");
   analysis.h1.wave=Make(new int[]{1,2},new double[]{103,100});

@@ -65,6 +65,11 @@ describe("buildH1EntryCheckSnapshot", () => {
       buildH1EntryCheckSnapshot(frames, 1, saved, settings).items, "h1_elliott_wave",
     );
     expect(check(input)).toMatchObject({ status: "NG", expected: "最新ラベルが1・3（Entry時も再確認）" });
+    const waves135 = "h1H4WaveRestrictionEnabled=false|h1MainWaveCondition=H1_1_OR_3_OR_5";
+    expect(check(waves135)).toMatchObject({ status: "OK", expected: "最新ラベルが1・3・5（Entry時も再確認）" });
+    expect(check(waves135, { ...decision, is_entry_wave: true })).toMatchObject({
+      status: "OK", expected: "最新ラベルが1・3・5（保存判定）",
+    });
     expect(check(input, { ...decision, is_entry_wave: true })).toMatchObject({
       status: "OK", expected: "最新ラベルが1・3（保存判定）",
     });

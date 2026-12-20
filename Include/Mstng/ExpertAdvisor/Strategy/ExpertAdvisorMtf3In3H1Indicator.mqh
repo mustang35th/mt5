@@ -101,7 +101,7 @@ protected:
     }
 
     /**
-     * 副次波の有無や番号を問わず、H1の主波が第1波・第3波の場合だけ許可する。
+     * 副次波の有無や番号を問わず、H1の主波が第1波・第3波・第5波の場合だけ許可する。
      */
     virtual bool isEntryWave(Elliot *fromElliot) override {
         if (fromElliot == NULL || fromElliot.marketContext.timeFrame != PERIOD_H1 || fromElliot.getLatestWave() == NULL) {
@@ -110,7 +110,7 @@ protected:
 
         ZigZagPoint *point = fromElliot.getLatestPoint();
 
-        return point != NULL && (point.elliotLabel == "1" || point.elliotLabel == "3");
+        return point != NULL && (point.elliotLabel == "1" || point.elliotLabel == "3" || point.elliotLabel == "5");
     }
 
     /**

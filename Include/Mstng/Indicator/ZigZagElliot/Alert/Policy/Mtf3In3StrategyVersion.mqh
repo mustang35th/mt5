@@ -88,7 +88,7 @@ private:
      */
     static string resolveH1Version(const ZigZagElliotConfig &fromConfig, const string fromDefault) {
         if (fromConfig.h1D1ToH1EntryPolicyEnabled) {
-            return "MTF3IN3_H1_D1_WAVE_EMA_H4_H1_H1_RANGE_WAVES13_V52";
+            return "MTF3IN3_H1_D1_WAVE_EMA_H4_H1_H1_RANGE_WAVES135_V53";
         }
 
         if (!fromConfig.h1H4WaveRestrictionEnabled) {

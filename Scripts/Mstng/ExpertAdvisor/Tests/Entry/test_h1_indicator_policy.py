@@ -98,6 +98,8 @@ public class Strategy {
    Check(!s.isTimeFrameAnalysisDirectionConditionMatched(),"mismatch");
    live.isBuy=true;s.correction=frame;
    Check(s.isTimeFrameAnalysisDirectionConditionMatched(),"one corrected");
+   s.elliotCurrent.point.elliotLabel="5";s.elliotCurrent.point.subElliotLabel="vii";
+   Check(s.isTimeFrameWaveConditionMatched() && s.isEntryWave(s.elliotCurrent),"corrected H1 fifth wave");
    s.elliotAll.getElliot(frame==1?2:1).isBuy=false;
    Check(!s.isTimeFrameAnalysisDirectionConditionMatched(),"second mismatch");
   }
@@ -108,7 +110,7 @@ public class Strategy {
      foreach(string sub in new[]{"","ii","v","vii"}){
       s.elliotH4.point.elliotLabel=h4;s.elliotCurrent.point.elliotLabel=h1;
       s.elliotCurrent.point.subElliotLabel=sub;
-      bool expected=h1=="1"||h1=="3";
+      bool expected=h1=="1"||h1=="3"||h1=="5";
       Check(s.isTimeFrameWaveConditionMatched()==expected,"signal waves "+h4+"/"+h1+"."+sub);
       Check(s.isEntryWave(s.elliotCurrent)==expected,"entry wave "+h1+"."+sub);
      }
@@ -145,7 +147,7 @@ public class Strategy {
         self.assertIn("this.entryH1Range, this.logger, fromRejectReason", entry)
         run = (DIRECTORY.parent / "Indicator/ZigZagElliot/Alert/Save/Mtf3In3AlertRunInputBuilder.mqh").read_text(encoding="utf-8-sig")
         settings = method(run, "appendH1IndicatorSettings")
-        self.assertIn("h1MainWaveCondition=H1_1_OR_3", settings)
+        self.assertIn('"|h1MainWaveCondition=H1_1_OR_3_OR_5"', settings)
         self.assertIn("h1D1WaveDirectionCondition=ADOPTED_WAVE_MATCH_ENTRY", settings)
         self.assertNotIn("appendWaveSettings(", settings)
         self.assertIn("policy.loadH1();", settings)
