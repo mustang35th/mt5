@@ -7,7 +7,7 @@
 #property strict
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
-#include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 
 /** Number of failed checks. */
 int failureCount = 0;
@@ -21,13 +21,13 @@ ENUM_TIMEFRAMES selectedFixtureTimeFrame = PERIOD_H1;
 /**
  * Replace market reanalysis while keeping the actual M5 criteria.
  */
-class M5EaCorrectionFixture : public ExpertAdvisorMtf3In3M5 {
+class M5EaCorrectionFixture : public ExpertAdvisorMtf3In3M5Indicator {
 public:
     /**
      * Enable the same normal-M5 policy as the indicator.
      */
-    M5EaCorrectionFixture(MarketContext &fromContext, const int fromRankDifference)
-        : ExpertAdvisorMtf3In3M5(fromContext, false, false, true, fromRankDifference) {
+    M5EaCorrectionFixture(MarketContext &fromContext, const bool fromIsDrawArrow)
+        : ExpertAdvisorMtf3In3M5Indicator(fromContext, fromIsDrawArrow) {
     }
 
     /**
@@ -87,19 +87,18 @@ public:
     /**
      * Return a caller-owned strategy using the actual configuration.
      */
-    static ExpertAdvisorMTF_3in3 *create(MarketContext &fromContext,
-        const ExpertAdvisorMtf3In3Config &fromConfig) {
+    static ExpertAdvisorMTF_3in3 *createM5(MarketContext &fromContext, const bool fromIsDrawArrow) {
         if (selectedFixture != NULL) {
-            return new M5EaCorrectionFixture(fromContext, fromConfig.m5CurrencyStrengthMinimumRankDifference);
+            return new M5EaCorrectionFixture(fromContext, fromIsDrawArrow);
         }
 
-        return ExpertAdvisorMtf3In3Factory::create(fromContext, fromConfig);
+        return ZigZagElliotStrategyFactory::createM5(fromContext, fromIsDrawArrow);
     }
 };
 
-#define ExpertAdvisorMtf3In3Factory M5EaFixtureFactory
+#define ZigZagElliotStrategyFactory M5EaFixtureFactory
 #include <MstngM5Ea\Strategy\M5EaStrategy.mqh>
-#undef ExpertAdvisorMtf3In3Factory
+#undef ZigZagElliotStrategyFactory
 
 /**
  * Record failed assertions without orders, mail or indicator drawing.
@@ -133,6 +132,7 @@ void setDirection(Elliot *fromElliot, const bool fromIsBuy) {
  * @param fromIsBuy BUY方向の場合true。
  */
 void setEma200Direction(Elliot *fromElliot, const bool fromIsBuy) {
+    fromElliot.oscillator.ema200.ema200Shift1 = 1.1000;
     fromElliot.oscillator.ema200.isBuy = fromIsBuy;
     fromElliot.oscillator.ema200.isSell = !fromIsBuy;
     fromElliot.oscillator.ema200.buySellLabel = "SELL";
@@ -272,7 +272,7 @@ void setStrength(ElliotAll *fromAnalysis, const bool fromIsBuy, const int fromGa
  * Compare the adapter with explicit normal-indicator settings and known outcomes.
  */
 void verifyParityMatrix(const bool fromIsBuy) {
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 36; i++) {
         ElliotAll *analysis = createAnalysis(fromIsBuy);
         if (analysis == NULL) {
             verify(false, "matrix allocation");
@@ -281,7 +281,7 @@ void verifyParityMatrix(const bool fromIsBuy) {
 
         setStrength(analysis, fromIsBuy);
         int minimumGap = 4;
-        bool expectedEntry = i == 0 || i == 1 || i == 2 || i == 9 || i == 10 || i == 11 || i == 15 || i == 16
+        bool expectedEntry = i == 0 || i == 1 || i == 2 || i == 3 || i == 9 || i == 10 || i == 11 || i == 15 || i == 16
             || i == 17 || i == 20 || i == 21 || i == 22 || i == 23 || i == 29;
         switch (i) {
             case 1: analysis.getElliot(PERIOD_M15).getLatestPoint().elliotLabel = "5"; break;
@@ -358,19 +358,21 @@ void verifyParityMatrix(const bool fromIsBuy) {
                 break;
             case 30: analysis.currencyStrengthExecutionInfo.pairRankInfo.baseCurrency = ""; break;
             case 31: setStrength(analysis, !fromIsBuy, 1); break;
+            case 32: analysis.getElliot(PERIOD_D1).getLatestWave().isUptrend = !fromIsBuy; break;
+            case 33: setEma200Direction(analysis.getElliot(PERIOD_H4), !fromIsBuy); break;
+            case 34: analysis.getElliot(PERIOD_H4).oscillator.ema200.ema200Shift1 = 0.0; break;
+            case 35:
+                analysis.getElliot(PERIOD_H4).oscillator.ema200.isBuy = false;
+                analysis.getElliot(PERIOD_H4).oscillator.ema200.isSell = false;
+                analysis.getElliot(PERIOD_H4).oscillator.ema200.buySellLabel = "NONE";
+                break;
         }
 
         MarketContext context = analysis.marketContext;
-        ExpertAdvisorMtf3In3Config referenceConfig;
-        referenceConfig.isDrawArrow = false;
-        referenceConfig.m5Mn1AndW1Ema200Required = false;
-        referenceConfig.m5D1ToM5EntryPolicyEnabled = true;
-        referenceConfig.m5CurrencyStrengthMinimumRankDifference = minimumGap;
-        ExpertAdvisorMTF_3in3 *reference = ExpertAdvisorMtf3In3Factory::create(context, referenceConfig);
+        ExpertAdvisorMtf3In3M5Indicator reference(context, false);
         SignalCount count(context);
         reference.analyze(analysis, GetPointer(count), 1);
         Mtf3In3AlertResult expected = reference.getAlertResult();
-        delete reference;
 
         M5EaStrategyDecision decision;
         M5EaStrategySnapshot actual;
@@ -389,7 +391,7 @@ void verifyParityMatrix(const bool fromIsBuy) {
             label + " indicator adapter parity");
         if (!expectedEntry && ((i >= 9 && i <= 16) || i >= 23)) {
             verify(actual.signalCount == 0 && !actual.isSignalConsumed,
-                label + " failed strength never consumes first signal");
+                label + " failed strength, D1 or H4 never consumes first signal");
         }
 
         if (i == 18) {
@@ -432,6 +434,10 @@ void verifyCorrectedSnapshot(const ENUM_TIMEFRAMES fromCorrectionTimeFrame, cons
     setDirection(original.getElliot(fromCorrectionTimeFrame), !fromIsBuy);
     original.getElliot(fromCorrectionTimeFrame).getLatestWave().isUptrend = !fromIsBuy;
     selected.getElliot(fromCorrectionTimeFrame).oscillator.isBuy = !fromIsBuy;
+    ZigZagPoint *selectedH1 = selected.getElliot(PERIOD_H1).getLatestPoint();
+    selectedH1.subElliotIndex = 3;
+    selectedH1.subElliotLabel = "iii";
+    selectedH1.pipsDiff = 12.3;
     ZigZagPoint *sourcePivot = original.elliotCurrent.getLatestPoint2();
     ZigZagPoint *selectedPivot = selected.elliotCurrent.getLatestPoint2();
     selectedPivot.barTime += 300;
@@ -447,6 +453,13 @@ void verifyCorrectedSnapshot(const ENUM_TIMEFRAMES fromCorrectionTimeFrame, cons
         && snapshot.signalReferencePrice == sourcePivot.rate, "original count key preserved");
     verify(snapshot.initialStopLossPivotTime == selectedPivot.barTime
         && snapshot.initialStopLossPivotPrice == selectedPivot.rate, "selected correction supplies SL");
+    verify(StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_STATUS#14=NOT_APPLICABLE") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_PARENT_INDEX#1=2") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_HAS_SUBWAVE#1=1") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_SUB_INDEX#1=3") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_SUB_LABEL#3=iii") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_SUB_PIPS#11=12.30000000") >= 0,
+        "adopted H1 supplies subwave even when the parent is outside the filter");
     verify(decision.prepare(original, D'2026.09.01 01:05', snapshot)
         && decision.evaluate(original, 1, snapshot) && !snapshot.isStrategyEntry,
         "correction cannot bypass consumed original key");
@@ -505,6 +518,8 @@ void verifyJudgmentReasons(const bool fromIsBuy) {
             && decision.evaluate(analysis, 0, snapshot), "reason fixture evaluated");
         verify(snapshot.reasonCode == expectedReason && !snapshot.isJudgmentAnalysisAvailable,
             "rejection reason copied before strategy deletion");
+        verify(StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_STATUS#") < 0,
+            "no selected H1 snapshot on correction failure");
         verify(!snapshot.isJudge && !snapshot.isStrategyEntry && !snapshot.isSignalConsumed
             && snapshot.signalCount == 0, "rejection preserves signal count and no entry");
         delete analysis;
@@ -578,7 +593,7 @@ void verifyCorrectionSelectionMatrix(const bool fromIsBuy) {
 }
 
 /**
- * Verify M5 accepts the D1 reanalysis route while M1 keeps its former scope.
+ * Verify M5 accepts the D1 reanalysis route while H4 is outside its scope.
  * Invalid MN1 input stops the accepted route before any market data access.
  */
 void verifyD1ReanalysisScope() {
@@ -588,17 +603,70 @@ void verifyD1ReanalysisScope() {
     verify(!corrected.analyzeWithDirectionCorrection(original, PERIOD_D1, true)
         && corrected.marketContext.timeFrame == PERIOD_M5,
         "M5 D1 route accepted then invalid snapshot rejected");
-    original.marketContext.timeFrame = PERIOD_M1;
+    original.marketContext.timeFrame = PERIOD_H4;
     ElliotAll unsupported("EURUSD", PERIOD_H1);
     verify(!unsupported.analyzeWithDirectionCorrection(original, PERIOD_D1, true)
-        && unsupported.marketContext.timeFrame == PERIOD_H1, "M1 D1 route remains unsupported");
+        && unsupported.marketContext.timeFrame == PERIOD_H1, "H4 D1 route remains unsupported");
     delete original;
+}
+
+/**
+ * Verify that the adopted H1 parent range can consume the first signal after all gates passed.
+ */
+void verifyParentRange(const bool fromIsBuy) {
+    ElliotAll *analysis = createAnalysis(fromIsBuy);
+    Wave *wave = analysis.getElliot(PERIOD_H1).getLatestWave();
+    ZigZagPoint *start = wave.getLatestPoint2();
+    ZigZagPoint *end = wave.getLatestPoint();
+    start.elliotIndex = 0;
+    end.elliotIndex = 1;
+    end.elliotLabel = "1";
+    start.rate = 1.1000;
+    double direction = 1.0;
+    if (!fromIsBuy) {
+        direction = -1.0;
+    }
+
+    M5EaStrategyDecision decision;
+    M5EaStrategySnapshot snapshot;
+    end.rate = start.rate + direction * 0.0300;
+    verify(decision.prepare(analysis, D'2026.09.01 01:00', snapshot)
+        && decision.evaluate(analysis, 0, snapshot) && snapshot.isJudge
+        && snapshot.isSignalConsumed && !snapshot.isStrategyEntry
+        && snapshot.reasonCode == "H1_RANGE_REJECTED", "large same-direction H1 parent consumes first signal");
+    verify(StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_STATUS#4=WARN") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_PARENT_INDEX#1=1") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_PARENT_PIPS#12=300.00000000") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_THRESHOLD_PIPS#11=97.70000000") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_HAS_SUBWAVE#1=0") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_SUB_PIPS#") < 0,
+        "EURUSD wave 1 saves P50 and parent pips without a synthetic subwave");
+
+    end.rate = start.rate + direction * 0.0005;
+    verify(decision.prepare(analysis, D'2026.09.01 01:05', snapshot)
+        && decision.evaluate(analysis, 1, snapshot) && snapshot.reasonCode == "SIGNAL_ALREADY_CONSUMED",
+        "smaller H1 range cannot restore a consumed signal");
+    verify(StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_STATUS#13=NOT_EVALUATED") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_THRESHOLD_PIPS#") < 0,
+        "consumed signal does not inherit a previous range evaluation");
+    verify(decision.prepare(analysis, D'2026.09.01 01:05', snapshot)
+        && decision.evaluate(analysis, 0, snapshot) && snapshot.isStrategyEntry,
+        "small H1 parent allows a fresh signal");
+    verify(StringFind(snapshot.analysisSnapshotText, "|H1_RANGE_STATUS#5=CLEAR") >= 0
+        && StringFind(snapshot.analysisSnapshotText, "|H1_PARENT_PIPS#10=5.00000000") >= 0,
+        "passing entry saves the actual range");
+
+    end.rate = start.rate - direction * 0.0300;
+    verify(decision.prepare(analysis, D'2026.09.01 01:10', snapshot)
+        && decision.evaluate(analysis, 0, snapshot) && snapshot.isStrategyEntry,
+        "opposite H1 parent is outside the range filter");
+    delete analysis;
 }
 
 /**
  * Check all H1/M15/M5 NONE/BUY/SELL combinations through the real EA adapter.
  */
-void verifyH1OnlyEmaMatrix(const bool fromIsBuy) {
+void verifyH1EmaMatrixWithMatchingH4(const bool fromIsBuy) {
     ENUM_TIMEFRAMES timeFrames[] = {PERIOD_H1, PERIOD_M15, PERIOD_M5};
     for (int i = 0; i < 27; i++) {
         ElliotAll *analysis = createAnalysis(fromIsBuy);
@@ -623,9 +691,12 @@ void verifyH1OnlyEmaMatrix(const bool fromIsBuy) {
         M5EaStrategySnapshot snapshot;
         verify(decision.prepare(analysis, D'2026.09.01 01:00', snapshot)
             && decision.evaluate(analysis, 0, snapshot), "EMA matrix evaluated");
-        verify(snapshot.isStrategyEntry == expected, "only H1 controls EMA eligibility");
-        verify(StringFind(snapshot.analysisSnapshotText, "EMA200_CONFIRMATION_MODE#7=H1_ONLY") >= 0,
-            "H1-only EMA mode persisted");
+        verify(snapshot.isStrategyEntry == expected, "H1 controls EMA eligibility when H4 matches");
+        verify(StringFind(snapshot.analysisSnapshotText, "EMA200_CONFIRMATION_MODE#14=H1_H4_REQUIRED") >= 0
+            && StringFind(snapshot.analysisSnapshotText, "H1_RANGE_FILTER_MODE#3=P50") >= 0
+            && StringFind(snapshot.analysisSnapshotText, "D1_WAVE_DIRECTION_REQUIRED#1=1") >= 0
+            && StringFind(snapshot.analysisSnapshotText, "M5_WAVE3_MAX_FE_PERCENT#4=NONE") >= 0,
+            "shared M5 conditions persisted");
         for (int j = 1; j < 3; j++) {
             string label = analysis.getElliot(timeFrames[j]).oscillator.ema200.getBuySellLabel();
             string field = "SELECTED_" + EnumToString(timeFrames[j]) + "_EMA200#"
@@ -690,8 +761,10 @@ void OnStart() {
     verify(strategy.getWave() == NULL, "unprepared strategy has no wave");
     verifyParityMatrix(true);
     verifyParityMatrix(false);
-    verifyH1OnlyEmaMatrix(true);
-    verifyH1OnlyEmaMatrix(false);
+    verifyParentRange(true);
+    verifyParentRange(false);
+    verifyH1EmaMatrixWithMatchingH4(true);
+    verifyH1EmaMatrixWithMatchingH4(false);
     verifyH1EmaInvalidStates(true);
     verifyH1EmaInvalidStates(false);
     verifyRestoredCount();

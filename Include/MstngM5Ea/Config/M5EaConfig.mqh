@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
 #include <Mstng\Util\Util.mqh>
@@ -322,13 +323,24 @@ public:
             + "|INITIAL_SL_BUFFER_PIPS=" + DoubleToString(this.initialStopLossBufferPips, 1)
             + "|TRAIL_SL_BUFFER_PIPS=" + DoubleToString(this.trailStopLossBufferPips, 1)
             + "|MAX_SPREAD_PIPS=5.0|ANALYSIS_START_TIME_FRAME=MN1"
-            + "|DIRECTION_ALIGNMENT_MODE=D1_H4_H1_M15_ONE_CORRECTION"
-            + "|EMA200_CONFIRMATION_MODE=H1_ONLY|EMA200_DISTANCE_REQUIRED=0"
-            + "|MAIN_WAVE_CONDITION=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5|M5_WAVE3_MAX_FE_PERCENT=161.8"
+#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
+            + "|DIRECTION_ALIGNMENT_MODE=D1_OPTIONAL_H4_H1_M15_ONE_CORRECTION"
+            + "|EMA200_CONFIRMATION_MODE=H1_M15_M5_REQUIRED|EMA200_DISTANCE_REQUIRED=0"
+            + "|MAIN_WAVE_CONDITION=M15_1_OR_3_AND_M5_1_OR_3|M5_WAVE3_MAX_FE_PERCENT=161.8"
+#else
+            + "|DIRECTION_ALIGNMENT_MODE=D1_H4_H1_M15_ONE_CORRECTION|D1_WAVE_DIRECTION_REQUIRED=1"
+            + "|EMA200_CONFIRMATION_MODE=" + getEma200ConfirmationMode() + "|EMA200_DISTANCE_REQUIRED=0"
+            + "|MAIN_WAVE_CONDITION=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5|M5_WAVE3_MAX_FE_PERCENT=NONE"
+            + "|H1_RANGE_FILTER_MODE=" + getH1RangeFilterMode()
+#endif
             + "|GMMA_TIME_FRAME=M5|ZIGZAG_CONFIRMED_REQUIRED=1|H1_DISPLAY_WAVE_ENTRY_LIMIT_ENABLED=0"
             + "|CURRENCY_STRENGTH_ENTRY_FILTER_ENABLED=" + IntegerToString((int)this.currencyStrengthEnabled)
             + "|CURRENCY_STRENGTH_MINIMUM_RANK_DIFFERENCE=" + IntegerToString(minimumRankDifference)
+#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
+            + "|CURRENCY_STRENGTH_RANK_CONDITION=BOTH_DIRECTION_AND_EACH_GAP_OR_END_RANK"
+#else
             + "|CURRENCY_STRENGTH_RANK_CONDITION=BOTH_DIRECTION_ONLY"
+#endif
             + "|LONG_MEDIUM_GAP_DIRECTION_ENABLED=" + IntegerToString((int)gapDirectionEnabled)
             + "|MEDIUM_SHORT_GAP_DIRECTION_ENABLED=0|ENTRY_COUNT=1"
             + "|CURRENCY_STRENGTH_DATABASE_PROFILE=" + IntegerToString((int)this.currencyStrengthDatabaseProfile)
@@ -339,16 +351,6 @@ public:
             + "|LIVE_FIRST_EVALUATION_SECONDS=1|LIVE_EVALUATION_INTERVAL_SECONDS=30"
             + "|TESTER_WARMUP_DEFER_DB_TIMER=1"
             + "|TESTER_EVALUATION_TRIGGER=TICK|TESTER_TRADE_START_TIME=" + IntegerToString(this.testerTradeStartTime);
-#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
-        StringReplace(text, "DIRECTION_ALIGNMENT_MODE=D1_H4_H1_M15_ONE_CORRECTION",
-            "DIRECTION_ALIGNMENT_MODE=D1_OPTIONAL_H4_H1_M15_ONE_CORRECTION");
-        StringReplace(text, "MAIN_WAVE_CONDITION=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5",
-            "MAIN_WAVE_CONDITION=M15_1_OR_3_AND_M5_1_OR_3");
-        StringReplace(text, "EMA200_CONFIRMATION_MODE=H1_ONLY",
-            "EMA200_CONFIRMATION_MODE=H1_M15_M5_REQUIRED");
-        StringReplace(text, "CURRENCY_STRENGTH_RANK_CONDITION=BOTH_DIRECTION_ONLY",
-            "CURRENCY_STRENGTH_RANK_CONDITION=BOTH_DIRECTION_AND_EACH_GAP_OR_END_RANK");
-#endif
         EaTextUtil::appendField(text, "CURRENCY_STRENGTH_DATABASE_FILE_NAME", this.currencyStrengthDatabaseFileName);
 
         return text;
@@ -372,7 +374,42 @@ public:
     /**
      * M5単一通貨EAのプログラム世代を返す。
      */
-    static string getProgramVersion() { return "1.05"; }
+    static string getProgramVersion() {
+#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
+        return "1.05";
+#else
+        return "1.06";
+#endif
+    }
+
+    /**
+     * 通常版と同じM5設定からRunと判定記録に残すEMA200対象足を取得する。
+     */
+    static string getEma200ConfirmationMode() {
+        ZigZagElliotEntryPolicy policy;
+        policy.loadM5();
+        if (policy.requireH4Ema200) {
+            return "H1_H4_REQUIRED";
+        }
+
+        return "H1_ONLY";
+    }
+
+    /**
+     * H1親波の値幅制限が無効ならOFF、有効なら統計方式を返す。
+     */
+    static string getH1RangeFilterMode() {
+        ZigZagElliotEntryPolicy policy;
+        policy.loadM5();
+        if (!policy.limitH1Range) {
+            return "OFF";
+        }
+
+        H1RangeWarning warning;
+        warning.mode = policy.rangeMode;
+
+        return warning.modeText();
+    }
 
     /**
      * 通常版M5判定・通貨強弱・確定ZigZag SLを含む戦略世代を返す。
@@ -381,7 +418,7 @@ public:
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
         return "M5_ZIGZAG_ELLIOT_STRENGTH_ZIGZAG_SL_D1_OPTIONAL_TEST_V1";
 #else
-        return "M5_ZIGZAG_ELLIOT_STRENGTH_DIRECTION_ZIGZAG_SL_D1_CORRECTION_EMA_H1_WAVES135_V5";
+        return "M5_ZIGZAG_ELLIOT_SHARED_ENTRY_ZIGZAG_SL_V6";
 #endif
     }
 

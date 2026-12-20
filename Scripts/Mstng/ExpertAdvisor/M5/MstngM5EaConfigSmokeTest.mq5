@@ -99,7 +99,7 @@ void OnStart() {
         && settings.currencyStrengthVoteWeightMode == CURRENCY_STRENGTH_VOTE_WEIGHT_WEIGHTED,
         "normal indicator source and weighting defaults");
     verify(config.databaseFileName == "mstng-m5-ea.sqlite", "dedicated M5 database");
-    verify(M5EaConfig::getProgramVersion() == "1.05", "program version");
+    verify(M5EaConfig::getProgramVersion() == "1.06", "program version");
     MarketContext m5Context("GBPAUD", PERIOD_M5, "M5", 5);
     MarketContext m15Context("GBPAUD", PERIOD_M15, "M15", 5);
     MarketContext h1Context("GBPAUD", PERIOD_H1, "H1", 5);
@@ -110,12 +110,16 @@ void OnStart() {
     verify(StringFind(canonical, "M5_EA_CONFIG_V1|") == 0, "M5 configuration identity");
     verify(StringFind(canonical, "DIRECTION_ALIGNMENT_MODE=D1_H4_H1_M15_ONE_CORRECTION") >= 0,
         "D1 correction policy identity");
-    verify(M5EaConfig::getStrategyVersion() == "M5_ZIGZAG_ELLIOT_STRENGTH_DIRECTION_ZIGZAG_SL_D1_CORRECTION_EMA_H1_WAVES135_V5",
-        "D1 correction strategy version");
+    verify(M5EaConfig::getStrategyVersion() == "M5_ZIGZAG_ELLIOT_SHARED_ENTRY_ZIGZAG_SL_V6",
+        "shared M5 strategy version");
     verify(StringFind(canonical, "|MAIN_WAVE_CONDITION=M15_1_OR_3_OR_5_AND_M5_1_OR_3_OR_5|") >= 0,
         "normal M5 wave contract recorded");
-    verify(StringFind(canonical, "|EMA200_CONFIRMATION_MODE=H1_ONLY|EMA200_DISTANCE_REQUIRED=0") >= 0,
-        "normal M5 EMA direction without distance limit");
+    verify(StringFind(canonical, "|EMA200_CONFIRMATION_MODE=H1_H4_REQUIRED|EMA200_DISTANCE_REQUIRED=0") >= 0,
+        "H1 and H4 EMA direction without distance limit");
+    verify(StringFind(canonical, "|D1_WAVE_DIRECTION_REQUIRED=1|") >= 0
+        && StringFind(canonical, "|M5_WAVE3_MAX_FE_PERCENT=NONE|") >= 0
+        && StringFind(canonical, "|H1_RANGE_FILTER_MODE=P50|") >= 0,
+        "shared D1 direction, FE and H1 range settings");
     verify(M5EaConfig::isPipsSettingValid(0.0) && M5EaConfig::isPipsSettingValid(10.1),
         "zero and one-decimal buffers supported");
     verify(!M5EaConfig::isPipsSettingValid(-0.1) && !M5EaConfig::isPipsSettingValid(EMPTY_VALUE)

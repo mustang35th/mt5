@@ -1,9 +1,13 @@
 ﻿//+------------------------------------------------------------------+
 //|                                                    MstngM5Ea.mq5 |
 //|                                            Copyright 2026, Mstng |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, Mstng"
-#property version "1.05"
+#ifndef MSTNG_M5_D1_RELAXED_COMPARISON
+#property version "1.06"
+#endif
 #property strict
 #property description "通常版ZigZagElliot M5判定 / 通貨強弱 / ZigZag SL / 専用SQLite"
 

@@ -100,6 +100,14 @@ public:
     }
 
     /**
+     * 保存用に今回のENTRYで参照したH1親波の値幅判定を返す。
+     * 未評価時は初期状態のままとし、通知用の判定は使用しない。
+     */
+    H1RangeWarning getEntryH1Range() const {
+        return this.entryH1Range;
+    }
+
+    /**
      * 通常版が設定したH1値幅注意を、通知前に確定する場合true。
      * 他の呼出元は既定のfalseを維持し、注意情報を変更しない。
      */

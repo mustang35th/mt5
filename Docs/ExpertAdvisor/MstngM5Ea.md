@@ -1,6 +1,49 @@
 # MstngM5Ea
 
-## M15・M5の第5波を許可
+## 通常版ZigZagElliotとのM5判定共通化（v1.06）
+
+通常版のM5とEAは [ZigZagElliotStrategyFactory::createM5](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh) から同じ判定クラスを生成します。EAは矢印とメールを無効にし、シグナル成立後の発注可否、初期SL、トレーリング、取引記録を引き続き管理します。
+
+| 条件 | 旧EA（戦略V5） | 現行EA（戦略V6） |
+| --- | --- | --- |
+| 採用したD1波動方向 | 追加制限なし | 売買方向に一致 |
+| 実測EMA200 | H1 | H1と補正前のH4 |
+| M5第3波FE | 161.8%以下 | 上限なし・未取得でも可 |
+| 同方向のH1親波値幅 | 制限なし | 銘柄・親波番号別のP50以上で見送り |
+
+戦略世代は `M5_ZIGZAG_ELLIOT_SHARED_ENTRY_ZIGZAG_SL_V6` です。Run設定と分析スナップショットに上記の条件を記録します。H4の必須設定とH1値幅の方式は [ZigZagElliotEntryPolicy](../../Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotEntryPolicy.mqh) のM5設定を参照します。DBスキーマとD1緩和比較版の条件は維持しています。
+
+現行の[入力](#入力)と[M5の判定条件](#m5の判定条件)は後述します。以下の旧バージョンによるバックテスト結果は戦略V6の成績ではありません。
+
+### H1親波・副次波と値幅判定の保存
+
+通常EAは `m5_ea_decisions.analysis_snapshot_text` 内の `strategy_snapshot` に、補正を反映した採用分析のH1情報を保存します。BUY・SELLのほか、採用分析があるSKIPも対象です。採用分析がない場合は元分析で補いません。過去の行とD1緩和比較版には追加項目がありません。
+
+| 項目 | 保存内容 |
+| --- | --- |
+| `H1_PARENT_INDEX` / `H1_PARENT_LABEL` | 最新点の親波番号とラベル |
+| `H1_PARENT_DIRECTION` / `H1_PARENT_PIPS` | 親区間の上昇1・下降−1・同値または不明0と、起点から終点までの値幅 |
+| `H1_HAS_SUBWAVE` | 副次波あり1、なし0 |
+| `H1_SUB_INDEX` / `H1_SUB_LABEL` / `H1_SUB_PIPS` | 副次波がある場合のみ、最新の副次波番号・ラベル・直前のポイントからの値幅 |
+| `H1_RANGE_FILTER_MODE` / `H1_RANGE_STATUS` | 設定した統計方式と実際の判定状態 |
+| `H1_RANGE_THRESHOLD_PIPS` | 値幅判定で取得した閾値。比較対象は親波全体で、値幅・閾値ともに元銘柄の通常pips |
+| `H1_RANGE_SAMPLE_COUNT` / `H1_RANGE_STATISTICS_PERIOD` | 閾値の集計件数と統計期間 |
+
+初回の値幅判定は `WARN`（見送り）、`CLEAR`（通過）、`NOT_APPLICABLE`（対象外）、`UNKNOWN`（判定不能）を区別します。未取得の値幅・閾値は `UNAVAILABLE` です。初回判定に進まなかった `NOT_EVALUATED` と制限無効の `OFF` では閾値・集計件数・期間を記録しません。発注制限による見送りは `reason_code` で確認できます。
+
+直近の判定を確認するSQLです。各項目の `#` の後は値のUTF-8バイト数です。
+
+```sql
+SELECT run_id, bar_time, decision, reason_code,
+       substr(analysis_snapshot_text, instr(analysis_snapshot_text, '|H1_RANGE_STATUS#'),
+              instr(analysis_snapshot_text, '|STRENGTH_ENABLED#')
+              - instr(analysis_snapshot_text, '|H1_RANGE_STATUS#')) AS h1_snapshot
+FROM m5_ea_decisions
+WHERE instr(analysis_snapshot_text, '|H1_RANGE_STATUS#') > 0
+ORDER BY id DESC LIMIT 20;
+```
+
+## M15・M5の第5波を許可（戦略V5）
 
 通常版ZigZagElliot v3.08と共通のM5判定で、M15・M5の主波を第1・3・5波へ拡張しました。副次波構造による追加制限はなく、第5波へのFE上限も追加しません。既存の方向・H1 EMA200・通貨強弱・GMMA・初回回数・注文管理は維持します。
 
@@ -32,7 +75,7 @@ Runの戦略世代は`M5_ZIGZAG_ELLIOT_STRENGTH_ZIGZAG_SL_D1_CORRECTION_V2`、�
 
 ## 対象と構成
 
-`Experts/MstngM5Ea.mq5` はM5チャートに設置する単一通貨EAです。通常版 `ZigZagElliot` のM5設定を `Mtf3In3M5Policy` で共用し、既存の `ExpertAdvisorMtf3In3M5` を直接呼び出します。発注・broker照合・SL保護・取引状態復元は `MstngEaCommon` の `EaTradeExecutor`、初期SLは `EaInitialStopLossDecision`、回数管理は `EaEntryState` を使います。
+`Experts/MstngM5Ea.mq5` はM5チャートに設置する単一通貨EAです。通常版 `ZigZagElliot` と同じ `ExpertAdvisorMtf3In3M5Indicator` を使用します。発注・broker照合・SL保護・取引状態復元は `MstngEaCommon` の `EaTradeExecutor`、初期SLは `EaInitialStopLossDecision`、回数管理は `EaEntryState` を使います。
 
 M5固有の設定・Controller・Strategy・保存処理は `Include/MstngM5Ea` に置きます。既存H1・M15 EAの注文処理と保存形式は変更しません。既存基盤と同じhedging口座を対象とし、最適化は未対応です。
 
@@ -401,8 +444,6 @@ EURUSDの2026.09.07～11を同じ入力で再テストしました（変更前Ru
 | 初期SLの余白 | 10.0 pips | 既存M15 EAと同じ初期値 |
 | M5トレーリングの余白 | 10.0 pips | 初期SLと独立して指定 |
 | 通貨強弱をエントリー条件に使用 | ON | 長中期・中短期の順位条件を使用 |
-| 順位差基準 | 4 | 1～7。各期間は方向に合う1位・8位でも通過 |
-| 長中期の増減方向 | ON | M5履歴の増減を確認。横ばいは直前の方向を維持 |
 | 通貨強弱DB名 | mstng-currency-strength.sqlite | 既存の通貨強弱DBを参照 |
 | 年別DB／Commonフォルダ | ON／ON | 通常版と同じ初期値 |
 | 参照元／集計方式 | LIVE優先・TESTER補完／加重 | 通常版と同じ初期値 |
@@ -412,18 +453,19 @@ EURUSDの2026.09.07～11を同じ入力で再テストしました（変更前Ru
 
 ## M5の判定条件
 
-- D1とM5の元方向一致を必須とし、H4・H1・M15の逆方向1足だけを補正します。補正後のD1～M5の方向を確認します。
-- 採用したM15・M5の主波は、それぞれ1または3です。副次波だけの一致では通過しません。
-- H1・M15・M5のEMA200方向一致、M5の波方向・ZigZag確定・GMMA Trend/Cross条件を確認します。EMA200距離上限は使用しません。
-- M5第3波のFEは有効な正値かつ小数1桁で161.8%以下、スプレッドは5pips以下です。
-- 通貨強弱ONでは長中期・中短期の両方が売買方向と一致し、各期間で順位差基準、または方向に合う1位・8位を満たす必要があります。長中期の増減ONではBUYは増加、SELLは減少を要求します。
+- 元M5と逆方向のD1・H4・H1・M15を最大1足まで補正します。採用したD1～M5の売買方向とD1・M5の波動方向が一致することが必要です。
+- M15・M5の主波はそれぞれ第1・3・5波のいずれかです。副次波の有無とM5第3波FEは制限しません。
+- H1・H4の実測EMA200方向が一致する必要があります。H4は補正前の分析値を使います。EMA200との距離は制限しません。
+- M5の最新ZigZagが追加点でなく、GMMAのトレンド・クロス継続値が買いは両方2以上、売りは両方−2以下で、スプレッドは5pips以下です。
+- 通貨強弱ONでは長中期・中短期の両方が売買方向に一致することを求めます。順位差1から許可し、順位差の増減は問いません。
 - 元M5の第2ポイント時刻と方向で回数を管理し、初回シグナルだけをEntry対象にします。
+- D1波動方向やH4 EMA200の不一致は初回を消費しません。初回成立後、採用した同方向のH1親波（1・3・5）全体の通常pipsがP50以上なら、初回を消費し `H1_RANGE_REJECTED` で見送ります。対象外・統計不明では制限しません。
 
 チャート上の矢印やメール文字列は読み取りません。同じ判定クラスに分析・通貨強弱・設定を渡します。判定時刻や価格系列、DBデータが異なる実行同士は結果が変わり得るため、一致確認ではそれらも揃えます。
 
 ## 判定周期とデータ待ち
 
-各M5バーで最初に分析と必要データが揃った判定を確定します。分析不能・現在M5の順位未取得・必要な順位差履歴の取得待ちは同じM5内で再試行し、回数を消費しません。方向不明や条件不一致は見送りです。判定中にバーや気配が失効した場合も確定前に戻ります。
+各M5バーで最初に分析と必要データが揃った判定を確定します。分析不能・現在M5の順位未取得は同じM5内で再試行し、回数を消費しません。方向不明や条件不一致は見送りです。判定中にバーや気配が失効した場合も確定前に戻ります。
 
 取得待ちのまま次のM5へ進んだ場合は前バーを見送りとして記録し、前バーの遅延発注は行いません。初回成立後の保有制限・SL不適合・保存失敗による見送りは既存EAと同じ消費済みシグナルとして記録します。
 

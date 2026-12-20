@@ -10,13 +10,13 @@
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Config.mqh>
 
 /**
- * 通常版ZigZagElliotとM5 EAで使用するM5専用の生成設定を共通化する。
+ * 過去のD1緩和比較用にM5判定の生成設定を保持する。
+ * 通常版ZigZagElliotとMstngM5EaはZigZagElliotStrategyFactory::createM5を使用する。
  */
 class Mtf3In3M5Policy {
 public:
     /**
-     * D1を含む片足補正・通常版波動条件を使用する設定を反映する。
-     * 通貨強弱の取得結果と有効設定は分析側で同じ条件を適用する。
+     * M5専用の判定を有効にする。比較版固有の条件は派生クラスが適用する。
      *
      * @param fromConfig 反映先の生成設定。
      * @param fromDrawArrow シグナル描画を使用する場合true。

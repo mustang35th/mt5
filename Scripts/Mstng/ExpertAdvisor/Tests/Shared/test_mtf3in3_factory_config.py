@@ -244,6 +244,26 @@ class Mtf3In3FactoryConfigTests(unittest.TestCase):
         }
         ''')
 
+    def test_m5_ea_uses_normal_strategy_without_arrows(self):
+        source = (ROOT / "Include/MstngM5Ea/Strategy/M5EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
+        call = re.search(r"ZigZagElliotStrategyFactory::createM5\(context, false\)", method(source, "evaluate"))
+        self.assertIsNotNone(call)
+        self.execute(r'''
+        foreach(int frame in Frames) {
+            MarketContext context=new MarketContext(frame);
+            var ea = ''' + syntax(call.group()) + r''';
+            if(frame==PERIOD_M5) {
+                CheckArgs(ea,"ExpertAdvisorMtf3In3M5Indicator",context,false);
+                var input=Config(32);
+                var normal=ZigZagElliotStrategyFactory.create(context,input);
+                CheckArgs(normal,"ExpertAdvisorMtf3In3M5Indicator",context,true);
+                Check(ea.GetType()==normal.GetType(),"M5 EA and normal indicator share the same entry class");
+            } else {
+                Check(ea==null,"M5 EA rejects other frames");
+            }
+        }
+        ''', callers=True)
+
     def test_normal_monitor_and_list_configuration_preserve_caller_differences(self):
         self.execute(r'''
         NormalCaller normal=new NormalCaller();MonitorCaller monitor=new MonitorCaller();ListCaller list=new ListCaller();

@@ -7,9 +7,15 @@
 #ifndef MSTNGM5EA_STRATEGY_DECISION_MQH
 #define MSTNGM5EA_STRATEGY_DECISION_MQH
 
+#include <Mstng\Elliot\Parent\ElliotParentWaveCalculator.mqh>
+#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
+#else
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
+#endif
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Strategy\M5EaStrategySnapshot.mqh>
 
 /**
@@ -110,9 +116,13 @@ public:
             return false;
         }
 
+#ifdef MSTNG_M5_D1_RELAXED_COMPARISON
         ExpertAdvisorMtf3In3Config config;
         Mtf3In3M5Policy::apply(config, false, minimumRankDifference);
         ExpertAdvisorMTF_3in3 *strategy = ExpertAdvisorMtf3In3Factory::create(context, config);
+#else
+        ExpertAdvisorMTF_3in3 *strategy = ZigZagElliotStrategyFactory::createM5(context, false);
+#endif
         if (strategy == NULL) {
             fromSnapshot.reasonCode = "STRATEGY_UNAVAILABLE";
             return false;
@@ -145,7 +155,12 @@ public:
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "D1_DIRECTION_REQUIRED", "1");
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "DIRECTION_ALIGNMENT_MODE",
             "D1_H4_H1_M15_ONE_CORRECTION");
-        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "EMA200_CONFIRMATION_MODE", "H1_ONLY");
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "EMA200_CONFIRMATION_MODE",
+            M5EaConfig::getEma200ConfirmationMode());
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "D1_WAVE_DIRECTION_REQUIRED", "1");
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "M5_WAVE3_MAX_FE_PERCENT", "NONE");
+        EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "H1_RANGE_FILTER_MODE",
+            M5EaConfig::getH1RangeFilterMode());
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "STRENGTH_CONDITION", "BOTH_DIRECTION_ONLY");
 #endif
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "MINIMUM_RANK_DIFFERENCE",
@@ -153,6 +168,13 @@ public:
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "CORRECTION_TIME_FRAME",
             EnumToString(fromSnapshot.correctionTimeFrame));
         this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SELECTED", judgment);
+#ifndef MSTNG_M5_D1_RELAXED_COMPARISON
+        if (fromSnapshot.isJudgmentAnalysisAvailable) {
+            H1RangeWarning entryRange = strategy.getEntryH1Range();
+            this.appendH1Snapshot(fromSnapshot.analysisSnapshotText, judgment.getElliot(PERIOD_H1),
+                fromSnapshot.alertResult.isEntryEvaluated, entryRange);
+        }
+#endif
         this.appendCurrencyStrengthSnapshot(fromSnapshot.analysisSnapshotText, fromElliotAll);
 
         delete strategy;
@@ -181,6 +203,65 @@ public:
     }
 
 private:
+    /**
+     * 採用分析のH1親区間と最新副次波を分け、実際に比較した閾値を判定時のまま保存する。
+     * 初回シグナル未成立時は統計を再取得せず、波動情報だけを残す。
+     */
+    void appendH1Snapshot(string &fromText, Elliot *fromH1, const bool fromEvaluated,
+            const H1RangeWarning &fromRange) {
+        string status = "NOT_EVALUATED";
+        if (fromEvaluated) {
+            status = "OFF";
+            if (fromRange.enabled) {
+                status = fromRange.status;
+            }
+        }
+
+        EaTextUtil::appendField(fromText, "H1_RANGE_STATUS", status);
+        if (fromEvaluated && fromRange.enabled) {
+            string threshold = "UNAVAILABLE";
+            if (fromRange.threshold > 0.0 && fromRange.sampleCount > 0) {
+                threshold = this.number(fromRange.threshold);
+            }
+
+            EaTextUtil::appendField(fromText, "H1_RANGE_THRESHOLD_PIPS", threshold);
+            EaTextUtil::appendField(fromText, "H1_RANGE_SAMPLE_COUNT", IntegerToString(fromRange.sampleCount));
+            EaTextUtil::appendField(fromText, "H1_RANGE_STATISTICS_PERIOD", fromRange.statisticsPeriod);
+        }
+
+        ZigZagPoint *latest = fromH1.getLatestPoint();
+        EaTextUtil::appendField(fromText, "H1_PARENT_INDEX", IntegerToString(latest.elliotIndex));
+        EaTextUtil::appendField(fromText, "H1_PARENT_LABEL", latest.elliotLabel);
+        string parentPips = "UNAVAILABLE";
+        int direction = 0;
+        if (fromRange.hasPips && fromRange.parentWaveIndex == latest.elliotIndex) {
+            parentPips = this.number(fromRange.pips);
+            direction = fromRange.waveDirection;
+        } else {
+            // 未評価・制限対象外でも、同一番号の親区間を取得できれば記録する。
+            ElliotParentWaveData parent;
+            ElliotParentWaveCalculator::fill(fromH1.getLatestWave(), parent);
+            if (parent.hasParentWave) {
+                parentPips = this.number(parent.parentPipsDiff);
+                if (parent.parentIsUptrend == 1) {
+                    direction = 1;
+                } else if (parent.parentIsUptrend == 0) {
+                    direction = -1;
+                }
+            }
+        }
+
+        EaTextUtil::appendField(fromText, "H1_PARENT_DIRECTION", IntegerToString(direction));
+        EaTextUtil::appendField(fromText, "H1_PARENT_PIPS", parentPips);
+        bool hasSubwave = latest.subElliotIndex != 0 || latest.subElliotLabel != "";
+        EaTextUtil::appendField(fromText, "H1_HAS_SUBWAVE", IntegerToString((int)hasSubwave));
+        if (hasSubwave) {
+            EaTextUtil::appendField(fromText, "H1_SUB_INDEX", IntegerToString(latest.subElliotIndex));
+            EaTextUtil::appendField(fromText, "H1_SUB_LABEL", latest.subElliotLabel);
+            EaTextUtil::appendField(fromText, "H1_SUB_PIPS", this.number(latest.pipsDiff));
+        }
+    }
+
     /**
      * 今回の判定に使用した順位・増減・参照元を診断値として保存する。
      */

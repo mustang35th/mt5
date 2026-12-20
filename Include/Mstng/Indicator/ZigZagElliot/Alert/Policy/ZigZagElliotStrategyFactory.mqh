@@ -8,7 +8,6 @@
 #define MSTNG_ZIGZAG_ELLIOT_STRATEGY_FACTORY_MQH
 
 #include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\ExpertAdvisor\Entry\Mtf3In3M5Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Config.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3H1Indicator.mqh>
@@ -18,7 +17,7 @@
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 
 /**
- * 通常版の時間足別判定を生成し、M1の生成処理をMonitorと共有する。
+ * 通常版の時間足別判定を生成し、M1はMonitor、M5はMstngM5Eaと共有する。
  */
 class ZigZagElliotStrategyFactory {
 public:
@@ -29,6 +28,10 @@ public:
     static ExpertAdvisorMTF_3in3 *create(MarketContext &fromMarketContext, const ZigZagElliotConfig &fromConfig) {
         if (fromMarketContext.timeFrame == PERIOD_M1) {
             return ZigZagElliotStrategyFactory::createM1(fromMarketContext, fromConfig, true);
+        }
+
+        if (fromMarketContext.timeFrame == PERIOD_M5 && fromConfig.m5D1ToM5EntryPolicyEnabled) {
+            return ZigZagElliotStrategyFactory::createM5(fromMarketContext, true);
         }
 
         if (fromMarketContext.timeFrame == PERIOD_M15 && fromConfig.m15D1ToM15EntryPolicyEnabled) {
@@ -55,14 +58,19 @@ public:
         strategyConfig.m15CurrencyEma200DistanceEnabled = fromConfig.m15CurrencyEma200DistanceEnabled;
         strategyConfig.m15LongMediumCurrencyStrengthEnabled = fromConfig.m15LongMediumCurrencyStrengthEnabled;
 
-        if (fromMarketContext.timeFrame == PERIOD_M5 && fromConfig.m5D1ToM5EntryPolicyEnabled) {
-            Mtf3In3M5Policy::apply(strategyConfig, true, fromConfig.m5CurrencyStrengthMinimumRankDifference);
+        return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
+    }
 
-            return new ExpertAdvisorMtf3In3M5Indicator(
-                fromMarketContext, strategyConfig.isDrawArrow);
+    /**
+     * 通常版とMstngM5Eaで同じM5判定を生成する。EAでは矢印を描画しない。
+     * @return 呼び出し元が解放する判定インスタンス。M5以外または生成失敗時はNULL。
+     */
+    static ExpertAdvisorMTF_3in3 *createM5(MarketContext &fromMarketContext, const bool fromIsDrawArrow) {
+        if (fromMarketContext.timeFrame != PERIOD_M5) {
+            return NULL;
         }
 
-        return ExpertAdvisorMtf3In3Factory::create(fromMarketContext, strategyConfig);
+        return new ExpertAdvisorMtf3In3M5Indicator(fromMarketContext, fromIsDrawArrow);
     }
 
     /**
