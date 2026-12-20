@@ -132,7 +132,7 @@ public:
                 mode = "TESTER";
             }
 
-            this.logger.info(__FUNCTION__, StringFormat("M5 correction enabled. mode=%s file=%s",
+            this.logger.info(__FUNCTION__, StringFormat("M5 correction enabled. mode=%s file=%s doubleCorrection=M5_DOUBLE_V1",
                 mode, this.correctionCapture.getFileName()));
         }
 

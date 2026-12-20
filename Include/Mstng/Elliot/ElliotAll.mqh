@@ -344,12 +344,14 @@ public:
      * @param fromOriginal 分析成功済みの元H1・M15・M5・M1分析。
      * @param fromCorrectionTimeFrame H1分析はD1またはH4、M15分析はD1・H4・H1、M5・M1分析はD1・H4・H1・M15。
      * @param fromIsBuy 指定時間足の補正後方向。
+     * @param fromSecondTimeFrame M5観測の2足検証のみ、下位側の補正対象。通常は指定しない。
      * @return 全時間足の再分析と入力確認に成功した場合true。
      */
     bool analyzeWithDirectionCorrection(
         ElliotAll *fromOriginal,
         const ENUM_TIMEFRAMES fromCorrectionTimeFrame,
-        const bool fromIsBuy
+        const bool fromIsBuy,
+        const ENUM_TIMEFRAMES fromSecondTimeFrame = PERIOD_CURRENT
     ) {
         this.correctionFailureReason = "";
         if (fromOriginal == NULL || fromOriginal == GetPointer(this)) {
@@ -375,6 +377,13 @@ public:
                 isCorrectionSupported = true;
             }
         }
+        if (fromSecondTimeFrame != PERIOD_CURRENT) {
+            isCorrectionSupported = isCorrectionSupported && currentTimeFrame == PERIOD_M5
+                && PeriodSeconds(fromCorrectionTimeFrame) > PeriodSeconds(fromSecondTimeFrame)
+                && (fromSecondTimeFrame == PERIOD_H4 || fromSecondTimeFrame == PERIOD_H1
+                    || fromSecondTimeFrame == PERIOD_M15);
+        }
+
         if (!fromOriginal.isAnalysisSucceeded || !isCorrectionSupported) {
             this.correctionFailureReason = "元分析が未完了、または補正対象外の時間足です。";
 
@@ -440,7 +449,7 @@ public:
             }
 
             bool analysisIsBuy = originalElliot.isBuy;
-            if (timeFrames[i] == fromCorrectionTimeFrame) {
+            if (timeFrames[i] == fromCorrectionTimeFrame || timeFrames[i] == fromSecondTimeFrame) {
                 analysisIsBuy = fromIsBuy;
             }
 

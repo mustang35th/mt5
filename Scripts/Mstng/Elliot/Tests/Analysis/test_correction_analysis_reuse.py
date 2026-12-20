@@ -97,6 +97,7 @@ public class Api {
  public static int ArraySize<T>(T[] array){return array.Length;}
  public static int ArrayResize<T>(ref T[] array,int length){Array.Resize(ref array,length);return length;}
  public static int GetTickCount(){return 0;}
+ public static int PeriodSeconds(int frame){return frame*60;}
  public static string StringFormat(string text,params object[] args){return text;}
 }
 public struct MarketContext {
@@ -145,7 +146,7 @@ public class ElliotAll : Resource {
  public override void Dispose(){elliotList.Clear();reusableElliotList.Clear();base.Dispose();}
 '''
         for name, signature in (
-            ('analyzeWithDirectionCorrection', 'bool analyzeWithDirectionCorrection(ElliotAll fromOriginal,int fromCorrectionTimeFrame,bool fromIsBuy)'),
+            ('analyzeWithDirectionCorrection', 'bool analyzeWithDirectionCorrection(ElliotAll fromOriginal,int fromCorrectionTimeFrame,bool fromIsBuy,int fromSecondTimeFrame=0)'),
             ('recycleElliots', 'void recycleElliots()'),
             ('acquireElliot', 'Elliot acquireElliot(MarketContext fromMarketContext)'),
         ):
@@ -179,6 +180,19 @@ public class Fixture : Api {
  public static string Run(){
   foreach(int frame in new[]{PERIOD_H1,PERIOD_M15,PERIOD_M5,PERIOD_M1}){
    var original=Original(frame);var corrected=new ElliotAll(original.marketContext);
+   if(frame==PERIOD_M5){
+    foreach(int upper in new[]{PERIOD_D1,PERIOD_H4,PERIOD_H1})foreach(int lower in new[]{PERIOD_H4,PERIOD_H1,PERIOD_M15}){
+     bool valid=corrected.analyzeWithDirectionCorrection(original,upper,false,lower);
+     Check(valid==(upper>lower),"order and distinct frames");
+     if(valid)foreach(var item in corrected.elliotList.items){
+      int tf=item.marketContext.timeFrame;
+      Check(item.isBuy==(tf!=upper && tf!=lower) && original.getElliot(tf).isBuy,"only two directions changed");
+     }
+    }
+    Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false,PERIOD_M5),"M5 cannot be corrected");
+   }else{
+    Check(!corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false,PERIOD_H4),"M5 only");
+   }
    Check(corrected.analyzeWithDirectionCorrection(original,PERIOD_D1,false),"first correction");
    var previous=corrected.elliotList.items.ToArray();int allocations=Elliot.created;
    for(int i=0;i<4;i++){

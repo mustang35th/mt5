@@ -35,7 +35,8 @@ public:
         for (int i = 0; i < fromLayout.rowCount; i++) {
             int timeFrame = fromData.frames[i].timeFrame;
             bool selected = timeFrame == fromSelectedTimeFrame;
-            bool corrected = fromHasSavedComparison && fromSaved.available && timeFrame == fromSaved.correctionTimeFrame;
+            bool corrected = fromHasSavedComparison && fromSaved.available
+                && (timeFrame == fromSaved.correctionTimeFrame || timeFrame == fromSaved.secondCorrectionTimeFrame);
             layout.originY = fromLayout.getTableRowTop(i);
             layout.backgroundColor = this.resolveRowColor(i, selected, corrected);
             layout.tooltips[0] = this.buildMovementTooltip(fromData.frames[i], fromData.digits, corrected, fromSaved.reason);

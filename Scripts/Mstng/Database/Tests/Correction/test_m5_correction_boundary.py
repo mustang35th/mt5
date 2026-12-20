@@ -27,7 +27,9 @@ def capture_scenarios(scenarios):
     builder = CAPTURE.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
     source = ('const M5CorrectionRecordBuilder={initialize(fromOriginal,fromRecord){'
               + body(builder, 'static void initialize(') + '},applyObservation(fromRecord,fromResult){'
-              + body(builder, 'static void applyObservation(') + '}};\n' + source)
+              + body(builder, 'static void applyObservation(')
+              + '},freezeDouble(fromRecord,fromDouble,fromResult,fromLowerDirection){'
+              + body(builder, 'static void freezeDouble(') + '}};\n' + source)
     outcome = CAPTURE.with_name('M5CorrectionOutcome.mqh').read_text(encoding='utf-8-sig')
     source = ('function resolveReason(fromState,fromObservation,fromReason){'
               + body(outcome, 'static string resolveReason(') + '}\n'
@@ -38,16 +40,18 @@ def capture_scenarios(scenarios):
               'fromWeightLabel,fromConversion,fromOriginalData,fromCorrectedData){'
               + body(pair, 'static bool build(') + '}};\n' + source)
     source = source.replace('::', '.').replace('(int)', '').replace('(long)', '')
+    source = re.sub(r'ZigZagElliotCorrectionPanelCodec.encode\(fromRecord\.(\w+), fromDouble\.(\w+)\)',
+                    r'encode(fromRecord.\1,fromDouble,"\2")', source)
     source = re.sub(r'\b(?:ulong|bool|string|M5ObservationCorrectionItem)\s+\*?(\w+)\s*=', r'let \1 =', source)
     for kind in ('M5DirectionCorrectionResult', 'CurrencyStrengthExecutionInfo', 'JpyPipConversion'):
         source = re.sub(r'\b' + kind + r' (\w+);', r'let \1 = new ' + kind + '();', source)
     source = resolve_result_codes(source)
     harness = r'''
 const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
-globalThis.NULL=null;globalThis.PERIOD_M5=5;
+globalThis.NULL=null;globalThis.PERIOD_M5=5;globalThis.PERIOD_CURRENT=0;
 class Panel {constructor(){this.clear();}clear(){this.rowCount=0;this.symbolName='';this.barTime=0;}}
 globalThis.M5ObservationCorrectionItem=class {
- constructor(){this.record={original:new Panel(),corrected:new Panel()};}
+ constructor(){this.record={original:new Panel(),corrected:new Panel()};this.doubleCorrection={state:'',originalPanel:'',correctedPanel:''};}
 };
 globalThis.M5DirectionCorrectionResult=class {};
 globalThis.CurrencyStrengthExecutionInfo=class {reset(){}};
@@ -55,7 +59,8 @@ globalThis.JpyPipConversion=class {};
 globalThis.ElliotAll=class {constructor(market){this.marketContext=market;}
  getCorrectionFailureReason(){return scenario.failureReason||'';}};
 globalThis.ZeroMemory=record=>{record.original.clear();record.corrected.clear();};
-globalThis.TimeUtil={convertTimeFrameToString:()=> 'H1'};
+globalThis.TimeUtil={convertTimeFrameToString:frame=>frame===16388?'H4':'H1'};
+globalThis.encode=(panel,data,key)=>{data[key]=JSON.stringify(panel);return scenario.encodeFails!==key;};
 let scenario,bar,clock,buildCalls,analyzeCalls;
 globalThis.GetTickCount64=()=>{clock+=10;return clock;};
 globalThis.iTime=(symbol,frame,shift)=>{
@@ -63,10 +68,12 @@ globalThis.iTime=(symbol,frame,shift)=>{
  return bar;
 };
 globalThis.M5DirectionCorrection={
- resolve(original,market,policy,requireD1,result){
-  Object.assign(result,{state:scenario.state,reason:'',timeFrame:0,originalDirection:-1,correctedDirection:-1});
+ resolve(original,market,policy,requireD1,result,observeDouble){
+  if(!observeDouble)throw new Error('double observation disabled');
+  Object.assign(result,{state:scenario.state,reason:'',timeFrame:0,secondTimeFrame:0,originalDirection:-1,correctedDirection:-1});
   if(scenario.state==='REQUIRED'){
    Object.assign(result,{timeFrame:16385,originalDirection:0,correctedDirection:1});
+   if(scenario.double)Object.assign(result,{timeFrame:16388,secondTimeFrame:16385});
   }else if(scenario.state==='INPUT_INVALID'){
    result.reason='M5_JUDGMENT_INPUT_INVALID';
   }
@@ -95,7 +102,8 @@ for(scenario of input.scenarios){
  const targetBar=scenario.targetBar===undefined?300:scenario.targetBar;
  bar=scenario.startBar===undefined?targetBar:scenario.startBar;clock=0;buildCalls=0;analyzeCalls=0;
  const original={marketContext:{symbolName:'USDJPY'},isAnalysisSucceeded:true,
-   elliotCurrent:{currentOhlcBarTime:targetBar},tradeTimeInfo:{serverTime:targetBar+1}};
+   elliotCurrent:{currentOhlcBarTime:targetBar},tradeTimeInfo:{serverTime:targetBar+1},
+   getElliot(frame){if(frame!==16385)throw new Error('wrong second target');return {isBuy:0};}};
  const before=JSON.stringify(original);
  const item=collector.capture(original,25);
  outputs.push({item,buildCalls,analyzeCalls,unchanged:before===JSON.stringify(original)});
@@ -110,6 +118,30 @@ process.stdout.write(JSON.stringify(outputs));
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js required')
 class CorrectionBoundaryTests(unittest.TestCase):
+    def test_double_result_is_separate_and_boundary_or_failure_drops_both_panels(self):
+        cases = [{}, {'stage': 'panel2', 'nextBar': 600}, {'analysisFails': True, 'failureReason': 'H4 failed'},
+                 {'buildFails': 1}, {'encodeFails': 'correctedPanel'}]
+        results = capture_scenarios([dict(case, state='REQUIRED', double=True) for case in cases])
+        for result, state in zip(results, ['APPLIED', 'ANALYSIS_FAILED', 'ANALYSIS_FAILED',
+                                           'SNAPSHOT_UNAVAILABLE', 'SNAPSHOT_UNAVAILABLE']):
+            record = result['item']['record']
+            self.assertTrue(result['unchanged'])
+            self.assertEqual(result['analyzeCalls'], 1)
+            self.assertEqual((record['state'], record['entryResult'], record['correctionTimeFrame']),
+                             ('NOT_APPLICABLE', 'OBSERVATION_ONLY', 0))
+            self.assertEqual((record['original']['rowCount'], record['corrected']['rowCount']), (0, 0))
+            trial = result['item']['doubleCorrection']
+            self.assertEqual((trial['upperTimeFrame'], trial['lowerTimeFrame']), (16388, 16385))
+            self.assertEqual((trial['upperDirection'], trial['lowerDirection'], trial['correctedDirection']), (0, 0, 1))
+            self.assertEqual(trial['state'], state)
+            for key in ('originalPanel', 'correctedPanel'):
+                if state == 'APPLIED':
+                    self.assertEqual(json.loads(trial[key])['rowCount'], 7)
+                else:
+                    self.assertEqual(trial[key], '')
+        self.assertIn('M5境界', results[1]['item']['doubleCorrection']['reason'])
+        self.assertIn('H4 failed', results[2]['item']['doubleCorrection']['reason'])
+
     def assert_boundary_failure(self, result):
         record = result['item']['record']
         self.assertTrue(result['unchanged'])

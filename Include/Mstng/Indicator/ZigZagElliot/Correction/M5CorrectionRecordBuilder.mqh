@@ -12,6 +12,7 @@
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Correction\M5CorrectionOutcome.mqh>
 
 /**
  * 分析済みの値からM5補正の保存レコードを組み立てる。
@@ -65,6 +66,39 @@ public:
         fromRecord.correctionTimeFrame = (int)fromResult.timeFrame;
         fromRecord.originalDirection = fromResult.originalDirection;
         fromRecord.correctedDirection = fromResult.correctedDirection;
+    }
+
+    /**
+     * 2足検証の前後パネルを固定し、従来の補正本体には片足補正の対象外を記録する。
+     * 変換失敗時も元観測と失敗理由を保存し、片側だけのパネルは残さない。
+     */
+    static void freezeDouble(ZigZagElliotCorrectionRecord &fromRecord,
+            ZigZagElliotDoubleCorrectionRecord &fromDouble, const M5DirectionCorrectionResult &fromResult,
+            const int fromLowerDirection) {
+        fromDouble.upperTimeFrame = (int)fromResult.timeFrame;
+        fromDouble.lowerTimeFrame = (int)fromResult.secondTimeFrame;
+        fromDouble.upperDirection = fromResult.originalDirection;
+        fromDouble.lowerDirection = fromLowerDirection;
+        fromDouble.correctedDirection = fromResult.correctedDirection;
+        fromDouble.state = fromRecord.state;
+        fromDouble.reason = fromRecord.reason;
+        if (fromRecord.state == ElliotCorrectionState::APPLIED
+                && (fromRecord.original.symbolName != fromRecord.symbolName
+                    || fromRecord.corrected.symbolName != fromRecord.symbolName
+                    || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.original, fromDouble.originalPanel)
+                    || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.corrected, fromDouble.correctedPanel))) {
+            fromDouble.state = ElliotCorrectionState::SNAPSHOT_UNAVAILABLE;
+            fromDouble.reason = "2足補正の前後パネルを保存形式へ変換できませんでした。";
+            fromDouble.originalPanel = "";
+            fromDouble.correctedPanel = "";
+        }
+
+        fromRecord.original.clear();
+        fromRecord.corrected.clear();
+        fromRecord.correctionTimeFrame = (int)PERIOD_CURRENT;
+        fromRecord.originalDirection = -1;
+        fromRecord.correctedDirection = -1;
+        M5CorrectionOutcome::apply(fromRecord, ElliotCorrectionState::NOT_APPLICABLE, false, true, "", "");
     }
 };
 

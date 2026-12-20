@@ -57,7 +57,12 @@ public:
         }
 
         data.title = "保存：元";
-        if (fromCorrected && fromComparison.available) {
+        if (fromComparison.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+            data.title = "検証：元波動";
+            if (fromCorrected && fromComparison.available) {
+                data.title = "検証：2足補正後";
+            }
+        } else if (fromCorrected && fromComparison.available) {
             data.title = "保存：補正後";
         }
 

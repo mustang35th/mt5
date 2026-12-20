@@ -79,7 +79,8 @@ public:
         M5CorrectionRecordBuilder::initialize(fromOriginal, item.record);
 
         M5DirectionCorrectionResult result;
-        M5DirectionCorrection::resolve(fromOriginal, fromOriginal.marketContext, true, true, result);
+        M5DirectionCorrection::resolve(fromOriginal, fromOriginal.marketContext, true, true, result, true);
+        bool isDouble = result.secondTimeFrame != PERIOD_CURRENT;
         if (result.state == ElliotCorrectionState::REQUIRED) {
             if (this.corrected == NULL) {
                 this.corrected = new ElliotAll(fromOriginal.marketContext);
@@ -107,7 +108,12 @@ public:
             hasPair = ElliotPanelPairBuilder::build(fromOriginal, result.analysis, strength, false,
                 "未取得", conversion, item.record.original, item.record.corrected);
             if (hasPair) {
-                reason = TimeUtil::convertTimeFrameToString(result.timeFrame) + " の分析方向をM5へ補正（観測専用）";
+                reason = TimeUtil::convertTimeFrameToString(result.timeFrame);
+                if (isDouble) {
+                    reason += "・" + TimeUtil::convertTimeFrameToString(result.secondTimeFrame);
+                }
+
+                reason += " の分析方向をM5へ補正（観測専用）";
             }
         }
 
@@ -117,6 +123,11 @@ public:
             item.record.reason = "補正処理中にM5境界が変化したため、補正結果を破棄しました。元観測は保存します。";
             item.record.original.clear();
             item.record.corrected.clear();
+        }
+
+        if (isDouble) {
+            M5CorrectionRecordBuilder::freezeDouble(item.record, item.doubleCorrection, result,
+                (int)fromOriginal.getElliot(result.secondTimeFrame).isBuy);
         }
 
         item.analysisMs = fromAnalysisMs;
@@ -145,7 +156,8 @@ public:
             ZigZagElliotAlertRunEntity run = fromRun;
             run.runUid += "_M5_CORRECTION";
             run.inputText += "|producer=M5_OBSERVATION_ALL|correction=M5_SHARED_V1|entry=NOT_EVALUATED";
-            if (!this.database.openWriter(this.fileName, this.useCommon, "ALL", run)) {
+            run.inputText += "|doubleCorrection=M5_DOUBLE_V1";
+            if (!this.database.openWriter(this.fileName, this.useCommon, "ALL", run, true)) {
                 this.logger.error(__FUNCTION__, StringFormat(
                     "Observation correction database open failed; check file/schema/source mode. file=%s mode=%s; frozen record stays queued",
                     this.fileName, fromRun.sourceMode));
@@ -156,7 +168,8 @@ public:
         ulong started = GetTickCount64();
         bool saved = this.database.saveObservation(fromItem.record, fromObservationDatabase, fromCommon,
             fromRun.runUid, fromSnapshot.observation.runId, fromSnapshot.observation.id,
-            fromSnapshot.observation.snapshotHash, fromItem.analysisMs, fromItem.correctionMs);
+            fromSnapshot.observation.snapshotHash, fromItem.analysisMs, fromItem.correctionMs,
+            GetPointer(fromItem.doubleCorrection));
         if (!saved) {
             this.logger.error(__FUNCTION__, "Observation correction save failed; frozen record stays queued");
             return false;

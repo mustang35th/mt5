@@ -25,6 +25,9 @@ struct M5DirectionCorrectionResult {
     /** 補正対象足。なしはPERIOD_CURRENT。 */
     ENUM_TIMEFRAMES timeFrame;
 
+    /** M5観測の2足検証でのみ使用する下位側の補正対象。 */
+    ENUM_TIMEFRAMES secondTimeFrame;
+
     /** 対象足の補正前方向。未取得は-1。 */
     int originalDirection;
 
@@ -41,6 +44,7 @@ struct M5DirectionCorrectionResult {
         this.state = ElliotCorrectionState::INPUT_INVALID;
         this.reason = ElliotCorrectionReason::M5_JUDGMENT_INPUT_INVALID;
         this.timeFrame = PERIOD_CURRENT;
+        this.secondTimeFrame = PERIOD_CURRENT;
         this.originalDirection = -1;
         this.correctedDirection = -1;
         this.analysis = NULL;
@@ -48,7 +52,7 @@ struct M5DirectionCorrectionResult {
 };
 
 /**
- * 通常版M5・従来M5・観測収集で共有する片足方向補正。
+ * 通常版M5・従来M5・観測収集で共有する方向補正。2足補正は観測の検証専用。
  * ENTRY判定、通知、回数加算、DB保存、分析領域の所有は行わない。
  */
 class M5DirectionCorrection {
@@ -59,7 +63,7 @@ public:
      */
     static void resolve(ElliotAll *fromOriginal, const MarketContext &fromMarket,
             const bool fromD1ToM5Policy, const bool fromRequireD1,
-            M5DirectionCorrectionResult &fromResult) {
+            M5DirectionCorrectionResult &fromResult, const bool fromObserveDouble = false) {
         fromResult.clear();
         if (fromMarket.timeFrame != PERIOD_M5 || fromOriginal == NULL
                 || !fromOriginal.isAnalysisSucceeded || fromOriginal.marketContext.timeFrame != PERIOD_M5
@@ -83,6 +87,7 @@ public:
         }
         int mismatches = 0;
         ENUM_TIMEFRAMES target = PERIOD_CURRENT;
+        ENUM_TIMEFRAMES secondTarget = PERIOD_CURRENT;
         for (int i = first; i < last; i++) {
             Elliot *frame = fromOriginal.getElliot(frames[i]);
             if (!decision.isDirectionStateValid(frame, frames[i])) {
@@ -95,11 +100,17 @@ public:
                 }
 
                 mismatches++;
-                target = frames[i];
+                if (mismatches == 1) {
+                    target = frames[i];
+                } else if (mismatches == 2) {
+                    secondTarget = frames[i];
+                }
             }
         }
 
-        if (mismatches > 1) {
+        if (mismatches == 2 && fromObserveDouble && fromD1ToM5Policy && fromRequireD1) {
+            fromResult.secondTimeFrame = secondTarget;
+        } else if (mismatches > 1) {
             fromResult.state = ElliotCorrectionState::NOT_APPLICABLE;
             fromResult.reason = ElliotCorrectionReason::M5_CORRECTION_NOT_APPLICABLE;
             return;
@@ -129,7 +140,7 @@ public:
 
         fromResult.analysis = NULL;
         if (fromCorrected == NULL || !fromCorrected.analyzeWithDirectionCorrection(
-                fromOriginal, fromResult.timeFrame, fromResult.correctedDirection == 1)) {
+                fromOriginal, fromResult.timeFrame, fromResult.correctedDirection == 1, fromResult.secondTimeFrame)) {
             fromResult.state = ElliotCorrectionState::ANALYSIS_FAILED;
             fromResult.reason = ElliotCorrectionReason::M5_CORRECTION_ANALYSIS_FAILED;
             return false;

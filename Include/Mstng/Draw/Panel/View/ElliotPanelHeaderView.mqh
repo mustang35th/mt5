@@ -73,6 +73,11 @@ public:
         int timeWidth = fromLayout.contentWidth;
         int metadataWidth = fromLayout.contentWidth;
         if (fromHasSavedComparison) {
+            string comparisonLabel = "補正後";
+            if (fromSaved.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+                comparisonLabel = "2足補正";
+            }
+
             string tooltip = "保存時の補正後の波動を表示します。現在の判定・チャート線は変更しません。\n"
                 + fromSaved.reason;
             if (!fromSaved.available) {
@@ -90,7 +95,7 @@ public:
 
             fromElements.drawButton("SavedOriginal", "元波動", "保存時の元の波動を表示します。\n" + fromSaved.reason,
                 buttonLeft, buttonTop, 52, fromControls.savedCorrected && fromSaved.available);
-            fromElements.drawButton("SavedComparison", "補正後", tooltip, buttonLeft + 56, buttonTop, 52,
+            fromElements.drawButton("SavedComparison", comparisonLabel, tooltip, buttonLeft + 56, buttonTop, 52,
                 !fromControls.savedCorrected && fromSaved.available);
 
             // 幅の狭いパネルでも前・次と比較ボタンの操作領域を維持する。

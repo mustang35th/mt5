@@ -90,7 +90,8 @@ def codec_fixture():
 
 def record_fixture():
     source = DATABASE.read_text(encoding='utf-8-sig')
-    body = source[source.index('struct ZigZagElliotCorrectionRecord {'):source.index('struct ZigZagElliotCorrectionIndex {')]
+    start = source.index('struct ZigZagElliotCorrectionRecord {')
+    body = source[start:source.index('};', start)]
     result = 'public class ZigZagElliotCorrectionRecord {'
     for kind, name in re.findall(r'^    (\w+) (\w+);', body, re.M):
         adapted = 'long' if kind == 'datetime' else kind

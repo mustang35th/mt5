@@ -47,6 +47,9 @@ struct ZigZagElliotCorrectionRecord {
     /** 補正した時間足。なし・不明はPERIOD_CURRENT。 */
     int correctionTimeFrame;
 
+    /** 保存観測の比較表示でのみ復元する2足検証の下位側。 */
+    int secondCorrectionTimeFrame;
+
     /** 補正前の対象時間足方向。BUY1、SELL0、不明-1。 */
     int originalDirection;
 
@@ -73,6 +76,39 @@ struct ZigZagElliotCorrectionRecord {
 
     /** 同時点の補正分析の波動パネル。 */
     ElliotPanelData corrected;
+};
+
+/**
+ * M5観測の2足検証。保存再試行時も取得時点のパネルと分析結果を維持する。
+ */
+class ZigZagElliotDoubleCorrectionRecord {
+public:
+    /** 上位側の補正時間足。 */
+    int upperTimeFrame;
+
+    /** 下位側の補正時間足。 */
+    int lowerTimeFrame;
+
+    /** 上位側の元方向。 */
+    int upperDirection;
+
+    /** 下位側の元方向。 */
+    int lowerDirection;
+
+    /** 補正に指定したM5方向。 */
+    int correctedDirection;
+
+    /** 検証結果。空文字は2足検証なし。 */
+    string state;
+
+    /** 成功時の説明または失敗理由。 */
+    string reason;
+
+    /** 固定済みの元パネル。 */
+    string originalPanel;
+
+    /** 固定済みの2足補正後パネル。 */
+    string correctedPanel;
 };
 
 /**
@@ -113,7 +149,8 @@ public:
      * 書込用接続と専用Runを作成する。既存アラートテーブルは変更しない。
      */
     bool openWriter(const string fromFileName, const bool fromCommon,
-            const string fromSymbol, const ZigZagElliotAlertRunEntity &fromRun) {
+            const string fromSymbol, const ZigZagElliotAlertRunEntity &fromRun,
+            const bool fromDoubleObservation = false) {
         this.close();
         if (fromRun.sourceMode != "LIVE" && fromRun.sourceMode != "TESTER") {
             return false;
@@ -162,7 +199,20 @@ public:
             "observation_database TEXT NOT NULL,observation_common INTEGER NOT NULL,"
             "observation_run_uid TEXT NOT NULL,observation_run_id INTEGER NOT NULL,observation_id INTEGER NOT NULL,"
             "snapshot_hash TEXT NOT NULL,analysis_ms INTEGER NOT NULL,correction_ms INTEGER NOT NULL)";
-        if (!DatabaseExecute(handle, links)) {
+        string doubles = "CREATE TABLE IF NOT EXISTS elliot_correction_double_observations ("
+            "correction_id INTEGER PRIMARY KEY REFERENCES elliot_correction_observations(id),"
+            "time_frame_1 INTEGER NOT NULL,time_frame_2 INTEGER NOT NULL,"
+            "original_direction_1 INTEGER NOT NULL CHECK(original_direction_1 IN (0,1)),"
+            "original_direction_2 INTEGER NOT NULL CHECK(original_direction_2 IN (0,1)),"
+            "corrected_direction INTEGER NOT NULL CHECK(corrected_direction IN (0,1)),"
+            "state TEXT NOT NULL CHECK(state IN ('APPLIED','ANALYSIS_FAILED','SNAPSHOT_UNAVAILABLE')),"
+            "reason TEXT NOT NULL,original_panel TEXT NOT NULL,corrected_panel TEXT NOT NULL,"
+            "correction_ms INTEGER NOT NULL CHECK(correction_ms>=0),"
+            "CHECK(time_frame_1>time_frame_2 AND time_frame_1 IN (16408,16388,16385) AND time_frame_2 IN (16388,16385,15)),"
+            "CHECK(original_direction_1<>corrected_direction AND original_direction_2<>corrected_direction),"
+            "CHECK((state='APPLIED' AND length(original_panel)>0 AND length(corrected_panel)>0) OR "
+            "(state<>'APPLIED' AND original_panel='' AND corrected_panel='')))";
+        if (!DatabaseExecute(handle, links) || (fromDoubleObservation && !DatabaseExecute(handle, doubles))) {
             this.close();
             return false;
         }
@@ -228,6 +278,7 @@ public:
     void close() {
         this.correctionRequest.close();
         this.linkRequest.close();
+        this.doubleRequest.close();
         if (this.database != NULL) {
             if (this.writable && this.runId > 0) {
                 DatabaseExecute(this.database.getHandle(), "UPDATE elliot_correction_runs SET status='CLOSED' WHERE id="
@@ -303,7 +354,8 @@ public:
     bool saveObservation(const ZigZagElliotCorrectionRecord &fromRecord,
             const string fromDatabase, const bool fromCommon, const string fromRunUid,
             const long fromRunId, const long fromObservationId, const string fromHash,
-            const long fromAnalysisMs, const long fromCorrectionMs) {
+            const long fromAnalysisMs, const long fromCorrectionMs,
+            ZigZagElliotDoubleCorrectionRecord *fromDouble = NULL) {
         if (!this.writable || this.database == NULL || fromRunId <= 0 || fromObservationId <= 0
                 || fromRunUid == "" || fromHash == "") {
             return false;
@@ -315,6 +367,12 @@ public:
         }
 
         bool success = this.save(fromRecord, true);
+        if (success && fromDouble != NULL && fromDouble.state != "") {
+            // 本体INSERT直後に限り、その採番値と変更件数を利用する。
+            success = fromRecord.state == ElliotCorrectionState::NOT_APPLICABLE
+                && this.saveDoubleObservation(handle, fromDouble, fromCorrectionMs);
+        }
+
         int request = INVALID_HANDLE;
         if (success) {
             request = this.linkRequest.prepare(handle, "INSERT INTO elliot_correction_observation_links "
@@ -337,6 +395,7 @@ public:
         if (!success || !DatabaseTransactionCommit(handle)) {
             this.correctionRequest.close();
             this.linkRequest.close();
+            this.doubleRequest.close();
             DatabaseTransactionRollback(handle);
             return false;
         }
@@ -462,6 +521,12 @@ public:
             return -1;
         }
 
+        // 通常の補正履歴は変更せず、元観測を照合した保存パネルだけで2足検証を参照する。
+        if (fromRecord.state == ElliotCorrectionState::NOT_APPLICABLE
+                && fromRecord.entryResult == "OBSERVATION_ONLY" && !this.readDoubleObservation(fromRecord)) {
+            return -1;
+        }
+
         return 1;
     }
 
@@ -546,6 +611,134 @@ private:
     /** 元観測と補正の関連付けINSERT。 */
     SqliteReusableRequest linkRequest;
 
+    /** 2足補正の検証結果INSERT。 */
+    SqliteReusableRequest doubleRequest;
+
+    /**
+     * 旧DBや検証行なしの場合は元の対象外理由を維持する。
+     * 読込障害と破損は比較不可とし、別の時刻・Runの結果では補完しない。
+     */
+    bool readDoubleObservation(ZigZagElliotCorrectionRecord &fromRecord) {
+        int handle = this.database.getHandle();
+        int request = DatabasePrepare(handle, "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='elliot_correction_double_observations'");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool hasRow = false;
+        bool success = this.readNext(request, hasRow);
+        DatabaseFinalize(request);
+        if (!success || !hasRow) {
+            return success;
+        }
+
+        request = DatabasePrepare(handle, "SELECT time_frame_1,time_frame_2,original_direction_1,original_direction_2,"
+            "corrected_direction,state,reason,original_panel,corrected_panel "
+            "FROM elliot_correction_double_observations WHERE correction_id=?");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        success = DatabaseBind(request, 0, fromRecord.id) && this.readNext(request, hasRow);
+        if (!success || !hasRow) {
+            DatabaseFinalize(request);
+
+            return success;
+        }
+
+        ZigZagElliotDoubleCorrectionRecord trial;
+        success = DatabaseColumnInteger(request, 0, trial.upperTimeFrame)
+            && DatabaseColumnInteger(request, 1, trial.lowerTimeFrame)
+            && DatabaseColumnInteger(request, 2, trial.upperDirection)
+            && DatabaseColumnInteger(request, 3, trial.lowerDirection)
+            && DatabaseColumnInteger(request, 4, trial.correctedDirection)
+            && DatabaseColumnText(request, 5, trial.state)
+            && DatabaseColumnText(request, 6, trial.reason)
+            && DatabaseColumnText(request, 7, trial.originalPanel)
+            && DatabaseColumnText(request, 8, trial.correctedPanel);
+        DatabaseFinalize(request);
+
+        return success && this.restoreDoubleObservation(trial, fromRecord);
+    }
+
+    /**
+     * 2足の組み合わせと保存パネルを検査し、選択中の観測に限って表示用の結果を返す。
+     */
+    bool restoreDoubleObservation(const ZigZagElliotDoubleCorrectionRecord &fromTrial,
+            ZigZagElliotCorrectionRecord &fromRecord) {
+        int upper = fromTrial.upperTimeFrame;
+        int lower = fromTrial.lowerTimeFrame;
+        if ((upper != PERIOD_D1 && upper != PERIOD_H4 && upper != PERIOD_H1)
+                || (lower != PERIOD_H4 && lower != PERIOD_H1 && lower != PERIOD_M15)
+                || upper <= lower || (fromTrial.correctedDirection != 0 && fromTrial.correctedDirection != 1)
+                || fromTrial.upperDirection != 1 - fromTrial.correctedDirection
+                || fromTrial.lowerDirection != fromTrial.upperDirection) {
+            return false;
+        }
+
+        if (fromTrial.state == ElliotCorrectionState::APPLIED) {
+            if (!ZigZagElliotCorrectionPanelCodec::decode(fromTrial.originalPanel, fromRecord.original)
+                    || !ZigZagElliotCorrectionPanelCodec::decode(fromTrial.correctedPanel, fromRecord.corrected)
+                    || fromRecord.original.symbolName != fromRecord.symbolName
+                    || fromRecord.corrected.symbolName != fromRecord.symbolName
+                    || fromRecord.original.rowCount != 7 || fromRecord.corrected.rowCount != 7) {
+                return false;
+            }
+
+            int frames[] = {PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5};
+            for (int i = 0; i < ArraySize(frames); i++) {
+                if (fromRecord.original.frames[i].timeFrame != frames[i]
+                        || fromRecord.corrected.frames[i].timeFrame != frames[i]) {
+                    return false;
+                }
+            }
+        } else if ((fromTrial.state != ElliotCorrectionState::ANALYSIS_FAILED
+                && fromTrial.state != ElliotCorrectionState::SNAPSHOT_UNAVAILABLE)
+                || fromTrial.originalPanel != "" || fromTrial.correctedPanel != "") {
+            return false;
+        }
+
+        fromRecord.correctionTimeFrame = upper;
+        fromRecord.secondCorrectionTimeFrame = lower;
+        fromRecord.originalDirection = fromTrial.upperDirection;
+        fromRecord.correctedDirection = fromTrial.correctedDirection;
+        fromRecord.state = fromTrial.state;
+        fromRecord.reason = fromTrial.reason;
+
+        return true;
+    }
+
+    /**
+     * 同一接続で直前に新規保存した補正本体にだけ紐付ける。
+     * 既存行との競合時はchanges()が0となり、別の観測に検証結果を後付けしない。
+     */
+    bool saveDoubleObservation(const int fromHandle, ZigZagElliotDoubleCorrectionRecord *fromDouble,
+            const long fromCorrectionMs) {
+        int request = this.doubleRequest.prepare(fromHandle, "INSERT INTO elliot_correction_double_observations "
+            "(correction_id,time_frame_1,time_frame_2,original_direction_1,original_direction_2,"
+            "corrected_direction,state,reason,original_panel,corrected_panel,correction_ms) "
+            "SELECT last_insert_rowid(),?,?,?,?,?,?,?,?,?,? WHERE changes()=1");
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool success = DatabaseBind(request, 0, fromDouble.upperTimeFrame)
+            && DatabaseBind(request, 1, fromDouble.lowerTimeFrame)
+            && DatabaseBind(request, 2, fromDouble.upperDirection)
+            && DatabaseBind(request, 3, fromDouble.lowerDirection)
+            && DatabaseBind(request, 4, fromDouble.correctedDirection)
+            && DatabaseBind(request, 5, fromDouble.state)
+            && DatabaseBind(request, 6, fromDouble.reason)
+            && DatabaseBind(request, 7, fromDouble.originalPanel)
+            && DatabaseBind(request, 8, fromDouble.correctedPanel)
+            && DatabaseBind(request, 9, fromCorrectionMs)
+            && this.execute(request);
+        this.doubleRequest.finish(success);
+
+        return success;
+    }
+
     /**
      * 既存の専用DBへ異なる実行モードや未知の版を混在させない。既存V1はTESTERのみ。
      */
@@ -587,7 +780,8 @@ private:
     bool isDedicatedDatabase(const int fromHandle) {
         int request = DatabasePrepare(fromHandle,
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT IN "
-            "('elliot_correction_runs','elliot_correction_observations','elliot_correction_observation_links','sqlite_sequence')");
+            "('elliot_correction_runs','elliot_correction_observations','elliot_correction_observation_links',"
+            "'elliot_correction_double_observations','sqlite_sequence')");
         if (request == INVALID_HANDLE) {
             return false;
         }

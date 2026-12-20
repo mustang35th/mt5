@@ -20,6 +20,72 @@ def identity_fixture():
 
 
 class SavedObservationCorrectionTests(unittest.TestCase):
+    def test_double_lookup_is_optional_and_bound_to_the_verified_correction_id(self):
+        source = history.DATABASE.read_text(encoding='utf-8-sig')
+        load = method(source, 'loadObservation')
+        self.assertLess(load.index('this.load(id, fromRecord)'), load.index('this.readDoubleObservation('))
+        self.assertIn('ElliotCorrectionState::NOT_APPLICABLE', load)
+        read = method(source, 'readDoubleObservation')
+        self.assertIn('DatabaseBind(request, 0, fromRecord.id)', read)
+        exists = history.sql_prepare(read, 'SELECT 1 FROM sqlite_master')
+        select = history.sql_prepare(read, 'SELECT time_frame_1,')
+        fixture = history.CorrectionHistoryTests()
+        db = fixture.create_db()
+        self.addCleanup(db.close)
+        first = fixture.add_record(db, fixture.add_run(db, 'first'), state='NOT_APPLICABLE')
+        second = fixture.add_record(db, fixture.add_run(db, 'second'), state='NOT_APPLICABLE')
+        self.assertIsNone(db.execute(exists).fetchone())
+        db.execute(history.sql_variable(method(source, 'openWriter'), 'doubles'))
+        self.assertEqual(db.execute(exists).fetchone(), (1,))
+        values = (16388, 16385, 0, 0, 1, 'APPLIED', '検証', 'before', 'after')
+        db.execute('INSERT INTO elliot_correction_double_observations VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                   (second, *values, 25))
+        self.assertIsNone(db.execute(select, (first,)).fetchone())
+        self.assertEqual(db.execute(select, (second,)).fetchone(), values)
+
+    def test_restore_double_accepts_only_complete_matching_panels(self):
+        db = history.DATABASE.read_text(encoding='utf-8-sig')
+        restore = panel.syntax(method(db, 'restoreDoubleObservation'))
+        restore = restore.replace(', fromRecord.original)', ', ref fromRecord.original)')
+        restore = restore.replace(', fromRecord.corrected)', ', ref fromRecord.corrected)')
+        code = ('using System;using System.Globalization;using System.Collections.Generic;using System.Linq;\n'
+                + panel.API + panel.table_fixture() + panel.panel_data_fixture() + history.codec_fixture()
+                + history.record_fixture() + r'''
+public class Trial {
+ public int upperTimeFrame=16388, lowerTimeFrame=16385, upperDirection=0, lowerDirection=0, correctedDirection=1;
+ public string originalPanel="",correctedPanel="",state="APPLIED",reason="test";
+}
+public class SavedPair:MqlApi {
+ static bool restore(Trial fromTrial,ZigZagElliotCorrectionRecord fromRecord){
+''' + restore + r'''}
+ static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+ public static string Run(){
+  var trial=new Trial();var record=new ZigZagElliotCorrectionRecord{symbolName="USDJPY"};
+  var data=new ElliotPanelData{symbolName="USDJPY",rowCount=7};
+  int[] frames={PERIOD_MN1,PERIOD_W1,PERIOD_D1,PERIOD_H4,PERIOD_H1,PERIOD_M15,PERIOD_M5};
+  for(int i=0;i<7;i++)data.frames[i].timeFrame=frames[i];
+  data.frames[3].row.mainWave="1";
+  Check(ZigZagElliotCorrectionPanelCodec.encode(data,ref trial.originalPanel),"original");
+  data.frames[3].row.mainWave="3";
+  Check(ZigZagElliotCorrectionPanelCodec.encode(data,ref trial.correctedPanel),"corrected");
+  Check(restore(trial,record) && record.correctionTimeFrame==PERIOD_H4 && record.secondCorrectionTimeFrame==PERIOD_H1
+    && record.original.frames[3].row.mainWave=="1" && record.corrected.frames[3].row.mainWave=="3","pair restored");
+  trial.lowerTimeFrame=PERIOD_D1;Check(!restore(trial,record),"reverse order");trial.lowerTimeFrame=PERIOD_H1;
+  trial.lowerDirection=1;Check(!restore(trial,record),"direction mismatch");trial.lowerDirection=0;
+  record.symbolName="EURUSD";Check(!restore(trial,record),"foreign symbol");record.symbolName="USDJPY";
+  data.frames[4].timeFrame=PERIOD_M5;
+  ZigZagElliotCorrectionPanelCodec.encode(data,ref trial.correctedPanel);
+  Check(!restore(trial,record),"wrong row order");
+  trial.correctedPanel="broken";Check(!restore(trial,record),"corrupt payload");
+  trial.state="ANALYSIS_FAILED";Check(!restore(trial,record),"failure with payload");
+  trial.originalPanel="";trial.correctedPanel="";
+  Check(restore(trial,record) && record.state=="ANALYSIS_FAILED" && record.reason=="test","failure reason");
+  return "PASS";
+ }
+}
+''')
+        self.assertIn('PASS', run_csharp(code, '[SavedPair]::Run()'))
+
     def test_marker_query_limits_mode_range_and_source_without_loading_panels(self):
         reader = observation.READER.with_name('M5ObservationCorrectionMarkerReader.mqh').read_text(encoding='utf-8-sig')
         sql = history.sql_prepare(method(reader, 'apply'), 'SELECT o.bar_time,')
@@ -209,6 +275,43 @@ public class Lookup {
         self.assertEqual(tuple(db.execute(query, args).fetchone()), ('history-1',))
         db.close()
 
+    def test_double_panel_highlights_both_rows_and_keeps_h1_scope(self):
+        source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
+ public static string Run(){
+  Width=1800;Height=1200;
+  var view=new DrawElliotPanel(0,"Panel-");ActivePanel=view;
+  var saved=Data("USDJPY",true);saved.metadata="Run 10 / ID 50";
+  var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",barTime=saved.savedTime,
+    correctionTimeFrame=PERIOD_H4,secondCorrectionTimeFrame=PERIOD_H1,reason="2足検証 H4・H1 SELL → BUY"};
+  pair.original=Data("USDJPY",true);pair.corrected=Data("USDJPY",true);
+  pair.corrected.frames[3].row.mainWave="1";pair.corrected.frames[4].row.mainWave="5";
+  view.showSaved(saved);view.updateSavedComparison(pair);view.draw();
+  Check(Text("Panel-SavedComparison")=="2足補正" && Text("Panel-Title").Contains("検証：元波動"),"trial label");
+  Check(Text("Panel-Metadata").Contains("2足検証 H4・H1") && Text("Panel-Metadata").Contains("Run 10 / ID 50"),"pair and identity");
+  view.onObjectClick("Panel-SavedComparison");
+  Check(Text("Panel-Title").Contains("検証：2足補正後"),"trial title");
+  Check(Text("Panel-Row16388-ElliotMainWave")=="1" && Text("Panel-Row16385-ElliotMainWave")=="5","both corrected");
+  foreach(string target in new[]{"16388","16385"}){
+   Check(Objects[PanelName("Row"+target+"-TimeFrame")].texts[OBJPROP_TOOLTIP].Contains("H4・H1"),"target tooltip");
+   Check(Number("Panel-Row"+target+"-Background",OBJPROP_BGCOLOR)!=Number("Panel-Row16408-Background",OBJPROP_BGCOLOR),"target color");
+  }
+  view.onObjectClick("Panel-SavedOriginal");
+  Check(Text("Panel-Row16388-ElliotMainWave")=="3" && Text("Panel-Row16385-ElliotMainWave")=="3","restore both");
+  saved.limitToH1();pair.secondCorrectionTimeFrame=PERIOD_M15;pair.reason="2足検証 H4・M15";
+  view.updateSaved(saved);view.updateSavedComparison(pair,true);view.draw();view.onObjectClick("Panel-SavedComparison");
+  Check(!Objects.ContainsKey(PanelName("Row15-TimeFrame")) && Text("Panel-Metadata").Contains("H4・M15"),"H1 retains both names");
+  pair.available=false;pair.reason="2足検証 H4・M15 失敗 / M5境界";
+  view.updateSavedComparison(pair,true);view.draw();view.onObjectClick("Panel-SavedComparison");
+  Check(Text("Panel-Row16388-ElliotMainWave")=="3" && Objects[PanelName("SavedComparison")].texts[OBJPROP_TOOLTIP].Contains("M5境界"),"failure uses saved original");
+  pair.clear();pair.barTime=saved.savedTime;pair.symbolName=saved.symbolName;
+  view.updateSavedComparison(pair,true);view.draw();
+  Check(Text("Panel-SavedComparison")=="補正後" && Text("Panel-Title").Contains("保存：元"),"no trial carried over");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', panel.run_panel_csharp(source, '[PanelFixture]::Run()'))
+
     def test_saved_comparison_preserves_navigation_live_return_and_frozen_data(self):
         source = panel.ElliotPanelViewTests().panel_source() + panel.PANEL_SETUP + r'''
  public static string Run(){
@@ -314,11 +417,11 @@ public class M5ObservationReadSource {
 }
 public class ZigZagElliotCorrectionRecord {
  public string reason,state;
- public int originalDirection,correctedDirection,correctionTimeFrame;
+ public int originalDirection,correctedDirection,correctionTimeFrame,secondCorrectionTimeFrame;
  public ElliotPanelData original=new ElliotPanelData(),corrected=new ElliotPanelData();
 }
 public class M5ObservationComparisonBuilder:MqlApi {
- class TimeUtil {public static string convertTimeFrameToString(int frame){return frame==15?"M15":"?";}}
+ class TimeUtil {public static string convertTimeFrameToString(int frame){return frame==15?"M15":frame==16385?"H1":"?";}}
 ''' + comparison + r'''
 }
 public class CachedReader:MqlApi {
@@ -360,6 +463,17 @@ public class CachedReader:MqlApi {
   if(result.reason!="補正あり M15 SELL → BUY / 観測専用：ENTRY未判定")
    throw new Exception("saved reverse direction");
   M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
+  correction.correctionTimeFrame=16385;correction.secondCorrectionTimeFrame=15;
+  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+  if(!result.available || result.secondCorrectionTimeFrame!=15 || !result.reason.Contains("2足検証 H1・M15 SELL → BUY"))
+   throw new Exception("double result");
+  M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
+  correction.state="ANALYSIS_FAILED";correction.reason="M5境界";
+  M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
+  if(result.available || !result.reason.Contains("H1・M15 失敗 / M5境界"))throw new Exception("double failure");
+  correction.secondCorrectionTimeFrame=0;
+  M5ObservationComparisonBuilder.prepare(record,source.symbol,result);
+  if(result.secondCorrectionTimeFrame!=0)throw new Exception("stale second frame");
   correction.state="INPUT_INVALID";
   M5ObservationComparisonBuilder.applyReadResult(1,correction,result);
   if(result.available || result.correctionTimeFrame!=0 || !result.reason.StartsWith("補正判定不能"))throw new Exception("stale comparison");

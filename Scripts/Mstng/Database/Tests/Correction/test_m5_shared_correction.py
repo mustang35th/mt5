@@ -19,6 +19,57 @@ COLLECTOR = BASE / 'Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAll
 
 
 class SharedCorrectionTests(unittest.TestCase):
+    def test_double_observation_migration_atomicity_and_first_write(self):
+        source = DATABASE.read_text(encoding='utf-8-sig')
+        writer = method(source, 'openWriter')
+        save = method(source, 'saveObservation')
+        self.assertLess(save.index('this.save(fromRecord, true)'), save.index('this.saveDoubleObservation('))
+        self.assertLess(save.index('this.saveDoubleObservation('), save.index('this.linkRequest.prepare('))
+        insert = sql_prepare(method(source, 'saveDoubleObservation'), 'INSERT INTO elliot_correction_double_observations ')
+        link = sql_prepare(save, 'INSERT INTO elliot_correction_observation_links ')
+        allowed = sql_prepare(method(source, 'isDedicatedDatabase'), 'SELECT COUNT(*) FROM sqlite_master')
+        for mode in ('LIVE', 'TESTER'):
+            fixture = CorrectionHistoryTests()
+            db = fixture.create_db()
+            self.addCleanup(db.close)
+            db.execute(sql_variable(writer, 'links'))
+            run = fixture.add_run(db, mode, 'ALL', mode)
+            fixture.add_record(db, run, bar=300, state='NOT_APPLICABLE')
+            for _ in range(2):
+                db.execute(sql_variable(writer, 'doubles'))
+            self.assertEqual(db.execute(allowed).fetchone(), (0,))
+            db.commit()
+
+            def write(bar, pair, state='APPLIED', panel='panel', bad_link=False):
+                with db:
+                    fixture.add_record(db, run, bar=bar, state='NOT_APPLICABLE', entry_result='OBSERVATION_ONLY')
+                    db.execute(insert, (*pair, 0, 0, 1, state, 'reason', panel, panel, 42))
+                    db.execute(link, ('o.sqlite', 1, 'uid', 1, bar, None if bad_link else 'hash', 10, 42,
+                                      run, 'USDJPY', bar))
+
+            for pair, bad_link in [((16385, 16388), False), ((16388, 16385), True)]:
+                with self.assertRaises(sqlite3.IntegrityError):
+                    write(600, pair, bad_link=bad_link)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM elliot_correction_observations').fetchone(), (1,))
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM elliot_correction_double_observations').fetchone(), (0,))
+            pairs = [(a, b) for a in (16408, 16388, 16385) for b in (16388, 16385, 15) if a > b]
+            for index, pair in enumerate(pairs):
+                write(600 + index * 300, pair)
+            write(2400, pairs[1], 'ANALYSIS_FAILED', '')
+            write(2700, pairs[2], 'SNAPSHOT_UNAVAILABLE', '')
+            write(600, pairs[-1], panel='duplicate')
+            write(300, pairs[-1], panel='backfill')
+            rows = db.execute('SELECT o.bar_time,d.time_frame_1,d.time_frame_2,d.state,d.corrected_panel '
+                              'FROM elliot_correction_double_observations d '
+                              'JOIN elliot_correction_observations o ON o.id=d.correction_id '
+                              'JOIN elliot_correction_observation_links l ON l.correction_id=d.correction_id '
+                              'WHERE l.observation_id=o.bar_time ORDER BY o.bar_time').fetchall()
+            self.assertEqual(rows[:6], [(600 + i*300, *pair, 'APPLIED', 'panel') for i, pair in enumerate(pairs)])
+            self.assertEqual([row[3:] for row in rows[6:]], [('ANALYSIS_FAILED', ''), ('SNAPSHOT_UNAVAILABLE', '')])
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+            db.execute('CREATE TABLE unrelated(id INTEGER)')
+            self.assertEqual(db.execute(allowed).fetchone(), (1,))
+
     def test_observation_link_and_pair_rollback_together(self):
         fixture = CorrectionHistoryTests()
         db = fixture.create_db()
@@ -65,16 +116,17 @@ public class ElliotAll {
  public MarketContext marketContext=new MarketContext();public bool isAnalysisSucceeded=true,fail;public Elliot elliotCurrent;
  public Dictionary<int,Elliot> frames=new Dictionary<int,Elliot>();public int calls,target;public bool direction;
  public Elliot getElliot(int period){return frames.ContainsKey(period)?frames[period]:null;}
- public bool analyzeWithDirectionCorrection(ElliotAll source,int frame,bool buy){calls++;target=frame;direction=buy;return !fail;}
+ public int second;
+ public bool analyzeWithDirectionCorrection(ElliotAll source,int frame,bool buy,int lower){calls++;target=frame;second=lower;direction=buy;return !fail;}
 }
 public class Mtf3In3HigherTimeFrameDecision {
  public bool isDirectionStateValid(Elliot value,int frame){return value!=null&&value.valid&&value.frame==frame;}
 }
-public class Result:Api {public string state,reason;public int timeFrame,originalDirection,correctedDirection;public ElliotAll analysis;
+public class Result:Api {public string state,reason;public int timeFrame,secondTimeFrame,originalDirection,correctedDirection;public ElliotAll analysis;
  public void clear(){
 ''' + clear + '''}}
 public class Shared:Api {
- public static void resolve(ElliotAll fromOriginal,MarketContext fromMarket,bool fromD1ToM5Policy,bool fromRequireD1,Result fromResult){
+ public static void resolve(ElliotAll fromOriginal,MarketContext fromMarket,bool fromD1ToM5Policy,bool fromRequireD1,Result fromResult,bool fromObserveDouble=false){
 ''' + resolve + '''}
  public static bool analyze(ElliotAll fromOriginal,ElliotAll fromCorrected,Result fromResult){
 ''' + analyze + r'''}
@@ -94,6 +146,17 @@ public class Shared:Api {
    if(count==0)Check(result.analysis==original&&result.timeFrame==0,"original adopted without reanalysis");
    if(count==1){Check(result.timeFrame==target&&result.correctedDirection==side,"single target");var corrected=new ElliotAll();Check(analyze(original,corrected,result)&&result.analysis==corrected&&result.state=="APPLIED"&&corrected.calls==1&&corrected.target==target,"shared analysis success");Check(original.getElliot(target).isBuy!=(side==1),"original direction unchanged");}
    if(count>1)Check(result.analysis==null,"multiple mismatches rejected");
+   Check(result.secondTimeFrame==0,"no second frame in normal mode");
+   resolve(original,original.marketContext,policy==1,require==1,result,true);
+   if(count==2 && policy==1 && require==1){
+    int upper=0;while((mask&(1<<upper))==0)upper++;
+    Check(result.state=="REQUIRED" && result.timeFrame==frames[upper] && result.secondTimeFrame==target,"ordered double targets");
+    var corrected=new ElliotAll();
+    Check(analyze(original,corrected,result) && corrected.calls==1 && corrected.target==frames[upper] &&
+          corrected.second==target && corrected.direction==(side==1),"single double-frame pass");
+   }else{
+    Check(result.secondTimeFrame==0 && result.state==(count==0?"NONE":count==1?"REQUIRED":"NOT_APPLICABLE"),"no other double cases");
+   }
   }
   var data=Data(1,true);var output=new Result();data.frames[PERIOD_D1].valid=false;
   resolve(data,data.marketContext,true,false,output);Check(output.state=="INPUT_INVALID","D1 exclusion still validates D1 input");

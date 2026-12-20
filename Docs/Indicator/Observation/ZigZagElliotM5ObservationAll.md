@@ -1,5 +1,34 @@
 # ZigZagElliotM5ObservationAll 基本設計書
 
+## 2足補正の検証記録（v1.13、2026-12-20）
+
+LIVE・TESTERとも、D1・H4・H1・M15のうちM5と売買方向が逆の時間足がちょうど2つある場合に検証用の再分析を行います。上位側から順に両方の方向をM5に合わせ、元観測の価格系列を使ってMN1からM5まで一度だけ再分析します。対象はD1＋H4、D1＋H1、D1＋M15、H4＋H1、H4＋M15、H1＋M15の6組です。追加の入力設定はありません。通常版とEAの判定は1足補正のままです。
+
+| 逆方向の足数 | 既存の補正本体 | 2足検証テーブル |
+|---|---|---|
+| 0 | NONE | なし |
+| 1 | 従来の1足補正結果 | なし |
+| 2 | NOT_APPLICABLE | 結果を1件保存 |
+| 3・4 | NOT_APPLICABLE | なし |
+
+入力不正時は検証しません。2足検証の成功はエントリー成立を意味しません。売買判定・通知・注文は行わず、既存のマーカーと補正履歴は引き続き補正本体を参照します。
+
+起動ログの `M5 correction enabled` と補正Runの `input_text` に `doubleCorrection=M5_DOUBLE_V1` を記録します。補正DBを最初に書込用に開いたときに、既存のLIVE用・TESTER用それぞれのDBに `elliot_correction_double_observations` を追加します。観測DBと既存テーブルの定義は変えません。旧版の書込処理には追加テーブルを拒否するものがあるため、旧版に戻す場合は別の補正DBを指定してください。
+
+- `correction_id` は補正本体のIDを参照する主キーです。対象足を上位順に `time_frame_1`、`time_frame_2` にMT5の時間足列挙値で記録します。方向は `original_direction_1`、`original_direction_2`、`corrected_direction` にBUYを1、SELLを0で記録します。
+- `APPLIED` の場合のみ `original_panel`、`corrected_panel` に前後のパネルを保存します。再分析失敗やM5境界の変化は `ANALYSIS_FAILED`、パネルの固定失敗は `SNAPSHOT_UNAVAILABLE` とし、両パネルは空文字、理由は `reason` に残します。`correction_ms` は対象判定からパネル固定までの経過時間で、元観測への参照行と同じ計測値です。
+- 元観測の保存・照合後に、補正本体、2足検証、元観測への参照行を同じトランザクションで保存します。失敗時は固定済みの結果を再試行し、既存行には上書きや後付けを行いません。過去の未収集分は再現しません。
+
+収集件数の確認には、対象モードの補正DBで次のSQLを使います。
+
+```sql
+SELECT o.run_id, d.time_frame_1, d.time_frame_2, d.state, COUNT(*) AS records
+FROM elliot_correction_double_observations d
+JOIN elliot_correction_observations o ON o.id = d.correction_id
+GROUP BY o.run_id, d.time_frame_1, d.time_frame_2, d.state
+ORDER BY o.run_id DESC, d.time_frame_1 DESC, d.time_frame_2 DESC, d.state;
+```
+
 ## 補正の価格固定と失敗理由（v1.12、2026-12-14）
 
 LIVE・TESTERのM5観測で、MN1～M5の各時間足の元分析に使った価格系列を直後の補正でも使います。時間足ごとに通常分析の直近2足を固定してからZigZagを計算します。各時間足の取得時刻には差があります。補正で上位波の起点が遡る場合は、未取得の古い確定足だけを追加します。元の系列は次の観測に持ち越しません。
@@ -20,7 +49,7 @@ LIVE・TESTERのM5観測で、MN1～M5の各時間足の元分析に使った価
 
 **観測・補正DB**　M5の観測本体INSERT・変更件数・採番、時間足別採番、元観測ハッシュ照合、補正本体・参照行のINSERTを接続ごとに再利用します。取得した値や照合結果はキャッシュせず、読み取り後にカーソルを閉じます。通常観測と補正は別々のFIFO・トランザクションのままです。
 
-## LIVE・TESTERの補正常時収集（v1.11・現行）
+## LIVE・TESTERの補正常時収集（v1.11）
 
 通常観測のSnapshotを固定できた場合、LIVE・TESTERとも共通M5補正を実施します。`observationCorrectionEnabled`入力は廃止しました。毎tickの再分析ではなく、各通貨・各M5足の最初の取得成功に対する補正です。元観測・補正のFIFO分離と滞留表示はv1.09・v1.10を引き継ぎます。
 

@@ -79,14 +79,27 @@ public:
         }
 
         fromComparison.reason = fromRecord.reason;
+        string label = "補正あり ";
+        if (fromRecord.secondCorrectionTimeFrame != PERIOD_CURRENT) {
+            fromComparison.secondCorrectionTimeFrame = fromRecord.secondCorrectionTimeFrame;
+            label = "2足検証 " + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromRecord.correctionTimeFrame)
+                + "・" + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromRecord.secondCorrectionTimeFrame);
+            if (fromRecord.state != ElliotCorrectionState::APPLIED) {
+                fromComparison.reason = label + " 失敗 / " + fromRecord.reason;
+
+                return;
+            }
+        } else if (fromRecord.state == ElliotCorrectionState::APPLIED) {
+            label += TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromRecord.correctionTimeFrame);
+        }
+
         if (fromRecord.state == ElliotCorrectionState::APPLIED) {
             fromComparison.available = true;
             fromComparison.original = fromRecord.original;
             fromComparison.corrected = fromRecord.corrected;
             fromComparison.correctionTimeFrame = fromRecord.correctionTimeFrame;
 
-            fromComparison.reason = "補正あり " + TimeUtil::convertTimeFrameToString((ENUM_TIMEFRAMES)fromRecord.correctionTimeFrame)
-                + " " + ElliotTableFormatter::directionChangeText(fromRecord.originalDirection == 1,
+            fromComparison.reason = label + " " + ElliotTableFormatter::directionChangeText(fromRecord.originalDirection == 1,
                     fromRecord.correctedDirection == 1) + " / 観測専用：ENTRY未判定";
         } else if (fromRecord.state == ElliotCorrectionState::INPUT_INVALID) {
             fromComparison.reason = "補正判定不能：必要な時間足の分析方向が未取得です。";

@@ -326,6 +326,9 @@ struct ElliotPanelComparisonData {
     /** 保存波動の補正対象行。補正なし・比較不可はPERIOD_CURRENT。 */
     int correctionTimeFrame;
 
+    /** 2足検証の下位側。失敗時も対象を伝えるために保持する。 */
+    int secondCorrectionTimeFrame;
+
     /** 判定に渡した元分析の表示内容。 */
     ElliotPanelData original;
 
@@ -347,6 +350,7 @@ struct ElliotPanelComparisonData {
         this.barTime = 0;
         this.reason = "現在の足では、補正前後を比較できる判定結果がまだありません。";
         this.correctionTimeFrame = PERIOD_CURRENT;
+        this.secondCorrectionTimeFrame = PERIOD_CURRENT;
         this.original.clear();
         this.corrected.clear();
     }

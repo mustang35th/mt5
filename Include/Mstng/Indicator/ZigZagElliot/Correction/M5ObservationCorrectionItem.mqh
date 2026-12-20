@@ -18,6 +18,9 @@ public:
     /** 固定した補正前後と状態。 */
     ZigZagElliotCorrectionRecord record;
 
+    /** 逆方向が2足のときだけ保存する検証結果。 */
+    ZigZagElliotDoubleCorrectionRecord doubleCorrection;
+
     /** 通常分析の実経過ミリ秒。 */
     long analysisMs;
 
