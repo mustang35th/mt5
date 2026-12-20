@@ -26,6 +26,21 @@
 class Mail {
 public:
     /**
+     * 通常版の送信対象と件名の[G]で同じGMO銘柄一覧を参照する。
+     * 接頭辞・接尾辞付きのシンボルも、通貨ペアが一意に特定できる場合だけ対象とする。
+     */
+    static bool isGmoTarget(const string fromSymbolName) {
+        static SymbolNameInfoAll symbols;
+        static bool initialized = false;
+        if (!initialized) {
+            symbols.setGmo();
+            initialized = true;
+        }
+
+        return symbols.isUniqueTarget(fromSymbolName);
+    }
+
+    /**
      * メール内容を作成して送信する。
      *
      * @param fromElliotAll 解析結果を保持するインスタンス。
@@ -104,21 +119,7 @@ public:
         // GMO対象の通貨名の直前に、通常・補正共通の目印を付ける。
         title = getGmoTitlePrefix(fromSource.marketContext.symbolName) + title;
 
-        // 通常版はM15だけ時間足を先頭に置き、M5・M15の追加の方向・EMA距離の目印を省く。
-        bool isSimpleTimeFrameTitle = MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
-            && (selectedAnalysis.marketContext.timeFrame == PERIOD_M5
-                || selectedAnalysis.marketContext.timeFrame == PERIOD_M15);
-        if (isSimpleTimeFrameTitle) {
-            if (selectedAnalysis.marketContext.timeFrame == PERIOD_M15) {
-                title = "[M15] " + title;
-            }
-        } else {
-            if (MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot") {
-                title = getTitlePrefix(selectedAnalysis) + title;
-            }
-
-            title = getEma200DistancePrefix(selectedAnalysis) + title;
-        }
+        title = getTitlePrefix(selectedAnalysis) + title;
 
         Print(__FUNCTION__, " isSendMail = ", fromIsSendMail);
         Print(__FUNCTION__, " title = ", title);
@@ -280,9 +281,7 @@ private:
      * @return GMO対象は[G]。対象外・未登録・曖昧なシンボル名は空文字列。
      */
     static string getGmoTitlePrefix(const string fromSymbolName) {
-        SymbolNameInfoAll symbolNameInfoAll;
-        symbolNameInfoAll.setGmo();
-        if (!symbolNameInfoAll.isUniqueTarget(fromSymbolName)) {
+        if (!isGmoTarget(fromSymbolName)) {
             return "";
         }
 
@@ -342,42 +341,30 @@ private:
     }
 
     /**
-     * H1の星と、H1・M5のW1 EMA200・MN1同方向を示す件名接頭辞を作る。
+     * 通常版はH1・M15に時間足を明示し、M5は通貨名の前に時間足を付けない。
+     * 他の呼び出し元では従来のEMA200距離の表示を維持する。
      *
-     * 補正時は採用した分析を渡す。W1未取得・方向なし・両方向成立は一致扱いにしない。
-     * MN1の目印はW1 EMA200一致時だけ追加し、単独では付けない。
      * @param fromSelected 判定に採用した分析。
-     * @return 目印がある場合は末尾に半角スペースを含む接頭辞。
+     * @return 件名の先頭に付ける文字列。
      */
     static string getTitlePrefix(ElliotAll *fromSelected) {
-        if (fromSelected == NULL || fromSelected.elliotCurrent == NULL
-                || (fromSelected.marketContext.timeFrame != PERIOD_H1
-                    && fromSelected.marketContext.timeFrame != PERIOD_M5)) {
+        if (fromSelected == NULL || fromSelected.elliotCurrent == NULL) {
             return "";
         }
 
-        string prefix = "";
-        if (fromSelected.marketContext.timeFrame == PERIOD_H1) {
-            prefix = "★";
-        }
-        Elliot *elliotW1 = fromSelected.getElliot(PERIOD_W1);
-        if (elliotW1 != NULL) {
-            bool emaBuy = elliotW1.oscillator.ema200.isBuy;
-            bool emaSell = elliotW1.oscillator.ema200.isSell;
-            bool isBuy = fromSelected.elliotCurrent.isBuy;
-            if ((isBuy && emaBuy && !emaSell) || (!isBuy && emaSell && !emaBuy)) {
-                prefix += "[WE]";
-                Elliot *elliotMn1 = fromSelected.getElliot(PERIOD_MN1);
-                if (elliotMn1 != NULL && elliotMn1.isBuy == isBuy) {
-                    prefix += "[M]";
-                }
-            }
-        }
-        if (StringLen(prefix) > 0) {
-            prefix += " ";
+        if (MQLInfoString(MQL_PROGRAM_NAME) != "ZigZagElliot") {
+            return getEma200DistancePrefix(fromSelected);
         }
 
-        return prefix;
+        if (fromSelected.marketContext.timeFrame == PERIOD_H1) {
+            return "★【H1】";
+        }
+
+        if (fromSelected.marketContext.timeFrame == PERIOD_M15) {
+            return "[M15] ";
+        }
+
+        return "";
     }
 
     /**

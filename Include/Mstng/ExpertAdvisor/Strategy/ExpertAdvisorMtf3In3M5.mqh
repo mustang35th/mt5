@@ -469,10 +469,11 @@ protected:
     /**
      * M5エントリー成立時にメールを送信するか判定する。
      *
-     * @return 通常版ZigZagElliotを含め、M5の成立時はtrue。
+     * @return 通常版ZigZagElliotはGMO対象のみ、他の呼び出し元は従来どおりtrue。
      */
     virtual bool shouldSendMail() override {
-        return true;
+        return MQLInfoString(MQL_PROGRAM_NAME) != "ZigZagElliot"
+            || Mail::isGmoTarget(this.marketContext.symbolName);
     }
 
     /**

@@ -28,8 +28,8 @@
  * 通常版H1では明示指定によりMN1方向とW1 EMA200の両方を必須にする。
  * H4の波動制限を無効化した場合は、H4の分析取得だけを確認する。
  * 方向補正を明示的に有効化した場合だけ、D1・H4の片足逆方向を元H1方向へ補正する。
- * H1の最新ZigZagポイントは確定・未確定を問わず、
- * 通常版ZigZagElliot以外ではエントリー成立時にメール送信対象とする。
+ * H1の最新ZigZagポイントは確定・未確定を問わない。
+ * 通常版ZigZagElliotではGMO対象のエントリー成立時だけメール送信対象とする。
  */
 class ExpertAdvisorMtf3In3H1 : public ExpertAdvisorMTF_3in3 {
 public:
@@ -367,10 +367,11 @@ protected:
     /**
      * H1エントリー成立時にメールを送信するか判定する。
      *
-     * @return 通常版ZigZagElliot以外の場合true。
+     * @return 通常版ZigZagElliotはGMO対象のみ、他の呼び出し元は従来どおりtrue。
      */
     virtual bool shouldSendMail() override {
-        return MQLInfoString(MQL_PROGRAM_NAME) != "ZigZagElliot";
+        return MQLInfoString(MQL_PROGRAM_NAME) != "ZigZagElliot"
+            || Mail::isGmoTarget(this.marketContext.symbolName);
     }
 
     /**

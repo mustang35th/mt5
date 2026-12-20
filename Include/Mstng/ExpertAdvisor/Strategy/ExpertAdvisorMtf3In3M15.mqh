@@ -405,10 +405,11 @@ protected:
     /**
      * 通常版ZigZagElliotのM15エントリー成立時にメールを送信する。
      *
-     * @return 通常版ZigZagElliotの場合true。
+     * @return 通常版ZigZagElliotかつGMO対象の場合true。
      */
     virtual bool shouldSendMail() override {
-        return MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot";
+        return MQLInfoString(MQL_PROGRAM_NAME) == "ZigZagElliot"
+            && Mail::isGmoTarget(this.marketContext.symbolName);
     }
 
     /**
