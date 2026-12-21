@@ -1694,7 +1694,7 @@ public class Oscillator { public Ema ema200=new Ema();public PriceMovementInfo p
 public class Elliot { public bool isBuy=true;public MarketContext marketContext=new MarketContext();public Oscillator oscillator=new Oscillator(); }
 public class ZigZagPoint {
     public string elliotLabel="3",subElliotLabel="i",orgElliotLabel="2";
-    public int orgElliotIndex=2,elliotIndex=3,subElliotIndex=1;public long barTime=1000;public bool isAddedPoint=true;
+    public int orgElliotIndex=2,elliotIndex=3,subElliotIndex=1;public long barTime=1000;public bool isAddedPoint=true,isPeak;
     public double pipsDiff=-12.5,fibonacciPercent=61.8,fibonacciExpansionPercent=161.8,rate=1.23456;
 }
 public class Wave {

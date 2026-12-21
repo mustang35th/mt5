@@ -9,6 +9,7 @@
 
 #include <Mstng\Common\ElliotCorrectionState.mqh>
 #include <Mstng\Database\ZigZagElliotCorrectionDatabase.mqh>
+#include <Mstng\Draw\Panel\Adapter\ElliotPanelParentAdapter.mqh>
 #include <Mstng\ExpertAdvisor\Alert\Mtf3In3AlertResult.mqh>
 #include <Mstng\ExpertAdvisor\Entry\ElliotEntryReason.mqh>
 #include <Mstng\ExpertAdvisor\Entry\M5DirectionCorrection.mqh>
@@ -82,6 +83,14 @@ public:
         fromDouble.correctedDirection = fromResult.correctedDirection;
         fromDouble.state = fromRecord.state;
         fromDouble.reason = fromRecord.reason;
+        // 再分析失敗時も、DBのNOT NULL制約に合わせて未初期化文字列を残さない。
+        fromDouble.originalPanel = "";
+        fromDouble.correctedPanel = "";
+
+        if (fromRecord.state == ElliotCorrectionState::APPLIED && fromResult.analysis != NULL) {
+            completeDoubleParents(fromResult.analysis, fromRecord.corrected);
+        }
+
         if (fromRecord.state == ElliotCorrectionState::APPLIED
                 && (fromRecord.original.symbolName != fromRecord.symbolName
                     || fromRecord.corrected.symbolName != fromRecord.symbolName
@@ -99,6 +108,29 @@ public:
         fromRecord.originalDirection = -1;
         fromRecord.correctedDirection = -1;
         M5CorrectionOutcome::apply(fromRecord, ElliotCorrectionState::NOT_APPLICABLE, false, true, "", "");
+    }
+
+private:
+    /**
+     * 2足補正後の追加点で親波を取得できなかった副次波のみ、同じ分析結果で再確認する。
+     */
+    static void completeDoubleParents(ElliotAll *fromAnalysis, ElliotPanelData &fromPanel) {
+        for (int i = 0; i < fromPanel.rowCount; i++) {
+            if (fromPanel.frames[i].row.hasParentWave || fromPanel.frames[i].row.isAdded != 1
+                    || StringLen(fromPanel.frames[i].row.subWave) == 0) {
+                continue;
+            }
+
+            Elliot *elliot = fromAnalysis.getElliot((ENUM_TIMEFRAMES)fromPanel.frames[i].timeFrame);
+            if (elliot == NULL) {
+                continue;
+            }
+
+            Wave *wave = elliot.getLatestWave();
+            if (wave != NULL) {
+                ElliotPanelParentAdapter::fillAt(wave, wave.zigZagPointList.Total() - 1, fromPanel.frames[i].row, true);
+            }
+        }
     }
 };
 

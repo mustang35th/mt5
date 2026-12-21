@@ -1735,7 +1735,7 @@ public class Oscillator {
 }
 public class ZigZagPoint {
     public string elliotLabel="3",subElliotLabel="i",orgElliotLabel="2";
-    public int orgElliotIndex=2,elliotIndex=3,subElliotIndex=1;public bool isAddedPoint;
+    public int orgElliotIndex=2,elliotIndex=3,subElliotIndex=1;public bool isAddedPoint,isPeak;
     public long barTime=1795499700;
     public double pipsDiff=-12.5,fibonacciPercent=61.8,fibonacciExpansionPercent=161.8,rate=159.234;
 }

@@ -288,7 +288,7 @@ public class Fixture {
  public string trendLabel="▲";public int index;public string toString(){return "";}public string getConfirmedLabel(){return "【未】";}
 """)
         live = live.replace("public class ZigZagPoint {", """public class ZigZagPoint {
- public Wave parentWave;public MarketContext marketContext=new MarketContext();public bool isPeak;
+ public Wave parentWave;public MarketContext marketContext=new MarketContext();
  public string getTextFibonacci(){return "";}public string getTextPipsDiff(){return "";}public string getTextRate(){return "";}
  public string getTextSimple(){Fixture.formatted++;return "DETAIL ▲"+elliotLabel+(String.IsNullOrEmpty(subElliotLabel) ? "" : "."+subElliotLabel);}
 """)

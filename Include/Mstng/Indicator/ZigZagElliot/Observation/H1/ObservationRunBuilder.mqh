@@ -57,7 +57,7 @@ public:
         fromRun.programName = MQLInfoString(MQL_PROGRAM_NAME);
         fromRun.programVersion = "1.06";
         if (fromProfile.isM5()) {
-            fromRun.programVersion = "1.13";
+            fromRun.programVersion = "1.15";
         }
         fromRun.strategy = fromProfile.getStrategy();
         fromRun.strategyVersion = fromProfile.getStrategyVersion();

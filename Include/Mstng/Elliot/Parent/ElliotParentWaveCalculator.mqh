@@ -35,8 +35,10 @@ public:
      * @param fromWave 分析済みのWave
      * @param fromEndPosition 親区間の終点位置
      * @param fromRow 親情報の反映先
+     * @param fromAllowAddedEnd 2足補正の保存時だけ、同一足内の末尾の追加点を許可する。
      */
-    static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotParentWaveData &fromRow) {
+    static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotParentWaveData &fromRow,
+            const bool fromAllowAddedEnd = false) {
         ZeroMemory(fromRow);
         fromRow.parentIsUptrend = -1;
         fromRow.hasParentWave = false;
@@ -58,7 +60,20 @@ public:
             return;
         }
 
-        int startPosition = previousBoundary(fromWave, endPosition, endPoint.elliotIndex);
+        // 同一足の高値・安値が同じ親波に属する場合だけ、直前点から始点を探す。
+        // 値幅の終点は追加点のままとし、親波の境界や比較元の時刻順は緩和しない。
+        int searchPosition = endPosition;
+        if (fromAllowAddedEnd && endPoint.isAddedPoint && endPosition == fromWave.zigZagPointList.Total() - 1) {
+            ZigZagPoint *previous = fromWave.zigZagPointList.At(endPosition - 1);
+            if (validPoint(previous) && !previous.isAddedPoint && previous.barTime == endPoint.barTime
+                    && previous.elliotIndex == endPoint.elliotIndex && previous.isPeak != endPoint.isPeak
+                    && ((endPoint.isPeak && endPoint.rate > previous.rate)
+                        || (!endPoint.isPeak && endPoint.rate < previous.rate))) {
+                searchPosition--;
+            }
+        }
+
+        int startPosition = previousBoundary(fromWave, searchPosition, endPoint.elliotIndex);
         if (startPosition < 0) {
             return;
         }

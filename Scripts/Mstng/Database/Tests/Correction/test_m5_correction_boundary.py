@@ -25,6 +25,9 @@ CAPTURE = ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Correction/M5ObservationC
 def capture_scenarios(scenarios):
     source = body(CAPTURE.read_text(encoding='utf-8-sig'), 'M5ObservationCorrectionItem *capture(')
     builder = CAPTURE.with_name('M5CorrectionRecordBuilder.mqh').read_text(encoding='utf-8-sig')
+    parents = body(builder, 'static void completeDoubleParents(').replace('(ENUM_TIMEFRAMES)', '')
+    parents = re.sub(r'\b(?:int |Elliot \*|Wave \*)(\w+) =', r'let \1 =', parents)
+    source = 'function completeDoubleParents(fromAnalysis,fromPanel){' + parents + '}\n' + source
     source = ('const M5CorrectionRecordBuilder={initialize(fromOriginal,fromRecord){'
               + body(builder, 'static void initialize(') + '},applyObservation(fromRecord,fromResult){'
               + body(builder, 'static void applyObservation(')
@@ -49,14 +52,23 @@ def capture_scenarios(scenarios):
     harness = r'''
 const input=JSON.parse(require('fs').readFileSync(0,'utf8'));
 globalThis.NULL=null;globalThis.PERIOD_M5=5;globalThis.PERIOD_CURRENT=0;
-class Panel {constructor(){this.clear();}clear(){this.rowCount=0;this.symbolName='';this.barTime=0;}}
+class Panel {constructor(){this.clear();}clear(){this.rowCount=0;this.symbolName='';this.barTime=0;this.frames=[];}}
+globalThis.StringLen=value=>value.length;
+globalThis.ElliotPanelParentAdapter={fillAt(wave,index,row,allow){
+ if(index!==7||!allow)throw new Error('wrong endpoint');
+ row.hasParentWave=true;row.parentWaveIndex=3;
+}};
 globalThis.M5ObservationCorrectionItem=class {
- constructor(){this.record={original:new Panel(),corrected:new Panel()};this.doubleCorrection={state:'',originalPanel:'',correctedPanel:''};}
+ constructor(){this.record={original:new Panel(),corrected:new Panel()};this.doubleCorrection={state:null,originalPanel:null,correctedPanel:null};}
 };
 globalThis.M5DirectionCorrectionResult=class {};
 globalThis.CurrencyStrengthExecutionInfo=class {reset(){}};
 globalThis.JpyPipConversion=class {};
 globalThis.ElliotAll=class {constructor(market){this.marketContext=market;}
+ getElliot(frame){
+  if(frame!==16385)throw new Error('unexpected parent lookup');
+  return {getLatestWave(){return {zigZagPointList:{Total(){return 8;}}};}};
+ }
  getCorrectionFailureReason(){return scenario.failureReason||'';}};
 globalThis.ZeroMemory=record=>{record.original.clear();record.corrected.clear();};
 globalThis.TimeUtil={convertTimeFrameToString:frame=>frame===16388?'H4':'H1'};
@@ -90,6 +102,8 @@ globalThis.JpyPipConversionCapture={capture(){if(scenario.stage==='conversion')b
 globalThis.ElliotPanelLiveAdapter={build(analysis,strength,valid,label,panel){
  if(valid||label!=='未取得')throw new Error('observation must not use live strength');
  buildCalls++;panel.rowCount=7;panel.symbolName='USDJPY';
+ panel.frames=[49153,32769,16408,16388,16385,15,5].map(timeFrame=>({timeFrame,
+  row:{hasParentWave:timeFrame===15,isAdded:timeFrame===5?0:1,subWave:timeFrame<=16385?'v':''}}));
  panel.barTime=analysis.elliotCurrent?analysis.elliotCurrent.currentOhlcBarTime:analysis.barTime;
  if(scenario.stage==='panel'+buildCalls)bar=scenario.nextBar;
  return scenario.buildFails!==buildCalls;
@@ -118,6 +132,63 @@ process.stdout.write(JSON.stringify(outputs));
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js required')
 class CorrectionBoundaryTests(unittest.TestCase):
+    def test_only_missing_added_subwave_in_double_corrected_panel_is_completed_before_encoding(self):
+        single, double = capture_scenarios([dict(state='REQUIRED', double=flag) for flag in (False, True)])
+        trial = double['item']['doubleCorrection']
+        original = json.loads(trial['originalPanel'])['frames']
+        corrected = json.loads(trial['correctedPanel'])['frames']
+        self.assertEqual(single['item']['record']['corrected']['frames'], original)
+        self.assertFalse(original[4]['row']['hasParentWave'])
+        self.assertEqual([i for i in range(7) if original[i] != corrected[i]], [4])
+        self.assertTrue(corrected[4]['row']['hasParentWave'])
+        self.assertEqual(corrected[4]['row']['parentWaveIndex'], 3)
+
+    def test_only_two_reversed_frames_forward_the_frozen_trial(self):
+        cases = [{'state': 'REQUIRED'}, {'state': 'REQUIRED', 'double': True},
+                 {'state': 'NONE'}, {'state': 'NOT_APPLICABLE'},
+                 {'state': 'REQUIRED', 'double': True, 'analysisFails': True}]
+        results = capture_scenarios(cases)
+        self.assertEqual([r['item']['hasDoubleCorrection'] for r in results],
+                         [False, True, False, False, True])
+
+        save = body(CAPTURE.read_text(encoding='utf-8-sig'), 'bool save(')
+        branch = save[save.index('ZigZagElliotDoubleCorrectionRecord *trial'):save.index('ulong started')]
+        branch = branch.replace('ZigZagElliotDoubleCorrectionRecord *trial', 'let trial')
+        storage = body(history.DATABASE.read_text(encoding='utf-8-sig'), 'bool saveObservation(')
+        dispatch = storage[storage.index('bool success = this.save('):storage.index('int request = INVALID_HANDLE')]
+        dispatch = resolve_result_codes(dispatch).replace('bool success', 'let success')
+        program = ('''
+const NULL=null,GetPointer=value=>value,StringLen=value=>value?.length??0;
+const db={
+ save(){return true;},
+ failSave(stage){throw new Error(stage);},
+ saveDoubleObservation(handle,trial){this.inserted=trial;return true;},
+ store(fromRecord,fromDouble){
+  this.inserted=null;
+  const handle=1,fromCorrectionMs=10;
+''' + dispatch + '''
+  if(!success)throw new Error('Unexpected rollback');
+  return this.inserted;
+ }
+};
+function select(fromItem){
+''' + branch + '''
+ return db.store(fromItem.record,trial);
+}
+const items=JSON.parse(require("fs").readFileSync(0,"utf8"));
+process.stdout.write(JSON.stringify(items.map(select)));
+''')
+        items = [r['item'] for r in results]
+        self.assertIsNone(items[0]['doubleCorrection']['state'])
+        self.assertEqual(items[0]['record']['state'], 'APPLIED')
+        self.assertIn('fromItem.correctionMs, trial)', save)
+        self.assertEqual(items[4]['doubleCorrection']['originalPanel'], '')
+        self.assertEqual(items[4]['doubleCorrection']['correctedPanel'], '')
+        result = subprocess.run([shutil.which('node'), '-e', program], input=json.dumps(items),
+                                text=True, encoding='utf-8', capture_output=True, timeout=10, check=True)
+        self.assertEqual(json.loads(result.stdout),
+                         [None, items[1]['doubleCorrection'], None, None, items[4]['doubleCorrection']])
+
     def test_double_result_is_separate_and_boundary_or_failure_drops_both_panels(self):
         cases = [{}, {'stage': 'panel2', 'nextBar': 600}, {'analysisFails': True, 'failureReason': 'H4 failed'},
                  {'buildFails': 1}, {'encodeFails': 'correctedPanel'}]

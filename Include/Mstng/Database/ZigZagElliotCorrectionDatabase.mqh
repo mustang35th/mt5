@@ -98,7 +98,7 @@ public:
     /** 補正に指定したM5方向。 */
     int correctedDirection;
 
-    /** 検証結果。空文字は2足検証なし。 */
+    /** 2足検証の結果。検証対象外は保存時にレコード自体を渡さない。 */
     string state;
 
     /** 成功時の説明または失敗理由。 */
@@ -297,12 +297,18 @@ public:
     long getRunId() { return this.runId; }
 
     /**
+     * 直近の保存失敗箇所と、リクエスト解放・ロールバック前のエラーを返す。
+     */
+    string getSaveError() const { return this.saveError; }
+
+    /**
      * 既存判定の結果を改変せず保存する。同じ足の再保存は最初の記録を維持する。
      */
     bool save(const ZigZagElliotCorrectionRecord &fromRecord, const bool fromReuseRequest = false) {
+        this.saveError = "";
         if (!this.writable || this.database == NULL || fromRecord.barTime <= 0
                 || fromRecord.analysisTime <= 0 || fromRecord.symbolName == "") {
-            return false;
+            return this.failSave("record.input", 0);
         }
 
         string originalPayload = "";
@@ -312,17 +318,18 @@ public:
                     || fromRecord.corrected.symbolName != fromRecord.symbolName
                     || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.original, originalPayload)
                     || !ZigZagElliotCorrectionPanelCodec::encode(fromRecord.corrected, correctedPayload)) {
-                return false;
+                return this.failSave("record.panel", 0);
             }
         }
 
+        ResetLastError();
         int request = this.correctionRequest.prepare(this.database.getHandle(), "INSERT INTO elliot_correction_observations "
             "(run_id,symbol_name,time_frame,bar_time,analysis_time,state,reason,correction_time_frame,"
             "original_direction,corrected_direction,is_judge,is_alert,is_entry_evaluated,is_entry,entry_result,"
             "original_panel,corrected_panel) VALUES (?,?,5,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(run_id,symbol_name,time_frame,bar_time) DO NOTHING");
         if (request == INVALID_HANDLE) {
-            return false;
+            return this.failSave("record.prepare", GetLastError());
         }
 
         bool success = DatabaseBind(request, 0, this.runId)
@@ -340,8 +347,8 @@ public:
             && DatabaseBind(request, 12, (int)fromRecord.isEntry)
             && DatabaseBind(request, 13, fromRecord.entryResult)
             && DatabaseBind(request, 14, originalPayload)
-            && DatabaseBind(request, 15, correctedPayload)
-            && this.execute(request);
+            && DatabaseBind(request, 15, correctedPayload);
+        success = this.executeSave(request, success, "record");
         this.correctionRequest.finish(success && fromReuseRequest);
 
         return success;
@@ -356,32 +363,40 @@ public:
             const long fromRunId, const long fromObservationId, const string fromHash,
             const long fromAnalysisMs, const long fromCorrectionMs,
             ZigZagElliotDoubleCorrectionRecord *fromDouble = NULL) {
+        this.saveError = "";
         if (!this.writable || this.database == NULL || fromRunId <= 0 || fromObservationId <= 0
                 || fromRunUid == "" || fromHash == "") {
-            return false;
+            return this.failSave("observation.input", 0);
         }
 
         int handle = this.database.getHandle();
+        ResetLastError();
         if (!DatabaseTransactionBegin(handle)) {
-            return false;
+            return this.failSave("transaction.begin", GetLastError());
         }
 
         bool success = this.save(fromRecord, true);
-        if (success && fromDouble != NULL && fromDouble.state != "") {
+        if (success && fromDouble != NULL) {
             // 本体INSERT直後に限り、その採番値と変更件数を利用する。
-            success = fromRecord.state == ElliotCorrectionState::NOT_APPLICABLE
-                && this.saveDoubleObservation(handle, fromDouble, fromCorrectionMs);
+            if (fromRecord.state != ElliotCorrectionState::NOT_APPLICABLE || StringLen(fromDouble.state) == 0) {
+                success = this.failSave("double.input", 0);
+            } else {
+                success = this.saveDoubleObservation(handle, fromDouble, fromCorrectionMs);
+            }
         }
 
         int request = INVALID_HANDLE;
         if (success) {
+            ResetLastError();
             request = this.linkRequest.prepare(handle, "INSERT INTO elliot_correction_observation_links "
                 "(correction_id,observation_database,observation_common,observation_run_uid,observation_run_id,"
                 "observation_id,snapshot_hash,analysis_ms,correction_ms) "
                 "SELECT id,?1,?2,?3,?4,?5,?6,?7,?8 FROM elliot_correction_observations "
                 "WHERE run_id=?9 AND symbol_name=?10 AND time_frame=5 AND bar_time=?11 "
                 "ON CONFLICT(correction_id) DO NOTHING");
-            success = request != INVALID_HANDLE;
+            if (request == INVALID_HANDLE) {
+                success = this.failSave("link.prepare", GetLastError());
+            }
         }
         if (success) {
             success = DatabaseBind(request, 0, fromDatabase) && DatabaseBind(request, 1, (int)fromCommon)
@@ -389,10 +404,14 @@ public:
                 && DatabaseBind(request, 4, fromObservationId) && DatabaseBind(request, 5, fromHash)
                 && DatabaseBind(request, 6, fromAnalysisMs) && DatabaseBind(request, 7, fromCorrectionMs)
                 && DatabaseBind(request, 8, this.runId) && DatabaseBind(request, 9, fromRecord.symbolName)
-                && DatabaseBind(request, 10, fromRecord.barTime) && this.execute(request);
+                && DatabaseBind(request, 10, fromRecord.barTime);
+            success = this.executeSave(request, success, "link");
         }
         this.linkRequest.finish(success);
-        if (!success || !DatabaseTransactionCommit(handle)) {
+        if (success && !DatabaseTransactionCommit(handle)) {
+            success = this.failSave("transaction.commit", GetLastError());
+        }
+        if (!success) {
             this.correctionRequest.close();
             this.linkRequest.close();
             this.doubleRequest.close();
@@ -605,6 +624,9 @@ private:
     /** 書込接続の場合true。 */
     bool writable;
 
+    /** 最後の補正保存の失敗段階。成功時は空文字。 */
+    string saveError;
+
     /** 観測収集の補正本体INSERT。通常版は実行ごとに解放する。 */
     SqliteReusableRequest correctionRequest;
 
@@ -715,12 +737,13 @@ private:
      */
     bool saveDoubleObservation(const int fromHandle, ZigZagElliotDoubleCorrectionRecord *fromDouble,
             const long fromCorrectionMs) {
+        ResetLastError();
         int request = this.doubleRequest.prepare(fromHandle, "INSERT INTO elliot_correction_double_observations "
             "(correction_id,time_frame_1,time_frame_2,original_direction_1,original_direction_2,"
             "corrected_direction,state,reason,original_panel,corrected_panel,correction_ms) "
             "SELECT last_insert_rowid(),?,?,?,?,?,?,?,?,?,? WHERE changes()=1");
         if (request == INVALID_HANDLE) {
-            return false;
+            return this.failSave("double.prepare", GetLastError());
         }
 
         bool success = DatabaseBind(request, 0, fromDouble.upperTimeFrame)
@@ -732,11 +755,35 @@ private:
             && DatabaseBind(request, 6, fromDouble.reason)
             && DatabaseBind(request, 7, fromDouble.originalPanel)
             && DatabaseBind(request, 8, fromDouble.correctedPanel)
-            && DatabaseBind(request, 9, fromCorrectionMs)
-            && this.execute(request);
+            && DatabaseBind(request, 9, fromCorrectionMs);
+        success = this.executeSave(request, success, "double");
         this.doubleRequest.finish(success);
 
         return success;
+    }
+
+    /**
+     * バインド失敗とSQL実行失敗を区別し、後処理でエラーが変わる前に記録する。
+     */
+    bool executeSave(const int fromRequest, const bool fromBound, const string fromStage) {
+        if (!fromBound) {
+            return this.failSave(fromStage + ".bind", GetLastError());
+        }
+
+        if (!this.execute(fromRequest)) {
+            return this.failSave(fromStage + ".execute", GetLastError());
+        }
+
+        return true;
+    }
+
+    /**
+     * 入力・パネル検査の場合はMT5のエラー番号を0とする。
+     */
+    bool failSave(const string fromStage, const int fromError) {
+        this.saveError = StringFormat("stage=%s error=%d", fromStage, fromError);
+
+        return false;
     }
 
     /**

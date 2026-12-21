@@ -125,6 +125,7 @@ public:
             item.record.corrected.clear();
         }
 
+        item.hasDoubleCorrection = isDouble;
         if (isDouble) {
             M5CorrectionRecordBuilder::freezeDouble(item.record, item.doubleCorrection, result,
                 (int)fromOriginal.getElliot(result.secondTimeFrame).isBuy);
@@ -165,13 +166,22 @@ public:
             }
         }
 
+        // 対象外では未使用の検証レコードを渡さず、片足補正の保存経路を維持する。
+        ZigZagElliotDoubleCorrectionRecord *trial = NULL;
+        if (fromItem.hasDoubleCorrection) {
+            trial = GetPointer(fromItem.doubleCorrection);
+        }
+
         ulong started = GetTickCount64();
         bool saved = this.database.saveObservation(fromItem.record, fromObservationDatabase, fromCommon,
             fromRun.runUid, fromSnapshot.observation.runId, fromSnapshot.observation.id,
-            fromSnapshot.observation.snapshotHash, fromItem.analysisMs, fromItem.correctionMs,
-            GetPointer(fromItem.doubleCorrection));
+            fromSnapshot.observation.snapshotHash, fromItem.analysisMs, fromItem.correctionMs, trial);
         if (!saved) {
-            this.logger.error(__FUNCTION__, "Observation correction save failed; frozen record stays queued");
+            this.logger.error(__FUNCTION__, StringFormat(
+                "Observation correction save failed; frozen record stays queued. %s runId=%I64d observationId=%I64d symbol=%s bar=%s state=%s double=%d",
+                this.database.getSaveError(), this.database.getRunId(), fromSnapshot.observation.id,
+                fromItem.record.symbolName, TimeToString(fromItem.record.barTime, TIME_DATE | TIME_SECONDS),
+                fromItem.record.state, (int)fromItem.hasDoubleCorrection));
             return false;
         }
 

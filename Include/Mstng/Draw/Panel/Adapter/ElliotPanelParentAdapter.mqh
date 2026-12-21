@@ -35,10 +35,12 @@ public:
      * @param fromWave 分析済みのWave
      * @param fromEndPosition 親区間の終点位置
      * @param fromRow 親情報の反映先
+     * @param fromAllowAddedEnd 2足補正後の同一足内の追加点を許可する。
      */
-    static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotTableRowData &fromRow) {
+    static void fillAt(Wave *fromWave, const int fromEndPosition, ElliotTableRowData &fromRow,
+            const bool fromAllowAddedEnd = false) {
         ElliotParentWaveData parent;
-        ElliotParentWaveCalculator::fillAt(fromWave, fromEndPosition, parent);
+        ElliotParentWaveCalculator::fillAt(fromWave, fromEndPosition, parent, fromAllowAddedEnd);
 
         string status = "UNAVAILABLE";
         if (parent.hasParentWave) {

@@ -18,6 +18,9 @@ public:
     /** 固定した補正前後と状態。 */
     ZigZagElliotCorrectionRecord record;
 
+    /** 分析時に逆方向がちょうど2足だった場合のみtrue。 */
+    bool hasDoubleCorrection;
+
     /** 逆方向が2足のときだけ保存する検証結果。 */
     ZigZagElliotDoubleCorrectionRecord doubleCorrection;
 
