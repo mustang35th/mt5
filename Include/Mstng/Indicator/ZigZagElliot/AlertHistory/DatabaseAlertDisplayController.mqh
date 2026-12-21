@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_ALERT_DISPLAY_CONTROLLER_MQH
 #define MSTNG_DATABASE_ALERT_DISPLAY_CONTROLLER_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
@@ -78,6 +79,7 @@ public:
     bool initialize(MarketContext &fromMarketContext, ZigZagElliotConfig &fromConfig) {
         this.closeReader();
         this.marketContext = fromMarketContext;
+        this.markerReadState.configureSlot(fromMarketContext.symbolName, (int)fromMarketContext.timeFrame);
         this.entryVerticalLineEnabled = fromConfig.entryVerticalLineEnabled;
 
         this.logger.setLevel(LOG_INFO);
@@ -101,6 +103,20 @@ public:
      */
     void setPanel(DrawElliotPanel *fromPanel) {
         this.panel = fromPanel;
+    }
+
+    /**
+     * 通常チャートの保存アラート読込を予約する。即時処理が必要な場合はfalseを返す。
+     */
+    bool deferUpdate(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
+        return this.markerReadState.requestUpdate(fromBarTime, fromKnownTime, fromSourceServer, GetTickCount64());
+    }
+
+    /**
+     * 今回のタイマーで読み込む足を取り出す。
+     */
+    datetime takePendingBar(const ulong fromNow, const bool fromBusy) {
+        return this.markerReadState.takePendingBar(fromNow, fromBusy);
     }
 
     /**
@@ -141,8 +157,9 @@ public:
      * 準備済み表示足バーで一覧の末尾を更新する。同じバーの重複読込は行わない。
      * 実行モード・接続先・既知の判定時刻を、Run自動選択より先に絞り込む。
      */
-    void update(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
-        if (!this.prepareMarkerRead(fromBarTime, fromKnownTime, fromSourceServer)) {
+    void update(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer,
+            AlertDisplayTiming *fromTiming = NULL) {
+        if (!this.prepareMarkerRead(fromBarTime, fromKnownTime, fromSourceServer, fromTiming)) {
             return;
         }
 
@@ -157,19 +174,20 @@ public:
 
         AlertMarkerReadResult result;
         if (DatabaseAlertMarkerLoader::load(this.session, this.search.config, this.markerReadState, request,
-                this.markers, result)) {
+                this.markers, result, fromTiming)) {
             this.acceptMarkerRead(result, nowTick, __FUNCTION__);
         } else {
             this.reportError(result.error);
         }
 
-        this.redraw(fromKnownTime);
+        this.redraw(fromKnownTime, fromTiming, result.markersUnchanged);
     }
 
     /**
      * キャッシュだけを再配置する。通常描画と同じ時刻・文字・色のラベルは省く。
      */
-    void redraw(const datetime fromKnownTime) {
+    void redraw(const datetime fromKnownTime, AlertDisplayTiming *fromTiming = NULL,
+            const bool fromSameMarkers = true) {
         if (this.drawer == NULL) {
             return;
         }
@@ -179,9 +197,12 @@ public:
             return;
         }
 
+        AlertDisplayTiming::mark(fromTiming, alertDisplayOther);
         this.drawer.draw(this.markers, Constant::PREFIX_FIXED + ElliotAlertObjectName::LIVE_TEXT, fromKnownTime,
-            this.entryVerticalLineEnabled, true);
+            this.entryVerticalLineEnabled, true, fromTiming, fromSameMarkers);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayLabels);
         this.savedPanel.updatePanelNavigation(this.markers, this.panel);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayNavigation);
     }
 
 private:
@@ -221,7 +242,8 @@ private:
     /**
      * 更新対象の足か確認し、サーバー変更・時刻巻戻し時は前の表示キャッシュを破棄する。
      */
-    bool prepareMarkerRead(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer) {
+    bool prepareMarkerRead(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer,
+            AlertDisplayTiming *fromTiming) {
         if (this.drawer == NULL) {
             return false;
         }
@@ -237,7 +259,9 @@ private:
 
         if (action == DATABASE_ALERT_READ_SKIP) {
             if (this.entryVerticalLineEnabled) {
+                AlertDisplayTiming::mark(fromTiming, alertDisplayOther);
                 this.drawer.removeLiveEntryDuplicates(this.marketContext.timeFrame, fromBarTime);
+                AlertDisplayTiming::mark(fromTiming, alertDisplayEntry);
             }
 
             return false;
@@ -255,7 +279,10 @@ private:
      * 前回成功時のRun・件数と比較してから、今回の差分位置と表示状態をまとめて確定する。
      */
     void acceptMarkerRead(const AlertMarkerReadResult &fromResult, const ulong fromNowTick, const string fromMethod) {
-        int unavailableCount = DatabaseAlertMarkerUpdater::countUnavailableMarkers(this.markers);
+        int unavailableCount = this.markerReadState.getLastUnavailableCount();
+        if (!fromResult.markersUnchanged || unavailableCount < 0) {
+            unavailableCount = DatabaseAlertMarkerUpdater::countUnavailableMarkers(this.markers);
+        }
         if (this.markerReadState.shouldLogRead(fromResult.resolvedRunId, unavailableCount, this.session.hasError())) {
             this.logger.info(fromMethod, StringFormat("DB alert display run=%I64d allRuns=%d frame=%s count=%d unavailable=%d mode=%s server=%s",
                 fromResult.resolvedRunId, (int)this.search.allRuns, EnumToString(this.marketContext.timeFrame),
@@ -275,7 +302,7 @@ private:
     }
 
     /**
-     * 通常は前回表示足から一つ前の足まで読み直す。10分経過後の更新では全体を照合する。
+     * 通常は前回表示足の一つ前から読み直す。初回の定期照合を分散し、その後は10分経過で全体照合する。
      * 初回・失敗後・時計巻戻し・テスター・Run未確定では全体読込にする。
      */
     datetime getMarkerRefreshTime(const ulong fromNowTick) {

@@ -83,7 +83,12 @@ public class Fixture : Api {
   WaveDrawTiming.markLabel(null,waveLabelPoint);WaveDrawTiming.finishFrame(null,0,true);
   WaveDrawTiming.finishConversion(null,WaveDrawTiming.startConversion(null),false);
   Check(reads==0,"disabled clock");
-  Draw(true,999999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
+  Draw(false,99999);Check(!stats.isLogDue(0) && timing.takeLog()=="","fast draw");
+  Check(!stats.record(stageTimerGap,4999999) && stats.record(stageTimerGap,5000000),"gap threshold");
+  Draw(false,100000);
+  string first=stats.takeLog(0);
+  Check(first.Contains("WaveDraw(count=1 maxMs=100.0 ageMs=0)") && first.Contains("TimerGap(count=1 maxMs=5000.0"),"100ms boundary");
+  Check(timing.takeLog().Contains("path=redraw"),"100ms detail");
   Draw(true,1000000);
   Check(stats.takeLog(0).Contains("WaveDraw(count=1 maxMs=1000.0 ageMs=0)"),"threshold");
   string text=timing.takeLog();
@@ -91,9 +96,9 @@ public class Fixture : Api {
   stats.markLogCompleted(10);
   tick=20;Draw(true,1300000);
   tick=30;Draw(false,1600000);
-  tick=40;Draw(true,1600000);Draw(true,1200000);Draw(true,100000);
+  tick=40;Draw(true,1600000);Draw(true,1200000);Draw(false,100000);
   Check(!stats.isLogDue(60009),"too early");
-  Check(stats.takeLog(60010).Contains("WaveDraw(count=4 maxMs=1600.0 ageMs=59980)"),"peak timestamp");
+  Check(stats.takeLog(60010).Contains("WaveDraw(count=5 maxMs=1600.0 ageMs=59980)"),"peak timestamp");
   text=timing.takeLog();
   Check(text.Contains("path=redraw fitMs=0.0") && text.Contains("zigzagMs=1590.0") &&
         text.Contains("viewMs=10.0) ElliotLabelDetail("),"first maximum retained, no prior FIT");

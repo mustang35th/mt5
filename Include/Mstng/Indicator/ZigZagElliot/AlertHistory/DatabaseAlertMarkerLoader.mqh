@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_ALERT_MARKER_LOADER_MQH
 #define MSTNG_DATABASE_ALERT_MARKER_LOADER_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Database\Query\ZigZagElliotAlertHistoryReader.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryConfig.mqh>
@@ -109,16 +110,37 @@ public:
      */
     static bool load(DatabaseAlertReaderSession &fromSession, const ZigZagElliotAlertHistoryConfig &fromConfig,
             DatabaseAlertReadState &fromState, const AlertMarkerReadRequest &fromRequest,
-            ZigZagElliotAlertHistoryMarker &fromMarkers[], AlertMarkerReadResult &fromResult) {
+            ZigZagElliotAlertHistoryMarker &fromMarkers[], AlertMarkerReadResult &fromResult,
+            AlertDisplayTiming *fromTiming = NULL) {
+        fromResult.markersUnchanged = false;
         ZigZagElliotAlertHistoryMarker loadedMarkers[];
-        if (!fromSession.ensureReader(fromConfig, fromResult.error)
-                || !fromSession.getReader().readMarkerChanges(fromRequest, fromResult, loadedMarkers)) {
+        AlertDisplayTiming::mark(fromTiming, alertDisplayOther);
+        bool connected = fromSession.ensureReader(fromConfig, fromResult.error);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayConnection);
+
+        bool loaded = false;
+        if (connected) {
+            loaded = fromSession.getReader().readMarkerChanges(fromRequest, fromResult, loadedMarkers, fromTiming);
+            AlertDisplayTiming::mark(fromTiming, alertDisplayQuery);
+        }
+        if (!loaded) {
             DatabaseAlertMarkerLoader::closeReader(fromSession, fromState);
 
             return false;
         }
 
-        if (!DatabaseAlertMarkerUpdater::mergeMarkerChanges(fromMarkers, loadedMarkers, fromResult.readStart)) {
+        // 時刻順の既存配列に置換対象がなく、取得結果も空なら削除も追加もない。
+        int count = ArraySize(fromMarkers);
+        if (fromResult.readStart > 0 && ArraySize(loadedMarkers) == 0
+                && (count == 0 || fromMarkers[count - 1].barTime < fromResult.readStart)) {
+            fromResult.markersUnchanged = true;
+
+            return true;
+        }
+
+        bool merged = DatabaseAlertMarkerUpdater::mergeMarkerChanges(fromMarkers, loadedMarkers, fromResult.readStart);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayMerge);
+        if (!merged) {
             fromState.invalidate();
             ArrayFree(fromMarkers);
             fromResult.error = "DBアラート表示のメモリを確保できません。";

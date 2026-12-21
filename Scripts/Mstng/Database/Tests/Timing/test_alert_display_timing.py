@@ -1,0 +1,70 @@
+"""Exercise production alert timing and peak selection with a deterministic clock."""
+import sys
+import unittest
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Common.test_m5_observation_history_reader import method, run_csharp
+from Timing.test_wave_draw_timing import API, DIRECTORY, STATS, timing_fixture
+
+
+class AlertDisplayTimingTests(unittest.TestCase):
+    def test_same_call_breakdown_and_reset(self):
+        phases, timing = timing_fixture(STATS.with_name('AlertDisplayTiming.mqh'),
+                                        'AlertDisplayTiming', 'AlertDisplayPhase')
+        timing = timing.replace('static void mark(AlertDisplayTiming *', 'public static void mark(AlertDisplayTiming ')
+        timing = timing.replace('ArrayCopy(this.peak, this.elapsed);', 'this.elapsed.CopyTo(this.peak,0);')
+        stages, stats = timing_fixture(STATS, 'SlowOperationTimingStats', 'SlowOperationTimingStage')
+        api = API.replace('public static ulong clock;', phases + stages + '''
+ public static ulong clock,reads;
+ public static ulong GetTickCount64(){return clock/1000;}
+''').replace('return clock;', 'reads++;return clock;')
+        chart = (DIRECTORY / 'Timing/ElliotChartTiming.mqh').read_text(encoding='utf-8-sig')
+        begin = method(chart.replace('AlertDisplayTiming *beginAlertDisplayTiming(', 'void beginAlertDisplayTiming('),
+                       'beginAlertDisplayTiming').replace('NULL', 'null')
+        begin = begin.replace('GetPointer(this.alertDisplayTiming)', 'this.alertDisplayTiming')
+        complete = method(chart, 'completeAlertDisplayTiming').replace('NULL', 'null').replace('::', '.')
+        source = api + timing + stats + r'''
+public class Fixture : Api {
+ bool slowTimingEnabled;
+ AlertDisplayTiming alertDisplayTiming=new AlertDisplayTiming();
+ SlowOperationTimingStats slowOperationTimes=new SlowOperationTimingStats();
+ AlertDisplayTiming beginAlertDisplayTiming(){''' + begin + r'''}
+ void completeAlertDisplayTiming(AlertDisplayTiming fromTiming){''' + complete + r'''}
+ void Mark(int phase,ulong duration){clock+=duration;AlertDisplayTiming.mark(alertDisplayTiming,phase);}
+ public string Run(){
+  var disabled=beginAlertDisplayTiming();
+  AlertDisplayTiming.mark(disabled,alertDisplayOther);completeAlertDisplayTiming(disabled);
+  Check(disabled==null && reads==0 && alertDisplayTiming.takeLog()=="","disabled timing must not read clock");
+  slowTimingEnabled=true;
+  var timer=beginAlertDisplayTiming();
+  Mark(alertDisplayQuery,99999);completeAlertDisplayTiming(timer);
+  Check(!slowOperationTimes.isLogDue(100) && timer.takeLog()=="","fast path");
+  beginAlertDisplayTiming();Mark(alertDisplayQuery,100000);completeAlertDisplayTiming(timer);
+  beginAlertDisplayTiming();
+  Mark(alertDisplayOther,1000);Mark(alertDisplayConnection,2000);Mark(alertDisplayRange,3000);
+  Mark(alertDisplayQuery,125000);Mark(alertDisplayMerge,4000);Mark(alertDisplayLabels,5000);
+  Mark(alertDisplayEntry,6000);Mark(alertDisplayLabels,7000);Mark(alertDisplayNavigation,8000);
+  clock+=9000;completeAlertDisplayTiming(timer);
+  Check(timer.total()==170000,"non-overlapping total");
+  beginAlertDisplayTiming();Mark(alertDisplayEntry,170000);completeAlertDisplayTiming(timer);
+  beginAlertDisplayTiming();Mark(alertDisplayRange,150000);completeAlertDisplayTiming(timer);
+  string log=slowOperationTimes.takeLog(clock/1000)+timer.takeLog();
+  Check(log.Contains("AlertDatabaseDisplay(count=4 maxMs=170.0 ageMs=320)"),log);
+  Check(log.Contains("AlertDisplayDetail(connectMs=2.0 rangeMs=3.0 queryMs=125.0 mergeMs=4.0 entryMs=6.0 labelsMs=12.0 navigationMs=8.0 otherMs=10.0)"),log);
+  Check(timer.takeLog()=="","no duplicate details");
+  beginAlertDisplayTiming();Mark(alertDisplayEntry,110000);completeAlertDisplayTiming(timer);
+  Check(timer.takeLog().Contains("queryMs=0.0 mergeMs=0.0 entryMs=110.0 labelsMs=0.0"),"same bar skip");
+  beginAlertDisplayTiming();Mark(alertDisplayConnection,150000);completeAlertDisplayTiming(timer);
+  timer.reset();Check(timer.takeLog()=="","reset drops peak");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn('PASS', run_csharp(source, '(New-Object Fixture).Run()'))
+
+
+if __name__ == '__main__':
+    unittest.main()

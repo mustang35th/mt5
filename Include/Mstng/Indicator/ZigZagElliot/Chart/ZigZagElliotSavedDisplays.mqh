@@ -7,11 +7,13 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_SAVED_DISPLAYS_MQH
 #define MSTNG_ZIGZAG_ELLIOT_SAVED_DISPLAYS_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotLayerController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayController.mqh>
@@ -101,12 +103,51 @@ public:
     }
 
     /**
-     * 分析後の足とサーバーの現在時刻で保存アラートを更新する。
+     * 分析後の通常チャートでは読込だけを予約し、テスターと予約消化時は即時更新する。
      */
-    void updateAlerts(const datetime fromBarTime) {
-        if (this.hasAlerts()) {
-            this.databaseAlertDisplayController.update(fromBarTime, TimeCurrent(), AccountInfoString(ACCOUNT_SERVER));
+    void updateAlerts(const datetime fromBarTime, ElliotChartController *fromChart = NULL,
+            const bool fromDefer = false) {
+        if (!this.hasAlerts()) {
+            return;
         }
+
+        datetime knownTime = TimeCurrent();
+        string server = AccountInfoString(ACCOUNT_SERVER);
+        if (fromDefer && this.databaseAlertDisplayController.deferUpdate(fromBarTime, knownTime, server)) {
+            return;
+        }
+
+        AlertDisplayTiming *timing = NULL;
+        if (fromChart != NULL) {
+            timing = fromChart.beginAlertDisplayTiming();
+        }
+
+        this.databaseAlertDisplayController.update(fromBarTime, knownTime, server, timing);
+        if (fromChart != NULL) {
+            fromChart.completeAlertDisplayTiming(timing);
+        }
+    }
+
+    /**
+     * 予約した足を現在の接続先・既知時刻で読み直し、保存マーカーとパネルの重なり順を戻す。
+     */
+    bool flushAlerts(const ulong fromNow, const bool fromBusy, ElliotChartController *fromChart,
+            CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
+        if (!this.hasAlerts()) {
+            return false;
+        }
+
+        datetime bar = this.databaseAlertDisplayController.takePendingBar(fromNow, fromBusy);
+        if (bar == 0) {
+            return false;
+        }
+
+        ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);
+        this.updateAlerts(bar, fromChart);
+        this.restoreAnalysisLayers(fromStrength, fromPanel);
+        strengthBatch.finish(true);
+
+        return true;
     }
 
     /**

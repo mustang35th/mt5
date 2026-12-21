@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_MARKERS_MQH
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_MARKERS_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
@@ -53,6 +54,8 @@ public:
         this.prefix = fromPrefix;
         this.missingPrefix = "";
         this.missingSince = 0;
+        this.layoutReady = false;
+        this.entrySourceCount = -1;
     }
 
     /**
@@ -60,6 +63,11 @@ public:
      */
     void clear() {
         this.missingPrefix = "";
+        this.layoutReady = false;
+        ArrayFree(this.labelPoints);
+        this.entrySourceCount = -1;
+        ArrayFree(this.entryCandidates);
+        ArrayFree(this.entryDrawn);
         this.objects.clear();
         this.entryObjects.clear();
         for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
@@ -78,51 +86,48 @@ public:
      * @param fromMarkers DBから取得した発生足・判定日時・方向。
      * @param fromKnownTime 表示してよい判定時刻の上限。0は制限なし。
      * @param fromEnabled 縦線を表示する場合true。
+     * @param fromSameMarkers 保存配列の内容・順序が前回から変わっていない場合true。
      */
     void drawEntryLines(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
-            const datetime fromKnownTime, const bool fromEnabled) {
+            const datetime fromKnownTime, const bool fromEnabled, const bool fromSameMarkers = false) {
         string entryLinePrefix = this.prefix + ElliotAlertObjectName::ENTRY;
         this.entryObjects.begin(this.chartId);
+        if (!fromSameMarkers) {
+            this.entrySourceCount = -1;
+        }
+
         if (!fromEnabled) {
             this.entryObjects.finish();
 
             return;
         }
 
-        int count = ArraySize(fromMarkers);
-        long entryKeys[];
-        bool drawn[];
-        if (ArrayResize(entryKeys, count) != count || ArrayResize(drawn, count) != count) {
+        if (this.entrySourceCount != ArraySize(fromMarkers) && !this.prepareEntryCandidates(fromMarkers)) {
             return;
         }
 
-        for (int i = 0; i < count; i++) {
-            entryKeys[i] = this.entryKey(fromMarkers[i]);
+        if (this.entryCount == 0) {
+            this.entryObjects.finish();
+
+            return;
         }
 
-        ArraySort(entryKeys);
-        ArrayInitialize(drawn, false);
+        ArrayInitialize(this.entryDrawn, false);
         MarketContext marketContext(ChartSymbol(this.chartId), (ENUM_TIMEFRAMES)ChartPeriod(this.chartId));
-        for (int i = 0; i < ArraySize(fromMarkers); i++) {
-            if (fromMarkers[i].isEntry != 1 || fromMarkers[i].barTime <= 0
-                    || fromMarkers[i].serverTime <= 0
-                    || (fromMarkers[i].side != "BUY" && fromMarkers[i].side != "SELL")
-                    || (fromKnownTime > 0 && (fromMarkers[i].barTime > fromKnownTime
-                        || fromMarkers[i].serverTime > fromKnownTime))) {
+        for (int j = 0; j < this.entryCount; j++) {
+            int i = this.entryCandidates[j][0];
+            int keyIndex = this.entryCandidates[j][1];
+            if (this.entryDrawn[keyIndex] || (fromKnownTime > 0 && (fromMarkers[i].barTime > fromKnownTime
+                    || fromMarkers[i].serverTime > fromKnownTime))) {
                 continue;
             }
 
-            // 同一足・方向の保存記録が複数ある場合は、従来どおり先頭の判定日時を採用する。
-            int keyIndex = ArrayBsearch(entryKeys, this.entryKey(fromMarkers[i]));
-            if (keyIndex < 0 || drawn[keyIndex]) {
-                continue;
-            }
-
+            // 既知時刻内で描画に成功した先頭行を採用する。失敗時は次の同一キーを試す。
             marketContext.setTimeFrame(fromMarkers[i].timeFrame);
             if (DrawZigZagElliotEntryLines::draw(marketContext, fromMarkers[i].barTime,
                 fromMarkers[i].serverTime, fromMarkers[i].jstTime, fromMarkers[i].side == "BUY",
                     this.chartId, entryLinePrefix, GetPointer(this.entryObjects))) {
-                drawn[keyIndex] = true;
+                this.entryDrawn[keyIndex] = true;
             }
         }
 
@@ -145,10 +150,12 @@ public:
      * @param fromKnownTime 表示してよい判定時刻の上限。0は制限なし。
      * @param fromEntryLinesEnabled 保存済みENTRYの縦線を表示する場合true。
      * @param fromReuseObjects 既存の目印を再利用し、今回不要な目印だけを削除する場合true。
+     * @param fromSameMarkers 前回と同一の保存配列を使用する場合だけtrue。
      */
     void draw(const ZigZagElliotAlertHistoryMarker &fromMarkers[],
             const string fromExistingTextPrefix = "", const datetime fromKnownTime = 0,
-            const bool fromEntryLinesEnabled = false, const bool fromReuseObjects = false) {
+            const bool fromEntryLinesEnabled = false, const bool fromReuseObjects = false,
+            AlertDisplayTiming *fromTiming = NULL, const bool fromSameMarkers = false) {
         if (!fromReuseObjects) {
             this.clear();
         }
@@ -157,12 +164,15 @@ public:
             this.tooltipOverrides[i].used = false;
         }
 
-        this.objects.begin(this.chartId);
-        this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayLabels);
+        this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled, fromSameMarkers && fromReuseObjects);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayEntry);
 
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
         int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
         if (chartWidth <= 20 || chartHeight <= 40) {
+            this.layoutReady = false;
+            this.objects.begin(this.chartId);
             this.objects.finish();
             this.finishTooltipOverrides();
             return;
@@ -171,7 +181,6 @@ public:
         ArrayFree(this.occupied);
         this.reservePanel(this.prefix + "Wave-Panel");
         this.reservePanel(this.prefix + "Ui-Background");
-        TextSetFont("MS Gothic", -200);
 
         // 少数のラベルでは両端の逆変換を省く。縦線の表示範囲は変更しない。
         datetime leftTime = 0;
@@ -184,6 +193,19 @@ public:
 
         bool filterTime = periodSeconds > 0 && ArraySize(fromMarkers) >= 4
             && this.visibleLabelTimes(chartWidth, periodSeconds, leftTime, rightTime);
+        bool reusable = periodSeconds > 0 && ArrayRange(this.occupied, 0) == 0
+            && ArraySize(this.tooltipOverrides) == 0;
+        if (reusable && fromSameMarkers && this.layoutReady && this.layoutWidth == chartWidth
+                && this.layoutHeight == chartHeight && this.canKeepLabels(fromMarkers, fromExistingTextPrefix,
+                    fromKnownTime, periodSeconds, filterTime, leftTime, rightTime)) {
+            return;
+        }
+
+        this.objects.begin(this.chartId);
+        this.layoutWidth = chartWidth;
+        this.layoutHeight = chartHeight;
+        this.layoutReady = TextSetFont("MS Gothic", -200) && reusable;
+        int labelCount = 0;
         string checkedName = "";
         string checkedText = "";
         long checkedColor = 0;
@@ -214,6 +236,7 @@ public:
                 }
 
                 if (found && checkedText == fromMarkers[i].text && checkedColor == this.textColor(fromMarkers[i])) {
+                    this.layoutReady = false;
                     this.overrideTooltip(existingName, this.tooltip(fromMarkers[i]));
                     continue;
                 }
@@ -221,13 +244,19 @@ public:
 
             int pointX = 0;
             int pointY = 0;
-            if (!ChartTimePriceToXY(this.chartId, 0, fromMarkers[i].barTime, fromMarkers[i].price, pointX, pointY)
-                    || pointX < 0 || pointX >= chartWidth || pointY < 0 || pointY >= chartHeight) {
+            if (!ChartTimePriceToXY(this.chartId, 0, fromMarkers[i].barTime, fromMarkers[i].price, pointX, pointY)) {
+                this.layoutReady = false;
                 continue;
             }
+
+            if (pointX < 0 || pointX >= chartWidth || pointY < 0 || pointY >= chartHeight) {
+                continue;
+            }
+
             uint textWidth = 0;
             uint textHeight = 0;
             if (!TextGetSize(fromMarkers[i].text, textWidth, textHeight)) {
+                this.layoutReady = false;
                 continue;
             }
             int width = (int)textWidth + 8;
@@ -254,31 +283,63 @@ public:
             this.reserve(textX, textY, width, height);
             string name = this.prefix + ElliotAlertObjectName::MARKER + IntegerToString(fromMarkers[i].alertId);
             if (!this.objects.ensure(name, OBJ_LABEL)) {
+                this.layoutReady = false;
                 continue;
             }
-            this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
-            this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
-            this.objects.setInteger(name, OBJPROP_XDISTANCE, textX);
-            this.objects.setInteger(name, OBJPROP_YDISTANCE, textY);
-            this.objects.setInteger(name, OBJPROP_FONTSIZE, 20);
-            this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarkers[i]));
-            this.objects.setInteger(name, OBJPROP_SELECTABLE, false);
-            this.objects.setInteger(name, OBJPROP_HIDDEN, true);
-            this.objects.setInteger(name, OBJPROP_ZORDER, 10);
-            this.objects.setString(name, OBJPROP_FONT, "MS Gothic");
-            this.objects.setString(name, OBJPROP_TEXT, fromMarkers[i].text);
-            this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltip(fromMarkers[i]));
+
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_XDISTANCE, textX) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_YDISTANCE, textY) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_FONTSIZE, 20) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarkers[i])) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_SELECTABLE, false) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_HIDDEN, true) && this.layoutReady;
+            this.layoutReady = this.objects.setInteger(name, OBJPROP_ZORDER, 10) && this.layoutReady;
+            this.layoutReady = this.objects.setString(name, OBJPROP_FONT, "MS Gothic") && this.layoutReady;
+            this.layoutReady = this.objects.setString(name, OBJPROP_TEXT, fromMarkers[i].text) && this.layoutReady;
+            this.layoutReady = this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltip(fromMarkers[i])) && this.layoutReady;
 
             if (textY != initialY) {
+                this.layoutReady = false;
                 this.drawLink(fromMarkers[i], textX + width / 2, textY + height / 2);
+            }
+
+            if (this.layoutReady) {
+                if (labelCount >= ArrayRange(this.labelPoints, 0)
+                        && ArrayResize(this.labelPoints, labelCount + 1, 32) < 0) {
+                    this.layoutReady = false;
+                    continue;
+                }
+
+                this.labelPoints[labelCount][0] = i;
+                this.labelPoints[labelCount][1] = pointX;
+                this.labelPoints[labelCount][2] = pointY;
+                labelCount++;
             }
         }
 
-        this.objects.finish();
+        this.layoutReady = this.objects.finish() && this.layoutReady;
+        this.layoutCount = labelCount;
         this.finishTooltipOverrides();
     }
 
 private:
+    /** 通常版でリンク・重複・失敗がない表示を確定した場合true。 */
+    bool layoutReady;
+
+    /** 前回の描画幅。 */
+    int layoutWidth;
+
+    /** 前回の描画高さ。 */
+    int layoutHeight;
+
+    /** 前回表示したラベル数。 */
+    int layoutCount;
+
+    /** 表示順の保存配列添字と変換後のX・Y座標。 */
+    int labelPoints[][3];
+
     /** 連続する画面操作で通常ラベルが見つからなかった過去足。衝突時は再検索する。 */
     datetime missingBars[61];
 
@@ -294,6 +355,18 @@ private:
     /** 保存ENTRY縦線の所有一覧。通常線との交代・手動削除を毎回確認する。 */
     DrawChartObjectRegistry entryObjects;
 
+    /** 候補を構築した保存配列の長さ。未構築・内容変更時は-1。 */
+    int entrySourceCount;
+
+    /** 有効な縦線候補の件数。 */
+    int entryCount;
+
+    /** 元の順序で保持した保存配列添字と重複グループの添字。 */
+    int entryCandidates[][2];
+
+    /** 今回の描画で採用済みのグループ。 */
+    bool entryDrawn[];
+
     /** 表示先チャート。 */
     long chartId;
 
@@ -305,6 +378,94 @@ private:
 
     /** 通常ラベルへ設定したツールチップ。 */
     ZigZagElliotAlertTooltipOverride tooltipOverrides[];
+
+    /**
+     * 保存配列が同じときに、現在の表示対象と実座標を照合する。
+     * 価格軸・スクロール・既知時刻の変化、通常ラベルの出現と外部削除を反映する。
+     */
+    bool canKeepLabels(const ZigZagElliotAlertHistoryMarker &fromMarkers[], const string fromPrefix,
+            const datetime fromKnownTime, const int fromSeconds, const bool fromFilter,
+            const datetime fromLeft, const datetime fromRight) {
+        int count = 0;
+        for (int i = 0; i < ArraySize(fromMarkers); i++) {
+            datetime bar = fromMarkers[i].barTime;
+            if (!fromMarkers[i].available || bar > fromKnownTime || fromMarkers[i].serverTime > fromKnownTime
+                    || (fromFilter && (bar < fromLeft || bar > fromRight))) {
+                continue;
+            }
+
+            if (this.hasLiveLabel(fromPrefix + IntegerToString((long)bar), bar, fromKnownTime, fromSeconds)) {
+                return false;
+            }
+
+            int pointX = 0;
+            int pointY = 0;
+            if (!ChartTimePriceToXY(this.chartId, 0, bar, fromMarkers[i].price, pointX, pointY)) {
+                return false;
+            }
+
+            if (pointX < 0 || pointX >= this.layoutWidth || pointY < 0 || pointY >= this.layoutHeight) {
+                continue;
+            }
+
+            if (count >= this.layoutCount || this.labelPoints[count][0] != i
+                    || this.labelPoints[count][1] != pointX || this.labelPoints[count][2] != pointY) {
+                return false;
+            }
+
+            count++;
+        }
+
+        return count == this.layoutCount && !this.objects.refreshExistingObjects();
+    }
+
+    /**
+     * 時間足・方向・足時刻が同じENTRYをまとめ、元の順序で候補を保持する。
+     * 表示時刻や通常線の有無、オブジェクトの削除は描画ごとに判定する。
+     */
+    bool prepareEntryCandidates(const ZigZagElliotAlertHistoryMarker &fromMarkers[]) {
+        this.entrySourceCount = -1;
+        int count = ArraySize(fromMarkers);
+        long entryKeys[];
+        if (ArrayResize(entryKeys, count) != count || ArrayResize(this.entryCandidates, count) < 0) {
+            return false;
+        }
+
+        this.entryCount = 0;
+        for (int i = 0; i < count; i++) {
+            if (fromMarkers[i].isEntry != 1 || fromMarkers[i].barTime <= 0 || fromMarkers[i].serverTime <= 0
+                    || (fromMarkers[i].side != "BUY" && fromMarkers[i].side != "SELL")) {
+                continue;
+            }
+
+            this.entryCandidates[this.entryCount][0] = i;
+            entryKeys[this.entryCount] = this.entryKey(fromMarkers[i]);
+            this.entryCount++;
+        }
+
+        if (ArrayResize(entryKeys, this.entryCount) != this.entryCount
+                || ArrayResize(this.entryDrawn, this.entryCount) != this.entryCount) {
+            return false;
+        }
+
+        if (this.entryCount > 1 && !ArraySort(entryKeys)) {
+            return false;
+        }
+
+        for (int j = 0; j < this.entryCount; j++) {
+            int i = this.entryCandidates[j][0];
+            int group = ArrayBsearch(entryKeys, this.entryKey(fromMarkers[i]));
+            if (group < 0) {
+                return false;
+            }
+
+            this.entryCandidates[j][1] = group;
+        }
+
+        this.entrySourceCount = count;
+
+        return true;
+    }
 
     /**
      * 足・時間足・方向を検索用のキーにする。標準時間足の最大値MN1は49153。

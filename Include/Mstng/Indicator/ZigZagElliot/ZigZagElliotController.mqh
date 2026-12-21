@@ -423,6 +423,13 @@ private:
             this.eventTiming.markTimer(timerUpdate);
         }
 
+        // 分析と保存アラートのDB読込を同じタイマーに重ねない。
+        if (!fromMeasurement.analysisAttempted && this.savedDisplays.flushAlerts(fromMeasurement.entryTick,
+                delayed || fromTasks.chartChangeDue || this.chartRedrawSchedule.isPending() || fromMeasurement.isSlow(),
+                this.chartController, this.currencyStrengthController, this.elliotPanel)) {
+            this.eventTiming.markTimer(timerSavedDisplay);
+        }
+
         fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
             fromMeasurement.analysisAttempted, this.chartController, this.updateTimingStats, this.analysisSchedule,
             this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);

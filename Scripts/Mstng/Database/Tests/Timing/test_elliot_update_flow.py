@@ -174,7 +174,10 @@ public class JpyPipConversionCapture : Api {public static void capture(string sy
 public class Stats {
  public void finishAttempt(ulong tick,ulong elapsed,bool ok,string state){}
 }
+public class AlertDisplayTiming {}
 public class Chart : Api {
+ public AlertDisplayTiming beginAlertDisplayTiming(){return new AlertDisplayTiming();}
+ public void completeAlertDisplayTiming(AlertDisplayTiming timing){Check(timing!=null,"alert timing");}
  public void recordProcessingTime(int index,ulong elapsed,bool ok,string state){Check(index==0,"analysis metric");events.Add("status:"+ok+":"+state);}
  public int redrawMeasurements;
  public ulong startSlowOperation(){return 10;}
@@ -479,7 +482,10 @@ public class Util {public static bool tester;public static bool isStrategyTester
 public class Layer : Strength {
  public override void endRedrawBatch(bool force){events.Add(force?"flush":"end");}
  public bool saved;
- public void update(long bar,long now,string server){events.Add("db");}
+ long pending;
+ public bool deferUpdate(long bar,long now,string server){pending=bar;events.Add("queue");return true;}
+ public long takePendingBar(ulong tick,bool busy){long bar=pending;pending=0;return bar;}
+ public void update(long bar,long now,string server,AlertDisplayTiming timing){events.Add("db");}
  public void redraw(long now){events.Add("labels");}
  public void redrawOnTop(){events.Add("strength");}
  public void redraw(){events.Add("markers");}
@@ -494,7 +500,7 @@ public class Layers : Api {
  Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
  Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
  Layers savedDisplays {get{return this;}}
- bool batchMarkers,markerRestorePending;
+ bool batchMarkers,markerRestorePending,timerMode;
  void drawAnalysis(){
   using(var batch=new ZigZagElliotStrengthBatch(currencyStrengthController,chartController)){
    completeAnalysisDraw(1200,batch);
@@ -505,10 +511,13 @@ public class Layers : Api {
         source += slow_operation_methods(executor)
         layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
         source += saved_display_fixture(
-            "bool hasAlerts()", "void updateAlerts(long fromBarTime)",
+            "bool hasAlerts()", "void updateAlerts(long fromBarTime,Chart fromChart,bool fromDefer=false)",
+            "bool flushAlerts(ulong fromNow,bool fromBusy,Chart fromChart,Layer fromStrength,Layer fromPanel)",
             "bool hasObservations()", "void batchMarkerRestore(bool fromEnabled)",
             "void restoreAnalysisLayers(Layer fromStrength,Layer fromPanel)",
-            "bool restoreFixedLayers(bool fromNeedsRedraw,Layer fromStrength,Layer fromPanel)")
+            "bool restoreFixedLayers(bool fromNeedsRedraw,Layer fromStrength,Layer fromPanel)").replace("AlertDisplayTiming *timing", "AlertDisplayTiming timing")
+        source = source.replace("ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);",
+                                "var strengthBatch=new ZigZagElliotStrengthBatch(fromStrength, fromChart);")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
         source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
@@ -534,6 +543,13 @@ public class Layers : Api {
   detached.completeSlowOperation(stageAlertDatabaseDisplay,0);
   var layers=new Layers();layers.elliotPanel.saved=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
+  events.Clear();layers.timerMode=true;layers.drawAnalysis();
+  Check(string.Join(",",events)=="begin,queue,strength,markers,front,live,saved,flush","live analysis only queues");
+  events.Clear();
+  Check(layers.flushAlerts(3000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"due");
+  Check(!layers.flushAlerts(4000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"consume once");
+  Check(string.Join(",",events)=="begin,db,strength,markers,front,flush","restore layers after scheduled read");
+  layers.timerMode=false;
   events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
   Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
    "batch only observation markers, retain alerts and fixed layers");

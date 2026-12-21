@@ -162,9 +162,12 @@ public class Fixture : Api {
  public string Run(){
   var timing=new ZigZagElliotEventTiming();
   clock=0;timing.beginTimer(false);
-  clock=850000;timing.markTimer(timerSavedDisplay);
-  timing.record(elliotTimerEvent,0,999999,true);
-  Check(timing.takeLog(999999)=="","subsecond timer stays quiet");
+  clock=85000;timing.markTimer(timerSavedDisplay);
+  timing.record(elliotTimerEvent,0,99999,true);
+  Check(timing.takeLog(99999)=="","below 100ms stays quiet");
+  timing.record(elliotTimerEvent,100000,200000,true);
+  Check(timing.takeLog(200000).Contains("Timer(count=1 maxMs=100.0)"),"100ms event boundary");
+  timing.reset();
   clock=1000000;timing.beginTimer(true);
   clock+=600000;timing.markTimer(timerSavedDisplay);
   clock+=300000;timing.markTimer(timerChartChange);
@@ -230,7 +233,7 @@ public class Fixture : Api {
   timing.recordDiagnostic(4600000,4700000);
   timing.record(elliotTimerEvent,7200000,7500000,true);
   string log=timing.takeLog(7500000);
-  Check(log.Contains("Calculate(count=1 maxMs=1500.0)"),"whole slow calculate recorded");
+  Check(log.Contains("Calculate(count=2 maxMs=1500.0)"),"whole slow calculate recorded");
   Check(log.Contains("gapCount=1 gapMs=6000.0 coveredMs=2700.0 unattributedMs=3300.0 entryIntervalMs=6200.0 previousTimerMs=200.0 currentTimerMs=300.0 gapAgeMs=300.0"),"gap excludes both adjacent timers");
   Check(log.Contains("betweenCalculate(count=1 totalMs=1500.0 maxMs=1500.0)"),"pre-first-timer calculation excluded");
   Check(log.Contains("betweenTimer(count=1 totalMs=400.0 maxMs=400.0)"),"partial timer belongs to gap");
@@ -282,7 +285,7 @@ public class Fixture : Api {
   timing.record(elliotCalculateEvent,3000000,3100000,false);
   timing.record(elliotTimerEvent,2000000,2100000,false);
   timing.record(elliotTimerEvent,7100000,7200000,true);
-  Check(timing.takeLog(7200000)=="","clock rollback inside a gap discards the incomplete window");
+  Check(!timing.takeLog(7200000).Contains("gapMs="),"clock rollback inside a gap discards the incomplete window");
   return "PASS";
  }
 }
@@ -305,7 +308,7 @@ public class Fixture : Api {
   timing.record(elliotTimerEvent,0,20000000,true);
   timing.record(elliotTimerEvent,20100000,20200000,true);
   log=timing.takeLog(20200000);
-  Check(log.Contains("Timer(count=1 maxMs=20000.0)") && !log.Contains("gapMs="),"slow timer is not mislabeled as an external gap");
+  Check(log.Contains("Timer(count=2 maxMs=20000.0)") && !log.Contains("gapMs="),"slow timer is not mislabeled as an external gap");
   timing.reset();
   timing.record(elliotTimerEvent,10000000,11000000,true);
   timing.record(elliotMouseEvent,10,5,false);
@@ -314,8 +317,8 @@ public class Fixture : Api {
   log=timing.takeLog(400);
   Check(!log.Contains("gapMs="),"clock rollback cannot underflow gap");
   timing.reset();
-  timing.record(elliotTimerEvent,0,100000,true);
-  timing.record(elliotClickEvent,200000,1199999,false);
+  timing.record(elliotTimerEvent,1,100000,true);
+  timing.record(elliotClickEvent,200000,299999,false);
   timing.record(elliotTimerEvent,5099999,5100000,true);
   Check(timing.takeLog(5100000)=="","below-threshold events and gaps are quiet");
   Check(ZigZagElliotEventTiming.chartEventType(CHARTEVENT_MOUSE_MOVE)==elliotMouseEvent,"mouse classification");
@@ -424,7 +427,7 @@ public class Fixture : Api {
  ZigZagElliotEventTiming eventTiming=new ZigZagElliotEventTiming();
  Logger logger=new Logger();
  public string Run(){
-  clock=100000;completeEventTiming(elliotTimerEvent,0);
+  clock=100000;completeEventTiming(elliotTimerEvent,10000);
   clock=1200000;completeEventTiming(elliotCalculateEvent,200000);
   Check(logger.calls==1,"one slow calculation logs once");
   clock=6200000;completeEventTiming(elliotTimerEvent,6100000);

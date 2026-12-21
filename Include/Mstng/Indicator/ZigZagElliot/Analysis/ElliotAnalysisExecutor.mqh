@@ -398,15 +398,11 @@ private:
     }
 
     /**
-     * 分析・アラート描画後にDBラベルを更新し、固定パネルを最後に一度だけ手前へ戻す。
+     * 分析・アラート描画後にDBラベルの更新を依頼し、固定パネルを最後に一度だけ手前へ戻す。
      * 分析開始時から保留した再描画要求もここでまとめて反映する。
      */
     void completeAnalysisDraw(const datetime fromBarTime, ZigZagElliotStrengthBatch &fromStrengthBatch) {
-        if (this.savedDisplays.hasAlerts()) {
-            ulong displayStartMicroseconds = this.startSlowOperation();
-            this.savedDisplays.updateAlerts(fromBarTime);
-            this.completeSlowOperation(stageAlertDatabaseDisplay, displayStartMicroseconds);
-        }
+        this.savedDisplays.updateAlerts(fromBarTime, this.chartController, this.timerMode);
 
         ElliotAnalysisDrawController::restorePanels(this.savedDisplays, fromStrengthBatch,
             this.elliotPanel, this.alertController, this.analysisController, this.currencyStrengthController,

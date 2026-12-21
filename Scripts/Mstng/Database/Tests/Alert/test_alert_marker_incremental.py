@@ -31,10 +31,11 @@ def read_state_fixture():
     result = '\npublic class DatabaseAlertReadState {\n'
     result += ''.join('public ' + syntax(kind) + ' ' + name + ';\n' for kind, name in fields)
     result += 'int PeriodSeconds(int frame){return frame;}\n'
+    result += 'int StringLen(string text){return text.Length;}int StringGetCharacter(string text,int i){return text[i];}\n'
     result += 'public DatabaseAlertReadState(){' + syntax(method(source, 'DatabaseAlertReadState')) + '}\n'
     # The shared method extractor recognizes primitive return types.
-    mapped = source.replace('ENUM_DATABASE_ALERT_READ_ACTION prepare(', 'int prepare(')
-    for match in re.finditer(r'^    (bool|void|long|datetime|string|ENUM_DATABASE_ALERT_READ_ACTION) (\w+)\(([^)]*)\)\s*\{', source, re.M):
+    mapped = re.sub(r'ENUM_DATABASE_ALERT_READ_ACTION (?=\w+\()', 'int ', source)
+    for match in re.finditer(r'^    (bool|void|int|long|datetime|string|ENUM_DATABASE_ALERT_READ_ACTION) (\w+)\(([^)]*)\)\s*\{', source, re.M):
         result += 'public ' + syntax(match[0].strip()) + syntax(method(mapped, match[2])) + '}\n'
     return header + qualify_actions(result) + '}\n'
 
@@ -43,8 +44,8 @@ def qualify_actions(source):
     return re.sub(r'\bDATABASE_ALERT_READ_(\w+)', r'ENUM_DATABASE_ALERT_READ_ACTION.DATABASE_ALERT_READ_\1', source)
 
 
-def change_sql():
-    body = method(display_tests.READER, "getMarkerChangeStartSql")
+def change_sql(name="getMarkerChangeStartSql"):
+    body = method(display_tests.READER, name)
     return "".join(ast.literal_eval(value) for value in re.findall(
         r'\bsql\s*(?:\+=|=)\s*("(?:[^"\\]|\\.)*")\s*;', body))
 
@@ -56,6 +57,29 @@ class IncrementalSqlTests(unittest.TestCase):
 
     def changed_start(self, maximum, previous=1000, known=1100, frame=1):
         return self.db.execute(change_sql(), ("USDJPY", frame, maximum, previous, known)).fetchone()[0]
+
+    def test_empty_tail_probe_includes_late_rows_and_time_boundaries(self):
+        sql = change_sql("isMarkerTailEmpty")
+
+        def empty(start, known):
+            return self.db.execute(sql, ("USDJPY", 1, start, known)).fetchone() is None
+
+        self.add(1, bar=100, server=900)
+        self.add(2, bar=1000, server=1110, frame=5)
+        self.add(3, bar=1000, server=1100, symbol="EURUSD")
+        self.add(4, bar=1000, server=1150)
+        self.assertTrue(empty(900, 1100))
+        self.assertFalse(empty(1000, 1150))
+        self.assertTrue(empty(1001, 1150))
+        self.db.execute("DELETE FROM zigzag_elliot_alerts WHERE id=4")
+        self.assertTrue(empty(1000, 1150))
+        self.add(5, bar=500, server=1080)
+        start = self.changed_start(4)
+        self.assertEqual(start, 100)
+        self.assertFalse(empty(start, 1100))
+        self.assertEqual(self.ids(known=1100, refresh=start), [5])
+        self.add(6, bar=1000, server=1050, entry=0)
+        self.assertFalse(empty(900, 1100), "ambiguous rows keep the full filter")
 
     def test_tail_filter_follows_whole_period_dedup_and_run_resolution(self):
         self.add(1, bar=100, server=900)
@@ -131,18 +155,18 @@ class IncrementalRuntimeTests(unittest.TestCase):
     def test_controller_updates_metadata_only_after_success_and_keeps_full_deadline(self):
         update = syntax(method(display_tests.DISPLAY, "update"))
         for name, signature in (
-            ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer)"),
+            ("prepareMarkerRead", "bool prepareMarkerRead(long fromBarTime,long fromKnownTime,string fromSourceServer,AlertDisplayTiming fromTiming)"),
             ("acceptMarkerRead", "void acceptMarkerRead(AlertMarkerReadResult fromResult,ulong fromNowTick,string fromMethod)"),
         ):
             update += "}\n" + signature + "{" + syntax(method(display_tests.DISPLAY, name))
         for name, signature in (
             ("buildMarkerReadRequest", "void buildMarkerReadRequest(Context fromMarketContext,Filters fromSearch,DatabaseAlertReadState fromState,long fromRefreshTime,long fromPreviousKnownTime,AlertMarkerReadRequest fromRequest)"),
-            ("load", "bool load(Session fromSession,Config fromConfig,DatabaseAlertReadState fromState,AlertMarkerReadRequest fromRequest,ref ZigZagElliotAlertHistoryMarker[] fromMarkers,AlertMarkerReadResult fromResult)"),
+            ("load", "bool load(Session fromSession,Config fromConfig,DatabaseAlertReadState fromState,AlertMarkerReadRequest fromRequest,ref ZigZagElliotAlertHistoryMarker[] fromMarkers,AlertMarkerReadResult fromResult,AlertDisplayTiming fromTiming)"),
             ("closeReader", "void closeReader(Session fromSession,DatabaseAlertReadState fromState)"),
         ):
             update += "}\n" + signature + "{" + syntax(method(LOADER, name))
         update = update.replace("DatabaseAlertMarkerLoader.", "")
-        update = update.replace("this.markers, result)", "ref this.markers, result)")
+        update = update.replace("this.markers, result,", "ref this.markers, result,")
         update = update.replace("ArrayFree(fromMarkers)", "ArrayFree(ref fromMarkers)")
         update = qualify_actions(update)
         update = update.replace("DatabaseAlertMarkerUpdater.", "")
@@ -153,7 +177,7 @@ class IncrementalRuntimeTests(unittest.TestCase):
         update = update.replace("(int)this.search.allRuns", "Convert.ToInt32(this.search.allRuns)")
         update = re.sub(r'(AlertMarkerRead\w+) (\w+);', r'\1 \2 = new \1();', update)
         update = update.replace("ensureReader(fromConfig, fromResult.error)", "ensureReader(fromConfig, ref fromResult.error)")
-        update = update.replace("fromRequest, fromResult, loadedMarkers)", "fromRequest, fromResult, ref loadedMarkers)")
+        update = update.replace("fromRequest, fromResult, loadedMarkers,", "fromRequest, fromResult, ref loadedMarkers,")
         update = update.replace("__FUNCTION__", '"update"')
         types = ""
         for name in ("AlertMarkerReadRequest", "AlertMarkerReadResult"):
@@ -185,6 +209,9 @@ using System;
 public class ZigZagElliotAlertHistoryMarker {public long alertId,barTime;public bool available=true;}
 public class Context {public string symbolName="USDJPY";public int timeFrame=60,digits=3;}
 public class Config {public long runId=0;public bool entryOnly=true,useCommonFolder=true;public string databaseFileName="db";}
+public class AlertDisplayTiming {
+ public static void mark(AlertDisplayTiming timing,int phase){}
+}
 public class Drawer {public void clear(){}public void removeLiveEntryDuplicates(int frame,long time){} }
 public class Logger {
  public int notices,errors;
@@ -192,7 +219,7 @@ public class Logger {
 }
 public class Reader {
  public bool readMarkerChanges(AlertMarkerReadRequest fromRequest,AlertMarkerReadResult fromResult,
-  ref ZigZagElliotAlertHistoryMarker[] fromMarkers){''' + adapter + r'''}
+  ref ZigZagElliotAlertHistoryMarker[] fromMarkers,AlertDisplayTiming fromTiming){''' + adapter + r'''}
  public int opens,closes,snapshots;public bool connected,failOpen,failSnapshot;
  public int calls;public bool fail;public long refresh,requestedRun,previousKnown;public long maximum=1;
  public ZigZagElliotAlertHistoryMarker[] rows=new ZigZagElliotAlertHistoryMarker[0];
@@ -201,7 +228,7 @@ public class Reader {
  public bool loadSnapshot(long id,ZigZagElliotAlertHistorySnapshot snapshot,ref string error){if(!connected)throw new Exception("closed snapshot");snapshots++;snapshot.id=id;return !failSnapshot;}
  public bool selectMarkerChanges(string symbol,long run,long start,long end,bool entry,string mode,string server,
   long known,int frame,bool all,long tail,long oldKnown,long oldMax,long oldSchema,
-  ref long selected,ref ZigZagElliotAlertHistoryMarker[] output,ref long readStart,ref long max,ref long schema,ref string error){
+  ref long selected,ref ZigZagElliotAlertHistoryMarker[] output,ref long readStart,ref long max,ref long schema,ref string error,AlertDisplayTiming timing){
   if(!connected)throw new Exception("closed marker read");calls++;refresh=tail;requestedRun=run;previousKnown=oldKnown;selected=1;output=rows;
   readStart=tail;max=maximum;schema=3;if(fail)error="failed";return !fail;
  }
@@ -220,6 +247,7 @@ public class Fixture {
   public void clearError(){''' + method(session,"clearError") + r'''}
   public void reportError(Logger fromLogger,string fromMethod,string fromError){''' + method(session,"reportError") + r'''}
  }
+ const int alertDisplayOther=0,alertDisplayConnection=1,alertDisplayQuery=2,alertDisplayMerge=3,alertDisplayEntry=4;
  Session session=new Session();
  Reader reader {get{return session.reader;}}
  bool readerConnected {get{return session.readerConnected;}}
@@ -240,14 +268,15 @@ public class Fixture {
  int ArraySize<T>(T[] values){return values.Length;}
  void ArrayFree<T>(ref T[] values){values=new T[0];}
  int ArrayResize<T>(ref T[] values,int count){if(failAllocation)return -1;Array.Resize(ref values,count);return count;}
- void reportError(string fromError){''' + report + r'''}void redraw(long known){redraws++;}
+ bool reused;
+ void reportError(string fromError){''' + report + r'''}void redraw(long known,AlertDisplayTiming timing,bool sameMarkers){redraws++;reused=sameMarkers;}
  string StringFormat(string text,params object[] args){return text;}string EnumToString(int value){return value.ToString();}
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  void closeReader(){
 '''+close+r'''}
  bool showMarker(int fromIndex){
 '''+show+r'''}
- void update(long fromBarTime,long fromKnownTime,string fromSourceServer){
+ void update(long fromBarTime,long fromKnownTime,string fromSourceServer,AlertDisplayTiming fromTiming=null){
 '''+update+r'''}
  long getMarkerRefreshTime(ulong fromNowTick){
 '''+refresh+r'''}
@@ -297,6 +326,16 @@ public class Fixture {
   Check(reader.refresh==0 && markerReadState.cacheValid && markerReadState.getMaxId()==4 && markerReadState.fullReadTick==785000,"merge failure retries full");
   update(1320,1360,"B");
   Check(reader.refresh==0 && reader.requestedRun==0 && reader.previousKnown==1370,"known time rollback on same bar");
+  reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=5,barTime=1380,available=false}};
+  update(1380,1430,"B");Check(!reused && markers.Length==1,"appended row");
+  reader.rows=new ZigZagElliotAlertHistoryMarker[0];update(1440,1490,"B");
+  Check(!reused && markers.Length==0,"empty read removes old tail");
+  reader.rows=new[]{new ZigZagElliotAlertHistoryMarker{alertId=6,barTime=1380,available=false}};
+  update(1500,1550,"B");reader.rows=new ZigZagElliotAlertHistoryMarker[0];
+  update(1560,1610,"B");update(1620,1670,"B");
+  failAllocation=true;reader.maximum=8;update(1680,1730,"B");
+  Check(reused && markerReadState.getMaxId()==8 && markerReadState.cacheValid,"empty tail skips allocation and commits metadata");
+  Check(markers.Length==1 && markers[0].alertId==6 && markerReadState.lastUnavailableCount==1,"unchanged prefix retained");
   return "PASS";
  }
  public string RunConnection(){
@@ -328,6 +367,70 @@ public class Fixture {
 '''
         result = run_csharp(source + types + read_state_fixture(), "(New-Object Fixture).Run(); (New-Object Fixture).RunConnection()")
         self.assertIn("PASS connection", result)
+
+    def test_scheduled_reads_coalesce_and_recover_after_busy_timers(self):
+        source = 'using System;using System.Collections.Generic;\n' + read_state_fixture() + r'''
+public class Fixture {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var slots=new HashSet<ulong>();
+  foreach(var symbol in new[]{"USDJPY","USDCHF","GBPAUD","GBPUSD","EURJPY","EURUSD","AUDJPY"}){
+   var state=new DatabaseAlertReadState();state.configureSlot(symbol,5);
+   Check(state.requestUpdate(600,610,"A",1000),"request initial read");
+   Check(state.takePendingBar(1000,false)==0,"no immediate read");
+   for(ulong tick=2000;tick<=4000;tick+=1000){
+    if(state.takePendingBar(tick,false)==600){slots.Add(tick);break;}
+    Check(tick<4000,"no later than third idle timer");
+   }
+   Check(state.takePendingBar(9000,false)==0,"once only");
+   state.beginRead(600,610,"A");
+   Check(!state.requestUpdate(600,620,"A",10000),"same bar handled inline");
+   Check(state.requestUpdate(900,910,"A",10000),"next bar");
+   Check(state.requestUpdate(1200,1210,"A",14000),"latest bar replaces previous");
+   Check(state.takePendingBar(14999,true)==0 && state.takePendingBar(15000,true)==1200,"bounded busy wait");
+   state.accept(7,12,4,0,16000);
+   Check(state.requestUpdate(600,620,"B",20000),"new server");
+   Check(state.cacheValid && state.getResolvedRunId()==7 && state.getSourceServer()=="A","queue preserves current snapshot");
+   Check(!state.requestUpdate(600,620,"",21000) && state.takePendingBar(30000,false)==0,"cancel when disconnected");
+   Check(state.requestUpdate(600,609,"A",31000) && state.takePendingBar(10,false)==600,"time and tick rewind");
+  }
+  Check(slots.Count==3,"all three timer slots used");
+  return "OK";
+ }
+}'''
+        self.assertIn("OK", run_csharp(source, "[Fixture]::Run()"))
+
+    def test_staggered_first_reconciliation_then_ten_minutes(self):
+        source = 'using System;using System.Collections.Generic;\n' + read_state_fixture() + r'''
+public class Fixture {
+ static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ public static string Run(){
+  var slots=new HashSet<ulong>();
+  foreach(var symbol in new[]{"USDJPY","USDCHF","GBPAUD","GBPUSD","EURJPY","EURUSD","AUDJPY"}){
+   foreach(int frame in new[]{1,5,15,16385}){
+    var state=new DatabaseAlertReadState();state.configureSlot(symbol,frame);
+    state.beginRead(200000,200010,"A");
+    Check(state.getRefreshTime(1000,"LIVE",false,frame)==0,"initial read immediate");
+    state.accept(1,10,3,0,1000);
+    ulong interval=state.fullReadInterval;
+    slots.Add(interval);
+    Check(interval>=60000 && interval<=600000 && interval%60000==0,"first slot bounds");
+    state.accept(1,11,3,100,2000);
+    Check(state.getRefreshTime(999+interval,"LIVE",false,frame)>0,"delta cannot move deadline");
+    Check(state.getRefreshTime(1000+interval,"LIVE",false,frame)==0,"first deadline");
+    state.accept(1,11,3,0,1000+interval);
+    Check(state.getRefreshTime(600999+interval,"LIVE",false,frame)>0,"repeat interval");
+    Check(state.getRefreshTime(601000+interval,"LIVE",false,frame)==0,"ten minutes");
+    state.invalidate();state.accept(1,11,3,0,900000);
+    Check(state.fullReadInterval==interval,"reconnect uses the same first slot");
+   }
+  }
+  Check(slots.Count>=5,"symbols and timeframes spread first full reads");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
 
     def test_refresh_policy_and_ordered_tail_replacement(self):
         refresh = syntax(method(display_tests.DISPLAY, "getMarkerRefreshTime"))
@@ -382,6 +485,36 @@ public class Fixture {
 '''
         self.assertIn("PASS", run_csharp(source + read_state_fixture(), "(New-Object Fixture).Run()"))
 
+    def test_empty_tail_requires_a_successful_end_of_results(self):
+        probe = syntax(method(display_tests.READER, "isMarkerTailEmpty"))
+        probe = probe.replace("this.prepare(sql, error)", "this.prepare(sql, ref error)")
+        probe = probe.replace("this.readNext(request, hasRow, error)", "this.readNext(request, ref hasRow, ref error)")
+        source = r'''
+using System;
+public class Fixture {
+ const int INVALID_HANDLE=-1;
+ int mode,finalized;
+ int prepare(string sql,ref string error){return mode==1?INVALID_HANDLE:7;}
+ bool DatabaseBind(int request,int slot,object value){
+  if(request!=7 || value.ToString()!=new[]{"USDJPY","1","900","1100"}[slot])throw new Exception("bindings");
+  return mode!=2;
+ }
+ bool readNext(int request,ref bool hasRow,ref string error){hasRow=mode==4;return mode!=3;}
+ void DatabaseFinalize(int request){finalized++;}
+ bool isMarkerTailEmpty(string fromSymbol,int fromTimeFrame,long fromReadStart,long fromKnownTime){
+''' + probe + r'''}
+ public string Run(){
+  for(mode=0;mode<5;mode++){
+   finalized=0;
+   if(isMarkerTailEmpty("USDJPY",1,900,1100)!=(mode==0))throw new Exception("probe outcome");
+   if(finalized!=(mode==1?0:1))throw new Exception("query not finalized");
+  }
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_transaction_schema_id_rollback_and_errors(self):
         body = syntax(method(display_tests.READER, "selectMarkerChanges"))
         body = body.replace("long[] alertIds;", "long[] alertIds=new long[0];")
@@ -397,13 +530,20 @@ public class Fixture {
 using System;using System.Collections.Generic;
 public class ZigZagElliotAlertHistoryMarker { public long alertId; }
 public class Database {public int getHandle(){return 1;}}
+public class AlertDisplayTiming {public static void mark(AlertDisplayTiming timing,int phase){}}
 public class Fixture {
+ const int alertDisplayRange=1;
  Database database=new Database();long alertColumnSchemaVersion=3,maximum=10;
  bool alertColumnCacheActive,failSelect,failCommit,failSchema;public bool cleared;
  long inserted=0,seenStart,seenEnd,seenRefresh;List<string> operations=new List<string>();
  bool isOpen(ref string error){return true;}
  bool prepareAlertColumnCache(ref string error){alertColumnCacheActive=true;return !failSchema;}
  bool readMarkerMaxId(ref long value,ref string error){value=maximum;return true;}
+ bool noRows;int probes;
+ bool isMarkerTailEmpty(string symbol,int frame,long start,long known){
+  Check(operations.Count==1 && operations[0]=="BEGIN" && start>0,"probe inside incremental snapshot");
+  probes++;return noRows;
+ }
  bool extendMarkerReadStart(string symbol,int frame,long previous,long oldKnown,long known,ref long start,ref string error){
   if(inserted>0 && inserted<start)start=inserted;return true;
  }
@@ -421,7 +561,7 @@ public class Fixture {
   string fromSourceMode,string fromSourceServer,long fromKnownTime,int fromTimeFrame,bool fromAllRuns,
   long fromRefreshTime,long fromPreviousKnownTime,long fromPreviousMaxId,long fromPreviousSchemaVersion,
   ref long fromResolvedRunId,ref ZigZagElliotAlertHistoryMarker[] fromMarkers,
-  ref long fromReadStart,ref long fromMaxId,ref long fromSchemaVersion,ref string fromError){
+  ref long fromReadStart,ref long fromMaxId,ref long fromSchemaVersion,ref string fromError,AlertDisplayTiming fromTiming=null){
 '''+body+r'''}
  public string Run(){
   long run=0,start=0,max=0,schema=0;string error="";var rows=new ZigZagElliotAlertHistoryMarker[0];
@@ -445,6 +585,18 @@ public class Fixture {
     Check(ok && max==10 && schema==3 && operations[operations.Count-1]=="COMMIT","commit outputs");
     Check(seenStart==50 && seenEnd==2000,"original filters retained");
     Check(start==(test==0 ? 900 : test==1 ? 100 : 0) && seenRefresh==start,"delta and invalidation");
+   }
+  }
+  Check(probes==4,"no probe for full, rollback or invalid reads");
+  noRows=true;failSelect=true;
+  foreach(bool allRuns in new[]{false,true}){
+   foreach(bool commitFailure in new[]{false,true}){
+    failCommit=commitFailure;operations.Clear();
+    bool ok=selectMarkerChanges("USDJPY",7,50,2000,true,"LIVE","A",1100,1,allRuns,
+     900,1000,9,3,ref run,ref rows,ref start,ref max,ref schema,ref error);
+    Check(rows.Length==0 && ok!=commitFailure,"empty tail bypasses expensive selection");
+    if(ok)Check(run==(allRuns?0:7) && start==900 && max==10 && schema==3,"empty delta retains run and cursor");
+    else Check(max==0 && start==0 && schema==-1 && operations.Contains("ROLLBACK"),"empty delta rollback");
    }
   }
   return "PASS";

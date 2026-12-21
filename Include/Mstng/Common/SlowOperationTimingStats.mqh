@@ -1,6 +1,9 @@
 ﻿//+------------------------------------------------------------------+
-//|                                    SlowOperationTimingStats.mqh |
+//|                                     SlowOperationTimingStats.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #ifndef MSTNG_COMMON_SLOW_OPERATION_TIMING_STATS_MQH
 #define MSTNG_COMMON_SLOW_OPERATION_TIMING_STATS_MQH
 
@@ -50,7 +53,7 @@ public:
     }
 
     /**
-     * 1秒以上の処理、または5秒以上のTimer間隔を保持する。
+     * 100ms以上の処理、または5秒以上のTimer間隔を保持する。
      * 閾値未満では時刻取得と文字列生成を行わない。
      *
      * @param fromStage 計測区間
@@ -63,7 +66,7 @@ public:
             return false;
         }
 
-        ulong thresholdMicroseconds = 1000000;
+        ulong thresholdMicroseconds = 100000;
         if (fromStage == stageTimerGap) {
             thresholdMicroseconds = 5000000;
         }

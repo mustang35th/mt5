@@ -10,6 +10,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_CHART_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_CHART_CONTROLLER_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
@@ -201,6 +202,20 @@ public:
      */
     void flushSlowOperationDiagnostics() {
         this.chartTiming.flushSlowOperationDiagnostics(this.logger, __FUNCTION__);
+    }
+
+    /**
+     * 保存アラート表示用の計測を開始する。
+     */
+    AlertDisplayTiming *beginAlertDisplayTiming() {
+        return this.chartTiming.beginAlertDisplayTiming();
+    }
+
+    /**
+     * 保存アラート表示の総時間と内訳を確定する。
+     */
+    void completeAlertDisplayTiming(AlertDisplayTiming *fromTiming) {
+        this.chartTiming.completeAlertDisplayTiming(fromTiming);
     }
 
     /**

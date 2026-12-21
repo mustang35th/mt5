@@ -7,6 +7,7 @@
 #ifndef MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 #define MSTNG_DATABASE_QUERY_ZIGZAG_ELLIOT_ALERT_HISTORY_READER_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Database\Core\SqliteColumnReader.mqh>
 #include <Mstng\Database\Dao\H1RangeWarningDao.mqh>
 #include <Mstng\Database\Dao\JpyPipConversionDao.mqh>
@@ -82,6 +83,9 @@ struct AlertMarkerReadResult {
 
     /** 読込時のスキーマバージョン。 */
     long schemaVersion;
+
+    /** 保存済み配列に追加・置換・削除がないと確認した場合true。 */
+    bool markersUnchanged;
 
     /** 読込に失敗した場合のエラー内容。 */
     string error;
@@ -491,13 +495,13 @@ public:
      * 通常チャートの読込条件を既存の検索処理へ渡す。マーカー配列は複製しない。
      */
     bool readMarkerChanges(const AlertMarkerReadRequest &fromRequest, AlertMarkerReadResult &fromResult,
-            ZigZagElliotAlertHistoryMarker &fromMarkers[]) {
+            ZigZagElliotAlertHistoryMarker &fromMarkers[], AlertDisplayTiming *fromTiming = NULL) {
         return this.selectMarkerChanges(fromRequest.symbol, fromRequest.runId,
             fromRequest.startTime, fromRequest.endTime, fromRequest.entryOnly,
             fromRequest.sourceMode, fromRequest.sourceServer, fromRequest.knownTime,
             fromRequest.timeFrame, fromRequest.allRuns, fromRequest.refreshTime, fromRequest.previousKnownTime,
             fromRequest.previousMaxId, fromRequest.previousSchemaVersion, fromResult.resolvedRunId,
-            fromMarkers, fromResult.readStart, fromResult.maxId, fromResult.schemaVersion, fromResult.error);
+            fromMarkers, fromResult.readStart, fromResult.maxId, fromResult.schemaVersion, fromResult.error, fromTiming);
     }
 
     /**
@@ -513,7 +517,8 @@ public:
             const datetime fromRefreshTime, const datetime fromPreviousKnownTime,
             const long fromPreviousMaxId, const long fromPreviousSchemaVersion,
             long &fromResolvedRunId, ZigZagElliotAlertHistoryMarker &fromMarkers[],
-            datetime &fromReadStart, long &fromMaxId, long &fromSchemaVersion, string &fromError) {
+            datetime &fromReadStart, long &fromMaxId, long &fromSchemaVersion, string &fromError,
+            AlertDisplayTiming *fromTiming = NULL) {
         ArrayFree(fromMarkers);
         fromResolvedRunId = 0;
         fromReadStart = 0;
@@ -521,11 +526,15 @@ public:
         fromSchemaVersion = -1;
         fromError = "";
         if (!this.isOpen(fromError)) {
+            AlertDisplayTiming::mark(fromTiming, alertDisplayRange);
+
             return false;
         }
 
         if (!DatabaseExecute(this.database.getHandle(), "BEGIN")) {
             this.databaseError("begin marker changes", fromError);
+            AlertDisplayTiming::mark(fromTiming, alertDisplayRange);
+
             return false;
         }
 
@@ -542,12 +551,22 @@ public:
             }
         }
 
+        // 読み直し範囲に候補がなければ一覧の結合・順位付けを省く。既存末尾の削除は呼出側で反映する。
+        bool emptyTail = success && fromReadStart > 0
+            && this.isMarkerTailEmpty(fromSymbol, fromTimeFrame, fromReadStart, fromKnownTime);
+        AlertDisplayTiming::mark(fromTiming, alertDisplayRange);
+
         long alertIds[];
-        if (success) {
+        if (emptyTail) {
+            if (!fromAllRuns) {
+                fromResolvedRunId = fromRunId;
+            }
+        } else if (success) {
             success = this.selectMarkers(fromSymbol, fromRunId, fromStartTime, fromEndTime,
                 fromEntryOnly, fromResolvedRunId, alertIds, fromMarkers, fromError,
                 fromSourceMode, fromSourceServer, fromKnownTime, fromTimeFrame, fromAllRuns, fromReadStart);
         }
+
         if (success && !DatabaseExecute(this.database.getHandle(), "COMMIT")) {
             this.databaseError("end marker changes", fromError);
             success = false;
@@ -626,6 +645,31 @@ private:
 
     /** スキーマ確認済みの読取Snapshot内だけでキャッシュを使用する。 */
     bool alertColumnCacheActive;
+
+    /**
+     * 遅延追加・M1置換を反映した開始位置から、一覧と同じ読取Snapshotで候補の有無を調べる。
+     * Run・ENTRY等で絞る前の広い条件を使い、1行でもある場合や確認失敗時は通常検索する。
+     */
+    bool isMarkerTailEmpty(const string fromSymbol, const ENUM_TIMEFRAMES fromTimeFrame,
+            const datetime fromReadStart, const datetime fromKnownTime) {
+        string sql = "SELECT 1 FROM zigzag_elliot_alerts WHERE symbol_name=?1 AND time_frame=?2 ";
+        sql += "AND current_bar_time>=?3 AND current_bar_time<=?4 AND server_time<=?4 AND is_alert=1 LIMIT 1";
+        string error = "";
+        int request = this.prepare(sql, error);
+        if (request == INVALID_HANDLE) {
+            return false;
+        }
+
+        bool hasRow = false;
+        bool success = DatabaseBind(request, 0, fromSymbol)
+            && DatabaseBind(request, 1, (int)fromTimeFrame)
+            && DatabaseBind(request, 2, (long)fromReadStart)
+            && DatabaseBind(request, 3, (long)fromKnownTime)
+            && this.readNext(request, hasRow, error);
+        DatabaseFinalize(request);
+
+        return success && !hasRow;
+    }
 
     /**
      * 同じSnapshotで保存IDの上限を取得する。後続コミットの追加を既読にしない。

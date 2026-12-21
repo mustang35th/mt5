@@ -385,6 +385,14 @@ public class Controller : Api {
  public Band rankDeltaBand=new Band();
  public object elliotPanel=new object(),databaseAlertDisplayController=new object();
  Controller savedDisplays {get{return this;}}
+ public bool pendingAlerts,alertBusy;
+ public int alertChecks;
+ bool flushAlerts(ulong tick,bool busy,Dependency chart,Dependency strength,object panel){
+  alertChecks++;alertBusy=busy;
+  if(!pendingAlerts || busy)return false;
+  pendingAlerts=false;
+  return true;
+ }
  bool batchMarkers;
  public bool markerRestorePending;
  public long currentBar;
@@ -566,7 +574,12 @@ public class Fixture : Api {
    Check(analysis.holds==1 && analysis.commits==(success?1:0) && analysis.rollbacks==(success?0:1),"finish matching result");
    Check(merged.m5ObservationDisplayController.changedCalls==1 && merged.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"retain chart layers");
    Check(merged.analysisSchedule.getLastAttemptTick()==1000,"attempt tick");
+   Check(merged.alertChecks==0,"no saved alert reads during analysis, including failures");
+   merged.pendingAlerts=true;
    merged.chartRedrawSchedule.request(1800);now=2000;merged.onTimer();
+   Check(merged.alertChecks==1 && merged.alertBusy && merged.pendingAlerts,"defer during chart change");
+   now=3000;merged.onTimer();
+   Check(!merged.pendingAlerts && merged.eventTiming.phases.Contains("update saved "),"idle timer handles saved alerts");
    Check(merged.executions==1 && chart.waveDraws==2 && analysis.holds==1,"not due draws directly");
    chart.redrawView=false;merged.chartRedrawSchedule.request(20800);now=21000;merged.onTimer();
    Check(merged.executions==2 && analysis.holds==1 && chart.waveDraws==(success?3:2),"stable viewport reuses analysis object");

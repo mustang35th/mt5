@@ -35,7 +35,69 @@ public:
         this.maxId = 0;
         this.schemaVersion = -1;
         this.fullReadTick = 0;
+        this.displaySlot = 9;
+        this.pendingBar = 0;
+        this.pendingTick = 0;
+        this.fullReadInterval = 600000;
         this.lastUnavailableCount = -1;
+    }
+
+    /**
+     * 通貨ペアと時間足から保存表示の担当位置を決定する。全体照合とタイマー更新で使う。
+     */
+    void configureSlot(const string fromSymbol, const int fromTimeFrame) {
+        int mixed = fromTimeFrame;
+        int length = StringLen(fromSymbol);
+        for (int i = 0; i < length; i++) {
+            mixed = (mixed * 131 + StringGetCharacter(fromSymbol, i)) % 1000003;
+        }
+
+        this.displaySlot = mixed % 30;
+    }
+
+    /**
+     * 通常チャートで読込が必要な足だけ予約する。同一足の重複除去や接続待ちは即時に処理する。
+     * 予約を最新の足にまとめても、最初の待機開始時刻は延長しない。
+     */
+    bool requestUpdate(const datetime fromBarTime, const datetime fromKnownTime, const string fromSourceServer,
+            const ulong fromNow) {
+        ENUM_DATABASE_ALERT_READ_ACTION action = this.resolveAction(fromBarTime, fromKnownTime, fromSourceServer);
+        if (action == DATABASE_ALERT_READ_WAIT || action == DATABASE_ALERT_READ_SKIP) {
+            this.pendingBar = 0;
+
+            return false;
+        }
+
+        if (this.pendingBar == 0 || fromNow < this.pendingTick) {
+            this.pendingTick = fromNow;
+        }
+
+        this.pendingBar = fromBarTime;
+
+        return true;
+    }
+
+    /**
+     * 1秒周期の通常更新を3回に分散する。混雑中も5秒経過後の分析がない回には実行する。
+     * @return 今回処理する足。未予約・待機中は0。
+     */
+    datetime takePendingBar(const ulong fromNow, const bool fromBusy) {
+        if (this.pendingBar == 0) {
+            return 0;
+        }
+
+        if (fromNow >= this.pendingTick) {
+            ulong elapsed = fromNow - this.pendingTick;
+            ulong delay = (ulong)(100 + this.displaySlot % 3 * 1000);
+            if (elapsed < delay || (fromBusy && elapsed < 5000)) {
+                return 0;
+            }
+        }
+
+        datetime bar = this.pendingBar;
+        this.pendingBar = 0;
+
+        return bar;
     }
 
     /**
@@ -43,29 +105,19 @@ public:
      */
     ENUM_DATABASE_ALERT_READ_ACTION prepare(const datetime fromBarTime, const datetime fromKnownTime,
             const string fromSourceServer) {
-        if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
+        ENUM_DATABASE_ALERT_READ_ACTION action = this.resolveAction(fromBarTime, fromKnownTime, fromSourceServer);
+        if (action == DATABASE_ALERT_READ_WAIT) {
             this.resolvedRunId = 0;
             this.lastBarTime = 0;
             this.sourceServer = "";
             this.invalidate();
-
-            return DATABASE_ALERT_READ_WAIT;
-        }
-
-        if (this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
-                || fromBarTime < this.lastBarTime) {
+        } else if (action == DATABASE_ALERT_READ_RESET) {
             this.resolvedRunId = 0;
             this.lastUnavailableCount = -1;
             this.invalidate();
-
-            return DATABASE_ALERT_READ_RESET;
         }
 
-        if (this.lastBarTime == fromBarTime) {
-            return DATABASE_ALERT_READ_SKIP;
-        }
-
-        return DATABASE_ALERT_READ_UPDATE;
+        return action;
     }
 
     /**
@@ -136,6 +188,13 @@ public:
     }
 
     /**
+     * 保存配列を更新しなかった場合に前回の表示値不足件数を再利用する。
+     */
+    int getLastUnavailableCount() {
+        return this.lastUnavailableCount;
+    }
+
+    /**
      * DB読込とマーカー反映の両方が成功した後に、選択Runと差分読込位置をまとめて確定する。
      * 全体照合時刻は全体読込（開始時刻0）の場合だけ更新する。
      */
@@ -145,6 +204,12 @@ public:
         this.maxId = fromMaxId;
         this.schemaVersion = fromSchemaVersion;
         if (fromReadStart == 0) {
+            // 初回・再接続後だけ次の照合を1～10分に分散し、以後は10分間隔に戻す。
+            this.fullReadInterval = 600000;
+            if (!this.cacheValid) {
+                this.fullReadInterval = (ulong)(1 + this.displaySlot % 10) * 60000;
+            }
+
             this.fullReadTick = fromNowTick;
         }
 
@@ -167,7 +232,7 @@ public:
     }
 
     /**
-     * 通常は前回表示足から一つ前の足まで読み直し、10分経過後は全体照合する。
+     * 通常は前回表示足から一つ前の足まで読み直し、初回は1～10分、以降は10分経過後に全体照合する。
      * 初回・失敗後・時計巻戻し・テスター・Run未確定では0を返して全体読込にする。
      */
     datetime getRefreshTime(const ulong fromNowTick, const string fromSourceMode,
@@ -175,7 +240,7 @@ public:
         if (!this.cacheValid || fromSourceMode == "TESTER" || this.lastBarTime <= 0
                 || (!fromAllRuns && this.resolvedRunId <= 0)
                 || fromNowTick < this.fullReadTick
-                || fromNowTick - this.fullReadTick >= 600000) {
+                || fromNowTick - this.fullReadTick >= this.fullReadInterval) {
             return 0;
         }
 
@@ -212,8 +277,41 @@ private:
     /** 一覧全体を最後に照合した単調増加ミリ秒。差分読込では延長しない。 */
     ulong fullReadTick;
 
+    /** 通貨ペア・時間足ごとの担当位置。 */
+    int displaySlot;
+
+    /** 分析後に読込を予約した最新の足。未予約は0。 */
+    datetime pendingBar;
+
+    /** 最初の予約時刻（ミリ秒）。 */
+    ulong pendingTick;
+
+    /** 直前の全体読込から次の全体照合までのミリ秒。 */
+    ulong fullReadInterval;
+
     /** 直前の表示値不足件数。 */
     int lastUnavailableCount;
+
+    /**
+     * 予約と実行で同じ読込条件を使い、予約時には現在の表示やRunを変更しない。
+     */
+    ENUM_DATABASE_ALERT_READ_ACTION resolveAction(const datetime fromBarTime, const datetime fromKnownTime,
+            const string fromSourceServer) {
+        if (fromBarTime <= 0 || fromKnownTime <= 0 || fromSourceServer == "") {
+            return DATABASE_ALERT_READ_WAIT;
+        }
+
+        if (this.sourceServer != fromSourceServer || fromKnownTime < this.lastKnownTime
+                || fromBarTime < this.lastBarTime) {
+            return DATABASE_ALERT_READ_RESET;
+        }
+
+        if (this.lastBarTime == fromBarTime) {
+            return DATABASE_ALERT_READ_SKIP;
+        }
+
+        return DATABASE_ALERT_READ_UPDATE;
+    }
 };
 
 #endif // MSTNG_DATABASE_ALERT_READ_STATE_MQH

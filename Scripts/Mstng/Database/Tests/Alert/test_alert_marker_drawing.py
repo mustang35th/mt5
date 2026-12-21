@@ -21,7 +21,6 @@ def adapt(body):
     body = body.replace('GetPointer(this.entryObjects)', 'this.entryObjects')
     body = re.sub(r'Array(Resize|Free)\(([\w.]+)', r'Array\1(ref \2', body)
     body = body.replace('long[] entryKeys;', 'long[] entryKeys=new long[0];')
-    body = body.replace('bool[] drawn;', 'bool[] drawn=new bool[0];')
     body = body.replace('MarketContext marketContext(', 'MarketContext marketContext=new MarketContext(')
     body = body.replace('ChartPeriod(this.chartId)', 'ChartPeriod(this.chartId)')
     body = re.sub(r'(ObjectGetInteger\([^;\n]+, )(currentValue|currentTime)(\))', r'\1out \2\3', body)
@@ -56,7 +55,9 @@ def fixture():
     markers = (DRAW / 'Alert/DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
     lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
     api = API.replace('public class MqlApi {', r'''
+public class AlertDisplayTiming {public static void mark(AlertDisplayTiming timing,int phase){}}
 public class MqlApi {
+ public const int alertDisplayLabels=0,alertDisplayEntry=1;
  public const int OBJ_VLINE=40,OBJ_TREND=41,OBJPROP_TIME=42,OBJPROP_PRICE=43,OBJPROP_STYLE=44,OBJPROP_WIDTH=45,
   OBJPROP_RAY=46,OBJPROP_RAY_LEFT=47,OBJPROP_RAY_RIGHT=48,STYLE_DOT=1,TIME_DATE=1,TIME_SECONDS=2,
   clrBlue=50,clrRed=51,clrDimGray=52;
@@ -88,8 +89,9 @@ public class MqlApi {
  public static bool ChartXYToTimePrice(long chart,int x,int y,out int window,out long time,out double price){window=0;time=x-ViewOffset;price=y;return !failBounds;}
  public static int ArrayRange(int[][] values,int dimension){return values.Length;}
  public static int ArrayResize(ref int[][] values,int count,int reserve=0){int old=values.Length;Array.Resize(ref values,count);for(int i=old;i<count;i++)values[i]=new int[4];return count;}
- public static void ArraySort(long[] values){Array.Sort(values);}
- public static int ArrayBsearch(long[] values,long key){return Array.BinarySearch(values,key);}
+ public static int sorts,searches;
+ public static bool ArraySort(long[] values){sorts++;Array.Sort(values);return true;}
+ public static int ArrayBsearch(long[] values,long key){searches++;return Array.BinarySearch(values,key);}
  public static void ArrayInitialize(bool[] values,bool value){for(int i=0;i<values.Length;i++)values[i]=value;}
 ''')
     api = api.replace('return Objects.ContainsKey(name) ? 0 : -1;', 'if(name.StartsWith("Live"))liveFinds++;return Objects.ContainsKey(name) ? 0 : -1;')
@@ -120,14 +122,18 @@ public class Markers:MqlApi {
  static ulong GetTickCount64(){return now;}
  long[] missingBars=new long[61];string missingPrefix="";ulong missingSince=0;
  long chartId=0;string prefix="Saved-";
+ bool layoutReady;int layoutWidth,layoutHeight,layoutCount;int[][] labelPoints=new int[0][];
+ int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];
  DrawChartObjectRegistry objects=new DrawChartObjectRegistry(true),entryObjects=new DrawChartObjectRegistry();
  int[][] occupied=new int[0][];ZigZagElliotAlertTooltipOverride[] tooltipOverrides=new ZigZagElliotAlertTooltipOverride[0];
  string tooltip(ZigZagElliotAlertHistoryMarker marker){return marker.tip;}
 '''
     for name, signature in {
-        'draw': 'void draw(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromExistingTextPrefix="",long fromKnownTime=0,bool fromEntryLinesEnabled=false,bool fromReuseObjects=false)',
+        'draw': 'void draw(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromExistingTextPrefix="",long fromKnownTime=0,bool fromEntryLinesEnabled=false,bool fromReuseObjects=false,AlertDisplayTiming fromTiming=null,bool fromSameMarkers=false)',
+        'canKeepLabels': 'bool canKeepLabels(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromPrefix,long fromKnownTime,int fromSeconds,bool fromFilter,long fromLeft,long fromRight)',
         'clear': 'void clear()',
-        'drawEntryLines': 'void drawEntryLines(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromKnownTime,bool fromEnabled)',
+        'drawEntryLines': 'void drawEntryLines(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromKnownTime,bool fromEnabled,bool fromSameMarkers=false)',
+        'prepareEntryCandidates': 'bool prepareEntryCandidates(ZigZagElliotAlertHistoryMarker[] fromMarkers)',
         'removeLiveEntryDuplicates': 'void removeLiveEntryDuplicates(int fromTimeFrame,long fromBarTime)',
         'overrideTooltip': 'void overrideTooltip(string fromName,string fromTooltip)',
         'visibleLabelTimes': 'bool visibleLabelTimes(int fromWidth,int fromSeconds,ref long leftTime,ref long rightTime)',
@@ -147,7 +153,7 @@ public class Markers:MqlApi {
 public class Fixture:MqlApi {
  static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
  static ZigZagElliotAlertHistoryMarker Mark(long id,long bar){return new ZigZagElliotAlertHistoryMarker{alertId=id,barTime=bar,serverTime=bar+1,jstTime=bar+10};}
- static void Reset(){ResetCounts();MoveCalls=0;}
+ static void Reset(){ResetCounts();MoveCalls=0;MeasureCalls=0;}
  public static string Run(){BODY return "PASS saved markers";}
 }
 '''
@@ -156,6 +162,57 @@ public class Fixture:MqlApi {
 class AlertMarkerDrawingTests(unittest.TestCase):
     def run_case(self, body):
         self.assertIn('PASS saved markers', run_csharp(fixture().replace('BODY', body), '[Fixture]::Run()'))
+
+    def test_entry_group_reuse_and_visibility(self):
+        self.run_case(r'''
+ var drawer=new Markers();var first=Mark(1,100);var second=Mark(2,100);
+ var sell=Mark(3,100);sell.side="SELL";first.serverTime=201;second.serverTime=150;
+ var data=new[]{first,sell,second};string buy="Saved-EntryLine-5BUY100";
+ drawer.drawEntryLines(data,180,true);
+ Check(sorts==1 && searches==3 && ObjectGetString(0,buy,OBJPROP_TOOLTIP).Contains("150 SRV"),"first known row");
+ drawer.drawEntryLines(data,220,true,true);
+ Check(sorts==1 && searches==3 && ObjectGetString(0,buy,OBJPROP_TOOLTIP).Contains("201 SRV"),"candidate groups reused, first row becomes known");
+ ObjectDelete(0,buy);drawer.drawEntryLines(data,220,true,true);
+ Check(Objects.ContainsKey(buy) && Objects.ContainsKey("Saved-EntryLine-5SELL100"),"external deletion repaired");
+ drawer.drawEntryLines(data,99,true,true);Check(Objects.Count==0,"rewind hides lines");
+ first.isEntry=0;drawer.drawEntryLines(data,220,true);
+ Check(sorts==2 && searches==5 && ObjectGetString(0,buy,OBJPROP_TOOLTIP).Contains("150 SRV"),"same-count replacement invalidated");
+ drawer.drawEntryLines(data,220,false,true);Check(Objects.Count==0,"disabled clears");
+ drawer.drawEntryLines(data,220,true,true);Check(Objects.ContainsKey(buy) && sorts==2,"resume without resort");
+''')
+
+    def test_unchanged_layout_and_recovery(self):
+        self.run_case(r'''
+ var drawer=new Markers();var data=new[]{Mark(1,100)};
+ drawer.draw(data,"Live",1000,true,true);
+ Reset();drawer.draw(data,"Live",1060,true,true,null,true);
+ Check(MeasureCalls==0 && Objects.ContainsKey("Saved-Marker-1"),"skip layout on identical projection");
+ ViewOffset=20;drawer.draw(data,"Live",1060,true,true,null,true);
+ Check(MeasureCalls>0 && SetIntegerCalls>0,"projection change repositions");
+ Reset();ObjectDelete(0,"Saved-Marker-1");DrawChartObjectRegistry.registryTick+=20000;
+ drawer.draw(data,"Live",1120,true,true,null,true);
+ Check(Objects.ContainsKey("Saved-Marker-1") && MeasureCalls>0,"audit restores external deletion");
+ Reset();data[0].text="new";FailSetName="Saved-Marker-1";FailSetProperty=OBJPROP_TEXT;
+ drawer.draw(data,"Live",1200,true,true);FailSetName="";
+ drawer.draw(data,"Live",1260,true,true,null,true);
+ Check(ObjectGetString(0,"Saved-Marker-1",OBJPROP_TEXT)=="new","write failure prevents reuse");
+ drawer.draw(data,"Live",99,true,true,null,true);
+ Check(!Objects.ContainsKey("Saved-Marker-1"),"known time hides future label");
+ drawer.draw(data,"Live",1100,true,true,null,true);
+ Check(Objects.ContainsKey("Saved-Marker-1"),"future label enters visible set");
+ ObjectCreate(0,"Live100",OBJ_LABEL,0,0,0);ObjectSetString(0,"Live100",OBJPROP_TEXT,"new");
+ ObjectSetInteger(0,"Live100",OBJPROP_COLOR,ObjectGetInteger(0,"Saved-Marker-1",OBJPROP_COLOR));now+=2000;
+ drawer.draw(data,"Live",1160,true,true,null,true);
+ Check(!Objects.ContainsKey("Saved-Marker-1"),"live replacement");
+ ObjectDelete(0,"Live100");drawer.draw(data,"Live",1220,true,true,null,true);
+ Check(Objects.ContainsKey("Saved-Marker-1"),"removed live replacement");
+ drawer.draw(data,"Live",1280,true,true,null,true);Reset();
+ ObjectCreate(0,"Saved-Wave-Panel",OBJ_LABEL,0,0,0);
+ drawer.draw(data,"Live",1340,true,true,null,true);
+ Check(MeasureCalls>0,"panel presence disables layout reuse");
+ ObjectDelete(0,"Saved-Wave-Panel");Reset();drawer.draw(data,"Live",1400,true,true,null,true);
+ Check(MeasureCalls>0,"panel removal restores original layout");
+''')
 
     def test_visible_window_and_duplicate_cache(self):
         self.run_case(r'''

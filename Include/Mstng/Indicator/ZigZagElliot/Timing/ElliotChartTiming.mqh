@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH
 #define MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH
 
+#include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
@@ -119,6 +120,7 @@ public:
 
         ulong startMicroseconds = GetMicrosecondCount();
         string message = this.slowOperationTimes.takeLog(currentTick);
+        message += this.alertDisplayTiming.takeLog();
         message += this.waveDrawTiming.takeLog();
         message += this.bidAskTiming.takeLog();
         fromLogger.info(fromMethod, message);
@@ -142,6 +144,33 @@ public:
 
         this.processingTimes[fromIndex].record(fromElapsedMicroseconds, fromSucceeded, fromState);
         this.processingTimeDraw.updateRow(fromIndex, this.processingTimes[fromIndex]);
+    }
+
+    /**
+     * 保存アラート表示の計測を開始する。テスターでは時計を読まない。
+     */
+    AlertDisplayTiming *beginAlertDisplayTiming() {
+        if (!this.slowTimingEnabled) {
+            return NULL;
+        }
+
+        this.alertDisplayTiming.begin();
+
+        return GetPointer(this.alertDisplayTiming);
+    }
+
+    /**
+     * 同一足の読込省略や失敗も含め、表示全体の最大時間と対応する内訳を記録する。
+     */
+    void completeAlertDisplayTiming(AlertDisplayTiming *fromTiming) {
+        if (fromTiming == NULL) {
+            return;
+        }
+
+        AlertDisplayTiming::mark(fromTiming, alertDisplayOther);
+        if (this.slowOperationTimes.record(stageAlertDatabaseDisplay, fromTiming.total())) {
+            fromTiming.keepPeak();
+        }
     }
 
     /**
@@ -197,6 +226,7 @@ public:
     void resetDiagnostics() {
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
+        this.alertDisplayTiming.reset();
         this.waveDrawTiming.reset();
         this.bidAskTiming.reset();
     }
@@ -218,6 +248,9 @@ private:
 
     /** 未出力の遅延件数・最大経過時間。 */
     SlowOperationTimingStats slowOperationTimes;
+
+    /** 保存アラート表示の今回分と最大値の内訳。 */
+    AlertDisplayTiming alertDisplayTiming;
 
     /** 波動描画の今回分と、未出力の最大値に対応する内訳。 */
     WaveDrawTiming waveDrawTiming;
