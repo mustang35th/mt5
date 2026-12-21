@@ -47,6 +47,7 @@ public:
         this.mouseX = -1;
         this.mouseY = -1;
         this.drawingSucceeded = true;
+        this.markerLayoutComplete = false;
     }
 
     /**
@@ -132,6 +133,26 @@ public:
      */
     bool checkMarkerObjects() {
         return this.markerObjects.refreshExistingObjects(true);
+    }
+
+    /**
+     * 保存内容が同じ定期更新で、選択・ホバー・復旧と座標の再計算がすべて不要な場合だけ表示を保つ。
+     */
+    bool canKeepMarkers() {
+        if (!this.markerLayoutComplete || !this.drawingSucceeded || this.selectedTime > 0 || this.hoverTime > 0
+                || (this.panel != NULL && (this.panel.isSavedObservationMode() || this.panel.isDrawPending()))) {
+            return false;
+        }
+
+        if (!this.markerPriceCache.canKeepLows(ChartSymbol(this.chartId), ChartPeriod(this.chartId))) {
+            return false;
+        }
+
+        int width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int height = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+
+        return width > 0 && height > 0 && this.markerPositionCache.matchesView(this.chartId, width, height)
+            && !this.checkMarkerObjects();
     }
 
     /**
@@ -352,6 +373,9 @@ private:
     /** 今回の描画中にオブジェクト設定が成功している場合true。 */
     bool drawingSucceeded;
 
+    /** 表示対象の価格と変換座標が全件揃い、次回の表示維持を検討できる場合true。 */
+    bool markerLayoutComplete;
+
     /** 今回のマーカー描画に伴ってパネルまたはホバーの反映が必要な場合true。 */
     bool overlayChanged;
 
@@ -490,6 +514,7 @@ private:
      * 選択情報は保持したまま、目印とホバーの表示を消去する。
      */
     void clearMarkerDisplay() {
+        this.markerLayoutComplete = false;
         this.markerObjects.clear();
         this.clearHover();
     }
@@ -503,6 +528,7 @@ private:
         ulong phaseStarted = GetMicrosecondCount();
         string symbol = ChartSymbol(this.chartId);
         bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, fromPeriod);
+        this.markerLayoutComplete = ratesReady;
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         if (ratesReady) {
             this.markerPositionCache.prepare(this.chartId, this.chartWidth, this.chartHeight, recordCount,
@@ -622,6 +648,8 @@ private:
             const int fromWidth, const int fromHeight, const ENUM_TIMEFRAMES fromPeriod,
             M5ObservationDrawTiming *fromTiming = NULL) {
         if (fromRecord.barTime <= 0) {
+            this.markerLayoutComplete = false;
+
             return false;
         }
 
@@ -633,6 +661,7 @@ private:
         ulong phaseStarted = GetMicrosecondCount();
         double low = 0.0;
         if (!this.markerPriceCache.getLow(markerTime, low) || low <= 0.0) {
+            this.markerLayoutComplete = false;
             M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
 
             return false;
@@ -654,6 +683,10 @@ private:
 
         M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
         if (!positioned || positionX < 5 || positionX >= fromWidth - 6) {
+            if (!positioned) {
+                this.markerLayoutComplete = false;
+            }
+
             return false;
         }
 

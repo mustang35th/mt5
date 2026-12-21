@@ -69,6 +69,7 @@ public class Fixture {
  class M5ObservationDisplayController:Display{}
  DatabaseAlertDisplayController databaseAlertDisplayController;
  M5ObservationDisplayController m5ObservationDisplayController;
+ bool batchMarkers,markerRestorePending;
 '''
         args = "Market fromMarketContext,ZigZagElliotConfig fromConfig"
         for name, signature in (("initialize", args + ",Logger fromLogger"),
@@ -94,8 +95,10 @@ public class Fixture {
   if(databaseAlertDisplayController.panel!=panel || m5ObservationDisplayController.panel!=panel)throw new Exception("shared panel");
   var cleanup=new Cleanup();cleanupIfPending(cleanup,new Panel());cleanupIfPending(cleanup,null);
   if(cleanup.kept!="alert/panel")throw new Exception("active prefixes or repeated cleanup");
+  batchMarkers=markerRestorePending=true;
   market.timeFrame=15;
   if(!initialize(market,config,log) || Display.live!=1 || m5ObservationDisplayController!=null)throw new Exception("M15");
+  if(batchMarkers || markerRestorePending)throw new Exception("pending markers after reinitialization");
   config.databaseAlertDisplayEnabled=false;
   if(!initialize(market,config,log) || Display.live!=0)throw new Exception("disabled");
   cleanup.pending=true;cleanupIfPending(cleanup,null);
@@ -142,6 +145,7 @@ public class Fixture {
  State panelIdleReturn=new State(),liveJpyConversion=new State(),chartRedrawSchedule=new State();
  State rankDeltaBand=new State(),analysisSchedule=new State(),historyReadiness=new State();
  bool chartChangeBatchingEnabled;
+ bool batchMarkers,markerRestorePending;
  class Cleanup {public bool pending;public void reset(){pending=true;}}
  Cleanup savedObjectCleanup=new Cleanup();
  List<string> actual=new List<string>();
@@ -157,7 +161,9 @@ public class Fixture {
 ''' + setup + r'''
    expected.AddRange(new[]{"cleanup","timer","cleanup"});
    chartChangeBatchingEnabled=true;savedObjectCleanup.pending=false;
+   batchMarkers=markerRestorePending=true;
    destroy();
+   if(batchMarkers || markerRestorePending)throw new Exception("pending markers after shutdown: "+mask);
    if(chartChangeBatchingEnabled || !savedObjectCleanup.pending)throw new Exception("shutdown reset: "+mask);
    destroy();
    if(String.Join(",",actual)!=String.Join(",",expected))

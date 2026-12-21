@@ -69,6 +69,13 @@ public:
     string getProjectionKey() const { return this.viewKey; }
 
     /**
+     * 前回の描画以降、拡大率・価格軸・表示位置・画面サイズが同じか確認する。
+     */
+    bool matchesView(const long fromChartId, const int fromWidth, const int fromHeight) {
+        return this.viewKey != "" && this.viewKey == this.getViewKey(fromChartId, fromWidth, fromHeight);
+    }
+
+    /**
      * 直近の表示条件キーに含まれる先頭足番号を返す。無効時は-1。
      */
     long getFirstVisibleBar() const {

@@ -31,6 +31,8 @@ public class ChartViewApi : MqlApi {
  public const string _Symbol="USDCHF";
  public const int _Period=5;
  public static int integerCalls, doubleCalls, timeCalls, barCalls;
+ public static ulong cacheTick;
+ public static ulong GetTickCount64(){return cacheTick;}
  public static bool failed;
  public static double minimum=0.8;
  public static int bars=900;
@@ -90,6 +92,22 @@ public class Fixture : ChartViewApi {
    Check(DrawChartViewCache.getInteger(0,1)==1234 && DrawChartViewCache.getDouble(0,9,0)==0.88 &&
          DrawChartViewCache.barCount(_Symbol,5)==902 && DrawChartViewCache.barTime(_Symbol,5,0)==125,"retry");
   }
+  DrawChartViewCache.setSizeReuse(true);cacheTick=100;integerCalls=0;
+  using(var first=new DrawChartViewCache()){ReadView();}
+  Width=812;cacheTick=5099;
+  using(var second=new DrawChartViewCache()){
+   ReadView();
+   Check(integerCalls==14 && DrawChartViewCache.getInteger(0,1)==1234,"only dimensions cross events");
+  }
+  cacheTick=5100;
+  using(var next=new DrawChartViewCache()){
+   Check(DrawChartViewCache.getInteger(0,1)==812 && integerCalls==15,"periodic refresh");
+   DrawChartViewCache.invalidate();Width=0;
+   Check(DrawChartViewCache.getInteger(0,1)==0,"zero not retained");
+   Width=840;Check(DrawChartViewCache.getInteger(0,1)==840,"resize immediate retry");
+  }
+  DrawChartViewCache.setSizeReuse(false);Width=999;
+  using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";
  }
 }

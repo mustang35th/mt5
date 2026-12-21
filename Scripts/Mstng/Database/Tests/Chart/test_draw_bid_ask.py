@@ -109,8 +109,12 @@ public class Fixture : DrawBidAsk {
   Check(detail.takeLog()=="1,3,6,6,6,6,6,0,0" && detail.takeLog()=="","retain peak once");
   ulong before=micros;draw(market,300,"font");Check(micros==before,"disabled timing");
   Check(findCalls==6 && writes==0 && formats==3,"unchanged");
-  labels.Remove(quotePrefix+"Bid");now=2000;draw(market,300,"font");
+  labels.Remove(quotePrefix+"Bid");now=10999;draw(market,300,"font");
+  Check(findCalls==6,"no early periodic check");
+  now=11000;draw(market,300,"font");
   Check(labels[quotePrefix+"Bid"]=="100.00" && findCalls==7,"periodic repair");
+  for(int i=0;i<5;i++){now+=1000;draw(market,300,"font");}
+  Check(findCalls==12,"accelerated sweep after missing label");
   failAsk=true;ask=106;draw(market,300,"font");
   Check(labels[quotePrefix+"Ask"]=="105.00" && colors[quotePrefix+"Spread"]==clrOrange && colors[quotePrefix+"SpreadTitle"]==clrOrange,"failed write");
   failAsk=false;draw(market,300,"font");Check(labels[quotePrefix+"Ask"]=="106.00","retry");
@@ -122,15 +126,17 @@ public class Fixture : DrawBidAsk {
   Check(positions[quotePrefix+"Bid"]==290 && labels[quotePrefix+"Bid"]=="100.000","restore");
   int previous=findCalls;writes=0;RateUtil.calls=0;
   for(int i=0;i<600;i++){now+=100;draw(market,310,"font");}
-  Check(findCalls-previous==60 && writes==0 && RateUtil.calls==60,"one check per second");
-  detail.begin();now+=1000;draw(market,310,"font",detail);
+  Check(findCalls-previous==6 && writes==0 && RateUtil.calls==6,"six checks per minute");
+  detail.begin();now+=10000;draw(market,310,"font",detail);
   Check(detail.skipped==6 && detail.textHits==3 && detail.finds==1,"scheduled check");
-  labels.Clear();
+  labels.Clear();now+=9000;
   for(int i=1;i<=6;i++){
    previous=findCalls;now+=1000;draw(market,310,"font");
    Check(findCalls==previous+1 && labels.Count==i,"round robin repair");
   }
-  previous=findCalls;now+=60000;draw(market,310,"font");
+  previous=findCalls;now+=1000;draw(market,310,"font");
+  Check(findCalls==previous,"repair ends after one sweep");
+  now+=60000;draw(market,310,"font");
   Check(findCalls==previous+1,"no catch-up burst");
   previous=findCalls;writes=0;
   labels.Add("PAsk","legacy");

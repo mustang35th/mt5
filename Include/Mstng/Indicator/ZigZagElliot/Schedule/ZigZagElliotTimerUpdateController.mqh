@@ -16,6 +16,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
@@ -36,6 +37,15 @@ struct ElliotTimerMeasurement {
 
     /** 描画完了前に診断ラベルの更新に要した時間（マイクロ秒）。 */
     ulong labelMicroseconds;
+
+    /**
+     * タイマー内で完了済みの処理だけを計測し、実行中の処理は中断しない。
+     */
+    bool isSlow() {
+        ulong now = GetMicrosecondCount();
+
+        return now >= this.startMicroseconds && now - this.startMicroseconds >= (ulong)ZZE_DISPLAY_BUDGET_MS * 1000;
+    }
 };
 
 /**
@@ -66,12 +76,14 @@ public:
      *
      * @return 分析試行の診断へ渡す補助表示の所要時間（マイクロ秒）。
      */
-    static ulong updateTimerAuxiliary(const ulong fromEntryTick, const bool fromTimerMode,
+    static ulong updateTimerAuxiliary(const ulong fromEntryTick, const bool fromDeferAuxiliary, const bool fromTimerMode,
             ElliotChartController *fromChart, ZigZagElliotRankDeltaBandController &fromBand,
             ElliotChartRedrawSchedule &fromRedraw) {
         ulong auxiliaryStartMicroseconds = GetMicrosecondCount();
-        fromChart.updateOnTimer(fromTimerMode);
-        fromBand.onTimer(fromEntryTick, fromRedraw.isPending());
+        fromChart.updateOnTimer(fromTimerMode, fromDeferAuxiliary);
+        if (!fromDeferAuxiliary) {
+            fromBand.onTimer(fromEntryTick, fromRedraw.isPending());
+        }
 
         return GetMicrosecondCount() - auxiliaryStartMicroseconds;
     }

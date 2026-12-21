@@ -68,15 +68,16 @@ public:
      * 表示上限内で未変更なら再利用し、通常更新は末尾・追加IDの区間だけ取得する。
      * 観測・通貨強弱とも60秒ごとに全範囲を再照合し、過去分の修正も反映する。
      * テスターでは表示足が進んだ時も取得し、その時点より後の記録は除外する。
+     * @param fromRestoreMarkers 通常の読込周期・差分範囲を維持したまま分析後のマーカーを復元する。
      */
-    void update(const bool fromViewChanged = false) {
+    void update(const bool fromViewChanged = false, const bool fromRestoreMarkers = false) {
         this.updateTiming.begin(GetMicrosecondCount(), fromViewChanged);
         if (this.drawer == NULL) {
             return;
         }
 
         M5ObservationRefresh refresh;
-        if (!this.prepareObservationRead(fromViewChanged, refresh)) {
+        if (!this.prepareObservationRead(fromViewChanged, refresh, fromRestoreMarkers)) {
             return;
         }
 
@@ -99,7 +100,10 @@ public:
         }
 
         if (refresh.reused) {
-            this.completeObservationUpdate(source, refresh, false);
+            bool checkedCorrection = this.completeObservationUpdate(source, refresh, false);
+            if (!fromViewChanged && !fromRestoreMarkers && !checkedCorrection && this.drawer.canKeepMarkers()) {
+                return;
+            }
         } else if (!this.applyObservations(source, refresh, saved, barTimes)) {
             return;
         }
@@ -236,7 +240,8 @@ private:
      *
      * @return 今回DBの更新確認へ進む場合はtrue。
      */
-    bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh) {
+    bool prepareObservationRead(const bool fromViewChanged, M5ObservationRefresh &fromRefresh,
+            const bool fromRestoreMarkers) {
         M5ObservationRefreshPlan plan;
         ENUM_M5_OBSERVATION_PLAN_STATUS planStatus = this.prepareObservationPlan(fromViewChanged, fromRefresh, plan);
         if (planStatus == M5_OBSERVATION_PLAN_WAIT_CHART) {
@@ -246,10 +251,14 @@ private:
         }
 
         if (planStatus == M5_OBSERVATION_PLAN_SKIP) {
+            if (fromRestoreMarkers) {
+                this.redraw();
+            }
+
             return false;
         }
 
-        if (!this.applyObservationReadAction(plan.action, plan.rangeChanged)) {
+        if (!this.applyObservationReadAction(plan.action, plan.rangeChanged, fromRestoreMarkers)) {
             return false;
         }
 
@@ -262,9 +271,10 @@ private:
      * 更新方針に従い、既存表示の再描画・読込延期・参照元の初期化を行う。
      * @return 今回の読込試行を開始する場合だけtrue。
      */
-    bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged) {
+    bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
+            const bool fromRestoreMarkers) {
         if (fromAction == M5_OBSERVATION_READ_SKIP || fromAction == M5_OBSERVATION_READ_REDRAW) {
-            bool redrawRequired = fromAction == M5_OBSERVATION_READ_REDRAW;
+            bool redrawRequired = fromRestoreMarkers || fromAction == M5_OBSERVATION_READ_REDRAW;
             if (!redrawRequired && !fromRangeChanged) {
                 this.updateTiming.enter(observationMarkerCheck, GetMicrosecondCount());
                 redrawRequired = this.drawer.checkMarkerObjects();
@@ -281,6 +291,8 @@ private:
         if (fromAction == M5_OBSERVATION_READ_DEFER) {
             if (fromRangeChanged) {
                 this.recoverDisplay(M5_OBSERVATION_WAIT_RANGE);
+            } else if (fromRestoreMarkers) {
+                this.redraw();
             }
 
             return false;
@@ -340,15 +352,16 @@ private:
 
     /**
      * 表示配列の補正を確認し、保存パネルと通貨強弱を更新する。既存配列の再利用時は読込位置を進めない。
+     * @return 表示配列の補正状態を照合した場合true。
      */
-    void completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
+    bool completeObservationUpdate(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             const bool fromUpdateInPlace) {
-        M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
+        bool checkedCorrection = M5ObservationCorrectionUpdater::applyToDisplayIfDue(fromSource, fromRefresh, this.readState,
             this.correctionMarkers, this.records, this.updateTiming);
         if (fromRefresh.reused) {
             this.applyObservationRange(fromRefresh, false);
 
-            return;
+            return checkedCorrection;
         }
 
         this.readState.acceptSnapshot(fromRefresh.selectedRunId, fromRefresh.dataVersion, fromRefresh.maxId,
@@ -358,6 +371,8 @@ private:
         this.status = M5ObservationDisplayStatus::build(this.sourceMode, this.readState.getResolvedRunId(),
             this.recordCounts.getMatched(), this.recordCounts.getSupplemented(), this.marketContext.timeFrame,
             fromRefresh.limited);
+
+        return checkedCorrection;
     }
 
     /**

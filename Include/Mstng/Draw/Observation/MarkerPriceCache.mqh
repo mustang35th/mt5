@@ -41,12 +41,13 @@ public:
     /**
      * 同じ範囲・系列は再利用し、含まれる未確定足だけを取り直す。
      * 系列変更・60秒経過時は全体を更新する。取得失敗時は前回値を使用しない。
+     * @param fromCheckOnly trueの場合は再取得せず、保持中の系列と未確定足の安値が同じかだけを返す。
      * @param fromStartTime 必要なチャート足の開始時刻。
      * @param fromEndTime 必要なチャート足の終了時刻。範囲に含める。
      * @return 指定範囲の価格を1本以上取得できた場合true。
      */
     bool prepare(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
-            const datetime fromStartTime, const datetime fromEndTime) {
+            const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false) {
         this.markerRatesReused = false;
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
@@ -78,6 +79,10 @@ public:
                         return false;
                     }
 
+                    if (fromCheckOnly) {
+                        return this.markerRates[rateIndex].low == latestRate[0].low;
+                    }
+
                     this.markerRates[rateIndex] = latestRate[0];
                     this.markerRatesReused = true;
 
@@ -89,6 +94,10 @@ public:
 
                 return true;
             }
+        }
+
+        if (fromCheckOnly) {
+            return false;
         }
 
         this.markerRateCount = 0;
@@ -117,6 +126,14 @@ public:
      * 前回の価格系列を再利用した場合だけtrue。最新足だけの更新を含む。
      */
     bool isSeriesReused() { return this.markerRatesReused; }
+
+    /**
+     * 前回描画した範囲でマーカーの基準価格を維持できる場合だけtrue。
+     */
+    bool canKeepLows(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod) {
+        return this.markerRateCount > 0
+            && this.prepare(fromSymbol, fromPeriod, this.markerRateStart, this.markerRateEnd, true);
+    }
 
     /**
      * 完全一致する時刻の安値を返す。履歴の隙間を近隣足で補わない。

@@ -12,6 +12,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisUpdate.mqh>
@@ -24,6 +25,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDiagnostics.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ZigZagElliotEventTiming.mqh>
 #include <Mstng\Log\LogUtil.mqh>
@@ -64,6 +66,7 @@ public:
         this.marketContext = fromMarketContext;
         this.config = fromConfig;
         this.initializeRuntime();
+        DrawChartViewCache::setSizeReuse(this.timerMode);
 
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
         if (!this.prepareInitialization(__FUNCTION__)) {
@@ -107,6 +110,7 @@ public:
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         switch (fromId) {
             case CHARTEVENT_CHART_CHANGE:
+                DrawChartViewCache::invalidate();
                 if (ZigZagElliotChartEventController::requestChartChange(this.chartRedrawSchedule,
                         this.timerManager.isBatchingEnabled())) {
                     this.processChartChange();
@@ -222,10 +226,10 @@ public:
 
         ZigZagElliotDrawBatch drawBatch(this.elliotPanel);
         this.eventTiming.beginTimer(tasks.chartChangeDue);
-        bool deferredWaves = this.updateTimerDisplays(tasks);
         if (tasks.timerUpdateDue) {
-            this.executeTimerUpdate(measurement, drawBatch, deferredWaves);
+            this.executeTimerUpdate(measurement, drawBatch, tasks);
         } else {
+            this.updateTimerDisplays(tasks);
             drawBatch.finish(GetPointer(this.eventTiming));
         }
     }
@@ -347,14 +351,14 @@ private:
      * 画面変更時は最新範囲で保存表示も更新するため、通常の保存表示更新と重ねない。
      * @return 波動の再描画を通常分析まで保留した場合true。
      */
-    bool updateTimerDisplays(const ElliotTimerTasks &fromTasks) {
+    bool updateTimerDisplays(const ElliotTimerTasks &fromTasks, const bool fromWavesHandled = false) {
         if (fromTasks.chartChangeDue) {
-            bool canDefer = ElliotDeferredWaveRedraw::canDefer(fromTasks.timerUpdateDue, this.analysisController,
+            bool canDefer = fromWavesHandled || ElliotDeferredWaveRedraw::canDefer(fromTasks.timerUpdateDue, this.analysisController,
                 this.analysisSchedule, this.marketContext.timeFrame);
             bool deferredWaves = this.processChartChange(canDefer);
             this.eventTiming.markTimer(timerChartChange);
 
-            return deferredWaves;
+            return !fromWavesHandled && deferredWaves;
         }
 
         if (fromTasks.timerUpdateDue) {
@@ -365,22 +369,58 @@ private:
     }
 
     /**
+     * 分析予定に達した未処理足を保存表示より先に判定する。再試行の間隔は変えない。
+     * 画面変更と重なる場合は失敗時に直前の波動を復帰し、同じ波動を二度描かない。
+     */
+    bool prioritizeBar(ElliotTimerMeasurement &fromMeasurement, const bool fromChartChange) {
+        this.analysisSchedule.prepare(this.marketContext.timeFrame);
+        if (!this.analysisSchedule.isDue(fromMeasurement.entryTick)
+                || iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)
+                    <= this.barProcessingState.getLastProcessedTime()) {
+            return false;
+        }
+
+        bool hold = fromChartChange && this.analysisController != NULL && this.analysisController.canHoldChartResult();
+        this.savedDisplays.batchMarkerRestore(true);
+        ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(
+            analysisTimer, fromMeasurement.entryTick, 0, hold, false);
+        this.savedDisplays.batchMarkerRestore(false);
+        fromMeasurement.analysisAttempted = result != scheduledAnalysisSkipped;
+        this.eventTiming.markTimer(timerUpdate);
+
+        return result == scheduledAnalysisDrawn || (hold && fromMeasurement.analysisAttempted);
+    }
+
+    /**
      * 通常更新を実行し、描画を反映してからタイマーの計測を完了する。
      */
     void executeTimerUpdate(ElliotTimerMeasurement &fromMeasurement,
-            ZigZagElliotDrawBatch &fromDrawBatch, const bool fromDeferredWaves) {
+            ZigZagElliotDrawBatch &fromDrawBatch, const ElliotTimerTasks &fromTasks) {
         if (this.chartController == NULL) {
             return;
         }
 
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
+        fromMeasurement.analysisAttempted = false;
+        bool wavesHandled = this.prioritizeBar(fromMeasurement, fromTasks.chartChangeDue);
+        bool deferredWaves = false;
+        bool delayed = this.updateTimingStats.getElapsedSinceTimer(fromMeasurement.entryTick)
+            >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
+        if (!this.chartRedrawSchedule.deferSavedDisplay(fromTasks.chartChangeDue,
+                delayed || fromMeasurement.isSlow())) {
+            deferredWaves = this.updateTimerDisplays(fromTasks, wavesHandled);
+        }
+
+        bool deferAuxiliary = this.chartRedrawSchedule.deferAuxiliary(delayed || fromMeasurement.isSlow());
         ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
-            fromMeasurement.entryTick, this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
+            fromMeasurement.entryTick, deferAuxiliary, this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
 
-        fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
-            auxiliaryMicroseconds, fromDeferredWaves);
-        this.eventTiming.markTimer(timerUpdate);
+        if (!fromMeasurement.analysisAttempted) {
+            fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
+                auxiliaryMicroseconds, deferredWaves);
+            this.eventTiming.markTimer(timerUpdate);
+        }
 
         fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
             fromMeasurement.analysisAttempted, this.chartController, this.updateTimingStats, this.analysisSchedule,

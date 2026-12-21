@@ -8,18 +8,19 @@
 #define MSTNG_DRAW_CHART_VIEW_CACHE_MQH
 
 /**
- * ZigZagElliotの描画中だけ、自チャートのメイン窓で取得した情報を共有する。
+ * 自チャートのメイン窓で取得した情報を描画中に共有する。通常版では画面サイズだけ次の描画にも引き継ぐ。
  * 入れ子は同じ値を参照する。取得失敗時は次の参照で取り直す。
  */
 class DrawChartViewCache {
 public:
     /**
-     * 最も外側の描画開始時に前回の情報を破棄する。取得は各項目の初回参照まで待つ。
+     * 最も外側の描画開始時にイベント内の情報を破棄する。取得は各項目の初回参照まで待つ。
      */
     DrawChartViewCache() {
         this.active = true;
         if (depth == 0) {
-            invalidate();
+            integerCount = 0;
+            doubleCount = 0;
             latest = 0;
             count = 0;
         }
@@ -45,11 +46,21 @@ public:
     }
 
     /**
-     * 上下FITで表示条件を書き換える直前に無効化する。時系列は引き続き使用できる。
+     * 画面変更通知を受け取る通常チャートだけでイベントをまたいで幅・高さを共有する。
+     */
+    static void setSizeReuse(const bool fromEnabled) {
+        reuseSize = fromEnabled;
+        invalidate();
+    }
+
+    /**
+     * 画面変更時と上下FITで表示条件を書き換える直前に無効化する。時系列は引き続き使用できる。
      */
     static void invalidate() {
         integerCount = 0;
         doubleCount = 0;
+        savedWidth = 0;
+        savedHeight = 0;
     }
 
     /**
@@ -82,8 +93,36 @@ public:
             }
         }
 
-        if (!ChartGetInteger(fromChart, fromProperty, fromWindow, fromValue)) {
-            return false;
+        bool sizeProperty = reuseSize && (fromProperty == CHART_WIDTH_IN_PIXELS || fromProperty == CHART_HEIGHT_IN_PIXELS);
+        fromValue = 0;
+        if (sizeProperty) {
+            // 変更通知が欠けても、次の参照で最長5秒ごとに実寸を確認する。
+            ulong now = GetTickCount64();
+            if ((savedWidth == 0 && savedHeight == 0) || now < sizeTick || now - sizeTick >= 5000) {
+                savedWidth = 0;
+                savedHeight = 0;
+                sizeTick = now;
+            }
+
+            if (fromProperty == CHART_WIDTH_IN_PIXELS) {
+                fromValue = savedWidth;
+            } else {
+                fromValue = savedHeight;
+            }
+        }
+
+        if (fromValue <= 0) {
+            if (!ChartGetInteger(fromChart, fromProperty, fromWindow, fromValue)) {
+                return false;
+            }
+
+            if (sizeProperty && fromValue > 0) {
+                if (fromProperty == CHART_WIDTH_IN_PIXELS) {
+                    savedWidth = fromValue;
+                } else {
+                    savedHeight = fromValue;
+                }
+            }
         }
 
         if (integerCount < ArraySize(integerKeys) && isValidInteger(fromProperty, fromValue)) {
@@ -177,6 +216,18 @@ private:
     /** 同じインジケーター内の描画の深さ。 */
     static int depth;
 
+    /** 通常チャートで画面サイズを再利用する場合true。 */
+    static bool reuseSize;
+
+    /** 実寸の確認を開始した時刻（ミリ秒）。 */
+    static ulong sizeTick;
+
+    /** 確認済みのメイン窓の幅。 */
+    static long savedWidth;
+
+    /** 確認済みのメイン窓の高さ。 */
+    static long savedHeight;
+
     /** 取得済みの整数項目数。 */
     static int integerCount;
 
@@ -227,6 +278,10 @@ private:
 };
 
 int DrawChartViewCache::depth = 0;
+bool DrawChartViewCache::reuseSize = false;
+ulong DrawChartViewCache::sizeTick = 0;
+long DrawChartViewCache::savedWidth = 0;
+long DrawChartViewCache::savedHeight = 0;
 int DrawChartViewCache::integerCount = 0;
 ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[8];
 long DrawChartViewCache::integerValues[8];

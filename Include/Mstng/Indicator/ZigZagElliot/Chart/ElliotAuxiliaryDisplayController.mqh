@@ -53,10 +53,14 @@ public:
     }
 
     /**
-     * タイマーでは日本時間軸と残り時間の更新後にEMA200を更新する。
+     * 日本時間軸と残り時間の更新を保留した場合もEMA200は更新する。
      */
-    void updateOnTimer(ElliotAuxiliaryTiming *fromTiming, const bool fromTimerMode) {
-        this.timeAxis.update(fromTiming);
+    void updateOnTimer(ElliotAuxiliaryTiming *fromTiming, const bool fromTimerMode,
+            const bool fromDeferAuxiliary = false) {
+        if (!fromDeferAuxiliary) {
+            this.timeAxis.update(fromTiming);
+        }
+
         this.updateEma200Indicator(fromTiming, fromTimerMode);
     }
 

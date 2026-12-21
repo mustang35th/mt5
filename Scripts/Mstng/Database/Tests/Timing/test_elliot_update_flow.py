@@ -436,7 +436,7 @@ public class Fixture {
  }
  Fixture auxiliary {get{return this;}}
  void updateEma200Indicator(Fixture timing,bool timer){if(timer && timing==this)trace+="ema";}
- void updateOnTimer(Fixture fromTiming,bool fromTimerMode){
+ void updateOnTimer(Fixture fromTiming,bool fromTimerMode,bool fromDeferAuxiliary=false){
 ''' + syntax(method(auxiliary, 'updateOnTimer')) + r'''
  }
  Fixture timeAxis {get{return this;}}
@@ -446,7 +446,7 @@ public class Fixture {
  void update(Fixture fromTiming){
 ''' + syntax(method(axis, 'update')) + r'''
  }
- void updateOnTimer(bool fromTimerMode){
+ void updateOnTimer(bool fromTimerMode,bool fromDeferAuxiliary=false){
 ''' + syntax(method(chart, 'updateOnTimer')).replace('GetPointer(this)', 'this') + r'''
  }
  void Check(string expected){
@@ -458,6 +458,8 @@ public class Fixture {
   now=60999;Check("expire reuse remaining 通常 ema");
   now=61000;Check("expire full remaining 通常 ema");
   now++;requestFullUpdate();japanTimeAxisView.ok=false;
+  trace="";updateOnTimer(true,true);
+  if(trace!="expire ema" || !timeAxisFullUpdatePending)throw new Exception("defer axis only: "+trace);
   Check("expire full remaining 再試行 ema");
   japanTimeAxisView=null;Check("expire ema");
   return "PASS";
@@ -488,6 +490,7 @@ public class Layers : Api {
  Layer databaseAlertDisplayController=new Layer(),currencyStrengthController=new Layer();
  Layer m5ObservationDisplayController=new Layer(),elliotPanel=new Layer();
  Layers savedDisplays {get{return this;}}
+ bool batchMarkers,markerRestorePending;
  void drawAnalysis(){
   using(var batch=new ZigZagElliotStrengthBatch(currencyStrengthController,chartController)){
    completeAnalysisDraw(1200,batch);
@@ -499,6 +502,7 @@ public class Layers : Api {
         layers = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh').read_text(encoding='utf-8-sig')
         source += saved_display_fixture(
             "bool hasAlerts()", "void updateAlerts(long fromBarTime)",
+            "bool hasObservations()", "void batchMarkerRestore(bool fromEnabled)",
             "void restoreAnalysisLayers(Layer fromStrength,Layer fromPanel)",
             "bool restoreFixedLayers(bool fromNeedsRedraw,Layer fromStrength,Layer fromPanel)")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
@@ -526,6 +530,9 @@ public class Layers : Api {
   detached.completeSlowOperation(stageAlertDatabaseDisplay,0);
   var layers=new Layers();layers.elliotPanel.saved=true;layers.drawAnalysis();
   Check(string.Join(",",events)=="begin,db,strength,markers,front,live,saved,flush","saved analysis");
+  events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
+  Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",
+   "batch only observation markers, retain alerts and fixed layers");
   events.Clear();layers.completeRedraw();
   Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
   events.Clear();ZigZagElliotLayerController.restorePanelOrder(null,layers.m5ObservationDisplayController,null);

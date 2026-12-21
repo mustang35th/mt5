@@ -15,7 +15,7 @@ from Observation.Display.test_m5_observation_update_timing import TIMING_API, dr
 
 def position_cache_fixture():
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
-    methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange"))
+    methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
     methods = direct_view_reads(methods)
     methods += 'public long getFirstVisibleBar(){' + method(source, "getFirstVisibleBar") + '}'
     methods += 'public string getProjectionKey(){' + method(source, "getProjectionKey") + '}'
@@ -55,7 +55,7 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "getLow", "findMarkerRateIndex"))
+    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "getLow", "findMarkerRateIndex", "canKeepLows"))
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")
@@ -101,6 +101,7 @@ public class M5ObservationHistoryRecord {
     public int[] frames={0,1,2,3,4,5,6};
 }
 public class Fixture : Api {
+    public bool markerLayoutComplete;
     MarkerHitIndex markerPositions=new MarkerHitIndex();
     bool renderMarker(M5ObservationHistoryRecord row,int index,int width,int height,int period) {
         markerPositions.reserve(1);

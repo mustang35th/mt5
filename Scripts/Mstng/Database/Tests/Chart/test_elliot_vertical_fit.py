@@ -31,6 +31,59 @@ def fit_fixture():
 
 
 class VerticalFitTests(unittest.TestCase):
+    def test_reuse_requires_same_extremes_layout_view_and_scale(self):
+        src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
+        update = method(src, 'update').replace('firstVisibleBar, visibleBars, chartHeight',
+                                               'ref firstVisibleBar, ref visibleBars, ref chartHeight', 1)
+        update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight),$', r'\1ref \2,', update)
+        calculate = method(src, 'calculateFixedRange')
+        calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
+        guard = method(src, 'canReuseFixedRange').replace(', mode)', ', out mode)')
+        fixture = r'''
+using System;
+public class Fixture {
+ const int CHART_FIRST_VISIBLE_BAR=0,CHART_VISIBLE_BARS=1,CHART_HEIGHT_IN_PIXELS=2,
+     CHART_SCALEFIX=3,CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5;
+ int chartId=0,lastChartHeight,lastLayoutCount,layout=2,sets;
+ double lastPriceMin,lastPriceMax,lastRangeMin,lastRangeMax,high=110,low=100,wave=109;
+ bool isEnabledValue=true,useLabelClamp=false,changed,fail;
+ class ElliotAll {public int marketContext=0;}
+ class Metrics {public int fontPixelHeight=12,elliotFontSize=10,elliotPixelDistance=2;}
+ Metrics drawProperties=new Metrics();
+ static bool MathIsValidNumber(double value){return !Double.IsNaN(value);}
+ class DrawChartViewCache {
+  public static long[] values={99,100,800,1,0,0};
+  public static long getInteger(int id,int prop,int win){return values[prop];}
+  public static bool getInteger(int id,int prop,int win,out long mode){mode=values[prop];return true;}
+ }
+ bool isChartViewChanged(ref int first,ref int visible,ref int height){
+  first=99;visible=100;height=800;return changed || height!=lastChartHeight;
+ }
+ int getLayoutHigherTimeFrameDisplayCount(ElliotAll data){return layout;}
+ bool getVisibleRateRange(int market,int right,int first,ref double min,ref double max){min=low;max=high;return true;}
+ void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count){max=Math.Max(max,wave);}
+ bool applyFixedRange(double min,double max){sets++;lastPriceMin=min;lastPriceMax=max;return !fail;}
+ void saveChartView(ElliotAll data,int first,int visible,int height){lastChartHeight=height;}
+ bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}
+ bool calculateFixedRange(ElliotAll fromElliotAll,ref double toFixedMin,ref double toFixedMax,
+  ref int toFirstVisibleBar,ref int toVisibleBars,ref int toChartHeight,bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
+ bool canReuseFixedRange(double fromMin,double fromMax,int fromLayoutCount){''' + guard + r'''}
+ public string Run(){
+  var data=new ElliotAll();
+  if(!update(data,true)||update(data,true)||sets!=1)throw new Exception("unchanged fit");
+  high=111;if(!update(data,true))throw new Exception("new high");
+  wave=113;if(!update(data,true))throw new Exception("new upper wave");
+  layout=3;if(!update(data,true))throw new Exception("padding");
+  changed=true;if(!update(data,false))throw new Exception("manual view");
+  changed=false;DrawChartViewCache.values[3]=0;if(!update(data,true))throw new Exception("unlocked");
+  DrawChartViewCache.values[3]=1;low=90;fail=true;if(update(data,true))throw new Exception("failed");
+  fail=false;if(!update(data,true)||update(data,true))throw new Exception("retry");
+  return "PASS";
+ }
+}'''
+        fixture = fixture.replace('::', '.').replace('MathCeil(', 'Math.Ceiling(').replace('NULL','null')
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
     def test_button_sync_initial_retry_and_restoration(self):
         chart = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         fixture = r'''

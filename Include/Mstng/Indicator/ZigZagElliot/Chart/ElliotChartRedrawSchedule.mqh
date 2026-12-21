@@ -13,7 +13,7 @@
  * 同一のタイマー入口時刻で確定した画面変更と通常更新の実行予定。
  */
 struct ElliotTimerTasks {
-    /** 保留中の画面変更を先に反映する場合true。 */
+    /** 今回のタイマーで保留中の画面変更を反映する場合true。 */
     bool chartChangeDue;
 
     /** 通常の1秒周期の処理も実行する場合true。 */
@@ -40,6 +40,26 @@ public:
         this.pending = false;
         this.pendingSince = fromNow;
         this.lastTimerUpdate = fromNow;
+        this.savedDeferred = false;
+        this.auxiliaryDeferred = false;
+    }
+
+    /**
+     * 保存観測の定期確認を最大1回だけ保留する。画面操作の再配置は省略しない。
+     */
+    bool deferSavedDisplay(const bool fromChartChange, const bool fromSlow) {
+        this.savedDeferred = !fromChartChange && fromSlow && !this.savedDeferred;
+
+        return this.savedDeferred;
+    }
+
+    /**
+     * 日本時間軸と順位帯を最大1回だけ保留する。保留中は各表示の更新時刻を進めない。
+     */
+    bool deferAuxiliary(const bool fromSlow) {
+        this.auxiliaryDeferred = fromSlow && !this.auxiliaryDeferred;
+
+        return this.auxiliaryDeferred;
     }
 
     /**
@@ -110,6 +130,12 @@ public:
     }
 
 private:
+    /** 前回の通常更新で保存観測を保留した場合true。 */
+    bool savedDeferred;
+
+    /** 前回の通常更新で日本時間軸と順位帯を保留した場合true。 */
+    bool auxiliaryDeferred;
+
     /** 画面変更の要求が保留中の場合true。 */
     bool pending;
 

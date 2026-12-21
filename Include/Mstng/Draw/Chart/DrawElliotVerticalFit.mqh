@@ -52,12 +52,7 @@ public:
         this.originalFixedMax = 0;
         this.originalFixedMin = 0;
         this.originalPointsPerBar = 0;
-        this.lastFirstVisibleBar = -1;
-        this.lastVisibleBars = -1;
-        this.lastChartHeight = -1;
-        this.lastPriceMin = 0;
-        this.lastPriceMax = 0;
-        this.lastPoint = 0;
+        this.clearChartView();
     }
 
     /**
@@ -127,7 +122,7 @@ public:
      * 表示範囲または分析結果の変更に合わせて上下FITを更新する。
      *
      * @param fromElliotAll Elliott分析結果
-     * @param fromForce trueの場合、表示範囲が同じでも再計算する
+     * @param fromForce trueの場合、表示範囲が同じでもローソク足と波動の高安値を確認する
      * @return 価格軸を更新した場合true
      */
     bool update(ElliotAll *fromElliotAll, bool fromForce = false) {
@@ -142,7 +137,8 @@ public:
         int firstVisibleBar = 0;
         int visibleBars = 0;
         int chartHeight = 0;
-        if (!fromForce && !this.isChartViewChanged(firstVisibleBar, visibleBars, chartHeight)) {
+        bool viewChanged = this.isChartViewChanged(firstVisibleBar, visibleBars, chartHeight);
+        if (!fromForce && !viewChanged) {
             return false;
         }
 
@@ -156,7 +152,8 @@ public:
                 firstVisibleBar,
                 visibleBars,
                 chartHeight,
-                !fromForce
+                true,
+                !viewChanged
         )) {
             return false;
         }
@@ -312,6 +309,15 @@ private:
     /** 価格変更比較用の最小価格単位。 */
     double lastPoint;
 
+    /** 上下余白を加える前の表示対象の最安値。 */
+    double lastRangeMin;
+
+    /** 上下余白を加える前の表示対象の最高値。 */
+    double lastRangeMax;
+
+    /** 上下余白の計算に使用した上位時間足数。 */
+    int lastLayoutCount;
+
     /**
      * 現在足で使用する波動ラベルの上位時間足数を取得する。
      *
@@ -405,7 +411,8 @@ private:
      * @param toVisibleBars 表示バー数。取得済みの場合は入力値を再利用する
      * @param toChartHeight チャート高さ。取得済みの場合は入力値を再利用する
      * @param fromChartViewReady 同じ更新内の変更判定で画面3項目を取得済みの場合true
-     * @return 算出できた場合true
+     * @param fromCanReuse 表示条件に変更がなく、前回の固定範囲を維持できる場合true
+     * @return 新たに適用する範囲を算出できた場合true
      */
     bool calculateFixedRange(
             ElliotAll *fromElliotAll,
@@ -414,7 +421,8 @@ private:
             int &toFirstVisibleBar,
             int &toVisibleBars,
             int &toChartHeight,
-            bool fromChartViewReady = false
+            bool fromChartViewReady = false,
+            bool fromCanReuse = false
     ) {
         if (!fromChartViewReady) {
             toFirstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
@@ -456,6 +464,10 @@ private:
             priceMax,
             layoutHigherTimeFrameDisplayCount
         );
+
+        if (fromCanReuse && this.canReuseFixedRange(priceMin, priceMax, layoutHigherTimeFrameDisplayCount)) {
+            return false;
+        }
 
         double fontHeight = (double)this.drawProperties.fontPixelHeight;
 
@@ -510,7 +522,29 @@ private:
             return false;
         }
 
+        // 適用に失敗した場合は、saveChartViewで高さが確定するまで再利用しない。
+        this.lastChartHeight = -1;
+        this.lastRangeMin = priceMin;
+        this.lastRangeMax = priceMax;
+        this.lastLayoutCount = layoutHigherTimeFrameDisplayCount;
+
         return true;
+    }
+
+    /**
+     * 表示位置・高さ・価格軸が変わらない場合だけ、余白計算の入力と固定モードを照合する。
+     */
+    bool canReuseFixedRange(const double fromMin, const double fromMax, const int fromLayoutCount) {
+        if (this.lastRangeMin != fromMin || this.lastRangeMax != fromMax || this.lastLayoutCount != fromLayoutCount
+                || this.lastPriceMax <= this.lastPriceMin) {
+            return false;
+        }
+
+        long mode = 0;
+
+        return DrawChartViewCache::getInteger(this.chartId, CHART_SCALEFIX, 0, mode) && mode != 0
+            && DrawChartViewCache::getInteger(this.chartId, CHART_SCALEFIX_11, 0, mode) && mode == 0
+            && DrawChartViewCache::getInteger(this.chartId, CHART_SCALE_PT_PER_BAR, 0, mode) && mode == 0;
     }
 
     /**
@@ -625,6 +659,11 @@ private:
                     if (!MathIsValidNumber(zigZagPoint.rate)
                             || zigZagPoint.rate == EMPTY_VALUE
                             || zigZagPoint.rate <= 0) {
+                        continue;
+                    }
+
+                    // 範囲を広げない点は、表示中のバーかどうかを調べる必要がない。
+                    if (zigZagPoint.rate >= toPriceMin && zigZagPoint.rate <= toPriceMax) {
                         continue;
                     }
 
@@ -772,6 +811,9 @@ private:
      * 保存しているチャート表示状態をクリアする。
      */
     void clearChartView() {
+        this.lastRangeMin = 0;
+        this.lastRangeMax = 0;
+        this.lastLayoutCount = 0;
         this.lastFirstVisibleBar = -1;
         this.lastVisibleBars = -1;
         this.lastChartHeight = -1;

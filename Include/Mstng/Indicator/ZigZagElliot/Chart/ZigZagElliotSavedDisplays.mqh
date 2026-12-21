@@ -33,6 +33,8 @@ public:
     ZigZagElliotSavedDisplays() {
         this.databaseAlertDisplayController = NULL;
         this.m5ObservationDisplayController = NULL;
+        this.batchMarkers = false;
+        this.markerRestorePending = false;
     }
 
     /**
@@ -149,15 +151,30 @@ public:
             return "";
         }
 
-        this.m5ObservationDisplayController.update(fromViewChanged);
+        this.m5ObservationDisplayController.update(fromViewChanged, this.markerRestorePending);
+        this.markerRestorePending = false;
 
         return this.m5ObservationDisplayController.completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());
+    }
+
+    /**
+     * 優先分析中のマーカー再描画を、後続の保存観測更新にまとめる。
+     */
+    void batchMarkerRestore(const bool fromEnabled) {
+        this.batchMarkers = fromEnabled;
     }
 
     /**
      * 分析後は通貨強弱、保存マーカー、パネルの順で表示を戻す。
      */
     void restoreAnalysisLayers(CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
+        if (this.batchMarkers && this.hasObservations()) {
+            this.markerRestorePending = true;
+            ZigZagElliotLayerController::restorePanelOrder(fromStrength, NULL, fromPanel);
+
+            return;
+        }
+
         ZigZagElliotLayerController::restorePanelOrder(fromStrength, this.m5ObservationDisplayController, fromPanel);
     }
 
@@ -220,6 +237,8 @@ public:
      * 共有パネルを参照する保存M5観測とDBアラートの表示を先に解放する。
      */
     void release() {
+        this.batchMarkers = false;
+        this.markerRestorePending = false;
         if (this.m5ObservationDisplayController != NULL) {
             delete this.m5ObservationDisplayController;
             this.m5ObservationDisplayController = NULL;
@@ -232,6 +251,12 @@ public:
     }
 
 private:
+    /** 優先分析中のマーカー再描画を保存観測更新にまとめる場合true。 */
+    bool batchMarkers;
+
+    /** 通常更新の保留やスクロールを経ても復元が必要な場合true。 */
+    bool markerRestorePending;
+
     /** 通常版M1・M5・M15・H1の保存済みアラート表示。有効時だけ保持する。 */
     DatabaseAlertDisplayController *databaseAlertDisplayController;
 

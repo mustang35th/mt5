@@ -13,6 +13,9 @@ const int ZZE_CHART_CHANGE_MS = 100;
 /** 通常タイマーの更新周期と代替タイマーの間隔（秒）。 */
 const int ZZE_TIMER_SECONDS = 1;
 
+/** 通常更新の開始から補助表示を次回へ回すまでの目安（ミリ秒）。 */
+const int ZZE_DISPLAY_BUDGET_MS = 100;
+
 /** 通常タイマー完了後にOnCalculateで分析補完を許可するまでの時間（ミリ秒）。 */
 const int ZZE_CALCULATE_FALLBACK_MS = 5000;
 

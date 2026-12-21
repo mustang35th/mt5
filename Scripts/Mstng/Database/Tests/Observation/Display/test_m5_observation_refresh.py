@@ -364,6 +364,8 @@ public class Drawer {
  public int invalidations,panelChanges;public long panelInvalidStart,panelInvalidEnd;
  public bool missing;public int checks;
  public bool checkMarkerObjects(){checks++;return missing;}
+ public bool allowReuse=false;
+ public bool canKeepMarkers(){return allowReuse && !missing;}
  public void invalidateHourRepresentatives(){invalidations++;}
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
@@ -505,13 +507,13 @@ public class Fixture {
         fixture += 'class M5ObservationDisplayStatus {' + formatter + '}'
         fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource', 'releaseSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
-        fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged){' + adapt('applyObservationReadAction') + '}\n'
+        fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged,bool fromRestoreMarkers){' + adapt('applyObservationReadAction') + '}\n'
         fixture += 'void prepareReadSource(M5ObservationReadSource fromSource){' + adapt('prepareReadSource') + '}\n'
         statuses = re.search(r'enum ENUM_M5_OBSERVATION_PLAN_STATUS\s*\{([^}]+)\}', display_read)[1].split(',')
         fixture += 'const int ' + ','.join(f'{name.strip()}={i}' for i, name in enumerate(statuses)) + ';\n'
         fixture += 'int prepareObservationPlan(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan){' + adapt('prepareObservationPlan') + '}\n'
         fixture += 'bool prepareObservationCheck(bool fromViewChanged,M5ObservationRefresh fromRefresh,M5ObservationRefreshPlan fromPlan,ref long fromChartBarTime){' + adapt('prepareObservationCheck') + '}\n'
-        fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh){' + adapt('prepareObservationRead') + '}\n'
+        fixture += 'bool prepareObservationRead(bool fromViewChanged,M5ObservationRefresh fromRefresh,bool fromRestoreMarkers){' + adapt('prepareObservationRead') + '}\n'
         fixture += extracted_methods(source, ('hasObservationSourceChanged',)).replace('public bool ', 'bool ')
         fixture += 'bool prepareObservationRange(M5ObservationRefresh fromRefresh,long fromChartBarTime,bool fromForce){' + adapt('prepareObservationRange') + '}\n'
         read_source = (DISPLAY.parents[1] / 'Read/M5ObservationReadSource.mqh').read_text(encoding='utf-8-sig')
@@ -533,7 +535,7 @@ public class Fixture {
                     'static void applyPlan(M5ObservationReadSource fromSource,M5ObservationCorrectionPlan fromPlan,'
                     'M5ObservationCorrectionMarkerReader fromMarkers,M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){'
                     + correction_body('applyPlan') + '}'
-                    'public static void applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
+                    'public static bool applyToDisplayIfDue(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
                     'M5ObservationReadState fromState,M5ObservationCorrectionMarkerReader fromMarkers,'
                     'M5ObservationHistoryRecord[] fromRecords,Timing fromTiming){' + correction_body('applyToDisplayIfDue') + '}'
                     'public static void apply(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,'
@@ -572,9 +574,9 @@ public class Fixture {
         fixture += 'bool shouldResetRange(int fromReason){' + adapt('shouldResetRange') + '}\n'
         fixture += 'void recoverDisplay(int fromReason,string fromError=""){' + adapt('recoverDisplay') + '}\n'
         fixture += 'void applyObservationRange(M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('applyObservationRange') + '}\n'
-        fixture += 'void completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
+        fixture += 'bool completeObservationUpdate(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,bool fromUpdateInPlace){' + adapt('completeObservationUpdate') + '}\n'
         fixture += 'bool applyObservations(M5ObservationReadSource fromSource,M5ObservationRefresh fromRefresh,M5ObservationHistoryRecord[] fromSaved,long[] fromBarTimes){' + adapt('applyObservations') + '}\n'
-        fixture += 'void update(bool fromViewChanged=false){' + adapt('update') + '}\n'
+        fixture += 'void update(bool fromViewChanged=false,bool fromRestoreMarkers=false){' + adapt('update') + '}\n'
         fixture += 'bool clearReadResult(string fromStatus){' + adapt('clearReadResult') + '}\n'
         fixture += 'void finishRecovery(int fromReason){' + adapt('finishRecovery') + '}\n'
         fixture += 'void clearDisplay(string fromStatus){' + adapt('clearDisplay') + '}\n'
@@ -585,9 +587,11 @@ public class Fixture {
  void Poll(){now+=15000;update();}
  public void CheckRecovery(){
   Util.tester=false;update();int before=draws;
-  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,false);
+  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,false,false);
   Check(records.Length>0 && draws==before,"same range deferral retains markers");
-  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,true);
+  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,false,true);
+  Check(draws==before+1,"deferred read still restores markers in the same range");
+  applyObservationReadAction(M5_OBSERVATION_READ_DEFER,true,true);
   Check(status==M5ObservationDisplayStatus.loadingRange() && records.Length==0 && readState.getLoadedStart()==rangeStart,"changed range deferral clears display only");
   recoverDisplay(M5_OBSERVATION_WAIT_PREVIOUS);
   Check(status==M5ObservationDisplayStatus.waitingIncremental() && readState.getLoadedEnd()==rangeEnd,"previous copy failure retains range");
@@ -806,11 +810,17 @@ public class Fixture {
   readState.setRunId(0);
   Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
   readState.setRunId(1);marketContext.timeFrame=1;
+  drawer.allowReuse=true;int priorDraws=draws;
+  update(false,true);
+  Check(draws==priorDraws+1 && reader.reads==1,"restore markers once without polling the DB");
+  priorDraws=draws;
   Poll();Poll();Poll();Check(updateTiming.path==M5_OBSERVATION_PATH_CACHE && reader.reads==1 && strengths==4,"reuse observations, strength remains independent");
+  Check(draws==priorDraws,"unchanged polls skip marker preparation");
   Check(drawer.invalidations==1,"unchanged observations do not invalidate H1 representatives");
   Check(strengthApplyStart==rangeEnd && drawer.panelChanges==1,"cached observations do not invalidate panel again");
   int corrections=M5ObservationCorrectionMarkerReader.checks;
   for(int i=0;i<16;i++)Poll();
+  Check(draws==priorDraws+4,"correction checks still redraw");drawer.allowReuse=false;
   Check(correctionMarkers.kept && correctionMarkers.appliedStart==rangeStart && correctionMarkers.appliedEnd==rangeEnd,"retained corrections");
   Check(reader.reads==1 && drawer.invalidations==1 && M5ObservationCorrectionMarkerReader.checks==corrections+4,
    "only correction markers reload every minute while observations are unchanged");

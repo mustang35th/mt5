@@ -20,7 +20,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
-            "checkMarkerObjects", "getMarkerColor", "drawMarker", "drawLabel", "clear",
+            "checkMarkerObjects", "canKeepMarkers", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
@@ -78,7 +78,7 @@ public class Fixture : MqlApi {
  HoverStub hover=new HoverStub();
  Panel panel=new Panel();
  public int chartWidth,chartHeight,mouseX=-1,mouseY=-1,period=5,offset;
- bool drawingSucceeded=true,failRates,overlayChanged,hoverChanged;
+ bool drawingSucceeded=true,failRates,overlayChanged,hoverChanged,markerLayoutComplete;
  ulong coordinateDelay;
  const int SERIES_LASTBAR_DATE=1,SERIES_FIRSTDATE=2,SERIES_BARS_COUNT=3,SERIES_SYNCHRONIZED=4;
  long latest,failedPoint;
@@ -214,6 +214,13 @@ public class Fixture : MqlApi {
    Check(timing.format(1000000).Contains("positionsReused="+(rows.Length-expected)+" "),"position reuse count");
   };
   verify(391);verify(0);
+  Check(canKeepMarkers(),"stable series and layout skip");
+  Width--;Check(!canKeepMarkers(),"resized view");Width++;
+  markerPositionCache.prices[2]+=1;Check(!canKeepMarkers(),"price scale");markerPositionCache.prices[2]-=1;
+  latestLow=0.8;Check(!canKeepMarkers() && !canKeepMarkers(),"new low remains dirty until drawn");latestLow=1;
+  hoverTime=3900;Check(!canKeepMarkers(),"hover active");hoverTime=0;
+  panel.saved=true;Check(!canKeepMarkers(),"selection active");panel.saved=false;
+  tick=60000;Check(!canKeepMarkers(),"series refresh due");tick=0;
   DrawChartObjectRegistry.registryTick+=15000;verify(0);
   var audited=new HashSet<string>(Events.Where(e=>e.StartsWith("find:")));
   Check(audited.Count==33 && Events.Count(e=>e.StartsWith("find:"))==33,"first slice bounds lookups including ensure");

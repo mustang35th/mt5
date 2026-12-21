@@ -25,6 +25,7 @@ public:
         this.ownsLabels = false;
         this.lastBidAskLabelCheckTick = 0;
         this.nextBidAskLabelCheckIndex = 0;
+        this.remainingRepairChecks = 0;
         this.bidAskTextValuesValid = false;
 
         for (int i = 0; i < 6; i++) {
@@ -62,7 +63,7 @@ public:
     /**
      * 市場コンテキストを使用してBid、Askおよびスプレッドを描画する。
      *
-     * 未準備のラベルは直ちに、準備済みのラベルは1秒以上の間隔で1件ずつ順番に確認する。
+     * 未準備のラベルは直ちに、準備済みは10秒ごとに1件ずつ確認する。欠落検出後は一巡だけ早める。
      * 価格が変わらず全ラベルを反映済みなら、定期確認時以外は計算と更新を省く。
      * 同じ銘柄・小数桁数・数値では、反映済みラベルの文字を再利用する。
      *
@@ -80,10 +81,14 @@ public:
             this.ownsLabels = true;
         }
 
-        const ulong labelCheckIntervalMilliseconds = 1000;
+        ulong labelCheckIntervalMilliseconds = 10000;
+        if (this.remainingRepairChecks > 0) {
+            labelCheckIntervalMilliseconds = 1000;
+        }
+
         ulong currentTick = GetTickCount64();
         int checkIndex = -1;
-        if (currentTick < this.lastBidAskLabelCheckTick
+        if (this.lastBidAskLabelCheckTick == 0 || currentTick < this.lastBidAskLabelCheckTick
                 || currentTick - this.lastBidAskLabelCheckTick >= labelCheckIntervalMilliseconds) {
             this.lastBidAskLabelCheckTick = currentTick;
             checkIndex = this.nextBidAskLabelCheckIndex;
@@ -155,6 +160,10 @@ public:
         this.updateBidAskLabel(2, "Spread", text,
             DrawZigZagElliotInfoLayout::getSecondaryValueLeftOffset(), 116, spreadColor, checkIndex, fromTiming);
 
+        if (checkIndex >= 0 && this.remainingRepairChecks > 0) {
+            this.remainingRepairChecks--;
+        }
+
         this.bidAskTextValuesValid = isSuccess;
         if (isSuccess) {
             this.bidAskTextSymbolName = fromMarketContext.symbolName;
@@ -183,6 +192,9 @@ private:
 
     /** 次回の定期確認対象。値3件、項目名3件を巡回する。 */
     int nextBidAskLabelCheckIndex;
+
+    /** 欠落検出後、短い間隔で確認する残りのラベル数。 */
+    int remainingRepairChecks;
 
     /** Ask・Bid・Spreadラベルへ最後に反映した文字。 */
     string bidAskLabelTexts[6];
@@ -296,6 +308,10 @@ private:
             }
 
             if (!found) {
+                if (this.bidAskLabelReady[fromIndex] && this.remainingRepairChecks == 0) {
+                    this.remainingRepairChecks = 6;
+                }
+
                 this.bidAskLabelReady[fromIndex] = false;
                 if (fromTiming != NULL) {
                     start = GetMicrosecondCount();

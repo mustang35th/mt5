@@ -39,18 +39,21 @@ public:
     /**
      * 表示配列の照合は、既存配列の定期確認か、スクロールで前回範囲を統合した直後に限る。
      * 全件・増分の取得分は読込時に照合済みのため再照合しない。
+     * @return 補正状態の照合を実行し、マーカーの再描画が必要な場合true。
      */
-    static void applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
+    static bool applyToDisplayIfDue(const M5ObservationReadSource &fromSource, const M5ObservationRefresh &fromRefresh,
             M5ObservationReadState &fromState, M5ObservationCorrectionMarkerReader &fromMarkers,
             M5ObservationHistoryRecord &fromRecords[], M5ObservationUpdateTiming &fromTiming) {
         M5ObservationCorrectionPlan plan;
         resolveCorrectionPlan(fromRefresh, plan);
         if (!plan.onDisplay || (plan.retained && !fromState.beginCorrectionCheck(fromRefresh.nowTick))) {
-            return;
+            return false;
         }
 
         applyPlan(fromSource, plan, fromMarkers, fromRecords, fromTiming);
         fromTiming.enter(observationPrepare, GetMicrosecondCount());
+
+        return true;
     }
 
     /**

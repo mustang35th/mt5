@@ -119,10 +119,11 @@ public:
      * 上位足だけの履歴更新も拾うため、60秒ごとに時間軸を強制確認する。
      *
      * @param fromTimerMode タイマー実行の場合true
+     * @param fromDeferAuxiliary 日本時間軸と残り時間を次の通常更新に回す場合true。
      */
-    void updateOnTimer(bool fromTimerMode) {
+    void updateOnTimer(bool fromTimerMode, const bool fromDeferAuxiliary = false) {
         this.entryBackground.expire();
-        this.auxiliary.updateOnTimer(GetPointer(this), fromTimerMode);
+        this.auxiliary.updateOnTimer(GetPointer(this), fromTimerMode, fromDeferAuxiliary);
     }
 
     /**
