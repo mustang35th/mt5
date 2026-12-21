@@ -8,6 +8,16 @@
 #define MSTNG_ZIGZAG_ELLIOT_MONITOR_PRIORITY_MQH
 
 #include <Mstng\Common\H1RangeWarning.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+
+/**
+ * 自動表示の候補区分。小さい値から優先し、説明にも同じ順番を使う。
+ */
+enum ZigZagElliotMonitorPriorityCategory {
+    ZIGZAG_MONITOR_PRIORITY_BELOW = 0,
+    ZIGZAG_MONITOR_PRIORITY_REACHED = 1,
+    ZIGZAG_MONITOR_PRIORITY_UNKNOWN = 2
+};
 
 /**
  * ENTRY候補の表示優先度。採用H1親波の値幅と同じ銘柄・波番号の統計を値で保持する。
@@ -71,14 +81,14 @@ struct ZigZagElliotMonitorPriority {
      */
     int getCategory() const {
         if (!this.available) {
-            return 2;
+            return ZIGZAG_MONITOR_PRIORITY_UNKNOWN;
         }
 
         if (this.rangePips < this.threshold) {
-            return 0;
+            return ZIGZAG_MONITOR_PRIORITY_BELOW;
         }
 
-        return 1;
+        return ZIGZAG_MONITOR_PRIORITY_REACHED;
     }
 
     /**
@@ -94,7 +104,7 @@ struct ZigZagElliotMonitorPriority {
         }
 
         if (this.available) {
-            double difference = this.spreadPips / this.p50 - fromOther.spreadPips / fromOther.p50;
+            double difference = this.getSpreadRatio() - fromOther.getSpreadRatio();
             if (MathAbs(difference) > 0.000000001) {
                 return difference < 0.0;
             }
@@ -108,25 +118,67 @@ struct ZigZagElliotMonitorPriority {
     }
 
     /**
-     * 選定に使った実数値を表示する。
+     * 選定に使った区分・閾値とスプレッドの中央値に対する比率を表示する。
      */
     string getReason() const {
-        if (!this.available) {
-            return "H1統計比較不能（後順位）";
-        }
-
-        string category = this.thresholdLabel + "未満";
-        if (this.getCategory() == 1) {
-            category = this.thresholdLabel + "以上";
+        int category = this.getCategory();
+        string label = getCategoryText(category, this.thresholdLabel);
+        if (category == ZIGZAG_MONITOR_PRIORITY_UNKNOWN) {
+            return "H1" + label + "（後順位）";
         }
 
         string burden = "未確認";
         if (this.spreadPips >= 0.0) {
-            burden = StringFormat("%.2f%%", this.spreadPips / this.p50 * 100.0);
+            burden = StringFormat("%.2f%%", this.getSpreadRatio() * 100.0);
         }
 
         return StringFormat("H1親%d %s %.1f / %.1fp ・ spread/P50 %s",
-            this.parentNumber, category, this.rangePips, this.threshold, burden);
+            this.parentNumber, label, this.rangePips, this.threshold, burden);
+    }
+
+    /**
+     * 候補の有無にかかわらず、M1共通設定の閾値と選定順を説明する。
+     */
+    static string getSelectionGuide() {
+        H1RangeWarning range;
+        range.mode = ZZE_M1_H1_RANGE_FILTER_MODE;
+        string thresholdLabel = range.modeText();
+        string categories = "";
+        for (int i = ZIGZAG_MONITOR_PRIORITY_BELOW; i <= ZIGZAG_MONITOR_PRIORITY_UNKNOWN; i++) {
+            if (categories != "") {
+                categories += " → ";
+            }
+
+            categories += getCategoryText(i, thresholdLabel);
+        }
+
+        return "表示優先度：H1親波" + categories + "。"
+            + "\n同区分はspread/P50の小さい順。統計比較不能同士は比率を比較しません。"
+            + "\n同点時は直前に表示した通貨を優先し、最後は通貨名順で決めます。"
+            + "\n全期間の参考統計による表示順です。ENTRY条件・利益予測ではありません。";
+    }
+
+private:
+    /**
+     * 比較可能な候補について、順位比較と理由表示で同じ負担率を使う。
+     */
+    double getSpreadRatio() const {
+        return this.spreadPips / this.p50;
+    }
+
+    /**
+     * 選定理由と説明文に共通の区分名を返す。
+     */
+    static string getCategoryText(const int fromCategory, const string fromThresholdLabel) {
+        if (fromCategory == ZIGZAG_MONITOR_PRIORITY_BELOW) {
+            return fromThresholdLabel + "未満";
+        }
+
+        if (fromCategory == ZIGZAG_MONITOR_PRIORITY_REACHED) {
+            return fromThresholdLabel + "以上";
+        }
+
+        return "統計比較不能";
     }
 };
 

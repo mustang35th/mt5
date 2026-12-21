@@ -10,6 +10,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\ExpertAdvisor\ExpertAdvisorMTF_3in3.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorStrengthProvider.mqh>
@@ -110,6 +111,40 @@ public:
         }
 
         this.releaseAnalysisResources();
+    }
+
+    /**
+     * 条件候補に限って通貨別の回数管理とハンドルを生成する。
+     */
+    bool prepareAnalysisResources() {
+        if (this.signalCount == NULL) {
+            this.signalCount = new SignalCount(this.marketContext);
+        }
+
+        if (this.oscillatorHandlePool == NULL) {
+            this.oscillatorHandlePool = new OscillatorHandlePool(this.marketContext);
+            if (this.oscillatorHandlePool != NULL) {
+                this.oscillatorHandlePool.setTimeframesFromMn1To();
+            }
+        }
+
+        return this.signalCount != NULL && this.oscillatorHandlePool != NULL;
+    }
+
+    /**
+     * 分析の直前に元分析と通常版共通のM1判定を準備する。監視用の矢印は描画しない。
+     * 一部の生成に失敗した場合は次回不足分だけ再作成する。
+     */
+    bool prepareAnalysisObjects(const ZigZagElliotConfig &fromEntryConfig) {
+        if (this.analysis == NULL) {
+            this.analysis = new ElliotAll(this.marketContext);
+        }
+
+        if (this.strategy == NULL) {
+            this.strategy = ZigZagElliotStrategyFactory::createM1(this.marketContext, fromEntryConfig, false);
+        }
+
+        return this.analysis != NULL && this.strategy != NULL;
     }
 
     /**

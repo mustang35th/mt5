@@ -27,9 +27,13 @@ def adapt(path, name):
 
 class MonitorAnalysisReuseTests(unittest.TestCase):
     def test_repeated_analysis_failures_and_resource_lifetime(self):
+        types = (MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig')
+        reasons = ''.join(f'public const int {name}={value};\n' for name, value in
+                          re.findall(r'(ZIGZAG_MONITOR_REASON_\w+) = (\d+)', types))
         source = r'''
 using System;
 public class Api {
+''' + reasons + r'''
  public const int ZIGZAG_MONITOR_ERROR=3,ZIGZAG_MONITOR_WAITING=0,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ENTRY=2;
  public const int ZZE_M1_H1_RANGE_FILTER_MODE=1;
  public const int MTF3IN3_JUDGE_H4_EMA200_MISMATCH=8,MTF3IN3_JUDGE_H4_EMA200_NONE=9,MTF3IN3_JUDGE_H4_EMA200_UNAVAILABLE=10;
@@ -112,17 +116,33 @@ public class ExpertAdvisorMTF_3in3 : Resource {
 }
 public class Capture:Api {public string reason="M1 GMMAクロス未達";public int signalCount;public string value="";public void capture(params object[] values){captures++;value="captured";}}
 public class ZigZagElliotMonitorResult {
+ public int reasonCode;
  public int status,preparationDirection;public bool completed,isBuy,analysisAttempted=true;public long signalTime,barTime=800,targetM5BarTime=600;public string message,shortMessage,strength="retained ranks";
  public Capture directions=new Capture(),waves=new Capture(),details=new Capture();
  public Priority priority=new Priority();
  public string Snapshot(){return status+"|"+completed+"|"+isBuy+"|"+signalTime+"|"+message+"|"+shortMessage+"|"+directions.value+"|"+waves.value+"|"+details.signalCount;}
 }
-public class Config {public int retrySeconds=5;}
+public class Config {public int retrySeconds=5;public object entryConfig=new object();}
+public class OscillatorHandlePool : Resource {
+ public int setups;
+ public OscillatorHandlePool(MarketContext context){}
+ public void setTimeframesFromMn1To(){setups++;}
+}
+public class ZigZagElliotStrategyFactory : Api {
+ public static ExpertAdvisorMTF_3in3 createM1(MarketContext context,object entryConfig,bool arrows){
+  Check(!arrows && entryConfig!=null,"monitor strategy configuration");
+  if(failStrategy)return null;return new ExpertAdvisorMTF_3in3(context);
+ }
+}
 public class ZigZagElliotAnalysisProfile {public static int getAnalysisStartTimeFrame(){return 1;}}
 public class State {
- public MarketContext marketContext;public Resource strengthProvider,oscillatorHandlePool=new Resource();
+ public MarketContext marketContext;public Resource strengthProvider;public OscillatorHandlePool oscillatorHandlePool;
  public ElliotAll analysis;public ExpertAdvisorMTF_3in3 strategy;public SignalCount signalCount;
- public State(string name){marketContext=new MarketContext(name);signalCount=new SignalCount(marketContext);signalCount.persistent=true;}
+ public State(string name){marketContext=new MarketContext(name);}
+ public bool prepareAnalysisResources(){
+''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'prepareAnalysisResources') + r'''}
+ public bool prepareAnalysisObjects(object fromEntryConfig){
+''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'prepareAnalysisObjects') + r'''}
  public void clearAnalysisResults(){
 ''' + adapt(MONITOR / 'Scan/ZigZagElliotMonitorSymbolState.mqh', 'clearAnalysisResults') + r'''}
  public void releaseAnalysisResources(){
@@ -139,14 +159,17 @@ public class ZigZagElliotMonitorResultBuilder:Api {
 ''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorResultBuilder.mqh', 'applySignalCount') + r'''}
 }
 public class Evaluator : Api {
- public Config config=new Config();
- ExpertAdvisorMTF_3in3 createStrategy(MarketContext context){if(failStrategy)return null;return new ExpertAdvisorMTF_3in3(context);}
+ public Config fromConfig=new Config();
  bool isEvaluationStable(State state,ElliotAll original){stableCalls++;return !(mode==2 || (mode==3 && stableCalls==2));}
  public void evaluateAnalysis(State fromState,CurrencyStrengthExecutionInfo fromExecutionInfo,MqlTick fromQuote,ZigZagElliotMonitorResult fromResult){
-''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh', 'evaluateAnalysis') + r'''}
+''' + adapt(MONITOR / 'Evaluation/ZigZagElliotMonitorAnalysisRunner.mqh', 'evaluateAnalysis') + r'''}
 }
 public class Fixture : Api {
  static ZigZagElliotMonitorResult Run(Evaluator evaluator,State state){
+  var previousPool=state.oscillatorHandlePool;
+  Check(state.prepareAnalysisResources() && state.oscillatorHandlePool.setups==1,"configure pool once");
+  Check(previousPool==null || previousPool==state.oscillatorHandlePool,"reuse active pool");
+  state.signalCount.persistent=true;
   var result=new ZigZagElliotMonitorResult();evaluator.evaluateAnalysis(state,new CurrencyStrengthExecutionInfo(),new MqlTick(),result);
   Check(state.analysis==null || (!state.analysis.isAnalysisSucceeded && state.analysis.elliotCurrent==null && state.analysis.pool==null),"results and borrowed pool cleared");
   Check(state.strategy==null || (state.strategy.source==null && state.strategy.counter==null && state.strategy.corrected==null && state.strategy.expertAdvisorEma200==null && !state.strategy.outcome && state.strategy.elliottWaveInfoList.items==0),"strategy results/references cleared");
@@ -162,7 +185,7 @@ public class Fixture : Api {
    Check(actual.Snapshot()==expected.Snapshot() && reused.signalCount.count==fresh.signalCount.count,"fresh/reuse outcome parity");
    if(original!=null)Check(Object.ReferenceEquals(original,reused.analysis) && Object.ReferenceEquals(strategy,reused.strategy) && Object.ReferenceEquals(frames,reused.analysis.frameStorage),"same outer objects and frame storage reused");
    original=reused.analysis;strategy=reused.strategy;frames=reused.analysis.frameStorage;
-   fresh.releaseAnalysisResources();fresh.oscillatorHandlePool=new Resource();
+   fresh.releaseAnalysisResources();
   }
   Check(reused.signalCount.count==3,"failures must not consume persistent count");
   var other=new State("GBPJPY");mode=0;Check(Run(evaluator,other).status==ZIGZAG_MONITOR_ENTRY,"other symbol starts independently");
@@ -170,19 +193,19 @@ public class Fixture : Api {
   var oldPool=reused.oscillatorHandlePool;int oldCount=reused.signalCount.count;
   reused.releaseAnalysisResources();reused.releaseAnalysisResources();
   Check(oldPool.disposed && reused.analysis==null && reused.strategy==null && reused.signalCount.count==oldCount,"target removal releases resources but retains signal count");
-  reused.oscillatorHandlePool=new Resource();Run(evaluator,reused);
+  Run(evaluator,reused);
   Check(!Object.ReferenceEquals(original,reused.analysis),"rejoin creates fresh resources");
   var partial=new State("EURJPY");failStrategy=true;Check(Run(evaluator,partial).status==ZIGZAG_MONITOR_ERROR,"partial creation failure");
   var retained=partial.analysis;failStrategy=false;Run(evaluator,partial);Check(Object.ReferenceEquals(retained,partial.analysis),"retry uses surviving empty analysis");
   var decisions=new State("AUDJPY");mode=5;var unmatched=Run(evaluator,decisions);
-  Check(unmatched.completed && unmatched.status==ZIGZAG_MONITOR_NOT_MATCHED && unmatched.shortMessage=="M1未達" && unmatched.message=="M1エントリー条件未達" && unmatched.signalTime==777 && unmatched.isBuy && decisions.signalCount.count==0,"no judge copies result without consuming count");
+  Check(unmatched.reasonCode==ZIGZAG_MONITOR_REASON_M1 && unmatched.completed && unmatched.status==ZIGZAG_MONITOR_NOT_MATCHED && unmatched.shortMessage=="M1未達" && unmatched.message=="M1エントリー条件未達" && unmatched.signalTime==777 && unmatched.isBuy && decisions.signalCount.count==0,"no judge copies result without consuming count");
   mode=6;unmatched=Run(evaluator,decisions);
   Check(unmatched.completed && unmatched.status==ZIGZAG_MONITOR_NOT_MATCHED && unmatched.details.signalCount==1 && unmatched.shortMessage=="M1未達","first judge without entry remains unmatched");
   mode=0;var repeated=Run(evaluator,decisions);
-  Check(repeated.completed && repeated.status==ZIGZAG_MONITOR_NOT_MATCHED && repeated.details.signalCount==2 && repeated.shortMessage=="確認済み" && repeated.message=="同一シグナルは確認済み","later entry does not become first entry");
+  Check(repeated.reasonCode==ZIGZAG_MONITOR_REASON_CONFIRMED && repeated.completed && repeated.status==ZIGZAG_MONITOR_NOT_MATCHED && repeated.details.signalCount==2 && repeated.shortMessage=="確認済み" && repeated.message=="同一シグナルは確認済み","later entry does not become first entry");
   var filtered=new State("CHFJPY");mode=7;var skipped=Run(evaluator,filtered);
   Check(skipped.completed && skipped.status==ZIGZAG_MONITOR_NOT_MATCHED && skipped.details.signalCount==1
-    && skipped.shortMessage=="H1値幅" && skipped.details.reason.Contains("H1親波"),"range rejection consumes first alert and explains it");
+    && skipped.reasonCode==ZIGZAG_MONITOR_REASON_H1_RANGE && skipped.shortMessage=="H1値幅" && skipped.details.reason.Contains("H1親波"),"range rejection consumes first alert and explains it");
   mode=0;var afterSkip=Run(evaluator,filtered);
   Check(afterSkip.status==ZIGZAG_MONITOR_NOT_MATCHED && afterSkip.details.signalCount==2 && afterSkip.shortMessage=="確認済み","no late entry after range rejection");
   filtered.releaseAnalysisResources();
@@ -190,9 +213,9 @@ public class Fixture : Api {
   for(int i=0;i<shortReasons.Length;i++){
    filtered=new State("CHFJPY");mode=8+i;skipped=Run(evaluator,filtered);
    Check(skipped.completed && skipped.status==ZIGZAG_MONITOR_NOT_MATCHED && skipped.details.signalCount==0
-     && filtered.signalCount.count==0 && skipped.shortMessage==shortReasons[i] && skipped.details.reason.Contains("H4 EMA200"),"H4 failure remains uncounted "+i);
+     && skipped.reasonCode==ZIGZAG_MONITOR_REASON_H4_EMA && filtered.signalCount.count==0 && skipped.shortMessage==shortReasons[i] && skipped.details.reason.Contains("H4 EMA200"),"H4 failure remains uncounted "+i);
    mode=0;afterSkip=Run(evaluator,filtered);
-   Check(afterSkip.status==ZIGZAG_MONITOR_ENTRY && afterSkip.details.signalCount==1 && afterSkip.shortMessage=="ENTRY","H4 recovery can be first signal");
+   Check(afterSkip.reasonCode==ZIGZAG_MONITOR_REASON_NONE && afterSkip.status==ZIGZAG_MONITOR_ENTRY && afterSkip.details.signalCount==1 && afterSkip.shortMessage=="ENTRY","H4 recovery can be first signal");
    filtered.releaseAnalysisResources();
   }
   var firstEntry=new State("CADJPY");

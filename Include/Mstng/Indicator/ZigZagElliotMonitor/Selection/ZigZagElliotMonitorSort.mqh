@@ -252,31 +252,15 @@ private:
     }
 
     /**
-     * 現在足の判定を、ENTRY・M1未達・確認済み・強弱未達・待機・エラーの順に分類する。
-     * 確認済みは同じシグナルの確認を表し、ENTRY成立済みとは扱わない。
+     * 行の表示と共通の判定分類を用い、未確定のENTRYは待機と同順位にする。
      */
     int getJudgmentPriority(const ZigZagElliotMonitorSymbolState &fromState) const {
-        if (fromState.result.status == ZIGZAG_MONITOR_ENTRY && fromState.result.completed) {
-            return 0;
+        ZigZagElliotMonitorJudgmentGroup group = fromState.result.getJudgmentGroup();
+        if (group == ZIGZAG_MONITOR_GROUP_ENTRY && !fromState.result.completed) {
+            return (int)ZIGZAG_MONITOR_GROUP_WAITING;
         }
 
-        if (fromState.result.status == ZIGZAG_MONITOR_NOT_MATCHED) {
-            if (fromState.result.preparationDirection != 0 || fromState.result.shortMessage == "M1未達") {
-                return 1;
-            }
-
-            if (fromState.result.shortMessage == "確認済み") {
-                return 2;
-            }
-
-            return 3;
-        }
-
-        if (fromState.result.status == ZIGZAG_MONITOR_ERROR) {
-            return 5;
-        }
-
-        return 4;
+        return (int)group;
     }
 
     /**

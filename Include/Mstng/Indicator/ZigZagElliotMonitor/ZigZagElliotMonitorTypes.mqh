@@ -24,11 +24,39 @@ enum ZigZagElliotMonitorStatus {
 };
 
 /**
+ * 不成立の内訳。表示文言を変更しても行の色と並び順を維持する。
+ * 買い・売り準備は不成立の理由とは別にpreparationDirectionで保持する。
+ */
+enum ZigZagElliotMonitorReason {
+    ZIGZAG_MONITOR_REASON_NONE = 0,
+    ZIGZAG_MONITOR_REASON_STRENGTH = 1,
+    ZIGZAG_MONITOR_REASON_M1 = 2,
+    ZIGZAG_MONITOR_REASON_H4_EMA = 3,
+    ZIGZAG_MONITOR_REASON_H1_RANGE = 4,
+    ZIGZAG_MONITOR_REASON_CONFIRMED = 5
+};
+
+/**
+ * 判定列の表示と並べ替えに使う共通分類。値は現在足の標準優先順。
+ */
+enum ZigZagElliotMonitorJudgmentGroup {
+    ZIGZAG_MONITOR_GROUP_ENTRY = 0,
+    ZIGZAG_MONITOR_GROUP_M1 = 1,
+    ZIGZAG_MONITOR_GROUP_CONFIRMED = 2,
+    ZIGZAG_MONITOR_GROUP_OTHER = 3,
+    ZIGZAG_MONITOR_GROUP_WAITING = 4,
+    ZIGZAG_MONITOR_GROUP_ERROR = 5
+};
+
+/**
  * 分析オブジェクトを解放した後も保持できるM1判定結果。
  */
 struct ZigZagElliotMonitorResult {
     /** 今回の取得・判定状態。 */
     ZigZagElliotMonitorStatus status;
+
+    /** 判定が不成立になった理由。表示文言からは判定しない。 */
+    ZigZagElliotMonitorReason reasonCode;
 
     /** 今回のM1足で再試行を終えてよい場合true。 */
     bool completed;
@@ -83,6 +111,7 @@ struct ZigZagElliotMonitorResult {
      */
     void reset() {
         this.status = ZIGZAG_MONITOR_WAITING;
+        this.reasonCode = ZIGZAG_MONITOR_REASON_NONE;
         this.completed = false;
         this.analysisAttempted = false;
         this.isBuy = false;
@@ -99,6 +128,34 @@ struct ZigZagElliotMonitorResult {
         this.directions.reset();
         this.details.reset();
         this.priority.reset();
+    }
+
+    /**
+     * 保持している判定を分類する。前回足や確認中の扱いは描画とソートの各処理で決める。
+     * 売買準備はM1未達と同順位とし、H4・H1値幅・強弱の不成立はその他にまとめる。
+     */
+    ZigZagElliotMonitorJudgmentGroup getJudgmentGroup() const {
+        if (this.status == ZIGZAG_MONITOR_ENTRY) {
+            return ZIGZAG_MONITOR_GROUP_ENTRY;
+        }
+
+        if (this.status == ZIGZAG_MONITOR_NOT_MATCHED) {
+            if (this.preparationDirection != 0 || this.reasonCode == ZIGZAG_MONITOR_REASON_M1) {
+                return ZIGZAG_MONITOR_GROUP_M1;
+            }
+
+            if (this.reasonCode == ZIGZAG_MONITOR_REASON_CONFIRMED) {
+                return ZIGZAG_MONITOR_GROUP_CONFIRMED;
+            }
+
+            return ZIGZAG_MONITOR_GROUP_OTHER;
+        }
+
+        if (this.status == ZIGZAG_MONITOR_ERROR) {
+            return ZIGZAG_MONITOR_GROUP_ERROR;
+        }
+
+        return ZIGZAG_MONITOR_GROUP_WAITING;
     }
 };
 

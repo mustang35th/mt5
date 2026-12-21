@@ -11,6 +11,7 @@
 #include <Mstng\Draw\Monitor\DrawZigZagElliotMonitor.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorAutoDisplay.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartEvent.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Chart\ZigZagElliotMonitorChartManager.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationObserver.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluator.mqh>
@@ -155,36 +156,9 @@ public:
                     break;
                 }
 
-                ZigZagElliotMonitorSymbolState *state = this.selectedStates.At(index);
-                if (state == NULL) {
-                    continue;
+                if (this.evaluateSymbol(index)) {
+                    changed = true;
                 }
-
-                if (state.symbolName == "" && state.evaluationState.isRetryDue(GetTickCount64())) {
-                    string resolvedSymbol = PriceHistorySymbolResolver::resolve(state.canonicalSymbolName);
-                    if (resolvedSymbol != "") {
-                        state.symbolName = resolvedSymbol;
-                        state.marketContext.setSymbolName(resolvedSymbol);
-                    }
-                }
-
-                ZigZagElliotMonitorResult result;
-                result.reset();
-                if (!this.evaluator.evaluate(*state, result, GetPointer(this))) {
-                    continue;
-                }
-
-                bool entry = ZigZagElliotMonitorResultApplier::apply(*state, result, this.progress);
-                this.lastEvaluationTime = result.evaluatedAtSrv;
-                if (entry) {
-                    this.updateView(false, false);
-                    bool isGmo = this.targetRegistry.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
-                    ZigZagElliotMonitorResultApplier::notifyEntry(*state, this.config.entryNotificationMode,
-                        isGmo, this.autoOpen);
-                }
-
-                changed = true;
-                this.scanCycle.finishEvaluation(result.analysisAttempted);
             }
 
             if (ZigZagElliotMonitorAutoDisplay::update(*this.selectedStates, this.selection, this.evaluator,
@@ -226,37 +200,24 @@ public:
             return;
         }
 
-        bool sortChanged = false;
-        bool targetChanged = false;
         ENUM_ZIGZAG_MONITOR_TARGET selectedTarget = this.config.targetMode;
-        if (this.view.handleControlEvent(fromId, fromLongParam, fromDoubleParam,
-                fromObjectName, sortChanged, targetChanged, selectedTarget)) {
-            if (targetChanged && !this.applyTargetMode(selectedTarget)) {
+        ZigZagElliotMonitorChartAction action = ZigZagElliotMonitorChartEvent::resolve(this.view, fromId,
+            fromObjectName, fromLongParam, fromDoubleParam, selectedTarget);
+        if (action == ZIGZAG_MONITOR_ACTION_TARGET) {
+            if (!this.applyTargetMode(selectedTarget)) {
                 this.logger.error(__FUNCTION__, "監視対象の切替に失敗しました。現在の対象を維持します。");
             }
 
-            if (sortChanged || targetChanged) {
-                this.updateView(false);
-            }
-
-            return;
-        }
-
-        if (fromId == CHARTEVENT_CHART_CHANGE) {
+            this.updateView(false);
+        } else if (action == ZIGZAG_MONITOR_ACTION_REFRESH) {
+            this.updateView(false);
+        } else if (action == ZIGZAG_MONITOR_ACTION_RESIZE) {
             if (this.chartChangeBatchingEnabled) {
                 this.chartRedrawSchedule.request(GetTickCount64());
             } else {
                 this.updateView();
             }
-
-            return;
-        }
-
-        if (fromId != CHARTEVENT_OBJECT_CLICK) {
-            return;
-        }
-
-        if (fromObjectName == this.view.getMonitorButtonName()) {
+        } else if (action == ZIGZAG_MONITOR_ACTION_MONITOR) {
             ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
             this.monitoring = !this.monitoring;
             if (this.monitoring) {
@@ -264,13 +225,11 @@ public:
             }
 
             this.updateView();
-        } else if (fromObjectName == this.view.getAutoButtonName()) {
+        } else if (action == ZIGZAG_MONITOR_ACTION_AUTO) {
             ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
             this.autoOpen = !this.autoOpen;
             this.updateView();
-        } else if (this.view.handleViewClick(fromObjectName) || this.view.handleSortClick(fromObjectName)) {
-            this.updateView(false);
-        } else {
+        } else if (action == ZIGZAG_MONITOR_ACTION_MANUAL) {
             this.openManualChart(fromObjectName);
         }
     }
@@ -358,6 +317,55 @@ private:
     Logger logger;
 
     /**
+     * 巡回中の1通貨を評価し、結果を反映してから必要な通知を行う。
+     * @return 判定結果を反映した場合はtrue。
+     */
+    bool evaluateSymbol(const int fromIndex) {
+        ZigZagElliotMonitorSymbolState *state = this.selectedStates.At(fromIndex);
+        if (state == NULL) {
+            return false;
+        }
+
+        if (state.symbolName == "" && state.evaluationState.isRetryDue(GetTickCount64())) {
+            this.resolveSymbol(state);
+        }
+
+        ZigZagElliotMonitorResult result;
+        result.reset();
+        if (!this.evaluator.evaluate(*state, result, GetPointer(this))) {
+            return false;
+        }
+
+        bool entry = ZigZagElliotMonitorResultApplier::apply(*state, result, this.progress);
+        this.lastEvaluationTime = result.evaluatedAtSrv;
+        if (entry) {
+            this.updateView(false, false);
+            bool isGmo = this.targetRegistry.isSelected(state.canonicalSymbolName, ZIGZAG_MONITOR_TARGET_GMO);
+            ZigZagElliotMonitorResultApplier::notifyEntry(*state, this.config.entryNotificationMode,
+                isGmo, this.autoOpen);
+        }
+
+        this.scanCycle.finishEvaluation(result.analysisAttempted);
+
+        return true;
+    }
+
+    /**
+     * 未解決の銘柄名を取得し、通貨状態と分析用の銘柄名を同時に更新する。
+     */
+    void resolveSymbol(ZigZagElliotMonitorSymbolState *fromState) {
+        if (fromState.symbolName != "") {
+            return;
+        }
+
+        string resolvedSymbol = PriceHistorySymbolResolver::resolve(fromState.canonicalSymbolName);
+        if (resolvedSymbol != "") {
+            fromState.symbolName = resolvedSymbol;
+            fromState.marketContext.setSymbolName(resolvedSymbol);
+        }
+    }
+
+    /**
      * 通貨名に紐付くボタンから、判定状態と独立してM1チャートを表示する。
      * 表示順が変わっても押した通貨を使い、成立時刻・回数・初回状態は変更しない。
      */
@@ -373,13 +381,7 @@ private:
             }
 
             ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
-            if (state.symbolName == "") {
-                string resolvedSymbol = PriceHistorySymbolResolver::resolve(state.canonicalSymbolName);
-                if (resolvedSymbol != "") {
-                    state.symbolName = resolvedSymbol;
-                    state.marketContext.setSymbolName(resolvedSymbol);
-                }
-            }
+            this.resolveSymbol(state);
 
             if (state.symbolName == "") {
                 state.chartStatus.set(ZIGZAG_MONITOR_CHART_NO_SYMBOL, "手動 ");

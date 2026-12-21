@@ -40,6 +40,7 @@ public:
         fromResult.status = ZIGZAG_MONITOR_NOT_MATCHED;
         fromResult.completed = true;
         fromResult.message = "M1エントリー条件未達";
+        fromResult.reasonCode = ZIGZAG_MONITOR_REASON_M1;
         fromResult.shortMessage = "M1未達";
 
         if (step == MTF3IN3_JUDGE_H4_EMA200_MISMATCH) {
@@ -55,6 +56,7 @@ public:
             return;
         }
 
+        fromResult.reasonCode = ZIGZAG_MONITOR_REASON_H4_EMA;
         fromResult.message = fromResult.details.reason + "のためシグナル未成立";
     }
 
@@ -85,13 +87,16 @@ public:
         if (fromSignalCount == 1 && fromAlertResult.isEntry) {
             fromResult.status = ZIGZAG_MONITOR_ENTRY;
             fromResult.message = fromStrategy.getJudgmentAlertText();
+            fromResult.reasonCode = ZIGZAG_MONITOR_REASON_NONE;
             fromResult.shortMessage = "ENTRY";
         } else if (fromSignalCount == 1 && fromAlertResult.entryResult == ElliotEntryReason::H1_RANGE_REJECTED) {
             fromResult.details.reason = "同方向のH1親波が値幅閾値以上";
             fromResult.message = "H1親波の値幅が閾値以上のためENTRY見送り";
+            fromResult.reasonCode = ZIGZAG_MONITOR_REASON_H1_RANGE;
             fromResult.shortMessage = "H1値幅";
         } else if (fromSignalCount > 1) {
             fromResult.message = "同一シグナルは確認済み";
+            fromResult.reasonCode = ZIGZAG_MONITOR_REASON_CONFIRMED;
             fromResult.shortMessage = "確認済み";
         }
     }

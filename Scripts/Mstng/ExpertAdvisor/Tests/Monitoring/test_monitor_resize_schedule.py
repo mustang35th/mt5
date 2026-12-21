@@ -15,15 +15,22 @@ CONTROLLER = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/ZigZagElliotMon
 
 def fixture():
     source = CONTROLLER.read_text(encoding='utf-8-sig')
-    methods = ''
+    events = (CONTROLLER.parent / 'Chart/ZigZagElliotMonitorChartEvent.mqh').read_text(encoding='utf-8-sig')
+    methods = ''.join(f'const int {name}={value};\n' for name, value in
+                      re.findall(r'(ZIGZAG_MONITOR_ACTION_\w+) = (\d+)', events))
+    resolve = method(events.replace('ZigZagElliotMonitorChartAction resolve(', 'int resolve('), 'resolve')
+    resolve = resolve.replace('fromObjectName, sortChanged, targetChanged, fromSelectedTarget)',
+                              'fromObjectName, ref sortChanged, ref targetChanged, ref fromSelectedTarget)')
+    methods += ('static int resolve(View fromView,int fromId,string fromObjectName,long fromLongParam,'
+                'double fromDoubleParam,ref int fromSelectedTarget){' + resolve + '}\n')
     for name, signature in {
         'startTimer': 'bool startTimer()',
         'onTimer': 'void onTimer()',
         'handleChartEvent': 'void handleChartEvent(int fromId,string fromObjectName,long fromLongParam=0,double fromDoubleParam=0)',
     }.items():
         body = method(source, name).replace('ENUM_ZIGZAG_MONITOR_TARGET', 'int')
-        body = body.replace('fromObjectName, sortChanged, targetChanged, selectedTarget)',
-                            'fromObjectName, ref sortChanged, ref targetChanged, ref selectedTarget)')
+        body = body.replace('ZigZagElliotMonitorChartAction', 'int').replace('ZigZagElliotMonitorChartEvent::resolve', 'resolve')
+        body = body.replace('fromDoubleParam, selectedTarget)', 'fromDoubleParam, ref selectedTarget)')
         body = body.replace('__FUNCTION__', '"test"')
         methods += 'public ' + signature + '{' + body + '}\n'
     shutdown = method(source, 'destroy').split('this.view.destroy();')[0]
@@ -92,7 +99,11 @@ class MonitorResizeScheduleTests(unittest.TestCase):
   test.handleChartEvent(CHARTEVENT_OBJECT_CLICK,"PAIR");Check(test.manual==1,"manual open immediate");
   test.view.consume=true;test.view.sort=true;test.handleChartEvent(99,"");Check(test.draws==6,"combo selection immediate");
   test.view.sort=false;test.view.target=true;test.handleChartEvent(99,"");Check(test.targets==1 && test.draws==7,"target selection immediate");
-  test.view.consume=false;test.view.target=false;
+  test.view.target=false;test.handleChartEvent(CHARTEVENT_OBJECT_CLICK,"Monitor");
+  test.handleChartEvent(CHARTEVENT_OBJECT_CLICK,"PAIR");
+  Check(test.monitoring && test.manual==1 && test.draws==7,"consumed click cannot reach buttons");
+  test.view.consume=false;test.handleChartEvent(CHARTEVENT_OBJECT_CLICK,"Monitor");
+  Check(!test.monitoring && test.resets==1,"pause keeps baselines");
   now=0;test=new Controller();test.startTimer();
   for(ulong time=0;time<=3000;time+=10){now=time;size=(int)time;test.handleChartEvent(CHARTEVENT_CHART_CHANGE,"");if(time%100==0)test.onTimer();}
   Check(test.draws==15 && test.cycles==3,"continuous resize never starves drawing and keeps one-second monitoring");

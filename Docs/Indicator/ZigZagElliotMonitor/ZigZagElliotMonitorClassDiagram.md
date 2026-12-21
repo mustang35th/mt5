@@ -10,6 +10,8 @@
 
 ## 1. 監視機能の全体構成
 
+> 2026/12/21の実装では、Controllerが巡回と1通貨の評価を別メソッドで扱い、ChartEventがチャート操作を振り分けます。現在の分担は[監視仕様の「責務の分離」](ZigZagElliotMonitor.md#責務の分離)を参照してください。
+
 ```mermaid
 classDiagram
     direction TB
@@ -95,6 +97,16 @@ classDiagram
     ZigZagElliotMonitorEvaluator ..> ZigZagElliotMonitorResult : create value
     ZigZagElliotMonitorChartManager ..> ZigZagElliotMonitorResult : copy entry result
     DrawZigZagElliotMonitor ..> ZigZagElliotMonitorResult : display
+    DrawZigZagElliotMonitor *-- DrawMonitorHeader
+    DrawZigZagElliotMonitor *-- DrawMonitorCells
+    DrawZigZagElliotMonitor *-- MonitorRowUpdateState
+    DrawZigZagElliotMonitor ..> MonitorDisplayOrder
+    DrawZigZagElliotMonitor ..> MonitorRowStyle
+    DrawZigZagElliotMonitor ..> DrawMonitorSummary
+    MonitorRowStyle ..> ZigZagElliotMonitorResult : getJudgmentGroup
+    ZigZagElliotMonitorSort ..> ZigZagElliotMonitorResult : getJudgmentGroup
+    ZigZagElliotMonitorResult *-- ZigZagElliotMonitorPriority
+    DrawMonitorSummary ..> ZigZagElliotMonitorPriority : getSelectionGuide
 ```
 
 `ZigZagElliotMonitor` は `.mq5` のイベント入口を図示したもので、MQL5のクラスとして新設する意味ではありません。`OnCalculate` と `OnTimer` から同じ処理が重複しないよう、Controllerで実行状態を管理する案です。
@@ -107,12 +119,14 @@ classDiagram
 | `ZigZagElliotMonitorEvaluator` | 1通貨の分析を準備し、既存M1判定を呼び、結果を値へ変換 |
 | `ZigZagElliotMonitorStrengthProvider` | 現在順位・両期間の増減を取得し、判定用の情報にまとめる。描画は担当しない |
 | `ZigZagElliotMonitorChartManager` | 表示待ち、同じシグナルの重複防止、既存チャート検索、起動、テンプレート適用、表示上限を管理 |
-| `DrawZigZagElliotMonitor` | 一覧の文字・色・配置と、変更した行の描画を担当 |
+| `DrawZigZagElliotMonitor` | 表示順・配置・見出し・行・集計の更新を順に呼び出し、操作を見出しへ渡す |
 | `ZigZagElliotMonitorResult` | 通貨ペア、成立方向、対象時刻、結果・理由を値として受け渡す新設データ構造 |
 
 Controllerは判定結果をStateへ保存し、成立時だけChartManagerへ渡します。チャート表示の状態はChartManagerから一覧へ別途反映し、「条件成立」と「チャート表示成功」を区別します。
 
 ## 2. 既存M1判定クラスの再利用
+
+> 2026/12/21の実装では、SymbolStateが通貨ごとにハンドルプール、元分析、M1判定を所有します。Evaluatorが準備を確認し、AnalysisRunnerがこれらを借りて判定します。評価ごとに結果と借用参照をクリアし、オブジェクトは再利用します。
 
 ```mermaid
 classDiagram

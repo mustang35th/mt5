@@ -13,10 +13,41 @@ DRAW = ROOT / 'Include/Mstng/Draw/Monitor/DrawZigZagElliotMonitor.mqh'
 
 
 class MonitorHeaderUpdateTests(unittest.TestCase):
+    def test_summary_separates_current_entries_and_uses_m1_policy(self):
+        summary = DRAW.with_name("DrawMonitorSummary.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("fromProgress.completedCount, fromProgress.totalCount, fromProgress.entryCount", summary)
+        self.assertIn("前回の対象足を含む）\", fromEntryCount", summary)
+        self.assertIn("ZigZagElliotMonitorPriority::getSelectionGuide()", summary)
+        self.assertNotIn("P75未満", summary)
+        self.assertNotIn("P50未満", summary)
+        priority = ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/Selection/ZigZagElliotMonitorPriority.mqh"
+        guide = method(priority.read_text(encoding="utf-8-sig"), "getSelectionGuide")
+        self.assertIn("range.mode = ZZE_M1_H1_RANGE_FILTER_MODE;", guide)
+        self.assertIn("getCategoryText(i, thresholdLabel)", guide)
+        self.assertIn("spread/P50", guide)
+
+    def test_controls_are_forwarded_and_open_combo_consumes_events_first(self):
+        panel = DRAW.read_text(encoding="utf-8-sig")
+        header = DRAW.with_name("DrawMonitorHeader.mqh").read_text(encoding="utf-8-sig")
+        for name in ("handleControlEvent", "handleSortClick", "handleViewClick"):
+            self.assertIn("return this.header." + name + "(", method(panel, name))
+        self.assertIn("fromObjectName, this.previousRowCount", method(panel, "handleViewClick"))
+        events = method(header, "handleControlEvent")
+        target_first = events.split("if (this.targetCombo.isPopupOpen()) {", 1)[1].split(
+            "if (sortHandled && this.sortCombo.isPopupOpen())", 1)[0]
+        self.assertLess(target_first.index("this.targetCombo.handleEvent("),
+                        target_first.index("this.sortCombo.blockEvent("))
+        self.assertLess(target_first.rindex("this.sortCombo.handleEvent("),
+                        target_first.index("this.targetCombo.blockEvent("))
+        self.assertLess(events.index("if (sortHandled || targetHandled)"),
+                        events.index("this.handleSortClick("))
+
     def test_layout_header_invalidation_and_failure_retry(self):
-        source = DRAW.read_text(encoding='utf-8-sig').replace("this.registry.", "this.").replace("this.layout.", "this.")
+        panel = DRAW.read_text(encoding="utf-8-sig")
+        source = DRAW.with_name("DrawMonitorHeader.mqh").read_text(encoding="utf-8-sig")
+        source = source.replace("this.registry.", "this.").replace("this.layout.", "this.")
         layout = DRAW.with_name("ZigZagElliotMonitorLayout.mqh").read_text(encoding="utf-8-sig")
-        fields = source[source.index('private:', source.index('class DrawZigZagElliotMonitor')):source.index('    bool enableMouseMove()')]
+        fields = source[source.index('private:'):]
         int_fields = re.findall(r'^    int (\w+);', fields + layout, re.M)
         methods = ''
         for name, signature in {
@@ -24,7 +55,7 @@ class MonitorHeaderUpdateTests(unittest.TestCase):
             'prepareLayout': 'void prepareLayout(int fromStateCount)',
             'prepareDetailColumns': 'void prepareDetailColumns(int fromLeft, int fromTextWidth)',
             'drawPanelHeader': 'void drawPanelHeader(int fromStateCount, bool fromMonitoring, bool fromAutoOpen)',
-            'handleViewClick': 'bool handleViewClick(string fromObjectName)',
+            'handleViewClick': 'bool handleViewClick(string fromObjectName, int fromPreviousRowCount=0)',
         }.items():
             owner = layout if name in ("updateLayout", "prepareDetailColumns") else source
             body = method(owner, name).replace('::', '.')
@@ -58,7 +89,8 @@ public class View {
  static string StringFormat(string format,params object[] args){return format+String.Join("|",args);}
  static string IntegerToString(int value){return value.ToString();}
  void ObjectSetInteger(long chart,string name,int property,bool value){}
- void removeObject(string name){}
+ public List<string> removed=new List<string>();
+ void removeObject(string name){removed.Add(name);}
  void drawRectangle(string name,params object[] args){drawn.Add(name);}
  void drawLabel(string name,int left,int top,int width,int size,int color,string text,string tooltip){drawn.Add(name);texts[name]=text;}
  void drawButton(string name,int left,int top,int width,string text,int color,string tooltip){drawn.Add(name);texts[name]=text;}
@@ -97,7 +129,9 @@ public class Fixture {
   Header(view,28);Check(view.headerDraws==before+2,"header failure retries");
   view.failHeader=false;Header(view,28);Check(view.headerKey!="" && view.rowDrawFailed,"successful retry preserves prior failure");
   before=view.headerDraws;Header(view,28);Check(view.headerDraws==before,"recovered header reused");
-  view.handleViewClick("Test:ViewButton");view.handleViewClick("Test:ViewButton");
+  view.detailView=false;view.handleViewClick("Test:ViewButton",2);
+  Check(view.detailView && view.removed.Count==9 && view.removed.Contains("Test:Row1Column13"),"remove hidden columns");
+  view.handleViewClick("Test:ViewButton",2);
   Check(view.headerKey=="","double mode toggle invalidates removed headers even if final mode unchanged");
   view.prepareLayout(28);Header(view,28);Check(view.headerDraws==before+1,"double toggle refreshes");
   view.chartWidth=0;view.prepareLayout(28);Header(view,28);
@@ -116,7 +150,8 @@ public class Fixture {
 '''
         self.assertIn('OK', run_csharp(fixture, '[Fixture]::Run()'))
         # Both initialization and destruction reset the two cache keys.
-        self.assertIn('this.layoutInputKey = "";', method(source, 'destroy'))
+        self.assertIn('this.layout.layoutInputKey = "";', method(panel, 'destroy'))
+        self.assertIn('this.header.destroy();', method(panel, 'destroy'))
         self.assertIn('this.headerKey = "";', method(source, 'destroy'))
 
 

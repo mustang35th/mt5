@@ -29,13 +29,18 @@ def with_chart_status(source):
 def selection_fixture(name='ZigZagElliotMonitorSelection'):
     source = (MONITOR / 'Selection' / (name + '.mqh')).read_text(encoding='utf-8-sig')
     result = 'public class ' + name + ':Api {\n'
+    if name == 'ZigZagElliotMonitorPriority':
+        result += 'public static int ZZE_M1_H1_RANGE_FILTER_MODE=1;\n'
     for kind, field in re.findall(r'^    (datetime|bool|string|int|double) (\w+);', source, re.M):
         result += 'public ' + syntax(kind) + ' ' + field + ';\n'
     if name + '()' in source:
         result += 'public ' + name + '(){' + syntax(method(source, name)) + '}\n'
-    for match in re.finditer(r'^    (void|int|bool|string) (\w+)\((.*?)\)(?: const)? \{', source, re.M | re.S):
+    for code, value in re.findall(r'(ZIGZAG_MONITOR_PRIORITY_\w+) = (\d+)', source):
+        result += f'public const int {code}={value};\n'
+    for match in re.finditer(r'^    (?:static )?(void|int|bool|string|double) (\w+)\((.*?)\)(?: const)? \{', source, re.M | re.S):
         signature = syntax(match[0].strip()).replace(') const', ')')
-        body = syntax(method(source, match[2]))
+        body = syntax(method(source.replace("double getSpreadRatio(", "int getSpreadRatio("), match[2]))
+        body = body.replace('H1RangeWarning range;', 'H1RangeWarning range = new H1RangeWarning();')
         body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
         body = body.replace('prepareAutoDisplay(*state,', 'prepareAutoDisplay(state,')
         result += 'public ' + signature + body + '}\n'
@@ -46,8 +51,9 @@ PRIORITY_API = r'''
 public class H1RangeWarning {
  public int parentWaveIndex=3,sampleCount=50;
  public bool hasPips=true;public double pips=50,p50=80;
- public double threshold {get{return p50;}}
- public string modeText(){return "P50";}
+ public int mode=1;
+ public double threshold {get{if(mode==1){return p50;}return p50+20;}}
+ public string modeText(){if(mode==1){return "P50";}return "P75";}
 }
 '''
 
@@ -64,7 +70,7 @@ public class Api {
  public static double MathAbs(double value){return Math.Abs(value);}
  public static bool MathIsValidNumber(double value){return !double.IsNaN(value)&&!double.IsInfinity(value);}
  public static int StringCompare(string first,string second){return String.CompareOrdinal(first,second);}
- public static string StringFormat(string format,params object[] values){return format;}
+ public static string StringFormat(string format,params object[] values){return format+" "+String.Join(" ",values);}
 }
 ''' + PRIORITY_API + selection_fixture('ZigZagElliotMonitorPriority') + r'''
 public class ZigZagElliotMonitorResult {
@@ -144,6 +150,20 @@ public class Fixture:Api {
   selection.reset();selection.begin(60,states);a.quote=true;evaluator.rollOver=true;
   Check(selection.select(states,evaluator,true)==-1,"minute changed during preflight no open");
   var priority=new ZigZagElliotMonitorPriority();
+  Check(ZigZagElliotMonitorPriority.getSelectionGuide().Contains("P50未満 → P50以上 → 統計比較不能"),"M1 guide");
+  priority.capture(new H1RangeWarning{pips=79});
+  Check(priority.getReason().Contains("P50未満"),"reason below P50");
+  priority.capture(new H1RangeWarning{pips=80});
+  Check(priority.getReason().Contains("P50以上"),"reason at P50");
+  priority.capture(new H1RangeWarning{hasPips=false});
+  Check(priority.getReason()=="H1統計比較不能（後順位）","unknown reason");
+  ZigZagElliotMonitorPriority.ZZE_M1_H1_RANGE_FILTER_MODE=2;
+  string guide=ZigZagElliotMonitorPriority.getSelectionGuide();
+  Check(guide.Contains("P75未満 → P75以上 → 統計比較不能") && guide.Contains("spread/P50"),"configured guide");
+  priority.capture(new H1RangeWarning{pips=90,mode=2});priority.spreadPips=2;
+  Check(priority.getCategory()==0 && priority.getReason().Contains("P75未満")
+      && priority.getSpreadRatio()==0.025,"P75 selection still compares spread/P50");
+  ZigZagElliotMonitorPriority.ZZE_M1_H1_RANGE_FILTER_MODE=1;
   foreach(double bad in new[]{0.0,-1.0,double.NaN,double.PositiveInfinity,EMPTY_VALUE}){
    priority.capture(new H1RangeWarning{p50=bad});Check(priority.getCategory()==2,"invalid median is unknown");
   }

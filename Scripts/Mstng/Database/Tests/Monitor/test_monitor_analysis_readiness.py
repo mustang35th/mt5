@@ -144,8 +144,8 @@ public class Fixture:Api {
         source = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         body = method(source, 'evaluate')
         phases = ['fromResult.details.checkStrength(', 'this.analysisReadiness.prepareHistory(',
-                  'this.prepareAnalysisResources(', 'this.analysisReadiness.prepareOscillatorData(',
-                  'fromResult.analysisAttempted = true', 'this.evaluateAnalysis(']
+                  'fromState.prepareAnalysisResources(', 'this.analysisReadiness.prepareOscillatorData(',
+                  'fromResult.analysisAttempted = true', 'ZigZagElliotMonitorAnalysisRunner::evaluateAnalysis(']
         offsets = [body.index(phase) for phase in phases]
         self.assertEqual(offsets, sorted(offsets))
         self.assertIn('fromState.oscillatorHandlePool, oscillatorWaitingMessage', body)

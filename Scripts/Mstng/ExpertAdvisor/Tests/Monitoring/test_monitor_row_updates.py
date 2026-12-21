@@ -14,20 +14,34 @@ DRAW = ROOT / 'Include/Mstng/Draw/Monitor/DrawZigZagElliotMonitor.mqh'
 
 class MonitorRowUpdateTests(unittest.TestCase):
     def test_preparation_colors_reason_and_previous_bar(self):
-        row = method(DRAW.read_text(encoding='utf-8-sig'), 'drawRow')
-        status = row[row.index('color rowColor'):row.index('string symbolText')]
+        style = DRAW.with_name("MonitorRowStyle.mqh").read_text(encoding="utf-8-sig")
+        status = method(style, 'resolve').replace('fromDetailView', 'this.detailView')
         status = re.sub(r"C'(\d+,\d+,\d+)'", r'"\1"', status.replace('color ', 'string '))
         sort = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor/Selection/ZigZagElliotMonitorSort.mqh'
         priority = method(sort.read_text(encoding='utf-8-sig'), 'getJudgmentPriority')
+        types = (sort.parent.parent / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig')
+        constants = ''.join(f'public const int {name}={value};\n' for name, value in
+                            re.findall(r'(ZIGZAG_MONITOR_(?:REASON|GROUP)_\w+) = (\d+)', types))
+        group_type = 'ZigZagElliotMonitorJudgmentGroup'
+        group = method(types.replace(group_type, 'int'), 'getJudgmentGroup')
+        priority = priority.replace(group_type, 'int')
+        status = status.replace(group_type, 'int')
         source = r'''
 using System;
 public class Fixture {
+''' + constants + r'''
+ int getJudgmentGroup(){
+''' + group + r'''
+ }
+ int reasonCode;
  const int ZIGZAG_MONITOR_ENTRY=2,ZIGZAG_MONITOR_NOT_MATCHED=1,ZIGZAG_MONITOR_ERROR=3;
  const string clrGold="gold",clrHotPink="pink",clrAqua="aqua",clrOrange="orange",clrRed="red";
  const string ZZE_BACKGROUND_BUY_PREPARING="blue",ZZE_BACKGROUND_SELL_PREPARING="red";
  string canonicalSymbolName="USDJPY",symbolName="USDJPY",activeSymbol="",shortMessage,reason="M1 ZigZag追加中";
  int status=1,preparationDirection,evaluatedAtSrv=1,lastAttemptBarTime=60,targetBarTime=60;
  bool detailView,isBuy=false,completed=true;
+ string rowColor,statusText,statusColor;
+ bool active;
  Fixture result,details;
  int Priority(Fixture fromState){
 ''' + priority + r'''
@@ -42,6 +56,23 @@ public class Fixture {
  }
  public string Run(){
   result=details=this;
+  status=2;shortMessage="ENTRY";isBuy=true;
+  if(Draw(this,this)!="ENTRY|aqua|17,38,43" || Priority(this)!=0)throw new Exception("entry");
+  completed=false;if(Priority(this)!=4)throw new Exception("incomplete");
+  completed=true;isBuy=false;status=3;shortMessage="";
+  if(Draw(this,this)!="エラー|red|12,15,20" || Priority(this)!=5)throw new Exception("error");
+  status=0;
+  if(Draw(this,this)!="待機|gold|12,15,20" || Priority(this)!=4)throw new Exception("waiting");
+  status=1;
+  foreach(int code in new[]{ZIGZAG_MONITOR_REASON_H4_EMA,ZIGZAG_MONITOR_REASON_H1_RANGE}){
+   reasonCode=code;
+   if(Draw(this,this)!="不成立|158,170,185|12,15,20" || Priority(this)!=3)throw new Exception("other");
+  }
+  reasonCode=ZIGZAG_MONITOR_REASON_M1;shortMessage="別の文言";Check("別の文言|orange|12,15,20");
+  reasonCode=ZIGZAG_MONITOR_REASON_CONFIRMED;shortMessage="M1未達";
+  if(Draw(this,this)!="M1未達|201,211,222|12,15,20" || Priority(this)!=2)throw new Exception("confirmed");
+  reasonCode=ZIGZAG_MONITOR_REASON_STRENGTH;shortMessage="確認済み";
+  if(Draw(this,this)!="確認済み|158,170,185|12,15,20" || Priority(this)!=3)throw new Exception("strength");
   preparationDirection=1;shortMessage="買い準備";Check("買い準備|aqua|blue");
   preparationDirection=-1;shortMessage="売り準備";Check("売り準備|pink|red");
   detailView=true;Check("売り準備 / M1 ZigZag追加中|pink|red");
@@ -53,11 +84,57 @@ public class Fixture {
 '''
         self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
 
+    def test_display_order_preserves_source_and_counts_retained_entries(self):
+        order = DRAW.with_name('MonitorDisplayOrder.mqh').read_text(encoding='utf-8-sig')
+        body = syntax(method(order, 'prepare')).replace("ZigZagElliotMonitorSymbolState *", "State ")
+        body = body.replace("*current, *previous", "current, previous")
+        body = body.replace("ArrayResize(this.indexes,", "ArrayResize(ref this.indexes,")
+        source = r'''
+using System;
+public class State {
+ public int rank,status;public bool baselineReady,completed;
+ public State result {get{return this;}}
+}
+public class Fixture {
+ const int ZIGZAG_MONITOR_ENTRY=2;
+ int stateCount,entryCount,confirmedCount;int[] indexes;
+ State[] rows={new State{rank=2,completed=true},null,new State{rank=1,status=2,baselineReady=true},new State{rank=1}};
+ int Total(){return rows.Length;}
+ State At(int i){return rows[i];}
+ bool comesBefore(State current,State previous,long target){return target==60 && current.rank<previous.rank;}
+ int ArrayResize(ref int[] values,int size){Array.Resize(ref values,size);return size;}
+ void Prepare(Fixture fromStates,Fixture fromSortOrder,long fromTargetBarTime){
+''' + body + r'''
+ }
+ public string Run(){
+  Prepare(this,this,60);
+  if(stateCount!=3 || confirmedCount!=2 || entryCount!=1 || rows[0].rank!=2 ||
+      indexes[0]!=2 || indexes[1]!=3 || indexes[2]!=0)throw new Exception("display order");
+  rows=new State[0];Prepare(this,this,120);
+  if(stateCount!=0 || confirmedCount!=0 || entryCount!=0)throw new Exception("stale counts");
+  return "OK";
+ }
+}
+'''
+        self.assertIn('OK', run_csharp(source, '(New-Object Fixture).Run()'))
+
     def test_only_changed_rows_and_all_invalidation_paths(self):
-        body = syntax(method(DRAW.read_text(encoding='utf-8-sig'), 'drawChangedRows')).replace("this.registry.", "this.").replace('this.layout.', 'this.')
+        cache = DRAW.with_name('MonitorRowUpdateState.mqh').read_text(encoding='utf-8-sig')
+        body = syntax(method(DRAW.read_text(encoding='utf-8-sig'), 'drawChangedRows'))
+        body = body.replace('this.registry.', 'this.').replace('this.layout.', 'this.')
+        body = body.replace('this.rowUpdates.', 'this.').replace('this.layout,', 'this,')
+        body = body.replace('this.header.detailView', 'this.detailView')
         body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
-        body = body.replace('(int)this.detailView', 'Convert.ToInt32(this.detailView)')
-        body = re.sub(r'ArrayResize\((this\.\w+),', r'ArrayResize(ref \1,', body)
+        helpers = ''
+        for name, signature in {
+            'reset': 'void reset()',
+            'begin': 'void begin(View fromLayout, bool fromDetailView, long fromTargetBarTime, bool fromForceRows)',
+            'needsDraw': 'bool needsDraw(int fromIndex, string fromSymbol, bool fromActive, bool fromDirty)',
+            'remember': 'void remember(int fromIndex, string fromSymbol, bool fromActive)',
+        }.items():
+            helpers += 'public ' + signature + '{' + method(cache, name) + '}\n'
+        helpers = helpers.replace('(int)fromDetailView', 'Convert.ToInt32(fromDetailView)')
+        helpers = re.sub(r'ArrayResize\((this\.\w+),', r'ArrayResize(ref \1,', helpers)
         source = r'''
 using System;
 using System.Collections.Generic;
@@ -74,6 +151,8 @@ public class View {
  public int panelLeft=10,panelWidth=1400,rowsTop=100,rowHeight=24,bodyFontSize=10,visibleRowCount=28;
  public bool detailView,rowDrawFailed,failDraw,failResize;
  public string rowLayoutKey="";public long rowTargetBarTime;
+ int previousCount;bool forceRows,cacheReady;
+''' + helpers + r'''
  public string[] rowSymbols=new string[0];public bool[] rowActive=new bool[0];
  public List<int> draws=new List<int>();
  static string StringFormat(string format,params object[] values){return String.Join("|",values);}
@@ -116,7 +195,7 @@ public class Fixture {
   states[2]=new ZigZagElliotMonitorSymbolState("REPLACED");Check(view.Update(states,indexes,progress)=="2","target replacement");
   view.visibleRowCount=0;Check(view.Update(states,indexes,progress)=="","zero visible rows");
   view.visibleRowCount=28;view.Update(states,indexes,progress);Check(view.draws.Count==28,"restore from zero visible rows");
-  view.rowSymbols=new string[0];view.rowActive=new bool[0];view.rowLayoutKey="";view.rowTargetBarTime=0;
+  view.reset();
   view.Update(states,indexes,progress);Check(view.draws.Count==28,"reinitialize rebuilds all rows");
   return "OK";
  }

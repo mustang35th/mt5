@@ -1,0 +1,106 @@
+﻿//+------------------------------------------------------------------+
+//|                            ZigZagElliotMonitorAnalysisRunner.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_RUNNER_MQH
+#define MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_RUNNER_MQH
+
+#include <Mstng\Elliot\Decision\H1RangeWarningAnalyzer.mqh>
+#include <Mstng\Elliot\ElliotAll.mqh>
+#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorEvaluationGuard.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Evaluation\ZigZagElliotMonitorResultBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
+#include <Mstng\Indicator\ZigZagElliotMonitor\ZigZagElliotMonitorConfig.mqh>
+
+/**
+ * 準備が整った通貨の波動分析とM1判定を実行し、安定した判定だけ回数へ反映する。
+ */
+class ZigZagElliotMonitorAnalysisRunner {
+public:
+    /**
+     * 通貨ごとの元分析・判定オブジェクトを再利用し、同じ足の結果だけ採用する。
+     * 結果の値コピー後は補正分析・波動結果と借用参照を破棄する。
+     */
+    static void evaluateAnalysis(ZigZagElliotMonitorSymbolState &fromState,
+            CurrencyStrengthExecutionInfo &fromExecutionInfo, const MqlTick &fromQuote,
+            const ZigZagElliotMonitorConfig &fromConfig, ZigZagElliotMonitorResult &fromResult) {
+        if (!fromState.prepareAnalysisObjects(fromConfig.entryConfig)) {
+            fromState.clearAnalysisResults();
+            fromResult.status = ZIGZAG_MONITOR_ERROR;
+            fromResult.message = "M1判定の作成に失敗しました";
+            fromResult.shortMessage = "分析エラー";
+
+            return;
+        }
+
+        ElliotAll *original = fromState.analysis;
+        ExpertAdvisorMTF_3in3 *strategy = fromState.strategy;
+        original.isTimer = true;
+        original.timerSeconds = fromConfig.retrySeconds;
+        original.isSendMail = false;
+        original.isMailValidationFileEnabled = false;
+        original.isH1DisplayWaveEntryLimitEnabled = false;
+        original.isCurrencyStrengthEntryFilterEnabled = true;
+        original.setAnalysisStartTimeFrame(ZigZagElliotAnalysisProfile::getAnalysisStartTimeFrame());
+        original.setOscillatorHandlePool(fromState.oscillatorHandlePool);
+        original.setCurrencyStrengthExecutionInfo(fromExecutionInfo);
+
+        if (!original.analyze(fromQuote) || original.elliotCurrent == NULL
+                || original.elliotCurrent.getLatestPoint2() == NULL) {
+            fromResult.message = "波動・オシレーターの分析準備待ち";
+            fromResult.shortMessage = "分析待ち";
+        } else if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
+            fromResult.message = "分析対象の足・気配の再確認待ち";
+            fromResult.shortMessage = "再確認待ち";
+        } else {
+            datetime signalTime = original.elliotCurrent.getLatestPoint2().barTime;
+            bool signalIsBuy = original.elliotCurrent.isBuy;
+            SignalCount provisionalCount(fromState.marketContext);
+            strategy.analyze(original, GetPointer(provisionalCount));
+            Mtf3In3AlertResult alertResult = strategy.getAlertResult();
+
+            // 補正再分析も終了してから確認し、破棄する評価は本物の回数を消費しない。
+            if (!ZigZagElliotMonitorEvaluationGuard::isEvaluationStable(fromState, original)) {
+                fromResult.message = "判定中の足交代・気配不足（再確認待ち）";
+                fromResult.shortMessage = "再確認待ち";
+            } else if (strategy.isJudgmentPreparationPending()) {
+                fromResult.status = ZIGZAG_MONITOR_WAITING;
+                fromResult.completed = false;
+                fromResult.message = "補正分析の準備待ち（再確認します）";
+                fromResult.shortMessage = "補正待ち";
+            } else {
+                ZigZagElliotMonitorResultBuilder::captureJudgment(original, strategy, fromExecutionInfo,
+                    signalTime, signalIsBuy, fromResult);
+                if (alertResult.isJudge) {
+                    int signalCount = fromState.signalCount.addCount(signalTime, signalIsBuy);
+                    ZigZagElliotMonitorResultBuilder::applySignalCount(strategy, alertResult, signalCount, fromResult);
+                    if (fromResult.status == ZIGZAG_MONITOR_ENTRY) {
+                        JpyPipConversion conversion;
+                        conversion.clear();
+                        H1RangeWarning range;
+                        H1RangeWarningAnalyzer::build(strategy.getJudgmentElliotAll(), true, 0.0,
+                            signalIsBuy, conversion, range, ZZE_M1_H1_RANGE_FILTER_MODE);
+                        fromResult.priority.capture(range);
+                    }
+                } else {
+                    // 仮回数ではなく、通貨ごとの確定回数で消費済みシグナルを除外する。
+                    int direction = strategy.getBackgroundPreparationDirection(fromState.signalCount);
+                    ZigZagElliotMonitorResultBuilder::applyPreparation(direction, fromResult);
+                }
+            }
+
+            // ローカルの仮回数管理がスコープを抜ける前に借用参照を解除する。
+            fromState.clearAnalysisResults();
+
+            return;
+        }
+
+        fromState.clearAnalysisResults();
+    }
+};
+
+#endif // MSTNG_ZIGZAG_ELLIOT_MONITOR_ANALYSIS_RUNNER_MQH

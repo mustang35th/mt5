@@ -122,7 +122,7 @@ def configuration_block(source):
 def caller_fixture():
     normal = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Policy/ZigZagElliotStrategyFactory.mqh").read_text(encoding="utf-8-sig")
     all_source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Alert/Mtf3In3AlertSymbolState.mqh").read_text(encoding="utf-8-sig")
-    monitor = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/Evaluation/ZigZagElliotMonitorEvaluator.mqh").read_text(encoding="utf-8-sig")
+    monitor = (ROOT / "Include/Mstng/Indicator/ZigZagElliotMonitor/Scan/ZigZagElliotMonitorSymbolState.mqh").read_text(encoding="utf-8-sig")
     source = class_fixture(normal.replace("ZigZagElliotConfig", "ExpertAdvisorMtf3In3Config"), "ZigZagElliotStrategyFactory")
     source += '''
 public class NormalCaller : MqlApi {
@@ -138,14 +138,15 @@ public class ListCaller : MqlApi {
 '''
     source += configuration_block(method(all_source, "initialize")) + "\nreturn this.expertAdvisor; } }\n"
     source += '''
-public class MonitorConfig { public ExpertAdvisorMtf3In3Config entryConfig; }
 public class MonitorCaller : MqlApi {
-    MonitorConfig config=new MonitorConfig();
-    public ExpertAdvisorMTF_3in3 Run(MarketContext fromMarketContext,ExpertAdvisorMtf3In3Config input) {
-        this.config.entryConfig=input;
+    MarketContext marketContext;
+    ExpertAdvisorMTF_3in3 strategy;
+    public ExpertAdvisorMTF_3in3 Run(MarketContext context,ExpertAdvisorMtf3In3Config fromEntryConfig) {
+        this.marketContext=context;
 '''
-    opening = re.search(r"ExpertAdvisorMTF_3in3\s*\*\s*createStrategy\([^)]*\)\s*\{", monitor).end() - 1
-    source += syntax(monitor[opening + 1:block_end(code_only(monitor), opening)]) + "\n} }\n"
+    prepare = method(monitor, "prepareAnalysisObjects")
+    start = prepare.index("this.strategy = ZigZagElliotStrategyFactory::createM1(")
+    source += syntax(prepare[start:prepare.index(";", start) + 1]) + "\nreturn this.strategy; } }\n"
     return source
 
 

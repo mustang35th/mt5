@@ -15,15 +15,18 @@ MONITOR = ROOT / 'Include/Mstng/Indicator/ZigZagElliotMonitor'
 
 class MonitorTimeBudgetTests(unittest.TestCase):
     def test_production_loop_budget_fairness_and_notifications(self):
-        body = syntax(method((MONITOR / 'ZigZagElliotMonitorController.mqh').read_text(
-            encoding='utf-8-sig'), 'processNext'))
-        body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
-        body = body.replace('evaluate(*state,', 'evaluate(state,')
-        body = body.replace('*this.selectedStates', 'this.selectedStates')
-        body = body.replace('__FUNCTION__', '"processNext"')
-        body = body.replace('ZigZagElliotMonitorResult result;',
-                            'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
-        body = body.replace("(*state,", "(state,")
+        controller = (MONITOR / 'ZigZagElliotMonitorController.mqh').read_text(encoding='utf-8-sig')
+
+        def controller_method(name):
+            body = syntax(method(controller, name))
+            body = body.replace('ZigZagElliotMonitorSymbolState *', 'ZigZagElliotMonitorSymbolState ')
+            body = body.replace('evaluate(*state,', 'evaluate(state,')
+            body = body.replace('*this.selectedStates', 'this.selectedStates')
+            body = body.replace('__FUNCTION__', '"processNext"')
+            body = body.replace('ZigZagElliotMonitorResult result;',
+                                'ZigZagElliotMonitorResult result = new ZigZagElliotMonitorResult();')
+            body = body.replace("(*state,", "(state,")
+            return body
         applier = syntax((MONITOR / "Evaluation/ZigZagElliotMonitorResultApplier.mqh").read_text(encoding="utf-8-sig"))
         applier = applier[applier.index("class ZigZagElliotMonitorResultApplier"):applier.rindex("};") + 1]
         applier = applier.replace("public:", "").replace("static ", "public static ")
@@ -113,7 +116,13 @@ public class Controller : Api {
  public Config config=new Config();public Selector targetRegistry=new Selector();public Charts chartManager=new Charts();
  public void updateView(bool refresh=true,bool forceRows=true){updates++;if(refresh)lastOpenCount=chartManager.getOpenCount();}
  public void processNext(){
-''' + body + r'''
+''' + controller_method('processNext') + r'''
+ }
+ bool evaluateSymbol(int fromIndex){
+''' + controller_method('evaluateSymbol') + r'''
+ }
+ void resolveSymbol(ZigZagElliotMonitorSymbolState fromState){
+''' + controller_method('resolveSymbol') + r'''
  }
 }
 public class Fixture : Api {
@@ -150,6 +159,10 @@ public class Fixture : Api {
   controller.processNext();Check(controller.evaluator.visits.Count==3 && controller.updates==0,"all skipped no repeated pass or redraw");
   controller=Make(2,0);controller.selectedStates[0]=null;controller.processNext();
   Check(controller.evaluator.visits.Count==1 && controller.nextIndex==0,"null state safe");
+  controller=Make(1,0);var unresolved=controller.selectedStates[0];unresolved.symbolName="";
+  unresolved.evaluationState.nextRetryTick=20;controller.processNext();
+  Check(unresolved.symbolName=="","skip resolution before retry");
+  now=20;controller.processNext();Check(unresolved.symbolName=="USDJPY","resolve when retry due");
   controller=Make(0);controller.processNext();Check(!controller.executing,"empty safe");
   controller=Make(2);controller.monitoring=false;controller.processNext();Check(controller.evaluator.visits.Count==0,"monitor paused");
   controller.monitoring=true;controller.executing=true;controller.processNext();Check(controller.evaluator.visits.Count==0,"reentry blocked");
@@ -174,9 +187,10 @@ public class Fixture : Api {
     def test_analysis_flag_lifetime(self):
         evaluator = (MONITOR / 'Evaluation/ZigZagElliotMonitorEvaluator.mqh').read_text(encoding='utf-8-sig')
         evaluate = method(evaluator, 'evaluate')
-        self.assertRegex(evaluate, r'fromResult.analysisAttempted = true;\s*this.evaluateAnalysis\(')
-        self.assertNotIn('analysisAttempted = false', method(evaluator, 'evaluateAnalysis'))
-        self.assertNotIn('fromResult.reset()', method(evaluator, 'evaluateAnalysis'))
+        runner = (MONITOR / 'Evaluation/ZigZagElliotMonitorAnalysisRunner.mqh').read_text(encoding='utf-8-sig')
+        self.assertRegex(evaluate, r'fromResult.analysisAttempted = true;\s*ZigZagElliotMonitorAnalysisRunner::evaluateAnalysis\(')
+        self.assertNotIn('analysisAttempted = false', method(runner, 'evaluateAnalysis'))
+        self.assertNotIn('fromResult.reset()', method(runner, 'evaluateAnalysis'))
         reset = method((MONITOR / 'ZigZagElliotMonitorTypes.mqh').read_text(encoding='utf-8-sig'), 'reset')
         self.assertIn('this.analysisAttempted = false;', reset)
 

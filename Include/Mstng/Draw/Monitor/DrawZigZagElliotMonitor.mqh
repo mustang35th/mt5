@@ -9,18 +9,18 @@
 
 #include <Arrays\ArrayObj.mqh>
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
+#include <Mstng\Draw\Monitor\DrawMonitorCells.mqh>
+#include <Mstng\Draw\Monitor\DrawMonitorHeader.mqh>
 #include <Mstng\Draw\Monitor\DrawMonitorObjectRegistry.mqh>
-#include <Mstng\Draw\Monitor\DrawZigZagElliotMonitorSortCombo.mqh>
+#include <Mstng\Draw\Monitor\DrawMonitorSummary.mqh>
+#include <Mstng\Draw\Monitor\MonitorDisplayOrder.mqh>
 #include <Mstng\Draw\Monitor\MonitorEntryFormatter.mqh>
-#include <Mstng\Draw\Monitor\MonitorStrengthFormatter.mqh>
-#include <Mstng\Draw\Monitor\MonitorTimeFormatter.mqh>
-#include <Mstng\Draw\Monitor\MonitorWaveFormatter.mqh>
+#include <Mstng\Draw\Monitor\MonitorRowStyle.mqh>
+#include <Mstng\Draw\Monitor\MonitorRowUpdateState.mqh>
 #include <Mstng\Draw\Monitor\ZigZagElliotMonitorLayout.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotEntryBackground.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliotMonitor\Scan\ZigZagElliotMonitorTarget.mqh>
-#include <Mstng\Indicator\ZigZagElliotMonitor\Selection\ZigZagElliotMonitorSort.mqh>
 
 /**
  * 選択した対象通貨のM1判定とチャート表示状況を、独立した固定パネルに表示する。
@@ -36,18 +36,12 @@ public:
         this.objectPrefix = "";
         this.initialized = false;
         this.registry.changed = false;
-        this.requestedFontSize = 10;
         this.previousRowCount = 0;
-        this.rowTargetBarTime = 0;
-        this.rowLayoutKey = "";
+        this.rowUpdates.reset();
         this.layout.layoutInputKey = "";
-        this.headerKey = "";
         this.registry.rowDrawFailed = false;
         this.mouseMoveOwned = false;
-        this.detailView = false;
-        this.targetMode = ZIGZAG_MONITOR_TARGET_GMO;
         this.gmoSymbols.setGmo();
-        this.sortOrder.reset();
     }
 
     /**
@@ -76,18 +70,8 @@ public:
         this.chartId = fromChartId;
         this.objectPrefix = fromPrefix;
         this.registry.initialize(fromChartId, fromPrefix);
-        this.titlePrefix = fromTerminalDisplayName;
-        StringTrimLeft(this.titlePrefix);
-        StringTrimRight(this.titlePrefix);
-        if (this.titlePrefix != "") {
-            this.titlePrefix = "【" + this.titlePrefix + "】 ";
-        }
-
-        this.requestedFontSize = (int)MathMax(6, MathMin(16, fromFontSize));
-        this.sortOrder.reset();
-        this.targetMode = ZIGZAG_MONITOR_TARGET_GMO;
+        this.header.initialize(this.registry, this.layout, fromChartId, fromPrefix, fromFontSize, fromTerminalDisplayName);
         this.initialized = true;
-        this.detailView = false;
         if (!this.enableMouseMove() || !this.registry.ensurePanel()) {
             this.destroy();
 
@@ -121,110 +105,25 @@ public:
         }
 
         this.registry.changed = false;
-        this.targetMode = fromTargetMode;
-        int indexes[];
-        int confirmedCount = 0;
-        int entryCount = 0;
-        int gmoCount = 0;
-        int stateCount = this.prepareIndexes(fromStates, indexes, confirmedCount, entryCount, gmoCount, fromProgress);
-        this.prepareLayout(stateCount);
-        this.drawPanelHeader(stateCount, fromMonitoring, fromAutoOpen);
-        this.removeHiddenChartButtons(fromStates, indexes);
+        this.header.targetMode = fromTargetMode;
+        MonitorDisplayOrder order;
+        order.prepare(fromStates, this.header.sortOrder, fromProgress.targetBarTime);
+        this.header.prepareLayout(order.stateCount);
+        this.header.drawPanelHeader(order.stateCount, fromMonitoring, fromAutoOpen);
+        this.removeHiddenChartButtons(fromStates, order.indexes);
 
-        this.drawChangedRows(fromStates, indexes, fromProgress, fromForceRows);
+        this.cells.configure(this.registry, this.layout, this.objectPrefix, this.header.detailView);
+        this.drawChangedRows(fromStates, order.indexes, fromProgress, fromForceRows);
 
         for (int i = this.layout.visibleRowCount; i < this.previousRowCount; i++) {
-            this.removeRow(i);
+            this.cells.removeRow(i);
         }
 
         this.previousRowCount = this.layout.visibleRowCount;
-        string emptyText = "";
-        if (stateCount == 0) {
-            emptyText = "監視対象がありません";
-        } else if (this.layout.visibleRowCount == 0) {
-            emptyText = "一覧表示にはチャートの高さが必要です";
-        }
-
-        if (emptyText != "") {
-            this.registry.drawLabel("Empty", this.layout.contentLeft, this.layout.rowsTop + 4, this.layout.contentWidth,
-                this.layout.bodyFontSize, clrSilver, emptyText, emptyText);
-        } else {
-            // 空文字のラベルは既定文字が表示されるため、通常表示では削除する。
-            this.registry.removeObject(this.objectPrefix + "Empty");
-        }
-
-        string summary = "対象M1 " + MonitorTimeFormatter::formatServerTime(fromProgress.targetBarTime)
-            + StringFormat(" SRV  ・ 判定済み %d / %d  ・ ENTRY %d",
-                fromProgress.completedCount, fromProgress.totalCount, fromProgress.entryCount);
-        string progressCounts = StringFormat("待機 %d  ・ 未確認 %d  ・ エラー %d  ・ 確認中 %d",
-            fromProgress.waitingCount, fromProgress.uncheckedCount,
-            fromProgress.errorCount, fromProgress.checkingCount);
-        string summaryTooltip = summary + "\n" + progressCounts
-            + "\n判定済みは、この対象M1の成立・不成立が確定した通貨数です。"
-            + StringFormat("\n起動・監視再開後の確認済み %d / %d", confirmedCount, stateCount)
-            + StringFormat("\n保持中のENTRY表示 %d（前回の対象足を含む）", entryCount);
-        if (this.layout.visibleRowCount < stateCount) {
-            summaryTooltip += StringFormat("\n一覧 %d / %d（高さ不足）", this.layout.visibleRowCount, stateCount);
-        }
-
-        string activityText = "確認前";
-        color activityColor = C'201,211,222';
-        if (!fromMonitoring) {
-            activityText = "監視停止";
-            activityColor = clrSilver;
-        } else if (fromProgress.activeSymbol != "") {
-            activityText = "確認中 " + fromProgress.activeSymbol;
-            activityColor = C'135,206,250';
-        } else if (fromProgress.lastSymbol != "") {
-            activityText = "直前 " + fromProgress.lastSymbol
-                + "（" + MonitorTimeFormatter::formatDuration(fromProgress.lastDurationMs) + "）";
-        }
-
-        if (fromMonitoring) {
-            if (fromProgress.totalCount == 0) {
-                activityText += "  ・ 監視対象なし";
-            } else if (fromProgress.checkingCount > 0 || fromProgress.uncheckedCount > 0) {
-                activityText += "  ・ 順次確認中";
-            } else if (fromProgress.waitingCount > 0 || fromProgress.errorCount > 0) {
-                activityText += "  ・ データ再確認待ち";
-            } else {
-                activityText += "  ・ 次のM1足待ち";
-            }
-        }
-
-        string activityTooltip = activityText + "\n" + progressCounts
-            + "\n直前の確認通貨：" + fromProgress.lastSymbol
-            + "\n直前の確認処理時間：" + MonitorTimeFormatter::formatDuration(fromProgress.lastDurationMs)
-            + "\n処理時間にはチャート表示処理を含めません。";
-        activityText += "  ・ " + progressCounts;
-        string openCountText = IntegerToString(fromOpenCount);
-        if (fromOpenCount < 0) {
-            openCountText = "不明";
-        }
-
-        string cycleText = "最終確認 " + MonitorTimeFormatter::formatJapanTime(fromLastEvaluationTime)
-            + StringFormat(" JST  ・ 表示 %s / %d枚", openCountText, fromMaxOpenCharts);
-        string cycleTooltip = cycleText + "\n最終確認：" + MonitorTimeFormatter::formatServerTime(fromLastEvaluationTime)
-            + " SRV\n最後に判定・データ確認を試みた時刻です。";
-        if (fromOpenCount < 0) {
-            cycleTooltip += "\n管理チャート枚数を参照できません。";
-        }
-
-        if (fromProgress.selectionMessage != "") {
-            cycleTooltip = fromProgress.selectionMessage + "\n" + cycleTooltip
-                + "\n表示優先度：H1親波P75未満 → P75以上 → 統計比較不能。"
-                + "\n同区分はspread/P50の小さい順、同点は直前表示通貨、最後は通貨名順。"
-                + "\n全期間の参考統計による表示順です。ENTRY条件・利益予測ではありません。";
-            cycleText = fromProgress.selectionMessage;
-        }
-
-        this.registry.drawLabel("Summary", this.layout.contentLeft, this.layout.footerTop, this.layout.contentWidth,
-            this.layout.bodyFontSize, C'201,211,222', summary, summaryTooltip);
-        this.registry.drawLabel("Activity", this.layout.contentLeft, this.layout.footerTop + 24, this.layout.contentWidth,
-            this.layout.bodyFontSize, activityColor, activityText, activityTooltip);
-        this.registry.drawLabel("Cycle", this.layout.contentLeft, this.layout.footerTop + 48, this.layout.contentWidth,
-            this.layout.bodyFontSize, C'153,167,184', cycleText, cycleTooltip);
-        this.drawSortControls();
+        DrawMonitorSummary::draw(this.registry, this.layout, this.objectPrefix, order.stateCount,
+            order.confirmedCount, order.entryCount, fromMonitoring, fromOpenCount, fromMaxOpenCharts,
+            fromLastEvaluationTime, fromProgress);
+        this.header.drawSortControls();
 
         return this.registry.changed;
     }
@@ -238,7 +137,7 @@ public:
     bool handleSortControlEvent(const int fromEventId, const long &fromLongParam,
             const double &fromDoubleParam, const string &fromStringParam, bool &fromSortChanged) {
         bool targetChanged = false;
-        ENUM_ZIGZAG_MONITOR_TARGET selectedTarget = this.targetMode;
+        ENUM_ZIGZAG_MONITOR_TARGET selectedTarget = this.header.targetMode;
 
         return this.handleControlEvent(fromEventId, fromLongParam, fromDoubleParam,
             fromStringParam, fromSortChanged, targetChanged, selectedTarget);
@@ -252,67 +151,8 @@ public:
     bool handleControlEvent(const int fromEventId, const long &fromLongParam,
             const double &fromDoubleParam, const string &fromStringParam, bool &fromSortChanged,
             bool &fromTargetChanged, ENUM_ZIGZAG_MONITOR_TARGET &fromSelectedTarget) {
-        fromSortChanged = false;
-        fromTargetChanged = false;
-        fromSelectedTarget = this.targetMode;
-        if (!this.initialized) {
-            return false;
-        }
-
-        bool sortSelectionChanged = false;
-        bool targetSelectionChanged = false;
-        bool sortHandled = false;
-        bool targetHandled = false;
-        int selectedColumn = this.sortOrder.getColumnIndex();
-        int selectedTarget = (int)this.targetMode;
-        if (this.targetCombo.isPopupOpen()) {
-            targetHandled = this.targetCombo.handleEvent(fromEventId, fromLongParam, fromDoubleParam,
-                fromStringParam, targetSelectionChanged, selectedTarget);
-            if (targetHandled) {
-                this.sortCombo.blockEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam);
-            } else {
-                sortHandled = this.sortCombo.handleEvent(fromEventId, fromLongParam, fromDoubleParam,
-                    fromStringParam, sortSelectionChanged, selectedColumn);
-            }
-        } else {
-            sortHandled = this.sortCombo.handleEvent(fromEventId, fromLongParam, fromDoubleParam,
-                fromStringParam, sortSelectionChanged, selectedColumn);
-            if (sortHandled) {
-                this.targetCombo.blockEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam);
-            } else {
-                targetHandled = this.targetCombo.handleEvent(fromEventId, fromLongParam, fromDoubleParam,
-                    fromStringParam, targetSelectionChanged, selectedTarget);
-            }
-        }
-
-        if (sortHandled && this.sortCombo.isPopupOpen()) {
-            this.targetCombo.closePopup();
-        } else if (targetHandled && this.targetCombo.isPopupOpen()) {
-            this.sortCombo.closePopup();
-        }
-
-        if (sortSelectionChanged && selectedColumn != this.sortOrder.getColumnIndex()) {
-            fromSortChanged = this.sortOrder.setColumn(selectedColumn);
-        }
-
-        ENUM_ZIGZAG_MONITOR_TARGET selectedMode = (ENUM_ZIGZAG_MONITOR_TARGET)selectedTarget;
-        if (targetSelectionChanged && ZigZagElliotMonitorTarget::isValid(selectedMode)
-                && selectedMode != this.targetMode) {
-            fromSelectedTarget = selectedMode;
-            fromTargetChanged = true;
-        }
-
-        if (sortHandled || targetHandled) {
-            return true;
-        }
-
-        if (fromEventId == CHARTEVENT_OBJECT_CLICK) {
-            fromSortChanged = this.handleSortClick(fromStringParam);
-
-            return fromSortChanged;
-        }
-
-        return false;
+        return this.header.handleControlEvent(fromEventId, fromLongParam, fromDoubleParam, fromStringParam,
+            fromSortChanged, fromTargetChanged, fromSelectedTarget);
     }
 
     /**
@@ -323,62 +163,14 @@ public:
      * @return ソート設定を切り替えた場合true。
      */
     bool handleSortClick(const string fromObjectName) {
-        if (!this.initialized) {
-            return false;
-        }
-
-        if (fromObjectName == this.objectPrefix + "EntryPriorityButton") {
-            ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
-            this.sortOrder.toggleEntryPriority();
-
-            return true;
-        }
-
-        if (fromObjectName == this.objectPrefix + "SortDirectionButton") {
-            ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
-            this.sortOrder.toggleDirection();
-
-            return true;
-        }
-
-        for (int i = 0; i < 8; i++) {
-            if (fromObjectName != this.objectPrefix + "SortHeader" + IntegerToString(i)) {
-                continue;
-            }
-
-            if (!this.sortOrder.selectColumn(i)) {
-                return false;
-            }
-
-            ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
-
-            return true;
-        }
-
-        return false;
+        return this.header.handleSortClick(fromObjectName);
     }
 
     /**
      * 表示切替だけを処理し、判定内訳で使用しない方向列を取り除く。
      */
     bool handleViewClick(const string fromObjectName) {
-        if (!this.initialized || fromObjectName != this.objectPrefix + "ViewButton") {
-            return false;
-        }
-
-        ObjectSetInteger(this.chartId, fromObjectName, OBJPROP_STATE, false);
-        this.detailView = !this.detailView;
-        this.headerKey = "";
-        if (this.detailView) {
-            for (int i = 11; i < 14; i++) {
-                this.registry.removeObject(this.objectPrefix + "Header" + IntegerToString(i));
-                for (int j = 0; j < this.previousRowCount; j++) {
-                    this.registry.removeObject(this.objectPrefix + "Row" + IntegerToString(j) + "Column" + IntegerToString(i));
-                }
-            }
-        }
-
-        return true;
+        return this.header.handleViewClick(fromObjectName, this.previousRowCount);
     }
 
     /**
@@ -405,20 +197,15 @@ public:
      * 自身の固有接頭辞に一致するオブジェクトだけを削除する。
      */
     void destroy() {
-        this.sortCombo.destroy();
-        this.targetCombo.destroy();
+        this.header.destroy();
         if (this.mouseMoveOwned) {
             ChartSetInteger(this.chartId, CHART_EVENT_MOUSE_MOVE, false);
             this.mouseMoveOwned = false;
         }
 
         this.registry.clear(this.initialized);
-        ArrayResize(this.rowSymbols, 0);
-        ArrayResize(this.rowActive, 0);
-        this.rowTargetBarTime = 0;
-        this.rowLayoutKey = "";
+        this.rowUpdates.reset();
         this.layout.layoutInputKey = "";
-        this.headerKey = "";
         this.previousRowCount = 0;
         this.initialized = false;
         this.objectPrefix = "";
@@ -428,14 +215,14 @@ private:
     /** 監視一覧の描画要素と差分設定。 */
     DrawMonitorObjectRegistry registry;
 
+    /** 通常表示と詳細表示のセル描画。 */
+    DrawMonitorCells cells;
+
     /** 描画先チャートID。 */
     long chartId;
 
     /** 他の描画と共有しないオブジェクト名接頭辞。 */
     string objectPrefix;
-
-    /** 端末表示名を設定したときにタイトルへ付ける「【端末名】 」。 */
-    string titlePrefix;
 
     /** initializeに成功している場合true。 */
     bool initialized;
@@ -443,44 +230,17 @@ private:
     /** GMO対象の印を付けるための共通定義。 */
     SymbolNameInfoAll gmoSymbols;
 
-    /** 画面更新と監視切替をまたいで保持する表示順。 */
-    ZigZagElliotMonitorSort sortOrder;
-
-    /** 並び順選択の標準コンボボックス。 */
-    DrawZigZagElliotMonitorSortCombo sortCombo;
-
-    /** 監視対象選択の標準コンボボックス。 */
-    DrawZigZagElliotMonitorSortCombo targetCombo;
-
-    /** 最後に描画した監視対象。 */
-    ENUM_ZIGZAG_MONITOR_TARGET targetMode;
-
-    /** 判定で使った値を1行に表示する場合true。 */
-    bool detailView;
+    /** 見出しと表示操作。 */
+    DrawMonitorHeader header;
 
     /** 2つの標準コンボに必要なマウス通知を自身が有効にした場合true。 */
     bool mouseMoveOwned;
 
-    /** 利用者が指定した基準フォントサイズ。 */
-    int requestedFontSize;
-
     /** 前回描画した行数。 */
     int previousRowCount;
 
-    /** 各可視行へ最後に描画した通貨名。並べ替えによる移動を検出する。 */
-    string rowSymbols[];
-
-    /** 各可視行へ最後に描画した確認中状態。 */
-    bool rowActive[];
-
-    /** 最後に行へ反映した対象M1時刻。 */
-    datetime rowTargetBarTime;
-
-    /** 最後に行へ反映した位置・幅・文字サイズ・表示モード・DPI。 */
-    string rowLayoutKey;
-
-    /** 最後に正常反映した見出しの配置・表示設定。 */
-    string headerKey;
+    /** 一覧の行ごとの再描画判定。 */
+    MonitorRowUpdateState rowUpdates;
 
     /** 一覧のレイアウトと前回計算時の入力。 */
     ZigZagElliotMonitorLayout layout;
@@ -506,348 +266,12 @@ private:
     }
 
     /**
-     * 有効な状態を集計し、参照番号だけを選択された表示順へ並べる。
-     */
-    int prepareIndexes(CArrayObj &fromStates, int &fromIndexes[], int &fromConfirmedCount,
-            int &fromEntryCount, int &fromGmoCount, const ZigZagElliotMonitorProgress &fromProgress) {
-        int totalCount = fromStates.Total();
-        if (ArrayResize(fromIndexes, totalCount) != totalCount) {
-            return 0;
-        }
-
-        int stateCount = 0;
-        for (int i = 0; i < totalCount; i++) {
-            ZigZagElliotMonitorSymbolState *state = fromStates.At(i);
-            if (state == NULL) {
-                continue;
-            }
-
-            fromIndexes[stateCount] = i;
-            stateCount++;
-            if (state.result.completed || state.baselineReady) {
-                fromConfirmedCount++;
-            }
-
-            if (state.result.status == ZIGZAG_MONITOR_ENTRY) {
-                fromEntryCount++;
-            }
-
-            if (this.isGmo(state.canonicalSymbolName)) {
-                fromGmoCount++;
-            }
-        }
-
-        for (int i = 1; i < stateCount; i++) {
-            int currentIndex = fromIndexes[i];
-            ZigZagElliotMonitorSymbolState *current = fromStates.At(currentIndex);
-            int j = i - 1;
-            while (j >= 0) {
-                ZigZagElliotMonitorSymbolState *previous = fromStates.At(fromIndexes[j]);
-                if (!this.sortOrder.comesBefore(*current, *previous, fromProgress.targetBarTime)) {
-                    break;
-                }
-
-                fromIndexes[j + 1] = fromIndexes[j];
-                j--;
-            }
-
-            fromIndexes[j + 1] = currentIndex;
-        }
-
-        return stateCount;
-    }
-
-    /**
-     * 配置を再計算したときは見出しも更新する。
-     */
-    void prepareLayout(const int fromStateCount) {
-        if (this.layout.updateLayout(this.chartId, fromStateCount, this.requestedFontSize, this.detailView)) {
-            this.headerKey = "";
-        }
-    }
-
-    /**
-     * 表の描画後に標準コンボを配置し、展開したリストを既存ラベルより前へ出す。
-     */
-    void drawSortControls() {
-        int gap = (int)MathMin(8, this.layout.contentWidth / 40);
-        int targetLabelWidth = (int)MathMin(this.layout.bodyFontSize * 8, this.layout.contentWidth / 4);
-        int targetComboWidth = (int)MathMax(0, MathMin(180, this.layout.contentWidth - targetLabelWidth - gap));
-        int targetComboLeft = this.layout.contentLeft + targetLabelWidth + gap;
-        int sortLeft = this.layout.contentLeft;
-        int sortWidth = this.layout.contentWidth;
-        if (this.layout.targetTop == this.layout.sortTop) {
-            sortLeft = targetComboLeft + targetComboWidth + 24;
-            sortWidth = (int)MathMax(0, this.layout.contentWidth - (sortLeft - this.layout.contentLeft));
-        }
-
-        int labelWidth = (int)MathMin(this.layout.bodyFontSize * 6, sortWidth / 5);
-        int orderWidth = (int)MathMax(1, MathMin(116, (sortWidth - labelWidth - gap * 2) / 3));
-        int comboWidth = (int)MathMax(0, MathMin(220, sortWidth - labelWidth - orderWidth - gap * 2));
-        int comboLeft = sortLeft + labelWidth + gap;
-        this.registry.drawLabel("TargetLabel", this.layout.contentLeft, this.layout.targetTop + 3, targetLabelWidth,
-            this.layout.bodyFontSize, C'201,211,222', "監視対象", "監視する通貨ペア範囲を選びます。並び順とENTRY優先は維持します。");
-        this.registry.drawLabel("SortLabel", sortLeft, this.layout.sortTop + 3, labelWidth,
-            this.layout.bodyFontSize, C'201,211,222', "並び順", "並び順を選択し、右のボタンで順序を切り替えます。");
-        this.drawButton("SortDirectionButton", comboLeft + comboWidth + gap, this.layout.sortTop,
-            orderWidth, this.getSortDirectionText(), C'42,75,116',
-            this.getSortTooltip(this.sortOrder.getColumnIndex()) + "\nクリックで順序を反転します。", 26);
-
-        bool comboChanged = false;
-        if (this.sortCombo.prepare(this.chartId, this.objectPrefix + "SortBox", comboLeft,
-                this.layout.sortTop, comboWidth, this.layout.bodyFontSize, this.sortOrder.getColumnIndex(), comboChanged,
-                false, true)) {
-            this.registry.removeObject(this.objectPrefix + "SortComboError");
-        } else {
-            this.registry.drawLabel("SortComboError", comboLeft, this.layout.sortTop + 3, comboWidth,
-                this.layout.bodyFontSize, clrOrange, "選択欄を表示できません",
-                "並び順の選択欄を作成できません。画面幅を広げるか、列見出しをクリックして並べ替えてください。");
-        }
-
-        if (comboChanged) {
-            this.registry.changed = true;
-        }
-
-        if (this.targetCombo.prepare(this.chartId, this.objectPrefix + "PairBox", targetComboLeft,
-                this.layout.targetTop, targetComboWidth, this.layout.bodyFontSize, (int)this.targetMode, comboChanged,
-                true, true)) {
-            this.registry.removeObject(this.objectPrefix + "TargetComboError");
-        } else {
-            this.registry.drawLabel("TargetComboError", targetComboLeft, this.layout.targetTop + 3, targetComboWidth,
-                this.layout.bodyFontSize, clrOrange, "選択欄を表示できません",
-                "監視対象の選択欄を作成できません。画面幅を広げて再確認してください。");
-        }
-
-        if (comboChanged) {
-            this.registry.changed = true;
-        }
-    }
-
-    /**
-     * ソート対象に応じた意味で現在の順序を表示する。
-     */
-    string getSortDirectionText() {
-        int columnIndex = this.sortOrder.getColumnIndex();
-        if (columnIndex == 0) {
-            if (this.sortOrder.isAscending()) {
-                return "A→Z";
-            }
-
-            return "Z→A";
-        }
-
-        if (columnIndex == 1) {
-            if (this.sortOrder.isAscending()) {
-                return "優先順";
-            }
-
-            return "逆順";
-        }
-
-        if (columnIndex == 5) {
-            if (this.sortOrder.isAscending()) {
-                return "古い順";
-            }
-
-            return "新しい順";
-        }
-
-        if (this.sortOrder.isAscending()) {
-            return "小さい順";
-        }
-
-        return "大きい順";
-    }
-
-    /**
-     * 配置・表示設定が変わった場合だけ背景・タイトル・操作ボタン・列見出しを更新する。
-     * 計測・描画に失敗した場合はキーを確定せず、次回に再試行する。
-     */
-    void drawPanelHeader(const int fromStateCount, const bool fromMonitoring, const bool fromAutoOpen) {
-        string key = this.layout.layoutInputKey + StringFormat("|%d|%d|%d|%d|%d|%d",
-            (int)this.targetMode, (int)fromMonitoring, (int)fromAutoOpen,
-            this.sortOrder.getColumnIndex(), (int)this.sortOrder.isAscending(),
-            (int)this.sortOrder.isEntryPriority());
-        if (this.headerKey == key) {
-            return;
-        }
-
-        bool previousFailure = this.registry.rowDrawFailed;
-        this.registry.rowDrawFailed = false;
-        this.registry.drawRectangle("Panel", this.layout.panelLeft, this.layout.panelTop, this.layout.panelWidth,
-            this.layout.panelHeight, C'12,15,20', C'65,74,88');
-
-        string title = this.titlePrefix + "通貨監視 " + ZigZagElliotMonitorTarget::getLabel(this.targetMode)
-            + StringFormat(" / 対象%d / M1", fromStateCount);
-
-        string monitorText = "監視：OFF";
-        color monitorColor = C'70,75,83';
-        if (fromMonitoring) {
-            monitorText = "監視：ON";
-            monitorColor = C'22,91,81';
-        }
-
-        string autoText = "自動表示：OFF";
-        color autoColor = C'70,75,83';
-        if (fromAutoOpen) {
-            autoText = "自動表示：ON";
-            autoColor = C'42,75,116';
-        }
-
-        string entryPriorityText = "ENTRY優先：OFF";
-        color entryPriorityColor = C'70,75,83';
-        if (this.sortOrder.isEntryPriority()) {
-            entryPriorityText = "ENTRY優先：ON";
-            entryPriorityColor = C'42,75,116';
-        }
-
-        this.registry.drawLabel("Title", this.layout.contentLeft, this.layout.panelTop + 11, this.layout.titleWidth,
-            this.layout.bodyFontSize + 2, clrWhiteSmoke, title, title + "\nM1新バーごとに現行M1条件のエントリー判定を監視します。");
-        string viewText = "監視一覧";
-        if (this.detailView) {
-            viewText = "判定内訳";
-        }
-
-        this.drawButton("ViewButton", this.layout.viewButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            viewText, C'42,75,116', "監視一覧と判定内訳を切り替えます。");
-        this.drawButton("MonitorButton", this.layout.monitorButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            monitorText, monitorColor, "監視のON/OFF。OFF中は最後の判定を保持します。");
-        this.drawButton("AutoButton", this.layout.autoButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            autoText, autoColor, "同じM1の全通貨確認後、ENTRY優先候補を1ペア自動表示します。ONへの切替は次の選定から反映します。");
-        this.drawButton("EntryPriorityButton", this.layout.entryPriorityButtonLeft, this.layout.buttonTop, this.layout.buttonWidth,
-            entryPriorityText, entryPriorityColor,
-            "ONは今回のM1で判定済みのENTRYを先頭にし、各グループ内を選択列で並べます。"
-                + "\nOFFは全通貨を選択列で並べます。前回M1のENTRYは優先しません。");
-        this.drawColumnHeaders();
-
-        if (!this.registry.rowDrawFailed && this.layout.layoutInputKey != "") {
-            this.headerKey = key;
-        } else {
-            this.headerKey = "";
-        }
-
-        this.registry.rowDrawFailed = previousFailure || this.registry.rowDrawFailed;
-    }
-
-    /**
-     * ソート対象の見出しをボタンにし、選択列の順序を矢印で表示する。
-     */
-    void drawColumnHeaders() {
-        string titles[14] = {"通貨ペア [G]", "判定", "D1", "長中期", "中短期", "直近成立時刻 JST", "表示結果", "操作", "波動 M5/M1", "H4", "H1", "M15", "M5", "M1"};
-        int count = ArraySize(titles);
-        if (this.detailView) {
-            count = 11;
-            titles[1] = "判定・理由";
-            titles[2] = "方向";
-            titles[5] = "SP (pips)";
-            titles[6] = "M1 ZigZag";
-            titles[9] = "GMMA T";
-            titles[10] = "GMMA C";
-        }
-
-        this.registry.drawRectangle("Header", this.layout.panelLeft + 1, this.layout.headerTop - 4,
-            (int)MathMax(1, this.layout.panelWidth - 2), 27, C'31,39,50', C'31,39,50');
-        this.registry.drawLabel("HeaderNo", this.layout.contentLeft, this.layout.headerTop, this.layout.rowNumberWidth - 5,
-            this.layout.bodyFontSize, C'179,193,210', "NO", "現在の表示順で上から付けた行番号です。");
-        for (int i = 0; i < count; i++) {
-            string labelSuffix = "Header" + IntegerToString(i);
-            string buttonSuffix = "SortHeader" + IntegerToString(i);
-            if (i == 0 || i == 1 || i == 3 || i == 4 || (!this.detailView && i == 5)) {
-                this.registry.removeObject(this.objectPrefix + labelSuffix);
-                string title = titles[i];
-                color background = C'31,39,50';
-                if (this.sortOrder.getColumnIndex() == i) {
-                    background = C'42,75,116';
-                    string directionMark = "▼ ";
-                    if (this.sortOrder.isAscending()) {
-                        directionMark = "▲ ";
-                    }
-
-                    title = directionMark + title;
-                }
-
-                this.drawButton(buttonSuffix, this.layout.columnLeft[i], this.layout.headerTop - 3,
-                    (int)MathMax(1, this.layout.columnWidth[i] - 5), title, background,
-                    this.getSortTooltip(i), 25);
-            } else {
-                this.registry.removeObject(this.objectPrefix + buttonSuffix);
-                string tooltip = titles[i];
-                if (this.detailView) {
-                    if (i == 2) {
-                        tooltip = "M1判定に採用した売買方向と補正時間足。";
-                    } else if (i == 5) {
-                        tooltip = "判定時のスプレッド（pips）。上限は3 pipsです。";
-                    } else if (i == 6) {
-                        tooltip = "M1の最新ZigZagポイントが追加途中かを確認します。";
-                    } else if (i == 9) {
-                        tooltip = "M1のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。";
-                    } else if (i == 10) {
-                        tooltip = "M1のGMMAクロス。BUYは＋2以上、SELLは−2以下です。";
-                    }
-                } else if (i == 2 || i >= 9) {
-                    tooltip += "：補正前の元分析の売買方向です。BUYは水色、SELLはピンクです。"
-                        + "\n補は、この足で方向補正が採用された印です。補正後の方向は行のツールチップで確認できます。"
-                        + "\n前回M1・確認中の値は灰色で表示します。";
-                }
-
-                this.registry.drawLabel(labelSuffix, this.layout.columnLeft[i], this.layout.headerTop,
-                    this.layout.columnWidth[i] - 5, this.layout.bodyFontSize, C'179,193,210', titles[i], tooltip);
-            }
-        }
-    }
-
-    /**
-     * 列ごとのソート基準と現在の選択状態を説明する。
-     */
-    string getSortTooltip(const int fromColumnIndex) {
-        string text = "通貨名で並べ替えます。初回選択はA→Zです。";
-        if (fromColumnIndex == 1) {
-            text = "判定状態で並べ替えます。初回選択は優先順です。"
-                + "\nENTRY→M1未達（買い準備・売り準備を含む）→確認済み→強弱未達→各種待機→エラーの順です。"
-                + "\n前回→未確認は昇降とも末尾固定です。同判定は通貨名A→Zです。"
-                + "\n確認済みは同一シグナルの確認で、ENTRY成立済みとは限りません。"
-                + "\n確認中は保存済みの判定状態を並べ替えに使います。";
-        } else if (fromColumnIndex == 3 || fromColumnIndex == 4) {
-            text = "現在M5の順位差で並べ替えます。初回選択は大きい順です。"
-                + "\n増減矢印はソートに使いません。未取得・前回M5の値は末尾にします。";
-        } else if (fromColumnIndex == 5) {
-            text = "直近成立時刻で並べ替えます。初回選択は新しい順です。"
-                + "\n成立記録がない通貨は末尾にします。";
-        }
-
-        if (this.sortOrder.getColumnIndex() == fromColumnIndex) {
-            string direction = "降順 ▼";
-            if (this.sortOrder.isAscending()) {
-                direction = "昇順 ▲";
-            }
-
-            text += "\n現在の選択：" + direction;
-        }
-
-        text += "\nクリックで選択し、同じ見出しを再クリックすると昇順・降順を切り替えます。";
-        if (this.sortOrder.isEntryPriority()) {
-            text += "\nENTRY優先ON：今回M1のENTRYを先頭にし、各グループ内をこの列で並べます。";
-        } else {
-            text += "\nENTRY優先OFF：全通貨をこの列で並べます。";
-        }
-
-        return text;
-    }
-
-    /**
      * 値変更・行移動・確認中の切替があった可視行だけ描画する。
      * 新しいM1・レイアウト変更時は全行を更新し、失敗行は次回再試行する。
      */
     void drawChangedRows(CArrayObj &fromStates, int &fromIndexes[],
             const ZigZagElliotMonitorProgress &fromProgress, const bool fromForceRows) {
-        string layoutKey = StringFormat("%d|%d|%d|%d|%d|%d", this.layout.panelLeft, this.layout.panelWidth,
-            this.layout.rowsTop, this.layout.rowHeight, this.layout.bodyFontSize, (int)this.detailView);
-        layoutKey += "|" + IntegerToString((int)TerminalInfoInteger(TERMINAL_SCREEN_DPI));
-        bool forceRows = fromForceRows || this.rowTargetBarTime != fromProgress.targetBarTime
-            || this.rowLayoutKey != layoutKey;
-        int previousCount = ArraySize(this.rowSymbols);
-        bool cacheReady = ArrayResize(this.rowSymbols, this.layout.visibleRowCount) == this.layout.visibleRowCount
-            && ArrayResize(this.rowActive, this.layout.visibleRowCount) == this.layout.visibleRowCount;
+        this.rowUpdates.begin(this.layout, this.header.detailView, fromProgress.targetBarTime, fromForceRows);
         for (int i = 0; i < this.layout.visibleRowCount; i++) {
             ZigZagElliotMonitorSymbolState *state = fromStates.At(fromIndexes[i]);
             if (state == NULL) {
@@ -857,22 +281,15 @@ private:
             bool active = fromProgress.activeSymbol != ""
                 && (fromProgress.activeSymbol == state.canonicalSymbolName
                     || fromProgress.activeSymbol == state.symbolName);
-            if (!forceRows && cacheReady && i < previousCount && !state.displayDirty
-                    && this.rowSymbols[i] == state.canonicalSymbolName && this.rowActive[i] == active) {
+            if (!this.rowUpdates.needsDraw(i, state.canonicalSymbolName, active, state.displayDirty)) {
                 continue;
             }
 
             this.registry.rowDrawFailed = false;
             this.drawRow(i, state, fromProgress);
             state.displayDirty = this.registry.rowDrawFailed;
-            if (cacheReady) {
-                this.rowSymbols[i] = state.canonicalSymbolName;
-                this.rowActive[i] = active;
-            }
+            this.rowUpdates.remember(i, state.canonicalSymbolName, active);
         }
-
-        this.rowTargetBarTime = fromProgress.targetBarTime;
-        this.rowLayoutKey = layoutKey;
     }
 
     /**
@@ -886,376 +303,36 @@ private:
 
         string rowPrefix = "Row" + IntegerToString(fromRowIndex);
         int rowTop = this.layout.rowsTop + fromRowIndex * this.layout.rowHeight;
-        color rowColor = C'12,15,20';
-        if (fromRowIndex % 2 != 0) {
-            rowColor = C'20,24,31';
-        }
-
-        string statusText = "待機";
-        color statusColor = clrGold;
-        if (fromState.result.status == ZIGZAG_MONITOR_ENTRY) {
-            statusText = "ENTRY";
-            statusColor = clrHotPink;
-            rowColor = C'45,23,35';
-            if (fromState.result.isBuy) {
-                statusColor = clrAqua;
-                rowColor = C'17,38,43';
-            }
-        } else if (fromState.result.status == ZIGZAG_MONITOR_NOT_MATCHED) {
-            statusText = "不成立";
-            statusColor = C'158,170,185';
-            if (fromState.result.preparationDirection > 0) {
-                statusColor = clrAqua;
-                rowColor = ZZE_BACKGROUND_BUY_PREPARING;
-            } else if (fromState.result.preparationDirection < 0) {
-                statusColor = clrHotPink;
-                rowColor = ZZE_BACKGROUND_SELL_PREPARING;
-            } else if (fromState.result.shortMessage == "M1未達") {
-                statusColor = clrOrange;
-            } else if (fromState.result.shortMessage == "確認済み") {
-                statusColor = C'201,211,222';
-            }
-        } else if (fromState.result.status == ZIGZAG_MONITOR_ERROR) {
-            statusText = "エラー";
-            statusColor = clrRed;
-        }
-
-        if (fromState.result.shortMessage != "") {
-            statusText = fromState.result.shortMessage;
-        }
-
-        if (this.detailView && fromState.result.details.reason != "") {
-            if (fromState.result.preparationDirection != 0) {
-                statusText += " / " + fromState.result.details.reason;
-            } else {
-                statusText = fromState.result.details.reason;
-            }
-        }
-
-        bool active = fromProgress.activeSymbol != ""
-            && (fromProgress.activeSymbol == fromState.canonicalSymbolName
-                || fromProgress.activeSymbol == fromState.symbolName);
-        if (active) {
-            statusText = "確認中";
-            statusColor = C'135,206,250';
-            rowColor = C'24,42,57';
-        } else if (fromState.result.evaluatedAtSrv == 0) {
-            statusText = "未確認";
-            statusColor = C'201,211,222';
-        } else if (fromState.lastAttemptBarTime != fromProgress.targetBarTime) {
-            statusText = "前回 " + statusText;
-            statusColor = C'119,132,148';
-            rowColor = C'12,15,20';
-            if (fromRowIndex % 2 != 0) {
-                rowColor = C'20,24,31';
-            }
-        }
+        MonitorRowStyle style;
+        style.resolve(fromRowIndex, fromState, fromProgress, this.header.detailView);
 
         string symbolText = fromState.canonicalSymbolName;
         if (this.isGmo(fromState.canonicalSymbolName)) {
             symbolText += " [G]";
         }
 
-        string tooltip = MonitorEntryFormatter::buildTooltip(fromState, fromProgress, this.detailView);
-        bool fresh = !active && fromProgress.targetBarTime > 0 && fromState.result.barTime == fromProgress.targetBarTime;
-        if (this.detailView && fresh && fromState.result.details.judgeStep > MTF3IN3_JUDGE_WAVE) {
+        string tooltip = MonitorEntryFormatter::buildTooltip(fromState, fromProgress, this.header.detailView);
+        bool fresh = !style.active && fromProgress.targetBarTime > 0 && fromState.result.barTime == fromProgress.targetBarTime;
+        if (this.header.detailView && fresh && fromState.result.details.judgeStep > MTF3IN3_JUDGE_WAVE) {
             string waveReason = "M5/M1 主波1・3・5";
-            statusText += " / " + waveReason;
+            style.statusText += " / " + waveReason;
             tooltip = waveReason + "\n" + tooltip;
         }
 
-        datetime currentM5BarTime = (datetime)((long)fromProgress.targetBarTime
-            - (long)fromProgress.targetBarTime % 300);
         this.registry.drawRectangle(rowPrefix + "Background", this.layout.panelLeft + 1, rowTop - 1,
-            (int)MathMax(1, this.layout.panelWidth - 2), this.layout.rowHeight, rowColor, rowColor);
+            (int)MathMax(1, this.layout.panelWidth - 2), this.layout.rowHeight, style.rowColor, style.rowColor);
         this.registry.drawLabel(rowPrefix + "No", this.layout.contentLeft, rowTop + 2, this.layout.rowNumberWidth - 5,
             this.layout.bodyFontSize, C'158,170,185', IntegerToString(fromRowIndex + 1), tooltip);
         this.registry.drawLabel(rowPrefix + "Column0", this.layout.columnLeft[0], rowTop + 2,
             this.layout.columnWidth[0] - 5, this.layout.bodyFontSize, clrWhiteSmoke, symbolText, tooltip);
         this.registry.drawLabel(rowPrefix + "Column1", this.layout.columnLeft[1], rowTop + 2,
-            this.layout.columnWidth[1] - 5, this.layout.bodyFontSize, statusColor, statusText, tooltip);
-        if (this.detailView) {
-            this.drawEntryDetailCells(rowPrefix, rowTop + 2, fromState.result, fresh, tooltip);
-        } else {
-            this.drawDirectionCells(rowPrefix, rowTop + 2, fromState, active, fromProgress.targetBarTime);
-            this.drawChartStatusCells(rowPrefix, rowTop + 2, fromState, tooltip);
-        }
-
-        this.drawWaveCell(rowPrefix, rowTop + 2, fromState, active, fromProgress.targetBarTime);
-        this.drawStrengthCell(rowPrefix, rowTop + 2, fromState, active, true, currentM5BarTime, this.detailView && !fresh);
-        this.drawStrengthCell(rowPrefix, rowTop + 2, fromState, active, false, currentM5BarTime, this.detailView && !fresh);
-        this.drawButton("Open" + fromState.canonicalSymbolName, this.layout.columnLeft[7], rowTop + 1,
+            this.layout.columnWidth[1] - 5, this.layout.bodyFontSize, style.statusColor, style.statusText, tooltip);
+        this.cells.draw(rowPrefix, rowTop + 2, fromState, style.active, fresh, fromProgress.targetBarTime, tooltip);
+        this.registry.drawButton("Open" + fromState.canonicalSymbolName, this.layout.columnLeft[7], rowTop + 1,
             (int)MathMax(1, this.layout.columnWidth[7] - 5), "表示", C'42,75,116',
             fromState.canonicalSymbolName + "のM1チャートを表示して前面へ移動します。"
                 + "\nエントリー成立・監視・自動表示のON/OFFに関係なく操作できます。",
-            this.layout.rowHeight - 3);
-    }
-
-    /**
-     * 監視一覧の直近成立時刻と直近のチャート表示結果を描画する。
-     */
-    void drawChartStatusCells(const string fromRowPrefix, const int fromTop,
-            ZigZagElliotMonitorSymbolState *fromState, const string fromTooltip) {
-        string chartText = fromState.chartStatus.getText();
-        if (chartText == "") {
-            chartText = "—";
-            if (fromState.lastEntryTime > 0 || fromState.result.status == ZIGZAG_MONITOR_ENTRY) {
-                chartText = "未表示";
-            }
-        }
-
-        color entryTimeColor = C'158,170,185';
-        if (fromState.lastEntryTime > 0) {
-            entryTimeColor = clrHotPink;
-            if (fromState.lastEntryIsBuy) {
-                entryTimeColor = clrAqua;
-            }
-        }
-
-        this.registry.drawLabel(fromRowPrefix + "Column5", this.layout.columnLeft[5], fromTop,
-            this.layout.columnWidth[5] - 5, this.layout.bodyFontSize, entryTimeColor,
-            MonitorTimeFormatter::formatJapanTime(fromState.lastEntryTime), fromTooltip);
-        this.registry.drawLabel(fromRowPrefix + "Column6", this.layout.columnLeft[6], fromTop,
-            this.layout.columnWidth[6] - 5, this.layout.bodyFontSize, C'201,211,222', chartText, fromTooltip);
-    }
-
-    /**
-     * 採用した方向と、戦略の評価が到達したM1条件の値を描画する。
-     */
-    void drawEntryDetailCells(const string fromRowPrefix, const int fromTop,
-            const ZigZagElliotMonitorResult &fromResult, const bool fromFresh, const string fromTooltip) {
-        string direction = "—";
-        color directionColor = C'119,132,148';
-        if (fromResult.waves.adopted) {
-            direction = "SELL";
-            if (fromResult.isBuy) {
-                direction = "BUY";
-            }
-
-            if (fromResult.waves.correctionTimeFrame != PERIOD_CURRENT) {
-                string correction = EnumToString(fromResult.waves.correctionTimeFrame);
-                StringReplace(correction, "PERIOD_", "");
-                direction += "（" + correction + "補正）";
-            }
-
-            if (fromFresh) {
-                directionColor = clrHotPink;
-                if (fromResult.isBuy) {
-                    directionColor = clrAqua;
-                }
-            }
-        }
-
-        this.registry.drawLabel(fromRowPrefix + "Column2", this.layout.columnLeft[2], fromTop,
-            this.layout.columnWidth[2] - 5, this.layout.bodyFontSize, directionColor, direction,
-            MonitorEntryFormatter::getDetailDirectionTooltip(fromResult.directions, direction) + "\n" + fromTooltip);
-
-        this.drawEntryValue(fromRowPrefix, 9, fromTop, fromFresh,
-            fromResult.details.gmmaTrendEvaluated(), fromResult.details.gmmaTrendMatched(),
-            MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaTrendCount),
-            "M1のGMMAトレンド。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
-        this.drawEntryValue(fromRowPrefix, 10, fromTop, fromFresh,
-            fromResult.details.gmmaCrossEvaluated(), fromResult.details.gmmaCrossMatched(),
-            MonitorStrengthFormatter::formatRankGap(fromResult.details.gmmaCrossCount),
-            "M1のGMMAクロス。BUYは＋2以上、SELLは−2以下です。", fromTooltip);
-
-        string zigZagText = "追加中";
-        if (fromResult.details.zigZagMatched()) {
-            zigZagText = "確定";
-        }
-
-        this.drawEntryValue(fromRowPrefix, 6, fromTop, fromFresh,
-            fromResult.details.zigZagEvaluated(), fromResult.details.zigZagMatched(), zigZagText,
-            "M1の最新ZigZagポイント", fromTooltip);
-        this.drawEntryValue(fromRowPrefix, 5, fromTop, fromFresh,
-            fromResult.details.spreadEvaluated(), fromResult.details.spreadMatched(),
-            DoubleToString(fromResult.details.spreadPips, 1), "判定時のスプレッド（上限3 pips）", fromTooltip);
-    }
-
-    /**
-     * 未評価をダッシュで示し、現在足で実際に評価して未達だった値を強調する。
-     */
-    void drawEntryValue(const string fromRowPrefix, const int fromColumn, const int fromTop,
-            const bool fromFresh, const bool fromEvaluated, const bool fromMatched, const string fromValue,
-            const string fromDescription, const string fromTooltip) {
-        string text = "—";
-        string detail = "未評価";
-        color valueColor = C'119,132,148';
-        if (fromEvaluated) {
-            text = fromValue;
-            detail = text;
-            if (fromFresh) {
-                valueColor = clrWhiteSmoke;
-                if (!fromMatched) {
-                    valueColor = clrOrange;
-                }
-            }
-        }
-
-        this.registry.drawLabel(fromRowPrefix + "Column" + IntegerToString(fromColumn), this.layout.columnLeft[fromColumn],
-            fromTop, this.layout.columnWidth[fromColumn] - 5, this.layout.bodyFontSize, valueColor, text,
-            fromDescription + "：" + detail + "\n" + fromTooltip);
-    }
-
-    /**
-     * 補正前のD1・H4・H1・M15・M5・M1方向を、成立状態と独立して表示する。
-     */
-    void drawDirectionCells(const string fromRowPrefix, const int fromTop,
-            ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
-        int directionColumns[6] = {2, 9, 10, 11, 12, 13};
-        ENUM_TIMEFRAMES timeFrames[6] = {PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5, PERIOD_M1};
-        bool fresh = !fromActive && fromCurrentM1BarTime > 0
-            && fromState.result.directions.targetM1BarTime == fromCurrentM1BarTime;
-        for (int i = 0; i < 6; i++) {
-            ZigZagElliotMonitorDirectionInfo directionInfo = fromState.result.directions.items[i];
-            bool available = fromState.result.directions.analyzed && directionInfo.available
-                && directionInfo.timeFrame == timeFrames[i];
-            string text = "—";
-            color directionColor = C'119,132,148';
-            if (available) {
-                text = "SELL";
-                if (directionInfo.isBuy) {
-                    text = "BUY";
-                }
-
-                if (directionInfo.corrected && directionInfo.adoptedAvailable
-                        && directionInfo.isBuy != directionInfo.adoptedIsBuy) {
-                    text += "補";
-                }
-
-                if (fresh) {
-                    directionColor = clrHotPink;
-                    if (directionInfo.isBuy) {
-                        directionColor = clrAqua;
-                    }
-                }
-            }
-
-            int columnIndex = directionColumns[i];
-            this.registry.drawLabel(fromRowPrefix + "Column" + IntegerToString(columnIndex),
-                this.layout.columnLeft[columnIndex], fromTop, this.layout.columnWidth[columnIndex] - 5,
-                this.layout.bodyFontSize, directionColor, text,
-                MonitorEntryFormatter::getDirectionTooltip(fromState, directionInfo, timeFrames[i], fromActive,
-                    fromCurrentM1BarTime));
-        }
-    }
-
-    /**
-     * M5・M1の採用波動を、各足の方向色で同じ論理列内へ表示する。
-     * 狭い列と未分析・未採用は単一セルにし、全文をツールチップへ残す。
-     */
-    void drawWaveCell(const string fromRowPrefix, const int fromTop,
-            ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const datetime fromCurrentM1BarTime) {
-        int cellWidth = (int)MathMax(0, this.layout.columnWidth[8] - 5);
-        string tooltip = MonitorWaveFormatter::getWaveTooltip(fromState, fromActive, fromCurrentM1BarTime);
-        string fullText = MonitorWaveFormatter::getWaveCellText(fromState.result.waves);
-        if (this.detailView && !fromState.result.waves.analyzed) {
-            fullText = "—";
-        }
-
-        bool fresh = !fromActive && fromCurrentM1BarTime > 0
-            && fromState.result.waves.targetM1BarTime == fromCurrentM1BarTime;
-        if (!fromState.result.waves.analyzed || !fromState.result.waves.adopted
-                || cellWidth < this.layout.bodyFontSize * 8) {
-            this.removeWaveParts(fromRowPrefix);
-            this.registry.drawLabel(fromRowPrefix + "Column8", this.layout.columnLeft[8], fromTop,
-                cellWidth, this.layout.bodyFontSize, C'119,132,148', fullText, tooltip);
-
-            return;
-        }
-
-        this.registry.removeObject(this.objectPrefix + fromRowPrefix + "Column8");
-        bool corrected = fromState.result.waves.correctionTimeFrame != PERIOD_CURRENT;
-        int correctionWidth = 0;
-        if (corrected) {
-            correctionWidth = this.layout.bodyFontSize * 2;
-        }
-
-        int separatorWidth = this.layout.bodyFontSize + 4;
-        int waveWidth = cellWidth - separatorWidth - correctionWidth;
-        int m5Width = waveWidth / 2;
-        int m1Width = waveWidth - m5Width;
-        int separatorLeft = this.layout.columnLeft[8] + m5Width;
-        int m1Left = separatorLeft + separatorWidth;
-        this.registry.drawLabel(fromRowPrefix + "Column8M5", this.layout.columnLeft[8], fromTop,
-            m5Width, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m5, fresh),
-            MonitorWaveFormatter::getWaveText(fromState.result.waves.m5), tooltip);
-        this.registry.drawLabel(fromRowPrefix + "Column8Separator", separatorLeft, fromTop,
-            separatorWidth, this.layout.bodyFontSize, C'119,132,148', "/", tooltip);
-        this.registry.drawLabel(fromRowPrefix + "Column8M1", m1Left, fromTop,
-            m1Width, this.layout.bodyFontSize, MonitorWaveFormatter::getWaveColor(fromState.result.waves.m1, fresh),
-            MonitorWaveFormatter::getWaveText(fromState.result.waves.m1), tooltip);
-        if (corrected) {
-            color correctionColor = C'119,132,148';
-            if (fresh) {
-                correctionColor = clrGold;
-            }
-
-            this.registry.drawLabel(fromRowPrefix + "Column8Correction", m1Left + m1Width, fromTop,
-                correctionWidth, this.layout.bodyFontSize, correctionColor, "補", tooltip);
-        } else {
-            this.registry.removeObject(this.objectPrefix + fromRowPrefix + "Column8Correction");
-        }
-    }
-
-    /**
-     * 順位差・判定方向の右に直近の変化時点の増減を別色で並べる。
-     * 文字幅を測って配置し、列幅を超える部分は省略して全文をツールチップへ残す。
-     */
-    void drawStrengthCell(const string fromRowPrefix, const int fromTop,
-            ZigZagElliotMonitorSymbolState *fromState, const bool fromActive,
-            const bool fromLongMedium, const datetime fromCurrentM5BarTime, const bool fromPreviousEvaluation) {
-        int columnIndex = 3;
-        if (!fromLongMedium) {
-            columnIndex = 4;
-        }
-
-        string suffix = fromRowPrefix + "Column" + IntegerToString(columnIndex);
-        int cellWidth = (int)MathMax(0, this.layout.columnWidth[columnIndex] - 5);
-        string text = MonitorStrengthFormatter::getStrengthText(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
-        string tooltip = MonitorStrengthFormatter::getStrengthTooltip(fromState.result.strength, fromState.canonicalSymbolName,
-            fromActive, fromLongMedium, fromCurrentM5BarTime);
-        string changeText = MonitorStrengthFormatter::getStrengthChangeText(fromState.result.strength, fromLongMedium);
-        bool showPullback = fromState.result.status == ZIGZAG_MONITOR_ENTRY;
-        if (this.detailView) {
-            showPullback = fromState.result.details.longMediumPullback && !fromPreviousEvaluation;
-        }
-
-        if (fromLongMedium && !fromActive && showPullback
-                && fromState.result.strength.targetM5BarTime == fromCurrentM5BarTime
-                && (this.detailView || fromState.result.strength.longMediumGapDirection.isM1LongMediumPullbackAllowed(fromState.result.isBuy))) {
-            tooltip = fromState.result.strength.longMediumGapDirection.getM1LongMediumPullbackText() + "\n" + tooltip;
-            if (this.detailView) {
-                changeText += "※";
-            }
-        }
-
-        int rankWidth = cellWidth;
-        int changeWidth = 0;
-        if (fromState.result.strength.hasRanks(fromLongMedium)) {
-            int measuredWidth = this.registry.measureTextWidth(text, this.layout.bodyFontSize);
-            if (measuredWidth >= 0) {
-                rankWidth = (int)MathMin(cellWidth, measuredWidth + 1);
-                changeWidth = cellWidth - rankWidth;
-            }
-        }
-
-        color rankColor = MonitorStrengthFormatter::getStrengthColor(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
-        color changeColor = MonitorStrengthFormatter::getStrengthChangeColor(fromState.result.strength, fromLongMedium, fromCurrentM5BarTime);
-        if (fromPreviousEvaluation) {
-            rankColor = C'119,132,148';
-            changeColor = C'119,132,148';
-        }
-
-        this.registry.drawLabel(suffix, this.layout.columnLeft[columnIndex], fromTop, rankWidth, this.layout.bodyFontSize, rankColor, text, tooltip);
-        if (changeWidth > 0) {
-            this.registry.drawLabel(suffix + "Delta", this.layout.columnLeft[columnIndex] + rankWidth,
-                fromTop, changeWidth, this.layout.bodyFontSize, changeColor, changeText, tooltip);
-        } else {
-            this.registry.removeObject(this.objectPrefix + suffix + "Delta");
-        }
+            this.layout.rowHeight - 3, this.layout.bodyFontSize);
     }
 
     /**
@@ -1268,16 +345,6 @@ private:
         }
 
         return symbolInfo.isTarget;
-    }
-
-    /**
-     * ボタンの表示だけを更新する。押下状態の解除はイベント処理側が行う。
-     */
-    void drawButton(const string fromSuffix, const int fromLeft, const int fromTop,
-            const int fromWidth, const string fromText, const color fromBackground, const string fromTooltip,
-            const int fromHeight = 27) {
-        this.registry.drawButton(fromSuffix, fromLeft, fromTop, fromWidth, fromText, fromBackground,
-            fromTooltip, fromHeight, this.layout.bodyFontSize);
     }
 
     /**
@@ -1306,39 +373,6 @@ private:
             if (!visible) {
                 this.registry.removeObject(buttonName);
             }
-        }
-    }
-
-    /**
-     * 単一セルへの切替えや行削除時に、分割表示の波動ラベルを消去する。
-     *
-     * @param fromRowPrefix 固有接頭辞を含まない行名。
-     */
-    void removeWaveParts(const string fromRowPrefix) {
-        string wavePrefix = this.objectPrefix + fromRowPrefix + "Column8";
-        this.registry.removeObject(wavePrefix + "M5");
-        this.registry.removeObject(wavePrefix + "Separator");
-        this.registry.removeObject(wavePrefix + "M1");
-        this.registry.removeObject(wavePrefix + "Correction");
-    }
-
-    /**
-     * 表示範囲から外れた行のオブジェクトだけを削除する。
-     */
-    void removeRow(const int fromRowIndex) {
-        string rowPrefix = this.objectPrefix + "Row" + IntegerToString(fromRowIndex);
-        this.registry.removeObject(rowPrefix + "Background");
-        this.registry.removeObject(rowPrefix + "No");
-        for (int i = 0; i < 7; i++) {
-            this.registry.removeObject(rowPrefix + "Column" + IntegerToString(i));
-        }
-
-        this.registry.removeObject(rowPrefix + "Column8");
-        this.registry.removeObject(rowPrefix + "Column3Delta");
-        this.registry.removeObject(rowPrefix + "Column4Delta");
-        this.removeWaveParts("Row" + IntegerToString(fromRowIndex));
-        for (int i = 9; i < 14; i++) {
-            this.registry.removeObject(rowPrefix + "Column" + IntegerToString(i));
         }
     }
 
