@@ -64,6 +64,7 @@ SQLite
 |---|---|
 | `ZigZagElliotH1ObservationAll.mq5` | 入力値、MT5イベント、状態パネルの生成と破棄 |
 | `H1ElliotObservationAllController` | 28通貨の巡回、事前分析・保存・状態更新の実行順序 |
+| [ObservationCycleController](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationCycleController.mqh) | 巡回開始時の実行元と書込権の確認、TESTER保存開始時の再巡回判定、保存前の実行元再確認 |
 | [ObservationControllerLifecycle](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationControllerLifecycle.mqh) | 通貨一覧・分析ハンドルの生成と解放、LIVEタイマーの開始と停止 |
 | [ObservationSymbolProcessor](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSymbolProcessor.mqh) | 通貨ごとの初回準備、待機・事前分析・保存対象分析の選択 |
 | [ObservationTesterPreflight](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationTesterPreflight.mqh) | TESTERの通貨別事前分析の要否と同一足での再試行制御 |
@@ -74,8 +75,12 @@ SQLite
 | [ObservationTesterSaveGate](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh) / [ObservationTesterProgress](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationTesterProgress.mqh) | TESTERの保存開始判定とM5の進捗通知 |
 | [ObservationRunSettings](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationRunSettings.mqh) / [ObservationRunBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh) | 起動設定とRun情報の生成 |
 | [ObservationDatabaseSession](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh) | 実行元確認、Writer排他、DB接続と再接続 |
-| [ObservationSnapshotBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotBuilder.mqh) | 通貨別の分析領域、気配と基準足の確認、保存用データの固定 |
-| [ObservationSnapshotWriter](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh) / [ObservationCorrectionWriter](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationCorrectionWriter.mqh) | 通常観測のFIFO保存と、M5補正専用の照合・再試行 |
+| [ObservationCaptureController](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationCaptureController.mqh) | 通貨別の事前分析・通常観測、足変更時の処理の振り分け、FIFO登録成功後の取得状態更新 |
+| [ObservationSnapshotBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotBuilder.mqh) | 通貨別の分析領域、基準足の確認、通常観測と補正の保存用データの固定 |
+| [M5ObservationQuoteGuard](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/M5ObservationQuoteGuard.mqh) | M5の分析と保存で共有する気配の取得、無効な気配と足切替の区別 |
+| [M5ObservationCaptureMetricsBuilder](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/M5ObservationCaptureMetricsBuilder.mqh) | M5の分析時間・試行回数と取得時間の記録。補正・FIFO・DBの待ち時間は含めない |
+| [ObservationSnapshotWriter](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh) | 通常観測をFIFO順に保存。失敗時は先頭を維持してDB再接続を予約し、成功後は通貨別の保存状態を更新して補正を引き渡す |
+| [ObservationCorrectionWriter](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationCorrectionWriter.mqh) | M5補正の元観測を照合。不一致ならその補正を見送り、読込失敗なら再照合する。照合後の保存失敗時は補正保存だけを再試行する |
 | [ObservationLogFormat](../../../Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationLogFormat.mqh) | 観測基準足とログ日時の表記 |
 | `ElliotHistoryPreparation` | 通貨別の履歴取得、同期・最低本数の確認、再確認間隔の管理。M5観測・H1 EAと共用 |
 | `ZigZagElliotAnalysisProfile` | 分析パラメーターと固定時間足順序の正本 |

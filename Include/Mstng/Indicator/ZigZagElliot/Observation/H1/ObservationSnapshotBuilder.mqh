@@ -15,6 +15,9 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\M5ObservationCaptureMetricsBuilder.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\M5ObservationQuoteGuard.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationBarBoundary.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationSymbolState.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationCycleTiming.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -84,7 +87,7 @@ public:
     H1ElliotObservationQueueItem *build(
         const int fromIndex,
         const bool fromDiscard,
-        const datetime targetH1BarTime,
+        const datetime targetAnchorBarTime,
         const ZigZagElliotAlertRunEntity &fromRun,
         H1ElliotObservationAllStatus &fromStatus,
         bool &boundaryChanged,
@@ -93,15 +96,10 @@ public:
         boundaryChanged = false;
         currentBarTime = 0;
         string symbolName = this.symbols.symbolNames[fromIndex];
-        datetime beforeH1BarTime = iTime(
-            symbolName,
-            this.observationProfile.getAnchorTimeFrame(),
-            0
-        );
 
-        if (beforeH1BarTime != targetH1BarTime) {
+        if (ObservationBarBoundary::hasChanged(symbolName, this.observationProfile.getAnchorTimeFrame(),
+                targetAnchorBarTime, currentBarTime)) {
             boundaryChanged = true;
-            currentBarTime = beforeH1BarTime;
 
             return NULL;
         }
@@ -123,7 +121,7 @@ public:
 
         MqlTick quoteTick;
         ulong analysisElapsed = 0;
-        if (!this.analyze(fromIndex, fromDiscard, symbolName, targetH1BarTime, elliotAll,
+        if (!this.analyze(fromIndex, fromDiscard, symbolName, targetAnchorBarTime, elliotAll,
                 quoteTick, analysisElapsed, boundaryChanged, currentBarTime)) {
             return NULL;
         }
@@ -131,9 +129,9 @@ public:
         if (fromDiscard) {
             delete elliotAll;
             this.symbols.analysisReadyFlags[fromIndex] = true;
-            this.symbols.testerPreflightH1BarTimes[fromIndex] =
-                targetH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+            this.symbols.testerPreflightAnchorBarTimes[fromIndex] =
+                targetAnchorBarTime;
+            this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
             this.symbols.symbolRetryCounts[fromIndex] = 0;
             this.symbols.setSymbolStatus(
                 fromIndex,
@@ -144,7 +142,7 @@ public:
             return NULL;
         }
 
-        return this.freezeSnapshot(fromIndex, symbolName, targetH1BarTime, elliotAll, quoteTick,
+        return this.freezeSnapshot(fromIndex, symbolName, targetAnchorBarTime, elliotAll, quoteTick,
             analysisElapsed, fromRun, fromStatus, boundaryChanged, currentBarTime);
     }
 
@@ -259,7 +257,7 @@ private:
         const int fromIndex,
         const bool fromDiscard,
         const string symbolName,
-        const datetime targetH1BarTime,
+        const datetime targetAnchorBarTime,
         ElliotAll *elliotAll,
         MqlTick &quoteTick,
         ulong &analysisElapsed,
@@ -268,32 +266,15 @@ private:
     ) {
         ZeroMemory(quoteTick);
 
-        if (this.observationProfile.isM5()) {
-            if (!SymbolInfoTick(symbolName, quoteTick)
-                    || !MathIsValidNumber(quoteTick.bid)
-                    || !MathIsValidNumber(quoteTick.ask)
-                    || quoteTick.bid <= 0.0 || quoteTick.ask < quoteTick.bid) {
-                delete elliotAll;
+        if (this.observationProfile.isM5() && !M5ObservationQuoteGuard::readQuote(
+                symbolName, targetAnchorBarTime, quoteTick, boundaryChanged, currentBarTime)) {
+            delete elliotAll;
+            if (!boundaryChanged) {
                 this.symbols.symbolRetryCounts[fromIndex]++;
                 this.symbols.setSymbolStatus(fromIndex, "RETRY", "有効な同一気配を取得待ち");
-
-                return false;
             }
 
-            // 気配取得で基準系列が更新された場合も、前バーへ付け替えない。
-            datetime quoteBarTime = iTime(symbolName, PERIOD_M5, 0);
-            long quoteServerTime = quoteTick.time;
-            if (quoteTick.time_msc > 0) {
-                quoteServerTime = quoteTick.time_msc / 1000;
-            }
-            if (quoteBarTime != targetH1BarTime
-                    || quoteServerTime >= targetH1BarTime + PeriodSeconds(PERIOD_M5)) {
-                delete elliotAll;
-                boundaryChanged = true;
-                currentBarTime = quoteBarTime;
-
-                return false;
-            }
+            return false;
         }
 
         ulong analysisStartedTick = GetTickCount64();
@@ -310,17 +291,10 @@ private:
         }
         analysisElapsed = GetTickCount64() - analysisStartedTick;
 
-        datetime afterH1BarTime = iTime(
-            symbolName,
-            this.observationProfile.getAnchorTimeFrame(),
-            0
-        );
-
-        if (afterH1BarTime != targetH1BarTime) {
+        if (ObservationBarBoundary::hasChanged(symbolName, this.observationProfile.getAnchorTimeFrame(),
+                targetAnchorBarTime, currentBarTime)) {
             delete elliotAll;
-
             boundaryChanged = true;
-            currentBarTime = afterH1BarTime;
 
             return false;
         }
@@ -348,7 +322,7 @@ private:
     H1ElliotObservationQueueItem *freezeSnapshot(
         const int fromIndex,
         const string symbolName,
-        const datetime targetH1BarTime,
+        const datetime targetAnchorBarTime,
         ElliotAll *elliotAll,
         const MqlTick &quoteTick,
         const ulong analysisElapsed,
@@ -381,17 +355,15 @@ private:
         bool isBuilt = false;
         if (this.observationProfile.isM5()) {
             ZigZagElliotObservationCaptureMetricsEntity captureMetrics;
-            ZeroMemory(captureMetrics);
-            captureMetrics.hasAnalysisElapsedMs = true;
-            captureMetrics.analysisElapsedMs = (long)analysisElapsed;
-            captureMetrics.hasAnalysisAttemptCount = true;
-            captureMetrics.analysisAttemptCount = this.symbols.captureAnalysisAttempts[fromIndex];
+            M5ObservationCaptureMetricsBuilder::prepare(
+                analysisElapsed, this.symbols.captureAnalysisAttempts[fromIndex], captureMetrics
+            );
 
             ulong snapshotStart = GetMicrosecondCount();
             isBuilt = ZigZagElliotObservationSnapshotBuilder::build(
                 elliotAll,
                 snapshotRun,
-                targetH1BarTime,
+                targetAnchorBarTime,
                 queueItem.snapshot,
                 this.observationProfile,
                 quoteTick,
@@ -402,7 +374,7 @@ private:
             isBuilt = ZigZagElliotObservationSnapshotBuilder::build(
                 elliotAll,
                 snapshotRun,
-                targetH1BarTime,
+                targetAnchorBarTime,
                 queueItem.snapshot
             );
         }
@@ -422,25 +394,20 @@ private:
 
         if (this.observationProfile.isM5()) {
             // Builder完了までを計測し、FIFO・DB待ち時間は含めない。
-            datetime finalBarTime = iTime(symbolName, PERIOD_M5, 0);
-            if (finalBarTime != targetH1BarTime) {
+            if (ObservationBarBoundary::hasChanged(symbolName, PERIOD_M5, targetAnchorBarTime, currentBarTime)) {
                 delete elliotAll;
                 delete queueItem;
                 boundaryChanged = true;
-                currentBarTime = finalBarTime;
 
                 return NULL;
             }
 
-            long captureMarketTime = (long)TimeCurrent();
-            ulong captureFinishedTick = GetTickCount64();
-            queueItem.snapshot.captureMetrics.hasCaptureMarketTime =
-                captureMarketTime > 0;
-            queueItem.snapshot.captureMetrics.captureMarketTime = captureMarketTime;
-            queueItem.snapshot.captureMetrics.hasCaptureElapsedMs =
-                this.symbols.captureTargetBarTimes[fromIndex] == targetH1BarTime;
-            queueItem.snapshot.captureMetrics.captureElapsedMs =
-                (long)(captureFinishedTick - this.symbols.captureDetectedTicks[fromIndex]);
+            M5ObservationCaptureMetricsBuilder::complete(
+                targetAnchorBarTime,
+                this.symbols.captureTargetBarTimes[fromIndex],
+                this.symbols.captureDetectedTicks[fromIndex],
+                queueItem.snapshot.captureMetrics
+            );
         }
 
         // 通常観測と取得品質を先に固定し、補正の遅延で通常観測を捨てない。
@@ -456,7 +423,7 @@ private:
 
         this.recycleAnalysis(fromIndex, elliotAll);
         queueItem.symbolName = symbolName;
-        queueItem.anchorBarTime = targetH1BarTime;
+        queueItem.anchorBarTime = targetAnchorBarTime;
 
         return queueItem;
     }

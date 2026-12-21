@@ -278,7 +278,9 @@ M5専用SQLite
 | 取得品質 | M5の追加Entity／DAOとして分離。H1には保存を要求しない |
 | 状態表示 | 表示責務を収集・判定・ハンドル管理から分離する |
 
-既存H1 Controllerと状態表示クラスのpublic名は互換性のため維持する。関係のないEA・Listのリファクタリングは行わない。
+H1・M5共通の収集処理では、観測の基準足を `AnchorBar` と呼ぶ。`currentAnchorBarTimes` は通貨別の現在足、`currentBatchAnchorBarTime` は全通貨の集計対象足の開始時刻を表す。状態メッセージの基準足名は起動時のProfileから決める。
+
+互換性のため、既存のH1 Controllerと表示用クラスの公開名は維持する。表示用の `currentH1JapanTime` と `symbolCurrentH1Times` は、M5収集時にはそれぞれ集計対象のM5開始時刻（JST）と通貨別のM5開始時刻（サーバー時刻）を示す。関係のないEA・Listのリファクタリングは行わない。
 
 観測Profileは起動時に選択して固定し、収集制御・Builder・保存検証・Hash生成が同じ定義を参照する。H1とM5の同時稼働で設定が入れ替わらないよう、共有グローバル値によるモード切り替えは行わない。
 

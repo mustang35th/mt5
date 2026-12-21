@@ -18,6 +18,20 @@
 class ObservationBarBoundary {
 public:
     /**
+     * 分析前後やSnapshot固定後に基準足を読み直す。取得不能の0も従来どおり変更として返す。
+     */
+    static bool hasChanged(const string fromSymbol, const ENUM_TIMEFRAMES fromFrame,
+            const datetime fromTargetBar, datetime &currentBarTime) {
+        datetime actualBarTime = iTime(fromSymbol, fromFrame, 0);
+        if (actualBarTime == fromTargetBar) {
+            return false;
+        }
+
+        currentBarTime = actualBarTime;
+
+        return true;
+    }
+    /**
      * 収集元の設定と通貨状態を参照する。参照先の所有権は移さない。
      */
     void configure(
@@ -64,28 +78,28 @@ public:
     }
 
     /**
-     * 新しいH1境界を通貨状態へ反映する。
+     * 新しい基準足への切替を通貨状態へ反映する。
      *
      * 前の分析待ちが残っている場合は復元不能な欠損として記録し、現在足を
      * 新しい分析対象にする。
      *
      * @param fromIndex 対象通貨インデックス
-     * @param fromCurrentH1BarTime 新しいH1バー開始時刻
+     * @param fromCurrentAnchorBarTime 新しい基準足の開始時刻
      * @param fromCountGaps 前区間を通常の欠損として集計する場合true
      */
     void handleNewBoundary(
         const int fromIndex,
-        const datetime fromCurrentH1BarTime,
+        const datetime fromCurrentAnchorBarTime,
         const bool fromCountGaps
     ) {
         datetime previousBarTime =
-            this.symbols.lastDetectedH1BarTimes[fromIndex];
+            this.symbols.lastDetectedAnchorBarTimes[fromIndex];
         datetime pendingBarTime =
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex];
-        int skippedBarCount = this.countSkippedH1Bars(
+            this.symbols.pendingAnalysisAnchorBarTimes[fromIndex];
+        int skippedBarCount = this.countSkippedAnchorBars(
             this.symbols.symbolNames[fromIndex],
             previousBarTime,
-            fromCurrentH1BarTime
+            fromCurrentAnchorBarTime
         );
 
         if (fromCountGaps && skippedBarCount > 0) {
@@ -97,13 +111,13 @@ public:
                     ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
                     this.symbols.symbolNames[fromIndex],
                     ObservationLogFormat::formatDateTime(previousBarTime),
-                    ObservationLogFormat::formatDateTime(fromCurrentH1BarTime),
+                    ObservationLogFormat::formatDateTime(fromCurrentAnchorBarTime),
                     skippedBarCount
                 )
             );
         }
 
-        if (fromCountGaps && pendingBarTime > 0 && pendingBarTime < fromCurrentH1BarTime) {
+        if (fromCountGaps && pendingBarTime > 0 && pendingBarTime < fromCurrentAnchorBarTime) {
             this.totalGapCount++;
             this.logger.error(
                 __FUNCTION__,
@@ -112,100 +126,100 @@ public:
                     ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()),
                     this.symbols.symbolNames[fromIndex],
                     ObservationLogFormat::formatDateTime(pendingBarTime),
-                    ObservationLogFormat::formatDateTime(fromCurrentH1BarTime)
+                    ObservationLogFormat::formatDateTime(fromCurrentAnchorBarTime)
                 )
             );
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "GAP",
-                "前H1の分析が完了せず欠損"
+                "前" + this.symbols.anchorTimeFrameText + "の分析が完了せず欠損"
             );
         }
 
-        this.observeCaptureBoundary(fromIndex, fromCurrentH1BarTime);
-        this.symbols.lastDetectedH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = fromCurrentH1BarTime;
+        this.observeCaptureBoundary(fromIndex, fromCurrentAnchorBarTime);
+        this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromCurrentAnchorBarTime;
+        this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = fromCurrentAnchorBarTime;
         this.symbols.symbolRetryCounts[fromIndex] = 0;
     }
 
     /**
-     * TESTER事前分析中のH1境界変化を欠損にせず現在足へ追従する。
+     * TESTER事前分析中の基準足の境界変化を欠損にせず現在足へ追従する。
      *
      * @param fromIndex 対象通貨インデックス
-     * @param fromCurrentH1BarTime 現在H1バー開始時刻
+     * @param fromCurrentAnchorBarTime 現在の基準足の開始時刻
      */
     void handleTesterPreflightBoundaryChanged(
         const int fromIndex,
-        const datetime fromCurrentH1BarTime
+        const datetime fromCurrentAnchorBarTime
     ) {
-        this.observeCaptureBoundary(fromIndex, fromCurrentH1BarTime);
+        this.observeCaptureBoundary(fromIndex, fromCurrentAnchorBarTime);
         this.symbols.analysisReadyFlags[fromIndex] = false;
-        this.symbols.lastDetectedH1BarTimes[fromIndex] =
-            fromCurrentH1BarTime;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
-        this.symbols.currentH1BarTimes[fromIndex] =
-            fromCurrentH1BarTime;
+        this.symbols.lastDetectedAnchorBarTimes[fromIndex] =
+            fromCurrentAnchorBarTime;
+        this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
+        this.symbols.currentAnchorBarTimes[fromIndex] =
+            fromCurrentAnchorBarTime;
         this.symbols.symbolRetryCounts[fromIndex]++;
 
-        if (fromCurrentH1BarTime > 0) {
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
+        if (fromCurrentAnchorBarTime > 0) {
+            this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] =
+                fromCurrentAnchorBarTime;
         }
 
-        if (fromCurrentH1BarTime > this.symbols.currentBatchH1BarTime) {
-            this.symbols.currentBatchH1BarTime = fromCurrentH1BarTime;
+        if (fromCurrentAnchorBarTime > this.symbols.currentBatchAnchorBarTime) {
+            this.symbols.currentBatchAnchorBarTime = fromCurrentAnchorBarTime;
         }
         this.symbols.setSymbolStatus(
             fromIndex,
             "WAIT",
-            "H1境界更新後にTESTER事前分析を再試行"
+            this.symbols.anchorTimeFrameText + "境界更新後にTESTER事前分析を再試行"
         );
     }
 
     /**
-     * 分析前後にH1境界が変化した場合、旧対象を欠損として現在足へ進める。
+     * 分析前後に基準足の境界が変化した場合、旧対象を欠損として現在足へ進める。
      *
      * @param fromIndex 対象通貨インデックス
-     * @param fromTargetH1BarTime 旧分析対象H1バー開始時刻
-     * @param fromCurrentH1BarTime 現在のH1バー開始時刻
+     * @param fromTargetAnchorBarTime 旧分析対象の基準足の開始時刻
+     * @param fromCurrentAnchorBarTime 現在の基準足の開始時刻
      */
     void handleBoundaryChangedDuringAnalysis(
         const int fromIndex,
-        const datetime fromTargetH1BarTime,
-        const datetime fromCurrentH1BarTime
+        const datetime fromTargetAnchorBarTime,
+        const datetime fromCurrentAnchorBarTime
     ) {
         if (this.observationProfile.isM5() && this.testerWithoutSaveWindow
-                && this.symbols.lastCapturedH1BarTimes[fromIndex] <= 0
-                && fromCurrentH1BarTime > fromTargetH1BarTime) {
-            this.handleTesterPreflightBoundaryChanged(fromIndex, fromCurrentH1BarTime);
+                && this.symbols.lastCapturedAnchorBarTimes[fromIndex] <= 0
+                && fromCurrentAnchorBarTime > fromTargetAnchorBarTime) {
+            this.handleTesterPreflightBoundaryChanged(fromIndex, fromCurrentAnchorBarTime);
             // 移行先ではまだ解析していないので、次イベントの初回試行を許可する。
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromTargetH1BarTime;
+            this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromTargetAnchorBarTime;
 
             return;
         }
 
-        if (fromCurrentH1BarTime > fromTargetH1BarTime) {
+        if (fromCurrentAnchorBarTime > fromTargetAnchorBarTime) {
             this.totalGapCount++;
             if (this.observationProfile.isM5()) {
-                this.totalGapCount += this.countSkippedH1Bars(
-                    this.symbols.symbolNames[fromIndex], fromTargetH1BarTime, fromCurrentH1BarTime
+                this.totalGapCount += this.countSkippedAnchorBars(
+                    this.symbols.symbolNames[fromIndex], fromTargetAnchorBarTime, fromCurrentAnchorBarTime
                 );
-                this.observeCaptureBoundary(fromIndex, fromCurrentH1BarTime);
+                this.observeCaptureBoundary(fromIndex, fromCurrentAnchorBarTime);
             }
 
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            this.symbols.currentH1BarTimes[fromIndex] = fromCurrentH1BarTime;
+            this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromCurrentAnchorBarTime;
+            this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] =
+                fromCurrentAnchorBarTime;
+            this.symbols.currentAnchorBarTimes[fromIndex] = fromCurrentAnchorBarTime;
 
-            if (fromCurrentH1BarTime > this.symbols.currentBatchH1BarTime) {
-                this.symbols.currentBatchH1BarTime = fromCurrentH1BarTime;
+            if (fromCurrentAnchorBarTime > this.symbols.currentBatchAnchorBarTime) {
+                this.symbols.currentBatchAnchorBarTime = fromCurrentAnchorBarTime;
             }
 
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "GAP",
-                "分析中にH1境界が変化"
+                "分析中に" + this.symbols.anchorTimeFrameText + "境界が変化"
             );
 
             return;
@@ -215,7 +229,7 @@ public:
         this.symbols.setSymbolStatus(
             fromIndex,
             "RETRY",
-            "H1時刻の再確認待ち"
+            this.symbols.anchorTimeFrameText + "時刻の再確認待ち"
         );
     }
 
@@ -236,16 +250,16 @@ private:
     int totalGapCount;
 
     /**
-     * 前回確認後に通過済みとなった中間H1バー数を取得する。
+     * 前回確認後に通過済みとなった中間の基準足数を取得する。
      *
      * 週末など取引バーが存在しない時間は欠損へ含めない。
      *
      * @param fromSymbolName 対象シンボル名
-     * @param fromPreviousBarTime 前回確認したH1バー開始時刻
-     * @param fromCurrentBarTime 現在のH1バー開始時刻
-     * @return 観測できなかった中間H1バー数
+     * @param fromPreviousBarTime 前回確認した基準足の開始時刻
+     * @param fromCurrentBarTime 現在の基準足の開始時刻
+     * @return 観測できなかった中間の基準足数
      */
-    int countSkippedH1Bars(
+    int countSkippedAnchorBars(
         const string fromSymbolName,
         const datetime fromPreviousBarTime,
         const datetime fromCurrentBarTime

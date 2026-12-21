@@ -39,6 +39,8 @@ def execute_startup_scenario(source, *, period, steps, tester=False, save_start=
         ("prepareLiveBaseline", "void prepareLiveBaseline("),
         ("preparePreflight", "bool preparePreflight("),
         ("markCaptured", "void markCaptured("),
+        ("setSymbolStatus", "void setSymbolStatus("),
+        ("getAnchorTimeFrameText", "string getAnchorTimeFrameText("),
         ("decideAction", "ObservationSymbolAction decideAction("),
         ("resolveReadyAction", "ObservationSymbolAction resolveReadyAction("),
         ("processSymbol", "void processSymbol("),
@@ -77,15 +79,15 @@ const controller = {
         getAnchorTimeFrame: () => scenario.period,
     },
     symbolNames: ['EURUSD'],
-    currentH1BarTimes: [0],
-    currentBatchH1BarTime: 0,
-    lastDetectedH1BarTimes: [0],
-    pendingAnalysisH1BarTimes: [0],
-    lastCapturedH1BarTimes: [0],
+    currentAnchorBarTimes: [0],
+    currentBatchAnchorBarTime: 0,
+    lastDetectedAnchorBarTimes: [0],
+    pendingAnalysisAnchorBarTimes: [0],
+    lastCapturedAnchorBarTimes: [0],
     analysisReadyFlags: [false],
     symbolRetryCounts: [0],
-    testerPreflightH1BarTimes: [0],
-    testerPreflightAttemptH1BarTimes: [0],
+    testerPreflightAnchorBarTimes: [0],
+    testerPreflightAttemptAnchorBarTimes: [0],
     symbolQueuedCounts: [0],
     symbolCompetingWriterFlags: [false],
     captureTargetBarTimes: [0],
@@ -101,27 +103,31 @@ const controller = {
         return step.ready;
     },
     warmUpSymbol(index) { this.isAnalysisSeriesReady(index); },
-    setSymbolStatus(index, code) { this.statusCode = code; },
-    getAnchorTimeFrameText: () => String(scenario.period),
+    symbolStatusCodes: [''],
+    symbolMessages: [''],
+    setSymbolStatus: new Function('fromIndex', 'fromStatusCode', 'fromMessage', scenario.methods.setSymbolStatus),
+    getAnchorTimeFrameText: new Function('fromM5', scenario.methods.getAnchorTimeFrameText),
     formatDateTime: value => String(value),
-    countSkippedH1Bars: (symbol, previous, current) =>
+    countSkippedAnchorBars: (symbol, previous, current) =>
         Math.max(0, Math.floor((current - previous) / scenario.period) - 1),
     capturePendingObservation(index, discard) {
         if (discard) {
-            trace.push(['preflight', this.pendingAnalysisH1BarTimes[index]]);
+            trace.push(['preflight', this.pendingAnalysisAnchorBarTimes[index]]);
             return;
         }
-        trace.push(['capture', this.pendingAnalysisH1BarTimes[index]]);
-        captures.push(this.pendingAnalysisH1BarTimes[index]);
-        this.markCaptured(index, this.pendingAnalysisH1BarTimes[index]);
+        trace.push(['capture', this.pendingAnalysisAnchorBarTimes[index]]);
+        captures.push(this.pendingAnalysisAnchorBarTimes[index]);
+        this.markCaptured(index, this.pendingAnalysisAnchorBarTimes[index]);
     },
 };
 controller.preparePreflight = new Function(
-    'fromSymbols', 'fromIndex', 'fromCurrentH1BarTime', 'fromSaveStartTime', 'fromSeriesReady',
+    'fromSymbols', 'fromIndex', 'fromCurrentAnchorBarTime', 'fromSaveStartTime', 'fromSeriesReady',
     scenario.methods.preparePreflight,
 );
 controller.markCaptured = new Function('fromIndex', 'fromBarTime', scenario.methods.markCaptured);
+controller.anchorTimeFrameText = controller.getAnchorTimeFrameText(controller.observationProfile.isM5());
 controller.processor = controller;
+controller.capture = controller;
 controller.prepareInitialTester = new Function('fromIndex', 'fromBarTime', scenario.methods.prepareInitialTester);
 controller.prepareLiveBaseline = new Function('fromIndex', scenario.methods.prepareLiveBaseline);
 controller.boundary = controller;
@@ -131,7 +137,7 @@ controller.decideAction = new Function('fromIndex', 'fromTesterMode', 'fromTeste
 controller.resolveReadyAction = new Function('fromIndex', 'fromBarTime', 'fromTesterMode', scenario.methods.resolveReadyAction);
 controller.processSymbol = new Function('fromIndex', scenario.methods.processSymbol);
 controller.handleNewBoundary = new Function(
-    'fromIndex', 'fromCurrentH1BarTime', 'fromCountGaps',
+    'fromIndex', 'fromCurrentAnchorBarTime', 'fromCountGaps',
     scenario.methods.handleNewBoundary,
 );
 const observe = new Function('fromIndex', 'fromBarTime', scenario.methods.observeCaptureBoundary);
@@ -145,18 +151,19 @@ for (step of scenario.steps) {
     const traceStart = trace.length;
     controller.processSymbol(0);
     results.push({
-        baseline: controller.lastDetectedH1BarTimes[0],
-        current: controller.currentH1BarTimes[0],
-        pending: controller.pendingAnalysisH1BarTimes[0],
+        baseline: controller.lastDetectedAnchorBarTimes[0],
+        current: controller.currentAnchorBarTimes[0],
+        pending: controller.pendingAnalysisAnchorBarTimes[0],
         ready: controller.analysisReadyFlags[0],
         gaps: controller.totalGapCount,
         captures: [...captures],
-        captured: controller.lastCapturedH1BarTimes[0],
+        captured: controller.lastCapturedAnchorBarTimes[0],
         queued: controller.symbolQueuedCounts[0],
         retries: controller.symbolRetryCounts[0],
         captureTarget: controller.captureTargetBarTimes[0],
         captureDetectedTick: controller.captureDetectedTicks[0],
-        status: controller.statusCode,
+        status: controller.symbolStatusCodes[0],
+        message: controller.symbolMessages[0],
         reads,
         trace: trace.slice(traceStart),
     });
@@ -177,12 +184,15 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = read("Indicator/ZigZagElliot/Observation/H1/H1ElliotObservationAllController.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationCaptureController.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationCycleController.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationRunBuilder.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationControllerLifecycle.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolProcessor.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterPreflight.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationBarBoundary.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSymbolState.mqh")
+        cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationLogFormat.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationTesterSaveGate.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationDatabaseSession.mqh")
         cls.source += read("Indicator/ZigZagElliot/Observation/H1/ObservationSnapshotWriter.mqh")
@@ -191,6 +201,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         cls.capture = body(cls.source, "void capturePendingObservation(")
         cls.build = body(builder, "*build(")
         cls.analyze = body(builder, "bool analyze(")
+        cls.quote = body(read("Indicator/ZigZagElliot/Observation/H1/M5ObservationQuoteGuard.mqh"), "bool readQuote(")
         cls.freeze = body(builder, "*freezeSnapshot(")
         cls.dispatch = body(cls.source, "void processSymbol(")
         cls.process = body(cls.source, "ObservationSymbolAction decideAction(")
@@ -203,7 +214,7 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertNotIn("markCaptured", failure)
         self.assertEqual(self.capture.count("markCaptured("), 1)
         self.assertLess(self.capture.index("this.writer.enqueue(queueItem)"),
-                        self.capture.index("this.symbols.markCaptured(fromIndex, targetH1BarTime)"))
+                        self.capture.index("this.symbols.markCaptured(fromIndex, targetAnchorBarTime)"))
 
     def test_h1_unchanged_symbol_resolution_and_inputs(self):
         resolver = read("Indicator/ZigZagElliot/Analysis/ElliotTargetSymbolResolver.mqh")
@@ -265,21 +276,21 @@ class ObservationCollectorContractTest(unittest.TestCase):
     def test_preflight_retains_analysis_retry_and_save_start_gates(self):
         preflight = body(self.source, "bool preparePreflight(")
         self.assertIn("fromSeriesReady", preflight)
-        self.assertRegex(preflight, r"fromCurrentH1BarTime\s*>= fromSaveStartTime")
+        self.assertRegex(preflight, r"fromCurrentAnchorBarTime\s*>= fromSaveStartTime")
         self.assertIn("if (!saveStartReached", preflight)
-        self.assertRegex(preflight, r"if \(saveStartReached\s*&& fromSymbols.testerPreflightH1BarTimes\[fromIndex\]\s*!= fromCurrentH1BarTime\)\s*\{\s*fromSymbols.analysisReadyFlags\[fromIndex\] = false;")
-        once_per_bar = body(preflight, "if (fromSymbols.testerPreflightAttemptH1BarTimes[fromIndex]")
+        self.assertRegex(preflight, r"if \(saveStartReached\s*&& fromSymbols.testerPreflightAnchorBarTimes\[fromIndex\]\s*!= fromCurrentAnchorBarTime\)\s*\{\s*fromSymbols.analysisReadyFlags\[fromIndex\] = false;")
+        once_per_bar = body(preflight, "if (fromSymbols.testerPreflightAttemptAnchorBarTimes[fromIndex]")
         self.assertIn("return false;", once_per_bar)
-        self.assertLess(preflight.index("fromSymbols.testerPreflightAttemptH1BarTimes[fromIndex] ="),
+        self.assertLess(preflight.index("fromSymbols.testerPreflightAttemptAnchorBarTimes[fromIndex] ="),
                         preflight.index("return true;"))
         decision = body(self.process, "if (ObservationTesterPreflight::preparePreflight(")
         self.assertIn("return OBSERVATION_SYMBOL_PREFLIGHT;", decision)
-        self.assertIn("this.capturePendingObservation(fromIndex, true)",
+        self.assertIn("this.capture.capturePendingObservation(fromIndex, true)",
                       body(self.dispatch, "if (action == OBSERVATION_SYMBOL_PREFLIGHT)"))
-        self.assertIn("this.capturePendingObservation(fromIndex)",
+        self.assertIn("this.capture.capturePendingObservation(fromIndex)",
                       body(self.dispatch, "if (action == OBSERVATION_SYMBOL_CAPTURE)"))
         self.assertNotIn("capturePendingObservation", self.process + self.ready)
-        self.assertIn("this.symbols, fromIndex, currentH1BarTime, fromTesterGate.getStartTime(),", self.process)
+        self.assertIn("this.symbols, fromIndex, currentAnchorBarTime, fromTesterGate.getStartTime(),", self.process)
         self.assertIn("this.isAnalysisSeriesReady(fromIndex)", self.process)
         self.assertNotIn("this.testerGate.tryOpenTesterSaveGate(", preflight)
         self.assertNotIn("this.writer.enqueue(", preflight)
@@ -364,33 +375,39 @@ class ObservationCollectorContractTest(unittest.TestCase):
             self.assertLess(guarded.index(f"delete this.{field}"), guarded.index(f"this.{field} = NULL;"))
 
     def test_live_baseline_does_not_capture_current_bar(self):
-        baseline = self.ready.split("if (this.symbols.lastDetectedH1BarTimes[fromIndex] == 0)", 1)[1]
+        baseline = self.ready.split("if (this.symbols.lastDetectedAnchorBarTimes[fromIndex] == 0)", 1)[1]
         self.assertLess(baseline.index("if (!fromTesterMode)"), baseline.index('"BASE"'))
-        self.assertLess(baseline.index("return OBSERVATION_SYMBOL_WAIT;"), baseline.index("this.symbols.pendingAnalysisH1BarTimes[fromIndex] = fromBarTime"))
+        self.assertLess(baseline.index("return OBSERVATION_SYMBOL_WAIT;"), baseline.index("this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = fromBarTime"))
 
     def test_initial_tester_retry_is_per_symbol_and_once_per_bar(self):
         initial = self.process.split("if (fromTesterMode", 1)[1].split("if (!fromTesterMode", 1)[0]
         self.assertIn("!this.symbols.analysisReadyFlags[fromIndex]", initial)
-        ready = body(initial, "if (this.prepareInitialTester(fromIndex, currentH1BarTime))")
+        ready = body(initial, "if (this.prepareInitialTester(fromIndex, currentAnchorBarTime))")
         self.assertIn("return OBSERVATION_SYMBOL_CAPTURE;", ready)
         initial = body(self.source, "bool prepareInitialTester(")
-        self.assertLess(initial.index("previousDetectedH1BarTime == fromBarTime"),
+        self.assertLess(initial.index("previousDetectedAnchorBarTime == fromBarTime"),
                         initial.index("this.isAnalysisSeriesReady(fromIndex)"))
         self.assertTrue(initial.rstrip().endswith("return true;"))
         self.assertNotIn("getReadyCount()", initial)
-        self.assertNotIn("lastSavedH1BarTimes", initial)
+        self.assertNotIn("lastSavedAnchorBarTimes", initial)
 
     def test_gate_requires_28_same_actual_bars_then_second_pass(self):
         gate = body(self.source, "bool tryOpenTesterSaveGate(")
         self.assertIn("!= requiredTargetSymbolCount", gate)
-        self.assertIn("fromSymbols.testerPreflightH1BarTimes[i]", gate)
+        self.assertIn("fromSymbols.testerPreflightAnchorBarTimes[i]", gate)
         self.assertIn("iTime(fromSymbols.symbolNames[i], PERIOD_M5, 0)", gate)
         execute = body(self.source, "void execute()")
-        self.assertEqual(execute.count("this.processSymbol(i)"), 2)
-        self.assertLess(execute.index("if (testerSaveGateOpened)"), execute.index("this.database.tryReconnectDatabaseIfDue()"))
+        self.assertEqual(execute.count("this.processSymbols()"), 2)
+        self.assertLess(execute.index("this.processSymbols()"), execute.index("::openTesterSaveGate("))
+        self.assertIn("this.processSymbols()", body(execute, "if (ObservationCycleController::openTesterSaveGate("))
+        self.assertLess(execute.rindex("this.processSymbols()"), execute.index("::preparePersistence("))
+        self.assertIn("this.processSymbol(i)", body(self.source, "void processSymbols()"))
+        opened = body(self.source, "static bool openTesterSaveGate(")
+        self.assertIn("return false;", body(opened, "if (!fromGate.tryOpenTesterSaveGate("))
+        self.assertLess(opened.index("fromDatabase.nextDatabaseRetryTime = 0"), opened.index("return true;"))
 
     def test_initial_detection_precedes_all_readiness_and_analysis(self):
-        self.assertLess(self.process.index("this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime)"),
+        self.assertLess(self.process.index("this.boundary.observeCaptureBoundary(fromIndex, currentAnchorBarTime)"),
                         self.process.index("this.isAnalysisSeriesReady(fromIndex)"))
         detection = body(self.source, "void observeCaptureBoundary(")
         self.assertLess(detection.index("== fromBarTime"), detection.index("GetTickCount64()"))
@@ -402,45 +419,59 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertRegex(self.analyze, r"if \(!fromDiscard\)\s*\{\s*this.symbols.captureAnalysisAttempts\[fromIndex\]\+\+;")
         self.assertLess(self.capture.index("this.processor.isAnalysisSeriesReady(fromIndex)"),
                         self.capture.index("this.snapshotBuilder.build("))
-        self.assertLess(self.analyze.index("SymbolInfoTick(symbolName, quoteTick)"),
+        self.assertLess(self.analyze.index("M5ObservationQuoteGuard::readQuote("),
                         self.analyze.index("this.symbols.captureAnalysisAttempts[fromIndex]++"))
         self.assertNotIn("captureAnalysisAttempts", self.drain)
 
     def test_same_quote_is_passed_to_analysis_and_snapshot(self):
-        self.assertEqual(self.analyze.count("SymbolInfoTick("), 1)
+        self.assertEqual(self.analyze.count("M5ObservationQuoteGuard::readQuote("), 1)
+        self.assertEqual((self.quote + self.build + self.analyze + self.freeze).count("SymbolInfoTick("), 1)
+        self.assertIn("SymbolInfoTick(fromSymbol, quoteTick)", self.quote)
+        self.assertIn("symbolName, targetAnchorBarTime, quoteTick, boundaryChanged, currentBarTime", self.analyze)
         self.assertIn("elliotAll.analyze(quoteTick)", self.analyze)
         self.assertRegex(self.freeze, r"this.observationProfile,\s*quoteTick,\s*captureMetrics")
         self.assertNotIn("SymbolInfoDouble", self.capture + self.build + self.analyze + self.freeze)
-        self.assertIn("quoteServerTime >= targetH1BarTime + PeriodSeconds(PERIOD_M5)", self.analyze)
+        self.assertIn("quoteServerTime >= fromTargetBar + PeriodSeconds(PERIOD_M5)", self.quote)
 
     def test_analysis_and_capture_use_real_counters_not_market_clock(self):
         self.assertIn("GetTickCount64() - analysisStartedTick", self.analyze)
-        self.assertIn("captureFinishedTick - this.symbols.captureDetectedTicks[fromIndex]", self.freeze)
-        self.assertIn("long captureMarketTime = (long)TimeCurrent()", self.freeze)
-        self.assertNotIn("TimeLocal()", self.capture + self.build + self.analyze + self.freeze)
+        metrics = read("Indicator/ZigZagElliot/Observation/H1/M5ObservationCaptureMetricsBuilder.mqh")
+        self.assertIn("captureFinishedTick - fromDetectedTick", metrics)
+        self.assertIn("long captureMarketTime = (long)TimeCurrent()", metrics)
+        self.assertNotIn("TimeLocal()", self.capture + self.build + self.analyze + self.freeze + metrics)
         self.assertLess(self.build.index("this.analyze("), self.build.index("this.freezeSnapshot("))
-        self.assertLess(self.freeze.index("bool isBuilt"), self.freeze.index("ulong captureFinishedTick"))
+        self.assertLess(self.freeze.index("M5ObservationCaptureMetricsBuilder::prepare("),
+                        self.freeze.index("ZigZagElliotObservationSnapshotBuilder::build("))
+        self.assertLess(self.freeze.index("ObservationBarBoundary::hasChanged("),
+                        self.freeze.index("M5ObservationCaptureMetricsBuilder::complete("))
+        self.assertIn("this.symbols.captureAnalysisAttempts[fromIndex]", self.freeze)
+        self.assertIn("this.symbols.captureDetectedTicks[fromIndex]", self.freeze)
 
     def test_snapshot_boundary_checked_before_enqueue(self):
-        self.assertIn("beforeH1BarTime != targetH1BarTime", self.build)
-        self.assertIn("afterH1BarTime != targetH1BarTime", self.analyze)
-        self.assertIn("finalBarTime != targetH1BarTime", self.freeze)
+        check = "ObservationBarBoundary::hasChanged("
+        self.assertLess(self.build.index(check), self.build.index("this.prepareAnalysis("))
+        self.assertLess(self.analyze.index("elliotAll.analyze(quoteTick)"), self.analyze.index(check))
+        self.assertLess(self.freeze.rindex("ZigZagElliotObservationSnapshotBuilder::build("), self.freeze.index(check))
         self.assertLess(self.capture.index("this.snapshotBuilder.build("), self.capture.index("this.writer.enqueue(queueItem)"))
 
     def test_metrics_frozen_before_queue_and_not_recomputed_on_save(self):
-        self.assertLess(self.freeze.index("queueItem.snapshot.captureMetrics.captureElapsedMs"),
+        self.assertLess(self.freeze.index("M5ObservationCaptureMetricsBuilder::complete("),
                         self.freeze.index("return queueItem;"))
-        self.assertIn("saveSnapshot(queueItem.snapshot)", self.drain)
+        save = body(self.source, "bool saveObservation(")
+        self.assertIn("this.saveObservation(queueItem,", self.drain)
+        self.assertIn("saveSnapshot(fromItem.snapshot)", save)
         for forbidden in ("captureMetrics", "GetTickCount64", "SymbolInfoTick", "analyze("):
-            self.assertNotIn(forbidden, self.drain)
+            self.assertNotIn(forbidden, self.drain + save)
 
     def test_fifo_full_checks_before_analysis_and_failure_keeps_head(self):
-        self.assertLess(self.capture.index("this.writer.pendingCount() >= this.settings.queueCapacity"),
+        self.assertLess(self.capture.index("this.writer.pendingCount() >= this.queueCapacity"),
                         self.capture.index("this.snapshotBuilder.build("))
-        failure = self.drain.split("if (!isSaved)", 1)[1].split("bool isExistingRun", 1)[0]
-        self.assertIn("fromDatabase.releaseDatabase(false)", failure)
+        failure = body(self.drain, "if (!this.saveObservation(")
+        retry = body(self.source, "void scheduleSnapshotRetry(")
+        self.assertIn("this.scheduleSnapshotRetry(queueItem,", failure)
+        self.assertIn("fromDatabase.releaseDatabase(false)", retry)
         self.assertIn("return;", failure)
-        self.assertNotIn("snapshotQueue.Delete", failure)
+        self.assertNotIn("snapshotQueue.Delete", failure + retry)
 
     def test_capture_source_is_required_only_for_persisted_observations(self):
         self.assertIn("if (!fromDiscard && !this.database.prepareCaptureSource(fromIndex))", self.capture)
@@ -452,26 +483,32 @@ class ObservationCollectorContractTest(unittest.TestCase):
         self.assertIn("return false;", source)
 
     def test_builder_returns_each_changed_boundary_before_enqueue(self):
-        for method, bar in ((self.build, "beforeH1BarTime"), (self.analyze, "quoteBarTime"),
-                            (self.analyze, "afterH1BarTime"), (self.freeze, "finalBarTime")):
-            with self.subTest(bar=bar):
-                changed = body(method, f"if ({bar} != targetH1BarTime")
-                self.assertIn("boundaryChanged = true;", changed)
-                self.assertIn(f"currentBarTime = {bar};", changed)
-                self.assertRegex(changed, r"return (?:false|NULL);")
+        check = body(self.source, "static bool hasChanged(")
+        self.assertIn("currentBarTime = actualBarTime;", check)
+        for method in (self.build, self.analyze, self.freeze):
+            changed = body(method, "if (ObservationBarBoundary::hasChanged(")
+            self.assertIn("boundaryChanged = true;", changed)
+            self.assertRegex(changed, r"return (?:false|NULL);")
+        changed = body(self.quote, "if (quoteBarTime != fromTargetBar")
+        self.assertIn("boundaryChanged = true;", changed)
+        self.assertIn("currentBarTime = quoteBarTime;", changed)
+        self.assertIn("return false;", changed)
+        self.assertIn("if (!boundaryChanged)", self.analyze)
         handler = body(self.capture, "if (boundaryChanged)")
         self.assertIn("this.boundary.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime)", handler)
-        self.assertIn("this.boundary.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime)", handler)
+        self.assertIn("this.boundary.handleBoundaryChangedDuringAnalysis(fromIndex, targetAnchorBarTime, currentBarTime)", handler)
         self.assertTrue(handler.rstrip().endswith("return;"))
         self.assertLess(self.capture.index("if (boundaryChanged)"), self.capture.index("this.writer.enqueue("))
         self.assertIn("quoteTick, analysisElapsed, boundaryChanged, currentBarTime", self.build)
-        self.assertIn("targetH1BarTime, elliotAll, quoteTick,", self.build)
+        self.assertIn("targetAnchorBarTime, elliotAll, quoteTick,", self.build)
 
     def test_competing_writer_and_wrong_database_stop_future_collection(self):
         execute = body(self.source, "void execute()")
-        self.assertIn("this.database.competingWriterDetected || this.database.databaseRejected", execute)
-        self.assertLess(execute.index("this.database.competingWriterDetected || this.database.databaseRejected"),
-                        execute.index("this.processSymbol(i)"))
+        prepare = body(self.source, "static ObservationCycleAction prepareCycle(")
+        stopped = body(prepare, "if (fromDatabase.competingWriterDetected || fromDatabase.databaseRejected)")
+        self.assertIn("lastExecutionMilliseconds = 0", stopped)
+        self.assertIn("return OBSERVATION_CYCLE_REPORT;", stopped)
+        self.assertLess(execute.index("::prepareCycle("), execute.index("this.processSymbols()"))
         database = body(self.source, "bool tryInitializeM5Database()")
         self.assertIn("this.m5DatabaseContext.isDatabaseRejected()", database)
         self.assertIn("this.databaseRejected = true", database)
@@ -489,17 +526,22 @@ class ObservationCollectorContractTest(unittest.TestCase):
 
     def test_m5_initial_preparation_and_empty_weekends_are_not_gaps(self):
         changed = body(self.source, "void handleBoundaryChangedDuringAnalysis(")
-        self.assertLess(changed.index("this.symbols.lastCapturedH1BarTimes[fromIndex] <= 0"), changed.index("this.totalGapCount++"))
-        self.assertIn("this.symbols.lastDetectedH1BarTimes[fromIndex] = fromTargetH1BarTime", changed)
-        skipped = body(self.source, "int countSkippedH1Bars(")
+        self.assertLess(changed.index("this.symbols.lastCapturedAnchorBarTimes[fromIndex] <= 0"), changed.index("this.totalGapCount++"))
+        self.assertIn("this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromTargetAnchorBarTime", changed)
+        skipped = body(self.source, "int countSkippedAnchorBars(")
         self.assertIn("CopyTime(", skipped)
         self.assertIn("return copiedCount - 1", skipped)
 
     def test_server_is_checked_before_collection_and_save_even_when_db_is_ready(self):
         execute = body(self.source, "void execute()")
-        self.assertEqual(execute.count("this.database.ensureExecutionSource()"), 2)
-        self.assertLess(execute.index("this.database.ensureExecutionSource()"), execute.index("this.processSymbol(i)"))
-        self.assertLess(execute.rindex("this.database.ensureExecutionSource()"), execute.index("this.writer.drainSnapshotQueue("))
+        prepare = body(self.source, "static ObservationCycleAction prepareCycle(")
+        persist = body(self.source, "static bool preparePersistence(")
+        self.assertEqual(prepare.count("fromDatabase.ensureExecutionSource()"), 1)
+        self.assertEqual(persist.count("fromDatabase.ensureExecutionSource()"), 1)
+        self.assertLess(execute.index("::prepareCycle("), execute.index("this.processSymbols()"))
+        self.assertLess(execute.rindex("this.processSymbols()"), execute.index("::preparePersistence("))
+        self.assertIn("this.writer.drainSnapshotQueue(", body(execute, "if (ObservationCycleController::preparePersistence("))
+        self.assertIn("return false;", body(persist, "if (!fromDatabase.ensureExecutionSource())"))
         source = body(self.source, "bool ensureExecutionSource()")
         initial = body(source, 'if (this.databaseRun.sourceServer == "")')
         self.assertIn("this.databaseRun.sourceLogin = (long)AccountInfoInteger(ACCOUNT_LOGIN)", initial)
@@ -560,14 +602,14 @@ assert.deepEqual(errors, [[0, 'ERR'], [1, 'ERR']]);
         startup = body(self.source, "void prepareLiveBaseline(")
         unavailable = body(startup, "if (!this.isAnalysisSeriesReady(fromIndex))")
         self.assertTrue(unavailable.rstrip().endswith("return;"))
-        self.assertNotIn("lastDetectedH1BarTimes", unavailable)
+        self.assertNotIn("lastDetectedAnchorBarTimes", unavailable)
         self.assertNotIn("capturePendingObservation", unavailable)
         self.assertLess(startup.index("this.isAnalysisSeriesReady(fromIndex)"),
-                        startup.index("currentH1BarTime = iTime("))
-        self.assertLess(startup.index("currentH1BarTime = iTime("),
+                        startup.index("currentAnchorBarTime = iTime("))
+        self.assertLess(startup.index("currentAnchorBarTime = iTime("),
                         startup.index("this.symbols.analysisReadyFlags[fromIndex] = true"))
-        self.assertIn("this.symbols.lastDetectedH1BarTimes[fromIndex] = currentH1BarTime", startup)
-        self.assertIn("this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0", startup)
+        self.assertIn("this.symbols.lastDetectedAnchorBarTimes[fromIndex] = currentAnchorBarTime", startup)
+        self.assertIn("this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0", startup)
         self.assertNotIn("handleNewBoundary", startup)
         self.assertNotIn("capturePendingObservation", startup)
         self.assertIn('"BASE"', startup)
@@ -602,6 +644,9 @@ assert.deepEqual(errors, [[0, 'ERR'], [1, 'ERR']]);
                 self.assertEqual(baseline["current"], ready_bar)
                 self.assertEqual(baseline["reads"], 2)
                 self.assertEqual(baseline["status"], "BASE")
+                anchor = "M5" if period == 300 else "H1"
+                self.assertEqual(baseline["message"], f"準備完了後の現在{anchor}をbaselineに設定")
+                self.assertEqual(result[3]["message"], f"次の{anchor}待ち")
                 self.assertEqual(baseline["trace"][0], ["detect", stale])
                 self.assertEqual(baseline["trace"][1], ["readiness"])
                 self.assertEqual(baseline["trace"][2], ["detect", ready_bar])

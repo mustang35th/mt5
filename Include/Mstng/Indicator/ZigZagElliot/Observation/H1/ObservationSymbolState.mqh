@@ -8,12 +8,16 @@
 #define MSTNG_ZZE_OBSERVATION_SYMBOL_STATE_MQH
 
 #include <Mstng\Constant\SymbolNameInfoAll.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
 
 /**
  * 1回の観測Runで各通貨の基準足、分析、保存待ちと表示状態を共有する。
  */
 class ObservationSymbolState {
 public:
+    /** 固定された観測基準足の表示名。 */
+    string anchorTimeFrameText;
+
     /** 通貨別計測対象バー。0は未検出。 */
     datetime captureTargetBarTimes[];
 
@@ -23,26 +27,26 @@ public:
     /** 通貨別対象バーの観測用実解析回数。 */
     long captureAnalysisAttempts[];
 
-    /** 現在集計表示している最新H1バー開始時刻。 */
-    datetime currentBatchH1BarTime;
+    /** 現在集計表示している最新の基準足の開始時刻。 */
+    datetime currentBatchAnchorBarTime;
 
     /** 対象シンボル名。 */
     string symbolNames[];
 
-    /** 通貨ごとの現在H1バー開始時刻。 */
-    datetime currentH1BarTimes[];
+    /** 各通貨の現在の基準足の開始時刻。 */
+    datetime currentAnchorBarTimes[];
 
-    /** 通貨ごとの最後に検出したH1バー開始時刻。 */
-    datetime lastDetectedH1BarTimes[];
+    /** 通貨ごとの最後に検出した基準足の開始時刻。 */
+    datetime lastDetectedAnchorBarTimes[];
 
-    /** 通貨ごとの分析待ちH1バー開始時刻。 */
-    datetime pendingAnalysisH1BarTimes[];
+    /** 通貨ごとの分析待ちの基準足の開始時刻。 */
+    datetime pendingAnalysisAnchorBarTimes[];
 
-    /** 通貨ごとの最後にSnapshotを生成したH1バー開始時刻。 */
-    datetime lastCapturedH1BarTimes[];
+    /** 通貨ごとの最後にSnapshotを生成した基準足の開始時刻。 */
+    datetime lastCapturedAnchorBarTimes[];
 
-    /** 通貨ごとの最後に保存したH1バー開始時刻。 */
-    datetime lastSavedH1BarTimes[];
+    /** 通貨ごとの最後に保存した基準足の開始時刻。 */
+    datetime lastSavedAnchorBarTimes[];
 
     /** 通貨ごとの保存待ちSnapshot数。 */
     int symbolQueuedCounts[];
@@ -53,11 +57,11 @@ public:
     /** 通貨ごとの初回分析履歴ゲート通過状態。 */
     bool analysisReadyFlags[];
 
-    /** 通貨ごとにTESTER事前分析が成功したH1バー開始時刻。 */
-    datetime testerPreflightH1BarTimes[];
+    /** 通貨ごとにTESTER事前分析が成功した基準足の開始時刻。 */
+    datetime testerPreflightAnchorBarTimes[];
 
-    /** 通貨ごとにTESTER事前分析を試行したH1バー開始時刻。 */
-    datetime testerPreflightAttemptH1BarTimes[];
+    /** 通貨ごとにTESTER事前分析を試行した基準足の開始時刻。 */
+    datetime testerPreflightAttemptAnchorBarTimes[];
 
     /** 通貨ごとの状態コード。 */
     string symbolStatusCodes[];
@@ -69,22 +73,22 @@ public:
      * 28通貨の状態配列を初期化する。
      */
     void initializeStateArrays(SymbolNameInfoAll *fromSymbols, const bool fromM5) {
-        this.m5 = fromM5;
+        this.anchorTimeFrameText = ObservationLogFormat::getAnchorTimeFrameText(fromM5);
         int total = fromSymbols.size();
         ArrayResize(this.captureTargetBarTimes, total);
         ArrayResize(this.captureDetectedTicks, total);
         ArrayResize(this.captureAnalysisAttempts, total);
         ArrayResize(this.symbolNames, total);
-        ArrayResize(this.currentH1BarTimes, total);
-        ArrayResize(this.lastDetectedH1BarTimes, total);
-        ArrayResize(this.pendingAnalysisH1BarTimes, total);
-        ArrayResize(this.lastCapturedH1BarTimes, total);
-        ArrayResize(this.lastSavedH1BarTimes, total);
+        ArrayResize(this.currentAnchorBarTimes, total);
+        ArrayResize(this.lastDetectedAnchorBarTimes, total);
+        ArrayResize(this.pendingAnalysisAnchorBarTimes, total);
+        ArrayResize(this.lastCapturedAnchorBarTimes, total);
+        ArrayResize(this.lastSavedAnchorBarTimes, total);
         ArrayResize(this.symbolQueuedCounts, total);
         ArrayResize(this.symbolRetryCounts, total);
         ArrayResize(this.analysisReadyFlags, total);
-        ArrayResize(this.testerPreflightH1BarTimes, total);
-        ArrayResize(this.testerPreflightAttemptH1BarTimes, total);
+        ArrayResize(this.testerPreflightAnchorBarTimes, total);
+        ArrayResize(this.testerPreflightAttemptAnchorBarTimes, total);
         ArrayResize(this.symbolStatusCodes, total);
         ArrayResize(this.symbolMessages, total);
 
@@ -95,16 +99,16 @@ public:
             this.captureDetectedTicks[i] = 0;
             this.captureAnalysisAttempts[i] = 0;
             this.symbolNames[i] = info.symbolName;
-            this.currentH1BarTimes[i] = 0;
-            this.lastDetectedH1BarTimes[i] = 0;
-            this.pendingAnalysisH1BarTimes[i] = 0;
-            this.lastCapturedH1BarTimes[i] = 0;
-            this.lastSavedH1BarTimes[i] = 0;
+            this.currentAnchorBarTimes[i] = 0;
+            this.lastDetectedAnchorBarTimes[i] = 0;
+            this.pendingAnalysisAnchorBarTimes[i] = 0;
+            this.lastCapturedAnchorBarTimes[i] = 0;
+            this.lastSavedAnchorBarTimes[i] = 0;
             this.symbolQueuedCounts[i] = 0;
             this.symbolRetryCounts[i] = 0;
             this.analysisReadyFlags[i] = false;
-            this.testerPreflightH1BarTimes[i] = 0;
-            this.testerPreflightAttemptH1BarTimes[i] = 0;
+            this.testerPreflightAnchorBarTimes[i] = 0;
+            this.testerPreflightAttemptAnchorBarTimes[i] = 0;
             this.symbolStatusCodes[i] = "BASE";
             this.symbolMessages[i] = "初期化中";
         }
@@ -118,16 +122,16 @@ public:
         ArrayResize(this.captureDetectedTicks, 0);
         ArrayResize(this.captureAnalysisAttempts, 0);
         ArrayResize(this.symbolNames, 0);
-        ArrayResize(this.currentH1BarTimes, 0);
-        ArrayResize(this.lastDetectedH1BarTimes, 0);
-        ArrayResize(this.pendingAnalysisH1BarTimes, 0);
-        ArrayResize(this.lastCapturedH1BarTimes, 0);
-        ArrayResize(this.lastSavedH1BarTimes, 0);
+        ArrayResize(this.currentAnchorBarTimes, 0);
+        ArrayResize(this.lastDetectedAnchorBarTimes, 0);
+        ArrayResize(this.pendingAnalysisAnchorBarTimes, 0);
+        ArrayResize(this.lastCapturedAnchorBarTimes, 0);
+        ArrayResize(this.lastSavedAnchorBarTimes, 0);
         ArrayResize(this.symbolQueuedCounts, 0);
         ArrayResize(this.symbolRetryCounts, 0);
         ArrayResize(this.analysisReadyFlags, 0);
-        ArrayResize(this.testerPreflightH1BarTimes, 0);
-        ArrayResize(this.testerPreflightAttemptH1BarTimes, 0);
+        ArrayResize(this.testerPreflightAnchorBarTimes, 0);
+        ArrayResize(this.testerPreflightAttemptAnchorBarTimes, 0);
         ArrayResize(this.symbolStatusCodes, 0);
         ArrayResize(this.symbolMessages, 0);
     }
@@ -156,11 +160,46 @@ public:
      */
     void markCaptured(const int fromIndex, const datetime fromBarTime) {
         this.analysisReadyFlags[fromIndex] = true;
-        this.pendingAnalysisH1BarTimes[fromIndex] = 0;
-        this.lastCapturedH1BarTimes[fromIndex] = fromBarTime;
+        this.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
+        this.lastCapturedAnchorBarTimes[fromIndex] = fromBarTime;
         this.symbolQueuedCounts[fromIndex]++;
         this.symbolRetryCounts[fromIndex] = 0;
         this.setSymbolStatus(fromIndex, "DB", "Snapshot生成済み");
+    }
+
+    /**
+     * 保存失敗時は対象通貨の待ち件数を維持して再試行回数を反映する。
+     */
+    void markSaveRetry(const string fromSymbolName, const int fromRetryCount) {
+        int index = this.findSymbolIndex(fromSymbolName);
+        if (index < 0) {
+            return;
+        }
+
+        this.symbolRetryCounts[index] = fromRetryCount;
+        this.setSymbolStatus(index, "DB", "DB保存を再試行");
+    }
+
+    /**
+     * 通常観測の保存成功を反映し、同じ通貨に後続の保存待ちがあれば待機状態を維持する。
+     */
+    void markSaved(const string fromSymbolName, const datetime fromBarTime, const string fromSavedMessage) {
+        int index = this.findSymbolIndex(fromSymbolName);
+        if (index < 0) {
+            return;
+        }
+
+        if (this.symbolQueuedCounts[index] > 0) {
+            this.symbolQueuedCounts[index]--;
+        }
+
+        this.lastSavedAnchorBarTimes[index] = fromBarTime;
+        this.symbolRetryCounts[index] = 0;
+        if (this.symbolQueuedCounts[index] > 0) {
+            this.setSymbolStatus(index, "DB", "後続Snapshotを保存待ち");
+        } else {
+            this.setSymbolStatus(index, "OK", fromSavedMessage);
+        }
     }
 
     /**
@@ -176,11 +215,7 @@ public:
         const string fromMessage
     ) {
         this.symbolStatusCodes[fromIndex] = fromStatusCode;
-        string message = fromMessage;
-        if (this.m5) {
-            StringReplace(message, "H1", "M5");
-        }
-        this.symbolMessages[fromIndex] = message;
+        this.symbolMessages[fromIndex] = fromMessage;
     }
 
     /**
@@ -199,10 +234,6 @@ public:
 
         return count;
     }
-
-private:
-    /** 状態メッセージ内の基準足をM5に置換する場合true。 */
-    bool m5;
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_SYMBOL_STATE_MQH

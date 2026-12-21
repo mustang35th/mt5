@@ -113,37 +113,26 @@ public:
                 continue;
             }
 
-            if (!queueItem.correctionSourceVerified) {
-                ulong verifyStart = GetMicrosecondCount();
-                int snapshotMatch = fromDatabase.observationPersistenceService.compareStoredSnapshot(queueItem.snapshot.observation);
-                fromTiming.verifyUs += GetMicrosecondCount() - verifyStart;
-                if (snapshotMatch < 0) {
-                    fromStatus.correction.verificationFailures++;
-                    fromStatus.correction.waitReason = "元観測照合待ち";
-                    fromLogger.error(__FUNCTION__, "Correction source verification failed; original observations continue");
-                    this.nextCorrectionRetryTime = localTime + fromSettings.databaseRetrySeconds;
-                    return;
-                }
+            int snapshotMatch = this.verifyCorrectionSource(queueItem, fromDatabase, fromTiming);
+            if (snapshotMatch < 0) {
+                fromStatus.correction.verificationFailures++;
+                this.scheduleCorrectionRetry(localTime, fromSettings, fromStatus, "元観測照合待ち");
+                fromLogger.error(__FUNCTION__, "Correction source verification failed; original observations continue");
 
-                if (snapshotMatch == 0) {
-                    fromStatus.correction.skipped++;
-                    fromLogger.info(__FUNCTION__, "Stored observation differs from captured analysis; correction is not attached");
-                    this.correctionQueue.Delete(0);
-                    continue;
-                }
-
-                queueItem.correctionSourceVerified = true;
+                return;
             }
 
-            ulong correctionSaveStart = GetMicrosecondCount();
-            bool correctionSaved = fromCapture.save(queueItem.correction, fromDatabase.databaseRun, queueItem.snapshot,
-                fromSettings.databaseFileName, fromSettings.databaseUseCommonFolder);
-            fromTiming.correctionSaveUs += GetMicrosecondCount() - correctionSaveStart;
-            fromTiming.correctionSaves++;
-            if (!correctionSaved) {
+            if (snapshotMatch == 0) {
+                fromStatus.correction.skipped++;
+                fromLogger.info(__FUNCTION__, "Stored observation differs from captured analysis; correction is not attached");
+                this.correctionQueue.Delete(0);
+                continue;
+            }
+
+            if (!this.saveCorrection(queueItem, fromDatabase, fromTiming, fromSettings, fromCapture)) {
                 fromStatus.correction.saveFailures++;
-                fromStatus.correction.waitReason = "補正DB再試行待ち";
-                this.nextCorrectionRetryTime = localTime + fromSettings.databaseRetrySeconds;
+                this.scheduleCorrectionRetry(localTime, fromSettings, fromStatus, "補正DB再試行待ち");
+
                 return;
             }
 
@@ -163,6 +152,56 @@ private:
 
     /** 通常DBと独立した補正保存・元観測照合の再試行時刻。 */
     datetime nextCorrectionRetryTime;
+
+    /**
+     * 同一Runの元観測を照合し、一致した場合のみ補正保存の再試行時に結果を再利用する。
+     *
+     * @return 一致1、不一致0、読込失敗-1。
+     */
+    int verifyCorrectionSource(H1ElliotObservationQueueItem *fromItem,
+            ObservationDatabaseSession &fromDatabase, M5ObservationCycleTiming &fromTiming) {
+        if (fromItem.correctionSourceVerified) {
+            return 1;
+        }
+
+        ulong verifyStart = GetMicrosecondCount();
+        int snapshotMatch = fromDatabase.observationPersistenceService.compareStoredSnapshot(
+            fromItem.snapshot.observation
+        );
+        fromTiming.verifyUs += GetMicrosecondCount() - verifyStart;
+
+        if (snapshotMatch > 0) {
+            fromItem.correctionSourceVerified = true;
+        }
+
+        return snapshotMatch;
+    }
+
+    /**
+     * 照合済みの固定補正だけを保存し、失敗した試行も計測に含める。
+     */
+    bool saveCorrection(H1ElliotObservationQueueItem *fromItem, ObservationDatabaseSession &fromDatabase,
+            M5ObservationCycleTiming &fromTiming, const ObservationRunSettings &fromSettings,
+            M5ObservationCorrectionCapture &fromCapture) {
+        ulong correctionSaveStart = GetMicrosecondCount();
+        bool correctionSaved = fromCapture.save(
+            fromItem.correction, fromDatabase.databaseRun, fromItem.snapshot,
+            fromSettings.databaseFileName, fromSettings.databaseUseCommonFolder
+        );
+        fromTiming.correctionSaveUs += GetMicrosecondCount() - correctionSaveStart;
+        fromTiming.correctionSaves++;
+
+        return correctionSaved;
+    }
+
+    /**
+     * 通常観測のDB接続と再試行時刻を維持し、補正だけを再試行待ちにする。
+     */
+    void scheduleCorrectionRetry(const datetime fromLocalTime, const ObservationRunSettings &fromSettings,
+            H1ElliotObservationAllStatus &fromStatus, const string fromReason) {
+        fromStatus.correction.waitReason = fromReason;
+        this.nextCorrectionRetryTime = fromLocalTime + fromSettings.databaseRetrySeconds;
+    }
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_CORRECTION_WRITER_MQH

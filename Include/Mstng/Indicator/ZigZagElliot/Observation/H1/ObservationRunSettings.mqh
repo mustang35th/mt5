@@ -18,7 +18,7 @@ public:
     /** 観測DBで共通フォルダを使用する場合true。 */
     bool databaseUseCommonFolder;
 
-    /** H1境界確認間隔秒。 */
+    /** 基準足の境界確認間隔秒。 */
     int timerSeconds;
 
     /** DB初期化または保存失敗後の再試行間隔秒。 */

@@ -15,10 +15,11 @@
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionCapture.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Correction\M5ObservationCorrectionSettings.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationAllStatus.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\H1\H1ElliotObservationQueueItem.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationBarBoundary.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCaptureController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationControllerLifecycle.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCorrectionWriter.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationCycleController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationHistoryPreparation.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\H1\ObservationLogFormat.mqh>
@@ -65,7 +66,7 @@ public:
         this.correctionWriter.clear();
         this.lastCorrectionProgressText = "";
         this.lastCorrectionProgressTime = 0;
-        this.symbols.currentBatchH1BarTime = 0;
+        this.symbols.currentBatchAnchorBarTime = 0;
         this.lastExecutionMilliseconds = 0;
         this.boundary.reset();
         this.settings.databaseFileName = "";
@@ -90,7 +91,7 @@ public:
      *
      * @param fromDatabaseFileName 観測保存先DBファイル名
      * @param fromUseCommonFolder 共通フォルダを使用する場合true
-     * @param fromTimerSeconds H1境界確認間隔秒
+     * @param fromTimerSeconds 基準足の境界確認間隔秒
      * @param fromDatabaseRetrySeconds DB再接続間隔秒
      * @param fromTesterSaveStartTime TESTER観測保存開始サーバー時刻
      * @param fromQueueCapacity 保存待ちSnapshot最大数
@@ -157,6 +158,8 @@ public:
             this.correctionCapture, this.logger, this.settings.timerSeconds
         );
         this.database.configure(this.settings, this.observationProfile, this.symbols, this.logger);
+        this.capture.configure(this.processor, this.symbols, this.boundary, this.snapshotBuilder, this.writer,
+            this.database, this.status, this.settings.queueCapacity, this.observationProfile.isM5());
         ObservationRunBuilder::setDatabaseRun(
             this.database.databaseRun, this.settings, this.observationProfile, this.symbols,
             this.correctionCapture, this.testerMode, this.testerGate.getStartTime()
@@ -204,7 +207,7 @@ public:
     }
 
     /**
-     * OnTimerイベントでH1境界、分析再試行およびDB保存を処理する。
+     * OnTimerイベントで基準足の境界、分析再試行およびDB保存を処理する。
      */
     void onTimer() {
         if (this.initialized && !this.testerMode) {
@@ -261,7 +264,7 @@ public:
         this.testerMode = false;
         this.testerGate.reset();
         this.testerProgress.reset();
-        this.symbols.currentBatchH1BarTime = 0;
+        this.symbols.currentBatchAnchorBarTime = 0;
         this.lastExecutionMilliseconds = 0;
         this.boundary.reset();
         this.history.clearStateArrays();
@@ -285,6 +288,9 @@ private:
 
     /** 通貨ごとの観測準備 */
     ObservationSymbolProcessor processor;
+
+    /** 事前分析と保存対象Snapshotの取得制御。 */
+    ObservationCaptureController capture;
 
     /** 観測足の切替と欠損集計 */
     ObservationBarBoundary boundary;
@@ -408,98 +414,67 @@ private:
     }
 
     /**
-     * H1境界検出、対象通貨分析およびFIFO保存を1回実行する。
+     * H1・M5共通の巡回を実行する。通常観測を先に保存し、その後に補正を処理する。
      */
     void execute() {
         if (!this.initialized || this.executing) {
             return;
         }
 
-        if (this.database.competingWriterDetected || this.database.databaseRejected) {
-            this.lastExecutionMilliseconds = 0;
-            this.refreshStatus();
-            this.logM5TesterProgress();
+        bool isM5 = this.observationProfile.isM5();
+        ObservationCycleAction action = ObservationCycleController::prepareCycle(
+            this.database, this.testerGate, isM5, this.logger, this.lastExecutionMilliseconds);
+        if (action != OBSERVATION_CYCLE_RUN) {
+            if (action == OBSERVATION_CYCLE_REPORT) {
+                this.reportCycle();
+            }
 
             return;
         }
 
-        if (!this.database.ensureExecutionSource()) {
-            this.refreshStatus();
-            this.logM5TesterProgress();
-
-            return;
-        }
-
-        if (!this.database.ensureWriterLock()) {
-            this.refreshStatus();
-            this.logM5TesterProgress();
-
-            return;
-        }
-
-        if (this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)) {
-            return;
-        }
-
-        if (this.observationProfile.isM5()) {
+        if (isM5) {
             this.cycleTiming.begin();
         }
 
         this.executing = true;
         ulong startTick = GetTickCount64();
-        int total = ArraySize(this.symbols.symbolNames);
-
-        for (int i = 0; i < total; i++) {
-            this.processSymbol(i);
+        this.processSymbols();
+        if (ObservationCycleController::openTesterSaveGate(
+                this.testerGate, this.symbols, isM5, this.logger, this.database)) {
+            this.processSymbols();
         }
 
-        bool testerSaveGateOpened = this.testerGate.tryOpenTesterSaveGate(
-            this.symbols, this.observationProfile.isM5(), ObservationLogFormat::getAnchorTimeFrameText(this.observationProfile.isM5()), this.logger
-        );
-
-        if (testerSaveGateOpened) {
-            this.database.nextDatabaseRetryTime = 0;
-            this.database.lastDatabaseMessage = "";
-
-            for (int i = 0; i < total; i++) {
-                this.processSymbol(i);
-            }
-        }
-
-        // 一括解析の途中で取引サーバーが切り替わった場合も、旧Runへ保存しない。
-        if (!this.database.ensureExecutionSource()) {
-            this.lastExecutionMilliseconds = (int)(GetTickCount64() - startTick);
-            this.executing = false;
-            this.refreshStatus();
-            this.logM5TesterProgress();
-
-            return;
-        }
-
-        if (this.testerGate.isPersistenceAllowed()) {
-            this.database.tryReconnectDatabaseIfDue();
+        if (ObservationCycleController::preparePersistence(
+                this.database, this.testerGate, this.symbols.currentBatchAnchorBarTime)) {
             this.writer.drainSnapshotQueue(
                 this.database, this.symbols, this.cycleTiming, this.settings,
-                this.logger, this.status, this.correctionWriter, this.observationProfile.isM5()
+                this.logger, this.status, this.correctionWriter, isM5
             );
             this.correctionWriter.drainCorrectionQueue(
                 this.database, this.cycleTiming, this.settings, this.logger,
                 this.status, this.correctionCapture
             );
-        } else {
-            this.database.lastDatabaseMessage =
-                "TESTER保存開始前ウォームアップ";
-
-            if (this.symbols.currentBatchH1BarTime
-                    >= this.testerGate.getStartTime()) {
-                this.database.lastDatabaseMessage =
-                    "全通貨のTESTER事前分析成功待ち";
-            }
         }
 
-        ulong elapsed = GetTickCount64() - startTick;
-        this.lastExecutionMilliseconds = (int)elapsed;
+        this.lastExecutionMilliseconds = (int)(GetTickCount64() - startTick);
         this.executing = false;
+        this.reportCycle();
+    }
+
+    /**
+     * 固定された対象銘柄を登録順に一巡する。
+     */
+    void processSymbols() {
+        int total = ArraySize(this.symbols.symbolNames);
+        for (int i = 0; i < total; i++) {
+            this.processSymbol(i);
+        }
+    }
+
+    /**
+     * 収集停止・待機・巡回終了のいずれでも同じ順で状態と進捗を更新する。
+     */
+    void reportCycle() {
         this.refreshStatus();
         this.logM5TesterProgress();
     }
@@ -517,7 +492,7 @@ private:
         }
 
         this.testerProgress.report(
-            this.logger, this.status, this.symbols.currentBatchH1BarTime, this.writer.totalSavedCount,
+            this.logger, this.status, this.symbols.currentBatchAnchorBarTime, this.writer.totalSavedCount,
             this.database.competingWriterDetected || this.database.databaseRejected, this.database.databaseRun.sourceServer,
             this.testerGate.isTesterSaveWindowEnabled(), this.testerGate.getStartTime(), this.testerGate.isOpen()
         );
@@ -531,86 +506,10 @@ private:
     void processSymbol(const int fromIndex) {
         ObservationSymbolAction action = this.processor.decideAction(fromIndex, this.testerMode, this.testerGate);
         if (action == OBSERVATION_SYMBOL_PREFLIGHT) {
-            this.capturePendingObservation(fromIndex, true);
+            this.capture.capturePendingObservation(fromIndex, true);
         } else if (action == OBSERVATION_SYMBOL_CAPTURE) {
-            this.capturePendingObservation(fromIndex);
+            this.capture.capturePendingObservation(fromIndex);
         }
-    }
-
-    /**
-     * 1通貨の分析待ちH1について分析し、固定SnapshotをFIFOへ追加する。
-     *
-     * @param fromIndex 対象通貨インデックス
-     * @param fromDiscard 分析成功結果を保存せず破棄する場合true
-     */
-    void capturePendingObservation(
-        const int fromIndex,
-        const bool fromDiscard = false
-    ) {
-        if (!fromDiscard
-                && this.writer.pendingCount() >= this.settings.queueCapacity) {
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "DB",
-                "保存待ちキューが満杯"
-            );
-
-            return;
-        }
-
-        if (!fromDiscard && !this.database.prepareCaptureSource(fromIndex)) {
-            return;
-        }
-
-        if (!this.processor.isAnalysisSeriesReady(fromIndex)) {
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "RETRY",
-                "MN1-H1系列を準備中"
-            );
-            return;
-        }
-
-        datetime targetH1BarTime = this.symbols.pendingAnalysisH1BarTimes[fromIndex];
-        bool boundaryChanged = false;
-        datetime currentBarTime = 0;
-        H1ElliotObservationQueueItem *queueItem = this.snapshotBuilder.build(
-            fromIndex, fromDiscard, targetH1BarTime, this.database.databaseRun, this.status,
-            boundaryChanged, currentBarTime
-        );
-
-        if (boundaryChanged) {
-            if (fromDiscard) {
-                this.boundary.handleTesterPreflightBoundaryChanged(fromIndex, currentBarTime);
-            } else {
-                this.boundary.handleBoundaryChangedDuringAnalysis(fromIndex, targetH1BarTime, currentBarTime);
-            }
-
-            return;
-        }
-
-        if (queueItem == NULL) {
-            return;
-        }
-
-        if (!this.writer.enqueue(queueItem)) {
-            delete queueItem;
-            this.symbols.symbolRetryCounts[fromIndex]++;
-            this.symbols.setSymbolStatus(
-                fromIndex,
-                "ERR",
-                "Snapshotをキューへ追加できません"
-            );
-
-            return;
-        }
-
-        if (this.observationProfile.isM5()) {
-            this.status.symbolCaptureMetrics[fromIndex] = queueItem.snapshot.captureMetrics;
-            this.status.symbolCaptureMetricsBarTimes[fromIndex] = targetH1BarTime;
-        }
-        this.symbols.markCaptured(fromIndex, targetH1BarTime);
     }
 
     /**
@@ -629,10 +528,10 @@ private:
         this.status.currentH1JapanTime = 0;
         this.status.lastSavedJapanTime = 0;
 
-        if (this.symbols.currentBatchH1BarTime > 0) {
+        if (this.symbols.currentBatchAnchorBarTime > 0) {
             this.status.currentH1JapanTime =
                 TimeJapanUtil::getJapanTime(
-                    this.symbols.currentBatchH1BarTime
+                    this.symbols.currentBatchAnchorBarTime
                 );
         }
 

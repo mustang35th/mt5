@@ -123,7 +123,7 @@ public:
     }
 
     /**
-     * TESTER保存開始条件を確認し、全通貨を同一H1の保存対象にする。
+     * TESTER保存開始条件を確認し、全通貨を同じ基準足の保存対象にする。
      *
      * @return この呼び出しで保存ゲートを開いた場合true
      */
@@ -141,18 +141,18 @@ public:
         }
 
         for (int i = 0; i < ArraySize(fromSymbols.symbolNames); i++) {
-            if (fromSymbols.currentH1BarTimes[i]
+            if (fromSymbols.currentAnchorBarTimes[i]
                         < this.observationTesterSaveStartTime
-                    || fromSymbols.currentH1BarTimes[i]
-                        != fromSymbols.currentBatchH1BarTime
-                    || fromSymbols.testerPreflightH1BarTimes[i]
-                        != fromSymbols.currentH1BarTimes[i]) {
+                    || fromSymbols.currentAnchorBarTimes[i]
+                        != fromSymbols.currentBatchAnchorBarTime
+                    || fromSymbols.testerPreflightAnchorBarTimes[i]
+                        != fromSymbols.currentAnchorBarTimes[i]) {
                 return false;
             }
 
             if (fromM5
                     && iTime(fromSymbols.symbolNames[i], PERIOD_M5, 0)
-                        != fromSymbols.currentBatchH1BarTime) {
+                        != fromSymbols.currentBatchAnchorBarTime) {
                 return false;
             }
         }
@@ -160,10 +160,10 @@ public:
         this.testerSaveGateOpen = true;
 
         for (int i = 0; i < ArraySize(fromSymbols.symbolNames); i++) {
-            fromSymbols.lastDetectedH1BarTimes[i] =
-                fromSymbols.currentH1BarTimes[i];
-            fromSymbols.pendingAnalysisH1BarTimes[i] =
-                fromSymbols.currentH1BarTimes[i];
+            fromSymbols.lastDetectedAnchorBarTimes[i] =
+                fromSymbols.currentAnchorBarTimes[i];
+            fromSymbols.pendingAnalysisAnchorBarTimes[i] =
+                fromSymbols.currentAnchorBarTimes[i];
             fromSymbols.symbolRetryCounts[i] = 0;
             fromSymbols.setSymbolStatus(
                 i,
@@ -180,7 +180,7 @@ public:
                     this.observationTesterSaveStartTime
                 ),
                 fromAnchor,
-                ObservationLogFormat::formatDateTime(fromSymbols.currentBatchH1BarTime)
+                ObservationLogFormat::formatDateTime(fromSymbols.currentBatchAnchorBarTime)
             )
         );
 

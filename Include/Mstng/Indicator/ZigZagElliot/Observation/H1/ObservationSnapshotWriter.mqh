@@ -87,50 +87,14 @@ public:
             }
 
             long expectedRunId = fromDatabase.databaseRun.id;
-            if (!queueItem.observationSaved) {
-                queueItem.snapshot.observation.runId = expectedRunId;
-            }
-
-            bool isSaved = queueItem.observationSaved;
-            if (!isSaved && fromM5) {
-                ulong saveStart = GetMicrosecondCount();
-                isSaved = fromDatabase.observationPersistenceService.saveSnapshot(queueItem.snapshot);
-                fromTiming.saveUs += GetMicrosecondCount() - saveStart;
-                fromTiming.saves++;
-            } else if (!isSaved) {
-                isSaved = fromDatabase.observationPersistenceService.saveSnapshot(
-                    queueItem.snapshot.observation,
-                    queueItem.snapshot.timeFrames
-                );
-            }
-
-            if (!isSaved) {
-                queueItem.retryCount++;
-                int stateIndex = fromSymbols.findSymbolIndex(
-                    queueItem.symbolName
-                );
-
-                if (stateIndex >= 0) {
-                    fromSymbols.symbolRetryCounts[stateIndex] =
-                        queueItem.retryCount;
-                    fromSymbols.setSymbolStatus(
-                        stateIndex,
-                        "DB",
-                        "DB保存を再試行"
-                    );
-                }
-
-                fromDatabase.lastDatabaseMessage = "DB保存失敗、再接続待ち";
-                fromDatabase.releaseDatabase(false);
-                fromDatabase.nextDatabaseRetryTime =
-                    localTime + fromSettings.databaseRetrySeconds;
+            if (!this.saveObservation(queueItem, expectedRunId, fromDatabase, fromTiming, fromM5)) {
+                this.scheduleSnapshotRetry(queueItem, fromSymbols, fromDatabase, localTime, fromSettings);
 
                 return;
             }
 
             queueItem.observationSaved = true;
 
-            int stateIndex = fromSymbols.findSymbolIndex(queueItem.symbolName);
             bool isExistingRun =
                 queueItem.snapshot.observation.runId != expectedRunId;
             string savedMessage = "DB保存完了";
@@ -149,33 +113,11 @@ public:
                 );
             }
 
-            if (stateIndex >= 0) {
-                if (fromSymbols.symbolQueuedCounts[stateIndex] > 0) {
-                    fromSymbols.symbolQueuedCounts[stateIndex]--;
-                }
-
-                fromSymbols.lastSavedH1BarTimes[stateIndex] =
-                    queueItem.anchorBarTime;
-                fromSymbols.symbolRetryCounts[stateIndex] = 0;
-
-                if (fromSymbols.symbolQueuedCounts[stateIndex] > 0) {
-                    fromSymbols.setSymbolStatus(
-                        stateIndex,
-                        "DB",
-                        "後続Snapshotを保存待ち"
-                    );
-                } else {
-                    fromSymbols.setSymbolStatus(
-                        stateIndex,
-                        "OK",
-                        savedMessage
-                    );
-                }
-            }
-
+            fromSymbols.markSaved(queueItem.symbolName, queueItem.anchorBarTime, savedMessage);
             this.totalSavedCount++;
             this.lastDatabaseSaveServerTime = TimeCurrent();
             fromDatabase.nextDatabaseRetryTime = 0;
+
             if (fromCorrections.retainCorrectionSnapshot(
                     queueItem, fromDatabase, fromSettings, fromLogger, fromStatus
                 )) {
@@ -189,6 +131,44 @@ public:
 private:
     /** Snapshotの所有権を持つ先入れ先出しキュー。 */
     CArrayObj snapshotQueue;
+
+    /**
+     * 未保存の通常観測のみ現在のRunで保存する。M5は取得品質を含むSnapshotを渡す。
+     */
+    bool saveObservation(H1ElliotObservationQueueItem *fromItem, const long fromRunId,
+            ObservationDatabaseSession &fromDatabase, M5ObservationCycleTiming &fromTiming, const bool fromM5) {
+        if (fromItem.observationSaved) {
+            return true;
+        }
+
+        fromItem.snapshot.observation.runId = fromRunId;
+        if (!fromM5) {
+            return fromDatabase.observationPersistenceService.saveSnapshot(
+                fromItem.snapshot.observation, fromItem.snapshot.timeFrames
+            );
+        }
+
+        ulong saveStart = GetMicrosecondCount();
+        bool isSaved = fromDatabase.observationPersistenceService.saveSnapshot(fromItem.snapshot);
+        fromTiming.saveUs += GetMicrosecondCount() - saveStart;
+        fromTiming.saves++;
+
+        return isSaved;
+    }
+
+    /**
+     * 失敗した先頭の観測とRunを維持し、次のDB接続時刻を設定する。
+     */
+    void scheduleSnapshotRetry(H1ElliotObservationQueueItem *fromItem, ObservationSymbolState &fromSymbols,
+            ObservationDatabaseSession &fromDatabase, const datetime fromLocalTime,
+            const ObservationRunSettings &fromSettings) {
+        fromItem.retryCount++;
+        fromSymbols.markSaveRetry(fromItem.symbolName, fromItem.retryCount);
+
+        fromDatabase.lastDatabaseMessage = "DB保存失敗、再接続待ち";
+        fromDatabase.releaseDatabase(false);
+        fromDatabase.nextDatabaseRetryTime = fromLocalTime + fromSettings.databaseRetrySeconds;
+    }
 };
 
 #endif // MSTNG_ZZE_OBSERVATION_SNAPSHOT_WRITER_MQH

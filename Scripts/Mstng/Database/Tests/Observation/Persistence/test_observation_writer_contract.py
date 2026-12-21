@@ -18,7 +18,9 @@ CONTROLLER = ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/H1Ellio
 
 def read_writer_source():
     source = CONTROLLER.read_text(encoding="utf-8-sig")
+    source += "\n" + (CONTROLLER.parent / "ObservationCycleController.mqh").read_text(encoding="utf-8-sig")
     source += "\n" + (CONTROLLER.parent / "ObservationSnapshotWriter.mqh").read_text(encoding="utf-8-sig")
+    source += "\n" + (CONTROLLER.parent / "ObservationSymbolState.mqh").read_text(encoding="utf-8-sig")
     source += "\n" + (CONTROLLER.parent / "ObservationDatabaseSession.mqh").read_text(encoding="utf-8-sig")
     source += "\n" + (CONTROLLER.parent / "ObservationCorrectionWriter.mqh").read_text(encoding="utf-8-sig")
     return source
@@ -35,18 +37,27 @@ def body(source, signature):
 
 def execute_drain(source, *, is_m5, save_results, correction_results=None, resume=False,
                   snapshot_match=1, capacity=672, add_failure=False, append_after_failure=False,
-                  frozen_records=None):
+                  frozen_records=None, same_symbol=False):
     methods = {}
-    for name in ('drainSnapshotQueue', 'retainCorrectionSnapshot', 'drainCorrectionQueue'):
-        signature = ('bool ' if name == 'retainCorrectionSnapshot' else 'void ') + name + '('
-        methods[name] = re.sub(
+    for signature in (
+        "void drainSnapshotQueue(", "bool saveObservation(", "void scheduleSnapshotRetry(",
+        "void markSaved(", "void markSaveRetry(",
+        "bool retainCorrectionSnapshot(", "void drainCorrectionQueue(", "int verifyCorrectionSource(",
+        "bool saveCorrection(", "void scheduleCorrectionRetry(",
+    ):
+        name = signature.split()[1][:-1]
+        parameters = source.split(signature, 1)[1].split(")", 1)[0]
+        arguments = [param.split()[-1].lstrip("*&") for param in parameters.split(",")]
+        code = re.sub(
             r"\b(?:datetime|ulong|long|bool|int|string|H1ElliotObservationQueueItem)\s+\*?([a-z]\w*)\s*=",
             r"let \1 =", body(source, signature).replace("ObservationLogFormat::", "this."),
         )
+        methods[name] = {"arguments": arguments, "code": code}
     harness = r"""
 const scenario = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 globalThis.NULL = null;
-globalThis.TimeLocal = () => 1000;
+let now = 1000;
+globalThis.TimeLocal = () => now;
 let microseconds=0;
 globalThis.GetMicrosecondCount=()=>++microseconds;
 globalThis.TimeCurrent = () => 2000;
@@ -54,7 +65,7 @@ globalThis.StringFormat = (...args) => args.join(' ');
 globalThis.__FUNCTION__ = 'drainSnapshotQueue';
 const symbols = scenario.saveResults.map((_,index)=>['EURUSD', 'GBPUSD', 'USDJPY'][index]||'SYMBOL'+index);
 const items = scenario.saveResults.map((result, index) => ({
-    symbolName: symbols[index],
+    symbolName: symbols[scenario.sameSymbol ? 0 : index],
     anchorBarTime: scenario.frozenRecords ? scenario.frozenRecords[index].barTime : 100 + index,
     retryCount: 0,
     observationSaved: false,
@@ -101,9 +112,9 @@ const controller = {
     observationProfile: {isM5: () => scenario.isM5},
     nextDatabaseRetryTime: 0,
     databaseRetrySeconds: 30,
-    symbolQueuedCounts: scenario.saveResults.map(() => 1),
+    symbolQueuedCounts: symbols.map(symbol => items.filter(item => item.symbolName === symbol).length),
     symbolRetryCounts: scenario.saveResults.map(() => 0),
-    lastSavedH1BarTimes: scenario.saveResults.map(() => 0),
+    lastSavedAnchorBarTimes: scenario.saveResults.map(() => 0),
     totalSavedCount: 0,
     lastDatabaseSaveServerTime: 0,
     lastDatabaseMessage: '',
@@ -141,33 +152,34 @@ const controller = {
         return scenario.correctionResults[correctionIndex++] !== false;
     } },
 };
-globalThis.fromCorrections = controller;
-globalThis.fromCapture = controller.correctionCapture;
-globalThis.fromDatabase = controller;
-globalThis.fromSymbols = controller;
-globalThis.fromSettings = controller;
-globalThis.fromTiming = controller.cycleTiming;
-globalThis.fromLogger = controller.logger;
-globalThis.fromStatus = controller.status;
-globalThis.fromM5 = scenario.isM5;
-for(const [name,method] of Object.entries(scenario.methods)) {
-    controller[name] = name==='retainCorrectionSnapshot'?new Function('fromItem',method):new Function(method);
+for (const [name, method] of Object.entries(scenario.methods)) {
+    controller[name] = new Function(...method.arguments, method.code);
 }
-controller.drainSnapshotQueue();
-controller.drainCorrectionQueue();
+function drain() {
+    controller.drainSnapshotQueue(controller, controller, controller.cycleTiming, controller,
+        controller.logger, controller.status, controller, scenario.isM5);
+    controller.drainCorrectionQueue(controller, controller.cycleTiming, controller,
+        controller.logger, controller.status, controller.correctionCapture);
+}
+drain();
 if(scenario.appendAfterFailure) {
     symbols.push('AUDUSD');
     items.push({symbolName:'AUDUSD',anchorBarTime:999,retryCount:0,observationSaved:false,
                 correctionSourceVerified:false,correction:{frozen:999},snapshot:{observation:{runId:0},timeFrames:[]}});
     scenario.saveResults.push(2452);
-    controller.symbolQueuedCounts.push(1);controller.symbolRetryCounts.push(0);controller.lastSavedH1BarTimes.push(0);
-    controller.drainSnapshotQueue();controller.drainCorrectionQueue();
+    controller.symbolQueuedCounts.push(1);controller.symbolRetryCounts.push(0);controller.lastSavedAnchorBarTimes.push(0);
+    drain();
 }
-if(scenario.resume) {
-    controller.nextCorrectionRetryTime = 0;
-    controller.drainSnapshotQueue();controller.drainCorrectionQueue();
+let beforeRetry = null;
+if (scenario.resume) {
+    now = 1029;
+    drain();
+    beforeRetry = {comparisons, attempts: corrected.length, queued: correctionItems.length};
+    now = 1030;
+    drain();
 }
 process.stdout.write(JSON.stringify({
+    beforeRetry, timing:controller.cycleTiming,
     correctionRemaining:correctionItems, nextCorrectionRetry:controller.nextCorrectionRetryTime,
     correctionProgress:controller.status.correction,
     dropped:controller.correctionDroppedCount, comparisons,destroyed,
@@ -181,7 +193,7 @@ process.stdout.write(JSON.stringify({
     statuses,
     queued: controller.symbolQueuedCounts,
     retries: controller.symbolRetryCounts,
-    savedBars: controller.lastSavedH1BarTimes,
+    savedBars: controller.lastSavedAnchorBarTimes,
     savedCount: controller.totalSavedCount,
     lastSave: controller.lastDatabaseSaveServerTime,
     databaseReady: controller.databaseReady,
@@ -196,7 +208,7 @@ process.stdout.write(JSON.stringify({
                           "isM5": is_m5, "saveResults": save_results,
                           "correctionResults": correction_results, "resume": resume, "snapshotMatch": snapshot_match,
                           "capacity":capacity, "addFailure":add_failure, "appendAfterFailure":append_after_failure,
-                          "frozenRecords":frozen_records}),
+                          "frozenRecords":frozen_records, "sameSymbol":same_symbol}),
         text=True, encoding="utf-8", capture_output=True, timeout=10, check=True,
     )
     return json.loads(completed.stdout)
@@ -226,7 +238,11 @@ class ObservationWriterContractTest(unittest.TestCase):
         retried = execute_drain(self.source, is_m5=True, save_results=[2452],
                                 correction_results=[False, True], resume=True)
         self.assertEqual(retried["requestedRuns"], [2452])
+        self.assertEqual(retried["beforeRetry"], {"comparisons": 1, "attempts": 1, "queued": 1})
         self.assertEqual(retried["corrected"], [0, 0])
+        self.assertEqual(retried["timing"], {
+            "saves": 1, "saveUs": 1, "verifyUs": 1, "correctionSaves": 2, "correctionSaveUs": 2,
+        })
         self.assertEqual(retried["remaining"], [])
         self.assertEqual(retried["correctionRemaining"], [])
         self.assertEqual(retried["comparisons"], 1)
@@ -242,9 +258,14 @@ class ObservationWriterContractTest(unittest.TestCase):
         self.assertEqual(failed['remaining'],[])
         self.assertEqual(failed['corrected'],[])
         self.assertEqual(failed['nextRetry'],0)
+        self.assertFalse(failed['correctionRemaining'][0]['correctionSourceVerified'])
+        self.assertEqual(failed['nextCorrectionRetry'], 1030)
+        self.assertEqual(failed['correctionProgress']['waitReason'], '元観測照合待ち')
         retried = execute_drain(self.source,is_m5=True,save_results=[2452],correction_results=[True],
                                 snapshot_match=[-1,1],resume=True)
         self.assertEqual(retried['requestedRuns'],[2452])
+        self.assertEqual(retried["beforeRetry"], {"comparisons": 1, "attempts": 0, "queued": 1})
+        self.assertEqual(retried["comparisons"], 2)
         self.assertEqual(retried['corrected'],[0])
         self.assertEqual(retried['correctionRemaining'],[])
         self.assertEqual(retried['correctionProgress']['verificationFailures'],1)
@@ -342,6 +363,38 @@ class ObservationWriterContractTest(unittest.TestCase):
                 self.assertEqual(result["nextRetry"], 1030)
                 self.assertEqual(result["message"], "DB保存失敗、再接続待ち")
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_same_symbol_stays_pending_until_last_snapshot_is_saved(self):
+        for is_m5 in (False, True):
+            with self.subTest(is_m5=is_m5):
+                result = execute_drain(self.source, is_m5=is_m5, save_results=[2452, 2452], same_symbol=True)
+                self.assertEqual(result["statuses"], [
+                    {"index": 0, "code": "DB", "message": "後続Snapshotを保存待ち"},
+                    {"index": 0, "code": "OK", "message": "DB保存完了"},
+                ])
+                self.assertEqual(result["queued"][0], 0)
+                self.assertEqual(result["savedBars"][0], 101)
+
+                failed = execute_drain(self.source, is_m5=is_m5, save_results=[2452, False], same_symbol=True)
+                self.assertEqual(failed["statuses"][-1]["message"], "DB保存を再試行")
+                self.assertEqual(failed["queued"][0], 1)
+                self.assertEqual(failed["retries"][0], 1)
+                self.assertEqual(failed["savedBars"][0], 100)
+                self.assertEqual(failed["remaining"][0]["anchorBarTime"], 101)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required")
+    def test_source_mismatch_on_retry_skips_only_that_correction(self):
+        result = execute_drain(self.source, is_m5=True, save_results=[2452, 2452],
+                               correction_results=[True], snapshot_match=[-1, 0, 1], resume=True)
+        self.assertEqual(result["requestedRuns"], [2452, 2452])
+        self.assertEqual(result["comparisons"], 3)
+        self.assertEqual(result["corrected"], [1])
+        self.assertEqual(result["destroyed"], [100, 101])
+        self.assertEqual(result["correctionProgress"]["verificationFailures"], 1)
+        self.assertEqual(result["correctionProgress"]["skipped"], 1)
+        self.assertEqual(result["correctionProgress"]["saved"], 1)
+        self.assertEqual(result["correctionRemaining"], [])
+
     def test_correction_handoff_preserves_order_and_cycle_limit(self):
         execute = body(self.source, "void execute()")
         self.assertLess(execute.index("this.writer.drainSnapshotQueue("),
@@ -353,19 +406,15 @@ class ObservationWriterContractTest(unittest.TestCase):
 
     def test_writer_lock_is_acquired_after_source_check_before_analysis(self):
         execute = body(self.source, "void execute()")
-        self.assertLess(execute.index("this.database.ensureExecutionSource()"),
-                        execute.index("this.database.ensureWriterLock()"))
-        self.assertLess(execute.index("this.database.ensureWriterLock()"),
-                        execute.index("this.processSymbol(i)"))
-        failed = body(execute, "if (!this.database.ensureWriterLock())")
-        self.assertIn("this.refreshStatus()", failed)
-        self.assertIn("this.logM5TesterProgress()", failed)
-        self.assertTrue(failed.rstrip().endswith("return;"))
-        self.assertNotIn("this.processSymbol", failed)
-        self.assertLess(execute.index("this.database.ensureWriterLock()"),
-                        execute.index("this.database.tryReconnectDatabaseIfDue()"))
-        self.assertLess(execute.index("this.database.ensureWriterLock()"),
-                        execute.index("this.writer.drainSnapshotQueue("))
+        prepare = body(self.source, "static ObservationCycleAction prepareCycle(")
+        failed = body(prepare, "if (!fromDatabase.ensureExecutionSource() || !fromDatabase.ensureWriterLock())")
+        self.assertEqual(failed.strip(), "return OBSERVATION_CYCLE_REPORT;")
+        self.assertLess(prepare.index("fromDatabase.ensureWriterLock()"), prepare.index("fromGate.shouldSkipM5TesterWarmup("))
+        self.assertLess(execute.index("::prepareCycle("), execute.index("this.processSymbols()"))
+        self.assertLess(execute.index("this.processSymbols()"), execute.index("::preparePersistence("))
+        persist = body(self.source, "static bool preparePersistence(")
+        self.assertLess(persist.index("fromGate.isPersistenceAllowed()"), persist.index("fromDatabase.tryReconnectDatabaseIfDue()"))
+        self.assertLess(execute.index("::preparePersistence("), execute.index("this.writer.drainSnapshotQueue("))
 
     def test_held_writer_lock_is_reused_and_acquisition_failure_stops_collection(self):
         acquire = body(self.source, "bool ensureWriterLock()")

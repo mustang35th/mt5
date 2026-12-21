@@ -19,7 +19,7 @@ public:
      *
      * @param fromSymbols 通貨別状態
      * @param fromIndex 対象通貨インデックス
-     * @param fromCurrentH1BarTime 現在の観測足開始時刻
+     * @param fromCurrentAnchorBarTime 現在の観測足開始時刻
      * @param fromSaveStartTime 保存開始時刻
      * @param fromSeriesReady 今回の履歴準備結果
      * @return 保存せずに事前分析を実行する場合true
@@ -27,29 +27,29 @@ public:
     static bool preparePreflight(
         ObservationSymbolState &fromSymbols,
         const int fromIndex,
-        const datetime fromCurrentH1BarTime,
+        const datetime fromCurrentAnchorBarTime,
         const datetime fromSaveStartTime,
         const bool fromSeriesReady
     ) {
         if (!fromSeriesReady) {
             fromSymbols.analysisReadyFlags[fromIndex] = false;
-            fromSymbols.testerPreflightH1BarTimes[fromIndex] = 0;
-            fromSymbols.lastDetectedH1BarTimes[fromIndex] = fromCurrentH1BarTime;
-            fromSymbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+            fromSymbols.testerPreflightAnchorBarTimes[fromIndex] = 0;
+            fromSymbols.lastDetectedAnchorBarTimes[fromIndex] = fromCurrentAnchorBarTime;
+            fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
             fromSymbols.setSymbolStatus(fromIndex, "RETRY", "TESTER履歴を準備中");
 
             return false;
         }
 
         bool saveStartReached =
-            fromCurrentH1BarTime
+            fromCurrentAnchorBarTime
                 >= fromSaveStartTime;
 
         if (!saveStartReached
                 && fromSymbols.analysisReadyFlags[fromIndex]) {
-            fromSymbols.lastDetectedH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            fromSymbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+            fromSymbols.lastDetectedAnchorBarTimes[fromIndex] =
+                fromCurrentAnchorBarTime;
+            fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
             fromSymbols.symbolRetryCounts[fromIndex] = 0;
             fromSymbols.setSymbolStatus(
                 fromIndex,
@@ -60,26 +60,26 @@ public:
             return false;
         }
 
-        if (fromSymbols.lastDetectedH1BarTimes[fromIndex]
-                != fromCurrentH1BarTime) {
-            fromSymbols.lastDetectedH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
-            fromSymbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
+        if (fromSymbols.lastDetectedAnchorBarTimes[fromIndex]
+                != fromCurrentAnchorBarTime) {
+            fromSymbols.lastDetectedAnchorBarTimes[fromIndex] =
+                fromCurrentAnchorBarTime;
+            fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] =
+                fromCurrentAnchorBarTime;
             fromSymbols.symbolRetryCounts[fromIndex] = 0;
         }
 
         if (saveStartReached
-                && fromSymbols.testerPreflightH1BarTimes[fromIndex]
-                    != fromCurrentH1BarTime) {
+                && fromSymbols.testerPreflightAnchorBarTimes[fromIndex]
+                    != fromCurrentAnchorBarTime) {
             fromSymbols.analysisReadyFlags[fromIndex] = false;
         }
 
         if (fromSymbols.analysisReadyFlags[fromIndex]
                 && (!saveStartReached
-                    || fromSymbols.testerPreflightH1BarTimes[fromIndex]
-                        == fromCurrentH1BarTime)) {
-            fromSymbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+                    || fromSymbols.testerPreflightAnchorBarTimes[fromIndex]
+                        == fromCurrentAnchorBarTime)) {
+            fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
             fromSymbols.symbolRetryCounts[fromIndex] = 0;
             fromSymbols.setSymbolStatus(
                 fromIndex,
@@ -90,24 +90,24 @@ public:
             return false;
         }
 
-        if (fromSymbols.testerPreflightAttemptH1BarTimes[fromIndex]
-                == fromCurrentH1BarTime) {
-            fromSymbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+        if (fromSymbols.testerPreflightAttemptAnchorBarTimes[fromIndex]
+                == fromCurrentAnchorBarTime) {
+            fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
             fromSymbols.setSymbolStatus(
                 fromIndex,
                 "RETRY",
-                "次のH1でTESTER事前分析を再試行"
+                "次の" + fromSymbols.anchorTimeFrameText + "でTESTER事前分析を再試行"
             );
 
             return false;
         }
 
-        if (fromSymbols.pendingAnalysisH1BarTimes[fromIndex] <= 0) {
-            fromSymbols.pendingAnalysisH1BarTimes[fromIndex] =
-                fromCurrentH1BarTime;
+        if (fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] <= 0) {
+            fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] =
+                fromCurrentAnchorBarTime;
         }
-        fromSymbols.testerPreflightAttemptH1BarTimes[fromIndex] =
-            fromCurrentH1BarTime;
+        fromSymbols.testerPreflightAttemptAnchorBarTimes[fromIndex] =
+            fromCurrentAnchorBarTime;
 
         return true;
     }

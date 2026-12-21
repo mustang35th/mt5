@@ -68,40 +68,40 @@ public:
     ) {
         string symbolName = this.symbols.symbolNames[fromIndex];
         ResetLastError();
-        datetime currentH1BarTime = iTime(
+        datetime currentAnchorBarTime = iTime(
             symbolName,
             this.observationProfile.getAnchorTimeFrame(),
             0
         );
 
-        if (currentH1BarTime <= 0) {
-            this.symbols.currentH1BarTimes[fromIndex] = 0;
+        if (currentAnchorBarTime <= 0) {
+            this.symbols.currentAnchorBarTimes[fromIndex] = 0;
             if (fromTesterGate.isTesterSaveWindowEnabled() && !fromTesterGate.isOpen()) {
                 this.symbols.analysisReadyFlags[fromIndex] = false;
-                this.symbols.testerPreflightH1BarTimes[fromIndex] = 0;
+                this.symbols.testerPreflightAnchorBarTimes[fromIndex] = 0;
             }
             this.symbols.symbolRetryCounts[fromIndex]++;
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "RETRY",
-                "H1系列を取得待ち"
+                this.symbols.anchorTimeFrameText + "系列を取得待ち"
             );
             this.warmUpSymbol(fromIndex);
 
             return OBSERVATION_SYMBOL_WAIT;
         }
 
-        this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime);
-        this.symbols.currentH1BarTimes[fromIndex] = currentH1BarTime;
+        this.boundary.observeCaptureBoundary(fromIndex, currentAnchorBarTime);
+        this.symbols.currentAnchorBarTimes[fromIndex] = currentAnchorBarTime;
 
-        if (currentH1BarTime > this.symbols.currentBatchH1BarTime) {
-            this.symbols.currentBatchH1BarTime = currentH1BarTime;
+        if (currentAnchorBarTime > this.symbols.currentBatchAnchorBarTime) {
+            this.symbols.currentBatchAnchorBarTime = currentAnchorBarTime;
         }
 
         if (fromTesterGate.isTesterSaveWindowEnabled()
                 && !fromTesterGate.isOpen()) {
             if (ObservationTesterPreflight::preparePreflight(
-                    this.symbols, fromIndex, currentH1BarTime, fromTesterGate.getStartTime(),
+                    this.symbols, fromIndex, currentAnchorBarTime, fromTesterGate.getStartTime(),
                     this.isAnalysisSeriesReady(fromIndex)
                 )) {
                 return OBSERVATION_SYMBOL_PREFLIGHT;
@@ -112,7 +112,7 @@ public:
 
         if (fromTesterMode
                 && !this.symbols.analysisReadyFlags[fromIndex]) {
-            if (this.prepareInitialTester(fromIndex, currentH1BarTime)) {
+            if (this.prepareInitialTester(fromIndex, currentAnchorBarTime)) {
                 return OBSERVATION_SYMBOL_CAPTURE;
             }
 
@@ -127,7 +127,7 @@ public:
             return OBSERVATION_SYMBOL_WAIT;
         }
 
-        return this.resolveReadyAction(fromIndex, currentH1BarTime, fromTesterMode);
+        return this.resolveReadyAction(fromIndex, currentAnchorBarTime, fromTesterMode);
     }
 
 private:
@@ -155,12 +155,12 @@ private:
      * @return 今回の足を保存対象として分析する場合true
      */
     bool prepareInitialTester(const int fromIndex, const datetime fromBarTime) {
-        datetime previousDetectedH1BarTime =
-            this.symbols.lastDetectedH1BarTimes[fromIndex];
-        this.symbols.lastDetectedH1BarTimes[fromIndex] = fromBarTime;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+        datetime previousDetectedAnchorBarTime =
+            this.symbols.lastDetectedAnchorBarTimes[fromIndex];
+        this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromBarTime;
+        this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
 
-        if (previousDetectedH1BarTime == fromBarTime) {
+        if (previousDetectedAnchorBarTime == fromBarTime) {
             return false;
         }
 
@@ -174,7 +174,7 @@ private:
             return false;
         }
 
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = fromBarTime;
+        this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = fromBarTime;
         this.symbols.symbolRetryCounts[fromIndex] = 0;
 
         return true;
@@ -196,38 +196,38 @@ private:
         }
 
         ResetLastError();
-        datetime currentH1BarTime = iTime(
+        datetime currentAnchorBarTime = iTime(
             this.symbols.symbolNames[fromIndex],
             this.observationProfile.getAnchorTimeFrame(),
             0
         );
 
-        if (currentH1BarTime <= 0) {
-            this.symbols.currentH1BarTimes[fromIndex] = 0;
+        if (currentAnchorBarTime <= 0) {
+            this.symbols.currentAnchorBarTimes[fromIndex] = 0;
             this.symbols.symbolRetryCounts[fromIndex]++;
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "RETRY",
-                "H1系列を取得待ち"
+                this.symbols.anchorTimeFrameText + "系列を取得待ち"
             );
 
             return;
         }
 
-        this.boundary.observeCaptureBoundary(fromIndex, currentH1BarTime);
-        this.symbols.currentH1BarTimes[fromIndex] = currentH1BarTime;
-        if (currentH1BarTime > this.symbols.currentBatchH1BarTime) {
-            this.symbols.currentBatchH1BarTime = currentH1BarTime;
+        this.boundary.observeCaptureBoundary(fromIndex, currentAnchorBarTime);
+        this.symbols.currentAnchorBarTimes[fromIndex] = currentAnchorBarTime;
+        if (currentAnchorBarTime > this.symbols.currentBatchAnchorBarTime) {
+            this.symbols.currentBatchAnchorBarTime = currentAnchorBarTime;
         }
 
         this.symbols.analysisReadyFlags[fromIndex] = true;
-        this.symbols.lastDetectedH1BarTimes[fromIndex] = currentH1BarTime;
-        this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+        this.symbols.lastDetectedAnchorBarTimes[fromIndex] = currentAnchorBarTime;
+        this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
         this.symbols.symbolRetryCounts[fromIndex] = 0;
         this.symbols.setSymbolStatus(
             fromIndex,
             "BASE",
-            "準備完了後の現在H1をbaselineに設定"
+            "準備完了後の現在" + this.symbols.anchorTimeFrameText + "をbaselineに設定"
         );
     }
 
@@ -242,38 +242,38 @@ private:
         bool countPreviousGaps = !this.observationProfile.isM5()
             || this.symbols.analysisReadyFlags[fromIndex];
 
-        if (this.symbols.lastDetectedH1BarTimes[fromIndex] == 0) {
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromBarTime;
+        if (this.symbols.lastDetectedAnchorBarTimes[fromIndex] == 0) {
+            this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromBarTime;
 
             if (!fromTesterMode) {
                 this.symbols.setSymbolStatus(
                     fromIndex,
                     "BASE",
-                    "現在H1をbaselineに設定"
+                    "現在" + this.symbols.anchorTimeFrameText + "をbaselineに設定"
                 );
 
                 return OBSERVATION_SYMBOL_WAIT;
             }
 
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = fromBarTime;
+            this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = fromBarTime;
         } else if (fromBarTime
-                < this.symbols.lastDetectedH1BarTimes[fromIndex]) {
-            this.symbols.lastDetectedH1BarTimes[fromIndex] = fromBarTime;
-            this.symbols.pendingAnalysisH1BarTimes[fromIndex] = 0;
+                < this.symbols.lastDetectedAnchorBarTimes[fromIndex]) {
+            this.symbols.lastDetectedAnchorBarTimes[fromIndex] = fromBarTime;
+            this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0;
             this.symbols.symbolRetryCounts[fromIndex] = 0;
             this.symbols.setSymbolStatus(
                 fromIndex,
                 "ERR",
-                "H1時刻が過去へ移動したためbaselineを再設定"
+                this.symbols.anchorTimeFrameText + "時刻が過去へ移動したためbaselineを再設定"
             );
 
             return OBSERVATION_SYMBOL_WAIT;
         } else if (fromBarTime
-                > this.symbols.lastDetectedH1BarTimes[fromIndex]) {
+                > this.symbols.lastDetectedAnchorBarTimes[fromIndex]) {
             this.boundary.handleNewBoundary(fromIndex, fromBarTime, countPreviousGaps);
         }
 
-        if (this.symbols.pendingAnalysisH1BarTimes[fromIndex] > 0) {
+        if (this.symbols.pendingAnalysisAnchorBarTimes[fromIndex] > 0) {
             return OBSERVATION_SYMBOL_CAPTURE;
         }
 
@@ -283,7 +283,7 @@ private:
             return OBSERVATION_SYMBOL_WAIT;
         }
 
-        this.symbols.setSymbolStatus(fromIndex, "WAIT", "次のH1待ち");
+        this.symbols.setSymbolStatus(fromIndex, "WAIT", "次の" + this.symbols.anchorTimeFrameText + "待ち");
 
         return OBSERVATION_SYMBOL_WAIT;
     }

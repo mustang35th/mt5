@@ -61,7 +61,7 @@ public:
     /** LIVEまたはTESTERなどの実行元モード。 */
     string sourceMode;
 
-    /** 現在処理対象のH1開始時刻。JST。 */
+    /** 現在処理対象の基準足の開始時刻。JST。 */
     datetime currentH1JapanTime;
 
     /** 最後にDB保存できた時刻。JST。 */
@@ -76,13 +76,13 @@ public:
     /** 既存の観測準備ゲートを通過した通貨数。TESTERでは実分析成功を含む。 */
     int readyCount;
 
-    /** 現在H1で新規足を検出した通貨数。 */
+    /** 現在の基準足で新規足を検出した通貨数。 */
     int detectedCount;
 
-    /** 現在H1で分析に成功した通貨数。 */
+    /** 現在の基準足で分析に成功した通貨数。 */
     int analyzedCount;
 
-    /** 現在H1でDB保存に成功した通貨数。 */
+    /** 現在の基準足でDB保存に成功した通貨数。 */
     int savedCount;
 
     /** DB保存待ちSnapshot数。 */
@@ -115,13 +115,13 @@ public:
     /** 通貨ごとの分析再試行回数。 */
     int symbolRetryCounts[28];
 
-    /** 通貨ごとの現在H1開始時刻。サーバー時刻。 */
+    /** 各通貨の現在の基準足の開始時刻。サーバー時刻。 */
     datetime symbolCurrentH1Times[28];
 
-    /** 通貨ごとの最後にSnapshotを生成したH1開始時刻。サーバー時刻。 */
+    /** 通貨ごとの最後にSnapshotを生成した基準足の開始時刻。サーバー時刻。 */
     datetime symbolLastCapturedTimes[28];
 
-    /** 通貨ごとの最後にDB保存したH1開始時刻。サーバー時刻。 */
+    /** 通貨ごとの最後にDB保存した基準足の開始時刻。サーバー時刻。 */
     datetime symbolLastSavedTimes[28];
 
     /** 通貨ごとの補足メッセージ。 */
@@ -165,7 +165,7 @@ public:
     }
 
     /**
-     * 現在H1の集約件数を初期化する。
+     * 現在の基準足の集約件数を初期化する。
      */
     void resetCycle() {
         this.detectedCount = 0;
@@ -218,9 +218,9 @@ public:
      * @param fromIndex 通貨インデックス。
      * @param fromSymbolName 通貨名。
      * @param fromStatusCode BASE、WAIT、RUN、RETRY、DB、OK、ERR、GAP。
-     * @param fromCurrentH1Time 現在H1開始時刻。サーバー時刻。
-     * @param fromLastCapturedTime 最終Snapshot生成H1時刻。サーバー時刻。
-     * @param fromLastSavedTime 最終DB保存H1時刻。サーバー時刻。
+     * @param fromCurrentAnchorBarTime 現在の基準足の開始時刻。サーバー時刻。
+     * @param fromLastCapturedTime 最後にSnapshotを生成した基準足の開始時刻。サーバー時刻。
+     * @param fromLastSavedTime 最後にDB保存した基準足の開始時刻。サーバー時刻。
      * @param fromPendingCount DB保存待ちSnapshot数。
      * @param fromRetryCount 分析再試行回数。
      * @param fromMessage 補足メッセージ。
@@ -230,7 +230,7 @@ public:
         int fromIndex,
         string fromSymbolName,
         string fromStatusCode,
-        datetime fromCurrentH1Time,
+        datetime fromCurrentAnchorBarTime,
         datetime fromLastCapturedTime,
         datetime fromLastSavedTime,
         int fromPendingCount,
@@ -245,7 +245,7 @@ public:
         this.symbolStatuses[fromIndex] = this.convertStatus(fromStatusCode);
         this.symbolPendingCounts[fromIndex] = fromPendingCount;
         this.symbolRetryCounts[fromIndex] = fromRetryCount;
-        this.symbolCurrentH1Times[fromIndex] = fromCurrentH1Time;
+        this.symbolCurrentH1Times[fromIndex] = fromCurrentAnchorBarTime;
         this.symbolLastCapturedTimes[fromIndex] = fromLastCapturedTime;
         this.symbolLastSavedTimes[fromIndex] = fromLastSavedTime;
         this.symbolMessages[fromIndex] = fromMessage;

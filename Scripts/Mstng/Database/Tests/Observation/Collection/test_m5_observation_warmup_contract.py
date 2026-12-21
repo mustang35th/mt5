@@ -133,6 +133,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.preparation = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Observation/H1/ObservationHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         cls.source = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.source += "\n" + (CONTROLLER.parent / "ObservationCycleController.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationSymbolProcessor.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterPreflight.mqh").read_text(encoding="utf-8-sig")
         cls.source += "\n" + (CONTROLLER.parent / "ObservationTesterSaveGate.mqh").read_text(encoding="utf-8-sig")
@@ -166,8 +167,8 @@ class ObservationWarmupContractTest(unittest.TestCase):
         preflight = body(self.source, "bool preparePreflight(")
         missing = body(preflight, "if (!fromSeriesReady)")
         for reset in ("fromSymbols.analysisReadyFlags[fromIndex] = false",
-                      "fromSymbols.testerPreflightH1BarTimes[fromIndex] = 0",
-                      "fromSymbols.pendingAnalysisH1BarTimes[fromIndex] = 0"):
+                      "fromSymbols.testerPreflightAnchorBarTimes[fromIndex] = 0",
+                      "fromSymbols.pendingAnalysisAnchorBarTimes[fromIndex] = 0"):
             self.assertIn(reset, missing)
         self.assertTrue(missing.rstrip().endswith("return false;"))
         self.assertLess(preflight.index("fromSeriesReady"),
@@ -270,7 +271,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         refresh = body(builder, "static void refreshSymbols(")
         self.assertIn("fromStatus.historyReadyCount = 0", refresh)
         self.assertIn("fromStatus.symbolHistoryReady[i] = fromHistory.isReady(i)", refresh)
-        self.assertIn("&& fromSymbols.currentH1BarTimes[i] > 0", refresh)
+        self.assertIn("&& fromSymbols.currentAnchorBarTimes[i] > 0", refresh)
         self.assertIn("fromStatus.historyReadyCount++", body(refresh, "if (fromStatus.symbolHistoryReady[i])"))
         for forbidden in (".prepare(", "Bars(", "CopyRates(", "fromSymbols.analysisReadyFlags[i] =",
                           "this.testerSaveGateOpen ="):
@@ -279,7 +280,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
         gate = body(self.source, "bool tryOpenTesterSaveGate(")
         self.assertNotIn("historyReadyCount", gate)
         self.assertIn("fromSymbols.getReadyCount()", gate)
-        self.assertIn("fromSymbols.testerPreflightH1BarTimes[i]", gate)
+        self.assertIn("fromSymbols.testerPreflightAnchorBarTimes[i]", gate)
 
     def test_history_instances_and_display_state_reset_between_runs(self):
         self.assertIn("ElliotHistoryPreparation historyPreparations[28]", self.preparation)
@@ -300,17 +301,17 @@ class ObservationWarmupContractTest(unittest.TestCase):
 
     def test_warmup_skip_checked_after_source_identity_before_symbol_loop(self):
         execute = body(self.source, "void execute()")
-        self.assertEqual(execute.count("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"), 1)
-        self.assertLess(execute.index("this.database.ensureExecutionSource()"),
-                        execute.index("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"))
-        self.assertLess(execute.index("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"),
-                        execute.index("this.executing = true"))
-        self.assertLess(execute.index("this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger)"),
-                        execute.index("this.processSymbol(i)"))
-        skip_branch = body(execute, "if (this.testerGate.shouldSkipM5TesterWarmup(this.observationProfile.isM5(), this.logger))")
-        self.assertIn("return;", skip_branch)
-        self.assertNotIn("this.processSymbol", skip_branch)
-        self.assertNotIn("drainSnapshotQueue", skip_branch)
+        prepare = body(self.source, "static ObservationCycleAction prepareCycle(")
+        self.assertEqual(prepare.count("fromGate.shouldSkipM5TesterWarmup("), 1)
+        self.assertLess(prepare.index("fromDatabase.ensureExecutionSource()"), prepare.index("fromGate.shouldSkipM5TesterWarmup("))
+        skip = body(prepare, "if (fromGate.shouldSkipM5TesterWarmup(fromM5, fromLogger))")
+        self.assertEqual(skip.strip(), "return OBSERVATION_CYCLE_SKIP;")
+        self.assertLess(execute.index("::prepareCycle("), execute.index("this.executing = true"))
+        self.assertLess(execute.index("this.executing = true"), execute.index("this.processSymbols()"))
+        early = body(execute, "if (action != OBSERVATION_CYCLE_RUN)")
+        self.assertTrue(early.rstrip().endswith("return;"))
+        self.assertNotIn("this.processSymbol", early)
+        self.assertNotIn("drainSnapshotQueue", early)
 
     def test_warmup_clock_and_activity_reset_at_construction_and_destruction(self):
         for signature in ("H1ElliotObservationAllController(", "void destroy()"):
@@ -457,7 +458,7 @@ class ObservationWarmupContractTest(unittest.TestCase):
 
     def test_missing_current_m5_still_reports_specific_history_shortage(self):
         process = body(self.source, "ObservationSymbolAction decideAction(")
-        missing = body(process, "if (currentH1BarTime <= 0)")
+        missing = body(process, "if (currentAnchorBarTime <= 0)")
         self.assertEqual(missing.count("this.warmUpSymbol(fromIndex)"), 1)
         self.assertLess(missing.index("this.warmUpSymbol(fromIndex)"), missing.index("return OBSERVATION_SYMBOL_WAIT;"))
         warmup = body(self.source, "void warmUpSymbol(")
@@ -469,16 +470,16 @@ class ObservationWarmupContractTest(unittest.TestCase):
 
     def test_missing_anchor_discards_stale_preflight_before_opening_save_gate(self):
         process = body(self.source, "ObservationSymbolAction decideAction(")
-        missing = body(process, "if (currentH1BarTime <= 0)")
-        self.assertIn("this.symbols.currentH1BarTimes[fromIndex] = 0", missing)
+        missing = body(process, "if (currentAnchorBarTime <= 0)")
+        self.assertIn("this.symbols.currentAnchorBarTimes[fromIndex] = 0", missing)
         closed_gate = body(missing, "if (fromTesterGate.isTesterSaveWindowEnabled() && !fromTesterGate.isOpen())")
         self.assertIn("this.symbols.analysisReadyFlags[fromIndex] = false", closed_gate)
-        self.assertIn("this.symbols.testerPreflightH1BarTimes[fromIndex] = 0", closed_gate)
+        self.assertIn("this.symbols.testerPreflightAnchorBarTimes[fromIndex] = 0", closed_gate)
         self.assertLess(missing.index("this.symbols.analysisReadyFlags[fromIndex] = false"), missing.index("return OBSERVATION_SYMBOL_WAIT;"))
         self.assertNotIn("fromTesterGate.tryOpenTesterSaveGate(", missing)
         gate = body(self.source, "bool tryOpenTesterSaveGate(")
-        self.assertRegex(gate, r"fromSymbols.currentH1BarTimes\[i\]\s*< this.observationTesterSaveStartTime")
-        self.assertRegex(gate, r"fromSymbols.testerPreflightH1BarTimes\[i\]\s*!= fromSymbols.currentH1BarTimes\[i\]")
+        self.assertRegex(gate, r"fromSymbols.currentAnchorBarTimes\[i\]\s*< this.observationTesterSaveStartTime")
+        self.assertRegex(gate, r"fromSymbols.testerPreflightAnchorBarTimes\[i\]\s*!= fromSymbols.currentAnchorBarTimes\[i\]")
 
     def test_progress_does_not_depend_on_shutdown_or_claim_completion(self):
         destroy = body(self.source, "void destroy()")
@@ -493,21 +494,14 @@ class ObservationWarmupContractTest(unittest.TestCase):
 
     def test_progress_called_after_drain_and_for_each_stop_or_source_wait_return(self):
         execute = body(self.source, "void execute()")
-        self.assertEqual(execute.count("this.logM5TesterProgress()"), 5)
-        stopped = body(execute, "if (this.database.competingWriterDetected || this.database.databaseRejected)")
-        self.assertIn("this.logM5TesterProgress()", stopped)
-        self.assertLess(stopped.index("this.logM5TesterProgress()"), stopped.index("return;"))
-        failures = list(re.finditer(r"if \(!this\.database\.ensureExecutionSource\(\)\)", execute))
-        self.assertEqual(len(failures), 2)
-        for index, match in enumerate(failures):
-            with self.subTest(source_check=index):
-                branch = body(execute[match.start():], "if (!this.database.ensureExecutionSource())")
-                self.assertIn("this.logM5TesterProgress()", branch)
-                self.assertLess(branch.index("this.logM5TesterProgress()"), branch.index("return;"))
-        self.assertLess(execute.index("this.writer.drainSnapshotQueue("),
-                        execute.rindex("this.logM5TesterProgress()"))
-        self.assertLess(execute.rindex("this.executing = false"),
-                        execute.rindex("this.logM5TesterProgress()"))
+        report = body(self.source, "void reportCycle()")
+        self.assertLess(report.index("this.refreshStatus()"), report.index("this.logM5TesterProgress()"))
+        early = body(execute, "if (action != OBSERVATION_CYCLE_RUN)")
+        self.assertEqual(early.count("this.reportCycle()"), 1)
+        self.assertIn("this.reportCycle()", body(early, "if (action == OBSERVATION_CYCLE_REPORT)"))
+        self.assertNotIn("return;", execute[execute.index("this.executing = true"):])
+        self.assertLess(execute.index("this.correctionWriter.drainCorrectionQueue("), execute.index("this.executing = false"))
+        self.assertLess(execute.index("this.executing = false"), execute.rindex("this.reportCycle()"))
 
     def test_progress_clock_and_text_reset_at_construction_and_destruction(self):
         for signature in ("H1ElliotObservationAllController(", "void destroy()"):

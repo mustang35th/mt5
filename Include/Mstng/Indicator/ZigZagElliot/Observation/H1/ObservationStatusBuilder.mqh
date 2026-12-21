@@ -34,7 +34,7 @@ public:
 
         for (int i = 0; i < ArraySize(fromSymbols.symbolNames); i++) {
             fromStatus.symbolHistoryReady[i] = fromHistory.isReady(i)
-                && fromSymbols.currentH1BarTimes[i] > 0;
+                && fromSymbols.currentAnchorBarTimes[i] > 0;
             if (fromStatus.symbolHistoryReady[i]) {
                 fromStatus.historyReadyCount++;
             }
@@ -42,9 +42,9 @@ public:
                 i,
                 fromSymbols.symbolNames[i],
                 fromSymbols.symbolStatusCodes[i],
-                fromSymbols.currentH1BarTimes[i],
-                fromSymbols.lastCapturedH1BarTimes[i],
-                fromSymbols.lastSavedH1BarTimes[i],
+                fromSymbols.currentAnchorBarTimes[i],
+                fromSymbols.lastCapturedAnchorBarTimes[i],
+                fromSymbols.lastSavedAnchorBarTimes[i],
                 fromSymbols.symbolQueuedCounts[i],
                 fromSymbols.symbolRetryCounts[i],
                 fromSymbols.symbolMessages[i]
@@ -54,7 +54,7 @@ public:
 
 private:
     /**
-     * 現在集計H1を検出済みの通貨数を取得する。
+     * 集計中の基準足を検出済みの通貨数を取得する。
      *
      * @return 検出済み通貨数
      */
@@ -65,16 +65,16 @@ private:
 
         int count = 0;
 
-        for (int i = 0; i < ArraySize(fromSymbols.currentH1BarTimes); i++) {
-            if (fromSymbols.currentBatchH1BarTime > 0
-                    && fromSymbols.currentH1BarTimes[i]
-                        == fromSymbols.currentBatchH1BarTime
-                    && (fromSymbols.pendingAnalysisH1BarTimes[i]
-                            == fromSymbols.currentBatchH1BarTime
-                        || fromSymbols.lastCapturedH1BarTimes[i]
-                            == fromSymbols.currentBatchH1BarTime
-                        || fromSymbols.lastSavedH1BarTimes[i]
-                            == fromSymbols.currentBatchH1BarTime)) {
+        for (int i = 0; i < ArraySize(fromSymbols.currentAnchorBarTimes); i++) {
+            if (fromSymbols.currentBatchAnchorBarTime > 0
+                    && fromSymbols.currentAnchorBarTimes[i]
+                        == fromSymbols.currentBatchAnchorBarTime
+                    && (fromSymbols.pendingAnalysisAnchorBarTimes[i]
+                            == fromSymbols.currentBatchAnchorBarTime
+                        || fromSymbols.lastCapturedAnchorBarTimes[i]
+                            == fromSymbols.currentBatchAnchorBarTime
+                        || fromSymbols.lastSavedAnchorBarTimes[i]
+                            == fromSymbols.currentBatchAnchorBarTime)) {
                 count++;
             }
         }
@@ -83,7 +83,7 @@ private:
     }
 
     /**
-     * 現在集計H1のSnapshot生成済み通貨数を取得する。
+     * 集計中の基準足のSnapshot生成済み通貨数を取得する。
      *
      * @return 分析成功通貨数
      */
@@ -94,10 +94,10 @@ private:
 
         int count = 0;
 
-        for (int i = 0; i < ArraySize(fromSymbols.lastCapturedH1BarTimes); i++) {
-            if (fromSymbols.currentBatchH1BarTime > 0
-                    && fromSymbols.lastCapturedH1BarTimes[i]
-                        == fromSymbols.currentBatchH1BarTime) {
+        for (int i = 0; i < ArraySize(fromSymbols.lastCapturedAnchorBarTimes); i++) {
+            if (fromSymbols.currentBatchAnchorBarTime > 0
+                    && fromSymbols.lastCapturedAnchorBarTimes[i]
+                        == fromSymbols.currentBatchAnchorBarTime) {
                 count++;
             }
         }
@@ -106,7 +106,7 @@ private:
     }
 
     /**
-     * 現在集計H1のDB保存済み通貨数を取得する。
+     * 集計中の基準足のDB保存済み通貨数を取得する。
      *
      * @return 保存成功通貨数
      */
@@ -117,10 +117,10 @@ private:
 
         int count = 0;
 
-        for (int i = 0; i < ArraySize(fromSymbols.lastSavedH1BarTimes); i++) {
-            if (fromSymbols.currentBatchH1BarTime > 0
-                    && fromSymbols.lastSavedH1BarTimes[i]
-                        == fromSymbols.currentBatchH1BarTime) {
+        for (int i = 0; i < ArraySize(fromSymbols.lastSavedAnchorBarTimes); i++) {
+            if (fromSymbols.currentBatchAnchorBarTime > 0
+                    && fromSymbols.lastSavedAnchorBarTimes[i]
+                        == fromSymbols.currentBatchAnchorBarTime) {
                 count++;
             }
         }
