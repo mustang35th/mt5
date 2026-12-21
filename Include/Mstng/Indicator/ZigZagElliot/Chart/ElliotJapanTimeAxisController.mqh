@@ -38,6 +38,10 @@ public:
             return false;
         }
 
+        if (!Util::isStrategyTester()) {
+            this.japanTimeAxisView.enableScheduledChecks();
+        }
+
         this.japanTimeAxisView.setRemainingXDistance(
             DrawZigZagElliotInfoLayout::getXDistance(fromInfoRightDistance)
         );

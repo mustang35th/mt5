@@ -275,6 +275,7 @@ public class ZigZagElliotDrawBatch : Api, IDisposable {
 }
 public class Stats : Api {
  public ulong auxiliary;public int interval,records;
+ public double getTimerMilliseconds(){return 1.0;}
  bool timerRecorded;ulong lastTimerEndTick;
  public ulong getElapsedSinceTimer(ulong fromNowTick){''' + method(stats, "getElapsedSinceTimer") + r'''}
  public string getLastState(){return "status";}
@@ -401,6 +402,9 @@ public class Controller : Api {
   advanced=advance;fallbackCalls++;fallbackBar=bar;fallbackGap=gap;
  }
  public Stats updateTimingStats=new Stats();
+ Controller timingDiagnostics {get{return this;}}
+ public int savedHolds,auxHolds;
+ void recordTimerWindow(double ms,bool saved,bool aux){if(saved)savedHolds++;if(aux)auxHolds++;}
  public int idleReturnChecks;
  void restoreLivePanelIfDue(){idleReturnChecks++;}
  public Dependency historyReadiness=new Dependency();
@@ -704,6 +708,7 @@ public class Fixture : Api {
   now=15999;priority.onTimer();
   Check(priority.m5ObservationDisplayController.m5Calls==3 && priority.chartController.deferredCalls==0,"4999ms gap keeps displays");
   now=20999;priority.onTimer();
+  Check(priority.savedHolds==1 && priority.auxHolds==1,"count both deferred groups once");
   Check(priority.m5ObservationDisplayController.m5Calls==3 && priority.chartController.deferredCalls==1,"5000ms gap defers displays");
   var slow=new Controller();slow.currentBar=600;slow.executionUs=100000;now=10000;slow.onTimer();
   Check(slow.executions==1 && slow.m5ObservationDisplayController.m5Calls==0 && slow.chartController.deferredCalls==1

@@ -87,6 +87,7 @@ public:
         }
 
         this.displaySettings.initializeButtons(this.buttons, this.panelDisplay, this.verticalFit.isEnabled());
+        this.draw.setBidAskTimerChecks(!Util::isStrategyTester());
         this.chartTiming.initializeProcessingTimeDraw(this.displaySettings.infoRightDistance);
 
         return true;
@@ -124,14 +125,17 @@ public:
     void updateOnTimer(bool fromTimerMode, const bool fromDeferAuxiliary = false) {
         this.entryBackground.expire();
         this.auxiliary.updateOnTimer(GetPointer(this), fromTimerMode, fromDeferAuxiliary);
+        if (!fromDeferAuxiliary && this.draw.isBidAskCheckDue()) {
+            this.drawBidAsk(true);
+        }
     }
 
     /**
      * BidおよびAskを描画する。
      */
-    void drawBidAsk() {
+    void drawBidAsk(const bool fromTimerCheck = false) {
         BidAskDrawTiming *timing = this.chartTiming.beginBidAskTiming();
-        this.draw.drawBidAsk(this.marketContext, timing);
+        this.draw.drawBidAsk(this.marketContext, timing, fromTimerCheck);
         this.chartTiming.completeBidAskTiming(timing);
     }
 

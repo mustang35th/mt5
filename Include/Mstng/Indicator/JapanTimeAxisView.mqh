@@ -3,6 +3,7 @@
 //|                                  Copyright 2026, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2026, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -11,6 +12,7 @@
 
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /**
@@ -121,12 +123,20 @@ public:
     }
 
     /**
+     * ZigZagElliotの通常タイマー更新でのみ定期確認を分散する。
+     */
+    void enableScheduledChecks() {
+        this.scheduledChecks = true;
+    }
+
+    /**
      * 表示オブジェクトを作成する。
      */
     void create() {
         this.deleteTimeLabels();
         this.deleteVerticalLines();
         ArrayFree(this.timeAxisObjects);
+        this.nextAxisCheck = 0;
         this.timeAxisViewReady = false;
 
         this.update();
@@ -220,6 +230,21 @@ public:
     }
 
 private:
+    /** 通常タイマーで存在確認を分散する場合true。 */
+    bool scheduledChecks;
+
+    /** 次に存在確認する時間軸オブジェクトの位置。 */
+    int nextAxisCheck;
+
+    /** 残り時間ラベルの存在を確認した単調増加時刻。 */
+    ulong lastRemainingCheck;
+
+    /** 時間軸の表示範囲を最後に取得した単調増加時刻。 */
+    ulong lastViewCheck;
+
+    /** 最後に表示範囲を取得したときの画面変更番号。 */
+    long lastViewRevision;
+
     /** 直前の残り時間更新で、データ取得と描画が成功した場合true。 */
     bool remainingTimeUpdateSucceeded;
 
@@ -373,6 +398,11 @@ private:
     ) {
         this.marketContext = fromMarketContext;
         this.chartId = 0;
+        this.scheduledChecks = false;
+        this.nextAxisCheck = 0;
+        this.lastRemainingCheck = 0;
+        this.lastViewCheck = 0;
+        this.lastViewRevision = -1;
         ArraySetAsSeries(this.timeAxisBarTimes, false);
         this.timeAxisUpdatePending = false;
         this.timeAxisViewReady = false;
@@ -428,20 +458,49 @@ private:
     }
 
     /**
+     * 通常版で前回の表示範囲を再利用できるか確認する。通知のない変更も5秒ごとに照合する。
+     */
+    bool canReuseAxisView(const bool fromForce, const ulong fromNow, const long fromRevision) {
+        if (!this.scheduledChecks || fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
+                || this.lastLatestBarTime <= 0 || this.lastViewRevision != fromRevision
+                || fromNow < this.lastViewCheck || fromNow - this.lastViewCheck >= 5000) {
+            return false;
+        }
+
+        return this.lastLatestBarTime == DrawChartViewCache::barTime(
+            this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+    }
+
+    /**
      * 画面状態が変わった場合、または取得・描画の再試行時に日本時間軸を更新する。
      *
      * @param fromForce 同じ画面状態でも再判定する場合true。
      */
     void drawTimeLabels(const bool fromForce) {
-        int firstVisibleBar = (int)ChartGetInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
-        int visibleBars = (int)ChartGetInteger(this.chartId, CHART_VISIBLE_BARS, 0);
+        ulong now = GetTickCount64();
+        long revision = DrawChartViewCache::getViewRevision();
+        if (this.canReuseAxisView(fromForce, now, revision)) {
+            if (this.areTimeAxisObjectsReady(true)) {
+                this.lastUpdateMode = "確認のみ";
+
+                return;
+            }
+
+            // 欠落を検出した場合は次の巡回を待たず、同じ更新で復元する。
+            this.timeAxisViewReady = false;
+        }
+
+        this.lastViewCheck = now;
+        this.lastViewRevision = revision;
+        int firstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
+        int visibleBars = (int)DrawChartViewCache::getInteger(this.chartId, CHART_VISIBLE_BARS, 0);
         bool hasVisibleRange = firstVisibleBar >= 0 && visibleBars > 0;
         int totalBars = 0;
         datetime latestBarTime = 0;
         double drawPrice = 0.0;
         if (hasVisibleRange) {
-            totalBars = Bars(this.marketContext.symbolName, this.marketContext.timeFrame);
-            latestBarTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+            totalBars = DrawChartViewCache::barCount(this.marketContext.symbolName, this.marketContext.timeFrame);
+            latestBarTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
             if (totalBars <= 0 || latestBarTime <= 0) {
                 this.timeAxisViewReady = false;
                 this.timeAxisUpdatePending = true;
@@ -572,6 +631,22 @@ private:
      */
     bool areTimeAxisObjectsReady(const bool fromCheckExistence) {
         int objectCount = ArraySize(this.timeAxisObjects);
+        if (fromCheckExistence && this.scheduledChecks) {
+            // 設定の成否は描画直後に全件確認済み。静止中は手動削除だけを巡回する。
+            for (int i = 0; i < objectCount && i < 2; i++) {
+                if (this.nextAxisCheck >= objectCount) {
+                    this.nextAxisCheck = 0;
+                }
+
+                int index = this.nextAxisCheck++;
+                if (ObjectFind(this.chartId, this.timeAxisObjects[index].objectName) < 0) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         for (int i = 0; i < objectCount; i++) {
             if (!this.timeAxisObjects[i].isUsed || !this.timeAxisObjects[i].isReady) {
                 return false;
@@ -998,11 +1073,16 @@ private:
      * 設定に失敗した場合はキャッシュを確定せず、次回更新で再試行する。
      */
     void updateRemainingTimeLabel() {
-        if (ObjectFind(this.chartId, this.remainingObjectName) < 0) {
-            this.remainingLabelReady = false;
+        ulong now = GetTickCount64();
+        if (!this.scheduledChecks || !this.remainingLabelReady || now < this.lastRemainingCheck
+                || now - this.lastRemainingCheck >= 10000) {
+            this.lastRemainingCheck = now;
+            if (ObjectFind(this.chartId, this.remainingObjectName) < 0) {
+                this.remainingLabelReady = false;
 
-            if (!ObjectCreate(this.chartId, this.remainingObjectName, OBJ_LABEL, 0, 0, 0)) {
-                return;
+                if (!ObjectCreate(this.chartId, this.remainingObjectName, OBJ_LABEL, 0, 0, 0)) {
+                    return;
+                }
             }
         }
 
@@ -1030,6 +1110,8 @@ private:
             this.remainingLabelText = labelText;
             this.remainingLabelReady = true;
             this.remainingTimeUpdateSucceeded = this.remainingTimeDataReady;
+        } else {
+            this.remainingLabelReady = false;
         }
     }
 
@@ -1723,8 +1805,8 @@ private:
      * @return 描画価格
      */
     double getBottomLabelPrice() {
-        double priceMin = ChartGetDouble(this.chartId, CHART_PRICE_MIN, 0);
-        double priceMax = ChartGetDouble(this.chartId, CHART_PRICE_MAX, 0);
+        double priceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
+        double priceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
 
         if (priceMax <= priceMin) {
             return SymbolInfoDouble(this.marketContext.symbolName, SYMBOL_BID);
@@ -1739,7 +1821,7 @@ private:
      * @return 残り秒数
      */
     int getRemainingSeconds() {
-        datetime barTime = iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
+        datetime barTime = DrawChartViewCache::barTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0);
         int periodSeconds = PeriodSeconds(this.marketContext.timeFrame);
 
         if (barTime <= 0) {

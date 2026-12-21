@@ -23,6 +23,7 @@ public:
      */
     DrawBidAsk() {
         this.ownsLabels = false;
+        this.timerChecks = false;
         this.lastBidAskLabelCheckTick = 0;
         this.nextBidAskLabelCheckIndex = 0;
         this.remainingRepairChecks = 0;
@@ -61,6 +62,20 @@ public:
     }
 
     /**
+     * 通常チャートでは定期確認だけをタイマーに移す。
+     */
+    void setTimerChecks(const bool fromEnabled) {
+        this.timerChecks = fromEnabled;
+    }
+
+    /**
+     * 初回描画後に確認時刻を迎えた場合だけタイマーから再描画する。
+     */
+    bool isTimerCheckDue() {
+        return this.timerChecks && this.ownsLabels && this.checkDue(GetTickCount64());
+    }
+
+    /**
      * 市場コンテキストを使用してBid、Askおよびスプレッドを描画する。
      *
      * 未準備のラベルは直ちに、準備済みは10秒ごとに1件ずつ確認する。欠落検出後は一巡だけ早める。
@@ -73,26 +88,25 @@ public:
      * @param fromTiming 単独描画の計測先。テスター・波動描画内ではNULL。
      */
     void draw(MarketContext &fromMarketContext, const int fromRightDistance, const string &fromFontFace,
-            BidAskDrawTiming *fromTiming = NULL) {
+            BidAskDrawTiming *fromTiming = NULL, const bool fromTimerCheck = false) {
         if (!this.ownsLabels || this.infoRightDistance != fromRightDistance || this.fontFace != fromFontFace) {
             this.invalidate();
             this.infoRightDistance = fromRightDistance;
             this.fontFace = fromFontFace;
             this.ownsLabels = true;
+            if (this.timerChecks) {
+                this.lastBidAskLabelCheckTick = GetTickCount64();
+            }
         }
 
-        ulong labelCheckIntervalMilliseconds = 10000;
-        if (this.remainingRepairChecks > 0) {
-            labelCheckIntervalMilliseconds = 1000;
-        }
-
-        ulong currentTick = GetTickCount64();
         int checkIndex = -1;
-        if (this.lastBidAskLabelCheckTick == 0 || currentTick < this.lastBidAskLabelCheckTick
-                || currentTick - this.lastBidAskLabelCheckTick >= labelCheckIntervalMilliseconds) {
-            this.lastBidAskLabelCheckTick = currentTick;
-            checkIndex = this.nextBidAskLabelCheckIndex;
-            this.nextBidAskLabelCheckIndex = (checkIndex + 1) % 6;
+        if (!this.timerChecks || fromTimerCheck) {
+            ulong currentTick = GetTickCount64();
+            if (this.checkDue(currentTick)) {
+                this.lastBidAskLabelCheckTick = currentTick;
+                checkIndex = this.nextBidAskLabelCheckIndex;
+                this.nextBidAskLabelCheckIndex = (checkIndex + 1) % 6;
+            }
         }
 
         MqlTick tick;
@@ -175,6 +189,9 @@ public:
     }
 
 private:
+    /** 価格更新と定期確認の実行元を分ける場合true。 */
+    bool timerChecks;
+
     /** 気配ラベルを描画し、終了時の削除が必要な場合true。 */
     bool ownsLabels;
 
@@ -219,6 +236,19 @@ private:
      */
     string getPrefix() {
         return Constant::PREFIX_FIXED + "ZigZagElliotBidAsk-";
+    }
+
+    /**
+     * 平常時は10秒、欠落の復旧中は1秒間隔で次のラベルを確認する。
+     */
+    bool checkDue(const ulong fromNow) {
+        ulong interval = 10000;
+        if (this.remainingRepairChecks > 0) {
+            interval = 1000;
+        }
+
+        return this.lastBidAskLabelCheckTick == 0 || fromNow < this.lastBidAskLabelCheckTick
+            || fromNow - this.lastBidAskLabelCheckTick >= interval;
     }
 
     /**

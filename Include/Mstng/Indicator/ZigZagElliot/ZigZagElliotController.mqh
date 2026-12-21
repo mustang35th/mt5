@@ -406,8 +406,9 @@ private:
         bool deferredWaves = false;
         bool delayed = this.updateTimingStats.getElapsedSinceTimer(fromMeasurement.entryTick)
             >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
-        if (!this.chartRedrawSchedule.deferSavedDisplay(fromTasks.chartChangeDue,
-                delayed || fromMeasurement.isSlow())) {
+        bool deferSaved = this.chartRedrawSchedule.deferSavedDisplay(fromTasks.chartChangeDue,
+            delayed || fromMeasurement.isSlow());
+        if (!deferSaved) {
             deferredWaves = this.updateTimerDisplays(fromTasks, wavesHandled);
         }
 
@@ -428,6 +429,7 @@ private:
 
         ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,
             processingBatch, fromDrawBatch, this.eventTiming, this.updateTimingStats, this.chartController);
+        this.timingDiagnostics.recordTimerWindow(this.updateTimingStats.getTimerMilliseconds(), deferSaved, deferAuxiliary);
         this.flushTimerDiagnostics(endTick);
         this.eventTiming.markTimer(timerDiagnostics);
     }

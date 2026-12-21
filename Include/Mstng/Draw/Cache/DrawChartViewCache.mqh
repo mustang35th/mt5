@@ -57,10 +57,18 @@ public:
      * 画面変更時と上下FITで表示条件を書き換える直前に無効化する。時系列は引き続き使用できる。
      */
     static void invalidate() {
+        viewRevision++;
         integerCount = 0;
         doubleCount = 0;
         savedWidth = 0;
         savedHeight = 0;
+    }
+
+    /**
+     * 画面変更通知と上下FITによる表示条件の変更を識別する。
+     */
+    static long getViewRevision() {
+        return viewRevision;
     }
 
     /**
@@ -216,6 +224,9 @@ private:
     /** 同じインジケーター内の描画の深さ。 */
     static int depth;
 
+    /** 画面変更または上下FITによる無効化の通し番号。 */
+    static long viewRevision;
+
     /** 通常チャートで画面サイズを再利用する場合true。 */
     static bool reuseSize;
 
@@ -278,6 +289,7 @@ private:
 };
 
 int DrawChartViewCache::depth = 0;
+long DrawChartViewCache::viewRevision = 0;
 bool DrawChartViewCache::reuseSize = false;
 ulong DrawChartViewCache::sizeTick = 0;
 long DrawChartViewCache::savedWidth = 0;

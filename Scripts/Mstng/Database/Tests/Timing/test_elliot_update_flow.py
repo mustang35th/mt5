@@ -422,6 +422,10 @@ public class Fixture {
  class Background {public void expire(){trace+="expire ";}}
  Background entryBackground=new Background();
  Axis japanTimeAxisView=new Axis();
+ Fixture draw {get{return this;}}
+ bool checkDue=false;
+ bool isBidAskCheckDue(){return checkDue;}
+ void drawBidAsk(bool timer){if(!timer)throw new Exception("timer flag");trace+=" quotes";}
  const int stageJapanTimeAxis=1,processingJapanTime=2;
  bool timeAxisFullUpdatePending;
  ulong lastTimeAxisFullUpdateTick,now=1000,clock;
@@ -457,10 +461,10 @@ public class Fixture {
   Check("expire full remaining 通常 ema");
   now=60999;Check("expire reuse remaining 通常 ema");
   now=61000;Check("expire full remaining 通常 ema");
-  now++;requestFullUpdate();japanTimeAxisView.ok=false;
+  now++;requestFullUpdate();japanTimeAxisView.ok=false;checkDue=true;
   trace="";updateOnTimer(true,true);
   if(trace!="expire ema" || !timeAxisFullUpdatePending)throw new Exception("defer axis only: "+trace);
-  Check("expire full remaining 再試行 ema");
+  Check("expire full remaining 再試行 ema quotes");checkDue=false;
   japanTimeAxisView=null;Check("expire ema");
   return "PASS";
  }

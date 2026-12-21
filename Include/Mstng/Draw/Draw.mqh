@@ -199,8 +199,24 @@ public:
      * @param fromMarketContext 描画対象の市場コンテキスト
      * @param fromTiming 通常チャートの単独描画の計測先
      */
-    void drawBidAsk(MarketContext &fromMarketContext, BidAskDrawTiming *fromTiming = NULL) {
-        this.bidAskDraw.draw(fromMarketContext, this.infoRightDistance, this.drawProperties.elliotFontFace, fromTiming);
+    void drawBidAsk(MarketContext &fromMarketContext, BidAskDrawTiming *fromTiming = NULL,
+            const bool fromTimerCheck = false) {
+        this.bidAskDraw.draw(fromMarketContext, this.infoRightDistance, this.drawProperties.elliotFontFace,
+            fromTiming, fromTimerCheck);
+    }
+
+    /**
+     * 気配ラベルの定期確認をタイマー側で実行するか設定する。
+     */
+    void setBidAskTimerChecks(const bool fromEnabled) {
+        this.bidAskDraw.setTimerChecks(fromEnabled);
+    }
+
+    /**
+     * タイマー側で気配ラベルを確認する時刻に達した場合true。
+     */
+    bool isBidAskCheckDue() {
+        return this.bidAskDraw.isTimerCheckDue();
     }
 
     /**

@@ -162,6 +162,17 @@ public class Fixture : DrawBidAsk {
   Check(labels[quotePrefix+"Spread"]=="7.0","point retry");
   available=false;draw(market,320,"other");available=true;draw(market,320,"other");
   Check(labels[quotePrefix+"Ask"]=="107.000","same price tick recovery");
+  var live=new DrawBidAsk();live.setTimerChecks(true);
+  Check(!live.isTimerCheckDue(),"no checks before initial draw");
+  live.now=1000;live.draw(market,300,"font");previous=live.findCalls;
+  live.labels.Remove(quotePrefix+"Ask");live.now=11000;
+  for(int i=0;i<100;i++){live.draw(market,300,"font");}
+  Check(live.findCalls==previous && live.isTimerCheckDue(),"ticks never consume the timer check");
+  live.draw(market,300,"font",null,true);
+  Check(live.findCalls==previous+1 && live.labels.ContainsKey(quotePrefix+"Ask") && !live.isTimerCheckDue(),"timer repairs selected label");
+  live.now+=1000;live.ask=109;live.draw(market,300,"font");
+  Check(live.isTimerCheckDue() && live.labels[quotePrefix+"Ask"]=="109.000","tick still updates price during fast sweep");
+  live.clear();Check(!live.isTimerCheckDue(),"release disables repair");
   return "PASS";
  }
 }"""

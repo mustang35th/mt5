@@ -51,12 +51,15 @@ public:
     DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix) : objects(true) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
+        this.missingPrefix = "";
+        this.missingSince = 0;
     }
 
     /**
      * 一覧ラベル・引出線・DBのENTRY縦線を削除し、通常ラベルのツールチップを戻す。
      */
     void clear() {
+        this.missingPrefix = "";
         this.objects.clear();
         this.entryObjects.clear();
         for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
@@ -170,20 +173,47 @@ public:
         this.reservePanel(this.prefix + "Ui-Background");
         TextSetFont("MS Gothic", -200);
 
+        // 少数のラベルでは両端の逆変換を省く。縦線の表示範囲は変更しない。
+        datetime leftTime = 0;
+        datetime rightTime = 0;
+        int periodSeconds = 0;
+        if (fromReuseObjects && fromExistingTextPrefix != "" && fromKnownTime > 0) {
+            this.prepareMissingCache(fromExistingTextPrefix, GetTickCount64());
+            periodSeconds = PeriodSeconds(ChartPeriod(this.chartId));
+        }
+
+        bool filterTime = periodSeconds > 0 && ArraySize(fromMarkers) >= 4
+            && this.visibleLabelTimes(chartWidth, periodSeconds, leftTime, rightTime);
+        string checkedName = "";
+        string checkedText = "";
+        long checkedColor = 0;
+        bool found = false;
         for (int i = 0; i < ArraySize(fromMarkers); i++) {
             if (!fromMarkers[i].available) {
                 continue;
             }
+
             if (fromKnownTime > 0 && (fromMarkers[i].barTime > fromKnownTime
                     || fromMarkers[i].serverTime > fromKnownTime)) {
                 continue;
             }
 
+            if (filterTime && (fromMarkers[i].barTime < leftTime || fromMarkers[i].barTime > rightTime)) {
+                continue;
+            }
+
             if (fromExistingTextPrefix != "") {
                 string existingName = fromExistingTextPrefix + IntegerToString((long)fromMarkers[i].barTime);
-                if (ObjectFind(this.chartId, existingName) >= 0
-                        && ObjectGetString(this.chartId, existingName, OBJPROP_TEXT) == fromMarkers[i].text
-                        && ObjectGetInteger(this.chartId, existingName, OBJPROP_COLOR) == this.textColor(fromMarkers[i])) {
+                if (checkedName != existingName) {
+                    checkedName = existingName;
+                    found = this.hasLiveLabel(existingName, fromMarkers[i].barTime, fromKnownTime, periodSeconds);
+                    if (found) {
+                        checkedText = ObjectGetString(this.chartId, existingName, OBJPROP_TEXT);
+                        checkedColor = ObjectGetInteger(this.chartId, existingName, OBJPROP_COLOR);
+                    }
+                }
+
+                if (found && checkedText == fromMarkers[i].text && checkedColor == this.textColor(fromMarkers[i])) {
                     this.overrideTooltip(existingName, this.tooltip(fromMarkers[i]));
                     continue;
                 }
@@ -249,6 +279,15 @@ public:
     }
 
 private:
+    /** 連続する画面操作で通常ラベルが見つからなかった過去足。衝突時は再検索する。 */
+    datetime missingBars[61];
+
+    /** 未検出の足に対応する通常ラベルの接頭辞。 */
+    string missingPrefix;
+
+    /** 未検出の足を再利用し始めた単調増加時刻。 */
+    ulong missingSince;
+
     /** 目印と引出線の所有一覧。 */
     DrawChartObjectRegistry objects;
 
@@ -277,6 +316,59 @@ private:
         }
 
         return key;
+    }
+
+    /**
+     * スクロール中の未検出情報を最大1秒間だけ共有する。再利用で期限を延ばさない。
+     */
+    void prepareMissingCache(const string fromPrefix, const ulong fromNow) {
+        if (this.missingPrefix != fromPrefix || fromNow < this.missingSince || fromNow - this.missingSince >= 1000) {
+            ArrayInitialize(this.missingBars, 0);
+            this.missingPrefix = fromPrefix;
+            this.missingSince = fromNow;
+        }
+    }
+
+    /**
+     * 未確定足や存在する通常ラベルは描画ごとに照合し、後発シグナルや編集を反映する。
+     */
+    bool hasLiveLabel(const string fromName, const datetime fromBar, const datetime fromKnownTime,
+            const int fromSeconds) {
+        if (fromSeconds <= 0 || fromBar <= 0 || fromBar + fromSeconds > fromKnownTime) {
+            return ObjectFind(this.chartId, fromName) >= 0;
+        }
+
+        int slot = (int)((fromBar / 60) % ArraySize(this.missingBars));
+        if (this.missingBars[slot] == fromBar) {
+            return false;
+        }
+
+        if (ObjectFind(this.chartId, fromName) >= 0) {
+            return true;
+        }
+
+        this.missingBars[slot] = fromBar;
+
+        return false;
+    }
+
+    /**
+     * メイン窓の左右端に1本分の余白を持たせる。逆変換失敗時は従来の座標判定に任せる。
+     */
+    bool visibleLabelTimes(const int fromWidth, const int fromSeconds, datetime &leftTime, datetime &rightTime) {
+        int subWindow = 0;
+        double price = 0.0;
+        if (!ChartXYToTimePrice(this.chartId, 0, 1, subWindow, leftTime, price)
+                || subWindow != 0 || leftTime <= 0
+                || !ChartXYToTimePrice(this.chartId, fromWidth - 1, 1, subWindow, rightTime, price)
+                || subWindow != 0 || rightTime <= leftTime) {
+            return false;
+        }
+
+        leftTime -= fromSeconds;
+        rightTime += fromSeconds;
+
+        return true;
     }
 
     /**
