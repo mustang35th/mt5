@@ -10,6 +10,7 @@
 #ifndef __DRAW_ELLIOT_VERTICAL_FIT_MQH__
 #define __DRAW_ELLIOT_VERTICAL_FIT_MQH__
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -251,6 +252,14 @@ public:
         return this.isEnabledValue;
     }
 
+    /**
+     * 価格履歴の再計算後は同じ最新足でも確定足の範囲を取得し直す。
+     */
+    void invalidateRates() {
+        this.rangeBar = 0;
+        this.leftTime = 0;
+    }
+
 private:
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
@@ -318,6 +327,24 @@ private:
     /** 上下余白の計算に使用した上位時間足数。 */
     int lastLayoutCount;
 
+    /** 確定足の値幅を取得したときの未確定足の開始時刻。 */
+    datetime rangeBar;
+
+    /** 全件取得できた表示範囲の左端時刻。取得不足は0。 */
+    datetime leftTime;
+
+    /** 最新足を含む表示範囲の本数。 */
+    int rangeCount;
+
+    /** 確定足だけの安値。 */
+    double closedLow;
+
+    /** 確定足だけの高値。 */
+    double closedHigh;
+
+    /** 同じ足でも価格履歴を定期確認するための取得時刻。 */
+    ulong rangeTick;
+
     /**
      * 現在足で使用する波動ラベルの上位時間足数を取得する。
      *
@@ -357,37 +384,37 @@ private:
         long scaleFix11 = 0;
         long scalePointsPerBar = 0;
 
-        if (!ChartGetInteger(this.chartId, CHART_SCALEFIX, 0, scaleFix)) {
+        if (!DrawSyncTiming::chartInteger(this.chartId, CHART_SCALEFIX, 0, scaleFix)) {
             this.logger.error(__FUNCTION__, "ChartGetInteger CHART_SCALEFIX failed");
 
             return false;
         }
 
-        if (!ChartGetInteger(this.chartId, CHART_SCALEFIX_11, 0, scaleFix11)) {
+        if (!DrawSyncTiming::chartInteger(this.chartId, CHART_SCALEFIX_11, 0, scaleFix11)) {
             this.logger.error(__FUNCTION__, "ChartGetInteger CHART_SCALEFIX_11 failed");
 
             return false;
         }
 
-        if (!ChartGetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, 0, scalePointsPerBar)) {
+        if (!DrawSyncTiming::chartInteger(this.chartId, CHART_SCALE_PT_PER_BAR, 0, scalePointsPerBar)) {
             this.logger.error(__FUNCTION__, "ChartGetInteger CHART_SCALE_PT_PER_BAR failed");
 
             return false;
         }
 
-        if (!ChartGetDouble(this.chartId, CHART_FIXED_MAX, 0, this.originalFixedMax)) {
+        if (!DrawSyncTiming::chartDouble(this.chartId, CHART_FIXED_MAX, 0, this.originalFixedMax)) {
             this.logger.error(__FUNCTION__, "ChartGetDouble CHART_FIXED_MAX failed");
 
             return false;
         }
 
-        if (!ChartGetDouble(this.chartId, CHART_FIXED_MIN, 0, this.originalFixedMin)) {
+        if (!DrawSyncTiming::chartDouble(this.chartId, CHART_FIXED_MIN, 0, this.originalFixedMin)) {
             this.logger.error(__FUNCTION__, "ChartGetDouble CHART_FIXED_MIN failed");
 
             return false;
         }
 
-        if (!ChartGetDouble(this.chartId, CHART_POINTS_PER_BAR, 0, this.originalPointsPerBar)) {
+        if (!DrawSyncTiming::chartDouble(this.chartId, CHART_POINTS_PER_BAR, 0, this.originalPointsPerBar)) {
             this.logger.error(__FUNCTION__, "ChartGetDouble CHART_POINTS_PER_BAR failed");
 
             return false;
@@ -570,15 +597,22 @@ private:
             return false;
         }
 
+        // 画面に最新足がある場合だけ、確定足の範囲を最大60秒間再利用する。
+        ulong now = GetTickCount64();
         MqlRates rates[];
-        int copiedCount = CopyRates(
-            fromMarketContext.symbolName,
-            fromMarketContext.timeFrame,
-            fromRightVisibleBar,
-            count,
-            rates
-        );
+        if (fromRightVisibleBar == 0 && this.rangeBar > 0 && count == this.rangeCount
+                && now >= this.rangeTick && now - this.rangeTick < 60000
+                && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
+                    0, 1, rates) == 1 && rates[0].time == this.rangeBar && this.validRate(rates[0])) {
+            toPriceMin = MathMin(this.closedLow, rates[0].low);
+            toPriceMax = MathMax(this.closedHigh, rates[0].high);
 
+            return true;
+        }
+
+        this.invalidateRates();
+        int copiedCount = DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
+            fromRightVisibleBar, count, rates);
         if (copiedCount <= 0) {
             this.logger.error(__FUNCTION__, "CopyRates failed");
 
@@ -586,14 +620,21 @@ private:
         }
 
         bool isRateFound = false;
-
+        bool complete = copiedCount == count && fromRightVisibleBar == 0 && count > 1;
         for (int i = 0; i < copiedCount; i++) {
-            if (!MathIsValidNumber(rates[i].low) || !MathIsValidNumber(rates[i].high)) {
+            if (!this.validRate(rates[i])) {
+                complete = false;
                 continue;
             }
 
-            if (rates[i].low <= 0 || rates[i].high < rates[i].low) {
-                continue;
+            // CopyRatesの物理順は古い足から。最新足を含める直前の範囲を保持する。
+            if (complete && i == copiedCount - 1 && rates[i].time > rates[0].time && rates[0].time > 0) {
+                this.closedLow = toPriceMin;
+                this.closedHigh = toPriceMax;
+                this.rangeBar = rates[i].time;
+                this.leftTime = rates[0].time;
+                this.rangeCount = count;
+                this.rangeTick = now;
             }
 
             if (!isRateFound) {
@@ -609,6 +650,14 @@ private:
         }
 
         return isRateFound;
+    }
+
+    /**
+     * 価格範囲に含められる足か判定する。
+     */
+    bool validRate(const MqlRates &fromRate) {
+        return MathIsValidNumber(fromRate.low) && MathIsValidNumber(fromRate.high)
+            && fromRate.low > 0 && fromRate.high >= fromRate.low;
     }
 
     /**
@@ -667,15 +716,17 @@ private:
                         continue;
                     }
 
-                    int barIndex = iBarShift(
-                        fromElliotAll.marketContext.symbolName,
-                        fromElliotAll.marketContext.timeFrame,
-                        zigZagPoint.barTime,
-                        false
-                    );
-
-                    if (barIndex < fromRightVisibleBar || barIndex > fromFirstVisibleBar) {
-                        continue;
+                    // 最新足まで全件取得済みなら左端時刻だけで表示範囲を判定できる。
+                    if (this.leftTime > 0 && fromRightVisibleBar == 0) {
+                        if (zigZagPoint.barTime < this.leftTime) {
+                            continue;
+                        }
+                    } else {
+                        int barIndex = DrawSyncTiming::barShift(fromElliotAll.marketContext.symbolName,
+                            fromElliotAll.marketContext.timeFrame, zigZagPoint.barTime, false);
+                        if (barIndex < fromRightVisibleBar || barIndex > fromFirstVisibleBar) {
+                            continue;
+                        }
                     }
 
                     toPriceMin = MathMin(toPriceMin, zigZagPoint.rate);
@@ -811,6 +862,7 @@ private:
      * 保存しているチャート表示状態をクリアする。
      */
     void clearChartView() {
+        this.invalidateRates();
         this.lastRangeMin = 0;
         this.lastRangeMax = 0;
         this.lastLayoutCount = 0;

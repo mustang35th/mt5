@@ -16,6 +16,8 @@ DRAW = ROOT / 'Include/Mstng/Draw'
 
 
 def adapt(body):
+    body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::objectInteger", "ObjectGetInteger")
+    body = body.replace("DrawSyncTiming::objectString", "ObjectGetString")
     body = syntax(direct_view_reads(body))
     body = re.sub(r'\b(ENUM_OBJECT_PROPERTY_INTEGER|ENUM_TIMEFRAMES)\b', 'int', body)
     body = body.replace('GetPointer(this.entryObjects)', 'this.entryObjects')
@@ -29,7 +31,7 @@ def adapt(body):
     body = body.replace('fromY, subWindow, displayTime, displayPrice)', 'fromY, out subWindow, out displayTime, out displayPrice)')
     body = body.replace('periodSeconds, leftTime, rightTime)', 'periodSeconds, ref leftTime, ref rightTime)')
     body = re.sub(r'subWindow, (leftTime|rightTime), price\)', r'out subWindow, out \1, out price)', body)
-    body = re.sub(r'(setSavedInteger\([^;\n]+, )(true|false)(\))',
+    body = re.sub(r'(fromObjects\.setInteger\([^;\n]+, )(true|false)(\))',
                   lambda found: found[1]+('1' if found[2]=='true' else '0')+found[3], body)
     return body
 
@@ -112,9 +114,8 @@ public class DrawZigZagElliotEntryLines:MqlApi {
     for name, signature in {
         'draw': 'bool draw(MarketContext fromMarketContext,long fromBarTime,long fromServerTime,long fromJstTime,bool fromIsBuy,long fromChartId=0,string fromPrefix="",DrawChartObjectRegistry fromObjects=null)',
         'clear': 'void clear(long fromChartId=0,string fromPrefix="")',
-        'removeLiveDuplicates': 'void removeLiveDuplicates(long fromChartId,string fromPrefix,int fromTimeFrame,long fromBarTime)',
+        'removeLiveDuplicates': 'void removeLiveDuplicates(long fromChartId,string fromPrefix,int fromTimeFrame,long fromBarTime,DrawChartObjectRegistry fromObjects=null)',
         'getPrefix': 'string getPrefix()',
-        'setSavedInteger': 'bool setSavedInteger(long fromChartId,string fromName,int fromProperty,long fromValue)',
     }.items():
         result += 'public static '+signature+'{'+adapt(method(lines, name))+'}\n'
     result += r'''}
@@ -122,9 +123,10 @@ public class Markers:MqlApi {
  static ulong GetTickCount64(){return now;}
  long[] missingBars=new long[61];string missingPrefix="";ulong missingSince=0;
  long chartId=0;string prefix="Saved-";
+ public bool createdMarkers;
  bool layoutReady;int layoutWidth,layoutHeight,layoutCount;int[][] labelPoints=new int[0][];
  int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];
- DrawChartObjectRegistry objects=new DrawChartObjectRegistry(true),entryObjects=new DrawChartObjectRegistry();
+ DrawChartObjectRegistry objects=new DrawChartObjectRegistry(true),entryObjects=new DrawChartObjectRegistry(true);
  int[][] occupied=new int[0][];ZigZagElliotAlertTooltipOverride[] tooltipOverrides=new ZigZagElliotAlertTooltipOverride[0];
  string tooltip(ZigZagElliotAlertHistoryMarker marker){return marker.tip;}
 '''
@@ -172,7 +174,9 @@ class AlertMarkerDrawingTests(unittest.TestCase):
  Check(sorts==1 && searches==3 && ObjectGetString(0,buy,OBJPROP_TOOLTIP).Contains("150 SRV"),"first known row");
  drawer.drawEntryLines(data,220,true,true);
  Check(sorts==1 && searches==3 && ObjectGetString(0,buy,OBJPROP_TOOLTIP).Contains("201 SRV"),"candidate groups reused, first row becomes known");
- ObjectDelete(0,buy);drawer.drawEntryLines(data,220,true,true);
+ Reset();drawer.drawEntryLines(data,220,true,true);
+ Check(SetIntegerCalls==0 && SetStringCalls==0,"cached entry properties");
+ ObjectDelete(0,buy);DrawChartObjectRegistry.registryTick+=10000;drawer.drawEntryLines(data,220,true,true);
  Check(Objects.ContainsKey(buy) && Objects.ContainsKey("Saved-EntryLine-5SELL100"),"external deletion repaired");
  drawer.drawEntryLines(data,99,true,true);Check(Objects.Count==0,"rewind hides lines");
  first.isEntry=0;drawer.drawEntryLines(data,220,true);
@@ -185,7 +189,9 @@ class AlertMarkerDrawingTests(unittest.TestCase):
         self.run_case(r'''
  var drawer=new Markers();var data=new[]{Mark(1,100)};
  drawer.draw(data,"Live",1000,true,true);
+ Check(drawer.createdMarkers,"new markers require front restoration");
  Reset();drawer.draw(data,"Live",1060,true,true,null,true);
+ Check(!drawer.createdMarkers,"retained markers preserve panel order");
  Check(MeasureCalls==0 && Objects.ContainsKey("Saved-Marker-1"),"skip layout on identical projection");
  ViewOffset=20;drawer.draw(data,"Live",1060,true,true,null,true);
  Check(MeasureCalls>0 && SetIntegerCalls>0,"projection change repositions");

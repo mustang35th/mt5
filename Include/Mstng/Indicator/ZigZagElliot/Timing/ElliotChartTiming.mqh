@@ -8,6 +8,7 @@
 #define MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Common\SlowOperationTimingStats.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
@@ -27,6 +28,7 @@ public:
      */
     ElliotChartTiming() {
         this.slowTimingEnabled = false;
+        ArrayInitialize(this.pendingRows, false);
     }
 
     /**
@@ -34,6 +36,7 @@ public:
      */
     void setEnabled(const bool fromEnabled) {
         this.slowTimingEnabled = fromEnabled;
+        DrawSyncTiming::reset(fromEnabled);
     }
 
     /**
@@ -57,8 +60,21 @@ public:
     /**
      * イベント内で保持した集計を反映し、前回の描画失敗も再試行する。
      */
-    void endProcessingTimeUpdateBatch() {
+    void endProcessingTimeUpdateBatch(const bool fromDeferLabels = false) {
+        if (fromDeferLabels) {
+            this.processingTimeDraw.endUpdateBatch(true);
+
+            return;
+        }
+
         ulong startMicroseconds = this.startSlowOperation();
+        for (int i = 0; i < processingMetricCount; i++) {
+            if (this.pendingRows[i]) {
+                this.processingTimeDraw.updateRow((ProcessingTimeMetric)i, this.processingTimes[i]);
+                this.pendingRows[i] = false;
+            }
+        }
+
         this.processingTimeDraw.endUpdateBatch();
         this.completeSlowOperation(stageLabels, startMicroseconds);
     }
@@ -124,12 +140,16 @@ public:
         message += this.waveDrawTiming.takeLog();
         message += this.bidAskTiming.takeLog();
         fromLogger.info(fromMethod, message);
+        string syncLog = DrawSyncTiming::takeLog(GetMicrosecondCount());
+        if (syncLog != "") {
+            fromLogger.info(fromMethod, syncLog);
+        }
         this.completeSlowOperation(stageLogOutput, startMicroseconds);
         this.slowOperationTimes.markLogCompleted(GetTickCount64());
     }
 
     /**
-     * 処理時間を集計して表示内容を保持し、まとめ更新中はイベント終了時に反映する。
+     * 全件を集計し、通常チャートの表示文字列は次の通常タイマーで行ごとに一度だけ生成する。
      *
      * @param fromIndex 更新処理・EMA200・GMMA・日本時間軸に対応する行番号
      * @param fromElapsedMicroseconds 今回の処理時間。単位はマイクロ秒
@@ -143,6 +163,12 @@ public:
         }
 
         this.processingTimes[fromIndex].record(fromElapsedMicroseconds, fromSucceeded, fromState);
+        if (this.slowTimingEnabled) {
+            this.pendingRows[fromIndex] = true;
+
+            return;
+        }
+
         this.processingTimeDraw.updateRow(fromIndex, this.processingTimes[fromIndex]);
     }
 
@@ -226,6 +252,7 @@ public:
     void resetDiagnostics() {
         this.slowTimingEnabled = false;
         this.slowOperationTimes.reset();
+        DrawSyncTiming::reset(false);
         this.alertDisplayTiming.reset();
         this.waveDrawTiming.reset();
         this.bidAskTiming.reset();
@@ -239,6 +266,7 @@ public:
 
         for (int i = 0; i < processingMetricCount; i++) {
             this.processingTimes[i].reset();
+            this.pendingRows[i] = false;
         }
     }
 
@@ -263,6 +291,9 @@ private:
 
     /** 更新処理・EMA200・GMMA・日本時間軸の独立した処理時間集計。 */
     ProcessingTimeStats processingTimes[processingMetricCount];
+
+    /** 最新の集計をまだ表示文字列へ反映していない行。 */
+    bool pendingRows[processingMetricCount];
 };
 
 #endif // MSTNG_ZZE_ELLIOT_CHART_TIMING_MQH

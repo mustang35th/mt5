@@ -19,13 +19,14 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 def schedule_fixture():
     source = (DIRECTORY / "Chart/ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
     result = "public class ElliotTimerTasks {public bool timerUpdateDue,chartChangeDue;}\n"
-    result += "public class ElliotChartRedrawSchedule { bool pending,savedDeferred,auxiliaryDeferred;ulong pendingSince,lastTimerUpdate;\n"
+    result += "public class ElliotChartRedrawSchedule { bool pending,savedDeferred,auxiliaryDeferred,recoveryPending;ulong pendingSince,lastTimerUpdate;\n"
     for name, signature in (
         ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
         ("isPending", "bool isPending()"), ("takeChartChange", "bool takeChartChange(ulong fromNow)"),
         ("resolveTimerTasks", "bool resolveTimerTasks(ulong fromNow,bool fromBatching,ElliotTimerTasks fromTasks)"),
         ("takeTimerUpdate", "bool takeTimerUpdate(ulong fromNow)"),
         ("deferSavedDisplay", "bool deferSavedDisplay(bool fromChartChange,bool fromSlow)"),
+        ("resumeSavedFirst", "bool resumeSavedFirst(bool fromDelayed,bool fromChartChange)"),
         ("deferAuxiliary", "bool deferAuxiliary(bool fromSlow)"),
     ):
         result += "public " + signature + " {" + method(source, name) + "}\n"
@@ -250,7 +251,7 @@ public class Fixture {
 using System;
 public class ElliotTimerMeasurement : Api {
  public ulong startMicroseconds,entryTick,labelMicroseconds;
- public bool analysisAttempted;
+ public bool analysisAttempted,deferIdle;
  public bool isSlow(){''' + resolve_update_intervals(method(timer_update, "isSlow")) + r'''}
 }
 public class Api {
@@ -301,7 +302,8 @@ public class Dependency : Api {
  public void completeSlowOperation(int stage,ulong started){}
  public int begins,ends;
  public void beginProcessingTimeUpdateBatch(){begins++;}
- public void endProcessingTimeUpdateBatch(){ends++;}
+ public int deferredLabels;
+ public void endProcessingTimeUpdateBatch(bool defer=false){ends++;if(defer)deferredLabels++;}
  public int diagnosticFlushes,gaps;
  public void recordSlowOperation(int stage,ulong micros){
   Check(stage==stageTimerGap && micros==123000,"gap measured in microseconds");gaps++;
@@ -386,11 +388,13 @@ public class Controller : Api {
  public object elliotPanel=new object(),databaseAlertDisplayController=new object();
  Controller savedDisplays {get{return this;}}
  public bool pendingAlerts,alertBusy;
+ bool hasPendingAlerts(){return pendingAlerts;}
  public int alertChecks;
  bool flushAlerts(ulong tick,bool busy,Dependency chart,Dependency strength,object panel){
   alertChecks++;alertBusy=busy;
   if(!pendingAlerts || busy)return false;
   pendingAlerts=false;
+  if(batchMarkers)markerRestorePending=true;
   return true;
  }
  bool batchMarkers;
@@ -468,7 +472,7 @@ public class Controller : Api {
             ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
             ("executeTimerUpdate", "void executeTimerUpdate(ElliotTimerMeasurement fromMeasurement,ZigZagElliotDrawBatch fromDrawBatch,ElliotTimerTasks fromTasks)"),
-            ("updateTimerStatus", "ulong updateTimerStatus(bool fromAnalysisAttempted)"),
+            ("updateTimerStatus", "ulong updateTimerStatus(bool fromSkipIdle)"),
             ("completeTimerTiming", "ulong completeTimerTiming(ElliotTimerMeasurement fromMeasurement,ZigZagElliotProcessingBatch fromBatch,ZigZagElliotDrawBatch fromDrawBatch)"),
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick,bool fromDeferAuxiliary)"),
@@ -578,8 +582,12 @@ public class Fixture : Api {
    merged.pendingAlerts=true;
    merged.chartRedrawSchedule.request(1800);now=2000;merged.onTimer();
    Check(merged.alertChecks==1 && merged.alertBusy && merged.pendingAlerts,"defer during chart change");
+   int reads=merged.m5ObservationDisplayController.m5Calls;
+   int restores=merged.m5ObservationDisplayController.restoreCalls;
    now=3000;merged.onTimer();
    Check(!merged.pendingAlerts && merged.eventTiming.phases.Contains("update saved "),"idle timer handles saved alerts");
+   Check(merged.m5ObservationDisplayController.m5Calls==reads+1 && !merged.markerRestorePending
+    && merged.m5ObservationDisplayController.restoreCalls==restores+1,"one observation pass including marker restore");
    Check(merged.executions==1 && chart.waveDraws==2 && analysis.holds==1,"not due draws directly");
    chart.redrawView=false;merged.chartRedrawSchedule.request(20800);now=21000;merged.onTimer();
    Check(merged.executions==2 && analysis.holds==1 && chart.waveDraws==(success?3:2),"stable viewport reuses analysis object");
@@ -592,6 +600,7 @@ public class Fixture : Api {
    previous=live.onCalculate(100,previous,300);
    Check(previous==100,"tick result");
   }
+  Check(live.chartController.deferredLabels==1000,"all normal ticks defer timing labels");
   Check(saved.m5Calls==0 && live.chartController.calculateCalls==1000 && live.chartController.quotes==1000,
    "live ticks update quotes without polling observations");
   Check(live.cleanupCount()==1000 && live.chartController.ends==1000,"preserve orphan cleanup and batch completion");
@@ -723,6 +732,12 @@ public class Fixture : Api {
   now=20999;priority.onTimer();
   Check(priority.savedHolds==1 && priority.auxHolds==1,"count both deferred groups once");
   Check(priority.m5ObservationDisplayController.m5Calls==3 && priority.chartController.deferredCalls==1,"5000ms gap defers displays");
+  Check(priority.chartController.deferredLabels==1,"delay holds timing label checks");
+  now=21999;priority.onTimer();
+  Check(priority.m5ObservationDisplayController.m5Calls==4 && priority.chartController.deferredCalls==2,
+   "saved markers resume before the time axis");
+  now=22999;priority.onTimer();
+  Check(priority.chartController.deferredCalls==2 && priority.auxHolds==2,"auxiliary resumes after one extra hold");
   var slow=new Controller();slow.currentBar=600;slow.executionUs=100000;now=10000;slow.onTimer();
   Check(slow.executions==1 && slow.m5ObservationDisplayController.m5Calls==0 && slow.chartController.deferredCalls==1
    && slow.markerRestorePending && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==0,"defer at 100ms without losing marker restore");

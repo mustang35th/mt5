@@ -205,6 +205,20 @@ public:
         AlertDisplayTiming::mark(fromTiming, alertDisplayNavigation);
     }
 
+    /**
+     * 次の通常更新にまとめられる保存アラートの読込予約がある場合true。
+     */
+    bool hasPendingUpdate() {
+        return this.markerReadState.hasPendingUpdate();
+    }
+
+    /**
+     * 予約消化後に固定表示の前後関係を復元する必要があるか返す。
+     */
+    bool hasCreatedMarkers() {
+        return this.drawer != NULL && this.drawer.hasCreatedMarkers();
+    }
+
 private:
     /** 現在の通貨と時間足。 */
     MarketContext marketContext;

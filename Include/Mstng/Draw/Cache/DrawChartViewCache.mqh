@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_CHART_VIEW_CACHE_MQH
 #define MSTNG_DRAW_CHART_VIEW_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
+
 /**
  * 自チャートのメイン窓で取得した情報を描画中に共有する。通常版では画面サイズだけ次の描画にも引き継ぐ。
  * 入れ子は同じ値を参照する。取得失敗時は次の参照で取り直す。
@@ -90,7 +92,7 @@ public:
     static bool getInteger(const long fromChart, const ENUM_CHART_PROPERTY_INTEGER fromProperty,
             const int fromWindow, long &fromValue) {
         if (!isTarget(fromChart, fromWindow)) {
-            return ChartGetInteger(fromChart, fromProperty, fromWindow, fromValue);
+            return DrawSyncTiming::chartInteger(fromChart, fromProperty, fromWindow, fromValue);
         }
 
         for (int i = 0; i < integerCount; i++) {
@@ -120,7 +122,7 @@ public:
         }
 
         if (fromValue <= 0) {
-            if (!ChartGetInteger(fromChart, fromProperty, fromWindow, fromValue)) {
+            if (!DrawSyncTiming::chartInteger(fromChart, fromProperty, fromWindow, fromValue)) {
                 return false;
             }
 
@@ -148,7 +150,7 @@ public:
     static bool getDouble(const long fromChart, const ENUM_CHART_PROPERTY_DOUBLE fromProperty,
             const int fromWindow, double &fromValue) {
         if (!isTarget(fromChart, fromWindow)) {
-            return ChartGetDouble(fromChart, fromProperty, fromWindow, fromValue);
+            return DrawSyncTiming::chartDouble(fromChart, fromProperty, fromWindow, fromValue);
         }
 
         for (int i = 0; i < doubleCount; i++) {
@@ -159,7 +161,7 @@ public:
             }
         }
 
-        if (!ChartGetDouble(fromChart, fromProperty, fromWindow, fromValue)) {
+        if (!DrawSyncTiming::chartDouble(fromChart, fromProperty, fromWindow, fromValue)) {
             return false;
         }
 

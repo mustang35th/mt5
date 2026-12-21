@@ -19,6 +19,7 @@ def production(name):
         return csharp_class(DRAW.parent / "Common/UpdateTimingStats.mqh", name)
     body = csharp_class(DRAW / "Info" / (name + ".mqh"), name)
     if name == "DrawProcessingTime":
+        body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming.findObject", "ObjectFind")
         body = body.replace("ProcessingTimeMetric", "int").replace("StringTrimRight(rowLabel);", "rowLabel=rowLabel.TrimEnd();")
         body = body.replace("ProcessingTimeStats emptyStats;", "var emptyStats=new ProcessingTimeStats();")
     body = re.sub(r"^    (Draw\w+) (\w+);", r"    \1 \2=new \1();", body, flags=re.M)
@@ -200,12 +201,14 @@ class ChartInfoTests(unittest.TestCase):
   writes=0;clockReads=0;stats.value=9;
   panel.beginUpdateBatch();panel.updateRow(processingGmma,stats);panel.updateRow(processingAnalysis,stats);
   Check(writes==0 && clockReads==0,"batch");
+  Check(panel.endUpdateBatch(true) && writes==0 && clockReads==0,"tick batches record only");
   Check(panel.endUpdateBatch() && clockReads==1 && finds==2,"one timestamp");
   string tip=tips[name+0];
   Check(tip==tips[name+1] && tip.Contains("GMMA 9.0") && labels[name+1].Contains("9.0"),"new values");
   writes=0;now=5999;panel.endUpdateBatch();Check(writes==0 && finds==2,"no change");
   labels.Remove(name+0);now=6000;panel.endUpdateBatch();
-  Check(finds==4 && tips[name+0]==tip && labels.ContainsKey(name+0),"header repaired");
+  Check(finds==3 && tips[name+0]==tip && labels.ContainsKey(name+0),"header repaired");
+  now=7000;panel.endUpdateBatch();Check(finds==4,"row audit follows header");
   stats.value=10;failText=true;Check(!panel.updateRow(processingAnalysis,stats),"write failure");
   failText=false;Check(panel.endUpdateBatch() && finds==5 && labels[name+1].Contains("10.0"),"row retry");
   panel.clear();panel.initialize(200,"font");

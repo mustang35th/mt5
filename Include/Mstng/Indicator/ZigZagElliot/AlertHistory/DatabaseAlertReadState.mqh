@@ -252,6 +252,13 @@ public:
         return this.lastBarTime - seconds;
     }
 
+    /**
+     * 次の通常更新にまとめられる保存アラートの読込予約がある場合true。
+     */
+    bool hasPendingUpdate() {
+        return this.pendingBar > 0;
+    }
+
 private:
     /** 最後にDB読込を試みた表示足バー。 */
     datetime lastBarTime;

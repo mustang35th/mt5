@@ -96,6 +96,13 @@ public:
     }
 
     /**
+     * 次の通常更新にまとめられる保存アラートの読込予約がある場合true。
+     */
+    bool hasPendingAlerts() {
+        return this.hasAlerts() && this.databaseAlertDisplayController.hasPendingUpdate();
+    }
+
+    /**
      * 保存M5観測の更新を計測する必要があるか返す。
      */
     bool hasObservations() const {
@@ -144,7 +151,9 @@ public:
 
         ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);
         this.updateAlerts(bar, fromChart);
-        this.restoreAnalysisLayers(fromStrength, fromPanel);
+        if (this.databaseAlertDisplayController.hasCreatedMarkers()) {
+            this.restoreAnalysisLayers(fromStrength, fromPanel);
+        }
         strengthBatch.finish(true);
 
         return true;

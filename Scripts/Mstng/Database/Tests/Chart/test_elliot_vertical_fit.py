@@ -31,6 +31,47 @@ def fit_fixture():
 
 
 class VerticalFitTests(unittest.TestCase):
+    def test_visible_rate_cache_rechecks_latest_and_invalidates(self):
+        src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
+        body = method(src, 'getVisibleRateRange').replace("MqlRates rates[];", "var rates=new MqlRates[3];")
+        body = body.replace("DrawSyncTiming::copyRates", "copyRates").replace("this.logger.error(__FUNCTION__,", "error(")
+        body = body.replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
+        source = r'''
+using System;
+public class Fixture {
+ class MarketContext { public string symbolName="USDJPY"; public int timeFrame=1; }
+ struct MqlRates { public long time; public double low,high; }
+ long rangeBar,leftTime,current=300; int rangeCount,full,single;
+ ulong rangeTick,now; double closedLow,closedHigh,latest=120;
+ ulong GetTickCount64(){return now;}
+ void error(string text){}
+ bool MathIsValidNumber(double value){return !double.IsNaN(value);}
+ int copyRates(string symbol,int frame,int start,int count,MqlRates[] rates){
+  if(count==1)single++;else full++;
+  for(int i=0;i<count;i++){
+   bool last=i==count-1;
+   rates[i]=new MqlRates{time=current-(count-1-i)*60,low=last?95:90,high=last?latest:110};
+  }
+  return count;
+ }
+ bool validRate(MqlRates fromRate){''' + method(src, 'validRate') + r'''}
+ void invalidateRates(){''' + method(src, 'invalidateRates') + r'''}
+ bool range(MarketContext fromMarketContext,int fromRightVisibleBar,int fromFirstVisibleBar,
+  ref double toPriceMin,ref double toPriceMax){''' + body + r'''}
+ void Check(int expected,double high,int shift=0){
+  double lo=0,hi=0;
+  if(!range(new MarketContext(),shift,shift+2,ref lo,ref hi)||lo!=90||hi!=high||full!=expected)
+   throw new Exception("range "+full+" "+hi);
+ }
+ public string Run(){
+  Check(1,120);latest=105;Check(1,110);latest=122;Check(1,122);
+  if(single!=2 || leftTime!=180)throw new Exception("reuse");
+  current+=60;Check(2,122);invalidateRates();Check(3,122);
+  now=60000;Check(4,122);Check(5,122,1);Check(6,122);
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
     def test_reuse_requires_same_extremes_layout_view_and_scale(self):
         src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
         update = method(src, 'update').replace('firstVisibleBar, visibleBars, chartHeight',
@@ -116,6 +157,7 @@ public class DrawElliotButtons:Api {
 }
 public class DrawElliotVerticalFit:Api {
  public static DrawElliotVerticalFit latest;
+ public void invalidateRates(){}
  public bool enabled,clamp,failEnable,failRestore,changed;
  public int count,forced,views,attempts,restores,releases;
  public DrawElliotVerticalFit(bool mode,int frames){latest=this;clamp=mode;count=frames;}

@@ -72,6 +72,15 @@ public:
     }
 
     /**
+     * 価格履歴の再計算を上下FITへ伝える。
+     */
+    void invalidateRates() {
+        if (this.fit != NULL) {
+            this.fit.invalidateRates();
+        }
+    }
+
+    /**
      * タイマー待機中は初回適用を優先し、適用済みなら表示範囲の変更を確認する。
      *
      * @return 全体を再描画する場合true。

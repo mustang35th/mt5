@@ -186,6 +186,8 @@ public:
         bool isAnalysisDataReady = false;
         if (!this.checkWarmup(isAnalysisDataReady)) {
             // 表示バッファが未計算の間は処理済みとして返さない。
+            processingBatch.finish(this.timerMode);
+
             return 0;
         }
 
@@ -194,7 +196,7 @@ public:
 
         if (this.timerMode) {
             this.processLiveCalculate(fromCurrentBarTime, isAnalysisDataReady);
-            processingBatch.finish();
+            processingBatch.finish(true);
             this.chartController.completeSlowOperation(stageCalculate, calculateStartMicroseconds);
         } else {
             this.processTesterCalculate(isAnalysisDataReady);
@@ -408,11 +410,21 @@ private:
             >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
         bool deferSaved = this.chartRedrawSchedule.deferSavedDisplay(fromTasks.chartChangeDue,
             delayed || fromMeasurement.isSlow());
-        if (!deferSaved) {
+        fromMeasurement.deferIdle = delayed && deferSaved;
+        bool resumeSaved = this.chartRedrawSchedule.resumeSavedFirst(delayed, fromTasks.chartChangeDue)
+            && this.savedDisplays.hasObservations();
+
+        // 保存アラートが予約済みなら、表示順の復元と保存M5の通常更新を1回にまとめる。
+        bool combineSaved = !deferSaved && !fromTasks.chartChangeDue && !fromMeasurement.analysisAttempted
+            && !this.chartRedrawSchedule.isPending() && this.savedDisplays.hasPendingAlerts()
+            && this.savedDisplays.hasObservations();
+        if (combineSaved) {
+            this.savedDisplays.batchMarkerRestore(true);
+        } else if (!deferSaved) {
             deferredWaves = this.updateTimerDisplays(fromTasks, wavesHandled);
         }
 
-        bool deferAuxiliary = this.chartRedrawSchedule.deferAuxiliary(delayed || fromMeasurement.isSlow());
+        bool deferAuxiliary = resumeSaved || this.chartRedrawSchedule.deferAuxiliary(delayed || fromMeasurement.isSlow());
         ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
             fromMeasurement.entryTick, deferAuxiliary, this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
@@ -425,13 +437,20 @@ private:
 
         // 分析と保存アラートのDB読込を同じタイマーに重ねない。
         if (!fromMeasurement.analysisAttempted && this.savedDisplays.flushAlerts(fromMeasurement.entryTick,
-                delayed || fromTasks.chartChangeDue || this.chartRedrawSchedule.isPending() || fromMeasurement.isSlow(),
+                delayed || resumeSaved || fromTasks.chartChangeDue || this.chartRedrawSchedule.isPending()
+                    || fromMeasurement.isSlow(),
                 this.chartController, this.currencyStrengthController, this.elliotPanel)) {
             this.eventTiming.markTimer(timerSavedDisplay);
         }
 
+        if (combineSaved) {
+            this.savedDisplays.batchMarkerRestore(false);
+            this.updateSavedDisplays();
+        }
+
         fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
-            fromMeasurement.analysisAttempted, this.chartController, this.updateTimingStats, this.analysisSchedule,
+            fromMeasurement.analysisAttempted || fromMeasurement.deferIdle, this.chartController,
+            this.updateTimingStats, this.analysisSchedule,
             this.analysisController, this.currencyStrengthController, this.savedDisplays, this.elliotPanel);
 
         ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,

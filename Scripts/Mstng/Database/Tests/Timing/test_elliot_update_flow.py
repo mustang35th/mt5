@@ -364,7 +364,8 @@ public class Fixture {
  Indicator ema200Indicator,gmmaIndicator;
  class Background {public void expire(long bar){}}
  Background entryBackground=new Background();
- class Draw {public void clearLabelPositions(){}}
+ class Draw {public void clearLabelPositions(){}public void invalidateRates(){}}
+ Draw verticalFit=new Draw();
  Draw draw=new Draw();
  class Axis {public bool pending;public void requestFullUpdate(){pending=true;}}
  Axis timeAxis=new Axis();
@@ -483,6 +484,8 @@ public class Layer : Strength {
  public override void endRedrawBatch(bool force){events.Add(force?"flush":"end");}
  public bool saved;
  long pending;
+ public bool created=true;
+ public bool hasCreatedMarkers(){return created;}
  public bool deferUpdate(long bar,long now,string server){pending=bar;events.Add("queue");return true;}
  public long takePendingBar(ulong tick,bool busy){long bar=pending;pending=0;return bar;}
  public void update(long bar,long now,string server,AlertDisplayTiming timing){events.Add("db");}
@@ -549,6 +552,10 @@ public class Layers : Api {
   Check(layers.flushAlerts(3000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"due");
   Check(!layers.flushAlerts(4000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel),"consume once");
   Check(string.Join(",",events)=="begin,db,strength,markers,front,flush","restore layers after scheduled read");
+  layers.databaseAlertDisplayController.created=false;
+  layers.drawAnalysis();events.Clear();
+  layers.flushAlerts(5000,false,layers.chartController,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="begin,db,flush","unchanged order avoids panel replacement");
   layers.timerMode=false;
   events.Clear();layers.batchMarkerRestore(true);layers.drawAnalysis();layers.batchMarkerRestore(false);
   Check(layers.markerRestorePending && string.Join(",",events)=="begin,db,strength,front,live,saved,flush",

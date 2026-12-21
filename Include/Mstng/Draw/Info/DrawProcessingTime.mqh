@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_PROCESSING_TIME_MQH
 #define MSTNG_DRAW_PROCESSING_TIME_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\ProcessingTimeStats.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
@@ -135,9 +136,14 @@ public:
      *
      * @return 保留中、更新不要、または描画要求に成功した場合true
      */
-    bool endUpdateBatch() {
+    bool endUpdateBatch(const bool fromDeferLabels = false) {
         if (this.updateBatchDepth > 0) {
             this.updateBatchDepth--;
+        }
+
+        // 通常チャートのティックでは集計を保持し、次の通常タイマーで反映する。
+        if (fromDeferLabels && this.labelCheckThrottled) {
+            return true;
         }
 
         return this.flushDisplay();
@@ -254,6 +260,11 @@ private:
         ulong currentTick = GetTickCount64();
         bool checkHeader = this.shouldCheckLabel(0, currentTick);
         bool checkRow = this.shouldCheckLabel(1, currentTick);
+        if (checkHeader && checkRow && this.labelCheckThrottled && this.labelReady[0] && this.labelReady[1]) {
+            // 同時に期限を迎えた場合は最終確認が古い方を優先し、未確認の方は次回に回す。
+            checkHeader = this.lastLabelCheckTicks[0] <= this.lastLabelCheckTicks[1];
+            checkRow = !checkHeader;
+        }
         if (!this.displayUpdatePending && !checkHeader && !checkRow) {
             return true;
         }
@@ -384,7 +395,7 @@ private:
         }
 
         string objectName = this.getObjectName(fromIndex);
-        if (fromCheckExistence && ObjectFind(0, objectName) < 0) {
+        if (fromCheckExistence && DrawSyncTiming::findObject(0, objectName) < 0) {
             this.labelReady[fromIndex] = false;
             if (!ObjectCreate(0, objectName, OBJ_LABEL, 0, 0, 0)) {
                 return false;

@@ -120,9 +120,9 @@ public:
     /**
      * 計測区間を閉じる前に明示的に反映できるようにする。
      */
-    void finish() {
+    void finish(const bool fromDeferLabels = false) {
         if (this.chart != NULL) {
-            this.chart.endProcessingTimeUpdateBatch();
+            this.chart.endProcessingTimeUpdateBatch(fromDeferLabels);
             this.chart = NULL;
         }
     }

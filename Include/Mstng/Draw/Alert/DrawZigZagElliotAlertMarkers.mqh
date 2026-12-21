@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ZIGZAG_ELLIOT_ALERT_MARKERS_MQH
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
@@ -49,12 +50,13 @@ public:
     /**
      * この履歴インスタンスの接頭辞を保持する。
      */
-    DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix) : objects(true) {
+    DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix) : objects(true), entryObjects(true) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.missingPrefix = "";
         this.missingSince = 0;
         this.layoutReady = false;
+        this.createdMarkers = false;
         this.entrySourceCount = -1;
     }
 
@@ -64,6 +66,7 @@ public:
     void clear() {
         this.missingPrefix = "";
         this.layoutReady = false;
+        this.createdMarkers = false;
         ArrayFree(this.labelPoints);
         this.entrySourceCount = -1;
         ArrayFree(this.entryCandidates);
@@ -112,6 +115,7 @@ public:
             return;
         }
 
+        this.entryObjects.refreshExistingObjects(true);
         ArrayInitialize(this.entryDrawn, false);
         MarketContext marketContext(ChartSymbol(this.chartId), (ENUM_TIMEFRAMES)ChartPeriod(this.chartId));
         for (int j = 0; j < this.entryCount; j++) {
@@ -140,7 +144,7 @@ public:
     void removeLiveEntryDuplicates(const ENUM_TIMEFRAMES fromTimeFrame, const datetime fromBarTime) {
         DrawZigZagElliotEntryLines::removeLiveDuplicates(this.chartId,
             this.prefix + ElliotAlertObjectName::ENTRY,
-            fromTimeFrame, fromBarTime);
+            fromTimeFrame, fromBarTime, GetPointer(this.entryObjects));
     }
 
     /**
@@ -166,6 +170,7 @@ public:
 
         AlertDisplayTiming::mark(fromTiming, alertDisplayLabels);
         this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled, fromSameMarkers && fromReuseObjects);
+        this.createdMarkers = this.entryObjects.hasCreatedObjects();
         AlertDisplayTiming::mark(fromTiming, alertDisplayEntry);
 
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS);
@@ -230,8 +235,8 @@ public:
                     checkedName = existingName;
                     found = this.hasLiveLabel(existingName, fromMarkers[i].barTime, fromKnownTime, periodSeconds);
                     if (found) {
-                        checkedText = ObjectGetString(this.chartId, existingName, OBJPROP_TEXT);
-                        checkedColor = ObjectGetInteger(this.chartId, existingName, OBJPROP_COLOR);
+                        checkedText = DrawSyncTiming::objectString(this.chartId, existingName, OBJPROP_TEXT);
+                        checkedColor = DrawSyncTiming::objectInteger(this.chartId, existingName, OBJPROP_COLOR);
                     }
                 }
 
@@ -320,11 +325,22 @@ public:
         }
 
         this.layoutReady = this.objects.finish() && this.layoutReady;
+        this.createdMarkers = this.createdMarkers || this.objects.hasCreatedObjects();
         this.layoutCount = labelCount;
         this.finishTooltipOverrides();
     }
 
+    /**
+     * 直近の描画で保存マーカー・引出線・縦線を新しく作成した場合true。
+     */
+    bool hasCreatedMarkers() {
+        return this.createdMarkers;
+    }
+
 private:
+    /** 表示順を戻す必要がある新規作成の有無。 */
+    bool createdMarkers;
+
     /** 通常版でリンク・重複・失敗がない表示を確定した場合true。 */
     bool layoutReady;
 
@@ -496,7 +512,7 @@ private:
     bool hasLiveLabel(const string fromName, const datetime fromBar, const datetime fromKnownTime,
             const int fromSeconds) {
         if (fromSeconds <= 0 || fromBar <= 0 || fromBar + fromSeconds > fromKnownTime) {
-            return ObjectFind(this.chartId, fromName) >= 0;
+            return DrawSyncTiming::findObject(this.chartId, fromName) >= 0;
         }
 
         int slot = (int)((fromBar / 60) % ArraySize(this.missingBars));
@@ -504,7 +520,7 @@ private:
             return false;
         }
 
-        if (ObjectFind(this.chartId, fromName) >= 0) {
+        if (DrawSyncTiming::findObject(this.chartId, fromName) >= 0) {
             return true;
         }
 
@@ -551,7 +567,7 @@ private:
             }
 
             this.tooltipOverrides[index].objectName = fromName;
-            this.tooltipOverrides[index].originalTooltip = ObjectGetString(this.chartId, fromName, OBJPROP_TOOLTIP);
+            this.tooltipOverrides[index].originalTooltip = DrawSyncTiming::objectString(this.chartId, fromName, OBJPROP_TOOLTIP);
             this.tooltipOverrides[index].appliedTooltip = "";
         }
 
@@ -568,7 +584,7 @@ private:
         for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
             bool keep = this.tooltipOverrides[i].used;
             if (keep) {
-                string currentTooltip = ObjectGetString(this.chartId,
+                string currentTooltip = DrawSyncTiming::objectString(this.chartId,
                     this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP);
                 if (currentTooltip != this.tooltipOverrides[i].appliedTooltip) {
                     this.tooltipOverrides[i].originalTooltip = currentTooltip;
@@ -579,8 +595,8 @@ private:
                             this.tooltipOverrides[i].requestedTooltip)) {
                     this.tooltipOverrides[i].appliedTooltip = this.tooltipOverrides[i].requestedTooltip;
                 }
-            } else if (ObjectFind(this.chartId, this.tooltipOverrides[i].objectName) >= 0
-                    && ObjectGetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP)
+            } else if (DrawSyncTiming::findObject(this.chartId, this.tooltipOverrides[i].objectName) >= 0
+                    && DrawSyncTiming::objectString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP)
                         == this.tooltipOverrides[i].appliedTooltip) {
                 keep = !ObjectSetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP,
                     this.tooltipOverrides[i].originalTooltip);
@@ -614,14 +630,14 @@ private:
      * 保存情報と操作欄をラベル配置から除外する。
      */
     void reservePanel(const string fromName) {
-        if (ObjectFind(this.chartId, fromName) < 0) {
+        if (DrawSyncTiming::findObject(this.chartId, fromName) < 0) {
             return;
         }
 
-        this.reserve((int)ObjectGetInteger(this.chartId, fromName, OBJPROP_XDISTANCE),
-            (int)ObjectGetInteger(this.chartId, fromName, OBJPROP_YDISTANCE),
-            (int)ObjectGetInteger(this.chartId, fromName, OBJPROP_XSIZE),
-            (int)ObjectGetInteger(this.chartId, fromName, OBJPROP_YSIZE));
+        this.reserve((int)DrawSyncTiming::objectInteger(this.chartId, fromName, OBJPROP_XDISTANCE),
+            (int)DrawSyncTiming::objectInteger(this.chartId, fromName, OBJPROP_YDISTANCE),
+            (int)DrawSyncTiming::objectInteger(this.chartId, fromName, OBJPROP_XSIZE),
+            (int)DrawSyncTiming::objectInteger(this.chartId, fromName, OBJPROP_YSIZE));
     }
 
     /**
@@ -802,7 +818,7 @@ private:
             const datetime fromTime, const double fromPrice) {
         long currentTime = 0;
         double currentPrice = 0;
-        if (ObjectGetInteger(this.chartId, fromName, OBJPROP_TIME, fromPoint, currentTime)
+        if (DrawSyncTiming::objectInteger(this.chartId, fromName, OBJPROP_TIME, fromPoint, currentTime)
                 && ObjectGetDouble(this.chartId, fromName, OBJPROP_PRICE, fromPoint, currentPrice)
                 && currentTime == (long)fromTime && currentPrice == fromPrice) {
             return true;

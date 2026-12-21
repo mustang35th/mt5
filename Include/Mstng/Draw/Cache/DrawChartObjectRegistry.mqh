@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 #define MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
+
 /**
  * 一要素へ送信できた表示設定だけを保持する。
  */
@@ -126,7 +128,7 @@ public:
                 continue;
             }
 
-            if (ObjectFind(this.chartId, this.names[index]) >= 0) {
+            if (DrawSyncTiming::findObject(this.chartId, this.names[index]) >= 0) {
                 this.properties[index].lastExistenceCheckTick = currentTick;
             } else {
                 this.resetProperties(index);
@@ -196,7 +198,7 @@ public:
             return true;
         }
 
-        if (!newHiddenObject && ObjectFind(this.chartId, fromName) >= 0) {
+        if (!newHiddenObject && DrawSyncTiming::findObject(this.chartId, fromName) >= 0) {
             if (this.cacheProperties) {
                 this.properties[index].existenceReady = true;
                 this.properties[index].lastExistenceCheckTick = currentTick;
@@ -320,7 +322,7 @@ public:
         int nextAuditIndex = this.auditIndex;
         for (int i = 0; i < ArraySize(this.names); i++) {
             bool keep = this.used[i];
-            if (!keep && ObjectFind(this.chartId, this.names[i]) >= 0) {
+            if (!keep && DrawSyncTiming::findObject(this.chartId, this.names[i]) >= 0) {
                 if (ObjectDelete(this.chartId, this.names[i])) {
                     this.propertiesChanged = true;
                 } else {
@@ -364,7 +366,7 @@ public:
      */
     bool show() {
         int count = ArraySize(this.names);
-        if (count > 0 && ObjectFind(this.chartId, this.names[count - 1]) < 0) {
+        if (count > 0 && DrawSyncTiming::findObject(this.chartId, this.names[count - 1]) < 0) {
             if (this.cacheProperties) {
                 this.resetProperties(count - 1);
             }
@@ -412,6 +414,20 @@ public:
      * finish後も保持し、プロパティ変更だけでは表示順の変更と判定しない。
      */
     bool hasCreatedObjects() { return this.createdObjects; }
+
+    /**
+     * 通常線との重複などで外部から削除した所有要素だけを次回作り直す。
+     */
+    void invalidateObject(const string fromName) {
+        if (!this.cacheProperties) {
+            return;
+        }
+
+        int index = this.findName(fromName);
+        if (index >= 0) {
+            this.resetProperties(index);
+        }
+    }
 
     /**
      * beginからfinishまでに作成・書込・削除を送信したか返す。

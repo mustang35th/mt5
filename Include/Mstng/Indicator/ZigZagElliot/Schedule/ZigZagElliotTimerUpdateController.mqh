@@ -35,6 +35,9 @@ struct ElliotTimerMeasurement {
     /** 今回の更新で分析を試みた場合true。 */
     bool analysisAttempted;
 
+    /** 遅延復帰直後に、待機中の上下FIT確認と処理時間ラベルの反映を次回へ回す場合true。 */
+    bool deferIdle;
+
     /** 描画完了前に診断ラベルの更新に要した時間（マイクロ秒）。 */
     ulong labelMicroseconds;
 
@@ -89,10 +92,10 @@ public:
     }
 
     /**
-     * 計測ラベルを更新し、分析を試行しなかった回だけ待機中の表示を反映する。
+     * 計測ラベルを更新し、分析・遅延復帰のない回に待機中の表示を反映する。
      * @return 待機中の表示更新を含まないラベルの処理時間（マイクロ秒）。
      */
-    static ulong updateTimerStatus(const bool fromAnalysisAttempted, ElliotChartController *fromChart,
+    static ulong updateTimerStatus(const bool fromSkipIdle, ElliotChartController *fromChart,
             UpdateTimingStats &fromStats, ElliotAnalysisSchedule &fromSchedule, ElliotAnalysisController *fromAnalysis,
             CurrencyStrengthPairRankController *fromStrength, ZigZagElliotSavedDisplays &fromSaved,
             DrawElliotPanel *fromPanel) {
@@ -101,7 +104,7 @@ public:
             fromStats, fromSchedule.getIntervalSeconds(), GetTickCount64());
         ulong labelMicroseconds = GetMicrosecondCount() - labelStartMicroseconds;
 
-        if (!fromAnalysisAttempted && fromAnalysis != NULL
+        if (!fromSkipIdle && fromAnalysis != NULL
                 && fromChart.updateIdle(fromAnalysis.getElliotAll())) {
             ZigZagElliotChartEventController::completeRedraw(fromChart, fromStrength, fromSaved, fromPanel);
         }
@@ -127,7 +130,7 @@ public:
         fromDrawBatch.finish(GetPointer(fromTiming));
 
         ulong labelStartMicroseconds = GetMicrosecondCount();
-        fromBatch.finish();
+        fromBatch.finish(fromMeasurement.deferIdle);
         ulong endMicroseconds = GetMicrosecondCount();
         ulong endTick = GetTickCount64();
         ulong labelMicroseconds = fromMeasurement.labelMicroseconds

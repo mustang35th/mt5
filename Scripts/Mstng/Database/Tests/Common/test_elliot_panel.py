@@ -26,6 +26,7 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def syntax(source):
     """Adapt MQL scalar/reference/array syntax without changing branches."""
+    source = source.replace("DrawSyncTiming::findObject", "ObjectFind")
     source = re.sub(r"\bconst\s+", "", source)
     source = re.sub(r"\b(datetime|color|ENUM_ELLIOT_PANEL_ACTION|ENUM_ELLIOT_PANEL_ANALYSIS_MODE|ENUM_TIMEFRAMES)\b",
                     lambda match: "long" if match[1] == "datetime" else "int", source)
@@ -425,6 +426,7 @@ def drawing_fixture(name):
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
     body = body.replace("public:", "").replace("private:", "")
     body = re.sub(r"^    (?=(?:bool|void|string|DrawChartObjectRegistry)\b)", "    public ", body, flags=re.M)
+    body = body.replace("string rowValues[42];", "string[] rowValues=new string[42];")
     body = body.replace("string[] labels;", "string[] labels=null;")
     body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
     body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')

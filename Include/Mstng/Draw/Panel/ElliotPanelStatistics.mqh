@@ -8,6 +8,7 @@
 #define MSTNG_ELLIOT_PANEL_STATISTICS_MQH
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
@@ -90,10 +91,14 @@ public:
                 rightLeft + 66 + i * 52, fromLayout.statisticsTop + 51, 48, true);
         }
 
+        bool changed = this.cachedSymbol != fromData.symbolName || this.cachedFrame != fromControls.statisticsTimeFrame;
         this.drawStatisticsTable(fromElements, true, -1, fromLayout.contentLeft,
-            halfWidth, fromLayout.statisticsTop + 80);
+            halfWidth, fromLayout.statisticsTop + 80, changed);
         this.drawStatisticsTable(fromElements, false, fromControls.statisticsParent, rightLeft,
-            halfWidth, fromLayout.statisticsTop + 80);
+            halfWidth, fromLayout.statisticsTop + 80, changed || this.cachedParent != fromControls.statisticsParent);
+        this.cachedSymbol = fromData.symbolName;
+        this.cachedFrame = fromControls.statisticsTimeFrame;
+        this.cachedParent = fromControls.statisticsParent;
         fromElements.drawText("StatisticsNote", "全期間終了時点の参考統計 / 保存当時までの統計ではありません / 採用条件は各行の説明",
             fromLayout.contentLeft, fromLayout.statisticsTop + 204, fromLayout.contentWidth, 9, clrSilver);
     }
@@ -105,21 +110,21 @@ public:
         string groups[] = {"StatisticsMain", "StatisticsSub"};
         for (int i = 0; i < 2; i++) {
             string group = groups[i];
-            if (ObjectFind(fromChartId, fromPrefix + group + "Header0") < 0) {
+            if (DrawSyncTiming::findObject(fromChartId, fromPrefix + group + "Header0") < 0) {
                 continue;
             }
 
             int rowCount = 3 + i;
             for (int j = 0; j < 6; j++) {
                 string header = fromPrefix + group + "Header" + IntegerToString(j) + "Background";
-                if (ObjectFind(fromChartId, header) < 0) {
+                if (DrawSyncTiming::findObject(fromChartId, header) < 0) {
                     return true;
                 }
 
                 for (int k = 0; k < rowCount; k++) {
                     string cell = fromPrefix + group + "Row" + IntegerToString(k)
                         + "Cell" + IntegerToString(j) + "Background";
-                    if (ObjectFind(fromChartId, cell) < 0) {
+                    if (DrawSyncTiming::findObject(fromChartId, cell) < 0) {
                         return true;
                     }
                 }
@@ -132,6 +137,18 @@ public:
 private:
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
+
+    /** 表示文字列を作成した銘柄。 */
+    string cachedSymbol;
+
+    /** 統計の集計時間足。 */
+    ENUM_TIMEFRAMES cachedFrame;
+
+    /** 副次波の親番号。 */
+    int cachedParent;
+
+    /** 親3行と副次4行の各行に説明と5つの集計値を保持する。 */
+    string rowValues[42];
 
     /**
      * M5保存観測のH1とすべてのH4は、画面で選択した親区間を参考P50と比較する。
@@ -187,7 +204,8 @@ private:
      * 背景を文字より先に作成し、数値は右揃え、波動名は左揃えにする。
      */
     void drawStatisticsTable(ElliotPanelElements &fromElements, const bool fromParent,
-            const int fromParentNumber, const int fromLeft, const int fromWidth, const int fromTop) {
+            const int fromParentNumber, const int fromLeft, const int fromWidth, const int fromTop,
+            const bool fromChanged) {
         string group = "StatisticsSub";
         if (fromParent) {
             group = "StatisticsMain";
@@ -231,13 +249,25 @@ private:
         }
 
         for (int i = 0; i < count; i++) {
-            string tooltip = this.statistics.getTooltip(fromParent, fromParentNumber, waves[i]);
+            int offset = i * 6;
+            if (!fromParent) {
+                offset += 18;
+            }
+
+            if (fromChanged) {
+                this.rowValues[offset] = this.statistics.getTooltip(fromParent, fromParentNumber, waves[i]);
+                for (int k = 1; k < 6; k++) {
+                    this.rowValues[offset + k] = this.statistics.getCell(fromParent, fromParentNumber, waves[i], k - 1);
+                }
+            }
+
+            string tooltip = this.rowValues[offset];
             for (int j = 0; j < 6; j++) {
                 string value = waves[i];
                 if (j == 0 && fromParent) {
                     value = "第" + value + "波";
                 } else if (j > 0) {
-                    value = this.statistics.getCell(fromParent, fromParentNumber, waves[i], j - 1);
+                    value = this.rowValues[offset + j];
                 }
 
                 int left = fromLeft + fromWidth * positions[j] / 100;

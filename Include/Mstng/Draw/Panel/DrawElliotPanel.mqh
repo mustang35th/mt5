@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
 #include <Mstng\Analysis\ElliotWaveStatistics.mqh>
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\H1SubwaveWarning.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
@@ -667,13 +668,13 @@ private:
     bool prepareObjects(const ElliotPanelData &fromData, const int fromRowCount, const bool fromShowTable) {
         bool replace = false;
         if (this.elements.objects != NULL && !this.elements.objects.isEmpty()) {
-            replace = this.generation.needsFront() || ObjectFind(this.chartId, this.elements.objectPrefix + "Background") < 0;
+            replace = this.generation.needsFront() || DrawSyncTiming::findObject(this.chartId, this.elements.objectPrefix + "Background") < 0;
             if (!replace && fromShowTable) {
-                replace = ObjectFind(this.chartId, this.elements.objectPrefix + "HeaderBackground") < 0;
+                replace = DrawSyncTiming::findObject(this.chartId, this.elements.objectPrefix + "HeaderBackground") < 0;
                 for (int i = 0; i < fromRowCount && !replace; i++) {
                     string name = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix,
                         fromData.frames[i].timeFrame) + "Background";
-                    replace = ObjectFind(this.chartId, name) < 0;
+                    replace = DrawSyncTiming::findObject(this.chartId, name) < 0;
                 }
 
                 if (!replace && this.controls.statisticsExpanded) {

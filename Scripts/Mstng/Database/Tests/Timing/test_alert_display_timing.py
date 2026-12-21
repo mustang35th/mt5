@@ -11,6 +11,74 @@ from Timing.test_wave_draw_timing import API, DIRECTORY, STATS, timing_fixture
 
 
 class AlertDisplayTimingTests(unittest.TestCase):
+    def test_processing_labels_format_only_dirty_rows_on_timer(self):
+        timing = (DIRECTORY / 'Timing/ElliotChartTiming.mqh').read_text(encoding='utf-8-sig')
+        end = method(timing, 'endProcessingTimeUpdateBatch').replace('(ProcessingTimeMetric)', '(int)')
+        source = r'''
+using System;
+public class Fixture {
+ const int processingMetricCount=2,stageLabels=0;
+ class Stats {
+  public int calls;
+  public void record(ulong us,bool ok,string state){calls++;}
+  public void reset(){calls=0;}
+ }
+ class Draw {
+  public int writes,total;
+  public void updateRow(int index,Stats stats){writes++;total+=stats.calls;}
+  public void endUpdateBatch(bool defer=false){}
+  public void clear(){writes=total=0;}
+ }
+ Draw processingTimeDraw=new Draw();
+ bool slowTimingEnabled=true;
+ Stats[] processingTimes={new Stats(),new Stats()};
+ bool[] pendingRows=new bool[2];
+ ulong startSlowOperation(){return 0;}
+ void completeSlowOperation(int stage,ulong start){}
+ void record(int fromIndex,ulong fromElapsedMicroseconds,bool fromSucceeded,string fromState){
+ ''' + method(timing, 'recordProcessingTime') + r'''}
+ void end(bool fromDeferLabels){''' + end + r'''}
+ void reset(){''' + method(timing, 'clearProcessingTime') + r'''}
+ public string Run(){
+  for(int i=0;i<100;i++){record(0,10,true,"ok");end(true);}
+  if(processingTimeDraw.writes!=0)throw new Exception("formatted during tick");
+  record(1,20,false,"retry");end(false);end(false);
+  if(processingTimeDraw.writes!=2 || processingTimeDraw.total!=101)throw new Exception("metric snapshots");
+  record(0,30,true,"ok");reset();end(false);
+  if(processingTimeDraw.writes!=0)throw new Exception("stale pending rows");
+  slowTimingEnabled=false;record(0,20,true,"ok");
+  if(processingTimeDraw.writes!=1)throw new Exception("tester immediate");
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
+    def test_synchronous_calls_count_time_and_reset(self):
+        src = STATS.with_name('DrawSyncTiming.mqh').read_text(encoding='utf-8-sig')
+        log = method(src, 'takeLog').replace("string names[7] =", "string[] names =").replace("ArraySize(names)", "names.Length")
+        source = r'''
+using System;
+public class Fixture {
+ static bool enabled;static ulong started,now=10;
+ static ulong[] calls=new ulong[7],totalUs=new ulong[7],maxUs=new ulong[7];
+ static void ArrayInitialize(ulong[] a,int ignored){Array.Clear(a,0,a.Length);}
+ static string StringFormat(string fmt,params object[] values){return string.Join(" ",values);}
+ static int ObjectFind(long chart,string name){now+=name=="slow"?20UL:1UL;return -1;}
+ static int reads;
+ static ulong GetMicrosecondCount(){reads++;return now;}
+ static void reset(bool fromEnabled){''' + method(src, 'reset') + r'''}
+ static ulong begin(){''' + method(src, 'begin') + r'''}
+ static void record(int fromIndex,ulong fromBefore){''' + method(src, 'record') + r'''}
+ static int findObject(long fromChart,string fromName){''' + method(src, 'findObject') + r'''}
+ static string takeLog(ulong fromNow){''' + log + r'''}
+ public static string Run(){
+  reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
+  reset(true);findObject(0,"slow");findObject(0,"fast");
+  if(!takeLog(now).Contains("ObjectFind 2 21 20") || takeLog(now)!="")throw new Exception("counters");
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "[Fixture]::Run()"))
     def test_same_call_breakdown_and_reset(self):
         phases, timing = timing_fixture(STATS.with_name('AlertDisplayTiming.mqh'),
                                         'AlertDisplayTiming', 'AlertDisplayPhase')

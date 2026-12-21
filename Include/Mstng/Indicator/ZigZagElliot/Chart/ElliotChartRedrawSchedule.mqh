@@ -42,6 +42,7 @@ public:
         this.lastTimerUpdate = fromNow;
         this.savedDeferred = false;
         this.auxiliaryDeferred = false;
+        this.recoveryPending = false;
     }
 
     /**
@@ -54,7 +55,18 @@ public:
     }
 
     /**
-     * 日本時間軸と順位帯を最大1回だけ保留する。保留中は各表示の更新時刻を進めない。
+     * 遅延で保存観測を保留した次の通常更新だけ、保存観測を補助表示より先に復帰させる。
+     * 画面変更、再度の長い空白、既に補助表示を再開した場合は追加で待たせない。
+     */
+    bool resumeSavedFirst(const bool fromDelayed, const bool fromChartChange) {
+        bool resume = this.recoveryPending && this.auxiliaryDeferred && !fromDelayed && !fromChartChange;
+        this.recoveryPending = fromDelayed && this.savedDeferred;
+
+        return resume;
+    }
+
+    /**
+     * 日本時間軸と順位帯は通常の負荷超過時に1回保留する。遅延復帰の追加保留では状態を維持する。
      */
     bool deferAuxiliary(const bool fromSlow) {
         this.auxiliaryDeferred = fromSlow && !this.auxiliaryDeferred;
@@ -132,6 +144,9 @@ public:
 private:
     /** 前回の通常更新で保存観測を保留した場合true。 */
     bool savedDeferred;
+
+    /** 長い空白の直後に保存観測を保留している場合true。 */
+    bool recoveryPending;
 
     /** 前回の通常更新で日本時間軸と順位帯を保留した場合true。 */
     bool auxiliaryDeferred;

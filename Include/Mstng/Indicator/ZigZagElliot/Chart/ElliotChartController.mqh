@@ -109,6 +109,7 @@ public:
         this.entryBackground.expire(fromCurrentBarTime);
         if (fromPrevCalculated == 0) {
             this.draw.clearLabelPositions();
+            this.verticalFit.invalidateRates();
         }
 
         this.auxiliary.updateOnCalculate(GetPointer(this), fromTimerMode, fromPrevCalculated,
@@ -163,8 +164,8 @@ public:
     /**
      * イベント内で保持した集計を反映し、前回の描画失敗も再試行する。
      */
-    void endProcessingTimeUpdateBatch() {
-        this.chartTiming.endProcessingTimeUpdateBatch();
+    void endProcessingTimeUpdateBatch(const bool fromDeferLabels = false) {
+        this.chartTiming.endProcessingTimeUpdateBatch(fromDeferLabels);
     }
 
     /**
