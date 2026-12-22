@@ -284,6 +284,13 @@ public:
     }
 
     /**
+     * 遅延復帰時の分析に限り、波動の定期照合と補助描画を待機中に回す。
+     */
+    void setRecoveryDrawing(const bool fromDelayed) {
+        this.draw.setRecoveryDrawing(fromDelayed);
+    }
+
+    /**
      * 表示範囲変更時に上下FITと描画を更新する。
      *
      * @param fromElliotAll Elliott分析結果
@@ -363,7 +370,8 @@ public:
      * @return 全体を再描画した場合true
      */
     bool updateIdle(ElliotAll *fromElliotAll) {
-        if (!this.verticalFit.updateIdle(fromElliotAll, this.buttons, this.logger)) {
+        if (!this.verticalFit.updateIdle(fromElliotAll, this.buttons, this.logger)
+                && !this.draw.resumeDrawing(fromElliotAll)) {
             return false;
         }
 

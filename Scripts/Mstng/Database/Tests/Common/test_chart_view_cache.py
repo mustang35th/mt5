@@ -93,17 +93,20 @@ public class Fixture : ChartViewApi {
    Check(DrawChartViewCache.getInteger(0,1)==1234 && DrawChartViewCache.getDouble(0,9,0)==0.88 &&
          DrawChartViewCache.barCount(_Symbol,5)==902 && DrawChartViewCache.barTime(_Symbol,5,0)==125,"retry");
   }
-  DrawChartViewCache.setSizeReuse(true);cacheTick=100;integerCalls=0;
+  cacheTick=100;DrawChartViewCache.setSizeReuse(true);integerCalls=0;doubleCalls=0;
   using(var first=new DrawChartViewCache()){ReadView();}
   Width=812;cacheTick=5099;
   using(var second=new DrawChartViewCache()){
    ReadView();
-   Check(integerCalls==14 && DrawChartViewCache.getInteger(0,1)==1234,"only dimensions cross events");
+   Check(integerCalls==10 && doubleCalls==5 && DrawChartViewCache.getInteger(0,1)==1234,"reuse settings but refresh viewport and price range");
   }
   cacheTick=5100;
   using(var next=new DrawChartViewCache()){
-   Check(DrawChartViewCache.getInteger(0,1)==812 && integerCalls==15,"periodic refresh");
+   ReadView();
+   Check(DrawChartViewCache.getInteger(0,1)==812 && integerCalls==18 && doubleCalls==8,"periodic refresh");
    DrawChartViewCache.invalidate();Width=0;
+   ReadView();
+   Check(integerCalls==26 && doubleCalls==11,"change event clears all retained settings");
    Check(DrawChartViewCache.getInteger(0,1)==0,"zero not retained");
    Width=840;Check(DrawChartViewCache.getInteger(0,1)==840,"resize immediate retry");
   }

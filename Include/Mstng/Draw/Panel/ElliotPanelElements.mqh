@@ -83,7 +83,7 @@ public:
     void drawBackground(const string fromKey, const int fromX, const int fromY, const int fromWidth,
             const int fromHeight, const color fromColor, const long fromZOrder, const string fromTooltip = "\n") {
         string name = this.objectPrefix + fromKey;
-        if (!this.objects.ensure(name, OBJ_RECTANGLE_LABEL)) {
+        if (!this.objects.ensure(name, OBJ_RECTANGLE_LABEL, true)) {
             this.drawingSucceeded = false;
             return;
         }

@@ -55,7 +55,7 @@ def rate_cache_fixture():
     types = {"ENUM_TIMEFRAMES": "int", "datetime": "long"}
     declarations = "\n".join("public "+types.get(kind, kind)+" "+name+('="";' if kind == "string" else ";")
                              for kind, name in fields)
-    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "getLow", "findMarkerRateIndex", "canKeepLows"))
+    methods = extracted_methods(source, ("clear", "prepare", "isSeriesReused", "canReusePositions", "getLow", "findMarkerRateIndex", "canKeepLows"))
     methods = rate_cache_syntax(methods).replace("double fromLow", "ref double fromLow")
     methods = methods.replace("ENUM_TIMEFRAMES", "int")
     methods = methods.replace("ArrayFree(this.markerRates)", "ArrayFree(ref this.markerRates)")

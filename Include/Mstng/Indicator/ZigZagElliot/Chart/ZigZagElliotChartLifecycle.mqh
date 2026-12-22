@@ -127,6 +127,7 @@ protected:
     void connectElliotPanel() {
         this.chartController.setElliotPanel(this.elliotPanel);
         this.elliotPanel.setSavedAutoReturnSeconds(this.config.savedPanelAutoReturnSeconds);
+        this.elliotPanel.setDistributedChecks(this.timerMode);
         this.savedDisplays.connectPanel(this.elliotPanel);
     }
 

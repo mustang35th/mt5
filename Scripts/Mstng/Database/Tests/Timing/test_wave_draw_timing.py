@@ -266,16 +266,47 @@ public class Fixture {
             self.assertIn(f'fromOptions.{field} = {value};', build)
             self.assertIn('fromOptions.' + field, method(draw, 'drawAll') + method(draw, 'drawWaveObjects'))
 
+    def test_delayed_draw_recovery_and_supersession(self):
+        owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        resume = method(owner, 'resumeDrawing').replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
+        source = r'''
+using System;
+public class Fixture {
+ class ElliotAll { public bool isAnalysisSucceeded=true; }
+ class Cache { public int checks; public bool missing; public bool needsRepair(){checks++;return missing;} }
+ Cache waveObjectCache=new Cache();
+ bool deferSecondary,temporaryCleanupPending,pendingRateDisplay,pendingWaveCheck;
+ ElliotAll elliotAll;int lines,prices;
+ void drawRoundLines(){lines++;}void drawTodayRate(){prices++;}
+ void prepareRecovery(){''' + method(owner, 'prepareRecovery') + r'''}
+ bool resumeDrawing(ElliotAll fromElliotAll){''' + resume + r'''}
+ public string Run(){
+  var data=new ElliotAll();deferSecondary=true;temporaryCleanupPending=true;prepareRecovery();
+  if(pendingRateDisplay)throw new Exception("first drawing");
+  temporaryCleanupPending=false;prepareRecovery();
+  if(resumeDrawing(null)||resumeDrawing(data)||lines!=0||waveObjectCache.checks!=1)throw new Exception("audit");
+  if(resumeDrawing(data)||resumeDrawing(data)||lines!=1||prices!=1||elliotAll!=data)throw new Exception("flush once");
+  prepareRecovery();prepareRecovery();resumeDrawing(data);
+  if(pendingRateDisplay||waveObjectCache.checks!=1)throw new Exception("consecutive delays");
+  prepareRecovery();waveObjectCache.missing=true;
+  if(!resumeDrawing(data))throw new Exception("missing object requests full redraw");
+  deferSecondary=false;prepareRecovery();resumeDrawing(data);
+  if(lines!=1||prices!=1||pendingWaveCheck)throw new Exception("new draw cancels pending");
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_production_phase_boundaries_and_flush(self):
         controller = (DIRECTORY / 'Chart/ElliotChartController.mqh').read_text(encoding='utf-8-sig')
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
         draw = method(owner, 'drawAll')
         waves = method(owner, 'drawWaveObjects')
         self.assertLess(draw.index('this.waveObjectCache.begin()'), draw.index('this.drawWaveObjects('))
-        self.assertEqual(waves.count('this.waveObjectCache.apply()'), 1)
+        self.assertEqual(waves.count('this.waveObjectCache.apply(this.pendingWaveCheck)'), 1)
         order = [waves.index(step) for step in (
             'this.prepareWaveLabels(fromDrawElliot, fromTiming);', 'fromDrawElliot.draw(',
-            'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'if (!this.waveObjectCache.apply())',
+            'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'if (!this.waveObjectCache.apply(this.pendingWaveCheck))',
             'this.labelFrames.clear()', 'this.logger.error(fromMethod,', 'waveDrawApply')]
         self.assertEqual(order, sorted(order))
         draw = draw.replace('this.drawWaveObjects(', waves)

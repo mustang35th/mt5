@@ -105,6 +105,7 @@ public class Api {
 
 def fixture():
     text = (DRAW / "Wave/DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
+    text = text.replace("DrawSyncTiming::findObject", "ObjectFind")
     fields = text[text.index("struct DrawWaveObjectValue"):text.index("class DrawWaveObjectCache")]
     value = "public struct DrawWaveObjectValue {\n"
     for kind, name in re.findall(r"^\s*(\w+) (\w+);", fields, re.M):
@@ -121,7 +122,8 @@ def fixture():
         ("reuseLeftText", "bool reuseLeftText(string fromName,string fromFont,int fromColor,int fromSize,string fromText,long fromTime,string fromTooltip,int fromPointX)"),
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
-        ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply()"),
+        ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false)"),
+        ("audit", "int audit(int fromCount)"), ("needsRepair", "bool needsRepair()"),
         ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear()"),
         ("create", "bool create(DrawWaveObjectValue fromValue)"),
         ("update", "bool update(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce)"),
@@ -376,7 +378,10 @@ class WaveObjectCacheTests(unittest.TestCase):
   Check(Draw(cache),"resize recovery");Ordered("Wave","Line","Price","FE");
   chart.Remove(Name("Price"));order.Remove(Name("Price"));now+=1000;ResetCounts();
   Check(Draw(cache) && finds==0,"ordinary updates avoid existence probes");
-  now+=60000;Check(Draw(cache),"periodic recovery");Ordered("Wave","Line","Price","FE");
+  now+=60000;Request(cache);cache.requested[0].priceFrom+=1;ResetCounts();
+  Check(cache.apply(true) && finds==0 && moves>0,"delayed draw updates latest data without synchronous audit");
+  Check(cache.needsRepair(),"idle audit finds missing price label");
+  Check(Draw(cache),"periodic recovery");Ordered("Wave","Line","Price","FE");
   chart.Remove(Name("Wave"));order.Remove(Name("Wave"));now=1;Check(Draw(cache),"clock rollback recovery");Ordered("Wave","Line","Price","FE");
   Request(cache);cache.requested[0].type=OBJ_TREND;Check(cache.apply() && chart[Name("Wave")].type==OBJ_TREND,"same name changed type recreated");
   cache.clear();return "OK";

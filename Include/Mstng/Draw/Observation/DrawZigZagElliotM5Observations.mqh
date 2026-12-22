@@ -532,11 +532,11 @@ private:
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
         if (ratesReady) {
             this.markerPositionCache.prepare(this.chartId, this.chartWidth, this.chartHeight, recordCount,
-                this.markerPriceCache.isSeriesReused());
+                this.markerPriceCache.canReusePositions());
         } else {
             this.markerPositionCache.clear();
         }
-        M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
+        M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
 
         if (ratesReady) {
             // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
@@ -675,7 +675,9 @@ private:
                 fromTiming.countReusedPosition();
             }
         } else {
+            phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
             positioned = ChartTimePriceToXY(this.chartId, 0, markerTime, low, positionX, positionY);
+            phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerProjection, phaseStarted);
             if (positioned) {
                 this.markerPositionCache.store(fromIndex, markerTime, low, positionX, positionY);
             }

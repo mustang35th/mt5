@@ -26,6 +26,7 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def syntax(source):
     """Adapt MQL scalar/reference/array syntax without changing branches."""
+    source = re.sub(r"DrawSyncScope syncScope\(sync\w+\);", "", source)
     source = source.replace("DrawSyncTiming::findObject", "ObjectFind")
     source = re.sub(r"\bconst\s+", "", source)
     source = re.sub(r"\b(datetime|color|ENUM_ELLIOT_PANEL_ACTION|ENUM_ELLIOT_PANEL_ANALYSIS_MODE|ENUM_TIMEFRAMES)\b",
@@ -224,7 +225,12 @@ public class MqlApi {
     public static long ChartGetInteger(long chart,int property,int subwindow=0) {
         return property==CHART_WIDTH_IN_PIXELS ? Width : Height;
     }
-    public static int ObjectFind(long chart,string name) { return Objects.ContainsKey(name) ? 0 : -1; }
+    public static int statisticsChecks,backgroundChecks;
+    public static int ObjectFind(long chart,string name) {
+        if(name.Contains("Statistics"))statisticsChecks++;
+        else if(name.EndsWith("Background"))backgroundChecks++;
+        return Objects.ContainsKey(name) ? 0 : -1;
+    }
     public static bool ObjectCreate(long chart,string name,int kind,int subwindow,long time,double price) {
         CreateCalls++;
         if(name==FailName || (FailSuffix.Length>0 && name.EndsWith(FailSuffix,StringComparison.Ordinal))) return false;
@@ -481,7 +487,8 @@ def panel_fixture():
     controls = (DRAW / "Panel/ElliotPanelControls.mqh").read_text(encoding="utf-8-sig")
     body = body.replace("this.liveComparison.available, redraw)", "this.liveComparison.available, ref redraw)")
     body += correction_filter_fixture() + controls_fixture(controls)
-    body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics")
+    body += drawing_fixture("ElliotPanelElements") + drawing_fixture("ElliotPanelStatistics").replace(
+        "    ElliotPanelStatistics()", "    public ElliotPanelStatistics()")
     body += drawing_fixture("ElliotPanelGeneration").replace("    ElliotPanelGeneration()", "    public ElliotPanelGeneration()")
     body += drawing_fixture("ElliotPanelDetailView") + drawing_fixture("ElliotPanelStrengthView")
     enum_source = (DRAW / "Panel/ElliotPanelData.mqh").read_text(encoding="utf-8-sig") + controls
@@ -702,6 +709,32 @@ class ElliotPanelViewTests(unittest.TestCase):
 }
 '''
         self.assertIn("PASS H4 panel", run_panel_csharp(source, "[PanelFixture]::Run()\n"))
+
+    def test_distributed_background_recovery(self):
+        source = self.panel_source() + PANEL_SETUP + r'''
+    public static string Run() {
+        Width=1400;Height=1000;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.setDistributedChecks(true);panel.updateLive(Data("USDJPY"));
+        statisticsChecks=backgroundChecks=0;panel.draw();
+        Check(statisticsChecks==56 && backgroundChecks==10,"full layout check");
+        statisticsChecks=backgroundChecks=0;panel.draw();
+        Check(backgroundChecks==4,"frame, header and two rows");
+        Check(statisticsChecks==11,"one column on both tables");
+        ObjectDelete(0,"Panel-StatisticsSubRow1Cell0Background");
+        DrawChartObjectRegistry.registryTick+=10000;
+        for(int i=0;i<5;i++)panel.draw();
+        Check(!Objects.ContainsKey("Panel-StatisticsSubRow1Cell0Background"),"no independent background over text");
+        panel.draw();
+        Check(Objects.ContainsKey("Panel-StatisticsSubRow1Cell0Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"full cycle restores layer order");
+        ObjectDelete(0,"Panel-Row1-Background");
+        DrawChartObjectRegistry.registryTick+=10000;
+        for(int i=0;i<4;i++)panel.draw();
+        Check(Objects.ContainsKey("Panel-Row1-Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"row recovery within four draws");
+        return "PASS";
+    }
+}'''
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def test_statistics_switch_symbol_parent_and_collapse_without_stale_objects(self):
         source = self.panel_source() + PANEL_SETUP + r'''

@@ -8,6 +8,7 @@
 #define MSTNG_ZIGZAG_ELLIOT_SAVED_DISPLAYS_MQH
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\AlertHistory\DatabaseAlertDisplayController.mqh>
@@ -129,6 +130,7 @@ public:
             timing = fromChart.beginAlertDisplayTiming();
         }
 
+        DrawSyncScope syncScope(syncAlerts);
         this.databaseAlertDisplayController.update(fromBarTime, knownTime, server, timing);
         if (fromChart != NULL) {
             fromChart.completeAlertDisplayTiming(timing);
@@ -197,6 +199,7 @@ public:
      * 保存M5観測の更新と区間計測の終了を対にし、出力対象の診断文を返す。
      */
     string updateObservations(const bool fromViewChanged) {
+        DrawSyncScope syncScope(syncMarkers);
         if (!this.hasObservations()) {
             return "";
         }

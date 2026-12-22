@@ -77,6 +77,7 @@ public class Fixture {
         update = method(src, 'update').replace('firstVisibleBar, visibleBars, chartHeight',
                                                'ref firstVisibleBar, ref visibleBars, ref chartHeight', 1)
         update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight),$', r'\1ref \2,', update)
+        update = update.replace("DrawSyncScope syncScope(syncFit);", "")
         calculate = method(src, 'calculateFixedRange')
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
         guard = method(src, 'canReuseFixedRange').replace(', mode)', ', out mode)')
@@ -130,6 +131,9 @@ public class Fixture {
         fixture = r'''
 using System;
 public class Api {
+ public static ulong now;
+ public static ulong GetTickCount64(){return now;}
+ public class DrawChartViewCache {public static long revision;public static long getViewRevision(){return revision;}}
  public static bool tester,visual,button,missing,failRead;
  public const int MQL_VISUAL_MODE=1,OBJPROP_STATE=2;
  public const string __FUNCTION__="fit";
@@ -169,6 +173,8 @@ public class DrawElliotVerticalFit:Api {
 }
 ''' + fit_fixture() + r'''
 public class Chart:Api {
+ class Drawing {public bool resumeDrawing(ElliotAll data){return false;}}
+ Drawing draw=new Drawing();
  ElliotVerticalFitController verticalFit=new ElliotVerticalFitController();
  Logger logger=new Logger();DrawElliotButtons buttons=new DrawElliotButtons();
  int redraws;void redraw(ElliotAll data){redraws++;}
@@ -190,6 +196,11 @@ public class Chart:Api {
   fit.failEnable=false;
   Check(updateIdle(data) && fit.attempts==2 && button && redraws==1 && fit.views==1,"retry once on idle");
   Check(!updateIdle(data) && !syncVerticalFitButtonState(data) && redraws==1,"unchanged view and button");
+  now=4999;Check(!updateIdle(data) && fit.views==2,"stable idle skips view reads");
+  now=5000;Check(!updateIdle(data) && fit.views==3,"periodic recheck");
+  now=1;Check(!updateIdle(data) && fit.views==4,"clock rollback");
+  verticalFit.invalidateRates();Check(!updateIdle(data) && fit.views==5,"history change");
+  DrawChartViewCache.revision++;
   fit.changed=true;
   Check(updateIdle(data) && redraws==2 && !verticalFit.isLabelClampEnabled(),"view change on live chart");
   button=false;missing=true;

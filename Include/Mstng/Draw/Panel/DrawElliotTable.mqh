@@ -273,7 +273,7 @@ private:
         if (fromLayout.showBackground && right > 0) {
             success = drawRectangle(fromChartId, fromPrefix + "Background", fromLayout.originX,
                 fromLayout.originY, right, height, fromLayout.backgroundColor,
-                fromLayout.backgroundZOrder, fromLayout.objects);
+                fromLayout.backgroundZOrder, fromLayout.objects, true);
         }
 
         for (int i = 0; i < 5; i++) {
@@ -704,9 +704,9 @@ private:
      */
     static bool drawRectangle(const long fromChartId, const string fromName, const int fromX,
             const int fromY, const int fromWidth, const int fromHeight, const color fromColor,
-            const long fromZOrder, DrawChartObjectRegistry *fromObjects = NULL) {
+            const long fromZOrder, DrawChartObjectRegistry *fromObjects = NULL, const bool fromManagedCheck = false) {
         if (fromObjects != NULL) {
-            if (!fromObjects.ensure(fromName, OBJ_RECTANGLE_LABEL)) {
+            if (!fromObjects.ensure(fromName, OBJ_RECTANGLE_LABEL, fromManagedCheck)) {
                 return false;
             }
         } else if (ObjectFind(fromChartId, fromName) < 0

@@ -69,6 +69,7 @@ public:
      * @return FITを適用できた場合true
      */
     bool enable(ElliotAll *fromElliotAll) {
+        DrawSyncScope syncScope(syncFit);
         if (fromElliotAll == NULL) {
             return false;
         }
@@ -127,6 +128,7 @@ public:
      * @return 価格軸を更新した場合true
      */
     bool update(ElliotAll *fromElliotAll, bool fromForce = false) {
+        DrawSyncScope syncScope(syncFit);
         if (!this.isEnabledValue || fromElliotAll == NULL) {
             return false;
         }
@@ -174,6 +176,7 @@ public:
      * @return 復元できた場合true
      */
     bool restore() {
+        DrawSyncScope syncScope(syncFit);
         if (this.useLabelClamp) {
             this.isEnabledValue = false;
             this.clearChartView();
@@ -813,8 +816,6 @@ private:
         toFirstVisibleBar = (int)DrawChartViewCache::getInteger(this.chartId, CHART_FIRST_VISIBLE_BAR, 0);
         toVisibleBars = (int)DrawChartViewCache::getInteger(this.chartId, CHART_VISIBLE_BARS, 0);
         toChartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-        double priceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
-        double priceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
 
         if (toFirstVisibleBar != this.lastFirstVisibleBar
                 || toVisibleBars != this.lastVisibleBars
@@ -822,6 +823,8 @@ private:
             return true;
         }
 
+        double priceMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
+        double priceMax = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0);
         double tolerance = this.lastPoint;
 
         if (tolerance <= 0) {

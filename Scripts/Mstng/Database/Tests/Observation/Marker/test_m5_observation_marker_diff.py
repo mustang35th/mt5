@@ -68,7 +68,7 @@ public class ElliotPanelSavedAdapter {
  public static void keepH1(SavedData data){}
 }
 public class Fixture : MqlApi {
- const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9;
+ const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9,markerView=10,markerProjection=11;
  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
  public long chartId=0,selectedTime,hoverTime;
@@ -186,6 +186,7 @@ public class Fixture : MqlApi {
   failRates=false;offset=0;timing.reset();coordinateDelay=200000;Api.clock=0;draw(rows,"ready",5,timing);
   Check(timing.format(1000000).Contains("markerAttempts=2 markersVisible=2 drawWidthMs="),"M5 counts successful hits");
   Check(timing.format(Api.clock).Contains("drawPositionMs=400.0"),"two delayed coordinate calls accumulate in the position phase");
+  Check(timing.format(Api.clock).Contains("drawProjectionMs=400.0"),"projection excludes view preparation");
   timing.reset();offset=-10000;Api.clock=0;draw(rows,"ready",5,timing);
   Check(timing.format(Api.clock).Contains("drawPositionMs=400.0"),"offscreen coordinate calls retain their elapsed time");
   timing.reset();offset=0;Api.clock=0;FailSetName="Saved-Marker-3600";FailSetProperty=OBJPROP_COLOR;
@@ -264,6 +265,9 @@ public class Fixture : MqlApi {
   Check(markerCount==390 && !Objects.ContainsKey("Saved-Marker-3900"),"failed projection not retained");
   failedPoint=0;verify(1);verify(0);
   Check(markerCount==391,"retry restores projection and hit");
+  rows=rows.Concat(new[]{new M5ObservationHistoryRecord{barTime=latest}}).ToArray();
+  verify(1);verify(0);
+  rows=rows.Take(391).ToArray();verify(391);verify(0);
   period=PERIOD_H1;rows=rows.Take(2).ToArray();rows[1].captureTime=4000;
   invalidateHourRepresentatives();draw(rows,"ready",5);ResetCounts();draw(rows,"ready",5);
   Check(!Events.Any(e=>e.StartsWith("position:")) && markerCount==1 && markerIndexes[0]==1,"cached H1 representative");

@@ -25,6 +25,7 @@ public:
      * 保持価格と再利用条件を解除する。
      */
     void clear() {
+        this.markerRateExtended = false;
         ArrayFree(this.markerRates);
         this.markerRatesReused = false;
         this.markerRateCount = 0;
@@ -49,6 +50,7 @@ public:
     bool prepare(const string fromSymbol, const ENUM_TIMEFRAMES fromPeriod,
             const datetime fromStartTime, const datetime fromEndTime, const bool fromCheckOnly = false) {
         this.markerRatesReused = false;
+        this.markerRateExtended = false;
         if (fromStartTime <= 0 || fromEndTime < fromStartTime) {
             this.markerRateCount = 0;
 
@@ -60,14 +62,14 @@ public:
         long seriesCount = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_BARS_COUNT);
         bool synchronized = SeriesInfoInteger(fromSymbol, fromPeriod, SERIES_SYNCHRONIZED) != 0;
         ulong currentTick = GetTickCount64();
-        bool reusable = synchronized && lastBar > 0 && firstBar > 0 && seriesCount > 0
+        bool sameSeries = synchronized && lastBar > 0 && firstBar > 0 && seriesCount > 0
             && this.markerRateCount > 0 && this.markerRateSymbol == fromSymbol
             && this.markerRatePeriod == fromPeriod && this.markerRateStart == fromStartTime
-            && this.markerRateEnd == fromEndTime && this.markerRateLastBar == lastBar
+            && this.markerRateLastBar == lastBar
             && this.markerRateFirstBar == firstBar && this.markerRateSeriesCount == seriesCount
             && currentTick >= this.markerRateRefreshTick
             && currentTick - this.markerRateRefreshTick < 60000;
-        if (reusable) {
+        if (sameSeries && this.markerRateEnd == fromEndTime) {
             if (lastBar >= fromStartTime && lastBar <= fromEndTime) {
                 int rateIndex = this.findMarkerRateIndex(lastBar);
                 if (rateIndex >= 0) {
@@ -106,6 +108,7 @@ public:
             return false;
         }
 
+        this.markerRateExtended = sameSeries && this.markerRateEnd < fromEndTime;
         this.markerRateCount = copied;
         this.markerRateSymbol = fromSymbol;
         this.markerRatePeriod = fromPeriod;
@@ -126,6 +129,11 @@ public:
      * 前回の価格系列を再利用した場合だけtrue。最新足だけの更新を含む。
      */
     bool isSeriesReused() { return this.markerRatesReused; }
+
+    /**
+     * 同じ履歴の末尾まで価格範囲を広げた場合も時刻・安値ごとの座標照合を許可する。
+     */
+    bool canReusePositions() { return this.isSeriesReused() || this.markerRateExtended; }
 
     /**
      * 前回描画した範囲でマーカーの基準価格を維持できる場合だけtrue。
@@ -158,6 +166,9 @@ private:
 
     /** 今回の準備で価格系列を再利用した場合true。 */
     bool markerRatesReused;
+
+    /** 同じ履歴・起点で取得範囲の末尾だけを延長した場合true。 */
+    bool markerRateExtended;
 
     /** 今回取得できたチャート足の本数。取得失敗時は0。 */
     int markerRateCount;

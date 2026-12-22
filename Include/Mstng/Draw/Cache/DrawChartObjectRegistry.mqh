@@ -147,8 +147,9 @@ public:
     /**
      * 名前を使用中として記録し、通常描画では存在しない要素だけを作成する。
      * 非表示で組み立てる次世代の新規名は、個別の同期照会を挟まずshowで公開前に確認する。
+     * @param fromManagedCheck 背景の欠落を描画前に別途確認し、世代ごと復旧する場合true。
      */
-    bool ensure(const string fromName, const ENUM_OBJECT fromType) {
+    bool ensure(const string fromName, const ENUM_OBJECT fromType, const bool fromManagedCheck = false) {
         this.currentIndex = -1;
         int index = this.findName(fromName);
         int count = ArraySize(this.names);
@@ -190,7 +191,7 @@ public:
         this.used[index] = true;
         ulong currentTick = GetTickCount64();
         if (this.cacheProperties && this.properties[index].existenceReady
-                && (this.auditPrepared || (currentTick >= this.properties[index].lastExistenceCheckTick
+                && (fromManagedCheck || this.auditPrepared || (currentTick >= this.properties[index].lastExistenceCheckTick
                     && currentTick - this.properties[index].lastExistenceCheckTick
                         < (ulong)(5000 + index % 16 * 125)))) {
             this.currentIndex = index;

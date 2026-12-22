@@ -291,6 +291,8 @@ public class Stats : Api {
  public void beginAttempt(ulong entry,ulong started,int seconds,ulong aux){trace+="attempt ";auxiliary=aux;interval=seconds;}
 }
 public class Dependency : Api {
+ public int recoveries;public bool recovering;
+ public void setRecoveryDrawing(bool delayed){recovering=delayed;if(delayed)recoveries++;}
  public int timerCalls,viewCalls,lastView,m5Calls,bandCalls,cleanupCalls;
  public int changedCalls,calculateCalls,quotes;
  public bool warming;
@@ -519,6 +521,7 @@ public class Controller : Api {
             if name == "tryCalculateFallback":
                 body = body.replace("this.analysisSchedule, advanceM1)", "this.analysisSchedule, ref advanceM1)")
             if name == "executeScheduledAnalysis":
+                body = resolve_update_intervals(body)
                 body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
                                     "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromDeferredWaves)) {") + "}"
             if name == "onCalculate":
@@ -635,6 +638,7 @@ public class Fixture : Api {
   Check(delay.executions==2,"same processed bar blocked even after next deadline");
   delay.onTimer();
   Check(delay.lastSource==Controller.analysisTimer && delay.executions==3,"ordinary timer keeps periodic wave updates on processed bars");
+  Check(delay.chartController.recoveries>0 && !delay.chartController.recovering,"delay applies to analysis only");
 
   // GBPUSD 2026-12-18 first ticks in ms, assuming the last timer analysis at :54.000.
   foreach(int firstTickMs in new int[]{54081,57190,55140}){

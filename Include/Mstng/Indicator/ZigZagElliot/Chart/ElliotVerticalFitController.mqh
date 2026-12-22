@@ -7,6 +7,7 @@
 #ifndef MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 #define MSTNG_INDICATOR_ZIGZAG_ELLIOT_VERTICAL_FIT_CONTROLLER_MQH
 
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawElliotVerticalFit.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -25,6 +26,8 @@ public:
     ElliotVerticalFitController() {
         this.fit = NULL;
         this.initialPending = true;
+        this.idleRevision = -1;
+        this.idleTick = 0;
     }
 
     /**
@@ -75,6 +78,7 @@ public:
      * 価格履歴の再計算を上下FITへ伝える。
      */
     void invalidateRates() {
+        this.idleRevision = -1;
         if (this.fit != NULL) {
             this.fit.invalidateRates();
         }
@@ -88,6 +92,22 @@ public:
     bool updateIdle(ElliotAll *fromElliotAll, DrawElliotButtons &fromButtons, Logger &fromLogger) {
         if (this.applyInitialVerticalFit(fromElliotAll, fromButtons, fromLogger)) {
             return true;
+        }
+
+        if (!this.isEnabled() || fromElliotAll == NULL) {
+            return false;
+        }
+
+        // 通常チャートで変更通知のない待機時だけ、表示範囲の再確認を最大5秒に1回に絞る。
+        if (!Util::isStrategyTester()) {
+            long revision = DrawChartViewCache::getViewRevision();
+            ulong now = GetTickCount64();
+            if (this.idleRevision == revision && now >= this.idleTick && now - this.idleTick < 5000) {
+                return false;
+            }
+
+            this.idleRevision = revision;
+            this.idleTick = now;
         }
 
         return this.updateView(fromElliotAll);
@@ -138,6 +158,7 @@ public:
      * 変更前の価格軸を復元して描画用インスタンスを解放する。
      */
     void destroy() {
+        this.idleRevision = -1;
         if (this.fit != NULL) {
             this.fit.restore();
             delete this.fit;
@@ -151,6 +172,12 @@ private:
 
     /** 初回の分析成功後に上下FITを適用するまでtrue。 */
     bool initialPending;
+
+    /** 待機時に確認した画面変更の通し番号。 */
+    long idleRevision;
+
+    /** 待機時の表示範囲の最終確認時刻（ミリ秒）。 */
+    ulong idleTick;
 
     /**
      * ビジュアルテスターでは価格軸の固定を避けてラベル位置を補正する。

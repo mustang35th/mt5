@@ -485,7 +485,17 @@ private:
         }
 
         ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
+        bool delayed = this.chartController != NULL && !fromDeferredWaves && !this.chartRedrawSchedule.isPending()
+            && this.updateTimingStats.getElapsedSinceTimer(fromEntryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
+        if (delayed) {
+            this.chartController.setRecoveryDrawing(true);
+        }
+
         bool drawn = this.execute(fromSource, fromAnalysisDataReady);
+        if (delayed) {
+            this.chartController.setRecoveryDrawing(false);
+        }
+
         if (ElliotTimerAnalysis::finish(waveRedraw, this.eventTiming, drawn)) {
             ZigZagElliotChartEventController::redrawRecoveredWaves(this.chartController, this.analysisController,
                 this.currencyStrengthController, this.savedDisplays, this.elliotPanel, this.eventTiming);

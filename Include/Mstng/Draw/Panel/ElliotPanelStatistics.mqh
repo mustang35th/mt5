@@ -22,10 +22,18 @@
 class ElliotPanelStatistics {
 public:
     /**
+     * 最初の列から背景の巡回を開始する。
+     */
+    ElliotPanelStatistics() {
+        this.auditColumn = 0;
+    }
+
+    /**
      * 表示中の銘柄のH1・H4統計を同じ表で切り替え、パネルの高さを維持する。
      */
     void draw(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
             const ElliotPanelControls &fromControls, ElliotPanelElements &fromElements) {
+        DrawSyncScope syncScope(syncStatistics);
         this.statistics.selectSymbol(fromData.symbolName, fromControls.statisticsTimeFrame);
         string frame = "H1";
         string h1Label = "[H1]";
@@ -106,7 +114,16 @@ public:
     /**
      * セル背景の再作成で既存文字を覆わないよう、破損した表は次世代へまとめて復旧する。
      */
-    bool backgroundsMissing(const long fromChartId, const string fromPrefix) {
+    bool backgroundsMissing(const long fromChartId, const string fromPrefix, const bool fromDistributed = false) {
+        DrawSyncScope syncScope(syncStatistics);
+        int first = 0;
+        int end = 6;
+        if (fromDistributed) {
+            first = this.auditColumn;
+            end = first + 1;
+            this.auditColumn = end % 6;
+        }
+
         string groups[] = {"StatisticsMain", "StatisticsSub"};
         for (int i = 0; i < 2; i++) {
             string group = groups[i];
@@ -115,7 +132,7 @@ public:
             }
 
             int rowCount = 3 + i;
-            for (int j = 0; j < 6; j++) {
+            for (int j = first; j < end; j++) {
                 string header = fromPrefix + group + "Header" + IntegerToString(j) + "Background";
                 if (DrawSyncTiming::findObject(fromChartId, header) < 0) {
                     return true;
@@ -135,6 +152,9 @@ public:
     }
 
 private:
+    /** 親波・副次波の両方で次に照合する列。 */
+    int auditColumn;
+
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
 

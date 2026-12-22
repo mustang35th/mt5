@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_WAVE_OBJECT_CACHE_MQH
 #define MSTNG_DRAW_WAVE_OBJECT_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 
@@ -227,7 +228,7 @@ public:
      * 同じ構成の先頭を再利用し、構成が変わった位置以降を描画順に再作成する。
      * 要求準備の失敗時は旧表示を維持し、送信失敗した要素は次回再作成する。
      */
-    bool apply() {
+    bool apply(const bool fromDeferChecks = false) {
         if (this.requestFailed) {
             return false;
         }
@@ -247,18 +248,12 @@ public:
         }
 
         // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
-        this.checks.begin(retainedCount);
-        for (int index = this.checks.nextIndex(); index >= 0; index = this.checks.nextIndex()) {
-            if (ObjectFind(0, this.applied[index].name) < 0) {
-                this.applied[index].valid = false;
-                retainedCount = index;
-                this.checks.trim(retainedCount);
-                break;
-            }
+        if (!fromDeferChecks || retainedCount != oldCount || retainedCount != count) {
+            retainedCount = this.audit(retainedCount);
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
-            if (!ObjectDelete(0, this.applied[i].name) && ObjectFind(0, this.applied[i].name) >= 0) {
+            if (!ObjectDelete(0, this.applied[i].name) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
                 return false;
             }
 
@@ -293,6 +288,15 @@ public:
     }
 
     /**
+     * 保留した消失確認で再描画が必要になった場合true。
+     */
+    bool needsRepair() {
+        int count = ArraySize(this.applied);
+
+        return this.audit(count) < count;
+    }
+
+    /**
      * 手動移動・設定変更した所有要素を次回描画で分析値へ戻す。
      */
     void invalidate(const string fromName) {
@@ -319,6 +323,23 @@ public:
     }
 
 private:
+    /**
+     * 確認期限を迎えた波動要素だけを調べ、再利用できる先頭の件数を返す。
+     */
+    int audit(const int fromCount) {
+        this.checks.begin(fromCount);
+        for (int index = this.checks.nextIndex(); index >= 0; index = this.checks.nextIndex()) {
+            if (DrawSyncTiming::findObject(0, this.applied[index].name) < 0) {
+                this.applied[index].valid = false;
+                this.checks.trim(index);
+
+                return index;
+            }
+        }
+
+        return fromCount;
+    }
+
     /** 今回の描画で文字幅の照合に使う画面DPI。 */
     int currentDpi;
 

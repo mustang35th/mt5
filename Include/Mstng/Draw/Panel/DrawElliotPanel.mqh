@@ -48,6 +48,9 @@ public:
         this.liveComparisonEnabled = false;
         this.savedComparisonEnabled = false;
         this.savedAutoReturnSeconds = 0;
+        this.distributeChecks = false;
+        this.auditRow = 0;
+        this.auditRows = "";
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
@@ -224,6 +227,13 @@ public:
     }
 
     /**
+     * 通常版の定期更新でのみ背景の存在確認を分散する。
+     */
+    void setDistributedChecks(const bool fromEnabled) {
+        this.distributeChecks = fromEnabled;
+    }
+
+    /**
      * 呼び出し元の操作欄と重ならない上端を指定する。描画は次回更新時に行う。
      */
     void setTopOffset(const int fromTop) { this.topOffset = MathMax(12, fromTop); }
@@ -349,6 +359,7 @@ public:
             return true;
         }
 
+        DrawSyncScope syncScope(syncPanel);
         ElliotPanelData data = this.getDisplayData();
         this.applyWaveWarnings(data);
 
@@ -448,6 +459,15 @@ private:
 
     /** 通常版だけが指定する自動復帰説明の秒数。0は説明なし。 */
     int savedAutoReturnSeconds;
+
+    /** 同じ配置の再描画で背景を順番に確認する場合true。 */
+    bool distributeChecks;
+
+    /** 次回照合する時間足行。 */
+    int auditRow;
+
+    /** 前回照合した時間足の並び。 */
+    string auditRows;
 
     /** 詳細欄を表示できない場合に試す右側配置の左端。0は無効。 */
     int detailFallbackLeft;
@@ -678,19 +698,55 @@ private:
             replace = this.generation.needsFront() || DrawSyncTiming::findObject(this.chartId, this.elements.objectPrefix + "Background") < 0;
             if (!replace && fromShowTable) {
                 replace = DrawSyncTiming::findObject(this.chartId, this.elements.objectPrefix + "HeaderBackground") < 0;
-                for (int i = 0; i < fromRowCount && !replace; i++) {
-                    string name = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix,
-                        fromData.frames[i].timeFrame) + "Background";
-                    replace = DrawSyncTiming::findObject(this.chartId, name) < 0;
+                string rows = "";
+                for (int i = 0; i < fromRowCount; i++) {
+                    rows += "/" + IntegerToString(fromData.frames[i].timeFrame);
+                }
+
+                bool distributed = this.distributeChecks && this.panelWidth == this.previousPanelWidth
+                    && this.panelHeight == this.previousPanelHeight && this.elements.drawingSucceeded
+                    && rows == this.auditRows;
+                this.auditRows = rows;
+                if (!replace) {
+                    replace = this.rowBackgroundMissing(fromData, fromRowCount, distributed);
                 }
 
                 if (!replace && this.controls.statisticsExpanded) {
-                    replace = this.statistics.backgroundsMissing(this.chartId, this.elements.objectPrefix);
+                    replace = this.statistics.backgroundsMissing(this.chartId, this.elements.objectPrefix, distributed);
                 }
+            } else {
+                this.auditRows = "";
             }
         }
 
         return this.generation.begin(this.elements, this.chartId, this.prefix, replace);
+    }
+
+    /**
+     * 同じ並びなら2行ずつ巡回し、配置変更・再作成時には全行を確認する。
+     */
+    bool rowBackgroundMissing(const ElliotPanelData &fromData, const int fromRowCount, const bool fromDistributed) {
+        int limit = fromRowCount;
+        if (fromDistributed) {
+            limit = MathMin(2, fromRowCount);
+        } else {
+            this.auditRow = 0;
+        }
+
+        for (int i = 0; i < limit; i++) {
+            if (this.auditRow >= fromRowCount) {
+                this.auditRow = 0;
+            }
+
+            string name = ElliotPanelObjectName::rowPrefix(this.elements.objectPrefix,
+                fromData.frames[this.auditRow].timeFrame) + "Background";
+            this.auditRow++;
+            if (DrawSyncTiming::findObject(this.chartId, name) < 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

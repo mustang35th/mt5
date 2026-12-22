@@ -7,12 +7,33 @@
 #ifndef MSTNG_DRAW_SYNC_TIMING_MQH
 #define MSTNG_DRAW_SYNC_TIMING_MQH
 
+/** API別集計に続けて格納する呼出元別集計の添字。 */
+enum DrawSyncOwner {
+    syncOther = 7,
+    syncPanel,
+    syncStatistics,
+    syncMarkers,
+    syncWave,
+    syncFit,
+    syncAlerts
+};
+
 /**
  * 通常版の描画中に同期取得したAPIの回数と経過時間をインスタンス単位で集計する。
  * 呼出元が遅延診断を有効にした場合だけ時計を読む。待機と実処理は区別しない。
  */
 class DrawSyncTiming {
 public:
+    /**
+     * 入れ子の描画から復帰できるよう、変更前の呼出元を返す。
+     */
+    static DrawSyncOwner selectOwner(const DrawSyncOwner fromOwner) {
+        DrawSyncOwner previous = owner;
+        owner = fromOwner;
+
+        return previous;
+    }
+
     /**
      * 初期化・終了時に前回の記録を破棄する。
      */
@@ -37,8 +58,9 @@ public:
             duration = (fromNow - started) / 1000;
         }
 
-        string names[7] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
-            "ChartGetDouble", "CopyRates", "iBarShift"};
+        string names[14] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
+            "ChartGetDouble", "CopyRates", "iBarShift", "Other", "Panel", "Statistics", "Markers",
+            "Wave", "Fit", "Alerts"};
         string message = StringFormat("DRAW_SYNC windowMs=%I64u", duration);
         for (int i = 0; i < ArraySize(names); i++) {
             if (calls[i] > 0) {
@@ -154,14 +176,17 @@ private:
     /** 集計対象の最初の取得開始時刻。 */
     static ulong started;
 
-    /** API別の実行回数。 */
-    static ulong calls[7];
+    /** 現在の描画処理。 */
+    static DrawSyncOwner owner;
 
-    /** API別の累積時間（マイクロ秒）。 */
-    static ulong totalUs[7];
+    /** API別・呼出元別の実行回数。 */
+    static ulong calls[14];
 
-    /** API別の最大時間（マイクロ秒）。 */
-    static ulong maxUs[7];
+    /** API別・呼出元別の累積時間（マイクロ秒）。 */
+    static ulong totalUs[14];
+
+    /** API別・呼出元別の最大時間（マイクロ秒）。 */
+    static ulong maxUs[14];
 
     /**
      * 計測対象外では時計の取得を省略する。
@@ -191,7 +216,14 @@ private:
             started = fromBefore;
         }
 
-        ulong elapsed = now - fromBefore;
+        addSample(fromIndex, now - fromBefore);
+        addSample(owner, now - fromBefore);
+    }
+
+    /**
+     * 同じ計測値をAPIと最も内側の呼出元に一度ずつ加算する。
+     */
+    static void addSample(const int fromIndex, const ulong elapsed) {
         calls[fromIndex]++;
         totalUs[fromIndex] += elapsed;
         if (elapsed > maxUs[fromIndex]) {
@@ -202,8 +234,33 @@ private:
 
 bool DrawSyncTiming::enabled = false;
 ulong DrawSyncTiming::started = 0;
-ulong DrawSyncTiming::calls[7];
-ulong DrawSyncTiming::totalUs[7];
-ulong DrawSyncTiming::maxUs[7];
+DrawSyncOwner DrawSyncTiming::owner = syncOther;
+ulong DrawSyncTiming::calls[14];
+ulong DrawSyncTiming::totalUs[14];
+ulong DrawSyncTiming::maxUs[14];
+
+/**
+ * 早期終了を含め、描画処理の終了時に呼出元を戻す。
+ */
+class DrawSyncScope {
+public:
+    /**
+     * この区間の同期取得先を切り替える。
+     */
+    DrawSyncScope(const DrawSyncOwner fromOwner) {
+        this.previous = DrawSyncTiming::selectOwner(fromOwner);
+    }
+
+    /**
+     * 外側の描画区間へ戻す。
+     */
+    ~DrawSyncScope() {
+        DrawSyncTiming::selectOwner(this.previous);
+    }
+
+private:
+    /** 外側の描画処理。 */
+    DrawSyncOwner previous;
+};
 
 #endif // MSTNG_DRAW_SYNC_TIMING_MQH

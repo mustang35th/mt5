@@ -21,6 +21,8 @@ enum M5ObservationDrawPhase {
     markerHover,
     markerHeight,
     markerCheck,
+    markerView,
+    markerProjection,
     markerPhaseCount
 };
 
@@ -92,6 +94,7 @@ public:
     /**
      * 外側のdrawMsを内訳と残余時間へ分解する。抑止されたログ用の文字列は作らない。
      * 幅と高さはdrawLayoutMs、描画前の存在確認はdrawLabelsMsの内数。
+     * 座標キャッシュ準備と座標変換はdrawPositionMsの内数。
      * その他には色の組立・検索準備・失敗時の後始末・再描画要求などを含む。
      */
     string format(const ulong fromTotal) {
@@ -109,7 +112,7 @@ public:
             (double)(this.elapsed[markerLayout] + this.elapsed[markerHeight]) / 1000.0,
             (double)this.elapsed[markerPrepare] / 1000.0,
             (double)this.elapsed[markerRates] / 1000.0,
-            (double)this.elapsed[markerPosition] / 1000.0,
+            (double)(this.elapsed[markerPosition] + this.elapsed[markerView] + this.elapsed[markerProjection]) / 1000.0,
             (double)(this.elapsed[markerLabels] + this.elapsed[markerCheck]) / 1000.0,
             (double)this.elapsed[markerCleanup] / 1000.0,
             (double)this.elapsed[markerPanel] / 1000.0,
@@ -117,7 +120,9 @@ public:
             (double)other / 1000.0, this.reusedPositions, this.attempted, this.visible)
             + StringFormat(" drawWidthMs=%.1f drawHeightMs=%.1f drawCheckMs=%.1f",
                 (double)this.elapsed[markerLayout] / 1000.0, (double)this.elapsed[markerHeight] / 1000.0,
-                (double)this.elapsed[markerCheck] / 1000.0);
+                (double)this.elapsed[markerCheck] / 1000.0)
+            + StringFormat(" drawViewMs=%.1f drawProjectionMs=%.1f",
+                (double)this.elapsed[markerView] / 1000.0, (double)this.elapsed[markerProjection] / 1000.0);
     }
 
 private:

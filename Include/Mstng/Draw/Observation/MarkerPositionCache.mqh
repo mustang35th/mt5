@@ -41,7 +41,7 @@ public:
     }
 
     /**
-     * 価格を一括取得した回と表示条件の変更時は全点を取り直す。
+     * 同じ系列・表示条件なら追加した領域だけ初期化し、既存点は取得時に時刻と安値を照合する。
      * 表示条件の取得や領域の確保に失敗しても、呼出元は通常の変換を続けられる。
      */
     void prepare(const long fromChartId, const int fromWidth, const int fromHeight,
@@ -54,10 +54,13 @@ public:
             return;
         }
 
-        if (!fromSeriesReused || this.viewKey != key || previousCount != fromCount) {
-            for (int i = 0; i < fromCount; i++) {
-                this.points[i].barTime = 0;
-            }
+        int first = 0;
+        if (fromSeriesReused && this.viewKey == key) {
+            first = previousCount;
+        }
+
+        for (int i = first; i < fromCount; i++) {
+            this.points[i].barTime = 0;
         }
 
         this.viewKey = key;

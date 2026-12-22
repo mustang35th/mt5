@@ -10,7 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 
 /**
- * 自チャートのメイン窓で取得した情報を描画中に共有する。通常版では画面サイズだけ次の描画にも引き継ぐ。
+ * 自チャートのメイン窓で取得した情報を描画中に共有する。通常版ではサイズ・縮尺・右余白設定を引き継ぐ。
  * 入れ子は同じ値を参照する。取得失敗時は次の参照で取り直す。
  */
 class DrawChartViewCache {
@@ -21,8 +21,7 @@ public:
     DrawChartViewCache() {
         this.active = true;
         if (depth == 0) {
-            integerCount = 0;
-            doubleCount = 0;
+            retainSettings();
             latest = 0;
             count = 0;
         }
@@ -48,7 +47,7 @@ public:
     }
 
     /**
-     * 画面変更通知を受け取る通常チャートだけでイベントをまたいで幅・高さを共有する。
+     * 画面変更通知を受け取る通常チャートだけでイベントをまたいで表示設定を共有する。
      */
     static void setSizeReuse(const bool fromEnabled) {
         reuseSize = fromEnabled;
@@ -62,8 +61,9 @@ public:
         viewRevision++;
         integerCount = 0;
         doubleCount = 0;
-        savedWidth = 0;
-        savedHeight = 0;
+        if (reuseSize) {
+            sizeTick = GetTickCount64();
+        }
     }
 
     /**
@@ -103,36 +103,8 @@ public:
             }
         }
 
-        bool sizeProperty = reuseSize && (fromProperty == CHART_WIDTH_IN_PIXELS || fromProperty == CHART_HEIGHT_IN_PIXELS);
-        fromValue = 0;
-        if (sizeProperty) {
-            // 変更通知が欠けても、次の参照で最長5秒ごとに実寸を確認する。
-            ulong now = GetTickCount64();
-            if ((savedWidth == 0 && savedHeight == 0) || now < sizeTick || now - sizeTick >= 5000) {
-                savedWidth = 0;
-                savedHeight = 0;
-                sizeTick = now;
-            }
-
-            if (fromProperty == CHART_WIDTH_IN_PIXELS) {
-                fromValue = savedWidth;
-            } else {
-                fromValue = savedHeight;
-            }
-        }
-
-        if (fromValue <= 0) {
-            if (!DrawSyncTiming::chartInteger(fromChart, fromProperty, fromWindow, fromValue)) {
-                return false;
-            }
-
-            if (sizeProperty && fromValue > 0) {
-                if (fromProperty == CHART_WIDTH_IN_PIXELS) {
-                    savedWidth = fromValue;
-                } else {
-                    savedHeight = fromValue;
-                }
-            }
+        if (!DrawSyncTiming::chartInteger(fromChart, fromProperty, fromWindow, fromValue)) {
+            return false;
         }
 
         if (integerCount < ArraySize(integerKeys) && isValidInteger(fromProperty, fromValue)) {
@@ -229,17 +201,11 @@ private:
     /** 画面変更または上下FITによる無効化の通し番号。 */
     static long viewRevision;
 
-    /** 通常チャートで画面サイズを再利用する場合true。 */
+    /** 通常チャートで表示設定を再利用する場合true。 */
     static bool reuseSize;
 
-    /** 実寸の確認を開始した時刻（ミリ秒）。 */
+    /** 表示設定の確認を開始した時刻（ミリ秒）。 */
     static ulong sizeTick;
-
-    /** 確認済みのメイン窓の幅。 */
-    static long savedWidth;
-
-    /** 確認済みのメイン窓の高さ。 */
-    static long savedHeight;
 
     /** 取得済みの整数項目数。 */
     static int integerCount;
@@ -264,6 +230,50 @@ private:
 
     /** 自チャートの履歴本数。 */
     static int count;
+
+    /**
+     * 表示位置・可視本数・価格軸は毎回取り直す。設定も通知欠落に備えて5秒で破棄する。
+     */
+    static void retainSettings() {
+        if (!reuseSize) {
+            integerCount = 0;
+            doubleCount = 0;
+
+            return;
+        }
+
+        ulong now = GetTickCount64();
+        if ((integerCount == 0 && doubleCount == 0) || now < sizeTick || now - sizeTick >= 5000) {
+            integerCount = 0;
+            doubleCount = 0;
+            sizeTick = now;
+
+            return;
+        }
+
+        int kept = 0;
+        for (int i = 0; i < integerCount; i++) {
+            if (integerKeys[i] == CHART_FIRST_VISIBLE_BAR || integerKeys[i] == CHART_VISIBLE_BARS) {
+                continue;
+            }
+
+            integerKeys[kept] = integerKeys[i];
+            integerValues[kept] = integerValues[i];
+            kept++;
+        }
+
+        integerCount = kept;
+        kept = 0;
+        for (int i = 0; i < doubleCount; i++) {
+            if (doubleKeys[i] == CHART_SHIFT_SIZE) {
+                doubleKeys[kept] = doubleKeys[i];
+                doubleValues[kept] = doubleValues[i];
+                kept++;
+            }
+        }
+
+        doubleCount = kept;
+    }
 
     /**
      * 描画中の自チャートのメイン窓だけを対象にする。
@@ -294,8 +304,6 @@ int DrawChartViewCache::depth = 0;
 long DrawChartViewCache::viewRevision = 0;
 bool DrawChartViewCache::reuseSize = false;
 ulong DrawChartViewCache::sizeTick = 0;
-long DrawChartViewCache::savedWidth = 0;
-long DrawChartViewCache::savedHeight = 0;
 int DrawChartViewCache::integerCount = 0;
 ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[8];
 long DrawChartViewCache::integerValues[8];

@@ -7,6 +7,7 @@
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Draw\Chart\DrawHorizontalLine.mqh>
@@ -49,6 +50,9 @@ public:
     Draw() {
         this.logger.setLevel(LOG_INFO);
         this.temporaryCleanupPending = true;
+        this.deferSecondary = false;
+        this.pendingWaveCheck = false;
+        this.pendingRateDisplay = false;
         this.roundLinesDraw = NULL;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
@@ -120,10 +124,13 @@ public:
         
         this.elliotAll = fromElliotAll;
         
+        this.prepareRecovery();
         this.prepareTemporaryObjects(fromOptions.infoVisible);
         WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
         
-        this.drawRoundLines();
+        if (!this.pendingRateDisplay) {
+            this.drawRoundLines();
+        }
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
 
         this.zigZagDraw.draw(this.elliotAll);
@@ -141,7 +148,9 @@ public:
             __FUNCTION__
         );
 
-        this.drawTodayRate();
+        if (!this.pendingRateDisplay) {
+            this.drawTodayRate();
+        }
         WaveDrawTiming::mark(fromTiming, waveDrawToday);
 
         this.drawTime();
@@ -285,6 +294,9 @@ public:
      * 再初期化・終了時に保持中の波動文字・水平線・FEを解放する。
      */
     void clearWaveObjects() {
+        this.deferSecondary = false;
+        this.pendingWaveCheck = false;
+        this.pendingRateDisplay = false;
         this.temporaryCleanupPending = true;
         this.waveObjectCache.clear();
         this.clearLabelPositions();
@@ -307,7 +319,55 @@ public:
         this.waveObjectCache.invalidate(fromName);
     }
 
+    /**
+     * 遅延からの復帰を伴う分析だけで補助描画の分散を許可する。
+     */
+    void setRecoveryDrawing(const bool fromDelayed) {
+        this.deferSecondary = fromDelayed;
+    }
+
+    /**
+     * 待機中に消失確認、次に補助表示を更新する。消失した場合は全体描画へ戻す。
+     */
+    bool resumeDrawing(ElliotAll *fromElliotAll) {
+        if (!this.pendingRateDisplay || fromElliotAll == NULL || !fromElliotAll.isAnalysisSucceeded) {
+            return false;
+        }
+
+        if (this.pendingWaveCheck) {
+            DrawSyncScope syncScope(syncWave);
+            this.pendingWaveCheck = false;
+
+            return this.waveObjectCache.needsRepair();
+        }
+
+        this.pendingRateDisplay = false;
+        this.elliotAll = fromElliotAll;
+        this.drawRoundLines();
+        this.drawTodayRate();
+
+        return false;
+    }
+
 private:
+    /** 今回の分析がタイマー遅延に伴う場合true。 */
+    bool deferSecondary;
+
+    /** 波動要素の定期照合待ち。 */
+    bool pendingWaveCheck;
+
+    /** ラウンドライン・当日高安の反映待ち。 */
+    bool pendingRateDisplay;
+
+    /**
+     * 初回と前の予約が残る場合は全描画する。連続遅延でも次の分析で最新値に追いつく。
+     */
+    void prepareRecovery() {
+        bool defer = this.deferSecondary && !this.temporaryCleanupPending && !this.pendingRateDisplay;
+        this.pendingWaveCheck = defer;
+        this.pendingRateDisplay = defer;
+    }
+
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
     
@@ -411,6 +471,7 @@ private:
         WaveDrawTiming *fromTiming,
         const string fromMethod
     ) {
+        DrawSyncScope syncScope(syncWave);
         this.prepareWaveLabels(fromDrawElliot, fromTiming);
 
         fromDrawElliot.draw(
@@ -432,7 +493,7 @@ private:
         drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
-        if (!this.waveObjectCache.apply()) {
+        if (!this.waveObjectCache.apply(this.pendingWaveCheck)) {
             this.labelFrames.clear();
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }
