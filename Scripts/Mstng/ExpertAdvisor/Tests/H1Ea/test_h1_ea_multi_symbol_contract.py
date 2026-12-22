@@ -18,6 +18,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.scheduler = (ROOT / "Include/MstngH1Ea/Runtime/H1EaSymbolScheduler.mqh").read_text(encoding="utf-8-sig")
         cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
+        cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
         cls.expert = (ROOT / "Experts/MstngH1EaAll.mq5").read_text(encoding="utf-8-sig")
 
@@ -125,14 +126,14 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("this.instanceLock.acquire(this.config.lockScope)", child)
         for forbidden in ("persistence.open", "strategy.initialize", "executor.", "EventSetTimer"):
             self.assertNotIn(forbidden, child)
-        self.assertIn("this.run.id == 0 && !this.persistencePreparation", method(self.child, "connectAndRestore"))
+        self.assertIn("this.run.id == 0 && !this.persistencePreparation", method(self.lifecycle, "connectAndRestore"))
 
     def test_every_timer_maintains_all_leases_before_one_history_check(self):
         body = code_only(method(self.parent, "onTimer"))
         self.assertLess(body.index(".processPersistencePreparation();"), body.index(".processPreparation();"))
         self.assertIn("i < ArraySize(this.controllers)", body)
         self.assertIn("this.maintainPersistence();", method(self.child, "processPersistencePreparation"))
-        body = method(self.child, "maintainPersistence")
+        body = method(self.lifecycle, "maintainPersistence")
         self.assertIn("this.persistencePreparation && this.run.id > 0", body)
         self.assertIn("this.run.leaseExpiresAt <= now", body)
         self.assertIn("!this.leaseLost", body)
@@ -142,10 +143,10 @@ class MultiSymbolPreparationTests(unittest.TestCase):
                      "processProtection", "processTrail", "processEntry", "processTradeReconciliation",
                      "processWarmup", "canUseFastTesterWarmup", "onTradeTransaction"):
             self.assertIn("this.persistencePreparation", method(self.child, name), name)
-        authority = code_only(method(self.child, "updateManagementAuthority"))
+        authority = code_only(method(self.lifecycle, "updateManagementAuthority"))
         self.assertIn("this.leaseLost || this.scheduledTickWarmup", authority)
         self.assertIn("(this.persistencePreparation && !this.protectionEnabled)", authority)
-        body = code_only(method(self.child, "connectAndRestore"))
+        body = code_only(method(self.lifecycle, "connectAndRestore"))
         branch = body.split("if (this.persistencePreparation) {", 1)[1].split("}", 1)[0]
         self.assertIn("this.executor.restoreFromDatabase()", branch)
         self.assertIn("return this.databaseReady;", branch)
@@ -157,7 +158,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("loadActiveTrade(this.contextKey, this.trade, this.active)", body)
 
     def test_h1_unavailable_does_not_block_db_restore_but_decision_is_retried(self):
-        body = code_only(method(self.child, "connectAndRestore"))
+        body = code_only(method(self.lifecycle, "connectAndRestore"))
         self.assertIn("if (!this.persistencePreparation) {", body)
         self.assertLess(body.index("if (!this.persistencePreparation) {"), body.index("datetime currentBar = iTime"))
         decision = code_only(method(self.child, "restorePreparedDecision"))

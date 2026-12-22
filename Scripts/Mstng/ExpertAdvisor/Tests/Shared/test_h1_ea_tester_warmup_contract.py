@@ -91,6 +91,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
     def setUpClass(cls):
         cls.config = CONFIG.read_text(encoding="utf-8-sig")
         cls.retry = (CONTROLLER.parent / "Runtime/H1EaAnalysisRetryState.mqh").read_text(encoding="utf-8-sig")
+        cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
         cls.event_timer = EVENT_TIMER.read_text(encoding="utf-8-sig")
         cls.expert = EXPERT.read_text(encoding="utf-8-sig")
@@ -343,7 +344,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
     def test_fast_heartbeat_30_seconds_does_not_extend_60_second_lease(self):
         fast = re.sub(r"\s+", "", code_only(method(self.controller, "maintainFastTesterWarmup")))
         self.assertEqual(fast, "if(TimeLocal()>=this.run.heartbeatAt+30){this.maintainPersistence(true);}")
-        normal = re.sub(r"\s+", "", code_only(method(self.controller, "maintainPersistence")))
+        normal = re.sub(r"\s+", "", code_only(method(self.lifecycle, "maintainPersistence")))
         self.assertIn("intheartbeatSeconds=10;", normal)
         self.assertIn("ulongmaintenanceMilliseconds=5000;", normal)
         self.assertIn("if(fromFastWarmup){heartbeatSeconds=30;maintenanceMilliseconds=30000;}", normal)

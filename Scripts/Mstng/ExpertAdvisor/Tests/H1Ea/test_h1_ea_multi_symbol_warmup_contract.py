@@ -22,6 +22,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
+        cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
         cls.timer = (ROOT / "Include/MstngEaCommon/Runtime/EaEventTimer.mqh").read_text(encoding="utf-8-sig")
 
@@ -70,7 +71,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
         gate = method(self.child, "maintainFastTesterWarmup")
         self.assertIn("TimeLocal() >= this.run.heartbeatAt + 30", gate)
         self.assertIn("this.maintainPersistence(true)", gate)
-        maintenance = method(self.child, "maintainPersistence")
+        maintenance = method(self.lifecycle, "maintainPersistence")
         for expected in ("heartbeatSeconds = 10", "heartbeatSeconds = 30", "this.run.leaseExpiresAt <= now"):
             self.assertIn(expected, maintenance)
 

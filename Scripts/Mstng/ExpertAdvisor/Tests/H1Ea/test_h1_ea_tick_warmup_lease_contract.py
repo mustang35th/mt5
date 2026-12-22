@@ -61,6 +61,7 @@ class TickWarmupLeaseContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.service = (ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh").read_text(encoding="utf-8-sig")
+        cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
         cls.executor = (ROOT / "Include/MstngEaCommon/Runtime/EaTradeExecutor.mqh").read_text(encoding="utf-8-sig")
         cls.sentinel = int(datetime(3000, 12, 31, 23, 59, 59, tzinfo=timezone.utc).timestamp())
@@ -162,7 +163,7 @@ class TickWarmupLeaseContractTests(unittest.TestCase):
         self.assertIn("this.databaseReady = false", failure)
         self.assertIn("this.updateManagementAuthority()", failure)
         self.assertIn("return false", failure)
-        authority = code_only(method(self.child, "updateManagementAuthority"))
+        authority = code_only(method(self.lifecycle, "updateManagementAuthority"))
         self.assertIn("this.scheduledTickWarmup", authority)
         self.assertRegex(authority, r"if \(this.leaseLost \|\| this.scheduledTickWarmup[\s\S]*?\{\s*expires = 0;")
         self.assertIn("this.executor.setManagementAuthority(this.instanceLock.isHeld(), expires)", authority)

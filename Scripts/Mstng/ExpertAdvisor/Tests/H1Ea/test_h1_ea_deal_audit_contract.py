@@ -273,6 +273,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         cls.executor = EXECUTOR.read_text(encoding="utf-8-sig")
         cls.smoke = SMOKE.read_text(encoding="utf-8-sig")
         cls.persistence = PERSISTENCE.read_text(encoding="utf-8-sig")
+        cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
         cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
 
     def test_reader_selects_deal_and_checks_bool_getters_before_publishing(self):
@@ -538,7 +539,8 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertNotRegex(refresh, r"this\.ownershipLost\s*=")
 
     def test_shutdown_records_failed_run_if_audit_remains_after_final_reconciliation(self):
-        raw = WIRING.method(self.controller, "shutdown")
+        self.assertIn("this.finishPersistence(fromReason);", WIRING.method(self.controller, "shutdown"))
+        raw = WIRING.method(self.lifecycle, "finishPersistence")
         body = WIRING.code_only(raw)
         gate = body.index("this.executor.hasPendingDealAudit()")
         self.assertLess(body.index("this.executor.reconcile();"), gate)
