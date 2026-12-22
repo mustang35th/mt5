@@ -10,9 +10,8 @@
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
-#include <MstngEaCommon\Runtime\EaIntradayEntry.mqh>
+#include <MstngEaCommon\Runtime\EaIntradayEventProcessor.mqh>
 #include <MstngEaCommon\Runtime\EaRunMapper.mqh>
-#include <MstngEaCommon\Runtime\EaTrailController.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>
 #include <MstngM15Ea\Runtime\M15EaDecisionBuilder.mqh>
@@ -25,7 +24,7 @@
  * M15の判定と専用DBを、共通の回数管理・発注・復元へ接続する。
  * 判定の確定と保存を発注より先に行い、保護処理はEntryと独立して実行する。
  */
-class M15EaController : public EaIntradayEntry<M15EaConfig, M15EaOperationLogger, M15EaInstanceLock,
+class M15EaController : public EaIntradayEventProcessor<M15EaConfig, M15EaOperationLogger, M15EaInstanceLock,
         M15EaPersistenceService, M15EaRunEntity, M15EaDecisionEntity, M15EaTradePolicy,
         M15EaStrategy, M15EaStrategySnapshot, M15EaDecisionBuilder> {
 public:
@@ -128,19 +127,7 @@ public:
             return;
         }
 
-        this.maintainPersistence();
-
-        datetime barTime = iTime(this.config.symbolName, PERIOD_M15, 0);
-        if (this.executorInitialized) {
-            this.updateManagementAuthority();
-            this.executor.reconcile();
-            this.executor.processPending(barTime);
-            this.trailController.processTrail(barTime, this.strategy, this.executor);
-        }
-
-        if (this.config.isTester) {
-            this.evaluateEntry();
-        }
+        this.processTick();
     }
 
     /**
@@ -151,17 +138,7 @@ public:
             return;
         }
 
-        this.maintainPersistence();
-
-        if (this.executorInitialized) {
-            this.updateManagementAuthority();
-            this.executor.reconcile();
-        }
-
-        if (!this.config.isTester && GetTickCount64() >= this.nextEntryTick) {
-            this.nextEntryTick = GetTickCount64() + 30000;
-            this.evaluateEntry();
-        }
+        this.processTimer();
     }
 
     /**
@@ -201,19 +178,10 @@ private:
     /** Timer設定成功状態。 */
     EaEventTimer eventTimer;
 
-    /** LIVEの次回Entry評価時刻。 */
-    ulong nextEntryTick;
-
-    /** M15の新規バーごとのトレイル制御。 */
-    EaTrailController<M15EaStrategySnapshot> trailController;
-
-    /** 売買開始前に履歴を確認したM15バー。 */
-    datetime lastWarmupBar;
-
     /**
      * 分析成功バーの初回だけJudgeを確定し、原子的保存成功後に送信する。
      */
-    void evaluateEntry() {
+    virtual void evaluateEntry() {
         if (this.config.isBeforeTesterTradeStart(TimeCurrent())) {
             this.processTesterWarmup();
             return;
@@ -246,24 +214,9 @@ private:
     }
 
     /**
-     * Tester開始前はM15バーごとの履歴準備だけを行う。
-     */
-    void processTesterWarmup() {
-        datetime barTime = iTime(this.config.symbolName, PERIOD_M15, 0);
-        if (barTime <= 0 || barTime == this.lastWarmupBar) {
-            return;
-        }
-
-        this.lastWarmupBar = barTime;
-        if (!this.strategy.prepareHistory(this.config.testerTradeStartTime)) {
-            this.logAnalysisWait(barTime);
-        }
-    }
-
-    /**
      * 同じ分析エラーは同一バーで重複出力しない。
      */
-    void logAnalysisWait(const datetime fromBar) {
+    virtual void logAnalysisWait(const datetime fromBar) {
         string reason = this.strategy.getLastError();
         if (!this.entryController.recordAnalysisWait(fromBar, reason)) {
             return;

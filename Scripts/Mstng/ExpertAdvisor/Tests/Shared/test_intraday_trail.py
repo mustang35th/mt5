@@ -18,7 +18,23 @@ class IntradayTrailTest(unittest.TestCase):
                 controller = (folder / f"{period}EaController.mqh").read_text(encoding="utf-8-sig")
                 self.assertIn(f"this.trailController.initialize(this.config.symbolName, PERIOD_{period});",
                               method(controller, "initialize"))
-                tick = method(controller, "onTick")
+                shared = runtime("IntradayEventProcessor")
+                for event in ("Tick", "Timer"):
+                    entry = method(controller, "on" + event)
+                    self.assertIn("this.process" + event + "();", entry)
+                    self.assertEqual("this.continueDeferredWarmup()" in entry, period == "M5")
+                    if period == "M5":
+                        self.assertLess(entry.index("this.updateEventTimer(false)"), entry.index("this.process" + event + "();"))
+                tick = method(shared, "processTick")
+                timer = method(shared, "processTimer")
+                self.assertIn("if (this.config.isTester)", tick)
+                self.assertIn("!this.config.isTester && GetTickCount64() >= this.nextEntryTick", timer)
+                self.assertIn("this.nextEntryTick = GetTickCount64() + 30000;", timer)
+                for flow in (tick, timer):
+                    self.assertLess(flow.index("this.maintainPersistence()"), flow.index("this.updateManagementAuthority()"))
+                self.assertNotIn("processTrail(", timer)
+                warmup = method(shared, "processTesterWarmup")
+                self.assertLess(warmup.index("barTime == this.lastWarmupBar"), warmup.index("this.strategy.prepareHistory("))
                 steps = ["this.executor.reconcile()", "this.executor.processPending(barTime)",
                          "this.trailController.processTrail(barTime, this.strategy, this.executor)", "this.evaluateEntry()"]
                 offsets = [tick.index(step) for step in steps]
