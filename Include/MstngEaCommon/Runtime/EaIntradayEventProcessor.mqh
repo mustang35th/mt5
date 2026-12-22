@@ -71,6 +71,36 @@ protected:
     }
 
     /**
+     * 前の判定足の期限切れを保存し、現在足を評価する。通貨強弱待ちの区別はM5のみ。
+     */
+    void evaluateCurrentBar(const double fromBufferPips) {
+        datetime barTime = iTime(this.config.symbolName, this.timeFrame, 0);
+        if (barTime <= 0) {
+            return;
+        }
+
+        datetime expiredBar = this.entryController.observe(barTime);
+        if (expiredBar > 0) {
+            DecisionType unavailable;
+            EaDecisionMapper::initialize(unavailable, expiredBar, this.run.id, this.config);
+            unavailable.reasonCode = "ANALYSIS_UNAVAILABLE";
+            if (this.timeFrame == PERIOD_M5
+                    && this.entryController.hasAnalysisError(expiredBar, "CURRENCY_STRENGTH_WAITING")) {
+                unavailable.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";
+            }
+
+            this.enqueueDecision(unavailable, "");
+            this.flushDecisions();
+        }
+
+        bool waiting;
+        this.evaluateBar(barTime, fromBufferPips, waiting);
+        if (waiting) {
+            this.logAnalysisWait(barTime);
+        }
+    }
+
+    /**
      * 時間足固有の準備状態と期限切れ条件で判定する。
      */
     virtual void evaluateEntry() = 0;

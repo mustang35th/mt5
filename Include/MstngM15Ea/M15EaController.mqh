@@ -192,25 +192,7 @@ private:
             return;
         }
 
-        datetime barTime = iTime(this.config.symbolName, PERIOD_M15, 0);
-        if (barTime <= 0) {
-            return;
-        }
-
-        datetime expiredBar = this.entryController.observe(barTime);
-        if (expiredBar > 0) {
-            M15EaDecisionEntity unavailable;
-            EaDecisionMapper::initialize(unavailable, expiredBar, this.run.id, this.config);
-            unavailable.reasonCode = "ANALYSIS_UNAVAILABLE";
-            this.enqueueDecision(unavailable, "");
-            this.flushDecisions();
-        }
-
-        bool waiting;
-        this.evaluateBar(barTime, 10.0, waiting);
-        if (waiting) {
-            this.logAnalysisWait(barTime);
-        }
+        this.evaluateCurrentBar(10.0);
     }
 
     /**

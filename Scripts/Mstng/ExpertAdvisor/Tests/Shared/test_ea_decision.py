@@ -33,7 +33,13 @@ class EaDecisionTest(unittest.TestCase):
                                   method(controller, "logDecision"))
                 else:
                     self.assertIn(f"this.initializePersistenceState(PERIOD_{period})", controller)
-                    self.assertIn("this.evaluateBar(barTime,", build)
+                    buffer = "this.config.initialStopLossBufferPips" if period == "M5" else "10.0"
+                    self.assertIn(f"this.evaluateCurrentBar({buffer})", build)
+                    shared = method(runtime("IntradayEventProcessor"), "evaluateCurrentBar")
+                    self.assertIn("this.timeFrame == PERIOD_M5", shared)
+                    self.assertIn('hasAnalysisError(expiredBar, "CURRENCY_STRENGTH_WAITING")', shared)
+                    self.assertIn('unavailable.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED"', shared)
+                    self.assertLess(shared.index("this.flushDecisions()"), shared.index("this.evaluateBar(barTime, fromBufferPips"))
                     controller = runtime("IntradayEntry")
                     self.assertIn("EaDecisionMapper::build(decision, snapshot, this.run.id, this.config, this.timeFrame)",
                                   method(controller, "evaluateBar"))

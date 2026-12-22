@@ -262,29 +262,7 @@ private:
             return;
         }
 
-        datetime barTime = iTime(this.config.symbolName, PERIOD_M5, 0);
-        if (barTime <= 0) {
-            return;
-        }
-
-        datetime expiredBar = this.entryController.observe(barTime);
-        if (expiredBar > 0) {
-            M5EaDecisionEntity unavailable;
-            EaDecisionMapper::initialize(unavailable, expiredBar, this.run.id, this.config);
-            unavailable.reasonCode = "ANALYSIS_UNAVAILABLE";
-            if (this.entryController.hasAnalysisError(expiredBar, "CURRENCY_STRENGTH_WAITING")) {
-                unavailable.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";
-            }
-
-            this.enqueueDecision(unavailable, "");
-            this.flushDecisions();
-        }
-
-        bool waiting;
-        this.evaluateBar(barTime, this.config.initialStopLossBufferPips, waiting);
-        if (waiting) {
-            this.logAnalysisWait(barTime);
-        }
+        this.evaluateCurrentBar(this.config.initialStopLossBufferPips);
     }
 
     /**
