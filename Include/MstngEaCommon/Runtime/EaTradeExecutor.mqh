@@ -9,10 +9,13 @@
 
 #include <Mstng\Util\Util.mqh>
 #include <MstngEaCommon\Runtime\EaClock.mqh>
+#include <MstngEaCommon\Runtime\EaCloseOrderExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaDealAggregator.mqh>
 #include <MstngEaCommon\Runtime\EaDealHistory.mqh>
+#include <MstngEaCommon\Runtime\EaEntryOrderExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
 #include <MstngEaCommon\Runtime\EaRecoverySnapshotBuilder.mqh>
+#include <MstngEaCommon\Runtime\EaStopLossExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEventQueue.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
@@ -408,8 +411,7 @@ public:
         if (!this.buildEntryRequest(request, reason)) {
             this.trade.status = "OPEN_FAILED";
             this.trade.lastError = reason;
-        } else if (!OrderCheck(request, check)
-                || (check.retcode != 0 && check.retcode != TRADE_RETCODE_DONE)) {
+        } else if (!EaEntryOrderExecutor::checkOrder(request, check)) {
             this.trade.status = "OPEN_FAILED";
             this.trade.lastError = "ORDER_CHECK_FAILED: " + check.comment;
             result.retcode = check.retcode;
@@ -425,22 +427,7 @@ public:
                 this.trade.status = "OPEN_FAILED";
                 this.trade.lastError = "ENTRY_QUOTE_UNAVAILABLE_BEFORE_SEND";
             } else {
-                bool sent = OrderSend(request, result);
-                this.trade.entryRetcode = (int)result.retcode;
-                if (result.order > 0) {
-                    this.trade.entryOrderTicket = EaTextUtil::ticket(result.order);
-                }
-                if (result.deal > 0) {
-                    this.trade.entryDealTicket = EaTextUtil::ticket(result.deal);
-                }
-
-                if (!EaProtectionPolicy::isAcceptedRetcode(result.retcode)
-                        && !EaProtectionPolicy::isUnknownRetcode(result.retcode)) {
-                    this.trade.status = "OPEN_FAILED";
-                }
-                if (!sent || this.trade.status == "OPEN_FAILED") {
-                    this.trade.lastError = "ORDER_SEND: " + result.comment;
-                }
+                EaEntryOrderExecutor::send(request, result, this.trade);
             }
         }
 
@@ -1101,36 +1088,11 @@ private:
             return false;
         }
 
-        bool isBuy = this.trade.side == "BUY";
-        double price = marketTick.bid;
-        double distance = this.trade.requestedStopLoss - price;
-        double stopDistance = this.trade.requestedStopLoss - marketTick.ask;
-        if (isBuy) {
-            price = marketTick.ask;
-            distance = price - this.trade.requestedStopLoss;
-            stopDistance = marketTick.bid - this.trade.requestedStopLoss;
-        }
-
-        double required = (double)SymbolInfoInteger(this.symbolName, SYMBOL_TRADE_STOPS_LEVEL)
-            * SymbolInfoDouble(this.symbolName, SYMBOL_POINT);
-        if (distance <= 0.0 || distance / this.pipSize > this.entryMaximumRisk + 0.000001
-                || stopDistance < required || (marketTick.ask - marketTick.bid) / this.pipSize > 5.0 + 0.000001) {
-            fromReason = "ENTRY_PRICE_SL_OR_SPREAD_CHANGED";
+        if (!EaEntryOrderExecutor::prepare(fromRequest, this.trade, marketTick, this.symbolName,
+                this.magicNumber, this.pipSize, this.entryMaximumRisk, fromReason)) {
             return false;
         }
 
-        fromRequest.action = TRADE_ACTION_DEAL;
-        fromRequest.symbol = this.symbolName;
-        fromRequest.magic = this.magicNumber;
-        fromRequest.volume = this.trade.requestedVolume;
-        fromRequest.sl = this.trade.requestedStopLoss;
-        fromRequest.tp = 0.0;
-        fromRequest.price = price;
-        fromRequest.deviation = 10;
-        fromRequest.type = ORDER_TYPE_SELL;
-        if (isBuy) {
-            fromRequest.type = ORDER_TYPE_BUY;
-        }
         fromRequest.type_filling = this.fillingType();
         fromRequest.comment = this.entryComment();
 
@@ -1613,13 +1575,7 @@ private:
         MqlTradeResult result;
         ZeroMemory(request);
         ZeroMemory(result);
-        request.action = TRADE_ACTION_SLTP;
-        request.symbol = this.symbolName;
-        request.magic = this.magicNumber;
-        request.position = currentPosition.ticket;
-        request.sl = event.stopLoss;
-        // TPは本EAでは設定しないが、外部から設定済みのTPを勝手に解除しない。
-        if (!PositionSelectByTicket(currentPosition.ticket) || !PositionGetDouble(POSITION_TP, request.tp)) {
+        if (!EaStopLossExecutor::prepare(request, currentPosition, event.stopLoss, this.symbolName, this.magicNumber)) {
             this.requireRecovery("SL_PRE_SEND_POSITION_CHANGED");
             return;
         }
@@ -1629,12 +1585,8 @@ private:
             return;
         }
 
-        bool sent = OrderSend(request, result);
-        this.pendingModifyRequestId = result.request_id;
-        if (!EaProtectionPolicy::isUnknownRetcode(result.retcode) && result.retcode != TRADE_RETCODE_PLACED) {
-            this.confirmedModifyActionUid = event.actionUid;
-            this.confirmedModifyRetcode = (int)result.retcode;
-        }
+        bool sent = EaStopLossExecutor::send(request, result, event.actionUid, this.pendingModifyRequestId,
+            this.confirmedModifyActionUid, this.confirmedModifyRetcode);
 
         PositionSnapshot confirmed;
         int count = 0;
@@ -1870,37 +1822,16 @@ private:
             MqlTradeResult result;
             ZeroMemory(request);
             ZeroMemory(result);
-            request.action = TRADE_ACTION_DEAL;
-            request.symbol = this.symbolName;
-            request.magic = this.magicNumber;
-            request.position = currentPosition.ticket;
-            request.volume = currentPosition.volume;
-            request.deviation = 10;
-            request.type_filling = this.fillingType();
-            request.comment = this.closeComment(fromEvent.actionUid);
-            request.type = ORDER_TYPE_BUY;
-            request.price = marketTick.ask;
-            if (currentPosition.isBuy) {
-                request.type = ORDER_TYPE_SELL;
-                request.price = marketTick.bid;
-            }
+            ENUM_ORDER_TYPE_FILLING filling = this.fillingType();
+            EaCloseOrderExecutor::prepare(request, currentPosition, marketTick, this.symbolName, this.magicNumber,
+                filling, this.closeComment(fromEvent.actionUid));
 
             this.lastSendTick = EaClock::milliseconds();
             if (!this.hasManagementAuthority()) {
                 return;
             }
 
-            bool sent = OrderSend(request, result);
-            this.trade.exitRetcode = (int)result.retcode;
-            if (result.order > 0) {
-                this.trade.exitOrderTicket = EaTextUtil::ticket(result.order);
-            }
-            if (result.deal > 0) {
-                this.trade.exitDealTicket = EaTextUtil::ticket(result.deal);
-            }
-            if (!sent || !EaProtectionPolicy::isAcceptedRetcode(result.retcode)) {
-                this.trade.lastError = "CLOSE_SEND: " + result.comment;
-            }
+            EaCloseOrderExecutor::send(request, result, this.trade);
         }
 
         EaTradeEvent event;
@@ -1948,10 +1879,7 @@ private:
         MqlTradeResult result;
         ZeroMemory(request);
         ZeroMemory(result);
-        request.action = TRADE_ACTION_REMOVE;
-        request.order = EaTextUtil::parseTicket(this.trade.entryOrderTicket);
-        request.symbol = this.symbolName;
-        request.magic = this.magicNumber;
+        EaEntryOrderExecutor::prepareCancellation(request, this.trade, this.symbolName, this.magicNumber);
 
         this.lastSendTick = EaClock::milliseconds();
         this.entryCancelAttempted = true;
@@ -1959,16 +1887,7 @@ private:
             return;
         }
 
-        bool sent = OrderSend(request, result);
-        event.id = 0;
-        event.sequence = 0;
-        StringReplace(event.eventUid, "|REQUEST", "|RESULT");
-        event.retcode = (int)result.retcode;
-        event.message = "ENTRY_REMAINDER_CANCEL_RESULT " + result.comment;
-        if (!sent) {
-            this.trade.lastError = event.message;
-        }
-
+        EaEntryOrderExecutor::sendCancellation(request, result, this.trade, event);
         this.saveEvent(event, false);
         this.reconcile();
     }

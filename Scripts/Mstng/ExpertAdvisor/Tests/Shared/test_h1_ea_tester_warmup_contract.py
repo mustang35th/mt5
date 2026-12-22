@@ -600,6 +600,44 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
         self.assertLess(restore.index("EaTradeExecutor::getRestoredTrade(commonTrade, fromActive)"),
                         restore.index("H1EaTradeStateMapper::toH1(commonTrade, fromTrade);"))
 
+    def test_order_dispatch_keeps_authority_and_reconciliation_in_the_core(self):
+        self.assertNotIn("OrderSend(", code_only(self.core))
+        for name, executor, send, after in (
+            ("sendEntry", "EaEntryOrderExecutor", "send", 'this.newEvent("ENTRY_RESULT"'),
+            ("modifyStopLoss", "EaStopLossExecutor", "send", "this.readPosition(confirmed,"),
+            ("sendClose", "EaCloseOrderExecutor", "send", 'this.newEvent("EXIT_RESULT"'),
+            ("cancelEntryRemainder", "EaEntryOrderExecutor", "sendCancellation", "this.saveEvent(event, false)"),
+        ):
+            with self.subTest(operation=name):
+                body = method(self.core, name)
+                call = executor + "::" + send + "("
+                self.assertEqual(body.count(call), 1)
+                self.assertLess(body.rindex("!this.hasManagementAuthority()"), body.index(call))
+                self.assertLess(body.index(call), body.index(after))
+                helper = EXECUTOR.with_name(executor + ".mqh").read_text(encoding="utf-8-sig")
+                dispatch = code_only(method(helper, send))
+                self.assertEqual(dispatch.count("OrderSend(fromRequest, fromResult)"), 1)
+                self.assertNotRegex(dispatch, r"\b(for|while|OrderSendAsync)\s*\(")
+                self.assertNotIn("saveEvent(", dispatch)
+        entry = method(self.core, "sendEntry")
+        checks = ["this.lastDispatchedTradeId == fromTrade.id", "this.lastDispatchedTradeId = fromTrade.id;",
+                  "this.buildEntryRequest(", "EaEntryOrderExecutor::checkOrder(", "!this.hasManagementAuthority()",
+                  "!= this.entryBar", "!this.hasCurrentEntryQuote(", "EaEntryOrderExecutor::send("]
+        offsets = [entry.index(check) for check in checks]
+        self.assertEqual(offsets, sorted(offsets))
+
+    def test_stop_loss_preserves_tp_and_close_uses_remaining_position(self):
+        sl = EXECUTOR.with_name("EaStopLossExecutor.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("!PositionGetDouble(POSITION_TP, fromRequest.tp)", method(sl, "prepare"))
+        send = method(sl, "send")
+        self.assertIn("!EaProtectionPolicy::isUnknownRetcode(fromResult.retcode)", send)
+        self.assertIn("fromResult.retcode != TRADE_RETCODE_PLACED", send)
+        close = EXECUTOR.with_name("EaCloseOrderExecutor.mqh").read_text(encoding="utf-8-sig")
+        prepare = method(close, "prepare")
+        self.assertIn("fromRequest.volume = fromPosition.volume;", prepare)
+        self.assertLess(prepare.index("fromRequest.price = fromTick.ask;"), prepare.index("if (fromPosition.isBuy)"))
+        self.assertLess(prepare.index("if (fromPosition.isBuy)"), prepare.index("fromRequest.price = fromTick.bid;"))
+
     def test_trade_event_queue_preserves_fifo_and_trade_identity(self):
         queue = EXECUTOR.with_name("EaTradeEventQueue.mqh").read_text(encoding="utf-8-sig")
         enqueue = method(queue, "enqueue")

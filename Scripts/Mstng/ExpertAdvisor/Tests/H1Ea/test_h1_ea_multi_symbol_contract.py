@@ -340,7 +340,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("iTime(this.symbolName, this.profile.timeFrame, 0) == fromBarTime", body)
         send = code_only(method(executor, "sendEntry"))
         self.assertIn("this.requireCurrentQuote && !this.hasCurrentEntryQuote(this.entryBar)", send)
-        self.assertLess(send.index("!this.hasCurrentEntryQuote(this.entryBar)"), send.index("OrderSend(request, result)"))
+        self.assertLess(send.index("!this.hasCurrentEntryQuote(this.entryBar)"), send.index("EaEntryOrderExecutor::send(request, result, this.trade)"))
 
     def test_shared_judge_count_safety_and_save_before_send_order_remains(self):
         body = code_only(method(self.child, "evaluateEntry"))
