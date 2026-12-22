@@ -14,6 +14,7 @@
 #include <MstngH1Ea\Runtime\H1EaEventTimer.mqh>
 #include <MstngH1Ea\Runtime\H1EaMonitorState.mqh>
 #include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
+#include <MstngH1Ea\Runtime\H1EaSymbolScheduler.mqh>
 #include <MstngH1Ea\Runtime\H1EaTradeTransactionRouter.mqh>
 
 /**
@@ -31,11 +32,7 @@ public:
         this.fastWarmupActive = false;
         this.resetMonitorMetrics();
         this.testerTradeStartTime = 0;
-        this.nextSymbolIndex = 0;
-        this.nextTrailSymbolIndex = 0;
-        this.nextEntrySymbolIndex = 0;
-        this.entryScheduleHour = 0;
-        this.consecutiveTrailTasks = 0;
+        this.scheduler.reset();
         this.chartSymbolIndex = -1;
         this.lastError = "";
         this.sessionUid = "";
@@ -165,7 +162,7 @@ public:
             }
         }
 
-        this.nextSymbolIndex = 0;
+        this.scheduler.resetPreparation();
         this.timerLogger.initialize(_Symbol, 0, this.sessionUid);
         this.started = true;
         this.logger.info(__FUNCTION__, "MULTI_SYMBOL_ENTRY symbols=28 timeFrame=H1 entry=waiting session=" + this.sessionUid);
@@ -249,17 +246,11 @@ public:
                 "onTimer.processProtection", operationStartedMicros);
         }
 
-        // 毎時の開始通貨はサーバー時刻で決め、再テストでも同じ順序にする。
-        datetime scheduleHour = (datetime)((long)TimeCurrent() / 3600);
-        if (scheduleHour != this.entryScheduleHour) {
-            this.entryScheduleHour = scheduleHour;
-            this.nextEntrySymbolIndex = (int)((long)scheduleHour % ArraySize(this.controllers));
-        }
-
+        this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers));
         int entrySymbolIndex = -1;
         datetime entryBarTime = 0;
         for (int i = 0; i < ArraySize(this.controllers); i++) {
-            int candidateIndex = (this.nextEntrySymbolIndex + i) % ArraySize(this.controllers);
+            int candidateIndex = this.scheduler.entryIndex(i);
             operationStartedMicros = GetMicrosecondCount();
             datetime candidateBar = this.controllers[candidateIndex].getPendingEntryBar();
             this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
@@ -274,40 +265,24 @@ public:
             }
         }
 
-        int symbolIndex = -1;
+        int trailSymbolIndex = -1;
         datetime trailBarTime = 0;
         // トレイル分析が続く場合も、3タスク目にはEntryまたは履歴へ枠を渡す。
-        if (this.consecutiveTrailTasks < 2) {
+        if (this.scheduler.canRunTrail()) {
             for (int i = 0; i < ArraySize(this.controllers); i++) {
-                int candidateIndex = (this.nextTrailSymbolIndex + i) % ArraySize(this.controllers);
+                int candidateIndex = this.scheduler.trailIndex(i);
                 operationStartedMicros = GetMicrosecondCount();
                 trailBarTime = this.controllers[candidateIndex].getPendingTrailBar();
                 this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
                     "onTimer.getPendingTrailBar", operationStartedMicros);
                 if (trailBarTime > 0) {
-                    symbolIndex = candidateIndex;
-                    this.nextTrailSymbolIndex = (candidateIndex + 1) % ArraySize(this.controllers);
+                    trailSymbolIndex = candidateIndex;
                     break;
                 }
             }
         }
 
-        if (symbolIndex >= 0) {
-            this.consecutiveTrailTasks++;
-        } else if (entrySymbolIndex >= 0) {
-            symbolIndex = entrySymbolIndex;
-            this.nextEntrySymbolIndex = (entrySymbolIndex + 1) % ArraySize(this.controllers);
-            this.consecutiveTrailTasks = 0;
-        }
-        if (symbolIndex < 0) {
-            symbolIndex = this.nextSymbolIndex;
-            this.nextSymbolIndex++;
-            if (this.nextSymbolIndex >= ArraySize(this.controllers)) {
-                this.nextSymbolIndex = 0;
-            }
-            this.consecutiveTrailTasks = 0;
-        }
-
+        int symbolIndex = this.scheduler.selectSymbol(trailSymbolIndex, entrySymbolIndex);
         H1EaPreparationState previousState;
         H1EaPreparationState currentState;
         this.controllers[symbolIndex].getPreparationState(previousState);
@@ -571,11 +546,7 @@ public:
             }
         }
 
-        this.nextSymbolIndex = 0;
-        this.nextTrailSymbolIndex = 0;
-        this.nextEntrySymbolIndex = 0;
-        this.entryScheduleHour = 0;
-        this.consecutiveTrailTasks = 0;
+        this.scheduler.reset();
         this.chartSymbolIndex = -1;
     }
 
@@ -643,20 +614,8 @@ private:
     /** session UID単位に記録する親Timerの運用ログ。 */
     H1EaOperationLogger timerLogger;
 
-    /** 次に巡回する通貨の添字。 */
-    int nextSymbolIndex;
-
-    /** 次に優先確認するトレイル対象の添字。 */
-    int nextTrailSymbolIndex;
-
-    /** Entry候補を巡回する次の通貨。毎時の開始位置から順に進める。 */
-    int nextEntrySymbolIndex;
-
-    /** 巡回開始位置を決めたサーバー時刻の時間番号。 */
-    datetime entryScheduleHour;
-
-    /** 連続する重いトレイル処理の数。2回でEntry/履歴へ譲る。 */
-    int consecutiveTrailTasks;
+    /** 通貨の巡回順とトレイル連続回数。 */
+    H1EaSymbolScheduler scheduler;
 
     /** Tick補助対象。チャート通貨が対象外なら-1。 */
     int chartSymbolIndex;

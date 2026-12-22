@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[5]
 class MultiSymbolPreparationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.scheduler = (ROOT / "Include/MstngH1Ea/Runtime/H1EaSymbolScheduler.mqh").read_text(encoding="utf-8-sig")
         cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
         cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
         cls.expert = (ROOT / "Experts/MstngH1EaAll.mq5").read_text(encoding="utf-8-sig")
@@ -55,9 +56,10 @@ class MultiSymbolPreparationTests(unittest.TestCase):
 
     def test_waiting_or_failed_child_does_not_block_round_robin(self):
         body = code_only(method(self.parent, "onTimer"))
-        self.assertLess(body.index("this.nextSymbolIndex++;"), body.index(".processPreparation();"))
-        self.assertIn("this.nextSymbolIndex >= ArraySize(this.controllers)", body)
-        self.assertIn("this.nextSymbolIndex = 0;", body)
+        self.assertLess(body.index("this.scheduler.selectSymbol("), body.index(".processPreparation();"))
+        choose = method(self.scheduler, "selectSymbol")
+        self.assertIn("this.nextSymbolIndex = (symbolIndex + 1) % this.symbolCount", choose)
+        self.assertIn("this.nextSymbolIndex = 0;", method(self.scheduler, "reset"))
         self.assertNotIn("while (", body)
         self.assertNotIn("Sleep(", body)
 
@@ -210,8 +212,10 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertLess(body.index(".processProtection(barTime)"), body.index(".getPendingTrailBar()"))
         self.assertLess(body.index(".getPendingTrailBar()"), body.index(".processPreparation()"))
         self.assertEqual(body.count(".processScheduledTrail(trailBarTime)"), 1)
-        self.assertIn("this.nextTrailSymbolIndex = (candidateIndex + 1)", body)
-        self.assertIn("if (symbolIndex < 0)", body)
+        self.assertIn("this.scheduler.selectSymbol(trailSymbolIndex, entrySymbolIndex)", body)
+        choose = method(self.scheduler, "selectSymbol")
+        self.assertIn("this.nextTrailSymbolIndex = (fromTrail + 1) % this.symbolCount", choose)
+        self.assertLess(choose.index("return fromTrail;"), choose.index("if (fromEntry >= 0)"))
 
     def test_tick_never_analyzes_and_resumes_all_protection_after_fast_warmup(self):
         body = code_only(method(self.parent, "onTick"))
@@ -296,11 +300,17 @@ class MultiSymbolPreparationTests(unittest.TestCase):
 
     def test_trail_cannot_starve_entry_and_hour_rotation_is_deterministic(self):
         body = code_only(method(self.parent, "onTimer"))
-        self.assertIn("this.consecutiveTrailTasks < 2", body)
-        self.assertIn("this.consecutiveTrailTasks++", body)
-        self.assertIn("this.nextEntrySymbolIndex = (entrySymbolIndex + 1)", body)
-        self.assertIn("(long)TimeCurrent() / 3600", body)
-        self.assertIn("(long)scheduleHour % ArraySize(this.controllers)", body)
+        self.assertIn("this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers))", body)
+        self.assertIn("if (this.scheduler.canRunTrail())", body)
+        self.assertIn("this.consecutiveTrailTasks < 2", method(self.scheduler, "canRunTrail"))
+        choose = method(self.scheduler, "selectSymbol")
+        self.assertIn("this.consecutiveTrailTasks++", choose)
+        self.assertIn("this.nextEntrySymbolIndex = (fromEntry + 1) % this.symbolCount", choose)
+        self.assertLess(choose.index("this.consecutiveTrailTasks = 0;"), choose.index("if (fromEntry >= 0)"))
+        cycle = method(self.scheduler, "beginCycle")
+        self.assertIn("(long)fromTime / 3600", cycle)
+        self.assertIn("(long)scheduleHour % this.symbolCount", cycle)
+        body += code_only(self.scheduler)
         self.assertNotIn("GetTickCount", body)
         self.assertNotIn("MathRand", body)
         self.assertIn("!candidateState.resourcesInitialized || candidateState.h1BarTime <= 0", body)
