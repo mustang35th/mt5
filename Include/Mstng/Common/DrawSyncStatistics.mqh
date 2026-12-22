@@ -1,0 +1,153 @@
+﻿//+------------------------------------------------------------------+
+//|                                           DrawSyncStatistics.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_SYNC_STATISTICS_MQH
+#define MSTNG_DRAW_SYNC_STATISTICS_MQH
+
+/** 同期取得のAPI別集計の添字。 */
+enum DrawSyncApi {
+    syncFindObject,
+    syncObjectInteger,
+    syncObjectString,
+    syncChartInteger,
+    syncChartDouble,
+    syncCopyRates,
+    syncBarShift,
+    syncProject,
+    syncInverse,
+    syncApiCount
+};
+
+/** API別集計に続けて格納する呼出元別集計の添字。 */
+enum DrawSyncOwner {
+    syncOther = syncApiCount,
+    syncPanel,
+    syncStatistics,
+    syncMarkers,
+    syncWave,
+    syncFit,
+    syncAlerts,
+    syncAxis,
+    syncChangePrepare,
+    syncChangeWave,
+    syncChangeLayers,
+    syncMetricCount
+};
+
+/**
+ * 同期取得1項目分の回数と経過時間（マイクロ秒）。
+ */
+struct DrawSyncSample {
+    /** 呼出回数。 */
+    ulong calls;
+
+    /** 合計時間。 */
+    ulong totalUs;
+
+    /** 最大時間。 */
+    ulong maxUs;
+};
+
+/**
+ * 遅延ログ1区間の集計。APIと呼出元に同じ経過時間を加算し、
+ * 描画フェーズの時間は独立して集計する。
+ */
+struct DrawSyncStatistics {
+    /** 集計対象の最初の取得開始時刻。 */
+    ulong started;
+
+    /** 前回の同期取得以降の計測対象描画命令数。 */
+    ulong pendingWrites;
+
+    /** 最長の同期取得直前の描画命令数。 */
+    ulong peakWrites;
+
+    /** 最長の同期取得時間。 */
+    ulong peakSyncUs;
+
+    /** 最長時間を記録したAPI。 */
+    int peakApi;
+
+    /** API別・呼出元別の計測結果。 */
+    DrawSyncSample samples[syncMetricCount];
+
+    /**
+     * ログの出力区間を切り替える。
+     */
+    void reset() {
+        for (int i = 0; i < syncMetricCount; i++) {
+            this.samples[i].calls = 0;
+            this.samples[i].totalUs = 0;
+            this.samples[i].maxUs = 0;
+        }
+
+        this.started = 0;
+        this.pendingWrites = 0;
+        this.peakWrites = 0;
+        this.peakSyncUs = 0;
+        this.peakApi = 0;
+    }
+
+    /**
+     * 描画命令を受け付けた回数を次の同期取得まで記録する。
+     */
+    void countWrite() {
+        this.pendingWrites++;
+    }
+
+    /**
+     * 時計が巻き戻った場合も直前の描画命令数を次の取得へ繰り越さない。
+     */
+    void recordApi(const int fromIndex, const DrawSyncOwner fromOwner, const ulong fromBefore, const ulong fromNow) {
+        ulong writes = this.pendingWrites;
+        this.pendingWrites = 0;
+        if (fromNow < fromBefore) {
+            return;
+        }
+
+        if (this.started == 0) {
+            this.started = fromBefore;
+        }
+
+        if (fromNow - fromBefore > this.peakSyncUs) {
+            this.peakSyncUs = fromNow - fromBefore;
+            this.peakWrites = writes;
+            this.peakApi = fromIndex;
+        }
+
+        this.addSample(fromIndex, fromNow - fromBefore);
+        this.addSample(fromOwner, fromNow - fromBefore);
+    }
+
+    /**
+     * 画面変更区間はAPIのピークや描画命令数に混ぜない。
+     */
+    void recordPhase(const DrawSyncOwner fromPhase, const ulong fromStarted, const ulong fromNow) {
+        if (fromNow < fromStarted) {
+            return;
+        }
+
+        if (this.started == 0) {
+            this.started = fromStarted;
+        }
+
+        this.addSample(fromPhase, fromNow - fromStarted);
+    }
+
+private:
+    /**
+     * 同じ計測値をAPIと最も内側の呼出元に一度ずつ加算する。
+     */
+    void addSample(const int fromIndex, const ulong elapsed) {
+        this.samples[fromIndex].calls++;
+        this.samples[fromIndex].totalUs += elapsed;
+        if (elapsed > this.samples[fromIndex].maxUs) {
+            this.samples[fromIndex].maxUs = elapsed;
+        }
+    }
+};
+
+#endif // MSTNG_DRAW_SYNC_STATISTICS_MQH

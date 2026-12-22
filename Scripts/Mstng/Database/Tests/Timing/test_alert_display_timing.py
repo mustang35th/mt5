@@ -55,20 +55,32 @@ public class Fixture {
 
     def test_synchronous_calls_count_time_and_reset(self):
         src = STATS.with_name('DrawSyncTiming.mqh').read_text(encoding='utf-8-sig')
-        log = method(src, 'takeLog').replace("string names[syncMetricCount] =", "string[] names =").replace("ArraySize(names)", "names.Length")
+        stats = STATS.with_name('DrawSyncStatistics.mqh').read_text(encoding='utf-8-sig')
+        formatter = STATS.with_name('DrawSyncLogFormatter.mqh').read_text(encoding='utf-8-sig')
+        log = method(formatter, 'format').replace("string names[syncMetricCount] =", "string[] names =").replace("ArraySize(names)", "names.Length")
+        src = src.replace("DrawSyncLogFormatter::", "")
         source = r'''
 using System;
 public class Fixture {
- static bool enabled;static ulong started,now=10;
+ static bool enabled;static ulong now=10;
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
  const int syncFindObject=0,syncMetricCount=20;
- static int owner=9,peakApi;
- static ulong pendingWrites,peakSyncUs,peakWrites;
+ static int owner=9;
+ class DrawSyncStatistics {
+  public int peakApi;
+  public ulong started,pendingWrites,peakSyncUs,peakWrites;
+  public DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
+  public void reset(){''' + method(stats,'reset') + r'''}
+  public void countWrite(){''' + method(stats,'countWrite') + r'''}
+  public void recordApi(int fromIndex,int fromOwner,ulong fromBefore,ulong fromNow){''' + method(stats,'recordApi') + r'''}
+  public void recordPhase(int fromPhase,ulong fromStarted,ulong fromNow){''' + method(stats,'recordPhase') + r'''}
+  void addSample(int fromIndex,ulong elapsed){''' + method(stats,'addSample') + r'''}
+ }
+ static DrawSyncStatistics statistics=new DrawSyncStatistics();
  static bool command(bool fromSuccess){''' + method(src, 'command') + r'''}
  static void markPhase(int fromPhase,ref ulong fromStarted){''' + method(src, 'markPhase') + r'''}
- static DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
  static int selectOwner(int fromOwner){''' + method(src.replace('DrawSyncOwner', 'int'), 'selectOwner') + r'''}
- static void addSample(int fromIndex,ulong elapsed){''' + method(src, 'addSample') + r'''}
+ static string format(DrawSyncStatistics fromStats,ulong fromNow){''' + log + r'''}
  static string StringFormat(string fmt,params object[] values){return string.Join(" ",values);}
  static int ObjectFind(long chart,string name){now+=name=="slow"?20UL:1UL;return -1;}
  static int reads;
@@ -77,11 +89,11 @@ public class Fixture {
  static ulong begin(){''' + method(src, 'begin') + r'''}
  static void record(int fromIndex,ulong fromBefore){''' + method(src, 'record') + r'''}
  static int findObject(long fromChart,string fromName){''' + method(src, 'findObject') + r'''}
- static string takeLog(ulong fromNow){''' + log + r'''}
+ static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
   reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
   reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);
-  if(!command(true)||command(false)||pendingWrites!=1)throw new Exception("accepted writes");
+  if(!command(true)||command(false)||statistics.pendingWrites!=1)throw new Exception("accepted writes");
   selectOwner(10);int outer=selectOwner(11);findObject(0,"slow");selectOwner(outer);findObject(0,"fast");
   string log=takeLog(now);
   if(!log.Contains("ObjectFind 2 21 20") || !log.Contains("Panel 1 1 1")

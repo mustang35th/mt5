@@ -19,9 +19,13 @@ def with_check_schedule(source):
     schedule = schedule.replace("DrawValue &fromApplied[]", value + "[] fromApplied")
     schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
     schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
-    body = class_fixture(schedule, "DrawObjectCheckSchedule").replace(" : MqlApi", " : Api")
+    budget = (DRAW / "Cache/DrawObjectCheckBudget.mqh").read_text(encoding="utf-8-sig")
+    body = class_fixture(budget, "DrawObjectCheckBudget") + class_fixture(schedule, "DrawObjectCheckSchedule")
+    body = body.replace(" : MqlApi", " : Api").replace("DrawObjectCheckBudget budget;", "DrawObjectCheckBudget budget=new DrawObjectCheckBudget();")
     body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
-    return source + body
+    settings = (DRAW / "Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
+    constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
+    return source + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\n" + body.replace("drawAudit", "AuditSettings.drawAudit")
 
 
 def methods(source, signatures):

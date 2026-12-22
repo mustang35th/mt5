@@ -1,0 +1,46 @@
+﻿//+------------------------------------------------------------------+
+//|                                         DrawSyncLogFormatter.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_SYNC_LOG_FORMATTER_MQH
+#define MSTNG_DRAW_SYNC_LOG_FORMATTER_MQH
+
+#include <Mstng\Common\DrawSyncStatistics.mqh>
+
+/**
+ * 同期取得と画面変更の集計値を既存のDRAW_SYNC書式に整形する。
+ */
+class DrawSyncLogFormatter {
+public:
+    /**
+     * 記録がある項目を定義順で出力する。集計結果は変更しない。
+     */
+    static string format(const DrawSyncStatistics &fromStats, const ulong fromNow) {
+        ulong duration = 0;
+        if (fromNow >= fromStats.started) {
+            duration = (fromNow - fromStats.started) / 1000;
+        }
+
+        string names[syncMetricCount] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
+            "ChartGetDouble", "CopyRates", "iBarShift", "ChartTimePriceToXY", "ChartXYToTimePrice",
+            "Other", "Panel", "Statistics", "Markers",
+            "Wave", "Fit", "Alerts", "Axis", "ChangePrepare", "ChangeWave", "ChangeLayers"};
+        string message = StringFormat("DRAW_SYNC windowMs=%I64u", duration);
+        for (int i = 0; i < ArraySize(names); i++) {
+            if (fromStats.samples[i].calls > 0) {
+                message += StringFormat(" %s(count=%I64u totalUs=%I64u maxUs=%I64u)",
+                    names[i], fromStats.samples[i].calls, fromStats.samples[i].totalUs, fromStats.samples[i].maxUs);
+            }
+        }
+
+        if (fromStats.peakSyncUs > 0) {
+            message += StringFormat(" SyncPeak(api=%s us=%I64u trackedWrites=%I64u)", names[fromStats.peakApi], fromStats.peakSyncUs, fromStats.peakWrites);
+        }
+
+        return message;
+    }
+};
+
+#endif // MSTNG_DRAW_SYNC_LOG_FORMATTER_MQH

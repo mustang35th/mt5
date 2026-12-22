@@ -7,49 +7,8 @@
 #ifndef MSTNG_DRAW_SYNC_TIMING_MQH
 #define MSTNG_DRAW_SYNC_TIMING_MQH
 
-/** 同期取得のAPI別集計の添字。 */
-enum DrawSyncApi {
-    syncFindObject,
-    syncObjectInteger,
-    syncObjectString,
-    syncChartInteger,
-    syncChartDouble,
-    syncCopyRates,
-    syncBarShift,
-    syncProject,
-    syncInverse,
-    syncApiCount
-};
-
-/** API別集計に続けて格納する呼出元別集計の添字。 */
-enum DrawSyncOwner {
-    syncOther = syncApiCount,
-    syncPanel,
-    syncStatistics,
-    syncMarkers,
-    syncWave,
-    syncFit,
-    syncAlerts,
-    syncAxis,
-    syncChangePrepare,
-    syncChangeWave,
-    syncChangeLayers,
-    syncMetricCount
-};
-
-/**
- * 同期取得1項目分の回数と経過時間（マイクロ秒）。
- */
-struct DrawSyncSample {
-    /** 呼出回数。 */
-    ulong calls;
-
-    /** 合計時間。 */
-    ulong totalUs;
-
-    /** 最大時間。 */
-    ulong maxUs;
-};
+#include <Mstng\Common\DrawSyncLogFormatter.mqh>
+#include <Mstng\Common\DrawSyncStatistics.mqh>
 
 /**
  * 通常版の描画中に同期取得したAPIの回数と経過時間をインスタンス単位で集計する。
@@ -72,49 +31,19 @@ public:
      */
     static void reset(const bool fromEnabled) {
         enabled = fromEnabled;
-        for (int i = 0; i < syncMetricCount; i++) {
-            samples[i].calls = 0;
-            samples[i].totalUs = 0;
-            samples[i].maxUs = 0;
-        }
-
-        started = 0;
-        pendingWrites = 0;
-        peakWrites = 0;
-        peakSyncUs = 0;
-        peakApi = 0;
+        statistics.reset();
     }
 
     /**
      * 記録のあるAPI・呼出元だけを遅延ログの出力周期に合わせて返す。
      */
     static string takeLog(const ulong fromNow) {
-        if (!enabled || started == 0) {
+        if (!enabled || statistics.started == 0) {
             return "";
         }
 
-        ulong duration = 0;
-        if (fromNow >= started) {
-            duration = (fromNow - started) / 1000;
-        }
-
-        string names[syncMetricCount] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
-            "ChartGetDouble", "CopyRates", "iBarShift", "ChartTimePriceToXY", "ChartXYToTimePrice",
-            "Other", "Panel", "Statistics", "Markers",
-            "Wave", "Fit", "Alerts", "Axis", "ChangePrepare", "ChangeWave", "ChangeLayers"};
-        string message = StringFormat("DRAW_SYNC windowMs=%I64u", duration);
-        for (int i = 0; i < ArraySize(names); i++) {
-            if (samples[i].calls > 0) {
-                message += StringFormat(" %s(count=%I64u totalUs=%I64u maxUs=%I64u)",
-                    names[i], samples[i].calls, samples[i].totalUs, samples[i].maxUs);
-            }
-        }
-
-        if (peakSyncUs > 0) {
-            message += StringFormat(" SyncPeak(api=%s us=%I64u trackedWrites=%I64u)", names[peakApi], peakSyncUs, peakWrites);
-        }
-
-        reset(true);
+        string message = DrawSyncLogFormatter::format(statistics, fromNow);
+        statistics.reset();
 
         return message;
     }
@@ -125,7 +54,7 @@ public:
      */
     static bool command(const bool fromSuccess) {
         if (enabled && fromSuccess) {
-            pendingWrites++;
+            statistics.countWrite();
         }
 
         return fromSuccess;
@@ -147,14 +76,7 @@ public:
         }
 
         ulong now = GetMicrosecondCount();
-        if (now >= fromStarted) {
-            if (started == 0) {
-                started = fromStarted;
-            }
-
-            addSample(fromPhase, now - fromStarted);
-        }
-
+        statistics.recordPhase(fromPhase, fromStarted, now);
         fromStarted = now;
     }
 
@@ -281,26 +203,11 @@ private:
     /** 通常版の遅延診断が有効な場合true。 */
     static bool enabled;
 
-    /** 集計対象の最初の取得開始時刻。 */
-    static ulong started;
-
-    /** 前回の同期取得以降の計測対象描画命令数。 */
-    static ulong pendingWrites;
-
-    /** 最長の同期取得直前の描画命令数。 */
-    static ulong peakWrites;
-
-    /** 最長の同期取得時間。 */
-    static ulong peakSyncUs;
-
-    /** 最長時間を記録したAPI。 */
-    static int peakApi;
+    /** 現在の診断区間で集計中の時間と回数。 */
+    static DrawSyncStatistics statistics;
 
     /** 現在の描画処理。 */
     static DrawSyncOwner owner;
-
-    /** API別・呼出元別の計測結果。 */
-    static DrawSyncSample samples[syncMetricCount];
 
     /**
      * 計測対象外では時計の取得を省略する。
@@ -321,47 +228,13 @@ private:
             return;
         }
 
-        ulong now = GetMicrosecondCount();
-        ulong writes = pendingWrites;
-        pendingWrites = 0;
-        if (now < fromBefore) {
-            return;
-        }
-
-        if (started == 0) {
-            started = fromBefore;
-        }
-
-        if (now - fromBefore > peakSyncUs) {
-            peakSyncUs = now - fromBefore;
-            peakWrites = writes;
-            peakApi = fromIndex;
-        }
-
-        addSample(fromIndex, now - fromBefore);
-        addSample(owner, now - fromBefore);
-    }
-
-    /**
-     * 同じ計測値をAPIと最も内側の呼出元に一度ずつ加算する。
-     */
-    static void addSample(const int fromIndex, const ulong elapsed) {
-        samples[fromIndex].calls++;
-        samples[fromIndex].totalUs += elapsed;
-        if (elapsed > samples[fromIndex].maxUs) {
-            samples[fromIndex].maxUs = elapsed;
-        }
+        statistics.recordApi(fromIndex, owner, fromBefore, GetMicrosecondCount());
     }
 };
 
 bool DrawSyncTiming::enabled = false;
-ulong DrawSyncTiming::started = 0;
-ulong DrawSyncTiming::pendingWrites = 0;
-ulong DrawSyncTiming::peakWrites = 0;
-ulong DrawSyncTiming::peakSyncUs = 0;
-int DrawSyncTiming::peakApi = 0;
+DrawSyncStatistics DrawSyncTiming::statistics;
 DrawSyncOwner DrawSyncTiming::owner = syncOther;
-DrawSyncSample DrawSyncTiming::samples[syncMetricCount];
 
 /**
  * 早期終了を含め、描画処理の終了時に呼出元を戻す。

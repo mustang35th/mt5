@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Cache\DrawCachedLabel.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Observation\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
@@ -531,7 +532,7 @@ private:
             int markerIndex = this.layout.markerPositions.getRecordIndex(i);
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
                 this.layout.markerPositions.getX(i), this.layout.markerPositions.getY(i), fromPeriod, fromTiming);
-            this.markerObjects.setAuditPriority(i >= count - 12, (long)fromRecords[markerIndex].barTime);
+            this.markerObjects.setAuditPriority(i >= count - drawAuditRecentCount, (long)fromRecords[markerIndex].barTime);
             if (fromTiming != NULL) {
                 fromTiming.countMarker(visible);
             }

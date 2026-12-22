@@ -16,6 +16,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayRead.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayStatus.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayUpdate.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationRedrawPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReadSource.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationRefreshPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRecordUpdater.mqh>
@@ -103,7 +104,7 @@ public:
 
         if (refresh.reused) {
             bool checkedCorrection = this.completeObservationUpdate(source, refresh, false);
-            if (!fromRestoreMarkers && !checkedCorrection && this.drawer.canKeepMarkers()) {
+            if (M5ObservationRedrawPolicy::canKeepMarkers(this.drawer, fromRestoreMarkers, checkedCorrection)) {
                 this.viewKept = fromViewChanged;
 
                 return;
@@ -287,19 +288,14 @@ private:
     bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
             const bool fromRestoreMarkers) {
         if (fromAction == M5_OBSERVATION_READ_SKIP || fromAction == M5_OBSERVATION_READ_REDRAW) {
-            // 同じ範囲の再通知でも価格軸・足の安値・サイズ・欠落を照合する。
-            if (fromAction == M5_OBSERVATION_READ_REDRAW && !fromRangeChanged && !fromRestoreMarkers
-                    && this.drawer.canKeepMarkers()) {
-                this.viewKept = true;
-
-                return false;
-            }
-
-            bool redrawRequired = fromRestoreMarkers || fromAction == M5_OBSERVATION_READ_REDRAW;
-            if (!redrawRequired && !fromRangeChanged) {
-                this.updateTiming.enter(observationMarkerCheck, GetMicrosecondCount());
-                redrawRequired = this.drawer.checkMarkerObjects();
-                this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+            bool redrawRequired = false;
+            if (fromAction == M5_OBSERVATION_READ_REDRAW) {
+                this.viewKept = M5ObservationRedrawPolicy::canKeepMarkers(
+                    this.drawer, fromRestoreMarkers, fromRangeChanged);
+                redrawRequired = !this.viewKept;
+            } else {
+                redrawRequired = M5ObservationRedrawPolicy::needsRepair(
+                    this.drawer, fromRestoreMarkers, fromRangeChanged, this.updateTiming);
             }
 
             if (redrawRequired) {

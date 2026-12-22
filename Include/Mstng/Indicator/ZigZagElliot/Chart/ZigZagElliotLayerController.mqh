@@ -31,11 +31,26 @@ public:
     }
 
     /**
-     * 波動が変わらない場合も、DBアラートまたはパネルがあれば表示順を復元する。
+     * 波動・保存マーカーの配置を維持した場合はアラートの追加時だけ前面順を復元する。
+     * @param fromKeptView 保存マーカーの配置を今回の画面変更で照合して維持した場合true。
      * @return 固定表示の再描画を要求した場合true。波動の描画保留とは独立。
      */
     static bool restoreAfterChartChange(const bool fromNeedsRedraw, DatabaseAlertDisplayController *fromAlerts,
-            CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel) {
+            CurrencyStrengthPairRankController *fromStrength, DrawElliotPanel *fromPanel, const bool fromKeptView = false) {
+        // 波動も目印も動かなければ、既存の前後関係を保つ。時刻によるアラートの追加は確認する。
+        if (!fromNeedsRedraw && fromKeptView) {
+            if (fromAlerts == NULL) {
+                return false;
+            }
+
+            fromAlerts.redraw(TimeCurrent());
+            if (fromAlerts.hasCreatedMarkers()) {
+                restorePanelOrder(fromStrength, NULL, fromPanel);
+            }
+
+            return true;
+        }
+
         if (!fromNeedsRedraw && fromAlerts == NULL && fromPanel == NULL) {
             return false;
         }

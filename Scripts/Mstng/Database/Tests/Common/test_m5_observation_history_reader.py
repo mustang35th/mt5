@@ -456,6 +456,7 @@ def registry_fixture(base="MqlApi"):
     schedule = schedule[schedule.index("class DrawObjectAuditSchedule"):schedule.rindex("};") + 1]
     schedule = schedule.replace("public:", "").replace("private:", "").replace("const ", "")
     schedule = re.sub(r"^    (?=(?:void|bool|int) \w+\()", "    public ", schedule, flags=re.M)
+    schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit")
     body = schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
     state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
@@ -481,7 +482,9 @@ def registry_fixture(base="MqlApi"):
     }
     public bool setInteger(string name,int property,bool value) { return setInteger(name,property,value ? 1L : 0L); }
 """
-    return state + "public class DrawChartObjectRegistry : " + base + " {\n" + body + helpers + "\n}\n"
+    settings = (ROOT / "Include/Mstng/Draw/Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
+    constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
+    return state + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\npublic class DrawChartObjectRegistry : " + base + " {\n" + body + helpers + "\n}\n"
 
 
 def table_layout_fixture(source):

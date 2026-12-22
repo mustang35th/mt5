@@ -364,8 +364,8 @@ public class Drawer {
  public int invalidations,panelChanges;public long panelInvalidStart,panelInvalidEnd;
  public bool missing;public int checks;
  public bool checkMarkerObjects(){checks++;return missing;}
- public bool allowReuse=false;
- public bool canKeepMarkers(){return allowReuse && !missing;}
+ public bool allowReuse=false;public int reuseChecks;
+ public bool canKeepMarkers(){reuseChecks++;return allowReuse && !missing;}
  public void invalidateHourRepresentatives(){invalidations++;}
  public void invalidateSavedPanel(long start=0,long end=0){panelChanges++;panelInvalidStart=start;panelInvalidEnd=end;}
 }
@@ -508,6 +508,10 @@ public class Fixture {
         fixture += 'class M5ObservationDisplayStatus {' + formatter + '}'
         fixture += extracted_methods(source, ('captureObservationAccount', 'resetSource', 'releaseSource'))
         fixture += 'long MathMin(long first,long second){return Math.Min(first,second);}'
+        redraw = DISPLAY.with_name('M5ObservationRedrawPolicy.mqh').read_text(encoding='utf-8-sig')
+        fixture += 'class M5ObservationRedrawPolicy {'
+        fixture += 'public static bool canKeepMarkers(Drawer fromDrawer,bool fromRestoreMarkers,bool fromInvalidated){' + method(redraw, 'canKeepMarkers') + '}'
+        fixture += 'public static bool needsRepair(Drawer fromDrawer,bool fromRestoreMarkers,bool fromRangeChanged,Timing fromTiming){' + method(redraw, 'needsRepair').replace('GetMicrosecondCount()', '0UL') + '}}'
         fixture += 'bool applyObservationReadAction(int fromAction,bool fromRangeChanged,bool fromRestoreMarkers){' + adapt('applyObservationReadAction') + '}\n'
         fixture += 'void prepareReadSource(M5ObservationReadSource fromSource){' + adapt('prepareReadSource') + '}\n'
         statuses = re.search(r'enum ENUM_M5_OBSERVATION_PLAN_STATUS\s*\{([^}]+)\}', display_read)[1].split(',')
@@ -588,6 +592,15 @@ public class Fixture {
  void Poll(){now+=15000;update();}
  public void CheckRecovery(){
   Util.tester=false;update();int before=draws;
+  int checks=drawer.checks,reuseChecks=drawer.reuseChecks;
+  applyObservationReadAction(M5_OBSERVATION_READ_SKIP,true,false);
+  Check(draws==before && drawer.checks==checks,"changed range skips checks");
+  drawer.allowReuse=true;
+  applyObservationReadAction(M5_OBSERVATION_READ_REDRAW,true,false);
+  applyObservationReadAction(M5_OBSERVATION_READ_REDRAW,false,true);
+  Check(draws==before+2 && drawer.reuseChecks==reuseChecks,"range and recovery force redraw without probing");
+  Check(!M5ObservationRedrawPolicy.canKeepMarkers(drawer,false,true) && drawer.reuseChecks==reuseChecks,"correction bypasses reuse");
+  drawer.allowReuse=false;before=draws;
   applyObservationReadAction(M5_OBSERVATION_READ_DEFER,false,false);
   Check(records.Length>0 && draws==before,"same range deferral retains markers");
   applyObservationReadAction(M5_OBSERVATION_READ_DEFER,false,true);

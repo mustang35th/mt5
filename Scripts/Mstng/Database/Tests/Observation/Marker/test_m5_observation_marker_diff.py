@@ -36,7 +36,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = methods.replace("prepareMarkerData(fromRecords, fromPeriod)", "prepareMarkerData(fromRecords, ref fromPeriod)")
         methods = re.sub(r"Array(Resize|Free)\((this\.\w+)", r"Array\1(ref \2", methods)
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
-        methods = position_syntax(methods)
+        methods = position_syntax(methods).replace("drawAuditRecentCount", "AuditSettings.drawAuditRecentCount")
         api = API.replace('return Objects.ContainsKey(name) ? 0 : -1;',
                           'Events.Add("find:"+name);return Objects.ContainsKey(name) ? 0 : -1;')
         api = api.replace('SetIntegerCalls++;', 'SetIntegerCalls++;Events.Add("write:"+name);')

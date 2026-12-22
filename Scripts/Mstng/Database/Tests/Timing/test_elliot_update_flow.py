@@ -524,7 +524,7 @@ public class Layers : Api {
                                 "var strengthBatch=new ZigZagElliotStrengthBatch(fromStrength, fromChart);")
         source += chart_event_fixture("Layers", "Chart", "Layer", "Layer")
         source += 'class ZigZagElliotLayerController : Api {\n'
-        source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
+        source += 'public static bool restoreAfterChartChange(bool fromNeedsRedraw,Layer fromAlerts,Layer fromStrength,Layer fromPanel,bool fromKeptView=false){' + syntax(method(layers, 'restoreAfterChartChange')) + '}'
         for name, args in (('restorePanelOrder', 'Layer fromStrength,Layer fromObservations,Layer fromPanel'),
                            ('redrawFixedLayers', 'Layer fromAlerts,Layer fromStrength,Layer fromPanel')):
             source += 'public static void ' + name + '(' + args + '){' + syntax(method(layers, name)) + '}\n'

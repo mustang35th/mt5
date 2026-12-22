@@ -12,6 +12,7 @@
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPositionIndex.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPriceScale.mqh>
+#include <Mstng\Draw\Wave\Label\ElliotLabelRightPositionCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelRowPriceCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelViewDiagnostics.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
@@ -35,7 +36,7 @@ public:
      */
     void clear() {
         this.conversionFailed = true;
-        this.rightCount = 0;
+        this.rightCache.clear();
         this.points.clear();
         this.priceScale.disable();
         this.rows.clear();
@@ -50,7 +51,7 @@ public:
      * 新しい足・履歴本数の変化・表示条件の変更時は再計算に戻す。
      */
     void begin(WaveDrawTiming *fromTiming = NULL) {
-        this.rightCount = 0;
+        this.rightCache.clear();
         this.timing = fromTiming;
         if (this.timing != NULL) {
             this.timing.labelCache.active = true;
@@ -193,32 +194,10 @@ public:
      */
     bool resolveRightPosition(const int fromX, const int fromY, const double fromPrice,
             datetime &toTime, int &toX) {
-        for (int i = 0; i < this.rightCount; i++) {
-            if (this.rightTargets[i] == fromX && this.rightRows[i] == fromY) {
-                toTime = this.rightTimes[i];
-                toX = this.rightPositions[i];
-
-                return true;
-            }
-        }
-
-        int window = 0;
-        double ignoredPrice = 0.0;
-        int ignoredY = 0;
-        if (!DrawSyncTiming::inverse(0, fromX, fromY, window, toTime, ignoredPrice)
-                || window != 0 || toTime <= 0
-                || !DrawSyncTiming::project(0, 0, toTime, fromPrice, toX, ignoredY)) {
+        if (!this.rightCache.resolve(fromX, fromY, fromPrice, toTime, toX)) {
             this.conversionFailed = true;
 
             return false;
-        }
-
-        if (this.rightCount < ArraySize(this.rightTargets)) {
-            int index = this.rightCount++;
-            this.rightTargets[index] = fromX;
-            this.rightRows[index] = fromY;
-            this.rightTimes[index] = toTime;
-            this.rightPositions[index] = toX;
         }
 
         return true;
@@ -272,20 +251,8 @@ public:
     }
 
 private:
-    /** 今回の描画で確認した右端補正の件数。 */
-    int rightCount;
-
-    /** 逆変換した目標列。 */
-    int rightTargets[32];
-
-    /** メイン窓の中央行。 */
-    int rightRows[32];
-
-    /** 逆変換で取得した時刻。 */
-    datetime rightTimes[32];
-
-    /** 再投影して確認した列。 */
-    int rightPositions[32];
+    /** 同じ描画内で使用するラベル右端補正の実測結果。 */
+    ElliotLabelRightPositionCache rightCache;
 
     /** 今回の描画中に座標を確定できなかった場合true。 */
     bool conversionFailed;

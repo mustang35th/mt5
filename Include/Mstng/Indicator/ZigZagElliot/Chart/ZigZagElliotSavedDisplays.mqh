@@ -236,23 +236,11 @@ public:
      */
     bool restoreFixedLayers(const bool fromNeedsRedraw, CurrencyStrengthPairRankController *fromStrength,
             DrawElliotPanel *fromPanel) {
-        // 波動も目印も動かなければ、既存の前後関係を保つ。時刻によるアラートの追加は確認する。
-        if (!fromNeedsRedraw && this.m5ObservationDisplayController != NULL
-                && this.m5ObservationDisplayController.keptChartView()) {
-            if (this.databaseAlertDisplayController == NULL) {
-                return false;
-            }
-
-            this.databaseAlertDisplayController.redraw(TimeCurrent());
-            if (this.databaseAlertDisplayController.hasCreatedMarkers()) {
-                ZigZagElliotLayerController::restorePanelOrder(fromStrength, NULL, fromPanel);
-            }
-
-            return true;
-        }
+        bool keptView = !fromNeedsRedraw && this.m5ObservationDisplayController != NULL
+            && this.m5ObservationDisplayController.keptChartView();
 
         return ZigZagElliotLayerController::restoreAfterChartChange(fromNeedsRedraw,
-            this.databaseAlertDisplayController, fromStrength, fromPanel);
+            this.databaseAlertDisplayController, fromStrength, fromPanel, keptView);
     }
 
     /**

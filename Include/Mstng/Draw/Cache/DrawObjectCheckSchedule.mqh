@@ -8,6 +8,8 @@
 #define MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
+#include <Mstng\Draw\Cache\DrawObjectCheckBudget.mqh>
 
 /**
  * 波動オブジェクトとZigZag線の消失確認を描画順の添字で分散する。
@@ -20,27 +22,21 @@ public:
      * 前回の線確認で使い切った場合は、今回だけ波動を優先する。
      */
     static void beginPair() {
-        paired = true;
-        remainingUs = 5000;
-        limitUs = 2500;
-        if (wavesFirst) {
-            limitUs = 0;
-        }
+        DrawObjectCheckBudget::beginPair();
     }
 
     /**
      * 線の照合だけを差し引き、途中の描画やラベル計算は予算に含めない。
      */
     static void beginWaves() {
-        wavesFirst = remainingUs == 0;
-        limitUs = remainingUs;
+        DrawObjectCheckBudget::beginWaves();
     }
 
     /**
      * 単独の描画では従来の5msを適用する。
      */
     static void endPair() {
-        paired = false;
+        DrawObjectCheckBudget::endPair();
     }
 
     /**
@@ -60,7 +56,7 @@ public:
         this.lastTick = 0;
         this.nextGroup = 0;
         this.count = 0;
-        this.started = false;
+        this.budget.reset();
         ArrayInitialize(this.positions, -1);
     }
 
@@ -71,7 +67,7 @@ public:
     template<typename DrawValue>
     int audit(DrawValue &fromApplied[], const int fromCount) {
         this.begin(fromCount);
-        if (paired && limitUs == 0) {
+        if (this.budget.isBlocked()) {
             return fromCount;
         }
 
@@ -85,14 +81,7 @@ public:
             }
         }
 
-        if (paired && this.started) {
-            ulong now = GetMicrosecondCount();
-            if (now < this.startMicros || now - this.startMicros >= remainingUs) {
-                remainingUs = 0;
-            } else {
-                remainingUs -= now - this.startMicros;
-            }
-        }
+        this.budget.finish();
 
         return retained;
     }
@@ -112,7 +101,7 @@ public:
      * 前回途中で止まった組には、新しい期限が来ても未確認の位置を優先する。
      */
     void begin(const int fromCount) {
-        const ulong slotMillis = 5000;
+        const ulong slotMillis = drawAuditWaveSlotMs;
         ulong now = GetTickCount64();
         ulong previousSlot = this.lastTick / slotMillis;
         ulong currentSlot = now / slotMillis;
@@ -123,7 +112,7 @@ public:
         }
 
         this.lastTick = now;
-        this.started = false;
+        this.budget.reset();
         this.trim(fromCount);
         for (int i = 0; i < this.groupCount && i < this.count; i++) {
             if (this.positions[i] < 0 && this.isDue(i)) {
@@ -152,12 +141,7 @@ public:
                 continue;
             }
 
-            ulong now = GetMicrosecondCount();
-            if (!this.started) {
-                this.started = true;
-                this.startMicros = now;
-            } else if (now < this.startMicros || now - this.startMicros >= 5000
-                    || (paired && now - this.startMicros >= limitUs)) {
+            if (!this.budget.canCheck()) {
                 return -1;
             }
 
@@ -195,17 +179,8 @@ public:
     }
 
 private:
-    /** 同じインジケーターの直列描画で時間を共有中の場合true。 */
-    static bool paired;
-
-    /** 線の照合で時間を使い切り、次回は波動から確認する場合true。 */
-    static bool wavesFirst;
-
-    /** 2種類の照合に残っている合計時間（マイクロ秒）。 */
-    static ulong remainingUs;
-
-    /** 現在の照合に使える時間（マイクロ秒）。 */
-    static ulong limitUs;
+    /** この巡回に割り当てた確認時間。 */
+    DrawObjectCheckBudget budget;
 
     /** 組ごとの次の確認位置。確認待ちがなければ-1。 */
     int positions[12];
@@ -219,12 +194,6 @@ private:
     /** 前回と同じ構成で残す要素数。 */
     int count;
 
-    /** 今回の描画で存在確認を開始した場合true。 */
-    bool started;
-
-    /** 今回の最初の存在確認の開始時刻。マイクロ秒。 */
-    ulong startMicros;
-
     /** 1周期の組数。 */
     int groupCount;
 
@@ -234,10 +203,5 @@ private:
     /** 今回確認する組数。 */
     int dueGroups;
 };
-
-bool DrawObjectCheckSchedule::paired = false;
-bool DrawObjectCheckSchedule::wavesFirst = false;
-ulong DrawObjectCheckSchedule::remainingUs = 0;
-ulong DrawObjectCheckSchedule::limitUs = 0;
 
 #endif // MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH

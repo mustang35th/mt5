@@ -29,7 +29,10 @@ def label_cache_fixture():
     row_methods = row_methods.replace("double fromPrice) {", "ref double fromPrice) {").replace("NULL", "null")
     index_methods = extracted_methods(index, (
         "reset", "first", "nextCandidate", "markUsed", "retainFrame", "allocate", "rebuildIndex", "bucket", "link")).replace("ENUM_TIMEFRAMES", "int")
-    right = method(source, "resolveRightPosition")
+    right_cache = (DRAW / "Wave/Label/ElliotLabelRightPositionCache.mqh").read_text(encoding="utf-8-sig")
+    right = method(right_cache, "resolve").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
+    right = right.replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
+    wrapper = method(source, "resolveRightPosition").replace("fromPrice, toTime, toX)", "fromPrice, ref toTime, ref toX)")
     right = right.replace("window, toTime, ignoredPrice)", "out window, out toTime, out ignoredPrice)")
     right = right.replace("fromPrice, toX, ignoredY)", "fromPrice, out toX, out ignoredY)")
     prepare = direct_view_reads(method(source, "begin"))
@@ -98,11 +101,17 @@ public class LabelPositions : Chart {
  public void clear(){
 ''' + method(source, "clear") + r'''}
  bool conversionFailed;
+ RightCache rightCache=new RightCache();
+ public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
+''' + wrapper + r'''}
+ class RightCache:Chart {
+ public void clear(){''' + method(right_cache, "clear") + r'''}
  int rightCount;
  int[] rightTargets=new int[32],rightRows=new int[32],rightPositions=new int[32];
  long[] rightTimes=new long[32];
- public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
+ public bool resolve(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
 ''' + right + r'''}
+ }
  PriceScale priceScale=new PriceScale();
  class PriceScale {
  int chartHeight;

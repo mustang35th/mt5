@@ -239,6 +239,9 @@ public class Fixture {
         deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
+        markers = (DIRECTORY / "Schedule/ElliotMarkerRestoreBatch.mqh").read_text(encoding="utf-8-sig")
+        batch += scoped_class_fixture(markers.replace("ZigZagElliotSavedDisplays *", "Controller "),
+                                      "ElliotMarkerRestoreBatch").replace(": MqlApi,", ": Api,")
         plan = (DIRECTORY / "Schedule/ElliotTimerDisplayPlan.mqh").read_text(encoding="utf-8-sig")
         plan = resolve_update_intervals(plan[plan.index("struct ElliotTimerDisplayPlan"):plan.rindex("};") + 1])
         plan = plan.replace("struct ElliotTimerDisplayPlan", "class ElliotTimerDisplayPlan")
@@ -410,7 +413,7 @@ public class Controller : Api {
   if(batchMarkers)markerRestorePending=true;
   return true;
  }
- bool batchMarkers;
+ public bool batchMarkers;
  public bool markerRestorePending;
  public long currentBar;
  long iTime(string symbol,int frame,int shift){return currentBar;}
@@ -470,7 +473,7 @@ public class Controller : Api {
         source += chart_change_layers_fixture("Band", "Dependency", "object")
         source += chart_event_fixture("Controller", "Dependency", "Dependency", "object", "Band", recovery=True)
         source += saved_display_fixture(
-            "void batchMarkerRestore(bool fromEnabled)",
+            "public void batchMarkerRestore(bool fromEnabled)",
             "bool hasObservations()", "string updateObservations(bool fromViewChanged)",
             "void refreshObservations(bool fromViewChanged,ElliotChartRedrawSchedule fromSchedule,"
             "Dependency fromChart,Dependency fromLogger,string fromMethod)")
@@ -486,6 +489,8 @@ public class Controller : Api {
             ("prioritizeBar", "bool prioritizeBar(ElliotTimerMeasurement fromMeasurement,bool fromChartChange)"),
             ("processChartChange", "bool processChartChange(bool fromDeferWaves=false)"),
             ("completeRedraw", "void completeRedraw()"),
+            ("updateTimerContent", "void updateTimerContent(ElliotTimerMeasurement fromMeasurement,ElliotTimerTasks fromTasks,ElliotTimerDisplayPlan fromPlan,bool fromWavesHandled)"),
+            ("updateTimerAnalysisAndAlerts", "void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement fromMeasurement,ElliotTimerDisplayPlan fromPlan)"),
             ("executeTimerUpdate", "void executeTimerUpdate(ElliotTimerMeasurement fromMeasurement,ZigZagElliotDrawBatch fromDrawBatch,ElliotTimerTasks fromTasks)"),
             ("updateTimerStatus", "ulong updateTimerStatus(bool fromSkipIdle)"),
             ("completeTimerTiming", "ulong completeTimerTiming(ElliotTimerMeasurement fromMeasurement,ZigZagElliotProcessingBatch fromBatch,ZigZagElliotDrawBatch fromDrawBatch)"),
@@ -509,17 +514,24 @@ public class Controller : Api {
                               "this.prepareTimerTasks(measurement.entryTick, tasks)) {", method(mapped, name))
                 self.assertIn("this.prepareTimerTasks(measurement.entryTick, tasks)", body)
             elif name in timer_params:
-                body = delegate(method(mapped, "executeTimerUpdate"), timer_class, name, keep_params=timer_params[name])
+                caller = "updateTimerAnalysisAndAlerts" if name == "updateTimerAuxiliary" else "executeTimerUpdate"
+                body = delegate(method(mapped, caller), timer_class, name, keep_params=timer_params[name])
                 body = body.replace("ZigZagElliotChartEventController::completeRedraw(this.chartController, "
                                     "this.currencyStrengthController, this.savedDisplays, this.elliotPanel);",
                                     "this.completeRedraw();")
             else:
                 body = method(executor if name in ("startSlowOperation", "completeSlowOperation") else mapped, name)
-            if name == "executeTimerUpdate":
+            if name in ("prioritizeBar", "updateTimerContent"):
+                body = body.replace("ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), ",
+                                    "using(var markers=new ElliotMarkerRestoreBatch(this.savedDisplays, ")
+                body = re.sub(r"(using\(var markers=[^;]+);", r"\1) {", body) + "}"
+            if name in ("executeTimerUpdate", "updateTimerAnalysisAndAlerts"):
                 body = resolve_update_intervals(body)
                 body = body.replace("ElliotTimerDisplayPlan plan;", "var plan=new ElliotTimerDisplayPlan();")
                 # Preserve the runtime arguments. The remaining controller fields are bound above.
                 for step, count in timer_params.items():
+                    if (step == "updateTimerAuxiliary") != (name == "updateTimerAnalysisAndAlerts"):
+                        continue
                     call = re.search(timer_class + "::" + step + r"\(([^)]+)\)", body)
                     args = call[1].split(",")
                     self.assertTrue(all(arg.strip().startswith("this.") for arg in args[count:]))
@@ -548,7 +560,8 @@ public class Controller : Api {
                 body = body.replace("ElliotTimerTasks tasks;", "var tasks=new ElliotTimerTasks();")
                 body = body.replace("ZigZagElliotDrawBatch drawBatch(this.elliotPanel);",
                                     "using(var drawBatch=new ZigZagElliotDrawBatch(this.elliotPanel)) {") + "}"
-            source += "public " + signature + " {" + body + "}\n"
+            visibility = "private " if name in ("updateTimerContent", "updateTimerAnalysisAndAlerts") else "public "
+            source += visibility + signature + " {" + body + "}\n"
         source += r'''
 }
 public class Fixture : Api {
@@ -580,6 +593,15 @@ public class Fixture : Api {
   var noStrength=new Controller();noStrength.currencyStrengthController=null;
   trace="";noStrength.processChartChange();
   Check(trace=="saved band waves redraw ","chart change without strength still restores fixed layers");
+  var markerOwner=new Controller();
+  using(var markers=new ElliotMarkerRestoreBatch(markerOwner,true)){
+   Check(markerOwner.batchMarkers,"priority hold starts");
+   markerOwner.markerRestorePending=true;
+  }
+  Check(!markerOwner.batchMarkers && markerOwner.markerRestorePending,"scope exit releases hold and preserves request");
+  using(var markers=new ElliotMarkerRestoreBatch(markerOwner,false)){
+   Check(!markerOwner.batchMarkers,"no hold for separate updates");
+  }
   var held=new Dependency();
   using(var scope=new ElliotDeferredWaveRedraw(held,true)){}
   Check(held.holds==1 && held.rollbacks==1 && held.commits==0,"abandoned analysis restores result");

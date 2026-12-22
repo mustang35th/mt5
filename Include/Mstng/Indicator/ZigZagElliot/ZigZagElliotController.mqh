@@ -23,6 +23,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotMarkerRestoreBatch.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerDisplayPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
@@ -384,10 +385,10 @@ private:
         }
 
         bool hold = fromChartChange && this.analysisController != NULL && this.analysisController.canHoldChartResult();
-        this.savedDisplays.batchMarkerRestore(true);
+        ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), true);
         ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(
             analysisTimer, fromMeasurement.entryTick, 0, hold, false);
-        this.savedDisplays.batchMarkerRestore(false);
+        markers.finish();
         fromMeasurement.analysisAttempted = result != scheduledAnalysisSkipped;
         this.eventTiming.markTimer(timerUpdate);
 
@@ -409,35 +410,8 @@ private:
         ElliotTimerDisplayPlan plan;
         plan.prepare(fromMeasurement, fromTasks.chartChangeDue, this.updateTimingStats,
             this.chartRedrawSchedule, this.savedDisplays);
-        if (plan.combineSaved) {
-            this.savedDisplays.batchMarkerRestore(true);
-        } else if (!plan.deferSaved) {
-            plan.deferredWaves = this.updateTimerDisplays(fromTasks, wavesHandled);
-        }
 
-        plan.resolveAuxiliary(fromMeasurement, this.chartRedrawSchedule);
-        ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
-            fromMeasurement.entryTick, plan.deferAuxiliary, this.timerMode, this.chartController,
-            this.rankDeltaBand, this.chartRedrawSchedule);
-        this.eventTiming.markTimer(timerAuxiliary);
-
-        if (!fromMeasurement.analysisAttempted) {
-            fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
-                auxiliaryMicroseconds, plan.deferredWaves);
-            this.eventTiming.markTimer(timerUpdate);
-        }
-
-        // 分析と保存アラートのDB読込を同じタイマーに重ねない。
-        if (!fromMeasurement.analysisAttempted && this.savedDisplays.flushAlerts(fromMeasurement.entryTick,
-                plan.isAlertBusy(fromMeasurement, this.chartRedrawSchedule),
-                this.chartController, this.currencyStrengthController, this.elliotPanel)) {
-            this.eventTiming.markTimer(timerSavedDisplay);
-        }
-
-        if (plan.combineSaved) {
-            this.savedDisplays.batchMarkerRestore(false);
-            this.updateSavedDisplays();
-        }
+        this.updateTimerContent(fromMeasurement, fromTasks, plan, wavesHandled);
 
         fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
             fromMeasurement.analysisAttempted || fromMeasurement.deferIdle, this.chartController,
@@ -450,6 +424,49 @@ private:
             plan.deferSaved, plan.deferAuxiliary);
         this.flushTimerDiagnostics(endTick);
         this.eventTiming.markTimer(timerDiagnostics);
+    }
+
+    /**
+     * 保存表示を先に更新するか、分析とアラート処理の後に一度だけ更新するかを切り替える。
+     * 保留の解除と復元要求の消費は分け、処理時間超過時の次回復元を妨げない。
+     */
+    void updateTimerContent(ElliotTimerMeasurement &fromMeasurement, const ElliotTimerTasks &fromTasks,
+            ElliotTimerDisplayPlan &fromPlan, const bool fromWavesHandled) {
+        ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), fromPlan.combineSaved);
+        if (!fromPlan.combineSaved && !fromPlan.deferSaved) {
+            fromPlan.deferredWaves = this.updateTimerDisplays(fromTasks, fromWavesHandled);
+        }
+
+        this.updateTimerAnalysisAndAlerts(fromMeasurement, fromPlan);
+        markers.finish();
+        if (fromPlan.combineSaved) {
+            this.updateSavedDisplays();
+        }
+    }
+
+    /**
+     * 補助表示の実測時間を分析に渡す。優先分析済みの回は再分析せず、
+     * 分析を試行しなかった回だけ保存アラートを読み込む。
+     */
+    void updateTimerAnalysisAndAlerts(ElliotTimerMeasurement &fromMeasurement, ElliotTimerDisplayPlan &fromPlan) {
+        fromPlan.resolveAuxiliary(fromMeasurement, this.chartRedrawSchedule);
+        ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
+            fromMeasurement.entryTick, fromPlan.deferAuxiliary, this.timerMode, this.chartController,
+            this.rankDeltaBand, this.chartRedrawSchedule);
+        this.eventTiming.markTimer(timerAuxiliary);
+
+        if (!fromMeasurement.analysisAttempted) {
+            fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
+                auxiliaryMicroseconds, fromPlan.deferredWaves);
+            this.eventTiming.markTimer(timerUpdate);
+        }
+
+        // 分析と保存アラートのDB読込を同じタイマーに重ねない。
+        if (!fromMeasurement.analysisAttempted && this.savedDisplays.flushAlerts(fromMeasurement.entryTick,
+                fromPlan.isAlertBusy(fromMeasurement, this.chartRedrawSchedule),
+                this.chartController, this.currencyStrengthController, this.elliotPanel)) {
+            this.eventTiming.markTimer(timerSavedDisplay);
+        }
     }
 
     /**

@@ -93,7 +93,7 @@ def chart_change_layers_fixture(band_type, strength_type, panel_type):
     source = (ROOT / "Include/Mstng/Indicator/ZigZagElliot/Chart/ZigZagElliotLayerController.mqh").read_text(encoding="utf-8-sig")
     return (f"void prepareChartChange({band_type} fromBand,bool fromPending,{strength_type} fromStrength){{"
             + syntax(method(source, "prepareChartChange")) + "}\n"
-            + f"bool restoreAfterChartChange(bool fromNeedsRedraw,object fromAlerts,{strength_type} fromStrength,{panel_type} fromPanel){{"
+            + f"bool restoreAfterChartChange(bool fromNeedsRedraw,{strength_type} fromAlerts,{strength_type} fromStrength,{panel_type} fromPanel,bool fromKeptView=false){{"
             + syntax(method(source, "restoreAfterChartChange")) + "}\n"
             + saved_display_fixture(f"bool restoreFixedLayers(bool fromNeedsRedraw,{strength_type} fromStrength,{panel_type} fromPanel)")
             .replace("ZigZagElliotLayerController.", "this."))

@@ -1,0 +1,61 @@
+﻿//+------------------------------------------------------------------+
+//|                                      DrawObjectAuditSettings.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_OBJECT_AUDIT_SETTINGS_MQH
+#define MSTNG_DRAW_OBJECT_AUDIT_SETTINGS_MQH
+
+/** 波動・ZigZagの合計、または各巡回に使う時間の目安（マイクロ秒）。 */
+const ulong drawAuditBudgetUs = 5000;
+
+/** 同時確認時に先行するZigZag線の持ち時間（マイクロ秒）。 */
+const ulong drawAuditLineBudgetUs = 2500;
+
+/** 波動・ZigZagの次の組を確認する間隔（ミリ秒）。 */
+const ulong drawAuditWaveSlotMs = 5000;
+
+/** 表示中の保存マーカーのうち優先する直近件数。 */
+const int drawAuditRecentCount = 12;
+
+/** 直近マーカーと状態表示の確認間隔（ミリ秒）。 */
+const ulong drawAuditRecentMs = 5000;
+
+/** 過去マーカーの確認間隔（ミリ秒）。 */
+const ulong drawAuditHistoryMs = 30000;
+
+/** 通常の過去確認間隔を使う要素数の上限。 */
+const int drawAuditHistoryThreshold = 128;
+
+/** 上限を超えた場合の過去確認間隔（ミリ秒）。 */
+const ulong drawAuditLargeHistoryMs = 20000;
+
+/** 保存観測の巡回1回で行う存在確認の上限。 */
+const int drawAuditMarkerChecks = 16;
+
+/** 分散確認の最小間隔（ミリ秒）。 */
+const ulong drawAuditMinimumMs = 1000;
+
+/** チャート別の休止枠でも確認を再開する経過時間（ミリ秒）。 */
+const ulong drawAuditResumeMs = 2500;
+
+/** チャート別の休止枠を振り分ける秒数。 */
+const int drawAuditStaggerSlots = 3;
+
+/** 通常巡回で全件を対象にする要素数の上限。 */
+const int drawAuditNormalThreshold = 32;
+
+/** 通常巡回で対象を分ける組数。 */
+const int drawAuditNormalGroups = 12;
+
+/** 通常の存在確認の基本間隔（ミリ秒）。 */
+const int drawAuditNormalMs = 5000;
+
+/** 通常の存在確認をずらす段階数。 */
+const int drawAuditNormalSlots = 16;
+
+/** 通常の存在確認を1段階ずらす時間（ミリ秒）。 */
+const int drawAuditNormalStepMs = 125;
+
+#endif // MSTNG_DRAW_OBJECT_AUDIT_SETTINGS_MQH

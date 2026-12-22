@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
 #define MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
 
+#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
+
 /**
  * 既存オブジェクトの通常巡回と保存観測の優先巡回を管理する。
  * 所有配列やチャートを操作せず、確認する位置と処理を止める時点を決める。
@@ -51,7 +53,8 @@ public:
 
         if (this.auditTick > 0 && fromNow >= this.auditTick) {
             ulong elapsed = fromNow - this.auditTick;
-            if (elapsed < 1000 || (fromPrioritized && elapsed < 2500 && (fromNow / 1000) % 3 == (ulong)fromChartId % 3)) {
+            if (elapsed < drawAuditMinimumMs || (fromPrioritized && elapsed < drawAuditResumeMs
+                    && (fromNow / 1000) % drawAuditStaggerSlots == (ulong)fromChartId % drawAuditStaggerSlots)) {
                 return false;
             }
         }
@@ -59,9 +62,9 @@ public:
         if (fromPrioritized) {
             this.auditTick = fromNow;
             this.remaining = fromCount * 2;
-        } else if (fromCount > 32) {
+        } else if (fromCount > drawAuditNormalThreshold) {
             this.auditTick = fromNow;
-            this.remaining = (fromCount + 11) / 12;
+            this.remaining = (fromCount + drawAuditNormalGroups - 1) / drawAuditNormalGroups;
         }
 
         this.started = GetMicrosecondCount();
@@ -94,7 +97,8 @@ public:
      * 通常巡回と個別確保で同じ確認間隔を使用する。
      */
     bool isFresh(const int fromIndex, const ulong fromNow, const ulong fromLast) {
-        return fromNow >= fromLast && fromNow - fromLast < (ulong)(5000 + fromIndex % 16 * 125);
+        return fromNow >= fromLast && fromNow - fromLast
+            < (ulong)(drawAuditNormalMs + fromIndex % drawAuditNormalSlots * drawAuditNormalStepMs);
     }
 
     /**
@@ -109,11 +113,11 @@ public:
             return false;
         }
 
-        ulong interval = 30000;
+        ulong interval = drawAuditHistoryMs;
         if (fromPriority) {
-            interval = 5000;
-        } else if (this.count > 128) {
-            interval = 20000;
+            interval = drawAuditRecentMs;
+        } else if (this.count > drawAuditHistoryThreshold) {
+            interval = drawAuditLargeHistoryMs;
         }
 
         return fromNow < fromLast || fromNow - fromLast >= interval;
@@ -128,7 +132,8 @@ public:
         }
 
         this.checks++;
-        if ((!this.prioritized || this.checks < 16) && GetMicrosecondCount() - this.started < 5000) {
+        if ((!this.prioritized || this.checks < drawAuditMarkerChecks)
+                && GetMicrosecondCount() - this.started < drawAuditBudgetUs) {
             return false;
         }
 
