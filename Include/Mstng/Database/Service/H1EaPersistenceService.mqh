@@ -10,6 +10,10 @@
 #include <Mstng\Database\H1EaDatabaseContext.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <MstngEaCommon\Persistence\EaRecoveryReader.mqh>
+#include <MstngEaCommon\Persistence\EaRunOwnershipGuard.mqh>
+#include <MstngEaCommon\Persistence\EaTradeEventWriter.mqh>
+#include <MstngEaCommon\Persistence\EaTransactionManager.mqh>
 
 /**
  * H1 EAのLease・判定・取引履歴を短いtransactionで永続化する。
@@ -86,7 +90,7 @@ public:
         }
 
         if (activeCount > 0) {
-            H1EaSql::execute(this.getHandle(), "ROLLBACK");
+            EaTransactionManager::rollback(this.getHandle());
             return this.fail("RUN_CONTEXT_ALREADY_ACTIVE");
         }
 
@@ -174,16 +178,10 @@ public:
      * 指定Runが現在もLeaseを所有しているかDBで確認する。
      */
     bool hasLease(const long fromRunId, const datetime fromNow) {
-        long count = 0;
-        if (!H1EaSql::scalar(this.getHandle(),
-            "SELECT COUNT(*) FROM h1_ea_runs WHERE id=" + IntegerToString(fromRunId)
-            + " AND status='RUNNING' AND lease_expires_at>" + IntegerToString((long)fromNow),
-            count)) {
-            return this.fail("LEASE_READ_FAILED");
-        }
-
-        if (count != 1) {
-            return this.fail("LEASE_NOT_OWNED");
+        string failure;
+        if (!EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::hasLease(
+                this.getHandle(), "h1_ea_runs", fromRunId, fromNow, failure)) {
+            return this.fail(failure);
         }
 
         this.lastError = "";
@@ -293,12 +291,9 @@ public:
     bool saveTradeEvent(const long fromRunId, H1EaTradeEntity &fromTrade,
             H1EaTradeEventEntity &fromEvent, const bool fromRequireLease = true,
             const bool fromReplayQueuedRequest = false) {
-        if (!fromRequireLease && (fromEvent.eventType == "ENTRY_REQUEST"
-                || fromEvent.eventType == "SL_MODIFY_REQUEST"
-                || fromEvent.eventType == "EXIT_REQUEST")) {
-            if (!fromReplayQueuedRequest || fromEvent.eventType == "ENTRY_REQUEST") {
-                return this.fail("REQUEST_REQUIRES_LEASE");
-            }
+        if (!EaTradeEventWriter<H1EaTradeEntity, H1EaTradeEventEntity, H1EaTradeDao, H1EaTradeEventDao>::permits(
+                fromEvent.eventType, fromRequireLease, fromReplayQueuedRequest)) {
+            return this.fail("REQUEST_REQUIRES_LEASE");
         }
 
         if (!this.beginOwned(fromRunId, fromRequireLease, fromTrade.contextKey)) {
@@ -307,51 +302,15 @@ public:
 
         H1EaTradeEntity trade = fromTrade;
         H1EaTradeEventEntity event = fromEvent;
-        H1EaTradeEventEntity existingEvent;
         if (trade.id > 0 && !this.resolveRecoveryUid(trade, event)) {
             return this.complete(false, "RECOVERY_UID_RESOLUTION_FAILED");
         }
 
-        bool found = false;
-        bool success = H1EaTradeEventDao::load(this.getHandle(),
-            "event_uid=" + H1EaSql::text(event.eventUid), existingEvent, found);
-        if (success && found) {
-            bool tradeFound = false;
-            success = (trade.id == 0 || existingEvent.tradeId == trade.id)
-                && H1EaTradeDao::load(this.getHandle(),
-                    "id=" + IntegerToString(existingEvent.tradeId), trade, tradeFound)
-                && tradeFound && trade.contextKey == fromTrade.contextKey;
-            if (success) {
-                event = existingEvent;
-            }
-        } else if (success) {
-            if (trade.id == 0) {
-                if (trade.origin != "RECOVERED") {
-                    success = false;
-                } else {
-                    trade.createdRunId = fromRunId;
-                    success = H1EaTradeDao::insert(this.getHandle(), trade);
-                }
-            } else {
-                H1EaTradeEntity previous;
-                bool tradeFound = false;
-                success = H1EaTradeDao::load(this.getHandle(),
-                    "id=" + IntegerToString(trade.id), previous, tradeFound)
-                    && tradeFound && previous.contextKey == trade.contextKey;
-                if (success && previous.status == "CLOSED" && trade.status != "CLOSED") {
-                    success = false;
-                }
-
-                if (success) {
-                    success = H1EaTradeDao::update(this.getHandle(), trade);
-                }
-            }
-
-            if (success) {
-                event.tradeId = trade.id;
-                event.runId = fromRunId;
-                success = this.resolveRecoveryUid(trade, event) && this.insertEvent(event);
-            }
+        bool insert = false;
+        bool success = EaTradeEventWriter<H1EaTradeEntity, H1EaTradeEventEntity, H1EaTradeDao, H1EaTradeEventDao>::prepare(
+            this.getHandle(), fromRunId, fromTrade.contextKey, trade, event, insert);
+        if (success && insert) {
+            success = this.resolveRecoveryUid(trade, event) && this.insertEvent(event);
         }
 
         if (!this.complete(success, "TRADE_EVENT_ATOMIC_SAVE_FAILED")) {
@@ -525,57 +484,13 @@ public:
      * 列名の後の長さは型とSQLリテラルを合わせたUTF-8バイト数とする。
      */
     bool loadPendingRaw(const long fromTradeId, string &fromText) {
-        fromText = "";
-
-        if (fromTradeId <= 0) {
-            return this.fail("PENDING_RAW_TRADE_ID_INVALID");
+        string failure;
+        if (!EaRecoveryReader::loadPendingRaw(this.getHandle(), "h1_ea_trades", H1EaTradeDao::pendingRawColumns(),
+                "pending_stop_loss_h1_bar_time", "H1_EA_PENDING_RAW_V1",
+                fromTradeId, fromText, failure)) {
+            return this.fail(failure);
         }
 
-        int request = DatabasePrepare(this.getHandle(),
-            "SELECT " + H1EaTradeDao::pendingRawColumns()
-            + " FROM h1_ea_trades WHERE id=" + IntegerToString(fromTradeId));
-        if (request == INVALID_HANDLE) {
-            return this.fail("PENDING_RAW_READ_FAILED");
-        }
-
-        if (!DatabaseRead(request)) {
-            DatabaseFinalize(request);
-            return this.fail("PENDING_RAW_READ_FAILED");
-        }
-
-        string columns[] = {
-            "pending_stop_loss_kind", "pending_stop_loss_h1_bar_time", "pending_stop_loss",
-            "pending_stop_loss_pivot_time", "pending_stop_loss_pivot_rate",
-            "pending_stop_loss_latest_time", "pending_stop_loss_action_uid"
-        };
-        string canonical = "H1_EA_PENDING_RAW_V1";
-        bool success = true;
-        for (int i = 0; i < ArraySize(columns); i++) {
-            string actualType = "";
-            string actualValue = "";
-            if (!DatabaseColumnText(request, i * 2, actualType)
-                    || !DatabaseColumnText(request, i * 2 + 1, actualValue)) {
-                success = false;
-                break;
-            }
-
-            string value = actualType + ":" + actualValue;
-            uchar bytes[];
-            int size = StringToCharArray(value, bytes, 0, WHOLE_ARRAY, CP_UTF8);
-            if (size < 1) {
-                success = false;
-                break;
-            }
-
-            canonical += "|" + columns[i] + "#" + IntegerToString(size - 1) + "=" + value;
-        }
-
-        DatabaseFinalize(request);
-        if (!success) {
-            return this.fail("PENDING_RAW_READ_FAILED");
-        }
-
-        fromText = canonical;
         this.lastError = "";
 
         return true;
@@ -643,51 +558,8 @@ public:
      */
     bool loadSignalCounts(const string fromContext, long &fromTimes[],
             string &fromSides[], int &fromCounts[]) {
-        ArrayResize(fromTimes, 0);
-        ArrayResize(fromSides, 0);
-        ArrayResize(fromCounts, 0);
-
-        int request = DatabasePrepare(this.getHandle(),
-            "SELECT signal_reference_time,signal_side,MAX(signal_count) FROM h1_ea_decisions"
-            + " WHERE context_key=" + H1EaSql::text(fromContext)
-            + " AND is_judge_matched=1 GROUP BY signal_reference_time,signal_side"
-            + " ORDER BY signal_reference_time,signal_side");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool success = true;
-        int count = 0;
-        while (true) {
-            ResetLastError();
-            if (!DatabaseRead(request)) {
-                success = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
-                break;
-            }
-
-            long referenceTime = 0;
-            long signalCount = 0;
-            string side = "";
-            if (!DatabaseColumnLong(request, 0, referenceTime)
-                    || !DatabaseColumnText(request, 1, side)
-                    || !DatabaseColumnLong(request, 2, signalCount)
-                    || signalCount < 1 || signalCount > INT_MAX
-                    || ArrayResize(fromTimes, count + 1) < 0
-                    || ArrayResize(fromSides, count + 1) < 0
-                    || ArrayResize(fromCounts, count + 1) < 0) {
-                success = false;
-                break;
-            }
-
-            fromTimes[count] = referenceTime;
-            fromSides[count] = side;
-            fromCounts[count] = (int)signalCount;
-            count++;
-        }
-
-        DatabaseFinalize(request);
-
-        return success;
+        return EaRecoveryReader::loadSignalCounts(this.getHandle(), "h1_ea_decisions",
+            fromContext, fromTimes, fromSides, fromCounts);
     }
 
     /**
@@ -742,8 +614,9 @@ private:
      * 書込みtransactionを開始する。
      */
     bool begin() {
-        if (!H1EaSql::execute(this.getHandle(), "BEGIN IMMEDIATE")) {
-            return this.fail("TRANSACTION_BEGIN_FAILED");
+        string failure;
+        if (!EaTransactionManager::begin(this.getHandle(), failure)) {
+            return this.fail(failure);
         }
 
         return true;
@@ -800,24 +673,11 @@ private:
      */
     bool beginClosedDealAudit(const long fromRunId, const long fromTradeId,
             H1EaRunEntity &fromRun, H1EaTradeEntity &fromTrade) {
-        if (fromRunId <= 0 || fromTradeId <= 0) {
-            return this.fail("CLOSED_DEAL_AUDIT_ID_INVALID");
-        }
-
-        bool found = false;
-        if (!H1EaRunDao::load(this.getHandle(), "id=" + IntegerToString(fromRunId),
-                fromRun, found) || !found) {
-            return this.fail("CLOSED_DEAL_AUDIT_RUN_READ_FAILED");
-        }
-
-        if (!this.beginOwned(fromRunId, false, fromRun.contextKey)) {
-            return false;
-        }
-
-        if (!H1EaTradeDao::load(this.getHandle(), "id=" + IntegerToString(fromTradeId),
-                fromTrade, found) || !found || fromTrade.contextKey != fromRun.contextKey
-                || fromTrade.status != "CLOSED") {
-            return this.complete(false, "CLOSED_DEAL_AUDIT_TRADE_SCOPE_INVALID");
+        string failure;
+        if (!EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::beginClosedDealAudit(
+                this.getHandle(), "h1_ea_runs",
+                fromRunId, fromTradeId, fromRun, fromTrade, failure)) {
+            return this.fail(failure);
         }
 
         return true;
@@ -828,38 +688,11 @@ private:
      */
     bool beginOwned(const long fromRunId, const bool fromRequireLease,
             const string fromContext) {
-        if (!this.begin()) {
-            return false;
-        }
-
-        H1EaRunEntity run;
-        bool found = false;
-        if (!H1EaRunDao::load(this.getHandle(),
-                "id=" + IntegerToString(fromRunId), run, found)) {
-            return this.complete(false, "RUN_SCOPE_READ_FAILED");
-        }
-
-        bool success = found && run.contextKey == fromContext;
-        if (success) {
-            long successors = 0;
-            if (!H1EaSql::scalar(this.getHandle(),
-                    "SELECT COUNT(*) FROM h1_ea_runs WHERE context_key="
-                    + H1EaSql::text(fromContext) + " AND id>" + IntegerToString(fromRunId), successors)) {
-                return this.complete(false, "RUN_SUCCESSOR_READ_FAILED");
-            }
-
-            if (successors > 0) {
-                H1EaSql::execute(this.getHandle(), "ROLLBACK");
-                return this.fail("SNAPSHOT_OWNER_SUPERSEDED");
-            }
-        }
-
-        if (success && fromRequireLease) {
-            success = run.status == "RUNNING" && run.leaseExpiresAt > (long)TimeLocal();
-        }
-        if (!success) {
-            H1EaSql::execute(this.getHandle(), "ROLLBACK");
-            return this.fail("RUN_SCOPE_OR_LEASE_LOST");
+        string failure;
+        if (!EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::beginOwned(
+                this.getHandle(), "h1_ea_runs",
+                fromRunId, fromRequireLease, fromContext, failure)) {
+            return this.fail(failure);
         }
 
         return true;
@@ -921,15 +754,14 @@ private:
      * commit失敗を含む途中失敗を必ずrollbackする。
      */
     bool complete(const bool fromSuccess, const string fromReason) {
-        if (fromSuccess && H1EaSql::execute(this.getHandle(), "COMMIT")) {
-            this.lastError = "";
-            return true;
+        string failure;
+        if (!EaTransactionManager::complete(this.getHandle(), fromSuccess, fromReason, failure)) {
+            return this.fail(failure);
         }
 
-        int errorCode = GetLastError();
-        H1EaSql::execute(this.getHandle(), "ROLLBACK");
+        this.lastError = "";
 
-        return this.fail(fromReason + " error=" + IntegerToString(errorCode));
+        return true;
     }
 
     /**

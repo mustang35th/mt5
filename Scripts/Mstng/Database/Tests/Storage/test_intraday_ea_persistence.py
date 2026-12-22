@@ -66,15 +66,57 @@ class IntradayEaPersistenceTest(unittest.TestCase):
         self.assertEqual(offsets, sorted(offsets))
         self.assertEqual(owned.count("EaTransactionManager::rollback("), 2)
         audit = method(guard, "beginClosedDealAudit")
-        self.assertLess(audit.index("::beginOwned(fromHandle, fromRunId, false,"), audit.index("EaTradeDao<Profile>::load"))
+        self.assertLess(audit.index("::beginOwned(fromHandle, fromRuns,"), audit.index("TradeDao::load"))
         self.assertIn("fromTrade.contextKey != fromRun.contextKey", audit)
         self.assertIn('fromTrade.status != "CLOSED"', audit)
         for period in SCHEMA_HASH:
             service = configured(period, "PersistenceService")
             for action in ("beginOwned", "beginClosedDealAudit"):
-                self.assertIn("EaRunOwnershipGuard<Profile, RunEntity>::" + action, method(service, action))
+                self.assertIn("EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::" + action, method(service, action))
             self.assertIn("this.beginOwned(fromRunId, true,", method(service, "saveEntry"))
             self.assertIn("this.beginOwned(fromRunId, fromRequireLease,", method(service, "saveTradeEvent"))
+
+    def test_restore_and_lease_mapping_across_periods(self):
+        reader = (COMMON / "EaRecoveryReader.mqh").read_text(encoding="utf-8-sig")
+        pending = method(reader, "loadPendingRaw")
+        self.assertIn('"pending_stop_loss_kind", fromBarColumn, "pending_stop_loss"', pending)
+        self.assertIn("IntegerToString(size - 1)", pending)
+        self.assertIn("CP_UTF8", pending)
+        counts = method(reader, "loadSignalCounts")
+        self.assertIn("GROUP BY signal_reference_time,signal_side", counts)
+        self.assertIn("signalCount < 1 || signalCount > INT_MAX", counts)
+        for period in ("M5", "M15", "H1"):
+            if period == "H1":
+                service = (ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh").read_text(encoding="utf-8-sig")
+                bar = "pending_stop_loss_h1_bar_time"
+                self.assertIn("H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao", service)
+            else:
+                service = configured(period, "PersistenceService")
+                bar = "pending_stop_loss_bar_time"
+            prefix = period.lower() + "_ea_"
+            for name, table in (("loadSignalCounts", "decisions"), ("loadPendingRaw", "trades"),
+                                ("hasLease", "runs"), ("beginOwned", "runs"), ("beginClosedDealAudit", "runs")):
+                self.assertIn('"' + prefix + table + '"', method(service, name))
+            self.assertIn('"' + bar + '"', method(service, "loadPendingRaw"))
+            self.assertIn("EaTransactionManager::begin(", method(service, "begin"))
+            self.assertIn("EaTransactionManager::complete(", method(service, "complete"))
+
+    def test_event_write_guards_and_publication_order(self):
+        writer = (COMMON / "EaTradeEventWriter.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn('fromReplayQueuedRequest && fromType != "ENTRY_REQUEST"', method(writer, "permits"))
+        prepare = method(writer, "prepare")
+        for token in ('existingEvent.tradeId != fromTrade.id', 'fromTrade.contextKey != fromContext',
+                      'fromTrade.origin != "RECOVERED"', 'previous.contextKey != fromTrade.contextKey',
+                      'previous.status == "CLOSED" && fromTrade.status != "CLOSED"'):
+            self.assertIn(token, prepare)
+        self.assertLess(prepare.index("fromEvent = existingEvent;"), prepare.index("TradeDao::update("))
+        for path in (COMMON / "EaPersistenceService.mqh", ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh"):
+            save = method(path.read_text(encoding="utf-8-sig"), "saveTradeEvent")
+            steps = ["::permits(", "this.beginOwned(", "this.resolveRecoveryUid(", "::prepare(",
+                     "if (success && insert)", "this.insertEvent(event)", "this.complete(success,",
+                     "fromTrade = trade;", "fromEvent = event;"]
+            offsets = [save.index(step) for step in steps]
+            self.assertEqual(offsets, sorted(offsets))
 
     def test_v1_schema_and_strict_sqlite_comparison(self):
         for period, digest in SCHEMA_HASH.items():

@@ -7,20 +7,42 @@
 #ifndef MSTNGEACOMMON_PERSISTENCE_EARUNOWNERSHIPGUARD_MQH
 #define MSTNGEACOMMON_PERSISTENCE_EARUNOWNERSHIPGUARD_MQH
 
-#include <MstngEaCommon\Persistence\EaRunDao.mqh>
-#include <MstngEaCommon\Persistence\EaTradeDao.mqh>
+#include <MstngEaCommon\Persistence\EaSql.mqh>
 #include <MstngEaCommon\Persistence\EaTransactionManager.mqh>
 
 /**
- * M5・M15の書込開始時に、Runの所有権・後続Run・取引の範囲を確認する。
+ * M5・M15・H1の書込開始時に、Runの所有権・後続Run・取引の範囲を確認する。
  */
-template<typename Profile, typename RunEntity>
+template<typename RunEntity, typename RunDao, typename TradeEntity, typename TradeDao>
 class EaRunOwnershipGuard {
 public:
     /**
+     * Runの稼働状態と期限を、呼出元の基準時刻で確認する。
+     */
+    static bool hasLease(const int fromHandle, const string fromRuns, const long fromRunId,
+            const datetime fromNow, string &fromFailure) {
+        long count = 0;
+        if (!EaSql::scalar(fromHandle,
+            "SELECT COUNT(*) FROM " + fromRuns + " WHERE id=" + IntegerToString(fromRunId)
+            + " AND status='RUNNING' AND lease_expires_at>" + IntegerToString((long)fromNow),
+            count)) {
+            fromFailure = "LEASE_READ_FAILED";
+            return false;
+        }
+
+        if (count != 1) {
+            fromFailure = "LEASE_NOT_OWNED";
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * 同じtransactionでRunのscopeと必要なLeaseを確認する。
      */
-    static bool beginOwned(const int fromHandle, const long fromRunId, const bool fromRequireLease,
+    static bool beginOwned(const int fromHandle, const string fromRuns,
+            const long fromRunId, const bool fromRequireLease,
             const string fromContext, string &fromFailure) {
         if (!EaTransactionManager::begin(fromHandle, fromFailure)) {
             return false;
@@ -28,7 +50,7 @@ public:
 
         RunEntity run;
         bool found = false;
-        if (!EaRunDao<Profile, RunEntity>::load(fromHandle,
+        if (!RunDao::load(fromHandle,
                 "id=" + IntegerToString(fromRunId), run, found)) {
             return EaTransactionManager::complete(fromHandle, false, "RUN_SCOPE_READ_FAILED", fromFailure);
         }
@@ -37,7 +59,7 @@ public:
         if (success) {
             long successors = 0;
             if (!EaSql::scalar(fromHandle,
-                    "SELECT COUNT(*) FROM " + Profile::runs() + " WHERE context_key="
+                    "SELECT COUNT(*) FROM " + fromRuns + " WHERE context_key="
                     + EaSql::text(fromContext) + " AND id>" + IntegerToString(fromRunId), successors)) {
                 return EaTransactionManager::complete(fromHandle, false, "RUN_SUCCESSOR_READ_FAILED", fromFailure);
             }
@@ -65,26 +87,28 @@ public:
      * 後発Runの所有権を維持し、同contextのCLOSEDをtransaction内で読み直す。
      * Testerの別Runやactive Tradeを過去約定の補完対象にしない。
      */
-    static bool beginClosedDealAudit(const int fromHandle, const long fromRunId, const long fromTradeId,
-            RunEntity &fromRun, EaTradeState &fromTrade, string &fromFailure) {
+    static bool beginClosedDealAudit(const int fromHandle, const string fromRuns,
+            const long fromRunId, const long fromTradeId,
+            RunEntity &fromRun, TradeEntity &fromTrade, string &fromFailure) {
         if (fromRunId <= 0 || fromTradeId <= 0) {
             fromFailure = "CLOSED_DEAL_AUDIT_ID_INVALID";
             return false;
         }
 
         bool found = false;
-        if (!EaRunDao<Profile, RunEntity>::load(fromHandle, "id=" + IntegerToString(fromRunId),
+        if (!RunDao::load(fromHandle, "id=" + IntegerToString(fromRunId),
                 fromRun, found) || !found) {
             fromFailure = "CLOSED_DEAL_AUDIT_RUN_READ_FAILED";
             return false;
         }
 
-        if (!EaRunOwnershipGuard<Profile, RunEntity>::beginOwned(fromHandle, fromRunId, false,
+        if (!EaRunOwnershipGuard<RunEntity, RunDao, TradeEntity, TradeDao>::beginOwned(fromHandle, fromRuns,
+                fromRunId, false,
                 fromRun.contextKey, fromFailure)) {
             return false;
         }
 
-        if (!EaTradeDao<Profile>::load(fromHandle, "id=" + IntegerToString(fromTradeId),
+        if (!TradeDao::load(fromHandle, "id=" + IntegerToString(fromTradeId),
                 fromTrade, found) || !found || fromTrade.contextKey != fromRun.contextKey
                 || fromTrade.status != "CLOSED") {
             return EaTransactionManager::complete(fromHandle, false, "CLOSED_DEAL_AUDIT_TRADE_SCOPE_INVALID", fromFailure);

@@ -9,7 +9,9 @@
 
 #include <Mstng\Log\Logger.mqh>
 #include <MstngEaCommon\Persistence\EaDatabaseContext.mqh>
+#include <MstngEaCommon\Persistence\EaRecoveryReader.mqh>
 #include <MstngEaCommon\Persistence\EaRunOwnershipGuard.mqh>
+#include <MstngEaCommon\Persistence\EaTradeEventWriter.mqh>
 #include <MstngEaCommon\Persistence\EaTransactionManager.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\IEaTradeStore.mqh>
@@ -149,16 +151,10 @@ public:
      * 指定Runが現在もLeaseを所有しているかDBで確認する。
      */
     virtual bool hasLease(const long fromRunId, const datetime fromNow) {
-        long count = 0;
-        if (!EaSql::scalar(this.getHandle(),
-            "SELECT COUNT(*) FROM " + Profile::runs() + " WHERE id=" + IntegerToString(fromRunId)
-            + " AND status='RUNNING' AND lease_expires_at>" + IntegerToString((long)fromNow),
-            count)) {
-            return this.fail("LEASE_READ_FAILED");
-        }
-
-        if (count != 1) {
-            return this.fail("LEASE_NOT_OWNED");
+        string failure;
+        if (!EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::hasLease(
+                this.getHandle(), Profile::runs(), fromRunId, fromNow, failure)) {
+            return this.fail(failure);
         }
 
         this.lastError = "";
@@ -267,12 +263,9 @@ public:
     virtual bool saveTradeEvent(const long fromRunId, EaTradeState &fromTrade,
             EaTradeEvent &fromEvent, const bool fromRequireLease = true,
             const bool fromReplayQueuedRequest = false) {
-        if (!fromRequireLease && (fromEvent.eventType == "ENTRY_REQUEST"
-                || fromEvent.eventType == "SL_MODIFY_REQUEST"
-                || fromEvent.eventType == "EXIT_REQUEST")) {
-            if (!fromReplayQueuedRequest || fromEvent.eventType == "ENTRY_REQUEST") {
-                return this.fail("REQUEST_REQUIRES_LEASE");
-            }
+        if (!EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::permits(
+                fromEvent.eventType, fromRequireLease, fromReplayQueuedRequest)) {
+            return this.fail("REQUEST_REQUIRES_LEASE");
         }
 
         if (!this.beginOwned(fromRunId, fromRequireLease, fromTrade.contextKey)) {
@@ -281,50 +274,15 @@ public:
 
         EaTradeState trade = fromTrade;
         EaTradeEvent event = fromEvent;
-        EaTradeEvent existingEvent;
         if (trade.id > 0 && !this.resolveRecoveryUid(trade, event)) {
             return this.complete(false, "RECOVERY_UID_RESOLUTION_FAILED");
         }
 
-        bool found = false;
-        bool success = EaTradeEventDao<Profile>::load(this.getHandle(),
-            "event_uid=" + EaSql::text(event.eventUid), existingEvent, found);
-        if (success && found) {
-            bool tradeFound = false;
-            success = (trade.id == 0 || existingEvent.tradeId == trade.id)
-                && EaTradeDao<Profile>::load(this.getHandle(),
-                    "id=" + IntegerToString(existingEvent.tradeId), trade, tradeFound)
-                && tradeFound && trade.contextKey == fromTrade.contextKey;
-            if (success) {
-                event = existingEvent;
-            }
-        } else if (success) {
-            if (trade.id == 0) {
-                if (trade.origin != "RECOVERED") {
-                    success = false;
-                } else {
-                    trade.createdRunId = fromRunId;
-                    success = EaTradeDao<Profile>::insert(this.getHandle(), trade);
-                }
-            } else {
-                EaTradeState previous;
-                bool tradeFound = false;
-                success = EaTradeDao<Profile>::load(this.getHandle(),
-                    "id=" + IntegerToString(trade.id), previous, tradeFound)
-                    && tradeFound && previous.contextKey == trade.contextKey;
-                if (success && previous.status == "CLOSED" && trade.status != "CLOSED") {
-                    success = false;
-                }
-                if (success) {
-                    success = EaTradeDao<Profile>::update(this.getHandle(), trade);
-                }
-            }
-
-            if (success) {
-                event.tradeId = trade.id;
-                event.runId = fromRunId;
-                success = this.resolveRecoveryUid(trade, event) && this.insertEvent(event);
-            }
+        bool insert = false;
+        bool success = EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::prepare(
+            this.getHandle(), fromRunId, fromTrade.contextKey, trade, event, insert);
+        if (success && insert) {
+            success = this.resolveRecoveryUid(trade, event) && this.insertEvent(event);
         }
 
         if (!this.complete(success, "TRADE_EVENT_ATOMIC_SAVE_FAILED")) {
@@ -499,57 +457,13 @@ public:
      * 列名の後の長さは型とSQLリテラルを合わせたUTF-8バイト数とする。
      */
     virtual bool loadPendingRaw(const long fromTradeId, string &fromText) {
-        fromText = "";
-
-        if (fromTradeId <= 0) {
-            return this.fail("PENDING_RAW_TRADE_ID_INVALID");
+        string failure;
+        if (!EaRecoveryReader::loadPendingRaw(this.getHandle(), Profile::trades(), EaTradeDao<Profile>::pendingRawColumns(),
+                "pending_stop_loss_bar_time", Profile::label() + "_EA_PENDING_RAW_V1",
+                fromTradeId, fromText, failure)) {
+            return this.fail(failure);
         }
 
-        int request = DatabasePrepare(this.getHandle(),
-            "SELECT " + EaTradeDao<Profile>::pendingRawColumns()
-            + " FROM " + Profile::trades() + " WHERE id=" + IntegerToString(fromTradeId));
-        if (request == INVALID_HANDLE) {
-            return this.fail("PENDING_RAW_READ_FAILED");
-        }
-
-        if (!DatabaseRead(request)) {
-            DatabaseFinalize(request);
-            return this.fail("PENDING_RAW_READ_FAILED");
-        }
-
-        string columns[] = {
-            "pending_stop_loss_kind", "pending_stop_loss_bar_time", "pending_stop_loss",
-            "pending_stop_loss_pivot_time", "pending_stop_loss_pivot_rate",
-            "pending_stop_loss_latest_time", "pending_stop_loss_action_uid"
-        };
-        string canonical = Profile::label() + "_EA_PENDING_RAW_V1";
-        bool success = true;
-        for (int i = 0; i < ArraySize(columns); i++) {
-            string actualType = "";
-            string actualValue = "";
-            if (!DatabaseColumnText(request, i * 2, actualType)
-                    || !DatabaseColumnText(request, i * 2 + 1, actualValue)) {
-                success = false;
-                break;
-            }
-
-            string value = actualType + ":" + actualValue;
-            uchar bytes[];
-            int size = StringToCharArray(value, bytes, 0, WHOLE_ARRAY, CP_UTF8);
-            if (size < 1) {
-                success = false;
-                break;
-            }
-
-            canonical += "|" + columns[i] + "#" + IntegerToString(size - 1) + "=" + value;
-        }
-
-        DatabaseFinalize(request);
-        if (!success) {
-            return this.fail("PENDING_RAW_READ_FAILED");
-        }
-
-        fromText = canonical;
         this.lastError = "";
 
         return true;
@@ -617,51 +531,8 @@ public:
      */
     bool loadSignalCounts(const string fromContext, long &fromTimes[],
             string &fromSides[], int &fromCounts[]) {
-        ArrayResize(fromTimes, 0);
-        ArrayResize(fromSides, 0);
-        ArrayResize(fromCounts, 0);
-
-        int request = DatabasePrepare(this.getHandle(),
-            "SELECT signal_reference_time,signal_side,MAX(signal_count) FROM " + Profile::decisions()
-            + " WHERE context_key=" + EaSql::text(fromContext)
-            + " AND is_judge_matched=1 GROUP BY signal_reference_time,signal_side"
-            + " ORDER BY signal_reference_time,signal_side");
-        if (request == INVALID_HANDLE) {
-            return false;
-        }
-
-        bool success = true;
-        int count = 0;
-        while (true) {
-            ResetLastError();
-            if (!DatabaseRead(request)) {
-                success = GetLastError() == ERR_DATABASE_NO_MORE_DATA;
-                break;
-            }
-
-            long referenceTime = 0;
-            long signalCount = 0;
-            string side = "";
-            if (!DatabaseColumnLong(request, 0, referenceTime)
-                    || !DatabaseColumnText(request, 1, side)
-                    || !DatabaseColumnLong(request, 2, signalCount)
-                    || signalCount < 1 || signalCount > INT_MAX
-                    || ArrayResize(fromTimes, count + 1) < 0
-                    || ArrayResize(fromSides, count + 1) < 0
-                    || ArrayResize(fromCounts, count + 1) < 0) {
-                success = false;
-                break;
-            }
-
-            fromTimes[count] = referenceTime;
-            fromSides[count] = side;
-            fromCounts[count] = (int)signalCount;
-            count++;
-        }
-
-        DatabaseFinalize(request);
-
-        return success;
+        return EaRecoveryReader::loadSignalCounts(this.getHandle(), Profile::decisions(),
+            fromContext, fromTimes, fromSides, fromCounts);
     }
 
     /**
@@ -788,7 +659,8 @@ private:
     bool beginClosedDealAudit(const long fromRunId, const long fromTradeId,
             RunEntity &fromRun, EaTradeState &fromTrade) {
         string failure;
-        if (!EaRunOwnershipGuard<Profile, RunEntity>::beginClosedDealAudit(this.getHandle(),
+        if (!EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::beginClosedDealAudit(
+                this.getHandle(), Profile::runs(),
                 fromRunId, fromTradeId, fromRun, fromTrade, failure)) {
             return this.fail(failure);
         }
@@ -802,7 +674,8 @@ private:
     bool beginOwned(const long fromRunId, const bool fromRequireLease,
             const string fromContext) {
         string failure;
-        if (!EaRunOwnershipGuard<Profile, RunEntity>::beginOwned(this.getHandle(),
+        if (!EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::beginOwned(
+                this.getHandle(), Profile::runs(),
                 fromRunId, fromRequireLease, fromContext, failure)) {
             return this.fail(failure);
         }

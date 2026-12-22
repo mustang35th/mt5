@@ -522,7 +522,11 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertIn("status='CLOSED'", raw)
         self.assertIn('" AND position_identifier=" + H1EaSql::text(fromPositionIdentifier)', raw)
         begin = WIRING.method(self.persistence, "beginClosedDealAudit")
-        self.assertIn("this.beginOwned(fromRunId, false, fromRun.contextKey)", begin)
+        self.assertIn("H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::beginClosedDealAudit(", begin)
+        guard = ROOT / "Include/MstngEaCommon/Persistence/EaRunOwnershipGuard.mqh"
+        begin = WIRING.method(guard.read_text(encoding="utf-8-sig"), "beginClosedDealAudit")
+        self.assertIn("fromRunId, false,", begin)
+        self.assertIn("fromRun.contextKey, fromFailure", begin)
         self.assertIn("fromTrade.contextKey != fromRun.contextKey", begin)
         self.assertIn('fromTrade.status != "CLOSED"', begin)
 
