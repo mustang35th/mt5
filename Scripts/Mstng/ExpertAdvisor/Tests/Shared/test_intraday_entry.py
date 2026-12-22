@@ -19,8 +19,9 @@ class IntradayEntryTests(unittest.TestCase):
                 source = path.read_text(encoding="utf-8-sig")
                 self.assertIn(f"{period}EaConfig::getProgramVersion(), {period}EaConfig::getStrategyVersion()",
                               method(source, "initialize"))
-                restore = method(source, "connectAndRestore")
-                self.assertIn(f"entryController.restore(this.persistence, this.config, PERIOD_{period},", restore)
+                self.assertIn(f"this.initializePersistenceState(PERIOD_{period});", method(source, f"{period}EaController"))
+                restore = method(runtime("PersistenceLifecycle"), "connectAndRestore")
+                self.assertIn("entryController.restore(this.persistence, this.config, this.timeFrame,", restore)
                 entry = method(source, "evaluateEntry")
                 self.assertIn(f"this.auditStateLost, storageReady, {buffer}", entry)
                 self.assertIn("!this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0", entry)

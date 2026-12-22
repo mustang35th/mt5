@@ -33,7 +33,8 @@ class EaDecisionTest(unittest.TestCase):
                 self.assertLess(enqueue.index('fromDecision.decision = "SKIP"'), enqueue.index("::seal("))
                 self.assertLess(enqueue.index("::seal("), enqueue.index("EaDecisionQueue::append("))
                 self.assertIn("AUDIT_STATE_LOST QUEUE_OVERFLOW", enqueue)
-                flush = method(controller, "flushDecisions")
+                owner = controller if period == "H1" else runtime("PersistenceLifecycle")
+                flush = method(owner, "flushDecisions")
                 self.assertLess(flush.index("!this.databaseReady || this.leaseLost || this.run.id <= 0"),
                                 flush.index("EaDecisionQueue::flush("))
                 self.assertIn("this.databaseReady = false;", flush)

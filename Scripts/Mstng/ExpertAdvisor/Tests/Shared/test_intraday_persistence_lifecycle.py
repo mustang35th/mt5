@@ -1,0 +1,155 @@
+"""Exercise M5/M15 persistence control flow using simulated clocks, DB and execution."""
+
+from pathlib import Path
+import sys
+import unittest
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Shared.test_ea_runtime import ROOT, method, run_csharp, runtime
+
+
+class IntradayPersistenceTests(unittest.TestCase):
+    def test_recovery_origin_and_shutdown_order(self):
+        for period in ("M5", "M15"):
+            with self.subTest(period=period):
+                path = ROOT / "Include" / f"Mstng{period}Ea" / f"{period}EaController.mqh"
+                controller = path.read_text(encoding="utf-8-sig")
+                init = method(controller, "initialize")
+                origin = "this.recoveryStartedAt = TimeLocal();"
+                if period == "M5":
+                    self.assertLess(init.index("if (this.deferredWarmup)"), init.index(origin))
+                    self.assertIn("!this.deferredWarmup && !this.connectAndRestore()", init)
+                    activation = method(controller, "continueDeferredWarmup")
+                    order = ["this.deferredWarmup = false;", origin, "this.run.startedAt = this.recoveryStartedAt;",
+                             "this.nextMaintenanceTick = 0;"]
+                    positions = [activation.index(step) for step in order]
+                    self.assertEqual(positions, sorted(positions))
+                else:
+                    self.assertLess(init.index("this.instanceLock.acquire("), init.index(origin))
+                    self.assertLess(init.index(origin), init.index("EaRunMapper::initialize("))
+                self.assertLess(init.index(origin), init.index("this.connectAndRestore()"))
+                shutdown = method(controller, "shutdown")
+                order = ["this.eventTimer.reset()", "if (this.started)", "this.finishPersistence(fromReason)",
+                         "this.started = false", "this.closePersistence()", "this.strategy.destroy()",
+                         "this.instanceLock.release()"]
+                positions = [shutdown.index(step) for step in order]
+                self.assertEqual(positions, sorted(positions))
+                self.assertEqual(" runId=" in shutdown, period == "M5")
+
+    def test_retries_lease_loss_and_audit_drain(self):
+        lifecycle = runtime("PersistenceLifecycle")
+        source = r"""
+using System;
+public class Fixture {
+    const int REASON_INITFAILED=8;
+    bool databaseReady,executorInitialized,executorRestored,auditStateLost,leaseLost;
+    long recoveryStartedAt,clock;
+    ulong ticks,nextMaintenanceTick;
+    int timeFrame;
+    string controllerName,events="",lastLog="";
+    int[] decisionQueue=new int[0];
+    bool canOpen=true,owned=true,canRestore=true,canHeartbeat=true,pendingAudit,failFirstFlush;
+    int opens,starts,beats,flushes;
+    long authority;
+    string status,errorText;
+    class Run { public long id=0,heartbeatAt=0,leaseExpiresAt=0; public string runUid="uid"; }
+    class Config {
+        public string symbolName="USDJPY",contextKey="ctx",databaseFileName="test";
+        public int magicNumber=1; public double pipSize=0.01,tickSize=0.001;
+    }
+    Run run=new Run();
+    Config config=new Config();
+    Fixture persistence,executor,entryController,instanceLock,logger,tradePolicy;
+    class EaTradeProfile {}
+    static class PolicyType {public static void profile(EaTradeProfile profile){}}
+    static class TimeUtil {public static string convertTimeFrameToString(int frame){return "M"+frame;}}
+    public Fixture(){
+        persistence=executor=entryController=instanceLock=logger=tradePolicy=this;
+        initializePersistenceState(5);recoveryStartedAt=clock=100;
+    }
+    long TimeLocal(){return clock;}
+    ulong milliseconds(){return ticks;}
+    int ArraySize(int[] queue){return queue.Length;}
+    object GetPointer(object value){return value;}
+    bool isHeld(){return true;}
+    void error(string name,string text){lastLog=name+" "+text;}
+    string getLastError(){return owned?"TEMPORARY":"LEASE_NOT_OWNED";}
+    bool open(string name,bool first){opens++;Check(first==(run.id==0),"schema mode");return canOpen;}
+    bool acquireRun(Run value){value.id=1;value.heartbeatAt=clock;value.leaseExpiresAt=clock+60;return true;}
+    bool hasLease(long id,long now){return owned;}
+    bool heartbeat(Run value,long now){beats++;value.heartbeatAt=now;return canHeartbeat;}
+    bool restore(Fixture db,Config c,int period,bool lost){Check(period==5,"period");return true;}
+    bool initialize(params object[] args){starts++;return true;}
+    void setRequireCurrentQuote(bool enabled){Check(enabled,"current quote");}
+    bool loadCrossBlockedBar(string context,ref long bar){bar=97;return true;}
+    bool restoreFromDatabase(){return canRestore;}
+    void setBlockedEntryBar(long bar){Check(bar==97,"blocked bar");}
+    void setManagementAuthority(bool held,long expires){authority=expires;if(!held)events+="off ";}
+    bool flush(int[] queue,long id,Fixture db){events+="decisions ";return queue.Length==0;}
+    bool flushPendingEvents(){events+="events ";flushes++;return !(failFirstFlush && flushes==1);}
+    void reconcile(){events+="reconcile ";}
+    bool hasPendingDealAudit(){return pendingAudit;}
+    bool finishRun(long id,string state,string reason){events+="finish ";status=state;errorText=reason;return true;}
+    void close(){events+="close ";}
+    static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
+"""
+        for signature in (
+            "void initializePersistenceState(int fromPeriod)", "bool connectAndRestore()", "bool restoreExecutor()",
+            "void maintainPersistence()", "void updateManagementAuthority()", "void flushDecisions()",
+            "void finishPersistence(int fromReason)", "void closePersistence()",
+        ):
+            name = signature.split("(")[0].split()[1]
+            code = method(lifecycle, name).replace("datetime", "long").replace("EaClock::", "")
+            code = code.replace("EaDecisionQueue::", "").replace("::", ".")
+            code = code.replace("EaTradeProfile profile;", "var profile=new EaTradeProfile();")
+            code = code.replace("this.config.contextKey, blockedBar)", "this.config.contextKey, ref blockedBar)")
+            source += signature + "{" + code + "}\n"
+        source += r"""
+    public static void Execute(){
+        var f=new Fixture();
+        f.canOpen=false;f.clock=159;f.maintainPersistence();
+        Check(f.opens==1 && !f.leaseLost,"59 seconds");
+        f.clock=160;f.canOpen=true;f.ticks=5000;f.maintainPersistence();
+        Check(f.opens==1 && f.leaseLost && !f.connectAndRestore(),"deadline or permanent loss");
+        Check(f.lastLog=="M5EaController.connectAndRestore INITIAL_DB_RECOVERY_DEADLINE_EXPIRED","deadline log");
+
+        f=new Fixture();f.canRestore=false;f.maintainPersistence();
+        Check(f.executorInitialized && !f.executorRestored && !f.databaseReady,"partial restoration");
+        f.canRestore=true;f.ticks=4999;f.maintainPersistence();
+        Check(f.opens==1 && !f.databaseReady,"early retry");
+        f.ticks=5000;f.maintainPersistence();
+        Check(f.opens==2 && f.starts==1 && f.executorRestored && f.databaseReady && f.authority==160,"retry");
+        f.clock=109;f.maintainPersistence();Check(f.beats==0,"early heartbeat");
+        f.clock=110;f.canHeartbeat=false;f.maintainPersistence();
+        Check(f.beats==1 && !f.databaseReady && !f.leaseLost,"transient heartbeat");
+        f.ticks=10000;f.maintainPersistence();
+        Check(f.databaseReady && f.starts==1 && f.opens==3,"reconnected");
+        f.clock=120;f.owned=false;f.maintainPersistence();
+        Check(f.leaseLost && f.authority==0 && !f.databaseReady,"revoked");
+        f.owned=true;f.ticks=15000;f.maintainPersistence();
+        Check(f.opens==3 && f.authority==0,"no reacquisition");
+        f=new Fixture();Check(f.connectAndRestore(),"initial");
+        f.clock=160;f.maintainPersistence();
+        Check(f.leaseLost && f.authority==0 && f.beats==0,"expired before heartbeat");
+
+        for(int i=0;i<5;i++){
+            f=new Fixture();Check(f.connectAndRestore(),"connect for shutdown");
+            f.events="";f.flushes=0;f.failFirstFlush=i==1;f.pendingAudit=i==2;
+            if(i==3)f.decisionQueue=new int[1];
+            f.finishPersistence(i==4?REASON_INITFAILED:0);f.closePersistence();
+            Check(f.events=="decisions events reconcile events off finish close ","shutdown order");
+            Check(!f.databaseReady && f.authority==0 && f.status==(i==0?"STOPPED":"FAILED"),"shutdown status");
+            if(i==1 || i==3)Check(f.errorText.StartsWith("AUDIT_STATE_LOST"),"audit loss");
+            if(i==2)Check(f.errorText.StartsWith("DEAL_AUDIT_PENDING"),"pending audit");
+            if(i==4)Check(f.errorText=="INITIALIZATION_FAILED","init failure");
+        }
+    }
+}
+"""
+        run_csharp(source, "[Fixture]::Execute()")
+
+
+if __name__ == "__main__":
+    unittest.main()

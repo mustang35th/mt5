@@ -11,12 +11,11 @@
 #include <MstngEaCommon\Runtime\EaDecisionAudit.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
-#include <MstngEaCommon\Runtime\EaEntryController.mqh>
 #include <MstngEaCommon\Runtime\EaEntrySafety.mqh>
 #include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
+#include <MstngEaCommon\Runtime\EaPersistenceLifecycle.mqh>
 #include <MstngEaCommon\Runtime\EaRunMapper.mqh>
-#include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaTrailController.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>
@@ -30,7 +29,8 @@
  * M15の判定と専用DBを、共通の回数管理・発注・復元へ接続する。
  * 判定の確定と保存を発注より先に行い、保護処理はEntryと独立して実行する。
  */
-class M15EaController {
+class M15EaController : public EaPersistenceLifecycle<M15EaConfig, M15EaOperationLogger, M15EaInstanceLock,
+        M15EaPersistenceService, M15EaRunEntity, M15EaDecisionEntity, M15EaTradePolicy> {
 public:
     /**
      * 発注権限のない未初期化状態を作る。
@@ -38,12 +38,7 @@ public:
     M15EaController() {
         this.initializationAttempted = false;
         this.started = false;
-        this.databaseReady = false;
-        this.executorInitialized = false;
-        this.auditStateLost = false;
-        this.leaseLost = false;
-        this.lockAcquiredAt = 0;
-        this.nextMaintenanceTick = 0;
+        this.initializePersistenceState(PERIOD_M15);
         this.nextEntryTick = 0;
         this.lastWarmupBar = 0;
     }
@@ -82,7 +77,7 @@ public:
             return false;
         }
 
-        this.lockAcquiredAt = TimeLocal();
+        this.recoveryStartedAt = TimeLocal();
 
         EaRunMapper::initialize(this.run, this.config,
             M15EaConfig::getProgramVersion(), M15EaConfig::getStrategyVersion());
@@ -189,42 +184,12 @@ public:
         this.eventTimer.reset();
 
         if (this.started) {
-            this.flushDecisions();
-            bool tradeQueueSaved = true;
-            if (this.executorInitialized) {
-                tradeQueueSaved = this.executor.flushPendingEvents();
-                this.executor.reconcile();
-                tradeQueueSaved = this.executor.flushPendingEvents() && tradeQueueSaved;
-                this.executor.setManagementAuthority(false, 0);
-            }
-
-            string status = "STOPPED";
-            string errorText = "";
-            if (fromReason == REASON_INITFAILED) {
-                status = "FAILED";
-                errorText = "INITIALIZATION_FAILED";
-            }
-            if (ArraySize(this.decisionQueue) > 0 || !tradeQueueSaved || this.auditStateLost) {
-                status = "FAILED";
-                errorText = "AUDIT_STATE_LOST: 未保存Decision/Eventを完全復元できません";
-            } else if (this.executorInitialized && this.executor.hasPendingDealAudit()) {
-                status = "FAILED";
-                errorText = "DEAL_AUDIT_PENDING: 同contextで約定履歴の再照合が必要です";
-            }
-
-            if (errorText != "") {
-                this.logger.error("M15EaController.shutdown", errorText);
-            }
-
-            if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, status, errorText)) {
-                this.logger.error("M15EaController.shutdown", "RUN_END_UNSAVED " + this.persistence.getLastError());
-            }
+            this.finishPersistence(fromReason);
             this.logger.info("M15EaController.shutdown", "STOP reason=" + IntegerToString(fromReason));
         }
 
         this.started = false;
-        this.databaseReady = false;
-        this.persistence.close();
+        this.closePersistence();
         this.strategy.destroy();
         this.instanceLock.release();
     }
@@ -239,24 +204,6 @@ private:
     /** Timer設定成功状態。 */
     EaEventTimer eventTimer;
 
-    /** DBとRunが使用可能な場合true。 */
-    bool databaseReady;
-
-    /** 共通実行部の接続完了状態。 */
-    bool executorInitialized;
-
-    /** 消費回数または監査情報の欠落がある場合true。 */
-    bool auditStateLost;
-
-    /** 一度失効した管理権は同Run内で復活させない。 */
-    bool leaseLost;
-
-    /** 排他取得時刻。初回DB復旧の期限に使う。 */
-    datetime lockAcquiredAt;
-
-    /** 次回DB再接続・保存の試行時刻。 */
-    ulong nextMaintenanceTick;
-
     /** LIVEの次回Entry評価時刻。 */
     ulong nextEntryTick;
 
@@ -266,154 +213,8 @@ private:
     /** 売買開始前に履歴を確認したM15バー。 */
     datetime lastWarmupBar;
 
-    /** M15専用の設定。 */
-    M15EaConfig config;
-
-    /** M15専用運用ログ。 */
-    M15EaOperationLogger logger;
-
-    /** M15同一scopeの排他ハンドル。 */
-    M15EaInstanceLock instanceLock;
-
-    /** M15専用DBと共通TradeStoreの接続。 */
-    M15EaPersistenceService persistence;
-
-    /** 今回のLease所有Run。 */
-    M15EaRunEntity run;
-
     /** M15の分析・既存戦略判定。 */
     M15EaStrategy strategy;
-
-    /** 時間足に依存しない発注・保護・復元。 */
-    EaTradeExecutor executor;
-
-    /** M15固有のトレイル・理由・識別子。 */
-    M15EaTradePolicy tradePolicy;
-
-    /** バーごとの分析・再試行・判定回数の管理。 */
-    EaEntryController<M15EaDecisionEntity> entryController;
-
-    /** 確定したSKIPの保存待ち。遅延発注に使わない。 */
-    M15EaDecisionEntity decisionQueue[];
-
-    /**
-     * 初回だけ回数・判定バー・取引を復元し、再接続でも再送しない。
-     */
-    bool connectAndRestore() {
-        if (this.leaseLost) {
-            return false;
-        }
-
-        if (this.run.id == 0 && TimeLocal() >= this.lockAcquiredAt + 60) {
-            this.leaseLost = true;
-            this.logger.error("M15EaController.connectAndRestore", "INITIAL_DB_RECOVERY_DEADLINE_EXPIRED");
-            return false;
-        }
-
-        if (!this.persistence.open(this.config.databaseFileName, this.run.id == 0)) {
-            return false;
-        }
-
-        if (this.run.id == 0 && !this.persistence.acquireRun(this.run)) {
-            if (this.persistence.getLastError() == "RUN_CONTEXT_ALREADY_ACTIVE") {
-                this.leaseLost = true;
-            }
-            return false;
-        }
-
-        if (!this.persistence.hasLease(this.run.id, TimeLocal())) {
-            if (this.persistence.getLastError() == "LEASE_NOT_OWNED") {
-                this.leaseLost = true;
-            }
-            return false;
-        }
-
-        if (!this.entryController.restore(this.persistence, this.config, PERIOD_M15, this.auditStateLost)) {
-            return false;
-        }
-
-        if (!this.executorInitialized) {
-            EaTradeProfile profile;
-            M15EaTradePolicy::profile(profile);
-            if (!this.executor.initialize(this.config.symbolName, this.config.magicNumber,
-                    this.config.pipSize, this.config.tickSize, this.run.id, this.run.runUid,
-                    this.config.contextKey, GetPointer(this.persistence), profile, GetPointer(this.tradePolicy))) {
-                return false;
-            }
-
-            this.executor.setRequireCurrentQuote(true);
-            this.executorInitialized = true;
-        }
-
-        datetime blockedBar = 0;
-        if (!this.persistence.loadCrossBlockedBar(this.config.contextKey, blockedBar)
-                || !this.executor.restoreFromDatabase()) {
-            return false;
-        }
-
-        this.executor.setBlockedEntryBar(blockedBar);
-        this.databaseReady = true;
-
-        this.updateManagementAuthority();
-        this.executor.flushPendingEvents();
-        this.executor.reconcile();
-
-        return true;
-    }
-
-    /**
-     * 10秒でLease更新、5秒でDB再接続・未保存監査の再試行を行う。
-     */
-    void maintainPersistence() {
-        datetime now = TimeLocal();
-        if (this.run.id > 0 && this.run.leaseExpiresAt <= now && !this.leaseLost) {
-            this.leaseLost = true;
-            this.logger.error("M15EaController.maintainPersistence", "LEASE_EXPIRED");
-        }
-
-        if (this.databaseReady && !this.leaseLost && now >= this.run.heartbeatAt + 10) {
-            if (!this.persistence.heartbeat(this.run, now)) {
-                if (!this.persistence.hasLease(this.run.id, now)
-                        && this.persistence.getLastError() == "LEASE_NOT_OWNED") {
-                    this.leaseLost = true;
-                }
-                this.databaseReady = false;
-                this.logger.error("M15EaController.maintainPersistence", "HEARTBEAT_FAILED");
-            }
-        }
-
-        this.updateManagementAuthority();
-
-        if (EaClock::milliseconds() < this.nextMaintenanceTick) {
-            return;
-        }
-
-        this.nextMaintenanceTick = EaClock::milliseconds() + 5000;
-        if (!this.databaseReady && !this.leaseLost) {
-            this.connectAndRestore();
-        }
-
-        if (this.databaseReady) {
-            this.flushDecisions();
-            if (this.executorInitialized) {
-                this.executor.flushPendingEvents();
-            }
-        }
-    }
-
-    /**
-     * OS排他と有効なLeaseの両方を共通処理へ渡す。
-     */
-    void updateManagementAuthority() {
-        if (this.executorInitialized) {
-            datetime expires = (datetime)this.run.leaseExpiresAt;
-            if (this.leaseLost) {
-                expires = 0;
-            }
-
-            this.executor.setManagementAuthority(this.instanceLock.isHeld(), expires);
-        }
-    }
 
     /**
      * 分析成功バーの初回だけJudgeを確定し、原子的保存成功後に送信する。
@@ -529,20 +330,6 @@ private:
         }
 
         this.logDecision(fromDecision);
-    }
-
-    /**
-     * Judgeを再評価せず、確定SKIPだけをFIFOで保存する。
-     */
-    void flushDecisions() {
-        if (!this.databaseReady || this.leaseLost || this.run.id <= 0) {
-            return;
-        }
-
-        if (!EaDecisionQueue::flush(this.decisionQueue, this.run.id, this.persistence)) {
-            this.databaseReady = false;
-            this.logger.error("M15EaController.flushDecisions", this.persistence.getLastError());
-        }
     }
 
     /**
