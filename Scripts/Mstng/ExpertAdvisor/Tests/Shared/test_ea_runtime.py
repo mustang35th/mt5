@@ -138,3 +138,75 @@ public class TimerFixture {
     }
 }'''
         run_csharp(source, "(New-Object TimerFixture).Run()")
+
+    def test_close_reconciliation_and_pending_action_order(self):
+        close = method(runtime("CloseReconciler"), "findUnrecordedClose")
+        checks = ["fromQueue.findExit(", "fromStore.loadEvent(", "fromStore.loadLatestTradeEvent(",
+                  "fromRequest.actionUid != fromExitUid", "fromExitUid = fromRequest.actionUid;",
+                  "OrdersTotal()", "EaRecoverySnapshotBuilder::selectTradeHistory(",
+                  "HistoryOrdersTotal()", "fromTrade.exitOrderTicket =", '"EXIT_RESULT"', "return true;"]
+        offsets = [close.index(item) for item in checks]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertIn("|| resultFound)", close)
+        self.assertEqual(close.count("== fromTrade.positionIdentifier"), 2)
+        core = runtime("TradeExecutor")
+        for name in ("TradeReconciler", "StopLossReconciler", "CloseReconciler"):
+            self.assertNotIn("OrderSend", runtime(name))
+        pending = method(core, "processPending")
+        self.assertLess(pending.index("!this.hasManagementAuthority()"), pending.index("this.cancelEntryRemainder()"))
+        self.assertLess(pending.index("this.processPendingClose("), pending.index("this.processPendingStopLoss("))
+        self.assertIn("this.cancelTurn = false;", method(core, "processPendingClose"))
+        self.assertIn("this.beginClose(", method(core, "processPendingStopLoss"))
+
+    def test_trade_recovery_and_stop_loss_application(self):
+        status = method(runtime("TradeReconciler"), "updateStatus")
+        apply = method(runtime("StopLossReconciler"), "applyResult").replace(
+            "EaPendingStopLossState::clearPending(fromTrade, fromStored);", "Clear(fromTrade, ref fromStored);")
+        source = r"""
+using System;
+public class Recovery {
+    const double EMPTY_VALUE = double.MaxValue;
+    public string status, exitIntentReason="", origin="EA", lastError="", pendingStopLossKind, pendingStopLossActionUid="test";
+    public string stopLossSource, message;
+    public double openedVolume=2, requestedStopLoss=1, stopLoss=1, currentStopLoss;
+    public double lastAppliedTrailBarTime, lastAppliedTrailStopLoss, lastAppliedTrailPivotTime,
+        lastAppliedTrailPivotRate, lastAppliedTrailLatestTime, pendingStopLossBarTime, pendingStopLoss=1,
+        pendingStopLossPivotTime, pendingStopLossPivotRate, pendingStopLossLatestTime;
+
+    void Update(bool fromEntryOrderActive, double fromVolume) {
+        Recovery fromTrade=this;
+""" + status + r"""
+    }
+    void Clear(Recovery fromTrade, ref bool fromStored) {
+""" + method(runtime("PendingStopLossState"), "clearPending") + r"""
+    }
+    void Apply(bool fromProtected,bool fromOwnAction,ref bool fromStored) {
+        Recovery fromTrade=this,fromEvent=new Recovery(),fromPosition=new Recovery();
+        string fromSource="EXTERNAL",fromTrailSource="TRAIL";
+""" + apply + r"""
+        if(fromEvent.stopLossSource!=stopLossSource) throw new Exception("event source");
+        message=fromEvent.message;
+    }
+    public void Run() {
+        status="OPEN_PENDING"; Update(true,2);
+        if (status!="OPEN_PARTIAL") throw new Exception("partial");
+        Update(false,2);
+        if (status!="OPEN") throw new Exception("filled");
+        exitIntentReason="EXIT"; Update(false,1);
+        if (status!="CLOSE_PARTIAL") throw new Exception("partial close");
+        status="RECOVERY_REQUIRED"; origin="RECOVERED"; requestedStopLoss=0; exitIntentReason="";
+        Update(false,1);
+        if (status!="RECOVERY_REQUIRED") throw new Exception("unknown protection");
+        bool stored=true;
+        pendingStopLossKind="TRAIL_RESTORE"; Apply(false,true,ref stored);
+        if (!stored || pendingStopLossActionUid!="" || message!="BROKER_SL_NOT_APPLIED") throw new Exception("unconfirmed");
+        Apply(true,false,ref stored);
+        if (stored || stopLossSource!="EXTERNAL" || pendingStopLoss!=0) throw new Exception("external");
+        pendingStopLossKind="TRAIL_RESTORE"; pendingStopLoss=1;
+        Apply(true,true,ref stored);
+        if (stopLossSource!="TRAIL" || lastAppliedTrailStopLoss!=1) throw new Exception("trail");
+        pendingStopLossKind="INITIAL_RESTORE"; Apply(true,true,ref stored);
+        if (stopLossSource!="INITIAL_STOP_LOSS") throw new Exception("initial");
+    }
+}"""
+        run_csharp(source, "(New-Object Recovery).Run()")

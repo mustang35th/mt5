@@ -11,6 +11,7 @@
 #include <MstngEaCommon\Runtime\EaBrokerStateReader.mqh>
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaCloseOrderExecutor.mqh>
+#include <MstngEaCommon\Runtime\EaCloseReconciler.mqh>
 #include <MstngEaCommon\Runtime\EaDealAggregator.mqh>
 #include <MstngEaCommon\Runtime\EaDealAuditService.mqh>
 #include <MstngEaCommon\Runtime\EaDealHistory.mqh>
@@ -19,9 +20,11 @@
 #include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
 #include <MstngEaCommon\Runtime\EaRecoverySnapshotBuilder.mqh>
 #include <MstngEaCommon\Runtime\EaStopLossExecutor.mqh>
+#include <MstngEaCommon\Runtime\EaStopLossReconciler.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEventQueue.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
+#include <MstngEaCommon\Runtime\EaTradeReconciler.mqh>
 #include <MstngEaCommon\Runtime\IEaTradeStore.mqh>
 
 /**
@@ -519,21 +522,14 @@ public:
                 return;
             }
 
-            if (this.trade.positionIdentifier == "" && !this.matchEntryPosition(position)) {
+            if (this.trade.positionIdentifier == ""
+                    && !EaTradeReconciler::matchEntryPosition(this.trade, position, this.symbolName,
+                        this.magicNumber, this.entryComment())) {
                 this.requireRecovery("ENTRY_POSITION_UNMATCHED");
                 return;
             }
 
-            this.trade.positionIdentifier = identifier;
-            this.trade.positionTicket = EaTextUtil::ticket(position.ticket);
-            this.trade.openedAtMsc = position.openTimeMilliseconds;
-            this.trade.openPrice = position.openPrice;
-            bool positionVolumeChanged = this.trade.remainingPositionVolume != position.volume;
-            this.trade.remainingPositionVolume = position.volume;
-            if (this.trade.openedVolume == EMPTY_VALUE || this.trade.openedVolume < position.volume) {
-                this.trade.openedVolume = position.volume;
-            }
-
+            bool positionVolumeChanged = EaTradeReconciler::updatePosition(this.trade, position, identifier);
             bool needsDealRecovery = this.trade.status != "OPEN" || this.trade.entryDealTicket == ""
                 || positionVolumeChanged || this.dealHistoryPending;
             bool wasRecovery = this.trade.status == "RECOVERY_REQUIRED";
@@ -543,24 +539,7 @@ public:
                 return;
             }
 
-            if (this.trade.status == "OPEN_PENDING" || this.trade.status == "OPEN_PARTIAL"
-                    || this.trade.status == "RECOVERY_REQUIRED") {
-                if (this.trade.exitIntentReason != "") {
-                    this.trade.status = "CLOSE_PARTIAL";
-                } else if (entryOrderActive) {
-                    this.trade.status = "OPEN_PARTIAL";
-                } else if (this.trade.lastError == "UNEXPECTED_INOUT_DEAL"
-                        || (this.trade.origin == "RECOVERED" && this.trade.requestedStopLoss <= 0.0)) {
-                    this.trade.status = "RECOVERY_REQUIRED";
-                } else {
-                    this.trade.status = "OPEN";
-                }
-            }
-            if (this.trade.exitIntentReason != "" && this.trade.openedVolume != EMPTY_VALUE
-                    && position.volume < this.trade.openedVolume - 0.00000001) {
-                this.trade.status = "CLOSE_PARTIAL";
-            }
-
+            EaTradeReconciler::updateStatus(this.trade, entryOrderActive, position.volume);
             this.syncStopLoss(position);
             if (this.trade.exitIntentReason != "") {
                 this.reconcileCloseOrder();
@@ -659,77 +638,11 @@ public:
         }
 
         if (this.trade.status == "CLOSE_PENDING" || this.trade.status == "CLOSE_PARTIAL") {
-            bool entryActive = this.entryOrderIsActive();
-            if (this.orderReadFailed) {
-                this.requireRecovery("BROKER_ORDER_UNAVAILABLE");
-                return;
-            }
-
-            if (entryActive && this.cancelTurn) {
-                this.cancelTurn = false;
-                this.cancelEntryRemainder();
-                return;
-            }
-
-            this.cancelTurn = true;
-            this.retryClose(fromBar);
+            this.processPendingClose(fromBar);
             return;
         }
 
-        if ((this.trade.status != "OPEN" && this.trade.status != "OPEN_PARTIAL")
-                || this.trade.pendingStopLoss <= 0.0
-                || this.trade.pendingStopLossActionUid != "") {
-            return;
-        }
-
-        if (!EaPendingStopLossState::pendingStructureValid(this.trade, this.tickSize, this.pipSize)) {
-            this.reconcile();
-            return;
-        }
-
-        PositionSnapshot position;
-        int positionCount = 0;
-        if (!this.readPosition(position, positionCount) || positionCount != 1
-                || EaTextUtil::ticket(position.identifier) != this.trade.positionIdentifier) {
-            this.requireRecovery("PENDING_POSITION_UNAVAILABLE");
-            return;
-        }
-
-        if (EaProtectionPolicy::protects(position.isBuy, position.stopLoss,
-                this.trade.pendingStopLoss, this.tickSize)) {
-            this.syncStopLoss(position);
-            EaTradeEvent event;
-            this.newEvent("RECOVERY", event);
-            this.recoveryEvent(event);
-            return;
-        }
-
-        MqlTick marketTick;
-        if (!this.readTick(marketTick)) {
-            return;
-        }
-
-        if (EaProtectionPolicy::crossed(position.isBuy, marketTick.bid, marketTick.ask,
-                this.trade.pendingStopLoss)) {
-            // 部分Entryでは先に残注文取消を要求し、その後も残注文を監視する。
-            if (this.trade.status == "OPEN_PARTIAL" && !this.entryCancelAttempted) {
-                this.cancelEntryRemainder();
-                return;
-            }
-
-            this.beginClose(position, fromBar);
-            return;
-        }
-
-        double point = SymbolInfoDouble(this.symbolName, SYMBOL_POINT);
-        long stops = SymbolInfoInteger(this.symbolName, SYMBOL_TRADE_STOPS_LEVEL);
-        long freeze = SymbolInfoInteger(this.symbolName, SYMBOL_TRADE_FREEZE_LEVEL);
-        if (!EaProtectionPolicy::canModify(position.isBuy, marketTick.bid, marketTick.ask,
-                this.trade.pendingStopLoss, point, this.tickSize, stops, freeze)) {
-            return;
-        }
-
-        this.modifyStopLoss(position);
+        this.processPendingStopLoss(fromBar);
     }
 
     /**
@@ -1052,67 +965,6 @@ private:
     }
 
     /**
-     * Position由来のEntryを保存済み注文intentへ照合する。
-     */
-    bool matchEntryPosition(PositionSnapshot &fromPosition) {
-        if (this.trade.origin == "RECOVERED") {
-            return true;
-        }
-
-        ulong entryOrder = EaTextUtil::parseTicket(this.trade.entryOrderTicket);
-        if (entryOrder > 0 && OrderSelect(entryOrder)
-                && OrderGetString(ORDER_SYMBOL) == this.symbolName
-                && (ulong)OrderGetInteger(ORDER_MAGIC) == this.magicNumber
-                && (ulong)OrderGetInteger(ORDER_POSITION_ID) == fromPosition.identifier) {
-            return true;
-        }
-
-        // 応答欠落でticket未保存でも、まだ履歴へ移っていない部分注文を照合する。
-        for (int i = 0; i < OrdersTotal(); i++) {
-            ulong ticket = OrderGetTicket(i);
-            if (ticket == 0) {
-                return false;
-            }
-
-            if (OrderGetString(ORDER_SYMBOL) == this.symbolName
-                    && (ulong)OrderGetInteger(ORDER_MAGIC) == this.magicNumber
-                    && OrderGetString(ORDER_COMMENT) == this.entryComment()
-                    && (ulong)OrderGetInteger(ORDER_POSITION_ID) == fromPosition.identifier) {
-                this.trade.entryOrderTicket = EaTextUtil::ticket(ticket);
-                return true;
-            }
-        }
-
-        ulong entryDeal = EaTextUtil::parseTicket(this.trade.entryDealTicket);
-        if (entryDeal > 0 && HistoryDealSelect(entryDeal)
-                && (ulong)HistoryDealGetInteger(entryDeal, DEAL_POSITION_ID) == fromPosition.identifier
-                && HistoryDealGetString(entryDeal, DEAL_SYMBOL) == this.symbolName
-                && (ulong)HistoryDealGetInteger(entryDeal, DEAL_MAGIC) == this.magicNumber) {
-            this.trade.entryOrderTicket = EaTextUtil::ticket((ulong)HistoryDealGetInteger(entryDeal, DEAL_ORDER));
-            return true;
-        }
-
-        if (!HistorySelectByPosition(fromPosition.identifier)) {
-            return false;
-        }
-
-        for (int i = 0; i < HistoryOrdersTotal(); i++) {
-            ulong ticket = HistoryOrderGetTicket(i);
-            if (ticket == 0 || HistoryOrderGetString(ticket, ORDER_SYMBOL) != this.symbolName
-                    || (ulong)HistoryOrderGetInteger(ticket, ORDER_MAGIC) != this.magicNumber) {
-                continue;
-            }
-            if (EaTextUtil::ticket(ticket) == this.trade.entryOrderTicket
-                    || HistoryOrderGetString(ticket, ORDER_COMMENT) == this.entryComment()) {
-                this.trade.entryOrderTicket = EaTextUtil::ticket(ticket);
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * EntryのDB要求が存在する場合だけ初期SLの設定元を証明する。
      */
     bool hasEntryAction() {
@@ -1176,47 +1028,7 @@ private:
             return;
         }
 
-        this.trade.currentStopLoss = fromPosition.stopLoss;
-        this.trade.stopLossSource = source;
-
-        if (this.trade.status != "OPEN" && this.trade.status != "OPEN_PARTIAL") {
-            return;
-        }
-
-        if (this.trade.pendingStopLoss > 0.0 && EaProtectionPolicy::protects(fromPosition.isBuy,
-                fromPosition.stopLoss, this.trade.pendingStopLoss, this.tickSize)) {
-            EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
-        }
-
-        double protectedLevel = this.trade.requestedStopLoss;
-        string restoreKind = "INITIAL_RESTORE";
-        if (this.trade.status == "OPEN" && this.trade.lastAppliedTrailStopLoss > 0.0 && (protectedLevel <= 0.0
-                || EaProtectionPolicy::protects(fromPosition.isBuy,
-                    this.trade.lastAppliedTrailStopLoss, protectedLevel, this.tickSize))) {
-            protectedLevel = this.trade.lastAppliedTrailStopLoss;
-            restoreKind = "TRAIL_RESTORE";
-        }
-
-        if (this.trade.pendingStopLoss > 0.0 && (protectedLevel <= 0.0
-                || EaProtectionPolicy::protects(fromPosition.isBuy,
-                    this.trade.pendingStopLoss, protectedLevel, this.tickSize))) {
-            return;
-        }
-
-        if (protectedLevel <= 0.0 || EaProtectionPolicy::protects(fromPosition.isBuy,
-                fromPosition.stopLoss, protectedLevel, this.tickSize)) {
-            return;
-        }
-
-        EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
-        this.trade.pendingStopLossKind = restoreKind;
-        this.trade.pendingStopLoss = protectedLevel;
-        if (restoreKind == "TRAIL_RESTORE") {
-            this.trade.pendingStopLossBarTime = this.trade.lastAppliedTrailBarTime;
-            this.trade.pendingStopLossPivotTime = this.trade.lastAppliedTrailPivotTime;
-            this.trade.pendingStopLossPivotRate = this.trade.lastAppliedTrailPivotRate;
-            this.trade.pendingStopLossLatestTime = this.trade.lastAppliedTrailLatestTime;
-        }
+        EaStopLossReconciler::restoreProtection(this.trade, this.pendingStored, fromPosition, this.tickSize, source);
     }
 
     /**
@@ -1240,39 +1052,11 @@ private:
         string source = this.identifyStopLoss(fromPosition.stopLoss);
         bool protectedEnough = EaProtectionPolicy::protects(fromPosition.isBuy,
             fromPosition.stopLoss, this.trade.pendingStopLoss, this.tickSize);
-        bool actionProven = false;
-        EaTradeEvent request;
-        bool found = false;
-        if (this.persistence.loadEvent(event.actionUid, "SL_MODIFY_REQUEST", request, found) && found) {
-            actionProven = request.positionIdentifier == this.trade.positionIdentifier
-                && MathAbs(request.stopLoss - fromPosition.stopLoss) <= this.tickSize * 0.5;
-        }
-        if (!actionProven) {
-            actionProven = this.saveQueue.matchesStopLoss(event.actionUid, fromPosition.stopLoss, this.tickSize);
-        }
+        bool actionProven = EaStopLossReconciler::matchesRequest(this.trade, fromPosition, event.actionUid,
+            this.tickSize, this.persistence, this.saveQueue);
+        EaStopLossReconciler::applyResult(this.trade, event, this.pendingStored, fromPosition, protectedEnough,
+            actionProven && fromAllowOwnSource, this.profile.trailStopLossSource, source);
 
-        if (protectedEnough && actionProven && fromAllowOwnSource) {
-            if (this.trade.pendingStopLossKind == "INITIAL_RESTORE") {
-                source = "INITIAL_STOP_LOSS";
-            } else {
-                source = this.profile.trailStopLossSource;
-                this.trade.lastAppliedTrailBarTime = this.trade.pendingStopLossBarTime;
-                this.trade.lastAppliedTrailStopLoss = this.trade.pendingStopLoss;
-                this.trade.lastAppliedTrailPivotTime = this.trade.pendingStopLossPivotTime;
-                this.trade.lastAppliedTrailPivotRate = this.trade.pendingStopLossPivotRate;
-                this.trade.lastAppliedTrailLatestTime = this.trade.pendingStopLossLatestTime;
-            }
-        }
-
-        this.trade.currentStopLoss = fromPosition.stopLoss;
-        this.trade.stopLossSource = source;
-        event.stopLossSource = source;
-        if (protectedEnough) {
-            EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
-        } else {
-            this.trade.pendingStopLossActionUid = "";
-            event.message = "BROKER_SL_NOT_APPLIED";
-        }
         this.confirmedModifyActionUid = "";
         this.confirmedModifyRetcode = -1;
         this.pendingModifyRequestId = 0;
@@ -1281,6 +1065,86 @@ private:
         }
 
         this.saveEvent(event, false);
+    }
+
+    /**
+     * 部分約定の残注文取消と決済再試行を交互に進める。
+     */
+    void processPendingClose(const datetime fromBar) {
+        bool entryActive = this.entryOrderIsActive();
+        if (this.orderReadFailed) {
+            this.requireRecovery("BROKER_ORDER_UNAVAILABLE");
+            return;
+        }
+
+        if (entryActive && this.cancelTurn) {
+            this.cancelTurn = false;
+            this.cancelEntryRemainder();
+            return;
+        }
+
+        this.cancelTurn = true;
+        this.retryClose(fromBar);
+    }
+
+    /**
+     * 最新のポジションと価格で変更可否を再確認する。
+     */
+    void processPendingStopLoss(const datetime fromBar) {
+        if ((this.trade.status != "OPEN" && this.trade.status != "OPEN_PARTIAL")
+                || this.trade.pendingStopLoss <= 0.0
+                || this.trade.pendingStopLossActionUid != "") {
+            return;
+        }
+
+        if (!EaPendingStopLossState::pendingStructureValid(this.trade, this.tickSize, this.pipSize)) {
+            this.reconcile();
+            return;
+        }
+
+        PositionSnapshot position;
+        int positionCount = 0;
+        if (!this.readPosition(position, positionCount) || positionCount != 1
+                || EaTextUtil::ticket(position.identifier) != this.trade.positionIdentifier) {
+            this.requireRecovery("PENDING_POSITION_UNAVAILABLE");
+            return;
+        }
+
+        if (EaProtectionPolicy::protects(position.isBuy, position.stopLoss,
+                this.trade.pendingStopLoss, this.tickSize)) {
+            this.syncStopLoss(position);
+            EaTradeEvent event;
+            this.newEvent("RECOVERY", event);
+            this.recoveryEvent(event);
+            return;
+        }
+
+        MqlTick marketTick;
+        if (!this.readTick(marketTick)) {
+            return;
+        }
+
+        if (EaProtectionPolicy::crossed(position.isBuy, marketTick.bid, marketTick.ask,
+                this.trade.pendingStopLoss)) {
+            // 部分Entryでは先に残注文取消を要求し、その後も残注文を監視する。
+            if (this.trade.status == "OPEN_PARTIAL" && !this.entryCancelAttempted) {
+                this.cancelEntryRemainder();
+                return;
+            }
+
+            this.beginClose(position, fromBar);
+            return;
+        }
+
+        double point = SymbolInfoDouble(this.symbolName, SYMBOL_POINT);
+        long stops = SymbolInfoInteger(this.symbolName, SYMBOL_TRADE_STOPS_LEVEL);
+        long freeze = SymbolInfoInteger(this.symbolName, SYMBOL_TRADE_FREEZE_LEVEL);
+        if (!EaProtectionPolicy::canModify(position.isBuy, marketTick.bid, marketTick.ask,
+                this.trade.pendingStopLoss, point, this.tickSize, stops, freeze)) {
+            return;
+        }
+
+        this.modifyStopLoss(position);
     }
 
     /**
@@ -1463,62 +1327,8 @@ private:
      */
     void reconcileCloseOrder() {
         EaTradeEvent requested;
-        // 書込みだけ失敗するDBでは、永続行より新しい未保存intentが存在し得る。
-        bool found = this.saveQueue.findExit(this.trade.id, this.exitActionUid, requested);
-        if (!found) {
-            if (this.exitActionUid != "") {
-                // 現在actionが既知なら、別の古い「最新DB行」へ戻さない。
-                if (!this.persistence.loadEvent(this.exitActionUid, "EXIT_REQUEST", requested, found) || !found) {
-                    return;
-                }
-            } else if (!this.persistence.loadLatestTradeEvent(this.trade.id, "EXIT_REQUEST", requested, found) || !found) {
-                return;
-            }
-        }
-
-        if (this.exitActionUid != "" && requested.actionUid != this.exitActionUid) {
-            return;
-        }
-
-        this.exitActionUid = requested.actionUid;
-        string comment = this.broker.closeComment(requested.actionUid);
-        ulong matched = 0;
-        for (int i = 0; i < OrdersTotal(); i++) {
-            ulong ticket = OrderGetTicket(i);
-            if (ticket == 0) {
-                return;
-            }
-
-            if (OrderGetString(ORDER_SYMBOL) == this.symbolName
-                    && (ulong)OrderGetInteger(ORDER_MAGIC) == this.magicNumber
-                    && OrderGetString(ORDER_COMMENT) == comment
-                    && EaTextUtil::ticket((ulong)OrderGetInteger(ORDER_POSITION_ID)) == this.trade.positionIdentifier) {
-                matched = ticket;
-                break;
-            }
-        }
-
-        if (matched == 0 && EaRecoverySnapshotBuilder::selectTradeHistory(this.trade)) {
-            for (int i = 0; i < HistoryOrdersTotal(); i++) {
-                ulong ticket = HistoryOrderGetTicket(i);
-                if (HistoryOrderGetString(ticket, ORDER_SYMBOL) == this.symbolName
-                        && (ulong)HistoryOrderGetInteger(ticket, ORDER_MAGIC) == this.magicNumber
-                        && HistoryOrderGetString(ticket, ORDER_COMMENT) == comment
-                        && EaTextUtil::ticket((ulong)HistoryOrderGetInteger(ticket, ORDER_POSITION_ID)) == this.trade.positionIdentifier) {
-                    matched = ticket;
-                    break;
-                }
-            }
-        }
-
-        if (matched == 0) {
-            return;
-        }
-
-        this.trade.exitOrderTicket = EaTextUtil::ticket(matched);
-        EaTradeEvent existing;
-        bool resultFound = false;
-        if (!this.persistence.loadEvent(requested.actionUid, "EXIT_RESULT", existing, resultFound) || resultFound) {
+        if (!EaCloseReconciler::findUnrecordedClose(this.trade, this.exitActionUid, requested, this.persistence,
+                this.saveQueue, this.broker, this.symbolName, this.magicNumber)) {
             return;
         }
 
@@ -1710,19 +1520,7 @@ private:
             return;
         }
 
-        if (this.trade.entryOrderTicket == "" && this.trade.entryRequestedServerTime > 0
-                && HistorySelect((datetime)MathMax(0, this.trade.entryRequestedServerTime - 60), TimeCurrent() + 60)) {
-            for (int i = 0; i < HistoryOrdersTotal(); i++) {
-                ulong ticket = HistoryOrderGetTicket(i);
-                if (HistoryOrderGetString(ticket, ORDER_SYMBOL) == this.symbolName
-                        && (ulong)HistoryOrderGetInteger(ticket, ORDER_MAGIC) == this.magicNumber
-                        && HistoryOrderGetString(ticket, ORDER_COMMENT) == this.entryComment()) {
-                    this.trade.entryOrderTicket = EaTextUtil::ticket(ticket);
-                    break;
-                }
-            }
-        }
-
+        EaTradeReconciler::findMissingEntry(this.trade, this.symbolName, this.magicNumber, this.entryComment());
         ulong entryOrder = EaTextUtil::parseTicket(this.trade.entryOrderTicket);
         if (entryOrder > 0 && HistoryOrderSelect(entryOrder)) {
             ulong identifier = (ulong)HistoryOrderGetInteger(entryOrder, ORDER_POSITION_ID);
