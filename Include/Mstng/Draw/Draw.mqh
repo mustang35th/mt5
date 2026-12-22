@@ -10,6 +10,7 @@
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Chart\DrawHorizontalLine.mqh>
 #include <Mstng\Draw\Chart\DrawRoundLines.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
@@ -132,6 +133,7 @@ public:
         }
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
 
+        DrawObjectCheckSchedule::beginPair();
         this.zigZagDraw.draw(this.elliotAll, this.recovery.hasWaveCheck());
         WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
 
@@ -334,8 +336,12 @@ public:
         if (this.recovery.takeWaveCheck()) {
             DrawSyncScope syncScope(syncWave);
 
+            DrawObjectCheckSchedule::beginPair();
             bool repairLines = this.zigZagDraw.needsRepair();
+            DrawObjectCheckSchedule::beginWaves();
             bool repairWaves = this.waveObjectCache.needsRepair();
+
+            DrawObjectCheckSchedule::endPair();
 
             return repairLines || repairWaves;
         }
@@ -477,11 +483,13 @@ private:
         drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
+        DrawObjectCheckSchedule::beginWaves();
         if (!this.waveObjectCache.apply(this.recovery.hasWaveCheck())) {
             this.labelFrames.clear();
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }
 
+        DrawObjectCheckSchedule::endPair();
         WaveDrawTiming::mark(fromTiming, waveDrawApply);
     }
 

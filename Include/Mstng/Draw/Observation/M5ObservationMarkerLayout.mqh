@@ -7,6 +7,7 @@
 #ifndef MSTNG_M5OBSERVATION_MARKER_LAYOUT_MQH
 #define MSTNG_M5OBSERVATION_MARKER_LAYOUT_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
@@ -190,7 +191,7 @@ private:
             }
         } else {
             phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
-            positioned = ChartTimePriceToXY(this.chartId, 0, markerTime, low, positionX, positionY);
+            positioned = DrawSyncTiming::project(this.chartId, 0, markerTime, low, positionX, positionY);
             phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerProjection, phaseStarted);
             if (positioned) {
                 this.markerPositionCache.store(fromIndex, markerTime, low, positionX, positionY);

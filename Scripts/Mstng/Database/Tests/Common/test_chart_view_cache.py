@@ -104,9 +104,13 @@ public class Fixture : ChartViewApi {
   using(var next=new DrawChartViewCache()){
    ReadView();
    Check(DrawChartViewCache.getInteger(0,1)==812 && integerCalls==18 && doubleCalls==8,"periodic refresh");
+   long version=DrawChartViewCache.getViewRevision();
+   minimum=0.91;DrawChartViewCache.invalidatePriceRange();ReadView();
+   Check(integerCalls==18 && doubleCalls==10 && DrawChartViewCache.getDouble(0,9,0)==0.91,"FIT keeps geometry and shift only");
+   Check(DrawChartViewCache.getViewRevision()!=version,"FIT invalidates coordinates");
    DrawChartViewCache.invalidate();Width=0;
    ReadView();
-   Check(integerCalls==26 && doubleCalls==11,"change event clears all retained settings");
+   Check(integerCalls==26 && doubleCalls==13,"change event clears all retained settings");
    Check(DrawChartViewCache.getInteger(0,1)==0,"zero not retained");
    Width=840;Check(DrawChartViewCache.getInteger(0,1)==840,"resize immediate retry");
   }

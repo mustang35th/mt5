@@ -272,6 +272,7 @@ public class Fixture {
         state = state.replace(' : Api', '').replace('WaveRecoveryPhase phase', 'int phase')
         state = state.replace('public class WaveDrawRecoveryState {', 'public class WaveDrawRecoveryState { const int waveReady=0,waveCheckPending=1,waveRatePending=2;')
         resume = method(owner, 'resumeDrawing').replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
+        resume = re.sub(r'DrawObjectCheckSchedule::\w+\(\);', '', resume)
         source = r'''
 using System;
 public class Fixture {

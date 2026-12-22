@@ -122,6 +122,7 @@ def chart_event_fixture(owner, chart, strength, panel, band=None, clicks=False, 
             signature = signature.replace(kind, replacement)
         body = syntax(method(source, name)).replace("ElliotAll *", "ElliotAll ")
         body = body.replace("ZigZagElliotLayerController.", "this.")
+        body = re.sub(r"(?:ulong phaseStarted = )?DrawSyncTiming\.(?:startPhase|markPhase)\([^;]*\);", "", body)
         if name in ("completeRedraw", "processChartChange"):
             body = strength_batch_scope(body, "fromStrength, fromChart")
         result += signature + "{" + body + "}\n"
@@ -1088,6 +1089,9 @@ public class EventDependency : MqlApi {
     public static int buttonClicks;
     public bool onObjectClick(string name,ElliotAll data) { buttonClicks++;redraw();return true; }
     public bool onChartChange(ElliotAll data,bool defer) { if(!defer)redraw();return true; }
+    public bool keptChartView(){return false;}
+    public void redraw(long now){redraw();}
+    public bool hasCreatedMarkers(){return true;}
     public void update(bool changed) { redraw(); }
     public void reposition() { DrawChartRedrawBatch.request(); }
     public ulong startSlowOperation() { return 1; }
@@ -1128,6 +1132,8 @@ public class EventFixture : MqlApi {
         public void finish(bool force=false){}
         public void Dispose(){}
     }
+    long TimeCurrent(){return 1;}
+    void restorePanelOrder(object strength,object observations,DrawElliotPanel panel){panel.draw();}
     void redrawFixedLayers(object alerts,object strength,DrawElliotPanel panel) { panel.draw();DrawChartRedrawBatch.request(); }
     object savedObjectCleanup=new object();
     void cleanupIfPending(object cleanup,DrawElliotPanel panel){cleanupSavedDisplaysIfPending();}

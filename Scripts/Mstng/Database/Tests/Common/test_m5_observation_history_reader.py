@@ -441,7 +441,8 @@ def text_fit_cache_fixture(base="MqlApi"):
 def registry_fixture(base="MqlApi"):
     """Keep ownership/generation branches and adapt only dynamic MQL arrays."""
     source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
-    source = source.replace("DrawSyncTiming::findObject", "ObjectFind")
+    source = source.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
+    source = source.replace("(ObjectDelete(this.chartId, this.names[i]));", "ObjectDelete(this.chartId, this.names[i]);")
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
     body = source[opening:block_end(code_only(source), opening - 1)]
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)

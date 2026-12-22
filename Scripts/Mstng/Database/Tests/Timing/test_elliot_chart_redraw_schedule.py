@@ -335,6 +335,10 @@ public class Dependency : Api {
  public void redrawDeferredWaves(object data){waveDraws++;}
  public bool onChartChange(object data,bool defer){trace+="waves ";viewCalls++;lastView=position;if(redrawView&&!defer)waveDraws++;return redrawView;}
  public void reposition(){trace+="position ";}
+ public bool retained,createdMarkers;
+ public bool keptChartView(){return retained;}
+ public void redraw(long now){trace+="alerts ";}
+ public bool hasCreatedMarkers(){return createdMarkers;}
  public ulong savedUs;
  public int restoreCalls;
  public void update(bool changed,bool restore){
@@ -394,7 +398,7 @@ public class Controller : Api {
  public Dependency chartController=new Dependency(),analysisController=new Dependency(),
   m5ObservationDisplayController=new Dependency(),currencyStrengthController=new Dependency();
  public Band rankDeltaBand=new Band();
- public object elliotPanel=new object(),databaseAlertDisplayController=new object();
+ public object elliotPanel=new object();public Dependency databaseAlertDisplayController=new Dependency();
  Controller savedDisplays {get{return this;}}
  public bool pendingAlerts,alertBusy;
  bool hasPendingAlerts(){return pendingAlerts;}
@@ -444,6 +448,8 @@ public class Controller : Api {
   Check(chartController.diagnosticFlushes==completions,"flush after periodic log");
   completions++;
  }
+ long TimeCurrent(){return 1;}
+ void restorePanelOrder(object strength,object observations,object panel){trace+="order ";}
  void redrawFixedLayers(object alerts,object strength,object panel){redraws++;trace+="redraw ";}
  void cleanupSavedDisplaysIfPending(){logger.cleanupCalls++;}
  public int cleanupCount(){return logger.cleanupCalls;}
@@ -564,6 +570,13 @@ public class Fixture : Api {
    view.completeRedraw();
    Check(chart.strengthStarts==2 && chart.strengthEnds==2 && chart.forceRedraws==view.redraws,"standalone redraw owns its batch");
   }
+  var same=new Controller();same.m5ObservationDisplayController.retained=true;
+  same.chartController.redrawView=false;trace="";same.processChartChange();
+  Check(trace=="saved band position waves alerts ","unchanged view keeps fixed objects");
+  same.databaseAlertDisplayController.createdMarkers=true;trace="";same.processChartChange();
+  Check(trace=="saved band position waves alerts order ","new alert restores foreground");
+  same.databaseAlertDisplayController=null;trace="";same.processChartChange();
+  Check(trace=="saved band position waves ","no alerts or geometry changes");
   var noStrength=new Controller();noStrength.currencyStrengthController=null;
   trace="";noStrength.processChartChange();
   Check(trace=="saved band waves redraw ","chart change without strength still restores fixed layers");

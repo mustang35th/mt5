@@ -14,6 +14,7 @@
 #include <Canvas\Canvas.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Constant\ConstantCurrency.mqh>
+#include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawChartRedrawBatch.mqh>
 #include <Mstng\Draw\Info\DrawZigZagElliotInfoLayout.mqh>
 #include <Mstng\Draw\Strength\CurrencyStrengthDecisionFormatter.mqh>
@@ -1633,7 +1634,7 @@ private:
             return;
         }
 
-        int chartHeight = (int)ChartGetInteger(
+        int chartHeight = (int)DrawChartViewCache::getInteger(
             this.chartId,
             CHART_HEIGHT_IN_PIXELS,
             0
@@ -1645,7 +1646,7 @@ private:
             return;
         }
 
-        int chartWidth = (int)ChartGetInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
+        int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         if (chartWidth <= 0 || this.reservedLeft >= chartWidth || this.reservedRight <= 0) {
             return;
         }

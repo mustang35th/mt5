@@ -253,7 +253,7 @@ public:
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
-            if (!ObjectDelete(0, this.applied[i].name) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
+            if (!DrawSyncTiming::command(ObjectDelete(0, this.applied[i].name)) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
                 return false;
             }
 
@@ -359,41 +359,41 @@ private:
     bool create(const DrawWaveObjectValue &fromValue) {
         bool created = false;
         if (fromValue.type == OBJ_TEXT) {
-            created = ObjectCreate(0, fromValue.name, OBJ_TEXT, 0, fromValue.timeFrom, fromValue.priceFrom);
+            created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_TEXT, 0, fromValue.timeFrom, fromValue.priceFrom));
         } else if (fromValue.type == OBJ_TREND) {
-            created = ObjectCreate(0, fromValue.name, OBJ_TREND, 0,
-                fromValue.timeFrom, fromValue.priceFrom, fromValue.timeTo, fromValue.priceTo);
+            created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_TREND, 0,
+                fromValue.timeFrom, fromValue.priceFrom, fromValue.timeTo, fromValue.priceTo));
         } else if (fromValue.type == OBJ_EXPANSION) {
-            created = ObjectCreate(0, fromValue.name, OBJ_EXPANSION, 0,
+            created = DrawSyncTiming::command(ObjectCreate(0, fromValue.name, OBJ_EXPANSION, 0,
                 fromValue.timeFrom, fromValue.priceFrom, fromValue.timeTo, fromValue.priceTo,
-                fromValue.timeThird, fromValue.priceThird);
+                fromValue.timeThird, fromValue.priceThird));
         }
 
-        if (!created || !ObjectSetInteger(0, fromValue.name, OBJPROP_BACK, fromValue.type == OBJ_TREND)) {
+        if (!created || !DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_BACK, fromValue.type == OBJ_TREND))) {
             return false;
         }
 
         if (fromValue.type == OBJ_TEXT) {
-            if (!ObjectSetInteger(0, fromValue.name, OBJPROP_ANCHOR, ANCHOR_CENTER)) {
+            if (!DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_ANCHOR, ANCHOR_CENTER))) {
                 return false;
             }
-        } else if (!ObjectSetInteger(0, fromValue.name, OBJPROP_RAY_RIGHT, fromValue.type == OBJ_EXPANSION)) {
+        } else if (!DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_RAY_RIGHT, fromValue.type == OBJ_EXPANSION))) {
             return false;
         }
 
         if (fromValue.type == OBJ_EXPANSION) {
-            if (!ObjectSetInteger(0, fromValue.name, OBJPROP_SELECTABLE, true)
-                    || !ObjectSetInteger(0, fromValue.name, OBJPROP_SELECTED, false)
-                    || !ObjectSetInteger(0, fromValue.name, OBJPROP_RAY_LEFT, false)
-                    || !ObjectSetInteger(0, fromValue.name, OBJPROP_LEVELS, 5)) {
+            if (!DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_SELECTABLE, true))
+                    || !DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_SELECTED, false))
+                    || !DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_RAY_LEFT, false))
+                    || !DrawSyncTiming::command(ObjectSetInteger(0, fromValue.name, OBJPROP_LEVELS, 5))) {
                 return false;
             }
 
             double levels[] = {0.618, 1.000, 1.272, 1.618, 2.000};
             string texts[] = {"FE 61.8", "FE 100.0", "FE 127.2", "FE 161.8", "FE 200.0"};
             for (int i = 0; i < 5; i++) {
-                if (!ObjectSetDouble(0, fromValue.name, OBJPROP_LEVELVALUE, i, levels[i])
-                        || !ObjectSetString(0, fromValue.name, OBJPROP_LEVELTEXT, i, texts[i])) {
+                if (!DrawSyncTiming::command(ObjectSetDouble(0, fromValue.name, OBJPROP_LEVELVALUE, i, levels[i]))
+                        || !DrawSyncTiming::command(ObjectSetString(0, fromValue.name, OBJPROP_LEVELTEXT, i, texts[i]))) {
                     return false;
                 }
             }
@@ -408,17 +408,17 @@ private:
     bool update(const DrawWaveObjectValue &fromPrevious, const DrawWaveObjectValue &fromNext, const bool fromForce) {
         if (!fromForce) {
             if ((fromPrevious.timeFrom != fromNext.timeFrom || fromPrevious.priceFrom != fromNext.priceFrom)
-                    && !ObjectMove(0, fromNext.name, 0, fromNext.timeFrom, fromNext.priceFrom)) {
+                    && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 0, fromNext.timeFrom, fromNext.priceFrom))) {
                 return false;
             }
             if (fromNext.type != OBJ_TEXT
                     && (fromPrevious.timeTo != fromNext.timeTo || fromPrevious.priceTo != fromNext.priceTo)
-                    && !ObjectMove(0, fromNext.name, 1, fromNext.timeTo, fromNext.priceTo)) {
+                    && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 1, fromNext.timeTo, fromNext.priceTo))) {
                 return false;
             }
             if (fromNext.type == OBJ_EXPANSION
                     && (fromPrevious.timeThird != fromNext.timeThird || fromPrevious.priceThird != fromNext.priceThird)
-                    && !ObjectMove(0, fromNext.name, 2, fromNext.timeThird, fromNext.priceThird)) {
+                    && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 2, fromNext.timeThird, fromNext.priceThird))) {
                 return false;
             }
         }
@@ -426,36 +426,36 @@ private:
         bool colorChanged = fromForce || fromPrevious.drawColor != fromNext.drawColor;
         bool sizeChanged = fromForce || fromPrevious.size != fromNext.size;
         bool styleChanged = fromForce || fromPrevious.style != fromNext.style;
-        if (colorChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_COLOR, fromNext.drawColor)) {
+        if (colorChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_COLOR, fromNext.drawColor))) {
             return false;
         }
 
         if (fromNext.type == OBJ_TEXT) {
             if (((fromForce && fromNext.tooltip != "")
                         || (!fromForce && fromPrevious.tooltip != fromNext.tooltip))
-                    && !ObjectSetString(0, fromNext.name, OBJPROP_TOOLTIP, fromNext.tooltip)) {
+                    && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_TOOLTIP, fromNext.tooltip))) {
                 return false;
             }
 
-            if ((sizeChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_FONTSIZE, fromNext.size))
+            if ((sizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_FONTSIZE, fromNext.size)))
                     || ((fromForce || fromPrevious.text != fromNext.text)
-                        && !ObjectSetString(0, fromNext.name, OBJPROP_TEXT, fromNext.text))
+                        && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_TEXT, fromNext.text)))
                     || ((fromForce || fromPrevious.font != fromNext.font)
-                        && !ObjectSetString(0, fromNext.name, OBJPROP_FONT, fromNext.font))) {
+                        && !DrawSyncTiming::command(ObjectSetString(0, fromNext.name, OBJPROP_FONT, fromNext.font)))) {
                 return false;
             }
         } else {
-            if ((sizeChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_WIDTH, fromNext.size))
-                    || (styleChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_STYLE, fromNext.style))) {
+            if ((sizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_WIDTH, fromNext.size)))
+                    || (styleChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_STYLE, fromNext.style)))) {
                 return false;
             }
         }
 
         if (fromNext.type == OBJ_EXPANSION && (colorChanged || sizeChanged || styleChanged)) {
             for (int i = 0; i < 5; i++) {
-                if ((colorChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELCOLOR, i, fromNext.drawColor))
-                        || (sizeChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELWIDTH, i, fromNext.size))
-                        || (styleChanged && !ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELSTYLE, i, fromNext.style))) {
+                if ((colorChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELCOLOR, i, fromNext.drawColor)))
+                        || (sizeChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELWIDTH, i, fromNext.size)))
+                        || (styleChanged && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_LEVELSTYLE, i, fromNext.style)))) {
                     return false;
                 }
             }

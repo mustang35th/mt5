@@ -35,6 +35,7 @@ public:
     M5ObservationDisplayController() {
         this.drawer = NULL;
         this.panel = NULL;
+        this.viewKept = false;
     }
 
     /**
@@ -71,6 +72,7 @@ public:
      * @param fromRestoreMarkers 通常の読込周期・差分範囲を維持したまま分析後のマーカーを復元する。
      */
     void update(const bool fromViewChanged = false, const bool fromRestoreMarkers = false) {
+        this.viewKept = false;
         this.updateTiming.begin(GetMicrosecondCount(), fromViewChanged);
         if (this.drawer == NULL) {
             return;
@@ -101,7 +103,9 @@ public:
 
         if (refresh.reused) {
             bool checkedCorrection = this.completeObservationUpdate(source, refresh, false);
-            if (!fromViewChanged && !fromRestoreMarkers && !checkedCorrection && this.drawer.canKeepMarkers()) {
+            if (!fromRestoreMarkers && !checkedCorrection && this.drawer.canKeepMarkers()) {
+                this.viewKept = fromViewChanged;
+
                 return;
             }
         } else if (!this.applyObservations(source, refresh, saved, barTimes)) {
@@ -148,6 +152,7 @@ public:
      * 取得済みの保存値だけを再描画する。
      */
     void redraw() {
+        this.viewKept = false;
         if (this.drawer != NULL) {
             this.updateSavedCorrection();
             this.updateTiming.enter(observationDraw, GetMicrosecondCount());
@@ -187,7 +192,15 @@ public:
         return selected;
     }
 
+    /**
+     * 今回の画面変更で価格・座標・選択状態を確認し、既存の配置を維持した場合だけtrue。
+     */
+    bool keptChartView() const { return this.viewKept; }
+
 private:
+    /** 直前の画面変更で配置を維持した場合true。 */
+    bool viewKept;
+
     /** 通常表示と共用するパネルへの非所有参照。 */
     DrawElliotPanel *panel;
 
@@ -274,6 +287,14 @@ private:
     bool applyObservationReadAction(const ENUM_M5_OBSERVATION_READ_ACTION fromAction, const bool fromRangeChanged,
             const bool fromRestoreMarkers) {
         if (fromAction == M5_OBSERVATION_READ_SKIP || fromAction == M5_OBSERVATION_READ_REDRAW) {
+            // 同じ範囲の再通知でも価格軸・足の安値・サイズ・欠落を照合する。
+            if (fromAction == M5_OBSERVATION_READ_REDRAW && !fromRangeChanged && !fromRestoreMarkers
+                    && this.drawer.canKeepMarkers()) {
+                this.viewKept = true;
+
+                return false;
+            }
+
             bool redrawRequired = fromRestoreMarkers || fromAction == M5_OBSERVATION_READ_REDRAW;
             if (!redrawRequired && !fromRangeChanged) {
                 this.updateTiming.enter(observationMarkerCheck, GetMicrosecondCount());

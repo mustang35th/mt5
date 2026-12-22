@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 #define MSTNG_DRAW_CHART_TEXT_BOUNDS_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPositionCache.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
@@ -127,7 +128,7 @@ public:
                 this.pointReady = this.labelPositions.project(fromTime, fromPrice,
                     this.pointX, this.pointY, this.pointIndex, this.labelTimeFrame);
             } else {
-                this.pointReady = ChartTimePriceToXY(0, 0, fromTime, fromPrice, this.pointX, this.pointY);
+                this.pointReady = DrawSyncTiming::project(0, 0, fromTime, fromPrice, this.pointX, this.pointY);
             }
 
             if (!this.pointReady) {
@@ -159,7 +160,7 @@ public:
         int window = 0;
         datetime time = 0;
 
-        return ChartXYToTimePrice(0, this.pointX, this.pointY + fromDistance, window, time, fromPrice);
+        return DrawSyncTiming::inverse(0, this.pointX, this.pointY + fromDistance, window, time, fromPrice);
     }
 
     /**
@@ -175,7 +176,7 @@ public:
 
         int ignoredY = 0;
 
-        return ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, ignoredY);
+        return DrawSyncTiming::project(0, 0, fromTime, fromPrice, fromX, ignoredY);
     }
 
     /**
@@ -266,7 +267,7 @@ public:
         double middlePrice = drawContext.priceMin + (drawContext.priceMax - drawContext.priceMin) / 2.0;
         int latestBarX = 0;
         int latestBarY = 0;
-        if (!ChartTimePriceToXY(0, 0, latestBarTime, middlePrice, latestBarX, latestBarY)) {
+        if (!DrawSyncTiming::project(0, 0, latestBarTime, middlePrice, latestBarX, latestBarY)) {
             return true;
         }
 
@@ -385,9 +386,13 @@ public:
             double ignoredPrice = 0.0;
             int adjustedX = 0;
             int ignoredY = 0;
-            if (!ChartXYToTimePrice(0, targetX, conversionY, subwindow, adjustedTime, ignoredPrice)
+            if (fromContext.labelPositions != NULL) {
+                if (!fromContext.labelPositions.resolveRightPosition(targetX, conversionY, fromPrice, adjustedTime, adjustedX)) {
+                    return false;
+                }
+            } else if (!DrawSyncTiming::inverse(0, targetX, conversionY, subwindow, adjustedTime, ignoredPrice)
                     || subwindow != 0 || adjustedTime <= 0
-                    || !ChartTimePriceToXY(0, 0, adjustedTime, fromPrice, adjustedX, ignoredY)) {
+                    || !DrawSyncTiming::project(0, 0, adjustedTime, fromPrice, adjustedX, ignoredY)) {
                 return false;
             }
 

@@ -341,7 +341,7 @@ private:
     void drawSavedLabel(const ZigZagElliotAlertHistoryMarker &fromMarker, const int fromIndex) {
         int pointX = 0;
         int pointY = 0;
-        if (!ChartTimePriceToXY(this.chartId, 0, fromMarker.barTime, fromMarker.price, pointX, pointY)) {
+        if (!DrawSyncTiming::project(this.chartId, 0, fromMarker.barTime, fromMarker.price, pointX, pointY)) {
             this.layoutReady = false;
 
             return;
@@ -470,7 +470,7 @@ private:
 
             int pointX = 0;
             int pointY = 0;
-            if (!ChartTimePriceToXY(this.chartId, 0, bar, fromMarkers[i].price, pointX, pointY)) {
+            if (!DrawSyncTiming::project(this.chartId, 0, bar, fromMarkers[i].price, pointX, pointY)) {
                 return false;
             }
 
@@ -589,9 +589,9 @@ private:
     bool visibleLabelTimes(const int fromWidth, const int fromSeconds, datetime &leftTime, datetime &rightTime) {
         int subWindow = 0;
         double price = 0.0;
-        if (!ChartXYToTimePrice(this.chartId, 0, 1, subWindow, leftTime, price)
+        if (!DrawSyncTiming::inverse(this.chartId, 0, 1, subWindow, leftTime, price)
                 || subWindow != 0 || leftTime <= 0
-                || !ChartXYToTimePrice(this.chartId, fromWidth - 1, 1, subWindow, rightTime, price)
+                || !DrawSyncTiming::inverse(this.chartId, fromWidth - 1, 1, subWindow, rightTime, price)
                 || subWindow != 0 || rightTime <= leftTime) {
             return false;
         }
@@ -689,7 +689,7 @@ private:
         int subWindow = 0;
         datetime displayTime = 0;
         double displayPrice = 0;
-        if (!ChartXYToTimePrice(this.chartId, fromX, fromY, subWindow, displayTime, displayPrice)
+        if (!DrawSyncTiming::inverse(this.chartId, fromX, fromY, subWindow, displayTime, displayPrice)
                 || subWindow != 0) {
             return;
         }

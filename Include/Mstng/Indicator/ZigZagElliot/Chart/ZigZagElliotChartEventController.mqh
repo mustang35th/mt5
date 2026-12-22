@@ -7,6 +7,7 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
 #define MSTNG_ZIGZAG_ELLIOT_CHART_EVENT_CONTROLLER_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Analysis\ElliotAnalysisController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartController.mqh>
@@ -88,14 +89,20 @@ public:
         }
 
         ulong startMicroseconds = fromChart.startSlowOperation();
+        ulong phaseStarted = DrawSyncTiming::startPhase();
         ZigZagElliotStrengthBatch strengthBatch(fromStrength, fromChart);
         ZigZagElliotLayerController::prepareChartChange(fromBand, fromSchedule.isPending(),
             fromStrength);
+        DrawSyncTiming::markPhase(syncChangePrepare, phaseStarted);
+
         bool needsRedraw = fromChart.onChartChange(fromAnalysis.getElliotAll(), fromDeferWaves);
+        DrawSyncTiming::markPhase(syncChangeWave, phaseStarted);
+
         bool restoreLayers = fromSaved.restoreFixedLayers(needsRedraw,
             fromStrength, fromPanel);
 
         strengthBatch.finish(restoreLayers);
+        DrawSyncTiming::markPhase(syncChangeLayers, phaseStarted);
         fromChart.completeSlowOperation(stageChartEvent, startMicroseconds);
 
         return fromDeferWaves && needsRedraw;

@@ -20,7 +20,8 @@ def label_cache_fixture():
     source = (DRAW / "Wave/Label/ElliotLabelPositionCache.mqh").read_text(encoding="utf-8-sig")
     index = (DRAW / "Wave/Label/ElliotLabelPositionIndex.mqh").read_text(encoding="utf-8-sig")
     scale = (DRAW / "Wave/Label/ElliotLabelPriceScale.mqh").read_text(encoding="utf-8-sig")
-    source = source.replace("NULL", "null")
+    source = source.replace("NULL", "null").replace("DrawSyncTiming::project", "ChartTimePriceToXY")
+    source = source.replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
     scale = scale.replace("NULL", "null")
     rows = (DRAW / "Wave/Label/ElliotLabelRowPriceCache.mqh").read_text(encoding="utf-8-sig")
     row_methods = extracted_methods(rows, ("clear", "begin", "slotFor", "tryRowPrice", "store", "canReuseRow"))
@@ -28,6 +29,9 @@ def label_cache_fixture():
     row_methods = row_methods.replace("double fromPrice) {", "ref double fromPrice) {").replace("NULL", "null")
     index_methods = extracted_methods(index, (
         "reset", "first", "nextCandidate", "markUsed", "retainFrame", "allocate", "rebuildIndex", "bucket", "link")).replace("ENUM_TIMEFRAMES", "int")
+    right = method(source, "resolveRightPosition")
+    right = right.replace("window, toTime, ignoredPrice)", "out window, out toTime, out ignoredPrice)")
+    right = right.replace("fromPrice, toX, ignoredY)", "fromPrice, out toX, out ignoredY)")
     prepare = direct_view_reads(method(source, "begin"))
     prepare = prepare.replace("ElliotLabelViewDiagnostics diagnostics;", "var diagnostics=new ViewDiagnostics();")
     diagnostics = (DRAW / "Wave/Label/ElliotLabelViewDiagnostics.mqh").read_text(encoding="utf-8-sig")
@@ -94,6 +98,11 @@ public class LabelPositions : Chart {
  public void clear(){
 ''' + method(source, "clear") + r'''}
  bool conversionFailed;
+ int rightCount;
+ int[] rightTargets=new int[32],rightRows=new int[32],rightPositions=new int[32];
+ long[] rightTimes=new long[32];
+ public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
+''' + right + r'''}
  PriceScale priceScale=new PriceScale();
  class PriceScale {
  int chartHeight;
@@ -139,6 +148,7 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         """Build a fresh chart and counters for each independent set of assertions."""
         source = (DRAW / "Cache/DrawChartTextBounds.mqh").read_text(encoding="utf-8-sig")
         draw = (DRAW / "Wave/Label/ElliotWaveLabelPosition.mqh").read_text(encoding="utf-8-sig")
+        source = source.replace("DrawSyncTiming::project", "ChartTimePriceToXY").replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
         point = method(source, "loadPoint").replace("this.pointX, this.pointY)", "out this.pointX, out this.pointY)")
         point = point.replace("NULL", "null").replace("this.pointX, this.pointY, this.pointIndex, this.labelTimeFrame)",
                                                        "ref this.pointX, ref this.pointY, ref this.pointIndex, this.labelTimeFrame)")
@@ -150,6 +160,7 @@ class ElliotLabelLayoutTests(unittest.TestCase):
         price_range = re.sub(r'(ChartGetDouble\(.*?, 0, )(this\.\w+)\)', r'\1out \2)', price_range)
         anchor = method(source, "loadAnchorX").replace("fromX, ignoredY)", "out fromX, out ignoredY)")
         fit = method(source[source.rindex("static bool fitTime("):], "fitTime")
+        fit = fit.replace("NULL", "null").replace("fromPrice, adjustedTime, adjustedX)", "fromPrice, ref adjustedTime, ref adjustedX)")
         fit = fit.replace("fromPrice, originalX)", "fromPrice, out originalX)")
         fit = fit.replace("fromText, textWidth, textHeight)", "fromText, out textWidth, out textHeight)")
         fit = fit.replace("subwindow, adjustedTime, ignoredPrice)", "out subwindow, out adjustedTime, out ignoredPrice)")
@@ -562,6 +573,32 @@ public class Fixture : Chart {
   Check(inverse==300,"mixed rows must convert once per distinct visible height");
   cache.points.failRead=true;cache.begin();context=new Context{labelPositions=cache};
   Check(context.loadPriceRange() && context.rangeReads==2 && context.pricePerPixel==1,"range failure falls back");
+''')
+
+    def test_right_edge_and_offscreen_reuse_across_frames(self):
+        self.run_layout(r'''
+  var cache=new LabelPositions();cache.begin();
+  foreach(int frame in new[]{60,15,5,1}){
+   var context=new Context{labelPositions=cache,labelTimeFrame=frame};
+   long stamp=975;int x,y;
+   Check(context.loadPoint(stamp,250,out x,out y) && Fit(ref stamp,200+frame,context) && stamp==848,"same verified edge");
+  }
+  Check(projections==2 && inverse==1,"one anchor, one verification and one inverse");
+  long time=0;int pos=0;
+  cache.begin();failInverse=true;
+  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"new draw invalidates edge");
+  failInverse=false;subwindow=1;
+  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"subwindow rejected");
+  subwindow=0;fail=true;
+  Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"reprojection failure not cached");
+  fail=false;
+  Check(cache.resolveRightPosition(848,250,100,ref time,ref pos) && time==848 && pos==848,"retry");
+  cache.clear();cache.begin();projections=inverse=0;
+  foreach(int frame in new[]{60,15,5,1}){
+   var context=new Context{labelPositions=cache,labelTimeFrame=frame};
+   Check(DrawPrice(1100,200,-1,12,0,context)==188,"offscreen price unchanged");
+  }
+  Check(projections==1 && inverse==1,"successful offscreen offset reused for identical point");
 ''')
 
     def test_anchor_projection_and_right_edge(self):

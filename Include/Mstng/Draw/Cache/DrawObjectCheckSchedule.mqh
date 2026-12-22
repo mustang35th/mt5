@@ -16,6 +16,34 @@
 class DrawObjectCheckSchedule {
 public:
     /**
+     * 同じ描画のZigZag線と波動に合計5msを割り当てる。
+     * 前回の線確認で使い切った場合は、今回だけ波動を優先する。
+     */
+    static void beginPair() {
+        paired = true;
+        remainingUs = 5000;
+        limitUs = 2500;
+        if (wavesFirst) {
+            limitUs = 0;
+        }
+    }
+
+    /**
+     * 線の照合だけを差し引き、途中の描画やラベル計算は予算に含めない。
+     */
+    static void beginWaves() {
+        wavesFirst = remainingUs == 0;
+        limitUs = remainingUs;
+    }
+
+    /**
+     * 単独の描画では従来の5msを適用する。
+     */
+    static void endPair() {
+        paired = false;
+    }
+
+    /**
      * 未描画の状態で初期化する。
      */
     DrawObjectCheckSchedule() {
@@ -43,16 +71,30 @@ public:
     template<typename DrawValue>
     int audit(DrawValue &fromApplied[], const int fromCount) {
         this.begin(fromCount);
+        if (paired && limitUs == 0) {
+            return fromCount;
+        }
+
+        int retained = fromCount;
         for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
             if (DrawSyncTiming::findObject(0, fromApplied[index].name) < 0) {
                 fromApplied[index].valid = false;
                 this.trim(index);
-
-                return index;
+                retained = index;
+                break;
             }
         }
 
-        return fromCount;
+        if (paired && this.started) {
+            ulong now = GetMicrosecondCount();
+            if (now < this.startMicros || now - this.startMicros >= remainingUs) {
+                remainingUs = 0;
+            } else {
+                remainingUs -= now - this.startMicros;
+            }
+        }
+
+        return retained;
     }
 
     /**
@@ -99,7 +141,7 @@ public:
     }
 
     /**
-     * 確認待ちの組を順に巡回し、1件目から5ms経過したら未確認の位置を残して止める。
+     * 確認待ちの組を順に巡回し、1件目から確認時間の上限に達したら未確認の位置を残して止める。
      * @return 今回確認する添字。確認完了または時間切れの場合は-1。
      */
     int nextIndex() {
@@ -114,7 +156,8 @@ public:
             if (!this.started) {
                 this.started = true;
                 this.startMicros = now;
-            } else if (now < this.startMicros || now - this.startMicros >= 5000) {
+            } else if (now < this.startMicros || now - this.startMicros >= 5000
+                    || (paired && now - this.startMicros >= limitUs)) {
                 return -1;
             }
 
@@ -152,6 +195,18 @@ public:
     }
 
 private:
+    /** 同じインジケーターの直列描画で時間を共有中の場合true。 */
+    static bool paired;
+
+    /** 線の照合で時間を使い切り、次回は波動から確認する場合true。 */
+    static bool wavesFirst;
+
+    /** 2種類の照合に残っている合計時間（マイクロ秒）。 */
+    static ulong remainingUs;
+
+    /** 現在の照合に使える時間（マイクロ秒）。 */
+    static ulong limitUs;
+
     /** 組ごとの次の確認位置。確認待ちがなければ-1。 */
     int positions[12];
 
@@ -179,5 +234,10 @@ private:
     /** 今回確認する組数。 */
     int dueGroups;
 };
+
+bool DrawObjectCheckSchedule::paired = false;
+bool DrawObjectCheckSchedule::wavesFirst = false;
+ulong DrawObjectCheckSchedule::remainingUs = 0;
+ulong DrawObjectCheckSchedule::limitUs = 0;
 
 #endif // MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH

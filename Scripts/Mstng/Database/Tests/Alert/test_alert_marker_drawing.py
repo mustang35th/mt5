@@ -16,6 +16,7 @@ DRAW = ROOT / 'Include/Mstng/Draw'
 
 
 def adapt(body):
+    body = body.replace("DrawSyncTiming::project", "ChartTimePriceToXY").replace("DrawSyncTiming::inverse", "ChartXYToTimePrice")
     body = body.replace("DrawSyncTiming::findObject", "ObjectFind").replace("DrawSyncTiming::objectInteger", "ObjectGetInteger")
     body = body.replace("DrawSyncTiming::objectString", "ObjectGetString")
     body = syntax(direct_view_reads(body))

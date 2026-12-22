@@ -20,6 +20,9 @@ struct DrawChartObjectProperties {
     /** 優先巡回で短い確認周期を使う場合true。 */
     bool priorityCheck;
 
+    /** 保存マーカーの並び順を示す時刻。状態表示などは0。 */
+    long auditTime;
+
     /** 最後に存在を確認した単調増加ミリ秒。 */
     ulong lastExistenceCheckTick;
 
@@ -98,9 +101,10 @@ public:
     /**
      * 最後に確保した要素の確認優先度を記録する。表示順が変わるたびに設定し直す。
      */
-    void setAuditPriority(const bool fromPriority) {
+    void setAuditPriority(const bool fromPriority, const long fromTime = 0) {
         if (this.cacheProperties && this.currentIndex >= 0) {
             this.properties[this.currentIndex].priorityCheck = fromPriority;
+            this.properties[this.currentIndex].auditTime = fromTime;
         }
     }
 
@@ -108,8 +112,8 @@ public:
      * 保存観測用に直近と過去を分けて確認する。通常のアラートやパネルの巡回には適用しない。
      * 既存要素の確認だけを最大16件・5msで区切り、新規・欠落・設定失敗はensureで即時処理する。
      */
-    bool refreshPrioritizedObjects(const long fromAuditChartId) {
-        return this.auditObjects(true, true, fromAuditChartId);
+    bool refreshPrioritizedObjects(const long fromAuditChartId, const long fromFirst = 0, const long fromLast = 0) {
+        return this.auditObjects(true, true, fromAuditChartId, fromFirst, fromLast);
     }
 
     /**
@@ -180,13 +184,13 @@ public:
             this.resetProperties(index);
         }
 
-        if (!ObjectCreate(this.chartId, fromName, fromType, 0, 0, 0)) {
+        if (!DrawSyncTiming::command(ObjectCreate(this.chartId, fromName, fromType, 0, 0, 0))) {
             return false;
         }
 
         this.createdObjects = true;
         if (this.hidden) {
-            if (!ObjectSetInteger(this.chartId, fromName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS)) {
+            if (!DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, OBJPROP_TIMEFRAMES, OBJ_NO_PERIODS))) {
                 return false;
             }
         }
@@ -211,7 +215,7 @@ public:
         if (!this.cacheProperties || index < 0 || this.names[index] != fromName
                 || fromProperty == OBJPROP_STATE || fromProperty == OBJPROP_TIMEFRAMES) {
             return this.recordWriteResult(fromName,
-                ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue));
+                DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue)));
         }
 
         int slot = 0;
@@ -225,7 +229,7 @@ public:
             }
         }
 
-        if (!ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue)) {
+        if (!DrawSyncTiming::command(ObjectSetInteger(this.chartId, fromName, fromProperty, fromValue))) {
             this.properties[index].existenceReady = false;
 
             return false;
@@ -249,7 +253,7 @@ public:
         int index = this.currentIndex;
         if (!this.cacheProperties || index < 0 || this.names[index] != fromName) {
             return this.recordWriteResult(fromName,
-                ObjectSetString(this.chartId, fromName, fromProperty, fromValue));
+                DrawSyncTiming::command(ObjectSetString(this.chartId, fromName, fromProperty, fromValue)));
         }
 
         int slot = 0;
@@ -263,7 +267,7 @@ public:
             }
         }
 
-        if (!ObjectSetString(this.chartId, fromName, fromProperty, fromValue)) {
+        if (!DrawSyncTiming::command(ObjectSetString(this.chartId, fromName, fromProperty, fromValue))) {
             this.properties[index].existenceReady = false;
 
             return false;
@@ -290,7 +294,7 @@ public:
         for (int i = 0; i < ArraySize(this.names); i++) {
             bool keep = this.used[i];
             if (!keep && DrawSyncTiming::findObject(this.chartId, this.names[i]) >= 0) {
-                if (ObjectDelete(this.chartId, this.names[i])) {
+                if (DrawSyncTiming::command(ObjectDelete(this.chartId, this.names[i]))) {
                     this.propertiesChanged = true;
                 } else {
                     success = false;
@@ -343,7 +347,7 @@ public:
 
         bool success = true;
         for (int i = 0; i < count; i++) {
-            bool shown = ObjectSetInteger(this.chartId, this.names[i], OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+            bool shown = DrawSyncTiming::command(ObjectSetInteger(this.chartId, this.names[i], OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS));
             if (!shown && this.cacheProperties) {
                 this.resetProperties(i);
             }
@@ -361,7 +365,7 @@ public:
      */
     void clear() {
         for (int i = 0; i < ArraySize(this.names); i++) {
-            ObjectDelete(this.chartId, this.names[i]);
+            DrawSyncTiming::command(ObjectDelete(this.chartId, this.names[i]));
         }
 
         ArrayFree(this.names);
@@ -445,7 +449,8 @@ private:
     /**
      * 通常と優先の両方で同じ欠落処理を行う。保留分は同じ描画のensureで再確認しない。
      */
-    bool auditObjects(const bool fromDistributed, const bool fromPrioritized, const long fromChartId) {
+    bool auditObjects(const bool fromDistributed, const bool fromPrioritized, const long fromChartId,
+            const long fromFirst = 0, const long fromLast = 0) {
         int count = ArraySize(this.names);
         if (!this.cacheProperties || count == 0) {
             return false;
@@ -462,6 +467,12 @@ private:
 
         bool missing = false;
         for (int index = this.audit.nextIndex(); index >= 0; index = this.audit.nextIndex()) {
+            // 新しい表示範囲に残らない目印は、finishの削除処理に任せる。
+            if (fromPrioritized && fromFirst > 0 && this.properties[index].auditTime > 0
+                    && (this.properties[index].auditTime < fromFirst || this.properties[index].auditTime > fromLast)) {
+                continue;
+            }
+
             if (!this.properties[index].existenceReady || !this.audit.isDue(index, now,
                     this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck)) {
                 continue;
@@ -581,6 +592,7 @@ private:
     void resetProperties(const int fromIndex) {
         this.properties[fromIndex].existenceReady = false;
         this.properties[fromIndex].priorityCheck = false;
+        this.properties[fromIndex].auditTime = 0;
         this.properties[fromIndex].lastExistenceCheckTick = 0;
         this.properties[fromIndex].integerCount = 0;
         this.properties[fromIndex].stringCount = 0;

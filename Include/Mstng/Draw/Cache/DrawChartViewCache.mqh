@@ -67,6 +67,15 @@ public:
     }
 
     /**
+     * 通常固定のまま上下限だけを書き換えた場合、同一描画内の横位置とサイズを保持する。
+     * 価格座標は無効にし、画面設定の有効期限は延長しない。
+     */
+    static void invalidatePriceRange() {
+        viewRevision++;
+        retainShiftSize();
+    }
+
+    /**
      * 画面変更通知と上下FITによる表示条件の変更を識別する。
      */
     static long getViewRevision() {
@@ -263,7 +272,14 @@ private:
         }
 
         integerCount = kept;
-        kept = 0;
+        retainShiftSize();
+    }
+
+    /**
+     * 実数項目のうち、価格上下限に依存しない右余白だけを残す。
+     */
+    static void retainShiftSize() {
+        int kept = 0;
         for (int i = 0; i < doubleCount; i++) {
             if (doubleKeys[i] == CHART_SHIFT_SIZE) {
                 doubleKeys[kept] = doubleKeys[i];

@@ -110,7 +110,7 @@ public class Api {
 
 def fixture():
     text = (DRAW / "Wave/DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
-    text = text.replace("DrawSyncTiming::findObject", "ObjectFind")
+    text = text.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
     fields = text[text.index("struct DrawWaveObjectValue"):text.index("class DrawWaveObjectCache")]
     value = "public struct DrawWaveObjectValue {\n"
     for kind, name in re.findall(r"^\s*(\w+) (\w+);", fields, re.M):
@@ -282,6 +282,16 @@ class WaveObjectCacheTests(unittest.TestCase):
   ResetCounts();Many(cache,36);Check(finds==1 && probes[0]==Name("Wave12"),"same slot resumes");
   ResetCounts();Many(cache,5);Check(finds==0 && order.Count==5,"trim pending indices on shrink");
   ResetCounts();Many(cache,36);Check(finds==0 && creates==31,"new elements do not inherit checks");
+  now+=60000;ResetCounts();findCost=1250;
+  DrawObjectCheckSchedule.beginPair();Many(cache,36);Check(finds==2,"first pass reserved half");
+  micros+=50000;DrawObjectCheckSchedule.beginWaves();Many(cache,36);DrawObjectCheckSchedule.endPair();
+  Check(finds==4,"unrelated work excluded from shared budget");
+  findCost=7000;ResetCounts();DrawObjectCheckSchedule.beginPair();Many(cache,36);
+  DrawObjectCheckSchedule.beginWaves();Many(cache,36);DrawObjectCheckSchedule.endPair();
+  Check(finds==1,"slow single lookup stops second pass");
+  ResetCounts();DrawObjectCheckSchedule.beginPair();Many(cache,36);Check(finds==0,"yield first pass");
+  DrawObjectCheckSchedule.beginWaves();Many(cache,36);DrawObjectCheckSchedule.endPair();
+  Check(finds==1,"second pass cannot starve");
   return "OK";
  }
 }

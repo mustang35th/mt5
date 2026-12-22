@@ -10,6 +10,7 @@
 #ifndef MSTNG_INDICATOR_JAPANTIMEAXISVIEW_MQH
 #define MSTNG_INDICATOR_JAPANTIMEAXISVIEW_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
@@ -156,6 +157,7 @@ public:
      * @param fromForce 履歴再読込などで同じ画面でも再判定する場合true。
      */
     void updateTimeAxis(const bool fromForce = false) {
+        DrawSyncScope syncScope(syncAxis);
         this.lastUpdateMode = "通常更新";
         if (fromForce) {
             this.lastUpdateMode = "全体更新";
@@ -206,6 +208,7 @@ public:
      * 現在足の残り時間を更新する。
      */
     void updateRemainingTime() {
+        DrawSyncScope syncScope(syncAxis);
         this.remainingTimeUpdateSucceeded = false;
         this.remainingTimeDataReady = false;
         this.updateRemainingTimeLabel();
@@ -479,15 +482,15 @@ private:
     void drawTimeLabels(const bool fromForce) {
         ulong now = GetTickCount64();
         long revision = DrawChartViewCache::getViewRevision();
-        if (this.canReuseAxisView(fromForce, now, revision)) {
-            if (this.areTimeAxisObjectsReady(true)) {
-                this.lastUpdateMode = "確認のみ";
-
-                return;
-            }
-
-            // 欠落を検出した場合は次の巡回を待たず、同じ更新で復元する。
+        // 全体更新時も先に巡回し、変更のない文字・縦線への重複照会を避ける。
+        if (this.scheduledChecks && !this.areTimeAxisObjectsReady(true)) {
             this.timeAxisViewReady = false;
+        }
+
+        if (this.canReuseAxisView(fromForce, now, revision)) {
+            this.lastUpdateMode = "確認のみ";
+
+            return;
         }
 
         this.lastViewCheck = now;
@@ -517,7 +520,7 @@ private:
                 && this.lastTotalBars == totalBars
                 && this.lastLatestBarTime == latestBarTime
                 && this.lastDrawPrice == drawPrice
-                && this.areTimeAxisObjectsReady(true)) {
+                && (this.scheduledChecks || this.areTimeAxisObjectsReady(true))) {
             this.lastUpdateMode = "確認のみ";
 
             return;
@@ -632,6 +635,11 @@ private:
     bool areTimeAxisObjectsReady(const bool fromCheckExistence) {
         int objectCount = ArraySize(this.timeAxisObjects);
         if (fromCheckExistence && this.scheduledChecks) {
+            // 残り時間の定期照会と重なるときだけ、軸の巡回位置を次回まで保持する。
+            if (this.remainingLabelReady && this.isRemainingCheckDue(GetTickCount64())) {
+                return true;
+            }
+
             // 設定の成否は描画直後に全件確認済み。静止中は手動削除だけを巡回する。
             for (int i = 0; i < objectCount && i < 2; i++) {
                 if (this.nextAxisCheck >= objectCount) {
@@ -639,7 +647,9 @@ private:
                 }
 
                 int index = this.nextAxisCheck++;
-                if (ObjectFind(this.chartId, this.timeAxisObjects[index].objectName) < 0) {
+                if (DrawSyncTiming::findObject(this.chartId, this.timeAxisObjects[index].objectName) < 0) {
+                    this.timeAxisObjects[index].isReady = false;
+
                     return false;
                 }
             }
@@ -652,7 +662,7 @@ private:
                 return false;
             }
 
-            if (fromCheckExistence && ObjectFind(this.chartId, this.timeAxisObjects[i].objectName) < 0) {
+            if (fromCheckExistence && DrawSyncTiming::findObject(this.chartId, this.timeAxisObjects[i].objectName) < 0) {
                 return false;
             }
         }
@@ -797,7 +807,7 @@ private:
         for (int i = 0; i < objectCount; i++) {
             if (!this.timeAxisObjects[i].isUsed) {
                 string objectName = this.timeAxisObjects[i].objectName;
-                if (ObjectFind(this.chartId, objectName) < 0
+                if (DrawSyncTiming::findObject(this.chartId, objectName) < 0
                         || ObjectDelete(this.chartId, objectName)) {
                     continue;
                 }
@@ -829,8 +839,14 @@ private:
             return;
         }
 
+        if (this.scheduledChecks && this.timeAxisObjects[objectIndex].isReady
+                && this.timeAxisObjects[objectIndex].price == fromDrawPrice
+                && this.timeAxisObjects[objectIndex].text == fromText) {
+            return;
+        }
+
         string objectName = this.timeAxisObjects[objectIndex].objectName;
-        if (ObjectFind(this.chartId, objectName) < 0) {
+        if (DrawSyncTiming::findObject(this.chartId, objectName) < 0) {
             this.timeAxisObjects[objectIndex].isReady = false;
 
             if (!ObjectCreate(this.chartId, objectName, OBJ_TEXT, 0, fromBarTime, fromDrawPrice)) {
@@ -994,8 +1010,15 @@ private:
             return;
         }
 
+        if (this.scheduledChecks && this.timeAxisObjects[objectIndex].isReady
+                && this.timeAxisObjects[objectIndex].lineColor == fromLineColor
+                && this.timeAxisObjects[objectIndex].lineStyle == fromLineStyle
+                && this.timeAxisObjects[objectIndex].lineWidth == fromLineWidth) {
+            return;
+        }
+
         string objectName = this.timeAxisObjects[objectIndex].objectName;
-        if (ObjectFind(this.chartId, objectName) < 0) {
+        if (DrawSyncTiming::findObject(this.chartId, objectName) < 0) {
             this.timeAxisObjects[objectIndex].isReady = false;
 
             if (!ObjectCreate(this.chartId, objectName, OBJ_VLINE, 0, fromBarTime, 0)) {
@@ -1067,6 +1090,14 @@ private:
     }
 
     /**
+     * 残り時間の文字更新とは独立してラベルの存在を確認する。
+     */
+    bool isRemainingCheckDue(const ulong fromNow) {
+        return !this.scheduledChecks || !this.remainingLabelReady || fromNow < this.lastRemainingCheck
+            || fromNow - this.lastRemainingCheck >= 10000;
+    }
+
+    /**
      * 残り時間ラベルを更新する。
      *
      * 固定設定は初回と削除後の再作成時に反映し、文字は変更時だけ更新する。
@@ -1074,10 +1105,9 @@ private:
      */
     void updateRemainingTimeLabel() {
         ulong now = GetTickCount64();
-        if (!this.scheduledChecks || !this.remainingLabelReady || now < this.lastRemainingCheck
-                || now - this.lastRemainingCheck >= 10000) {
+        if (this.isRemainingCheckDue(now)) {
             this.lastRemainingCheck = now;
-            if (ObjectFind(this.chartId, this.remainingObjectName) < 0) {
+            if (DrawSyncTiming::findObject(this.chartId, this.remainingObjectName) < 0) {
                 this.remainingLabelReady = false;
 
                 if (!ObjectCreate(this.chartId, this.remainingObjectName, OBJ_LABEL, 0, 0, 0)) {

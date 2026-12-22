@@ -74,7 +74,7 @@ public class Cache : Api {
             ('create', 'bool create(DrawZigZagLineValue fromLine)'),
             ('update', 'bool update(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
         ):
-            body = syntax(method(text, name).replace("DrawSyncTiming::findObject", "ObjectFind"))
+            body = syntax(method(text, name).replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind"))
             body = re.sub(r'Array(Resize|Free)\((this\.\w+)', r'Array\1(ref \2', body)
             if name == 'update':
                 body = 'updates++;' + body

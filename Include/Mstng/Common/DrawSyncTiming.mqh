@@ -16,6 +16,8 @@ enum DrawSyncApi {
     syncChartDouble,
     syncCopyRates,
     syncBarShift,
+    syncProject,
+    syncInverse,
     syncApiCount
 };
 
@@ -28,6 +30,10 @@ enum DrawSyncOwner {
     syncWave,
     syncFit,
     syncAlerts,
+    syncAxis,
+    syncChangePrepare,
+    syncChangeWave,
+    syncChangeLayers,
     syncMetricCount
 };
 
@@ -73,6 +79,10 @@ public:
         }
 
         started = 0;
+        pendingWrites = 0;
+        peakWrites = 0;
+        peakSyncUs = 0;
+        peakApi = 0;
     }
 
     /**
@@ -89,8 +99,9 @@ public:
         }
 
         string names[syncMetricCount] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
-            "ChartGetDouble", "CopyRates", "iBarShift", "Other", "Panel", "Statistics", "Markers",
-            "Wave", "Fit", "Alerts"};
+            "ChartGetDouble", "CopyRates", "iBarShift", "ChartTimePriceToXY", "ChartXYToTimePrice",
+            "Other", "Panel", "Statistics", "Markers",
+            "Wave", "Fit", "Alerts", "Axis", "ChangePrepare", "ChangeWave", "ChangeLayers"};
         string message = StringFormat("DRAW_SYNC windowMs=%I64u", duration);
         for (int i = 0; i < ArraySize(names); i++) {
             if (samples[i].calls > 0) {
@@ -99,9 +110,76 @@ public:
             }
         }
 
+        if (peakSyncUs > 0) {
+            message += StringFormat(" SyncPeak(api=%s us=%I64u trackedWrites=%I64u)", names[peakApi], peakSyncUs, peakWrites);
+        }
+
         reset(true);
 
         return message;
+    }
+
+    /**
+     * 前回の計測対象API以降に描画キャッシュと上下FITが発行できた命令を数える。
+     * MT5内部の未処理件数ではない。元の成否をそのまま呼出側へ返す。
+     */
+    static bool command(const bool fromSuccess) {
+        if (enabled && fromSuccess) {
+            pendingWrites++;
+        }
+
+        return fromSuccess;
+    }
+
+    /**
+     * 表示変更の区間を開始し、次の区間までの起点を返す。
+     */
+    static ulong startPhase() {
+        return begin();
+    }
+
+    /**
+     * 画面変更の各区間を同期API別の集計と独立して記録する。
+     */
+    static void markPhase(const DrawSyncOwner fromPhase, ulong &fromStarted) {
+        if (!enabled) {
+            return;
+        }
+
+        ulong now = GetMicrosecondCount();
+        if (now >= fromStarted) {
+            if (started == 0) {
+                started = fromStarted;
+            }
+
+            addSample(fromPhase, now - fromStarted);
+        }
+
+        fromStarted = now;
+    }
+
+    /**
+     * 時刻・価格から画面座標への変換を計測する。
+     */
+    static bool project(const long fromChart, const int fromWindow, const datetime fromTime,
+            const double fromPrice, int &toX, int &toY) {
+        ulong before = begin();
+        bool result = ChartTimePriceToXY(fromChart, fromWindow, fromTime, fromPrice, toX, toY);
+        record(syncProject, before);
+
+        return result;
+    }
+
+    /**
+     * 画面座標から時刻・価格への変換を計測する。
+     */
+    static bool inverse(const long fromChart, const int fromX, const int fromY,
+            int &toWindow, datetime &toTime, double &toPrice) {
+        ulong before = begin();
+        bool result = ChartXYToTimePrice(fromChart, fromX, fromY, toWindow, toTime, toPrice);
+        record(syncInverse, before);
+
+        return result;
     }
 
     /**
@@ -206,6 +284,18 @@ private:
     /** 集計対象の最初の取得開始時刻。 */
     static ulong started;
 
+    /** 前回の同期取得以降の計測対象描画命令数。 */
+    static ulong pendingWrites;
+
+    /** 最長の同期取得直前の描画命令数。 */
+    static ulong peakWrites;
+
+    /** 最長の同期取得時間。 */
+    static ulong peakSyncUs;
+
+    /** 最長時間を記録したAPI。 */
+    static int peakApi;
+
     /** 現在の描画処理。 */
     static DrawSyncOwner owner;
 
@@ -232,12 +322,20 @@ private:
         }
 
         ulong now = GetMicrosecondCount();
+        ulong writes = pendingWrites;
+        pendingWrites = 0;
         if (now < fromBefore) {
             return;
         }
 
         if (started == 0) {
             started = fromBefore;
+        }
+
+        if (now - fromBefore > peakSyncUs) {
+            peakSyncUs = now - fromBefore;
+            peakWrites = writes;
+            peakApi = fromIndex;
         }
 
         addSample(fromIndex, now - fromBefore);
@@ -258,6 +356,10 @@ private:
 
 bool DrawSyncTiming::enabled = false;
 ulong DrawSyncTiming::started = 0;
+ulong DrawSyncTiming::pendingWrites = 0;
+ulong DrawSyncTiming::peakWrites = 0;
+ulong DrawSyncTiming::peakSyncUs = 0;
+int DrawSyncTiming::peakApi = 0;
 DrawSyncOwner DrawSyncTiming::owner = syncOther;
 DrawSyncSample DrawSyncTiming::samples[syncMetricCount];
 

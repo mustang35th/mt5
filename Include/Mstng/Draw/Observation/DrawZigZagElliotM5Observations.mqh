@@ -514,15 +514,24 @@ private:
             const ENUM_TIMEFRAMES fromPeriod, M5ObservationDrawTiming *fromTiming) {
         // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
         ulong phaseStarted = GetMicrosecondCount();
-        this.checkMarkerObjects();
-        M5ObservationDrawTiming::record(fromTiming, markerCheck, phaseStarted);
-        // 作成順ではなく、画面に並ぶ時刻順で直近12件を優先する。H1は代表記録単位。
         int count = this.layout.markerPositions.getCount();
+        // 空の範囲では時刻のない状態表示だけを確認する。
+        long first = 1;
+        long last = 0;
+        if (count > 0) {
+            first = (long)fromRecords[this.layout.markerPositions.getRecordIndex(0)].barTime;
+            last = (long)fromRecords[this.layout.markerPositions.getRecordIndex(count - 1)].barTime;
+        }
+
+        this.markerObjects.refreshPrioritizedObjects(this.auditChartId, first, last);
+        M5ObservationDrawTiming::record(fromTiming, markerCheck, phaseStarted);
+
+        // 作成順ではなく、画面に並ぶ時刻順で直近12件を優先する。H1は代表記録単位。
         for (int i = 0; i < count; i++) {
             int markerIndex = this.layout.markerPositions.getRecordIndex(i);
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
                 this.layout.markerPositions.getX(i), this.layout.markerPositions.getY(i), fromPeriod, fromTiming);
-            this.markerObjects.setAuditPriority(i >= count - 12);
+            this.markerObjects.setAuditPriority(i >= count - 12, (long)fromRecords[markerIndex].barTime);
             if (fromTiming != NULL) {
                 fromTiming.countMarker(visible);
             }

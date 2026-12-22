@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_LABEL_POSITION_CACHE_MQH
 #define MSTNG_DRAW_ELLIOT_LABEL_POSITION_CACHE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotLabelPositionIndex.mqh>
@@ -34,6 +35,7 @@ public:
      */
     void clear() {
         this.conversionFailed = true;
+        this.rightCount = 0;
         this.points.clear();
         this.priceScale.disable();
         this.rows.clear();
@@ -48,6 +50,7 @@ public:
      * 新しい足・履歴本数の変化・表示条件の変更時は再計算に戻す。
      */
     void begin(WaveDrawTiming *fromTiming = NULL) {
+        this.rightCount = 0;
         this.timing = fromTiming;
         if (this.timing != NULL) {
             this.timing.labelCache.active = true;
@@ -127,6 +130,7 @@ public:
         }
 
         bool hasCoordinates = false;
+        int sharedOffset = -1;
         for (int i = this.positionIndex.first(fromTime); i >= 0; i = this.positionIndex.nextCandidate(i)) {
             if (!this.points.get(i, fromTime, fromPrice, fromX, fromY)) {
                 continue;
@@ -135,6 +139,10 @@ public:
             // 別の時間足で座標が見つかっても、自分の上下移動量を持つ候補を優先する。
             if (this.offsets[i].timeFrame != fromTimeFrame) {
                 hasCoordinates = true;
+                if (this.offsets[i].ready) {
+                    sharedOffset = i;
+                }
+
                 continue;
             }
 
@@ -166,8 +174,52 @@ public:
         }
 
         this.points.store(fromIndex, fromTime, fromPrice, fromX, fromY);
+        // 画面外も含め同じ実測点に限り、別時間足の成功値を複製する。
+        // 移動量が異なる場合はtryOffsetPriceで不一致となり、個別に価格を求める。
+        if (sharedOffset >= 0) {
+            this.offsets[fromIndex] = this.offsets[sharedOffset];
+        } else {
+            this.offsets[fromIndex].ready = false;
+        }
+
         this.offsets[fromIndex].timeFrame = fromTimeFrame;
-        this.offsets[fromIndex].ready = false;
+
+        return true;
+    }
+
+    /**
+     * 同一描画内の右端補正で、同じ目標列から得た時刻と実測X座標を全時間足で使う。
+     * 価格は縦位置だけに影響する。失敗・別窓・無効時刻は保存しない。
+     */
+    bool resolveRightPosition(const int fromX, const int fromY, const double fromPrice,
+            datetime &toTime, int &toX) {
+        for (int i = 0; i < this.rightCount; i++) {
+            if (this.rightTargets[i] == fromX && this.rightRows[i] == fromY) {
+                toTime = this.rightTimes[i];
+                toX = this.rightPositions[i];
+
+                return true;
+            }
+        }
+
+        int window = 0;
+        double ignoredPrice = 0.0;
+        int ignoredY = 0;
+        if (!DrawSyncTiming::inverse(0, fromX, fromY, window, toTime, ignoredPrice)
+                || window != 0 || toTime <= 0
+                || !DrawSyncTiming::project(0, 0, toTime, fromPrice, toX, ignoredY)) {
+            this.conversionFailed = true;
+
+            return false;
+        }
+
+        if (this.rightCount < ArraySize(this.rightTargets)) {
+            int index = this.rightCount++;
+            this.rightTargets[index] = fromX;
+            this.rightRows[index] = fromY;
+            this.rightTimes[index] = toTime;
+            this.rightPositions[index] = toX;
+        }
 
         return true;
     }
@@ -220,6 +272,21 @@ public:
     }
 
 private:
+    /** 今回の描画で確認した右端補正の件数。 */
+    int rightCount;
+
+    /** 逆変換した目標列。 */
+    int rightTargets[32];
+
+    /** メイン窓の中央行。 */
+    int rightRows[32];
+
+    /** 逆変換で取得した時刻。 */
+    datetime rightTimes[32];
+
+    /** 再投影して確認した列。 */
+    int rightPositions[32];
+
     /** 今回の描画中に座標を確定できなかった場合true。 */
     bool conversionFailed;
 
@@ -309,7 +376,7 @@ private:
         int window = 0;
         datetime time = 0;
         ulong started = WaveDrawTiming::startConversion(this.timing);
-        bool converted = ChartXYToTimePrice(0, fromX, fromTargetY, window, time, fromPrice);
+        bool converted = DrawSyncTiming::inverse(0, fromX, fromTargetY, window, time, fromPrice);
         WaveDrawTiming::finishConversion(this.timing, started, true);
         if (!converted || window != 0) {
             if (this.timing != NULL) {
@@ -348,7 +415,7 @@ private:
      */
     bool projectPoint(const datetime fromTime, const double fromPrice, int &fromX, int &fromY) {
         ulong started = WaveDrawTiming::startConversion(this.timing);
-        bool converted = ChartTimePriceToXY(0, 0, fromTime, fromPrice, fromX, fromY);
+        bool converted = DrawSyncTiming::project(0, 0, fromTime, fromPrice, fromX, fromY);
         WaveDrawTiming::finishConversion(this.timing, started, false);
         if (!converted) {
             if (this.timing != NULL) {

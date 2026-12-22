@@ -61,8 +61,11 @@ using System;
 public class Fixture {
  static bool enabled;static ulong started,now=10;
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
- const int syncFindObject=0,syncMetricCount=14;
- static int owner=7;
+ const int syncFindObject=0,syncMetricCount=20;
+ static int owner=9,peakApi;
+ static ulong pendingWrites,peakSyncUs,peakWrites;
+ static bool command(bool fromSuccess){''' + method(src, 'command') + r'''}
+ static void markPhase(int fromPhase,ref ulong fromStarted){''' + method(src, 'markPhase') + r'''}
  static DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
  static int selectOwner(int fromOwner){''' + method(src.replace('DrawSyncOwner', 'int'), 'selectOwner') + r'''}
  static void addSample(int fromIndex,ulong elapsed){''' + method(src, 'addSample') + r'''}
@@ -77,10 +80,12 @@ public class Fixture {
  static string takeLog(ulong fromNow){''' + log + r'''}
  public static string Run(){
   reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
-  reset(true);selectOwner(8);int outer=selectOwner(9);findObject(0,"slow");selectOwner(outer);findObject(0,"fast");
+  reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);
+  if(!command(true)||command(false)||pendingWrites!=1)throw new Exception("accepted writes");
+  selectOwner(10);int outer=selectOwner(11);findObject(0,"slow");selectOwner(outer);findObject(0,"fast");
   string log=takeLog(now);
   if(!log.Contains("ObjectFind 2 21 20") || !log.Contains("Panel 1 1 1")
-     || !log.Contains("Statistics 1 20 20") || takeLog(now)!="")throw new Exception("counters");
+     || !log.Contains("Statistics 1 20 20") || !log.Contains("ChangePrepare 1 3 3") || !log.Contains("ObjectFind 20 1") || takeLog(now)!="")throw new Exception("counters");
   findObject(0,"fast");if(!takeLog(now).Contains("ObjectFind 1 1 1"))throw new Exception("reset window");
   return "PASS";
  }

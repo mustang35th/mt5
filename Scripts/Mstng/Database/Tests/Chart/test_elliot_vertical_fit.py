@@ -139,6 +139,7 @@ public class Fixture {
 
     def test_differential_range_and_full_fallback(self):
         src = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitScaleController.mqh').read_text(encoding='utf-8-sig')
+        src = src.replace('DrawSyncTiming::command', '')
         apply = method(src, 'applyFixedRange').replace('::', '.').replace('__FUNCTION__', '"apply"')
         restore = method(src, 'restore').replace('::', '.').replace('__FUNCTION__', '"restore"')
         restore = restore.replace("this.applyFixedRange(fromLogger, ", "this.applyFixedRange(")
@@ -159,6 +160,7 @@ public class Fixture {
   public static bool ready=true;public static int invalidations;
   public static bool getDouble(int id,int prop,int win,out double value){value=prop==0?100:120;return ready;}
   public static void invalidate(){invalidations++;}
+  public static void invalidatePriceRange(){invalidations++;}
  }
  bool isFixedMode(){return locked;}
  bool MathIsValidNumber(double value){return !Double.IsNaN(value);}

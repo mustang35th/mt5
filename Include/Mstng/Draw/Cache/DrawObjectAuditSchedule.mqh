@@ -98,7 +98,7 @@ public:
     }
 
     /**
-     * 優先要素を5秒、それ以外を20秒以上空けて確認する。
+     * 優先要素は5秒。過去分は128要素以下なら30秒、巡回が長くなる大きな画面では20秒を維持する。
      */
     bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority) {
         if (!this.prioritized) {
@@ -109,9 +109,11 @@ public:
             return false;
         }
 
-        ulong interval = 20000;
+        ulong interval = 30000;
         if (fromPriority) {
             interval = 5000;
+        } else if (this.count > 128) {
+            interval = 20000;
         }
 
         return fromNow < fromLast || fromNow - fromLast >= interval;

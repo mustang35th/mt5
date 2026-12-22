@@ -435,6 +435,7 @@ public class Fixture {
  long observationDataVersion {get{return readState.getObservationDataVersion();}}
  bool connected {get{return readState.getConnected();}}
  string sourceServer="server",server="server",sourceMode="LIVE",status="";
+ bool viewKept;
  Drawer drawer=new Drawer();Context marketContext=new Context();Config config=new Config();
  M5ObservationCorrectionMarkerReader savedCorrection=new M5ObservationCorrectionMarkerReader();
  M5ObservationCorrectionMarkerReader correctionMarkers=new M5ObservationCorrectionMarkerReader();
@@ -811,6 +812,11 @@ public class Fixture {
   Check(M5ObservationDisplayStatus.build(sourceMode,resolvedRunId,recordCounts.getMatched(),recordCounts.getSupplemented(),marketContext.timeFrame,false)=="M5観測：銘柄・サーバー・モードが一致する記録なし / H1内の最後の保存観測を表示","missing run guidance");
   readState.setRunId(1);marketContext.timeFrame=1;
   drawer.allowReuse=true;int priorDraws=draws;
+  update(true,false);
+  Check(viewKept && draws==priorDraws,"redundant chart notification keeps verified layout");
+  drawer.missing=true;update(true,false);drawer.missing=false;
+  Check(!viewKept && draws==priorDraws+1,"missing marker overrides geometry reuse");
+  priorDraws=draws;
   update(false,true);
   Check(draws==priorDraws+1 && reader.reads==1,"restore markers once without polling the DB");
   priorDraws=draws;

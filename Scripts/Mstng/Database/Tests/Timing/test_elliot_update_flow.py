@@ -484,7 +484,8 @@ public class Layer : Strength {
  public override void endRedrawBatch(bool force){events.Add(force?"flush":"end");}
  public bool saved;
  long pending;
- public bool created=true;
+ public bool created=true,kept;
+ public bool keptChartView(){return kept;}
  public bool hasCreatedMarkers(){return created;}
  public bool deferUpdate(long bar,long now,string server){pending=bar;events.Add("queue");return true;}
  public long takePendingBar(ulong tick,bool busy){long bar=pending;pending=0;return bar;}
@@ -562,6 +563,16 @@ public class Layers : Api {
    "batch only observation markers, retain alerts and fixed layers");
   events.Clear();layers.completeRedraw();
   Check(string.Join(",",events)=="begin,labels,strength,front,flush","chart redraw does not redraw markers");
+  events.Clear();layers.m5ObservationDisplayController.kept=true;
+  layers.restoreFixedLayers(false,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels","same view still checks alerts without moving fixed layers");
+  events.Clear();layers.databaseAlertDisplayController.created=true;
+  layers.restoreFixedLayers(false,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels,strength,front","new alert restores fixed order");
+  events.Clear();layers.databaseAlertDisplayController.created=false;
+  layers.restoreFixedLayers(true,layers.currencyStrengthController,layers.elliotPanel);
+  Check(string.Join(",",events)=="labels,strength,front","redrawn waves always restore fixed order");
+  layers.m5ObservationDisplayController.kept=false;
   events.Clear();ZigZagElliotLayerController.restorePanelOrder(null,layers.m5ObservationDisplayController,null);
   Check(string.Join(",",events)=="markers","independent observation layer");
   events.Clear();ZigZagElliotLayerController.redrawFixedLayers(layers.databaseAlertDisplayController,null,layers.elliotPanel);

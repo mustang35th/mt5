@@ -128,21 +128,23 @@ public:
             return true;
         }
 
-        DrawChartViewCache::invalidate();
-        if (!fixedMode) {
-            if (!ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false)) {
+        if (fixedMode) {
+            DrawChartViewCache::invalidatePriceRange();
+        } else {
+            DrawChartViewCache::invalidate();
+            if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false))) {
                 fromLogger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX_11 failed");
 
                 return false;
             }
 
-            if (!ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, false)) {
+            if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, false))) {
                 fromLogger.error(__FUNCTION__, "ChartSetInteger CHART_SCALE_PT_PER_BAR failed");
 
                 return false;
             }
 
-            if (!ChartSetInteger(this.chartId, CHART_SCALEFIX, true)) {
+            if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALEFIX, true))) {
                 fromLogger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX failed");
 
                 return false;
@@ -151,25 +153,25 @@ public:
 
         // 現在レンジより下側へ大きく移動する場合は、下限から設定する。
         if (fromFixedMax <= currentMin) {
-            if (changeMin && !ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin)) {
+            if (changeMin && !DrawSyncTiming::command(ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin))) {
                 fromLogger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MIN failed");
 
                 return false;
             }
 
-            if (changeMax && !ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax)) {
+            if (changeMax && !DrawSyncTiming::command(ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax))) {
                 fromLogger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MAX failed");
 
                 return false;
             }
         } else {
-            if (changeMax && !ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax)) {
+            if (changeMax && !DrawSyncTiming::command(ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax))) {
                 fromLogger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MAX failed");
 
                 return false;
             }
 
-            if (changeMin && !ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin)) {
+            if (changeMin && !DrawSyncTiming::command(ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin))) {
                 fromLogger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MIN failed");
 
                 return false;
@@ -190,17 +192,17 @@ public:
         DrawChartViewCache::invalidate();
         bool isRestored = true;
 
-        if (!ChartSetInteger(this.chartId, CHART_SCALEFIX, false)) {
+        if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALEFIX, false))) {
             fromLogger.error(__FUNCTION__, "restore CHART_SCALEFIX false failed");
             isRestored = false;
         }
 
-        if (!ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false)) {
+        if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false))) {
             fromLogger.error(__FUNCTION__, "restore CHART_SCALEFIX_11 false failed");
             isRestored = false;
         }
 
-        if (!ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, false)) {
+        if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, false))) {
             fromLogger.error(__FUNCTION__, "restore CHART_SCALE_PT_PER_BAR false failed");
             isRestored = false;
         }
@@ -213,19 +215,19 @@ public:
         }
 
         if (this.originalScaleFix11) {
-            if (!ChartSetInteger(this.chartId, CHART_SCALEFIX_11, true)) {
+            if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALEFIX_11, true))) {
                 fromLogger.error(__FUNCTION__, "restore CHART_SCALEFIX_11 true failed");
                 isRestored = false;
             }
         }
 
         if (this.originalScalePointsPerBar) {
-            if (!ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, true)) {
+            if (!DrawSyncTiming::command(ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, true))) {
                 fromLogger.error(__FUNCTION__, "restore CHART_SCALE_PT_PER_BAR true failed");
                 isRestored = false;
             }
 
-            if (!ChartSetDouble(this.chartId, CHART_POINTS_PER_BAR, this.originalPointsPerBar)) {
+            if (!DrawSyncTiming::command(ChartSetDouble(this.chartId, CHART_POINTS_PER_BAR, this.originalPointsPerBar))) {
                 fromLogger.error(__FUNCTION__, "restore CHART_POINTS_PER_BAR failed");
                 isRestored = false;
             }

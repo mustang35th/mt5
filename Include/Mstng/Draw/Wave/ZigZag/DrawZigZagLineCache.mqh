@@ -168,7 +168,7 @@ public:
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
-            if (!ObjectDelete(0, this.applied[i].name) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
+            if (!DrawSyncTiming::command(ObjectDelete(0, this.applied[i].name)) && DrawSyncTiming::findObject(0, this.applied[i].name) >= 0) {
                 return false;
             }
 
@@ -263,16 +263,16 @@ private:
      * 既存と同じ背景・延長設定の線を作成する。
      */
     bool create(const DrawZigZagLineValue &fromLine) {
-        if (!ObjectCreate(0, fromLine.name, OBJ_TREND, 0,
-                fromLine.timeFrom, fromLine.priceFrom, fromLine.timeTo, fromLine.priceTo)) {
+        if (!DrawSyncTiming::command(ObjectCreate(0, fromLine.name, OBJ_TREND, 0,
+                fromLine.timeFrom, fromLine.priceFrom, fromLine.timeTo, fromLine.priceTo))) {
             return false;
         }
 
-        return ObjectSetInteger(0, fromLine.name, OBJPROP_COLOR, fromLine.lineColor)
-            && ObjectSetInteger(0, fromLine.name, OBJPROP_STYLE, STYLE_SOLID)
-            && ObjectSetInteger(0, fromLine.name, OBJPROP_WIDTH, fromLine.width)
-            && ObjectSetInteger(0, fromLine.name, OBJPROP_BACK, true)
-            && ObjectSetInteger(0, fromLine.name, OBJPROP_RAY_RIGHT, false);
+        return DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_COLOR, fromLine.lineColor))
+            && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_STYLE, STYLE_SOLID))
+            && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_WIDTH, fromLine.width))
+            && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_BACK, true))
+            && DrawSyncTiming::command(ObjectSetInteger(0, fromLine.name, OBJPROP_RAY_RIGHT, false));
     }
 
     /**
@@ -280,22 +280,22 @@ private:
      */
     bool update(const DrawZigZagLineValue &fromPrevious, const DrawZigZagLineValue &fromNext) {
         if ((fromPrevious.timeFrom != fromNext.timeFrom || fromPrevious.priceFrom != fromNext.priceFrom)
-                && !ObjectMove(0, fromNext.name, 0, fromNext.timeFrom, fromNext.priceFrom)) {
+                && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 0, fromNext.timeFrom, fromNext.priceFrom))) {
             return false;
         }
 
         if ((fromPrevious.timeTo != fromNext.timeTo || fromPrevious.priceTo != fromNext.priceTo)
-                && !ObjectMove(0, fromNext.name, 1, fromNext.timeTo, fromNext.priceTo)) {
+                && !DrawSyncTiming::command(ObjectMove(0, fromNext.name, 1, fromNext.timeTo, fromNext.priceTo))) {
             return false;
         }
 
         if (fromPrevious.lineColor != fromNext.lineColor
-                && !ObjectSetInteger(0, fromNext.name, OBJPROP_COLOR, fromNext.lineColor)) {
+                && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_COLOR, fromNext.lineColor))) {
             return false;
         }
 
         if (fromPrevious.width != fromNext.width
-                && !ObjectSetInteger(0, fromNext.name, OBJPROP_WIDTH, fromNext.width)) {
+                && !DrawSyncTiming::command(ObjectSetInteger(0, fromNext.name, OBJPROP_WIDTH, fromNext.width))) {
             return false;
         }
 
