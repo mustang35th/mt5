@@ -78,7 +78,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
             return (ROOT / name).read_text(encoding="utf-8-sig")
         cls.child = read("Include/MstngH1Ea/H1EaController.mqh")
         cls.parent = read("Include/MstngH1Ea/H1EaMultiSymbolController.mqh")
-        cls.strategy = read("Include/MstngH1Ea/Strategy/H1EaStrategy.mqh")
+        cls.preparation = read("Include/MstngEaCommon/Strategy/EaAnalysisPreparation.mqh")
         cls.state = read("Include/MstngH1Ea/Runtime/H1EaPreparationState.mqh")
 
     def test_unchanged_wait_ready_and_error_have_no_hourly_or_daily_repeat(self):
@@ -193,7 +193,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
                 ("historyMissingMask", "getHistoryMissingMask", "getMissingMask"),
                 ("historyUnsynchronizedMask", "getHistoryUnsynchronizedMask", "getUnsynchronizedMask")):
             self.assertIn(f"fromState.{field} = this.strategy.{getter}();", snapshot)
-            self.assertEqual(method(self.strategy, getter).strip(),
+            self.assertEqual(method(self.preparation, getter).strip(),
                              f"return this.historyPreparation.{shared}();")
         self.assertNotIn("this.preparationState.historyReady =", snapshot)
         reset = method(self.state, "reset")

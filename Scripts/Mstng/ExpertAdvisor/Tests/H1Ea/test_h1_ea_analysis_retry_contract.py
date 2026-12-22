@@ -17,7 +17,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Shared.test_h1_ea_tester_warmup_contract import ROOT, block_end, code_only, method
+from Shared.test_h1_ea_tester_warmup_contract import PREPARATION, ROOT, block_end, code_only, method
 
 
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
@@ -254,8 +254,9 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         self.assertLess(body.index(wrapping), body.index("decision.prepare("))
         self.assertEqual(code_only(self.strategy).count("Logger::beginTesterRepeatScope("), 1)
         self.assertEqual(code_only(self.strategy).count("Logger::endTesterRepeatScope("), 1)
-        for name in ("evaluate", "prepareHistory"):
-            self.assertNotIn("RepeatScope", code_only(method(self.strategy, name)))
+        self.assertNotIn("RepeatScope", code_only(method(self.strategy, "evaluate")))
+        preparation = PREPARATION.read_text(encoding="utf-8-sig")
+        self.assertNotIn("RepeatScope", code_only(method(preparation, "prepareHistory")))
 
     def test_log_repeat_filter_allows_normal_logs_and_non_info_error_levels(self):
         source = method(self.logger, "isRepeatedOutput")

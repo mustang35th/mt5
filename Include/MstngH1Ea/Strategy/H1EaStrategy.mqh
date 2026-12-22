@@ -9,27 +9,21 @@
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\Log\Logger.mqh>
-#include <Mstng\Oscillator\OscillatorHandlePool.mqh>
-#include <Mstng\Util\ElliotHistoryPreparation.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <MstngEaCommon\Strategy\EaAnalysisPreparation.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategyDecision.mqh>
 
 /**
  * MN1→W1→D1→H4→H1の分析リソースを所有するH1専用アダプター。
  * Entryの実行周期・バー消費はControllerが管理し、トレイル分析と分離する。
  */
-class H1EaStrategy {
+class H1EaStrategy : public EaAnalysisPreparation {
 public:
     /**
      * 所有リソースを空状態で初期化する。
      */
     H1EaStrategy() {
-        this.handlePool = NULL;
         this.elliotAll = NULL;
-        this.isPrepared = false;
-        this.lastError = "";
-        this.historyStatusText = "";
-        this.historyPreparation.reset();
     }
 
     /**
@@ -48,46 +42,13 @@ public:
     bool initialize(const string fromSymbol) {
         this.destroy();
 
-        MarketContext context(fromSymbol, PERIOD_H1);
-        this.marketContext = context;
-        if (!this.historyPreparation.initialize(fromSymbol, PERIOD_H1, Util::isStrategyTester())) {
+        if (!this.initializeHistory(fromSymbol, PERIOD_H1)) {
             this.lastError = "ANALYSIS_HISTORY_CONFIGURATION_INVALID";
-            return false;
-        }
-
-        this.handlePool = new OscillatorHandlePool(this.marketContext);
-
-        if (this.handlePool == NULL) {
-            this.lastError = "HANDLE_POOL_UNAVAILABLE";
 
             return false;
         }
 
-        this.handlePool.setTimeframesFromMn1To();
-        this.lastError = "";
-
-        return true;
-    }
-
-    /**
-     * 履歴準備だけを確認し、波動分析やJudge・Entry評価は行わない。
-     * 成功してもevaluateは許可せず、通常のanalyzeを改めて必要とする。
-     *
-     * @param fromWarmupEndTime TESTER売買開始時刻。0は開始前の履歴確認間引きなし。
-     * @return ハンドルプールと必要な価格系列が準備済みの場合true。
-     */
-    bool prepareHistory(const datetime fromWarmupEndTime = 0) {
-        this.isPrepared = false;
-
-        if (this.handlePool == NULL || !this.isHistoryReady(fromWarmupEndTime)) {
-            this.lastError = "ANALYSIS_HISTORY_UNAVAILABLE";
-
-            return false;
-        }
-
-        this.lastError = "";
-
-        return true;
+        return this.initializeHandles();
     }
 
     /**
@@ -193,91 +154,22 @@ public:
     }
 
     /**
-     * 直近の失敗理由を返す。
-     */
-    string getLastError() { return this.lastError; }
-
-    /**
-     * 最後に確認した価格履歴の準備結果だけを返す。市場参照・分析は行わない。
-     */
-    bool isHistoryPrepared() const { return this.historyPreparation.isReady(); }
-
-    /**
-     * 価格履歴を実際に確認済みかを返す。市場参照・分析は行わない。
-     */
-    bool isHistoryChecked() const { return this.historyPreparation.isChecked(); }
-
-    /**
-     * 直近の不足足を返す。bit 0からMN1・W1・D1・H4・H1の順。
-     */
-    int getHistoryMissingMask() const { return this.historyPreparation.getMissingMask(); }
-
-    /**
-     * 直近の未同期足を返す。不足足と同じビット順で、市場参照は行わない。
-     */
-    int getHistoryUnsynchronizedMask() const { return this.historyPreparation.getUnsynchronizedMask(); }
-
-    /**
-     * 直近の不足足だけの診断を返す。市場参照・分析は行わない。
-     */
-    string getHistoryMissingStatusText() const { return this.historyPreparation.getMissingStatusText(); }
-
-    /**
-     * 全分析時間足の同期・可視本数・必要本数・最古日時を返す。
-     * 現在時刻は含めず、呼び出し側で状態変化時のログ抑制に使用する。
-     */
-    string getHistoryStatusText() { return this.historyStatusText; }
-
-    /**
      * 分析とハンドルを順に解放する。
      */
     void destroy() {
-        this.isPrepared = false;
-        this.historyStatusText = "";
-        this.historyPreparation.reset();
+        this.resetHistory();
 
         if (this.elliotAll != NULL) {
             delete this.elliotAll;
             this.elliotAll = NULL;
         }
 
-        if (this.handlePool != NULL) {
-            delete this.handlePool;
-            this.handlePool = NULL;
-        }
+        this.releaseHandles();
     }
 
 private:
-    /** 分析対象。 */
-    MarketContext marketContext;
-
-    /** 所有ハンドル。 */
-    OscillatorHandlePool *handlePool;
-
     /** 所有分析結果。 */
     ElliotAll *elliotAll;
-
-    /** 直前分析のJudge未評価フラグ。 */
-    bool isPrepared;
-
-    /** 直近失敗理由。 */
-    string lastError;
-
-    /** 全時間足の直近履歴診断。TesterではEAから見える系列だけを示す。 */
-    string historyStatusText;
-
-    /** 観測版と共通の価格履歴準備。分析成功とは分けて管理する。 */
-    ElliotHistoryPreparation historyPreparation;
-
-    /**
-     * 共通履歴準備へ委譲し、既存の時間足別診断を更新する。
-     */
-    bool isHistoryReady(const datetime fromWarmupEndTime) {
-        bool ready = this.historyPreparation.prepare(fromWarmupEndTime);
-        this.historyStatusText = this.historyPreparation.getStatusText();
-
-        return ready;
-    }
 };
 
 #endif

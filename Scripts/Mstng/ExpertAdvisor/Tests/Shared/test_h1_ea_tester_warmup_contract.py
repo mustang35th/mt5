@@ -19,6 +19,7 @@ CONFIG = ROOT / "Include/MstngH1Ea/Config/H1EaConfig.mqh"
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
 EXPERT = ROOT / "Experts/MstngH1Ea.mq5"
 STRATEGY = ROOT / "Include/MstngH1Ea/Strategy/H1EaStrategy.mqh"
+PREPARATION = ROOT / "Include/MstngEaCommon/Strategy/EaAnalysisPreparation.mqh"
 EXECUTOR = ROOT / "Include/MstngEaCommon/Runtime/EaTradeExecutor.mqh"
 EVENT_TIMER = ROOT / "Include/MstngEaCommon/Runtime/EaEventTimer.mqh"
 PERSISTENCE = ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh"
@@ -91,6 +92,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         cls.event_timer = EVENT_TIMER.read_text(encoding="utf-8-sig")
         cls.expert = EXPERT.read_text(encoding="utf-8-sig")
         cls.strategy = STRATEGY.read_text(encoding="utf-8-sig")
+        cls.preparation = PREPARATION.read_text(encoding="utf-8-sig")
         cls.executor = EXECUTOR.read_text(encoding="utf-8-sig")
         cls.persistence = PERSISTENCE.read_text(encoding="utf-8-sig")
 
@@ -169,9 +171,9 @@ class TesterWarmupWiringTests(unittest.TestCase):
             self.assertNotIn(forbidden, body)
 
     def test_history_preparation_never_authorizes_stale_strategy_evaluation(self):
-        prepare = code_only(method(self.strategy, "prepareHistory"))
+        prepare = code_only(method(self.preparation, "prepareHistory"))
         self.assertIn("this.isPrepared = false;", prepare)
-        self.assertIn("this.handlePool == NULL || !this.isHistoryReady(fromWarmupEndTime)", prepare)
+        self.assertIn("this.handlePool == NULL || !this.historyPreparation.prepare(fromWarmupEndTime)", prepare)
         for forbidden in ("isPrepared = true", "new ElliotAll", "elliotAll.analyze", ".evaluate("):
             self.assertNotIn(forbidden, prepare)
         analyze = code_only(method(self.strategy, "analyze"))
@@ -391,15 +393,26 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("this.clearAnalysisWait();", method(self.controller, "evaluateEntry"))
 
     def test_history_requirements_delegate_to_shared_preparation_with_live_compatibility(self):
-        body = code_only(method(self.strategy, "isHistoryReady"))
+        body = code_only(method(self.preparation, "prepareHistory"))
         self.assertIn("this.historyPreparation.prepare(fromWarmupEndTime)", body)
-        self.assertIn("this.historyPreparation.getStatusText()", body)
+        self.assertIn("this.historyPreparation.getStatusText()", method(self.preparation, "getHistoryStatusText"))
         for forbidden in ("CopyRates", "Bars(", "SERIES_SYNCHRONIZED", "206", "61"):
             self.assertNotIn(forbidden, body)
-        initialize = code_only(method(self.strategy, "initialize"))
-        self.assertIn("this.historyPreparation.initialize(fromSymbol, PERIOD_H1, Util::isStrategyTester())", initialize)
-        destroy = code_only(method(self.strategy, "destroy"))
-        self.assertIn("this.historyPreparation.reset()", destroy)
+        initialize = code_only(method(self.preparation, "initializeHistory"))
+        self.assertIn("this.historyPreparation.initialize(fromSymbol, fromTimeFrame, Util::isStrategyTester())", initialize)
+        self.assertIn("this.historyPreparation.reset()", method(self.preparation, "resetHistory"))
+        for period in ("M5", "M15", "H1"):
+            with self.subTest(period=period):
+                path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategy.mqh"
+                source = code_only(path.read_text(encoding="utf-8-sig"))
+                self.assertIn(f"class {period}EaStrategy : public EaAnalysisPreparation", source)
+                init = method(source, "initialize")
+                symbol = "fromConfig.symbolName" if period == "M5" else "fromSymbol"
+                self.assertLess(init.index(f"this.initializeHistory({symbol}, PERIOD_{period})"),
+                                init.index("return this.initializeHandles();"))
+                destroy = method(source, "destroy")
+                self.assertIn("this.resetHistory()", destroy)
+                self.assertLess(destroy.index("delete this.elliotAll"), destroy.index("this.releaseHandles()"))
         history = (ROOT / "Include/Mstng/Util/ElliotHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         prepare = code_only(method(history, "prepare"))
         self.assertIn("if (this.requireMinimumBars)", prepare)
