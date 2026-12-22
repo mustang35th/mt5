@@ -7,11 +7,11 @@
 #ifndef MSTNGH1EA_ANALYSIS_BASELINEREPORT_MQH
 #define MSTNGH1EA_ANALYSIS_BASELINEREPORT_MQH
 
-#include <MstngH1Ea\Analysis\H1EaPositionIdentity.mqh>
-#include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 #include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <MstngH1Ea\Analysis\H1EaPositionIdentity.mqh>
+#include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 
 /**
  * 全体上限なしの基準テストを観測する。売買可否・DB・巡回状態を変更しない。

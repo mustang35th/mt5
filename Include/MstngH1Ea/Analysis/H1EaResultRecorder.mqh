@@ -7,15 +7,15 @@
 #ifndef MSTNGH1EA_ANALYSIS_RESULTRECORDER_MQH
 #define MSTNGH1EA_ANALYSIS_RESULTRECORDER_MQH
 
+#include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
+#include <Mstng\Database\H1EaDatabaseContext.mqh>
+#include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 #include <MstngH1Ea\Analysis\H1EaAccountSampler.mqh>
 #include <MstngH1Ea\Analysis\H1EaPositionIdentity.mqh>
 #include <MstngH1Ea\Analysis\H1EaResultDealWriter.mqh>
 #include <MstngH1Ea\Analysis\H1EaResultStatistics.mqh>
 #include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
-#include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
-#include <Mstng\Database\H1EaDatabaseContext.mqh>
-#include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\Util.mqh>
 
 /**
  * TESTERの28 Runを一つの結果として記録する。売買・判定・CSVには関与しない。
