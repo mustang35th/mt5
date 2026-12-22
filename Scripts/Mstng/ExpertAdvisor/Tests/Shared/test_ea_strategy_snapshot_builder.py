@@ -1,0 +1,163 @@
+"""Run the shared M5/M15 snapshot methods against controlled quotes and pivots."""
+
+from pathlib import Path
+import re
+import sys
+import unittest
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Shared.test_h1_ea_tester_warmup_contract import ROOT, method
+from Shared.test_mtf3in3_factory_config import run_csharp
+
+
+COMMON = ROOT / "Include/MstngEaCommon"
+BUILDER = (COMMON / "Strategy/EaStrategySnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+
+
+def body(name, source=BUILDER):
+    code = method(source, name).replace("NULL", "null").replace("ZigZagPoint *", "Point ").replace("Elliot *", "Wave ")
+    code = code.replace("EaTextUtil::appendField(fromText,", "appendField(ref fromText,")
+    code = code.replace("this.appendAnalysisSnapshot(fromSnapshot.", "this.appendAnalysisSnapshot(ref fromSnapshot.")
+    return re.sub(r"\(int\)(available|pivot\.isPeak|latest\.isAddedPoint)", r"Convert.ToInt32(\1)", code)
+
+
+class StrategySnapshotBuilderTest(unittest.TestCase):
+    def test_source_and_selected_pivots_and_record_order(self):
+        source = r"""
+using System;
+using System.Globalization;
+using System.Text;
+public class Fixture {
+    const int PERIOD_MN1=0, PERIOD_W1=1, PERIOD_D1=2, PERIOD_H4=3, PERIOD_H1=4, PERIOD_M15=5, PERIOD_M5=6;
+    const double EMPTY_VALUE=double.MaxValue;
+    int anchorTimeFrame,timeFrameCount;
+    int[] timeFrames=new int[7];
+    int ArraySize(int[] values){return values.Length;}
+    int TimeCurrent(){return 456;}
+    bool MathIsValidNumber(double v){return !double.IsNaN(v) && !double.IsInfinity(v);}
+    string EnumToString(int value){return "PERIOD_"+new[]{"MN1","W1","D1","H4","H1","M15","M5"}[value];}
+    string IntegerToString(int v){return v.ToString();}
+    string DoubleToString(double v,int digits){return v.ToString("F"+digits,CultureInfo.InvariantCulture);}
+    class Point {
+        public int barTime=100,orgElliotIndex=3;
+        public double rate=150.25,fibonacciExpansionPercent=123.5;
+        public string orgElliotLabel="iii";
+        public bool isAddedPoint=false,isPeak=true;
+    }
+    class Wave {
+        public Point latest=new Point(),pivot=new Point();
+        public bool isBuy=true;
+        public int gmmaTrendCount=2,gmmaCrossCount=3;
+        public Wave oscillator {get{return this;}}
+        public Wave ema200 {get{return this;}}
+        public string getBuySellLabel(){return "BUY";}
+        public string getLatestPointElliotLabel(){return "3";}
+        public bool isUptrend(){return false;}
+        public Point getLatestPoint(){return latest;}
+        public Point getLatestPoint2(){return pivot;}
+    }
+    class Data {
+        public int timeFrame;
+        public bool isAnalysisSucceeded=true;
+        public double bid=150,ask=150.01,spread=1;
+        public Wave[] waves;
+        public Data marketContext {get{return this;}}
+        public Data todayRate {get{return this;}}
+        public Wave elliotCurrent {get{return waves[timeFrame];}}
+        public Wave getElliot(int frame){return waves[frame];}
+        public Data(int frame){
+            timeFrame=frame;waves=new Wave[frame+1];
+            for(int i=0;i<waves.Length;i++)waves[i]=new Wave();
+        }
+    }
+    class Snapshot {
+        public int barTime,evaluatedTime,signalReferenceTime,initialStopLossPivotTime;
+        public bool isBuy,signalReferenceIsHigh,initialStopLossPivotIsHigh,isJudgmentAnalysisAvailable;
+        public string reasonCode,signalSide,analysisSnapshotText;
+        public double signalReferencePrice,initialStopLossPivotPrice,spreadPips,bid,ask;
+        public void reset(){analysisSnapshotText="";signalReferenceTime=initialStopLossPivotTime=0;}
+    }
+    void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+"""
+        text = (COMMON / "Runtime/EaTextUtil.mqh").read_text(encoding="utf-8-sig")
+        append = method(text, "appendField")
+        source += "void appendField(ref string fromText,string fromName,string fromValue){" \
+                  "int byteCount=Encoding.UTF8.GetByteCount(fromValue);" + append[append.index("fromText +="):] + "}\n"
+        for signature in (
+            "void init(int fromTimeFrame)",
+            "bool prepareSource(Data fromElliotAll,int fromBarTime,Snapshot fromSnapshot,string fromVersion)",
+            "bool isAnalysisAvailable(Data fromElliotAll)",
+            "void captureJudgmentPivot(Data fromJudgment,Snapshot fromSnapshot)",
+            "void appendAnalysisSnapshot(ref string fromText,string fromPrefix,Data fromElliotAll)",
+            "string number(double fromValue)",
+            "string direction(bool fromIsBuy)",
+        ):
+            name = signature.split("(")[0].split()[1]
+            source += signature + "{" + body("EaStrategySnapshotBuilder" if name == "init" else name) + "}\n"
+        for period in ("M5", "M15"):
+            path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
+            strategy = path.read_text(encoding="utf-8-sig")
+            self.assertIn(f": EaStrategySnapshotBuilder(PERIOD_{period})", strategy)
+            self.assertIn("this.captureJudgmentPivot(judgment, fromSnapshot);", method(strategy, "evaluate"))
+            source += f"bool {period}(Data fromElliotAll,int fromBarTime,Snapshot fromSnapshot)" \
+                      + "{" + body("prepare", strategy) + "}\n"
+        source += r"""
+    public string Run(int frame){
+        init(frame);
+        var data=new Data(frame);
+        var snapshot=new Snapshot();
+        Func<Data,int,Snapshot,bool> prepare=M5;
+        if(frame==PERIOD_M15)prepare=M15;
+        Check(!prepare(null,123,snapshot) && snapshot.reasonCode=="ANALYSIS_UNAVAILABLE","missing analysis");
+        int otherFrame=PERIOD_M5;
+        if(frame==PERIOD_M5){otherFrame=PERIOD_M15;}
+        Check(!prepare(new Data(otherFrame),123,snapshot),"wrong timeframe");
+        data.waves[PERIOD_H4].latest=null;
+        Check(!prepare(data,123,snapshot),"missing higher wave");
+        data.waves[PERIOD_H4].latest=new Point();
+        data.elliotCurrent.pivot=null;
+        Check(!prepare(data,123,snapshot),"missing pivot");
+        data.elliotCurrent.pivot=new Point();
+        data.ask=149;
+        Check(!prepare(data,123,snapshot) && snapshot.reasonCode=="PRICE_UNAVAILABLE","crossed quotes");
+        data.ask=150.01;
+        Check(prepare(data,123,snapshot) && snapshot.reasonCode=="NOT_EVALUATED","prepare");
+        Check(snapshot.barTime==123 && snapshot.evaluatedTime==456 && snapshot.signalSide=="BUY"
+              && snapshot.bid==150 && snapshot.ask==150.01 && snapshot.spreadPips==1,"quotes");
+        var selected=new Data(frame);
+        selected.elliotCurrent.pivot=new Point{barTime=200,rate=149,isPeak=false};
+        captureJudgmentPivot(selected,snapshot);
+        Check(snapshot.signalReferenceTime==100 && snapshot.signalReferencePrice==150.25 && snapshot.signalReferenceIsHigh
+              && snapshot.initialStopLossPivotTime==200 && snapshot.initialStopLossPivotPrice==149
+              && !snapshot.initialStopLossPivotIsHigh && snapshot.isJudgmentAnalysisAvailable,"separate pivots");
+        appendAnalysisSnapshot(ref snapshot.analysisSnapshotText,"SELECTED",selected);
+        return snapshot.analysisSnapshotText;
+    }
+}
+"""
+        records = run_csharp(source, "6,5 | ForEach-Object { (New-Object Fixture).Run($_) }").splitlines()
+        self.assertEqual(len(records), 2)
+        for period, record in zip(("M5", "M15"), records):
+            with self.subTest(period=period):
+                frames = ["MN1", "W1", "D1", "H4", "H1", "M15"] + (["M5"] if period == "M5" else [])
+                expected = f"{period}_EA_ANALYSIS_V1"
+                for stage in ("SOURCE", "SELECTED"):
+                    expected += f"|{stage}_AVAILABLE#1=1"
+                    for frame in frames:
+                        adjusted = stage == "SELECTED" and frame == period
+                        fields = (("DIRECTION", "BUY"), ("WAVE_DIRECTION", "SELL"), ("EMA200", "BUY"),
+                                  ("GMMA_TREND", "2"), ("GMMA_CROSS", "3"), ("ELLIOT_LABEL", "3"),
+                                  ("ORIGINAL_ELLIOT_INDEX", "3"), ("ORIGINAL_ELLIOT_LABEL", "iii"),
+                                  ("FE_PERCENT", "123.50000000"), ("LATEST_TIME", "100"), ("LATEST_ADDED", "0"),
+                                  ("PIVOT_TIME", "200" if adjusted else "100"),
+                                  ("PIVOT_PRICE", "149.00000000" if adjusted else "150.25000000"),
+                                  ("PIVOT_HIGH", "0" if adjusted else "1"))
+                        for name, value in fields:
+                            expected += f"|{stage}_PERIOD_{frame}_{name}#{len(value)}={value}"
+                self.assertEqual(record, expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

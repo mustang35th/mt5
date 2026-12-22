@@ -12,6 +12,7 @@ from Storage.test_intraday_ea_persistence import schema_sql
 
 EA = ROOT / "Include/MstngM5Ea"
 STRATEGY = (EA / "Strategy/M5EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
+BUILDER = (ROOT / "Include/MstngEaCommon/Strategy/EaStrategySnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
 
 
 def snapshots():
@@ -49,7 +50,7 @@ public class Writer {
  bool MathIsValidNumber(double value){return !double.IsNaN(value) && !double.IsInfinity(value);}
  string DoubleToString(double value,int digits){return value.ToString("F"+digits,CultureInfo.InvariantCulture);}
  string IntegerToString(int value){return value.ToString();}
- string number(double fromValue){''' + method(STRATEGY, "number") + r'''}
+ string number(double fromValue){''' + method(BUILDER, "number") + r'''}
  void appendField(ref string fromText,string fromName,string fromValue){''' + append + r'''}
  void write(ref string fromText,Point fromH1,bool fromEvaluated,Range fromRange){''' + body + r'''}
  public string Run(int scenario){

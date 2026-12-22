@@ -15,6 +15,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 #endif
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Strategy\M5EaStrategySnapshot.mqh>
 
@@ -22,52 +23,20 @@
  * 通常版ZigZagElliotのM5判定に保存済み回数を接続する。
  * 元分析の回数キーを固定し、採用分析のSL・診断値を所有権解放前にコピーする。
  */
-class M5EaStrategyDecision {
+class M5EaStrategyDecision : public EaStrategySnapshotBuilder {
 public:
+    /**
+     * M5までの時間足を判定と記録の対象にする。
+     */
+    M5EaStrategyDecision() : EaStrategySnapshotBuilder(PERIOD_M5) {
+    }
+
     /**
      * Judgeを実行せず、元M5のシグナル識別キーと価格を取り出す。
      */
     bool prepare(ElliotAll *fromElliotAll, const datetime fromBarTime,
             M5EaStrategySnapshot &fromSnapshot) {
-        fromSnapshot.reset();
-        fromSnapshot.barTime = fromBarTime;
-        fromSnapshot.evaluatedTime = TimeCurrent();
-        fromSnapshot.reasonCode = "ANALYSIS_UNAVAILABLE";
-
-        if (!this.isAnalysisAvailable(fromElliotAll) || fromBarTime <= 0) {
-            return false;
-        }
-
-        ZigZagPoint *pivot = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (pivot == NULL || pivot.barTime <= 0) {
-            return false;
-        }
-
-        if (!MathIsValidNumber(fromElliotAll.todayRate.spread)
-                || fromElliotAll.todayRate.spread < 0.0
-                || !MathIsValidNumber(fromElliotAll.todayRate.bid)
-                || !MathIsValidNumber(fromElliotAll.todayRate.ask)
-                || fromElliotAll.todayRate.bid <= 0.0
-                || fromElliotAll.todayRate.ask < fromElliotAll.todayRate.bid
-                || fromElliotAll.todayRate.ask == EMPTY_VALUE) {
-            fromSnapshot.reasonCode = "PRICE_UNAVAILABLE";
-            return false;
-        }
-
-        fromSnapshot.isBuy = fromElliotAll.elliotCurrent.isBuy;
-        fromSnapshot.signalSide = this.direction(fromSnapshot.isBuy);
-        fromSnapshot.signalReferenceTime = pivot.barTime;
-        fromSnapshot.signalReferencePrice = pivot.rate;
-        fromSnapshot.signalReferenceIsHigh = pivot.isPeak;
-        fromSnapshot.spreadPips = fromElliotAll.todayRate.spread;
-        fromSnapshot.bid = fromElliotAll.todayRate.bid;
-        fromSnapshot.ask = fromElliotAll.todayRate.ask;
-
-        fromSnapshot.analysisSnapshotText = "M5_EA_ANALYSIS_V1";
-        this.appendAnalysisSnapshot(fromSnapshot.analysisSnapshotText, "SOURCE", fromElliotAll);
-        fromSnapshot.reasonCode = "NOT_EVALUATED";
-
-        return true;
+        return this.prepareSource(fromElliotAll, fromBarTime, fromSnapshot, "M5_EA_ANALYSIS_V1");
     }
 
     /**
@@ -134,15 +103,7 @@ public:
         fromSnapshot.correctionTimeFrame = strategy.getCorrectionTimeFrame();
         string judgmentRejectReason = strategy.getJudgmentAnalysisRejectReason();
         ElliotAll *judgment = strategy.getJudgmentElliotAll();
-        fromSnapshot.isJudgmentAnalysisAvailable = this.isAnalysisAvailable(judgment);
-        if (fromSnapshot.isJudgmentAnalysisAvailable) {
-            ZigZagPoint *selectedPivot = judgment.elliotCurrent.getLatestPoint2();
-            if (selectedPivot != NULL) {
-                fromSnapshot.initialStopLossPivotTime = selectedPivot.barTime;
-                fromSnapshot.initialStopLossPivotPrice = selectedPivot.rate;
-                fromSnapshot.initialStopLossPivotIsHigh = selectedPivot.isPeak;
-            }
-        }
+        this.captureJudgmentPivot(judgment, fromSnapshot);
 
         EaTextUtil::appendField(fromSnapshot.analysisSnapshotText, "M5_D1_TO_M5_POLICY", "1");
 #ifdef MSTNG_M5_D1_RELAXED_COMPARISON
@@ -293,90 +254,6 @@ private:
             IntegerToString(strength.longMediumGapDirection.lastChangeBeforeGap));
         EaTextUtil::appendField(fromText, "STRENGTH_LONG_MEDIUM_GAP_AFTER",
             IntegerToString(strength.longMediumGapDirection.lastChangeAfterGap));
-    }
-
-    /**
-     * 共通戦略の情報生成が参照するMN1からM5までの最新点を確認する。
-     */
-    bool isAnalysisAvailable(ElliotAll *fromElliotAll) {
-        if (fromElliotAll == NULL || !fromElliotAll.isAnalysisSucceeded
-                || fromElliotAll.marketContext.timeFrame != PERIOD_M5
-                || fromElliotAll.elliotCurrent == NULL
-                || fromElliotAll.elliotCurrent != fromElliotAll.getElliot(PERIOD_M5)) {
-            return false;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
-        };
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromElliotAll.getElliot(timeFrames[i]);
-            if (elliot == NULL || elliot.getLatestPoint() == NULL) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * 採用前後の実値を保存する。判定条件はここで再実装しない。
-     */
-    void appendAnalysisSnapshot(string &fromText, const string fromPrefix, ElliotAll *fromElliotAll) {
-        EaTextUtil::appendField(fromText, fromPrefix + "_AVAILABLE",
-            IntegerToString((int)this.isAnalysisAvailable(fromElliotAll)));
-        if (!this.isAnalysisAvailable(fromElliotAll)) {
-            return;
-        }
-
-        ENUM_TIMEFRAMES timeFrames[] = {
-            PERIOD_MN1, PERIOD_W1, PERIOD_D1, PERIOD_H4, PERIOD_H1, PERIOD_M15, PERIOD_M5
-        };
-        for (int i = 0; i < ArraySize(timeFrames); i++) {
-            Elliot *elliot = fromElliotAll.getElliot(timeFrames[i]);
-            ZigZagPoint *latest = elliot.getLatestPoint();
-            string prefix = fromPrefix + "_" + EnumToString(timeFrames[i]);
-            EaTextUtil::appendField(fromText, prefix + "_DIRECTION", this.direction(elliot.isBuy));
-            EaTextUtil::appendField(fromText, prefix + "_WAVE_DIRECTION", this.direction(elliot.isUptrend()));
-            EaTextUtil::appendField(fromText, prefix + "_EMA200", elliot.oscillator.ema200.getBuySellLabel());
-            EaTextUtil::appendField(fromText, prefix + "_GMMA_TREND", IntegerToString(elliot.oscillator.gmmaTrendCount));
-            EaTextUtil::appendField(fromText, prefix + "_GMMA_CROSS", IntegerToString(elliot.oscillator.gmmaCrossCount));
-            EaTextUtil::appendField(fromText, prefix + "_ELLIOT_LABEL", elliot.getLatestPointElliotLabel());
-            EaTextUtil::appendField(fromText, prefix + "_ORIGINAL_ELLIOT_INDEX", IntegerToString(latest.orgElliotIndex));
-            EaTextUtil::appendField(fromText, prefix + "_ORIGINAL_ELLIOT_LABEL", latest.orgElliotLabel);
-            EaTextUtil::appendField(fromText, prefix + "_FE_PERCENT", this.number(latest.fibonacciExpansionPercent));
-            EaTextUtil::appendField(fromText, prefix + "_LATEST_TIME", IntegerToString(latest.barTime));
-            EaTextUtil::appendField(fromText, prefix + "_LATEST_ADDED", IntegerToString((int)latest.isAddedPoint));
-
-            ZigZagPoint *pivot = elliot.getLatestPoint2();
-            if (pivot != NULL) {
-                EaTextUtil::appendField(fromText, prefix + "_PIVOT_TIME", IntegerToString(pivot.barTime));
-                EaTextUtil::appendField(fromText, prefix + "_PIVOT_PRICE", this.number(pivot.rate));
-                EaTextUtil::appendField(fromText, prefix + "_PIVOT_HIGH", IntegerToString((int)pivot.isPeak));
-            }
-        }
-    }
-
-    /**
-     * 数値未取得を有限値と区別して記録する。
-     */
-    string number(const double fromValue) {
-        if (!MathIsValidNumber(fromValue) || fromValue == EMPTY_VALUE) {
-            return "UNAVAILABLE";
-        }
-
-        return DoubleToString(fromValue, 8);
-    }
-
-    /**
-     * 方向を監査用文字列へ変換する。
-     */
-    string direction(const bool fromIsBuy) {
-        if (fromIsBuy) {
-            return "BUY";
-        }
-
-        return "SELL";
     }
 };
 
