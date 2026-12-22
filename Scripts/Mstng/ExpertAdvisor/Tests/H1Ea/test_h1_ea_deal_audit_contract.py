@@ -485,7 +485,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         resize = body.index("ArrayResize(this.pendingDealTickets, size + 1)")
         self.assertLess(duplicate.end(), resize)
         self.assertIn("size >= 256 ||", body)
-        overflow = body.index("this.queueOverflow = true;")
+        overflow = body.index("this.saveQueue.markOverflow();")
         publish = body.index("this.pendingDealTickets[size] = fromTicket;")
         self.assertLess(overflow, publish)
         self.assertIn("return;", body[overflow:publish])

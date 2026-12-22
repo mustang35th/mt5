@@ -213,7 +213,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         for guard in (
             "!this.initialized", "!this.loaded", "!this.idleReconciled", "this.persistence==NULL",
             "this.runId<=0", "!this.lockHeld", "!authorityKnown", "this.active",
-            "this.ownershipLost", "this.queueOverflow", "ArraySize(this.saveQueue)>0",
+            "this.ownershipLost", "this.saveQueue.hasOverflow()", "this.saveQueue.hasPending()",
             "this.recoveryCommitPending", "this.orderReadFailed", "this.pendingStored",
             "this.trade.id!=0", "this.pendingModifyRequestId!=0",
         ):
@@ -598,6 +598,20 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
         restore = code_only(method(self.wrapper, "getRestoredTrade"))
         self.assertLess(restore.index("EaTradeExecutor::getRestoredTrade(commonTrade, fromActive)"),
                         restore.index("H1EaTradeStateMapper::toH1(commonTrade, fromTrade);"))
+
+    def test_trade_event_queue_preserves_fifo_and_trade_identity(self):
+        queue = EXECUTOR.with_name("EaTradeEventQueue.mqh").read_text(encoding="utf-8-sig")
+        enqueue = method(queue, "enqueue")
+        self.assertLess(enqueue.index("event.eventUid == fromEvent.eventUid"), enqueue.index("size >= 256"))
+        flush = method(queue, "flush")
+        self.assertLess(flush.index("return false;"), flush.index("this.items[i - 1] = this.items[i]"))
+        for check in ("this.items[0].event, false, true", "this.items[i].trade.id == 0",
+                      "this.items[i].trade.contextKey == this.items[0].trade.contextKey",
+                      'this.items[i].trade.positionIdentifier != ""',
+                      "this.items[i].trade.positionIdentifier == this.items[0].trade.positionIdentifier",
+                      "this.items[i].event.tradeId = this.items[0].trade.id"):
+            self.assertIn(check, flush)
+        self.assertNotIn("OrderSend", queue)
 
 
 class H1PolicyConfigurationWiringTests(unittest.TestCase):

@@ -14,19 +14,9 @@
 #include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
 #include <MstngEaCommon\Runtime\EaRecoverySnapshotBuilder.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Runtime\EaTradeEventQueue.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 #include <MstngEaCommon\Runtime\IEaTradeStore.mqh>
-
-/**
- * 取引状態と監査Eventを同じ順序で再保存するメモリ項目。
- */
-struct EaTradeSaveItem {
-    /** Event時点の状態。 */
-    EaTradeState trade;
-
-    /** 一意ID確定済みEvent。 */
-    EaTradeEvent event;
-};
 
 /**
  * 時間足・保存先から独立した発注・broker照合・保護SL管理。
@@ -50,7 +40,6 @@ public:
         this.blockedEntryBar = 0;
         this.actionSequence = 0;
         this.lastSendTick = 0;
-        this.queueOverflow = false;
         this.externalStopLoss = 0.0;
         this.lastRecoveryUid = "";
         this.lastDispatchedTradeId = 0;
@@ -236,7 +225,7 @@ public:
      * 保存待ち中は新規注文を停止する。
      */
     bool hasUnsavedEvents() {
-        return ArraySize(this.saveQueue) > 0 || this.queueOverflow
+        return this.saveQueue.hasPending() || this.saveQueue.hasOverflow()
             || this.hasPendingDealAudit();
     }
 
@@ -261,7 +250,7 @@ public:
 
         if (!this.initialized || !this.loaded || !this.idleReconciled || this.persistence == NULL
                 || this.runId <= 0 || !this.lockHeld || !authorityKnown
-                || this.active || this.ownershipLost || this.queueOverflow || ArraySize(this.saveQueue) > 0
+                || this.active || this.ownershipLost || this.saveQueue.hasOverflow() || this.saveQueue.hasPending()
                 || this.recoveryCommitPending || this.orderReadFailed || this.pendingStored
                 || this.dealHistoryPending || !this.closedDealAuditChecked
                 || ArraySize(this.pendingDealTickets) > 0) {
@@ -292,42 +281,18 @@ public:
             return false;
         }
 
-        while (ArraySize(this.saveQueue) > 0) {
-            if (!this.persistence.saveTradeEvent(this.runId, this.saveQueue[0].trade,
-                    this.saveQueue[0].event, false, true)) {
-                string failure = this.persistence.getLastError();
-                if (failure == "SNAPSHOT_OWNER_SUPERSEDED" || failure == "RUN_SCOPE_OR_LEASE_LOST"
-                        || failure == "LEASE_NOT_OWNED") {
-                    this.ownershipLost = true;
-                    this.knownLeaseExpires = 0;
-                }
-                return false;
+        if (!this.saveQueue.flush(this.persistence, this.runId, this.trade)) {
+            if (EaTradeEventQueue::isOwnershipLost(this.persistence.getLastError())) {
+                this.ownershipLost = true;
+                this.knownLeaseExpires = 0;
             }
 
-            if (this.trade.id == 0 && this.trade.contextKey == this.saveQueue[0].trade.contextKey) {
-                this.trade.id = this.saveQueue[0].trade.id;
-            }
-            int queueSize = ArraySize(this.saveQueue);
-            for (int i = 1; i < queueSize; i++) {
-                if (this.saveQueue[i].trade.id == 0
-                        && this.saveQueue[i].trade.contextKey == this.saveQueue[0].trade.contextKey
-                        && this.saveQueue[i].trade.positionIdentifier != ""
-                        && this.saveQueue[i].trade.positionIdentifier == this.saveQueue[0].trade.positionIdentifier) {
-                    this.saveQueue[i].trade.id = this.saveQueue[0].trade.id;
-                    this.saveQueue[i].event.tradeId = this.saveQueue[0].trade.id;
-                }
-            }
-
-            for (int i = 1; i < queueSize; i++) {
-                this.saveQueue[i - 1] = this.saveQueue[i];
-            }
-
-            ArrayResize(this.saveQueue, queueSize - 1);
+            return false;
         }
 
         this.recoveryCommitPending = false;
 
-        return !this.queueOverflow;
+        return !this.saveQueue.hasOverflow();
     }
 
     /**
@@ -695,7 +660,7 @@ public:
      */
     void processPending(const datetime fromBar) {
         if (!this.active || this.trade.status == "RECOVERY_REQUIRED" || this.recoveryCommitPending
-                || !this.hasManagementAuthority() || this.queueOverflow) {
+                || !this.hasManagementAuthority() || this.saveQueue.hasOverflow()) {
             return;
         }
 
@@ -847,7 +812,7 @@ private:
     EaTradeState trade;
 
     /** 保存待ちFIFO。 */
-    EaTradeSaveItem saveQueue[];
+    EaTradeEventQueue saveQueue;
 
     /** シンボル。 */
     string symbolName;
@@ -896,9 +861,6 @@ private:
 
     /** 最終送信のプロセス時刻。 */
     ulong lastSendTick;
-
-    /** キュー欠落を検出。 */
-    bool queueOverflow;
 
     /** Entry要求action。 */
     string entryActionUid;
@@ -1217,7 +1179,7 @@ private:
         fromEvent.tradeId = this.trade.id;
 
         bool saved = false;
-        if (ArraySize(this.saveQueue) == 0) {
+        if (!this.saveQueue.hasPending()) {
             // 重複Eventの読戻しで最新メモリ状態を古いDB状態へ巻き戻さない。
             EaTradeState storedTrade = this.trade;
             saved = this.persistence.saveTradeEvent(this.runId, storedTrade, fromEvent, fromRequest);
@@ -1241,29 +1203,23 @@ private:
         }
 
         string failure = this.persistence.getLastError();
-        if (failure == "LEASE_NOT_OWNED" || failure == "RUN_SCOPE_OR_LEASE_LOST"
-                || failure == "SNAPSHOT_OWNER_SUPERSEDED") {
+        if (EaTradeEventQueue::isOwnershipLost(failure)) {
             this.knownLeaseExpires = 0;
             this.ownershipLost = true;
             this.writeLog("ERROR", "LEASE_LOST " + fromEvent.eventUid);
             return false;
         }
 
-        int size = ArraySize(this.saveQueue);
-        for (int i = 0; i < size; i++) {
-            if (this.saveQueue[i].event.eventUid == fromEvent.eventUid) {
-                return !fromRequest || this.hasManagementAuthority();
-            }
-        }
-
-        if (size >= 256 || ArrayResize(this.saveQueue, size + 1) != size + 1) {
-            this.queueOverflow = true;
+        bool duplicate;
+        if (!this.saveQueue.enqueue(this.trade, fromEvent, duplicate)) {
             this.writeLog("ERROR", "EVENT_QUEUE_FULL " + fromEvent.eventUid);
             return false;
         }
 
-        this.saveQueue[size].trade = this.trade;
-        this.saveQueue[size].event = fromEvent;
+        if (duplicate) {
+            return !fromRequest || this.hasManagementAuthority();
+        }
+
         this.pendingStored = false;
         this.writeLog("ERROR", "EVENT_QUEUED " + fromEvent.eventUid + " " + this.persistence.getLastError());
 
@@ -1569,13 +1525,7 @@ private:
                 && MathAbs(request.stopLoss - fromPosition.stopLoss) <= this.tickSize * 0.5;
         }
         if (!actionProven) {
-            for (int i = 0; i < ArraySize(this.saveQueue); i++) {
-                if (this.saveQueue[i].event.actionUid == event.actionUid
-                        && this.saveQueue[i].event.eventType == "SL_MODIFY_REQUEST") {
-                    actionProven = MathAbs(this.saveQueue[i].event.stopLoss - fromPosition.stopLoss) <= this.tickSize * 0.5;
-                    break;
-                }
-            }
+            actionProven = this.saveQueue.matchesStopLoss(event.actionUid, fromPosition.stopLoss, this.tickSize);
         }
 
         if (protectedEnough && actionProven && fromAllowOwnSource) {
@@ -1827,18 +1777,8 @@ private:
      */
     void reconcileCloseOrder() {
         EaTradeEvent requested;
-        bool found = false;
         // 書込みだけ失敗するDBでは、永続行より新しい未保存intentが存在し得る。
-        for (int i = ArraySize(this.saveQueue) - 1; i >= 0; i--) {
-            if (this.saveQueue[i].trade.id == this.trade.id
-                    && this.saveQueue[i].event.eventType == "EXIT_REQUEST"
-                    && (this.exitActionUid == "" || this.saveQueue[i].event.actionUid == this.exitActionUid)) {
-                requested = this.saveQueue[i].event;
-                found = true;
-                break;
-            }
-        }
-
+        bool found = this.saveQueue.findExit(this.trade.id, this.exitActionUid, requested);
         if (!found) {
             if (this.exitActionUid != "") {
                 // 現在actionが既知なら、別の古い「最新DB行」へ戻さない。
@@ -2261,7 +2201,7 @@ private:
         }
 
         if (size >= 256 || ArrayResize(this.pendingDealTickets, size + 1) != size + 1) {
-            this.queueOverflow = true;
+            this.saveQueue.markOverflow();
             this.writeLog("ERROR", "DEAL_AUDIT_QUEUE_FULL ticket=" + EaTextUtil::ticket(fromTicket));
             return;
         }
@@ -2274,8 +2214,8 @@ private:
      * 現在Tradeの約定なら全履歴再集計へ渡し、他のTrade状態は書き換えない。
      */
     void reconcilePendingDealTickets() {
-        if (ArraySize(this.pendingDealTickets) == 0 || ArraySize(this.saveQueue) > 0
-                || this.queueOverflow || EaClock::milliseconds() < this.nextPendingDealAuditTick) {
+        if (ArraySize(this.pendingDealTickets) == 0 || this.saveQueue.hasPending()
+                || this.saveQueue.hasOverflow() || EaClock::milliseconds() < this.nextPendingDealAuditTick) {
             return;
         }
 
@@ -2359,7 +2299,7 @@ private:
      * 成功した取引だけカーソルを進め、失敗時は新規Entryを止めて次回再確認する。
      */
     void reconcileClosedDealAudit() {
-        if (this.closedDealAuditChecked || ArraySize(this.saveQueue) > 0 || this.queueOverflow
+        if (this.closedDealAuditChecked || this.saveQueue.hasPending() || this.saveQueue.hasOverflow()
                 || EaClock::milliseconds() < this.nextClosedDealAuditTick) {
             return;
         }
@@ -2576,7 +2516,7 @@ private:
 
         if (this.saveEvent(fromEvent, false)) {
             this.lastRecoveryUid = fromEvent.eventUid;
-            if (ArraySize(this.saveQueue) == 0) {
+            if (!this.saveQueue.hasPending()) {
                 this.recoveryCommitPending = false;
             }
         }
