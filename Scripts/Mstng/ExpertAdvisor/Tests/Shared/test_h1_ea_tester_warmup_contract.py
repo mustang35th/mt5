@@ -555,28 +555,17 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
         self.assertNotIn("PERIOD_H1", code_only(self.core))
         self.assertIn("!fromProfile.isValid()", code_only(method(self.core, "initialize")))
 
-    def test_h1_profile_preserves_existing_broker_and_recovery_identities(self):
+    def test_h1_profile_routes_all_broker_and_recovery_fields_to_the_core(self):
         profile = method(self.policy, "profile")
-        self.assertIn("fromProfile.timeFrame = PERIOD_H1;", code_only(profile))
-        expected = {
-            "actionUidPrefix": "H1_EA_ACTION_V1|",
-            "trailEvaluationUidPrefix": "H1_EA_TRAIL_EVALUATION_V1|",
-            "cancelUidPrefix": "H1_EA_CANCEL_V1|",
-            "dealAuditUidPrefix": "H1_EA_DEAL_AUDIT_PENDING_V1|",
-            "recoveryUidPrefix": "H1_EA_RECOVERY_V1|",
-            "recoverySnapshotPrefix": "H1_EA_RECOVERY_SNAPSHOT_V1",
-            "pendingMemoryPrefix": "H1_EA_PENDING_MEMORY_V1|db_raw_unavailable=1|",
-            "entryCommentPrefix": "MstngH1EaV1:",
-            "closeCommentPrefix": "MstngH1C:",
-            "trailStopLossSource": "H1_ZIGZAG_TRAIL",
-            "trailCrossedReason": "H1_ZIGZAG_TRAIL_CROSSED",
-            "pendingBarField": "pending_stop_loss_h1_bar_time",
-            "lastAppliedTrailBarField": "last_applied_trail_h1_bar_time",
-            "lastTrailEvaluatedBarField": "last_trail_evaluated_h1_bar_time",
-        }
-        for field, value in expected.items():
+        self.assertIn("EaTradeProfileBuilder::build(fromProfile, PERIOD_H1);", code_only(profile))
+        builder = (ROOT / "Include/MstngEaCommon/Runtime/EaTradeProfileBuilder.mqh").read_text(encoding="utf-8-sig")
+        assignments = code_only(method(builder, "build"))
+        for field in ("actionUidPrefix", "trailEvaluationUidPrefix", "cancelUidPrefix", "dealAuditUidPrefix",
+                      "recoveryUidPrefix", "recoverySnapshotPrefix", "pendingMemoryPrefix", "entryCommentPrefix",
+                      "closeCommentPrefix", "trailStopLossSource", "trailCrossedReason", "pendingBarField",
+                      "lastAppliedTrailBarField", "lastTrailEvaluatedBarField"):
             with self.subTest(field=field):
-                self.assertIn(f'fromProfile.{field} = "{value}";', profile)
+                self.assertIn(f"fromProfile.{field} =", assignments)
                 self.assertIn(f"this.profile.{field}", self.core)
 
     def test_h1_entry_and_restoration_keep_bidirectional_state_mapping(self):

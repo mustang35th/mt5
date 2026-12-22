@@ -8,6 +8,7 @@
 #define MSTNGM15EA_TRADE_POLICY_MQH
 
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
+#include <MstngEaCommon\Runtime\EaTradeProfileBuilder.mqh>
 #include <MstngEaCommon\Runtime\EaZigZagTrailDecision.mqh>
 #include <MstngM15Ea\Runtime\M15EaOperationLogger.mqh>
 
@@ -20,21 +21,7 @@ public:
      * 再起動時の照合に使うM15専用識別子を設定する。
      */
     static void profile(EaTradeProfile &fromProfile) {
-        fromProfile.timeFrame = PERIOD_M15;
-        fromProfile.actionUidPrefix = "M15_EA_ACTION_V1|";
-        fromProfile.trailEvaluationUidPrefix = "M15_EA_TRAIL_EVALUATION_V1|";
-        fromProfile.cancelUidPrefix = "M15_EA_CANCEL_V1|";
-        fromProfile.dealAuditUidPrefix = "M15_EA_DEAL_AUDIT_PENDING_V1|";
-        fromProfile.recoveryUidPrefix = "M15_EA_RECOVERY_V1|";
-        fromProfile.recoverySnapshotPrefix = "M15_EA_RECOVERY_SNAPSHOT_V1";
-        fromProfile.pendingMemoryPrefix = "M15_EA_PENDING_MEMORY_V1|db_raw_unavailable=1|";
-        fromProfile.entryCommentPrefix = "MstngM15EaV1:";
-        fromProfile.closeCommentPrefix = "MstngM15C:";
-        fromProfile.trailStopLossSource = "M15_ZIGZAG_TRAIL";
-        fromProfile.trailCrossedReason = "M15_ZIGZAG_TRAIL_CROSSED";
-        fromProfile.pendingBarField = "pending_stop_loss_bar_time";
-        fromProfile.lastAppliedTrailBarField = "last_applied_trail_bar_time";
-        fromProfile.lastTrailEvaluatedBarField = "last_trail_evaluated_bar_time";
+        EaTradeProfileBuilder::build(fromProfile, PERIOD_M15);
     }
 
     /**
