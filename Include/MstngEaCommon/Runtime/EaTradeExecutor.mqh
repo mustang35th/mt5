@@ -15,6 +15,7 @@
 #include <MstngEaCommon\Runtime\EaDealAggregator.mqh>
 #include <MstngEaCommon\Runtime\EaDealAuditService.mqh>
 #include <MstngEaCommon\Runtime\EaDealHistory.mqh>
+#include <MstngEaCommon\Runtime\EaDealSummaryApplier.mqh>
 #include <MstngEaCommon\Runtime\EaEntryOrderExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaPendingStopLossState.mqh>
 #include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
@@ -1555,40 +1556,9 @@ private:
             return false;
         }
 
-        this.trade.openPrice = summary.entryValue / summary.entryVolume;
-        this.trade.openedVolume = summary.entryVolume;
-        this.trade.openedAtMsc = summary.firstTime;
-        this.trade.entryDealTicket = EaTextUtil::ticket(summary.firstDeal);
-        this.trade.profit = summary.profit;
-        this.trade.commission = summary.commission;
-        this.trade.swap = summary.swap;
-        this.trade.fee = summary.fee;
-        this.trade.entryOrderTicket = EaTextUtil::ticket(summary.initialOrder);
-
-        if (this.trade.requestedStopLoss <= 0.0 && summary.initialOrder > 0) {
-            double initialStopLoss = 0.0;
-            if (HistoryOrderSelect(summary.initialOrder) && HistoryOrderGetDouble(summary.initialOrder, ORDER_SL, initialStopLoss)) {
-                this.trade.requestedStopLoss = initialStopLoss;
-            }
-        }
-        if (summary.exitVolume > 0.0) {
-            this.trade.closePrice = summary.exitValue / summary.exitVolume;
-            this.trade.exitDealTicket = EaTextUtil::ticket(summary.lastDeal);
-            this.trade.brokerCloseReason = summary.lastReason;
-        }
-
-        if (fromPositionAbsent && summary.exitVolume + 0.00000001 >= summary.entryVolume && summary.lastTime > 0) {
-            this.trade.closedAtMsc = summary.lastTime;
-            this.trade.remainingPositionVolume = 0.0;
-            this.trade.closeReason = this.policy.closeReason(this.trade.exitIntentReason,
-                this.trade.stopLossSource, summary.lastReason);
-            if (this.trade.exitIntentReason == "" && summary.lastReason == "EXPERT"
-                    && summary.lastMagic != this.magicNumber) {
-                this.trade.closeReason = "EXTERNAL_CLOSE";
-            }
-            this.trade.status = "CLOSED";
-            EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
-        }
+        EaDealSummaryApplier::applyAmounts(this.trade, summary);
+        EaDealSummaryApplier::applyClose(this.trade, summary, fromPositionAbsent,
+            this.magicNumber, this.policy, this.pendingStored);
 
         bool dealsAccepted = true;
         if (this.trade.status == "CLOSED") {

@@ -347,9 +347,20 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         branch = body[guard.end():end]
         self.assertIn("this.dealHistoryPending = true;", branch)
         self.assertIn("return false;", branch)
-        for operation in ("EaDealAggregator::aggregate(deals, summary);", "this.trade.openPrice =", "this.recordDeal("):
+        for operation in ("EaDealAggregator::aggregate(deals, summary);", "EaDealSummaryApplier::applyAmounts(", "this.recordDeal("):
             self.assertGreater(body.index(operation), end)
+        applier = EXECUTOR.with_name("EaDealSummaryApplier.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("fromTrade.openPrice = fromSummary.entryValue / fromSummary.entryVolume;",
+                      WIRING.method(applier, "applyAmounts"))
+        order = ["summary.entryVolume <=", "summary.entryVolume + 0.00000001 <",
+                 "EaDealSummaryApplier::applyAmounts(", "EaDealSummaryApplier::applyClose(", "this.recordDeal("]
+        offsets = [body.index(item) for item in order]
+        self.assertEqual(offsets, sorted(offsets))
+        close = WIRING.method(applier, "applyClose")
+        self.assertIn("fromPositionAbsent && fromSummary.exitVolume + 0.00000001 >= fromSummary.entryVolume", close)
+        self.assertLess(close.index('fromTrade.status = "CLOSED"'), close.index("EaPendingStopLossState::clearPending"))
         for forbidden in ("HistoryDealGet", "HistoryDealSelect", "HistorySelectByPosition"):
+            self.assertNotIn(forbidden, applier)
             self.assertNotIn(forbidden, body)
         source = EXECUTOR.with_name("EaDealAggregator.mqh").read_text(encoding="utf-8-sig")
         calc = WIRING.code_only(WIRING.method(source, "aggregate"))
