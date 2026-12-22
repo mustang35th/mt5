@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_CHART_OBJECT_REGISTRY_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSchedule.mqh>
 
 /**
  * 一要素へ送信できた表示設定だけを保持する。
@@ -57,10 +58,7 @@ public:
         this.currentIndex = -1;
         this.createdObjects = false;
         this.propertiesChanged = false;
-        this.auditIndex = 0;
-        this.priorityIndex = 0;
-        this.historyFirst = false;
-        this.auditTick = 0;
+        this.audit.reset();
         this.auditPrepared = false;
     }
 
@@ -70,10 +68,7 @@ public:
     void begin(const long fromChartId, const bool fromHidden = false) {
         this.auditPrepared = false;
         if (this.chartId != fromChartId) {
-            this.auditIndex = 0;
-            this.priorityIndex = 0;
-            this.historyFirst = false;
-            this.auditTick = 0;
+            this.audit.reset();
             for (int i = 0; i < ArraySize(this.properties); i++) {
                 this.resetProperties(i);
             }
@@ -97,58 +92,7 @@ public:
      * @return 今回の確認で欠落を検出した場合true。
      */
     bool refreshExistingObjects(const bool fromDistributed = false) {
-        int count = ArraySize(this.names);
-        if (!this.cacheProperties || count == 0) {
-            return false;
-        }
-
-        ulong currentTick = GetTickCount64();
-        int limit = count;
-        ulong startedMicros = 0;
-        if (fromDistributed) {
-            // 持ち越した既存要素を同じ描画のensureで再確認しない。
-            this.auditPrepared = true;
-            if (this.auditTick > 0 && currentTick >= this.auditTick && currentTick - this.auditTick < 1000) {
-                return false;
-            }
-
-            if (count > 32) {
-                this.auditTick = currentTick;
-                limit = (count + 11) / 12;
-            }
-
-            startedMicros = GetMicrosecondCount();
-        }
-
-        bool missing = false;
-        for (int i = 0; i < limit; i++) {
-            if (this.auditIndex >= count) {
-                this.auditIndex = 0;
-            }
-
-            int index = this.auditIndex++;
-            if (!this.properties[index].existenceReady) {
-                continue;
-            }
-            if (currentTick >= this.properties[index].lastExistenceCheckTick
-                    && currentTick - this.properties[index].lastExistenceCheckTick < (ulong)(5000 + index % 16 * 125)) {
-                continue;
-            }
-
-            if (DrawSyncTiming::findObject(this.chartId, this.names[index]) >= 0) {
-                this.properties[index].lastExistenceCheckTick = currentTick;
-            } else {
-                this.resetProperties(index);
-                missing = true;
-            }
-
-            if (fromDistributed && i + 1 < limit && GetMicrosecondCount() - startedMicros >= 5000) {
-                this.auditTick = currentTick;
-                break;
-            }
-        }
-
-        return missing;
+        return this.auditObjects(fromDistributed, false, 0);
     }
 
     /**
@@ -165,64 +109,7 @@ public:
      * 既存要素の確認だけを最大16件・5msで区切り、新規・欠落・設定失敗はensureで即時処理する。
      */
     bool refreshPrioritizedObjects(const long fromAuditChartId) {
-        int count = ArraySize(this.names);
-        if (!this.cacheProperties || count == 0) {
-            return false;
-        }
-
-        this.auditPrepared = true;
-        ulong now = GetTickCount64();
-        if (this.auditTick > 0 && now >= this.auditTick && now - this.auditTick < 1000) {
-            return false;
-        }
-
-        // 3秒中1秒をチャートごとの休止枠にする。遅延で同じ枠に戻っても永続的に保留しない。
-        if (this.auditTick > 0 && now >= this.auditTick && now - this.auditTick < 2500
-                && (now / 1000) % 3 == (ulong)fromAuditChartId % 3) {
-            return false;
-        }
-
-        this.auditTick = now;
-        ulong started = GetMicrosecondCount();
-        int checks = 0;
-        bool missing = false;
-        for (int pass = 0; pass < 2; pass++) {
-            bool priority = (pass == 0) != this.historyFirst;
-            ulong interval = 20000;
-            if (priority) {
-                interval = 5000;
-            }
-
-            for (int i = 0; i < count; i++) {
-                int index = this.nextAuditIndex(priority, count);
-                if (this.properties[index].priorityCheck != priority || !this.properties[index].existenceReady) {
-                    continue;
-                }
-
-                ulong last = this.properties[index].lastExistenceCheckTick;
-                if (now >= last && now - last < interval) {
-                    continue;
-                }
-
-                if (DrawSyncTiming::findObject(this.chartId, this.names[index]) >= 0) {
-                    this.properties[index].lastExistenceCheckTick = now;
-                } else {
-                    this.resetProperties(index);
-                    missing = true;
-                }
-
-                checks++;
-                if (checks >= 16 || GetMicrosecondCount() - started >= 5000) {
-                    this.historyFirst = priority;
-
-                    return missing;
-                }
-            }
-        }
-
-        this.historyFirst = false;
-
-        return missing;
+        return this.auditObjects(true, true, fromAuditChartId);
     }
 
     /**
@@ -272,9 +159,7 @@ public:
         this.used[index] = true;
         ulong currentTick = GetTickCount64();
         if (this.cacheProperties && this.properties[index].existenceReady
-                && (fromManagedCheck || this.auditPrepared || (currentTick >= this.properties[index].lastExistenceCheckTick
-                    && currentTick - this.properties[index].lastExistenceCheckTick
-                        < (ulong)(5000 + index % 16 * 125)))) {
+                && (fromManagedCheck || this.auditPrepared || this.audit.isFresh(index, currentTick, this.properties[index].lastExistenceCheckTick))) {
             this.currentIndex = index;
 
             return true;
@@ -401,7 +286,7 @@ public:
         this.auditPrepared = false;
         bool success = true;
         int count = 0;
-        int nextAuditIndex = this.auditIndex;
+        int nextAuditIndex = this.audit.position();
         for (int i = 0; i < ArraySize(this.names); i++) {
             bool keep = this.used[i];
             if (!keep && DrawSyncTiming::findObject(this.chartId, this.names[i]) >= 0) {
@@ -421,13 +306,13 @@ public:
                 }
 
                 count++;
-            } else if (i < this.auditIndex) {
+            } else if (i < this.audit.position()) {
                 nextAuditIndex--;
             }
         }
 
         if (count != ArraySize(this.names)) {
-            this.auditIndex = nextAuditIndex;
+            this.audit.resumeAt(nextAuditIndex);
             ArrayFree(this.nameIndexes);
         }
 
@@ -486,10 +371,7 @@ public:
         this.currentIndex = -1;
         this.createdObjects = false;
         this.propertiesChanged = false;
-        this.auditIndex = 0;
-        this.priorityIndex = 0;
-        this.historyFirst = false;
-        this.auditTick = 0;
+        this.audit.reset();
         this.auditPrepared = false;
     }
 
@@ -551,17 +433,8 @@ private:
     /** 今回の描画でプロパティを書き込んだか、不要な要素を削除した場合true。 */
     bool propertiesChanged;
 
-    /** 分散存在確認を再開する位置。 */
-    int auditIndex;
-
-    /** 優先要素を次に調べる位置。 */
-    int priorityIndex;
-
-    /** 時間切れの際にもう一方の巡回を先に進める。 */
-    bool historyFirst;
-
-    /** 前回の分散存在確認時刻（ミリ秒）。 */
-    ulong auditTick;
+    /** 通常・優先巡回の位置と処理制限。 */
+    DrawObjectAuditSchedule audit;
 
     /** この描画では既存要素を分散確認に任せる場合true。 */
     bool auditPrepared;
@@ -570,22 +443,43 @@ private:
     DrawChartObjectProperties properties[];
 
     /**
-     * 直近と過去の巡回位置を独立して進める。配列縮小時は先頭から再開する。
+     * 通常と優先の両方で同じ欠落処理を行う。保留分は同じ描画のensureで再確認しない。
      */
-    int nextAuditIndex(const bool fromPriority, const int fromCount) {
-        if (fromPriority) {
-            if (this.priorityIndex >= fromCount) {
-                this.priorityIndex = 0;
+    bool auditObjects(const bool fromDistributed, const bool fromPrioritized, const long fromChartId) {
+        int count = ArraySize(this.names);
+        if (!this.cacheProperties || count == 0) {
+            return false;
+        }
+
+        if (fromDistributed) {
+            this.auditPrepared = true;
+        }
+
+        ulong now = GetTickCount64();
+        if (!this.audit.begin(count, now, fromDistributed, fromPrioritized, fromChartId)) {
+            return false;
+        }
+
+        bool missing = false;
+        for (int index = this.audit.nextIndex(); index >= 0; index = this.audit.nextIndex()) {
+            if (!this.properties[index].existenceReady || !this.audit.isDue(index, now,
+                    this.properties[index].lastExistenceCheckTick, this.properties[index].priorityCheck)) {
+                continue;
             }
 
-            return this.priorityIndex++;
+            if (DrawSyncTiming::findObject(this.chartId, this.names[index]) >= 0) {
+                this.properties[index].lastExistenceCheckTick = now;
+            } else {
+                this.resetProperties(index);
+                missing = true;
+            }
+
+            if (this.audit.shouldStop(now)) {
+                break;
+            }
         }
 
-        if (this.auditIndex >= fromCount) {
-            this.auditIndex = 0;
-        }
-
-        return this.auditIndex++;
+        return missing;
     }
 
     /**

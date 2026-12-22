@@ -1,0 +1,196 @@
+﻿//+------------------------------------------------------------------+
+//|                                      DrawObjectAuditSchedule.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
+#define MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
+
+/**
+ * 既存オブジェクトの通常巡回と保存観測の優先巡回を管理する。
+ * 所有配列やチャートを操作せず、確認する位置と処理を止める時点を決める。
+ */
+class DrawObjectAuditSchedule {
+public:
+    /**
+     * 初期化・チャート変更・全件解放時に再開位置を破棄する。
+     */
+    void reset() {
+        this.auditIndex = 0;
+        this.priorityIndex = 0;
+        this.historyFirst = false;
+        this.auditTick = 0;
+    }
+
+    /**
+     * 配列を詰める前の通常巡回位置を返す。
+     */
+    int position() { return this.auditIndex; }
+
+    /**
+     * 削除件数を差し引いた位置に通常巡回を合わせる。
+     */
+    void resumeAt(const int fromIndex) { this.auditIndex = fromIndex; }
+
+    /**
+     * 分散時は前回から1秒空け、保存観測ではチャートごとに3秒中1秒を休止する。
+     * 遅延で同じ枠に戻った場合や時計の巻き戻りは巡回を妨げない。
+     */
+    bool begin(const int fromCount, const ulong fromNow, const bool fromDistributed,
+            const bool fromPrioritized, const long fromChartId) {
+        this.count = fromCount;
+        this.distributed = fromDistributed;
+        this.prioritized = fromPrioritized;
+        this.priority = fromPrioritized && !this.historyFirst;
+        this.remaining = fromCount;
+        this.checks = 0;
+        if (!fromDistributed) {
+            return true;
+        }
+
+        if (this.auditTick > 0 && fromNow >= this.auditTick) {
+            ulong elapsed = fromNow - this.auditTick;
+            if (elapsed < 1000 || (fromPrioritized && elapsed < 2500 && (fromNow / 1000) % 3 == (ulong)fromChartId % 3)) {
+                return false;
+            }
+        }
+
+        if (fromPrioritized) {
+            this.auditTick = fromNow;
+            this.remaining = fromCount * 2;
+        } else if (fromCount > 32) {
+            this.auditTick = fromNow;
+            this.remaining = (fromCount + 11) / 12;
+        }
+
+        this.started = GetMicrosecondCount();
+
+        return true;
+    }
+
+    /**
+     * 優先巡回は直近・過去を各一巡し、時間切れの次回はもう一方から再開する。
+     */
+    int nextIndex() {
+        if (this.remaining <= 0) {
+            if (this.prioritized) {
+                this.historyFirst = false;
+            }
+
+            return -1;
+        }
+
+        if (this.prioritized && this.remaining == this.count) {
+            this.priority = !this.priority;
+        }
+
+        this.remaining--;
+
+        return this.nextAuditIndex(this.priority, this.count);
+    }
+
+    /**
+     * 通常巡回と個別確保で同じ確認間隔を使用する。
+     */
+    bool isFresh(const int fromIndex, const ulong fromNow, const ulong fromLast) {
+        return fromNow >= fromLast && fromNow - fromLast < (ulong)(5000 + fromIndex % 16 * 125);
+    }
+
+    /**
+     * 優先要素を5秒、それ以外を20秒以上空けて確認する。
+     */
+    bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority) {
+        if (!this.prioritized) {
+            return !this.isFresh(fromIndex, fromNow, fromLast);
+        }
+
+        if (this.priority != fromPriority) {
+            return false;
+        }
+
+        ulong interval = 20000;
+        if (fromPriority) {
+            interval = 5000;
+        }
+
+        return fromNow < fromLast || fromNow - fromLast >= interval;
+    }
+
+    /**
+     * 実際の照会ごとに5msの予算を確認する。保存観測は最大16件とする。
+     */
+    bool shouldStop(const ulong fromNow) {
+        if (!this.distributed || (!this.prioritized && this.remaining == 0)) {
+            return false;
+        }
+
+        this.checks++;
+        if ((!this.prioritized || this.checks < 16) && GetMicrosecondCount() - this.started < 5000) {
+            return false;
+        }
+
+        if (this.prioritized) {
+            this.historyFirst = this.priority;
+        }
+
+        this.auditTick = fromNow;
+
+        return true;
+    }
+
+private:
+    /** 分散存在確認を再開する位置。 */
+    int auditIndex;
+
+    /** 優先要素を次に調べる位置。 */
+    int priorityIndex;
+
+    /** 時間切れの際にもう一方の巡回を先に進める。 */
+    bool historyFirst;
+
+    /** 前回の分散存在確認時刻（ミリ秒）。 */
+    ulong auditTick;
+
+    /** 所有配列の件数。 */
+    int count;
+
+    /** 今回の残り候補数。 */
+    int remaining;
+
+    /** 実際の照会件数。 */
+    int checks;
+
+    /** 分散巡回開始時刻（マイクロ秒）。 */
+    ulong started;
+
+    /** 時間制限を使う場合true。 */
+    bool distributed;
+
+    /** 保存観測の二巡方式の場合true。 */
+    bool prioritized;
+
+    /** 今回の候補が優先要素の場合true。 */
+    bool priority;
+
+    /**
+     * 直近と過去の巡回位置を独立して進める。配列縮小時は先頭から再開する。
+     */
+    int nextAuditIndex(const bool fromPriority, const int fromCount) {
+        if (fromPriority) {
+            if (this.priorityIndex >= fromCount) {
+                this.priorityIndex = 0;
+            }
+
+            return this.priorityIndex++;
+        }
+
+        if (this.auditIndex >= fromCount) {
+            this.auditIndex = 0;
+        }
+
+        return this.auditIndex++;
+    }
+};
+
+#endif // MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH

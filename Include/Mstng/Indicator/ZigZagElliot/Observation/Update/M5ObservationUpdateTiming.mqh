@@ -8,6 +8,7 @@
 #define MSTNG_M5_OBSERVATION_UPDATE_TIMING_MQH
 
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationPeakTiming.mqh>
 
 /**
  * 保存観測更新の重ならない計測区間を表す。
@@ -76,7 +77,6 @@ public:
      */
     M5ObservationUpdateTiming() {
         this.active = false;
-        this.windowReady = false;
     }
 
     /**
@@ -146,32 +146,18 @@ public:
 
         this.enter(this.phase, fromMicroseconds);
         this.active = false;
-        if (!this.windowReady || fromTick < this.previousTick) {
-            this.resetWindow(fromTick);
-        }
 
-        this.previousTick = fromTick;
+        ulong duration = 0;
         if (fromMicroseconds >= this.started) {
-            ulong duration = fromMicroseconds - this.started;
-            if (duration >= 100000 && duration > this.peakDuration) {
-                this.peakDuration = duration;
-                this.peakTick = fromTick;
-                this.peakDetail = this.formatUpdate(fromMicroseconds, fromRecordCount);
-            }
+            duration = fromMicroseconds - this.started;
         }
 
-        if (fromTick - this.windowStart < 60000) {
-            return "";
+        if (this.peak.shouldReplace(fromTick, duration)) {
+            string detail = this.formatUpdate(fromMicroseconds, fromRecordCount);
+            this.peak.replacePeak(duration, detail);
         }
 
-        string result = this.peakDetail;
-        if (this.peakDuration > 0) {
-            result += StringFormat(" peakAgeMs=%I64u", fromTick - this.peakTick);
-        }
-
-        this.resetWindow(fromTick);
-
-        return result;
+        return this.peak.takeLog(fromTick);
     }
 
 private:
@@ -181,23 +167,8 @@ private:
     /** 更新の計測中の場合true。 */
     bool active;
 
-    /** 集計開始済みの場合true。 */
-    bool windowReady;
-
-    /** 集計開始時刻（ミリ秒）。 */
-    ulong windowStart;
-
-    /** 時計の巻き戻りを検出する前回の更新終了時刻。 */
-    ulong previousTick;
-
-    /** 100ms以上の最長更新時間（マイクロ秒）。 */
-    ulong peakDuration;
-
-    /** 最長回の終了時刻（ミリ秒）。 */
-    ulong peakTick;
-
-    /** 各区間を同じ更新から取得した内訳。 */
-    string peakDetail;
+    /** 最長更新とログの集計期間。 */
+    M5ObservationPeakTiming peak;
 
     /** 更新開始の単調増加マイクロ秒。 */
     ulong started;
@@ -225,16 +196,6 @@ private:
 
     /** 画面変更による更新の場合true。 */
     bool viewChanged;
-
-    /**
-     * 新しい集計区間を開始し、前回の最長値を破棄する。
-     */
-    void resetWindow(const ulong fromTick) {
-        this.windowReady = true;
-        this.windowStart = fromTick;
-        this.peakDuration = 0;
-        this.peakDetail = "";
-    }
 
     /**
      * 最長時間が更新されたときだけ、次の計測で上書きされる前に内訳をまとめる。

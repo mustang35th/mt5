@@ -78,13 +78,15 @@ public class Fixture {
                                                'ref firstVisibleBar, ref visibleBars, ref chartHeight', 1)
         update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight),$', r'\1ref \2,', update)
         update = update.replace("DrawSyncScope syncScope(syncFit);", "")
+        update = update.replace("this.scale.applyFixedRange(this.logger, ", "this.applyFixedRange(")
         calculator = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRangeCalculator.mqh').read_text(encoding='utf-8-sig')
         padding = method(calculator, 'addPadding')
         calculate = method(src, 'calculateFixedRange').replace('this.rangeCalculator.', 'this.').replace('this.rateCache.', 'this.')
         calculate = calculate.replace("toChartHeight, toFixedMin, toFixedMax", "toChartHeight, ref toFixedMin, ref toFixedMax")
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
-        guard = method(src, 'canReuseFixedRange')
-        mode = method(src, 'isFixedMode').replace(', mode)', ', out mode)')
+        guard = method(src, 'canReuseFixedRange').replace("this.scale.", "this.")
+        scale = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitScaleController.mqh').read_text(encoding='utf-8-sig')
+        mode = method(scale, 'isFixedMode').replace(', mode)', ', out mode)')
         fixture = r'''
 using System;
 public class Fixture {
@@ -136,8 +138,10 @@ public class Fixture {
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
     def test_differential_range_and_full_fallback(self):
-        src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
+        src = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitScaleController.mqh').read_text(encoding='utf-8-sig')
         apply = method(src, 'applyFixedRange').replace('::', '.').replace('__FUNCTION__', '"apply"')
+        restore = method(src, 'restore').replace('::', '.').replace('__FUNCTION__', '"restore"')
+        restore = restore.replace("this.applyFixedRange(fromLogger, ", "this.applyFixedRange(")
         apply = apply.replace(', currentMin)', ', out currentMin)').replace(', currentMax)', ', out currentMax)')
         fixture = r'''
 using System;
@@ -146,7 +150,11 @@ public class Fixture {
    CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SCALEFIX=6;
  int chartId=0;bool locked=true;string writes="";int fail=-1;
  class Log {public void error(string name,string text){}}
- Log logger=new Log();
+ Log fromLogger=new Log();
+ bool isOriginalScaleSaved=true,originalScaleFix=true,originalScaleFix11=true,originalScalePointsPerBar=true;
+ double originalFixedMin=95,originalFixedMax=125,originalPointsPerBar=1;
+ const int CHART_POINTS_PER_BAR=7;
+ bool restore(){''' + restore + r'''}
  class DrawChartViewCache {
   public static bool ready=true;public static int invalidations;
   public static bool getDouble(int id,int prop,int win,out double value){value=prop==0?100:120;return ready;}
@@ -156,7 +164,7 @@ public class Fixture {
  bool MathIsValidNumber(double value){return !Double.IsNaN(value);}
  bool ChartSetInteger(int id,int prop,bool value){writes+=prop;return prop!=fail;}
  bool ChartSetDouble(int id,int prop,double value){writes+=prop;return prop!=fail;}
- bool applyFixedRange(double fromFixedMin,double fromFixedMax,bool fromAllowDiff){''' + apply + r'''}
+ bool applyFixedRange(double fromFixedMin,double fromFixedMax,bool fromAllowDiff=false){''' + apply + r'''}
  void Verify(double min,double max,bool diff,string expected){
   writes="";DrawChartViewCache.invalidations=0;
   if(applyFixedRange(min,max,diff)!=(fail<0)||writes!=expected||
@@ -168,6 +176,9 @@ public class Fixture {
   locked=false;Verify(100,120,true,"45632");locked=true;
   DrawChartViewCache.ready=false;Verify(100,120,true,"45632");DrawChartViewCache.ready=true;
   fail=3;Verify(99,122,true,"3");fail=5;Verify(99,122,false,"45");
+  writes="";if(restore()||!isOriginalScaleSaved)throw new Exception("retain settings on failure");
+  fail=-1;writes="";if(!restore()||isOriginalScaleSaved||writes!="64545632457")throw new Exception("restore order "+writes);
+  writes="";if(!restore()||writes!="")throw new Exception("restore once");
   return "PASS";
  }
 }'''

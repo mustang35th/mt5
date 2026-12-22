@@ -59,7 +59,9 @@ class ObservationTimingTests(unittest.TestCase):
         timing = timing.replace('(int)this.viewChanged', 'Convert.ToInt32(this.viewChanged)')
         timing = timing.replace('M5ObservationDrawTiming *getDrawTiming()', 'public M5ObservationDrawTiming getDrawTiming()')
         timing = timing.replace('M5ObservationDrawTiming drawTiming;', 'M5ObservationDrawTiming drawTiming=new M5ObservationDrawTiming();').replace('NULL', 'null')
-        source = TIMING_API + draw_timing_class() + totals + timing + r'''
+        peak = csharp_class(path.with_name('M5ObservationPeakTiming.mqh'), 'M5ObservationPeakTiming').replace('&fromDetail', 'fromDetail')
+        timing = timing.replace('M5ObservationPeakTiming peak;', 'M5ObservationPeakTiming peak=new M5ObservationPeakTiming();')
+        source = TIMING_API + draw_timing_class() + totals + peak + timing + r'''
 public class Fixture : Api {
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
  public string Run(){

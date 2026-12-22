@@ -7,6 +7,8 @@
 #ifndef MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
 #define MSTNG_DRAW_OBJECT_CHECK_SCHEDULE_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
+
 /**
  * 波動オブジェクトとZigZag線の消失確認を描画順の添字で分散する。
  * 5秒ごとに確認対象を追加し、時間切れの場合は各組の未確認位置を次の描画へ引き継ぐ。
@@ -32,6 +34,35 @@ public:
         this.count = 0;
         this.started = false;
         ArrayInitialize(this.positions, -1);
+    }
+
+    /**
+     * 波動要素・ZigZag線のうち、期限が来た要素だけを照合する。
+     * 欠落位置を無効にし、描画順を維持して再利用できる先頭の件数を返す。
+     */
+    template<typename DrawValue>
+    int audit(DrawValue &fromApplied[], const int fromCount) {
+        this.begin(fromCount);
+        for (int index = this.nextIndex(); index >= 0; index = this.nextIndex()) {
+            if (DrawSyncTiming::findObject(0, fromApplied[index].name) < 0) {
+                fromApplied[index].valid = false;
+                this.trim(index);
+
+                return index;
+            }
+        }
+
+        return fromCount;
+    }
+
+    /**
+     * 保留中の消失確認で再描画が必要か判定する。
+     */
+    template<typename DrawValue>
+    bool needsRepair(DrawValue &fromApplied[]) {
+        int appliedCount = ArraySize(fromApplied);
+
+        return this.audit(fromApplied, appliedCount) < appliedCount;
     }
 
     /**

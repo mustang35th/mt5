@@ -14,6 +14,11 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def with_check_schedule(source):
     schedule = (DRAW / "Cache/DrawObjectCheckSchedule.mqh").read_text(encoding="utf-8-sig")
+    value = "DrawZigZagLineValue" if "DrawZigZagLineValue[]" in source else "DrawWaveObjectValue"
+    schedule = schedule.replace("    template<typename DrawValue>\n", "")
+    schedule = schedule.replace("DrawValue &fromApplied[]", value + "[] fromApplied")
+    schedule = schedule.replace("DrawSyncTiming::findObject", "ObjectFind")
+    schedule = schedule.replace("ArraySize(fromApplied)", "fromApplied.Length")
     body = class_fixture(schedule, "DrawObjectCheckSchedule").replace(" : MqlApi", " : Api")
     body = re.sub(r"int positions\[(\d+)\];", r"int[] positions=new int[\1];", body)
     return source + body
@@ -123,7 +128,7 @@ def fixture():
         ("addLine", "void addLine(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("addExpansion", "void addExpansion(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,long fromThirdTime,double fromThirdPrice,int fromColor,int fromStyle,int fromWidth)"),
         ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false)"),
-        ("audit", "int audit(int fromCount)"), ("needsRepair", "bool needsRepair()"),
+        ("needsRepair", "bool needsRepair()"),
         ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear()"),
         ("create", "bool create(DrawWaveObjectValue fromValue)"),
         ("update", "bool update(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce)"),

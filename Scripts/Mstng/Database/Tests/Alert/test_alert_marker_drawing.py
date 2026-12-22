@@ -57,6 +57,7 @@ def alert_names_fixture():
 
 def fixture():
     markers = (DRAW / 'Alert/DrawZigZagElliotAlertMarkers.mqh').read_text(encoding='utf-8-sig').replace('color textColor(', 'int textColor(')
+    overrides = (DRAW / 'Alert/AlertTooltipOverrideManager.mqh').read_text(encoding='utf-8-sig')
     lines = (DRAW / 'Alert/DrawZigZagElliotEntryLines.mqh').read_text(encoding='utf-8-sig')
     api = API.replace('public class MqlApi {', r'''
 public class AlertDisplayTiming {public static void mark(AlertDisplayTiming timing,int phase){}}
@@ -121,6 +122,18 @@ public class DrawZigZagElliotEntryLines:MqlApi {
     }.items():
         result += 'public static '+signature+'{'+adapt(method(lines, name))+'}\n'
     result += r'''}
+public class AlertTooltipOverrideManager:MqlApi {
+ long chartId=0;
+ ZigZagElliotAlertTooltipOverride[] tooltipOverrides=new ZigZagElliotAlertTooltipOverride[0];
+'''
+    for name, signature in {
+        'begin': 'void begin()',
+        'isEmpty': 'bool isEmpty()',
+        'overrideTooltip': 'void overrideTooltip(string fromName,string fromTooltip)',
+        'finishTooltipOverrides': 'void finishTooltipOverrides()',
+    }.items():
+        result += 'public '+signature+'{'+adapt(method(overrides, name))+'}\n'
+    result += r'''}
 public class Markers:MqlApi {
  static ulong GetTickCount64(){return now;}
  long[] missingBars=new long[61];string missingPrefix="";ulong missingSince=0;
@@ -130,8 +143,10 @@ public class Markers:MqlApi {
  bool layoutReady;int layoutWidth,layoutHeight,layoutCount;int[][] labelPoints=new int[0][];
  int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];
  DrawChartObjectRegistry objects=new DrawChartObjectRegistry(true),entryObjects=new DrawChartObjectRegistry(true);
- int[][] occupied=new int[0][];ZigZagElliotAlertTooltipOverride[] tooltipOverrides=new ZigZagElliotAlertTooltipOverride[0];
- string tooltip(ZigZagElliotAlertHistoryMarker marker){return marker.tip;}
+ int[][] occupied=new int[0][];
+ AlertTooltipOverrideManager overrides=new AlertTooltipOverrideManager();
+ class Formatter {public string tooltip(ZigZagElliotAlertHistoryMarker marker){return marker.tip;}}
+ Formatter tooltipFormatter=new Formatter();
 '''
     for name, signature in {
         'draw': 'void draw(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromExistingTextPrefix="",long fromKnownTime=0,bool fromEntryLinesEnabled=false,bool fromReuseObjects=false,AlertDisplayTiming fromTiming=null,bool fromSameMarkers=false)',
@@ -146,11 +161,9 @@ public class Markers:MqlApi {
         'drawEntryLines': 'void drawEntryLines(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromKnownTime,bool fromEnabled,bool fromSameMarkers=false)',
         'prepareEntryCandidates': 'bool prepareEntryCandidates(ZigZagElliotAlertHistoryMarker[] fromMarkers)',
         'removeLiveEntryDuplicates': 'void removeLiveEntryDuplicates(int fromTimeFrame,long fromBarTime)',
-        'overrideTooltip': 'void overrideTooltip(string fromName,string fromTooltip)',
         'visibleLabelTimes': 'bool visibleLabelTimes(int fromWidth,int fromSeconds,ref long leftTime,ref long rightTime)',
         'prepareMissingCache': 'void prepareMissingCache(string fromPrefix,ulong fromNow)',
         'hasLiveLabel': 'bool hasLiveLabel(string fromName,long fromBar,long fromKnownTime,int fromSeconds)',
-        'finishTooltipOverrides': 'void finishTooltipOverrides()',
         'reserve': 'void reserve(int fromX,int fromY,int fromWidth,int fromHeight)',
         'reservePanel': 'void reservePanel(string fromName)',
         'overlaps': 'bool overlaps(int fromX,int fromY,int fromWidth,int fromHeight)',

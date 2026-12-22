@@ -249,7 +249,7 @@ public:
 
         // 時間制限は定期的な消失確認だけに適用し、構成変更と設定失敗の復旧は保留しない。
         if (!fromDeferChecks || retainedCount != oldCount || retainedCount != count) {
-            retainedCount = this.audit(retainedCount);
+            retainedCount = this.checks.audit(this.applied, retainedCount);
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
@@ -291,9 +291,7 @@ public:
      * 保留した消失確認で再描画が必要になった場合true。
      */
     bool needsRepair() {
-        int count = ArraySize(this.applied);
-
-        return this.audit(count) < count;
+        return this.checks.needsRepair(this.applied);
     }
 
     /**
@@ -323,23 +321,6 @@ public:
     }
 
 private:
-    /**
-     * 確認期限を迎えた波動要素だけを調べ、再利用できる先頭の件数を返す。
-     */
-    int audit(const int fromCount) {
-        this.checks.begin(fromCount);
-        for (int index = this.checks.nextIndex(); index >= 0; index = this.checks.nextIndex()) {
-            if (DrawSyncTiming::findObject(0, this.applied[index].name) < 0) {
-                this.applied[index].valid = false;
-                this.checks.trim(index);
-
-                return index;
-            }
-        }
-
-        return fromCount;
-    }
-
     /** 今回の描画で文字幅の照合に使う画面DPI。 */
     int currentDpi;
 

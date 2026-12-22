@@ -164,7 +164,7 @@ public:
 
         // 定期照合だけを待機時に回す。構成変更と設定失敗の復旧は保留しない。
         if (!fromDeferCheck) {
-            retainedCount = this.audit(retainedCount);
+            retainedCount = this.checks.audit(this.applied, retainedCount);
         }
 
         for (int i = oldCount - 1; i >= retainedCount; i--) {
@@ -210,9 +210,7 @@ public:
      * 待機時に保留分を照合し、消失した線があれば全体の再描画を要求する。
      */
     bool needsRepair() {
-        int count = ArraySize(this.applied);
-
-        return this.audit(count) < count;
+        return this.checks.needsRepair(this.applied);
     }
 
     /**
@@ -251,23 +249,6 @@ private:
 
     /** 今回の要求配列の準備に失敗した場合true。 */
     bool requestFailed;
-
-    /**
-     * 期限が来た既存線を調べ、描画順を保って再利用できる先頭の件数を返す。
-     */
-    int audit(const int fromCount) {
-        this.checks.begin(fromCount);
-        for (int index = this.checks.nextIndex(); index >= 0; index = this.checks.nextIndex()) {
-            if (DrawSyncTiming::findObject(0, this.applied[index].name) < 0) {
-                this.applied[index].valid = false;
-                this.checks.trim(index);
-
-                return index;
-            }
-        }
-
-        return fromCount;
-    }
 
     /**
      * 名前と順序を確認済みの線で、端点・色・幅がすべて同じか判定する。

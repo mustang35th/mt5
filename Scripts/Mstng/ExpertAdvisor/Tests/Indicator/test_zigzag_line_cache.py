@@ -68,7 +68,6 @@ public class Cache : Api {
             ('reuse', 'bool reuse(string fromPrefix,int fromWaveIndex,int fromLineIndex,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth)'),
             ('add', 'void add(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth,string fromPrefix="",int fromWaveIndex=0,int fromLineIndex=0,long fromSourceTime=0,long fromSourceEndTime=0)'),
             ('apply', 'bool apply(bool fromDeferCheck=false)'),
-            ('audit', 'int audit(int fromCount)'),
             ('needsRepair', 'bool needsRepair()'),
             ('clear', 'void clear()'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),

@@ -9,28 +9,13 @@
 
 #include <Mstng\Common\AlertDisplayTiming.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Alert\AlertMarkerTooltipFormatter.mqh>
+#include <Mstng\Draw\Alert\AlertTooltipOverrideManager.mqh>
 #include <Mstng\Draw\Alert\DrawZigZagElliotEntryLines.mqh>
 #include <Mstng\Draw\Alert\ElliotAlertObjectName.mqh>
 #include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Indicator\ZigZagElliotAlertHistory\ZigZagElliotAlertHistoryData.mqh>
-
-/**
- * 通常ラベルへ設定したツールチップの所有情報。
- */
-struct ZigZagElliotAlertTooltipOverride {
-    string objectName;
-
-    string originalTooltip;
-
-    string appliedTooltip;
-
-    /** 今回最後に要求された保存ツールチップ。 */
-    string requestedTooltip;
-
-    /** 今回の描画で通常ラベルの代わりに使用した場合true。 */
-    bool used;
-};
 
 /**
  * 1回の描画中に同一足の通常ラベルを繰り返し読み取らないための照合結果。
@@ -61,13 +46,14 @@ public:
      * @return 表示文字数へ収めたツールチップ。
      */
     string formatTooltip(const ZigZagElliotAlertHistoryMarker &fromMarker) {
-        return this.tooltip(fromMarker);
+        return this.tooltipFormatter.tooltip(fromMarker);
     }
 
     /**
      * この履歴インスタンスの接頭辞を保持する。
      */
-    DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix) : objects(true), entryObjects(true) {
+    DrawZigZagElliotAlertMarkers(const long fromChartId, const string fromPrefix)
+        : objects(true), entryObjects(true), overrides(fromChartId) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.missingPrefix = "";
@@ -90,11 +76,8 @@ public:
         ArrayFree(this.entryDrawn);
         this.objects.clear();
         this.entryObjects.clear();
-        for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
-            this.tooltipOverrides[i].used = false;
-        }
-
-        this.finishTooltipOverrides();
+        this.overrides.begin();
+        this.overrides.finishTooltipOverrides();
         ObjectsDeleteAll(this.chartId, this.prefix + ElliotAlertObjectName::MARKER);
         ObjectsDeleteAll(this.chartId, this.prefix + ElliotAlertObjectName::LINK);
         DrawZigZagElliotEntryLines::clear(this.chartId, this.prefix + ElliotAlertObjectName::ENTRY);
@@ -181,9 +164,7 @@ public:
             this.clear();
         }
 
-        for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
-            this.tooltipOverrides[i].used = false;
-        }
+        this.overrides.begin();
 
         AlertDisplayTiming::mark(fromTiming, alertDisplayLabels);
         this.drawEntryLines(fromMarkers, fromKnownTime, fromEntryLinesEnabled, fromSameMarkers && fromReuseObjects);
@@ -196,7 +177,7 @@ public:
             this.layoutReady = false;
             this.objects.begin(this.chartId);
             this.objects.finish();
-            this.finishTooltipOverrides();
+            this.overrides.finishTooltipOverrides();
             return;
         }
 
@@ -216,7 +197,7 @@ public:
         bool filterTime = periodSeconds > 0 && ArraySize(fromMarkers) >= 4
             && this.visibleLabelTimes(chartWidth, periodSeconds, leftTime, rightTime);
         bool reusable = periodSeconds > 0 && ArrayRange(this.occupied, 0) == 0
-            && ArraySize(this.tooltipOverrides) == 0;
+            && this.overrides.isEmpty();
         if (reusable && fromSameMarkers && this.layoutReady && this.layoutWidth == chartWidth
                 && this.layoutHeight == chartHeight && this.canKeepLabels(fromMarkers, fromExistingTextPrefix,
                     fromKnownTime, periodSeconds, filterTime, leftTime, rightTime)) {
@@ -245,7 +226,7 @@ public:
 
         this.layoutReady = this.objects.finish() && this.layoutReady;
         this.createdMarkers = this.createdMarkers || this.objects.hasCreatedObjects();
-        this.finishTooltipOverrides();
+        this.overrides.finishTooltipOverrides();
     }
 
     /**
@@ -310,8 +291,11 @@ private:
     /** 配置済み領域の左・上・幅・高さ。 */
     int occupied[][4];
 
-    /** 通常ラベルへ設定したツールチップ。 */
-    ZigZagElliotAlertTooltipOverride tooltipOverrides[];
+    /** 通常・保存アラート共通の表示文。 */
+    AlertMarkerTooltipFormatter tooltipFormatter;
+
+    /** 通常ラベルのツールチップを一時変更する。 */
+    AlertTooltipOverrideManager overrides;
 
     /**
      * 再利用の照合と新規描画で共通の表示対象を選ぶ。既知時刻0は上限なし。
@@ -345,7 +329,7 @@ private:
             return false;
         }
 
-        this.overrideTooltip(name, this.tooltip(fromMarker));
+        this.overrides.overrideTooltip(name, this.tooltipFormatter.tooltip(fromMarker));
 
         return true;
     }
@@ -444,7 +428,7 @@ private:
         this.layoutReady = this.objects.setInteger(name, OBJPROP_ZORDER, 10) && this.layoutReady;
         this.layoutReady = this.objects.setString(name, OBJPROP_FONT, "MS Gothic") && this.layoutReady;
         this.layoutReady = this.objects.setString(name, OBJPROP_TEXT, fromMarker.text) && this.layoutReady;
-        this.layoutReady = this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltip(fromMarker)) && this.layoutReady;
+        this.layoutReady = this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltipFormatter.tooltip(fromMarker)) && this.layoutReady;
 
         return true;
     }
@@ -619,69 +603,6 @@ private:
     }
 
     /**
-     * 元のツールチップを一度だけ保持して、保存時点の情報へ切り替える。
-     */
-    void overrideTooltip(const string fromName, const string fromTooltip) {
-        int index = -1;
-        for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
-            if (this.tooltipOverrides[i].objectName == fromName) {
-                index = i;
-                break;
-            }
-        }
-
-        if (index < 0) {
-            index = ArraySize(this.tooltipOverrides);
-            if (ArrayResize(this.tooltipOverrides, index + 1) != index + 1) {
-                return;
-            }
-
-            this.tooltipOverrides[index].objectName = fromName;
-            this.tooltipOverrides[index].originalTooltip = DrawSyncTiming::objectString(this.chartId, fromName, OBJPROP_TOOLTIP);
-            this.tooltipOverrides[index].appliedTooltip = "";
-        }
-
-        this.tooltipOverrides[index].used = true;
-        this.tooltipOverrides[index].requestedTooltip = fromTooltip;
-    }
-
-    /**
-     * 通常ラベルへ最後の要求だけを反映し、今回重複しなかったラベルは元に戻す。
-     * 他の描画処理による変更は復元時に上書きしない。
-     */
-    void finishTooltipOverrides() {
-        int count = 0;
-        for (int i = 0; i < ArraySize(this.tooltipOverrides); i++) {
-            bool keep = this.tooltipOverrides[i].used;
-            if (keep) {
-                string currentTooltip = DrawSyncTiming::objectString(this.chartId,
-                    this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP);
-                if (currentTooltip != this.tooltipOverrides[i].appliedTooltip) {
-                    this.tooltipOverrides[i].originalTooltip = currentTooltip;
-                }
-
-                if (currentTooltip == this.tooltipOverrides[i].requestedTooltip
-                        || ObjectSetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP,
-                            this.tooltipOverrides[i].requestedTooltip)) {
-                    this.tooltipOverrides[i].appliedTooltip = this.tooltipOverrides[i].requestedTooltip;
-                }
-            } else if (DrawSyncTiming::findObject(this.chartId, this.tooltipOverrides[i].objectName) >= 0
-                    && DrawSyncTiming::objectString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP)
-                        == this.tooltipOverrides[i].appliedTooltip) {
-                keep = !ObjectSetString(this.chartId, this.tooltipOverrides[i].objectName, OBJPROP_TOOLTIP,
-                    this.tooltipOverrides[i].originalTooltip);
-            }
-
-            if (keep) {
-                this.tooltipOverrides[count] = this.tooltipOverrides[i];
-                count++;
-            }
-        }
-
-        ArrayResize(this.tooltipOverrides, count);
-    }
-
-    /**
      * パネルと既存ラベルの占有領域を追加する。
      */
     void reserve(const int fromX, const int fromY, const int fromWidth, const int fromHeight) {
@@ -743,142 +664,6 @@ private:
         }
 
         return clrRed;
-    }
-
-    /**
-     * 保存された判定日時を月日・時分に短縮する。現在の時差では補完しない。
-     */
-    string timeText(const datetime fromTime) {
-        MqlDateTime parts;
-        if (fromTime <= 0 || !TimeToStruct(fromTime, parts)) {
-            return "—";
-        }
-
-        return StringFormat("%02d/%02d %02d:%02d", parts.mon, parts.day, parts.hour, parts.min);
-    }
-
-    /**
-     * セル内の改行を取り除く。極端に長い値は省略を明示する。
-     */
-    string cellText(string fromText, const int fromLimit = 0) {
-        StringReplace(fromText, "\r", " ");
-        StringReplace(fromText, "\n", " ");
-        StringReplace(fromText, "\t", " ");
-        StringTrimLeft(fromText);
-        StringTrimRight(fromText);
-
-        if (StringLen(fromText) == 0) {
-            return "—";
-        }
-
-        if (fromLimit > 0 && StringLen(fromText) > fromLimit) {
-            return StringSubstr(fromText, 0, fromLimit - 1) + "…";
-        }
-
-        return fromText;
-    }
-
-    /**
-     * 有効な保存方向のみを表示する。
-     */
-    string directionText(const string fromDirection) {
-        if (fromDirection == "B" || fromDirection == "S") {
-            return fromDirection;
-        }
-
-        return "—";
-    }
-
-    /**
-     * 採用分析のM1は8時間足、M5は7時間足、M15は6時間足、H1は5時間足を作る。
-     */
-    string waveRows(const ZigZagElliotAlertHistoryMarker &fromMarker, const bool fromIncludeSub,
-            const int fromMainLimit = 0) {
-        string frames[] = {"MN1", "W1", "D1", "H4", "H1", "M15", "M5", "M1"};
-        string text = "\n足 分析/EMA 波動[元]";
-        int frameCount = ArraySize(frames);
-        if (fromMarker.timeFrame == PERIOD_H1) {
-            frameCount = 5;
-        } else if (fromMarker.timeFrame == PERIOD_M15) {
-            frameCount = 6;
-        } else if (fromMarker.timeFrame == PERIOD_M5) {
-            frameCount = 7;
-        }
-
-        for (int i = 0; i < frameCount; i++) {
-            string mainWave = this.cellText(fromMarker.waves[i].wave);
-            string originalWave = this.cellText(fromMarker.waves[i].originalWave);
-            string wave = this.cellText(mainWave, fromMainLimit);
-            if (fromIncludeSub && wave != "—" && StringLen(fromMarker.waves[i].subWave) > 0) {
-                wave += "." + this.cellText(fromMarker.waves[i].subWave);
-            }
-            if (mainWave != "—" && originalWave != "—" && originalWave != mainWave) {
-                wave += "[" + this.cellText(originalWave, fromMainLimit) + "]";
-            }
-            string state = "—";
-            if (fromMarker.waves[i].state == "確" || fromMarker.waves[i].state == "未") {
-                state = fromMarker.waves[i].state;
-            }
-            string ema = "—";
-            if (i > 0) {
-                ema = this.directionText(fromMarker.waves[i].emaDirection);
-            }
-
-            text += "\n" + frames[i] + " " + this.directionText(fromMarker.waves[i].direction)
-                + "/" + ema + " " + wave + state;
-        }
-
-        return text;
-    }
-
-    /**
-     * 159文字を超える場合はServer行、副次波の順で省き、主波・元主波を個別に短縮する。
-     * 全時間足とJST、および元主波の括弧を残す。
-     */
-    string tooltip(const ZigZagElliotAlertHistoryMarker &fromMarker) {
-        string header = "採用 ";
-        if (fromMarker.correctionStatus != "NONE" && fromMarker.correctionStatus != "APPLIED") {
-            header = "元分析(未記録) ";
-        }
-        string entry = this.cellText(fromMarker.entryResult);
-        if (StringLen(entry) > 12) {
-            entry = "非ENTRY";
-            if (fromMarker.isEntry == 1) {
-                entry = "ENTRY";
-            }
-        }
-        header += this.cellText(fromMarker.side, 4) + "/" + entry;
-
-        string correction = "";
-        if (fromMarker.correctionStatus == "APPLIED") {
-            correction = fromMarker.correctionText;
-            StringReplace(correction, "BUY", "B");
-            StringReplace(correction, "SELL", "S");
-            StringReplace(correction, "H1 ", "H1補正 ");
-            StringReplace(correction, "H4 ", "H4補正 ");
-            StringReplace(correction, "M15 ", "M15補正 ");
-            StringReplace(correction, "D1 ", "D1補正 ");
-            correction = "\n" + this.cellText(correction, 12);
-        }
-
-        string tail = correction + "\nJST " + this.timeText(fromMarker.jstTime);
-        string text = header + this.waveRows(fromMarker, true) + tail
-            + "\nSV " + this.timeText(fromMarker.serverTime);
-        if (StringLen(text) <= 159) {
-            return text;
-        }
-
-        text = header + this.waveRows(fromMarker, true) + tail;
-        if (StringLen(text) <= 159) {
-            return text;
-        }
-
-        text = header + this.waveRows(fromMarker, false) + tail;
-        for (int i = 4; StringLen(text) > 159 && i >= 1; i--) {
-            text = header + this.waveRows(fromMarker, false, i) + tail;
-        }
-
-        return text;
     }
 
     /**

@@ -470,7 +470,7 @@ def panel_fixture():
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
     body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
-    body = body.replace("ElliotWaveStatistics h4WarningStatistics;", "ElliotWaveStatistics h4WarningStatistics=new ElliotWaveStatistics();")
+    body += drawing_fixture("ElliotPanelWarningBuilder")
     resolver = drawing_fixture("ElliotPanelDisplayDataResolver")
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",

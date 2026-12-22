@@ -7,9 +7,7 @@
 #ifndef MSTNG_DRAW_ELLIOT_PANEL_MQH
 #define MSTNG_DRAW_ELLIOT_PANEL_MQH
 
-#include <Mstng\Analysis\ElliotWaveStatistics.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
-#include <Mstng\Common\H1SubwaveWarning.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelBackgroundCheck.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelControls.mqh>
@@ -17,11 +15,11 @@
 #include <Mstng\Draw\Panel\ElliotPanelDisplayDataResolver.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelGeneration.mqh>
-#include <Mstng\Draw\Panel\ElliotPanelH4RangeReference.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelMessage.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelObjectName.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelStatistics.mqh>
+#include <Mstng\Draw\Panel\ElliotPanelWarningBuilder.mqh>
 #include <Mstng\Draw\Panel\View\ElliotPanelDetailView.mqh>
 #include <Mstng\Draw\Panel\View\ElliotPanelHeaderView.mqh>
 #include <Mstng\Draw\Panel\View\ElliotPanelStrengthView.mqh>
@@ -372,7 +370,7 @@ public:
 
         DrawSyncScope syncScope(syncPanel);
         ElliotPanelData data = this.getDisplayData();
-        this.applyWaveWarnings(data);
+        this.warningBuilder.applyWaveWarnings(data, this.isSavedObservationMode());
 
         ElliotPanelLayout layout;
         int selectedIndex = -1;
@@ -460,8 +458,8 @@ private:
     /** 選択した時間足の詳細欄。 */
     ElliotPanelDetailView details;
 
-    /** H1で表示するH4値幅注意の銘柄別統計。統計欄の表示足とは独立して保持する。 */
-    ElliotWaveStatistics h4WarningStatistics;
+    /** 表示用コピーの注意文を組み立てる。 */
+    ElliotPanelWarningBuilder warningBuilder;
 
     /** H1・H4の統計欄。 */
     ElliotPanelStatistics statistics;
@@ -540,70 +538,6 @@ private:
 
     /** 描画したパネルの高さ。 */
     int panelHeight;
-
-    /**
-     * 元・補正後を選択した後の表示用コピーへ注意を付ける。保存内容や次回表示には残さない。
-     */
-    void applyWaveWarnings(ElliotPanelData &fromData) {
-        int timeFrame = fromData.sourceTimeFrame;
-        if (this.isSavedObservationMode()) {
-            timeFrame = PERIOD_M5;
-        }
-
-        if (MQLInfoString(MQL_PROGRAM_NAME) != "ZigZagElliot") {
-            return;
-        }
-
-        int target = PERIOD_H1;
-        string frame = "H1";
-        if (timeFrame == PERIOD_H1) {
-            target = PERIOD_H4;
-            frame = "H4";
-        } else if (!H1SubwaveWarning::isTarget(timeFrame)) {
-            return;
-        }
-
-        for (int i = 0; i < fromData.rowCount && i < 8; i++) {
-            if (fromData.frames[i].timeFrame != target || !fromData.frames[i].row.hasData) {
-                continue;
-            }
-
-            if (target == PERIOD_H4) {
-                this.h4WarningStatistics.selectSymbol(fromData.symbolName, PERIOD_H4);
-                string warning = ElliotPanelH4RangeReference::warningText(fromData.frames[i].row, this.h4WarningStatistics);
-                if (StringLen(warning) > 0) {
-                    fromData.frames[i].row.parentRangeWarningText = warning;
-                    this.prependWarning(fromData, "H4値幅注意（P50以上）");
-                }
-            }
-
-            string mainWave = fromData.frames[i].row.mainWave;
-            string subWave = fromData.frames[i].row.subWave;
-            int index = H1SubwaveWarning::warningIndex(fromData.frames[i].row.subWaveIndex, subWave);
-            if (index == 0 || StringLen(mainWave) == 0) {
-                return;
-            }
-
-            this.prependWarning(fromData, frame + "副次波注意：" + mainWave + "." + subWave);
-            fromData.frames[i].row.subWaveWarningText = "【" + frame + "副次波注意】\n親波動：" + mainWave
-                + "\n副次波：" + subWave + "（第" + IntegerToString(index) + "波）"
-                + "\n注意基準：" + H1SubwaveWarning::thresholdText()
-                + "\n波動の進行に注意\n副次波によるENTRY制限なし";
-            return;
-        }
-    }
-
-    /**
-     * 既存の状態と他の注意を保持し、表示用データの先頭に追加する。
-     */
-    void prependWarning(ElliotPanelData &fromData, const string fromText) {
-        if (StringLen(fromData.status) == 0) {
-            fromData.status = fromText;
-            return;
-        }
-
-        fromData.status = fromText + " / " + fromData.status;
-    }
 
     /**
      * 描画前のサイズを保持し、選択行とパネル各部の配置を決定する。
