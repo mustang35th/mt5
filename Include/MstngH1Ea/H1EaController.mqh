@@ -689,19 +689,9 @@ public:
             return;
         }
 
-        bool fastWarmup = this.canUseFastTesterWarmup();
-        if (!this.updateEventTimer(fastWarmup)) {
-            fastWarmup = false;
-        }
-
-        if (fastWarmup) {
-            this.processMaintenance(true);
-            if (this.canUseFastTesterWarmup()) {
-                this.processWarmup();
-                return;
-            }
-
-            this.updateEventTimer(false);
+        if (this.continueFastWarmup()) {
+            this.processWarmup();
+            return;
         }
 
         this.processMaintenance();
@@ -724,18 +714,8 @@ public:
             return;
         }
 
-        bool fastWarmup = this.canUseFastTesterWarmup();
-        if (!this.updateEventTimer(fastWarmup)) {
-            fastWarmup = false;
-        }
-
-        if (fastWarmup) {
-            this.processMaintenance(true);
-            if (this.canUseFastTesterWarmup()) {
-                return;
-            }
-
-            this.updateEventTimer(false);
+        if (this.continueFastWarmup()) {
+            return;
         }
 
         this.processMaintenance();
@@ -1026,6 +1006,28 @@ private:
         this.lastPreparationLogMissingMask = missingMask;
         this.lastPreparationLogUnsynchronizedMask = unsynchronizedMask;
         this.lastPreparationLogTime = now;
+    }
+
+    /**
+     * 単一銘柄のTickとTimerで高速準備の継続可否を再確認する。
+     * タイマーの変更失敗時や保守後に安全条件を失った場合は通常処理へ進む。
+     */
+    bool continueFastWarmup() {
+        bool fastWarmup = this.canUseFastTesterWarmup();
+        if (!this.updateEventTimer(fastWarmup)) {
+            fastWarmup = false;
+        }
+
+        if (fastWarmup) {
+            this.processMaintenance(true);
+            if (this.canUseFastTesterWarmup()) {
+                return true;
+            }
+
+            this.updateEventTimer(false);
+        }
+
+        return false;
     }
 
     /**

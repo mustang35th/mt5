@@ -266,25 +266,29 @@ class TesterWarmupWiringTests(unittest.TestCase):
                               f"{name} must be initialized to an empty string, not NULL")
 
     def test_fast_tick_and_timer_recheck_safety_before_skipping_normal_work(self):
+        shared = code_only(method(self.controller, "continueFastWarmup"))
+        self.assertRegex(shared,
+            r"if\s*\(!this\.updateEventTimer\(fastWarmup\)\)\s*\{\s*fastWarmup\s*=\s*false;")
+        branch = re.search(r"if\s*\(fastWarmup\)\s*\{", shared)
+        self.assertIsNotNone(branch)
+        end = block_end(shared, branch.end() - 1)
+        fast = shared[branch.end():end]
+        self.assertRegex(fast, r"this\.processMaintenance\(true\);\s*if \(this\.canUseFastTesterWarmup\(\)\) "
+                               r"\{\s*return true;\s*\}\s*this\.updateEventTimer\(false\);")
+        self.assertIn("return false;", shared[end:])
         for name in ("onTick", "onTimer"):
             with self.subTest(name=name):
                 body = code_only(method(self.controller, name))
-                branch = re.search(r"if\s*\(fastWarmup\)\s*\{", body)
+                branch = re.search(r"if \(this\.continueFastWarmup\(\)\) \{", body)
                 self.assertIsNotNone(branch)
                 end = block_end(body, branch.end() - 1)
                 fast = body[branch.end():end]
-                self.assertLess(fast.index("this.processMaintenance(true);"),
-                                fast.index("if (this.canUseFastTesterWarmup())"))
-                self.assertIn("return;", fast)
-                self.assertIn("this.updateEventTimer(false);", fast)
                 self.assertLess(end, body.index("this.processMaintenance();"))
-                self.assertRegex(body[:branch.start()],
-                    r"if\s*\(!this\.updateEventTimer\(fastWarmup\)\)\s*\{\s*fastWarmup\s*=\s*false;")
                 if name == "onTick":
                     self.assertRegex(fast, r"this\.processWarmup\(\);\s*return;")
                     self.assertLess(end, body.index("this.processProtection(barTime);"))
                 else:
-                    self.assertNotIn("processWarmup", fast)
+                    self.assertEqual(fast.strip(), "return;")
                     self.assertLess(end, body.index("this.processTradeReconciliation();"))
 
     def test_timer_switches_30_to_1_and_failed_restore_blocks_entry_only(self):
