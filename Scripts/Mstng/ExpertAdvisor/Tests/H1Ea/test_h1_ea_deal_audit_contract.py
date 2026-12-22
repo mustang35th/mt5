@@ -570,9 +570,12 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertIn("this.beginClosedDealAudit(fromRunId, fromTradeId, run, trade)", body)
         self.assertIn("fromEvent.positionIdentifier != trade.positionIdentifier", body)
         self.assertIn("fromEvent.dealScopeKey != scope || fromEvent.eventUid != scope", body)
+        self.assertIn("::appendClosedDeal(", body)
+        writer = ROOT / "Include/MstngEaCommon/Persistence/EaTradeEventWriter.mqh"
+        body += WIRING.code_only(WIRING.method(writer.read_text(encoding="utf-8-sig"), "appendClosedDeal"))
         self.assertIn("existing.tradeId == fromTradeId", body)
-        self.assertIn("event = existing;", body)
-        self.assertIn("success = this.insertEvent(event);", body)
+        self.assertIn("fromEvent = existing;", body)
+        self.assertIn("success = insertEvent(fromHandle, fromEvents, fromEvent);", body)
         for forbidden in ("H1EaTradeDao::update", "saveTradeEvent(", "UPDATE h1_ea_trades"):
             self.assertNotIn(forbidden, body)
 

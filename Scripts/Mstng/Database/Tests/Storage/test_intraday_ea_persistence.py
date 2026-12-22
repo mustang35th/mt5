@@ -138,14 +138,25 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
 
     def test_recovery_uses_own_markers_and_bar_boundaries(self):
-        for period, seconds in (("M5", 300), ("M15", 900)):
+        writer = (COMMON / "EaTradeEventWriter.mqh").read_text(encoding="utf-8-sig")
+        reader = (COMMON / "EaRecoveryReader.mqh").read_text(encoding="utf-8-sig")
+        for period, seconds in (("M5", 300), ("M15", 900), ("H1", 3600)):
             with self.subTest(period=period):
-                service = configured(period, "PersistenceService")
-                for name, suffix in (("loadPendingRaw", "_EA_PENDING_RAW_V1"),
-                                     ("resolveRecoveryUid", "_EA_RECOVERY_SNAPSHOT_V1"),
-                                     ("resolveRecoveryUid", "_EA_RECOVERY_V1|")):
-                    self.assertIn(f'"{period}" + "{suffix}"', method(service, name))
-                body = method(service, "loadCrossBlockedBar")
+                prefix = period.lower() + "_ea_"
+                if period == "H1":
+                    service = (ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh").read_text(encoding="utf-8-sig")
+                    self.assertIn('"H1_EA_PENDING_RAW_V1"', method(service, "loadPendingRaw"))
+                else:
+                    service = configured(period, "PersistenceService")
+                    self.assertIn(f'"{period}" + "_EA_PENDING_RAW_V1"', method(service, "loadPendingRaw"))
+                self.assertIn(f'"{period}", fromTrade, fromEvent', method(service, "resolveRecoveryUid"))
+                for suffix in ("_EA_RECOVERY_SNAPSHOT_V1", "_EA_RECOVERY_V1|"):
+                    self.assertIn(f'fromLabel + "{suffix}"', method(writer, "resolveRecoveryUid"))
+                args = method(service, "loadCrossBlockedBar")
+                self.assertIn(f'"{prefix}trade_events", "{prefix}trades",', args)
+                self.assertIn(f'"{seconds}", fromContext, fromBar', args)
+                body = method(reader, "loadCrossBlockedBar").replace("fromSeconds", f'"{seconds}"')
+                body = body.replace("fromEvents", f'"{prefix}trade_events"').replace("fromTrades", f'"{prefix}trades"')
                 start = body.index('"SELECT ')
                 sql = literal_sql(body[start:body.index("EaSql::text(", start)].rstrip().removesuffix("+"))
                 sql += "?" + literal_sql(body.split("EaSql::text(fromContext)", 1)[1].split(", bar);")[0].strip()[1:])
@@ -156,6 +167,41 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 db.execute(f"CREATE TABLE {prefix}trade_events(trade_id,server_time,event_type,exit_intent_reason)")
                 db.execute(f"INSERT INTO {prefix}trades VALUES(1,'test'),(2,'other')")
                 db.execute(f"INSERT INTO {prefix}trade_events VALUES(2,9999,'EXIT_REQUEST','other')")
-                for tick in (599, 600, 899, 900, 901):
+                for tick in (599, 600, 899, 900, 901, 3599, 3600, 3601):
                     db.execute(f"INSERT INTO {prefix}trade_events VALUES(1,?,'EXIT_REQUEST','cross')", (tick,))
                     self.assertEqual(db.execute(sql, ("test",)).fetchone(), (tick // seconds * seconds,))
+
+    def test_run_lease_boundary_event_sequence_and_closed_marker(self):
+        guard = (COMMON / "EaRunOwnershipGuard.mqh").read_text(encoding="utf-8-sig")
+        writer = (COMMON / "EaTradeEventWriter.mqh").read_text(encoding="utf-8-sig")
+        def extract(source, name, start, end):
+            sql = method(source, name).split(start, 1)[1].split(end, 1)[0]
+            for key, value in (("fromRuns", "runs"), ("fromEvents", "events"), ("fromTrades", "trades"),
+                               ("EaSql::text(fromContext)", "?"), ("IntegerToString(fromNow)", "?"),
+                               ("EaSql::text(fromRun.contextKey)", "?"), ("IntegerToString(fromEvent.tradeId)", "?"),
+                               ("IntegerToString(fromTradeId)", "?")):
+                sql = sql.replace(key, f'"{value}"')
+            return literal_sql(sql)
+        count = extract(guard, "countActive", "EaSql::scalar(fromHandle,", ", fromCount)")
+        expire = extract(guard, "insertRun", "string sql =", ";")
+        sequence = extract(writer, "insertEvent", "EaSql::scalar(fromHandle,", ", sequence)")
+        clear = extract(writer, "clearAuditMarker", "string sql =", ";")
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE runs(context_key, status, lease_expires_at, ended_at, error_text);
+            INSERT INTO runs VALUES ('a','RUNNING',99,0,''),('a','RUNNING',100,0,''),
+                                    ('a','RUNNING',101,0,''),('b','RUNNING',99,0,'');
+            CREATE TABLE events(trade_id, sequence);
+            INSERT INTO events VALUES (1,1),(1,3),(2,9);
+            CREATE TABLE trades(id,last_error);
+            INSERT INTO trades VALUES (1,'DEAL_EVENTS_PENDING'),(2,'OTHER'),(3,'DEAL_EVENTS_PENDING');
+        """)
+        self.assertEqual(db.execute(count, ("a", 100)).fetchone(), (1,))
+        self.assertEqual(db.execute(expire, (100, "a", 100)).rowcount, 2)
+        self.assertEqual(db.execute(sequence, (1,)).fetchone(), (4,))
+        self.assertEqual(db.execute(sequence, (4,)).fetchone(), (1,))
+        self.assertEqual(db.execute(clear, (1,)).rowcount, 1)
+        self.assertEqual(db.execute(clear, (2,)).rowcount, 0)
+        self.assertEqual(db.execute("SELECT last_error FROM trades ORDER BY id").fetchall(),
+                         [("",), ("OTHER",), ("DEAL_EVENTS_PENDING",)])

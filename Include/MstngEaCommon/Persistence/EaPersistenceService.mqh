@@ -9,6 +9,7 @@
 
 #include <Mstng\Log\Logger.mqh>
 #include <MstngEaCommon\Persistence\EaDatabaseContext.mqh>
+#include <MstngEaCommon\Persistence\EaEntryWriter.mqh>
 #include <MstngEaCommon\Persistence\EaRecoveryReader.mqh>
 #include <MstngEaCommon\Persistence\EaRunOwnershipGuard.mqh>
 #include <MstngEaCommon\Persistence\EaTradeEventWriter.mqh>
@@ -84,10 +85,8 @@ public:
         RunEntity candidate = fromRun;
         long now = (long)TimeLocal();
         long activeCount = 0;
-        if (!EaSql::scalar(this.getHandle(),
-                "SELECT COUNT(*) FROM " + Profile::runs() + " WHERE context_key="
-                + EaSql::text(candidate.contextKey)
-                + " AND status='RUNNING' AND lease_expires_at>" + IntegerToString(now), activeCount)) {
+        if (!EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::countActive(
+                this.getHandle(), Profile::runs(), candidate.contextKey, now, activeCount)) {
             return this.complete(false, "RUN_CONTEXT_READ_FAILED");
         }
 
@@ -96,20 +95,8 @@ public:
             return this.fail("RUN_CONTEXT_ALREADY_ACTIVE");
         }
 
-        candidate.status = "RUNNING";
-        candidate.heartbeatAt = now;
-        candidate.leaseExpiresAt = now + 60;
-        if (candidate.startedAt == 0) {
-            candidate.startedAt = now;
-        }
-
-        string sql = "UPDATE " + Profile::runs() + " SET status='INTERRUPTED',ended_at="
-            + IntegerToString(now) + ",error_text=error_text||'|LEASE_EXPIRED' WHERE context_key="
-            + EaSql::text(candidate.contextKey)
-            + " AND status='RUNNING' AND lease_expires_at<=" + IntegerToString(now);
-
-        bool success = EaSql::execute(this.getHandle(), sql)
-            && EaRunDao<Profile, RunEntity>::insert(this.getHandle(), candidate);
+        bool success = EaRunOwnershipGuard<RunEntity, EaRunDao<Profile, RunEntity>, EaTradeState, EaTradeDao<Profile> >::insertRun(
+            this.getHandle(), Profile::runs(), candidate, now);
 
         if (!this.complete(success, "RUN_LEASE_ACQUIRE_FAILED")) {
             return false;
@@ -226,22 +213,10 @@ public:
         DecisionEntity decision = fromDecision;
         EaTradeState trade = fromTrade;
         EaTradeEvent event = fromEvent;
-        decision.runId = fromRunId;
 
-        bool success = EaDecisionDao<Profile, DecisionEntity>::insert(this.getHandle(), decision);
+        bool success = EaEntryWriter<DecisionEntity, EaTradeState, EaTradeEvent,
+            EaDecisionDao<Profile, DecisionEntity>, EaTradeDao<Profile> >::prepare(this.getHandle(), fromRunId, decision, trade, event);
         if (success) {
-            trade.createdRunId = fromRunId;
-            trade.decisionId = decision.id;
-            success = EaTradeDao<Profile>::insert(this.getHandle(), trade);
-        }
-
-        if (success) {
-            event.tradeId = trade.id;
-            event.runId = fromRunId;
-            if (StringFind(event.actionUid, "{TRADE_ID}") >= 0) {
-                StringReplace(event.actionUid, "{TRADE_ID}", IntegerToString(trade.id));
-                event.eventUid = event.actionUid + "|REQUEST";
-            }
             success = this.insertEvent(event);
         }
 
@@ -405,25 +380,8 @@ public:
         }
 
         EaTradeEvent event = fromEvent;
-        EaTradeEvent existing;
-        bool found = false;
-        bool success = EaTradeEventDao<Profile>::load(this.getHandle(),
-            "event_uid=" + EaSql::text(scope)
-            + " OR deal_scope_key=" + EaSql::text(scope), existing, found);
-        if (success && found) {
-            success = existing.tradeId == fromTradeId && existing.eventType == "DEAL_ADD"
-                && existing.eventUid == scope && existing.dealScopeKey == scope
-                && existing.dealTicket == event.dealTicket
-                && existing.positionIdentifier == trade.positionIdentifier;
-            if (success) {
-                event = existing;
-            }
-        } else if (success) {
-            event.id = 0;
-            event.tradeId = fromTradeId;
-            event.runId = fromRunId;
-            success = this.insertEvent(event);
-        }
+        bool success = EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::appendClosedDeal(
+            this.getHandle(), Profile::tradeEvents(), fromRunId, fromTradeId, scope, trade, event);
 
         if (!this.complete(success, "CLOSED_DEAL_EVENT_APPEND_FAILED")) {
             return false;
@@ -445,10 +403,10 @@ public:
             return false;
         }
 
-        string sql = "UPDATE " + Profile::trades() + " SET last_error='' WHERE id="
-            + IntegerToString(fromTradeId) + " AND last_error='DEAL_EVENTS_PENDING'";
+        bool success = EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::clearAuditMarker(
+            this.getHandle(), Profile::trades(), fromTradeId);
 
-        return this.complete(EaSql::execute(this.getHandle(), sql),
+        return this.complete(success,
             "CLOSED_DEAL_AUDIT_COMPLETE_FAILED");
     }
 
@@ -494,16 +452,7 @@ public:
      * 検出済みの監査欠落があるコンテキストでは初回回数を推測復元しない。
      */
     bool hasAuditGap(const string fromContext, bool &fromFound) {
-        long count = 0;
-        bool success = EaSql::scalar(this.getHandle(),
-            "SELECT COUNT(*) FROM " + Profile::runs() + " WHERE context_key=" + EaSql::text(fromContext)
-            + " AND error_text LIKE '%AUDIT_STATE_LOST%'", count);
-
-        if (success) {
-            fromFound = count > 0;
-        }
-
-        return success;
+        return EaRecoveryReader::hasAuditGap(this.getHandle(), Profile::runs(), fromContext, fromFound);
     }
 
     /**
@@ -511,19 +460,8 @@ public:
      */
     bool loadSignalCount(const string fromContext, const long fromReferenceTime,
             const string fromSide, int &fromCount) {
-        long count = 0;
-        bool success = EaSql::scalar(this.getHandle(),
-            "SELECT COALESCE(MAX(signal_count),0) FROM " + Profile::decisions() + " WHERE context_key="
-            + EaSql::text(fromContext) + " AND signal_reference_time="
-            + IntegerToString(fromReferenceTime) + " AND signal_side=" + EaSql::text(fromSide)
-            + " AND is_judge_matched=1", count);
-
-        if (success && count >= 0 && count <= INT_MAX) {
-            fromCount = (int)count;
-            return true;
-        }
-
-        return false;
+        return EaRecoveryReader::loadSignalCount(this.getHandle(), Profile::decisions(),
+            fromContext, fromReferenceTime, fromSide, fromCount);
     }
 
     /**
@@ -539,18 +477,8 @@ public:
      * 候補跨ぎ決済を要求した最後の対象バーを復元する。
      */
     bool loadCrossBlockedBar(const string fromContext, datetime &fromBar) {
-        long bar = 0;
-        bool success = EaSql::scalar(this.getHandle(),
-            "SELECT COALESCE(MAX((e.server_time/" + Profile::barSeconds() + ")*" + Profile::barSeconds() + "),0)"
-            + " FROM " + Profile::tradeEvents() + " e JOIN " + Profile::trades() + " t ON t.id=e.trade_id"
-            + " WHERE t.context_key=" + EaSql::text(fromContext)
-            + " AND e.event_type='EXIT_REQUEST' AND e.exit_intent_reason IS NOT NULL", bar);
-
-        if (success) {
-            fromBar = (datetime)bar;
-        }
-
-        return success;
+        return EaRecoveryReader::loadCrossBlockedBar(this.getHandle(), Profile::tradeEvents(), Profile::trades(),
+            Profile::barSeconds(), fromContext, fromBar);
     }
 
     /**
@@ -687,51 +615,16 @@ private:
      * trade内の連番を同じtransactionで採番する。
      */
     bool insertEvent(EaTradeEvent &fromEvent) {
-        long sequence = 0;
-        if (!EaSql::scalar(this.getHandle(),
-                "SELECT COALESCE(MAX(sequence),0)+1 FROM " + Profile::tradeEvents() + " WHERE trade_id="
-                + IntegerToString(fromEvent.tradeId), sequence)) {
-            return false;
-        }
-
-        fromEvent.sequence = sequence;
-
-        return EaTradeEventDao<Profile>::insert(this.getHandle(), fromEvent);
+        return EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::insertEvent(
+            this.getHandle(), Profile::tradeEvents(), fromEvent);
     }
 
     /**
      * 新規回復Tradeの採番をcanonical snapshotとUIDへ同じtransactionで反映する。
      */
     bool resolveRecoveryUid(const EaTradeState &fromTrade, EaTradeEvent &fromEvent) {
-        if (fromEvent.eventType != "RECOVERY" || fromTrade.id <= 0) {
-            return true;
-        }
-
-        int start = StringFind(fromEvent.message, Profile::label() + "_EA_RECOVERY_SNAPSHOT_V1");
-        if (start < 0) {
-            return true;
-        }
-
-        string snapshot = StringSubstr(fromEvent.message, start);
-        string marker = "|trade_id#1=0|";
-        int position = StringFind(snapshot, marker);
-        if (position < 0) {
-            return true;
-        }
-
-        string tradeId = IntegerToString(fromTrade.id);
-        string replacement = "|trade_id#" + IntegerToString(StringLen(tradeId)) + "=" + tradeId + "|";
-        snapshot = StringSubstr(snapshot, 0, position) + replacement
-            + StringSubstr(snapshot, position + StringLen(marker));
-        string hash = EaSql::hash(snapshot);
-        if (hash == "") {
-            return false;
-        }
-
-        fromEvent.message = StringSubstr(fromEvent.message, 0, start) + snapshot;
-        fromEvent.eventUid = Profile::label() + "_EA_RECOVERY_V1|" + fromTrade.contextKey + "|" + tradeId + "|" + hash;
-
-        return true;
+        return EaTradeEventWriter<EaTradeState, EaTradeEvent, EaTradeDao<Profile>, EaTradeEventDao<Profile> >::resolveRecoveryUid(
+            Profile::label(), fromTrade, fromEvent);
     }
 
     /**

@@ -17,6 +17,36 @@ template<typename RunEntity, typename RunDao, typename TradeEntity, typename Tra
 class EaRunOwnershipGuard {
 public:
     /**
+     * 同じcontextを所有する有効なRunが存在するか、取得開始時刻を基準に照合する。
+     */
+    static bool countActive(const int fromHandle, const string fromRuns, const string fromContext,
+            const long fromNow, long &fromCount) {
+        return EaSql::scalar(fromHandle,
+            "SELECT COUNT(*) FROM " + fromRuns + " WHERE context_key=" + EaSql::text(fromContext)
+            + " AND status='RUNNING' AND lease_expires_at>" + IntegerToString(fromNow), fromCount);
+    }
+
+    /**
+     * 期限切れRunを終了し、同じ時刻から60秒間のLeaseを取得する。
+     */
+    static bool insertRun(const int fromHandle, const string fromRuns, RunEntity &fromRun, const long fromNow) {
+        fromRun.status = "RUNNING";
+        fromRun.heartbeatAt = fromNow;
+        fromRun.leaseExpiresAt = fromNow + 60;
+        if (fromRun.startedAt == 0) {
+            fromRun.startedAt = fromNow;
+        }
+
+        string sql = "UPDATE " + fromRuns + " SET status='INTERRUPTED',ended_at="
+            + IntegerToString(fromNow) + ",error_text=error_text||'|LEASE_EXPIRED' WHERE context_key="
+            + EaSql::text(fromRun.contextKey)
+            + " AND status='RUNNING' AND lease_expires_at<=" + IntegerToString(fromNow);
+
+        return EaSql::execute(fromHandle, sql)
+            && RunDao::insert(fromHandle, fromRun);
+    }
+
+    /**
      * Runの稼働状態と期限を、呼出元の基準時刻で確認する。
      */
     static bool hasLease(const int fromHandle, const string fromRuns, const long fromRunId,

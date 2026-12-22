@@ -10,6 +10,7 @@
 #include <Mstng\Database\H1EaDatabaseContext.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
+#include <MstngEaCommon\Persistence\EaEntryWriter.mqh>
 #include <MstngEaCommon\Persistence\EaRecoveryReader.mqh>
 #include <MstngEaCommon\Persistence\EaRunOwnershipGuard.mqh>
 #include <MstngEaCommon\Persistence\EaTradeEventWriter.mqh>
@@ -82,10 +83,8 @@ public:
         H1EaRunEntity candidate = fromRun;
         long now = (long)TimeLocal();
         long activeCount = 0;
-        if (!H1EaSql::scalar(this.getHandle(),
-                "SELECT COUNT(*) FROM h1_ea_runs WHERE context_key="
-                + H1EaSql::text(candidate.contextKey)
-                + " AND status='RUNNING' AND lease_expires_at>" + IntegerToString(now), activeCount)) {
+        if (!EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::countActive(
+                this.getHandle(), "h1_ea_runs", candidate.contextKey, now, activeCount)) {
             return this.complete(false, "RUN_CONTEXT_READ_FAILED");
         }
 
@@ -94,19 +93,8 @@ public:
             return this.fail("RUN_CONTEXT_ALREADY_ACTIVE");
         }
 
-        candidate.status = "RUNNING";
-        candidate.heartbeatAt = now;
-        candidate.leaseExpiresAt = now + 60;
-        if (candidate.startedAt == 0) {
-            candidate.startedAt = now;
-        }
-
-        string sql = "UPDATE h1_ea_runs SET status='INTERRUPTED',ended_at="
-            + IntegerToString(now) + ",error_text=error_text||'|LEASE_EXPIRED' WHERE context_key="
-            + H1EaSql::text(candidate.contextKey)
-            + " AND status='RUNNING' AND lease_expires_at<=" + IntegerToString(now);
-        bool success = H1EaSql::execute(this.getHandle(), sql)
-            && H1EaRunDao::insert(this.getHandle(), candidate);
+        bool success = EaRunOwnershipGuard<H1EaRunEntity, H1EaRunDao, H1EaTradeEntity, H1EaTradeDao>::insertRun(
+            this.getHandle(), "h1_ea_runs", candidate, now);
 
         if (!this.complete(success, "RUN_LEASE_ACQUIRE_FAILED")) {
             return false;
@@ -254,22 +242,10 @@ public:
         H1EaDecisionEntity decision = fromDecision;
         H1EaTradeEntity trade = fromTrade;
         H1EaTradeEventEntity event = fromEvent;
-        decision.runId = fromRunId;
 
-        bool success = H1EaDecisionDao::insert(this.getHandle(), decision);
+        bool success = EaEntryWriter<H1EaDecisionEntity, H1EaTradeEntity, H1EaTradeEventEntity,
+            H1EaDecisionDao, H1EaTradeDao>::prepare(this.getHandle(), fromRunId, decision, trade, event);
         if (success) {
-            trade.createdRunId = fromRunId;
-            trade.decisionId = decision.id;
-            success = H1EaTradeDao::insert(this.getHandle(), trade);
-        }
-
-        if (success) {
-            event.tradeId = trade.id;
-            event.runId = fromRunId;
-            if (StringFind(event.actionUid, "{TRADE_ID}") >= 0) {
-                StringReplace(event.actionUid, "{TRADE_ID}", IntegerToString(trade.id));
-                event.eventUid = event.actionUid + "|REQUEST";
-            }
             success = this.insertEvent(event);
         }
 
@@ -432,25 +408,8 @@ public:
         }
 
         H1EaTradeEventEntity event = fromEvent;
-        H1EaTradeEventEntity existing;
-        bool found = false;
-        bool success = H1EaTradeEventDao::load(this.getHandle(),
-            "event_uid=" + H1EaSql::text(scope)
-            + " OR deal_scope_key=" + H1EaSql::text(scope), existing, found);
-        if (success && found) {
-            success = existing.tradeId == fromTradeId && existing.eventType == "DEAL_ADD"
-                && existing.eventUid == scope && existing.dealScopeKey == scope
-                && existing.dealTicket == event.dealTicket
-                && existing.positionIdentifier == trade.positionIdentifier;
-            if (success) {
-                event = existing;
-            }
-        } else if (success) {
-            event.id = 0;
-            event.tradeId = fromTradeId;
-            event.runId = fromRunId;
-            success = this.insertEvent(event);
-        }
+        bool success = EaTradeEventWriter<H1EaTradeEntity, H1EaTradeEventEntity, H1EaTradeDao, H1EaTradeEventDao>::appendClosedDeal(
+            this.getHandle(), "h1_ea_trade_events", fromRunId, fromTradeId, scope, trade, event);
 
         if (!this.complete(success, "CLOSED_DEAL_EVENT_APPEND_FAILED")) {
             return false;
@@ -472,10 +431,10 @@ public:
             return false;
         }
 
-        string sql = "UPDATE h1_ea_trades SET last_error='' WHERE id="
-            + IntegerToString(fromTradeId) + " AND last_error='DEAL_EVENTS_PENDING'";
+        bool success = EaTradeEventWriter<H1EaTradeEntity, H1EaTradeEventEntity, H1EaTradeDao, H1EaTradeEventDao>::clearAuditMarker(
+            this.getHandle(), "h1_ea_trades", fromTradeId);
 
-        return this.complete(H1EaSql::execute(this.getHandle(), sql),
+        return this.complete(success,
             "CLOSED_DEAL_AUDIT_COMPLETE_FAILED");
     }
 
@@ -521,16 +480,7 @@ public:
      * 検出済みの監査欠落があるコンテキストでは初回回数を推測復元しない。
      */
     bool hasAuditGap(const string fromContext, bool &fromFound) {
-        long count = 0;
-        bool success = H1EaSql::scalar(this.getHandle(),
-            "SELECT COUNT(*) FROM h1_ea_runs WHERE context_key=" + H1EaSql::text(fromContext)
-            + " AND error_text LIKE '%AUDIT_STATE_LOST%'", count);
-
-        if (success) {
-            fromFound = count > 0;
-        }
-
-        return success;
+        return EaRecoveryReader::hasAuditGap(this.getHandle(), "h1_ea_runs", fromContext, fromFound);
     }
 
     /**
@@ -538,19 +488,8 @@ public:
      */
     bool loadSignalCount(const string fromContext, const long fromReferenceTime,
             const string fromSide, int &fromCount) {
-        long count = 0;
-        bool success = H1EaSql::scalar(this.getHandle(),
-            "SELECT COALESCE(MAX(signal_count),0) FROM h1_ea_decisions WHERE context_key="
-            + H1EaSql::text(fromContext) + " AND signal_reference_time="
-            + IntegerToString(fromReferenceTime) + " AND signal_side=" + H1EaSql::text(fromSide)
-            + " AND is_judge_matched=1", count);
-
-        if (success && count >= 0 && count <= INT_MAX) {
-            fromCount = (int)count;
-            return true;
-        }
-
-        return false;
+        return EaRecoveryReader::loadSignalCount(this.getHandle(), "h1_ea_decisions",
+            fromContext, fromReferenceTime, fromSide, fromCount);
     }
 
     /**
@@ -566,18 +505,8 @@ public:
      * 候補跨ぎ決済を要求した最後のH1バーを復元する。
      */
     bool loadCrossBlockedBar(const string fromContext, datetime &fromBar) {
-        long bar = 0;
-        bool success = H1EaSql::scalar(this.getHandle(),
-            "SELECT COALESCE(MAX((e.server_time/3600)*3600),0)"
-            + " FROM h1_ea_trade_events e JOIN h1_ea_trades t ON t.id=e.trade_id"
-            + " WHERE t.context_key=" + H1EaSql::text(fromContext)
-            + " AND e.event_type='EXIT_REQUEST' AND e.exit_intent_reason IS NOT NULL", bar);
-
-        if (success) {
-            fromBar = (datetime)bar;
-        }
-
-        return success;
+        return EaRecoveryReader::loadCrossBlockedBar(this.getHandle(), "h1_ea_trade_events", "h1_ea_trades",
+            "3600", fromContext, fromBar);
     }
 
     /**
@@ -702,52 +631,16 @@ private:
      * trade内の連番を同じtransactionで採番する。
      */
     bool insertEvent(H1EaTradeEventEntity &fromEvent) {
-        long sequence = 0;
-        if (!H1EaSql::scalar(this.getHandle(),
-                "SELECT COALESCE(MAX(sequence),0)+1 FROM h1_ea_trade_events WHERE trade_id="
-                + IntegerToString(fromEvent.tradeId), sequence)) {
-            return false;
-        }
-
-        fromEvent.sequence = sequence;
-
-        return H1EaTradeEventDao::insert(this.getHandle(), fromEvent);
+        return EaTradeEventWriter<H1EaTradeEntity, H1EaTradeEventEntity, H1EaTradeDao, H1EaTradeEventDao>::insertEvent(
+            this.getHandle(), "h1_ea_trade_events", fromEvent);
     }
 
     /**
      * 新規回復Tradeの採番をcanonical snapshotとUIDへ同じtransactionで反映する。
      */
     bool resolveRecoveryUid(const H1EaTradeEntity &fromTrade, H1EaTradeEventEntity &fromEvent) {
-        if (fromEvent.eventType != "RECOVERY" || fromTrade.id <= 0) {
-            return true;
-        }
-
-        int start = StringFind(fromEvent.message, "H1_EA_RECOVERY_SNAPSHOT_V1");
-        if (start < 0) {
-            return true;
-        }
-
-        string snapshot = StringSubstr(fromEvent.message, start);
-        string marker = "|trade_id#1=0|";
-        int position = StringFind(snapshot, marker);
-        if (position < 0) {
-            return true;
-        }
-
-        string tradeId = IntegerToString(fromTrade.id);
-        string replacement = "|trade_id#" + IntegerToString(StringLen(tradeId)) + "=" + tradeId + "|";
-        snapshot = StringSubstr(snapshot, 0, position) + replacement
-            + StringSubstr(snapshot, position + StringLen(marker));
-
-        string hash = H1EaSql::hash(snapshot);
-        if (hash == "") {
-            return false;
-        }
-
-        fromEvent.message = StringSubstr(fromEvent.message, 0, start) + snapshot;
-        fromEvent.eventUid = "H1_EA_RECOVERY_V1|" + fromTrade.contextKey + "|" + tradeId + "|" + hash;
-
-        return true;
+        return EaTradeEventWriter<H1EaTradeEntity, H1EaTradeEventEntity, H1EaTradeDao, H1EaTradeEventDao>::resolveRecoveryUid(
+            "H1", fromTrade, fromEvent);
     }
 
     /**
