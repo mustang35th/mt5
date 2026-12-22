@@ -22,6 +22,7 @@
 #include <MstngH1Ea\Runtime\H1EaEventTimer.mqh>
 #include <MstngH1Ea\Runtime\H1EaInstanceLock.mqh>
 #include <MstngH1Ea\Runtime\H1EaMonitorState.mqh>
+#include <MstngH1Ea\Runtime\H1EaMonitorStateBuilder.mqh>
 #include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
 #include <MstngH1Ea\Runtime\H1EaPreparationState.mqh>
 #include <MstngH1Ea\Runtime\H1EaRestorationState.mqh>
@@ -602,57 +603,18 @@ public:
         fromState.analysisFinishedMicros = this.analysisFinishedMicros;
         H1EaTradeEntity trade;
         fromState.tradeKnown = this.executor.getRestoredTrade(trade, fromState.activeTrade);
-        fromState.tradeStatus = trade.status;
-        fromState.tradeSide = trade.side;
-        fromState.stopLoss = trade.currentStopLoss;
-        fromState.pendingStopLossKind = trade.pendingStopLossKind;
-        fromState.pendingStopLoss = trade.pendingStopLoss;
-        fromState.tradeError = trade.lastError;
+        H1EaMonitorStateBuilder::applyTrade(fromState, trade);
 
-        fromState.category = "STOPPED";
-        if (!this.started || !this.entryEnabled || !this.protectionEnabled) {
-            fromState.status = "DISABLED";
-        } else if (this.leaseLost || this.run.leaseExpiresAt <= TimeLocal()) {
-            fromState.status = "LEASE_LOST";
-        } else if (!this.instanceLock.isHeld()) {
-            fromState.status = "LOCK_LOST";
-        } else if (this.auditStateLost) {
-            fromState.status = "AUDIT_STATE_LOST";
-        } else if (!this.databaseReady || !this.countsRestored || !this.executorInitialized) {
-            fromState.status = "WAIT_DB";
-            fromState.reason = this.persistence.getLastError();
-        } else if (ArraySize(this.decisionQueue) > 0 || this.executor.hasUnsavedEvents()) {
-            fromState.status = "SAVE_PENDING";
-        } else if (this.scheduledTickWarmup) {
-            fromState.status = "WARMUP_LEASE_RESTORE_WAIT";
-            if (fromBeforeTradeStart) {
-                fromState.category = "PREPARING";
-                fromState.status = "WARMUP";
-                fromState.reason = this.preparationState.status + " " + this.preparationState.reason;
-            }
-        } else if (!fromTimerReady) {
-            fromState.status = "TIMER_WAIT";
-        } else if (this.preparationState.status == "ERROR") {
-            fromState.status = "RESOURCE_ERROR";
-            fromState.reason = this.preparationState.reason;
-        } else {
-            fromState.category = "PREPARING";
-            if (fromBeforeTradeStart) {
-                fromState.status = "WARMUP";
-                fromState.reason = this.preparationState.status + " " + this.preparationState.reason;
-            } else if (!this.preparationState.historyReady || this.preparationState.h1BarTime != fromCurrentBar) {
-                fromState.status = "WAIT_HISTORY";
-                fromState.reason = this.preparationState.reason;
-            } else if (this.restoredDecisionBar != fromCurrentBar) {
-                fromState.status = "WAIT_BAR_DB";
-            } else if (this.lastAnalysisLogText != "") {
-                fromState.status = "WAIT_ANALYSIS";
-                fromState.reason = this.lastAnalysisLogText;
-            } else {
-                fromState.category = "WATCH";
-                fromState.status = "WATCH";
-            }
+        if (!H1EaMonitorStateBuilder::applyAvailability(fromState,
+                this.started && this.entryEnabled && this.protectionEnabled,
+                this.leaseLost || this.run.leaseExpiresAt <= TimeLocal(), this.instanceLock.isHeld(),
+                this.auditStateLost, this.databaseReady && this.countsRestored && this.executorInitialized,
+                this.persistence.getLastError(), ArraySize(this.decisionQueue) > 0 || this.executor.hasUnsavedEvents())) {
+            return;
         }
+
+        H1EaMonitorStateBuilder::applyReadiness(fromState, this.preparationState, this.scheduledTickWarmup,
+            fromBeforeTradeStart, fromTimerReady, fromCurrentBar, this.restoredDecisionBar, this.lastAnalysisLogText);
     }
 
     /**

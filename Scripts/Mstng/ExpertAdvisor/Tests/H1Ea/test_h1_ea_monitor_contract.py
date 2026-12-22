@@ -15,6 +15,7 @@ class MonitorTests(unittest.TestCase):
     def setUpClass(cls):
         def read(name):
             return (ROOT / name).read_text(encoding="utf-8-sig")
+        cls.builder = read("Include/MstngH1Ea/Runtime/H1EaMonitorStateBuilder.mqh")
         cls.child = read("Include/MstngH1Ea/H1EaController.mqh")
         cls.parent = read("Include/MstngH1Ea/H1EaMultiSymbolController.mqh")
         cls.panel = read("Include/MstngH1Ea/Presentation/H1EaStatusPanel.mqh")
@@ -22,8 +23,8 @@ class MonitorTests(unittest.TestCase):
         cls.config = read("Include/MstngH1Ea/Config/H1EaConfig.mqh")
 
     def test_snapshot_reads_memory_without_broker_or_database_queries(self):
-        for source in (self.child, self.parent):
-            body = code_only(method(source, "getMonitorState"))
+        for body in (code_only(method(self.child, "getMonitorState")),
+                     code_only(method(self.parent, "getMonitorState")), code_only(self.builder)):
             for forbidden in ("iTime(", "SymbolInfo", "loadDecision", "saveDecision", "reconcile(", "OrderSend",
                               "strategy.analyze", "canEnter", "recordCount", "entryState.finalize"):
                 self.assertNotIn(forbidden, body)
@@ -55,11 +56,19 @@ class MonitorTests(unittest.TestCase):
 
     def test_stop_reason_precedes_warmup_and_readiness(self):
         body = method(self.child, "getMonitorState")
-        for guard in ("this.leaseLost", "!this.instanceLock.isHeld()", "this.auditStateLost", "!this.databaseReady",
+        self.assertIn("if (!H1EaMonitorStateBuilder::applyAvailability(", body)
+        for guard in ("this.leaseLost", "this.instanceLock.isHeld()", "this.auditStateLost", "this.databaseReady",
                       "ArraySize(this.decisionQueue) > 0", "this.executor.hasUnsavedEvents()"):
-            self.assertLess(body.index(guard), body.index("if (fromBeforeTradeStart)"))
-        self.assertIn("this.preparationState.h1BarTime != fromCurrentBar", body)
-        self.assertIn("this.restoredDecisionBar != fromCurrentBar", body)
+            self.assertLess(body.index(guard), body.index("H1EaMonitorStateBuilder::applyReadiness("))
+        stops = method(self.builder, "applyAvailability")
+        priority = ["!fromEnabled", "fromLeaseLost", "!fromLockHeld", "fromAuditLost", "!fromStorageReady",
+                    "fromSavePending", "return true;", "return false;"]
+        offsets = [stops.index(token, stops.index('fromState.category =')) for token in priority]
+        self.assertEqual(offsets, sorted(offsets))
+        readiness = method(self.builder, "applyReadiness")
+        self.assertIn("fromPreparation.h1BarTime != fromCurrentBar", readiness)
+        self.assertIn("fromRestoredBar != fromCurrentBar", readiness)
+        self.assertIn("fromCurrentBar, this.restoredDecisionBar,", body)
 
     def test_aggregation_categories_are_exclusive_and_active_is_not_position_count(self):
         body = method(self.parent, "getMonitorState")
