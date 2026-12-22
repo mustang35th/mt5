@@ -22,6 +22,7 @@
 #include <MstngEaCommon\Runtime\EaStopLossExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaStopLossReconciler.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Runtime\EaTradeEventBuilder.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEventQueue.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 #include <MstngEaCommon\Runtime\EaTradeReconciler.mqh>
@@ -370,14 +371,7 @@ public:
         fromEvent.actionUid = this.profile.actionUidPrefix + this.runUid + "|{TRADE_ID}|ENTRY|"
             + IntegerToString(this.actionSequence);
         fromEvent.eventUid = fromEvent.actionUid + "|REQUEST";
-        fromEvent.positionIdentifier = "";
-        fromEvent.positionTicket = "";
-        fromEvent.stopLossSource = "NONE";
-        fromEvent.side = fromTrade.side;
-        fromEvent.volume = fromTrade.requestedVolume;
-        fromEvent.stopLoss = fromTrade.requestedStopLoss;
-        fromEvent.barTime = fromDecision.barTime;
-        fromEvent.message = "MAX_INITIAL_RISK_PIPS=" + DoubleToString(fromDecision.maxInitialRiskPips, 8);
+        EaTradeEventBuilder::entryRequest(fromTrade, fromDecision, fromEvent);
 
         this.entryMaximumRisk = fromDecision.maxInitialRiskPips;
         this.entryBar = (datetime)fromDecision.barTime;
@@ -434,14 +428,7 @@ public:
         this.trade.entryRetcode = (int)result.retcode;
         EaTradeEvent event;
         this.newEvent("ENTRY_RESULT", event);
-        event.actionUid = fromEntryRequest.actionUid;
-        event.eventUid = event.actionUid + "|RESULT";
-        event.retcode = (int)result.retcode;
-        event.orderTicket = this.trade.entryOrderTicket;
-        event.dealTicket = this.trade.entryDealTicket;
-        event.volume = this.trade.requestedVolume;
-        event.stopLoss = this.trade.requestedStopLoss;
-        event.message = this.trade.lastError;
+        EaTradeEventBuilder::entryResult(this.trade, fromEntryRequest.actionUid, event);
 
         this.saveEvent(event, false);
         fromTrade = this.trade;
@@ -879,16 +866,7 @@ private:
      * Eventの共通監査列を初期化する。
      */
     void newEvent(const string fromType, EaTradeEvent &fromEvent) {
-        fromEvent.reset();
-        fromEvent.tradeId = this.trade.id;
-        fromEvent.runId = this.runId;
-        fromEvent.eventType = fromType;
-        fromEvent.serverTime = TimeCurrent();
-        fromEvent.recordedAt = TimeLocal();
-        fromEvent.side = this.trade.side;
-        fromEvent.positionIdentifier = this.trade.positionIdentifier;
-        fromEvent.positionTicket = this.trade.positionTicket;
-        fromEvent.stopLossSource = this.trade.stopLossSource;
+        EaTradeEventBuilder::initialize(this.trade, this.runId, fromType, fromEvent);
     }
 
     /**
@@ -1038,16 +1016,7 @@ private:
             const int fromRetcode, const bool fromAllowOwnSource = true) {
         EaTradeEvent event;
         this.newEvent("SL_MODIFY_RESULT", event);
-        event.eventSource = fromSource;
-        event.actionUid = this.trade.pendingStopLossActionUid;
-        event.eventUid = event.actionUid + "|RESULT";
-        EaPendingStopLossState::copyPendingToEvent(this.trade, event, true);
-        event.retcode = fromRetcode;
-        event.confirmedStopLoss = fromPosition.stopLoss;
-        event.isConfirmedStopLossPresent = 0;
-        if (fromPosition.stopLoss > 0.0) {
-            event.isConfirmedStopLossPresent = 1;
-        }
+        EaTradeEventBuilder::stopLossResult(this.trade, fromSource, fromRetcode, fromPosition.stopLoss, event);
 
         string source = this.identifyStopLoss(fromPosition.stopLoss);
         bool protectedEnough = EaProtectionPolicy::protects(fromPosition.isBuy,
@@ -1153,8 +1122,7 @@ private:
     void modifyStopLoss(PositionSnapshot &fromPosition) {
         EaTradeEvent event;
         this.newAction("SL_MODIFY", event);
-        EaPendingStopLossState::copyPendingToEvent(this.trade, event, true);
-        event.previousStopLoss = fromPosition.stopLoss;
+        EaTradeEventBuilder::stopLossRequest(this.trade, fromPosition.stopLoss, event);
         this.trade.pendingStopLossActionUid = event.actionUid;
 
         if (!this.saveEvent(event, true) || !this.hasManagementAuthority()) {
@@ -1246,9 +1214,7 @@ private:
         this.newAction("EXIT", event);
         this.exitActionUid = event.actionUid;
         EaPendingStopLossState::copyPendingToEvent(this.trade, event, false);
-        event.barTime = fromBar;
-        event.exitIntentReason = this.trade.exitIntentReason;
-        event.volume = fromPosition.volume;
+        EaTradeEventBuilder::exitRequest(this.trade, fromBar, fromPosition.volume, event);
         this.trade.status = "CLOSE_PENDING";
         this.trade.exitRequestedServerTime = TimeCurrent();
         this.trade.exitRetcode = -1;
@@ -1299,9 +1265,7 @@ private:
         EaTradeEvent event;
         this.newAction("EXIT", event);
         this.exitActionUid = event.actionUid;
-        event.barTime = fromBar;
-        event.exitIntentReason = this.trade.exitIntentReason;
-        event.volume = position.volume;
+        EaTradeEventBuilder::exitRequest(this.trade, fromBar, position.volume, event);
         this.trade.status = "CLOSE_PENDING";
         this.trade.exitRequestedServerTime = TimeCurrent();
         this.trade.exitRetcode = -1;
@@ -1380,14 +1344,7 @@ private:
 
         EaTradeEvent event;
         this.newEvent("EXIT_RESULT", event);
-        event.actionUid = fromEvent.actionUid;
-        event.eventUid = event.actionUid + "|RESULT";
-        event.retcode = this.trade.exitRetcode;
-        event.orderTicket = this.trade.exitOrderTicket;
-        event.dealTicket = this.trade.exitDealTicket;
-        event.exitIntentReason = this.trade.exitIntentReason;
-        event.volume = currentPosition.volume;
-        event.message = this.trade.lastError;
+        EaTradeEventBuilder::exitResult(this.trade, fromEvent.actionUid, currentPosition.volume, event);
 
         this.saveEvent(event, false);
         this.reconcile();
@@ -1706,8 +1663,7 @@ private:
             this.logDealHistoryFailure(builder.getHistoryFailure());
         }
 
-        fromEvent.eventUid = this.profile.recoveryUidPrefix + this.contextKey + "|"
-            + IntegerToString(this.trade.id) + "|" + EaTextUtil::hash(snapshot);
+        EaTradeEventBuilder::recoveryUid(this.profile.recoveryUidPrefix, this.contextKey, this.trade.id, snapshot, fromEvent);
         if (fromEvent.eventUid == this.lastRecoveryUid) {
             return;
         }
