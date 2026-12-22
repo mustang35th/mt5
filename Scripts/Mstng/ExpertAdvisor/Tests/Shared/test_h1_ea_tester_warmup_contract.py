@@ -19,6 +19,7 @@ CONFIG = ROOT / "Include/MstngH1Ea/Config/H1EaConfig.mqh"
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
 EXPERT = ROOT / "Experts/MstngH1Ea.mq5"
 STRATEGY = ROOT / "Include/MstngH1Ea/Strategy/H1EaStrategy.mqh"
+ANALYZER = ROOT / "Include/MstngEaCommon/Strategy/EaWaveAnalyzer.mqh"
 PREPARATION = ROOT / "Include/MstngEaCommon/Strategy/EaAnalysisPreparation.mqh"
 EXECUTOR = ROOT / "Include/MstngEaCommon/Runtime/EaTradeExecutor.mqh"
 EVENT_TIMER = ROOT / "Include/MstngEaCommon/Runtime/EaEventTimer.mqh"
@@ -92,6 +93,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         cls.event_timer = EVENT_TIMER.read_text(encoding="utf-8-sig")
         cls.expert = EXPERT.read_text(encoding="utf-8-sig")
         cls.strategy = STRATEGY.read_text(encoding="utf-8-sig")
+        cls.analyzer = ANALYZER.read_text(encoding="utf-8-sig")
         cls.preparation = PREPARATION.read_text(encoding="utf-8-sig")
         cls.executor = EXECUTOR.read_text(encoding="utf-8-sig")
         cls.persistence = PERSISTENCE.read_text(encoding="utf-8-sig")
@@ -177,11 +179,16 @@ class TesterWarmupWiringTests(unittest.TestCase):
         for forbidden in ("isPrepared = true", "new ElliotAll", "elliotAll.analyze", ".evaluate("):
             self.assertNotIn(forbidden, prepare)
         analyze = code_only(method(self.strategy, "analyze"))
-        guard = re.search(r"if\s*\(!this\.prepareHistory\(\)\)\s*\{\s*return false;", analyze)
+        begin = code_only(method(self.analyzer, "beginAnalysis"))
+        guard = re.search(r"if\s*\(!this\.prepareHistory\(\)\)\s*\{\s*return false;", begin)
         self.assertIsNotNone(guard)
-        self.assertLess(guard.end(), analyze.index("new ElliotAll"))
-        self.assertLess(analyze.index("new ElliotAll"), analyze.index("this.elliotAll.analyze();"))
-        self.assertLess(analyze.index("this.elliotAll.analyze();"), analyze.index("this.isPrepared = decision.prepare("))
+        self.assertLess(guard.end(), begin.index("iTime("))
+        self.assertIn("new ElliotAll", method(self.analyzer, "createAnalysis"))
+        self.assertIn("this.elliotAll.analyze();", method(self.analyzer, "runAnalysis"))
+        calls = ["!this.beginAnalysis(barTime)", "!this.createAnalysis(", "!this.runAnalysis(barTime)",
+                 "this.isPrepared = decision.prepare("]
+        positions = [analyze.index(call) for call in calls]
+        self.assertEqual(positions, sorted(positions))
 
     def test_fast_gate_rejects_unrestored_unsafe_or_expired_state(self):
         body = code_only(method(self.controller, "canUseFastTesterWarmup"))
@@ -405,14 +412,17 @@ class TesterWarmupWiringTests(unittest.TestCase):
             with self.subTest(period=period):
                 path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategy.mqh"
                 source = code_only(path.read_text(encoding="utf-8-sig"))
-                self.assertIn(f"class {period}EaStrategy : public EaAnalysisPreparation", source)
+                self.assertIn(f"class {period}EaStrategy : public EaWaveAnalyzer", source)
                 init = method(source, "initialize")
                 symbol = "fromConfig.symbolName" if period == "M5" else "fromSymbol"
                 self.assertLess(init.index(f"this.initializeHistory({symbol}, PERIOD_{period})"),
                                 init.index("return this.initializeHandles();"))
-                destroy = method(source, "destroy")
-                self.assertIn("this.resetHistory()", destroy)
-                self.assertLess(destroy.index("delete this.elliotAll"), destroy.index("this.releaseHandles()"))
+                self.assertIn("this.destroyAnalysis()", method(source, "destroy"))
+        self.assertIn("class EaWaveAnalyzer : public EaAnalysisPreparation", self.analyzer)
+        destroy = method(self.analyzer, "destroyAnalysis")
+        self.assertIn("this.resetHistory()", destroy)
+        self.assertLess(destroy.index("this.releaseAnalysis()"), destroy.index("this.releaseHandles()"))
+        self.assertIn("delete this.elliotAll", method(self.analyzer, "releaseAnalysis"))
         history = (ROOT / "Include/Mstng/Util/ElliotHistoryPreparation.mqh").read_text(encoding="utf-8-sig")
         prepare = code_only(method(history, "prepare"))
         self.assertIn("if (this.requireMinimumBars)", prepare)
@@ -464,7 +474,7 @@ class EmaConfigurationWiringTests(unittest.TestCase):
         )
         strategy = STRATEGY.read_text(encoding="utf-8-sig")
         self.assertIn(
-            "this.elliotAll.setAnalysisStartTimeFrame(Mtf3In3H1Policy::getAnalysisStartTimeFrame());",
+            "this.createAnalysis(Mtf3In3H1Policy::getAnalysisStartTimeFrame())",
             re.sub(r"\s+", "", code_only(method(strategy, "analyze"))),
         )
         self.assertIn("|D1_EMA200=%s|", method(self.decision, "prepare"))

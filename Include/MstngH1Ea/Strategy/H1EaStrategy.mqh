@@ -8,24 +8,15 @@
 #define MSTNGH1EA_STRATEGY_MQH
 
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
-#include <Mstng\Log\Logger.mqh>
-#include <Mstng\Util\Util.mqh>
-#include <MstngEaCommon\Strategy\EaAnalysisPreparation.mqh>
+#include <MstngEaCommon\Strategy\EaWaveAnalyzer.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategyDecision.mqh>
 
 /**
  * MN1→W1→D1→H4→H1の分析リソースを所有するH1専用アダプター。
  * Entryの実行周期・バー消費はControllerが管理し、トレイル分析と分離する。
  */
-class H1EaStrategy : public EaAnalysisPreparation {
+class H1EaStrategy : public EaWaveAnalyzer {
 public:
-    /**
-     * 所有リソースを空状態で初期化する。
-     */
-    H1EaStrategy() {
-        this.elliotAll = NULL;
-    }
-
     /**
      * 分析とハンドルを解放する。
      */
@@ -59,45 +50,10 @@ public:
      */
     bool analyze(H1EaStrategySnapshot &fromSnapshot) {
         fromSnapshot.reset();
-        this.isPrepared = false;
-
-        if (this.elliotAll != NULL) {
-            delete this.elliotAll;
-            this.elliotAll = NULL;
-        }
-
-        if (!this.prepareHistory()) {
-            return false;
-        }
-
-        datetime barTime = iTime(this.marketContext.symbolName, PERIOD_H1, 0);
-        this.elliotAll = new ElliotAll(this.marketContext);
-
-        if (this.elliotAll == NULL) {
-            this.lastError = "ANALYSIS_UNAVAILABLE";
-
-            return false;
-        }
-
-        this.elliotAll.isTimer = !Util::isStrategyTester();
-        this.elliotAll.setAnalysisStartTimeFrame(
-            Mtf3In3H1Policy::getAnalysisStartTimeFrame()
-        );
-        this.elliotAll.isMailValidationFileEnabled = false;
-        this.elliotAll.isH1DisplayWaveEntryLimitEnabled = false;
-        this.elliotAll.isCurrencyStrengthEntryFilterEnabled = false;
-        this.elliotAll.isSendMail = false;
-        this.elliotAll.timerSeconds = 30;
-        this.elliotAll.setOscillatorHandlePool(this.handlePool);
-
-        LoggerRepeatScope logScope;
-        Logger::beginTesterRepeatScope(this.marketContext.symbolName, barTime, logScope);
-        this.elliotAll.analyze();
-        Logger::endTesterRepeatScope(logScope, this.elliotAll.isAnalysisSucceeded);
-
-        if (barTime != iTime(this.marketContext.symbolName, PERIOD_H1, 0)) {
-            this.lastError = "ANALYSIS_BAR_CHANGED";
-
+        datetime barTime = 0;
+        if (!this.beginAnalysis(barTime)
+                || !this.createAnalysis(Mtf3In3H1Policy::getAnalysisStartTimeFrame())
+                || !this.runAnalysis(barTime)) {
             return false;
         }
 
@@ -142,34 +98,11 @@ public:
     }
 
     /**
-     * 最新H1 Waveを返す。次の分析まで有効な非所有参照。
-     */
-    Wave *getWave() {
-        if (this.elliotAll == NULL || !this.elliotAll.isAnalysisSucceeded
-                || this.elliotAll.elliotCurrent == NULL) {
-            return NULL;
-        }
-
-        return this.elliotAll.elliotCurrent.getLatestWave();
-    }
-
-    /**
      * 分析とハンドルを順に解放する。
      */
     void destroy() {
-        this.resetHistory();
-
-        if (this.elliotAll != NULL) {
-            delete this.elliotAll;
-            this.elliotAll = NULL;
-        }
-
-        this.releaseHandles();
+        this.destroyAnalysis();
     }
-
-private:
-    /** 所有分析結果。 */
-    ElliotAll *elliotAll;
 };
 
 #endif

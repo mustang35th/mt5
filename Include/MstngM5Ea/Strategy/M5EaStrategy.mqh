@@ -8,10 +8,9 @@
 #define MSTNGM5EA_STRATEGY_MQH
 
 #include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
-#include <Mstng\Log\Logger.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
 #include <Mstng\Util\Util.mqh>
-#include <MstngEaCommon\Strategy\EaAnalysisPreparation.mqh>
+#include <MstngEaCommon\Strategy\EaWaveAnalyzer.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Strategy\M5EaStrategyDecision.mqh>
 
@@ -19,13 +18,12 @@
  * MN1→W1→D1→H4→H1→M15→M5の分析リソースを所有するM5専用アダプター。
  * Entryの実行周期・バー消費はControllerが管理し、トレイル分析と分離する。
  */
-class M5EaStrategy : public EaAnalysisPreparation {
+class M5EaStrategy : public EaWaveAnalyzer {
 public:
     /**
      * 所有リソースを空状態で初期化する。
      */
     M5EaStrategy() {
-        this.elliotAll = NULL;
         this.executionInfoProvider = NULL;
         this.gapDirectionProvider = NULL;
         this.currencyStrengthEnabled = false;
@@ -114,29 +112,10 @@ public:
     }
 
     /**
-     * 最新M5 Waveを返す。次の分析まで有効な非所有参照。
-     */
-    Wave *getWave() {
-        if (this.elliotAll == NULL || !this.elliotAll.isAnalysisSucceeded
-                || this.elliotAll.elliotCurrent == NULL) {
-            return NULL;
-        }
-
-        return this.elliotAll.elliotCurrent.getLatestWave();
-    }
-
-    /**
      * 分析とハンドルを順に解放する。
      */
     void destroy() {
-        this.resetHistory();
-
-        if (this.elliotAll != NULL) {
-            delete this.elliotAll;
-            this.elliotAll = NULL;
-        }
-
-        this.releaseHandles();
+        this.destroyAnalysis();
 
         if (this.executionInfoProvider != NULL) {
             delete this.executionInfoProvider;
@@ -158,18 +137,11 @@ private:
      */
     bool analyzeCore(M5EaStrategySnapshot &fromSnapshot, const bool fromForEntry) {
         fromSnapshot.reset();
-        this.isPrepared = false;
-
-        if (this.elliotAll != NULL) {
-            delete this.elliotAll;
-            this.elliotAll = NULL;
-        }
-
-        if (!this.prepareHistory()) {
+        datetime barTime = 0;
+        if (!this.beginAnalysis(barTime)) {
             return false;
         }
 
-        datetime barTime = iTime(this.marketContext.symbolName, PERIOD_M5, 0);
         CurrencyStrengthExecutionInfo executionInfo;
         executionInfo.reset();
         if (fromForEntry && !this.loadCurrencyStrength(barTime, executionInfo)) {
@@ -179,34 +151,14 @@ private:
             return false;
         }
 
-        this.elliotAll = new ElliotAll(this.marketContext);
-
-        if (this.elliotAll == NULL) {
-            this.lastError = "ANALYSIS_UNAVAILABLE";
-
+        if (!this.createAnalysis(PERIOD_MN1)) {
             return false;
         }
 
-        this.elliotAll.isTimer = !Util::isStrategyTester();
-        this.elliotAll.setAnalysisStartTimeFrame(
-            PERIOD_MN1
-        );
-        this.elliotAll.isMailValidationFileEnabled = false;
-        this.elliotAll.isH1DisplayWaveEntryLimitEnabled = false;
         this.elliotAll.isCurrencyStrengthEntryFilterEnabled = fromForEntry && this.currencyStrengthEnabled;
         this.elliotAll.setCurrencyStrengthExecutionInfo(executionInfo);
-        this.elliotAll.isSendMail = false;
-        this.elliotAll.timerSeconds = 30;
-        this.elliotAll.setOscillatorHandlePool(this.handlePool);
 
-        LoggerRepeatScope logScope;
-        Logger::beginTesterRepeatScope(this.marketContext.symbolName, barTime, logScope);
-        this.elliotAll.analyze();
-        Logger::endTesterRepeatScope(logScope, this.elliotAll.isAnalysisSucceeded);
-
-        if (barTime != iTime(this.marketContext.symbolName, PERIOD_M5, 0)) {
-            this.lastError = "ANALYSIS_BAR_CHANGED";
-
+        if (!this.runAnalysis(barTime)) {
             return false;
         }
 
@@ -236,9 +188,6 @@ private:
 
     /** 過去M5の長中期増減情報取得。 */
     CurrencyStrengthRankGapDirectionProvider *gapDirectionProvider;
-
-    /** 所有分析結果。 */
-    ElliotAll *elliotAll;
 
     /**
      * 通常版と同じ順位・増減Providerを表示なしで準備する。

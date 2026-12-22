@@ -17,7 +17,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Shared.test_h1_ea_tester_warmup_contract import PREPARATION, ROOT, block_end, code_only, method
+from Shared.test_h1_ea_tester_warmup_contract import ANALYZER, PREPARATION, ROOT, block_end, code_only, method
 
 
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
@@ -242,18 +242,20 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         self.assertEqual(code_only(self.logger).count("Logger::repeatScopeActive = true;"), 1)
 
     def test_strategy_scope_wraps_only_full_elliot_analysis_and_always_ends(self):
-        source = method(self.strategy, "analyze")
-        body = compact(source)
+        analyzer = ANALYZER.read_text(encoding="utf-8-sig")
+        body = compact(method(analyzer, "runAnalysis"))
         wrapping = (
-            "Logger::beginTesterRepeatScope(this.marketContext.symbolName,barTime,logScope);"
+            "Logger::beginTesterRepeatScope(this.marketContext.symbolName,fromBarTime,logScope);"
             "this.elliotAll.analyze();"
             "Logger::endTesterRepeatScope(logScope,this.elliotAll.isAnalysisSucceeded);"
         )
         self.assertIn(wrapping, body)
-        self.assertLess(body.index("this.prepareHistory()"), body.index(wrapping))
-        self.assertLess(body.index(wrapping), body.index("decision.prepare("))
-        self.assertEqual(code_only(self.strategy).count("Logger::beginTesterRepeatScope("), 1)
-        self.assertEqual(code_only(self.strategy).count("Logger::endTesterRepeatScope("), 1)
+        self.assertLess(body.index(wrapping), body.index("iTime("))
+        analyze = compact(method(self.strategy, "analyze"))
+        self.assertLess(analyze.index("this.beginAnalysis("), analyze.index("this.runAnalysis("))
+        self.assertLess(analyze.index("this.runAnalysis("), analyze.index("decision.prepare("))
+        for call in ("beginTesterRepeatScope", "endTesterRepeatScope"):
+            self.assertEqual(code_only(analyzer + self.strategy).count(f"Logger::{call}("), 1)
         self.assertNotIn("RepeatScope", code_only(method(self.strategy, "evaluate")))
         preparation = PREPARATION.read_text(encoding="utf-8-sig")
         self.assertNotIn("RepeatScope", code_only(method(preparation, "prepareHistory")))
