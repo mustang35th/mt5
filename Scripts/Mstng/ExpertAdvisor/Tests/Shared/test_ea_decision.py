@@ -27,8 +27,13 @@ class EaDecisionTest(unittest.TestCase):
                     self.assertIn('EaDecisionAudit::formatBarLog("H1", fromDecision.h1BarTime, fromDecision)',
                                   method(controller, "logDecision"))
                 else:
-                    self.assertIn(f"EaDecisionMapper::build(decision, snapshot, this.run.id, this.config, PERIOD_{period})", build)
-                    self.assertIn(f'EaDecisionAudit::formatLog("{period}", fromDecision)', method(controller, "logDecision"))
+                    self.assertIn(f"this.initializePersistenceState(PERIOD_{period})", controller)
+                    self.assertIn("this.evaluateBar(barTime,", build)
+                    controller = runtime("IntradayEntry")
+                    self.assertIn("EaDecisionMapper::build(decision, snapshot, this.run.id, this.config, this.timeFrame)",
+                                  method(controller, "evaluateBar"))
+                    self.assertIn("EaDecisionAudit::formatLog(TimeUtil::convertTimeFrameToString(this.timeFrame), fromDecision)",
+                                  method(controller, "logDecision"))
                 enqueue = method(controller, "enqueueDecision")
                 self.assertLess(enqueue.index('fromDecision.decision = "SKIP"'), enqueue.index("::seal("))
                 self.assertLess(enqueue.index("::seal("), enqueue.index("EaDecisionQueue::append("))

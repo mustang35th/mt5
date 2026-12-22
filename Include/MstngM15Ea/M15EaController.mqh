@@ -8,13 +8,9 @@
 #define MSTNGM15EA_CONTROLLER_MQH
 
 #include <MstngEaCommon\Runtime\EaClock.mqh>
-#include <MstngEaCommon\Runtime\EaDecisionAudit.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
-#include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
-#include <MstngEaCommon\Runtime\EaEntrySafety.mqh>
-#include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
-#include <MstngEaCommon\Runtime\EaPersistenceLifecycle.mqh>
+#include <MstngEaCommon\Runtime\EaIntradayEntry.mqh>
 #include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngEaCommon\Runtime\EaTrailController.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
@@ -29,8 +25,9 @@
  * M15の判定と専用DBを、共通の回数管理・発注・復元へ接続する。
  * 判定の確定と保存を発注より先に行い、保護処理はEntryと独立して実行する。
  */
-class M15EaController : public EaPersistenceLifecycle<M15EaConfig, M15EaOperationLogger, M15EaInstanceLock,
-        M15EaPersistenceService, M15EaRunEntity, M15EaDecisionEntity, M15EaTradePolicy> {
+class M15EaController : public EaIntradayEntry<M15EaConfig, M15EaOperationLogger, M15EaInstanceLock,
+        M15EaPersistenceService, M15EaRunEntity, M15EaDecisionEntity, M15EaTradePolicy,
+        M15EaStrategy, M15EaStrategySnapshot, M15EaDecisionBuilder> {
 public:
     /**
      * 発注権限のない未初期化状態を作る。
@@ -213,9 +210,6 @@ private:
     /** 売買開始前に履歴を確認したM15バー。 */
     datetime lastWarmupBar;
 
-    /** M15の分析・既存戦略判定。 */
-    M15EaStrategy strategy;
-
     /**
      * 分析成功バーの初回だけJudgeを確定し、原子的保存成功後に送信する。
      */
@@ -244,46 +238,11 @@ private:
             this.flushDecisions();
         }
 
-        M15EaStrategySnapshot snapshot;
-        bool waiting = false;
-        if (!this.entryController.evaluate(barTime, this.config.isTester, this.strategy,
-                this.executor, snapshot, waiting)) {
-            if (waiting) {
-                this.logAnalysisWait(barTime);
-            }
-
-            return;
+        bool waiting;
+        this.evaluateBar(barTime, 10.0, waiting);
+        if (waiting) {
+            this.logAnalysisWait(barTime);
         }
-
-        M15EaDecisionEntity decision;
-        EaDecisionMapper::build(decision, snapshot, this.run.id, this.config, PERIOD_M15);
-        this.entryController.finalize(barTime, decision, this.auditStateLost);
-
-        if (decision.isStrategyEntry) {
-            bool storageReady = !this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0;
-            EaEntrySafety::apply(this.config, this.executor, snapshot, decision,
-                this.auditStateLost, storageReady, 10.0);
-        }
-
-        if (!M15EaDecisionBuilder::seal(decision, this.config.digits, snapshot.analysisSnapshotText)) {
-            this.auditStateLost = true;
-            decision.reasonCode = "SNAPSHOT_HASH_UNAVAILABLE";
-            this.enqueueDecision(decision, snapshot.analysisSnapshotText);
-            return;
-        }
-
-        if (decision.decision != "SKIP") {
-            if (EaEntrySubmission::saveAndSend(this.run.id, decision, this.persistence, this.executor)) {
-                this.logDecision(decision);
-                return;
-            }
-
-            decision.reasonCode = "DB_UNAVAILABLE";
-            this.databaseReady = false;
-        }
-
-        this.enqueueDecision(decision, snapshot.analysisSnapshotText);
-        this.flushDecisions();
     }
 
     /**
@@ -312,31 +271,6 @@ private:
 
         this.logger.info("M15EaController.evaluateEntry", "M15=" + IntegerToString(fromBar)
             + " " + reason + " " + this.strategy.getHistoryStatusText());
-    }
-
-    /**
-     * 初回の確定値を最大256件保持する。再保存から発注へ戻さない。
-     */
-    void enqueueDecision(M15EaDecisionEntity &fromDecision, const string fromDiagnostics) {
-        fromDecision.decision = "SKIP";
-        if (!M15EaDecisionBuilder::seal(fromDecision, this.config.digits, fromDiagnostics)) {
-            this.auditStateLost = true;
-        }
-
-        if (!EaDecisionQueue::append(this.decisionQueue, fromDecision)) {
-            this.auditStateLost = true;
-            this.logger.error("M15EaController.enqueueDecision", "AUDIT_STATE_LOST QUEUE_OVERFLOW");
-            return;
-        }
-
-        this.logDecision(fromDecision);
-    }
-
-    /**
-     * DB停止時にも確定値と監査hashを記録する。
-     */
-    void logDecision(M15EaDecisionEntity &fromDecision) {
-        this.logger.info("M15EaController.evaluateEntry", EaDecisionAudit::formatLog("M15", fromDecision));
     }
 };
 

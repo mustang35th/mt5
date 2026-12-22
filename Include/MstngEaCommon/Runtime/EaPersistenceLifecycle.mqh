@@ -254,6 +254,12 @@ protected:
     /** 確定したSKIPの保存待ち。遅延発注に使わない。 */
     DecisionType decisionQueue[];
 
+    /** 判定バー復元用の基準足。 */
+    ENUM_TIMEFRAMES timeFrame;
+
+    /** 各EAの既存ログ出力元。 */
+    string controllerName;
+
 private:
     /**
      * 実行部の初期化後にDB復元だけが失敗した場合は、初期化を繰り返さず復元から再試行する。
@@ -283,12 +289,6 @@ private:
 
         return true;
     }
-
-    /** 判定バー復元用の基準足。 */
-    ENUM_TIMEFRAMES timeFrame;
-
-    /** 各EAの既存ログ出力元。 */
-    string controllerName;
 };
 
 #endif

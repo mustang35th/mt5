@@ -40,7 +40,7 @@ class EaRuntimeTest(unittest.TestCase):
                     offsets = [entry.index(step) for step in checks]
                     self.assertEqual(offsets, sorted(offsets))
                 else:
-                    self.assertIn("EaEntrySafety::apply(this.config, this.executor, snapshot, decision,", controller)
+                    self.assertIn("EaEntrySafety::apply(this.config, this.executor, snapshot, decision,", method(runtime("IntradayEntry"), "evaluateBar"))
                 if period == "M15":
                     self.assertIn("this.eventTimer.startNormal()", method(controller, "startTimer"))
                     self.assertIn("!this.eventTimer.isNormalReady()", method(controller, "evaluateEntry"))

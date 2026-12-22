@@ -23,7 +23,10 @@ class IntradayEntryTests(unittest.TestCase):
                 restore = method(runtime("PersistenceLifecycle"), "connectAndRestore")
                 self.assertIn("entryController.restore(this.persistence, this.config, this.timeFrame,", restore)
                 entry = method(source, "evaluateEntry")
-                self.assertIn(f"this.auditStateLost, storageReady, {buffer}", entry)
+                self.assertIn(f"this.evaluateBar(barTime, {buffer}, waiting);", entry)
+                self.assertIn(f"{period}EaStrategy, {period}EaStrategySnapshot, {period}EaDecisionBuilder>", source)
+                entry += method(runtime("IntradayEntry"), "evaluateBar")
+                self.assertIn("this.auditStateLost, storageReady, fromBufferPips", entry)
                 self.assertIn("!this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0", entry)
                 self.assertEqual("CURRENCY_STRENGTH_WAIT_EXPIRED" in entry, period == "M5")
                 steps = ["this.processTesterWarmup()", "!this.entryController.isRestored()", f"!this.{gate}",
