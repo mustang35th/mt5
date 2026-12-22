@@ -27,6 +27,8 @@ def adapt(body):
     body = body.replace('ChartPeriod(this.chartId)', 'ChartPeriod(this.chartId)')
     body = re.sub(r'(ObjectGetInteger\([^;\n]+, )(currentValue|currentTime)(\))', r'\1out \2\3', body)
     body = re.sub(r'(ObjectGetDouble\([^;\n]+, )(currentPrice)(\))', r'\1out \2\3', body)
+    body = body.replace('ElliotLiveLabelCheck checkedLabel = {};', 'var checkedLabel = new ElliotLiveLabelCheck();')
+    body = body.replace('fromMarker.price, pointX, pointY)', 'fromMarker.price, out pointX, out pointY)')
     body = body.replace('fromMarkers[i].price, pointX, pointY)', 'fromMarkers[i].price, out pointX, out pointY)')
     body = body.replace('fromY, subWindow, displayTime, displayPrice)', 'fromY, out subWindow, out displayTime, out displayPrice)')
     body = body.replace('periodSeconds, leftTime, rightTime)', 'periodSeconds, ref leftTime, ref rightTime)')
@@ -123,6 +125,7 @@ public class Markers:MqlApi {
  static ulong GetTickCount64(){return now;}
  long[] missingBars=new long[61];string missingPrefix="";ulong missingSince=0;
  long chartId=0;string prefix="Saved-";
+ public class ElliotLiveLabelCheck {public string name="",text="";public long textColor;public bool found;}
  public bool createdMarkers;
  bool layoutReady;int layoutWidth,layoutHeight,layoutCount;int[][] labelPoints=new int[0][];
  int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];
@@ -132,6 +135,12 @@ public class Markers:MqlApi {
 '''
     for name, signature in {
         'draw': 'void draw(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromExistingTextPrefix="",long fromKnownTime=0,bool fromEntryLinesEnabled=false,bool fromReuseObjects=false,AlertDisplayTiming fromTiming=null,bool fromSameMarkers=false)',
+        'isLabelTarget': 'bool isLabelTarget(ZigZagElliotAlertHistoryMarker fromMarker,long fromKnownTime,bool fromFilter,long fromLeft,long fromRight)',
+        'useLiveLabel': 'bool useLiveLabel(ZigZagElliotAlertHistoryMarker fromMarker,string fromPrefix,long fromKnownTime,int fromSeconds,ElliotLiveLabelCheck fromCheck)',
+        'drawSavedLabel': 'void drawSavedLabel(ZigZagElliotAlertHistoryMarker fromMarker,int fromIndex)',
+        'resolveLabelY': 'int resolveLabelY(int textX,int initialY,int width,int height)',
+        'applyLabel': 'bool applyLabel(ZigZagElliotAlertHistoryMarker fromMarker,int textX,int textY)',
+        'rememberLabelPoint': 'void rememberLabelPoint(int fromIndex,int fromX,int fromY)',
         'canKeepLabels': 'bool canKeepLabels(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromPrefix,long fromKnownTime,int fromSeconds,bool fromFilter,long fromLeft,long fromRight)',
         'clear': 'void clear()',
         'drawEntryLines': 'void drawEntryLines(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromKnownTime,bool fromEnabled,bool fromSameMarkers=false)',

@@ -239,6 +239,12 @@ public class Fixture {
         deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
                                       "ElliotDeferredWaveRedraw").replace(": MqlApi,", ": Api,")
+        plan = (DIRECTORY / "Schedule/ElliotTimerDisplayPlan.mqh").read_text(encoding="utf-8-sig")
+        plan = resolve_update_intervals(plan[plan.index("struct ElliotTimerDisplayPlan"):plan.rindex("};") + 1])
+        plan = plan.replace("struct ElliotTimerDisplayPlan", "class ElliotTimerDisplayPlan")
+        plan = plan.replace("UpdateTimingStats", "Stats").replace("ZigZagElliotSavedDisplays", "Controller")
+        plan = re.sub(r"^    (?=(?:bool|void) )", "    public ", plan, flags=re.M)
+        plan = plan.replace("private:", "").replace("&from", "from").replace("const bool", "bool")
         band_methods = ""
         for name, signature in (
             ("draw", "public void draw(bool fromPending)"),
@@ -348,6 +354,7 @@ public class Band : Api {
 ''' + band_methods + r'''
 }
 public class Controller : Api {
+''' + plan + r'''
  const string __FUNCTION__="updateM5ObservationDisplay";
  Dependency logger=new Dependency();
  public bool chartChangeBatchingEnabled=true,timerMode=true,normalTimerEvent;
@@ -504,6 +511,7 @@ public class Controller : Api {
                 body = method(executor if name in ("startSlowOperation", "completeSlowOperation") else mapped, name)
             if name == "executeTimerUpdate":
                 body = resolve_update_intervals(body)
+                body = body.replace("ElliotTimerDisplayPlan plan;", "var plan=new ElliotTimerDisplayPlan();")
                 # Preserve the runtime arguments. The remaining controller fields are bound above.
                 for step, count in timer_params.items():
                     call = re.search(timer_class + "::" + step + r"\(([^)]+)\)", body)

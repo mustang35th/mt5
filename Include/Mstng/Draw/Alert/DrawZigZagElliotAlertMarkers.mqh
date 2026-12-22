@@ -33,6 +33,23 @@ struct ZigZagElliotAlertTooltipOverride {
 };
 
 /**
+ * 1回の描画中に同一足の通常ラベルを繰り返し読み取らないための照合結果。
+ */
+struct ElliotLiveLabelCheck {
+    /** 最後に照合した通常ラベル名。 */
+    string name;
+
+    /** 取得した表示文字列。 */
+    string text;
+
+    /** 取得した文字色。 */
+    long textColor;
+
+    /** 通常ラベルが存在する場合true。 */
+    bool found;
+};
+
+/**
  * 保存ラベルを表示領域に配置する。全件の保存座標は変更せず、リサイズ時に再配置する。
  */
 class DrawZigZagElliotAlertMarkers {
@@ -210,123 +227,24 @@ public:
         this.layoutWidth = chartWidth;
         this.layoutHeight = chartHeight;
         this.layoutReady = TextSetFont("MS Gothic", -200) && reusable;
-        int labelCount = 0;
-        string checkedName = "";
-        string checkedText = "";
-        long checkedColor = 0;
-        bool found = false;
+        this.layoutCount = 0;
+        ElliotLiveLabelCheck checkedLabel = {};
         for (int i = 0; i < ArraySize(fromMarkers); i++) {
-            if (!fromMarkers[i].available) {
+            if (!this.isLabelTarget(fromMarkers[i], fromKnownTime, filterTime, leftTime, rightTime)) {
                 continue;
             }
 
-            if (fromKnownTime > 0 && (fromMarkers[i].barTime > fromKnownTime
-                    || fromMarkers[i].serverTime > fromKnownTime)) {
-                continue;
-            }
-
-            if (filterTime && (fromMarkers[i].barTime < leftTime || fromMarkers[i].barTime > rightTime)) {
-                continue;
-            }
-
-            if (fromExistingTextPrefix != "") {
-                string existingName = fromExistingTextPrefix + IntegerToString((long)fromMarkers[i].barTime);
-                if (checkedName != existingName) {
-                    checkedName = existingName;
-                    found = this.hasLiveLabel(existingName, fromMarkers[i].barTime, fromKnownTime, periodSeconds);
-                    if (found) {
-                        checkedText = DrawSyncTiming::objectString(this.chartId, existingName, OBJPROP_TEXT);
-                        checkedColor = DrawSyncTiming::objectInteger(this.chartId, existingName, OBJPROP_COLOR);
-                    }
-                }
-
-                if (found && checkedText == fromMarkers[i].text && checkedColor == this.textColor(fromMarkers[i])) {
-                    this.layoutReady = false;
-                    this.overrideTooltip(existingName, this.tooltip(fromMarkers[i]));
-                    continue;
-                }
-            }
-
-            int pointX = 0;
-            int pointY = 0;
-            if (!ChartTimePriceToXY(this.chartId, 0, fromMarkers[i].barTime, fromMarkers[i].price, pointX, pointY)) {
+            if (fromExistingTextPrefix != "" && this.useLiveLabel(fromMarkers[i], fromExistingTextPrefix,
+                    fromKnownTime, periodSeconds, checkedLabel)) {
                 this.layoutReady = false;
                 continue;
             }
 
-            if (pointX < 0 || pointX >= chartWidth || pointY < 0 || pointY >= chartHeight) {
-                continue;
-            }
-
-            uint textWidth = 0;
-            uint textHeight = 0;
-            if (!TextGetSize(fromMarkers[i].text, textWidth, textHeight)) {
-                this.layoutReady = false;
-                continue;
-            }
-            int width = (int)textWidth + 8;
-            int height = (int)textHeight + 6;
-            int textX = (int)MathMax(4, MathMin(pointX - width / 2, chartWidth - width - 4));
-            int textY = (int)MathMax(4, MathMin(pointY - height / 2, chartHeight - height - 4));
-            int initialY = textY;
-            int steps = chartHeight / height + 1;
-            for (int j = 0; j < steps * 2; j++) {
-                int offset = ((j + 1) / 2) * height;
-                if (j % 2 == 1) {
-                    offset = -offset;
-                }
-                int candidateY = initialY + offset;
-                if (candidateY < 4 || candidateY + height > chartHeight - 4) {
-                    continue;
-                }
-                if (!this.overlaps(textX, candidateY, width, height)) {
-                    textY = candidateY;
-                    break;
-                }
-            }
-
-            this.reserve(textX, textY, width, height);
-            string name = this.prefix + ElliotAlertObjectName::MARKER + IntegerToString(fromMarkers[i].alertId);
-            if (!this.objects.ensure(name, OBJ_LABEL)) {
-                this.layoutReady = false;
-                continue;
-            }
-
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_XDISTANCE, textX) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_YDISTANCE, textY) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_FONTSIZE, 20) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarkers[i])) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_SELECTABLE, false) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_HIDDEN, true) && this.layoutReady;
-            this.layoutReady = this.objects.setInteger(name, OBJPROP_ZORDER, 10) && this.layoutReady;
-            this.layoutReady = this.objects.setString(name, OBJPROP_FONT, "MS Gothic") && this.layoutReady;
-            this.layoutReady = this.objects.setString(name, OBJPROP_TEXT, fromMarkers[i].text) && this.layoutReady;
-            this.layoutReady = this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltip(fromMarkers[i])) && this.layoutReady;
-
-            if (textY != initialY) {
-                this.layoutReady = false;
-                this.drawLink(fromMarkers[i], textX + width / 2, textY + height / 2);
-            }
-
-            if (this.layoutReady) {
-                if (labelCount >= ArrayRange(this.labelPoints, 0)
-                        && ArrayResize(this.labelPoints, labelCount + 1, 32) < 0) {
-                    this.layoutReady = false;
-                    continue;
-                }
-
-                this.labelPoints[labelCount][0] = i;
-                this.labelPoints[labelCount][1] = pointX;
-                this.labelPoints[labelCount][2] = pointY;
-                labelCount++;
-            }
+            this.drawSavedLabel(fromMarkers[i], i);
         }
 
         this.layoutReady = this.objects.finish() && this.layoutReady;
         this.createdMarkers = this.createdMarkers || this.objects.hasCreatedObjects();
-        this.layoutCount = labelCount;
         this.finishTooltipOverrides();
     }
 
@@ -396,6 +314,159 @@ private:
     ZigZagElliotAlertTooltipOverride tooltipOverrides[];
 
     /**
+     * 再利用の照合と新規描画で共通の表示対象を選ぶ。既知時刻0は上限なし。
+     */
+    bool isLabelTarget(const ZigZagElliotAlertHistoryMarker &fromMarker, const datetime fromKnownTime,
+            const bool fromFilter, const datetime fromLeft, const datetime fromRight) {
+        if (!fromMarker.available || (fromKnownTime > 0 && (fromMarker.barTime > fromKnownTime
+                || fromMarker.serverTime > fromKnownTime))) {
+            return false;
+        }
+
+        return !fromFilter || (fromMarker.barTime >= fromLeft && fromMarker.barTime <= fromRight);
+    }
+
+    /**
+     * 文字と色が一致する通常ラベルにだけ、保存時のツールチップを設定する。
+     */
+    bool useLiveLabel(const ZigZagElliotAlertHistoryMarker &fromMarker, const string fromPrefix,
+            const datetime fromKnownTime, const int fromSeconds, ElliotLiveLabelCheck &fromCheck) {
+        string name = fromPrefix + IntegerToString((long)fromMarker.barTime);
+        if (fromCheck.name != name) {
+            fromCheck.name = name;
+            fromCheck.found = this.hasLiveLabel(name, fromMarker.barTime, fromKnownTime, fromSeconds);
+            if (fromCheck.found) {
+                fromCheck.text = DrawSyncTiming::objectString(this.chartId, name, OBJPROP_TEXT);
+                fromCheck.textColor = DrawSyncTiming::objectInteger(this.chartId, name, OBJPROP_COLOR);
+            }
+        }
+
+        if (!fromCheck.found || fromCheck.text != fromMarker.text || fromCheck.textColor != this.textColor(fromMarker)) {
+            return false;
+        }
+
+        this.overrideTooltip(name, this.tooltip(fromMarker));
+
+        return true;
+    }
+
+    /**
+     * 保存座標を画面に投影し、ラベルと必要な引出線を描画する。
+     * 画面外は正常な除外として扱い、座標取得・文字計測の失敗時は再利用しない。
+     */
+    void drawSavedLabel(const ZigZagElliotAlertHistoryMarker &fromMarker, const int fromIndex) {
+        int pointX = 0;
+        int pointY = 0;
+        if (!ChartTimePriceToXY(this.chartId, 0, fromMarker.barTime, fromMarker.price, pointX, pointY)) {
+            this.layoutReady = false;
+
+            return;
+        }
+
+        if (pointX < 0 || pointX >= this.layoutWidth || pointY < 0 || pointY >= this.layoutHeight) {
+            return;
+        }
+
+        uint textWidth = 0;
+        uint textHeight = 0;
+        if (!TextGetSize(fromMarker.text, textWidth, textHeight)) {
+            this.layoutReady = false;
+
+            return;
+        }
+
+        int width = (int)textWidth + 8;
+        int height = (int)textHeight + 6;
+        int textX = (int)MathMax(4, MathMin(pointX - width / 2, this.layoutWidth - width - 4));
+        int initialY = (int)MathMax(4, MathMin(pointY - height / 2, this.layoutHeight - height - 4));
+        int textY = this.resolveLabelY(textX, initialY, width, height);
+
+        this.reserve(textX, textY, width, height);
+        if (!this.applyLabel(fromMarker, textX, textY)) {
+            return;
+        }
+
+        if (textY != initialY) {
+            this.layoutReady = false;
+            this.drawLink(fromMarker, textX + width / 2, textY + height / 2);
+        }
+
+        if (this.layoutReady) {
+            this.rememberLabelPoint(fromIndex, pointX, pointY);
+        }
+    }
+
+    /**
+     * 元の位置から上下交互に空きを探す。配置できなければ元の位置を使う。
+     */
+    int resolveLabelY(const int textX, const int initialY, const int width, const int height) {
+        int steps = this.layoutHeight / height + 1;
+        for (int j = 0; j < steps * 2; j++) {
+            int offset = ((j + 1) / 2) * height;
+            if (j % 2 == 1) {
+                offset = -offset;
+            }
+
+            int candidateY = initialY + offset;
+            if (candidateY < 4 || candidateY + height > this.layoutHeight - 4) {
+                continue;
+            }
+
+            if (!this.overlaps(textX, candidateY, width, height)) {
+                return candidateY;
+            }
+        }
+
+        return initialY;
+    }
+
+    /**
+     * ラベルを確保して各属性を反映する。属性設定に失敗しても残りの属性と引出線は処理する。
+     *
+     * @return オブジェクトを確保できた場合true
+     */
+    bool applyLabel(const ZigZagElliotAlertHistoryMarker &fromMarker, const int textX, const int textY) {
+        string name = this.prefix + ElliotAlertObjectName::MARKER + IntegerToString(fromMarker.alertId);
+        if (!this.objects.ensure(name, OBJ_LABEL)) {
+            this.layoutReady = false;
+
+            return false;
+        }
+
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_CORNER, CORNER_LEFT_UPPER) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_XDISTANCE, textX) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_YDISTANCE, textY) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_FONTSIZE, 20) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_COLOR, this.textColor(fromMarker)) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_SELECTABLE, false) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_HIDDEN, true) && this.layoutReady;
+        this.layoutReady = this.objects.setInteger(name, OBJPROP_ZORDER, 10) && this.layoutReady;
+        this.layoutReady = this.objects.setString(name, OBJPROP_FONT, "MS Gothic") && this.layoutReady;
+        this.layoutReady = this.objects.setString(name, OBJPROP_TEXT, fromMarker.text) && this.layoutReady;
+        this.layoutReady = this.objects.setString(name, OBJPROP_TOOLTIP, this.tooltip(fromMarker)) && this.layoutReady;
+
+        return true;
+    }
+
+    /**
+     * 引出線や重複のない再利用可能な配置だけ、保存配列の添字と投影座標を記録する。
+     */
+    void rememberLabelPoint(const int fromIndex, const int fromX, const int fromY) {
+        if (this.layoutCount >= ArrayRange(this.labelPoints, 0)
+                && ArrayResize(this.labelPoints, this.layoutCount + 1, 32) < 0) {
+            this.layoutReady = false;
+
+            return;
+        }
+
+        this.labelPoints[this.layoutCount][0] = fromIndex;
+        this.labelPoints[this.layoutCount][1] = fromX;
+        this.labelPoints[this.layoutCount][2] = fromY;
+        this.layoutCount++;
+    }
+
+    /**
      * 保存配列が同じときに、現在の表示対象と実座標を照合する。
      * 価格軸・スクロール・既知時刻の変化、通常ラベルの出現と外部削除を反映する。
      */
@@ -404,12 +475,11 @@ private:
             const datetime fromLeft, const datetime fromRight) {
         int count = 0;
         for (int i = 0; i < ArraySize(fromMarkers); i++) {
-            datetime bar = fromMarkers[i].barTime;
-            if (!fromMarkers[i].available || bar > fromKnownTime || fromMarkers[i].serverTime > fromKnownTime
-                    || (fromFilter && (bar < fromLeft || bar > fromRight))) {
+            if (!this.isLabelTarget(fromMarkers[i], fromKnownTime, fromFilter, fromLeft, fromRight)) {
                 continue;
             }
 
+            datetime bar = fromMarkers[i].barTime;
             if (this.hasLiveLabel(fromPrefix + IntegerToString((long)bar), bar, fromKnownTime, fromSeconds)) {
                 return false;
             }

@@ -13,6 +13,12 @@ from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRA
 from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
+def marker_layout_source():
+    """Extract rendering and positioning methods from their respective owners."""
+    layout = DRAWER.with_name("M5ObservationMarkerLayout.mqh").read_text(encoding="utf-8-sig")
+    return DRAWER.read_text(encoding="utf-8-sig") + "\n" + layout
+
+
 def position_cache_fixture():
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
@@ -82,7 +88,7 @@ def rate_cache_syntax(methods):
 
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
-        methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"),
+        methods = extracted_methods(marker_layout_source(),
                                     ("prepareMarkerRates", "prepareMarkerPosition", "getMarkerColor", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")

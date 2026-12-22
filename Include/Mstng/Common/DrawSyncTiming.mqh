@@ -7,15 +7,42 @@
 #ifndef MSTNG_DRAW_SYNC_TIMING_MQH
 #define MSTNG_DRAW_SYNC_TIMING_MQH
 
+/** 同期取得のAPI別集計の添字。 */
+enum DrawSyncApi {
+    syncFindObject,
+    syncObjectInteger,
+    syncObjectString,
+    syncChartInteger,
+    syncChartDouble,
+    syncCopyRates,
+    syncBarShift,
+    syncApiCount
+};
+
 /** API別集計に続けて格納する呼出元別集計の添字。 */
 enum DrawSyncOwner {
-    syncOther = 7,
+    syncOther = syncApiCount,
     syncPanel,
     syncStatistics,
     syncMarkers,
     syncWave,
     syncFit,
-    syncAlerts
+    syncAlerts,
+    syncMetricCount
+};
+
+/**
+ * 同期取得1項目分の回数と経過時間（マイクロ秒）。
+ */
+struct DrawSyncSample {
+    /** 呼出回数。 */
+    ulong calls;
+
+    /** 合計時間。 */
+    ulong totalUs;
+
+    /** 最大時間。 */
+    ulong maxUs;
 };
 
 /**
@@ -39,14 +66,17 @@ public:
      */
     static void reset(const bool fromEnabled) {
         enabled = fromEnabled;
-        ArrayInitialize(calls, 0);
-        ArrayInitialize(totalUs, 0);
-        ArrayInitialize(maxUs, 0);
+        for (int i = 0; i < syncMetricCount; i++) {
+            samples[i].calls = 0;
+            samples[i].totalUs = 0;
+            samples[i].maxUs = 0;
+        }
+
         started = 0;
     }
 
     /**
-     * 記録のあるAPIだけを遅延ログの出力周期に合わせて返す。
+     * 記録のあるAPI・呼出元だけを遅延ログの出力周期に合わせて返す。
      */
     static string takeLog(const ulong fromNow) {
         if (!enabled || started == 0) {
@@ -58,14 +88,14 @@ public:
             duration = (fromNow - started) / 1000;
         }
 
-        string names[14] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
+        string names[syncMetricCount] = {"ObjectFind", "ObjectGetInteger", "ObjectGetString", "ChartGetInteger",
             "ChartGetDouble", "CopyRates", "iBarShift", "Other", "Panel", "Statistics", "Markers",
             "Wave", "Fit", "Alerts"};
         string message = StringFormat("DRAW_SYNC windowMs=%I64u", duration);
         for (int i = 0; i < ArraySize(names); i++) {
-            if (calls[i] > 0) {
+            if (samples[i].calls > 0) {
                 message += StringFormat(" %s(count=%I64u totalUs=%I64u maxUs=%I64u)",
-                    names[i], calls[i], totalUs[i], maxUs[i]);
+                    names[i], samples[i].calls, samples[i].totalUs, samples[i].maxUs);
             }
         }
 
@@ -80,7 +110,7 @@ public:
     static int findObject(const long fromChart, const string fromName) {
         ulong before = begin();
         int result = ObjectFind(fromChart, fromName);
-        record(0, before);
+        record(syncFindObject, before);
 
         return result;
     }
@@ -92,7 +122,7 @@ public:
             const ENUM_OBJECT_PROPERTY_INTEGER fromProperty) {
         ulong before = begin();
         long result = ObjectGetInteger(fromChart, fromName, fromProperty);
-        record(1, before);
+        record(syncObjectInteger, before);
 
         return result;
     }
@@ -104,7 +134,7 @@ public:
             const ENUM_OBJECT_PROPERTY_INTEGER fromProperty, const int fromModifier, long &toValue) {
         ulong before = begin();
         bool result = ObjectGetInteger(fromChart, fromName, fromProperty, fromModifier, toValue);
-        record(1, before);
+        record(syncObjectInteger, before);
 
         return result;
     }
@@ -116,7 +146,7 @@ public:
             const ENUM_OBJECT_PROPERTY_STRING fromProperty) {
         ulong before = begin();
         string result = ObjectGetString(fromChart, fromName, fromProperty);
-        record(2, before);
+        record(syncObjectString, before);
 
         return result;
     }
@@ -128,7 +158,7 @@ public:
             const int fromWindow, long &toValue) {
         ulong before = begin();
         bool result = ChartGetInteger(fromChart, fromProperty, fromWindow, toValue);
-        record(3, before);
+        record(syncChartInteger, before);
 
         return result;
     }
@@ -140,7 +170,7 @@ public:
             const int fromWindow, double &toValue) {
         ulong before = begin();
         bool result = ChartGetDouble(fromChart, fromProperty, fromWindow, toValue);
-        record(4, before);
+        record(syncChartDouble, before);
 
         return result;
     }
@@ -152,7 +182,7 @@ public:
             const int fromCount, MqlRates &toRates[]) {
         ulong before = begin();
         int result = CopyRates(fromSymbol, fromFrame, fromStart, fromCount, toRates);
-        record(5, before);
+        record(syncCopyRates, before);
 
         return result;
     }
@@ -164,7 +194,7 @@ public:
             const datetime fromTime, const bool fromExact) {
         ulong before = begin();
         int result = iBarShift(fromSymbol, fromFrame, fromTime, fromExact);
-        record(6, before);
+        record(syncBarShift, before);
 
         return result;
     }
@@ -179,14 +209,8 @@ private:
     /** 現在の描画処理。 */
     static DrawSyncOwner owner;
 
-    /** API別・呼出元別の実行回数。 */
-    static ulong calls[14];
-
-    /** API別・呼出元別の累積時間（マイクロ秒）。 */
-    static ulong totalUs[14];
-
-    /** API別・呼出元別の最大時間（マイクロ秒）。 */
-    static ulong maxUs[14];
+    /** API別・呼出元別の計測結果。 */
+    static DrawSyncSample samples[syncMetricCount];
 
     /**
      * 計測対象外では時計の取得を省略する。
@@ -224,10 +248,10 @@ private:
      * 同じ計測値をAPIと最も内側の呼出元に一度ずつ加算する。
      */
     static void addSample(const int fromIndex, const ulong elapsed) {
-        calls[fromIndex]++;
-        totalUs[fromIndex] += elapsed;
-        if (elapsed > maxUs[fromIndex]) {
-            maxUs[fromIndex] = elapsed;
+        samples[fromIndex].calls++;
+        samples[fromIndex].totalUs += elapsed;
+        if (elapsed > samples[fromIndex].maxUs) {
+            samples[fromIndex].maxUs = elapsed;
         }
     }
 };
@@ -235,9 +259,7 @@ private:
 bool DrawSyncTiming::enabled = false;
 ulong DrawSyncTiming::started = 0;
 DrawSyncOwner DrawSyncTiming::owner = syncOther;
-ulong DrawSyncTiming::calls[14];
-ulong DrawSyncTiming::totalUs[14];
-ulong DrawSyncTiming::maxUs[14];
+DrawSyncSample DrawSyncTiming::samples[syncMetricCount];
 
 /**
  * 早期終了を含め、描画処理の終了時に呼出元を戻す。

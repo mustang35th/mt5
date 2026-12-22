@@ -15,13 +15,12 @@
 #include <Mstng\Draw\Observation\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerLayout.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
 #include <Mstng\Draw\Observation\M5ObservationNavigation.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
-#include <Mstng\Draw\Observation\MarkerPositionCache.mqh>
-#include <Mstng\Draw\Observation\MarkerPriceCache.mqh>
 #include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
@@ -36,7 +35,7 @@ public:
      * 描画先とこのインスタンスが所有する接頭辞を保持する。
      */
     DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix)
-            : markerObjects(true), hover(fromChartId, fromPrefix) {
+            : markerObjects(true), hover(fromChartId, fromPrefix), layout(fromChartId) {
         this.chartId = fromChartId;
         this.prefix = fromPrefix;
         this.selectedTime = 0;
@@ -47,7 +46,6 @@ public:
         this.mouseX = -1;
         this.mouseY = -1;
         this.drawingSucceeded = true;
-        this.markerLayoutComplete = false;
     }
 
     /**
@@ -121,9 +119,7 @@ public:
         this.mouseX = -1;
         this.mouseY = -1;
         this.markerHits.clear();
-        this.markerPositions.clear();
-        this.markerPositionCache.clear();
-        this.markerPriceCache.clear();
+        this.layout.clearLayout();
         this.hourRepresentatives.clear();
         this.invalidateSavedPanel();
     }
@@ -139,20 +135,12 @@ public:
      * 保存内容が同じ定期更新で、選択・ホバー・復旧と座標の再計算がすべて不要な場合だけ表示を保つ。
      */
     bool canKeepMarkers() {
-        if (!this.markerLayoutComplete || !this.drawingSucceeded || this.selectedTime > 0 || this.hoverTime > 0
+        if (!this.drawingSucceeded || this.selectedTime > 0 || this.hoverTime > 0
                 || (this.panel != NULL && (this.panel.isSavedObservationMode() || this.panel.isDrawPending()))) {
             return false;
         }
 
-        if (!this.markerPriceCache.canKeepLows(ChartSymbol(this.chartId), ChartPeriod(this.chartId))) {
-            return false;
-        }
-
-        int width = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
-        int height = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
-
-        return width > 0 && height > 0 && this.markerPositionCache.matchesView(this.chartId, width, height)
-            && !this.checkMarkerObjects();
+        return this.layout.canKeepLayout() && !this.checkMarkerObjects();
     }
 
     /**
@@ -176,7 +164,8 @@ public:
             return false;
         }
 
-        this.prepareMarkerPositions(fromRecords, period, fromTiming);
+        this.layout.prepareMarkerPositions(fromRecords, period, fromTiming,
+            this.chartWidth, this.chartHeight, this.hourRepresentatives);
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
         this.drawPreparedMarkers(fromRecords, period, fromTiming);
 
@@ -346,17 +335,11 @@ private:
     /** 描画済みマーカーの座標・観測添字・検索状態。 */
     MarkerHitIndex markerHits;
 
-    /** 今回の描画要求前に取得した配置座標。表示失敗した要素は当たり判定へ渡さない。 */
-    MarkerHitIndex markerPositions;
-
-    /** 同じ価格系列・表示条件で成功したマーカー座標。 */
-    MarkerPositionCache markerPositionCache;
+    /** 価格取得と画面座標への変換を行う描画候補一覧。 */
+    M5ObservationMarkerLayout layout;
 
     /** 描画と前後移動で共用するH1代表観測一覧。 */
     H1ObservationRepresentativeCache hourRepresentatives;
-
-    /** マーカー配置に使用する価格と再利用状態。 */
-    MarkerPriceCache markerPriceCache;
 
     /** 最後に描画したメインチャートの幅。 */
     int chartWidth;
@@ -372,9 +355,6 @@ private:
 
     /** 今回の描画中にオブジェクト設定が成功している場合true。 */
     bool drawingSucceeded;
-
-    /** 表示対象の価格と変換座標が全件揃い、次回の表示維持を検討できる場合true。 */
-    bool markerLayoutComplete;
 
     /** 今回のマーカー描画に伴ってパネルまたはホバーの反映が必要な場合true。 */
     bool overlayChanged;
@@ -445,12 +425,11 @@ private:
     bool prepareMarkerDraw(const M5ObservationHistoryRecord &fromRecords[],
             ENUM_TIMEFRAMES &fromPeriod, M5ObservationDrawTiming *fromTiming) {
         this.markerHits.reset();
-        this.markerPositions.reset();
+        this.layout.markerPositions.reset();
         this.drawingSucceeded = true;
         ulong phaseStarted = this.readMarkerDimensions(fromTiming);
         if (this.chartWidth <= 0 || this.chartHeight <= 0) {
-            this.markerPositionCache.clear();
-            this.clearMarkerDisplay();
+            this.clearMarkerDisplay(true);
 
             return false;
         }
@@ -490,7 +469,7 @@ private:
      */
     bool prepareMarkerData(const M5ObservationHistoryRecord &fromRecords[], ENUM_TIMEFRAMES &fromPeriod) {
         int recordCount = ArraySize(fromRecords);
-        if (!this.markerHits.reserve(recordCount) || !this.markerPositions.reserve(recordCount)) {
+        if (!this.markerHits.reserve(recordCount) || !this.layout.markerPositions.reserve(recordCount)) {
             return false;
         }
 
@@ -513,52 +492,10 @@ private:
     /**
      * 選択情報は保持したまま、目印とホバーの表示を消去する。
      */
-    void clearMarkerDisplay() {
-        this.markerLayoutComplete = false;
+    void clearMarkerDisplay(const bool fromResetView = false) {
+        this.layout.invalidateLayout(fromResetView);
         this.markerObjects.clear();
         this.clearHover();
-    }
-
-    /**
-     * チャートへの書き込み前に、価格と表示対象の座標をまとめて取得する。
-     */
-    void prepareMarkerPositions(const M5ObservationHistoryRecord &fromRecords[],
-            const ENUM_TIMEFRAMES fromPeriod, M5ObservationDrawTiming *fromTiming) {
-        int recordCount = ArraySize(fromRecords);
-        ulong phaseStarted = GetMicrosecondCount();
-        string symbol = ChartSymbol(this.chartId);
-        bool ratesReady = this.prepareMarkerRates(fromRecords, symbol, fromPeriod);
-        this.markerLayoutComplete = ratesReady;
-        phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerRates, phaseStarted);
-        if (ratesReady) {
-            this.markerPositionCache.prepare(this.chartId, this.chartWidth, this.chartHeight, recordCount,
-                this.markerPriceCache.canReusePositions());
-        } else {
-            this.markerPositionCache.clear();
-        }
-        M5ObservationDrawTiming::record(fromTiming, markerView, phaseStarted);
-
-        if (ratesReady) {
-            // H1だけ代表一覧を経由し、座標キャッシュには常に元の記録添字を渡す。
-            bool hourly = fromPeriod == PERIOD_H1;
-            int targetCount = recordCount;
-            if (hourly) {
-                targetCount = this.hourRepresentatives.getCount();
-            }
-
-            for (int i = 0; i < targetCount; i++) {
-                int markerIndex = i;
-                if (hourly) {
-                    markerIndex = this.hourRepresentatives.getRecordIndex(i);
-                }
-
-                bool positioned = this.prepareMarkerPosition(fromRecords[markerIndex], markerIndex,
-                    this.chartWidth, this.chartHeight, fromPeriod, fromTiming);
-                if (!positioned && fromTiming != NULL) {
-                    fromTiming.countMarker(false);
-                }
-            }
-        }
     }
 
     /**
@@ -570,10 +507,10 @@ private:
         ulong phaseStarted = GetMicrosecondCount();
         this.checkMarkerObjects();
         M5ObservationDrawTiming::record(fromTiming, markerCheck, phaseStarted);
-        for (int i = 0; i < this.markerPositions.getCount(); i++) {
-            int markerIndex = this.markerPositions.getRecordIndex(i);
+        for (int i = 0; i < this.layout.markerPositions.getCount(); i++) {
+            int markerIndex = this.layout.markerPositions.getRecordIndex(i);
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
-                this.markerPositions.getX(i), this.markerPositions.getY(i), fromPeriod, fromTiming);
+                this.layout.markerPositions.getX(i), this.layout.markerPositions.getY(i), fromPeriod, fromTiming);
             if (fromTiming != NULL) {
                 fromTiming.countMarker(visible);
             }
@@ -610,91 +547,6 @@ private:
         // 現在値・DBアラートの更新は各表示元に任せ、前面化と失敗時の再試行は反映する。
         this.overlayChanged = this.panel.isDrawPending();
         this.panel.endDrawBatch();
-    }
-
-    /**
-     * 観測からマーカーの時刻範囲を求め、価格キャッシュを準備する。
-     * H1は観測時刻を時間単位へ揃え、H1系列だけを取得する。
-     */
-    bool prepareMarkerRates(const M5ObservationHistoryRecord &fromRecords[], const string fromSymbol,
-            const ENUM_TIMEFRAMES fromPeriod) {
-        datetime startTime = 0;
-        datetime endTime = 0;
-        for (int i = 0; i < ArraySize(fromRecords); i++) {
-            datetime markerTime = fromRecords[i].barTime;
-            if (markerTime <= 0) {
-                continue;
-            }
-
-            if (fromPeriod == PERIOD_H1) {
-                markerTime = markerTime / 3600 * 3600;
-            }
-            if (startTime == 0 || markerTime < startTime) {
-                startTime = markerTime;
-            }
-            if (markerTime > endTime) {
-                endTime = markerTime;
-            }
-        }
-
-        return this.markerPriceCache.prepare(fromSymbol, fromPeriod, startTime, endTime);
-    }
-
-    /**
-     * 共有したチャート足の安値を画面座標へ変換し、その下へ目印を配置する。
-     * 保存値の価格や波動にはチャートの現在値を混ぜない。
-     */
-    bool prepareMarkerPosition(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
-            const int fromWidth, const int fromHeight, const ENUM_TIMEFRAMES fromPeriod,
-            M5ObservationDrawTiming *fromTiming = NULL) {
-        if (fromRecord.barTime <= 0) {
-            this.markerLayoutComplete = false;
-
-            return false;
-        }
-
-        datetime markerTime = fromRecord.barTime;
-        if (fromPeriod == PERIOD_H1) {
-            markerTime = markerTime / 3600 * 3600;
-        }
-
-        ulong phaseStarted = GetMicrosecondCount();
-        double low = 0.0;
-        if (!this.markerPriceCache.getLow(markerTime, low) || low <= 0.0) {
-            this.markerLayoutComplete = false;
-            M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
-
-            return false;
-        }
-
-        int positionX = 0;
-        int positionY = 0;
-        bool positioned = this.markerPositionCache.get(fromIndex, markerTime, low, positionX, positionY);
-        if (positioned) {
-            if (fromTiming != NULL) {
-                fromTiming.countReusedPosition();
-            }
-        } else {
-            phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
-            positioned = ChartTimePriceToXY(this.chartId, 0, markerTime, low, positionX, positionY);
-            phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerProjection, phaseStarted);
-            if (positioned) {
-                this.markerPositionCache.store(fromIndex, markerTime, low, positionX, positionY);
-            }
-        }
-
-        M5ObservationDrawTiming::record(fromTiming, markerPosition, phaseStarted);
-        if (!positioned || positionX < 5 || positionX >= fromWidth - 6) {
-            if (!positioned) {
-                this.markerLayoutComplete = false;
-            }
-
-            return false;
-        }
-
-        positionY = MathMax(18, MathMin(fromHeight - 24, positionY + 12));
-
-        return this.markerPositions.add(fromIndex, positionX, positionY);
     }
 
     /**

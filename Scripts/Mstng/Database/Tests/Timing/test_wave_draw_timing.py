@@ -268,6 +268,9 @@ public class Fixture {
 
     def test_delayed_draw_recovery_and_supersession(self):
         owner = (DRAW / 'Draw.mqh').read_text(encoding='utf-8-sig')
+        state = csharp_class(DRAW / 'Wave/WaveDrawRecoveryState.mqh', 'WaveDrawRecoveryState')
+        state = state.replace(' : Api', '').replace('WaveRecoveryPhase phase', 'int phase')
+        state = state.replace('public class WaveDrawRecoveryState {', 'public class WaveDrawRecoveryState { const int waveReady=0,waveCheckPending=1,waveRatePending=2;')
         resume = method(owner, 'resumeDrawing').replace('NULL', 'null').replace('DrawSyncScope syncScope(syncWave);', '')
         source = r'''
 using System;
@@ -275,23 +278,25 @@ public class Fixture {
  class ElliotAll { public bool isAnalysisSucceeded=true; }
  class Cache { public int checks; public bool missing; public bool needsRepair(){checks++;return missing;} }
  Cache waveObjectCache=new Cache();
- bool deferSecondary,temporaryCleanupPending,pendingRateDisplay,pendingWaveCheck;
+ bool temporaryCleanupPending;
+ ''' + state + r'''
+ WaveDrawRecoveryState recovery=new WaveDrawRecoveryState();
  ElliotAll elliotAll;int lines,prices;
  void drawRoundLines(){lines++;}void drawTodayRate(){prices++;}
- void prepareRecovery(){''' + method(owner, 'prepareRecovery') + r'''}
+ void prepareRecovery(){recovery.prepare(temporaryCleanupPending);}
  bool resumeDrawing(ElliotAll fromElliotAll){''' + resume + r'''}
  public string Run(){
-  var data=new ElliotAll();deferSecondary=true;temporaryCleanupPending=true;prepareRecovery();
-  if(pendingRateDisplay)throw new Exception("first drawing");
+  var data=new ElliotAll();recovery.setDelayed(true);temporaryCleanupPending=true;prepareRecovery();
+  if(recovery.isPending())throw new Exception("first drawing");
   temporaryCleanupPending=false;prepareRecovery();
   if(resumeDrawing(null)||resumeDrawing(data)||lines!=0||waveObjectCache.checks!=1)throw new Exception("audit");
   if(resumeDrawing(data)||resumeDrawing(data)||lines!=1||prices!=1||elliotAll!=data)throw new Exception("flush once");
   prepareRecovery();prepareRecovery();resumeDrawing(data);
-  if(pendingRateDisplay||waveObjectCache.checks!=1)throw new Exception("consecutive delays");
+  if(recovery.isPending()||waveObjectCache.checks!=1)throw new Exception("consecutive delays");
   prepareRecovery();waveObjectCache.missing=true;
   if(!resumeDrawing(data))throw new Exception("missing object requests full redraw");
-  deferSecondary=false;prepareRecovery();resumeDrawing(data);
-  if(lines!=1||prices!=1||pendingWaveCheck)throw new Exception("new draw cancels pending");
+  recovery.setDelayed(false);prepareRecovery();resumeDrawing(data);
+  if(lines!=1||prices!=1||recovery.hasWaveCheck())throw new Exception("new draw cancels pending");
   return "PASS";
  }
 }'''
@@ -303,10 +308,10 @@ public class Fixture {
         draw = method(owner, 'drawAll')
         waves = method(owner, 'drawWaveObjects')
         self.assertLess(draw.index('this.waveObjectCache.begin()'), draw.index('this.drawWaveObjects('))
-        self.assertEqual(waves.count('this.waveObjectCache.apply(this.pendingWaveCheck)'), 1)
+        self.assertEqual(waves.count('this.waveObjectCache.apply(this.recovery.hasWaveCheck())'), 1)
         order = [waves.index(step) for step in (
             'this.prepareWaveLabels(fromDrawElliot, fromTiming);', 'fromDrawElliot.draw(',
-            'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'if (!this.waveObjectCache.apply(this.pendingWaveCheck))',
+            'drawHorizontalLine.draw(', 'drawFiboExpansion.draw(', 'if (!this.waveObjectCache.apply(this.recovery.hasWaveCheck()))',
             'this.labelFrames.clear()', 'this.logger.error(fromMethod,', 'waveDrawApply')]
         self.assertEqual(order, sorted(order))
         draw = draw.replace('this.drawWaveObjects(', waves)

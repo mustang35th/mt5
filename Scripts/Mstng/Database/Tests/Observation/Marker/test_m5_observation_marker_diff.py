@@ -11,18 +11,19 @@ if TESTS_DIR not in sys.path:
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_elliot_panel import API
 from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
-from Observation.Marker.test_m5_observation_marker_rates import position_syntax, rate_cache_fixture
+from Observation.Marker.test_m5_observation_marker_rates import marker_layout_source, position_syntax, rate_cache_fixture
 from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
 class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
-        methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+        methods = extracted_methods(marker_layout_source(), (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
             "checkMarkerObjects", "canKeepMarkers", "getMarkerColor", "drawMarker", "drawLabel", "clear",
-            "prepareMarkerRates", "prepareMarkerPosition",
+            "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "clearHover"))
+        methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
         methods += extracted_methods((DRAWER.parents[1] / "Panel/Table/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))

@@ -23,6 +23,7 @@
 #include <Mstng\Draw\Wave\ElliotDrawOptions.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelFrameCache.mqh>
 #include <Mstng\Draw\Wave\Label\ElliotWaveLabelTextCache.mqh>
+#include <Mstng\Draw\Wave\WaveDrawRecoveryState.mqh>
 #include <Mstng\Draw\Wave\WaveDrawTiming.mqh>
 #include <Mstng\Draw\Wave\ZigZag\DrawZigZag.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
@@ -50,9 +51,7 @@ public:
     Draw() {
         this.logger.setLevel(LOG_INFO);
         this.temporaryCleanupPending = true;
-        this.deferSecondary = false;
-        this.pendingWaveCheck = false;
-        this.pendingRateDisplay = false;
+        this.recovery.reset();
         this.roundLinesDraw = NULL;
         this.infoRightDistance = DrawZigZagElliotInfoLayout::getMinimumRightDistance();
         this.chartInfo.configure(this.infoRightDistance, this.drawProperties.elliotFontFace);
@@ -124,11 +123,11 @@ public:
         
         this.elliotAll = fromElliotAll;
         
-        this.prepareRecovery();
+        this.recovery.prepare(this.temporaryCleanupPending);
         this.prepareTemporaryObjects(fromOptions.infoVisible);
         WaveDrawTiming::mark(fromTiming, waveDrawCleanup);
         
-        if (!this.pendingRateDisplay) {
+        if (!this.recovery.isPending()) {
             this.drawRoundLines();
         }
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
@@ -148,7 +147,7 @@ public:
             __FUNCTION__
         );
 
-        if (!this.pendingRateDisplay) {
+        if (!this.recovery.isPending()) {
             this.drawTodayRate();
         }
         WaveDrawTiming::mark(fromTiming, waveDrawToday);
@@ -294,9 +293,7 @@ public:
      * 再初期化・終了時に保持中の波動文字・水平線・FEを解放する。
      */
     void clearWaveObjects() {
-        this.deferSecondary = false;
-        this.pendingWaveCheck = false;
-        this.pendingRateDisplay = false;
+        this.recovery.reset();
         this.temporaryCleanupPending = true;
         this.waveObjectCache.clear();
         this.clearLabelPositions();
@@ -323,25 +320,24 @@ public:
      * 遅延からの復帰を伴う分析だけで補助描画の分散を許可する。
      */
     void setRecoveryDrawing(const bool fromDelayed) {
-        this.deferSecondary = fromDelayed;
+        this.recovery.setDelayed(fromDelayed);
     }
 
     /**
      * 待機中に消失確認、次に補助表示を更新する。消失した場合は全体描画へ戻す。
      */
     bool resumeDrawing(ElliotAll *fromElliotAll) {
-        if (!this.pendingRateDisplay || fromElliotAll == NULL || !fromElliotAll.isAnalysisSucceeded) {
+        if (!this.recovery.isPending() || fromElliotAll == NULL || !fromElliotAll.isAnalysisSucceeded) {
             return false;
         }
 
-        if (this.pendingWaveCheck) {
+        if (this.recovery.takeWaveCheck()) {
             DrawSyncScope syncScope(syncWave);
-            this.pendingWaveCheck = false;
 
             return this.waveObjectCache.needsRepair();
         }
 
-        this.pendingRateDisplay = false;
+        this.recovery.complete();
         this.elliotAll = fromElliotAll;
         this.drawRoundLines();
         this.drawTodayRate();
@@ -350,23 +346,8 @@ public:
     }
 
 private:
-    /** 今回の分析がタイマー遅延に伴う場合true。 */
-    bool deferSecondary;
-
-    /** 波動要素の定期照合待ち。 */
-    bool pendingWaveCheck;
-
-    /** ラウンドライン・当日高安の反映待ち。 */
-    bool pendingRateDisplay;
-
-    /**
-     * 初回と前の予約が残る場合は全描画する。連続遅延でも次の分析で最新値に追いつく。
-     */
-    void prepareRecovery() {
-        bool defer = this.deferSecondary && !this.temporaryCleanupPending && !this.pendingRateDisplay;
-        this.pendingWaveCheck = defer;
-        this.pendingRateDisplay = defer;
-    }
+    /** タイマー遅延からの復帰時に保留した描画の進行状態。 */
+    WaveDrawRecoveryState recovery;
 
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
@@ -493,7 +474,7 @@ private:
         drawFiboExpansion.draw(this.elliotAll, GetPointer(this.waveObjectCache));
         WaveDrawTiming::mark(fromTiming, waveDrawFe);
 
-        if (!this.waveObjectCache.apply(this.pendingWaveCheck)) {
+        if (!this.waveObjectCache.apply(this.recovery.hasWaveCheck())) {
             this.labelFrames.clear();
             this.logger.error(fromMethod, "wave object drawing failed; retry on next draw");
         }

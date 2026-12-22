@@ -24,6 +24,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerDisplayPlan.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDiagnostics.mqh>
@@ -405,45 +406,35 @@ private:
         ZigZagElliotProcessingBatch processingBatch(this.chartController);
         fromMeasurement.analysisAttempted = false;
         bool wavesHandled = this.prioritizeBar(fromMeasurement, fromTasks.chartChangeDue);
-        bool deferredWaves = false;
-        bool delayed = this.updateTimingStats.getElapsedSinceTimer(fromMeasurement.entryTick)
-            >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
-        bool deferSaved = this.chartRedrawSchedule.deferSavedDisplay(fromTasks.chartChangeDue,
-            delayed || fromMeasurement.isSlow());
-        fromMeasurement.deferIdle = delayed && deferSaved;
-        bool resumeSaved = this.chartRedrawSchedule.resumeSavedFirst(delayed, fromTasks.chartChangeDue)
-            && this.savedDisplays.hasObservations();
-
-        // 保存アラートが予約済みなら、表示順の復元と保存M5の通常更新を1回にまとめる。
-        bool combineSaved = !deferSaved && !fromTasks.chartChangeDue && !fromMeasurement.analysisAttempted
-            && !this.chartRedrawSchedule.isPending() && this.savedDisplays.hasPendingAlerts()
-            && this.savedDisplays.hasObservations();
-        if (combineSaved) {
+        ElliotTimerDisplayPlan plan;
+        plan.prepare(fromMeasurement, fromTasks.chartChangeDue, this.updateTimingStats,
+            this.chartRedrawSchedule, this.savedDisplays);
+        if (plan.combineSaved) {
             this.savedDisplays.batchMarkerRestore(true);
-        } else if (!deferSaved) {
-            deferredWaves = this.updateTimerDisplays(fromTasks, wavesHandled);
+        } else if (!plan.deferSaved) {
+            plan.deferredWaves = this.updateTimerDisplays(fromTasks, wavesHandled);
         }
 
-        bool deferAuxiliary = resumeSaved || this.chartRedrawSchedule.deferAuxiliary(delayed || fromMeasurement.isSlow());
+        plan.resolveAuxiliary(fromMeasurement, this.chartRedrawSchedule);
         ulong auxiliaryMicroseconds = ZigZagElliotTimerUpdateController::updateTimerAuxiliary(
-            fromMeasurement.entryTick, deferAuxiliary, this.timerMode, this.chartController, this.rankDeltaBand, this.chartRedrawSchedule);
+            fromMeasurement.entryTick, plan.deferAuxiliary, this.timerMode, this.chartController,
+            this.rankDeltaBand, this.chartRedrawSchedule);
         this.eventTiming.markTimer(timerAuxiliary);
 
         if (!fromMeasurement.analysisAttempted) {
             fromMeasurement.analysisAttempted = this.executeTimerAnalysisIfDue(fromMeasurement.entryTick,
-                auxiliaryMicroseconds, deferredWaves);
+                auxiliaryMicroseconds, plan.deferredWaves);
             this.eventTiming.markTimer(timerUpdate);
         }
 
         // 分析と保存アラートのDB読込を同じタイマーに重ねない。
         if (!fromMeasurement.analysisAttempted && this.savedDisplays.flushAlerts(fromMeasurement.entryTick,
-                delayed || resumeSaved || fromTasks.chartChangeDue || this.chartRedrawSchedule.isPending()
-                    || fromMeasurement.isSlow(),
+                plan.isAlertBusy(fromMeasurement, this.chartRedrawSchedule),
                 this.chartController, this.currencyStrengthController, this.elliotPanel)) {
             this.eventTiming.markTimer(timerSavedDisplay);
         }
 
-        if (combineSaved) {
+        if (plan.combineSaved) {
             this.savedDisplays.batchMarkerRestore(false);
             this.updateSavedDisplays();
         }
@@ -455,7 +446,8 @@ private:
 
         ulong endTick = ZigZagElliotTimerUpdateController::completeTimerTiming(fromMeasurement,
             processingBatch, fromDrawBatch, this.eventTiming, this.updateTimingStats, this.chartController);
-        this.timingDiagnostics.recordTimerWindow(this.updateTimingStats.getTimerMilliseconds(), deferSaved, deferAuxiliary);
+        this.timingDiagnostics.recordTimerWindow(this.updateTimingStats.getTimerMilliseconds(),
+            plan.deferSaved, plan.deferAuxiliary);
         this.flushTimerDiagnostics(endTick);
         this.eventTiming.markTimer(timerDiagnostics);
     }

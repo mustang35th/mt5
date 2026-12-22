@@ -1,0 +1,74 @@
+﻿//+------------------------------------------------------------------+
+//|                                       ElliotTimerDisplayPlan.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH
+#define MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH
+
+#include <Mstng\Common\UpdateTimingStats.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotTimerUpdateController.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ZigZagElliotUpdateInterval.mqh>
+
+/**
+ * 通常タイマー1回分の表示判断を保持する。次回への保留状態は再描画予定側で管理する。
+ * 保存表示・補助表示・アラートの直前で、それぞれの時点までの経過時間を使う。
+ */
+struct ElliotTimerDisplayPlan {
+    /** 保存観測を次回に回す場合true。 */
+    bool deferSaved;
+
+    /** 保存アラートと観測の表示順復元をまとめる場合true。 */
+    bool combineSaved;
+
+    /** 画面変更の波動描画を同じ回の分析に任せた場合true。 */
+    bool deferredWaves;
+
+    /** 時間軸・順位帯などを次回に回す場合true。 */
+    bool deferAuxiliary;
+
+    /**
+     * 新規足の優先判定後に、保存観測の処理と待機中の表示更新を決める。
+     */
+    void prepare(ElliotTimerMeasurement &fromMeasurement, const bool fromChartChange,
+            UpdateTimingStats &fromStats, ElliotChartRedrawSchedule &fromSchedule,
+            ZigZagElliotSavedDisplays &fromSaved) {
+        this.deferredWaves = false;
+        this.chartChange = fromChartChange;
+        this.delayed = fromStats.getElapsedSinceTimer(fromMeasurement.entryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
+        this.deferSaved = fromSchedule.deferSavedDisplay(this.chartChange, this.delayed || fromMeasurement.isSlow());
+        fromMeasurement.deferIdle = this.delayed && this.deferSaved;
+        this.resumeSaved = fromSchedule.resumeSavedFirst(this.delayed, this.chartChange) && fromSaved.hasObservations();
+        this.combineSaved = !this.deferSaved && !this.chartChange && !fromMeasurement.analysisAttempted
+            && !fromSchedule.isPending() && fromSaved.hasPendingAlerts() && fromSaved.hasObservations();
+    }
+
+    /**
+     * 保存表示に要した時間を含めて判断する。優先復帰中は通常の保留状態を進めない。
+     */
+    void resolveAuxiliary(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
+        this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(this.delayed || fromMeasurement.isSlow());
+    }
+
+    /**
+     * 分析を試みなかった回だけ、保存アラートの読込負荷を確認する。
+     */
+    bool isAlertBusy(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
+        return this.delayed || this.resumeSaved || this.chartChange || fromSchedule.isPending() || fromMeasurement.isSlow();
+    }
+
+private:
+    /** 前回のタイマー終了から遅延している場合true。 */
+    bool delayed;
+
+    /** 今回、画面変更の再描画が必要な場合true。 */
+    bool chartChange;
+
+    /** 保存観測の表示を補助表示より先に復帰させる場合true。 */
+    bool resumeSaved;
+};
+
+#endif // MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH

@@ -12,7 +12,8 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\DrawProperties.mqh>
+#include <Mstng\Draw\Chart\ElliotFitRangeCalculator.mqh>
+#include <Mstng\Draw\Chart\ElliotFitRateCache.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 
 /**
@@ -259,16 +260,18 @@ public:
      * 価格履歴の再計算後は同じ最新足でも確定足の範囲を取得し直す。
      */
     void invalidateRates() {
-        this.rangeBar = 0;
-        this.leftTime = 0;
+        this.rateCache.invalidateRates();
     }
 
 private:
     /** 処理経過およびエラー出力用ロガー。 */
     Logger logger;
 
-    /** Elliottラベルのフォントおよびピクセル間隔設定。 */
-    DrawProperties drawProperties;
+    /** 確定足の表示範囲。 */
+    ElliotFitRateCache rateCache;
+
+    /** 波動ポイントとラベル余白の計算。 */
+    ElliotFitRangeCalculator rangeCalculator;
 
     /** 操作対象チャートID。 */
     long chartId;
@@ -329,49 +332,6 @@ private:
 
     /** 上下余白の計算に使用した上位時間足数。 */
     int lastLayoutCount;
-
-    /** 確定足の値幅を取得したときの未確定足の開始時刻。 */
-    datetime rangeBar;
-
-    /** 全件取得できた表示範囲の左端時刻。取得不足は0。 */
-    datetime leftTime;
-
-    /** 最新足を含む表示範囲の本数。 */
-    int rangeCount;
-
-    /** 確定足だけの安値。 */
-    double closedLow;
-
-    /** 確定足だけの高値。 */
-    double closedHigh;
-
-    /** 同じ足でも価格履歴を定期確認するための取得時刻。 */
-    ulong rangeTick;
-
-    /**
-     * 現在足で使用する波動ラベルの上位時間足数を取得する。
-     *
-     * 上位3足が存在しない場合は従来の上位2足レイアウトを維持する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @return 描画レイアウトへ使用する上位時間足数
-     */
-    int getLayoutHigherTimeFrameDisplayCount(
-        ElliotAll *fromElliotAll
-    ) {
-        if (this.higherTimeFrameDisplayCount == 3) {
-            Elliot *elliotHigher3 = fromElliotAll.getElliot(
-                fromElliotAll.marketContext.timeFrame,
-                3
-            );
-
-            if (elliotHigher3 != NULL) {
-                return 3;
-            }
-        }
-
-        return 2;
-    }
 
     /**
      * 上下FIT適用前の価格軸設定を保存する。
@@ -473,7 +433,8 @@ private:
         double priceMin = 0;
         double priceMax = 0;
 
-        if (!this.getVisibleRateRange(
+        if (!this.rateCache.getVisibleRateRange(
+                this.logger,
                 fromElliotAll.marketContext,
                 rightVisibleBar,
                 toFirstVisibleBar,
@@ -484,71 +445,24 @@ private:
         }
 
         int layoutHigherTimeFrameDisplayCount =
-            this.getLayoutHigherTimeFrameDisplayCount(fromElliotAll);
+            this.rangeCalculator.getLayoutHigherTimeFrameDisplayCount(fromElliotAll, this.higherTimeFrameDisplayCount);
 
-        this.addVisibleElliotRange(
+        this.rangeCalculator.addVisibleElliotRange(
             fromElliotAll,
             rightVisibleBar,
             toFirstVisibleBar,
             priceMin,
             priceMax,
-            layoutHigherTimeFrameDisplayCount
+            layoutHigherTimeFrameDisplayCount,
+            this.rateCache.getLeftTime()
         );
 
         if (fromCanReuse && this.canReuseFixedRange(priceMin, priceMax, layoutHigherTimeFrameDisplayCount)) {
             return false;
         }
 
-        double fontHeight = (double)this.drawProperties.fontPixelHeight;
-
-        if (fontHeight <= 0) {
-            fontHeight = (double)this.drawProperties.elliotFontSize;
-        }
-
-        double maxFontHeight = fontHeight
-            * (double)(
-                this.drawProperties.elliotFontSize
-                + layoutHigherTimeFrameDisplayCount * 2
-            )
-            / (double)this.drawProperties.elliotFontSize;
-        double labelDistance = (double)this.drawProperties.elliotPixelDistance;
-        double topLevel =
-            (double)(layoutHigherTimeFrameDisplayCount + 1);
-        double bottomLevel = topLevel * 1.5;
-
-        // DrawElliotの上位3足目に追加した間隔を上下余白へ反映する。
-        if (layoutHigherTimeFrameDisplayCount == 3) {
-            topLevel += 0.5;
-            bottomLevel += 1.5;
-        }
-
-        int topPadding = (int)MathCeil(
-            (topLevel * (fontHeight + labelDistance))
-            + (maxFontHeight / 2.0)
-            + labelDistance
-        );
-        int bottomPadding = (int)MathCeil(
-            ((bottomLevel - 1.0) * fontHeight)
-            + (bottomLevel * labelDistance)
-            + (maxFontHeight / 2.0)
-            + labelDistance
-        );
-        int usableHeight = toChartHeight - topPadding - bottomPadding;
-
-        if (usableHeight <= 0 || priceMax <= priceMin) {
-            return false;
-        }
-
-        double pricePerPixel = (priceMax - priceMin) / (double)usableHeight;
-
-        toFixedMax = priceMax + ((double)topPadding * pricePerPixel);
-        toFixedMin = priceMin - ((double)bottomPadding * pricePerPixel);
-
-        if (!MathIsValidNumber(toFixedMin) || !MathIsValidNumber(toFixedMax)) {
-            return false;
-        }
-
-        if (toFixedMax <= toFixedMin) {
+        if (!this.rangeCalculator.addPadding(priceMin, priceMax, layoutHigherTimeFrameDisplayCount,
+                toChartHeight, toFixedMin, toFixedMax)) {
             return false;
         }
 
@@ -575,168 +489,6 @@ private:
         return DrawChartViewCache::getInteger(this.chartId, CHART_SCALEFIX, 0, mode) && mode != 0
             && DrawChartViewCache::getInteger(this.chartId, CHART_SCALEFIX_11, 0, mode) && mode == 0
             && DrawChartViewCache::getInteger(this.chartId, CHART_SCALE_PT_PER_BAR, 0, mode) && mode == 0;
-    }
-
-    /**
-     * 画面内ローソク足の高値・安値を取得する。
-     *
-     * @param fromMarketContext 対象市場コンテキスト
-     * @param fromRightVisibleBar 右端表示バー
-     * @param fromFirstVisibleBar 左端表示バー
-     * @param toPriceMin 最安値
-     * @param toPriceMax 最高値
-     * @return 取得できた場合true
-     */
-    bool getVisibleRateRange(
-            MarketContext &fromMarketContext,
-            int fromRightVisibleBar,
-            int fromFirstVisibleBar,
-            double &toPriceMin,
-            double &toPriceMax
-    ) {
-        int count = fromFirstVisibleBar - fromRightVisibleBar + 1;
-
-        if (count <= 0) {
-            return false;
-        }
-
-        // 画面に最新足がある場合だけ、確定足の範囲を最大60秒間再利用する。
-        ulong now = GetTickCount64();
-        MqlRates rates[];
-        if (fromRightVisibleBar == 0 && this.rangeBar > 0 && count == this.rangeCount
-                && now >= this.rangeTick && now - this.rangeTick < 60000
-                && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-                    0, 1, rates) == 1 && rates[0].time == this.rangeBar && this.validRate(rates[0])) {
-            toPriceMin = MathMin(this.closedLow, rates[0].low);
-            toPriceMax = MathMax(this.closedHigh, rates[0].high);
-
-            return true;
-        }
-
-        this.invalidateRates();
-        int copiedCount = DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-            fromRightVisibleBar, count, rates);
-        if (copiedCount <= 0) {
-            this.logger.error(__FUNCTION__, "CopyRates failed");
-
-            return false;
-        }
-
-        bool isRateFound = false;
-        bool complete = copiedCount == count && fromRightVisibleBar == 0 && count > 1;
-        for (int i = 0; i < copiedCount; i++) {
-            if (!this.validRate(rates[i])) {
-                complete = false;
-                continue;
-            }
-
-            // CopyRatesの物理順は古い足から。最新足を含める直前の範囲を保持する。
-            if (complete && i == copiedCount - 1 && rates[i].time > rates[0].time && rates[0].time > 0) {
-                this.closedLow = toPriceMin;
-                this.closedHigh = toPriceMax;
-                this.rangeBar = rates[i].time;
-                this.leftTime = rates[0].time;
-                this.rangeCount = count;
-                this.rangeTick = now;
-            }
-
-            if (!isRateFound) {
-                toPriceMin = rates[i].low;
-                toPriceMax = rates[i].high;
-                isRateFound = true;
-
-                continue;
-            }
-
-            toPriceMin = MathMin(toPriceMin, rates[i].low);
-            toPriceMax = MathMax(toPriceMax, rates[i].high);
-        }
-
-        return isRateFound;
-    }
-
-    /**
-     * 価格範囲に含められる足か判定する。
-     */
-    bool validRate(const MqlRates &fromRate) {
-        return MathIsValidNumber(fromRate.low) && MathIsValidNumber(fromRate.high)
-            && fromRate.low > 0 && fromRate.high >= fromRate.low;
-    }
-
-    /**
-     * 画面内に描画するElliottポイントを価格範囲へ追加する。
-     *
-     * @param fromElliotAll Elliott分析結果
-     * @param fromRightVisibleBar 右端表示バー
-     * @param fromFirstVisibleBar 左端表示バー
-     * @param toPriceMin 最安値
-     * @param toPriceMax 最高値
-     * @param fromHigherTimeFrameDisplayCount 計算対象の上位時間足数
-     */
-    void addVisibleElliotRange(
-            ElliotAll *fromElliotAll,
-            int fromRightVisibleBar,
-            int fromFirstVisibleBar,
-            double &toPriceMin,
-            double &toPriceMax,
-            int fromHigherTimeFrameDisplayCount
-    ) {
-        for (int i = 0; i <= fromHigherTimeFrameDisplayCount; i++) {
-            Elliot *elliot = NULL;
-
-            if (i == 0) {
-                elliot = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame);
-            } else {
-                elliot = fromElliotAll.getElliot(fromElliotAll.marketContext.timeFrame, i);
-            }
-
-            if (elliot == NULL) {
-                continue;
-            }
-
-            for (int j = 0; j < elliot.waveList.Total(); j++) {
-                Wave *wave = elliot.waveList.At(j);
-
-                if (wave == NULL) {
-                    continue;
-                }
-
-                for (int k = 1; k < wave.zigZagPointList.Total(); k++) {
-                    ZigZagPoint *zigZagPoint = wave.zigZagPointList.At(k);
-
-                    if (zigZagPoint == NULL || zigZagPoint.barTime <= 0) {
-                        continue;
-                    }
-
-                    if (!MathIsValidNumber(zigZagPoint.rate)
-                            || zigZagPoint.rate == EMPTY_VALUE
-                            || zigZagPoint.rate <= 0) {
-                        continue;
-                    }
-
-                    // 範囲を広げない点は、表示中のバーかどうかを調べる必要がない。
-                    if (zigZagPoint.rate >= toPriceMin && zigZagPoint.rate <= toPriceMax) {
-                        continue;
-                    }
-
-                    // 最新足まで全件取得済みなら左端時刻だけで表示範囲を判定できる。
-                    if (this.leftTime > 0 && fromRightVisibleBar == 0) {
-                        if (zigZagPoint.barTime < this.leftTime) {
-                            continue;
-                        }
-                    } else {
-                        int barIndex = DrawSyncTiming::barShift(fromElliotAll.marketContext.symbolName,
-                            fromElliotAll.marketContext.timeFrame, zigZagPoint.barTime, false);
-                        if (barIndex < fromRightVisibleBar || barIndex > fromFirstVisibleBar) {
-                            continue;
-                        }
-                    }
-
-                    toPriceMin = MathMin(toPriceMin, zigZagPoint.rate);
-                    toPriceMax = MathMax(toPriceMax, zigZagPoint.rate);
-                }
-            }
-        }
     }
 
     /**

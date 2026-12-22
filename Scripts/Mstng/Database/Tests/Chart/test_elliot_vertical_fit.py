@@ -32,9 +32,9 @@ def fit_fixture():
 
 class VerticalFitTests(unittest.TestCase):
     def test_visible_rate_cache_rechecks_latest_and_invalidates(self):
-        src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
+        src = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRateCache.mqh').read_text(encoding='utf-8-sig')
         body = method(src, 'getVisibleRateRange').replace("MqlRates rates[];", "var rates=new MqlRates[3];")
-        body = body.replace("DrawSyncTiming::copyRates", "copyRates").replace("this.logger.error(__FUNCTION__,", "error(")
+        body = body.replace("DrawSyncTiming::copyRates", "copyRates").replace("fromLogger.error(__FUNCTION__,", "error(")
         body = body.replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
         source = r'''
 using System;
@@ -78,7 +78,10 @@ public class Fixture {
                                                'ref firstVisibleBar, ref visibleBars, ref chartHeight', 1)
         update = re.sub(r'(?m)^( +)(fixedMin|fixedMax|firstVisibleBar|visibleBars|chartHeight),$', r'\1ref \2,', update)
         update = update.replace("DrawSyncScope syncScope(syncFit);", "")
-        calculate = method(src, 'calculateFixedRange')
+        calculator = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRangeCalculator.mqh').read_text(encoding='utf-8-sig')
+        padding = method(calculator, 'addPadding')
+        calculate = method(src, 'calculateFixedRange').replace('this.rangeCalculator.', 'this.').replace('this.rateCache.', 'this.')
+        calculate = calculate.replace("toChartHeight, toFixedMin, toFixedMax", "toChartHeight, ref toFixedMin, ref toFixedMax")
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
         guard = method(src, 'canReuseFixedRange').replace(', mode)', ', out mode)')
         fixture = r'''
@@ -101,9 +104,13 @@ public class Fixture {
  bool isChartViewChanged(ref int first,ref int visible,ref int height){
   first=99;visible=100;height=800;return changed || height!=lastChartHeight;
  }
- int getLayoutHigherTimeFrameDisplayCount(ElliotAll data){return layout;}
- bool getVisibleRateRange(int market,int right,int first,ref double min,ref double max){min=low;max=high;return true;}
- void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count){max=Math.Max(max,wave);}
+ int logger=0,higherTimeFrameDisplayCount=3;
+ long getLeftTime(){return 0;}
+ bool addPadding(double priceMin,double priceMax,int layoutHigherTimeFrameDisplayCount,
+  int fromChartHeight,ref double toFixedMin,ref double toFixedMax){''' + padding + r'''}
+ int getLayoutHigherTimeFrameDisplayCount(ElliotAll data,int configured){return layout;}
+ bool getVisibleRateRange(int log,int market,int right,int first,ref double min,ref double max){min=low;max=high;return true;}
+ void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){max=Math.Max(max,wave);}
  bool applyFixedRange(double min,double max){sets++;lastPriceMin=min;lastPriceMax=max;return !fail;}
  void saveChartView(ElliotAll data,int first,int visible,int height){lastChartHeight=height;}
  bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}

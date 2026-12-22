@@ -55,16 +55,17 @@ public class Fixture {
 
     def test_synchronous_calls_count_time_and_reset(self):
         src = STATS.with_name('DrawSyncTiming.mqh').read_text(encoding='utf-8-sig')
-        log = method(src, 'takeLog').replace("string names[14] =", "string[] names =").replace("ArraySize(names)", "names.Length")
+        log = method(src, 'takeLog').replace("string names[syncMetricCount] =", "string[] names =").replace("ArraySize(names)", "names.Length")
         source = r'''
 using System;
 public class Fixture {
  static bool enabled;static ulong started,now=10;
+ struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
+ const int syncFindObject=0,syncMetricCount=14;
  static int owner=7;
- static ulong[] calls=new ulong[14],totalUs=new ulong[14],maxUs=new ulong[14];
+ static DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
  static int selectOwner(int fromOwner){''' + method(src.replace('DrawSyncOwner', 'int'), 'selectOwner') + r'''}
  static void addSample(int fromIndex,ulong elapsed){''' + method(src, 'addSample') + r'''}
- static void ArrayInitialize(ulong[] a,int ignored){Array.Clear(a,0,a.Length);}
  static string StringFormat(string fmt,params object[] values){return string.Join(" ",values);}
  static int ObjectFind(long chart,string name){now+=name=="slow"?20UL:1UL;return -1;}
  static int reads;
@@ -80,6 +81,7 @@ public class Fixture {
   string log=takeLog(now);
   if(!log.Contains("ObjectFind 2 21 20") || !log.Contains("Panel 1 1 1")
      || !log.Contains("Statistics 1 20 20") || takeLog(now)!="")throw new Exception("counters");
+  findObject(0,"fast");if(!takeLog(now).Contains("ObjectFind 1 1 1"))throw new Exception("reset window");
   return "PASS";
  }
 }'''
