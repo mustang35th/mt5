@@ -7,6 +7,7 @@
 #ifndef MSTNGH1EA_TRADE_H1EATRADEEXECUTOR_MQH
 #define MSTNGH1EA_TRADE_H1EATRADEEXECUTOR_MQH
 
+#include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
 #include <MstngH1Ea\Trade\H1EaTradePolicy.mqh>
 #include <MstngH1Ea\Trade\H1EaTradeStore.mqh>
@@ -79,11 +80,7 @@ public:
     void prepareEntry(H1EaDecisionEntity &fromDecision, H1EaTradeEntity &fromTrade,
             H1EaTradeEventEntity &fromEvent) {
         EaEntryRequest request;
-        request.side = fromDecision.decision;
-        request.requestedVolume = fromDecision.requestedVolume;
-        request.initialStopLoss = fromDecision.initialStopLoss;
-        request.barTime = fromDecision.h1BarTime;
-        request.maxInitialRiskPips = fromDecision.maxInitialRiskPips;
+        EaEntrySubmission::buildRequest(fromDecision, fromDecision.h1BarTime, request);
 
         EaTradeState commonTrade;
         EaTradeEvent event;

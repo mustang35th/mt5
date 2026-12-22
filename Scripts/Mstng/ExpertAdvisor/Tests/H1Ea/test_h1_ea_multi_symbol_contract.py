@@ -330,7 +330,15 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         body = code_only(method(self.child, "evaluateEntry"))
         chain = ["this.strategy.evaluate(previousCount, snapshot)", "this.entryState.recordCount(",
                  "this.entryState.finalize(barTime)", "this.applyEntrySafety(snapshot, decision)",
-                 "this.persistence.saveEntry(this.run.id, decision, trade, event)", "this.executor.sendEntry(trade, event)"]
+                 "this.executor.prepareEntry(decision, trade, event)",
+                 "EaEntrySubmission::savePrepared(this.run.id, decision, this.persistence,",
+                 "this.executor, trade, event)", "this.logDecision(decision)"]
+        submission = (ROOT / "Include/MstngEaCommon/Runtime/EaEntrySubmission.mqh").read_text(encoding="utf-8-sig")
+        save = code_only(method(submission, "savePrepared"))
+        self.assertRegex(save, r"if\s*\(!fromPersistence\.saveEntry\(fromRunId, fromDecision, fromTrade, fromEvent\)\)"
+                               r"\s*\{\s*return false;\s*\}\s*fromExecutor\.sendEntry\(fromTrade, fromEvent\);")
+        self.assertEqual(save.count(".sendEntry("), 1)
+        self.assertNotIn(".sendEntry(", body)
         self.assertEqual(sorted(body.index(part) for part in chain), [body.index(part) for part in chain])
         self.assertEqual(body.count("this.strategy.evaluate("), 1)
         self.assertIn("if (this.entryState.isFinalized(barTime))", body)

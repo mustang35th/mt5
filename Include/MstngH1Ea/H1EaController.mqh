@@ -9,7 +9,12 @@
 
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
-#include <MstngEaCommon\Runtime\EaVolumeNormalizer.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionAudit.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
+#include <MstngEaCommon\Runtime\EaEntrySafety.mqh>
+#include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
+#include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngH1Ea\Config\H1EaConfig.mqh>
 #include <MstngH1Ea\Runtime\H1EaClock.mqh>
 #include <MstngH1Ea\Runtime\H1EaDecisionBuilder.mqh>
@@ -1245,23 +1250,9 @@ private:
      * 登録前Runの固定設定を作成する。
      */
     void initializeRun() {
-        this.run.reset();
-        this.run.runUid = this.config.runUid;
+        EaRunMapper::initialize(this.run, this.config,
+            H1EaConfig::getProgramVersion(), H1EaConfig::getStrategyVersion());
         this.run.sessionUid = this.config.sessionUid;
-        this.run.sourceMode = this.config.sourceMode;
-        this.run.contextKey = this.config.contextKey;
-        this.run.accountServer = this.config.accountServer;
-        this.run.accountLogin = this.config.accountLogin;
-        this.run.symbolName = this.config.symbolName;
-        this.run.magicNumber = H1EaTextUtil::ticket(this.config.magicNumber);
-        this.run.programVersion = H1EaConfig::getProgramVersion();
-        this.run.strategyVersion = H1EaConfig::getStrategyVersion();
-        this.run.analysisVersion = ZigZagElliotAnalysisProfile::getAnalysisVersion();
-        this.run.analysisInputText = ZigZagElliotAnalysisProfile::createCanonicalText();
-        this.run.analysisInputHash = ZigZagElliotAnalysisProfile::createHash();
-        this.run.configText = this.config.createCanonicalText();
-        this.run.configHash = H1EaTextUtil::hash(this.run.configText);
-        this.run.startedAt = TimeLocal();
     }
 
     /**
@@ -1544,8 +1535,8 @@ private:
             H1EaTradeEventEntity event;
             this.executor.prepareEntry(decision, trade, event);
 
-            if (this.persistence.saveEntry(this.run.id, decision, trade, event)) {
-                this.executor.sendEntry(trade, event);
+            if (EaEntrySubmission::savePrepared(this.run.id, decision, this.persistence,
+                    this.executor, trade, event)) {
                 this.logDecision(decision);
                 return;
             }
@@ -1639,13 +1630,8 @@ private:
      * 分析不能時にも使える未判定行の共通項目を設定する。
      */
     void initializeDecision(H1EaDecisionEntity &fromDecision, const datetime fromBar) {
-        fromDecision.reset();
-        fromDecision.runId = this.run.id;
-        fromDecision.contextKey = this.config.contextKey;
+        EaDecisionMapper::initializeFields(fromDecision, this.run.id, this.config);
         fromDecision.h1BarTime = fromBar;
-        fromDecision.evaluatedServerTime = TimeCurrent();
-        fromDecision.createdAt = TimeLocal();
-        fromDecision.maxInitialRiskPips = this.config.maxInitialStopLossPips;
         fromDecision.h1DirectionAlignmentMode =
             "H1_DIRECTION_ALIGNMENT_"
             + getH1DirectionAlignmentModeText(
@@ -1658,16 +1644,8 @@ private:
      */
     void buildDecision(H1EaStrategySnapshot &fromSnapshot, H1EaDecisionEntity &fromDecision) {
         this.initializeDecision(fromDecision, fromSnapshot.h1BarTime);
-        fromDecision.evaluatedServerTime = fromSnapshot.evaluatedTime;
-        fromDecision.signalReferenceTime = fromSnapshot.signalReferenceTime;
-        fromDecision.signalSide = fromSnapshot.signalSide;
-        fromDecision.reasonCode = fromSnapshot.reasonCode;
-        fromDecision.isJudgeMatched = fromSnapshot.isJudge;
-        fromDecision.signalCount = fromSnapshot.signalCount;
-        fromDecision.isEntryEvaluated = fromSnapshot.isEntryEvaluated;
-        fromDecision.isStrategyEntry = fromSnapshot.isStrategyEntry;
-        fromDecision.isSignalConsumed = fromSnapshot.isSignalConsumed;
-        fromDecision.spreadPips = fromSnapshot.spreadPips;
+        EaDecisionMapper::applySignal(fromDecision, fromSnapshot, this.config, PERIOD_H1, fromDecision.h1BarTime);
+
         fromDecision.mn1Direction = fromSnapshot.mn1Direction;
         fromDecision.w1Direction = fromSnapshot.w1Direction;
         fromDecision.d1Direction = fromSnapshot.d1Direction;
@@ -1687,26 +1665,15 @@ private:
         fromDecision.isEma200ConfirmationPassed = fromSnapshot.isEma200ConfirmationPassed;
         fromDecision.hasEma200ConfirmationDiagnostics = true;
         fromDecision.isH1DirectionAlignmentPassed = fromSnapshot.isH1DirectionAlignmentPassed;
-        if (fromDecision.signalReferenceTime > 0 && fromDecision.signalSide != "") {
-            fromDecision.marketSignalKey = this.config.accountServer + "|" + this.config.symbolName
-                + "|" + IntegerToString(PERIOD_H1) + "|" + IntegerToString(fromDecision.h1BarTime)
-                + "|" + IntegerToString(fromDecision.signalReferenceTime) + "|MTF_3in3|"
-                + fromDecision.signalSide;
-        }
     }
 
     /**
      * 初回消費後にだけ保有制限・DB・ロット・初期SLを確認する。
      */
     void applyEntrySafety(H1EaStrategySnapshot &fromSnapshot, H1EaDecisionEntity &fromDecision) {
-        if (this.auditStateLost) {
-            fromDecision.reasonCode = "AUDIT_STATE_LOST";
-            return;
-        }
-
-        if (this.leaseLost || !this.databaseReady || ArraySize(this.decisionQueue) > 0
-                || !this.executorInitialized || this.executor.hasUnsavedEvents()) {
-            fromDecision.reasonCode = "DB_UNAVAILABLE";
+        bool storageReady = !this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0
+            && this.executorInitialized;
+        if (!EaEntrySafety::checkStorage(this.executor, fromDecision, this.auditStateLost, storageReady)) {
             return;
         }
 
@@ -1715,23 +1682,8 @@ private:
             return;
         }
 
-        string reason = "";
-        if (!this.executor.canEnter(fromSnapshot.h1BarTime, reason)) {
-            fromDecision.reasonCode = reason;
-            return;
-        }
-
-        double volume = 0.0;
-        if (!EaVolumeNormalizer::normalize(this.config.symbolName, this.config.lotSize, volume)) {
-            fromDecision.reasonCode = "INVALID_VOLUME";
-            return;
-        }
-
-        fromDecision.requestedVolume = volume;
-
         MqlTick marketTick;
-        if (!SymbolInfoTick(this.config.symbolName, marketTick)) {
-            fromDecision.reasonCode = "PRICE_UNAVAILABLE";
+        if (!EaEntrySafety::prepareOrder(this.config, this.executor, fromSnapshot.h1BarTime, fromDecision, marketTick)) {
             return;
         }
 
@@ -1743,15 +1695,7 @@ private:
             SymbolInfoInteger(this.config.symbolName, SYMBOL_TRADE_STOPS_LEVEL),
             this.config.maxInitialStopLossPips, stopLoss);
 
-        fromDecision.initialStopLoss = stopLoss.stopLoss;
-        fromDecision.initialRiskPips = stopLoss.riskPips;
-        if (!stopLoss.isAccepted) {
-            fromDecision.reasonCode = stopLoss.reasonCode;
-            return;
-        }
-
-        fromDecision.decision = fromSnapshot.signalSide;
-        fromDecision.reasonCode = "ENTRY_ACCEPTED";
+        EaEntrySafety::applyResult(fromDecision, fromSnapshot.signalSide, stopLoss);
     }
 
     /**
@@ -1763,15 +1707,13 @@ private:
             this.auditStateLost = true;
         }
 
-        int queueSize = ArraySize(this.decisionQueue);
-        if (queueSize >= 256 || ArrayResize(this.decisionQueue, queueSize + 1) != queueSize + 1) {
+        if (!EaDecisionQueue::append(this.decisionQueue, fromDecision)) {
             this.auditStateLost = true;
             this.logger.error("H1EaController.enqueueDecision", "AUDIT_STATE_LOST QUEUE_OVERFLOW H1="
                 + IntegerToString(fromDecision.h1BarTime) + " hash=" + fromDecision.snapshotHash);
             return;
         }
 
-        this.decisionQueue[queueSize] = fromDecision;
         this.logDecision(fromDecision);
     }
 
@@ -1783,19 +1725,9 @@ private:
             return;
         }
 
-        while (ArraySize(this.decisionQueue) > 0) {
-            if (!this.persistence.saveDecision(this.run.id, this.decisionQueue[0])) {
-                this.databaseReady = false;
-                this.logger.error("H1EaController.flushDecisions", this.persistence.getLastError());
-                return;
-            }
-
-            int queueSize = ArraySize(this.decisionQueue);
-            for (int i = 1; i < queueSize; i++) {
-                this.decisionQueue[i - 1] = this.decisionQueue[i];
-            }
-
-            ArrayResize(this.decisionQueue, queueSize - 1);
+        if (!EaDecisionQueue::flush(this.decisionQueue, this.run.id, this.persistence)) {
+            this.databaseReady = false;
+            this.logger.error("H1EaController.flushDecisions", this.persistence.getLastError());
         }
     }
 
@@ -1803,11 +1735,8 @@ private:
      * DB停止中にも最初に確定した判定と識別値を残す。
      */
     void logDecision(H1EaDecisionEntity &fromDecision) {
-        this.logger.info("H1EaController.evaluateEntry", "H1=" + IntegerToString(fromDecision.h1BarTime)
-            + " ref=" + IntegerToString(fromDecision.signalReferenceTime)
-            + " side=" + fromDecision.signalSide + " count=" + IntegerToString(fromDecision.signalCount)
-            + " decision=" + fromDecision.decision + " reason=" + fromDecision.reasonCode
-            + " hash=" + fromDecision.snapshotHash);
+        this.logger.info("H1EaController.evaluateEntry",
+            EaDecisionAudit::formatBarLog("H1", fromDecision.h1BarTime, fromDecision));
     }
 };
 

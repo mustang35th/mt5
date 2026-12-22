@@ -149,7 +149,8 @@ class TesterWarmupWiringTests(unittest.TestCase):
         for operation in (
             "this.entryState.observe(", "this.entryState.recordCount(",
             "this.entryState.finalize(", "this.strategy.evaluate(",
-            "this.buildDecision(", "this.enqueueDecision(", "this.persistence.saveEntry(",
+            "this.buildDecision(", "this.enqueueDecision(", "this.executor.prepareEntry(",
+            "EaEntrySubmission::savePrepared(",
         ):
             self.assertGreater(body.index(operation), end, operation)
 
@@ -163,6 +164,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         for forbidden in (
             "entryState", "strategy.evaluate", "persistence.", "executor.",
             "buildDecision", "initializeDecision", "enqueueDecision", "flushDecisions", "strategy.analyze",
+            "EaEntrySubmission::", "EaEntrySafety::",
         ):
             self.assertNotIn(forbidden, body)
 
@@ -352,8 +354,12 @@ class TesterWarmupWiringTests(unittest.TestCase):
         )
         self.assertLess(body.index("TESTER_EVALUATION_TRIGGER="), body.index("TESTER_TRADE_START_TIME="))
         run = code_only(method(self.controller, "initializeRun"))
-        self.assertIn("this.run.configText = this.config.createCanonicalText();", run)
-        self.assertIn("this.run.configHash = H1EaTextUtil::hash(this.run.configText);", run)
+        self.assertIn("EaRunMapper::initialize(this.run, this.config,", run)
+        self.assertIn("H1EaConfig::getProgramVersion(), H1EaConfig::getStrategyVersion()", run)
+        mapper = (ROOT / "Include/MstngEaCommon/Runtime/EaRunMapper.mqh").read_text(encoding="utf-8-sig")
+        shared = code_only(method(mapper, "initialize"))
+        self.assertIn("fromRun.configText = fromConfig.createCanonicalText();", shared)
+        self.assertIn("fromRun.configHash = EaTextUtil::hash(fromRun.configText);", shared)
 
     def test_history_wait_uses_info_and_hourly_daily_suppression(self):
         source = method(self.controller, "logAnalysisWait")
@@ -550,12 +556,16 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
     def test_h1_entry_and_restoration_keep_bidirectional_state_mapping(self):
         prepare = code_only(method(self.wrapper, "prepareEntry"))
         common_call = prepare.index("EaTradeExecutor::prepareEntry(request, commonTrade, event);")
+        self.assertLess(prepare.index("EaEntrySubmission::buildRequest(fromDecision, fromDecision.h1BarTime, request);"),
+                        common_call)
+        submission = (ROOT / "Include/MstngEaCommon/Runtime/EaEntrySubmission.mqh").read_text(encoding="utf-8-sig")
+        request = code_only(method(submission, "buildRequest"))
         for field, source in (
             ("side", "decision"), ("requestedVolume", "requestedVolume"),
-            ("initialStopLoss", "initialStopLoss"), ("barTime", "h1BarTime"),
-            ("maxInitialRiskPips", "maxInitialRiskPips"),
+            ("initialStopLoss", "initialStopLoss"), ("maxInitialRiskPips", "maxInitialRiskPips"),
         ):
-            self.assertLess(prepare.index(f"request.{field} = fromDecision.{source};"), common_call)
+            self.assertIn(f"fromRequest.{field} = fromDecision.{source};", request)
+        self.assertIn("fromRequest.barTime = fromBar;", request)
         for mapping in ("H1EaTradeStateMapper::toH1(commonTrade, fromTrade);",
                         "H1EaTradeStateMapper::toH1(event, fromEvent);"):
             self.assertGreater(prepare.index(mapping), common_call)

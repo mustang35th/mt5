@@ -1,0 +1,120 @@
+"""Exercise shared M5/M15/H1 decision records and FIFO with simulated clocks and storage."""
+
+from pathlib import Path
+import sys
+import unittest
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Shared.test_ea_runtime import ROOT, method, run_csharp, runtime
+
+
+class EaDecisionTest(unittest.TestCase):
+    def test_period_specific_audit_and_skip_order(self):
+        for period in ("M5", "M15", "H1"):
+            with self.subTest(period=period):
+                name = period + "EaController"
+                path = ROOT / "Include" / ("Mstng" + period + "Ea") / (name + ".mqh")
+                controller = path.read_text(encoding="utf-8-sig")
+                build = method(controller, "evaluateEntry")
+                self.assertIn(f'"{period}_EA_DECISION_V1"', method(runtime("DecisionBuilder", period), "seal"))
+                if period == "H1":
+                    self.assertIn("EaDecisionMapper::initializeFields(", method(controller, "initializeDecision"))
+                    self.assertIn("fromDecision.h1BarTime = fromBar;", method(controller, "initializeDecision"))
+                    self.assertIn("EaDecisionMapper::applySignal(fromDecision, fromSnapshot, this.config, PERIOD_H1, fromDecision.h1BarTime)",
+                                  method(controller, "buildDecision"))
+                    self.assertIn('EaDecisionAudit::formatBarLog("H1", fromDecision.h1BarTime, fromDecision)',
+                                  method(controller, "logDecision"))
+                else:
+                    self.assertIn(f"EaDecisionMapper::build(decision, snapshot, this.run.id, this.config, PERIOD_{period})", build)
+                    self.assertIn(f'EaDecisionAudit::formatLog("{period}", fromDecision)', method(controller, "logDecision"))
+                enqueue = method(controller, "enqueueDecision")
+                self.assertLess(enqueue.index('fromDecision.decision = "SKIP"'), enqueue.index("::seal("))
+                self.assertLess(enqueue.index("::seal("), enqueue.index("EaDecisionQueue::append("))
+                self.assertIn("AUDIT_STATE_LOST QUEUE_OVERFLOW", enqueue)
+                flush = method(controller, "flushDecisions")
+                self.assertLess(flush.index("!this.databaseReady || this.leaseLost || this.run.id <= 0"),
+                                flush.index("EaDecisionQueue::flush("))
+                self.assertIn("this.databaseReady = false;", flush)
+
+    def test_signal_key_and_log(self):
+        mapper = runtime("DecisionMapper")
+        fixture = r'''
+public class Record {
+    public long runId, barTime, evaluatedServerTime, createdAt, signalReferenceTime, signalCount;
+    public long evaluatedTime = 35;
+    public string contextKey = "ctx", accountServer = "srv", symbolName = "USDJPY";
+    public string signalSide, reasonCode, marketSignalKey, decision = "SKIP", snapshotHash = "abc";
+    public bool isJudge, isJudgeMatched, isEntryEvaluated, isStrategyEntry, isSignalConsumed;
+    public double spreadPips, maxInitialRiskPips, maxInitialStopLossPips = 10;
+    void reset() { marketSignalKey = ""; }
+    long TimeCurrent() { return 40; }
+    long TimeLocal() { return 50; }
+    string IntegerToString(long value) { return value.ToString(); }
+    void initializeFields(Record fromDecision, long fromRunId, Record fromConfig) {
+''' + method(mapper, "initializeFields") + r'''}
+    void applySignal(Record fromDecision, Record fromSnapshot, Record fromConfig, int fromPeriod, long fromBar) {
+''' + method(mapper, "applySignal") + r'''}
+    void initialize(Record fromDecision, long fromBar, long fromRunId, Record fromConfig) {
+''' + method(mapper, "initialize") + r'''}
+    void build(Record fromDecision, Record fromSnapshot, long fromRunId, Record fromConfig, int fromPeriod) {
+''' + method(mapper, "build") + r'''}
+    string formatBarLog(string fromPeriodLabel, long fromBar, Record fromDecision) {
+''' + method(runtime("DecisionAudit"), "formatBarLog") + r'''}
+    string log(string fromPeriodLabel, Record fromDecision) {
+''' + method(runtime("DecisionAudit"), "formatLog") + r'''}
+    public void Run(int period) {
+        if (period==16385) {
+            var hourly = new Record { signalReferenceTime=20, signalSide="SELL", signalCount=1, reasonCode="WAIT" };
+            initializeFields(this, 7, new Record());
+            applySignal(this, hourly, new Record(), period, 3600);
+            if (marketSignalKey!="srv|USDJPY|16385|3600|20|MTF_3in3|SELL" ||
+                formatBarLog("H1", 3600, this)!="H1=3600 ref=20 side=SELL count=1 decision=SKIP reason=WAIT hash=abc")
+                throw new System.Exception("H1 bar mapping");
+            return;
+        }
+        var signal = new Record { barTime=30, signalReferenceTime=20, signalSide="BUY", signalCount=1,
+                                  reasonCode="DB_UNAVAILABLE", isJudge=true, isSignalConsumed=true };
+        build(this, signal, 7, new Record(), period);
+        if (marketSignalKey != "srv|USDJPY|" + period + "|30|20|MTF_3in3|BUY" || !isSignalConsumed ||
+            !isJudgeMatched || runId != 7 || evaluatedServerTime != 35 || createdAt != 50 || maxInitialRiskPips != 10)
+            throw new System.Exception("decision mapping");
+        if (log("M" + period, this) != "M" + period + "=30 ref=20 side=BUY count=1 decision=SKIP reason=DB_UNAVAILABLE hash=abc")
+            throw new System.Exception("audit log");
+        signal.signalReferenceTime = 0;
+        build(this, signal, 7, new Record(), period);
+        if (marketSignalKey != "") throw new System.Exception("stale key");
+    }
+}'''
+        run_csharp(fixture, "5,15,16385 | ForEach-Object { (New-Object Record).Run($_) }")
+
+    def test_queue_capacity_and_partial_retry(self):
+        queue = runtime("DecisionQueue")
+        fixture = r'''
+using System;
+public class Store {
+    int saved;
+    bool fail = true;
+    int ArraySize(int[] values) { return values.Length; }
+    int ArrayResize(ref int[] values, int size) { Array.Resize(ref values, size); return values.Length; }
+    bool saveDecision(long runId, int value) {
+        if (runId != 7 || value != saved) throw new Exception("out of order or duplicated");
+        if (fail && value == 2) return false;
+        saved++;
+        return true;
+    }
+    bool append(ref int[] fromQueue, int fromDecision) {
+''' + method(queue, "append").replace("ArrayResize(", "ArrayResize(ref ") + r'''}
+    bool flush(ref int[] fromQueue, long fromRunId, Store fromPersistence) {
+''' + method(queue, "flush").replace("ArrayResize(", "ArrayResize(ref ") + r'''}
+    public void Run() {
+        int[] items = new int[0];
+        for (int i=0; i<256; i++) if (!append(ref items, i)) throw new Exception("early overflow");
+        if (append(ref items, 256) || items.Length != 256) throw new Exception("overflow");
+        if (flush(ref items, 7, this) || items.Length != 254 || items[0] != 2) throw new Exception("lost retry");
+        fail = false;
+        if (!flush(ref items, 7, this) || items.Length != 0 || saved != 256) throw new Exception("retry");
+    }
+}'''
+        run_csharp(fixture, "(New-Object Store).Run()")

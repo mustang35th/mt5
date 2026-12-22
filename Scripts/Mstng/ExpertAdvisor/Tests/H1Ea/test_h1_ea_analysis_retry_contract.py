@@ -128,11 +128,11 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         body = code_only(source)
         for operation in ("this.strategy.evaluate(", "this.buildDecision(",
                           "this.entryState.recordCount(", "this.entryState.finalize(",
-                          "this.persistence.saveEntry(", "this.executor.sendEntry("):
+                          "this.executor.prepareEntry(", "EaEntrySubmission::savePrepared("):
             with self.subTest(operation=operation):
                 self.assertNotIn(operation, code_only(failure))
                 self.assertGreater(body.index(operation), failure_end)
-        for forbidden in ("enqueueDecision", "flushDecisions", "observe(", "OrderSend("):
+        for forbidden in ("enqueueDecision", "flushDecisions", "observe(", "OrderSend(", ".saveEntry(", ".sendEntry("):
             self.assertNotIn(forbidden, code_only(failure))
         self.assertTrue(compact(failure).endswith("this.logAnalysisWait(barTime);return;"))
 

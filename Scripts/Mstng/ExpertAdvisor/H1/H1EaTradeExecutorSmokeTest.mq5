@@ -6,6 +6,7 @@
 
 #property strict
 
+#include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 #include <MstngH1Ea\Trade\H1EaTradeExecutor.mqh>
 
 /** 検証失敗件数。 */

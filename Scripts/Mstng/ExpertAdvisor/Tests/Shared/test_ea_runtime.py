@@ -26,7 +26,21 @@ class EaRuntimeTest(unittest.TestCase):
                 logger = method(runtime("OperationLogger", period), "initialize")
                 self.assertIn(f'this.initializeFor("{ea}", PERIOD_{period}, fromSymbol, fromMagic, fromRunUid)', logger)
                 controller = (ROOT / "Include" / ("Mstng" + ea) / (ea + "Controller.mqh")).read_text(encoding="utf-8-sig")
-                self.assertIn("EaVolumeNormalizer::normalize(this.config.symbolName, this.config.lotSize, volume)", controller)
+                safety = runtime("EntrySafety")
+                self.assertIn("EaVolumeNormalizer::normalize(fromConfig.symbolName, fromConfig.lotSize, volume)",
+                              method(safety, "prepareOrder"))
+                if period == "H1":
+                    entry = method(controller, "applyEntrySafety")
+                    self.assertIn("&& this.executorInitialized;", entry)
+                    checks = ["EaEntrySafety::checkStorage(", "iTime(this.config.symbolName, PERIOD_H1, 0)",
+                              'fromDecision.reasonCode = "ANALYSIS_BAR_CHANGED"', "EaEntrySafety::prepareOrder(",
+                              "initialStopLossDecision.evaluate(fromSnapshot.isBuy, fromSnapshot.signalReferencePrice,",
+                              "fromSnapshot.signalReferenceIsHigh, marketTick.bid, marketTick.ask,",
+                              "EaEntrySafety::applyResult("]
+                    offsets = [entry.index(step) for step in checks]
+                    self.assertEqual(offsets, sorted(offsets))
+                else:
+                    self.assertIn("EaEntrySafety::apply(this.config, this.executor, snapshot, decision,", controller)
                 if period == "M15":
                     self.assertIn("this.eventTimer.startNormal()", method(controller, "startTimer"))
                     self.assertIn("!this.eventTimer.isNormalReady()", method(controller, "evaluateEntry"))

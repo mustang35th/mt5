@@ -1,5 +1,4 @@
 """Exercise the M5 H1 snapshot writer with a C# adapter and the production SQLite schema."""
-import json
 from pathlib import Path
 import re
 import sqlite3
@@ -9,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
 from Common.test_m5_observation_history_reader import method, run_csharp
+from Storage.test_intraday_ea_persistence import schema_sql
 
 EA = ROOT / "Include/MstngM5Ea"
 STRATEGY = (EA / "Strategy/M5EaStrategyDecision.mqh").read_text(encoding="utf-8-sig")
@@ -76,14 +76,15 @@ class M5EaH1SnapshotTests(unittest.TestCase):
         self.assertIn("judgment.getElliot(PERIOD_H1)", evaluate)
         self.assertLess(evaluate.index("this.appendH1Snapshot("), evaluate.index("delete strategy;"))
         builder = (EA / "Runtime/M5EaDecisionBuilder.mqh").read_text(encoding="utf-8-sig")
-        self.assertIn('appendField(text, "strategy_snapshot", fromDiagnostics)', method(builder, "seal"))
+        self.assertIn('EaDecisionAudit::seal(fromDecision, "M5_EA_DECISION_V1", fromDigits, fromDiagnostics)',
+                      method(builder, "seal"))
+        audit = (ROOT / "Include/MstngEaCommon/Runtime/EaDecisionAudit.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn('appendField(text, "strategy_snapshot", fromDiagnostics)', method(audit, "seal"))
 
     def test_saved_pips_and_missing_values(self):
-        dao = (EA / "Persistence/M5EaDecisionDao.mqh").read_text(encoding="utf-8-sig")
-        literals = re.findall(r'sql\s*(?:=|\+=)\s*("(?:[^"\\]|\\.)*")', method(dao, "createSql"))
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
-        db.execute("".join(json.loads(value) for value in literals))
+        db.execute(schema_sql("M5", "DecisionDao")[0])
         for index, record in enumerate(snapshots()):
             data = record.split("=", 1)[1]
             self.assertTrue(record.startswith(f"M5_EA_DECISION_V1|strategy_snapshot#{len(data.encode())}="))

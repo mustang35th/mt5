@@ -8,11 +8,15 @@
 #define MSTNGM15EA_CONTROLLER_MQH
 
 #include <MstngEaCommon\Runtime\EaClock.mqh>
-#include <MstngEaCommon\Runtime\EaEntryState.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionAudit.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
+#include <MstngEaCommon\Runtime\EaEntryController.mqh>
+#include <MstngEaCommon\Runtime\EaEntrySafety.mqh>
+#include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
-#include <MstngEaCommon\Runtime\EaInitialStopLossDecision.mqh>
+#include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
-#include <MstngEaCommon\Runtime\EaVolumeNormalizer.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>
 #include <MstngM15Ea\Runtime\M15EaDecisionBuilder.mqh>
@@ -34,7 +38,6 @@ public:
         this.initializationAttempted = false;
         this.started = false;
         this.databaseReady = false;
-        this.countsRestored = false;
         this.executorInitialized = false;
         this.auditStateLost = false;
         this.leaseLost = false;
@@ -43,10 +46,6 @@ public:
         this.nextEntryTick = 0;
         this.lastTrailObservedBar = 0;
         this.lastWarmupBar = 0;
-        this.analysisRetryBar = 0;
-        this.nextAnalysisRetryTime = 0;
-        this.lastAnalysisErrorBar = 0;
-        this.lastAnalysisError = "";
     }
 
     /**
@@ -85,7 +84,8 @@ public:
 
         this.lockAcquiredAt = TimeLocal();
 
-        this.initializeRun();
+        EaRunMapper::initialize(this.run, this.config,
+            M15EaConfig::getProgramVersion(), M15EaConfig::getStrategyVersion());
         if (StringLen(this.run.configHash) != 64 || StringLen(this.run.analysisInputHash) != 64) {
             this.logger.error("M15EaController.initialize", "CONFIG_HASH_UNAVAILABLE");
             this.strategy.destroy();
@@ -242,9 +242,6 @@ private:
     /** DBとRunが使用可能な場合true。 */
     bool databaseReady;
 
-    /** 起動時の回数と判定済みバーの復元完了状態。 */
-    bool countsRestored;
-
     /** 共通実行部の接続完了状態。 */
     bool executorInitialized;
 
@@ -268,18 +265,6 @@ private:
 
     /** 売買開始前に履歴を確認したM15バー。 */
     datetime lastWarmupBar;
-
-    /** Testerで分析を再試行するバー。 */
-    datetime analysisRetryBar;
-
-    /** Tester分析の最短再試行時刻。 */
-    datetime nextAnalysisRetryTime;
-
-    /** 重複分析エラーログを抑制するバー。 */
-    datetime lastAnalysisErrorBar;
-
-    /** 最後の分析エラー。 */
-    string lastAnalysisError;
 
     /** M15専用の設定。 */
     M15EaConfig config;
@@ -305,33 +290,11 @@ private:
     /** M15固有のトレイル・理由・識別子。 */
     M15EaTradePolicy tradePolicy;
 
-    /** 回数とEntryバーの共通管理。 */
-    EaEntryState entryState;
+    /** バーごとの分析・再試行・判定回数の管理。 */
+    EaEntryController<M15EaDecisionEntity> entryController;
 
     /** 確定したSKIPの保存待ち。遅延発注に使わない。 */
     M15EaDecisionEntity decisionQueue[];
-
-    /**
-     * Runへ実行設定と分析設定の正本を保存する。
-     */
-    void initializeRun() {
-        this.run.reset();
-        this.run.runUid = this.config.runUid;
-        this.run.sourceMode = this.config.sourceMode;
-        this.run.contextKey = this.config.contextKey;
-        this.run.accountServer = this.config.accountServer;
-        this.run.accountLogin = this.config.accountLogin;
-        this.run.symbolName = this.config.symbolName;
-        this.run.magicNumber = EaTextUtil::ticket(this.config.magicNumber);
-        this.run.programVersion = M15EaConfig::getProgramVersion();
-        this.run.strategyVersion = M15EaConfig::getStrategyVersion();
-        this.run.analysisVersion = ZigZagElliotAnalysisProfile::getAnalysisVersion();
-        this.run.analysisInputText = ZigZagElliotAnalysisProfile::createCanonicalText();
-        this.run.analysisInputHash = ZigZagElliotAnalysisProfile::createHash();
-        this.run.configText = this.config.createCanonicalText();
-        this.run.configHash = EaTextUtil::hash(this.run.configText);
-        this.run.startedAt = TimeLocal();
-    }
 
     /**
      * 初回だけ回数・判定バー・取引を復元し、再接続でも再送しない。
@@ -365,35 +328,8 @@ private:
             return false;
         }
 
-        if (!this.countsRestored) {
-            long referenceTimes[];
-            string sides[];
-            int counts[];
-            bool hasGap = false;
-            if (!this.persistence.loadSignalCounts(this.config.contextKey, referenceTimes, sides, counts)
-                    || !this.entryState.restore(referenceTimes, sides, counts)
-                    || !this.persistence.hasAuditGap(this.config.contextKey, hasGap)) {
-                return false;
-            }
-
-            this.auditStateLost = hasGap;
-
-            datetime currentBar = iTime(this.config.symbolName, PERIOD_M15, 0);
-            if (currentBar <= 0) {
-                return false;
-            }
-
-            M15EaDecisionEntity savedDecision;
-            bool found = false;
-            if (!this.persistence.loadDecision(this.config.contextKey, currentBar, savedDecision, found)
-                    || currentBar != iTime(this.config.symbolName, PERIOD_M15, 0)) {
-                return false;
-            }
-
-            if (found) {
-                this.entryState.finalize(currentBar);
-            }
-            this.countsRestored = true;
+        if (!this.entryController.restore(this.persistence, this.config, PERIOD_M15, this.auditStateLost)) {
+            return false;
         }
 
         if (!this.executorInitialized) {
@@ -516,7 +452,7 @@ private:
             return;
         }
 
-        if (!this.eventTimer.isNormalReady() || !this.countsRestored
+        if (!this.eventTimer.isNormalReady() || !this.entryController.isRestored()
                 || !this.executorInitialized || this.run.id <= 0) {
             return;
         }
@@ -526,61 +462,34 @@ private:
             return;
         }
 
-        datetime expiredBar = this.entryState.observe(barTime);
+        datetime expiredBar = this.entryController.observe(barTime);
         if (expiredBar > 0) {
             M15EaDecisionEntity unavailable;
-            this.initializeDecision(unavailable, expiredBar);
+            EaDecisionMapper::initialize(unavailable, expiredBar, this.run.id, this.config);
             unavailable.reasonCode = "ANALYSIS_UNAVAILABLE";
             this.enqueueDecision(unavailable, "");
             this.flushDecisions();
         }
 
-        if (this.entryState.isFinalized(barTime)
-                || (this.config.isTester && this.analysisRetryBar == barTime
-                    && TimeCurrent() < this.nextAnalysisRetryTime)) {
-            return;
-        }
-
-        this.analysisRetryBar = 0;
-        this.nextAnalysisRetryTime = 0;
-
         M15EaStrategySnapshot snapshot;
-        if (!this.strategy.analyze(snapshot)) {
-            if (this.config.isTester) {
-                this.analysisRetryBar = barTime;
-                this.nextAnalysisRetryTime = TimeCurrent() + 1;
+        bool waiting = false;
+        if (!this.entryController.evaluate(barTime, this.config.isTester, this.strategy,
+                this.executor, snapshot, waiting)) {
+            if (waiting) {
+                this.logAnalysisWait(barTime);
             }
-            this.logAnalysisWait(barTime);
-            return;
-        }
 
-        if (snapshot.barTime != barTime || !this.executor.hasCurrentEntryQuote(barTime)) {
-            return;
-        }
-
-        this.lastAnalysisError = "";
-        int previousCount = this.entryState.getCount(snapshot.signalReferenceTime, snapshot.signalSide);
-        if (!this.strategy.evaluate(previousCount, snapshot)) {
-            this.logAnalysisWait(barTime);
-            return;
-        }
-
-        // 方向補正の再分析中にバーや気配が変わった場合も、保存回数を消費しない。
-        if (snapshot.barTime != barTime || !this.executor.hasCurrentEntryQuote(barTime)) {
             return;
         }
 
         M15EaDecisionEntity decision;
-        this.buildDecision(snapshot, decision);
-        if (decision.isJudgeMatched && !this.entryState.recordCount(
-                decision.signalReferenceTime, decision.signalSide, decision.signalCount)) {
-            this.auditStateLost = true;
-            decision.reasonCode = "AUDIT_STATE_LOST";
-        }
-        this.entryState.finalize(barTime);
+        EaDecisionMapper::build(decision, snapshot, this.run.id, this.config, PERIOD_M15);
+        this.entryController.finalize(barTime, decision, this.auditStateLost);
 
         if (decision.isStrategyEntry) {
-            this.applyEntrySafety(snapshot, decision);
+            bool storageReady = !this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0;
+            EaEntrySafety::apply(this.config, this.executor, snapshot, decision,
+                this.auditStateLost, storageReady, 10.0);
         }
 
         if (!M15EaDecisionBuilder::seal(decision, this.config.digits, snapshot.analysisSnapshotText)) {
@@ -591,19 +500,7 @@ private:
         }
 
         if (decision.decision != "SKIP") {
-            EaEntryRequest request;
-            request.side = decision.decision;
-            request.requestedVolume = decision.requestedVolume;
-            request.initialStopLoss = decision.initialStopLoss;
-            request.barTime = decision.barTime;
-            request.maxInitialRiskPips = decision.maxInitialRiskPips;
-
-            EaTradeState trade;
-            EaTradeEvent event;
-            this.executor.prepareEntry(request, trade, event);
-
-            if (this.persistence.saveEntry(this.run.id, decision, trade, event)) {
-                this.executor.sendEntry(trade, event);
+            if (EaEntrySubmission::saveAndSend(this.run.id, decision, this.persistence, this.executor)) {
                 this.logDecision(decision);
                 return;
             }
@@ -636,109 +533,12 @@ private:
      */
     void logAnalysisWait(const datetime fromBar) {
         string reason = this.strategy.getLastError();
-        if (reason == this.lastAnalysisError && fromBar == this.lastAnalysisErrorBar) {
+        if (!this.entryController.recordAnalysisWait(fromBar, reason)) {
             return;
         }
-
-        this.lastAnalysisError = reason;
-        this.lastAnalysisErrorBar = fromBar;
 
         this.logger.info("M15EaController.evaluateEntry", "M15=" + IntegerToString(fromBar)
             + " " + reason + " " + this.strategy.getHistoryStatusText());
-    }
-
-    /**
-     * 分析不能バーにも共通の保存項目を設定する。
-     */
-    void initializeDecision(M15EaDecisionEntity &fromDecision, const datetime fromBar) {
-        fromDecision.reset();
-        fromDecision.runId = this.run.id;
-        fromDecision.contextKey = this.config.contextKey;
-        fromDecision.barTime = fromBar;
-        fromDecision.evaluatedServerTime = TimeCurrent();
-        fromDecision.createdAt = TimeLocal();
-        fromDecision.maxInitialRiskPips = this.config.maxInitialStopLossPips;
-    }
-
-    /**
-     * 元のシグナルキーと既存戦略の確定結果を保存値へ移す。
-     */
-    void buildDecision(M15EaStrategySnapshot &fromSnapshot, M15EaDecisionEntity &fromDecision) {
-        this.initializeDecision(fromDecision, fromSnapshot.barTime);
-        fromDecision.evaluatedServerTime = fromSnapshot.evaluatedTime;
-        fromDecision.signalReferenceTime = fromSnapshot.signalReferenceTime;
-        fromDecision.signalSide = fromSnapshot.signalSide;
-        fromDecision.reasonCode = fromSnapshot.reasonCode;
-        fromDecision.isJudgeMatched = fromSnapshot.isJudge;
-        fromDecision.signalCount = fromSnapshot.signalCount;
-        fromDecision.isEntryEvaluated = fromSnapshot.isEntryEvaluated;
-        fromDecision.isStrategyEntry = fromSnapshot.isStrategyEntry;
-        fromDecision.isSignalConsumed = fromSnapshot.isSignalConsumed;
-        fromDecision.spreadPips = fromSnapshot.spreadPips;
-        if (fromDecision.signalReferenceTime > 0 && fromDecision.signalSide != "") {
-            fromDecision.marketSignalKey = this.config.accountServer + "|" + this.config.symbolName
-                + "|" + IntegerToString(PERIOD_M15) + "|" + IntegerToString(fromDecision.barTime)
-                + "|" + IntegerToString(fromDecision.signalReferenceTime) + "|MTF_3in3|" + fromDecision.signalSide;
-        }
-    }
-
-    /**
-     * 戦略成立後、管理権・保有・数量と採用分析のM15初期SLを検証する。
-     */
-    void applyEntrySafety(M15EaStrategySnapshot &fromSnapshot, M15EaDecisionEntity &fromDecision) {
-        if (this.auditStateLost) {
-            fromDecision.reasonCode = "AUDIT_STATE_LOST";
-            return;
-        }
-
-        if (this.leaseLost || !this.databaseReady || ArraySize(this.decisionQueue) > 0
-                || this.executor.hasUnsavedEvents()) {
-            fromDecision.reasonCode = "DB_UNAVAILABLE";
-            return;
-        }
-
-        if (!this.executor.hasCurrentEntryQuote(fromSnapshot.barTime)) {
-            fromDecision.reasonCode = "ANALYSIS_BAR_OR_QUOTE_CHANGED";
-            return;
-        }
-
-        string reason = "";
-        if (!this.executor.canEnter(fromSnapshot.barTime, reason)) {
-            fromDecision.reasonCode = reason;
-            return;
-        }
-
-        double volume = 0.0;
-        if (!EaVolumeNormalizer::normalize(this.config.symbolName, this.config.lotSize, volume)) {
-            fromDecision.reasonCode = "INVALID_VOLUME";
-            return;
-        }
-
-        fromDecision.requestedVolume = volume;
-
-        MqlTick marketTick;
-        if (!SymbolInfoTick(this.config.symbolName, marketTick)) {
-            fromDecision.reasonCode = "PRICE_UNAVAILABLE";
-            return;
-        }
-
-        EaInitialStopLossResult result;
-        EaInitialStopLossDecision initialStopLoss;
-        initialStopLoss.evaluate(fromSnapshot.isBuy, fromSnapshot.initialStopLossPivotPrice,
-            fromSnapshot.initialStopLossPivotIsHigh, marketTick.bid, marketTick.ask,
-            this.config.pipSize, this.config.tickSize, this.config.pointSize,
-            SymbolInfoInteger(this.config.symbolName, SYMBOL_TRADE_STOPS_LEVEL),
-            this.config.maxInitialStopLossPips, 10.0, result);
-
-        fromDecision.initialStopLoss = result.stopLoss;
-        fromDecision.initialRiskPips = result.riskPips;
-        if (!result.isAccepted) {
-            fromDecision.reasonCode = result.reasonCode;
-            return;
-        }
-
-        fromDecision.decision = fromSnapshot.signalSide;
-        fromDecision.reasonCode = "ENTRY_ACCEPTED";
     }
 
     /**
@@ -750,14 +550,11 @@ private:
             this.auditStateLost = true;
         }
 
-        int queueSize = ArraySize(this.decisionQueue);
-        if (queueSize >= 256 || ArrayResize(this.decisionQueue, queueSize + 1) != queueSize + 1) {
+        if (!EaDecisionQueue::append(this.decisionQueue, fromDecision)) {
             this.auditStateLost = true;
             this.logger.error("M15EaController.enqueueDecision", "AUDIT_STATE_LOST QUEUE_OVERFLOW");
             return;
         }
-
-        this.decisionQueue[queueSize] = fromDecision;
 
         this.logDecision(fromDecision);
     }
@@ -770,19 +567,9 @@ private:
             return;
         }
 
-        while (ArraySize(this.decisionQueue) > 0) {
-            if (!this.persistence.saveDecision(this.run.id, this.decisionQueue[0])) {
-                this.databaseReady = false;
-                this.logger.error("M15EaController.flushDecisions", this.persistence.getLastError());
-                return;
-            }
-
-            int queueSize = ArraySize(this.decisionQueue);
-            for (int i = 1; i < queueSize; i++) {
-                this.decisionQueue[i - 1] = this.decisionQueue[i];
-            }
-
-            ArrayResize(this.decisionQueue, queueSize - 1);
+        if (!EaDecisionQueue::flush(this.decisionQueue, this.run.id, this.persistence)) {
+            this.databaseReady = false;
+            this.logger.error("M15EaController.flushDecisions", this.persistence.getLastError());
         }
     }
 
@@ -790,11 +577,7 @@ private:
      * DB停止時にも確定値と監査hashを記録する。
      */
     void logDecision(M15EaDecisionEntity &fromDecision) {
-        this.logger.info("M15EaController.evaluateEntry", "M15=" + IntegerToString(fromDecision.barTime)
-            + " ref=" + IntegerToString(fromDecision.signalReferenceTime)
-            + " side=" + fromDecision.signalSide + " count=" + IntegerToString(fromDecision.signalCount)
-            + " decision=" + fromDecision.decision + " reason=" + fromDecision.reasonCode
-            + " hash=" + fromDecision.snapshotHash);
+        this.logger.info("M15EaController.evaluateEntry", EaDecisionAudit::formatLog("M15", fromDecision));
     }
 };
 
