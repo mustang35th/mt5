@@ -72,7 +72,7 @@ public class Fixture : MqlApi {
  const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9,markerView=10,markerProjection=11;
  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
- public long chartId=0,selectedTime,hoverTime;
+ public long chartId=0,auditChartId=0,selectedTime,hoverTime;
  string prefix="Saved-";
  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
  MarkerHitIndex markerPositions=new MarkerHitIndex();
@@ -225,15 +225,24 @@ public class Fixture : MqlApi {
   tick=60000;Check(!canKeepMarkers(),"series refresh due");tick=0;
   DrawChartObjectRegistry.registryTick+=15000;verify(0);
   var audited=new HashSet<string>(Events.Where(e=>e.StartsWith("find:")));
-  Check(audited.Count==33 && Events.Count(e=>e.StartsWith("find:"))==33,"first slice bounds lookups including ensure");
+  Check(audited.Count==13 && Events.Count(e=>e.StartsWith("find:"))==13,"first slice bounds lookups including ensure");
+  Check(audited.Contains("find:Saved-Status") && audited.Contains("find:Saved-Marker-"+latest)
+      && !audited.Contains("find:Saved-Marker-3600"),"priority uses latest times and status");
   ResetCounts();Check(!checkMarkerObjects() && Events.Count==0,"same tick does not advance audit");
-  for(int i=1;i<12;i++){
+  for(int i=1;i<=60;i++){
    DrawChartObjectRegistry.registryTick+=1000;
    ResetCounts();Check(!checkMarkerObjects(),"idle slice needs no redraw");
-   Check(Events.Count<=33,"bounded idle lookups");
+   Check(Events.Count<=16,"bounded idle lookups");
    foreach(string entry in Events.Where(e=>e.StartsWith("find:")))audited.Add(entry);
   }
   Check(audited.Count==392,"one sweep covers 391 markers and status");
+  ObjectDelete(0,"Saved-Marker-3600");bool oldMissing=false;
+  for(int i=0;i<60 && !oldMissing;i++){
+   DrawChartObjectRegistry.registryTick+=1000;
+   oldMissing=checkMarkerObjects();
+  }
+  Check(oldMissing,"history sweep eventually finds old deletion");
+  verify(0);Check(Objects.ContainsKey("Saved-Marker-3600"),"history recovery");
   string removed="Saved-Marker-"+rows.Last().barTime;
   ObjectDelete(0,removed);bool missing=false;
   for(int i=0;i<12 && !missing;i++){
@@ -243,7 +252,7 @@ public class Fixture : MqlApi {
   Check(missing,"missing last marker found without a DB redraw");
   verify(0);Check(Objects.ContainsKey(removed) && CreateCalls==1 && markerCount==391,"immediate recovery during throttle");
   DrawChartObjectRegistry.registryTick+=1000;verify(0);
-  Check(Events.Count(e=>e.StartsWith("find:"))<=33,"ensure does not rescan deferred markers");
+  Check(Events.Count(e=>e.StartsWith("find:"))<=16,"ensure does not rescan deferred markers");
   panel.saved=true;panel.time=3900;rows[0].correctionState="APPLIED";verify(0);
   Check(Objects["Saved-Marker-3600"].texts[OBJPROP_TEXT]=="◆" && Objects["Saved-Marker-3900"].numbers[OBJPROP_COLOR]==clrGold,
    "correction and selection refresh even on cached positions");

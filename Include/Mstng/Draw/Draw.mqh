@@ -132,7 +132,7 @@ public:
         }
         WaveDrawTiming::mark(fromTiming, waveDrawRound);
 
-        this.zigZagDraw.draw(this.elliotAll);
+        this.zigZagDraw.draw(this.elliotAll, this.recovery.hasWaveCheck());
         WaveDrawTiming::mark(fromTiming, waveDrawZigZag);
 
         this.waveObjectCache.begin();
@@ -334,7 +334,10 @@ public:
         if (this.recovery.takeWaveCheck()) {
             DrawSyncScope syncScope(syncWave);
 
-            return this.waveObjectCache.needsRepair();
+            bool repairLines = this.zigZagDraw.needsRepair();
+            bool repairWaves = this.waveObjectCache.needsRepair();
+
+            return repairLines || repairWaves;
         }
 
         this.recovery.complete();

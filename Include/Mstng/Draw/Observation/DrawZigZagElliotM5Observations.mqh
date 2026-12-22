@@ -37,6 +37,11 @@ public:
     DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix)
             : markerObjects(true), hover(fromChartId, fromPrefix), layout(fromChartId) {
         this.chartId = fromChartId;
+        this.auditChartId = fromChartId;
+        if (this.auditChartId == 0) {
+            this.auditChartId = ChartID();
+        }
+
         this.prefix = fromPrefix;
         this.selectedTime = 0;
         this.panel = NULL;
@@ -128,7 +133,7 @@ public:
      * 表示範囲の確認時も保存マーカーの存在確認を進め、欠落時だけ再描画を要求する。
      */
     bool checkMarkerObjects() {
-        return this.markerObjects.refreshExistingObjects(true);
+        return this.markerObjects.refreshPrioritizedObjects(this.auditChartId);
     }
 
     /**
@@ -173,6 +178,7 @@ public:
         ulong phaseStarted = GetMicrosecondCount();
         this.drawLabel("Status", ElliotTableFormatter::shorten(fromStatus, MathMax(8, (this.chartWidth - 24) / 11)),
             12, statusY, 8, clrSilver, ElliotTableFormatter::shorten(fromStatus, 159), 8);
+        this.markerObjects.setAuditPriority(true);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
         bool markersFinished = this.markerObjects.finish();
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
@@ -310,6 +316,9 @@ public:
 private:
     /** 描画先チャート。 */
     long chartId;
+
+    /** 表示先が現在チャート指定のときも、巡回時刻の分散には実IDを用いる。 */
+    long auditChartId;
 
     /** このインスタンスだけが使用するオブジェクト接頭辞。 */
     string prefix;
@@ -507,10 +516,13 @@ private:
         ulong phaseStarted = GetMicrosecondCount();
         this.checkMarkerObjects();
         M5ObservationDrawTiming::record(fromTiming, markerCheck, phaseStarted);
-        for (int i = 0; i < this.layout.markerPositions.getCount(); i++) {
+        // 作成順ではなく、画面に並ぶ時刻順で直近12件を優先する。H1は代表記録単位。
+        int count = this.layout.markerPositions.getCount();
+        for (int i = 0; i < count; i++) {
             int markerIndex = this.layout.markerPositions.getRecordIndex(i);
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
                 this.layout.markerPositions.getX(i), this.layout.markerPositions.getY(i), fromPeriod, fromTiming);
+            this.markerObjects.setAuditPriority(i >= count - 12);
             if (fromTiming != NULL) {
                 fromTiming.countMarker(visible);
             }

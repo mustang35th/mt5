@@ -16,6 +16,9 @@ struct DrawChartObjectProperties {
     /** 存在確認または作成要求が成功した場合true。 */
     bool existenceReady;
 
+    /** 優先巡回で短い確認周期を使う場合true。 */
+    bool priorityCheck;
+
     /** 最後に存在を確認した単調増加ミリ秒。 */
     ulong lastExistenceCheckTick;
 
@@ -55,6 +58,8 @@ public:
         this.createdObjects = false;
         this.propertiesChanged = false;
         this.auditIndex = 0;
+        this.priorityIndex = 0;
+        this.historyFirst = false;
         this.auditTick = 0;
         this.auditPrepared = false;
     }
@@ -66,6 +71,8 @@ public:
         this.auditPrepared = false;
         if (this.chartId != fromChartId) {
             this.auditIndex = 0;
+            this.priorityIndex = 0;
+            this.historyFirst = false;
             this.auditTick = 0;
             for (int i = 0; i < ArraySize(this.properties); i++) {
                 this.resetProperties(i);
@@ -140,6 +147,80 @@ public:
                 break;
             }
         }
+
+        return missing;
+    }
+
+    /**
+     * 最後に確保した要素の確認優先度を記録する。表示順が変わるたびに設定し直す。
+     */
+    void setAuditPriority(const bool fromPriority) {
+        if (this.cacheProperties && this.currentIndex >= 0) {
+            this.properties[this.currentIndex].priorityCheck = fromPriority;
+        }
+    }
+
+    /**
+     * 保存観測用に直近と過去を分けて確認する。通常のアラートやパネルの巡回には適用しない。
+     * 既存要素の確認だけを最大16件・5msで区切り、新規・欠落・設定失敗はensureで即時処理する。
+     */
+    bool refreshPrioritizedObjects(const long fromAuditChartId) {
+        int count = ArraySize(this.names);
+        if (!this.cacheProperties || count == 0) {
+            return false;
+        }
+
+        this.auditPrepared = true;
+        ulong now = GetTickCount64();
+        if (this.auditTick > 0 && now >= this.auditTick && now - this.auditTick < 1000) {
+            return false;
+        }
+
+        // 3秒中1秒をチャートごとの休止枠にする。遅延で同じ枠に戻っても永続的に保留しない。
+        if (this.auditTick > 0 && now >= this.auditTick && now - this.auditTick < 2500
+                && (now / 1000) % 3 == (ulong)fromAuditChartId % 3) {
+            return false;
+        }
+
+        this.auditTick = now;
+        ulong started = GetMicrosecondCount();
+        int checks = 0;
+        bool missing = false;
+        for (int pass = 0; pass < 2; pass++) {
+            bool priority = (pass == 0) != this.historyFirst;
+            ulong interval = 20000;
+            if (priority) {
+                interval = 5000;
+            }
+
+            for (int i = 0; i < count; i++) {
+                int index = this.nextAuditIndex(priority, count);
+                if (this.properties[index].priorityCheck != priority || !this.properties[index].existenceReady) {
+                    continue;
+                }
+
+                ulong last = this.properties[index].lastExistenceCheckTick;
+                if (now >= last && now - last < interval) {
+                    continue;
+                }
+
+                if (DrawSyncTiming::findObject(this.chartId, this.names[index]) >= 0) {
+                    this.properties[index].lastExistenceCheckTick = now;
+                } else {
+                    this.resetProperties(index);
+                    missing = true;
+                }
+
+                checks++;
+                if (checks >= 16 || GetMicrosecondCount() - started >= 5000) {
+                    this.historyFirst = priority;
+
+                    return missing;
+                }
+            }
+        }
+
+        this.historyFirst = false;
 
         return missing;
     }
@@ -406,6 +487,8 @@ public:
         this.createdObjects = false;
         this.propertiesChanged = false;
         this.auditIndex = 0;
+        this.priorityIndex = 0;
+        this.historyFirst = false;
         this.auditTick = 0;
         this.auditPrepared = false;
     }
@@ -471,6 +554,12 @@ private:
     /** 分散存在確認を再開する位置。 */
     int auditIndex;
 
+    /** 優先要素を次に調べる位置。 */
+    int priorityIndex;
+
+    /** 時間切れの際にもう一方の巡回を先に進める。 */
+    bool historyFirst;
+
     /** 前回の分散存在確認時刻（ミリ秒）。 */
     ulong auditTick;
 
@@ -479,6 +568,25 @@ private:
 
     /** 所有名と同じ順序の送信済み設定。 */
     DrawChartObjectProperties properties[];
+
+    /**
+     * 直近と過去の巡回位置を独立して進める。配列縮小時は先頭から再開する。
+     */
+    int nextAuditIndex(const bool fromPriority, const int fromCount) {
+        if (fromPriority) {
+            if (this.priorityIndex >= fromCount) {
+                this.priorityIndex = 0;
+            }
+
+            return this.priorityIndex++;
+        }
+
+        if (this.auditIndex >= fromCount) {
+            this.auditIndex = 0;
+        }
+
+        return this.auditIndex++;
+    }
 
     /**
      * 名前を二分探索する。索引の確保に失敗した場合は従来の順次検索へ戻す。
@@ -578,6 +686,7 @@ private:
      */
     void resetProperties(const int fromIndex) {
         this.properties[fromIndex].existenceReady = false;
+        this.properties[fromIndex].priorityCheck = false;
         this.properties[fromIndex].lastExistenceCheckTick = 0;
         this.properties[fromIndex].integerCount = 0;
         this.properties[fromIndex].stringCount = 0;

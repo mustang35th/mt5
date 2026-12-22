@@ -80,6 +80,21 @@ public class Fixture : MqlApi {
   Cost=2499;registry.refreshExistingObjects(true);Expect("M0,M1,M2");
   DrawChartObjectRegistry.registryTick+=1000;Cost=0;
   registry.refreshExistingObjects(true);Expect("M3,M4,M5,M6");
+
+  // Each chart skips a different second, without blocking a delayed or rewound timer.
+  for(long id=1;id<=3;id++){
+   registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
+   for(int i=0;i<4;i++){registry.ensure("P"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
+   registry.finish();Finds.Clear();Cost=6000;
+   DrawChartObjectRegistry.registryTick=30000;
+   registry.refreshPrioritizedObjects(id);Expect("P0");
+   DrawChartObjectRegistry.registryTick=31000;
+   registry.refreshPrioritizedObjects(id);Expect(id==1?"":"P2");
+   DrawChartObjectRegistry.registryTick=34000;
+   registry.refreshPrioritizedObjects(id);Expect(id==1?"P2":"P1");
+   DrawChartObjectRegistry.registryTick=1;
+   registry.refreshPrioritizedObjects(id);Check(Finds.Count==1,"rewind resumes");Finds.Clear();
+  }
   return "OK";
  }
 }

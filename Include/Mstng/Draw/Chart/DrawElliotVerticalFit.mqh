@@ -146,6 +146,8 @@ public:
             return false;
         }
 
+        // 計算後は反映成功まで高さを無効にするため、差分適用の可否を先に確定する。
+        bool allowDiff = this.lastChartHeight > 0;
         double fixedMin = 0;
         double fixedMax = 0;
 
@@ -162,7 +164,7 @@ public:
             return false;
         }
 
-        if (!this.applyFixedRange(fixedMin, fixedMax)) {
+        if (!this.applyFixedRange(fixedMin, fixedMax, allowDiff)) {
             return false;
         }
 
@@ -484,6 +486,14 @@ private:
             return false;
         }
 
+        return this.isFixedMode();
+    }
+
+    /**
+     * 手動解除・等倍表示・バー単位の固定に切り替わっていないことを確認する。
+     * 取得に失敗した場合は固定モードを設定し直す。
+     */
+    bool isFixedMode() {
         long mode = 0;
 
         return DrawChartViewCache::getInteger(this.chartId, CHART_SCALEFIX, 0, mode) && mode != 0
@@ -496,57 +506,70 @@ private:
      *
      * @param fromFixedMin 固定下限価格
      * @param fromFixedMax 固定上限価格
+     * @param fromAllowDiff 固定モードが一致する通常更新で差分適用を許可する場合true
      * @return 適用できた場合true
      */
-    bool applyFixedRange(double fromFixedMin, double fromFixedMax) {
+    bool applyFixedRange(double fromFixedMin, double fromFixedMax, const bool fromAllowDiff = false) {
         if (!MathIsValidNumber(fromFixedMin)
                 || !MathIsValidNumber(fromFixedMax)
                 || fromFixedMax <= fromFixedMin) {
             return false;
         }
 
-        double currentMin = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0);
+        double currentMin = 0;
+        double currentMax = 0;
+        bool minReady = DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MIN, 0, currentMin);
+        bool fixedMode = fromAllowDiff && minReady
+            && DrawChartViewCache::getDouble(this.chartId, CHART_PRICE_MAX, 0, currentMax)
+            && currentMax > currentMin && this.isFixedMode();
+        bool changeMin = !fixedMode || currentMin != fromFixedMin;
+        bool changeMax = !fixedMode || currentMax != fromFixedMax;
+        if (!changeMin && !changeMax) {
+            return true;
+        }
+
         DrawChartViewCache::invalidate();
+        if (!fixedMode) {
+            if (!ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false)) {
+                this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX_11 failed");
 
-        if (!ChartSetInteger(this.chartId, CHART_SCALEFIX_11, false)) {
-            this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX_11 failed");
+                return false;
+            }
 
-            return false;
-        }
+            if (!ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, false)) {
+                this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALE_PT_PER_BAR failed");
 
-        if (!ChartSetInteger(this.chartId, CHART_SCALE_PT_PER_BAR, false)) {
-            this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALE_PT_PER_BAR failed");
+                return false;
+            }
 
-            return false;
-        }
+            if (!ChartSetInteger(this.chartId, CHART_SCALEFIX, true)) {
+                this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX failed");
 
-        if (!ChartSetInteger(this.chartId, CHART_SCALEFIX, true)) {
-            this.logger.error(__FUNCTION__, "ChartSetInteger CHART_SCALEFIX failed");
-
-            return false;
+                return false;
+            }
         }
 
         // 現在レンジより下側へ大きく移動する場合は、下限から設定する。
         if (fromFixedMax <= currentMin) {
-            if (!ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin)) {
+            if (changeMin && !ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin)) {
                 this.logger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MIN failed");
 
                 return false;
             }
 
-            if (!ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax)) {
+            if (changeMax && !ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax)) {
                 this.logger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MAX failed");
 
                 return false;
             }
         } else {
-            if (!ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax)) {
+            if (changeMax && !ChartSetDouble(this.chartId, CHART_FIXED_MAX, fromFixedMax)) {
                 this.logger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MAX failed");
 
                 return false;
             }
 
-            if (!ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin)) {
+            if (changeMin && !ChartSetDouble(this.chartId, CHART_FIXED_MIN, fromFixedMin)) {
                 this.logger.error(__FUNCTION__, "ChartSetDouble CHART_FIXED_MIN failed");
 
                 return false;

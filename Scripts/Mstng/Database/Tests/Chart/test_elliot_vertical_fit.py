@@ -83,7 +83,8 @@ public class Fixture {
         calculate = method(src, 'calculateFixedRange').replace('this.rangeCalculator.', 'this.').replace('this.rateCache.', 'this.')
         calculate = calculate.replace("toChartHeight, toFixedMin, toFixedMax", "toChartHeight, ref toFixedMin, ref toFixedMax")
         calculate = re.sub(r'(?m)^( +)(priceMin|priceMax)(,?)$', r'\1ref \2\3', calculate)
-        guard = method(src, 'canReuseFixedRange').replace(', mode)', ', out mode)')
+        guard = method(src, 'canReuseFixedRange')
+        mode = method(src, 'isFixedMode').replace(', mode)', ', out mode)')
         fixture = r'''
 using System;
 public class Fixture {
@@ -91,7 +92,7 @@ public class Fixture {
      CHART_SCALEFIX=3,CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5;
  int chartId=0,lastChartHeight,lastLayoutCount,layout=2,sets;
  double lastPriceMin,lastPriceMax,lastRangeMin,lastRangeMax,high=110,low=100,wave=109;
- bool isEnabledValue=true,useLabelClamp=false,changed,fail;
+ bool isEnabledValue=true,useLabelClamp=false,changed,fail,previousFail;
  class ElliotAll {public int marketContext=0;}
  class Metrics {public int fontPixelHeight=12,elliotFontSize=10,elliotPixelDistance=2;}
  Metrics drawProperties=new Metrics();
@@ -111,11 +112,12 @@ public class Fixture {
  int getLayoutHigherTimeFrameDisplayCount(ElliotAll data,int configured){return layout;}
  bool getVisibleRateRange(int log,int market,int right,int first,ref double min,ref double max){min=low;max=high;return true;}
  void addVisibleElliotRange(ElliotAll data,int right,int first,ref double min,ref double max,int count,long left){max=Math.Max(max,wave);}
- bool applyFixedRange(double min,double max){sets++;lastPriceMin=min;lastPriceMax=max;return !fail;}
+ bool applyFixedRange(double min,double max,bool allowDiff){if(previousFail && allowDiff)throw new Exception("failed write must retry all");previousFail=fail;sets++;lastPriceMin=min;lastPriceMax=max;return !fail;}
  void saveChartView(ElliotAll data,int first,int visible,int height){lastChartHeight=height;}
  bool update(ElliotAll fromElliotAll,bool fromForce){''' + update + r'''}
  bool calculateFixedRange(ElliotAll fromElliotAll,ref double toFixedMin,ref double toFixedMax,
   ref int toFirstVisibleBar,ref int toVisibleBars,ref int toChartHeight,bool fromChartViewReady,bool fromCanReuse){''' + calculate + r'''}
+ bool isFixedMode(){''' + mode + r'''}
  bool canReuseFixedRange(double fromMin,double fromMax,int fromLayoutCount){''' + guard + r'''}
  public string Run(){
   var data=new ElliotAll();
@@ -131,6 +133,44 @@ public class Fixture {
  }
 }'''
         fixture = fixture.replace('::', '.').replace('MathCeil(', 'Math.Ceiling(').replace('NULL','null')
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
+
+    def test_differential_range_and_full_fallback(self):
+        src = (ROOT / 'Include/Mstng/Draw/Chart/DrawElliotVerticalFit.mqh').read_text(encoding='utf-8-sig')
+        apply = method(src, 'applyFixedRange').replace('::', '.').replace('__FUNCTION__', '"apply"')
+        apply = apply.replace(', currentMin)', ', out currentMin)').replace(', currentMax)', ', out currentMax)')
+        fixture = r'''
+using System;
+public class Fixture {
+ const int CHART_PRICE_MIN=0,CHART_PRICE_MAX=1,CHART_FIXED_MIN=2,CHART_FIXED_MAX=3,
+   CHART_SCALEFIX_11=4,CHART_SCALE_PT_PER_BAR=5,CHART_SCALEFIX=6;
+ int chartId=0;bool locked=true;string writes="";int fail=-1;
+ class Log {public void error(string name,string text){}}
+ Log logger=new Log();
+ class DrawChartViewCache {
+  public static bool ready=true;public static int invalidations;
+  public static bool getDouble(int id,int prop,int win,out double value){value=prop==0?100:120;return ready;}
+  public static void invalidate(){invalidations++;}
+ }
+ bool isFixedMode(){return locked;}
+ bool MathIsValidNumber(double value){return !Double.IsNaN(value);}
+ bool ChartSetInteger(int id,int prop,bool value){writes+=prop;return prop!=fail;}
+ bool ChartSetDouble(int id,int prop,double value){writes+=prop;return prop!=fail;}
+ bool applyFixedRange(double fromFixedMin,double fromFixedMax,bool fromAllowDiff){''' + apply + r'''}
+ void Verify(double min,double max,bool diff,string expected){
+  writes="";DrawChartViewCache.invalidations=0;
+  if(applyFixedRange(min,max,diff)!=(fail<0)||writes!=expected||
+    DrawChartViewCache.invalidations!=(expected==""?0:1))throw new Exception("writes "+writes+" expected "+expected);
+ }
+ public string Run(){
+  Verify(100,120,true,"");Verify(99,120,true,"2");Verify(100,121,true,"3");
+  Verify(80,90,true,"23");Verify(101,122,true,"32");Verify(100,120,false,"45632");
+  locked=false;Verify(100,120,true,"45632");locked=true;
+  DrawChartViewCache.ready=false;Verify(100,120,true,"45632");DrawChartViewCache.ready=true;
+  fail=3;Verify(99,122,true,"3");fail=5;Verify(99,122,false,"45");
+  return "PASS";
+ }
+}'''
         self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))
 
     def test_button_sync_initial_retry_and_restoration(self):

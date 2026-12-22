@@ -63,8 +63,9 @@ public:
      * Elliot全体のZigZagを描画する。
      *
      * @param fromElliotAll Elliot解析結果。
+     * @param fromDeferCheck 定期的な消失確認を待機時に回す場合true
      */
-    void draw(ElliotAll &fromElliotAll) {
+    void draw(ElliotAll &fromElliotAll, const bool fromDeferCheck = false) {
         if (this.marketContext.symbolName != fromElliotAll.marketContext.symbolName
                 || this.marketContext.timeFrame != fromElliotAll.marketContext.timeFrame) {
             this.invalidateHistory();
@@ -91,9 +92,17 @@ public:
             }
         }
 
-        if (!this.lines.apply()) {
+        DrawSyncScope syncScope(syncWave);
+        if (!this.lines.apply(fromDeferCheck)) {
             this.logger.error(__FUNCTION__, "ZigZag line update failed. Retry on next draw.");
         }
+    }
+
+    /**
+     * 待機時に既存線の欠落を確認する。
+     */
+    bool needsRepair() {
+        return this.lines.needsRepair();
     }
 
 private:

@@ -147,6 +147,12 @@ class ChartInfoTests(unittest.TestCase):
   Check(labels.Count==20 && positions[prefix+"TodayRateSymbol1"]==280,"all 19 labels");
   int count=measurements;writes=0;render();
   Check(writes==0 && count==measurements,"unchanged");
+  now=6000;finds=0;writes=0;
+  labels.Remove(prefix+"High");labels.Remove(prefix+"ServerTitle");
+  rate.diffLabel="25";render();
+  Check(finds==6 && labels[prefix+"Diff"]=="25" && !labels.ContainsKey(prefix+"High"),"diff and offset slot, immediate value");
+  finds=0;render();Check(finds==7,"symbol, timeframe and clock slot");
+  finds=0;render();Check(finds==6 && labels.ContainsKey(prefix+"High") && labels.ContainsKey(prefix+"ServerTitle"),"price and clock title repair");
   chart.configure(40,"font");render();
   Check(positions[prefix+"TodayRateSymbol1"]==310 && positions[prefix+"High"]==188
     && positions[prefix+"SysdateJST"]==280,"layout refresh");
@@ -229,7 +235,7 @@ class ChartInfoTests(unittest.TestCase):
   failDelete=title;rate.diffJpy=0;today.draw(view,"H1",rate);
   Check(!labels.ContainsKey(value) && labels.ContainsKey(title),"partial delete");
   failDelete="";today.draw(view,"H1",rate);Check(!labels.ContainsKey(title),"retry");
-  finds=0;today.draw(view,"H1",rate);Check(finds==7,"no repeated delete");
+  finds=0;today.draw(view,"H1",rate);Check(finds==0,"no repeated delete or same-tick probes");
   rate.diffJpy=18;rate.diffJpyLabel="18";today.draw(view,"M5",rate);
   Check(labels[value]=="18" && labels[title]=="D Jpy:" && labels[prefix+"TodayRateTimeFrame"]=="M5","return");
 """, ["DrawTodayRate"]))

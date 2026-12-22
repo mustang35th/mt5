@@ -277,7 +277,7 @@ using System;
 public class Fixture {
  class ElliotAll { public bool isAnalysisSucceeded=true; }
  class Cache { public int checks; public bool missing; public bool needsRepair(){checks++;return missing;} }
- Cache waveObjectCache=new Cache();
+ Cache waveObjectCache=new Cache(),zigZagDraw=new Cache();
  bool temporaryCleanupPending;
  ''' + state + r'''
  WaveDrawRecoveryState recovery=new WaveDrawRecoveryState();
@@ -289,10 +289,13 @@ public class Fixture {
   var data=new ElliotAll();recovery.setDelayed(true);temporaryCleanupPending=true;prepareRecovery();
   if(recovery.isPending())throw new Exception("first drawing");
   temporaryCleanupPending=false;prepareRecovery();
-  if(resumeDrawing(null)||resumeDrawing(data)||lines!=0||waveObjectCache.checks!=1)throw new Exception("audit");
+  if(resumeDrawing(null)||resumeDrawing(data)||lines!=0||waveObjectCache.checks!=1||zigZagDraw.checks!=1)throw new Exception("audit");
   if(resumeDrawing(data)||resumeDrawing(data)||lines!=1||prices!=1||elliotAll!=data)throw new Exception("flush once");
   prepareRecovery();prepareRecovery();resumeDrawing(data);
   if(recovery.isPending()||waveObjectCache.checks!=1)throw new Exception("consecutive delays");
+  prepareRecovery();zigZagDraw.missing=true;
+  if(!resumeDrawing(data)||waveObjectCache.checks!=2)throw new Exception("line missing and waves still audited");
+  zigZagDraw.missing=false;prepareRecovery();
   prepareRecovery();waveObjectCache.missing=true;
   if(!resumeDrawing(data))throw new Exception("missing object requests full redraw");
   recovery.setDelayed(false);prepareRecovery();resumeDrawing(data);

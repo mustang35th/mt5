@@ -46,7 +46,7 @@ public:
      * チャート上のラベルは残したまま、初回描画に備える。
      */
     DrawInfoLabels() {
-        this.throttleClockChecks = !Util::isStrategyTester();
+        this.distributeChecks = !Util::isStrategyTester();
         this.reset();
     }
 
@@ -98,10 +98,21 @@ public:
     }
 
     /**
+     * 銘柄・高安・値幅と時計の確認を別々に進める。補助表示を保留した回も順番を飛ばさない。
+     */
+    void beginLabelChecks(const bool fromClock) {
+        if (fromClock) {
+            this.clockGroup = (this.clockGroup + 1) % 3;
+        } else {
+            this.rateGroup = (this.rateGroup + 1) % 3;
+        }
+    }
+
+    /**
      * 情報ラベルを再利用し、表示文字と説明文をそれぞれ変更時だけ更新する。
      * 各ラベルの色・フォント・サイズ・座標は固定し、初回と再試行時だけ反映する。
      * 手動削除時は再作成し、設定に失敗した場合は次回に全属性を再試行する。
-     * 通常チャートの時計と更新診断は、設定済みなら存在確認だけを5秒間隔にする。
+     * 通常チャートの設定済み要素は、存在確認だけを5秒以上空けてグループ別に進める。
      *
      * @param fromIndex 時計・銘柄・当日レートの項目名と値に対応するキャッシュ番号
      * @param fromObjectName 接頭辞を除いたラベル名
@@ -127,12 +138,11 @@ public:
         bool fromTimingEnabled = false
     ) {
         bool checkExistence = true;
-        if ((fromIndex == infoExecTime && fromTimingEnabled)
-                || (this.throttleClockChecks && this.isClockLabel(fromIndex))) {
+        if (this.distributeChecks || (fromIndex == infoExecTime && fromTimingEnabled)) {
             ulong currentTick = GetTickCount64();
             checkExistence = !this.infoLabelReady[fromIndex]
                 || currentTick < this.lastLabelCheckTicks[fromIndex]
-                || currentTick - this.lastLabelCheckTicks[fromIndex] >= 5000;
+                || (currentTick - this.lastLabelCheckTicks[fromIndex] >= 5000 && this.isCheckGroup(fromIndex));
             if (checkExistence) {
                 this.lastLabelCheckTicks[fromIndex] = currentTick;
             } else if (this.infoLabelTexts[fromIndex] == fromText && this.infoLabelTooltips[fromIndex] == fromTooltip) {
@@ -196,24 +206,54 @@ private:
     /** 情報ラベルへ最後に反映した説明文。 */
     string infoLabelTooltips[infoLabelCount];
 
-    /** 通常チャートで時計の存在確認を間引く場合true。 */
-    bool throttleClockChecks;
+    /** 通常チャートでラベルの存在確認を分散する場合true。 */
+    bool distributeChecks;
 
-    /** 時計・更新診断のラベルごとの最終確認時刻（ミリ秒）。 */
+    /** 銘柄と時間足、高安、値幅を順に巡回する。 */
+    int rateGroup;
+
+    /** 時刻、見出し、時差を順に巡回する。 */
+    int clockGroup;
+
+    /** ラベルごとの最終確認時刻（ミリ秒）。 */
     ulong lastLabelCheckTicks[infoLabelCount];
 
     /**
-     * 時計の値・項目名・サーバー時差と、診断開始前の実行時間を対象にする。
+     * 診断ラベルは待機時にも単独で更新するため、巡回対象から外して従来の周期で確認する。
      */
-    bool isClockLabel(const int fromIndex) {
-        return fromIndex == infoJst || fromIndex == infoServer || fromIndex == infoExecTime
-            || fromIndex == infoJstTitle || fromIndex == infoServerTitle || fromIndex == infoServerOffset;
+    bool isCheckGroup(const int fromIndex) {
+        switch (fromIndex) {
+            case infoExecTime:
+                return true;
+            case infoJst:
+            case infoServer:
+                return this.clockGroup <= 0;
+            case infoJstTitle:
+            case infoServerTitle:
+                return this.clockGroup < 0 || this.clockGroup == 1;
+            case infoServerOffset:
+                return this.clockGroup < 0 || this.clockGroup == 2;
+            case infoHigh:
+            case infoHighTitle:
+            case infoLow:
+            case infoLowTitle:
+                return this.rateGroup < 0 || this.rateGroup == 1;
+            case infoDiff:
+            case infoDiffTitle:
+            case infoDiffJpy:
+            case infoDiffJpyTitle:
+                return this.rateGroup < 0 || this.rateGroup == 2;
+        }
+
+        return this.rateGroup <= 0;
     }
 
     /**
      * 各ラベルの反映履歴と確認時刻を初期化する。
      */
     void reset() {
+        this.rateGroup = -1;
+        this.clockGroup = -1;
         for (int i = 0; i < infoLabelCount; i++) {
             this.lastLabelCheckTicks[i] = 0;
             this.infoLabelReady[i] = false;

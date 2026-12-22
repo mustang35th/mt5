@@ -67,13 +67,15 @@ public class Cache : Api {
             ('begin', 'void begin()'),
             ('reuse', 'bool reuse(string fromPrefix,int fromWaveIndex,int fromLineIndex,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth)'),
             ('add', 'void add(string fromName,long fromTime,double fromPrice,long fromEndTime,double fromEndPrice,int fromColor,int fromWidth,string fromPrefix="",int fromWaveIndex=0,int fromLineIndex=0,long fromSourceTime=0,long fromSourceEndTime=0)'),
-            ('apply', 'bool apply()'),
+            ('apply', 'bool apply(bool fromDeferCheck=false)'),
+            ('audit', 'int audit(int fromCount)'),
+            ('needsRepair', 'bool needsRepair()'),
             ('clear', 'void clear()'),
             ('sameLine', 'bool sameLine(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
             ('create', 'bool create(DrawZigZagLineValue fromLine)'),
             ('update', 'bool update(DrawZigZagLineValue fromPrevious,DrawZigZagLineValue fromNext)'),
         ):
-            body = syntax(method(text, name))
+            body = syntax(method(text, name).replace("DrawSyncTiming::findObject", "ObjectFind"))
             body = re.sub(r'Array(Resize|Free)\((this\.\w+)', r'Array\1(ref \2', body)
             if name == 'update':
                 body = 'updates++;' + body
@@ -205,7 +207,12 @@ public class Fixture : Api {
   ResetCounts();Check(!cache.apply() && deletes+creates==0,"request allocation failure preserves old lines");
   Check(Draw(cache,initial),"prepare missing object");chart.Remove(Name("main"));order.Remove(Name("main"));
   ResetCounts();now+=1000;Check(Draw(cache,initial) && finds==0,"no per-line existence probe during ordinary update");
-  now+=60000;Check(Draw(cache,initial),"periodic recovery");Ordered(initial);
+  now+=60000;cache.begin();foreach(string name in initial)cache.add(name,100,1,200,2,10,1);
+  ResetCounts();Check(cache.apply(true) && finds==0,"delayed update skips only scheduled probes");
+  Check(cache.needsRepair() && finds>0,"idle check catches missing line");
+  Check(Draw(cache,initial),"periodic recovery");Ordered(initial);
+  cache.begin();foreach(string name in initial)cache.add(name,100,1,200,3,10,1);
+  ResetCounts();Check(cache.apply(true) && moves==3,"delayed update still moves endpoints");
   chart.Remove(Name("detail"));order.Remove(Name("detail"));now=1;Check(Draw(cache,initial),"clock rollback verifies existence");Ordered(initial);
   now+=60000;findCost=6000;ResetCounts();
   Check(Draw(cache,initial,3) && finds==1 && moves==3,"slow probe does not defer line updates");

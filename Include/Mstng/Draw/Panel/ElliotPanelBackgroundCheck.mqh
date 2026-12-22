@@ -23,7 +23,7 @@ public:
     void initialize() {
         this.distributed = false;
         this.auditRow = 0;
-        this.auditRows = "";
+        this.invalidate();
     }
 
     /**
@@ -31,30 +31,50 @@ public:
      */
     void setDistributed(const bool fromEnabled) {
         this.distributed = fromEnabled;
+        this.invalidate();
     }
 
     /**
-     * 枠と見出しは毎回、行と統計表は配置と前回の成否に応じて確認する。
+     * 表示モード・配置の切替後は固定背景と行の全件確認から再開する。
+     */
+    void invalidate() {
+        this.auditRows = "";
+        this.checkHeader = false;
+    }
+
+    /**
+     * 安定した通常表示では枠と見出しを交互に、行と統計表は従来の順で巡回する。
      */
     bool needsReplacement(const long fromChartId, const string fromPrefix, const ElliotPanelData &fromData,
             const int fromRowCount, const bool fromShowTable, const bool fromFront, const bool fromStable,
             const bool fromExpanded, ElliotPanelStatistics &fromStatistics) {
-        bool replace = fromFront || DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
-        if (replace || !fromShowTable) {
-            this.auditRows = "";
+        if (fromFront || !fromShowTable) {
+            this.invalidate();
 
-            return replace;
+            return fromFront || DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
         }
 
-        replace = DrawSyncTiming::findObject(fromChartId, fromPrefix + "HeaderBackground") < 0;
         string rows = "";
         for (int i = 0; i < fromRowCount; i++) {
             rows += "/" + IntegerToString(fromData.frames[i].timeFrame);
         }
 
         bool distribute = this.distributed && fromStable && rows == this.auditRows;
+        bool missing = (!distribute || !this.checkHeader)
+            && DrawSyncTiming::findObject(fromChartId, fromPrefix + "Background") < 0;
+        if (!missing && (!distribute || this.checkHeader)) {
+            missing = DrawSyncTiming::findObject(fromChartId, fromPrefix + "HeaderBackground") < 0;
+        }
+
+        if (missing) {
+            this.invalidate();
+
+            return true;
+        }
+
         this.auditRows = rows;
-        if (replace || this.rowBackgroundMissing(fromChartId, fromPrefix, fromData, fromRowCount, distribute)) {
+        this.checkHeader = distribute && !this.checkHeader;
+        if (this.rowBackgroundMissing(fromChartId, fromPrefix, fromData, fromRowCount, distribute)) {
             return true;
         }
 
@@ -64,6 +84,9 @@ public:
 private:
     /** 巡回を許可する場合true。 */
     bool distributed;
+
+    /** 安定した次回描画で枠の代わりに見出しを確認する場合true。 */
+    bool checkHeader;
 
     /** 次回照合する時間足行。 */
     int auditRow;

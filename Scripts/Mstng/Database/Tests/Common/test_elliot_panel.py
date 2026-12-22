@@ -720,7 +720,7 @@ class ElliotPanelViewTests(unittest.TestCase):
         statisticsChecks=backgroundChecks=0;panel.draw();
         Check(statisticsChecks==56 && backgroundChecks==10,"full layout check");
         statisticsChecks=backgroundChecks=0;panel.draw();
-        Check(backgroundChecks==4,"frame, header and two rows");
+        Check(backgroundChecks==3,"one fixed background and two rows");
         Check(statisticsChecks==11,"one column on both tables");
         ObjectDelete(0,"Panel-StatisticsSubRow1Cell0Background");
         DrawChartObjectRegistry.registryTick+=10000;
@@ -732,6 +732,18 @@ class ElliotPanelViewTests(unittest.TestCase):
         DrawChartObjectRegistry.registryTick+=10000;
         for(int i=0;i<4;i++)panel.draw();
         Check(Objects.ContainsKey("Panel-Row1-Background") && CoveredTextNames(panel.getObjectPrefix()).Length==0,"row recovery within four draws");
+        foreach(string key in new[]{"Background","HeaderBackground"}){
+            panel.draw();
+            string before=panel.getObjectPrefix();
+            ObjectDelete(0,before+key);
+            panel.draw();panel.draw();
+            Check(panel.getObjectPrefix()!=before && Objects.ContainsKey(panel.getObjectPrefix()+key)
+                && CoveredTextNames(panel.getObjectPrefix()).Length==0,"alternating audit repairs "+key);
+        }
+        panel.draw();Width++;statisticsChecks=backgroundChecks=0;panel.draw();
+        Check(backgroundChecks==10,"chart resize checks both backgrounds and all rows");
+        panel.draw();statisticsChecks=backgroundChecks=0;panel.showLive();
+        Check(backgroundChecks==10,"view switch forces full audit");
         return "PASS";
     }
 }'''

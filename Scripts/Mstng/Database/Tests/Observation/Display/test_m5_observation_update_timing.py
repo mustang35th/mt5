@@ -22,7 +22,7 @@ public class Api {
  public const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationStrength=3,observationDraw=4,observationSeries=5,observationChartRange=6,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11,observationVisibleBars=12,observationPhaseCount=13;
  protected static void ArrayInitialize(ulong[] values,int value){Array.Clear(values,0,values.Length);}
  protected static string StringFormat(string format,params object[] args){
-  int index=0;return Regex.Replace(format,@"%\.1f|%s|%d",match=>{
+  int index=0;return Regex.Replace(format,@"%\.1f|%s|%d|%I64u",match=>{
    object value=args[index++];return match.Value=="%.1f"?Convert.ToDouble(value).ToString("F1",CultureInfo.InvariantCulture):Convert.ToString(value,CultureInfo.InvariantCulture);
   });
  }
@@ -70,34 +70,38 @@ public class Fixture : Api {
   timing.setQueryTimes(20000,30000,40000);
   timing.enter(observationDbCorrection,251000);timing.enter(observationRecords,301000);
   timing.enter(observationStrength,601000);timing.enter(observationDraw,1001000);
-  string text=timing.finish(1501000,2000,7);
+  Check(timing.finish(1501000,2000,7)=="","first peak awaits window end");
+  timing.begin(1600000,false);Check(timing.finish(1800000,5000,3)=="","shorter update retained only if largest");
+  timing.begin(1900000,false);string text=timing.finish(1900001,62000,1);
+  Check(text.EndsWith("peakAgeMs=60000"),"fast completion emits previous peak");
   Check(text.StartsWith("M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7 seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=100.0"),"one update has disjoint exhaustive phases");
   Check(text.Contains("dbOpenMs=10.0 dbRunMs=20.0 dbSqlMs=30.0 dbRestoreMs=40.0 dbCorrectionMs=50.0 dbOtherMs=50.0"),"database details sum to dbMs");
   Check(timing.finish(1601000,62000,7)=="","completion is idempotent");
-  timing.begin(2000000,false);Check(timing.finish(2999999,62000,7)=="","fast update does not consume logging interval");
+  timing.begin(2000000,false);Check(timing.finish(2099999,62001,7)=="","fast update does not consume logging interval");
   timing.begin(3000000,false);timing.enter(observationDatabase,3100000);timing.setPath(M5_OBSERVATION_PATH_READ_FAILED);
-  Check(timing.finish(4000000,61999,0)=="","slow update before interval is suppressed");
+  Check(timing.finish(3999999,121999,0)=="","slow update before interval is suppressed");
   timing.begin(5000000,false);timing.setPath(M5_OBSERVATION_PATH_CACHE);timing.enter(observationStrength,5100000);
-  text=timing.finish(6000000,62000,9);
+  text=timing.finish(6000000,122000,9);
   Check(text.Contains("totalMs=1000.0 prepareMs=100.0 dbMs=0.0 recordsMs=0.0 strengthMs=900.0 drawMs=0.0 path=cache viewChanged=0 records=9"),"60-second boundary and per-update reset");
   Check(text.Contains("dbOpenMs=0.0 dbRunMs=0.0 dbSqlMs=0.0 dbRestoreMs=0.0 dbCorrectionMs=0.0 dbOtherMs=0.0"),"cached reads do not inherit database times");
   timing.begin(7000000,false);timing.enter(observationDatabase,7000000);timing.setPath(M5_OBSERVATION_PATH_READ_FAILED);
-  text=timing.finish(8000000,1,0);
+  Check(timing.finish(8000000,1,0)=="","clock rollback starts a fresh window");
+  timing.begin(8000000,false);text=timing.finish(8000001,60001,0);
   Check(text.Contains("dbMs=1000.0") && text.Contains("path=read-failed"),"early failed read and clock rollback are reported");
   timing.begin(9000000,false);timing.enter(observationDatabase,9100000);timing.enter(observationPrepare,9300000);
   timing.enter(observationDatabase,9500000);timing.enter(observationDraw,9800000);
-  text=timing.finish(10000000,60001,2);
+  text=timing.finish(10000000,120001,2);
   Check(text.Contains("prepareMs=300.0 dbMs=500.0 recordsMs=0.0 strengthMs=0.0 drawMs=200.0"),"repeated phases accumulate without overlap");
   timing.begin(11000000,false);timing.setPath(M5_OBSERVATION_PATH_RANGE);
   timing.enter(observationSeries,11100000);timing.enter(observationChartRange,11300000);
   timing.enter(observationVisibleBars,11600000);
   timing.enter(observationMouseSubscription,11800000);timing.enter(observationSourceCheck,11900000);
   timing.enter(observationMarkerCheck,11930000);timing.enter(observationPrepare,11990000);
-  text=timing.finish(12000000,120001,2);
+  text=timing.finish(12000000,180001,2);
   Check(text.Contains("totalMs=1000.0 prepareMs=1000.0 dbMs=0.0"),"preparation total preserves existing semantics");
   Check(text.Contains("seriesMs=200.0 chartRangeMs=500.0 mouseMs=100.0 prepareOtherMs=200.0"),"preparation details are disjoint and exhaustive");
   Check(text.Contains("sourceCheckMs=30.0 markerCheckMs=60.0 firstBarMs=300.0 visibleBarsMs=200.0"),"preparation subtotals");
-  timing.begin(13000000,false);text=timing.finish(14000000,180001,2);
+  timing.begin(13000000,false);text=timing.finish(14000000,240001,2);
   Check(text.Contains("seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=1000.0"),"preparation details reset each update");
   Check(text.Contains("sourceCheckMs=0.0 markerCheckMs=0.0 firstBarMs=0.0 visibleBarsMs=0.0"),"preparation subtotals reset");
   Check(timing.getDrawTiming()==null,"finished update exposes no timing sink");
@@ -109,24 +113,31 @@ public class Fixture : Api {
   draw.add(markerCleanup,600000,700000);draw.add(markerPanel,700000,800000);
   draw.add(markerHover,800000,900000);draw.add(markerHover,1000,999);
   draw.countMarker(true);draw.countMarker(false);draw.countMarker(true);draw.countReusedPosition();
-  text=timing.finish(16000000,240001,3);
+  text=timing.finish(16000000,300001,3);
   Check(text.Contains("drawMs=1000.0"),"draw details remain inside draw total");
-  Check(text.EndsWith("drawLayoutMs=100.0 drawPrepareMs=100.0 drawRatesMs=100.0 drawPositionMs=100.0 drawLabelsMs=200.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawHoverMs=100.0 drawOtherMs=100.0 positionsReused=1 markerAttempts=3 markersVisible=2 drawWidthMs=40.0 drawHeightMs=60.0 drawCheckMs=20.0 drawViewMs=30.0 drawProjectionMs=50.0"),"accumulation, residual, failed attempts and rollback");
+  Check(text.Contains("drawLayoutMs=100.0 drawPrepareMs=100.0 drawRatesMs=100.0 drawPositionMs=100.0 drawLabelsMs=200.0 drawCleanupMs=100.0 drawPanelMs=100.0 drawHoverMs=100.0 drawOtherMs=100.0 positionsReused=1 markerAttempts=3 markersVisible=2 drawWidthMs=40.0 drawHeightMs=60.0 drawCheckMs=20.0 drawViewMs=30.0 drawProjectionMs=50.0"),"accumulation, residual, failed attempts and rollback");
   timing.begin(17000000,false);timing.enter(observationDraw,17000000);
-  draw=timing.getDrawTiming();draw.add(markerRates,0,999999);draw.countMarker(true);
-  Check(timing.finish(17999999,300001,1)=="","fast draw does not log");
-  timing.begin(18000000,false);text=timing.finish(19000000,300001,0);
-  Check(text.EndsWith("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0 drawWidthMs=0.0 drawHeightMs=0.0 drawCheckMs=0.0 drawViewMs=0.0 drawProjectionMs=0.0"),"no previous draw carried to early exit");
+  draw=timing.getDrawTiming();draw.add(markerRates,0,99999);draw.countMarker(true);
+  Check(timing.finish(17099999,360000,1)=="","fast draw does not log");
+  timing.begin(18000000,false);text=timing.finish(19000000,360001,0);
+  Check(text.Contains("drawLayoutMs=0.0 drawPrepareMs=0.0 drawRatesMs=0.0 drawPositionMs=0.0 drawLabelsMs=0.0 drawCleanupMs=0.0 drawPanelMs=0.0 drawHoverMs=0.0 drawOtherMs=0.0 positionsReused=0 markerAttempts=0 markersVisible=0 drawWidthMs=0.0 drawHeightMs=0.0 drawCheckMs=0.0 drawViewMs=0.0 drawProjectionMs=0.0"),"no previous draw carried to early exit");
   timing.begin(20000000,false);timing.setQueryTimes(700000,400000,100000);
   timing.enter(observationDatabase,20000000);
-  Check(timing.finish(21000000,1,0).Contains("dbOtherMs=0.0"),"database residual cannot underflow");
+  Check(timing.finish(21000000,1,0)=="","rewind");
+  timing.begin(0,false);
+  Check(timing.finish(0,60001,0).Contains("dbOtherMs=0.0"),"database residual cannot underflow");
+  timing.begin(0,false);Check(timing.finish(99999,120001,0)=="","exclude below 100ms");
+  timing.begin(0,false);Check(timing.finish(100000,120002,1)=="","include exactly 100ms");
+  timing.begin(0,false);text=timing.finish(1,180001,0);
+  Check(text.Contains("totalMs=100.0") && text.Contains("records=1 ") && text.EndsWith("peakAgeMs=59999"),"threshold");
+  timing.begin(1,false);Check(timing.finish(0,240001,0)=="","invalid elapsed and no repeated peak");
   string[] paths={"skip","range","cache","full","incremental","range-delta","read-failed"};
   var values=(ENUM_M5_OBSERVATION_READ_PATH[])Enum.GetValues(typeof(ENUM_M5_OBSERVATION_READ_PATH));
   Check(values.Length==paths.Length,"all paths covered");
   for(int i=0;i<paths.Length;i++){
    timing.begin(20000000,false);
    if(i!=0)timing.setPath(values[i]);
-   text=timing.finish(21000000,360001+(ulong)i*60000,0);
+   text=timing.finish(21000000,420001+(ulong)i*60000,0);
    Check(text.Contains(" path="+paths[i]+" "),"path label "+paths[i]);
   }
   return "PASS";

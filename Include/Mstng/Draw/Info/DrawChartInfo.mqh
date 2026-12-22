@@ -39,6 +39,7 @@ public:
      * 銘柄名と時間足、当日高安、値幅を順に描画する。
      */
     void drawTodayRate(const MarketContext &fromMarketContext, const TodayRate &fromRate) {
+        this.infoLabels.beginLabelChecks(false);
         string fontFace = this.infoLabels.getFontFace();
         this.symbolDraw.draw(this.infoLabels, fromMarketContext.symbolName, fontFace);
         this.todayDraw.draw(this.infoLabels, fromMarketContext.timeFrameLabel, fromRate);
@@ -48,6 +49,7 @@ public:
      * 今回の分析時刻と実行時間を反映する。
      */
     void drawTime(const TradeTimeInfo &fromTime, const uint fromExecTime, const int fromIntervalSeconds) {
+        this.infoLabels.beginLabelChecks(true);
         this.timeDraw.draw(this.infoLabels, fromTime, fromExecTime, fromIntervalSeconds);
     }
 

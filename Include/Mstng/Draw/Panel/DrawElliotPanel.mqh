@@ -50,6 +50,8 @@ public:
         this.savedComparisonEnabled = false;
         this.savedAutoReturnSeconds = 0;
         this.backgroundCheck.initialize();
+        this.auditWidth = 0;
+        this.auditHeight = 0;
         this.panelLeft = 0;
         this.panelTop = 0;
         this.topOffset = 12;
@@ -89,7 +91,10 @@ public:
         this.liveComparisonEnabled = true;
         this.liveComparison = fromData;
         if (!fromData.available) {
-            this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
+            if (this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT) {
+                this.backgroundCheck.invalidate();
+                this.controls.liveAnalysisMode = ELLIOT_PANEL_ANALYSIS_CURRENT;
+            }
         }
     }
 
@@ -108,7 +113,10 @@ public:
     void updateSavedComparison(const ElliotPanelComparisonData &fromData, const bool fromSelectionChanged = false) {
         if (fromSelectionChanged || !this.savedComparisonEnabled || this.savedComparison.barTime != fromData.barTime
                 || this.savedComparison.symbolName != fromData.symbolName || !fromData.available) {
-            this.controls.savedCorrected = false;
+            if (this.controls.savedCorrected) {
+                this.backgroundCheck.invalidate();
+                this.controls.savedCorrected = false;
+            }
         }
 
         this.savedComparison = fromData;
@@ -135,6 +143,7 @@ public:
      * 保存値へ切り替える。初回だけ詳細を展開し、前後移動では展開状態を保つ。
      */
     bool showSaved(const ElliotPanelData &fromData) {
+        this.backgroundCheck.invalidate();
         this.controls.showSaved(fromData);
         this.savedComparisonEnabled = false;
         this.savedData = fromData;
@@ -146,6 +155,7 @@ public:
      * 最新のキャッシュへ戻り、選択時間足と展開状態を維持する。
      */
     bool showLive() {
+        this.backgroundCheck.invalidate();
         this.controls.showLive();
 
         return this.draw();
@@ -163,6 +173,7 @@ public:
      * 詳細欄の展開状態を設定する。
      */
     void setExpanded(const bool fromExpanded) {
+        this.backgroundCheck.invalidate();
         this.controls.expanded = fromExpanded;
         this.draw();
     }
@@ -335,6 +346,7 @@ public:
      * 描画オブジェクトだけを消す。キャッシュと操作状態は維持する。
      */
     void clear() {
+        this.backgroundCheck.invalidate();
         this.generation.clear(this.elements, this.chartId, this.prefix);
         this.drawPending = false;
         this.panelWidth = 0;
@@ -395,6 +407,7 @@ public:
             return ELLIOT_PANEL_ACTION_NONE;
         }
 
+        this.backgroundCheck.invalidate();
         string key = StringSubstr(fromName, StringLen(this.elements.objectPrefix));
         if (key == "Previous" || key == "Next") {
             ObjectSetInteger(this.chartId, fromName, OBJPROP_STATE, false);
@@ -461,6 +474,12 @@ private:
 
     /** 背景の存在確認と時間足行の巡回状態。 */
     ElliotPanelBackgroundCheck backgroundCheck;
+
+    /** 前回の背景確認時のチャート幅。 */
+    int auditWidth;
+
+    /** 前回の背景確認時のチャート高さ。 */
+    int auditHeight;
 
     /** 詳細欄を表示できない場合に試す右側配置の左端。0は無効。 */
     int detailFallbackLeft;
@@ -595,6 +614,12 @@ private:
         this.previousPanelHeight = this.panelHeight;
         int chartWidth = (int)DrawChartViewCache::getInteger(this.chartId, CHART_WIDTH_IN_PIXELS, 0);
         int chartHeight = (int)DrawChartViewCache::getInteger(this.chartId, CHART_HEIGHT_IN_PIXELS, 0);
+        if (chartWidth != this.auditWidth || chartHeight != this.auditHeight) {
+            this.backgroundCheck.invalidate();
+            this.auditWidth = chartWidth;
+            this.auditHeight = chartHeight;
+        }
+
         bool sizeAvailable = fromLayout.setChartSize(chartWidth,
             chartHeight - this.bottomReservedHeight, this.topOffset);
         this.panelLeft = fromLayout.panelLeft;

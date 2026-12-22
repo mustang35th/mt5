@@ -64,7 +64,7 @@ struct M5ObservationTimingTotals {
 };
 
 /**
- * 保存観測更新1回の内訳を保持し、1秒以上の更新を最大60秒に1回報告する。
+ * 保存観測更新1回の内訳を保持し、100ms以上の更新のうち最長の1回を60秒ごとに報告する。
  * prepareMsはseriesMs・chartRangeMs・mouseMs・prepareOtherMsの合計。内訳は総時間へ二重加算しない。
  * 参照元と非描画時のマーカー確認はprepareOtherMs、先頭足と可視本数はchartRangeMsの内数。
  * 描画は要求を送るまでの時間。呼出元で後から実行するパネル描画・再描画は含めない。
@@ -76,8 +76,7 @@ public:
      */
     M5ObservationUpdateTiming() {
         this.active = false;
-        this.logged = false;
-        this.lastLogTick = 0;
+        this.windowReady = false;
     }
 
     /**
@@ -137,8 +136,8 @@ public:
     }
 
     /**
-     * 早期終了も含めて計測を閉じ、条件を満たした更新だけ同一回の内訳を返す。
-     * 抑止中の更新は持ち越さず、最大値や平均値として扱わない。
+     * 早期終了も含めて更新を閉じる。60秒経過後の最初の更新までを対象とし、
+     * 最長回の内訳とその終了からの経過時間を返す。該当なしなら出力しない。
      */
     string finish(const ulong fromMicroseconds, const ulong fromTick, const int fromRecordCount) {
         if (!this.active) {
@@ -147,20 +146,32 @@ public:
 
         this.enter(this.phase, fromMicroseconds);
         this.active = false;
-        if (!this.shouldLog(fromMicroseconds, fromTick)) {
+        if (!this.windowReady || fromTick < this.previousTick) {
+            this.resetWindow(fromTick);
+        }
+
+        this.previousTick = fromTick;
+        if (fromMicroseconds >= this.started) {
+            ulong duration = fromMicroseconds - this.started;
+            if (duration >= 100000 && duration > this.peakDuration) {
+                this.peakDuration = duration;
+                this.peakTick = fromTick;
+                this.peakDetail = this.formatUpdate(fromMicroseconds, fromRecordCount);
+            }
+        }
+
+        if (fromTick - this.windowStart < 60000) {
             return "";
         }
 
-        this.logged = true;
-        this.lastLogTick = fromTick;
+        string result = this.peakDetail;
+        if (this.peakDuration > 0) {
+            result += StringFormat(" peakAgeMs=%I64u", fromTick - this.peakTick);
+        }
 
-        M5ObservationTimingTotals totals;
-        this.calculateTotals(fromMicroseconds, totals);
+        this.resetWindow(fromTick);
 
-        return this.formatSummary(totals, fromRecordCount)
-            + this.formatPreparation()
-            + this.formatDatabase(totals)
-            + this.drawTiming.format(this.elapsed[observationDraw]);
+        return result;
     }
 
 private:
@@ -170,11 +181,23 @@ private:
     /** 更新の計測中の場合true。 */
     bool active;
 
-    /** 一度でもログを生成した場合true。 */
-    bool logged;
+    /** 集計開始済みの場合true。 */
+    bool windowReady;
 
-    /** 最後にログを生成した単調増加ミリ秒。 */
-    ulong lastLogTick;
+    /** 集計開始時刻（ミリ秒）。 */
+    ulong windowStart;
+
+    /** 時計の巻き戻りを検出する前回の更新終了時刻。 */
+    ulong previousTick;
+
+    /** 100ms以上の最長更新時間（マイクロ秒）。 */
+    ulong peakDuration;
+
+    /** 最長回の終了時刻（ミリ秒）。 */
+    ulong peakTick;
+
+    /** 各区間を同じ更新から取得した内訳。 */
+    string peakDetail;
 
     /** 更新開始の単調増加マイクロ秒。 */
     ulong started;
@@ -204,14 +227,26 @@ private:
     bool viewChanged;
 
     /**
-     * 1秒以上の更新だけを対象に、前回出力から60秒未満の重複報告を抑止する。
+     * 新しい集計区間を開始し、前回の最長値を破棄する。
      */
-    bool shouldLog(const ulong fromMicroseconds, const ulong fromTick) {
-        if (fromMicroseconds < this.started || fromMicroseconds - this.started < 1000000) {
-            return false;
-        }
+    void resetWindow(const ulong fromTick) {
+        this.windowReady = true;
+        this.windowStart = fromTick;
+        this.peakDuration = 0;
+        this.peakDetail = "";
+    }
 
-        return !this.logged || fromTick < this.lastLogTick || fromTick - this.lastLogTick >= 60000;
+    /**
+     * 最長時間が更新されたときだけ、次の計測で上書きされる前に内訳をまとめる。
+     */
+    string formatUpdate(const ulong fromMicroseconds, const int fromRecordCount) {
+        M5ObservationTimingTotals totals;
+        this.calculateTotals(fromMicroseconds, totals);
+
+        return this.formatSummary(totals, fromRecordCount)
+            + this.formatPreparation()
+            + this.formatDatabase(totals)
+            + this.drawTiming.format(this.elapsed[observationDraw]);
     }
 
     /**
