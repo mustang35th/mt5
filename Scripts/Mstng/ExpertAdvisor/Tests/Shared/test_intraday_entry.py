@@ -23,12 +23,18 @@ class IntradayEntryTests(unittest.TestCase):
                 restore = method(runtime("PersistenceLifecycle"), "connectAndRestore")
                 self.assertIn("entryController.restore(this.persistence, this.config, this.timeFrame,", restore)
                 entry = method(source, "evaluateEntry")
-                self.assertIn(f"this.evaluateBar(barTime, {buffer}, waiting);", entry)
+                self.assertIn(f"this.evaluateCurrentBar({buffer});", entry)
+                shared = method(runtime("IntradayEventProcessor"), "evaluateCurrentBar")
+                self.assertIn("this.evaluateBar(barTime, fromBufferPips, waiting);", shared)
+                entry += shared
                 self.assertIn(f"{period}EaStrategy, {period}EaStrategySnapshot, {period}EaDecisionBuilder>", source)
                 entry += method(runtime("IntradayEntry"), "evaluateBar")
                 self.assertIn("this.auditStateLost, storageReady, fromBufferPips", entry)
                 self.assertIn("!this.leaseLost && this.databaseReady && ArraySize(this.decisionQueue) == 0", entry)
-                self.assertEqual("CURRENCY_STRENGTH_WAIT_EXPIRED" in entry, period == "M5")
+                self.assertRegex(shared, r'if \(this\.timeFrame == PERIOD_M5\s*&& '
+                                 r'this\.entryController\.hasAnalysisError\(expiredBar, "CURRENCY_STRENGTH_WAITING"\)\) '
+                                 r'\{\s*unavailable\.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";')
+                self.assertEqual(entry.count("CURRENCY_STRENGTH_WAIT_EXPIRED"), 1)
                 steps = ["this.processTesterWarmup()", "!this.entryController.isRestored()", f"!this.{gate}",
                          "entryController.observe(", "entryController.evaluate(", "EaDecisionMapper::build(",
                          "entryController.finalize(", "if (decision.isStrategyEntry)", "EaEntrySafety::apply(",
