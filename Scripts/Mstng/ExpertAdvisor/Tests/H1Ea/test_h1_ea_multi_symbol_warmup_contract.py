@@ -110,6 +110,8 @@ class MultiSymbolWarmupTests(unittest.TestCase):
             self.assertNotIn(forbidden, body)
         timer = code_only(method(self.parent, "onTimer"))
         self.assertNotIn("this.processWarmupPreparation()", timer)
+        self.assertIn("this.processScheduledCandidate(candidate, __FUNCTION__);", timer)
+        timer = code_only(method(self.parent, "processScheduledCandidate"))
         restore_branch = timer.split("if (!this.isBeforeTesterTradeStart()) {", 1)[1].split("}", 1)[0]
         self.assertIn("this.controllers[symbolIndex].restorePreparedDecision();", restore_branch)
         self.assertEqual(1, timer.count(".restorePreparedDecision();"))
@@ -154,7 +156,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
                                         "this.fastWarmupActive": False}))
 
     def test_timer_failure_never_counts_as_normal_entry_ready(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = code_only(method(self.parent, "processScheduledCandidate"))
         self.assertIn("processScheduledEntry(entryBarTime, this.eventTimer.isNormalReady())", body)
         self.assertNotIn("processScheduledEntry(entryBarTime, this.timerStarted)", body)
         update = method(self.timer, "updatePeriod")

@@ -8,6 +8,23 @@
 #define MSTNGH1EA_RUNTIME_H1EASYMBOLSCHEDULER_MQH
 
 /**
+ * 一巡で実行する銘柄と、候補を選んだ時点の確定前の足を保持する。
+ */
+struct H1EaScheduledCandidate {
+    /** 実行する銘柄。 */
+    int symbolIndex;
+
+    /** 最初に見つかったEntryまたは準備対象。 */
+    int entrySymbolIndex;
+
+    /** Entry対象の足。 */
+    datetime entryBarTime;
+
+    /** トレイル対象の足。 */
+    datetime trailBarTime;
+};
+
+/**
  * 全銘柄の保護後に実施するH1の重い処理を、1回につき1銘柄に割り当てる。
  */
 class H1EaSymbolScheduler {

@@ -212,7 +212,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
                     "persistence.", "Database", "executor.", "strategy.analyze", "strategy.evaluate",
                     "OrderSend", "entryState.", "decisionQueue", "EventSet", "Sleep("):
                 self.assertNotIn(forbidden, body, name)
-        body = method(self.parent, "onTimer")
+        body = method(self.parent, "processScheduledCandidate")
         self.assertIn("if (!Util::isStrategyTester() && (previousState.status != currentState.status", body)
         warmup = method(self.parent, "processWarmupPreparation")
         self.assertNotIn("this.logger.", warmup)

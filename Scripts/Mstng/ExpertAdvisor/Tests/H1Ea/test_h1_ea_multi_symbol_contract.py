@@ -14,6 +14,17 @@ from Shared.test_h1_ea_tester_warmup_contract import code_only, method
 ROOT = Path(__file__).resolve().parents[5]
 
 
+def scheduled_timer(source):
+    body = code_only(method(source, "onTimer"))
+    for name in ("selectScheduledCandidate", "processScheduledCandidate"):
+        args = "candidate" if name == "selectScheduledCandidate" else "candidate, __FUNCTION__"
+        call = f"this.{name}({args});"
+        if body.count(call) != 1:
+            raise AssertionError(call)
+        body = body.replace(call, code_only(method(source, name)))
+    return body
+
+
 class MultiSymbolPreparationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -44,7 +55,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("if (!this.started || this.persistencePreparation)", method(self.child, "startTimer"))
 
     def test_only_parent_starts_timer_and_uses_scheduled_entry(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = scheduled_timer(self.parent)
         self.assertIn("!this.started || !this.timerStarted", body)
         self.assertEqual(body.count(".processPreparation();"), 1)
         for forbidden in ("processEntry(", "processTrail(",
@@ -57,7 +68,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("this.eventTimer.update(", method(self.parent, "updateEventTimer"))
 
     def test_waiting_or_failed_child_does_not_block_round_robin(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = scheduled_timer(self.parent)
         self.assertLess(body.index("this.scheduler.selectSymbol("), body.index(".processPreparation();"))
         choose = method(self.scheduler, "selectSymbol")
         self.assertIn("this.nextSymbolIndex = (symbolIndex + 1) % this.symbolCount", choose)
@@ -130,7 +141,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("this.run.id == 0 && !this.persistencePreparation", method(self.lifecycle, "connectAndRestore"))
 
     def test_every_timer_maintains_all_leases_before_one_history_check(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = scheduled_timer(self.parent)
         self.assertLess(body.index(".processPersistencePreparation();"), body.index(".processPreparation();"))
         self.assertIn("i < ArraySize(this.controllers)", body)
         self.assertIn("this.maintainPersistence();", method(self.child, "processPersistencePreparation"))
@@ -209,7 +220,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
             self.assertIn("!this.started || this.persistencePreparation", method(self.child, name))
 
     def test_all_protection_precedes_single_scheduled_analysis(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = scheduled_timer(self.parent)
         self.assertLess(body.index(".processPersistencePreparation()"), body.index(".processProtection(barTime)"))
         self.assertLess(body.index(".processProtection(barTime)"), body.index(".getPendingTrailBar()"))
         self.assertLess(body.index(".getPendingTrailBar()"), body.index(".processPreparation()"))
@@ -297,14 +308,14 @@ class MultiSymbolPreparationTests(unittest.TestCase):
             self.assertNotIn(forbidden, pending + body)
 
     def test_entry_and_trail_cannot_both_analyze_in_one_event(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = scheduled_timer(self.parent)
         self.assertIn("else if (entrySymbolIndex == symbolIndex && entryBarTime > 0)", body)
         self.assertEqual(body.count(".processScheduledEntry("), 1)
         self.assertLess(body.index(".processProtection(barTime)"), body.index(".getPendingEntryBar()"))
         self.assertLess(body.index(".restorePreparedDecision()"), body.index(".processScheduledEntry("))
 
     def test_trail_cannot_starve_entry_and_hour_rotation_is_deterministic(self):
-        body = code_only(method(self.parent, "onTimer"))
+        body = scheduled_timer(self.parent)
         self.assertIn("this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers))", body)
         self.assertIn("if (this.scheduler.canRunTrail())", body)
         self.assertIn("this.consecutiveTrailTasks < 2", method(self.scheduler, "canRunTrail"))

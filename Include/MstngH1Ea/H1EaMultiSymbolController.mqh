@@ -251,80 +251,9 @@ public:
                 "onTimer.processProtection", operationStartedMicros);
         }
 
-        this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers));
-        int entrySymbolIndex = -1;
-        datetime entryBarTime = 0;
-        for (int i = 0; i < ArraySize(this.controllers); i++) {
-            int candidateIndex = this.scheduler.entryIndex(i);
-            operationStartedMicros = GetMicrosecondCount();
-            datetime candidateBar = this.controllers[candidateIndex].getPendingEntryBar();
-            this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
-                "onTimer.getPendingEntryBar", operationStartedMicros);
-            H1EaPreparationState candidateState;
-            this.controllers[candidateIndex].getPreparationState(candidateState);
-            // H1未取得通貨の準備も同じ巡回へ含め、Entry待ちが多いときの放置を防ぐ。
-            bool preparationPending = !candidateState.resourcesInitialized || candidateState.h1BarTime <= 0;
-            if (entrySymbolIndex < 0 && (candidateBar > 0 || preparationPending)) {
-                entrySymbolIndex = candidateIndex;
-                entryBarTime = candidateBar;
-            }
-        }
-
-        int trailSymbolIndex = -1;
-        datetime trailBarTime = 0;
-        // トレイル分析が続く場合も、3タスク目にはEntryまたは履歴へ枠を渡す。
-        if (this.scheduler.canRunTrail()) {
-            for (int i = 0; i < ArraySize(this.controllers); i++) {
-                int candidateIndex = this.scheduler.trailIndex(i);
-                operationStartedMicros = GetMicrosecondCount();
-                trailBarTime = this.controllers[candidateIndex].getPendingTrailBar();
-                this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
-                    "onTimer.getPendingTrailBar", operationStartedMicros);
-                if (trailBarTime > 0) {
-                    trailSymbolIndex = candidateIndex;
-                    break;
-                }
-            }
-        }
-
-        int symbolIndex = this.scheduler.selectSymbol(trailSymbolIndex, entrySymbolIndex);
-        H1EaPreparationState previousState;
-        H1EaPreparationState currentState;
-        this.controllers[symbolIndex].getPreparationState(previousState);
-        operationStartedMicros = GetMicrosecondCount();
-        this.controllers[symbolIndex].processPreparation();
-        this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
-            "onTimer.processPreparation", operationStartedMicros);
-
-        if (!this.isBeforeTesterTradeStart()) {
-            operationStartedMicros = GetMicrosecondCount();
-            this.controllers[symbolIndex].restorePreparedDecision();
-            this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
-                "onTimer.restorePreparedDecision", operationStartedMicros);
-        }
-
-        if (trailBarTime > 0) {
-            operationStartedMicros = GetMicrosecondCount();
-            this.controllers[symbolIndex].processScheduledTrail(trailBarTime);
-            this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
-                "onTimer.processScheduledTrail", operationStartedMicros);
-        } else if (entrySymbolIndex == symbolIndex && entryBarTime > 0) {
-            operationStartedMicros = GetMicrosecondCount();
-            this.controllers[symbolIndex].processScheduledEntry(entryBarTime, this.eventTimer.isNormalReady());
-            this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
-                "onTimer.processScheduledEntry", operationStartedMicros);
-        }
-
-        operationStartedMicros = GetMicrosecondCount();
-        this.logRestorationState(symbolIndex);
-        this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
-            "onTimer.logRestorationState", operationStartedMicros);
-        this.controllers[symbolIndex].getPreparationState(currentState);
-        if (!Util::isStrategyTester() && (previousState.status != currentState.status
-                || previousState.reason != currentState.reason)) {
-            this.logger.info(__FUNCTION__, currentState.symbolName + " " + currentState.status
-                + " H1=" + IntegerToString(currentState.h1BarTime) + " " + currentState.reason);
-        }
+        H1EaScheduledCandidate candidate;
+        this.selectScheduledCandidate(candidate);
+        this.processScheduledCandidate(candidate, __FUNCTION__);
 
         this.recordTimerDuration(timerStartedMicros);
     }
@@ -597,6 +526,101 @@ private:
 
     /** 全体の起動・状態変化ログ。 */
     Logger logger;
+
+    /**
+     * Entry候補決定後も全銘柄を観測し、各銘柄の待機開始時刻を維持する。
+     */
+    void selectScheduledCandidate(H1EaScheduledCandidate &fromCandidate) {
+        ulong operationStartedMicros;
+        this.scheduler.beginCycle(TimeCurrent(), ArraySize(this.controllers));
+        int entrySymbolIndex = -1;
+        datetime entryBarTime = 0;
+        for (int i = 0; i < ArraySize(this.controllers); i++) {
+            int candidateIndex = this.scheduler.entryIndex(i);
+            operationStartedMicros = GetMicrosecondCount();
+            datetime candidateBar = this.controllers[candidateIndex].getPendingEntryBar();
+            this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
+                "onTimer.getPendingEntryBar", operationStartedMicros);
+            H1EaPreparationState candidateState;
+            this.controllers[candidateIndex].getPreparationState(candidateState);
+            // H1未取得通貨の準備も同じ巡回へ含め、Entry待ちが多いときの放置を防ぐ。
+            bool preparationPending = !candidateState.resourcesInitialized || candidateState.h1BarTime <= 0;
+            if (entrySymbolIndex < 0 && (candidateBar > 0 || preparationPending)) {
+                entrySymbolIndex = candidateIndex;
+                entryBarTime = candidateBar;
+            }
+        }
+
+        int trailSymbolIndex = -1;
+        datetime trailBarTime = 0;
+        // トレイル分析が続く場合も、3タスク目にはEntryまたは履歴へ枠を渡す。
+        if (this.scheduler.canRunTrail()) {
+            for (int i = 0; i < ArraySize(this.controllers); i++) {
+                int candidateIndex = this.scheduler.trailIndex(i);
+                operationStartedMicros = GetMicrosecondCount();
+                trailBarTime = this.controllers[candidateIndex].getPendingTrailBar();
+                this.logSlowOperation(this.controllers[candidateIndex].getSymbolName(),
+                    "onTimer.getPendingTrailBar", operationStartedMicros);
+                if (trailBarTime > 0) {
+                    trailSymbolIndex = candidateIndex;
+                    break;
+                }
+            }
+        }
+
+        fromCandidate.symbolIndex = this.scheduler.selectSymbol(trailSymbolIndex, entrySymbolIndex);
+        fromCandidate.entrySymbolIndex = entrySymbolIndex;
+        fromCandidate.entryBarTime = entryBarTime;
+        fromCandidate.trailBarTime = trailBarTime;
+    }
+
+    /**
+     * 選択した一銘柄を準備・復元し、トレイルとEntryの一方だけを処理する。
+     */
+    void processScheduledCandidate(const H1EaScheduledCandidate &fromCandidate, const string fromMethod) {
+        int symbolIndex = fromCandidate.symbolIndex;
+        int entrySymbolIndex = fromCandidate.entrySymbolIndex;
+        datetime entryBarTime = fromCandidate.entryBarTime;
+        datetime trailBarTime = fromCandidate.trailBarTime;
+        ulong operationStartedMicros;
+        H1EaPreparationState previousState;
+        H1EaPreparationState currentState;
+        this.controllers[symbolIndex].getPreparationState(previousState);
+        operationStartedMicros = GetMicrosecondCount();
+        this.controllers[symbolIndex].processPreparation();
+        this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
+            "onTimer.processPreparation", operationStartedMicros);
+
+        if (!this.isBeforeTesterTradeStart()) {
+            operationStartedMicros = GetMicrosecondCount();
+            this.controllers[symbolIndex].restorePreparedDecision();
+            this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
+                "onTimer.restorePreparedDecision", operationStartedMicros);
+        }
+
+        if (trailBarTime > 0) {
+            operationStartedMicros = GetMicrosecondCount();
+            this.controllers[symbolIndex].processScheduledTrail(trailBarTime);
+            this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
+                "onTimer.processScheduledTrail", operationStartedMicros);
+        } else if (entrySymbolIndex == symbolIndex && entryBarTime > 0) {
+            operationStartedMicros = GetMicrosecondCount();
+            this.controllers[symbolIndex].processScheduledEntry(entryBarTime, this.eventTimer.isNormalReady());
+            this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
+                "onTimer.processScheduledEntry", operationStartedMicros);
+        }
+
+        operationStartedMicros = GetMicrosecondCount();
+        this.logRestorationState(symbolIndex);
+        this.logSlowOperation(this.controllers[symbolIndex].getSymbolName(),
+            "onTimer.logRestorationState", operationStartedMicros);
+        this.controllers[symbolIndex].getPreparationState(currentState);
+        if (!Util::isStrategyTester() && (previousState.status != currentState.status
+                || previousState.reason != currentState.reason)) {
+            this.logger.info(fromMethod, currentState.symbolName + " " + currentState.status
+                + " H1=" + IntegerToString(currentState.h1BarTime) + " " + currentState.reason);
+        }
+    }
 
     /**
      * Testerで明示された売買開始日時より前か返す。LIVEと0指定には適用しない。
