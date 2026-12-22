@@ -125,10 +125,18 @@ class MonitorTests(unittest.TestCase):
 
     def test_view_uses_direction_colors_and_own_page_names(self):
         body = method(self.panel, "draw")
-        self.assertIn('state.activeTrade && state.tradeSide == "BUY"', body)
-        self.assertIn("tradeColor = clrDeepSkyBlue", body)
-        self.assertIn("tradeColor = clrLightCoral", body)
-        self.assertIn("this.page * slots + i", body)
+        formatter = (ROOT / "Include/MstngH1Ea/Presentation/H1EaStatusPanelFormatter.mqh").read_text(encoding="utf-8-sig")
+        colors = method(formatter, "tradeColor")
+        self.assertIn("this.formatter.tradeColor(state)", body)
+        self.assertIn('fromState.activeTrade && fromState.tradeSide == "BUY"', colors)
+        self.assertIn("result = clrDeepSkyBlue", colors)
+        self.assertIn("result = clrLightCoral", colors)
+        self.assertIn("this.layout.page * slots + i", body)
+        layout = (ROOT / "Include/MstngH1Ea/Presentation/H1EaStatusPanelLayout.mqh").read_text(encoding="utf-8-sig")
+        update = method(layout, "update")
+        for condition in ("fromWidth >= 1196", "fromWidth < 596 || fromHeight < 240",
+                          "MathMax(1, MathMin(14, rowCount))", "this.page = this.pageCount - 1"):
+            self.assertIn(condition, update)
         self.assertIn("symbolIndex >= fromState.symbolCount", body)
         events = method(self.panel, "onChartEvent")
         self.assertIn('fromObjectName == this.objectPrefix + "Previous"', events)

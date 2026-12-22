@@ -183,6 +183,7 @@ class FloatingProfitContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.collector = COLLECTOR.read_text(encoding="utf-8-sig")
         cls.expert = (ROOT / "Experts/MstngH1EaAll.mq5").read_text(encoding="utf-8-sig")
+        cls.formatter = (ROOT / "Include/MstngH1Ea/Presentation/H1EaStatusPanelFormatter.mqh").read_text(encoding="utf-8-sig")
         cls.panel = (ROOT / "Include/MstngH1Ea/Presentation/H1EaStatusPanel.mqh").read_text(encoding="utf-8-sig")
 
     def test_collector_is_display_only_and_has_no_broker_writes_or_database_access(self):
@@ -231,9 +232,9 @@ public class PanelProfitFixture : PositionApi {
     static string StringSubstr(string value,int start,int length) { return value.Substring(start,length); }
 '''
         panel_helpers += "public string formatFloatingProfit(double fromProfit,bool fromKnown,int fromDigits) {"
-        panel_helpers += method(self.panel, "formatFloatingProfit") + "}\n"
+        panel_helpers += method(self.formatter, "formatFloatingProfit") + "}\n"
         panel_helpers += "public int floatingProfitColor(double fromProfit,bool fromKnown,int fromDigits) {"
-        panel_helpers += method(self.panel.replace("color floatingProfitColor", "int floatingProfitColor"), "floatingProfitColor") + "}}\n"
+        panel_helpers += method(self.formatter.replace("color floatingProfitColor", "int floatingProfitColor"), "floatingProfitColor") + "}}\n"
         source = CSHARP_API + collector_as_csharp(self.collector) + panel_helpers + CSHARP_CASES
         with tempfile.TemporaryDirectory(prefix="h1ea-floating-") as temp:
             path = Path(temp)

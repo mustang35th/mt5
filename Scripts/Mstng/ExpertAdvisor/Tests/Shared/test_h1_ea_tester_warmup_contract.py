@@ -52,7 +52,7 @@ def method(source: str, name: str) -> str:
     masked = code_only(source)
     signature = re.search(
         r"(?m)^[ \t]*(?:(?:static|virtual)\s+)*"
-        r"(?:(?:bool|void|int|long|ulong|datetime|string|ENUM_TIMEFRAMES|H1\w+Mode)\s+)?"
+        r"(?:(?:bool|void|int|long|ulong|datetime|string|color|ENUM_TIMEFRAMES|H1\w+Mode)\s+)?"
         + re.escape(name) + r"\s*\([^;{}]*?\)\s*(?:const\s*)?(?:override\s*)?\{",
         masked,
     )
