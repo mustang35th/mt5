@@ -260,9 +260,12 @@ class MultiSymbolPreparationTests(unittest.TestCase):
 
     def test_multi_quote_validation_is_opt_in_and_uses_own_symbol(self):
         executor = (ROOT / "Include/MstngEaCommon/Runtime/EaTradeExecutor.mqh").read_text(encoding="utf-8-sig")
-        body = code_only(method(executor, "readTick"))
-        self.assertIn("if (this.requireCurrentQuote)", body)
-        self.assertIn("iTime(this.symbolName, this.profile.timeFrame, 0)", body)
+        self.assertIn("this.broker.readTick(this.requireCurrentQuote, this.profile.timeFrame, fromTick)",
+                      method(executor, "readTick"))
+        reader = (ROOT / "Include/MstngEaCommon/Runtime/EaBrokerStateReader.mqh").read_text(encoding="utf-8-sig")
+        body = code_only(method(reader, "readTick"))
+        self.assertIn("if (fromRequireQuote)", body)
+        self.assertIn("iTime(this.symbolName, fromPeriod, 0)", body)
         self.assertIn("fromTick.time_msc > (long)TimeCurrent() * 1000 + 999", body)
         self.assertIn("fromTick.time_msc < (long)barTime * 1000", body)
         self.assertIn("this.executor.setRequireCurrentQuote(true)", method(self.child, "enableProtection"))

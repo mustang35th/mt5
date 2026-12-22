@@ -8,6 +8,7 @@
 #define MSTNGEACOMMON_RUNTIME_EATRADEEXECUTOR_MQH
 
 #include <Mstng\Util\Util.mqh>
+#include <MstngEaCommon\Runtime\EaBrokerStateReader.mqh>
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaCloseOrderExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaDealAggregator.mqh>
@@ -94,6 +95,7 @@ public:
         this.profile = fromProfile;
         this.policy = fromPolicy;
 
+        this.broker.initialize(fromSymbol, fromMagic, this.profile.closeCommentPrefix);
         this.policy.initialize(fromSymbol, fromMagic, fromRunUid);
         this.initialized = true;
 
@@ -330,7 +332,7 @@ public:
             return false;
         }
 
-        if (this.active || positionCount > 0 || this.hasOwnOrders()) {
+        if (this.active || positionCount > 0 || this.broker.hasOwnOrders()) {
             fromReason = "POSITION_OR_ORDER_EXISTS";
             return false;
         }
@@ -796,6 +798,9 @@ private:
     /** 戦略固有の判定と運用ログ。 */
     IEaTradePolicy *policy;
 
+    /** 取引範囲を固定したブローカー情報の取得。 */
+    EaBrokerStateReader broker;
+
     /** 現在Trade。 */
     EaTradeState trade;
 
@@ -976,98 +981,14 @@ private:
      * Bid/Ask未取得をゼロ価格と混同しない。
      */
     bool readTick(MqlTick &fromTick) {
-        if (!SymbolInfoTick(this.symbolName, fromTick) || fromTick.bid <= 0.0
-                || fromTick.ask < fromTick.bid || !MathIsValidNumber(fromTick.bid) || !MathIsValidNumber(fromTick.ask)) {
-            return false;
-        }
-
-        if (this.requireCurrentQuote) {
-            datetime barTime = iTime(this.symbolName, this.profile.timeFrame, 0);
-            if (fromTick.time_msc <= 0 || fromTick.time_msc > (long)TimeCurrent() * 1000 + 999
-                    || (barTime > 0 && fromTick.time_msc < (long)barTime * 1000)) {
-                return false;
-            }
-        }
-
-        return true;
+        return this.broker.readTick(this.requireCurrentQuote, this.profile.timeFrame, fromTick);
     }
 
     /**
      * hedging口座の自EAポジションを一意に選ぶ。
      */
     bool readPosition(PositionSnapshot &fromPosition, int &fromCount) {
-        fromPosition.hasPosition = false;
-        fromCount = 0;
-
-        for (int i = 0; i < PositionsTotal(); i++) {
-            ulong ticket = PositionGetTicket(i);
-            if (ticket == 0) {
-                return false;
-            }
-
-            if (PositionGetString(POSITION_SYMBOL) != this.symbolName) {
-                continue;
-            }
-            ulong identifier = (ulong)PositionGetInteger(POSITION_IDENTIFIER);
-            if ((ulong)PositionGetInteger(POSITION_MAGIC) != this.magicNumber
-                    && (!this.active || EaTextUtil::ticket(identifier) != this.trade.positionIdentifier)) {
-                continue;
-            }
-
-            fromCount++;
-            double actualStopLoss = 0.0;
-            if (!PositionGetDouble(POSITION_SL, actualStopLoss) || !MathIsValidNumber(actualStopLoss)) {
-                return false;
-            }
-
-            fromPosition.hasPosition = true;
-            fromPosition.ticket = ticket;
-            fromPosition.identifier = identifier;
-            fromPosition.isBuy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
-            fromPosition.volume = PositionGetDouble(POSITION_VOLUME);
-            fromPosition.openPrice = PositionGetDouble(POSITION_PRICE_OPEN);
-            fromPosition.openTimeMilliseconds = PositionGetInteger(POSITION_TIME_MSC);
-            fromPosition.stopLoss = actualStopLoss;
-            if (identifier == 0 || fromPosition.volume <= 0.0 || fromPosition.openPrice <= 0.0) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * 自EAの未完了注文があれば新規を禁止する。
-     */
-    bool hasOwnOrders() {
-        for (int i = 0; i < OrdersTotal(); i++) {
-            if (OrderGetTicket(i) == 0) {
-                return true;
-            }
-
-            if (OrderGetString(ORDER_SYMBOL) == this.symbolName
-                    && (ulong)OrderGetInteger(ORDER_MAGIC) == this.magicNumber) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * broker対応fillingを選び、market executionでRETURNを使わない。
-     */
-    ENUM_ORDER_TYPE_FILLING fillingType() {
-        long filling = SymbolInfoInteger(this.symbolName, SYMBOL_FILLING_MODE);
-        if ((filling & SYMBOL_FILLING_FOK) == SYMBOL_FILLING_FOK) {
-            return ORDER_FILLING_FOK;
-        }
-
-        if ((filling & SYMBOL_FILLING_IOC) == SYMBOL_FILLING_IOC) {
-            return ORDER_FILLING_IOC;
-        }
-
-        return ORDER_FILLING_RETURN;
+        return this.broker.readPosition(this.active, this.trade.positionIdentifier, fromPosition, fromCount);
     }
 
     /**
@@ -1084,7 +1005,7 @@ private:
         int count = 0;
         fromReason = "ENTRY_SAFETY_CHANGED";
         if (!this.tradeEnvironmentReady() || !this.readTick(marketTick)
-                || !this.readPosition(position, count) || count != 0 || this.hasOwnOrders()
+                || !this.readPosition(position, count) || count != 0 || this.broker.hasOwnOrders()
                 || this.trade.requestedStopLoss <= 0.0 || this.entryMaximumRisk <= 0.0) {
             return false;
         }
@@ -1094,7 +1015,7 @@ private:
             return false;
         }
 
-        fromRequest.type_filling = this.fillingType();
+        fromRequest.type_filling = this.broker.fillingType();
         fromRequest.comment = this.entryComment();
 
         return true;
@@ -1193,30 +1114,7 @@ private:
      * 元のEntry注文が有効か確認し残数量を取得する。
      */
     bool entryOrderIsActive() {
-        this.orderReadFailed = false;
-
-        for (int i = 0; i < OrdersTotal(); i++) {
-            ulong ticket = OrderGetTicket(i);
-            if (ticket == 0) {
-                this.orderReadFailed = true;
-                return true;
-            }
-
-            if (OrderGetString(ORDER_SYMBOL) != this.symbolName
-                    || (ulong)OrderGetInteger(ORDER_MAGIC) != this.magicNumber) {
-                continue;
-            }
-            if (EaTextUtil::ticket(ticket) == this.trade.entryOrderTicket
-                    || OrderGetString(ORDER_COMMENT) == this.entryComment()) {
-                this.trade.entryOrderTicket = EaTextUtil::ticket(ticket);
-                this.trade.remainingEntryVolume = OrderGetDouble(ORDER_VOLUME_CURRENT);
-                return true;
-            }
-        }
-
-        this.trade.remainingEntryVolume = 0.0;
-
-        return false;
+        return this.broker.entryOrderIsActive(this.trade, this.entryComment(), this.orderReadFailed);
     }
 
     /**
@@ -1623,34 +1521,7 @@ private:
      * 同じPositionへの有効決済注文を確認する。
      */
     bool hasActiveCloseOrder() {
-        for (int i = 0; i < OrdersTotal(); i++) {
-            ulong ticket = OrderGetTicket(i);
-            if (ticket == 0) {
-                return true;
-            }
-
-            if (OrderGetString(ORDER_SYMBOL) != this.symbolName) {
-                continue;
-            }
-            if (EaTextUtil::ticket((ulong)OrderGetInteger(ORDER_POSITION_ID)) == this.trade.positionIdentifier
-                    && EaTextUtil::ticket(ticket) != this.trade.entryOrderTicket) {
-                // 他の決済注文は待機対象だが、現在actionの終端証拠へ流用しない。
-                if (this.exitActionUid != "" && (ulong)OrderGetInteger(ORDER_MAGIC) == this.magicNumber
-                        && OrderGetString(ORDER_COMMENT) == this.closeComment(this.exitActionUid)) {
-                    this.trade.exitOrderTicket = EaTextUtil::ticket(ticket);
-                }
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Runをまたいでも曖昧にならない短い決済コメント。
-     */
-    string closeComment(const string fromActionUid) {
-        return this.profile.closeCommentPrefix + StringSubstr(EaTextUtil::hash(fromActionUid), 0, 20);
+        return this.broker.hasActiveCloseOrder(this.trade, this.exitActionUid);
     }
 
     /**
@@ -1676,7 +1547,7 @@ private:
         }
 
         this.exitActionUid = requested.actionUid;
-        string comment = this.closeComment(requested.actionUid);
+        string comment = this.broker.closeComment(requested.actionUid);
         ulong matched = 0;
         for (int i = 0; i < OrdersTotal(); i++) {
             ulong ticket = OrderGetTicket(i);
@@ -1751,9 +1622,9 @@ private:
             MqlTradeResult result;
             ZeroMemory(request);
             ZeroMemory(result);
-            ENUM_ORDER_TYPE_FILLING filling = this.fillingType();
+            ENUM_ORDER_TYPE_FILLING filling = this.broker.fillingType();
             EaCloseOrderExecutor::prepare(request, currentPosition, marketTick, this.symbolName, this.magicNumber,
-                filling, this.closeComment(fromEvent.actionUid));
+                filling, this.broker.closeComment(fromEvent.actionUid));
 
             this.lastSendTick = EaClock::milliseconds();
             if (!this.hasManagementAuthority()) {

@@ -638,6 +638,17 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
         self.assertLess(prepare.index("fromRequest.price = fromTick.ask;"), prepare.index("if (fromPosition.isBuy)"))
         self.assertLess(prepare.index("if (fromPosition.isBuy)"), prepare.index("fromRequest.price = fromTick.bid;"))
 
+    def test_broker_reader_rejects_missing_data_and_tracks_partial_fills(self):
+        source = EXECUTOR.with_name("EaBrokerStateReader.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.broker.initialize(fromSymbol, fromMagic, this.profile.closeCommentPrefix)", self.core)
+        self.assertNotIn("OrderSend(", source)
+        self.assertIn("fromTick.time_msc < (long)barTime * 1000", method(source, "readTick"))
+        self.assertIn("!PositionGetDouble(POSITION_SL, actualStopLoss)", method(source, "readPosition"))
+        entry = method(source, "entryOrderIsActive")
+        self.assertRegex(entry, r"if \(ticket == 0\) \{\s+fromReadFailed = true;\s+return true;")
+        self.assertIn("fromTrade.remainingEntryVolume = OrderGetDouble(ORDER_VOLUME_CURRENT)", entry)
+        self.assertIn("this.closeComment(fromExitUid)", method(source, "hasActiveCloseOrder"))
+
     def test_pending_stop_loss_fields_are_reset_and_quarantined_together(self):
         source = EXECUTOR.with_name("EaPendingStopLossState.mqh").read_text(encoding="utf-8-sig")
         clear = method(source, "clearPending")
