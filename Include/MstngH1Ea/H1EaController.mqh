@@ -16,6 +16,7 @@
 #include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
 #include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngH1Ea\Config\H1EaConfig.mqh>
+#include <MstngH1Ea\Runtime\H1EaAnalysisRetryState.mqh>
 #include <MstngH1Ea\Runtime\H1EaClock.mqh>
 #include <MstngH1Ea\Runtime\H1EaDecisionBuilder.mqh>
 #include <MstngH1Ea\Runtime\H1EaEntryState.mqh>
@@ -70,16 +71,11 @@ public:
         this.lastTrailObservedBar = 0;
         this.lastWarmupBar = 0;
         this.testerWarmupActive = false;
-        this.lastAnalysisLogText = "";
-        this.lastAnalysisLogTime = 0;
-        this.lastAnalysisErrorBar = 0;
         this.lastPreparationLogStatus = "";
         this.lastPreparationLogReason = "";
         this.lastPreparationLogMissingMask = 0;
         this.lastPreparationLogUnsynchronizedMask = 0;
         this.lastPreparationLogTime = 0;
-        this.analysisRetryBar = 0;
-        this.nextAnalysisRetryTime = 0;
     }
 
     /**
@@ -614,7 +610,7 @@ public:
         }
 
         H1EaMonitorStateBuilder::applyReadiness(fromState, this.preparationState, this.scheduledTickWarmup,
-            fromBeforeTradeStart, fromTimerReady, fromCurrentBar, this.restoredDecisionBar, this.lastAnalysisLogText);
+            fromBeforeTradeStart, fromTimerReady, fromCurrentBar, this.restoredDecisionBar, this.analysisRetry.getMessage());
     }
 
     /**
@@ -1087,15 +1083,6 @@ private:
     /** Testerの売買開始前期間を観測済み。 */
     bool testerWarmupActive;
 
-    /** 最後に出力した分析待機理由。毎Tickの同一ログを抑制する。 */
-    string lastAnalysisLogText;
-
-    /** 最後に分析待機理由を出力したサーバー時刻。 */
-    datetime lastAnalysisLogTime;
-
-    /** 履歴待機以外の分析エラーを最後に出力したH1バー。 */
-    datetime lastAnalysisErrorBar;
-
     /** 全通貨Testerの履歴診断を最後に出した準備状態。分析待機状態とは共有しない。 */
     string lastPreparationLogStatus;
 
@@ -1111,11 +1098,8 @@ private:
     /** 最後に履歴診断を出力したTester内サーバー時刻。 */
     datetime lastPreparationLogTime;
 
-    /** TesterのEntry分析に失敗したH1バー。トレイルやLIVEと共有しない。 */
-    datetime analysisRetryBar;
-
-    /** Tester内時刻での次回Entry分析時刻。成功時・H1切替時に解除する。 */
-    datetime nextAnalysisRetryTime;
+    /** 分析再試行の期限と待機理由。 */
+    H1EaAnalysisRetryState analysisRetry;
 
     /** 単一通貨イベント入口のTimer管理。通貨別処理からは操作しない。 */
     H1EaEventTimer eventTimer;
@@ -1431,13 +1415,11 @@ private:
             return;
         }
 
-        if (this.config.isTester && this.analysisRetryBar == barTime
-                && TimeCurrent() < this.nextAnalysisRetryTime) {
+        if (this.analysisRetry.isWaiting(this.config.isTester, barTime)) {
             return;
         }
 
-        this.analysisRetryBar = 0;
-        this.nextAnalysisRetryTime = 0;
+        this.analysisRetry.clearRetry();
 
         H1EaStrategySnapshot snapshot;
         ulong analysisStarted = GetMicrosecondCount();
@@ -1445,15 +1427,14 @@ private:
             this.recordAnalysisDuration(analysisStarted);
             // 未準備の同一H1だけ最短1秒で再試行し、判定回数はまだ消費しない。
             if (this.config.isTester) {
-                this.analysisRetryBar = barTime;
-                this.nextAnalysisRetryTime = TimeCurrent() + 1;
+                this.analysisRetry.scheduleRetry(barTime);
             }
-            this.logAnalysisWait(barTime);
+            this.analysisRetry.logAnalysisWait(this.strategy, this.logger, barTime);
             return;
         }
 
         this.recordAnalysisDuration(analysisStarted);
-        this.clearAnalysisWait();
+        this.analysisRetry.clearAnalysisWait(this.strategy, this.logger);
         if (snapshot.h1BarTime != barTime) {
             this.logger.error("H1EaController.evaluateEntry", "ANALYSIS_BAR_CHANGED: Judge未消費で再試行");
             return;
@@ -1530,62 +1511,11 @@ private:
 
         this.lastWarmupBar = barTime;
         if (!this.strategy.prepareHistory(this.config.testerTradeStartTime)) {
-            this.logAnalysisWait(barTime);
+            this.analysisRetry.logAnalysisWait(this.strategy, this.logger, barTime);
             return;
         }
 
-        this.clearAnalysisWait(true);
-    }
-
-    /**
-     * 履歴待機はINFOで最大1時間に1回、変化がない場合は1日に1回だけ出力する。
-     * その他の分析エラーも同一理由・同一H1バーで重複出力しない。
-     */
-    void logAnalysisWait(const datetime fromBar) {
-        string reason = this.strategy.getLastError();
-        string message = reason;
-        datetime now = TimeCurrent();
-        if (reason == "ANALYSIS_HISTORY_UNAVAILABLE") {
-            message += " " + this.strategy.getHistoryStatusText();
-            long elapsedSeconds = (long)(now - this.lastAnalysisLogTime);
-            if (this.lastAnalysisLogText != "" && elapsedSeconds >= 0
-                    && elapsedSeconds < 86400
-                    && (message == this.lastAnalysisLogText || elapsedSeconds < 3600)) {
-                return;
-            }
-
-            this.logger.info("H1EaController.logAnalysisWait", "H1=" + IntegerToString(fromBar)
-                + " " + message);
-        } else {
-            if (message == this.lastAnalysisLogText && fromBar == this.lastAnalysisErrorBar) {
-                return;
-            }
-
-            this.lastAnalysisErrorBar = fromBar;
-            this.logger.error("H1EaController.logAnalysisWait", "H1=" + IntegerToString(fromBar)
-                + " " + message);
-        }
-
-        this.lastAnalysisLogText = message;
-        this.lastAnalysisLogTime = now;
-    }
-
-    /**
-     * 分析再開を1回だけ通知し、次の障害を初回から記録できるようにする。
-     */
-    void clearAnalysisWait(const bool fromHistoryOnly = false) {
-        if (this.lastAnalysisLogText != "") {
-            string readyCode = "ANALYSIS_READY";
-            if (fromHistoryOnly) {
-                readyCode = "HISTORY_READY";
-            }
-            this.logger.info("H1EaController.clearAnalysisWait", readyCode + " "
-                + this.strategy.getHistoryStatusText());
-        }
-
-        this.lastAnalysisLogText = "";
-        this.lastAnalysisLogTime = 0;
-        this.lastAnalysisErrorBar = 0;
+        this.analysisRetry.clearAnalysisWait(this.strategy, this.logger, true);
     }
 
     /**

@@ -90,6 +90,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.config = CONFIG.read_text(encoding="utf-8-sig")
+        cls.retry = (CONTROLLER.parent / "Runtime/H1EaAnalysisRetryState.mqh").read_text(encoding="utf-8-sig")
         cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
         cls.event_timer = EVENT_TIMER.read_text(encoding="utf-8-sig")
         cls.expert = EXPERT.read_text(encoding="utf-8-sig")
@@ -333,11 +334,11 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("this.maintainPersistence();", maintenance)
 
     def test_history_ready_message_does_not_claim_full_analysis_completed(self):
-        body = method(self.controller, "clearAnalysisWait")
+        body = method(self.retry, "clearAnalysisWait")
         self.assertRegex(body, r'if\s*\(fromHistoryOnly\)\s*\{\s*readyCode\s*=\s*"HISTORY_READY";')
         self.assertIn('string readyCode = "ANALYSIS_READY";', body)
-        self.assertIn("this.clearAnalysisWait(true);", method(self.controller, "processTesterWarmup"))
-        self.assertIn("this.clearAnalysisWait();", method(self.controller, "evaluateEntry"))
+        self.assertIn("this.analysisRetry.clearAnalysisWait(this.strategy, this.logger, true);", method(self.controller, "processTesterWarmup"))
+        self.assertIn("this.analysisRetry.clearAnalysisWait(this.strategy, this.logger);", method(self.controller, "evaluateEntry"))
 
     def test_fast_heartbeat_30_seconds_does_not_extend_60_second_lease(self):
         fast = re.sub(r"\s+", "", code_only(method(self.controller, "maintainFastTesterWarmup")))
@@ -374,33 +375,33 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("fromRun.configHash = EaTextUtil::hash(fromRun.configText);", shared)
 
     def test_history_wait_uses_info_and_hourly_daily_suppression(self):
-        source = method(self.controller, "logAnalysisWait")
+        source = method(self.retry, "logAnalysisWait")
         masked = code_only(source)
         branch = re.search(r'if\s*\(reason\s*==\s*"ANALYSIS_HISTORY_UNAVAILABLE"\)\s*\{', source)
         self.assertIsNotNone(branch)
         end = block_end(masked, branch.end() - 1)
         body = masked[branch.end():end]
         compact = re.sub(r"\s+", "", body)
-        self.assertIn("this.strategy.getHistoryStatusText()", body)
+        self.assertIn("fromStrategy.getHistoryStatusText()", body)
         self.assertIn("elapsedSeconds<86400", compact)
         self.assertIn("message==this.lastAnalysisLogText||elapsedSeconds<3600", compact)
-        self.assertIn("this.logger.info(", body)
-        self.assertNotIn("this.logger.error(", body)
-        self.assertLess(body.index("return;"), body.index("this.logger.info("))
+        self.assertIn("fromLogger.info(", body)
+        self.assertNotIn("fromLogger.error(", body)
+        self.assertLess(body.index("return;"), body.index("fromLogger.info("))
         self.assertGreater(masked.index("this.lastAnalysisLogTime = now;"), end)
 
     def test_other_analysis_errors_are_deduplicated_and_success_resets_wait(self):
-        body = code_only(method(self.controller, "logAnalysisWait"))
+        body = code_only(method(self.retry, "logAnalysisWait"))
         self.assertRegex(
             body,
             r"if\s*\(message\s*==\s*this\.lastAnalysisLogText\s*&&\s*fromBar\s*==\s*this\.lastAnalysisErrorBar\)\s*\{\s*return;",
         )
-        clear = method(self.controller, "clearAnalysisWait")
+        clear = method(self.retry, "clearAnalysisWait")
         self.assertIn('this.lastAnalysisLogText = "";', clear)
         self.assertIn("this.lastAnalysisLogTime = 0;", clear)
         self.assertIn("this.lastAnalysisErrorBar = 0;", clear)
-        self.assertIn("this.clearAnalysisWait(true);", method(self.controller, "processTesterWarmup"))
-        self.assertIn("this.clearAnalysisWait();", method(self.controller, "evaluateEntry"))
+        self.assertIn("this.analysisRetry.clearAnalysisWait(this.strategy, this.logger, true);", method(self.controller, "processTesterWarmup"))
+        self.assertIn("this.analysisRetry.clearAnalysisWait(this.strategy, this.logger);", method(self.controller, "evaluateEntry"))
 
     def test_history_requirements_delegate_to_shared_preparation_with_live_compatibility(self):
         body = code_only(method(self.preparation, "prepareHistory"))

@@ -48,6 +48,7 @@ class AnalysisRetrySourceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.retry = (CONTROLLER.parent / "Runtime/H1EaAnalysisRetryState.mqh").read_text(encoding="utf-8-sig")
         cls.ema = EMA.read_text(encoding="utf-8-sig")
         cls.logger = LOGGER.read_text(encoding="utf-8-sig")
         cls.strategy = STRATEGY.read_text(encoding="utf-8-sig")
@@ -58,16 +59,17 @@ class AnalysisRetrySourceTests(unittest.TestCase):
     def retry_branch(self, source):
         # Strict '<' means equality is eligible; the same-bar equality must
         # also be present so a new H1 bar cannot inherit the previous wait.
-        return branch(source,
-                      r"this\.config\.isTester\s*&&\s*this\.analysisRetryBar\s*==\s*barTime"
-                      r"\s*&&\s*TimeCurrent\(\)\s*<\s*this\.nextAnalysisRetryTime")
+        self.assertIn("returnfromTester&&this.analysisRetryBar==fromBar&&TimeCurrent()<this.nextAnalysisRetryTime;",
+                      compact(method(self.retry, "isWaiting")))
+        return branch(source, r"this\.analysisRetry\.isWaiting\(this\.config\.isTester,\s*barTime\)")
 
     def failure_branch(self, source):
         return branch(source, r"!this\.strategy\.analyze\(snapshot\)")
 
     def test_retry_state_has_datetime_fields_and_explicit_zero_initializers(self):
-        declarations = code_only(self.controller)
-        constructor = compact(method(self.controller, "H1EaController"))
+        declarations = code_only(self.retry)
+        self.assertIn("this.clearRetry();", method(self.retry, "H1EaAnalysisRetryState"))
+        constructor = compact(method(self.retry, "clearRetry"))
         for name in ("analysisRetryBar", "nextAnalysisRetryTime"):
             with self.subTest(field=name):
                 self.assertRegex(declarations, rf"\bdatetime\s+{name}\s*;")
@@ -101,26 +103,27 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         failure_start, _, _ = self.failure_branch(source)
         between = compact(source[retry_end:failure_start])
         self.assertEqual(between,
-                         "this.analysisRetryBar=0;this.nextAnalysisRetryTime=0;"
+                         "this.analysisRetry.clearRetry();"
                          "H1EaStrategySnapshotsnapshot;ulonganalysisStarted=GetMicrosecondCount();")
 
     def test_only_failed_tester_analysis_arms_one_second_server_time_retry(self):
         source = self.entry()
         _, _, failure = self.failure_branch(source)
         _, arm_end, armed = branch(failure, r"this\.config\.isTester")
-        self.assertEqual(compact(armed),
-                         "this.analysisRetryBar=barTime;"
-                         "this.nextAnalysisRetryTime=TimeCurrent()+1;")
-        self.assertEqual(compact(failure[arm_end:]), "this.logAnalysisWait(barTime);return;")
+        self.assertEqual(compact(armed), "this.analysisRetry.scheduleRetry(barTime);")
+        self.assertEqual(compact(failure[arm_end:]), "this.analysisRetry.logAnalysisWait(this.strategy,this.logger,barTime);return;")
+        self.assertEqual(source.count("this.analysisRetry.scheduleRetry("), 1)
+        schedule = compact(method(self.retry, "scheduleRetry"))
+        self.assertIn("this.analysisRetryBar=fromBar;this.nextAnalysisRetryTime=TimeCurrent()+1;", schedule)
         assignments = re.findall(
             r"this\.(analysisRetryBar|nextAnalysisRetryTime)\s*=(?!=)\s*([^;]+);",
-            code_only(source),
+            code_only(self.retry),
         )
-        assignments = [(name, re.sub(r"\s+", "", value)) for name, value in assignments]
         self.assertEqual(assignments, [
             ("analysisRetryBar", "0"), ("nextAnalysisRetryTime", "0"),
-            ("analysisRetryBar", "barTime"), ("nextAnalysisRetryTime", "TimeCurrent()+1"),
+            ("analysisRetryBar", "fromBar"), ("nextAnalysisRetryTime", "TimeCurrent() + 1"),
         ])
+        self.assertNotIn("Sleep(", code_only(self.retry))
 
     def test_analysis_failure_returns_without_judge_consumption_or_orders(self):
         source = self.entry()
@@ -134,21 +137,21 @@ class AnalysisRetrySourceTests(unittest.TestCase):
                 self.assertGreater(body.index(operation), failure_end)
         for forbidden in ("enqueueDecision", "flushDecisions", "observe(", "OrderSend(", ".saveEntry(", ".sendEntry("):
             self.assertNotIn(forbidden, code_only(failure))
-        self.assertTrue(compact(failure).endswith("this.logAnalysisWait(barTime);return;"))
+        self.assertTrue(compact(failure).endswith("this.analysisRetry.logAnalysisWait(this.strategy,this.logger,barTime);return;"))
 
     def test_success_and_bar_identity_checks_precede_normal_judge_consumption(self):
         source = self.entry()
         body = code_only(source)
         _, failure_end, _ = self.failure_branch(source)
         changed_start, changed_end, changed = branch(source, r"snapshot\.h1BarTime\s*!=\s*barTime")
-        self.assertLess(failure_end, body.index("this.clearAnalysisWait();"))
-        self.assertLess(body.index("this.clearAnalysisWait();"), changed_start)
+        self.assertLess(failure_end, body.index("this.analysisRetry.clearAnalysisWait(this.strategy, this.logger);"))
+        self.assertLess(body.index("this.analysisRetry.clearAnalysisWait(this.strategy, this.logger);"), changed_start)
         self.assertIn("return;", code_only(changed))
         self.assertLess(changed_end, body.index("this.entryState.getCount("))
         self.assertLess(body.index("this.strategy.evaluate("), body.index("this.buildDecision("))
         self.assertLess(body.index("this.entryState.recordCount("), body.index("this.entryState.finalize("))
-        self.assertNotIn("analysisRetryBar", body[failure_end:])
-        self.assertNotIn("nextAnalysisRetryTime", body[failure_end:])
+        self.assertNotIn("this.analysisRetry.scheduleRetry(", body[failure_end:])
+        self.assertNotIn("this.analysisRetry.isWaiting(", body[failure_end:])
 
     def test_tick_protection_runs_before_entry_retry_and_has_no_retry_guard(self):
         source = method(self.controller, "onTick")
@@ -158,8 +161,8 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         for operation in ("this.processMaintenance();", "this.processProtection(barTime);",
                           "this.processTrail(barTime);"):
             self.assertLess(body.index(operation), tester_start, operation)
-        self.assertNotIn("analysisRetryBar", body)
-        self.assertNotIn("nextAnalysisRetryTime", body)
+        self.assertNotIn("this.analysisRetry.scheduleRetry(", body)
+        self.assertNotIn("this.analysisRetry.isWaiting(", body)
 
     def test_live_timer_retains_independent_thirty_second_schedule(self):
         source = method(self.controller, "onTimer")
@@ -169,8 +172,8 @@ class AnalysisRetrySourceTests(unittest.TestCase):
                          "this.nextEntryTick=GetTickCount64()+30000;this.processEntry(this.eventTimer.isNormalReady());")
         body = code_only(source)
         self.assertLess(body.index("this.processTradeReconciliation();"), start)
-        self.assertNotIn("analysisRetryBar", body)
-        self.assertNotIn("nextAnalysisRetryTime", body)
+        self.assertNotIn("this.analysisRetry.scheduleRetry(", body)
+        self.assertNotIn("this.analysisRetry.isWaiting(", body)
 
     def test_retry_is_nonblocking_and_does_not_enter_warmup_bookkeeping(self):
         for name in ("evaluateEntry", "onTick", "onTimer", "processTesterWarmup"):
@@ -178,8 +181,8 @@ class AnalysisRetrySourceTests(unittest.TestCase):
                 body = code_only(method(self.controller, name))
                 self.assertNotRegex(body, r"\bSleep\s*\(")
                 if name == "processTesterWarmup":
-                    self.assertNotIn("analysisRetryBar", body)
-                    self.assertNotIn("nextAnalysisRetryTime", body)
+                    self.assertNotIn("this.analysisRetry.scheduleRetry(", body)
+                    self.assertNotIn("this.analysisRetry.isWaiting(", body)
 
     def test_ema_copy_requests_calculation_without_barscalculated_gate(self):
         body = code_only(method(self.ema, "copyEmaValues"))
