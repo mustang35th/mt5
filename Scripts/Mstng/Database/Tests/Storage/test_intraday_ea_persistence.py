@@ -49,6 +49,33 @@ def schema_sql(period, name):
 
 
 class IntradayEaPersistenceTest(unittest.TestCase):
+    def test_run_ownership_and_transaction_boundaries(self):
+        guard = (COMMON / "EaRunOwnershipGuard.mqh").read_text(encoding="utf-8-sig")
+        transaction = (COMMON / "EaTransactionManager.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn('"BEGIN IMMEDIATE"', method(transaction, "begin"))
+        complete = method(transaction, "complete")
+        self.assertLess(complete.index('fromSuccess && EaSql::execute(fromHandle, "COMMIT")'),
+                        complete.index("GetLastError()"))
+        self.assertLess(complete.index("GetLastError()"), complete.index("::rollback("))
+        self.assertIn('"ROLLBACK"', method(transaction, "rollback"))
+        owned = method(guard, "beginOwned")
+        checks = ["EaTransactionManager::begin(", "run.contextKey == fromContext", "successors > 0",
+                  "SNAPSHOT_OWNER_SUPERSEDED", "success && fromRequireLease",
+                  'run.status == "RUNNING"', "run.leaseExpiresAt > (long)TimeLocal()", "RUN_SCOPE_OR_LEASE_LOST"]
+        offsets = [owned.index(token) for token in checks]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertEqual(owned.count("EaTransactionManager::rollback("), 2)
+        audit = method(guard, "beginClosedDealAudit")
+        self.assertLess(audit.index("::beginOwned(fromHandle, fromRunId, false,"), audit.index("EaTradeDao<Profile>::load"))
+        self.assertIn("fromTrade.contextKey != fromRun.contextKey", audit)
+        self.assertIn('fromTrade.status != "CLOSED"', audit)
+        for period in SCHEMA_HASH:
+            service = configured(period, "PersistenceService")
+            for action in ("beginOwned", "beginClosedDealAudit"):
+                self.assertIn("EaRunOwnershipGuard<Profile, RunEntity>::" + action, method(service, action))
+            self.assertIn("this.beginOwned(fromRunId, true,", method(service, "saveEntry"))
+            self.assertIn("this.beginOwned(fromRunId, fromRequireLease,", method(service, "saveTradeEvent"))
+
     def test_v1_schema_and_strict_sqlite_comparison(self):
         for period, digest in SCHEMA_HASH.items():
             with self.subTest(period=period):

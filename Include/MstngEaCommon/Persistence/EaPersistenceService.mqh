@@ -9,6 +9,8 @@
 
 #include <Mstng\Log\Logger.mqh>
 #include <MstngEaCommon\Persistence\EaDatabaseContext.mqh>
+#include <MstngEaCommon\Persistence\EaRunOwnershipGuard.mqh>
+#include <MstngEaCommon\Persistence\EaTransactionManager.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\IEaTradeStore.mqh>
 
@@ -88,7 +90,7 @@ public:
         }
 
         if (activeCount > 0) {
-            EaSql::execute(this.getHandle(), "ROLLBACK");
+            EaTransactionManager::rollback(this.getHandle());
             return this.fail("RUN_CONTEXT_ALREADY_ACTIVE");
         }
 
@@ -771,8 +773,9 @@ private:
      * 書込みtransactionを開始する。
      */
     bool begin() {
-        if (!EaSql::execute(this.getHandle(), "BEGIN IMMEDIATE")) {
-            return this.fail("TRANSACTION_BEGIN_FAILED");
+        string failure;
+        if (!EaTransactionManager::begin(this.getHandle(), failure)) {
+            return this.fail(failure);
         }
 
         return true;
@@ -784,24 +787,10 @@ private:
      */
     bool beginClosedDealAudit(const long fromRunId, const long fromTradeId,
             RunEntity &fromRun, EaTradeState &fromTrade) {
-        if (fromRunId <= 0 || fromTradeId <= 0) {
-            return this.fail("CLOSED_DEAL_AUDIT_ID_INVALID");
-        }
-
-        bool found = false;
-        if (!EaRunDao<Profile, RunEntity>::load(this.getHandle(), "id=" + IntegerToString(fromRunId),
-                fromRun, found) || !found) {
-            return this.fail("CLOSED_DEAL_AUDIT_RUN_READ_FAILED");
-        }
-
-        if (!this.beginOwned(fromRunId, false, fromRun.contextKey)) {
-            return false;
-        }
-
-        if (!EaTradeDao<Profile>::load(this.getHandle(), "id=" + IntegerToString(fromTradeId),
-                fromTrade, found) || !found || fromTrade.contextKey != fromRun.contextKey
-                || fromTrade.status != "CLOSED") {
-            return this.complete(false, "CLOSED_DEAL_AUDIT_TRADE_SCOPE_INVALID");
+        string failure;
+        if (!EaRunOwnershipGuard<Profile, RunEntity>::beginClosedDealAudit(this.getHandle(),
+                fromRunId, fromTradeId, fromRun, fromTrade, failure)) {
+            return this.fail(failure);
         }
 
         return true;
@@ -812,38 +801,10 @@ private:
      */
     bool beginOwned(const long fromRunId, const bool fromRequireLease,
             const string fromContext) {
-        if (!this.begin()) {
-            return false;
-        }
-
-        RunEntity run;
-        bool found = false;
-        if (!EaRunDao<Profile, RunEntity>::load(this.getHandle(),
-                "id=" + IntegerToString(fromRunId), run, found)) {
-            return this.complete(false, "RUN_SCOPE_READ_FAILED");
-        }
-
-        bool success = found && run.contextKey == fromContext;
-        if (success) {
-            long successors = 0;
-            if (!EaSql::scalar(this.getHandle(),
-                    "SELECT COUNT(*) FROM " + Profile::runs() + " WHERE context_key="
-                    + EaSql::text(fromContext) + " AND id>" + IntegerToString(fromRunId), successors)) {
-                return this.complete(false, "RUN_SUCCESSOR_READ_FAILED");
-            }
-
-            if (successors > 0) {
-                EaSql::execute(this.getHandle(), "ROLLBACK");
-                return this.fail("SNAPSHOT_OWNER_SUPERSEDED");
-            }
-        }
-
-        if (success && fromRequireLease) {
-            success = run.status == "RUNNING" && run.leaseExpiresAt > (long)TimeLocal();
-        }
-        if (!success) {
-            EaSql::execute(this.getHandle(), "ROLLBACK");
-            return this.fail("RUN_SCOPE_OR_LEASE_LOST");
+        string failure;
+        if (!EaRunOwnershipGuard<Profile, RunEntity>::beginOwned(this.getHandle(),
+                fromRunId, fromRequireLease, fromContext, failure)) {
+            return this.fail(failure);
         }
 
         return true;
@@ -904,15 +865,14 @@ private:
      * commit失敗を含む途中失敗を必ずrollbackする。
      */
     bool complete(const bool fromSuccess, const string fromReason) {
-        if (fromSuccess && EaSql::execute(this.getHandle(), "COMMIT")) {
-            this.lastError = "";
-            return true;
+        string failure;
+        if (!EaTransactionManager::complete(this.getHandle(), fromSuccess, fromReason, failure)) {
+            return this.fail(failure);
         }
 
-        int errorCode = GetLastError();
-        EaSql::execute(this.getHandle(), "ROLLBACK");
+        this.lastError = "";
 
-        return this.fail(fromReason + " error=" + IntegerToString(errorCode));
+        return true;
     }
 };
 
