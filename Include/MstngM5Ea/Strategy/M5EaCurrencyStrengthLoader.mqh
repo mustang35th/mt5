@@ -1,0 +1,162 @@
+﻿//+------------------------------------------------------------------+
+//|                                   M5EaCurrencyStrengthLoader.mqh |
+//|                                  Copyright 2026, MetaQuotes Ltd. |
+//|                                             https://www.mql5.com |
+//+------------------------------------------------------------------+
+
+#ifndef MSTNGM5EA_STRATEGY_M5EACURRENCYSTRENGTHLOADER_MQH
+#define MSTNGM5EA_STRATEGY_M5EACURRENCYSTRENGTHLOADER_MQH
+
+#include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
+#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
+#include <Mstng\Util\Util.mqh>
+#include <MstngM5Ea\Config\M5EaConfig.mqh>
+
+/**
+ * M5エントリー用の通貨強弱と順位差の履歴を同一バーで取得する。
+ */
+class M5EaCurrencyStrengthLoader {
+public:
+    /**
+     * 所有リソースを空状態で初期化する。
+     */
+    M5EaCurrencyStrengthLoader() {
+        this.executionInfoProvider = NULL;
+        this.gapDirectionProvider = NULL;
+        this.currencyStrengthEnabled = false;
+        this.longMediumGapDirectionEnabled = false;
+    }
+
+    /**
+     * 初期化途中のリソースも解放する。
+     */
+    ~M5EaCurrencyStrengthLoader() {
+        this.destroy();
+    }
+
+    /**
+     * 判定で通貨強弱を利用するか返す。
+     */
+    bool isEnabled() const { return this.currencyStrengthEnabled; }
+
+    /**
+     * 通常版と同じ順位・増減Providerを表示なしで準備する。
+     */
+    bool initialize(const M5EaConfig &fromConfig, const string fromSymbol, string &fromError) {
+        this.destroy();
+        this.currencyStrengthEnabled = fromConfig.currencyStrengthEnabled;
+        this.longMediumGapDirectionEnabled = fromConfig.longMediumGapDirectionEnabled;
+        if (!this.currencyStrengthEnabled) {
+            return true;
+        }
+
+        this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
+            fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
+            fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
+            CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE, 15,
+            fromConfig.currencyStrengthVoteWeightMode);
+        if (this.executionInfoProvider == NULL) {
+            fromError = "CURRENCY_STRENGTH_PROVIDER_UNAVAILABLE";
+
+            return false;
+        }
+
+        if (this.longMediumGapDirectionEnabled) {
+            string baseCurrency = SymbolInfoString(fromSymbol, SYMBOL_CURRENCY_BASE);
+            string quoteCurrency = SymbolInfoString(fromSymbol, SYMBOL_CURRENCY_PROFIT);
+            if (baseCurrency == "" || quoteCurrency == "") {
+                fromError = "CURRENCY_STRENGTH_CURRENCY_UNAVAILABLE";
+
+                return false;
+            }
+
+            this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
+                fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
+                fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
+                fromConfig.currencyStrengthVoteWeightMode, Util::isStrategyTester(),
+                baseCurrency, quoteCurrency, 15);
+            if (this.gapDirectionProvider == NULL) {
+                fromError = "CURRENCY_STRENGTH_GAP_PROVIDER_UNAVAILABLE";
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * 今回のM5と一致する現在順位・必要な履歴だけを採用する。
+     * 待機は回数未消費で再確認し、方向不明は通常のJudgeへ渡す。
+     */
+    bool load(MarketContext &fromMarketContext, string &fromError,
+            const datetime fromBarTime, CurrencyStrengthExecutionInfo &fromInfo) {
+        fromInfo.reset();
+        if (!this.currencyStrengthEnabled) {
+            return true;
+        }
+
+        fromError = "CURRENCY_STRENGTH_WAITING";
+        if (this.executionInfoProvider == NULL || fromBarTime <= 0) {
+            return false;
+        }
+
+        datetime executionTime = TimeCurrent();
+        if (executionTime <= 0) {
+            executionTime = fromBarTime;
+        }
+
+        this.executionInfoProvider.load(fromMarketContext, executionTime, fromInfo);
+        if (!fromInfo.isAvailable() || !fromInfo.isExactM5Bar()
+                || fromInfo.targetM5BarTime != fromBarTime) {
+            return false;
+        }
+
+        fromInfo.longMediumGapDirectionFilterEnabled = this.longMediumGapDirectionEnabled;
+        if (this.longMediumGapDirectionEnabled) {
+            if (this.gapDirectionProvider == NULL) {
+                return false;
+            }
+
+            this.gapDirectionProvider.load(fromInfo, fromInfo.longMediumGapDirection);
+            if (!fromInfo.longMediumGapDirection.enabled || fromInfo.longMediumGapDirection.waiting
+                    || fromInfo.longMediumGapDirection.targetM5BarTime != fromBarTime) {
+                return false;
+            }
+        }
+
+        fromError = "";
+
+        return true;
+    }
+
+    /**
+     * 所有する両Providerを解放する。
+     */
+    void destroy() {
+        if (this.executionInfoProvider != NULL) {
+            delete this.executionInfoProvider;
+            this.executionInfoProvider = NULL;
+        }
+
+        if (this.gapDirectionProvider != NULL) {
+            delete this.gapDirectionProvider;
+            this.gapDirectionProvider = NULL;
+        }
+    }
+
+private:
+    /** エントリーに通貨強弱条件を使用する場合true。 */
+    bool currencyStrengthEnabled;
+
+    /** 長中期の増減方向一致を使用する場合true。 */
+    bool longMediumGapDirectionEnabled;
+
+    /** 現在M5の順位取得。チャート表示を所有しない。 */
+    CurrencyStrengthExecutionInfoProvider *executionInfoProvider;
+
+    /** 過去M5の長中期増減情報取得。 */
+    CurrencyStrengthRankGapDirectionProvider *gapDirectionProvider;
+};
+
+#endif

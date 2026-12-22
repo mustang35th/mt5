@@ -92,7 +92,10 @@ public class Fixture {
             path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategy.mqh"
             for name in (("analyze", "analyzeForTrail", "analyzeCore") if period == "M5" else ("analyze",)):
                 args = "Snapshot fromSnapshot" + (",bool fromForEntry" if name == "analyzeCore" else "")
-                implementation = body(path, name).replace(f"{period}EaStrategyDecision decision;", "var decision=new Decision();")
+                implementation = body(path, name).replace(
+                    "this.strengthLoader.load(this.marketContext, this.lastError, barTime, executionInfo)",
+                    "this.loadCurrencyStrength(barTime, executionInfo)"
+                ).replace("this.strengthLoader.isEnabled()", "this.currencyStrengthEnabled").replace(f"{period}EaStrategyDecision decision;", "var decision=new Decision();")
                 source += "bool " + (period if name == "analyze" else name) + "(" + args + "){" + implementation + "}\n"
         source += r"""
     public void Run(){

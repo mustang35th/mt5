@@ -7,11 +7,9 @@
 #ifndef MSTNGM5EA_STRATEGY_MQH
 #define MSTNGM5EA_STRATEGY_MQH
 
-#include <Mstng\Database\Service\CurrencyStrengthExecutionInfoProvider.mqh>
-#include <Mstng\Strength\Rank\CurrencyStrengthRankGapDirectionProvider.mqh>
-#include <Mstng\Util\Util.mqh>
 #include <MstngEaCommon\Strategy\EaWaveAnalyzer.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
+#include <MstngM5Ea\Strategy\M5EaCurrencyStrengthLoader.mqh>
 #include <MstngM5Ea\Strategy\M5EaStrategyDecision.mqh>
 
 /**
@@ -20,17 +18,6 @@
  */
 class M5EaStrategy : public EaWaveAnalyzer {
 public:
-    /**
-     * 所有リソースを空状態で初期化する。
-     */
-    M5EaStrategy() {
-        this.executionInfoProvider = NULL;
-        this.gapDirectionProvider = NULL;
-        this.currencyStrengthEnabled = false;
-        this.longMediumGapDirectionEnabled = false;
-        this.currencyStrengthMinimumRankDifference = 4;
-    }
-
     /**
      * 分析とハンドルを解放する。
      */
@@ -46,8 +33,6 @@ public:
      */
     bool initialize(const M5EaConfig &fromConfig) {
         this.destroy();
-        this.currencyStrengthEnabled = fromConfig.currencyStrengthEnabled;
-        this.longMediumGapDirectionEnabled = fromConfig.longMediumGapDirectionEnabled;
         this.currencyStrengthMinimumRankDifference = fromConfig.currencyStrengthMinimumRankDifference;
 
         if (this.currencyStrengthMinimumRankDifference < 1 || this.currencyStrengthMinimumRankDifference > 7
@@ -57,7 +42,7 @@ public:
             return false;
         }
 
-        if (!this.initializeCurrencyStrength(fromConfig)) {
+        if (!this.strengthLoader.initialize(fromConfig, this.marketContext.symbolName, this.lastError)) {
             this.destroy();
 
             return false;
@@ -116,16 +101,7 @@ public:
      */
     void destroy() {
         this.destroyAnalysis();
-
-        if (this.executionInfoProvider != NULL) {
-            delete this.executionInfoProvider;
-            this.executionInfoProvider = NULL;
-        }
-
-        if (this.gapDirectionProvider != NULL) {
-            delete this.gapDirectionProvider;
-            this.gapDirectionProvider = NULL;
-        }
+        this.strengthLoader.destroy();
     }
 
 private:
@@ -144,7 +120,7 @@ private:
 
         CurrencyStrengthExecutionInfo executionInfo;
         executionInfo.reset();
-        if (fromForEntry && !this.loadCurrencyStrength(barTime, executionInfo)) {
+        if (fromForEntry && !this.strengthLoader.load(this.marketContext, this.lastError, barTime, executionInfo)) {
             fromSnapshot.barTime = barTime;
             fromSnapshot.reasonCode = this.lastError;
 
@@ -155,7 +131,7 @@ private:
             return false;
         }
 
-        this.elliotAll.isCurrencyStrengthEntryFilterEnabled = fromForEntry && this.currencyStrengthEnabled;
+        this.elliotAll.isCurrencyStrengthEntryFilterEnabled = fromForEntry && this.strengthLoader.isEnabled();
         this.elliotAll.setCurrencyStrengthExecutionInfo(executionInfo);
 
         if (!this.runAnalysis(barTime)) {
@@ -174,107 +150,11 @@ private:
         return isAnalysisPrepared;
     }
 
-    /** エントリーに通貨強弱条件を使用する場合true。 */
-    bool currencyStrengthEnabled;
-
-    /** 長中期の増減方向一致を使用する場合true。 */
-    bool longMediumGapDirectionEnabled;
+    /** M5通貨強弱の取得とリソース管理。 */
+    M5EaCurrencyStrengthLoader strengthLoader;
 
     /** 両期間の順位差または端順位条件に使用する最低差。 */
     int currencyStrengthMinimumRankDifference;
-
-    /** 現在M5の順位取得。チャート表示を所有しない。 */
-    CurrencyStrengthExecutionInfoProvider *executionInfoProvider;
-
-    /** 過去M5の長中期増減情報取得。 */
-    CurrencyStrengthRankGapDirectionProvider *gapDirectionProvider;
-
-    /**
-     * 通常版と同じ順位・増減Providerを表示なしで準備する。
-     */
-    bool initializeCurrencyStrength(const M5EaConfig &fromConfig) {
-        if (!this.currencyStrengthEnabled) {
-            return true;
-        }
-
-        this.executionInfoProvider = new CurrencyStrengthExecutionInfoProvider(
-            fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-            fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-            CURRENCY_STRENGTH_RANK_QUERY_MODE_LATEST_AT_OR_BEFORE, 15,
-            fromConfig.currencyStrengthVoteWeightMode);
-        if (this.executionInfoProvider == NULL) {
-            this.lastError = "CURRENCY_STRENGTH_PROVIDER_UNAVAILABLE";
-
-            return false;
-        }
-
-        if (this.longMediumGapDirectionEnabled) {
-            string baseCurrency = SymbolInfoString(this.marketContext.symbolName, SYMBOL_CURRENCY_BASE);
-            string quoteCurrency = SymbolInfoString(this.marketContext.symbolName, SYMBOL_CURRENCY_PROFIT);
-            if (baseCurrency == "" || quoteCurrency == "") {
-                this.lastError = "CURRENCY_STRENGTH_CURRENCY_UNAVAILABLE";
-
-                return false;
-            }
-
-            this.gapDirectionProvider = new CurrencyStrengthRankGapDirectionProvider(
-                fromConfig.currencyStrengthDatabaseFileName, fromConfig.currencyStrengthDatabaseSplitByYear,
-                fromConfig.currencyStrengthDatabaseUseCommonFolder, fromConfig.currencyStrengthDatabaseProfile,
-                fromConfig.currencyStrengthVoteWeightMode, Util::isStrategyTester(),
-                baseCurrency, quoteCurrency, 15);
-            if (this.gapDirectionProvider == NULL) {
-                this.lastError = "CURRENCY_STRENGTH_GAP_PROVIDER_UNAVAILABLE";
-
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * 今回のM5と一致する現在順位・必要な履歴だけを採用する。
-     * 待機は回数未消費で再確認し、方向不明は通常のJudgeへ渡す。
-     */
-    bool loadCurrencyStrength(const datetime fromBarTime, CurrencyStrengthExecutionInfo &fromInfo) {
-        fromInfo.reset();
-        if (!this.currencyStrengthEnabled) {
-            return true;
-        }
-
-        this.lastError = "CURRENCY_STRENGTH_WAITING";
-        if (this.executionInfoProvider == NULL || fromBarTime <= 0) {
-            return false;
-        }
-
-        datetime executionTime = TimeCurrent();
-        if (executionTime <= 0) {
-            executionTime = fromBarTime;
-        }
-
-        this.executionInfoProvider.load(this.marketContext, executionTime, fromInfo);
-        if (!fromInfo.isAvailable() || !fromInfo.isExactM5Bar()
-                || fromInfo.targetM5BarTime != fromBarTime) {
-            return false;
-        }
-
-        fromInfo.longMediumGapDirectionFilterEnabled = this.longMediumGapDirectionEnabled;
-        if (this.longMediumGapDirectionEnabled) {
-            if (this.gapDirectionProvider == NULL) {
-                return false;
-            }
-
-            this.gapDirectionProvider.load(fromInfo, fromInfo.longMediumGapDirection);
-            if (!fromInfo.longMediumGapDirection.enabled || fromInfo.longMediumGapDirection.waiting
-                    || fromInfo.longMediumGapDirection.targetM5BarTime != fromBarTime) {
-                return false;
-            }
-        }
-
-        this.lastError = "";
-
-        return true;
-    }
 };
 
 #endif
