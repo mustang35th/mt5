@@ -31,7 +31,7 @@ public:
     }
 
     /**
-     * 表示できない統計・詳細の案内を優先し、保存表示中だけ自動復帰の秒数を付ける。
+     * 表示できない統計・詳細の案内を優先し、保存・比較表示中に自動復帰の秒数を付ける。
      */
     static string getHint(const string fromHint, const ElliotPanelLayout &fromLayout,
             const ElliotPanelControls &fromControls, const int fromAutoReturnSeconds) {
@@ -46,6 +46,8 @@ public:
 
         if (fromControls.savedMode && fromAutoReturnSeconds > 0) {
             hint += " / " + IntegerToString(fromAutoReturnSeconds) + "秒無操作で現在へ戻ります";
+        } else if (fromControls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT && fromAutoReturnSeconds > 0) {
+            hint += " / " + IntegerToString(fromAutoReturnSeconds) + "秒無操作で最新へ戻ります";
         }
 
         return hint;

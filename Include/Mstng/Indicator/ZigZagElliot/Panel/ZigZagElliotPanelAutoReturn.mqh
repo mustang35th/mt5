@@ -15,20 +15,20 @@
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelInteraction.mqh>
 
 /**
- * 保存パネルの操作と現在表示への自動復帰を管理する。
+ * 波動パネルの保存・比較表示から最新表示への自動復帰を管理する。
  * 無操作時間の計算はElliotPanelIdleReturnに任せ、パネルの参照は保持しない。
  */
 class ZigZagElliotPanelAutoReturn {
 public:
     /**
-     * 終了時や現在表示への復帰時に待機を解除する。
+     * 終了時や最新表示への復帰時に待機を解除する。
      */
     void reset() {
         this.idle.reset();
     }
 
     /**
-     * 操作後も保存パネルを表示している場合だけ無操作時間を起算し直す。
+     * 操作後も保存・比較表示の場合だけ無操作時間を起算し直す。
      */
     void recordInteraction(DrawElliotPanel *fromPanel) {
         if (this.prepare(fromPanel)) {
@@ -37,7 +37,7 @@ public:
     }
 
     /**
-     * 無操作期限を過ぎても現在データが揃うまでは保存表示を残し、準備後に手動操作と同じ経路で戻す。
+     * 無操作期限を過ぎても現在データが揃うまでは表示を維持し、準備後に最新表示へ戻す。
      */
     void restoreIfDue(DrawElliotPanel *fromPanel, const int fromSeconds,
             M5ObservationDisplayController *fromObservations, ElliotChartController *fromChart) {
@@ -52,14 +52,14 @@ public:
     }
 
 private:
-    /** 保存モードでの最終操作からの待機状態。 */
+    /** 保存・比較表示での最終操作からの待機状態。 */
     ElliotPanelIdleReturn idle;
 
     /**
-     * 非表示・現在表示への切替後に前の待機を持ち越さない。
+     * 非表示・最新表示への切替後に前の待機を持ち越さない。
      */
     bool prepare(DrawElliotPanel *fromPanel) {
-        if (fromPanel == NULL || !fromPanel.isVisible() || !fromPanel.isSavedMode()) {
+        if (fromPanel == NULL || !fromPanel.isVisible() || !fromPanel.isAutoReturnTarget()) {
             this.reset();
 
             return false;

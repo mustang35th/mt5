@@ -186,6 +186,13 @@ public:
     bool isLiveMode() { return !this.isSavedMode(); }
 
     /**
+     * 保存表示または現在パネルの「元」「補正後」を選択中の場合true。
+     */
+    bool isAutoReturnTarget() {
+        return this.isSavedMode() || this.controls.liveAnalysisMode != ELLIOT_PANEL_ANALYSIS_CURRENT;
+    }
+
+    /**
      * 保存観測を選択中の場合true。現在値でもアラートIDは0になるためモードも確認する。
      */
     bool isSavedObservationMode() { return this.isSavedMode() && this.savedData.savedAlertId == 0; }
@@ -203,14 +210,14 @@ public:
     }
 
     /**
-     * 現在用の分析行があり、保存表示から現在へ戻せる場合true。
+     * 現在用の分析行があり、最新表示へ戻せる場合true。
      */
     bool canReturnToLive() {
         return this.liveData.rowCount > 0 && (this.isLiveMode() || this.savedData.allowLive);
     }
 
     /**
-     * 保存表示の説明へ無操作秒数を付ける。時間管理は通常版の呼出側が行う。
+     * 保存・比較表示の説明へ無操作秒数を付ける。時間管理は通常版の呼出側が行う。
      */
     void setSavedAutoReturnSeconds(const int fromSeconds) {
         this.savedAutoReturnSeconds = MathMax(0, fromSeconds);

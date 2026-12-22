@@ -115,6 +115,37 @@ public class Controller {
   controller.elliotPanel=null;controller.restoreLivePanelIfDue();controller.recordSavedPanelInteraction();
   saved.allowLive=true;controller.elliotPanel=panel;panel.showSaved(saved);controller.restoreLivePanelIfDue();
   Check(panel.isSavedMode(),"missing panel cancels previous deadline");
+
+  panel.showLive();controller.config.savedPanelAutoReturnSeconds=60;panel.setSavedAutoReturnSeconds(60);
+  var pair=new ElliotPanelComparisonData{available=true,symbolName="USDJPY",timeFrame=5,barTime=60};
+  pair.original=Data("USDJPY");pair.original.headerTime="original";
+  pair.corrected=Data("USDJPY");pair.corrected.headerTime="corrected";
+  var latest=Data("USDJPY");latest.headerTime="latest";
+  panel.updateLiveComparison(pair);panel.updateLive(latest);
+  panel.onObjectClick("Panel-ComparisonOriginal");controller.recordSavedPanelInteraction();
+  Controller.now+=59999;latest.headerTime="new latest";panel.updateLive(latest);controller.restoreLivePanelIfDue();
+  Check(panel.isLiveMode() && Text("Panel-Time")=="original","refresh does not replace original before deadline");
+  Check(Text("Panel-Hint").Contains("60秒無操作で最新へ戻ります"),"comparison explains automatic return");
+  Controller.now++;controller.restoreLivePanelIfDue();
+  Check(Text("Panel-Time")=="new latest","original returns to newest live data at 60 seconds");
+  Check(!Text("Panel-Hint").Contains("秒無操作"),"latest has no return hint");
+
+  panel.onObjectClick("Panel-ComparisonOriginal");controller.recordSavedPanelInteraction();
+  Controller.now+=30000;panel.onObjectClick("Panel-ComparisonCorrected");controller.recordSavedPanelInteraction();
+  Controller.now+=30000;controller.restoreLivePanelIfDue();
+  Check(Text("Panel-Time")=="corrected","switching to corrected restarts deadline");
+  Controller.now+=30000;controller.restoreLivePanelIfDue();
+  Check(Text("Panel-Time")=="new latest","corrected returns at extended deadline");
+  int returns=ZigZagElliotPanelInteraction.calls;
+  panel.onObjectClick("Panel-ComparisonOriginal");controller.recordSavedPanelInteraction();
+  panel.onObjectClick("Panel-ComparisonLatest");controller.recordSavedPanelInteraction();
+  Controller.now+=60000;controller.restoreLivePanelIfDue();
+  Check(ZigZagElliotPanelInteraction.calls==returns,"manual latest cancels automatic return");
+  controller.config.savedPanelAutoReturnSeconds=0;panel.setSavedAutoReturnSeconds(0);
+  panel.onObjectClick("Panel-ComparisonCorrected");controller.recordSavedPanelInteraction();
+  Controller.now+=60000;controller.restoreLivePanelIfDue();
+  Check(Text("Panel-Time")=="corrected","zero disables comparison return");
+  Check(!Text("Panel-Hint").Contains("秒無操作"),"disabled return has no hint");
   return "PASS";
  }
 }'''
