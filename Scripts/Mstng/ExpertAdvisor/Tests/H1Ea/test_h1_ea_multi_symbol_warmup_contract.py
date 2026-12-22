@@ -126,7 +126,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
         self.assertIn("datetime now = TimeCurrent()", body)
         for forbidden in ("TimeLocal", "GetTickCount", "H1EaClock", "Sleep", "EventSetTimer"):
             self.assertNotIn(forbidden, body)
-        for name in ("resetMonitorMetrics", "endFastTesterWarmup", "processFastTesterWarmup"):
+        for name in ("H1EaMultiSymbolController", "initialize", "endFastTesterWarmup", "processFastTesterWarmup"):
             self.assertIn("this.lastWarmupPreparationTime = 0", method(self.parent, name))
 
     def test_tick_rechecks_warmup_before_chart_filter_without_analysis_or_entry(self):

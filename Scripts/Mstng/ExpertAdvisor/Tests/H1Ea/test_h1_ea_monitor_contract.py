@@ -17,6 +17,7 @@ class MonitorTests(unittest.TestCase):
             return (ROOT / name).read_text(encoding="utf-8-sig")
         cls.builder = read("Include/MstngH1Ea/Runtime/H1EaMonitorStateBuilder.mqh")
         cls.child = read("Include/MstngH1Ea/H1EaController.mqh")
+        cls.metrics = (ROOT / "Include/MstngH1Ea/Runtime/H1EaRuntimeMetrics.mqh").read_text(encoding="utf-8-sig")
         cls.parent = read("Include/MstngH1Ea/H1EaMultiSymbolController.mqh")
         cls.panel = read("Include/MstngH1Ea/Presentation/H1EaStatusPanel.mqh")
         cls.expert = read("Experts/MstngH1EaAll.mq5")
@@ -90,18 +91,18 @@ class MonitorTests(unittest.TestCase):
             self.assertNotIn(forbidden, body)
 
     def test_timer_metrics_do_not_include_render_and_warmup_resets_gap_baseline(self):
-        body = code_only(method(self.parent, "recordTimerDuration"))
+        body = code_only(method(self.metrics, "recordTimerDuration"))
         self.assertLess(body.index("this.lastTimerMicros = GetMicrosecondCount() - fromStarted"), body.index("this.logRuntimeMetrics(false)"))
         for name in ("onTimer", "onTick"):
             body = code_only(method(self.parent, name))
             self.assertIn("this.lastProtectionClock = 0", body)
             self.assertIn("this.lastProtectionGapMs = 0", body)
-        body = code_only(method(self.parent, "recordProtectionPass"))
+        body = code_only(method(self.metrics, "recordProtectionPass"))
         self.assertIn("H1EaClock::milliseconds()", body)
         self.assertNotIn("GetMicrosecondCount", body)
 
     def test_metrics_log_frequency_and_shutdown_record(self):
-        body = method(self.parent, "logRuntimeMetrics")
+        body = method(self.metrics, "logRuntimeMetrics")
         self.assertIn("!fromForce && now < this.nextMetricsLogTick", body)
         self.assertIn("now + 60000", body)
         self.assertIn("now + 3600000", body)

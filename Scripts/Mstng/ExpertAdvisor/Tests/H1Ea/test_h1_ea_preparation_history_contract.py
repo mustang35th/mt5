@@ -77,6 +77,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
         def read(name):
             return (ROOT / name).read_text(encoding="utf-8-sig")
         cls.child = read("Include/MstngH1Ea/H1EaController.mqh")
+        cls.metrics = (ROOT / "Include/MstngH1Ea/Runtime/H1EaRuntimeMetrics.mqh").read_text(encoding="utf-8-sig")
         cls.parent = read("Include/MstngH1Ea/H1EaMultiSymbolController.mqh")
         cls.preparation = read("Include/MstngEaCommon/Strategy/EaAnalysisPreparation.mqh")
         cls.state = read("Include/MstngH1Ea/Runtime/H1EaPreparationState.mqh")
@@ -134,7 +135,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
             self.assertIn("this.lastPreparationLog" + field + " =", log)
 
     def test_daily_summary_requires_tester_and_a_complete_warmup_or_28_timer_events(self):
-        log = method(self.parent, "logHistoryWaitSummary")
+        log = method(self.metrics, "logHistoryWaitSummary")
         guard = "if (!Util::isStrategyTester()"
         skip = condition(log, guard)
         for tester, count, warmups, expected in ((False, 28, 1, True), (True, 0, 0, True),
@@ -142,14 +143,14 @@ class PreparationHistoryContractTests(unittest.TestCase):
                 (True, 0, 1, False), (True, 1, 1, False)):
             with self.subTest(tester=tester, count=count, warmups=warmups):
                 self.assertEqual(evaluate(skip, {"Util::isStrategyTester()": tester,
-                    "this.timerCount": count, "this.warmupCount": warmups, "ArraySize(this.controllers)": 28}), expected)
+                    "this.timerCount": count, "this.warmupCount": warmups, "this.getSymbolCount()": 28}), expected)
         self.assertEqual(branch(log, guard), "return;")
-        record = method(self.parent, "recordTimerDuration")
+        record = method(self.metrics, "recordTimerDuration")
         self.assertLess(record.index("this.timerCount++"), record.index("this.logHistoryWaitSummary()"))
-        self.assertIn("this.lastHistorySummaryDay = -1", method(self.parent, "resetMonitorMetrics"))
+        self.assertIn("this.lastHistorySummaryDay = -1", method(self.metrics, "resetMonitorMetrics"))
 
     def test_daily_summary_uses_calendar_day_and_suppresses_all_ready(self):
-        log = method(self.parent, "logHistoryWaitSummary")
+        log = method(self.metrics, "logHistoryWaitSummary")
         day_expression = log.split("long currentDay =", 1)[1].split(";", 1)[0].strip()
         same_day = condition(log, "if (currentDay == this.lastHistorySummaryDay)")
         for current, previous_day, expected in ((10 * 86400, -1, False),
@@ -160,17 +161,17 @@ class PreparationHistoryContractTests(unittest.TestCase):
                 self.assertEqual(evaluate(same_day, {"currentDay": day,
                     "this.lastHistorySummaryDay": previous_day}), expected)
         self.assertEqual(branch(log, "if (currentDay == this.lastHistorySummaryDay)"), "return;")
-        all_ready = "if (readyCount == ArraySize(this.controllers))"
+        all_ready = "if (readyCount == this.getSymbolCount())"
         for count in (0, 27, 28):
             self.assertEqual(evaluate(condition(log, all_ready),
-                {"readyCount": count, "ArraySize(this.controllers)": 28}), count == 28)
+                {"readyCount": count, "this.getSymbolCount()": 28}), count == 28)
         self.assertEqual(branch(log, all_ready), "return;")
         self.assertLess(log.index("this.lastHistorySummaryDay = currentDay"), log.index(all_ready))
         self.assertLess(log.index(all_ready), log.index('"HISTORY_WAIT ready="'))
         self.assertEqual(log.count("this.timerLogger.info("), 1)
 
     def test_aggregation_distinguishes_unknown_ready_missing_and_error(self):
-        log = method(self.parent, "logHistoryWaitSummary")
+        log = method(self.metrics, "logHistoryWaitSummary")
         ready = condition(log, "if (state.historyChecked && state.historyReady)")
         pending = condition(log, "if (!state.historyChecked)")
         missing = condition(log, "if (state.historyChecked && (state.historyMissingMask")
@@ -204,7 +205,7 @@ class PreparationHistoryContractTests(unittest.TestCase):
     def test_log_paths_have_no_market_database_analysis_or_trading_side_effects(self):
         for source, name in ((self.child, "logPreparationHistory"),
                              (self.child, "getPreparationState"),
-                             (self.parent, "logHistoryWaitSummary")):
+                             (self.metrics, "logHistoryWaitSummary")):
             body = code_only(method(source, name))
             for forbidden in ("CopyRates", "CopyBuffer", "Bars(", "iTime(", "SeriesInfo",
                     "SymbolInfo", ".prepare(", ".prepareHistory(", ".processPreparation(",
@@ -215,7 +216,8 @@ class PreparationHistoryContractTests(unittest.TestCase):
         self.assertIn("if (!Util::isStrategyTester() && (previousState.status != currentState.status", body)
         warmup = method(self.parent, "processWarmupPreparation")
         self.assertNotIn("this.logger.", warmup)
-        self.assertIn("this.logHistoryWaitSummary()", warmup)
+        self.assertIn("this.recordWarmupDuration(startedMicros)", warmup)
+        self.assertIn("this.logHistoryWaitSummary()", method(self.metrics, "recordWarmupDuration"))
 
 
 if __name__ == "__main__":

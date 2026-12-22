@@ -14,6 +14,7 @@
 #include <MstngH1Ea\Runtime\H1EaEventTimer.mqh>
 #include <MstngH1Ea\Runtime\H1EaMonitorState.mqh>
 #include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
+#include <MstngH1Ea\Runtime\H1EaRuntimeMetrics.mqh>
 #include <MstngH1Ea\Runtime\H1EaSymbolScheduler.mqh>
 #include <MstngH1Ea\Runtime\H1EaTradeTransactionRouter.mqh>
 
@@ -21,7 +22,7 @@
  * 固定28通貨を通常はTimerで巡回し、Testerの空待機中はTickで毎時まとめて準備する。
  * 全通貨の保護を優先し、トレイルまたはEntryを1イベント1分析で巡回する。子Timerは開始しない。
  */
-class H1EaMultiSymbolController {
+class H1EaMultiSymbolController : public H1EaRuntimeMetrics {
 public:
     /**
      * 子ControllerとTimerの所有状態を初期化する。
@@ -30,6 +31,8 @@ public:
         this.started = false;
         this.timerStarted = false;
         this.fastWarmupActive = false;
+        this.warmupReservationsPending = false;
+        this.lastWarmupPreparationTime = 0;
         this.resetMonitorMetrics();
         this.testerTradeStartTime = 0;
         this.scheduler.reset();
@@ -64,6 +67,8 @@ public:
         this.lastError = "";
         this.sessionUid = "";
         this.testerTradeStartTime = fromTesterTradeStartTime;
+        this.warmupReservationsPending = false;
+        this.lastWarmupPreparationTime = 0;
         this.resetMonitorMetrics();
 
         if (_Period != PERIOD_H1) {
@@ -418,7 +423,7 @@ public:
     /**
      * 登録済み通貨数を返す。部分的な初期化を成功扱いしない。
      */
-    int getSymbolCount() const {
+    virtual int getSymbolCount() const {
         if (!this.started) {
             return 0;
         }
@@ -429,7 +434,7 @@ public:
     /**
      * 指定通貨の準備状態をコピーする。無効な参照では未登録状態を返す。
      */
-    bool getPreparationState(const int fromIndex, H1EaPreparationState &fromState) {
+    virtual bool getPreparationState(const int fromIndex, H1EaPreparationState &fromState) {
         fromState.reset();
         if (!this.started || fromIndex < 0 || fromIndex >= ArraySize(this.controllers)) {
             return false;
@@ -457,7 +462,7 @@ public:
     /**
      * 表示・定期ログ用の状態を集計する。新しいDB照会・broker照合・分析は行わない。
      */
-    void getMonitorState(H1EaMonitorState &fromState) {
+    virtual void getMonitorState(H1EaMonitorState &fromState) {
         fromState.reset();
         if (!this.started) {
             return;
@@ -551,47 +556,11 @@ public:
     }
 
 private:
-    /** 表示・ログ専用のTimer処理回数。 */
-    ulong timerCount;
-
-    /** 直近のTimer実時間。 */
-    ulong lastTimerMicros;
-
-    /** 起動後の最大Timer実時間。 */
-    ulong maxTimerMicros;
-
-    /** 前回の通常保護巡回開始時計。高速準備では0へ戻す。 */
-    ulong lastProtectionClock;
-
-    /** 直近の全通貨保護巡回間隔。 */
-    ulong lastProtectionGapMs;
-
-    /** 起動後の最大保護巡回間隔。 */
-    ulong maxProtectionGapMs;
-
     /** 子に待機予約を設定済み、または予約解除の再試行が必要な場合true。 */
     bool warmupReservationsPending;
 
     /** Tick起点で28通貨を最後に準備したテスト内時刻。0は未実行。 */
     datetime lastWarmupPreparationTime;
-
-    /** 待機中の28通貨一括準備回数。初回のTimer経由も含み、Timer回数とは区別する。 */
-    ulong warmupCount;
-
-    /** 直近の28通貨準備実時間。 */
-    ulong lastWarmupMicros;
-
-    /** 最大の28通貨準備実時間。 */
-    ulong maxWarmupMicros;
-
-    /** 次の定期計測ログを出せる巡回時計。 */
-    ulong nextMetricsLogTick;
-
-    /** 待機中の計測ログを最後に出したTester内サーバー日。未出力は-1。 */
-    long lastWaitingMetricsLogDay;
-
-    /** 履歴待機の全体集約を最後に確認したTester内サーバー日。未確認は-1。 */
-    long lastHistorySummaryDay;
 
     /** 固定28通貨それぞれが所有する独立したController。 */
     H1EaController *controllers[28];
@@ -611,9 +580,6 @@ private:
     /** 親だけが操作するTimer設定状態。 */
     H1EaEventTimer eventTimer;
 
-    /** session UID単位に記録する親Timerの運用ログ。 */
-    H1EaOperationLogger timerLogger;
-
     /** 通貨の巡回順とトレイル連続回数。 */
     H1EaSymbolScheduler scheduler;
 
@@ -631,180 +597,6 @@ private:
 
     /** 全体の起動・状態変化ログ。 */
     Logger logger;
-
-    /**
-     * 計測値だけを初期化する。売買状態・巡回位置には触れない。
-     */
-    void resetMonitorMetrics() {
-        this.timerCount = 0;
-        this.lastTimerMicros = 0;
-        this.maxTimerMicros = 0;
-        this.lastProtectionClock = 0;
-        this.lastProtectionGapMs = 0;
-        this.maxProtectionGapMs = 0;
-        this.warmupReservationsPending = false;
-        this.lastWarmupPreparationTime = 0;
-        this.warmupCount = 0;
-        this.lastWarmupMicros = 0;
-        this.maxWarmupMicros = 0;
-        this.nextMetricsLogTick = 0;
-        this.lastWaitingMetricsLogDay = -1;
-        this.lastHistorySummaryDay = -1;
-    }
-
-    /**
-     * 全通貨を保護する巡回の開始間隔を記録する。単一通貨Tick補助は含めない。
-     */
-    void recordProtectionPass() {
-        ulong now = H1EaClock::milliseconds();
-        if (this.lastProtectionClock > 0 && now >= this.lastProtectionClock) {
-            this.lastProtectionGapMs = now - this.lastProtectionClock;
-            if (this.lastProtectionGapMs > this.maxProtectionGapMs) {
-                this.maxProtectionGapMs = this.lastProtectionGapMs;
-            }
-        }
-        this.lastProtectionClock = now;
-    }
-
-    /**
-     * 1秒以上かかったTimer内の処理だけを、対象通貨とともに記録する。
-     * 通常時は文字列整形・ログ出力をせず、診断用の市場・DB照会も行わない。
-     *
-     * @param fromSymbol 対象通貨。全体処理の場合はALL。
-     * @param fromOperation 計測対象の処理名。
-     * @param fromStarted 処理直前の実時計マイクロ秒。
-     */
-    void logSlowOperation(const string fromSymbol, const string fromOperation, const ulong fromStarted) {
-        ulong elapsedMicros = GetMicrosecondCount() - fromStarted;
-        if (elapsedMicros < 1000000) {
-            return;
-        }
-
-        this.timerLogger.info("H1EaMultiSymbolController.logSlowOperation",
-            "SLOW_OPERATION symbol=" + fromSymbol + " operation=" + fromOperation
-            + " elapsedMs=" + DoubleToString((double)elapsedMicros / 1000.0, 2) + " thresholdMs=1000");
-    }
-
-    /**
-     * Timerの本処理だけを実時計で計測し、低頻度でログへ残す。
-     */
-    void recordTimerDuration(const ulong fromStarted) {
-        this.timerCount++;
-        this.lastTimerMicros = GetMicrosecondCount() - fromStarted;
-        if (this.lastTimerMicros > this.maxTimerMicros) {
-            this.maxTimerMicros = this.lastTimerMicros;
-        }
-
-        this.logRuntimeMetrics(false);
-        this.logHistoryWaitSummary();
-    }
-
-    /**
-     * Tester内のサーバー日ごとに、取得済み履歴状態だけで28通貨の待機を1行に集約する。
-     * 初回一括準備後、または通常巡回28イベント後に集計する。履歴取得や売買判定は行わない。
-     */
-    void logHistoryWaitSummary() {
-        if (!Util::isStrategyTester() || (this.warmupCount == 0
-                && this.timerCount < (ulong)ArraySize(this.controllers))) {
-            return;
-        }
-
-        long currentDay = (long)TimeCurrent() / 86400;
-        if (currentDay == this.lastHistorySummaryDay) {
-            return;
-        }
-
-        this.lastHistorySummaryDay = currentDay;
-        int readyCount = 0;
-        int pendingCount = 0;
-        int errorCount = 0;
-        int missingCounts[5] = {0, 0, 0, 0, 0};
-        for (int i = 0; i < ArraySize(this.controllers); i++) {
-            H1EaPreparationState state;
-            this.controllers[i].getPreparationState(state);
-            if (state.historyChecked && state.historyReady) {
-                readyCount++;
-            }
-            if (!state.historyChecked) {
-                pendingCount++;
-            }
-            if (state.status == "ERROR") {
-                errorCount++;
-            }
-            for (int j = 0; j < ArraySize(missingCounts); j++) {
-                if (state.historyChecked && (state.historyMissingMask & (1 << j)) != 0) {
-                    missingCounts[j]++;
-                }
-            }
-        }
-
-        if (readyCount == ArraySize(this.controllers)) {
-            return;
-        }
-
-        string message = "HISTORY_WAIT ready=" + IntegerToString(readyCount)
-            + "/" + IntegerToString(ArraySize(this.controllers));
-        string timeFrames[5] = {"MN1", "W1", "D1", "H4", "H1"};
-        for (int i = 0; i < ArraySize(missingCounts); i++) {
-            if (missingCounts[i] > 0) {
-                message += " " + timeFrames[i] + "不足=" + IntegerToString(missingCounts[i]);
-            }
-        }
-
-        if (pendingCount > 0) {
-            message += " pending=" + IntegerToString(pendingCount);
-        }
-        if (errorCount > 0) {
-            message += " error=" + IntegerToString(errorCount);
-        }
-
-        this.timerLogger.info(__FUNCTION__, message);
-    }
-
-    /**
-     * LIVEは最短1分、Testerはテスト内1時間で状態を確認する。
-     * Testerの全通貨準備中・管理取引なしでは日次出力に抑える。終了時は必ず残す。
-     */
-    void logRuntimeMetrics(const bool fromForce) {
-        ulong now = H1EaClock::milliseconds();
-        if (!fromForce && now < this.nextMetricsLogTick) {
-            return;
-        }
-
-        this.nextMetricsLogTick = now + 60000;
-        if (Util::isStrategyTester()) {
-            this.nextMetricsLogTick = now + 3600000;
-        }
-
-        H1EaMonitorState state;
-        this.getMonitorState(state);
-        if (Util::isStrategyTester() && state.symbolCount > 0
-                && state.preparingCount == state.symbolCount && state.activeTradeCount == 0) {
-            long currentDay = (long)state.serverTime / 86400;
-            if (!fromForce && currentDay == this.lastWaitingMetricsLogDay) {
-                return;
-            }
-
-            this.lastWaitingMetricsLogDay = currentDay;
-        }
-
-        this.timerLogger.info(__FUNCTION__, "METRICS symbols=" + IntegerToString(state.symbolCount)
-            + " historyReady=" + IntegerToString(state.historyReadyCount)
-            + " watch=" + IntegerToString(state.watchingCount) + " preparing=" + IntegerToString(state.preparingCount)
-            + " stopped=" + IntegerToString(state.stoppedCount) + " managedTrades=" + IntegerToString(state.activeTradeCount)
-            + " timerCount=" + H1EaTextUtil::ticket(state.timerCount)
-            + " timerMs=" + DoubleToString((double)state.lastTimerMicros / 1000.0, 2)
-            + " timerMaxMs=" + DoubleToString((double)state.maxTimerMicros / 1000.0, 2)
-            + " warmupCount=" + H1EaTextUtil::ticket(state.warmupCount)
-            + " warmupMs=" + DoubleToString((double)state.lastWarmupMicros / 1000.0, 2)
-            + " warmupMaxMs=" + DoubleToString((double)state.maxWarmupMicros / 1000.0, 2)
-            + " analysisCount=" + H1EaTextUtil::ticket(state.analysisCount)
-            + " analysisMs=" + DoubleToString((double)state.lastAnalysisMicros / 1000.0, 2)
-            + " analysisMaxMs=" + DoubleToString((double)state.maxAnalysisMicros / 1000.0, 2)
-            + " protectionGapMs=" + H1EaTextUtil::ticket(state.lastProtectionGapMs)
-            + " protectionMaxGapMs=" + H1EaTextUtil::ticket(state.maxProtectionGapMs)
-            + " memoryMb=" + IntegerToString(state.memoryMb));
-    }
 
     /**
      * Testerで明示された売買開始日時より前か返す。LIVEと0指定には適用しない。
@@ -935,14 +727,7 @@ private:
             this.controllers[i].processPreparation();
         }
 
-        this.warmupCount++;
-        this.lastWarmupMicros = GetMicrosecondCount() - startedMicros;
-        if (this.lastWarmupMicros > this.maxWarmupMicros) {
-            this.maxWarmupMicros = this.lastWarmupMicros;
-        }
-
-        this.logRuntimeMetrics(false);
-        this.logHistoryWaitSummary();
+        this.recordWarmupDuration(startedMicros);
 
         return prepared;
     }
