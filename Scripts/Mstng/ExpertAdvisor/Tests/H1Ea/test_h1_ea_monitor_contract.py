@@ -6,6 +6,7 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Shared.test_h1_ea_tester_warmup_contract import with_h1_entry
 from Shared.test_h1_ea_tester_warmup_contract import method, code_only
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -16,7 +17,7 @@ class MonitorTests(unittest.TestCase):
         def read(name):
             return (ROOT / name).read_text(encoding="utf-8-sig")
         cls.builder = read("Include/MstngH1Ea/Runtime/H1EaMonitorStateBuilder.mqh")
-        cls.child = read("Include/MstngH1Ea/H1EaController.mqh")
+        cls.child = with_h1_entry(read("Include/MstngH1Ea/H1EaController.mqh"))
         cls.metrics = (ROOT / "Include/MstngH1Ea/Runtime/H1EaRuntimeMetrics.mqh").read_text(encoding="utf-8-sig")
         cls.parent = read("Include/MstngH1Ea/H1EaMultiSymbolController.mqh")
         cls.panel = read("Include/MstngH1Ea/Presentation/H1EaStatusPanel.mqh")

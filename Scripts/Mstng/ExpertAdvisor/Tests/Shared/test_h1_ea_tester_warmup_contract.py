@@ -48,6 +48,26 @@ def block_end(masked: str, opening: int) -> int:
     raise AssertionError("Unterminated MQL block")
 
 
+def with_h1_entry(controller: str) -> str:
+    """Expand the actual call sites so ordering tests follow the H1 controller hierarchy."""
+    if "class H1EaController : public H1EaEntryController" not in controller:
+        raise AssertionError("Missing H1 entry controller")
+    source = (CONTROLLER.parent / "Runtime/H1EaEntryController.mqh").read_text(encoding="utf-8-sig")
+    if "class H1EaEntryController : public H1EaPersistenceLifecycle" not in source:
+        raise AssertionError("Missing H1 persistence lifecycle")
+    for call, name, args in (
+        ("this.submitDecision(decision);", "submitDecision", {"fromDecision": "decision"}),
+        ("this.finalizeEntry(barTime, snapshot);", "finalizeEntry", {"fromBarTime": "barTime", "fromSnapshot": "snapshot"}),
+    ):
+        if source.count(call) != 1:
+            raise AssertionError(call)
+        body = method(source, name)
+        for param, actual in args.items():
+            body = re.sub(r"\b" + param + r"\b", actual, body)
+        source = source.replace(call, body)
+    return controller + "\n" + source
+
+
 def method(source: str, name: str) -> str:
     masked = code_only(source)
     signature = re.search(
@@ -92,7 +112,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         cls.config = CONFIG.read_text(encoding="utf-8-sig")
         cls.retry = (CONTROLLER.parent / "Runtime/H1EaAnalysisRetryState.mqh").read_text(encoding="utf-8-sig")
         cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
-        cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.controller = with_h1_entry(CONTROLLER.read_text(encoding="utf-8-sig"))
         cls.event_timer = EVENT_TIMER.read_text(encoding="utf-8-sig")
         cls.expert = EXPERT.read_text(encoding="utf-8-sig")
         cls.strategy = STRATEGY.read_text(encoding="utf-8-sig")
@@ -727,7 +747,7 @@ class H1PolicyConfigurationWiringTests(unittest.TestCase):
             self.assertIn(f"this.h1{suffix}=Mtf3In3H1Policy::get{suffix}({argument});", normalize)
 
     def test_unanalyzed_decision_metadata_also_records_the_common_policy(self):
-        controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        controller = with_h1_entry(CONTROLLER.read_text(encoding="utf-8-sig"))
         initialize = method(controller, "initializeDecision")
         self.assertRegex(
             initialize,

@@ -7,6 +7,7 @@ import sys
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Shared.test_h1_ea_tester_warmup_contract import with_h1_entry
 from Shared.test_h1_ea_tester_warmup_contract import code_only, method
 
 
@@ -19,7 +20,7 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         cls.scheduler = (ROOT / "Include/MstngH1Ea/Runtime/H1EaSymbolScheduler.mqh").read_text(encoding="utf-8-sig")
         cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
         cls.lifecycle = (ROOT / "Include/MstngH1Ea/Runtime/H1EaPersistenceLifecycle.mqh").read_text(encoding="utf-8-sig")
-        cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
+        cls.child = with_h1_entry((ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig"))
         cls.expert = (ROOT / "Experts/MstngH1EaAll.mq5").read_text(encoding="utf-8-sig")
 
     def test_shared_fixed_list_is_validated_before_allocating_children(self):

@@ -10,6 +10,9 @@ if not __package__:
 from Shared.test_ea_runtime import ROOT, method, run_csharp, runtime
 
 
+from Shared.test_h1_ea_tester_warmup_contract import with_h1_entry
+
+
 class EaDecisionTest(unittest.TestCase):
     def test_period_specific_audit_and_skip_order(self):
         for period in ("M5", "M15", "H1"):
@@ -17,6 +20,8 @@ class EaDecisionTest(unittest.TestCase):
                 name = period + "EaController"
                 path = ROOT / "Include" / ("Mstng" + period + "Ea") / (name + ".mqh")
                 controller = path.read_text(encoding="utf-8-sig")
+                if period == "H1":
+                    controller = with_h1_entry(controller)
                 build = method(controller, "evaluateEntry")
                 self.assertIn(f'"{period}_EA_DECISION_V1"', method(runtime("DecisionBuilder", period), "seal"))
                 if period == "H1":

@@ -17,6 +17,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from Shared.test_h1_ea_tester_warmup_contract import with_h1_entry
 from Shared.test_h1_ea_tester_warmup_contract import ANALYZER, PREPARATION, ROOT, block_end, code_only, method
 
 
@@ -47,7 +48,7 @@ class AnalysisRetrySourceTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.controller = CONTROLLER.read_text(encoding="utf-8-sig")
+        cls.controller = with_h1_entry(CONTROLLER.read_text(encoding="utf-8-sig"))
         cls.retry = (CONTROLLER.parent / "Runtime/H1EaAnalysisRetryState.mqh").read_text(encoding="utf-8-sig")
         cls.ema = EMA.read_text(encoding="utf-8-sig")
         cls.logger = LOGGER.read_text(encoding="utf-8-sig")

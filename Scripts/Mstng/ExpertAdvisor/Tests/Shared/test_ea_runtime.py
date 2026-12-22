@@ -30,7 +30,7 @@ class EaRuntimeTest(unittest.TestCase):
                 self.assertIn("EaVolumeNormalizer::normalize(fromConfig.symbolName, fromConfig.lotSize, volume)",
                               method(safety, "prepareOrder"))
                 if period == "H1":
-                    entry = method(controller, "applyEntrySafety")
+                    entry = method(runtime("EntryController", "H1"), "applyEntrySafety")
                     self.assertIn("&& this.executorInitialized;", entry)
                     checks = ["EaEntrySafety::checkStorage(", "iTime(this.config.symbolName, PERIOD_H1, 0)",
                               'fromDecision.reasonCode = "ANALYSIS_BAR_CHANGED"', "EaEntrySafety::prepareOrder(",
