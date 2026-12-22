@@ -16,6 +16,7 @@
 #include <MstngEaCommon\Runtime\EaEntrySubmission.mqh>
 #include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
+#include <MstngEaCommon\Runtime\EaTrailController.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Persistence\M5EaPersistenceService.mqh>
 #include <MstngM5Ea\Runtime\M5EaDecisionBuilder.mqh>
@@ -47,7 +48,6 @@ public:
         this.connectionStartedAt = 0;
         this.nextMaintenanceTick = 0;
         this.nextEntryTick = 0;
-        this.lastTrailObservedBar = 0;
         this.lastWarmupBar = 0;
         this.lastWarmupLogTime = 0;
         this.lastWarmupLogText = "";
@@ -92,7 +92,7 @@ public:
         }
 
         this.started = true;
-        this.lastTrailObservedBar = iTime(this.config.symbolName, PERIOD_M5, 0);
+        this.trailController.initialize(this.config.symbolName, PERIOD_M5);
         this.nextEntryTick = GetTickCount64() + 1000;
 
         this.deferredWarmup = this.config.isBeforeTesterTradeStart(TimeCurrent())
@@ -155,7 +155,7 @@ public:
             this.updateManagementAuthority();
             this.executor.reconcile();
             this.executor.processPending(barTime);
-            this.processTrail(barTime);
+            this.trailController.processTrail(barTime, this.strategy, this.executor);
         }
 
         if (this.config.isTester) {
@@ -289,8 +289,8 @@ private:
     /** LIVEの次回Entry評価時刻。 */
     ulong nextEntryTick;
 
-    /** 最後に観測したトレイル用M5バー。 */
-    datetime lastTrailObservedBar;
+    /** M5の新規バーごとのトレイル制御。 */
+    EaTrailController<M5EaStrategySnapshot> trailController;
 
     /** 売買開始前に履歴を確認したM5バー。 */
     datetime lastWarmupBar;
@@ -496,34 +496,6 @@ private:
 
             this.executor.setManagementAuthority(this.instanceLock.isHeld(), expires);
         }
-    }
-
-    /**
-     * 新しいM5バーでトレイルだけを評価し、シグナル回数は消費しない。
-     */
-    void processTrail(const datetime fromBarTime) {
-        if (fromBarTime <= 0 || fromBarTime == this.lastTrailObservedBar) {
-            return;
-        }
-
-        this.lastTrailObservedBar = fromBarTime;
-        if (!this.executor.isTrailEligible(fromBarTime)) {
-            return;
-        }
-
-        M5EaStrategySnapshot snapshot;
-        if (this.strategy.analyzeForTrail(snapshot)) {
-            if (snapshot.barTime != fromBarTime
-                    || iTime(this.config.symbolName, PERIOD_M5, 0) != fromBarTime) {
-                return;
-            }
-
-            this.executor.evaluateTrail(fromBarTime, this.strategy.getWave());
-        } else {
-            this.executor.evaluateTrail(fromBarTime, NULL, this.strategy.getLastError());
-        }
-
-        this.executor.processPending(fromBarTime);
     }
 
     /**

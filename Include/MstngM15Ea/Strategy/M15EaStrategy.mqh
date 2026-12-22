@@ -91,6 +91,13 @@ public:
     }
 
     /**
+     * M15のトレイルには通常の分析結果をそのまま使用する。
+     */
+    bool analyzeForTrail(M15EaStrategySnapshot &fromSnapshot) {
+        return this.analyze(fromSnapshot);
+    }
+
+    /**
      * 直前の分析に保存済み回数を適用し、既存戦略を1回だけ実行する。
      *
      * @param fromPreviousCount このキーの保存済み回数。
