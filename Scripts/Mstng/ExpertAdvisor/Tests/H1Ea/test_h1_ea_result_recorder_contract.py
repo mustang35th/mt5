@@ -54,7 +54,10 @@ def final_audit_sql(source, session, variable="sql"):
 class ResultRecorderContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.recorder = RECORDER.read_text(encoding="utf-8-sig")
+        cls.recorder = "\n".join(path.read_text(encoding="utf-8-sig") for path in (
+            RECORDER, RECORDER.with_name("H1EaAccountSampler.mqh"),
+            RECORDER.with_name("H1EaResultStatistics.mqh"), RECORDER.with_name("H1EaResultDealWriter.mqh"),
+            RECORDER.with_name("H1EaPositionIdentity.mqh")))
         cls.expert = EXPERT.read_text(encoding="utf-8-sig")
 
     def test_csv_flag_does_not_disable_database_recording(self):
@@ -107,12 +110,12 @@ class ResultRecorderContractTests(unittest.TestCase):
                                 (float("nan"), False), (float("inf"), False), (empty_value, False)):
             self.assertEqual(evaluate(expression, fromValue=value, EMPTY_VALUE=empty_value,
                                       MathIsValidNumber=math.isfinite), expected)
-        for name in ("saveStatistics", "saveDeal", "sample"):
-            self.assertIn("this.isMeasurementValid(", method(self.recorder, name))
+        for name in ("saveStatistics", "saveDeal", "collect"):
+            self.assertIn("isMeasurementValid(", method(self.recorder, name))
 
     def test_initial_account_read_failure_does_not_store_a_false_zero_balance(self):
         body = method(self.recorder, "initialize")
-        expression = condition(body, "GetLastError() != 0")
+        expression = condition(body, "GetLastError() != 0").replace("H1EaAccountSampler::", "")
         for error, expected in ((0, False), (4301, True)):
             self.assertEqual(evaluate(expression, GetLastError=lambda: error,
                                       initialBalance=0.0, isMeasurementValid=math.isfinite,
@@ -138,6 +141,8 @@ class ResultRecorderContractTests(unittest.TestCase):
     def test_identity_and_quantity_changes_bypass_interval(self):
         body = method(self.recorder, "sample")
         self.assertLess(body.index("state != this.positionState"), body.index("now < this.lastSavedTime + 60"))
+        self.assertIn("account.collect(this.identity)", body)
+        body = method(self.recorder, "collect")
         self.assertIn("POSITION_IDENTIFIER", body)
         self.assertIn("POSITION_VOLUME", body)
         self.assertIn("ORDER_VOLUME_CURRENT", body)
@@ -158,10 +163,14 @@ class ResultRecorderContractTests(unittest.TestCase):
 
     def test_deal_completion_is_atomic_and_source_ids_remain_text(self):
         deals = method(self.recorder, "saveDeals")
-        self.assertLess(deals.index("this.addPositionId("), deals.index('"BEGIN IMMEDIATE"'))
-        self.assertIn("!this.owns(symbol, magic) && !this.containsPositionId(positionIds, identifier)", deals)
-        self.assertLess(deals.index("this.saveDeal("), deals.index("deals_complete=1"))
-        self.assertLess(deals.index('"COMMIT"'), deals.index("this.dealsComplete = true"))
+        self.assertLess(deals.index("addPositionId("), deals.index('"BEGIN IMMEDIATE"'))
+        self.assertIn("!fromIdentity.owns(symbol, magic) && !containsPositionId(positionIds, identifier)", deals)
+        self.assertLess(deals.index("saveDeal("), deals.index("deals_complete=1"))
+        self.assertLess(deals.index('"COMMIT"'), deals.index('return "";'))
+        finish = method(self.recorder, "finish")
+        self.assertLess(finish.index("H1EaResultStatistics::saveStatistics"), finish.index("H1EaResultDealWriter::saveDeals"))
+        self.assertRegex(finish.split("H1EaResultDealWriter::saveDeals")[1],
+                         r'if \(failure != ""\) \{\s*this.fail\(failure\);\s*\} else \{\s*this.dealsComplete = true;')
         self.assertIn('"ROLLBACK"', deals)
         self.assertIn("GetLastError() == 0 && finalTotal == total", deals)
         self.assertIn("success = success && historyCountValid", deals)

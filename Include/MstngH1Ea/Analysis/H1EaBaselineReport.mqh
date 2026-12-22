@@ -7,10 +7,11 @@
 #ifndef MSTNGH1EA_ANALYSIS_BASELINEREPORT_MQH
 #define MSTNGH1EA_ANALYSIS_BASELINEREPORT_MQH
 
+#include <MstngH1Ea\Analysis\H1EaPositionIdentity.mqh>
+#include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 #include <Mstng\Database\Entity\H1Ea\H1EaRunEntity.mqh>
 #include <Mstng\Log\Logger.mqh>
 #include <Mstng\Util\Util.mqh>
-#include <MstngH1Ea\Runtime\H1EaTextUtil.mqh>
 
 /**
  * 全体上限なしの基準テストを観測する。売買可否・DB・巡回状態を変更しない。
@@ -68,8 +69,7 @@ public:
                 return;
             }
 
-            this.symbols[i] = fromRuns[i].symbolName;
-            this.magics[i] = H1EaTextUtil::parseTicket(fromRuns[i].magicNumber);
+            this.identity.set(i, fromRuns[i].symbolName, H1EaTextUtil::parseTicket(fromRuns[i].magicNumber));
         }
 
         this.tradeStart = fromTradeStart;
@@ -135,7 +135,7 @@ public:
                 continue;
             }
             string symbol = PositionGetString(POSITION_SYMBOL);
-            if (!this.owns(symbol, (ulong)PositionGetInteger(POSITION_MAGIC))) {
+            if (!this.identity.owns(symbol, (ulong)PositionGetInteger(POSITION_MAGIC))) {
                 foreignPositions++;
                 continue;
             }
@@ -172,7 +172,7 @@ public:
         for (int i = 0; i < OrdersTotal(); i++) {
             if (OrderGetTicket(i) == 0) {
                 errors++;
-            } else if (this.owns(OrderGetString(ORDER_SYMBOL), (ulong)OrderGetInteger(ORDER_MAGIC))) {
+            } else if (this.identity.owns(OrderGetString(ORDER_SYMBOL), (ulong)OrderGetInteger(ORDER_MAGIC))) {
                 pendingOrders++;
             } else {
                 foreignOrders++;
@@ -285,11 +285,8 @@ private:
     /** Common配下のsession固有フォルダ。 */
     string folder;
 
-    /** 登録済み28通貨。 */
-    string symbols[28];
-
-    /** 通貨に対応するMagic。 */
-    ulong magics[28];
+    /** 対象銘柄とMagicの組。 */
+    H1EaPositionIdentity identity;
 
     /** 売買開始日時。 */
     datetime tradeStart;
@@ -326,19 +323,6 @@ private:
 
     /** 通常形式の診断ログ。 */
     Logger logger;
-
-    /**
-     * 通貨とMagicが同じ登録だけを自EAに帰属させる。
-     */
-    bool owns(const string fromSymbol, const ulong fromMagic) {
-        for (int i = 0; i < 28; i++) {
-            if (this.symbols[i] == fromSymbol && this.magics[i] == fromMagic) {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     /**
      * 通貨の買い・売り側ポジション件数を加算する。金額エクスポージャーではない。

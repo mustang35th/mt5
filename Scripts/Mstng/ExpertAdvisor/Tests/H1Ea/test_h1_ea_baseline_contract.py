@@ -42,14 +42,14 @@ class BaselineContractTests(unittest.TestCase):
         self.assertIn("now <= this.lastSampleTime", body)
         self.assertIn("now >= this.lastWriteTime + 60", body)
         self.assertIn("now >= this.lastFlushTime + 60", body)
-        self.assertIn("this.owns(symbol, (ulong)PositionGetInteger(POSITION_MAGIC))", body)
+        self.assertIn("this.identity.owns(symbol, (ulong)PositionGetInteger(POSITION_MAGIC))", body)
         self.assertIn("unknownRisk++", body)
         self.assertIn("risk += MathMax(0.0, -loss)", body)
 
     def test_history_is_exported_unfiltered_and_completion_follows_flush(self):
         body = method(self.report, "exportDeals")
         self.assertIn("HistorySelect(0, TimeCurrent())", body)
-        self.assertNotIn("this.owns", body)
+        self.assertNotIn("this.identity.owns", body)
         for field in ("DEAL_TIME_MSC", "DEAL_POSITION_ID", "DEAL_ENTRY", "DEAL_VOLUME", "DEAL_FEE"):
             self.assertIn(field, body)
         finish = method(self.report, "finish")
