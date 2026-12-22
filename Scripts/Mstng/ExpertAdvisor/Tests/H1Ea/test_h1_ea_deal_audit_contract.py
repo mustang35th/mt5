@@ -345,10 +345,20 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         branch = body[guard.end():end]
         self.assertIn("this.dealHistoryPending = true;", branch)
         self.assertIn("return false;", branch)
-        for operation in ("profit += deals[i].profit;", "this.trade.openPrice =", "this.recordDeal("):
+        for operation in ("EaDealAggregator::aggregate(deals, summary);", "this.trade.openPrice =", "this.recordDeal("):
             self.assertGreater(body.index(operation), end)
         for forbidden in ("HistoryDealGet", "HistoryDealSelect", "HistorySelectByPosition"):
             self.assertNotIn(forbidden, body)
+        source = EXECUTOR.with_name("EaDealAggregator.mqh").read_text(encoding="utf-8-sig")
+        calc = WIRING.code_only(WIRING.method(source, "aggregate"))
+        for forbidden in ("HistoryDealGet", "HistoryDealSelect", "HistorySelectByPosition", "this.trade"):
+            self.assertNotIn(forbidden, calc)
+        for field in ("profit", "swap", "fee", "commission"):
+            self.assertLess(calc.index(f"fromSummary.{field} += fromDeals[i].{field};"), calc.index("DEAL_TYPE_BUY"))
+        for check in ("timeMsc < fromSummary.firstTime", "timeMsc >= fromSummary.lastTime",
+                      "DEAL_ENTRY_OUT_BY", "fromSummary.unexpectedInOut = true;"):
+            self.assertIn(check, calc)
+        self.assertLess(body.index("if (summary.unexpectedInOut)"), body.index("if (summary.entryVolume <="))
 
     def test_closed_marker_precedes_deal_saves_and_failure_reopens_audit(self):
         raw = WIRING.method(self.executor, "aggregateDeals")

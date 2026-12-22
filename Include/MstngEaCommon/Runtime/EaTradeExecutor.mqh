@@ -9,6 +9,7 @@
 
 #include <Mstng\Util\Util.mqh>
 #include <MstngEaCommon\Runtime\EaClock.mqh>
+#include <MstngEaCommon\Runtime\EaDealAggregator.mqh>
 #include <MstngEaCommon\Runtime\EaDealHistory.mqh>
 #include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
 #include <MstngEaCommon\Runtime\EaRecoverySnapshotBuilder.mqh>
@@ -2157,16 +2158,6 @@ private:
     }
 
     /**
-     * broker定義のdeal理由を保存用文字列へ変換する。
-     */
-    string brokerReason(const long fromReason) {
-        string result = EnumToString((ENUM_DEAL_REASON)fromReason);
-        StringReplace(result, "DEAL_REASON_", "");
-
-        return result;
-    }
-
-    /**
      * 取得済みの約定からEventを作り、保存時にbroker履歴を再参照しない。
      * 過去CLOSEDを補完する場合も現在Tradeの状態を流用しない。
      */
@@ -2206,7 +2197,7 @@ private:
         }
         fromEvent.volume = fromDeal.volume;
         fromEvent.price = fromDeal.price;
-        fromEvent.brokerReason = this.brokerReason(fromDeal.reason);
+        fromEvent.brokerReason = EaDealAggregator::brokerReason(fromDeal.reason);
         fromEvent.message = EnumToString((ENUM_DEAL_ENTRY)fromDeal.entry);
 
         if (fromDeal.entry == DEAL_ENTRY_OUT || fromDeal.entry == DEAL_ENTRY_OUT_BY
@@ -2446,104 +2437,55 @@ private:
             return false;
         }
 
-        double entryVolume = 0.0;
-        double exitVolume = 0.0;
-        double entryValue = 0.0;
-        double exitValue = 0.0;
-        double profit = 0.0;
-        double commission = 0.0;
-        double swap = 0.0;
-        double fee = 0.0;
-        long firstTime = 0;
-        long lastTime = 0;
-        ulong firstDeal = 0;
-        ulong lastDeal = 0;
-        ulong initialOrder = 0;
-        ulong lastMagic = 0;
-        string lastReason = "";
-        int total = ArraySize(deals);
-        for (int i = 0; i < total; i++) {
-            ulong ticket = deals[i].ticket;
-            profit += deals[i].profit;
-            commission += deals[i].commission;
-            swap += deals[i].swap;
-            fee += deals[i].fee;
-
-            long entry = deals[i].entry;
-            long type = deals[i].type;
-            if (type != DEAL_TYPE_BUY && type != DEAL_TYPE_SELL) {
-                continue;
-            }
-
-            double volume = deals[i].volume;
-            double price = deals[i].price;
-            long timeMsc = deals[i].timeMsc;
-            if (entry == DEAL_ENTRY_IN) {
-                entryVolume += volume;
-                entryValue += volume * price;
-                if (firstTime == 0 || timeMsc < firstTime) {
-                    firstTime = timeMsc;
-                    firstDeal = ticket;
-                    initialOrder = deals[i].orderTicket;
-                }
-            } else if (entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_OUT_BY) {
-                exitVolume += volume;
-                exitValue += volume * price;
-                if (timeMsc >= lastTime) {
-                    lastTime = timeMsc;
-                    lastDeal = ticket;
-                    lastReason = this.brokerReason(deals[i].reason);
-                    lastMagic = deals[i].magic;
-                }
-            } else if (entry == DEAL_ENTRY_INOUT) {
-                // hedgingでは想定外。反転を推測して数量を二重計上しない。
-                this.trade.lastError = "UNEXPECTED_INOUT_DEAL";
-                this.trade.status = "RECOVERY_REQUIRED";
-            }
+        EaDealSummary summary;
+        EaDealAggregator::aggregate(deals, summary);
+        if (summary.unexpectedInOut) {
+            this.trade.lastError = "UNEXPECTED_INOUT_DEAL";
+            this.trade.status = "RECOVERY_REQUIRED";
         }
 
-        if (entryVolume <= 0.0) {
+        if (summary.entryVolume <= 0.0) {
             this.dealHistoryPending = true;
             this.logDealHistoryFailure("DEAL_ENTRY_HISTORY_UNAVAILABLE position=" + this.trade.positionIdentifier);
             return false;
         }
 
         if (this.trade.openedVolume != EMPTY_VALUE
-                && entryVolume + 0.00000001 < this.trade.openedVolume) {
+                && summary.entryVolume + 0.00000001 < this.trade.openedVolume) {
             this.dealHistoryPending = true;
             this.logDealHistoryFailure("DEAL_HISTORY_VOLUME_INCOMPLETE position=" + this.trade.positionIdentifier);
             return false;
         }
 
-        this.trade.openPrice = entryValue / entryVolume;
-        this.trade.openedVolume = entryVolume;
-        this.trade.openedAtMsc = firstTime;
-        this.trade.entryDealTicket = EaTextUtil::ticket(firstDeal);
-        this.trade.profit = profit;
-        this.trade.commission = commission;
-        this.trade.swap = swap;
-        this.trade.fee = fee;
-        this.trade.entryOrderTicket = EaTextUtil::ticket(initialOrder);
+        this.trade.openPrice = summary.entryValue / summary.entryVolume;
+        this.trade.openedVolume = summary.entryVolume;
+        this.trade.openedAtMsc = summary.firstTime;
+        this.trade.entryDealTicket = EaTextUtil::ticket(summary.firstDeal);
+        this.trade.profit = summary.profit;
+        this.trade.commission = summary.commission;
+        this.trade.swap = summary.swap;
+        this.trade.fee = summary.fee;
+        this.trade.entryOrderTicket = EaTextUtil::ticket(summary.initialOrder);
 
-        if (this.trade.requestedStopLoss <= 0.0 && initialOrder > 0) {
+        if (this.trade.requestedStopLoss <= 0.0 && summary.initialOrder > 0) {
             double initialStopLoss = 0.0;
-            if (HistoryOrderSelect(initialOrder) && HistoryOrderGetDouble(initialOrder, ORDER_SL, initialStopLoss)) {
+            if (HistoryOrderSelect(summary.initialOrder) && HistoryOrderGetDouble(summary.initialOrder, ORDER_SL, initialStopLoss)) {
                 this.trade.requestedStopLoss = initialStopLoss;
             }
         }
-        if (exitVolume > 0.0) {
-            this.trade.closePrice = exitValue / exitVolume;
-            this.trade.exitDealTicket = EaTextUtil::ticket(lastDeal);
-            this.trade.brokerCloseReason = lastReason;
+        if (summary.exitVolume > 0.0) {
+            this.trade.closePrice = summary.exitValue / summary.exitVolume;
+            this.trade.exitDealTicket = EaTextUtil::ticket(summary.lastDeal);
+            this.trade.brokerCloseReason = summary.lastReason;
         }
 
-        if (fromPositionAbsent && exitVolume + 0.00000001 >= entryVolume && lastTime > 0) {
-            this.trade.closedAtMsc = lastTime;
+        if (fromPositionAbsent && summary.exitVolume + 0.00000001 >= summary.entryVolume && summary.lastTime > 0) {
+            this.trade.closedAtMsc = summary.lastTime;
             this.trade.remainingPositionVolume = 0.0;
             this.trade.closeReason = this.policy.closeReason(this.trade.exitIntentReason,
-                this.trade.stopLossSource, lastReason);
-            if (this.trade.exitIntentReason == "" && lastReason == "EXPERT"
-                    && lastMagic != this.magicNumber) {
+                this.trade.stopLossSource, summary.lastReason);
+            if (this.trade.exitIntentReason == "" && summary.lastReason == "EXPERT"
+                    && summary.lastMagic != this.magicNumber) {
                 this.trade.closeReason = "EXTERNAL_CLOSE";
             }
             this.trade.status = "CLOSED";
@@ -2563,6 +2505,7 @@ private:
             dealsAccepted = this.saveEvent(pendingEvent, false);
         }
 
+        int total = ArraySize(deals);
         for (int i = 0; i < total; i++) {
             if (!dealsAccepted || !this.recordDeal(deals[i], "RECONCILIATION")) {
                 dealsAccepted = false;
