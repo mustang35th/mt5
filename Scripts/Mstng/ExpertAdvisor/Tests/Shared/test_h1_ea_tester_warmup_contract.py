@@ -20,7 +20,7 @@ CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
 EXPERT = ROOT / "Experts/MstngH1Ea.mq5"
 STRATEGY = ROOT / "Include/MstngH1Ea/Strategy/H1EaStrategy.mqh"
 EXECUTOR = ROOT / "Include/MstngEaCommon/Runtime/EaTradeExecutor.mqh"
-EVENT_TIMER = ROOT / "Include/MstngH1Ea/Runtime/H1EaEventTimer.mqh"
+EVENT_TIMER = ROOT / "Include/MstngEaCommon/Runtime/EaEventTimer.mqh"
 PERSISTENCE = ROOT / "Include/Mstng/Database/Service/H1EaPersistenceService.mqh"
 
 
@@ -252,7 +252,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
                     self.assertLess(end, body.index("this.processTradeReconciliation();"))
 
     def test_timer_switches_30_to_1_and_failed_restore_blocks_entry_only(self):
-        timer = code_only(method(self.event_timer, "update"))
+        timer = code_only(method(self.event_timer, "updatePeriod"))
         compact = re.sub(r"\s+", "", timer)
         self.assertIn("intrequiredSeconds=1;", compact)
         self.assertIn("if(fromFastWarmup){requiredSeconds=30;}", compact)
@@ -270,7 +270,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertNotIn("EventSetTimer(", code_only(method(self.expert, "OnInit")))
 
     def test_normal_restore_drops_fast_maintenance_wait_even_if_timer_fails(self):
-        timer = code_only(method(self.event_timer, "update"))
+        timer = code_only(method(self.event_timer, "updatePeriod"))
         reset = re.search(
             r"if\s*\(requiredSeconds\s*==\s*1\)\s*\{\s*fromResetMaintenance\s*=\s*true;\s*\}",
             timer,

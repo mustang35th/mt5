@@ -23,7 +23,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
     def setUpClass(cls):
         cls.parent = (ROOT / "Include/MstngH1Ea/H1EaMultiSymbolController.mqh").read_text(encoding="utf-8-sig")
         cls.child = (ROOT / "Include/MstngH1Ea/H1EaController.mqh").read_text(encoding="utf-8-sig")
-        cls.timer = (ROOT / "Include/MstngH1Ea/Runtime/H1EaEventTimer.mqh").read_text(encoding="utf-8-sig")
+        cls.timer = (ROOT / "Include/MstngEaCommon/Runtime/EaEventTimer.mqh").read_text(encoding="utf-8-sig")
 
     def test_all_idle_gate_is_tester_only_and_exits_at_trade_boundary(self):
         util = (ROOT / "Include/Mstng/Util/Util.mqh").read_text(encoding="utf-8-sig")
@@ -154,9 +154,9 @@ class MultiSymbolWarmupTests(unittest.TestCase):
         body = code_only(method(self.parent, "onTimer"))
         self.assertIn("processScheduledEntry(entryBarTime, this.eventTimer.isNormalReady())", body)
         self.assertNotIn("processScheduledEntry(entryBarTime, this.timerStarted)", body)
-        update = method(self.timer, "update")
+        update = method(self.timer, "updatePeriod")
         self.assertIn("this.timerSeconds = 0", update)
-        self.assertIn("H1EaClock::milliseconds() + 5000", update)
+        self.assertIn("EaClock::milliseconds() + 5000", update)
         reset = code_only(method(self.parent, "updateEventTimer"))
         self.assertIn("resetMaintenance || (!fromFastWarmup && this.fastWarmupActive)", reset)
         self.assertIn("this.controllers[i].resetScheduledMaintenance()", reset)

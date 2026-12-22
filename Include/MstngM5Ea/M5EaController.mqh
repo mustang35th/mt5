@@ -11,6 +11,7 @@
 #include <MstngEaCommon\Runtime\EaEntryState.mqh>
 #include <MstngEaCommon\Runtime\EaInitialStopLossDecision.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
+#include <MstngEaCommon\Runtime\EaVolumeNormalizer.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Persistence\M5EaPersistenceService.mqh>
 #include <MstngM5Ea\Runtime\M5EaDecisionBuilder.mqh>
@@ -813,7 +814,7 @@ private:
         }
 
         double volume = 0.0;
-        if (!this.normalizeVolume(volume)) {
+        if (!EaVolumeNormalizer::normalize(this.config.symbolName, this.config.lotSize, volume)) {
             fromDecision.reasonCode = "INVALID_VOLUME";
             return;
         }
@@ -843,24 +844,6 @@ private:
 
         fromDecision.decision = fromSnapshot.signalSide;
         fromDecision.reasonCode = "ENTRY_ACCEPTED";
-    }
-
-    /**
-     * H1と同じbroker数量制約で固定ロットを正規化する。
-     */
-    bool normalizeVolume(double &fromVolume) {
-        double minimum = SymbolInfoDouble(this.config.symbolName, SYMBOL_VOLUME_MIN);
-        double maximum = SymbolInfoDouble(this.config.symbolName, SYMBOL_VOLUME_MAX);
-        double step = SymbolInfoDouble(this.config.symbolName, SYMBOL_VOLUME_STEP);
-        if (!MathIsValidNumber(minimum) || !MathIsValidNumber(maximum)
-                || !MathIsValidNumber(step) || minimum <= 0.0 || maximum < minimum || step <= 0.0) {
-            return false;
-        }
-
-        double requested = MathMax(minimum, MathMin(maximum, this.config.lotSize));
-        fromVolume = NormalizeDouble(MathFloor(requested / step + 0.00000001) * step, 8);
-
-        return fromVolume >= minimum - 0.00000001 && fromVolume <= maximum + 0.00000001;
     }
 
     /**

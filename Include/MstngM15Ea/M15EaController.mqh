@@ -9,8 +9,10 @@
 
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaEntryState.mqh>
+#include <MstngEaCommon\Runtime\EaEventTimer.mqh>
 #include <MstngEaCommon\Runtime\EaInitialStopLossDecision.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
+#include <MstngEaCommon\Runtime\EaVolumeNormalizer.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>
 #include <MstngM15Ea\Runtime\M15EaDecisionBuilder.mqh>
@@ -31,7 +33,6 @@ public:
     M15EaController() {
         this.initializationAttempted = false;
         this.started = false;
-        this.timerReady = false;
         this.databaseReady = false;
         this.countsRestored = false;
         this.executorInitialized = false;
@@ -118,14 +119,13 @@ public:
             return false;
         }
 
-        if (!this.timerReady) {
-            this.timerReady = EventSetTimer(1);
-            if (!this.timerReady) {
-                this.logger.error("M15EaController.startTimer", "TIMER_START_FAILED");
-            }
+        if (!this.eventTimer.startNormal()) {
+            this.logger.error("M15EaController.startTimer", "TIMER_START_FAILED");
+
+            return false;
         }
 
-        return this.timerReady;
+        return true;
     }
 
     /**
@@ -186,7 +186,7 @@ public:
      * 最後の保存・無発注照合を行い、建玉とbroker SLを残して終了する。
      */
     void shutdown(const int fromReason) {
-        this.timerReady = false;
+        this.eventTimer.reset();
 
         if (this.started) {
             this.flushDecisions();
@@ -237,7 +237,7 @@ private:
     bool started;
 
     /** Timer設定成功状態。 */
-    bool timerReady;
+    EaEventTimer eventTimer;
 
     /** DBとRunが使用可能な場合true。 */
     bool databaseReady;
@@ -516,7 +516,8 @@ private:
             return;
         }
 
-        if (!this.timerReady || !this.countsRestored || !this.executorInitialized || this.run.id <= 0) {
+        if (!this.eventTimer.isNormalReady() || !this.countsRestored
+                || !this.executorInitialized || this.run.id <= 0) {
             return;
         }
 
@@ -708,7 +709,7 @@ private:
         }
 
         double volume = 0.0;
-        if (!this.normalizeVolume(volume)) {
+        if (!EaVolumeNormalizer::normalize(this.config.symbolName, this.config.lotSize, volume)) {
             fromDecision.reasonCode = "INVALID_VOLUME";
             return;
         }
@@ -738,24 +739,6 @@ private:
 
         fromDecision.decision = fromSnapshot.signalSide;
         fromDecision.reasonCode = "ENTRY_ACCEPTED";
-    }
-
-    /**
-     * H1と同じbroker数量制約で固定ロットを正規化する。
-     */
-    bool normalizeVolume(double &fromVolume) {
-        double minimum = SymbolInfoDouble(this.config.symbolName, SYMBOL_VOLUME_MIN);
-        double maximum = SymbolInfoDouble(this.config.symbolName, SYMBOL_VOLUME_MAX);
-        double step = SymbolInfoDouble(this.config.symbolName, SYMBOL_VOLUME_STEP);
-        if (!MathIsValidNumber(minimum) || !MathIsValidNumber(maximum)
-                || !MathIsValidNumber(step) || minimum <= 0.0 || maximum < minimum || step <= 0.0) {
-            return false;
-        }
-
-        double requested = MathMax(minimum, MathMin(maximum, this.config.lotSize));
-        fromVolume = NormalizeDouble(MathFloor(requested / step + 0.00000001) * step, 8);
-
-        return fromVolume >= minimum - 0.00000001 && fromVolume <= maximum + 0.00000001;
     }
 
     /**
