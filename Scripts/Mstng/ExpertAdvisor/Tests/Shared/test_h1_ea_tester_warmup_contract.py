@@ -566,7 +566,12 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
                       "lastAppliedTrailBarField", "lastTrailEvaluatedBarField"):
             with self.subTest(field=field):
                 self.assertIn(f"fromProfile.{field} =", assignments)
-                self.assertIn(f"this.profile.{field}", self.core)
+                if field in ("recoverySnapshotPrefix", "pendingBarField", "lastAppliedTrailBarField",
+                             "lastTrailEvaluatedBarField"):
+                    snapshot = (ROOT / "Include/MstngEaCommon/Runtime/EaRecoverySnapshotBuilder.mqh").read_text(encoding="utf-8-sig")
+                    self.assertIn(f"fromProfile.{field}", method(snapshot, "build"))
+                else:
+                    self.assertIn(f"this.profile.{field}", self.core)
 
     def test_h1_entry_and_restoration_keep_bidirectional_state_mapping(self):
         prepare = code_only(method(self.wrapper, "prepareEntry"))
