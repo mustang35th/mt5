@@ -154,12 +154,18 @@ class TickWarmupLeaseContractTests(unittest.TestCase):
 
     def test_reservation_grants_no_executor_authority_and_failed_restore_keeps_blocking(self):
         begin = code_only(method(self.child, "beginScheduledTickWarmup"))
-        self.assertLess(begin.index("!this.canUseScheduledFastTesterWarmup()"), begin.index(".beginTesterWarmupLease("))
-        self.assertLess(begin.index(".beginTesterWarmupLease("), begin.index("this.scheduledTickWarmup = true"))
+        lease = (ROOT / "Include/MstngH1Ea/Runtime/H1EaWarmupController.mqh").read_text(encoding="utf-8-sig")
+        self.assertLess(begin.index("!this.canUseScheduledFastTesterWarmup()"), begin.index("H1EaWarmupController::begin("))
         self.assertIn("this.executor.setManagementAuthority(this.instanceLock.isHeld(), 0)", begin)
+        for name, flag in (("begin", "true"), ("end", "false")):
+            body = code_only(method(lease, name))
+            self.assertLess(body.index(f"!fromStore.{name}TesterWarmupLease("), body.index("return false;"))
+            self.assertLess(body.index("return false;"), body.index(f"fromActive = {flag}"))
+            self.assertIn("this.scheduledTickWarmup)", method(self.child, name + "ScheduledTickWarmup"))
+        maintain = code_only(method(lease, "maintain"))
+        self.assertLess(maintain.index("now < fromRun.heartbeatAt + 3600"), maintain.index(".heartbeatTesterWarmupLease("))
         end = code_only(method(self.child, "endScheduledTickWarmup"))
-        self.assertLess(end.index("!this.persistence.endTesterWarmupLease("), end.index("this.scheduledTickWarmup = false"))
-        failure = end[end.index("!this.persistence.endTesterWarmupLease("):end.index("this.scheduledTickWarmup = false")]
+        failure = end[end.index("!H1EaWarmupController::end("):end.index("this.databaseReady = true")]
         self.assertIn("this.databaseReady = false", failure)
         self.assertIn("this.updateManagementAuthority()", failure)
         self.assertIn("return false", failure)

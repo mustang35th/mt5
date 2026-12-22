@@ -217,17 +217,21 @@ class TesterWarmupWiringTests(unittest.TestCase):
 
     def test_fast_gate_rejects_unrestored_unsafe_or_expired_state(self):
         body = code_only(method(self.controller, "canUseFastTesterWarmup"))
+        self.assertIn("!this.hasWarmupResources()", body)
+        self.assertRegex(body, r"!this\.hasWarmupResources\(\)\s*\|\| ArraySize\(this\.decisionQueue\) > 0\) \{\s*return false;")
+        self.assertIn("returnthis.executor.isIdleForTesterWarmup()&&PositionsTotal()==0&&OrdersTotal()==0;",
+                      re.sub(r"\s+", "", body))
+        body = code_only(method(self.controller, "hasWarmupResources"))
         compact = re.sub(r"\s+", "", body)
         for guard in (
             "!this.config.isBeforeTesterTradeStart(TimeCurrent())",
             "!this.databaseReady", "!this.countsRestored", "!this.executorInitialized",
             "this.auditStateLost", "this.leaseLost", "!this.instanceLock.isHeld()",
             "this.run.id<=0", "this.run.leaseExpiresAt<=TimeLocal()",
-            "ArraySize(this.decisionQueue)>0",
         ):
             self.assertIn(guard, compact)
             self.assertLess(compact.index(guard), compact.index("returnfalse;"))
-        self.assertIn("returnthis.executor.isIdleForTesterWarmup()&&PositionsTotal()==0&&OrdersTotal()==0;", compact)
+        self.assertIn("returntrue;", compact)
 
     def test_executor_fast_gate_requires_confirmed_idle_with_no_pending_work(self):
         body = code_only(method(self.executor, "isIdleForTesterWarmup"))

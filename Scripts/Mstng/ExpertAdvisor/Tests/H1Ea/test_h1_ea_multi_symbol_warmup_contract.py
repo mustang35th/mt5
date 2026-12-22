@@ -53,6 +53,8 @@ class MultiSymbolWarmupTests(unittest.TestCase):
 
     def test_each_symbol_requires_restored_idle_and_owned_lease(self):
         body = code_only(method(self.child, "canUseScheduledFastTesterWarmup"))
+        self.assertIn("!this.hasWarmupResources()", body)
+        body = body.replace("!this.hasWarmupResources()", code_only(method(self.child, "hasWarmupResources")))
         for guard in ("!this.started", "!this.persistencePreparation", "!this.protectionEnabled", "!this.entryEnabled",
                       "!this.config.isBeforeTesterTradeStart(TimeCurrent())", "!this.databaseReady", "!this.countsRestored",
                       "!this.executorInitialized", "this.auditStateLost", "this.leaseLost", "!this.instanceLock.isHeld()",

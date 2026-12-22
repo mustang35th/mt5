@@ -20,6 +20,7 @@
 #include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
 #include <MstngH1Ea\Runtime\H1EaPreparationState.mqh>
 #include <MstngH1Ea\Runtime\H1EaRestorationState.mqh>
+#include <MstngH1Ea\Runtime\H1EaWarmupController.mqh>
 #include <MstngH1Ea\Strategy\H1EaStrategy.mqh>
 #include <MstngH1Ea\Trade\H1EaTradeExecutor.mqh>
 
@@ -401,10 +402,7 @@ public:
      */
     bool canUseScheduledFastTesterWarmup() {
         if (!this.started || !this.persistencePreparation || !this.protectionEnabled || !this.entryEnabled
-                || !this.config.isBeforeTesterTradeStart(TimeCurrent())
-                || !this.databaseReady || !this.countsRestored || !this.executorInitialized
-                || this.auditStateLost || this.leaseLost || !this.instanceLock.isHeld()
-                || this.run.id <= 0 || this.run.leaseExpiresAt <= TimeLocal()
+                || !this.hasWarmupResources()
                 || this.preparationState.status == "ERROR"
                 || ArraySize(this.decisionQueue) > 0) {
             return false;
@@ -426,14 +424,13 @@ public:
             return false;
         }
 
-        if (!this.persistence.beginTesterWarmupLease(this.run, TimeLocal())) {
+        if (!H1EaWarmupController::begin(this.persistence, this.run, this.scheduledTickWarmup)) {
             this.databaseReady = false;
             this.executor.setManagementAuthority(this.instanceLock.isHeld(), 0);
             this.logger.error(__FUNCTION__, this.persistence.getLastError());
             return false;
         }
 
-        this.scheduledTickWarmup = true;
         this.updateManagementAuthority();
 
         return true;
@@ -447,19 +444,17 @@ public:
             return false;
         }
 
-        datetime now = TimeLocal();
-        if ((long)now < this.run.heartbeatAt + 3600) {
-            return true;
-        }
-
-        if (!this.persistence.heartbeatTesterWarmupLease(this.run, now)) {
+        bool refreshed = false;
+        if (!H1EaWarmupController::maintain(this.persistence, this.run, refreshed)) {
             this.databaseReady = false;
             this.updateManagementAuthority();
             this.logger.error(__FUNCTION__, this.persistence.getLastError());
             return false;
         }
 
-        this.updateManagementAuthority();
+        if (refreshed) {
+            this.updateManagementAuthority();
+        }
 
         return true;
     }
@@ -479,15 +474,14 @@ public:
             return false;
         }
 
-        if ((!this.databaseReady && !this.persistence.open(this.config.databaseFileName, false))
-                || !this.persistence.endTesterWarmupLease(this.run, TimeLocal())) {
+        if (!H1EaWarmupController::end(this.persistence, this.run, this.config.databaseFileName,
+                this.databaseReady, this.scheduledTickWarmup)) {
             this.databaseReady = false;
             this.updateManagementAuthority();
             this.logger.error(__FUNCTION__, this.persistence.getLastError());
             return false;
         }
 
-        this.scheduledTickWarmup = false;
         this.databaseReady = true;
         this.nextMaintenanceTick = 0;
         this.updateManagementAuthority();
@@ -836,10 +830,7 @@ public:
      * ポジション・注文の総数は他銘柄も含め、存在時は保守的に通常管理へ戻す。
      */
     bool canUseFastTesterWarmup() {
-        if (!this.started || this.persistencePreparation || !this.config.isBeforeTesterTradeStart(TimeCurrent())
-                || !this.databaseReady || !this.countsRestored || !this.executorInitialized
-                || this.auditStateLost || this.leaseLost || !this.instanceLock.isHeld()
-                || this.run.id <= 0 || this.run.leaseExpiresAt <= TimeLocal()
+        if (!this.started || this.persistencePreparation || !this.hasWarmupResources()
                 || ArraySize(this.decisionQueue) > 0) {
             return false;
         }
@@ -1006,6 +997,20 @@ private:
         this.lastPreparationLogMissingMask = missingMask;
         this.lastPreparationLogUnsynchronizedMask = unsynchronizedMask;
         this.lastPreparationLogTime = now;
+    }
+
+    /**
+     * 単独・全銘柄の双方で、開始前・復元済み・監査正常・有効な所有権を要求する。
+     */
+    bool hasWarmupResources() {
+        if (!this.config.isBeforeTesterTradeStart(TimeCurrent())
+                || !this.databaseReady || !this.countsRestored || !this.executorInitialized
+                || this.auditStateLost || this.leaseLost || !this.instanceLock.isHeld()
+                || this.run.id <= 0 || this.run.leaseExpiresAt <= TimeLocal()) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
