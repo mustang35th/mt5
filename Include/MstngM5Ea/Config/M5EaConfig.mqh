@@ -7,13 +7,10 @@
 #ifndef MSTNGM5EA_CONFIG_CONFIG_MQH
 #define MSTNGM5EA_CONFIG_CONFIG_MQH
 
-#include <Mstng\Common\MarketContext.mqh>
-#include <Mstng\Elliot\Profile\ZigZagElliotAnalysisProfile.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Strength\CurrencyStrengthCalculationProfile.mqh>
 #include <Mstng\Strength\Rank\CurrencyStrengthRankDatabaseProfile.mqh>
-#include <Mstng\Util\Util.mqh>
-#include <MstngEa\Trade\MagicNumberUtil.mqh>
+#include <MstngEaCommon\Config\EaConfigInitializer.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 
 /**
@@ -87,26 +84,8 @@ struct M5EaSettings {
 /**
  * M5単一通貨EAの有効設定と、専用の保存・管理識別子を保持する。
  */
-class M5EaConfig {
+class M5EaConfig : public EaConfigInitializer {
 public:
-    /** 対象シンボル。 */
-    string symbolName;
-
-    /** 接続サーバー。 */
-    string accountServer;
-
-    /** 口座番号。 */
-    long accountLogin;
-
-    /** 自EAの識別番号。 */
-    ulong magicNumber;
-
-    /** 固定ロット。 */
-    double lotSize;
-
-    /** 許容する最大初期SL幅。 */
-    double maxInitialStopLossPips;
-
     /** 初期SLのZigZag基準点からの余白。 */
     double initialStopLossBufferPips;
 
@@ -137,64 +116,13 @@ public:
     /** 通貨強弱の票重み付け方式。 */
     CurrencyStrengthVoteWeightMode currencyStrengthVoteWeightMode;
 
-    /** 価格の最小表示単位。 */
-    double pointSize;
-
-    /** 注文価格の最小刻み。 */
-    double tickSize;
-
-    /** 1pipの価格幅。 */
-    double pipSize;
-
-    /** 価格の小数桁数。 */
-    int digits;
-
-    /** Tester実行の場合true。 */
-    bool isTester;
-
-    /** Tester売買開始日時。LIVEは0。 */
-    datetime testerTradeStartTime;
-
-    /** LIVEまたはTESTER。 */
-    string sourceMode;
-
-    /** 再起動ごとの識別子。 */
-    string runUid;
-
-    /** 再起動復元用の実行コンテキスト。 */
-    string contextKey;
-
-    /** OS排他ハンドルのscope。 */
-    string lockScope;
-
-    /** Common内の取引DBファイル名。 */
-    string databaseFileName;
-
-    /** 最後の初期化エラー。 */
-    string lastError;
-
     /**
      * 保存先・口座情報を未取得にし、入力の初期値を保持する。
      */
     M5EaConfig() {
         M5EaSettings settings;
         this.copySettings(settings);
-        this.symbolName = "";
-        this.accountServer = "";
-        this.accountLogin = 0;
-        this.magicNumber = 0;
-        this.pointSize = 0.0;
-        this.tickSize = 0.0;
-        this.pipSize = 0.0;
-        this.digits = 0;
-        this.isTester = false;
-        this.testerTradeStartTime = 0;
-        this.sourceMode = "LIVE";
-        this.runUid = "";
-        this.contextKey = "";
-        this.lockScope = "";
-        this.databaseFileName = "mstng-m5-ea.sqlite";
-        this.lastError = "";
+        this.resetRuntime("mstng-m5-ea.sqlite");
     }
 
     /**
@@ -209,39 +137,9 @@ public:
         this.symbolName = fromSymbol;
         this.copySettings(fromSettings);
         this.lotSize = NormalizeDouble(fromSettings.lotSize, 8);
-        this.isTester = Util::isStrategyTester();
-        this.testerTradeStartTime = 0;
-        this.sourceMode = "LIVE";
-        this.databaseFileName = "mstng-m5-ea.sqlite";
-        if (this.isTester) {
-            this.sourceMode = "TESTER";
-            this.databaseFileName = "mstng-m5-ea-tester.sqlite";
-            if (fromSettings.testerTradeStartTime < 0) {
-                return this.fail("INVALID_TESTER_TRADE_START_TIME");
-            }
 
-            this.testerTradeStartTime = fromSettings.testerTradeStartTime;
-        }
-
-        if (_Period != PERIOD_M5) {
-            return this.fail("M5_CHART_REQUIRED");
-        }
-
-        if (MQLInfoInteger(MQL_OPTIMIZATION)) {
-            return this.fail("OPTIMIZATION_NOT_SUPPORTED");
-        }
-
-        if (!MathIsValidNumber(this.lotSize) || this.lotSize == EMPTY_VALUE || this.lotSize <= 0.0) {
-            return this.fail("INVALID_LOT_SIZE");
-        }
-
-        if (!MathIsValidNumber(this.maxInitialStopLossPips)
-                || this.maxInitialStopLossPips == EMPTY_VALUE || this.maxInitialStopLossPips <= 0.0) {
-            return this.fail("MAX_INITIAL_SL_UNSET");
-        }
-
-        if (!M5EaConfig::isPipsSettingValid(this.maxInitialStopLossPips)) {
-            return this.fail("MAX_INITIAL_SL_REQUIRES_ONE_DECIMAL_PLACE");
+        if (!this.initializeRuntime(PERIOD_M5, "mstng-m5-ea", fromSettings.testerTradeStartTime)) {
+            return false;
         }
 
         if (!M5EaConfig::isPipsSettingValid(this.initialStopLossBufferPips)
@@ -262,50 +160,7 @@ public:
             return this.fail("INVALID_CURRENCY_STRENGTH_SOURCE");
         }
 
-        if (AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING) {
-            return this.fail("HEDGING_ACCOUNT_REQUIRED");
-        }
-
-        this.accountServer = AccountInfoString(ACCOUNT_SERVER);
-        this.accountLogin = AccountInfoInteger(ACCOUNT_LOGIN);
-        if (this.accountServer == "" || this.accountLogin <= 0 || this.symbolName == ""
-                || StringFind(this.accountServer, "|") >= 0 || StringFind(this.symbolName, "|") >= 0) {
-            return this.fail("INVALID_CONTEXT");
-        }
-
-        if (!SymbolSelect(this.symbolName, true)) {
-            return this.fail("SYMBOL_UNAVAILABLE");
-        }
-
-        this.digits = (int)SymbolInfoInteger(this.symbolName, SYMBOL_DIGITS);
-        this.pointSize = SymbolInfoDouble(this.symbolName, SYMBOL_POINT);
-        this.tickSize = SymbolInfoDouble(this.symbolName, SYMBOL_TRADE_TICK_SIZE);
-        this.pipSize = this.pointSize * ZigZagElliotAnalysisProfile::getPipInPoints(this.digits);
-        if (!MathIsValidNumber(this.pointSize) || this.pointSize <= 0.0
-                || !MathIsValidNumber(this.tickSize) || this.tickSize <= 0.0
-                || !MathIsValidNumber(this.pipSize) || this.pipSize <= 0.0) {
-            return this.fail("INVALID_PRICE_UNITS");
-        }
-
-        MarketContext context(this.symbolName, PERIOD_M5);
-        this.magicNumber = MagicNumberUtil::build(14, context, STRATEGY_TYPE_MTF_3IN3);
-        string identity = this.accountServer + "|" + IntegerToString(this.accountLogin);
-        this.runUid = EaTextUtil::hash(this.sourceMode + "|" + identity + "|"
-            + IntegerToString(ChartID()) + "|" + IntegerToString(TimeLocal()) + "|"
-            + EaTextUtil::ticket(GetTickCount64()));
-        this.lockScope = this.sourceMode + "|" + identity + "|" + this.symbolName
-            + "|M5|" + EaTextUtil::ticket(this.magicNumber);
-        this.contextKey = "M5_EA_CONTEXT_V1|" + this.sourceMode + "|";
-        if (this.isTester) {
-            this.contextKey += this.runUid + "|";
-        }
-
-        this.contextKey += identity + "|" + this.symbolName + "|M5|" + EaTextUtil::ticket(this.magicNumber);
-        if (StringLen(this.runUid) != 64) {
-            return this.fail("HASH_UNAVAILABLE");
-        }
-
-        return true;
+        return this.initializeMarket(PERIOD_M5, 14);
     }
 
     /**
@@ -354,13 +209,6 @@ public:
         EaTextUtil::appendField(text, "CURRENCY_STRENGTH_DATABASE_FILE_NAME", this.currencyStrengthDatabaseFileName);
 
         return text;
-    }
-
-    /**
-     * Testerの開始日時前だけ新規Entryを止める。
-     */
-    bool isBeforeTesterTradeStart(const datetime fromTime) const {
-        return this.isTester && this.testerTradeStartTime > 0 && fromTime < this.testerTradeStartTime;
     }
 
     /**
@@ -444,15 +292,6 @@ private:
         this.currencyStrengthDatabaseUseCommonFolder = fromSettings.currencyStrengthDatabaseUseCommonFolder;
         this.currencyStrengthDatabaseProfile = fromSettings.currencyStrengthDatabaseProfile;
         this.currencyStrengthVoteWeightMode = fromSettings.currencyStrengthVoteWeightMode;
-    }
-
-    /**
-     * 初期化拒否理由を保持する。
-     */
-    bool fail(const string fromReason) {
-        this.lastError = fromReason;
-
-        return false;
     }
 };
 

@@ -168,10 +168,16 @@ class MultiSymbolPreparationTests(unittest.TestCase):
     def test_common_session_changes_run_identity_only_before_tester_context(self):
         config = (ROOT / "Include/MstngH1Ea/Config/H1EaConfig.mqh").read_text(encoding="utf-8-sig")
         body = method(config, "initialize")
-        self.assertIn('this.sessionUid + "|" + this.symbolName', body)
-        self.assertLess(body.index('this.sessionUid + "|" + this.symbolName'), body.index('this.contextKey += this.runUid'))
-        scope = body.split('this.lockScope = ', 1)[1].split(';', 1)[0]
-        self.assertNotIn("sessionUid", scope)
+        self.assertIn("this.initializeMarket(PERIOD_H1, 12, this.sessionUid)", body)
+        initializer = (ROOT / "Include/MstngEaCommon/Config/EaConfigInitializer.mqh").read_text(encoding="utf-8-sig")
+        market = method(initializer, "initializeMarket")
+        self.assertIn("this.initializeIdentity(context.timeFrameLabel, fromSessionUid)", market)
+        identity = method(initializer, "initializeIdentity")
+        self.assertIn('string target = this.symbolName + "|" + fromTimeFrameLabel', identity)
+        self.assertLess(identity.index('fromSessionUid + "|" + target'), identity.index('this.contextKey += this.runUid'))
+        scope = identity.split('this.lockScope = ', 1)[1].split(';', 1)[0]
+        self.assertNotIn("fromSessionUid", scope)
+        self.assertNotIn("this.runUid", scope)
         canonical = method(config, "createCanonicalText")
         self.assertIn("ENTRY_ENABLED=1", canonical)
         self.assertNotIn("+ this.sessionUid", canonical)

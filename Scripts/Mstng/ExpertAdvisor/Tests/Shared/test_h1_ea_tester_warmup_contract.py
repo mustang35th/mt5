@@ -16,6 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[5]
 CONFIG = ROOT / "Include/MstngH1Ea/Config/H1EaConfig.mqh"
+INITIALIZER = ROOT / "Include/MstngEaCommon/Config/EaConfigInitializer.mqh"
 CONTROLLER = ROOT / "Include/MstngH1Ea/H1EaController.mqh"
 EXPERT = ROOT / "Experts/MstngH1Ea.mq5"
 STRATEGY = ROOT / "Include/MstngH1Ea/Strategy/H1EaStrategy.mqh"
@@ -121,7 +122,9 @@ class TesterWarmupWiringTests(unittest.TestCase):
         )
 
     def test_live_initialization_keeps_effective_start_zero(self):
-        body = code_only(method(self.config, "initialize"))
+        self.assertIn('this.initializeRuntime(PERIOD_H1, "mstng-h1-ea", fromTesterTradeStartTime)',
+                      method(self.config, "initialize"))
+        body = code_only(method(INITIALIZER.read_text(encoding="utf-8-sig"), "initializeRuntime"))
         zero_assignment = body.index("this.testerTradeStartTime = 0;")
         tester_branch = re.search(r"if\s*\(this\.isTester\)\s*\{", body)
         self.assertIsNotNone(tester_branch)
@@ -132,7 +135,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertEqual(body.count("this.testerTradeStartTime = fromTesterTradeStartTime;"), 1)
 
     def test_gate_uses_current_time_strict_before_with_zero_disabled(self):
-        body = re.sub(r"\s+", "", code_only(method(self.config, "isBeforeTesterTradeStart")))
+        body = re.sub(r"\s+", "", code_only(method(INITIALIZER.read_text(encoding="utf-8-sig"), "isBeforeTesterTradeStart")))
         self.assertEqual(
             body,
             "returnthis.isTester&&this.testerTradeStartTime>0&&fromTime<this.testerTradeStartTime;",
