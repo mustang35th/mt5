@@ -240,8 +240,8 @@ class TesterWarmupWiringTests(unittest.TestCase):
             "!this.initialized", "!this.loaded", "!this.idleReconciled", "this.persistence==NULL",
             "this.runId<=0", "!this.lockHeld", "!authorityKnown", "this.active",
             "this.ownershipLost", "this.saveQueue.hasOverflow()", "this.saveQueue.hasPending()",
-            "this.recoveryCommitPending", "this.orderReadFailed", "this.pendingStored",
-            "this.trade.id!=0", "this.pendingModifyRequestId!=0",
+            "this.recoveryCommitPending", "this.orderReadFailed", "this.stopLossRequest.pendingStored",
+            "this.trade.id!=0", "this.stopLossRequest.pendingModifyRequestId!=0",
         ):
             self.assertIn(guard, compact)
         self.assertIn("isIdleForTesterWarmup(const bool fromAllowSuspendedAuthority = false)", self.executor)
@@ -251,6 +251,21 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertLess(compact.index("authorityKnown=true;"), compact.index("!authorityKnown"))
         for forbidden in ("OrderSend(", "Database", "this.reconcile(", "this.readPosition("):
             self.assertNotIn(forbidden, body)
+
+    def test_sl_response_is_reset_without_erasing_external_or_stored_state(self):
+        state = EXECUTOR.with_name("EaStopLossRequestState.mqh").read_text(encoding="utf-8-sig")
+        reset = method(state, "resetResponse")
+        self.assertIn('this.confirmedModifyActionUid = "";', reset)
+        self.assertIn('this.confirmedModifyRetcode = -1;', reset)
+        self.assertIn('this.pendingModifyRequestId = 0;', reset)
+        self.assertNotIn("pendingStored", reset)
+        self.assertNotIn("externalStopLoss", reset)
+        self.assertIn("this.resetResponse();", method(state, "EaStopLossRequestState"))
+        self.assertIn("this.stopLossRequest.resetResponse();", method(self.executor, "resolveModifyResult"))
+        callback = method(state, "observe")
+        self.assertIn("fromResult.request_id == this.pendingModifyRequestId", callback)
+        self.assertIn("fromResult.retcode != TRADE_RETCODE_PLACED", callback)
+        self.assertIn("!EaProtectionPolicy::isUnknownRetcode(fromResult.retcode)", callback)
 
     def test_executor_empty_action_guards_have_explicit_empty_initializers(self):
         # In MQL5 an uninitialized string is NULL, which is not equal to "".

@@ -50,6 +50,91 @@ class EaRuntimeTest(unittest.TestCase):
                     self.assertIn("this.updatePeriod(fromFastWarmup, fromLogger, fromResetMaintenance,", update)
                     self.assertIn(f'"{ea}Controller.updateEventTimer"', update)
 
+    def test_stop_loss_notifications_and_partial_deal_boundaries(self):
+        state = runtime("StopLossRequestState")
+        policy = runtime("ProtectionPolicy")
+        close = method(runtime("DealSummaryApplier"), "applyClose")
+        source = """
+using System;
+public class ResponseFixture {
+    const int TRADE_TRANSACTION_REQUEST=1, TRADE_ACTION_SLTP=2, TRADE_RETCODE_PLACED=3,
+              TRADE_RETCODE_TIMEOUT=4, TRADE_RETCODE_CONNECTION=5, TRADE_RETCODE_ERROR=6,
+              TRADE_RETCODE_DONE=7, TRADE_RETCODE_DONE_PARTIAL=8;
+    class Trade {
+        public string positionTicket="12", pendingStopLossActionUid="uid", exitIntentReason="", stopLossSource="SL",
+                      closeReason="", status="OPEN";
+        public double remainingPositionVolume=1;
+        public long closedAtMsc=0;
+    }
+    class Summary {
+        public double entryVolume=1, exitVolume=1;
+        public string lastReason="EXPERT";
+        public long lastTime=22, lastMagic=42;
+    }
+    class Notice {
+        public int type=1, action=2, position=12, magic=42, request_id=10, retcode=7;
+        public double sl=144;
+    }
+    int pendingModifyRequestId=0, confirmedModifyRetcode=-1;
+    double externalStopLoss=0;
+    string confirmedModifyActionUid="";
+    bool isUnknownRetcode(int fromRetcode) {""" + method(policy, "isUnknownRetcode") + """}
+    bool isAcceptedRetcode(int fromRetcode) {""" + method(policy, "isAcceptedRetcode") + """}
+    void resetResponse() {""" + method(state, "resetResponse") + """}
+    void observe(Trade fromTrade, int fromMagic, Notice fromTransaction, Notice fromRequest, Notice fromResult) {
+""" + method(state, "observe").replace("EaTextUtil::parseTicket", "int.Parse").replace("EaProtectionPolicy::", "") + """
+    }
+    string closeReason(string intent, string source, string reason) { return reason; }
+    void clearPending(Trade trade, ref bool stored) { stored=false; }
+    void applyClose(Trade fromTrade, Summary fromSummary, bool fromPositionAbsent, long fromMagic, ref bool fromStored) {
+""" + close.replace("fromPolicy.", "").replace("EaPendingStopLossState::", "").replace(
+            "clearPending(fromTrade, fromStored)", "clearPending(fromTrade, ref fromStored)") + """
+    }
+    public int Run() {
+        int cases=0;
+        for(int bits=0;bits<128;bits++) {
+            for(int code=0;code<=9;code++) {
+                var trade=new Trade();
+                var notice=new Notice();
+                resetResponse();
+                externalStopLoss=0;
+                pendingModifyRequestId=(bits&1)==0?10:0;
+                if((bits&2)!=0) notice.request_id++;
+                if((bits&4)!=0) notice.magic++;
+                if((bits&8)!=0) notice.action++;
+                if((bits&16)!=0) notice.type++;
+                if((bits&32)!=0) notice.position++;
+                if((bits&64)!=0) trade.pendingStopLossActionUid="";
+                notice.retcode=code;
+                observe(trade,42,notice,notice,notice);
+                bool own=(bits&95)==0 && (code==1 || code==2 || code>=7);
+                bool outside=(bits&60)==4 && (code==3 || code==7 || code==8);
+                if(confirmedModifyActionUid!=(own?"uid":"") || confirmedModifyRetcode!=(own?code:-1)
+                        || externalStopLoss!=(outside?144:0)) throw new Exception("notification");
+                cases++;
+            }
+        }
+        for(int bits=0;bits<32;bits++) {
+            var trade=new Trade();
+            var summary=new Summary();
+            bool stored=true;
+            if((bits&1)!=0) summary.exitVolume=0.5;
+            if((bits&2)!=0) summary.lastTime=0;
+            if((bits&4)!=0) summary.lastMagic++;
+            if((bits&8)!=0) trade.exitIntentReason="TRAIL";
+            applyClose(trade,summary,(bits&16)==0,42,ref stored);
+            bool closed=(bits&19)==0;
+            bool outside=(bits&12)==4;
+            if(trade.status!=(closed?"CLOSED":"OPEN") || stored==closed
+                    || trade.closeReason!=(closed?(outside?"EXTERNAL_CLOSE":"EXPERT"):"")
+                    || trade.remainingPositionVolume!=(closed?0:1)) throw new Exception("close");
+            cases++;
+        }
+        return cases;
+    }
+}"""
+        self.assertEqual(run_csharp(source, "([ResponseFixture]::new()).Run()").strip(), "1312")
+
     def test_exclusive_lock_and_append_only_log(self):
         lock = method(runtime("InstanceLock"), "acquireFor")
         self.assertIn('EaTextUtil::hash(fromScope)', lock)

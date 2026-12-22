@@ -22,6 +22,7 @@
 #include <MstngEaCommon\Runtime\EaRecoverySnapshotBuilder.mqh>
 #include <MstngEaCommon\Runtime\EaStopLossExecutor.mqh>
 #include <MstngEaCommon\Runtime\EaStopLossReconciler.mqh>
+#include <MstngEaCommon\Runtime\EaStopLossRequestState.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEventBuilder.mqh>
 #include <MstngEaCommon\Runtime\EaTradeEventQueue.mqh>
@@ -51,7 +52,6 @@ public:
         this.blockedEntryBar = 0;
         this.actionSequence = 0;
         this.lastSendTick = 0;
-        this.externalStopLoss = 0.0;
         this.lastRecoveryUid = "";
         this.lastDispatchedTradeId = 0;
         this.recoveryCommitPending = false;
@@ -61,10 +61,6 @@ public:
         // 未初期化のNULLを処理中のactionと誤判定しないよう空文字を明示する。
         this.entryActionUid = "";
         this.exitActionUid = "";
-        this.confirmedModifyActionUid = "";
-        this.confirmedModifyRetcode = -1;
-        this.pendingModifyRequestId = 0;
-        this.pendingStored = false;
         this.ownershipLost = false;
         this.entryBar = 0;
     }
@@ -116,7 +112,7 @@ public:
             }
 
             this.loaded = true;
-            this.pendingStored = this.active;
+            this.stopLossRequest.pendingStored = this.active;
             // 再起動前の通知欠落も含め、後続のbroker照合で全約定を再確認する。
             this.dealHistoryPending = this.active;
         }
@@ -181,7 +177,7 @@ public:
         }
 
         if (fromTransaction.type == TRADE_TRANSACTION_REQUEST) {
-            return (this.pendingModifyRequestId > 0 && fromResult.request_id == this.pendingModifyRequestId)
+            return (this.stopLossRequest.pendingModifyRequestId > 0 && fromResult.request_id == this.stopLossRequest.pendingModifyRequestId)
                 || this.matchesPositionTicket(fromRequest.position)
                 || this.matchesPositionTicket(fromRequest.position_by)
                 || this.matchesOrderTicket(fromRequest.order) || this.matchesOrderTicket(fromResult.order)
@@ -256,7 +252,7 @@ public:
         if (!this.initialized || !this.loaded || !this.idleReconciled || this.persistence == NULL
                 || this.runId <= 0 || !this.lockHeld || !authorityKnown
                 || this.active || this.ownershipLost || this.saveQueue.hasOverflow() || this.saveQueue.hasPending()
-                || this.recoveryCommitPending || this.orderReadFailed || this.pendingStored
+                || this.recoveryCommitPending || this.orderReadFailed || this.stopLossRequest.pendingStored
                 || this.dealHistoryPending || !this.closedDealAuditChecked
                 || ArraySize(this.pendingDealTickets) > 0) {
             return false;
@@ -267,8 +263,8 @@ public:
                 || this.trade.entryOrderTicket != "" || this.trade.exitOrderTicket != ""
                 || this.entryActionUid != "" || this.exitActionUid != ""
                 || this.entryBar != 0 || this.lastDispatchedTradeId != 0 || this.entryCancelAttempted
-                || this.pendingModifyRequestId != 0 || this.confirmedModifyActionUid != ""
-                || this.confirmedModifyRetcode != -1) {
+                || this.stopLossRequest.pendingModifyRequestId != 0 || this.stopLossRequest.confirmedModifyActionUid != ""
+                || this.stopLossRequest.confirmedModifyRetcode != -1) {
             return false;
         }
 
@@ -391,7 +387,7 @@ public:
         this.trade = fromTrade;
         this.active = true;
         this.entryActionUid = fromEntryRequest.actionUid;
-        this.externalStopLoss = 0.0;
+        this.stopLossRequest.externalStopLoss = 0.0;
         this.entryCancelAttempted = false;
         this.exitActionUid = "";
 
@@ -488,13 +484,13 @@ public:
             this.newEvent("RECOVERY", event);
             event.recoveryIssueCode = "INVALID_PENDING_STRUCTURE";
             string rawPending;
-            if (this.pendingStored && this.persistence.loadPendingRaw(this.trade.id, rawPending)) {
+            if (this.stopLossRequest.pendingStored && this.persistence.loadPendingRaw(this.trade.id, rawPending)) {
                 event.quarantinedPendingText = rawPending;
             } else {
                 event.quarantinedPendingText = this.profile.pendingMemoryPrefix + EaPendingStopLossState::pendingText(this.trade, this.profile.pendingBarField);
             }
 
-            EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
+            EaPendingStopLossState::clearPending(this.trade, this.stopLossRequest.pendingStored);
             this.trade.status = "RECOVERY_REQUIRED";
             this.trade.lastError = "INVALID_PENDING_STRUCTURE";
 
@@ -651,22 +647,8 @@ public:
             return;
         }
 
-        if (this.active && fromTransaction.type == TRADE_TRANSACTION_REQUEST
-                && fromRequest.action == TRADE_ACTION_SLTP
-                && fromRequest.position == EaTextUtil::parseTicket(this.trade.positionTicket)
-                && fromRequest.magic != this.magicNumber
-                && EaProtectionPolicy::isAcceptedRetcode(fromResult.retcode)) {
-            this.externalStopLoss = fromRequest.sl;
-        }
-
-        if (this.active && this.trade.pendingStopLossActionUid != ""
-                && this.pendingModifyRequestId > 0 && fromTransaction.type == TRADE_TRANSACTION_REQUEST
-                && fromResult.request_id == this.pendingModifyRequestId
-                && fromRequest.action == TRADE_ACTION_SLTP && fromRequest.magic == this.magicNumber
-                && !EaProtectionPolicy::isUnknownRetcode(fromResult.retcode)
-                && fromResult.retcode != TRADE_RETCODE_PLACED) {
-            this.confirmedModifyActionUid = this.trade.pendingStopLossActionUid;
-            this.confirmedModifyRetcode = (int)fromResult.retcode;
+        if (this.active) {
+            this.stopLossRequest.observe(this.trade, this.magicNumber, fromTransaction, fromRequest, fromResult);
         }
 
         bool dealAdded = fromTransaction.type == TRADE_TRANSACTION_DEAL_ADD
@@ -681,6 +663,9 @@ public:
     }
 
 private:
+    /** SL変更要求に対する通知・照合・保存の状態。 */
+    EaStopLossRequestState stopLossRequest;
+
     /** 他通貨Timerの保護では気配時刻を追加確認する。 */
     bool requireCurrentQuote;
 
@@ -726,9 +711,6 @@ private:
     /** 保存待ちで次のバーへ繰り越さない判定対象バー。 */
     datetime entryBar;
 
-    /** 外部変更と積極的に確認したSL。 */
-    double externalStopLoss;
-
     /** 同一brokerスナップショットの再保存抑止。 */
     string lastRecoveryUid;
 
@@ -749,18 +731,6 @@ private:
 
     /** 最後の決済要求の一意識別。 */
     string exitActionUid;
-
-    /** brokerから終端応答を確認したSL action。 */
-    string confirmedModifyActionUid;
-
-    /** 終端SL応答コード。 */
-    int confirmedModifyRetcode;
-
-    /** 同一プロセス内でcallbackへ照合するbroker request ID。 */
-    uint pendingModifyRequestId;
-
-    /** メモリpendingが保存済みDB列と一致している場合true。 */
-    bool pendingStored;
 
     /**
      * 0を未取得ticketと誤一致させない。
@@ -897,13 +867,7 @@ private:
                 this.trade.id = storedTrade.id;
             }
             if (saved) {
-                this.pendingStored = storedTrade.pendingStopLossKind == this.trade.pendingStopLossKind
-                    && storedTrade.pendingStopLoss == this.trade.pendingStopLoss
-                    && storedTrade.pendingStopLossBarTime == this.trade.pendingStopLossBarTime
-                    && storedTrade.pendingStopLossPivotTime == this.trade.pendingStopLossPivotTime
-                    && storedTrade.pendingStopLossPivotRate == this.trade.pendingStopLossPivotRate
-                    && storedTrade.pendingStopLossLatestTime == this.trade.pendingStopLossLatestTime
-                    && storedTrade.pendingStopLossActionUid == this.trade.pendingStopLossActionUid;
+                this.stopLossRequest.compareStored(this.trade, storedTrade);
             }
         }
 
@@ -930,7 +894,7 @@ private:
             return !fromRequest || this.hasManagementAuthority();
         }
 
-        this.pendingStored = false;
+        this.stopLossRequest.pendingStored = false;
         this.writeLog("ERROR", "EVENT_QUEUED " + fromEvent.eventUid + " " + this.persistence.getLastError());
 
         return !fromRequest || this.hasManagementAuthority();
@@ -969,8 +933,8 @@ private:
             return "NONE";
         }
 
-        if (this.externalStopLoss > 0.0
-                && MathAbs(fromActual - this.externalStopLoss) <= this.tickSize * 0.5) {
+        if (this.stopLossRequest.externalStopLoss > 0.0
+                && MathAbs(fromActual - this.stopLossRequest.externalStopLoss) <= this.tickSize * 0.5) {
             return "EXTERNAL";
         }
 
@@ -996,9 +960,9 @@ private:
         string source = this.identifyStopLoss(fromPosition.stopLoss);
         if (this.trade.pendingStopLossActionUid != "") {
             if (EaProtectionPolicy::canResolveModify(
-                    this.confirmedModifyActionUid == this.trade.pendingStopLossActionUid,
+                    this.stopLossRequest.confirmedModifyActionUid == this.trade.pendingStopLossActionUid,
                     fromPosition.stopLoss, this.trade.pendingStopLoss, this.tickSize)) {
-                this.resolveModifyResult(fromPosition, "RECONCILIATION", this.confirmedModifyRetcode);
+                this.resolveModifyResult(fromPosition, "RECONCILIATION", this.stopLossRequest.confirmedModifyRetcode);
             } else {
                 // 古いSLを読めても、遅延中の変更要求が不成立とは断定しない。
                 this.trade.status = "RECOVERY_REQUIRED";
@@ -1007,7 +971,7 @@ private:
             return;
         }
 
-        EaStopLossReconciler::restoreProtection(this.trade, this.pendingStored, fromPosition, this.tickSize, source);
+        EaStopLossReconciler::restoreProtection(this.trade, this.stopLossRequest.pendingStored, fromPosition, this.tickSize, source);
     }
 
     /**
@@ -1024,12 +988,11 @@ private:
             fromPosition.stopLoss, this.trade.pendingStopLoss, this.tickSize);
         bool actionProven = EaStopLossReconciler::matchesRequest(this.trade, fromPosition, event.actionUid,
             this.tickSize, this.persistence, this.saveQueue);
-        EaStopLossReconciler::applyResult(this.trade, event, this.pendingStored, fromPosition, protectedEnough,
+        EaStopLossReconciler::applyResult(this.trade, event, this.stopLossRequest.pendingStored, fromPosition, protectedEnough,
             actionProven && fromAllowOwnSource, this.profile.trailStopLossSource, source);
 
-        this.confirmedModifyActionUid = "";
-        this.confirmedModifyRetcode = -1;
-        this.pendingModifyRequestId = 0;
+        this.stopLossRequest.resetResponse();
+
         if (this.trade.status == "RECOVERY_REQUIRED") {
             this.trade.status = "OPEN";
         }
@@ -1179,8 +1142,8 @@ private:
             return;
         }
 
-        bool sent = EaStopLossExecutor::send(request, result, event.actionUid, this.pendingModifyRequestId,
-            this.confirmedModifyActionUid, this.confirmedModifyRetcode);
+        bool sent = EaStopLossExecutor::send(request, result, event.actionUid, this.stopLossRequest.pendingModifyRequestId,
+            this.stopLossRequest.confirmedModifyActionUid, this.stopLossRequest.confirmedModifyRetcode);
 
         PositionSnapshot confirmed;
         int count = 0;
@@ -1193,7 +1156,7 @@ private:
         if (!sent) {
             this.trade.lastError = "SL_MODIFY_SEND: " + result.comment;
         }
-        if (!EaProtectionPolicy::canResolveModify(this.confirmedModifyActionUid == event.actionUid,
+        if (!EaProtectionPolicy::canResolveModify(this.stopLossRequest.confirmedModifyActionUid == event.actionUid,
                 confirmed.stopLoss, event.stopLoss, this.tickSize)) {
             this.requireRecovery("SL_ACCEPTANCE_UNRESOLVED");
             return;
@@ -1220,7 +1183,7 @@ private:
         this.trade.exitRequestedServerTime = TimeCurrent();
         this.trade.exitRetcode = -1;
         this.trade.exitOrderTicket = "";
-        EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
+        EaPendingStopLossState::clearPending(this.trade, this.stopLossRequest.pendingStored);
         this.setBlockedEntryBar(fromBar);
 
         if (!this.saveEvent(event, true) || !this.hasManagementAuthority()) {
@@ -1399,7 +1362,7 @@ private:
      */
     void createRecoveryTrade(PositionSnapshot &fromPosition) {
         this.entryActionUid = "";
-        this.externalStopLoss = 0.0;
+        this.stopLossRequest.externalStopLoss = 0.0;
         this.trade.reset();
         this.trade.createdRunId = this.runId;
         this.trade.contextKey = this.contextKey;
@@ -1455,7 +1418,7 @@ private:
                 // 決済後も残Entryが有効ならCLOSEDにせず取消を継続する。
                 this.trade.status = "OPEN_PARTIAL";
                 this.trade.remainingPositionVolume = 0.0;
-                EaPendingStopLossState::clearPending(this.trade, this.pendingStored);
+                EaPendingStopLossState::clearPending(this.trade, this.stopLossRequest.pendingStored);
 
                 EaTradeEvent event;
                 this.newEvent("RECOVERY", event);
@@ -1558,7 +1521,7 @@ private:
 
         EaDealSummaryApplier::applyAmounts(this.trade, summary);
         EaDealSummaryApplier::applyClose(this.trade, summary, fromPositionAbsent,
-            this.magicNumber, this.policy, this.pendingStored);
+            this.magicNumber, this.policy, this.stopLossRequest.pendingStored);
 
         bool dealsAccepted = true;
         if (this.trade.status == "CLOSED") {
