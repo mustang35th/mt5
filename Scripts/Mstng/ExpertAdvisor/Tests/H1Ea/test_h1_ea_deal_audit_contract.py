@@ -269,6 +269,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.history = HISTORY.read_text(encoding="utf-8-sig")
+        cls.audit = EXECUTOR.with_name("EaDealAuditService.mqh").read_text(encoding="utf-8-sig")
         cls.executor = EXECUTOR.read_text(encoding="utf-8-sig")
         cls.smoke = SMOKE.read_text(encoding="utf-8-sig")
         cls.persistence = PERSISTENCE.read_text(encoding="utf-8-sig")
@@ -322,7 +323,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"(?m)^#include\s", self.smoke)), 1)
 
     def test_event_builder_uses_snapshot_only_and_supplied_trade_identity(self):
-        body = WIRING.code_only(WIRING.method(self.executor, "buildDealEvent"))
+        body = WIRING.code_only(WIRING.method(self.audit, "buildDealEvent"))
         for forbidden in ("HistoryDeal", "HistorySelect", "HistoryOrder", "this.trade"):
             self.assertNotIn(forbidden, body)
         for expected in (
@@ -377,7 +378,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertIn("this.nextClosedDealAuditTick = 0;", tail[retry.start():])
 
     def test_closed_audit_advances_only_after_complete_history_and_every_append(self):
-        body = WIRING.code_only(WIRING.method(self.executor, "reconcileClosedDealAudit"))
+        body = WIRING.code_only(WIRING.method(self.audit, "reconcileClosedDealAudit"))
         publish = body.index("this.closedDealAuditAfterId = closedTrade.id;")
         for condition in (
             "!this.persistence.loadClosedTradeForDealAudit(", "!EaDealHistory::readPosition(",
@@ -396,10 +397,12 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertNotIn("OrderSend(", body)
 
     def test_restart_full_audit_is_disabled_only_after_reaching_the_end(self):
-        constructor = WIRING.code_only(WIRING.method(self.executor, "EaTradeExecutor"))
+        self.assertIn("class EaTradeExecutor : public EaDealAuditService", self.executor)
+        self.assertNotIn("OrderSend(", WIRING.code_only(self.audit))
+        constructor = WIRING.code_only(WIRING.method(self.audit, "EaDealAuditService"))
         self.assertIn("this.closedDealAuditFull = true;", constructor)
         self.assertIn("this.closedDealAuditChecked = false;", constructor)
-        body = WIRING.code_only(WIRING.method(self.executor, "reconcileClosedDealAudit"))
+        body = WIRING.code_only(WIRING.method(self.audit, "reconcileClosedDealAudit"))
         self.assertRegex(body,
             r"this.persistence.loadClosedTradeForDealAudit\(this.contextKey,\s*"
             r"this.closedDealAuditAfterId, closedTrade, found, this.closedDealAuditFull\)")
@@ -433,7 +436,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertRegex(body, r"if\s*\(needsDealRecovery\)\s*\{\s*this.aggregateDeals\(false\);")
 
     def test_closed_completeness_requires_both_saved_tickets_and_balanced_volumes(self):
-        body = WIRING.code_only(WIRING.method(self.executor, "closedDealHistoryComplete"))
+        body = WIRING.code_only(WIRING.method(self.audit, "closedDealHistoryComplete"))
         for expected in (
             "ticket == fromTrade.entryDealTicket", "ticket == fromTrade.exitDealTicket",
             "return entryFound && exitFound && entryVolume > 0.0",
@@ -479,7 +482,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertIn("this.hasUnsavedEvents()", entry)
 
     def test_callback_ticket_queue_is_bounded_and_duplicate_notifications_are_ignored(self):
-        body = WIRING.code_only(WIRING.method(self.executor, "enqueueDealAudit"))
+        body = WIRING.code_only(WIRING.method(self.audit, "enqueueDealAudit"))
         duplicate = re.search(r"if\s*\(this.pendingDealTickets\[i\] == fromTicket\)\s*\{\s*return;", body)
         self.assertIsNotNone(duplicate)
         resize = body.index("ArrayResize(this.pendingDealTickets, size + 1)")
@@ -491,7 +494,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertIn("return;", body[overflow:publish])
 
     def test_pending_ticket_is_retained_on_read_query_or_append_failure(self):
-        body = WIRING.code_only(WIRING.method(self.executor, "reconcilePendingDealTickets"))
+        body = WIRING.code_only(WIRING.method(self.audit, "reconcilePendingDealTickets"))
         self.assertIn("EaClock::milliseconds() < this.nextPendingDealAuditTick", body)
         self.assertIn("this.nextPendingDealAuditTick = EaClock::milliseconds() + 1000;", body)
         remove = body.index("ArrayResize(this.pendingDealTickets, size - 1);")
@@ -523,7 +526,7 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
         self.assertIn('fromTrade.status != "CLOSED"', begin)
 
     def test_audit_detected_ownership_loss_latches_broker_authority_off(self):
-        raw = WIRING.method(self.executor, "logDealHistoryFailure")
+        raw = WIRING.method(self.audit, "logDealHistoryFailure")
         for reason in ("SNAPSHOT_OWNER_SUPERSEDED", "RUN_SCOPE_OR_LEASE_LOST", "LEASE_NOT_OWNED"):
             self.assertIn(f'StringFind(fromFailure, "{reason}") >= 0', raw)
         body = WIRING.code_only(raw)
