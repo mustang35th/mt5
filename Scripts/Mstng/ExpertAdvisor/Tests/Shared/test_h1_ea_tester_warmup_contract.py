@@ -709,15 +709,19 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
     def test_trade_event_queue_preserves_fifo_and_trade_identity(self):
         queue = EXECUTOR.with_name("EaTradeEventQueue.mqh").read_text(encoding="utf-8-sig")
         enqueue = method(queue, "enqueue")
-        self.assertLess(enqueue.index("event.eventUid == fromEvent.eventUid"), enqueue.index("size >= 256"))
+        self.assertLess(enqueue.index("event.eventUid == fromEvent.eventUid"), enqueue.index("this.count >= this.capacity()"))
         flush = method(queue, "flush")
-        self.assertLess(flush.index("return false;"), flush.index("this.items[i - 1] = this.items[i]"))
-        for check in ("this.items[0].event, false, true", "this.items[i].trade.id == 0",
-                      "this.items[i].trade.contextKey == this.items[0].trade.contextKey",
-                      'this.items[i].trade.positionIdentifier != ""',
-                      "this.items[i].trade.positionIdentifier == this.items[0].trade.positionIdentifier",
-                      "this.items[i].event.tradeId = this.items[0].trade.id"):
+        self.assertLess(flush.index("return false;"), flush.index("this.head = this.slot(1)"))
+        for check in ("this.items[this.head].event, false, true", "this.items[index].trade.id == 0",
+                      "this.items[index].trade.contextKey == this.items[this.head].trade.contextKey",
+                      'this.items[index].trade.positionIdentifier != ""',
+                      "this.items[index].trade.positionIdentifier == this.items[this.head].trade.positionIdentifier",
+                      "this.items[index].event.tradeId = this.items[this.head].trade.id"):
             self.assertIn(check, flush)
+        self.assertNotIn("ArrayResize(", flush)
+        self.assertNotIn("this.items[i - 1] =", flush)
+        self.assertIn("return 256;", method(queue, "capacity"))
+        self.assertIn("this.count--;", flush)
         self.assertNotIn("OrderSend", queue)
 
 

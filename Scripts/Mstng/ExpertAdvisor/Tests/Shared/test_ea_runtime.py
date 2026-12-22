@@ -135,6 +135,94 @@ public class ResponseFixture {
 }"""
         self.assertEqual(run_csharp(source, "([ResponseFixture]::new()).Run()").strip(), "1312")
 
+    def test_fifo_wrap_retry_identity_and_reuse(self):
+        queue = runtime("TradeEventQueue")
+        def body(name):
+            return method(queue, name).replace(".event", ".ev").replace("MathAbs", "Math.Abs").replace(
+                "ArrayResize(this.items,", "ArrayResize(ref this.items,").replace(
+                "ArrayFree(this.items)", "ArrayFree(ref this.items)").replace(
+                "this.items[this.head].trade,", "ref this.items[this.head].trade,").replace(
+                "this.items[this.head].ev, false", "ref this.items[this.head].ev, false")
+
+        source = """
+using System;
+using System.Collections.Generic;
+public class FifoFixture {
+    struct Trade {public long id; public string contextKey,positionIdentifier;}
+    struct Event {public long tradeId; public string evUid,actionUid,evType; public double stopLoss;}
+    struct Item {public Trade trade; public Event ev;}
+    Item[] items=new Item[0];
+    int count=0,head=0,remaining=0;
+    bool overflow=false,failResize=false;
+    List<string> saved=new List<string>();
+    int ArraySize(Item[] fromItems) {return fromItems.Length;}
+    int ArrayResize(ref Item[] fromItems,int size,int reserve) {
+        if(failResize) return -1;
+        Array.Resize(ref fromItems,size);
+        return size;
+    }
+    void ArrayFree(ref Item[] fromItems) {fromItems=new Item[0];}
+    bool saveTradeEvent(long run,ref Trade trade,ref Event ev,bool requireLease,bool replay) {
+        if(run!=3 || requireLease || !replay) throw new Exception("unsafe replay");
+        if(remaining==0) return false;
+        remaining--;
+        saved.Add(ev.evUid+":"+trade.id+":"+ev.tradeId);
+        if(trade.id==0) trade.id=101;
+        return true;
+    }
+    public FifoFixture() {""" + body("EaTradeEventQueue") + """}
+    int capacity(){""" + body("capacity") + """}
+    int slot(int fromOffset){""" + body("slot") + """}
+    void markOverflow(){""" + body("markOverflow") + """}
+    bool hasPending(){""" + body("hasPending") + """}
+    bool enqueue(Trade fromTrade,Event fromEvent,ref bool fromDuplicate){""" + body("enqueue") + """}
+    bool flush(FifoFixture fromStore,long fromRunId,ref Trade fromTrade){""" + body("flush") + """}
+    bool matchesStopLoss(string fromActionUid,double fromStopLoss,double fromTickSize){
+""" + body("matchesStopLoss") + """
+    }
+    bool findExit(long fromTradeId,string fromActionUid,ref Event fromEvent){""" + body("findExit") + """}
+    bool push(int number, long id, string position, string context, bool expectDuplicate) {
+        Trade trade=new Trade{id=id,positionIdentifier=position,contextKey=context};
+        Event ev=new Event{evUid=number.ToString(),actionUid="A",tradeId=id,stopLoss=number,
+                           evType=number%2==0?"SL_MODIFY_REQUEST":"EXIT_REQUEST"};
+        bool duplicate=false;
+        bool ok=enqueue(trade,ev,ref duplicate);
+        if(duplicate!=expectDuplicate) throw new Exception("duplicate");
+        return ok;
+    }
+    public int Run() {
+        Trade trade=new Trade{contextKey="ctx",positionIdentifier="pos"};
+        for(int i=0;i<256;i++) if(!push(i,7,"pos","ctx",false)) throw new Exception("fill");
+        if(!push(255,7,"pos","ctx",true) || overflow) throw new Exception("duplicate at capacity");
+        if(push(256,7,"pos","ctx",false) || !overflow) throw new Exception("overflow");
+        for(int cycle=0;cycle<4;cycle++) {
+            remaining=137;
+            if(flush(this,3,ref trade) || count!=119) throw new Exception("retry");
+            for(int i=0;i<137;i++) if(!push(256+137*cycle+i,7,"pos","ctx",false)) throw new Exception("wrap");
+            int last=255+137*(cycle+1);
+            int first=last-255;
+            Event found=new Event();
+            if(!findExit(7,"",ref found) || found.evUid!=(last-(last+1)%2).ToString()
+                    || !matchesStopLoss("A",first+first%2,0.01)) throw new Exception("lookup");
+        }
+        remaining=256;
+        if(!flush(this,3,ref trade) || hasPending() || !overflow || saved.Count!=804) throw new Exception("drain");
+        for(int i=0;i<804;i++) if(saved[i]!=i+":7:7") throw new Exception("FIFO");
+        trade.id=0;
+        push(0,0,"pos","ctx",false);
+        push(1,0,"pos","ctx",false);
+        push(2,0,"other","ctx",false);
+        push(3,0,"pos","foreign",false);
+        remaining=4;
+        if(!flush(this,3,ref trade) || trade.id!=101 || saved[805]!="1:101:101"
+                || saved[806]!="2:0:0" || saved[807]!="3:0:0") throw new Exception("propagation");
+        failResize=true;
+        if(push(4,0,"pos","ctx",false) || hasPending()) throw new Exception("allocation");
+        return saved.Count;
+    }
+}"""
+        self.assertEqual(run_csharp(source, "([FifoFixture]::new()).Run()").strip(), "808")
+
     def test_exclusive_lock_and_append_only_log(self):
         lock = method(runtime("InstanceLock"), "acquireFor")
         self.assertIn('EaTextUtil::hash(fromScope)', lock)
