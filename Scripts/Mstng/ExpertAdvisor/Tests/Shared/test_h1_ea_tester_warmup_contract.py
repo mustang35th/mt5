@@ -638,6 +638,19 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
         self.assertLess(prepare.index("fromRequest.price = fromTick.ask;"), prepare.index("if (fromPosition.isBuy)"))
         self.assertLess(prepare.index("if (fromPosition.isBuy)"), prepare.index("fromRequest.price = fromTick.bid;"))
 
+    def test_pending_stop_loss_fields_are_reset_and_quarantined_together(self):
+        source = EXECUTOR.with_name("EaPendingStopLossState.mqh").read_text(encoding="utf-8-sig")
+        clear = method(source, "clearPending")
+        self.assertIn("fromStored = false;", clear)
+        fields = ["Kind", "BarTime", "", "PivotTime", "PivotRate", "LatestTime", "ActionUid"]
+        for name in ("clearPending", "pendingText"):
+            self.assertEqual(re.findall(r"fromTrade\.pendingStopLoss(\w*)", method(source, name)), fields)
+        validate = method(source, "pendingStructureValid")
+        for kind in ("INITIAL_RESTORE", "TRAIL_CANDIDATE", "TRAIL_RESTORE"):
+            self.assertIn(kind, validate)
+        self.assertIn("fromTrade.pendingStopLossLatestTime > fromTrade.pendingStopLossPivotTime", validate)
+        self.assertIn("this.profile.pendingBarField", method(self.core, "reconcile"))
+
     def test_trade_event_queue_preserves_fifo_and_trade_identity(self):
         queue = EXECUTOR.with_name("EaTradeEventQueue.mqh").read_text(encoding="utf-8-sig")
         enqueue = method(queue, "enqueue")
