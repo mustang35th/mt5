@@ -145,6 +145,54 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                                  {sql.replace("IF NOT EXISTS ", "").replace(";", "") for sql in statements})
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
 
+    def test_decision_column_order_and_null_defaults(self):
+        shared = (COMMON / "EaDecisionFields.mqh").read_text(encoding="utf-8-sig")
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        for period in ("M5", "M15", "H1"):
+            with self.subTest(period=period):
+                if period == "H1":
+                    path = ROOT / "Include/Mstng/Database/Dao/H1Ea/H1EaDecisionDao.mqh"
+                    dao = path.read_text(encoding="utf-8-sig")
+                    bar, field, size = "h1_bar_time", "h1BarTime", 42
+                else:
+                    dao = configured(period, "DecisionDao")
+                    bar, field, size = "bar_time", "barTime", 24
+
+                def projection(name):
+                    expression = method(shared, name).strip().removeprefix("return ").removesuffix(";")
+                    prefix = literal_sql(expression.replace("fromBarColumn", json.dumps(bar)))
+                    wrapper = method(dao, name)
+                    self.assertIn(f'::{name}("{bar}")', wrapper)
+                    suffix = wrapper.split(")", 1)[1].strip().removeprefix("+").strip().removesuffix(";")
+                    return prefix + literal_sql(suffix)
+
+                columns, select = projection("columns"), projection("selectColumns")
+                names = columns.split(",")
+                self.assertEqual(len(names), size)
+                self.assertEqual(names[5], bar)
+                if period == "H1":
+                    self.assertEqual(names[23], "mn1_direction")
+                    self.assertEqual(names[40:], ["analysis_snapshot_text", "d1_ema200_direction"])
+                else:
+                    self.assertEqual(names[23:], ["analysis_snapshot_text"])
+                values = method(dao, "values")
+                self.assertIn(f"::values(fromEntity, fromEntity.{field})", values)
+                self.assertEqual((method(shared, "values") + values).count("values +="), size)
+                read = method(dao, "read")
+                self.assertIn(f"::read(fromRequest, fromEntity, fromEntity.{field})", read)
+                indices = re.findall(r"DatabaseColumn\w+\(fromRequest, (\d+),", method(shared, "read") + read)
+                self.assertEqual(list(map(int, indices)), list(range(size)))
+
+                sql = f"WITH sample({columns}) AS (VALUES ({','.join('?' for _ in names)})) SELECT {select} FROM sample"
+                self.assertEqual(db.execute(sql, range(size)).fetchone(), tuple(range(size)))
+                empty = db.execute(sql, [None] * size).fetchone()
+                self.assertEqual((empty[3], empty[8], empty[11]), ("", 0, ""))
+                self.assertEqual(empty[18:22], (sys.float_info.max, sys.float_info.max, 0.0, 0.0))
+                if period == "H1":
+                    self.assertEqual(empty[33:35], (-2147483648, -2147483648))
+                    self.assertEqual(empty[41], "")
+
     def test_bar_fields_preserve_read_indices_and_write_targets(self):
         mappings = (
             ("TradeDao", "LastTrailEvaluatedBarTime", 21, "lastTrailEvaluatedBarTime", "lastTrailEvaluatedH1BarTime"),
