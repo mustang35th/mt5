@@ -14,6 +14,7 @@
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
+#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /**
@@ -138,6 +139,7 @@ public:
         this.deleteVerticalLines();
         ArrayFree(this.timeAxisObjects);
         this.nextAxisCheck = 0;
+        this.lastAxisCheck = 0;
         this.timeAxisViewReady = false;
 
         this.update();
@@ -238,6 +240,9 @@ private:
 
     /** 次に存在確認する時間軸オブジェクトの位置。 */
     int nextAxisCheck;
+
+    /** 通常版で時間軸の存在を確認した単調増加時刻。 */
+    ulong lastAxisCheck;
 
     /** 残り時間ラベルの存在を確認した単調増加時刻。 */
     ulong lastRemainingCheck;
@@ -403,6 +408,7 @@ private:
         this.chartId = 0;
         this.scheduledChecks = false;
         this.nextAxisCheck = 0;
+        this.lastAxisCheck = 0;
         this.lastRemainingCheck = 0;
         this.lastViewCheck = 0;
         this.lastViewRevision = -1;
@@ -475,6 +481,21 @@ private:
     }
 
     /**
+     * 静止中は保存マーカーの休止枠で巡回する。枠を逃したら5秒で再開し、画面変更・再試行は待たせない。
+     */
+    bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
+        if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
+                || this.lastViewRevision != fromRevision || this.lastAxisCheck == 0 || fromNow < this.lastAxisCheck) {
+            return true;
+        }
+
+        ulong elapsed = fromNow - this.lastAxisCheck;
+
+        return elapsed >= 5000 || (elapsed >= 3000
+            && (fromNow / 1000) % drawAuditStaggerSlots == (ulong)ChartID() % drawAuditStaggerSlots);
+    }
+
+    /**
      * 画面状態が変わった場合、または取得・描画の再試行時に日本時間軸を更新する。
      *
      * @param fromForce 同じ画面状態でも再判定する場合true。
@@ -483,8 +504,12 @@ private:
         ulong now = GetTickCount64();
         long revision = DrawChartViewCache::getViewRevision();
         // 全体更新時も先に巡回し、変更のない文字・縦線への重複照会を避ける。
-        if (this.scheduledChecks && !this.areTimeAxisObjectsReady(true)) {
-            this.timeAxisViewReady = false;
+        if (this.scheduledChecks && this.isAxisCheckDue(fromForce, now, revision)
+                && !(this.remainingLabelReady && this.isRemainingCheckDue(now))) {
+            this.lastAxisCheck = now;
+            if (!this.areTimeAxisObjectsReady(true)) {
+                this.timeAxisViewReady = false;
+            }
         }
 
         if (this.canReuseAxisView(fromForce, now, revision)) {

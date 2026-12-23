@@ -110,7 +110,7 @@ public:
 
     /**
      * 保存観測用に直近と過去を分けて確認する。通常のアラートやパネルの巡回には適用しない。
-     * 既存要素の確認だけを最大16件・5msで区切り、新規・欠落・設定失敗はensureで即時処理する。
+     * 既存要素の確認だけを最大8件・5msで区切り、新規・欠落・設定失敗はensureで即時処理する。
      */
     bool refreshPrioritizedObjects(const long fromAuditChartId, const long fromFirst = 0, const long fromLast = 0) {
         return this.auditObjects(true, true, fromAuditChartId, fromFirst, fromLast);

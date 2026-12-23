@@ -347,6 +347,15 @@ private:
             }
         }
 
+        // 画面外のXは、同じ表示範囲の価格幅を使う呼出元に任せる。
+        // 取得失敗とは区別し、表示範囲が変わるまで時間足の描画結果を保持する。
+        if ((fromX < 0 || fromX >= this.chartWidth) && this.chartWidth > 0
+                && this.chartHeight > 1 && this.points.getProjectionKey() != "") {
+            DrawSyncTiming::recordOffscreenSkip();
+
+            return false;
+        }
+
         int window = 0;
         datetime time = 0;
         ulong started = WaveDrawTiming::startConversion(this.timing);

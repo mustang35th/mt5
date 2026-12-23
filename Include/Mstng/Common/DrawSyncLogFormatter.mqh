@@ -39,6 +39,10 @@ public:
             message += StringFormat(" SyncPeak(api=%s us=%I64u trackedWrites=%I64u)", names[fromStats.peakApi], fromStats.peakSyncUs, fromStats.peakWrites);
         }
 
+        message += StringFormat(" DrawReuse(frameChecks=%I64u frameHits=%I64u offscreenSkips=%I64u axisFinds=%I64u rangeHits=%I64u syncDefers=%I64u)",
+            fromStats.frameChecks, fromStats.frameHits, fromStats.offscreenSkips,
+            fromStats.axisFinds, fromStats.rangeHits, fromStats.syncDefers);
+
         return message;
     }
 };

@@ -111,7 +111,7 @@ public:
     }
 
     /**
-     * 優先要素は5秒。過去分は128要素以下なら30秒、巡回が長くなる大きな画面では20秒を維持する。
+     * 優先要素は10秒、過去分は通常60秒。128要素を超える場合は過負荷時を除いて45秒とする。
      */
     bool isDue(const int fromIndex, const ulong fromNow, const ulong fromLast, const bool fromPriority) {
         if (!this.prioritized) {
@@ -135,7 +135,7 @@ public:
     }
 
     /**
-     * 実際の照会ごとに5msの予算を確認する。保存観測は最大16件とする。
+     * 実際の照会ごとに5msの予算を確認する。保存観測は最大8件とする。
      */
     bool shouldStop(const ulong fromNow) {
         if (!this.distributed || (!this.prioritized && this.remaining == 0)) {
@@ -200,7 +200,7 @@ private:
     bool priority;
 
     /**
-     * 直近と過去の巡回位置を独立して進める。配列縮小時は先頭から再開する。
+     * 直近と過去の巡回位置を独立して進める。配列縮小で範囲を外れた場合は各巡回の開始位置へ戻す。
      */
     int nextAuditIndex(const bool fromPriority, const int fromCount) {
         if (fromPriority) {
@@ -208,7 +208,8 @@ private:
                 this.priorityIndex = 0;
             }
 
-            return this.priorityIndex++;
+            // 初回に末尾の状態表示・直近マーカーから確認し、次回は未確認の位置から続ける。
+            return fromCount - 1 - this.priorityIndex++;
         }
 
         if (this.auditIndex >= fromCount) {

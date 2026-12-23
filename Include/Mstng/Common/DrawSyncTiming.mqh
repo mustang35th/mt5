@@ -31,6 +31,7 @@ public:
      */
     static void reset(const bool fromEnabled) {
         enabled = fromEnabled;
+        slowReadStarted = 0;
         statistics.reset();
     }
 
@@ -46,6 +47,52 @@ public:
         statistics.reset();
 
         return message;
+    }
+
+    /**
+     * 描画の再利用率を求めるために、試行と成功を同じ窓で集計する。
+     */
+    static void recordFrame(const bool fromReused) {
+        if (enabled) {
+            statistics.frameChecks++;
+            if (fromReused) {
+                statistics.frameHits++;
+            }
+        }
+    }
+
+    /**
+     * 画面外のため省略した価格逆変換数を集計する。
+     */
+    static void recordOffscreenSkip() {
+        if (enabled) {
+            statistics.offscreenSkips++;
+        }
+    }
+
+    /**
+     * 可視範囲を再利用した描画イベント数を集計する。
+     */
+    static void recordRangeHit() {
+        if (enabled) {
+            statistics.rangeHits++;
+        }
+    }
+
+    /**
+     * 今回のタイマー内で同期取得に20ms以上を要したか確認する。
+     */
+    static bool hasSlowReadSince(const ulong fromStarted) {
+        return enabled && slowReadStarted > 0 && slowReadStarted >= fromStarted;
+    }
+
+    /**
+     * 同期取得の遅延で見送った補助確認数を集計する。
+     */
+    static void recordSyncDeferral() {
+        if (enabled) {
+            statistics.syncDefers++;
+        }
     }
 
     /**
@@ -111,6 +158,10 @@ public:
         ulong before = begin();
         int result = ObjectFind(fromChart, fromName);
         record(syncFindObject, before);
+
+        if (enabled && owner == syncAxis) {
+            statistics.axisFinds++;
+        }
 
         return result;
     }
@@ -203,6 +254,9 @@ private:
     /** 通常版の遅延診断が有効な場合true。 */
     static bool enabled;
 
+    /** 直近で20ms以上かかった同期取得の開始時刻（マイクロ秒）。 */
+    static ulong slowReadStarted;
+
     /** 現在の診断区間で集計中の時間と回数。 */
     static DrawSyncStatistics statistics;
 
@@ -228,11 +282,17 @@ private:
             return;
         }
 
-        statistics.recordApi(fromIndex, owner, fromBefore, GetMicrosecondCount());
+        ulong now = GetMicrosecondCount();
+        if (now >= fromBefore && now - fromBefore >= 20000) {
+            slowReadStarted = fromBefore;
+        }
+
+        statistics.recordApi(fromIndex, owner, fromBefore, now);
     }
 };
 
 bool DrawSyncTiming::enabled = false;
+ulong DrawSyncTiming::slowReadStarted = 0;
 DrawSyncStatistics DrawSyncTiming::statistics;
 DrawSyncOwner DrawSyncTiming::owner = syncOther;
 

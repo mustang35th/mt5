@@ -7,6 +7,7 @@
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Draw\Cache\DrawChartTextBounds.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\Summary\DrawElliotSummary.mqh>
@@ -499,7 +500,9 @@ private:
      * @return 時間足全体を再利用できた場合true
      */
     bool reuseOrStartFrame(Elliot &fromElliot, const int fromLane, ElliotWaveFrameCapture &fromCapture) {
-        if (this.labelFrames.reuse(fromLane, fromCapture.layout, fromElliot, this.waveObjectCache, this.labelTexts)) {
+        bool reused = this.labelFrames.reuse(fromLane, fromCapture.layout, fromElliot, this.waveObjectCache, this.labelTexts);
+        DrawSyncTiming::recordFrame(reused);
+        if (reused) {
             this.labelPositions.retainFrame(fromElliot.marketContext.timeFrame);
 
             return true;

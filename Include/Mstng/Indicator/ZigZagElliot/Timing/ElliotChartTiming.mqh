@@ -136,6 +136,7 @@ public:
 
         ulong startMicroseconds = GetMicrosecondCount();
         string message = this.slowOperationTimes.takeLog(currentTick);
+        message += StringFormat(" chart=%I64d", ChartID());
         message += this.alertDisplayTiming.takeLog();
         message += this.waveDrawTiming.takeLog();
         message += this.bidAskTiming.takeLog();

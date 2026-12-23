@@ -143,6 +143,10 @@ class Properties {
 }
 public class Fixture {
  Logger logger=new Logger();const string __FUNCTION__="setElliot";
+ static class DrawSyncTiming {
+  public static int checks,hits;
+  public static void recordFrame(bool reused){checks++;if(reused)hits++;}
+ }
  Properties drawProperties=new Properties();Positions labelPositions=new Positions();
  ElliotWaveLabelFrameCache labelFrames=new ElliotWaveLabelFrameCache();
  ElliotWaveLabelTextCache labelTexts=new ElliotWaveLabelTextCache();DrawWaveObjectCache waveObjectCache=new DrawWaveObjectCache();
@@ -180,11 +184,13 @@ public class Fixture {
  }
  Elliot higher=new Elliot(15),lower=new Elliot(1);
  void Draw(string expected,bool omitHigher=false){
+  DrawSyncTiming.checks=DrawSyncTiming.hits=0;
   labelFrames.begin(view);labelTexts.begin();waveObjectCache.count=0;rebuilt="";labelPositions.retained="";
   if(!omitHigher)setElliot(higher,"H",2,2,3,0,null);
   setElliot(lower,"L",0,0,1.5,1,null);
   if(expected!=rebuilt)throw new Exception("expected "+expected+" got "+rebuilt);
   string retained=(!omitHigher && !expected.Contains("H")?"H":"")+(!expected.Contains("L")?"L":"");
+  if(DrawSyncTiming.hits!=retained.Length || DrawSyncTiming.checks!=(omitHigher?1:2))throw new Exception("measured frames");
   if(labelPositions.retained!=retained)throw new Exception("only reused frames retain points");
   if(!clip && (waveObjectCache.count!=(omitHigher?3:6) || waveObjectCache.count!=labelTexts.position()))
     throw new Exception("inconsistent request or text count");

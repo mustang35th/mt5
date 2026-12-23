@@ -71,6 +71,24 @@ struct DrawSyncStatistics {
     /** 最長時間を記録したAPI。 */
     int peakApi;
 
+    /** 再利用を試みた時間足数。 */
+    ulong frameChecks;
+
+    /** 描画を再利用できた時間足数。 */
+    ulong frameHits;
+
+    /** 画面外のため省略した価格逆変換数。 */
+    ulong offscreenSkips;
+
+    /** 日本時間軸と残り時間の存在確認数。 */
+    ulong axisFinds;
+
+    /** 可視範囲を再利用した描画イベント数。 */
+    ulong rangeHits;
+
+    /** 同期取得の遅延で見送った補助確認数。 */
+    ulong syncDefers;
+
     /** API別・呼出元別の計測結果。 */
     DrawSyncSample samples[syncMetricCount];
 
@@ -89,6 +107,12 @@ struct DrawSyncStatistics {
         this.peakWrites = 0;
         this.peakSyncUs = 0;
         this.peakApi = 0;
+        this.frameChecks = 0;
+        this.frameHits = 0;
+        this.offscreenSkips = 0;
+        this.axisFinds = 0;
+        this.rangeHits = 0;
+        this.syncDefers = 0;
     }
 
     /**

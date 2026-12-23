@@ -62,12 +62,13 @@ public class Fixture {
         source = r'''
 using System;
 public class Fixture {
- static bool enabled;static ulong now=10;
+ static bool enabled;static ulong now=10,slowReadStarted;
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
- const int syncFindObject=0,syncMetricCount=20;
+ const int syncFindObject=0,syncAxis=16,syncMetricCount=20;
  static int owner=9;
  class DrawSyncStatistics {
   public int peakApi;
+  public ulong frameChecks,frameHits,offscreenSkips,axisFinds,rangeHits,syncDefers;
   public ulong started,pendingWrites,peakSyncUs,peakWrites;
   public DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
   public void reset(){''' + method(stats,'reset') + r'''}
@@ -77,12 +78,17 @@ public class Fixture {
   void addSample(int fromIndex,ulong elapsed){''' + method(stats,'addSample') + r'''}
  }
  static DrawSyncStatistics statistics=new DrawSyncStatistics();
+ static bool hasSlowReadSince(ulong fromStarted){''' + method(src,'hasSlowReadSince') + r'''}
+ static void recordFrame(bool fromReused){''' + method(src,'recordFrame') + r'''}
+ static void recordOffscreenSkip(){''' + method(src,'recordOffscreenSkip') + r'''}
+ static void recordRangeHit(){''' + method(src,'recordRangeHit') + r'''}
+ static void recordSyncDeferral(){''' + method(src,'recordSyncDeferral') + r'''}
  static bool command(bool fromSuccess){''' + method(src, 'command') + r'''}
  static void markPhase(int fromPhase,ref ulong fromStarted){''' + method(src, 'markPhase') + r'''}
  static int selectOwner(int fromOwner){''' + method(src.replace('DrawSyncOwner', 'int'), 'selectOwner') + r'''}
  static string format(DrawSyncStatistics fromStats,ulong fromNow){''' + log + r'''}
  static string StringFormat(string fmt,params object[] values){return string.Join(" ",values);}
- static int ObjectFind(long chart,string name){now+=name=="slow"?20UL:1UL;return -1;}
+ static int ObjectFind(long chart,string name){now+=name=="busy"?20000UL:name=="slow"?20UL:1UL;return -1;}
  static int reads;
  static ulong GetMicrosecondCount(){reads++;return now;}
  static void reset(bool fromEnabled){''' + method(src, 'reset') + r'''}
@@ -98,7 +104,16 @@ public class Fixture {
   string log=takeLog(now);
   if(!log.Contains("ObjectFind 2 21 20") || !log.Contains("Panel 1 1 1")
      || !log.Contains("Statistics 1 20 20") || !log.Contains("ChangePrepare 1 3 3") || !log.Contains("ObjectFind 20 1") || takeLog(now)!="")throw new Exception("counters");
-  findObject(0,"fast");if(!takeLog(now).Contains("ObjectFind 1 1 1"))throw new Exception("reset window");
+  selectOwner(syncAxis);findObject(0,"fast");recordFrame(true);recordFrame(false);
+  recordOffscreenSkip();recordRangeHit();recordSyncDeferral();
+  string next=takeLog(now);
+  if(!next.Contains("ObjectFind 1 1 1")||!next.EndsWith("2 1 1 1 1 1"))throw new Exception("reuse counts");
+  selectOwner(9);findObject(0,"fast");
+  if(!takeLog(now).EndsWith("0 0 0 0 0 0"))throw new Exception("reset window");
+  if(hasSlowReadSince(1))throw new Exception("short wait");
+  ulong start=now;findObject(0,"busy");
+  if(!hasSlowReadSince(start)||hasSlowReadSince(now))throw new Exception("only same timer");
+  reset(false);if(hasSlowReadSince(start))throw new Exception("disabled");
   return "PASS";
  }
 }'''

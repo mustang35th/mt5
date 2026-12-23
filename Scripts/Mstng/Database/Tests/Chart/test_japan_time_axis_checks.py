@@ -23,10 +23,18 @@ public class Axis:ChartViewApi {
  Market marketContext=new Market();
  bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false;
  long lastLatestBarTime=123,lastViewRevision;
- ulong lastViewCheck=100;
+ const int drawAuditStaggerSlots=3;
+ ulong lastViewCheck=100,lastAxisCheck=100;
+ bool due(bool fromForce,ulong fromNow,long fromRevision){''' + method(AXIS, 'isAxisCheckDue') + r'''}
  bool reuse(bool fromForce,ulong fromNow,long fromRevision){''' + body + r'''}
  public string Run(){
   lastViewRevision=DrawChartViewCache.getViewRevision();
+  if(due(false,3099,lastViewRevision)||!due(false,3100,lastViewRevision)||!due(false,99,lastViewRevision)
+     ||!due(true,101,lastViewRevision)||!due(false,101,lastViewRevision+1))throw new Exception("axis interval");
+  if(due(false,4100,lastViewRevision)||!due(false,5100,lastViewRevision))throw new Exception("marker slot and overdue recovery");
+  timeAxisUpdatePending=true;
+  if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");
+  timeAxisUpdatePending=false;
   using(var scope=new DrawChartViewCache()){
    if(!reuse(false,5099,lastViewRevision)||reuse(false,5100,lastViewRevision)||reuse(false,99,lastViewRevision))
     throw new Exception("five-second limit and clock rollback");

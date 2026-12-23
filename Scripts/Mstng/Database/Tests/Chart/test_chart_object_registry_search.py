@@ -88,25 +88,28 @@ public class Fixture : MqlApi {
   DrawChartObjectRegistry.registryTick=31000;registry.refreshPrioritizedObjects(0);Expect("recent");
   Cost=0;DrawChartObjectRegistry.registryTick=33000;registry.refreshPrioritizedObjects(0);Expect("");
   DrawChartObjectRegistry.registryTick=34000;registry.refreshPrioritizedObjects(0);Expect("");
-  DrawChartObjectRegistry.registryTick=37000;registry.refreshPrioritizedObjects(0);Expect("recent");
-  DrawChartObjectRegistry.registryTick=46000;registry.refreshPrioritizedObjects(0);Expect("recent,old");
+  DrawChartObjectRegistry.registryTick=37000;registry.refreshPrioritizedObjects(0);Expect("");
+  DrawChartObjectRegistry.registryTick=41000;registry.refreshPrioritizedObjects(0);Expect("recent");
+  DrawChartObjectRegistry.registryTick=61000;Cost=20000;registry.refreshPrioritizedObjects(0);Expect("recent");
+  DrawChartObjectRegistry.registryTick=65999;Cost=0;registry.refreshPrioritizedObjects(0);Expect("");
+  DrawChartObjectRegistry.registryTick=66000;registry.refreshPrioritizedObjects(0);Expect("old");
 
   // Each chart skips a different second, without blocking a delayed or rewound timer.
   registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
   for(int i=0;i<4;i++){registry.ensure("T"+i,OBJ_LABEL);registry.setAuditPriority(i==3,100+i);}
   registry.finish();Finds.Clear();
   DrawChartObjectRegistry.registryTick=24000;registry.refreshPrioritizedObjects(1);Expect("T3");
-  DrawChartObjectRegistry.registryTick=32000;registry.refreshPrioritizedObjects(1,101,102);Expect("T1,T2");
+  DrawChartObjectRegistry.registryTick=61000;registry.refreshPrioritizedObjects(1,101,102);Expect("T1,T2");
   for(long id=1;id<=3;id++){
    registry.clear();registry.begin(0);DrawChartObjectRegistry.registryTick=1000;
    for(int i=0;i<4;i++){registry.ensure("P"+i,OBJ_LABEL);registry.setAuditPriority(i<2);}
    registry.finish();Finds.Clear();Cost=6000;
-   DrawChartObjectRegistry.registryTick=33000;
-   registry.refreshPrioritizedObjects(id);Expect("P0");
-   DrawChartObjectRegistry.registryTick=34000;
+   DrawChartObjectRegistry.registryTick=63000;
+   registry.refreshPrioritizedObjects(id);Expect("P1");
+   DrawChartObjectRegistry.registryTick=64000;
    registry.refreshPrioritizedObjects(id);Expect(id==1?"":"P2");
-   DrawChartObjectRegistry.registryTick=37000;
-   registry.refreshPrioritizedObjects(id);Expect(id==1?"P2":"P1");
+   DrawChartObjectRegistry.registryTick=67000;
+   registry.refreshPrioritizedObjects(id);Expect(id==1?"P2":"P0");
    DrawChartObjectRegistry.registryTick=1;
    registry.refreshPrioritizedObjects(id);Check(Finds.Count==1,"rewind resumes");Finds.Clear();
   }

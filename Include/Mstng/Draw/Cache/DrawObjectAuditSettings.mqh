@@ -20,28 +20,28 @@ const ulong drawAuditWaveSlotMs = 5000;
 const int drawAuditRecentCount = 12;
 
 /** 直近マーカーと状態表示の確認間隔（ミリ秒）。 */
-const ulong drawAuditRecentMs = 5000;
+const ulong drawAuditRecentMs = 10000;
 
 /** 過去マーカーの確認間隔（ミリ秒）。 */
-const ulong drawAuditHistoryMs = 30000;
+const ulong drawAuditHistoryMs = 60000;
 
 /** 通常の過去確認間隔を使う要素数の上限。 */
 const int drawAuditHistoryThreshold = 128;
 
 /** 上限を超えた場合の過去確認間隔（ミリ秒）。 */
-const ulong drawAuditLargeHistoryMs = 20000;
+const ulong drawAuditLargeHistoryMs = 45000;
 
 /** 保存観測の巡回1回で行う存在確認の上限。 */
-const int drawAuditMarkerChecks = 16;
+const int drawAuditMarkerChecks = 8;
 
 /** 目印の同期照会で待ちが生じたとみなす巡回時間（マイクロ秒）。 */
 const ulong drawAuditSlowUs = 20000;
 
 /** 重い巡回の直後に次の照会を控える時間（ミリ秒）。 */
-const ulong drawAuditSlowPauseMs = 3000;
+const ulong drawAuditSlowPauseMs = 5000;
 
 /** 過負荷時に過去の目印を再確認する間隔（ミリ秒）。 */
-const ulong drawAuditSlowHistoryMs = 45000;
+const ulong drawAuditSlowHistoryMs = 60000;
 
 /** 分散確認の最小間隔（ミリ秒）。 */
 const ulong drawAuditMinimumMs = 1000;

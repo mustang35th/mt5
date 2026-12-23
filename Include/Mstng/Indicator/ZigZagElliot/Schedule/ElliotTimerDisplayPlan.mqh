@@ -7,6 +7,7 @@
 #ifndef MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH
 #define MSTNG_ELLIOT_TIMER_DISPLAY_PLAN_MQH
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\UpdateTimingStats.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ElliotChartRedrawSchedule.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotSavedDisplays.mqh>
@@ -51,7 +52,13 @@ struct ElliotTimerDisplayPlan {
      * 保存表示に要した時間を含めて判断する。優先復帰中は通常の保留状態を進めない。
      */
     void resolveAuxiliary(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
-        this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(this.delayed || fromMeasurement.isSlow());
+        bool slowRead = !this.chartChange && !fromSchedule.isPending()
+            && DrawSyncTiming::hasSlowReadSince(fromMeasurement.startMicroseconds);
+        this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(
+            this.delayed || slowRead || fromMeasurement.isSlow());
+        if (slowRead && this.deferAuxiliary && !this.resumeSaved) {
+            DrawSyncTiming::recordSyncDeferral();
+        }
     }
 
     /**

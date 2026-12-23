@@ -255,7 +255,7 @@ public class Fixture {
                                       "ElliotMarkerRestoreBatch").replace(": MqlApi,", ": Api,")
         plan = (DIRECTORY / "Schedule/ElliotTimerDisplayPlan.mqh").read_text(encoding="utf-8-sig")
         plan = resolve_update_intervals(plan[plan.index("struct ElliotTimerDisplayPlan"):plan.rindex("};") + 1])
-        plan = plan.replace("struct ElliotTimerDisplayPlan", "class ElliotTimerDisplayPlan")
+        plan = plan.replace("struct ElliotTimerDisplayPlan", "public class ElliotTimerDisplayPlan").replace("::", ".")
         plan = plan.replace("UpdateTimingStats", "Stats").replace("ZigZagElliotSavedDisplays", "Controller")
         plan = re.sub(r"^    (?=(?:bool|void) )", "    public ", plan, flags=re.M)
         plan = plan.replace("private:", "").replace("&from", "from").replace("const bool", "bool")
@@ -269,6 +269,15 @@ public class Fixture {
             band_methods += signature + "{" + body + "}\n"
         source = r'''
 using System;
+public static class DrawChartViewCache {
+ public static void observeSeries(long bar,int count,int previous){}
+}
+public static class DrawSyncTiming {
+ public static bool slow;
+ public static int deferred;
+ public static bool hasSlowReadSince(ulong tick){return slow;}
+ public static void recordSyncDeferral(){deferred++;}
+}
 public class ElliotTimerMeasurement : Api {
  public ulong startMicroseconds,entryTick,labelMicroseconds;
  public bool analysisAttempted,deferIdle;
@@ -579,6 +588,18 @@ public class Controller : Api {
 }
 public class Fixture : Api {
  public static string Run(){
+  var plan=new Controller.ElliotTimerDisplayPlan();
+  var slots=new ElliotChartRedrawSchedule();
+  var measure=new ElliotTimerMeasurement();
+  DrawSyncTiming.slow=true;
+  plan.resolveAuxiliary(measure,slots);
+  Check(plan.deferAuxiliary && DrawSyncTiming.deferred==1,"slow sync defers auxiliary only");
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary && DrawSyncTiming.deferred==1,"no repeated deferral");
+  slots.request(100);
+  plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary,"pending chart change has priority");
+  DrawSyncTiming.slow=false;
   var test=new Dependency();
   using(var batch=new ZigZagElliotProcessingBatch(test)){}
   Check(test.begins==1 && test.ends==1,"scope exit closes outstanding batch");

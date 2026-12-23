@@ -19,6 +19,7 @@ def chart_view_fixture():
     from Common.test_elliot_panel import DRAW, scoped_class_fixture
     source = (DRAW / 'Cache/DrawChartViewCache.mqh').read_text(encoding='utf-8-sig')
     source = source.replace("DrawSyncTiming::chartInteger", "ChartGetInteger").replace("DrawSyncTiming::chartDouble", "ChartGetDouble")
+    source = source.replace("DrawSyncTiming::recordRangeHit()", "rangeHits++")
     source = re.sub(r'ENUM_CHART_PROPERTY_(INTEGER|DOUBLE)', 'int', source)
     source = source.replace('long &fromValue', 'out long fromValue').replace('double &fromValue', 'out double fromValue')
     source = re.sub(r', fromWindow, (value|fromValue)\)', r', fromWindow, out \1)', source)
@@ -31,7 +32,7 @@ public class ChartViewApi : MqlApi {
     CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11;
  public const string _Symbol="USDCHF";
  public const int _Period=5;
- public static int integerCalls, doubleCalls, timeCalls, barCalls;
+ public static int integerCalls, doubleCalls, timeCalls, barCalls, rangeHits;
  public static ulong cacheTick;
  public static ulong GetTickCount64(){return cacheTick;}
  public static bool failed;
@@ -156,6 +157,28 @@ public class Fixture : ChartViewApi {
    Check(DrawChartViewCache.getInteger(0,1)==0,"zero not retained");
    Width=840;Check(DrawChartViewCache.getInteger(0,1)==840,"resize immediate retry");
   }
+  DrawChartViewCache.observeSeries(125,902,0);integerCalls=0;
+  using(var initial=new DrawChartViewCache()){ReadView();}
+  cacheTick=6599;
+  using(var stable=new DrawChartViewCache()){ReadView();ReadView();}
+  Check(integerCalls==8 && rangeHits==1,"complete range reused once per event");
+  cacheTick=6600;
+  using(var expired=new DrawChartViewCache()){ReadView();}
+  Check(integerCalls==10 && rangeHits==1,"non-sliding range expiry");
+  DrawChartViewCache.observeSeries(126,902,902);
+  using(var newBar=new DrawChartViewCache()){ReadView();}
+  DrawChartViewCache.observeSeries(126,903,902);
+  using(var history=new DrawChartViewCache()){ReadView();}
+  DrawChartViewCache.observeSeries(126,903,0);
+  using(var reset=new DrawChartViewCache()){ReadView();}
+  Check(integerCalls==34 && rangeHits==1,"bar rollover, history and reset invalidate");
+  DrawChartViewCache.invalidate();
+  using(var partial=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,3);}
+  using(var complete=new DrawChartViewCache()){ReadView();}
+  Check(integerCalls==43 && rangeHits==1,"incomplete pair cannot cross events");
+  cacheTick=6590;
+  using(var rewind=new DrawChartViewCache()){ReadView();}
+  Check(integerCalls==51 && rangeHits==1,"backward clock");
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

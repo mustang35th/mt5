@@ -57,6 +57,7 @@ def label_cache_fixture():
     price_methods = price_methods.replace("double fromPrice", "ref double fromPrice").replace("bool fromCacheable", "ref bool fromCacheable")
     price_methods = price_methods.replace("window, time, fromPrice)", "out window, out time, out fromPrice)")
     price_methods = price_methods.replace("calculateRowPrice(fromTargetY, fromPrice,", "calculateRowPrice(fromTargetY, out fromPrice,")
+    price_methods = price_methods.replace("DrawSyncTiming.recordOffscreenSkip()", "skips++")
     price_methods += extracted_methods(source, ("storeOffsetPrice",))
     prepare_scale = method(scale, "preparePriceScale").replace("getPriceRange(minimum, maximum)", "getPriceRange(ref minimum, ref maximum)")
     capacity = re.search(r'ELLIOT_LABEL_POSITION_CAPACITY (\d+)', index)[1]
@@ -102,6 +103,7 @@ public class LabelPositions : Chart {
  public void clear(){
 ''' + method(source, "clear") + r'''}
  bool conversionFailed;
+ public int skips;
  RightCache rightCache=new RightCache();
  public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
 ''' + wrapper + r'''}
@@ -458,7 +460,7 @@ public class Fixture : Chart {
    Check(cache.offsetPrice(-1,55,row-12,12,out value) && value==NormalizeDouble(161.51-0.19*row/470,3),"all rows");
   }
   Check(inverse==3,"three real samples suffice across the visible scale");
-  Check(cache.offsetPrice(-1,-1,155,0,out value) && cache.offsetPrice(-1,10,471,0,out value) && inverse==5,"outside always uses API");
+  Check(!cache.offsetPrice(-1,-1,155,0,out value) && cache.offsetPrice(-1,10,471,0,out value) && inverse==4,"only outside Y needs API");
   Check(timing.labelCache.scaleHits==467 && timing.labelCache.sample==3 && timing.labelCache.outside==2 && timing.labelCache.outsideX==1 && timing.labelCache.outsideY==1,"scale and outside");
   timing.begin(false);cache.begin(timing);inverse=0;
   for(int row=20;row<25;row++)cache.offsetPrice(-1,10,row,0,out value);
@@ -569,13 +571,14 @@ public class Fixture : Chart {
   Check(cache.offsetPrice(-1,700,72,-12,out value) && value==60 && inverse==1,"same row at different x and offset");
   Check(cache.offsetPrice(-1,7,572,0,out value) && value==572 && inverse==2,"row collision");
   Check(cache.offsetPrice(-1,7,60,0,out value) && value==60 && inverse==3,"replaced row");
-  Check(cache.offsetPrice(-1,-1,60,0,out value) && cache.offsetPrice(-1,1000,60,0,out value) && inverse==5,"outside x");
-  Check(cache.offsetPrice(-1,50,-1,0,out value) && cache.offsetPrice(-1,20,-1,0,out value) && inverse==7,"outside y");
+  Check(!cache.offsetPrice(-1,-1,60,0,out value) && !cache.offsetPrice(-1,1000,60,0,out value) && inverse==3,"outside x");
+  Check(cache.skips==2 && !cache.hasConversionFailure(),"both edges keep frame eligible");
+  Check(cache.offsetPrice(-1,50,-1,0,out value) && cache.offsetPrice(-1,20,-1,0,out value) && inverse==5,"outside y");
   cache.begin();failInverse=true;
-  Check(!cache.offsetPrice(-1,2,60,0,out value) && inverse==8,"no stale rows or failed conversion");
+  Check(!cache.offsetPrice(-1,2,60,0,out value) && inverse==6 && cache.hasConversionFailure(),"no stale rows or failed conversion");
   failInverse=false;subwindow=1;
-  Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==9,"subwindow price not shared");
-  subwindow=0;Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==10,"main retry");
+  Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==7,"subwindow price not shared");
+  subwindow=0;Check(cache.offsetPrice(-1,2,60,0,out value) && inverse==8,"main retry");
   cache.begin();inverse=0;clampVertical=true;
   Check(DrawPrice(10,520,1,12,0,context)==518 && DrawPrice(20,520,1,12,2,context)==500
     && inverse==1,"shared price must be clamped independently for each timeframe");
@@ -614,9 +617,12 @@ public class Fixture : Chart {
   cache.clear();cache.begin();projections=inverse=0;
   foreach(int frame in new[]{60,15,5,1}){
    var context=new Context{labelPositions=cache,labelTimeFrame=frame};
-   Check(DrawPrice(1100,200,-1,12,0,context)==188,"offscreen price unchanged");
+   Check(DrawPrice(1100,200,-1,12,0,context)==200+12.0/500,"offscreen uses view price scale");
   }
-  Check(projections==1 && inverse==1,"successful offscreen offset reused for identical point");
+  Check(projections==1 && inverse==0 && !cache.hasConversionFailure(),"offscreen keeps frame cache");
+  cache.width=1200;cache.begin();
+  var visible=new Context{labelPositions=cache,labelTimeFrame=5};
+  Check(DrawPrice(1100,200,-1,12,0,visible)==188 && inverse==1,"resize restores exact conversion");
 ''')
 
     def test_anchor_projection_and_right_edge(self):

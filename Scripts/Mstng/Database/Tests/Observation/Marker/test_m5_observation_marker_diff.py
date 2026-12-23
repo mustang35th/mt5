@@ -131,7 +131,7 @@ public class Fixture : MqlApi {
   panel.saved=true;panel.time=3900;ResetCounts();Check(draw(rows,"ready",5),"selection");
   Check(SetIntegerCalls==1 && second.numbers[OBJPROP_COLOR]==clrGold,"selection changes only color");
   Check(panel.frontRequests==1,"selection does not rebuild the panel");
-  DrawChartObjectRegistry.registryTick+=8000;offset+=3;ResetCounts();Check(draw(rows,"ready",5),"changed coordinates with all existence checks due");
+  DrawChartObjectRegistry.registryTick+=10000;offset+=3;ResetCounts();Check(draw(rows,"ready",5),"changed coordinates with all existence checks due");
   int firstWrite=Events.FindIndex(value=>value.StartsWith("write:"));
   Check(firstWrite>=0 && Events.Take(firstWrite).Count(value=>value.StartsWith("position:"))==2,"both coordinates precede writes");
   Check(Events.Take(firstWrite).Count(value=>value.StartsWith("find:"))==3,"two markers and status are checked before writes");
@@ -157,7 +157,7 @@ public class Fixture : MqlApi {
   Check(!draw(rows,"ready",5),"write failure propagated");
   FailSetName="";Check(draw(rows,"ready",5) && needsRedraw() && Objects["Saved-Marker-3600"].numbers[OBJPROP_COLOR]==77,"write retry");
   Check(panel.frontRequests==2,"property retry alone does not recreate panel");
-  ObjectDelete(0,"Saved-Marker-3600");DrawChartObjectRegistry.registryTick+=8000;
+  ObjectDelete(0,"Saved-Marker-3600");DrawChartObjectRegistry.registryTick+=10000;
   Check(draw(rows,"ready",5) && Objects.ContainsKey("Saved-Marker-3600"),"deleted marker restored at audit");
   Check(panel.frontRequests==3,"externally deleted marker recovery restores panel foreground");
   Check(draw(rows,"ready",5) && panel.frontRequests==3,"creation state resets after recovery");
@@ -225,19 +225,19 @@ public class Fixture : MqlApi {
   tick=60000;Check(!canKeepMarkers(),"series refresh due");tick=0;
   DrawChartObjectRegistry.registryTick+=15000;verify(0);
   var audited=new HashSet<string>(Events.Where(e=>e.StartsWith("find:")));
-  Check(audited.Count==13 && Events.Count(e=>e.StartsWith("find:"))==13,"first slice bounds lookups including ensure");
+  Check(audited.Count==8 && Events.Count(e=>e.StartsWith("find:"))==8,"first slice bounds lookups including ensure");
   Check(audited.Contains("find:Saved-Status") && audited.Contains("find:Saved-Marker-"+latest)
       && !audited.Contains("find:Saved-Marker-3600"),"priority uses latest times and status");
   ResetCounts();Check(!checkMarkerObjects() && Events.Count==0,"same tick does not advance audit");
-  for(int i=1;i<=60;i++){
+  for(int i=1;i<=150;i++){
    DrawChartObjectRegistry.registryTick+=1000;
    ResetCounts();Check(!checkMarkerObjects(),"idle slice needs no redraw");
-   Check(Events.Count<=16,"bounded idle lookups");
+   Check(Events.Count<=8,"bounded idle lookups");
    foreach(string entry in Events.Where(e=>e.StartsWith("find:")))audited.Add(entry);
   }
   Check(audited.Count==392,"one sweep covers 391 markers and status");
   ObjectDelete(0,"Saved-Marker-3600");bool oldMissing=false;
-  for(int i=0;i<60 && !oldMissing;i++){
+  for(int i=0;i<150 && !oldMissing;i++){
    DrawChartObjectRegistry.registryTick+=1000;
    oldMissing=checkMarkerObjects();
   }
@@ -245,14 +245,14 @@ public class Fixture : MqlApi {
   verify(0);Check(Objects.ContainsKey("Saved-Marker-3600"),"history recovery");
   string removed="Saved-Marker-"+rows.Last().barTime;
   ObjectDelete(0,removed);bool missing=false;
-  for(int i=0;i<12 && !missing;i++){
+  for(int i=0;i<16 && !missing;i++){
    DrawChartObjectRegistry.registryTick+=1000;
    missing=checkMarkerObjects();
   }
   Check(missing,"missing last marker found without a DB redraw");
   verify(0);Check(Objects.ContainsKey(removed) && CreateCalls==1 && markerCount==391,"immediate recovery during throttle");
   DrawChartObjectRegistry.registryTick+=1000;verify(0);
-  Check(Events.Count(e=>e.StartsWith("find:"))<=16,"ensure does not rescan deferred markers");
+  Check(Events.Count(e=>e.StartsWith("find:"))<=8,"ensure does not rescan deferred markers");
   panel.saved=true;panel.time=3900;rows[0].correctionState="APPLIED";verify(0);
   Check(Objects["Saved-Marker-3600"].texts[OBJPROP_TEXT]=="◆" && Objects["Saved-Marker-3900"].numbers[OBJPROP_COLOR]==clrGold,
    "correction and selection refresh even on cached positions");
