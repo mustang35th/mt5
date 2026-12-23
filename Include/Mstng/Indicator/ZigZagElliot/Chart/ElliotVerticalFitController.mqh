@@ -9,6 +9,7 @@
 
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
 #include <Mstng\Draw\Chart\DrawElliotVerticalFit.mqh>
+#include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
 #include <Mstng\Draw\Summary\DrawElliotButtons.mqh>
 #include <Mstng\Elliot\ElliotAll.mqh>
 #include <Mstng\Log\Logger.mqh>
@@ -158,6 +159,7 @@ public:
      * 変更前の価格軸を復元して描画用インスタンスを解放する。
      */
     void destroy() {
+        ElliotFitChartRange::clear();
         this.idleRevision = -1;
         if (this.fit != NULL) {
             this.fit.restore();
@@ -261,9 +263,19 @@ private:
 
                 return false;
             }
+
+            ElliotFitChartRange::clear();
         } else {
             this.fit.invalidateRates();
             if (!this.fit.enable(fromElliotAll)) {
+                // 上限外の価格待ちは次の更新で自動的に有効化する。
+                if (ElliotFitChartRange::isPending()) {
+                    this.initialPending = true;
+                    fromButtons.updateElliotVerticalFitButton(false);
+
+                    return false;
+                }
+
                 fromLogger.error(
                     __FUNCTION__,
                     "Elliott vertical fit enable failed"

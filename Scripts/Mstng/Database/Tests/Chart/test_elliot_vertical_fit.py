@@ -39,12 +39,27 @@ class VerticalFitTests(unittest.TestCase):
         body = body.replace('Util::isStrategyTester()', 'tester').replace('fromLogger.info(__FUNCTION__,', 'info(')
         retry = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRetryState.mqh').read_text(encoding='utf-8-sig')
         body = body.replace('this.retry.', 'this.')
+        body = body.replace('ElliotFitChartRange::', '').replace('toPriceMin, toPriceMax);', 'ref toPriceMin, ref toPriceMax);')
+        chart = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitChartRange.mqh').read_text(encoding='utf-8-sig')
+        capture = method(chart, 'capture').replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
+        capture = capture.replace('ArrayGetAsSeries(fromHigh)', 'highSeriesFlag').replace('ArrayGetAsSeries(fromLow)', 'lowSeriesFlag')
         wait = method(retry, 'shouldWait').replace('Util::isStrategyTester()', 'tester')
         recovered = method(retry, 'recordSuccess').replace('fromLogger.info(__FUNCTION__,', 'info(')
         record = method(retry, 'recordFailure').replace('fromLogger.error(__FUNCTION__,', 'error(').replace('(int)synced', 'synced')
         source = r'''
 using System;
 public class Fixture {
+ const int TERMINAL_MAXBARS=1;
+ const double EMPTY_VALUE=double.MaxValue;
+ int leftShift=-1,rightShift,capturedTotal,limit=50000;
+ bool ready,highSeriesFlag,lowSeriesFlag;
+ long capturedBar;
+ double rangeMin,rangeMax;
+ int TerminalInfoInteger(int key){return limit;}
+ int ArraySize(double[] data){return data.Length;}
+ void clear(){''' + method(chart,'clear') + r'''}
+ bool request(int fromRight,int fromLeft,ref double toMin,ref double toMax){''' + method(chart,'request') + r'''}
+ void capture(int fromTotal,int fromPrevious,long fromBarTime,double[] fromHigh,double[] fromLow){''' + capture + r'''}
  int failureCount,failedRight,failedCount,failedError,errors,recovered;
  bool failedSync,synced,tester,fail;
  long failedBars,bars=10;
@@ -106,6 +121,37 @@ public class Fixture {
   tester=true;fail=true;
   for(int i=0;i<3;i++)range(market,0,2,ref low,ref high);
   if(full!=15)throw new Exception("tester");
+  tester=false;fail=false;invalidateRates();
+  Check(16,122,49997);
+  low=10;high=20;
+  for(int i=0;i<60;i++){
+   if(range(market,117408,117799,ref low,ref high))throw new Exception("unavailable");
+  }
+  if(full!=16||low!=10||high!=20||leftTime!=0)throw new Exception("old range requested via CopyRates");
+  double[] highs=new double[200605],lows=new double[200605];
+  highSeriesFlag=true;lowSeriesFlag=false;
+  for(int i=117408;i<=117799;i++){highs[i]=106;lows[200604-i]=95;}
+  highs[117408]=120;lows[200604-117799]=88;
+  highs[117407]=200;lows[200604-117800]=2;
+  capture(200605,0,300,highs,lows);
+  if(!range(market,117408,117799,ref low,ref high)||low!=88||high!=120)throw new Exception("visible extremes");
+  highs[117408]=EMPTY_VALUE;capture(200605,200605,300,highs,lows);
+  if(!range(market,117408,117799,ref low,ref high)||high!=120)throw new Exception("closed bar reuse");
+  capture(200605,0,300,highs,lows);
+  if(range(market,117408,117799,ref low,ref high)||high!=120)throw new Exception("missing data");
+  highs[117408]=130;capture(200605,200605,360,highs,lows);
+  if(!range(market,117408,117799,ref low,ref high)||high!=130)throw new Exception("recovered");
+  if(range(market,117409,117800,ref low,ref high))throw new Exception("stale range");
+  capture(50000,0,360,new double[50000],new double[50000]);
+  if(range(market,117409,117800,ref low,ref high)||low!=88||high!=130)throw new Exception("short history");
+  if(range(market,49998,50000,ref low,ref high))throw new Exception("straddles limit");
+  lowSeriesFlag=true;highSeriesFlag=false;
+  for(int i=49998;i<=50000;i++){highs[200604-i]=134;lows[i]=99;}
+  capture(200605,0,360,highs,lows);
+  if(!range(market,49998,50000,ref low,ref high)||low!=99||high!=134)throw new Exception("reverse indices");
+  Check(17,122);
+  if(leftShift!=-1||ready)throw new Exception("latest view");
+  tester=true;Check(18,122,50000);
   return "PASS";
  }
 }'''
@@ -246,6 +292,11 @@ public class Api {
  public static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
 }
 public class Util:Api {public static bool isStrategyTester(){return tester;}}
+public class ElliotFitChartRange {
+ public static bool pending;
+ public static bool isPending(){return pending;}
+ public static void clear(){pending=false;}
+}
 public class ElliotAll {public bool isAnalysisSucceeded;}
 public class Logger {
  public int errors;
@@ -314,8 +365,14 @@ public class Chart:Api {
   Check(!syncVerticalFitButtonState(data) && !button && redraws==3,"failed enable resets button");
   fit.failEnable=false;button=true;
   Check(syncVerticalFitButtonState(data) && redraws==4,"manual enable");
+  button=false;Check(syncVerticalFitButtonState(data),"disable before waiting");
+  int previousErrors=logger.errors;
+  button=true;fit.failEnable=true;ElliotFitChartRange.pending=true;
+  Check(!syncVerticalFitButtonState(data) && !button && logger.errors==previousErrors,"wait without error");
+  fit.failEnable=false;ElliotFitChartRange.pending=false;
+  Check(updateIdle(data) && button && fit.enabled,"deferred manual enable");
   tester=true;visual=true;verticalFit.initialize(2);
-  Check(fit.restores==3 && fit.releases==1 && !fit.enabled,"reinitialization restores scale");
+  Check(fit.restores==4 && fit.releases==1 && !fit.enabled,"reinitialization restores scale");
   fit=DrawElliotVerticalFit.latest;
   Check(fit.clamp && !verticalFit.isLabelClampEnabled(),"visual tester starts disabled");
   Check(updateIdle(data) && verticalFit.isLabelClampEnabled(),"visual label clamp");

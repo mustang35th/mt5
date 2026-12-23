@@ -9,8 +9,10 @@
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
 #include <Mstng\Draw\Chart\ElliotFitRetryState.mqh>
 #include <Mstng\Log\Logger.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 上下FITで参照する確定足の価格範囲と表示左端を保持する。
@@ -60,11 +62,20 @@ public:
             double &toPriceMin,
             double &toPriceMax
     ) {
-        int count = fromFirstVisibleBar - fromRightVisibleBar + 1;
-
-        if (count <= 0) {
+        if (fromRightVisibleBar < 0 || fromFirstVisibleBar < fromRightVisibleBar) {
             return false;
         }
+
+        // 履歴総数が端末の参照上限を超える場合がある。部分取得で価格軸を切り詰めない。
+        long maxBars = TerminalInfoInteger(TERMINAL_MAXBARS);
+        if (maxBars > 0 && fromFirstVisibleBar >= maxBars && !Util::isStrategyTester()) {
+            this.invalidateRates();
+
+            return ElliotFitChartRange::request(fromRightVisibleBar, fromFirstVisibleBar, toPriceMin, toPriceMax);
+        }
+
+        ElliotFitChartRange::clear();
+        int count = fromFirstVisibleBar - fromRightVisibleBar + 1;
 
         // 画面に最新足がある場合だけ、確定足の範囲を最大60秒間再利用する。
         ulong now = GetTickCount64();

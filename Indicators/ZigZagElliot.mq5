@@ -195,6 +195,7 @@
 
 #include <Mstng\Common\IndicatorMemoryTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
+#include <Mstng\Draw\Chart\ElliotFitChartRange.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotEntryPolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotTimeFramePolicy.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
@@ -651,6 +652,7 @@ int OnCalculate(
         currentBarTime = time[currentBarIndex];
     }
 
+    ElliotFitChartRange::capture(rates_total, prev_calculated, currentBarTime, high, low);
     gController.recordLiveCalculation(rates_total, prev_calculated, currentBarTime, time, tick_volume);
     gController.updateRankDeltaBand(rates_total, prev_calculated, time);
 

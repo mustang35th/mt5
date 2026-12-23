@@ -427,6 +427,12 @@ public class Controller : Api {
  public void completeEventTiming(int type,ulong start){measured=clock-start;lastType=type;}
 }
 public class Fixture : Api {
+ static class ElliotFitChartRange {
+  public static void capture(int total,int previous,long bar,double[] high,double[] low){
+   Check(total==1 && previous==0 && bar==123 && high[0]==3 && low[0]==2,"FIT chart input forwarded");
+   clock+=10000;
+  }
+ }
  static class IndicatorMemoryTiming {
   public static int samples;
   public static void recordTimer(ulong start){Check(clock-start==500000,"memory sample covers timer");samples++;}
@@ -436,14 +442,15 @@ public class Fixture : Api {
  static bool ArrayGetAsSeries(long[] times){return false;}
  public string Run(){
   var times=new long[]{123};var prices=new double[]{1};var volumes=new long[]{1};var spreads=new int[]{1};
-  Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==1 && gController.measured==900000,"preparation and returned drawing included");
+  var highs=new double[]{3};var lows=new double[]{2};
+  Check(OnCalculate(1,0,times,prices,highs,lows,prices,volumes,volumes,spreads)==1 && gController.measured==910000,"preparation and returned drawing included");
   gController.early=true;
-  Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==0 && gController.measured==900000,"early controller return is still measured");
+  Check(OnCalculate(1,0,times,prices,highs,lows,prices,volumes,volumes,spreads)==0 && gController.measured==910000,"early controller return is still measured");
   OnTimer();Check(gController.measured==500000 && gController.lastType==elliotTimerEvent,"raw timer measured");
   OnChartEvent(CHARTEVENT_MOUSE_MOVE,0,0,"");Check(gController.measured==600000 && gController.lastType==elliotMouseEvent,"mouse measured");
   gController=null;OnTimer();OnChartEvent(999,0,0,"");
   Check(IndicatorMemoryTiming.samples==1,"only the bound timer contributes to memory samples");
-  Check(OnCalculate(1,0,times,prices,prices,prices,prices,volumes,volumes,spreads)==1,"unbound controller safe");
+  Check(OnCalculate(1,0,times,prices,highs,lows,prices,volumes,volumes,spreads)==1,"unbound controller safe");
   return "PASS";
  }
 '''+methods+'}'
