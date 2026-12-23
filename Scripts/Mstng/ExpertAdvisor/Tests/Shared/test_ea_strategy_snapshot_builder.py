@@ -1,4 +1,4 @@
-"""Run the shared M5/M15 snapshot methods against controlled quotes and pivots."""
+"""Run EA snapshot preparation and decision checks against controlled quotes and pivots."""
 
 from pathlib import Path
 import re
@@ -24,7 +24,7 @@ def body(name, source=BUILDER):
 
 
 class StrategySnapshotBuilderTest(unittest.TestCase):
-    def test_source_and_selected_pivots_and_record_order(self):
+    def fixture(self):
         source = r"""
 using System;
 using System.Globalization;
@@ -103,7 +103,94 @@ public class Fixture {
             self.assertIn("this.captureJudgmentPivot(judgment, fromSnapshot);", method(strategy, "evaluate"))
             source += f"bool {period}(Data fromElliotAll,int fromBarTime,Snapshot fromSnapshot)" \
                       + "{" + body("prepare", strategy) + "}\n"
+        return source
+
+    def test_decision_preconditions_and_count_restoration(self):
+        source = self.fixture() + r"""
+    const int INT_MAX=int.MaxValue;
+    class SignalCount {
+        public bool restoreCount(int time,bool buy,int count){return time==100 && buy && count!=42;}
+    }
+"""
+        checks = (COMMON / "Strategy/EaStrategyDecisionValidator.mqh").read_text(encoding="utf-8-sig")
+        for signature in (
+            "bool validateCount(int fromPreviousCount,Snapshot fromSnapshot)",
+            "bool validateSnapshot(Data fromElliotAll,Snapshot fromSnapshot,int fromTimeFrame,bool fromAnalysisAvailable)",
+            "bool restoreSignalCount(SignalCount fromSignalCount,int fromPreviousCount,Snapshot fromSnapshot)",
+        ):
+            name = signature.split("(")[0].split()[1]
+            source += signature + "{" + body(name, checks) + "}\n"
+        for period in ("M5", "M15", "H1"):
+            path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
+            code = body("evaluate", path.read_text(encoding="utf-8-sig"))
+            end = code.index("\n        }", code.index("::restoreSignalCount(")) + 10
+            code = code[:end].replace("EaStrategyDecisionValidator::", "")
+            code = code.replace("MarketContext context = fromElliotAll.marketContext;", "")
+            code = code.replace("SignalCount signalCount(context);", "var signalCount=new SignalCount();")
+            signature = "(Data fromElliotAll,int fromPreviousCount,Snapshot fromSnapshot,int fromMinimumRankDifference)"
+            if period == "M5":
+                prefix, conditional = code.split("#ifdef MSTNG_M5_D1_RELAXED_COMPARISON")
+                comparison, suffix = conditional.split("#endif")
+                source += "bool checkComparison" + signature + "{" + prefix + comparison + suffix + "return true;}\n"
+                code = prefix + suffix
+            source += "bool check" + period + signature + "{" + code + "\nreturn true;}\n"
         source += r"""
+    public string Run(int frame){
+        init(frame);
+        Func<Data,int,Snapshot,int,bool> evaluate=checkM5;
+        if(frame==PERIOD_M15)evaluate=checkM15;
+        if(frame==PERIOD_H1)evaluate=checkH1;
+        var data=new Data(frame);
+        var snapshot=new Snapshot{signalReferenceTime=100,isBuy=true,signalReferencePrice=150.25,signalReferenceIsHigh=true};
+        Action<Data,int,int,string> verify=(input,count,rank,expected)=>{
+            snapshot.reasonCode="NOT_EVALUATED";
+            bool result=evaluate(input,count,snapshot,rank);
+            Check(result==(expected=="NOT_EVALUATED") && snapshot.reasonCode==expected,frame+" "+expected);
+        };
+        verify(null,-1,0,"SIGNAL_COUNT_INVALID");
+        verify(data,INT_MAX,4,"SIGNAL_COUNT_INVALID");
+        if(frame==PERIOD_M5){
+            verify(data,0,0,"NOT_EVALUATED");
+            evaluate=checkComparison;
+            verify(null,-1,0,"SIGNAL_COUNT_INVALID");
+            verify(null,0,0,"RANK_DIFFERENCE_INVALID");
+            verify(data,0,8,"RANK_DIFFERENCE_INVALID");
+            verify(data,0,7,"NOT_EVALUATED");
+            evaluate=checkM5;
+        }
+        verify(null,0,4,"ANALYSIS_UNAVAILABLE");
+        verify(data,0,4,"NOT_EVALUATED");
+        verify(data,INT_MAX-1,4,"NOT_EVALUATED");
+        verify(data,42,4,"SIGNAL_COUNT_RESTORE_FAILED");
+        Check(!evaluate(data,0,snapshot,4) && snapshot.reasonCode=="ANALYSIS_UNAVAILABLE","already evaluated");
+        snapshot.signalReferenceTime=0;
+        verify(data,0,4,"ANALYSIS_UNAVAILABLE");
+        snapshot.signalReferenceTime=101;
+        verify(data,0,4,"ANALYSIS_SNAPSHOT_CHANGED");
+        snapshot.signalReferenceTime=100;
+        data.elliotCurrent.isBuy=false;
+        verify(data,0,4,"ANALYSIS_SNAPSHOT_CHANGED");
+        data.elliotCurrent.isBuy=true;
+        string mismatch="ANALYSIS_SNAPSHOT_CHANGED";
+        if(frame==PERIOD_H1)mismatch="NOT_EVALUATED";
+        data.elliotCurrent.pivot.rate=151;
+        verify(data,0,4,mismatch);
+        data.elliotCurrent.pivot.rate=150.25;
+        data.elliotCurrent.pivot.isPeak=false;
+        verify(data,0,4,mismatch);
+        data.elliotCurrent.pivot=null;
+        verify(data,0,4,"ANALYSIS_SNAPSHOT_CHANGED");
+        data.isAnalysisSucceeded=false;
+        verify(data,0,4,"ANALYSIS_UNAVAILABLE");
+        return "OK";
+    }
+}
+"""
+        records = run_csharp(source, "6,5,4 | ForEach-Object { (New-Object Fixture).Run($_) }")
+        self.assertEqual(records.splitlines(), ["OK"] * 3)
+
+    def test_source_and_selected_pivots_and_record_order(self):
+        source = self.fixture() + r"""
     public string Run(int frame){
         init(frame);
         var data=new Data(frame);

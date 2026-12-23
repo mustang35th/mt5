@@ -10,6 +10,7 @@
 #include <Mstng\ExpertAdvisor\Entry\Mtf3In3H1Policy.mqh>
 #include <Mstng\ExpertAdvisor\Strategy\ExpertAdvisorMtf3In3Factory.mqh>
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngM15Ea\Strategy\M15EaStrategySnapshot.mqh>
 
@@ -42,32 +43,19 @@ public:
             const bool fromDirectionCorrectionEnabled = true,
             const double fromH4MaxFibonacciExpansionPercent = 161.8,
             const double fromH1MaxFibonacciExpansionPercent = 161.8) {
-        if (fromPreviousCount < 0 || fromPreviousCount >= INT_MAX) {
-            fromSnapshot.reasonCode = "SIGNAL_COUNT_INVALID";
+        if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
             return false;
         }
 
-        if (!this.isAnalysisAvailable(fromElliotAll)
-                || fromSnapshot.signalReferenceTime <= 0
-                || fromSnapshot.reasonCode != "NOT_EVALUATED") {
-            fromSnapshot.reasonCode = "ANALYSIS_UNAVAILABLE";
-            return false;
-        }
-
-        ZigZagPoint *pivot = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (pivot == NULL || pivot.barTime != fromSnapshot.signalReferenceTime
-                || pivot.rate != fromSnapshot.signalReferencePrice
-                || pivot.isPeak != fromSnapshot.signalReferenceIsHigh
-                || fromElliotAll.elliotCurrent.isBuy != fromSnapshot.isBuy) {
-            fromSnapshot.reasonCode = "ANALYSIS_SNAPSHOT_CHANGED";
+        bool analysisAvailable = this.isAnalysisAvailable(fromElliotAll);
+        if (!EaStrategyDecisionValidator::validateSnapshot(
+                fromElliotAll, fromSnapshot, PERIOD_M15, analysisAvailable)) {
             return false;
         }
 
         MarketContext context = fromElliotAll.marketContext;
         SignalCount signalCount(context);
-        if (!signalCount.restoreCount(fromSnapshot.signalReferenceTime,
-                fromSnapshot.isBuy, fromPreviousCount)) {
-            fromSnapshot.reasonCode = "SIGNAL_COUNT_RESTORE_FAILED";
+        if (!EaStrategyDecisionValidator::restoreSignalCount(signalCount, fromPreviousCount, fromSnapshot)) {
             return false;
         }
 

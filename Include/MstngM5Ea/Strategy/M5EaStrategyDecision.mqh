@@ -15,6 +15,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Policy\ZigZagElliotStrategyFactory.mqh>
 #endif
 #include <MstngEaCommon\Runtime\EaTextUtil.mqh>
+#include <MstngEaCommon\Strategy\EaStrategyDecisionValidator.mqh>
 #include <MstngEaCommon\Strategy\EaStrategySnapshotBuilder.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Strategy\M5EaStrategySnapshot.mqh>
@@ -46,8 +47,7 @@ public:
     bool evaluate(ElliotAll *fromElliotAll, const int fromPreviousCount,
             M5EaStrategySnapshot &fromSnapshot,
             const int fromMinimumRankDifference = 4) {
-        if (fromPreviousCount < 0 || fromPreviousCount >= INT_MAX) {
-            fromSnapshot.reasonCode = "SIGNAL_COUNT_INVALID";
+        if (!EaStrategyDecisionValidator::validateCount(fromPreviousCount, fromSnapshot)) {
             return false;
         }
 
@@ -61,27 +61,15 @@ public:
             return false;
         }
 
-        if (!this.isAnalysisAvailable(fromElliotAll)
-                || fromSnapshot.signalReferenceTime <= 0
-                || fromSnapshot.reasonCode != "NOT_EVALUATED") {
-            fromSnapshot.reasonCode = "ANALYSIS_UNAVAILABLE";
-            return false;
-        }
-
-        ZigZagPoint *pivot = fromElliotAll.elliotCurrent.getLatestPoint2();
-        if (pivot == NULL || pivot.barTime != fromSnapshot.signalReferenceTime
-                || pivot.rate != fromSnapshot.signalReferencePrice
-                || pivot.isPeak != fromSnapshot.signalReferenceIsHigh
-                || fromElliotAll.elliotCurrent.isBuy != fromSnapshot.isBuy) {
-            fromSnapshot.reasonCode = "ANALYSIS_SNAPSHOT_CHANGED";
+        bool analysisAvailable = this.isAnalysisAvailable(fromElliotAll);
+        if (!EaStrategyDecisionValidator::validateSnapshot(
+                fromElliotAll, fromSnapshot, PERIOD_M5, analysisAvailable)) {
             return false;
         }
 
         MarketContext context = fromElliotAll.marketContext;
         SignalCount signalCount(context);
-        if (!signalCount.restoreCount(fromSnapshot.signalReferenceTime,
-                fromSnapshot.isBuy, fromPreviousCount)) {
-            fromSnapshot.reasonCode = "SIGNAL_COUNT_RESTORE_FAILED";
+        if (!EaStrategyDecisionValidator::restoreSignalCount(signalCount, fromPreviousCount, fromSnapshot)) {
             return false;
         }
 
