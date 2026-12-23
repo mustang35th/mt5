@@ -223,6 +223,34 @@ public class FifoFixture {
 }"""
         self.assertEqual(run_csharp(source, "([FifoFixture]::new()).Run()").strip(), "808")
 
+    def test_trade_logs_preserve_names_and_error_routing(self):
+        for period in ("M5", "M15", "H1"):
+            path = ROOT / f"Include/Mstng{period}Ea/Trade/{period}EaTradePolicy.mqh"
+            policy = path.read_text(encoding="utf-8-sig")
+            self.assertIn("this.operationLogger.initialize(fromSymbol, fromMagic, fromRunUid);",
+                          method(policy, "initialize"))
+            self.assertIn(f'this.operationLogger.writeTradeLog("{period}EaTradeExecutor", fromLevel, fromMessage);',
+                          method(policy, "writeLog"))
+        body = method(runtime("OperationLogger"), "writeTradeLog")
+        source = """
+public class LogFixture {
+    string record;
+    void info(string name,string message) { record="INFO " + name + " " + message; }
+    void error(string name,string message) { record="ERROR " + name + " " + message; }
+    void writeTradeLog(string fromMethod,string fromLevel,string fromMessage) {""" + body + """}
+    public void Run() {
+        foreach(string period in new[]{"M5","M15","H1"}) {
+            foreach(string level in new[]{"INFO","ERROR","DEBUG",""}) {
+                string name=period+"EaTradeExecutor";
+                writeTradeLog(name,level,"message");
+                string expected=(level=="ERROR"?"ERROR":"INFO")+" "+name+" message";
+                if(record!=expected) throw new System.Exception(expected);
+            }
+        }
+    }
+}"""
+        run_csharp(source, "(New-Object LogFixture).Run()")
+
     def test_exclusive_lock_and_append_only_log(self):
         lock = method(runtime("InstanceLock"), "acquireFor")
         self.assertIn('EaTextUtil::hash(fromScope)', lock)

@@ -56,11 +56,7 @@ public:
      * M15専用のログ名で記録する。
      */
     virtual void writeLog(const string fromLevel, const string fromMessage) {
-        if (fromLevel == "ERROR") {
-            this.operationLogger.error("M15EaTradeExecutor", fromMessage);
-        } else {
-            this.operationLogger.info("M15EaTradeExecutor", fromMessage);
-        }
+        this.operationLogger.writeTradeLog("M15EaTradeExecutor", fromLevel, fromMessage);
     }
 
 private:

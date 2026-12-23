@@ -24,6 +24,17 @@ public:
     }
 
     /**
+     * 各EAの取引ログ名を維持し、ERROR以外は従来どおりINFOとして記録する。
+     */
+    void writeTradeLog(const string fromMethod, const string fromLevel, const string fromMessage) {
+        if (fromLevel == "ERROR") {
+            this.error(fromMethod, fromMessage);
+        } else {
+            this.info(fromMethod, fromMessage);
+        }
+    }
+
+    /**
      * 通常の状態変更を記録する。
      */
     void info(const string fromMethod, const string fromMessage) {

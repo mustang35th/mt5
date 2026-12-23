@@ -70,11 +70,7 @@ public:
      * M5専用のログ名で記録する。
      */
     virtual void writeLog(const string fromLevel, const string fromMessage) {
-        if (fromLevel == "ERROR") {
-            this.operationLogger.error("M5EaTradeExecutor", fromMessage);
-        } else {
-            this.operationLogger.info("M5EaTradeExecutor", fromMessage);
-        }
+        this.operationLogger.writeTradeLog("M5EaTradeExecutor", fromLevel, fromMessage);
     }
 
 private:

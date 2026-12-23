@@ -56,11 +56,7 @@ public:
      * クラス移設後も従来のログ名で記録する。
      */
     virtual void writeLog(const string fromLevel, const string fromMessage) {
-        if (fromLevel == "ERROR") {
-            this.operationLogger.error("H1EaTradeExecutor", fromMessage);
-        } else {
-            this.operationLogger.info("H1EaTradeExecutor", fromMessage);
-        }
+        this.operationLogger.writeTradeLog("H1EaTradeExecutor", fromLevel, fromMessage);
     }
 
 private:
