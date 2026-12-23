@@ -8,6 +8,7 @@
 #define MSTNGEACOMMON_RUNTIME_EATRADEPROFILEBUILDER_MQH
 
 #include <Mstng\Util\TimeUtil.mqh>
+#include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 
 /**
@@ -32,8 +33,8 @@ public:
 
         fromProfile.entryCommentPrefix = "Mstng" + label + "EaV1:";
         fromProfile.closeCommentPrefix = "Mstng" + label + "C:";
-        fromProfile.trailStopLossSource = label + "_ZIGZAG_TRAIL";
-        fromProfile.trailCrossedReason = label + "_ZIGZAG_TRAIL_CROSSED";
+        fromProfile.trailStopLossSource = EaProtectionPolicy::trailStopLossSource(label);
+        fromProfile.trailCrossedReason = EaProtectionPolicy::trailCrossedReason(label);
 
         // H1だけ監査キーに時間足を含む既存形式を使用する。
         string barField = "bar_time";

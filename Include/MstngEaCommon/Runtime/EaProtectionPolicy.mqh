@@ -13,6 +13,49 @@
 class EaProtectionPolicy {
 public:
     /**
+     * SLの設定元として保存する時間足別の識別子を返す。
+     */
+    static string trailStopLossSource(const string fromLabel) {
+        return fromLabel + "_ZIGZAG_TRAIL";
+    }
+
+    /**
+     * 候補価格を跨いだ決済要求の識別子を返す。
+     */
+    static string trailCrossedReason(const string fromLabel) {
+        return trailStopLossSource(fromLabel) + "_CROSSED";
+    }
+
+    /**
+     * 内部の決済意図を優先し、対象時間足のトレイルだけを自EAの決済理由に採用する。
+     */
+    static string closeReason(const string fromLabel, const string fromIntent,
+            const string fromSource, const string fromBrokerReason) {
+        if (fromIntent == "INITIAL_STOP_LOSS_CROSSED" || fromIntent == trailCrossedReason(fromLabel)) {
+            return fromIntent;
+        }
+
+        if (fromBrokerReason == "SL") {
+            if (fromSource == "INITIAL_STOP_LOSS" || fromSource == trailStopLossSource(fromLabel)) {
+                return fromSource;
+            }
+
+            if (fromSource == "EXTERNAL") {
+                return "EXTERNAL_STOP_LOSS";
+            }
+
+            return "UNKNOWN_STOP_LOSS";
+        }
+
+        if (fromBrokerReason == "CLIENT" || fromBrokerReason == "MOBILE"
+                || fromBrokerReason == "WEB") {
+            return "EXTERNAL_CLOSE";
+        }
+
+        return "UNKNOWN_CLOSE";
+    }
+
+    /**
      * broker実SLが候補以上に保護されているか確認する。
      */
     static bool protects(const bool fromIsBuy, const double fromActual,

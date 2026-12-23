@@ -15,7 +15,41 @@ from Shared.test_mtf3in3_factory_config import run_csharp
 RUNTIME = ROOT / "Include/MstngEaCommon/Runtime"
 
 
+def trail_keys():
+    policy = (RUNTIME / "EaProtectionPolicy.mqh").read_text(encoding="utf-8-sig")
+    return "".join("string " + name + "(string fromLabel){" + method(policy, name) + "}\n"
+                   for name in ("trailStopLossSource", "trailCrossedReason"))
+
+
 class EaTradeProfileTest(unittest.TestCase):
+    def test_close_reason_preserves_intent_and_rejects_cross_period_sources(self):
+        policy = (RUNTIME / "EaProtectionPolicy.mqh").read_text(encoding="utf-8-sig")
+        source = "public class CloseFixture {" + trail_keys()
+        source += "string closeReason(string fromLabel,string fromIntent,string fromSource,string fromBrokerReason){"
+        source += method(policy, "closeReason") + "}\npublic void Run(){"
+        for period in ("M5", "M15", "H1"):
+            folder = ROOT / f"Include/Mstng{period}Ea/Trade"
+            call = method((folder / f"{period}EaTradePolicy.mqh").read_text(encoding="utf-8-sig"), "closeReason")
+            if period == "H1":
+                self.assertIn("H1EaProtectionPolicy::closeReason(fromIntent, fromStopLossSource, fromBrokerReason)", call)
+                call = method((folder / "H1EaProtectionPolicy.mqh").read_text(encoding="utf-8-sig"), "closeReason")
+            self.assertIn(f'EaProtectionPolicy::closeReason("{period}", fromIntent, fromSource, fromBrokerReason)',
+                          call.replace("fromStopLossSource", "fromSource"))
+            trail = period + "_ZIGZAG_TRAIL"
+            foreign = "M5_ZIGZAG_TRAIL" if period == "H1" else "H1_ZIGZAG_TRAIL"
+            for intent, origin, broker, expected in (
+                ("INITIAL_STOP_LOSS_CROSSED", trail, "SL", "INITIAL_STOP_LOSS_CROSSED"),
+                (trail + "_CROSSED", "EXTERNAL", "CLIENT", trail + "_CROSSED"),
+                (foreign + "_CROSSED", foreign, "SL", "UNKNOWN_STOP_LOSS"),
+                ("", "INITIAL_STOP_LOSS", "SL", "INITIAL_STOP_LOSS"),
+                ("", trail, "SL", trail), ("", "EXTERNAL", "SL", "EXTERNAL_STOP_LOSS"),
+                ("", "", "CLIENT", "EXTERNAL_CLOSE"), ("", "", "MOBILE", "EXTERNAL_CLOSE"),
+                ("", "", "WEB", "EXTERNAL_CLOSE"), ("", "", "SO", "UNKNOWN_CLOSE"),
+            ):
+                source += (f'if(closeReason("{period}","{intent}","{origin}","{broker}")!="{expected}")'
+                           f'throw new System.Exception("{period} {intent} {origin} {broker}");\n')
+        run_csharp(source + "}}", "(New-Object CloseFixture).Run()")
+
     def test_saved_keys_and_order_comments(self):
         builder = (RUNTIME / "EaTradeProfileBuilder.mqh").read_text(encoding="utf-8-sig")
         profile = (RUNTIME / "EaTradePolicy.mqh").read_text(encoding="utf-8-sig")
@@ -29,7 +63,8 @@ class EaTradeProfileTest(unittest.TestCase):
             source += f"const int {name}={index};\n"
         source += "class Profile {public int timeFrame; public string " + ",".join(fields) + ";}\n"
         source += "string convertTimeFrameToString(int fromTimeFrame){" + convert + "}\n"
-        build = method(builder, "build").replace("TimeUtil::", "")
+        source += trail_keys()
+        build = method(builder, "build").replace("TimeUtil::", "").replace("EaProtectionPolicy::", "")
         source += "void build(Profile fromProfile,int fromTimeFrame){" + build + "}\n"
         source += "public void Run(){var fromProfile=new Profile();\n"
         periods = ("M5", "M15", "H1")
