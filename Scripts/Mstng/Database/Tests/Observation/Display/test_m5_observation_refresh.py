@@ -27,10 +27,15 @@ def read_state_class():
     """Translate the production state class, keeping lifecycle and decision branches."""
     source = (DISPLAY.parents[1] / 'Read/M5ObservationReadState.mqh').read_text(encoding='utf-8-sig')
     source = source[source.index('class M5ObservationReadState'):source.rindex('};') + 2]
-    source = source.replace('class M5ObservationReadState', 'public class M5ObservationReadState')
+    policy = (DISPLAY.parents[1] / 'Read/M5ObservationReusePolicy.mqh').read_text(encoding='utf-8-sig')
+    policy = policy[policy.index('struct M5ObservationReusePolicy'):policy.rindex('};') + 2]
+    policy = policy.replace('struct M5ObservationReusePolicy', 'public class M5ObservationReusePolicy').replace(') const', ')')
+    policy = re.sub(r'^    (?=(bool|datetime|long|ulong) \w+;)', '    public ', policy, flags=re.M)
+    source = policy + '\n' + source.replace('class M5ObservationReadState', 'public class M5ObservationReadState')
+    source = source.replace('M5ObservationReusePolicy reuse;', 'M5ObservationReusePolicy reuse=new M5ObservationReusePolicy();')
     source = re.sub(r'^\s*(public|private):\s*$', '', source, flags=re.M)
     source = re.sub(r'\bconst\s+', '', source).replace('datetime', 'long')
-    source = re.sub(r'^    (?=(?:(?:bool|long|ulong|void)\s+\w+|M5ObservationReadState)\()', '    public ', source, flags=re.M)
+    source = re.sub(r'^    (?=(?:(?:bool|long|ulong|void|string)\s+\w+|M5ObservationReadState)\()', '    public ', source, flags=re.M)
     source = source.replace('MathMin(', 'Math.Min(')
     return m5_bar_time_fixture() + resolve_refresh_intervals(source.replace("::", "."))
 
@@ -295,7 +300,7 @@ public class Reader {
             'ENUM_M5_OBSERVATION_UPDATE_RESULT applyRecords(', 'int applyRecords(')
 
         def adapt(name):
-            loader_methods = ('read', 'fullReadReason', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
+            loader_methods = ('read', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
                               'readRecords', 'handleReadFailure', 'applyReadResult')
             body = direct_view_reads(method(loader if name in loader_methods else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
@@ -549,7 +554,6 @@ public class Fixture {
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void closeConnections(Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,'
                     'M5ObservationReadState fromState){' + method(loader, 'closeConnections') + '}'
-                    'static string fullReadReason(M5ObservationReadState fromState,M5ObservationRefresh fromRefresh,M5ObservationReadResult fromResult){' + adapt('fullReadReason') + '}'
                     'static void ensureConnection(M5ObservationReadSource fromSource,Reader fromReader,'
                     'M5ObservationReadState fromState,ref string fromError){' + adapt('ensureConnection') + '}'
                     'static bool checkCacheReuse(M5ObservationReadState fromState,M5ObservationRefresh fromRefresh){'

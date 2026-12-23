@@ -57,7 +57,8 @@ public:
         }
 
         if (!result.reusedRange && result.readStartTime == fromRefresh.startTime) {
-            fromTiming.setFullReason(fullReadReason(fromState, fromRefresh, result));
+            fromTiming.setFullReason(fromState.fullReadReason(fromRefresh.dataVersion, result.resolvedRunId, result.maxId,
+                fromRefresh.reuseRange.isAvailable() || fromRefresh.incrementalStart > 0, fromRefresh.rangeInvalidated));
         }
 
         applyReadResult(result, fromSource, fromMarkers, fromTiming, fromRefresh, fromSaved);
@@ -77,38 +78,6 @@ public:
     }
 
 private:
-    /**
-     * 差分候補があってもRun変更・ID巻戻り・再照合不一致なら全件に戻る。
-     */
-    static string fullReadReason(M5ObservationReadState &fromState, const M5ObservationRefresh &fromRefresh,
-            const M5ObservationReadResult &fromResult) {
-        if (fromState.getObservationDataVersion() <= 0 || fromRefresh.dataVersion <= 0) {
-            return "initial-or-version";
-        }
-
-        if (fromState.getResolvedRunId() != fromResult.resolvedRunId) {
-            return "run";
-        }
-
-        if (fromResult.maxId < fromState.getObservationMaxId()) {
-            return "id-rewind";
-        }
-
-        if (fromRefresh.reuseRange.isAvailable() || fromRefresh.incrementalStart > 0) {
-            return "delta-fallback";
-        }
-
-        if (fromRefresh.dataVersion != fromState.getObservationDataVersion()) {
-            return "version-changed";
-        }
-
-        if (fromRefresh.rangeInvalidated) {
-            return "range";
-        }
-
-        return "reconcile";
-    }
-
     /**
      * 初回・再接続時だけ以前の差分情報を破棄して接続を試みる。
      */

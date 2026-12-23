@@ -12,7 +12,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Observation\Display\M5ObservationDisplayController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\ZigZagElliotRankDeltaBandController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetail.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 
 /**
  * チャート変更時と波動描画後の表示順序を管理する。
@@ -72,9 +72,8 @@ public:
         }
 
         if (fromObservations != NULL) {
-            ulong markerRestoreTick = ElliotUpdateDetail::start();
+            ElliotUpdateDetailScope timing(detailMarkerRestore);
             fromObservations.redraw();
-            ElliotUpdateDetail::finish(detailMarkerRestore, markerRestoreTick);
         }
 
         if (fromPanel != NULL) {

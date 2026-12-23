@@ -16,7 +16,7 @@ if not __package__:
 from Common.test_chart_view_cache import chart_view_fixture
 from Common.test_m5_observation_history_reader import (
     ROOT, block_end, code_only, method, run_csharp, table_fixture, extracted_methods,
-    table_layout_fixture, frame_fixture, strength_fixture, DRAWER, saved_adapter_methods, oscillator_adapter_fixture, parent_fixture,
+    table_renderer_source, table_layout_fixture, frame_fixture, strength_fixture, observation_drawer_source, saved_adapter_methods, oscillator_adapter_fixture, parent_fixture,
     registry_fixture, text_fit_cache_fixture, hour_cache_fixture, saved_panel_cache_fixture,
 )
 
@@ -27,9 +27,7 @@ DRAW = ROOT / "Include/Mstng/Draw"
 def syntax(source):
     """Adapt MQL scalar/reference/array syntax without changing branches."""
     # Update timing is exercised separately with a deterministic clock.
-    source = re.sub(r"(?:ulong )?\w+Tick = ElliotUpdateDetail::start\(\);", "", source)
-    source = re.sub(r"ElliotUpdateDetail::finish\([^;]+\);", "", source)
-    source = source.replace("ulong markerRestoreTick = 0;", "")
+    source = re.sub(r"ElliotUpdateDetailScope \w+\([^;]+\);", "", source)
     source = re.sub(r"DrawSyncScope syncScope\(sync\w+\);", "", source)
     source = source.replace("DrawSyncTiming::findObject", "ObjectFind")
     source = re.sub(r"\bconst\s+", "", source)
@@ -514,7 +512,7 @@ def panel_fixture():
 
 
 def table_renderer_fixture():
-    source = (DRAW / "Panel/DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
+    source = table_renderer_source()
     names = re.findall(r"\bstatic\s+(?:string|bool|int)\s+(\w+)\s*\(", source)
     methods = syntax(extracted_methods(source, names))
     overload = "public static bool setInteger(DrawChartObjectRegistry objects,long chart,string name,int property,bool value) { return setInteger(objects,chart,name,property,value ? 1L : 0L); }\n"
@@ -2049,8 +2047,8 @@ public class SavedPanelFixture : MqlApi {
         return "PASS "+checks+" saved panel adapter assertions";
     }
 '''
-        methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "showRecord", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes",
+        methods = extracted_methods(observation_drawer_source(), (
+            "showRecord", "prepareSelection", "showSelection", "updatePanelNavigation", "findAdjacentRecordIndex", "findAdjacentRecordIndexes",
         ))
         # Direct fixture mutations emulate the controller's observation replacement notifications.
         source = source.replace('showRecord(records,1,3);', 'invalidateSavedPanel();showRecord(records,1,3);')

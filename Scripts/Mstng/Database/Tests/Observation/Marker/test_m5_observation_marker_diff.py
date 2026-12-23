@@ -22,7 +22,7 @@ class MarkerDiffTests(unittest.TestCase):
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
             "checkMarkerObjects", "canKeepMarkers", "isSelectedMarker", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
-            "prepareMarkerSearch", "showRecord", "clearHover"))
+            "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")

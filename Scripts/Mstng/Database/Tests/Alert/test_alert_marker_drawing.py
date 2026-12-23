@@ -137,41 +137,64 @@ public class AlertTooltipOverrideManager:MqlApi {
     result += r'''}
 public class Markers:MqlApi {
  static ulong GetTickCount64(){return now;}
- long[] missingBars=new long[61];string missingPrefix="";ulong missingSince=0;
+'''
+    helpers = {
+        'AlertEntryCandidates': (' int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];', {
+            'invalidate':'void invalidate()', 'clear':'void clear()',
+            'begin':'bool begin(ZigZagElliotAlertHistoryMarker[] fromMarkers)', 'size':'int size()',
+            'pendingIndex':'int pendingIndex(int fromIndex)', 'markDrawn':'void markDrawn(int fromIndex)',
+            'prepareEntryCandidates': 'bool prepareEntryCandidates(ZigZagElliotAlertHistoryMarker[] fromMarkers)',
+            'entryKey': 'long entryKey(ZigZagElliotAlertHistoryMarker fromMarker)',
+        }),
+        'AlertMarkerLayout': ('long chartId;int layoutHeight; int[][] occupied=new int[0][];', {
+            'begin':'void begin(long fromChartId,int fromHeight,string fromPrefix)',
+            'isEmpty':'bool isEmpty()', 'place':'int place(int fromX,int fromY,int fromWidth,int fromHeight)',
+            'visibleLabelTimes': 'bool visibleLabelTimes(int fromWidth,int fromSeconds,ref long leftTime,ref long rightTime)',
+            'resolveLabelY': 'int resolveLabelY(int textX,int initialY,int width,int height)',
+            'reserve': 'void reserve(int fromX,int fromY,int fromWidth,int fromHeight)',
+            'reservePanel': 'void reservePanel(string fromName)',
+            'overlaps': 'bool overlaps(int fromX,int fromY,int fromWidth,int fromHeight)',
+        }),
+        'AlertMarkerLayoutCache': ('long chartId; long[] missingBars=new long[61];string missingPrefix="";ulong missingSince=0; bool layoutReady;int layoutWidth,layoutHeight,layoutCount;int[][] labelPoints=new int[0][];', {
+            'clear':'void clear(long fromChartId)', 'matchesSize':'bool matchesSize(int fromWidth,int fromHeight)',
+            'begin':'void begin(int fromWidth,int fromHeight,bool fromReusable)', 'invalidate':'void invalidate()',
+            'recordResult':'void recordResult(bool fromSuccess)', 'width':'int width()', 'height':'int height()',
+            'rememberLabelPoint': 'void rememberLabelPoint(int fromIndex,int fromX,int fromY)',
+            'canKeepLabels': 'bool canKeepLabels(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromPrefix,long fromKnownTime,int fromSeconds,bool fromFilter,long fromLeft,long fromRight,DrawChartObjectRegistry fromObjects)',
+            'isLabelTarget': 'bool isLabelTarget(ZigZagElliotAlertHistoryMarker fromMarker,long fromKnownTime,bool fromFilter,long fromLeft,long fromRight)',
+            'prepareMissingCache': 'void prepareMissingCache(string fromPrefix,ulong fromNow)',
+            'hasLiveLabel': 'bool hasLiveLabel(string fromName,long fromBar,long fromKnownTime,int fromSeconds)',
+        }),
+    }
+    for helper, (fields, signatures) in helpers.items():
+        source = (DRAW / 'Alert' / (helper + '.mqh')).read_text(encoding='utf-8-sig')
+        result += 'class '+helper+':MqlApi {'+fields
+        for name, signature in signatures.items():
+            result += 'public '+signature+'{'+adapt(method(source, name))+'}\n'
+        result += '}\n'
+    result += r'''
+ AlertEntryCandidates entries=new AlertEntryCandidates();
+ AlertMarkerLayout layout=new AlertMarkerLayout();
+ AlertMarkerLayoutCache cache=new AlertMarkerLayoutCache();
  long chartId=0;string prefix="Saved-";
  public class ElliotLiveLabelCheck {public string name="",text="";public long textColor;public bool found;}
  public bool createdMarkers;
- bool layoutReady;int layoutWidth,layoutHeight,layoutCount;int[][] labelPoints=new int[0][];
- int entrySourceCount=-1,entryCount;int[][] entryCandidates=new int[0][];bool[] entryDrawn=new bool[0];
  DrawChartObjectRegistry objects=new DrawChartObjectRegistry(true),entryObjects=new DrawChartObjectRegistry(true);
- int[][] occupied=new int[0][];
  AlertTooltipOverrideManager overrides=new AlertTooltipOverrideManager();
  class Formatter {public string tooltip(ZigZagElliotAlertHistoryMarker marker){return marker.tip;}}
  Formatter tooltipFormatter=new Formatter();
 '''
     for name, signature in {
         'draw': 'void draw(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromExistingTextPrefix="",long fromKnownTime=0,bool fromEntryLinesEnabled=false,bool fromReuseObjects=false,AlertDisplayTiming fromTiming=null,bool fromSameMarkers=false)',
-        'isLabelTarget': 'bool isLabelTarget(ZigZagElliotAlertHistoryMarker fromMarker,long fromKnownTime,bool fromFilter,long fromLeft,long fromRight)',
         'useLiveLabel': 'bool useLiveLabel(ZigZagElliotAlertHistoryMarker fromMarker,string fromPrefix,long fromKnownTime,int fromSeconds,ElliotLiveLabelCheck fromCheck)',
         'drawSavedLabel': 'void drawSavedLabel(ZigZagElliotAlertHistoryMarker fromMarker,int fromIndex)',
-        'resolveLabelY': 'int resolveLabelY(int textX,int initialY,int width,int height)',
         'applyLabel': 'bool applyLabel(ZigZagElliotAlertHistoryMarker fromMarker,int textX,int textY)',
-        'rememberLabelPoint': 'void rememberLabelPoint(int fromIndex,int fromX,int fromY)',
-        'canKeepLabels': 'bool canKeepLabels(ZigZagElliotAlertHistoryMarker[] fromMarkers,string fromPrefix,long fromKnownTime,int fromSeconds,bool fromFilter,long fromLeft,long fromRight)',
         'clear': 'void clear()',
         'drawEntryLines': 'void drawEntryLines(ZigZagElliotAlertHistoryMarker[] fromMarkers,long fromKnownTime,bool fromEnabled,bool fromSameMarkers=false)',
-        'prepareEntryCandidates': 'bool prepareEntryCandidates(ZigZagElliotAlertHistoryMarker[] fromMarkers)',
         'removeLiveEntryDuplicates': 'void removeLiveEntryDuplicates(int fromTimeFrame,long fromBarTime)',
-        'visibleLabelTimes': 'bool visibleLabelTimes(int fromWidth,int fromSeconds,ref long leftTime,ref long rightTime)',
-        'prepareMissingCache': 'void prepareMissingCache(string fromPrefix,ulong fromNow)',
-        'hasLiveLabel': 'bool hasLiveLabel(string fromName,long fromBar,long fromKnownTime,int fromSeconds)',
-        'reserve': 'void reserve(int fromX,int fromY,int fromWidth,int fromHeight)',
-        'reservePanel': 'void reservePanel(string fromName)',
-        'overlaps': 'bool overlaps(int fromX,int fromY,int fromWidth,int fromHeight)',
         'textColor': 'int textColor(ZigZagElliotAlertHistoryMarker fromMarker)',
         'drawLink': 'void drawLink(ZigZagElliotAlertHistoryMarker fromMarker,int fromX,int fromY)',
         'moveLinkPoint': 'bool moveLinkPoint(string fromName,int fromPoint,long fromTime,double fromPrice)',
-        'entryKey': 'long entryKey(ZigZagElliotAlertHistoryMarker fromMarker)',
     }.items():
         result += 'public '+signature+'{'+adapt(method(markers, name))+'}\n'
     return result+r'''}

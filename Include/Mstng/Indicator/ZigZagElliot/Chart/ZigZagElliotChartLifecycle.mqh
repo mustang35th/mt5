@@ -153,10 +153,7 @@ protected:
         this.timingDiagnostics.reset();
         this.eventTiming.reset();
         this.normalTimerEvent = false;
-        this.barProcessingState.reset();
-        this.barDiagnostics.reset();
-        this.gapRequirements.reset();
-        this.currencyStrengthWaitState.reset();
+        this.analysisState.reset();
     }
 
     /**
@@ -208,7 +205,7 @@ private:
             && ZigZagElliotControllerFactory::createChartController(this.marketContext, this.config,
                 this.analysisController, this.chartController)
             && ZigZagElliotControllerFactory::createStrengthController(this.marketContext, this.config,
-                this.gapRequirements, this.currencyStrengthController)
+                this.analysisState.gapRequirements, this.currencyStrengthController)
             && this.rankDeltaBand.initialize(this.marketContext.symbolName, this.config, this.timerMode)
             && this.analysisController.initializeOutput();
     }

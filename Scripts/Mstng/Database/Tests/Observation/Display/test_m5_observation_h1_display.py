@@ -9,7 +9,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from Common.test_chart_view_cache import direct_view_reads
-from Common.test_m5_observation_history_reader import ROOT, DRAWER, extracted_methods, run_csharp, hour_cache_fixture, observation_limit_fixture
+from Common.test_m5_observation_history_reader import ROOT, DRAWER, observation_drawer_source, extracted_methods, run_csharp, hour_cache_fixture, observation_limit_fixture
 
 
 class M5ObservationH1Tests(unittest.TestCase):
@@ -155,8 +155,8 @@ public class Fixture {
   return "PASS";
  }
 '''
-        source += extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel",
+        source += extracted_methods(observation_drawer_source(), (
+            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigationTarget", "navigatePanel",
         )).replace("NULL", "null") + hour_cache_fixture() + "}"
         self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
 

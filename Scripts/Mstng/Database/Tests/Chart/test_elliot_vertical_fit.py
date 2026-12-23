@@ -37,7 +37,11 @@ class VerticalFitTests(unittest.TestCase):
         body = body.replace("DrawSyncTiming::copyRates", "copyRates").replace("fromLogger.error(__FUNCTION__,", "error(")
         body = body.replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
         body = body.replace('Util::isStrategyTester()', 'tester').replace('fromLogger.info(__FUNCTION__,', 'info(')
-        record = method(src, 'recordFailure').replace('fromLogger.error(__FUNCTION__,', 'error(').replace('(int)synced', 'synced')
+        retry = (ROOT / 'Include/Mstng/Draw/Chart/ElliotFitRetryState.mqh').read_text(encoding='utf-8-sig')
+        body = body.replace('this.retry.', 'this.')
+        wait = method(retry, 'shouldWait').replace('Util::isStrategyTester()', 'tester')
+        recovered = method(retry, 'recordSuccess').replace('fromLogger.info(__FUNCTION__,', 'info(')
+        record = method(retry, 'recordFailure').replace('fromLogger.error(__FUNCTION__,', 'error(').replace('(int)synced', 'synced')
         source = r'''
 using System;
 public class Fixture {
@@ -53,7 +57,10 @@ public class Fixture {
  void info(string text){recovered++;}
  string StringFormat(string format,params object[] args){return format;}
  string EnumToString(int frame){return frame.ToString();}
- bool historyReady(MarketContext fromMarket){''' + method(src,'historyReady') + r'''}
+ bool shouldWait(MarketContext fromMarketContext,int fromRightVisibleBar,int fromCount,ulong fromNow){''' + wait + r'''}
+ void resume(){''' + method(retry,'resume') + r'''}
+ void recordSuccess(int fromLogger,int fromCopiedCount){''' + recovered + r'''}
+ bool historyReady(MarketContext fromMarket){''' + method(retry,'historyReady') + r'''}
  void recordFailure(int fromLogger,MarketContext fromMarket,int fromRight,int fromCount,int fromError,ulong fromNow){
  ''' + record + r'''}
  class MarketContext { public string symbolName="USDJPY"; public int timeFrame=1; }
@@ -73,7 +80,7 @@ public class Fixture {
   return count;
  }
  bool validRate(MqlRates fromRate){''' + method(src, 'validRate') + r'''}
- void invalidateRates(){''' + method(src, 'invalidateRates') + r'''}
+ void invalidateRates(){''' + method(src, 'invalidateRates').replace('this.retry.', 'this.') + r'''}
  bool range(MarketContext fromMarketContext,int fromRightVisibleBar,int fromFirstVisibleBar,
   ref double toPriceMin,ref double toPriceMax){''' + body + r'''}
  void Check(int expected,double high,int shift=0){

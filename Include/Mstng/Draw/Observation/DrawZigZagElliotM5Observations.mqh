@@ -18,11 +18,9 @@
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerLayout.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
-#include <Mstng\Draw\Observation\M5ObservationNavigation.mqh>
-#include <Mstng\Draw\Observation\M5ObservationPanelCache.mqh>
+#include <Mstng\Draw\Observation\M5ObservationPanelPresenter.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
-#include <Mstng\Draw\Panel\Adapter\ElliotPanelSavedAdapter.mqh>
 #include <Mstng\Draw\Panel\DrawElliotPanel.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
 
@@ -45,7 +43,7 @@ public:
 
         this.prefix = fromPrefix;
         this.selectedTime = 0;
-        this.panel = NULL;
+        this.presenter.initialize(fromChartId, this.markerHits, this.hourRepresentatives);
         this.hoverTime = 0;
         this.chartWidth = 0;
         this.chartHeight = 0;
@@ -65,14 +63,14 @@ public:
      * 現在値と保存値を共有するパネルを接続する。所有権は受け取らない。
      */
     void setPanel(DrawElliotPanel *fromPanel) {
-        this.panel = fromPanel;
+        this.presenter.setPanel(fromPanel);
     }
 
     /**
      * 選択時に使う詳細取得元を接続する。所有権は表示コントローラーに残す。
      */
     void setDetailSource(M5ObservationDetailSource *fromSource) {
-        this.savedPanelCache.setDetailSource(fromSource);
+        this.presenter.setDetailSource(fromSource);
     }
 
     /**
@@ -88,7 +86,7 @@ public:
      * 範囲省略時は常に無効化し、次の参照まで表示中の保存値は保持する。
      */
     void invalidateSavedPanel(const datetime fromStart = 0, const datetime fromEnd = 0) {
-        this.savedPanelCache.invalidate(fromStart, fromEnd);
+        this.presenter.invalidateSavedPanel(fromStart, fromEnd);
     }
 
     /**
@@ -96,11 +94,7 @@ public:
      */
     bool navigatePanel(const M5ObservationHistoryRecord &fromRecords[], const int fromDirection,
             const int fromDigits) {
-        if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
-            return false;
-        }
-
-        int targetIndex = this.findAdjacentRecordIndex(fromRecords, this.panel.getSavedTime(), fromDirection);
+        int targetIndex = this.presenter.navigationTarget(fromRecords, fromDirection);
         if (targetIndex < 0) {
             return false;
         }
@@ -142,7 +136,7 @@ public:
      */
     bool canKeepMarkers() {
         if (!this.drawingSucceeded || this.selectedTime > 0 || this.hoverTime > 0
-                || (this.panel != NULL && (this.panel.isSavedObservationMode() || this.panel.isDrawPending()))) {
+                || this.presenter.requiresUpdate()) {
             return false;
         }
 
@@ -185,8 +179,8 @@ public:
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
         this.drawingSucceeded = markersFinished && this.drawingSucceeded;
 
-        this.overlayChanged = false;
-        this.syncSavedPanel(fromRecords, selectedIndex, fromDigits);
+        this.overlayChanged = this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits,
+            this.markerObjects.hasCreatedObjects());
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPanel, phaseStarted);
         if (this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true)) {
             this.overlayChanged = true;
@@ -209,7 +203,7 @@ public:
      */
     bool onObjectClick(const string fromObjectName, const M5ObservationHistoryRecord &fromRecords[],
             const string fromStatus, const int fromDigits) {
-        if (this.panel == NULL || this.prefix == ""
+        if (!this.presenter.hasPanel() || this.prefix == ""
                 || StringFind(fromObjectName, this.prefix + "Marker-") != 0) {
             return false;
         }
@@ -244,14 +238,8 @@ public:
         int markerIndex = -1;
         bool overHover = !fromRefresh && this.hoverTime > 0
             && this.hover.containsPoint(fromX, fromY);
-        bool overPanel = false;
-        bool savedPanelVisible = false;
-        if (this.panel != NULL) {
-            overPanel = this.panel.containsPoint(fromX, fromY);
-            savedPanelVisible = this.panel.isVisible() && this.panel.isSavedMode();
-        }
-
-        if (!overHover && !overPanel && !savedPanelVisible && fromX >= 0 && fromX < this.chartWidth
+        bool blocked = this.presenter.blocksHover(fromX, fromY);
+        if (!overHover && !blocked && fromX >= 0 && fromX < this.chartWidth
                 && fromY >= 0 && fromY < this.chartHeight) {
             markerIndex = this.findNearestMarker(fromX, fromY);
         }
@@ -333,12 +321,6 @@ private:
     /** 詳細表示中のM5バー開始時刻。0は未選択。 */
     datetime selectedTime;
 
-    /** 共通パネル。所有権は通常版のコントローラーが持つ。 */
-    DrawElliotPanel *panel;
-
-    /** 保存パネルの表示データと再構築条件。範囲外でも選択値を保持する。 */
-    M5ObservationPanelCache savedPanelCache;
-
     /** ホバー表示中のM5バー開始時刻。0は未表示。 */
     datetime hoverTime;
 
@@ -350,6 +332,9 @@ private:
 
     /** 描画と前後移動で共用するH1代表観測一覧。 */
     H1ObservationRepresentativeCache hourRepresentatives;
+
+    /** 保存観測のパネル表示と前後移動。 */
+    M5ObservationPanelPresenter presenter;
 
     /** 最後に描画したメインチャートの幅。 */
     int chartWidth;
@@ -394,41 +379,6 @@ private:
     }
 
     /**
-     * 前後を共通検索し、指定方向の移動先を返す。
-     *
-     * @param fromDirection 古い観測は-1、新しい観測は1。
-     * @return 対象のキャッシュ添字。移動先がなければ-1。
-     */
-    int findAdjacentRecordIndex(const M5ObservationHistoryRecord &fromRecords[],
-            const datetime fromTime, const int fromDirection) {
-        if (fromTime <= 0 || (fromDirection != -1 && fromDirection != 1)) {
-            return -1;
-        }
-
-        int previousIndex = -1;
-        int nextIndex = -1;
-        this.findAdjacentRecordIndexes(fromRecords, fromTime, previousIndex, nextIndex);
-        if (fromDirection < 0) {
-            return previousIndex;
-        }
-
-        return nextIndex;
-    }
-
-    /**
-     * 前後の移動先を1回の走査で求める。移動先がなければ各出力を-1にする。
-     * M1/M5は描画済み目印、H1は代表一覧を使い、未記録と同じH1足を除外する。
-     * @param fromPreviousIndex 古い側で最も近い観測の添字を返す。
-     * @param fromNextIndex 新しい側で最も近い観測の添字を返す。
-     */
-    void findAdjacentRecordIndexes(const M5ObservationHistoryRecord &fromRecords[],
-            const datetime fromTime, int &fromPreviousIndex, int &fromNextIndex) {
-        M5ObservationNavigation::findAdjacent(fromRecords, fromTime, ChartPeriod(this.chartId),
-            this.markerHits, this.hourRepresentatives, fromPreviousIndex, fromNextIndex,
-            this.panel.getSavedCorrectionFilter());
-    }
-
-    /**
      * 描画領域と作業配列を確認し、表示足と選択状態を確定する。
      * @param fromPeriod 以降の座標変換と表示に使う時間足。
      */
@@ -452,7 +402,7 @@ private:
         }
 
         this.markerObjects.begin(this.chartId);
-        this.selectedTime = this.getSelectedObservationTime();
+        this.selectedTime = this.presenter.getSelectedObservationTime();
         M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
 
         return true;
@@ -486,17 +436,6 @@ private:
         fromPeriod = ChartPeriod(this.chartId);
 
         return fromPeriod != PERIOD_H1 || this.hourRepresentatives.prepare(fromRecords);
-    }
-
-    /**
-     * 保存観測を選択しているときだけマーカーの強調対象時刻を返す。
-     */
-    datetime getSelectedObservationTime() {
-        if (this.panel == NULL || !this.panel.isSavedObservationMode()) {
-            return 0;
-        }
-
-        return this.panel.getSavedTime();
     }
 
     /**
@@ -540,36 +479,6 @@ private:
         }
 
         this.prepareMarkerSearch();
-    }
-
-    /**
-     * 差分描画の完了後にパネルの重なり順と保存観測の選択状態を反映する。
-     */
-    void syncSavedPanel(const M5ObservationHistoryRecord &fromRecords[],
-            const int fromSelectedIndex, const int fromDigits) {
-        if (this.panel == NULL) {
-            return;
-        }
-
-        this.panel.beginDrawBatch();
-        // 新規・復元した要素がある時だけ、パネルを再作成して手前へ戻す。
-        if (this.markerObjects.hasCreatedObjects()) {
-            this.panel.requestBringToFront();
-        }
-
-        if (this.panel.isSavedObservationMode()
-                && this.savedPanelCache.data.savedTime == this.panel.getSavedTime()) {
-            bool rebuilt = fromSelectedIndex >= 0
-                && this.prepareSavedPanelData(fromRecords[fromSelectedIndex], fromDigits);
-            bool navigationChanged = this.updatePanelNavigation(fromRecords, fromSelectedIndex < 0);
-            if (rebuilt || navigationChanged) {
-                this.panel.updateSaved(this.savedPanelCache.data);
-            }
-        }
-
-        // 現在値・DBアラートの更新は各表示元に任せ、前面化と失敗時の再試行は反映する。
-        this.overlayChanged = this.panel.isDrawPending();
-        this.panel.endDrawBatch();
     }
 
     /**
@@ -642,35 +551,14 @@ private:
     }
 
     /**
-     * 選択・更新通知・表示条件が変わった場合だけ保存パネルのデータを組み立てる。
-     */
-    bool prepareSavedPanelData(const M5ObservationHistoryRecord &fromRecord, const int fromDigits) {
-        return this.savedPanelCache.prepare(fromRecord, ChartSymbol(this.chartId), ChartPeriod(this.chartId), fromDigits);
-    }
-
-    /**
      * 選択した保存値の表示データを受け取り、前後移動とホバー状態を更新して表示する。
      */
     void showRecord(const M5ObservationHistoryRecord &fromRecords[], const int fromIndex,
             const int fromDigits) {
-        this.prepareSavedPanelData(fromRecords[fromIndex], fromDigits);
-        this.updatePanelNavigation(fromRecords);
+        this.presenter.prepareSelection(fromRecords, fromIndex, fromDigits);
         this.selectedTime = fromRecords[fromIndex].barTime;
         this.clearHover();
-        this.panel.showSaved(this.savedPanelCache.data);
-    }
-
-    /**
-     * 保存値を保持したまま、表示範囲で前後移動できるか更新する。
-     */
-    bool updatePanelNavigation(const M5ObservationHistoryRecord &fromRecords[], const bool fromOutside = false) {
-        M5ObservationNavigationResult navigation;
-        M5ObservationNavigation::preparePanel(fromRecords, this.savedPanelCache.data.savedTime,
-            ChartPeriod(this.chartId), this.markerHits, this.hourRepresentatives,
-            this.panel.getSavedCorrectionFilter(), navigation);
-
-        return this.savedPanelCache.updateNavigation(navigation.canPrevious, navigation.canNext,
-            navigation.hint, fromOutside);
+        this.presenter.showSelection();
     }
 
     /**

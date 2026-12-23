@@ -57,6 +57,9 @@ public class Fixture:Api {
  Logger logger=new Logger();
  class State {public long previous;public long getLastProcessedTime(){return previous;}}
  State barProcessingState=new State();
+ Fixture analysisState {get{return this;}}
+ State bars {get{return barProcessingState;}}
+ ElliotBarDiagnostics diagnostics {get{return barDiagnostics;}}
  void recordLiveCalculation(int fromTotal,int fromPrevious,long fromBar,long[] fromTimes,long[] fromVolumes){
 """ + observe + r"""
  }

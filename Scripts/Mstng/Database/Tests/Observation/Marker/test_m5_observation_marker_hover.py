@@ -9,7 +9,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from Common.test_elliot_panel import API, syntax
-from Common.test_m5_observation_history_reader import DRAWER, extracted_methods, run_csharp, registry_fixture, strength_fixture, marker_hit_fixture, cached_label_fixture
+from Common.test_m5_observation_history_reader import DRAWER, observation_drawer_source, extracted_methods, run_csharp, registry_fixture, strength_fixture, marker_hit_fixture, cached_label_fixture
 
 
 class MarkerHoverTests(unittest.TestCase):
@@ -98,8 +98,8 @@ public class Fixture : MqlApi {
         self.assertIn("PASS hover diff", run_csharp(source, "(New-Object Fixture).Run()"))
 
     def test_nearest_matches_full_scan_and_hover_rules(self):
-        methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "prepareMarkerSearch", "findNearestMarker", "onMouseMove", "clearHover"))
+        methods = extracted_methods(observation_drawer_source(), (
+            "prepareMarkerSearch", "findNearestMarker", "onMouseMove", "blocksHover", "clearHover"))
         # Count work in the actual production loops without changing decisions.
         methods = methods.replace("int distanceX =", "candidateChecks++;int distanceX =")
         methods = methods.replace("int middleIndex =", "searchChecks++;int middleIndex =")

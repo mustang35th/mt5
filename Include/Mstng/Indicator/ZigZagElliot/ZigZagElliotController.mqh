@@ -22,6 +22,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotChartLifecycle.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotDrawScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Chart\ZigZagElliotObjectCleanup.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotAnalysisRequest.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotDeferredWaveRedraw.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotMarkerRestoreBatch.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Schedule\ElliotTimerAnalysis.mqh>
@@ -164,7 +165,7 @@ public:
         calculation.timeFrame = this.marketContext.timeFrame;
 
         ElliotUpdateDiagnostics::recordLiveCalculation(calculation, fromTimes, fromVolumes,
-            this.barProcessingState, this.eventTiming, this.barDiagnostics, this.logger);
+            this.analysisState.bars, this.eventTiming, this.analysisState.diagnostics, this.logger);
     }
 
     /**
@@ -327,26 +328,19 @@ private:
      * @return 波動とともにBid・Askを描画した場合true。
      */
     bool tryCalculateFallback(const datetime fromCurrentBarTime, const bool fromAnalysisDataReady) {
-        if (fromCurrentBarTime <= this.barProcessingState.getLastProcessedTime()) {
+        ElliotAnalysisRequest request;
+        if (!request.prepareFallback(fromCurrentBarTime, fromAnalysisDataReady, this.marketContext.timeFrame,
+                this.analysisState.bars, this.analysisSchedule, this.updateTimingStats)) {
             return false;
         }
 
-        ulong now = GetTickCount64();
-        ulong gap = this.updateTimingStats.getElapsedSinceTimer(now);
-        bool advanceM1 = false;
-        if (!ElliotTimerAnalysis::shouldCalculateFallback(fromCurrentBarTime, now, gap,
-                this.marketContext.timeFrame, this.analysisSchedule, advanceM1)) {
-            return false;
-        }
-
-        ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(
-            analysisCalculateFallback, now, 0, false, fromAnalysisDataReady, advanceM1);
+        ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(request);
         if (result == scheduledAnalysisSkipped) {
             return false;
         }
 
-        this.barDiagnostics.recordFallback(fromCurrentBarTime, gap, this.updateTimingStats.getLastState(),
-            this.logger, advanceM1);
+        this.analysisState.diagnostics.recordFallback(fromCurrentBarTime, request.gap, this.updateTimingStats.getLastState(),
+            this.logger, request.advanceM1);
 
         return result == scheduledAnalysisDrawn;
     }
@@ -377,22 +371,19 @@ private:
      * 画面変更と重なる場合は失敗時に直前の波動を復帰し、同じ波動を二度描かない。
      */
     bool prioritizeBar(ElliotTimerMeasurement &fromMeasurement, const bool fromChartChange) {
-        this.analysisSchedule.prepare(this.marketContext.timeFrame);
-        if (!this.analysisSchedule.isDue(fromMeasurement.entryTick)
-                || iTime(this.marketContext.symbolName, this.marketContext.timeFrame, 0)
-                    <= this.barProcessingState.getLastProcessedTime()) {
+        ElliotAnalysisRequest request;
+        if (!request.preparePriority(fromMeasurement.entryTick, fromChartChange, this.marketContext,
+                this.analysisSchedule, this.analysisState.bars, this.analysisController)) {
             return false;
         }
 
-        bool hold = fromChartChange && this.analysisController != NULL && this.analysisController.canHoldChartResult();
         ElliotMarkerRestoreBatch markers(GetPointer(this.savedDisplays), true);
-        ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(
-            analysisTimer, fromMeasurement.entryTick, 0, hold, false);
+        ElliotScheduledAnalysisResult result = this.executeScheduledAnalysis(request);
         markers.finish();
         fromMeasurement.analysisAttempted = result != scheduledAnalysisSkipped;
         this.eventTiming.markTimer(timerUpdate);
 
-        return result == scheduledAnalysisDrawn || (hold && fromMeasurement.analysisAttempted);
+        return result == scheduledAnalysisDrawn || (request.deferredWaves && fromMeasurement.analysisAttempted);
     }
 
     /**
@@ -476,31 +467,29 @@ private:
      */
     bool executeTimerAnalysisIfDue(const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
             const bool fromDeferredWaves) {
-        return this.executeScheduledAnalysis(analysisTimer, fromEntryTick, fromAuxiliaryMicroseconds,
-            fromDeferredWaves, false) != scheduledAnalysisSkipped;
+        ElliotAnalysisRequest request;
+        request.prepareTimer(fromEntryTick, fromAuxiliaryMicroseconds, fromDeferredWaves);
+
+        return this.executeScheduledAnalysis(request) != scheduledAnalysisSkipped;
     }
 
     /**
      * 通常タイマーと補完の期限確認、試行記録、分析、保留描画の確定を同じ順で行う。
      * @return 未実行、試行のみ、波動描画済みのいずれか。
      */
-    ElliotScheduledAnalysisResult executeScheduledAnalysis(const ElliotAnalysisSource fromSource,
-            const ulong fromEntryTick, const ulong fromAuxiliaryMicroseconds,
-            const bool fromDeferredWaves, const bool fromAnalysisDataReady, const bool fromAdvanceM1 = false) {
-        if (!ElliotTimerAnalysis::beginIfDue(this.analysisSchedule, this.updateTimingStats,
-                this.marketContext.timeFrame, fromEntryTick, fromAuxiliaryMicroseconds,
-                fromDeferredWaves || fromAdvanceM1)) {
+    ElliotScheduledAnalysisResult executeScheduledAnalysis(ElliotAnalysisRequest &fromRequest) {
+        if (!fromRequest.beginIfDue(this.analysisSchedule, this.updateTimingStats, this.marketContext.timeFrame)) {
             return scheduledAnalysisSkipped;
         }
 
-        ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);
-        bool delayed = this.chartController != NULL && !fromDeferredWaves && !this.chartRedrawSchedule.isPending()
-            && this.updateTimingStats.getElapsedSinceTimer(fromEntryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
+        ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromRequest.deferredWaves);
+        bool delayed = this.chartController != NULL
+            && fromRequest.needsRecovery(this.chartRedrawSchedule, this.updateTimingStats);
         if (delayed) {
             this.chartController.setRecoveryDrawing(true);
         }
 
-        bool drawn = this.execute(fromSource, fromAnalysisDataReady);
+        bool drawn = this.execute(fromRequest.source, fromRequest.analysisDataReady);
         if (delayed) {
             this.chartController.setRecoveryDrawing(false);
         }

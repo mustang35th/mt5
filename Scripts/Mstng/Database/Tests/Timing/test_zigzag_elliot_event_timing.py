@@ -78,6 +78,32 @@ public class Api {
 
 
 class EventTimingTests(unittest.TestCase):
+    def test_detail_scope_closes_on_return_and_ignores_disabled_intervals(self):
+        scope = csharp_class(DIRECTORY / "Timing/ElliotUpdateDetailScope.mqh", "ElliotUpdateDetailScope")
+        scope = scope.replace(": Api", ": Api, IDisposable").replace("~ElliotUpdateDetailScope()", "public void Dispose()")
+        scope = scope.replace("ElliotUpdatePart", "int").replace("ElliotUpdateDetail::", "ElliotUpdateDetail.")
+        source = API + event_timing_fixture() + scope + r'''
+public class Fixture : Api {
+ void Prepare(bool enabled) {
+  using(var prepare=new ElliotUpdateDetailScope(detailAnalysisPrepare,enabled)){
+   clock+=25;
+   if(enabled)return;
+   clock+=100;
+  }
+ }
+ public string Run(){
+  clock=100;
+  ElliotUpdateDetail.begin();
+  Prepare(true);Prepare(false);Prepare(true);
+  ElliotUpdateDetail.stop();Prepare(true);
+  Check(ElliotUpdateDetail.read(detailAnalysisPrepare)==50,"early return and disabled scope");
+  Check(ElliotUpdateDetail.read(detailStrengthWait)==0,"unrelated phase");
+  return "PASS";
+ }
+}
+'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_activity_keeps_pre_recovery_snapshot_of_largest_gap(self):
         source = API + event_timing_fixture() + r'''
 public class Fixture : Api {

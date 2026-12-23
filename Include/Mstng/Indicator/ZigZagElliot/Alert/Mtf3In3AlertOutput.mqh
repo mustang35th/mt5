@@ -13,7 +13,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Alert\Save\Mtf3In3AlertDatabaseSession.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Alert\ZigZagElliotJudgmentResult.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetail.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -33,9 +33,8 @@ public:
             fromElliotAll, fromJudgment, fromLogger, fromMethod);
 
         if (fromDatabaseSaveAllowed) {
-            ulong alertSaveTick = ElliotUpdateDetail::start();
+            ElliotUpdateDetailScope timing(detailAlertSave);
             fromDatabaseSession.save(fromElliotAll, fromJudgment, fromProgress);
-            ElliotUpdateDetail::finish(detailAlertSave, alertSaveTick);
         }
 
         if (fromConfig.mtf3In3AlertCsvEnabled) {

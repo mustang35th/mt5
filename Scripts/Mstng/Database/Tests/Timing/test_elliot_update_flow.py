@@ -51,6 +51,21 @@ def update_methods():
         body = syntax(method(mapped, name)).replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
         methods += 'public static ElliotUpdateResult ' + name + '(' + args + '){' + body + '}\n'
     methods += '}\n'
+    bar_state = (ROOT / 'Include/Mstng/Indicator/ZigZagElliot/Analysis/ElliotAnalysisBarState.mqh').read_text(encoding='utf-8-sig')
+    prepare = syntax(method(bar_state, 'prepareStrength'))
+    resolve = syntax(method(bar_state.replace('ElliotUpdateResult resolveBar', 'int resolveBar'), 'resolveBar'))
+    resolve = resolve.replace('fromRequireRanks, decisionTime)', 'fromRequireRanks, ref decisionTime)')
+    methods += r'''
+ class ElliotAnalysisBarState {
+  public ElliotBarProcessingState bars=new ElliotBarProcessingState();
+  public DecisionTrace diagnostics=new DecisionTrace();
+  public Requirements gapRequirements=new Requirements();
+  public WaitState strengthWait=new WaitState();
+  public void reset(){''' + syntax(method(bar_state, 'reset')) + r'''}
+  public void prepareStrength(ElliotAnalysisUpdate fromUpdate){''' + prepare + r'''}
+  public ElliotUpdateResult resolveBar(ElliotAnalysisUpdate fromUpdate,bool fromRequireRanks){''' + resolve + r'''}
+ }
+'''
     methods += slow_operation_methods(source)
     bar_methods = new_bar_methods(source)
     bar_methods['execute'] = method(controller, 'execute')
@@ -93,8 +108,6 @@ def update_methods():
         mapped = source.replace('ElliotUpdateResult ' + name + '(', 'int ' + name + '(')
         raw = bar_methods[name] if name in bar_methods else method(mapped, name)
         body = syntax(raw).replace('ElliotAll *', 'ElliotAll ').replace('ENUM_CURRENCY_STRENGTH_WAIT_RESULT', 'int')
-        if name == 'processAnalyzedBar':
-            body = body.replace('requireRanks, decisionTime)', 'requireRanks, ref decisionTime)')
         if name == 'executeAnalysis':
             body = strength_batch_scope(body)
         if name in ('prepareAnalysisUpdate', 'analyzeAndDrawUpdate',
@@ -202,8 +215,8 @@ public class Alert : Api {
   events.Add("alert");return new ZigZagElliotAlertExecutionResult{correctionPending=pending};
  }
 }
-public class Requirements {public bool longMediumEnabled,mediumShortEnabled=true; public bool needsWait(){return Api.gap;}}
-public class WaitState : Api {public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}
+public class Requirements {public int resets; public void reset(){resets++;} public bool longMediumEnabled,mediumShortEnabled=true; public bool needsWait(){return Api.gap;}}
+public class WaitState : Api {public int resets; public void reset(){resets++;} public void prepare(bool gap,long start,long previous,CurrencyStrengthExecutionInfo info){events.Add("prepare");}
  public int evaluate(long bar,long m5,CurrencyStrengthExecutionInfo info,bool lm,bool ms){
   Check(!lm && ms,"requested periods forwarded");
   events.Add("defer");
@@ -602,12 +615,15 @@ public class Fixture : Api {
  const string timerUpdate="update",timerAnalysis="analysis",timerWaveDraw="draw";
  class TimerTrace { public string phases="";public void markTimer(string phase){phases+=phase+" ";} }
  TimerTrace eventTiming=new TimerTrace();
- MarketContext marketContext=new MarketContext();Requirements gapRequirements=new Requirements();Logger logger=new Logger();
+ MarketContext marketContext=new MarketContext();Logger logger=new Logger();
  Strength currencyStrengthController=new Strength();Analysis analysisController=new Analysis();
  Chart chartController=new Chart();Alert alertController=new Alert();Conversion liveJpyConversion=new Conversion();
- WaitState currencyStrengthWaitState=new WaitState();Schedule analysisSchedule=new Schedule();
- ElliotBarProcessingState barProcessingState=new ElliotBarProcessingState();bool timerMode=true;
+ Schedule analysisSchedule=new Schedule();
+ ElliotAnalysisBarState analysisState=new ElliotAnalysisBarState();
+ ElliotBarProcessingState barProcessingState {get{return analysisState.bars;}}
+ bool timerMode=true;
  class DecisionTrace {
+  public int resets; public void reset(){resets++;}
   public int calls;public long previous,current,started,decided;
   public string getExpiryText(long bar){return decided>0 && started==bar?"M1期限切れ（初回検知時）":"順位待機期限終了";}
   public void beginM1Analysis(long bar){started=bar;}
@@ -618,7 +634,7 @@ public class Fixture : Api {
    calls++;previous=prior;current=bar;
   }
  }
- DecisionTrace barDiagnostics=new DecisionTrace();
+ DecisionTrace barDiagnostics {get{return analysisState.diagnostics;}}
  const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
  DecisionTrace timingDiagnostics=new DecisionTrace();
  class Panel {public int comparisonInvalidations;}
@@ -774,7 +790,9 @@ public class Fixture : Api {
   }
   var expiredCase=new Fixture();expiredCase.RunCase(11);events.Clear();timeReads=0;expired=false;
   expiredCase.execute(analysisTimer,true);Check(!events.Contains("alert") && !events.Contains("defer"),"expired bar stays consumed");
-  expiredCase.barProcessingState.reset();
+  expiredCase.analysisState.reset();
+  Check(expiredCase.analysisState.gapRequirements.resets==1 && expiredCase.analysisState.strengthWait.resets==1
+    && expiredCase.analysisState.diagnostics.resets==1,"reset clears rank requirements, pending wait and diagnostics once");
   Check(expiredCase.barProcessingState.getLastProcessedTime()==0,"reset clears processed time");
   events.Clear();timeReads=0;expiredCase.execute(analysisTimer,true);Check(events.Contains("alert"),"same bar allowed after reset");
   var test=new Fixture();test.RunCase(5);events.Clear();timeReads=0;analysisOk=true;

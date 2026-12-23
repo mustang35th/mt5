@@ -21,7 +21,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelAutoReturn.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Panel\ZigZagElliotPanelInteraction.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetail.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetailScope.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
 #include <Mstng\Log\Logger.mqh>
 
@@ -205,13 +205,11 @@ public:
             return "";
         }
 
-        ulong markerRestoreTick = 0;
-        if (this.markerRestorePending) {
-            markerRestoreTick = ElliotUpdateDetail::start();
+        {
+            ElliotUpdateDetailScope timing(detailMarkerRestore, this.markerRestorePending);
+            this.m5ObservationDisplayController.update(fromViewChanged, this.markerRestorePending);
         }
 
-        this.m5ObservationDisplayController.update(fromViewChanged, this.markerRestorePending);
-        ElliotUpdateDetail::finish(detailMarkerRestore, markerRestoreTick);
         this.markerRestorePending = false;
 
         return this.m5ObservationDisplayController.completeUpdateTiming(GetMicrosecondCount(), GetTickCount64());

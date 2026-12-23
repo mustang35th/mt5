@@ -52,6 +52,48 @@ public class ChartViewApi : MqlApi {
 
 
 class ChartViewTests(unittest.TestCase):
+    def test_pair_rank_avoids_panel_only_if_it_fits_above_controls(self):
+        from Common.test_m5_observation_history_reader import ROOT, extracted_methods, run_csharp
+        path = ROOT / "Include/Mstng/Draw/Strength/PairRank/CurrencyStrengthRankLayout.mqh"
+        methods = extracted_methods(path.read_text(encoding='utf-8-sig'), (
+            'initialize', 'reserve', 'calculateYDistance', 'getColumnCenter', 'getRankTopOffset',
+            'getM5BarTimeTopOffset', 'getModeBadgeTopOffset', 'isValidRank',
+        ))
+        source = r'''
+using System;
+public class DrawZigZagElliotInfoLayout {
+ public static int getStrengthTop(){return 100;}
+ public static int getMinimumRightDistance(){return 12;}
+ public static int getWidth(){return 240;}
+}
+public class Fixture {
+ const int CORNER_RIGHT_UPPER=1,CHART_HEIGHT_IN_PIXELS=2,CHART_WIDTH_IN_PIXELS=3;
+ long chartId=0;
+ int height=800,corner,xDistance,yDistance,lastPositionXDistance,lastPositionYDistance;
+ int reservedLeft,reservedRight,reservedTop,reservedBottom,panelWidth,panelHeight,rankTopOffset,rankRowHeight;
+ bool positionsReady,reservedAreaEnabled;
+ int ChartGetInteger(long id,int prop,int window){return prop==CHART_HEIGHT_IN_PIXELS?height:1000;}
+ public string Run(){
+  initialize(2);calculateYDistance();
+  if(corner!=CORNER_RIGHT_UPPER || positionsReady || lastPositionXDistance!=0 || lastPositionYDistance!=0)
+   throw new Exception("initial position");
+  if(xDistance!=12 || yDistance!=100 || getColumnCenter(true)!=60 || getColumnCenter(false)!=180)
+   throw new Exception("initial layout");
+  reserve(800,20,900,350);calculateYDistance();
+  if(yDistance!=358)throw new Exception("overlap");
+  height=704;calculateYDistance();
+  if(yDistance!=100)throw new Exception("bottom control area");
+  height=705;calculateYDistance();
+  if(yDistance!=358)throw new Exception("exact fit");
+  reserve(0,20,748,350);calculateYDistance();
+  if(yDistance!=100)throw new Exception("side-by-side");
+  if(isValidRank(0)||!isValidRank(1)||!isValidRank(8)||isValidRank(9)||getRankTopOffset(8)!=202
+     ||getM5BarTimeTopOffset()!=224||getModeBadgeTopOffset()!=248)throw new Exception("rows");
+  return "PASS";
+ }
+''' + direct_view_reads(methods) + '}'
+        self.assertIn("PASS", run_csharp(source, "(New-Object Fixture).Run()"))
+
     def test_lazy_nested_reads_invalidation_and_retries(self):
         from Common.test_elliot_panel import API
         from Common.test_m5_observation_history_reader import run_csharp

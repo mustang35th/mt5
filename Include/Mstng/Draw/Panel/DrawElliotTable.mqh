@@ -7,170 +7,8 @@
 #ifndef MSTNG_DRAW_ELLIOT_TABLE_MQH
 #define MSTNG_DRAW_ELLIOT_TABLE_MQH
 
-#include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
-#include <Mstng\Draw\Cache\DrawTextFitCache.mqh>
-#include <Mstng\Draw\Panel\Table\ElliotTableColumnDefinition.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotTableCellRenderer.mqh>
 #include <Mstng\Draw\Panel\Table\ElliotTableFormatter.mqh>
-
-/**
- * 共通5列の配置を保持し、チャート表と保存パネルの文字サイズ・背景を指定する。
- * 列の横位置はoriginXからの相対位置で、追加列の間隔も呼び出し側から指定できる。
- */
-struct ElliotTableLayout {
-    /** 表の左端。 */
-    int originX;
-
-    /** 行または見出しの上端。 */
-    int originY;
-
-    /** 表示フォント。 */
-    string fontFace;
-
-    /** 共通5列の相対横位置。 */
-    int columnXs[5];
-
-    /** 共通5列の幅。 */
-    int columnWidths[5];
-
-    /** 共通5列の文字サイズ。 */
-    int columnFontSizes[5];
-
-    /** 時間足見出しの短縮表示。空文字なら従来の見出しを使う。 */
-    string timeFrameHeader;
-
-    /** 共通5列の文字の縦補正。 */
-    int columnYOffsets[5];
-
-    /** 共通5列の表示有無。 */
-    bool columnVisible[5];
-
-    /** セル固有の説明。空文字の場合は表示設定に従う。 */
-    string tooltips[5];
-
-    /** セル内の左右余白。 */
-    int paddingX;
-
-    /** セル内の上余白。 */
-    int paddingY;
-
-    /** 背景・区切りの高さ。 */
-    int rowHeight;
-
-    /** 行背景を表示する場合true。 */
-    bool showBackground;
-
-    /** 列間の縦区切りを表示する場合true。 */
-    bool showSeparators;
-
-    /** 列幅を超える文字を省略する場合true。 */
-    bool clipText;
-
-    /** Elliot列を10項目に分割して表示する場合true。 */
-    bool splitElliot;
-
-    /** 現在パネルのF/FEの隣に親F/FEを表示する場合true。 */
-    bool showParentWave;
-
-    /** 現在・保存パネルの値幅と価格の間にJPY換算を表示する場合true。 */
-    bool showJpyPips;
-
-    /** 取得済みレートで換算済みの表示値。 */
-    string jpyPipsText;
-
-    /** 保存時の換算率・取得元・時刻の説明。 */
-    string jpyPipsTooltip;
-
-    /** GMMAのTrend・Cross列を表示する場合true。 */
-    bool showGmma;
-
-    /** GMMA2列の相対横位置。 */
-    int gmmaColumnXs[2];
-
-    /** GMMA2列の幅。 */
-    int gmmaColumnWidths[2];
-
-    /** Elliot右隣の親波グループを表示する場合true。 */
-    bool showParentGroup;
-
-    /** 親波3列の相対横位置。 */
-    int parentColumnXs[3];
-
-    /** 親波3列の幅。 */
-    int parentColumnWidths[3];
-
-    /** 親区間の日時・価格・取得状態の説明。 */
-    string parentTooltip;
-
-    /** 見出し上段のグループ名領域の高さ。0は従来の一段見出し。 */
-    int groupHeaderHeight;
-
-    /** 行または見出しの背景色。 */
-    color backgroundColor;
-
-    /** 縦区切りの色。 */
-    color separatorColor;
-
-    /** 見出し文字の色。 */
-    color headerColor;
-
-    /** 背景・区切りのクリック優先度。 */
-    long backgroundZOrder;
-
-    /** セル文字のクリック優先度。 */
-    long textZOrder;
-
-    /** パネルが所有名を管理する場合の描画先。未指定時は従来の表として描画する。 */
-    DrawChartObjectRegistry *objects;
-
-    /**
-     * 背景なし・省略なしの5列表示で初期化する。
-     */
-    ElliotTableLayout() {
-        this.originX = 0;
-        this.originY = 0;
-        this.fontFace = "MS Gothic";
-        this.timeFrameHeader = "";
-        this.paddingX = 0;
-        this.paddingY = 0;
-        this.rowHeight = 26;
-        this.showBackground = false;
-        this.showSeparators = false;
-        this.clipText = false;
-        this.splitElliot = false;
-        this.showJpyPips = false;
-        this.showParentWave = false;
-        this.jpyPipsText = "—";
-        this.jpyPipsTooltip = "JPY換算：未記録";
-        this.showGmma = false;
-        this.showParentGroup = false;
-        this.parentTooltip = "";
-        this.groupHeaderHeight = 0;
-        this.backgroundColor = C'25,31,41';
-        this.separatorColor = C'51,61,77';
-        this.headerColor = clrWhite;
-        this.backgroundZOrder = 20;
-        this.textZOrder = 0;
-        this.objects = NULL;
-        for (int i = 0; i < 5; i++) {
-            this.columnXs[i] = 0;
-            this.columnWidths[i] = 0;
-            this.columnFontSizes[i] = 11;
-            this.columnYOffsets[i] = 0;
-            this.columnVisible[i] = true;
-            this.tooltips[i] = "";
-        }
-
-        for (int i = 0; i < 2; i++) {
-            this.gmmaColumnXs[i] = 0;
-            this.gmmaColumnWidths[i] = 0;
-        }
-
-        for (int i = 0; i < 3; i++) {
-            this.parentColumnXs[i] = 0;
-            this.parentColumnWidths[i] = 0;
-        }
-    }
-};
 
 /**
  * ライブ表と保存パネルの共通5列を、指定された配置と配色で描画する。
@@ -204,36 +42,10 @@ public:
      */
     static string fitText(const string fromText, const int fromWidth,
             const string fromFontFace, const int fromSize) {
-        static DrawTextFitCache cache;
-
-        return cache.fitText(fromText, fromWidth, fromFontFace, fromSize);
+        return ElliotTableCellRenderer::fitText(fromText, fromWidth, fromFontFace, fromSize);
     }
 
 private:
-    /**
-     * 所有レジストリがある場合は送信済みの整数設定を再利用する。
-     */
-    static bool setInteger(DrawChartObjectRegistry *fromObjects, const long fromChartId,
-            const string fromName, const ENUM_OBJECT_PROPERTY_INTEGER fromProperty, const long fromValue) {
-        if (fromObjects != NULL) {
-            return fromObjects.setInteger(fromName, fromProperty, fromValue);
-        }
-
-        return ObjectSetInteger(fromChartId, fromName, fromProperty, fromValue);
-    }
-
-    /**
-     * 所有レジストリがある場合は送信済みの文字列設定を再利用する。
-     */
-    static bool setString(DrawChartObjectRegistry *fromObjects, const long fromChartId,
-            const string fromName, const ENUM_OBJECT_PROPERTY_STRING fromProperty, const string fromValue) {
-        if (fromObjects != NULL) {
-            return fromObjects.setString(fromName, fromProperty, fromValue);
-        }
-
-        return ObjectSetString(fromChartId, fromName, fromProperty, fromValue);
-    }
-
     /**
      * 見出しとデータ行に共通の配置・オブジェクト生成を行う。
      */
@@ -271,7 +83,7 @@ private:
         bool showSeparators = fromLayout.showSeparators || groupHeight > 0;
         bool success = true;
         if (fromLayout.showBackground && right > 0) {
-            success = drawRectangle(fromChartId, fromPrefix + "Background", fromLayout.originX,
+            success = ElliotTableCellRenderer::drawRectangle(fromChartId, fromPrefix + "Background", fromLayout.originX,
                 fromLayout.originY, right, height, fromLayout.backgroundColor,
                 fromLayout.backgroundZOrder, fromLayout.objects, true);
         }
@@ -323,29 +135,13 @@ private:
                     tooltip = fromRow.subWaveWarningText + "\n" + tooltip;
                 }
             }
-            if (fromLayout.clipText) {
-                text = fitText(text, textWidth,
-                    fromLayout.fontFace, fromLayout.columnFontSizes[i]);
-            }
-
-            int textX = fromLayout.originX + fromLayout.columnXs[i] + fromLayout.paddingX;
-            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
-            if (fromHeader) {
-                textX = fromLayout.originX + fromLayout.columnXs[i] + fromLayout.columnWidths[i] / 2;
-                anchor = ANCHOR_UPPER;
-            }
-
-            bool drawn = drawLabel(fromChartId, fromPrefix + ElliotTableFormatter::columnKey(i),
-                text, textX,
-                fromLayout.originY + fromLayout.columnYOffsets[i] + fromLayout.paddingY + groupHeight / 2,
-                fromLayout.fontFace, fromLayout.columnFontSizes[i], textColor, tooltip,
-                fromLayout.textZOrder, fromLayout.objects, anchor);
+            bool drawn = ElliotTableCellRenderer::drawCell(fromChartId, fromPrefix + ElliotTableFormatter::columnKey(i),
+                fromLayout, fromHeader, text, textColor, tooltip, fromLayout.originX + fromLayout.columnXs[i], fromLayout.columnWidths[i],
+                fromLayout.columnYOffsets[i] + groupHeight / 2, fromLayout.columnFontSizes[i], textWidth);
             success = drawn && success;
             if (showSeparators && i != lastColumn) {
-                drawn = drawRectangle(fromChartId, fromPrefix + "Line" + IntegerToString(i),
-                    fromLayout.originX + fromLayout.columnXs[i] + fromLayout.columnWidths[i] - 1,
-                    fromLayout.originY, 1, height, fromLayout.separatorColor,
-                    fromLayout.backgroundZOrder, fromLayout.objects);
+                drawn = ElliotTableCellRenderer::drawSeparator(fromChartId, fromPrefix + "Line" + IntegerToString(i),
+                    fromLayout, fromLayout.originX + fromLayout.columnXs[i] + fromLayout.columnWidths[i], groupHeight, true);
                 success = drawn && success;
             }
         }
@@ -406,32 +202,13 @@ private:
                 fontSize = 9;
             }
 
-            if (fromLayout.clipText) {
-                text = fitText(text, width - 2 * fromLayout.paddingX, fromLayout.fontFace, fontSize);
-            }
-
-            int textX = positionX + fromLayout.paddingX;
-            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
-            if (fromHeader) {
-                textX = positionX + width / 2;
-                anchor = ANCHOR_UPPER;
-            }
-
-            bool drawn = drawLabel(fromChartId, fromPrefix + "Parent" + keys[i], text, textX,
-                fromLayout.originY + groupHeight + fromLayout.paddingY, fromLayout.fontFace,
-                fontSize, textColor, tooltip, fromLayout.textZOrder, fromLayout.objects, anchor);
+            bool drawn = ElliotTableCellRenderer::drawCell(fromChartId, fromPrefix + "Parent" + keys[i],
+                fromLayout, fromHeader, text, textColor, tooltip, positionX, width,
+                groupHeight, fontSize, width - 2 * fromLayout.paddingX);
             success = drawn && success;
             if (fromLayout.showSeparators || groupHeight > 0) {
-                int lineTop = fromLayout.originY + groupHeight;
-                int lineHeight = fromLayout.rowHeight;
-                if (i == 0) {
-                    lineTop = fromLayout.originY;
-                    lineHeight += groupHeight;
-                }
-
-                drawn = drawRectangle(fromChartId, fromPrefix + "ParentLine" + IntegerToString(i),
-                    positionX - 1, lineTop, 1, lineHeight, fromLayout.separatorColor,
-                    fromLayout.backgroundZOrder, fromLayout.objects);
+                drawn = ElliotTableCellRenderer::drawSeparator(fromChartId, fromPrefix + "ParentLine" + IntegerToString(i),
+                    fromLayout, positionX, groupHeight, i == 0);
                 success = drawn && success;
             }
         }
@@ -439,7 +216,7 @@ private:
         if (groupHeight > 0) {
             int width = fromLayout.parentColumnXs[2] + fromLayout.parentColumnWidths[2]
                 - fromLayout.parentColumnXs[0];
-            bool drawn = drawGroupHeader(fromChartId, fromPrefix + "GroupParent", "親波",
+            bool drawn = ElliotTableCellRenderer::drawGroupHeader(fromChartId, fromPrefix + "GroupParent", "親波",
                 fromLayout.originX + fromLayout.parentColumnXs[0], width, fromLayout);
             success = drawn && success;
         }
@@ -474,35 +251,13 @@ private:
                 textColor = ElliotTableFormatter::gmmaCellColor(fromRow, i, fromPalette);
             }
 
-            if (fromLayout.clipText) {
-                text = fitText(text, fromLayout.gmmaColumnWidths[i] - 2 * fromLayout.paddingX,
-                    fromLayout.fontFace, fromLayout.columnFontSizes[4]);
-            }
-
-            int positionX = fromLayout.originX + fromLayout.gmmaColumnXs[i];
-            int textX = positionX + fromLayout.paddingX;
-            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
-            if (fromHeader) {
-                textX = positionX + fromLayout.gmmaColumnWidths[i] / 2;
-                anchor = ANCHOR_UPPER;
-            }
-
-            bool drawn = drawLabel(fromChartId, fromPrefix + "Gmma" + names[i], text,
-                textX, fromLayout.originY + groupHeight + fromLayout.paddingY,
-                fromLayout.fontFace, fromLayout.columnFontSizes[4], textColor, tooltip,
-                fromLayout.textZOrder, fromLayout.objects, anchor);
+            bool drawn = ElliotTableCellRenderer::drawCell(fromChartId, fromPrefix + "Gmma" + names[i],
+                fromLayout, fromHeader, text, textColor, tooltip, fromLayout.originX + fromLayout.gmmaColumnXs[i], fromLayout.gmmaColumnWidths[i],
+                groupHeight, fromLayout.columnFontSizes[4], fromLayout.gmmaColumnWidths[i] - 2 * fromLayout.paddingX);
             success = drawn && success;
             if (showSeparators) {
-                int lineTop = fromLayout.originY;
-                int lineHeight = fromLayout.rowHeight + groupHeight;
-                if (i == 0) {
-                    lineTop += groupHeight;
-                    lineHeight = fromLayout.rowHeight;
-                }
-
-                drawn = drawRectangle(fromChartId, fromPrefix + "GmmaLine" + IntegerToString(i),
-                    positionX + fromLayout.gmmaColumnWidths[i] - 1, lineTop, 1, lineHeight,
-                    fromLayout.separatorColor, fromLayout.backgroundZOrder, fromLayout.objects);
+                drawn = ElliotTableCellRenderer::drawSeparator(fromChartId, fromPrefix + "GmmaLine" + IntegerToString(i),
+                    fromLayout, fromLayout.originX + fromLayout.gmmaColumnXs[i] + fromLayout.gmmaColumnWidths[i], groupHeight, i != 0);
                 success = drawn && success;
             }
         }
@@ -511,7 +266,7 @@ private:
             int left = MathMin(fromLayout.gmmaColumnXs[0], fromLayout.gmmaColumnXs[1]);
             int right = MathMax(fromLayout.gmmaColumnXs[0] + fromLayout.gmmaColumnWidths[0],
                 fromLayout.gmmaColumnXs[1] + fromLayout.gmmaColumnWidths[1]);
-            bool drawn = drawGroupHeader(fromChartId, fromPrefix + "GroupGmma", "GMMA",
+            bool drawn = ElliotTableCellRenderer::drawGroupHeader(fromChartId, fromPrefix + "GroupGmma", "GMMA",
                 fromLayout.originX + left, right - left, fromLayout);
             success = drawn && success;
         }
@@ -591,33 +346,19 @@ private:
                 }
             }
 
-            if (fromLayout.clipText) {
-                text = fitText(text, right - left - 2 * fromLayout.paddingX,
-                    fromLayout.fontFace, fromLayout.columnFontSizes[4]);
-            }
-
-            int textX = positionX + fromLayout.paddingX;
-            ENUM_ANCHOR_POINT anchor = ANCHOR_LEFT_UPPER;
-            if (fromHeader) {
-                textX = positionX + (right - left) / 2;
-                anchor = ANCHOR_UPPER;
-            }
-
-            bool drawn = drawLabel(fromChartId, key, text, textX,
-                fromLayout.originY + groupHeight + fromLayout.columnYOffsets[4] + fromLayout.paddingY,
-                fromLayout.fontFace, fromLayout.columnFontSizes[4], textColor, tooltip,
-                fromLayout.textZOrder, fromLayout.objects, anchor);
+            bool drawn = ElliotTableCellRenderer::drawCell(fromChartId, key,
+                fromLayout, fromHeader, text, textColor, tooltip, positionX, right - left,
+                groupHeight + fromLayout.columnYOffsets[4], fromLayout.columnFontSizes[4], right - left - 2 * fromLayout.paddingX);
             success = drawn && success;
             if (showSeparators && i < columnCount - 1) {
-                drawn = drawRectangle(fromChartId, fromPrefix + "ElliotLine" + IntegerToString(i),
-                    positionX + right - left - 1, fromLayout.originY + groupHeight, 1, fromLayout.rowHeight,
-                    fromLayout.separatorColor, fromLayout.backgroundZOrder, fromLayout.objects);
+                drawn = ElliotTableCellRenderer::drawSeparator(fromChartId, fromPrefix + "ElliotLine" + IntegerToString(i),
+                    fromLayout, positionX + right - left, groupHeight, false);
                 success = drawn && success;
             }
         }
 
         if (groupHeight > 0) {
-            bool drawn = drawGroupHeader(fromChartId, fromPrefix + "GroupElliot", "Elliot",
+            bool drawn = ElliotTableCellRenderer::drawGroupHeader(fromChartId, fromPrefix + "GroupElliot", "Elliot",
                 fromLayout.originX + fromLayout.columnXs[4], fromLayout.columnWidths[4], fromLayout);
             success = drawn && success;
         }
@@ -635,98 +376,6 @@ private:
         }
 
         return fromLayout.jpyPipsText;
-    }
-
-    /**
-     * グループ名を上段の中央に置き、その下だけを水平線で区切る。
-     */
-    static bool drawGroupHeader(const long fromChartId, const string fromName, const string fromText,
-            const int fromX, const int fromWidth, const ElliotTableLayout &fromLayout) {
-        string text = fitText(fromText, fromWidth - 2 * fromLayout.paddingX,
-            fromLayout.fontFace, fromLayout.columnFontSizes[4]);
-        bool drawn = drawLabel(fromChartId, fromName, text, fromX + fromWidth / 2,
-            fromLayout.originY + 1, fromLayout.fontFace, fromLayout.columnFontSizes[4],
-            fromLayout.headerColor, fromText, fromLayout.textZOrder, fromLayout.objects, ANCHOR_UPPER);
-        bool success = drawn;
-
-        drawn = drawRectangle(fromChartId, fromName + "Line", fromX,
-            fromLayout.originY + fromLayout.groupHeaderHeight - 1, fromWidth, 1,
-            fromLayout.separatorColor, fromLayout.backgroundZOrder, fromLayout.objects);
-
-        return drawn && success;
-    }
-
-    /**
-     * 所有するラベルを作成・更新する。
-     */
-    static bool drawLabel(const long fromChartId, const string fromName, const string fromText,
-            const int fromX, const int fromY, const string fromFontFace, const int fromSize,
-            const color fromColor, const string fromTooltip, const long fromZOrder,
-            DrawChartObjectRegistry *fromObjects = NULL, const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
-        if (StringLen(fromText) == 0) {
-            if (fromObjects != NULL) {
-                return true;
-            }
-
-            if (ObjectFind(fromChartId, fromName) >= 0) {
-                return ObjectDelete(fromChartId, fromName);
-            }
-
-            return true;
-        }
-
-        if (fromObjects != NULL) {
-            if (!fromObjects.ensure(fromName, OBJ_LABEL)) {
-                return false;
-            }
-        } else if (ObjectFind(fromChartId, fromName) < 0
-                && !ObjectCreate(fromChartId, fromName, OBJ_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        return setInteger(fromObjects, fromChartId, fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_ANCHOR, fromAnchor)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_XDISTANCE, fromX)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_YDISTANCE, fromY)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_COLOR, fromColor)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_FONTSIZE, fromSize)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BACK, false)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_SELECTABLE, false)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_HIDDEN, true)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_ZORDER, fromZOrder)
-            && setString(fromObjects, fromChartId, fromName, OBJPROP_FONT, fromFontFace)
-            && setString(fromObjects, fromChartId, fromName, OBJPROP_TEXT, fromText)
-            && setString(fromObjects, fromChartId, fromName, OBJPROP_TOOLTIP, fromTooltip);
-    }
-
-    /**
-     * セルの背景または縦区切りを作成・更新する。
-     */
-    static bool drawRectangle(const long fromChartId, const string fromName, const int fromX,
-            const int fromY, const int fromWidth, const int fromHeight, const color fromColor,
-            const long fromZOrder, DrawChartObjectRegistry *fromObjects = NULL, const bool fromManagedCheck = false) {
-        if (fromObjects != NULL) {
-            if (!fromObjects.ensure(fromName, OBJ_RECTANGLE_LABEL, fromManagedCheck)) {
-                return false;
-            }
-        } else if (ObjectFind(fromChartId, fromName) < 0
-                && !ObjectCreate(fromChartId, fromName, OBJ_RECTANGLE_LABEL, 0, 0, 0)) {
-            return false;
-        }
-
-        return setInteger(fromObjects, fromChartId, fromName, OBJPROP_CORNER, CORNER_LEFT_UPPER)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_XDISTANCE, fromX)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_YDISTANCE, fromY)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_XSIZE, fromWidth)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_YSIZE, fromHeight)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BGCOLOR, fromColor)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BORDER_TYPE, BORDER_FLAT)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_COLOR, clrSlateGray)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_BACK, false)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_SELECTABLE, false)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_HIDDEN, true)
-            && setInteger(fromObjects, fromChartId, fromName, OBJPROP_ZORDER, fromZOrder)
-            && setString(fromObjects, fromChartId, fromName, OBJPROP_TOOLTIP, "\n");
     }
 
     /**

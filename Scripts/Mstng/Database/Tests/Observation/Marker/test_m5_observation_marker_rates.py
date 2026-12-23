@@ -9,14 +9,14 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from Common.test_chart_view_cache import direct_view_reads
-from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, extracted_methods, method, run_csharp, marker_hit_fixture
+from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, observation_drawer_source, extracted_methods, method, run_csharp, marker_hit_fixture
 from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
 
 
 def marker_layout_source():
     """Extract rendering and positioning methods from their respective owners."""
     layout = DRAWER.with_name("M5ObservationMarkerLayout.mqh").read_text(encoding="utf-8-sig")
-    return DRAWER.read_text(encoding="utf-8-sig") + "\n" + layout
+    return observation_drawer_source() + "\n" + layout
 
 
 def position_cache_fixture():

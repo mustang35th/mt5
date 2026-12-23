@@ -236,6 +236,16 @@ public class Fixture {
         stats = (ROOT / "Include/Mstng/Common/UpdateTimingStats.mqh").read_text(encoding="utf-8-sig")
         decision = (DIRECTORY / "Analysis/ElliotBarDecision.mqh").read_text(encoding="utf-8-sig")
         timer = (DIRECTORY / "Schedule/ElliotTimerAnalysis.mqh").read_text(encoding="utf-8-sig")
+        request = (DIRECTORY / "Schedule/ElliotAnalysisRequest.mqh").read_text(encoding="utf-8-sig")
+        request = resolve_update_intervals(request[request.index("struct ElliotAnalysisRequest"):request.rindex("};") + 1])
+        request = request.replace("struct ElliotAnalysisRequest", "public class ElliotAnalysisRequest")
+        request = request.replace("ElliotAnalysisSource", "int").replace("ENUM_TIMEFRAMES", "int")
+        request = request.replace("UpdateTimingStats", "Stats").replace("ElliotBarProcessingState", "Controller")
+        request = request.replace("ElliotAnalysisController *", "Dependency ").replace("datetime ", "long ")
+        request = request.replace("iTime(", "fromBars.iTime(").replace("fromSchedule, this.advanceM1)", "fromSchedule, ref this.advanceM1)")
+        request = request.replace("const ", "").replace("private:", "").replace("&from", "from")
+        request = request.replace("NULL", "null").replace("::", ".")
+        request = re.sub(r"^    (?=(?:int|bool|void|ulong) )", "    public ", request, flags=re.M)
         timer_update = (DIRECTORY / "Schedule/ZigZagElliotTimerUpdateController.mqh").read_text(encoding="utf-8-sig")
         deferred = (DIRECTORY / "Schedule/ElliotDeferredWaveRedraw.mqh").read_text(encoding="utf-8-sig")
         batch += scoped_class_fixture(deferred.replace("ElliotAnalysisController *", "Dependency "),
@@ -377,6 +387,7 @@ public class Controller : Api {
   public static bool wouldMissM1Deadline(long fromBar,ulong fromDelayMs){
 ''' + method(decision, "wouldMissM1Deadline").replace("datetime ", "long ") + r'''}
  }
+ ''' + request + r'''
  static class ElliotTimerAnalysis {
   public static bool shouldCalculateFallback(long fromCurrentBarTime,ulong fromNow,ulong fromGap,
       int fromTimeFrame,ElliotAnalysisSchedule fromSchedule,ref bool advanceM1){
@@ -420,8 +431,9 @@ public class Controller : Api {
  public long currentBar;
  long iTime(string symbol,int frame,int shift){return currentBar;}
  public int executions,completions,redraws;
- Controller barProcessingState {get{return this;}}
- Controller barDiagnostics {get{return this;}}
+ Controller analysisState {get{return this;}}
+ Controller bars {get{return this;}}
+ Controller diagnostics {get{return this;}}
  public long processed,fallbackBar;public ulong fallbackGap;public int fallbackCalls;
  long getLastProcessedTime(){return processed;}
  public const int analysisTimer=0,analysisCalculateFallback=1,analysisTester=2;
@@ -499,7 +511,7 @@ public class Controller : Api {
             ("flushTimerDiagnostics", "void flushTimerDiagnostics(ulong fromEndTick)"),
             ("updateTimerAuxiliary", "ulong updateTimerAuxiliary(ulong fromEntryTick,bool fromDeferAuxiliary)"),
             ("tryCalculateFallback", "bool tryCalculateFallback(long fromCurrentBarTime,bool fromAnalysisDataReady)"),
-            ("executeScheduledAnalysis", "int executeScheduledAnalysis(int fromSource,ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves,bool fromAnalysisDataReady,bool fromAdvanceM1=false)"),
+            ("executeScheduledAnalysis", "int executeScheduledAnalysis(ElliotAnalysisRequest fromRequest)"),
             ("executeTimerAnalysisIfDue", "bool executeTimerAnalysisIfDue(ulong fromEntryTick,ulong fromAuxiliaryMicroseconds,bool fromDeferredWaves)"),
             ("updateSavedDisplays", "void updateSavedDisplays(bool fromViewChanged=false)"),
             ("startSlowOperation", "ulong startSlowOperation()"),
@@ -546,12 +558,11 @@ public class Controller : Api {
             body = body.replace("this.timerManager.isBatchingEnabled()", "this.chartChangeBatchingEnabled")
             if name in ("processChartChange", "completeRedraw", "executeScheduledAnalysis"):
                 body = body.replace("ZigZagElliotChartEventController.", "this.")
-            if name == "tryCalculateFallback":
-                body = body.replace("this.analysisSchedule, advanceM1)", "this.analysisSchedule, ref advanceM1)")
+            body = body.replace("ElliotAnalysisRequest request;", "var request=new ElliotAnalysisRequest();")
             if name == "executeScheduledAnalysis":
                 body = resolve_update_intervals(body)
-                body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromDeferredWaves);",
-                                    "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromDeferredWaves)) {") + "}"
+                body = body.replace("ElliotDeferredWaveRedraw waveRedraw(this.analysisController, fromRequest.deferredWaves);",
+                                    "using(var waveRedraw=new ElliotDeferredWaveRedraw(this.analysisController, fromRequest.deferredWaves)) {") + "}"
             if name == "onCalculate":
                 body = body.replace("checkWarmup(isAnalysisDataReady)", "checkWarmup(ref isAnalysisDataReady)")
             if name in ("executeTimerUpdate", "onCalculate"):
@@ -744,6 +755,14 @@ public class Fixture : Api {
   Check(boundary.executions==1,"M5 analysis due but timer gap one millisecond short");
   now=22000;boundary.onCalculate(101,101,600);
   Check(boundary.executions==2 && boundary.fallbackGap==5000,"M5 fallback at gap boundary");
+  var request=new Controller.ElliotAnalysisRequest();
+  Check(request.prepareFallback(600,true,5,boundary,boundary.analysisSchedule,boundary.updateTimingStats)
+    && request.source==Controller.analysisCalculateFallback && request.gap==5000 && request.analysisDataReady
+    && !request.advanceM1 && !request.deferredWaves,"fallback keeps warmup and elapsed time");
+  request.prepareTimer(now,22,true);
+  Check(request.source==Controller.analysisTimer && request.gap==0 && !request.analysisDataReady
+    && request.deferredWaves && !request.needsRecovery(boundary.chartRedrawSchedule,boundary.updateTimingStats),
+    "timer request discards fallback state and defers wave recovery");
   now=300;boundary.onCalculate(102,101,900);
   Check(boundary.executions==2,"clock reversal does not bypass timer delay");
   var tester=new Controller();tester.timerMode=false;tester.historyReadiness.warming=true;

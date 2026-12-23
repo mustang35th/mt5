@@ -197,8 +197,15 @@ def record_search_fixture():
             + extracted_methods(source, ("findRecordIndex",)) + "}\n")
 
 
+def observation_drawer_source():
+    """Combine presenter and chart callbacks for the shared panel fixture."""
+    presenter = DRAWER.with_name("M5ObservationPanelPresenter.mqh").read_text(encoding="utf-8-sig")
+    drawer = DRAWER.read_text(encoding="utf-8-sig").replace("this.presenter.", "this.")
+    return presenter.replace("hasPanel() const", "hasPanel()") + "\n" + drawer
+
+
 def saved_panel_cache_fixture(data_type="ElliotPanelData"):
-    forwarding = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
+    forwarding = extracted_methods(observation_drawer_source(), (
         "prepareSavedPanelData", "invalidateSavedPanel",
     )).replace("ENUM_TIMEFRAMES", "int")
     source = DRAWER.with_name("M5ObservationPanelCache.mqh").read_text(encoding="utf-8-sig")
@@ -485,6 +492,16 @@ def registry_fixture(base="MqlApi"):
     settings = (ROOT / "Include/Mstng/Draw/Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
     return state + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\npublic class DrawChartObjectRegistry : " + base + " {\n" + body + helpers + "\n}\n"
+
+
+def table_renderer_source():
+    """Combine renderer methods for the chart stub while retaining the real placement logic."""
+    panel = ROOT / "Include/Mstng/Draw/Panel"
+    table = (panel / "DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
+    layout = (panel / "Table/ElliotTableLayout.mqh").read_text(encoding="utf-8-sig")
+    renderer = (panel / "Table/ElliotTableCellRenderer.mqh").read_text(encoding="utf-8-sig")
+    table = re.sub(r"    static string fitText\([^}]+\}", "", table)
+    return layout + renderer + table.replace("ElliotTableCellRenderer::", "")
 
 
 def table_layout_fixture(source):
@@ -1571,8 +1588,8 @@ public class NavigationFixture {
         return "PASS "+checks+" navigation assertions";
     }
 '''
-        methods = extracted_methods(DRAWER.read_text(encoding="utf-8-sig"), (
-            "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName",
+        methods = extracted_methods(observation_drawer_source(), (
+            "hasPanel", "navigationTarget", "findAdjacentRecordIndex", "findAdjacentRecordIndexes", "navigatePanel", "onObjectClick", "markerName",
         ))
         adapted += record_search_fixture() + methods.replace("NULL", "null") + hour_cache_fixture() + "\n}"
         output = run_csharp(adapted, "(New-Object NavigationFixture).Run()\n")
@@ -1581,7 +1598,7 @@ public class NavigationFixture {
 
 class SharedElliotTableTests(unittest.TestCase):
     def test_shared_renderer_preserves_layout_names_clipping_and_custom_tooltips(self):
-        renderer = (ROOT / "Include/Mstng/Draw/Panel/DrawElliotTable.mqh").read_text(encoding="utf-8-sig")
+        renderer = table_renderer_source()
         adapted = "using System;using System.Globalization;using System.Collections.Generic;\n"
         adapted += table_fixture() + table_layout_fixture(renderer) + r'''
 public class DrawElliotTable {

@@ -7,8 +7,7 @@
 #ifndef MSTNG_M5_OBSERVATION_READ_STATE_MQH
 #define MSTNG_M5_OBSERVATION_READ_STATE_MQH
 
-#include <Mstng\Indicator\ZigZagElliot\Observation\M5BarTime.mqh>
-#include <Mstng\Indicator\ZigZagElliot\Observation\Update\M5ObservationRefreshInterval.mqh>
+#include <Mstng\Indicator\ZigZagElliot\Observation\Read\M5ObservationReusePolicy.mqh>
 
 /**
  * 保存M5観測の読込対象・試行時刻・正常反映済みDB情報を保持する。
@@ -20,31 +19,31 @@ public:
      * 未接続・未取得の状態で初期化する。
      */
     M5ObservationReadState() {
-        this.connected = false;
-        this.resolvedRunId = 0;
-        this.loadedStart = 0;
-        this.loadedEnd = 0;
-        this.lastKnownTime = 0;
+        this.reuse.connected = false;
+        this.reuse.resolvedRunId = 0;
+        this.reuse.loadedStart = 0;
+        this.reuse.loadedEnd = 0;
+        this.reuse.lastKnownTime = 0;
         this.lastChartBarTime = 0;
         this.lastAttemptTick = 0;
         this.lastCheckTick = 0;
-        this.observationDataVersion = 0;
-        this.observationMaxId = 0;
-        this.lastObservationFullRefreshTick = 0;
-        this.rangeReusable = false;
-        this.fullSnapshotM5 = -1;
+        this.reuse.observationDataVersion = 0;
+        this.reuse.observationMaxId = 0;
+        this.reuse.lastObservationFullRefreshTick = 0;
+        this.reuse.rangeReusable = false;
+        this.reuse.fullSnapshotM5 = -1;
         this.lastCorrectionCheckTick = 0;
     }
 
     /**
      * DB接続の結果を記録する。接続の開閉は呼出側が行う。
      */
-    void setConnected(const bool fromConnected) { this.connected = fromConnected; }
+    void setConnected(const bool fromConnected) { this.reuse.connected = fromConnected; }
 
     /**
      * 指定Runへの初期化、または読込で解決したRunを記録する。
      */
-    void setRunId(const long fromRunId) { this.resolvedRunId = fromRunId; }
+    void setRunId(const long fromRunId) { this.reuse.resolvedRunId = fromRunId; }
 
     /**
      * 可視範囲の確認時刻を記録する。
@@ -55,8 +54,8 @@ public:
      * 履歴準備待ちの範囲を解除し、次のイベントで範囲変更を検出できるようにする。
      */
     void resetRange() {
-        this.loadedStart = 0;
-        this.loadedEnd = 0;
+        this.reuse.loadedStart = 0;
+        this.reuse.loadedEnd = 0;
     }
 
     /**
@@ -66,18 +65,18 @@ public:
             const datetime fromKnownTime, const datetime fromStart, const datetime fromEnd) {
         this.lastAttemptTick = fromNowTick;
         this.lastChartBarTime = fromChartBarTime;
-        this.lastKnownTime = fromKnownTime;
-        this.loadedStart = fromStart;
-        this.loadedEnd = fromEnd;
+        this.reuse.lastKnownTime = fromKnownTime;
+        this.reuse.loadedStart = fromStart;
+        this.reuse.loadedEnd = fromEnd;
     }
 
     /**
      * 接続変更・読込失敗時に差分再利用を解除する。試行時刻と全範囲照合時刻は保持する。
      */
     void invalidate() {
-        this.rangeReusable = false;
-        this.observationDataVersion = 0;
-        this.observationMaxId = 0;
+        this.reuse.rangeReusable = false;
+        this.reuse.observationDataVersion = 0;
+        this.reuse.observationMaxId = 0;
     }
 
     /**
@@ -87,7 +86,7 @@ public:
     void acceptSnapshot(const long fromRunId, const long fromDataVersion, const long fromMaxId,
             const datetime fromReadStart, const datetime fromStart, const ulong fromNowTick,
             const bool fromReusedRange) {
-        this.resolvedRunId = fromRunId;
+        this.reuse.resolvedRunId = fromRunId;
         this.accept(fromDataVersion, fromMaxId, fromReadStart, fromStart, fromNowTick, fromReusedRange);
     }
 
@@ -97,29 +96,29 @@ public:
      */
     void accept(const long fromDataVersion, const long fromMaxId, const datetime fromReadStart,
             const datetime fromStart, const ulong fromNowTick, const bool fromReusedRange = false) {
-        this.observationDataVersion = fromDataVersion;
-        this.observationMaxId = fromMaxId;
+        this.reuse.observationDataVersion = fromDataVersion;
+        this.reuse.observationMaxId = fromMaxId;
         if (fromReusedRange) {
             // スクロールの再照合は60秒。更新番号を再確認した定期読込は元の照合期限を維持する。
-            if (fromNowTick >= this.lastObservationFullRefreshTick
-                    && fromNowTick - this.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
-                this.fullSnapshotM5 = M5BarTime::getSlot(this.lastKnownTime);
+            if (fromNowTick >= this.reuse.lastObservationFullRefreshTick
+                    && fromNowTick - this.reuse.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
+                this.reuse.fullSnapshotM5 = M5BarTime::getSlot(this.reuse.lastKnownTime);
             } else {
-                this.fullSnapshotM5 = -1;
+                this.reuse.fullSnapshotM5 = -1;
             }
             this.lastCorrectionCheckTick = fromNowTick;
 
             return;
         }
 
-        this.rangeReusable = fromReadStart == fromStart;
-        if (this.rangeReusable) {
-            this.lastObservationFullRefreshTick = fromNowTick;
-            this.fullSnapshotM5 = M5BarTime::getSlot(this.lastKnownTime);
+        this.reuse.rangeReusable = fromReadStart == fromStart;
+        if (this.reuse.rangeReusable) {
+            this.reuse.lastObservationFullRefreshTick = fromNowTick;
+            this.reuse.fullSnapshotM5 = M5BarTime::getSlot(this.reuse.lastKnownTime);
             this.lastCorrectionCheckTick = fromNowTick;
         } else {
             // 差分対象より前の修正・削除を拾うため、次の全範囲照合を延長しない。
-            this.fullSnapshotM5 = -1;
+            this.reuse.fullSnapshotM5 = -1;
         }
     }
 
@@ -127,14 +126,7 @@ public:
      * 操作時に再利用できる過去区間の終端を返す。通常の末尾差分後は過去の修正を見落とさないよう全件読む。
      */
     datetime getReusableEnd(const ulong fromNowTick) {
-        if (!this.rangeReusable || this.observationDataVersion <= 0 || !this.canReuseSnapshot(fromNowTick)) {
-            return 0;
-        }
-
-        // 直前と形成中のM5は保存時刻の進行に備えて再取得する。
-        datetime tailStart = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
-
-        return (datetime)MathMin(this.loadedEnd, tailStart);
+        return this.reuse.getReusableEnd(fromNowTick);
     }
 
     /**
@@ -142,22 +134,7 @@ public:
      * 読込前とDB内で更新番号が一致し、Run・最大ID・署名・表示足の連続性も一致した場合だけ採用する。
      */
     datetime getStablePrefixEnd(const ulong fromNowTick, const datetime fromKnownTime) {
-        if (!this.rangeReusable || !this.connected || this.resolvedRunId <= 0 || this.observationMaxId <= 0
-                || this.observationDataVersion <= 0 || this.lastObservationFullRefreshTick == 0
-                || fromNowTick < this.lastObservationFullRefreshTick || this.lastKnownTime <= 0
-                || this.fullSnapshotM5 != M5BarTime::getSlot(this.lastKnownTime)
-                || M5BarTime::getSlot(fromKnownTime) <= this.fullSnapshotM5) {
-            return 0;
-        }
-
-        ulong age = fromNowTick - this.lastObservationFullRefreshTick;
-        if (age < M5_OBSERVATION_FULL_REFRESH_MS || age >= M5_OBSERVATION_UNCHANGED_REFRESH_MS) {
-            return 0;
-        }
-
-        datetime tail = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
-
-        return (datetime)MathMin(this.loadedEnd, tail);
+        return this.reuse.getStablePrefixEnd(fromNowTick, fromKnownTime);
     }
 
     /**
@@ -166,18 +143,7 @@ public:
      */
     datetime getIncrementalStart(const ulong fromNowTick, const datetime fromStart,
             const datetime fromEnd, const bool fromInvalidated, const bool fromTester, const int fromRecordCount) {
-        if (fromTester || fromInvalidated || fromRecordCount == 0 || !this.canReuseSnapshot(fromNowTick)
-                || fromStart < this.loadedStart || fromStart >= this.loadedEnd || fromEnd < this.loadedEnd) {
-            return 0;
-        }
-
-        datetime tailStart = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
-        tailStart = (datetime)MathMin(tailStart, M5BarTime::getPreviousBarTime(this.loadedEnd));
-        if (tailStart <= fromStart || tailStart >= fromEnd) {
-            return 0;
-        }
-
-        return tailStart;
+        return this.reuse.getIncrementalStart(fromNowTick, fromStart, fromEnd, fromInvalidated, fromTester, fromRecordCount);
     }
 
     /**
@@ -185,16 +151,7 @@ public:
      */
     bool canReuseObservations(const ulong fromNowTick, const long fromDataVersion,
             const bool fromInvalidated, const bool fromTester) {
-        ulong interval = M5_OBSERVATION_FULL_REFRESH_MS;
-        if (this.lastKnownTime > 0 && this.fullSnapshotM5 == M5BarTime::getSlot(this.lastKnownTime)) {
-            interval = M5_OBSERVATION_UNCHANGED_REFRESH_MS;
-        }
-
-        return !fromTester && !fromInvalidated && this.connected
-            && fromDataVersion > 0 && fromDataVersion == this.observationDataVersion
-            && this.lastObservationFullRefreshTick > 0
-            && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < interval;
+        return this.reuse.canReuseObservations(fromNowTick, fromDataVersion, fromInvalidated, fromTester);
     }
 
     /**
@@ -214,27 +171,27 @@ public:
     /**
      * DB接続が有効な場合true。
      */
-    bool getConnected() { return this.connected; }
+    bool getConnected() { return this.reuse.connected; }
 
     /**
      * 最後の読込で解決した一つのRun ID。
      */
-    long getResolvedRunId() { return this.resolvedRunId; }
+    long getResolvedRunId() { return this.reuse.resolvedRunId; }
 
     /**
      * 最後の読込開始時刻。
      */
-    datetime getLoadedStart() { return this.loadedStart; }
+    datetime getLoadedStart() { return this.reuse.loadedStart; }
 
     /**
      * 最後の読込終了時刻。含まない。
      */
-    datetime getLoadedEnd() { return this.loadedEnd; }
+    datetime getLoadedEnd() { return this.reuse.loadedEnd; }
 
     /**
      * 最後の取得時点で知り得た市場時刻。
      */
-    datetime getLastKnownTime() { return this.lastKnownTime; }
+    datetime getLastKnownTime() { return this.reuse.lastKnownTime; }
 
     /**
      * 最後に確認した表示時間足の現在バー。
@@ -254,33 +211,29 @@ public:
     /**
      * 同じ読取接続で正常取得した保存観測の更新番号。0は再利用不可。
      */
-    long getObservationDataVersion() { return this.observationDataVersion; }
+    long getObservationDataVersion() { return this.reuse.observationDataVersion; }
 
     /**
      * 正常読込Snapshotの観測ID上限。接続変更・失敗時は0へ戻す。
      */
-    long getObservationMaxId() { return this.observationMaxId; }
+    long getObservationMaxId() { return this.reuse.observationMaxId; }
 
     /**
      * 保存観測を全範囲取得した単調時計。
      */
-    ulong getLastObservationFullRefreshTick() { return this.lastObservationFullRefreshTick; }
+    ulong getLastObservationFullRefreshTick() { return this.reuse.lastObservationFullRefreshTick; }
+
+    /**
+     * 読込結果を確定する前に、前回の状態から全範囲を取得した理由を判定する。
+     */
+    string fullReadReason(const long fromVersion, const long fromRunId, const long fromMaxId,
+            const bool fromDelta, const bool fromRangeChanged) {
+        return this.reuse.fullReadReason(fromVersion, fromRunId, fromMaxId, fromDelta, fromRangeChanged);
+    }
 
 private:
-    /** DB接続が有効な場合true。 */
-    bool connected;
-
-    /** 最後の読込で解決した一つのRun ID。 */
-    long resolvedRunId;
-
-    /** 最後の読込開始時刻。 */
-    datetime loadedStart;
-
-    /** 最後の読込終了時刻。含まない。 */
-    datetime loadedEnd;
-
-    /** 最後の取得時点で知り得た市場時刻。 */
-    datetime lastKnownTime;
+    /** 前回の観測範囲と再利用の判定条件。 */
+    M5ObservationReusePolicy reuse;
 
     /** 最後に確認した表示時間足の現在バー。 */
     datetime lastChartBarTime;
@@ -291,33 +244,8 @@ private:
     /** 可視範囲を最後に確認した単調時計。 */
     ulong lastCheckTick;
 
-    /** 同じ読取接続で正常取得した保存観測の更新番号。0は再利用不可。 */
-    long observationDataVersion;
-
-    /** 正常読込Snapshotの観測ID上限。接続変更・失敗時は0へ戻す。 */
-    long observationMaxId;
-
-    /** 保存観測を全範囲取得した単調時計。 */
-    ulong lastObservationFullRefreshTick;
-
-    /** 全範囲取得後に通常の末尾差分を挟んでいない場合true。 */
-    bool rangeReusable;
-
-    /** 全範囲照合または更新番号の再確認で内容を確認したM5枠。通常の末尾差分後は無効。 */
-    long fullSnapshotM5;
-
     /** 補正マーカーを全範囲で確認した単調時計。 */
     ulong lastCorrectionCheckTick;
-
-    /**
-     * 範囲再利用と末尾差分に共通する接続・確定Run・観測ID・全範囲照合期限を確認する。
-     * 同一範囲で更新番号に変化がない場合の延長判定は含めない。
-     */
-    bool canReuseSnapshot(const ulong fromNowTick) {
-        return this.connected && this.resolvedRunId > 0 && this.observationMaxId > 0
-            && this.lastObservationFullRefreshTick > 0 && fromNowTick >= this.lastObservationFullRefreshTick
-            && fromNowTick - this.lastObservationFullRefreshTick < M5_OBSERVATION_FULL_REFRESH_MS;
-    }
 };
 
 #endif // MSTNG_M5_OBSERVATION_READ_STATE_MQH
