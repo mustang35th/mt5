@@ -141,6 +141,9 @@ public:
     /** 表の文字サイズ。 */
     int tableFontSize;
 
+    /** 通常版で680pxの波動一覧を使用する。 */
+    bool compact;
+
     /** Elliot欄を項目別表示する場合true。 */
     bool splitElliot;
 
@@ -150,10 +153,14 @@ public:
      * @return パネルの最小幅・高さを確保できる場合true。
      */
     bool setChartSize(const int fromWidth, const int fromHeight, const int fromTop = 12,
-            const int fromLeft = 12) {
+            const int fromLeft = 12, const bool fromCompact = false) {
         this.panelLeft = MathMax(12, fromLeft);
         this.panelTop = MathMax(12, fromTop);
+        this.compact = fromCompact;
         this.panelWidth = MathMin(1044, fromWidth - this.panelLeft - 12);
+        if (this.compact) {
+            this.panelWidth = MathMin(680, this.panelWidth);
+        }
         this.availableHeight = fromHeight - this.panelTop - 12;
 
         return this.panelWidth >= 160 && this.availableHeight >= 80;
@@ -183,7 +190,7 @@ public:
         }
 
         ElliotPanelLayout sideLayout;
-        if (!sideLayout.setChartSize(fromChartWidth, fromChartHeight, fromLayout.panelTop, fromFallbackLeft)) {
+        if (!sideLayout.setChartSize(fromChartWidth, fromChartHeight, fromLayout.panelTop, fromFallbackLeft, fromLayout.compact)) {
             return;
         }
 
@@ -454,13 +461,21 @@ private:
      * 時間足32px・売買48pxとし、値動きを除いたGMMA・Elliotの列幅を決定する。
      */
     void calculateTable() {
-        this.splitElliot = this.panelWidth >= 1044;
+        this.splitElliot = this.compact || this.panelWidth >= 1044;
         this.tableFontSize = 11;
         if (this.rowHeight < 24) {
             this.tableFontSize = 10;
         }
 
         int widths[] = {32, 48, 44, 0, this.panelWidth - 476};
+        int parentWidths[] = {56, 88, 72};
+        if (this.compact) {
+            // 親F/FEを省き、親波の値幅と最新点の3列に幅を振り分ける。
+            parentWidths[1] = 0;
+            parentWidths[2] = 82;
+            widths[4] = this.contentWidth - 236 - parentWidths[0] - parentWidths[2];
+        }
+
         int positionX = 0;
         for (int i = 0; i < 5; i++) {
             if (i == 4) {
@@ -477,7 +492,6 @@ private:
         this.gmmaColumnXs[1] = this.gmmaColumnXs[0] + this.gmmaColumnWidths[0];
         this.gmmaColumnWidths[1] = 56;
 
-        int parentWidths[] = {56, 88, 72};
         for (int i = 0; i < 3; i++) {
             this.parentColumnXs[i] = positionX;
             this.parentColumnWidths[i] = parentWidths[i];

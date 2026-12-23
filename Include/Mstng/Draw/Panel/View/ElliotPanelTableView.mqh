@@ -66,6 +66,7 @@ private:
         fromTable.showBackground = true;
         fromTable.showSeparators = false;
         fromTable.clipText = true;
+        fromTable.compactWave = fromLayout.compact;
         fromTable.splitElliot = fromLayout.splitElliot;
         fromTable.columnVisible[3] = false;
         fromTable.timeFrameHeader = "時間";

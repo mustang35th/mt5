@@ -17,6 +17,7 @@
 #include <Mstng\Indicator\ZigZagElliot\Strength\CurrencyStrengthPairRankController.mqh>
 #include <Mstng\Indicator\ZigZagElliot\Tester\ZigZagElliotTesterProgress.mqh>
 #include <Mstng\Indicator\ZigZagElliot\ZigZagElliotConfig.mqh>
+#include <Mstng\Util\Util.mqh>
 
 /**
  * 通常版のコントローラーと共有パネルを生成し、初期化途中のリソースも依存順に解放する。
@@ -90,7 +91,18 @@ public:
         fromPanel = new DrawElliotPanel(0,
             ElliotPanelObjectName::createPrefix((long)GetMicrosecondCount()));
 
-        return fromPanel != NULL;
+        if (fromPanel == NULL) {
+            return false;
+        }
+
+        string widthKey = "";
+        if (!Util::isStrategyTester()) {
+            widthKey = "Mstng.ZigZagElliot.Wide." + IntegerToString(ChartID());
+        }
+
+        fromPanel.enableWidthSwitch(widthKey);
+
+        return true;
     }
 
     /**

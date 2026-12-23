@@ -63,7 +63,10 @@ struct ElliotTableLayout {
     /** 列幅を超える文字を省略する場合true。 */
     bool clipText;
 
-    /** Elliot列を10項目に分割して表示する場合true。 */
+    /** コンパクト幅で波動・F/FE・pipsの3列にまとめる場合true。 */
+    bool compactWave;
+
+    /** Elliot列を項目ごとに分割して表示する場合true。 */
     bool splitElliot;
 
     /** 現在パネルのF/FEの隣に親F/FEを表示する場合true。 */
@@ -134,6 +137,7 @@ struct ElliotTableLayout {
         this.showBackground = false;
         this.showSeparators = false;
         this.clipText = false;
+        this.compactWave = false;
         this.splitElliot = false;
         this.showJpyPips = false;
         this.showParentWave = false;

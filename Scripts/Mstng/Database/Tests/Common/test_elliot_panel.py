@@ -189,6 +189,11 @@ def panel_layout_fixture():
 
 API = r'''
 public class MqlApi {
+    static System.Collections.Generic.Dictionary<string,double> widths=new System.Collections.Generic.Dictionary<string,double>();
+    public static bool GlobalVariableCheck(string key){return widths.ContainsKey(key);}
+    public static double GlobalVariableGet(string key){return widths[key];}
+    public static bool GlobalVariableTemp(string key){widths.Add(key,0);return true;}
+    public static void GlobalVariableSet(string key,double value){widths[key]=value;}
     public const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=16385,
         PERIOD_H4=16388,PERIOD_D1=16408,PERIOD_W1=32769,PERIOD_MN1=49153;
     public const int clrOrange=14,MQL_PROGRAM_NAME=1;
@@ -750,6 +755,56 @@ class ElliotPanelViewTests(unittest.TestCase):
         return "PASS";
     }
 }'''
+        self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
+
+    def test_compact_toggle_preserves_selection_and_chart_preference(self):
+        source = self.panel_source() + PANEL_SETUP + r"""
+    public static string Run() {
+        Width=1400;Height=1200;
+        DrawElliotPanel panel=new DrawElliotPanel(0,"Panel-");
+        panel.enableWidthSwitch("chart1");
+        var live=Data("USDJPY");
+        live.frames[4].row.subWave="iii";live.frames[4].row.isAdded=1;
+        live.frames[4].row.isConfirmed=0;live.frames[4].jpyPipsText="42.2p";
+        live.h1RangeRemainingText="残り23.0p";
+        panel.updateLive(live);
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==680 && Text("Panel-Width")=="通常幅","initial width");
+        Check(Text("Panel-Row16385-ElliotMainWave")=="▼3.iii△★","flags and subwave");
+        Check(Objects["Panel-Row16385-ElliotMainWave"].texts[OBJPROP_TOOLTIP].Contains("159.234"),"point price");
+        Check(Objects["Panel-Row16385-ElliotPips"].texts[OBJPROP_TOOLTIP].Contains("42.2"),"JPY tooltip");
+        Check(!Objects.ContainsKey("Panel-Row16385-ElliotPrice") && !Objects.ContainsKey("Panel-Row16385-ParentFibonacci"),"no stale columns");
+        Check(Objects.ContainsKey("Panel-Row16385-ParentPips") && Objects.ContainsKey("Panel-Row16385-ParentWave"),"parent");
+        Check(!Objects.ContainsKey("Panel-StatisticsMainHeader1") && !Objects.ContainsKey("Panel-StatisticsSubHeader3"),"compact statistics");
+        Check(Objects["Panel-StatisticsMainRow0Cell5"].texts[OBJPROP_TOOLTIP].Contains("平均"),"average tooltip");
+        Check(Text("Panel-StatisticsMainRow0Cell2")=="165.2" && Text("Panel-StatisticsMainRow0Cell5")=="368.1","percentiles");
+        panel.onObjectClick("Panel-StatisticsToggle");
+        Check(Text("Panel-StatisticsRemaining3").Contains("残り23.0p"),"remaining visible while collapsed");
+        panel.onObjectClick("Panel-StatisticsToggle");
+        panel.onObjectClick("Panel-Row16385-ElliotMainWave");
+        panel.onObjectClick("Panel-Width");
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==1044 && Text("Panel-Width")=="コンパクト","wide");
+        Check(Objects.ContainsKey("Panel-Row16385-ParentFibonacci") && Objects.ContainsKey("Panel-StatisticsMainHeader1"),"restore columns");
+        Check(panel.getSelectedTimeFrame()==PERIOD_H1 && Text("Panel-Expand").Contains("一覧"),"keep detail");
+        panel.showSaved(Data("USDJPY",true));
+        panel.onObjectClick("Panel-StatisticsFrameH4");
+        panel.onObjectClick("Panel-Width");
+        Check(Text("Panel-StatisticsFrameH4")=="[H4]" && Objects.ContainsKey("Panel-Previous") && Objects.ContainsKey("Panel-Next"),"saved controls");
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==680 && !Objects.ContainsKey("Panel-StatisticsSubHeader1"),"saved compact");
+        Check(!Objects.ContainsKey("Panel-Row16385-ElliotPrice"),"removed expanded column");
+        panel.onObjectClick("Panel-Width");
+        panel.clear();
+        panel=new DrawElliotPanel(0,"Panel-");ActivePanel=panel;
+        panel.enableWidthSwitch("chart1");panel.updateLive(live);
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==1044,"restore same chart");
+        panel.enableWidthSwitch("chart2");panel.updateLive(live);
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==680,"independent chart");
+        Width=664;panel.draw();
+        Check(Number("Panel-Background",OBJPROP_XSIZE)==640 && Objects.ContainsKey("Panel-HeaderElliotMainWave"),"minimum width");
+        panel.clear();
+        return "PASS";
+    }
+}
+"""
         self.assertIn("PASS", run_panel_csharp(source, "[PanelFixture]::Run()"))
 
     def test_statistics_switch_symbol_parent_and_collapse_without_stale_objects(self):

@@ -466,6 +466,39 @@ public:
     }
 
     /**
+     * 波動方向・主波・副次波をまとめ、確定状態と補完ポイントを記号で示す。
+     */
+    static string compactWaveText(const ElliotTableRowData &fromRow) {
+        if (!fromRow.hasData) {
+            return "未記録";
+        }
+
+        string text = waveText(fromRow, 0) + compactText(stateText(fromRow.isConfirmed, "○", "△"));
+        if (fromRow.isAdded == 1) {
+            text += "★";
+        }
+
+        return text;
+    }
+
+    /**
+     * コンパクト幅で一覧から省いた元波・前副・価格も表示する。
+     */
+    static string compactWaveTooltip(const ElliotTableRowData &fromRow, const int fromDigits) {
+        string text = "○ 確定 / △ 未確定 / ★ 補完";
+        if (!fromRow.hasData) {
+            return "未記録";
+        }
+
+        text += "\n波動 " + waveText(fromRow, 0);
+        text += "\n" + elliotCellTooltip(fromRow, ELLIOT_COL_ORIGINAL, fromDigits);
+        text += "\n" + elliotCellTooltip(fromRow, ELLIOT_COL_PREVIOUS_SUB, fromDigits);
+        text += "\n" + elliotCellTooltip(fromRow, ELLIOT_COL_PRICE, fromDigits);
+
+        return text;
+    }
+
+    /**
      * 主波・副次波を省略上限に収め、波動方向を前へ付ける。
      *
      * @param fromLimit 波動ラベルの文字数上限。0以下は全文を表示する。

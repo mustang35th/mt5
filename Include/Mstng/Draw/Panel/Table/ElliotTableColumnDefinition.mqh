@@ -37,7 +37,18 @@ public:
      * @param fromWidths 列番号別の相対幅。ELLIOT_COL_COUNT要素を確保済み
      */
     static int prepare(const bool fromShowGmma, const bool fromShowParent, const bool fromShowJpy,
-            int &fromColumns[], int &fromWidths[]) {
+            int &fromColumns[], int &fromWidths[], const bool fromCompact = false) {
+        if (fromCompact) {
+            fromColumns[0] = ELLIOT_COL_MAIN;
+            fromColumns[1] = ELLIOT_COL_FIBONACCI;
+            fromColumns[2] = ELLIOT_COL_PIPS;
+            fromWidths[ELLIOT_COL_MAIN] = 104;
+            fromWidths[ELLIOT_COL_FIBONACCI] = 100;
+            fromWidths[ELLIOT_COL_PIPS] = 78;
+
+            return 3;
+        }
+
         int widths[] = {36, 36, 44, 36, 60, 36, 52, 102, 86, 88, 98, 68};
         int count = 0;
         for (int i = 0; i < ELLIOT_COL_COUNT; i++) {

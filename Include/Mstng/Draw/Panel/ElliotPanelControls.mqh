@@ -40,6 +40,12 @@ public:
     /** 表示中の場合true。 */
     bool visible;
 
+    /** 通常版で幅の切り替えを許可する。 */
+    bool widthSwitch;
+
+    /** 波動・親波・統計の表示項目を絞る。 */
+    bool compact;
+
     /** 詳細を展開する場合true。 */
     bool expanded;
 
@@ -75,6 +81,8 @@ public:
      */
     ElliotPanelControls() {
         this.visible = true;
+        this.widthSwitch = false;
+        this.compact = false;
         this.expanded = false;
         this.selectedTimeFrame = PERIOD_M5;
         this.savedMode = false;
@@ -218,6 +226,13 @@ private:
             }
 
             this.showLive();
+            fromRedraw = true;
+
+            return ELLIOT_PANEL_ACTION_HANDLED;
+        }
+
+        if (fromKey == "Width" && this.widthSwitch) {
+            this.compact = !this.compact;
             fromRedraw = true;
 
             return ELLIOT_PANEL_ACTION_HANDLED;

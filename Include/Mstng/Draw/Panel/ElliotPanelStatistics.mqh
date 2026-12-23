@@ -26,6 +26,7 @@ public:
      */
     ElliotPanelStatistics() {
         this.auditColumn = 0;
+        this.compactColumns = false;
     }
 
     /**
@@ -34,6 +35,7 @@ public:
     void draw(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
             const ElliotPanelControls &fromControls, ElliotPanelElements &fromElements) {
         DrawSyncScope syncScope(syncStatistics);
+        this.compactColumns = fromLayout.compact;
         this.statistics.selectSymbol(fromData.symbolName, fromControls.statisticsTimeFrame);
         string frame = "H1";
         string h1Label = "[H1]";
@@ -55,6 +57,12 @@ public:
             fromLayout.contentLeft + 156, fromLayout.statisticsTop, 42, true);
         fromElements.drawButton("StatisticsFrameH4", h4Label, "H4・EXCLUDEの統計を表示します。",
             fromLayout.contentLeft + 202, fromLayout.statisticsTop, 42, true);
+        if (this.compactColumns && !fromLayout.showStatistics) {
+            this.drawRangeRemaining(fromData, fromLayout, fromControls, fromElements);
+
+            return;
+        }
+
         string period = this.statistics.getPeriodText() + " / pips / 全期間参考";
         if (fromControls.statisticsTimeFrame == PERIOD_H4) {
             period = this.statistics.getPeriodText() + " / pips / EXCLUDE参考";
@@ -133,6 +141,10 @@ public:
 
             int rowCount = 3 + i;
             for (int j = first; j < end; j++) {
+                if (!this.isColumnVisible(j)) {
+                    continue;
+                }
+
                 string header = fromPrefix + group + "Header" + IntegerToString(j) + "Background";
                 if (DrawSyncTiming::findObject(fromChartId, header) < 0) {
                     return true;
@@ -155,6 +167,9 @@ private:
     /** 親波・副次波の両方で次に照合する列。 */
     int auditColumn;
 
+    /** 直近の描画と次回の背景確認で共通の表示列を使用する。 */
+    bool compactColumns;
+
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
 
@@ -169,6 +184,13 @@ private:
 
     /** 親3行と副次4行の各行に説明と5つの集計値を保持する。 */
     string rowValues[42];
+
+    /**
+     * コンパクト幅では件数と平均をツールチップに移す。
+     */
+    bool isColumnVisible(const int fromColumn) {
+        return !this.compactColumns || (fromColumn != 1 && fromColumn != 3);
+    }
 
     /**
      * M5保存観測のH1とすべてのH4は、画面で選択した親区間を参考P50と比較する。
@@ -205,6 +227,14 @@ private:
             labels[3] = fromData.h1RangeRemainingText;
         }
 
+        if (!fromLayout.showStatistics) {
+            fromElements.drawText("StatisticsRemaining3", labels[3] + "  " + labels[0] + "  " + labels[1]
+                + "  " + labels[2], fromLayout.contentLeft + 252, fromLayout.statisticsTop + 3,
+                fromLayout.contentWidth - 252, 10, remainingColor, tooltip);
+
+            return;
+        }
+
         int positions[] = {0, 20, 45, 75, 100};
         for (int i = 0; i < 4; i++) {
             int left = fromLayout.contentLeft + fromLayout.contentWidth * positions[i] / 100;
@@ -233,6 +263,14 @@ private:
 
         string labels[] = {"波動", "件数", "中央値", "平均", "P75", "P90"};
         int positions[] = {0, 20, 32, 49, 66, 83, 100};
+        if (this.compactColumns) {
+            positions[1] = 28;
+            positions[2] = 28;
+            positions[3] = 52;
+            positions[4] = 52;
+            positions[5] = 76;
+        }
+
         string waves[] = {"i", "iii", "v", "CHANGED"};
         int count = 4;
         if (fromParent) {
@@ -244,6 +282,10 @@ private:
 
         // 隣接セルの境界を1px重ね、外枠・縦罫線・横罫線の太さを揃える。
         for (int i = 0; i < 6; i++) {
+            if (!this.isColumnVisible(i)) {
+                continue;
+            }
+
             int left = fromLeft + fromWidth * positions[i] / 100;
             int width = fromLeft + fromWidth * positions[i + 1] / 100 - left;
             string tooltip = labels[i];
@@ -282,7 +324,16 @@ private:
             }
 
             string tooltip = this.rowValues[offset];
+            if (this.compactColumns) {
+                tooltip = "件数 " + this.rowValues[offset + 1] + " / 平均 " + this.rowValues[offset + 3]
+                    + " pips\n" + tooltip;
+            }
+
             for (int j = 0; j < 6; j++) {
+                if (!this.isColumnVisible(j)) {
+                    continue;
+                }
+
                 string value = waves[i];
                 if (j == 0 && fromParent) {
                     value = "第" + value + "波";

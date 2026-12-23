@@ -174,6 +174,10 @@ private:
         string labels[] = {"方向/波", "F/FE", "値幅"};
         bool success = true;
         for (int i = 0; i < 3; i++) {
+            if (fromLayout.parentColumnWidths[i] <= 0) {
+                continue;
+            }
+
             string text = labels[i];
             string tooltip = "同じ時間足で副次波を含む親波。上位足ではありません。値幅は通常のpipsです。";
             color textColor = fromLayout.headerColor;
@@ -285,7 +289,7 @@ private:
         int columns[ELLIOT_COL_COUNT];
         int widths[ELLIOT_COL_COUNT];
         int columnCount = ElliotTableColumnDefinition::prepare(fromLayout.showGmma,
-            fromLayout.showParentWave, fromLayout.showJpyPips, columns, widths);
+            fromLayout.showParentWave, fromLayout.showJpyPips, columns, widths, fromLayout.compactWave);
         int totalWidth = 0;
         for (int i = 0; i < columnCount; i++) {
             totalWidth += widths[columns[i]];
@@ -325,6 +329,23 @@ private:
                     text = ElliotTableFormatter::elliotCellText(fromRow, column, fromDigits);
                     tooltip = ElliotTableFormatter::elliotCellTooltip(fromRow, column, fromDigits);
                 }
+            }
+
+            if (fromLayout.compactWave && column == ELLIOT_COL_MAIN) {
+                if (fromHeader) {
+                    text = "波動";
+                    tooltip = "方向・主波・副次波 / ○ 確定 / △ 未確定 / ★ 補完";
+                } else {
+                    text = ElliotTableFormatter::compactWaveText(fromRow);
+                    tooltip = ElliotTableFormatter::compactWaveTooltip(fromRow, fromDigits);
+                    if (StringLen(fromRow.subWaveWarningText) > 0) {
+                        textColor = clrOrange;
+                        tooltip = fromRow.subWaveWarningText + "\n" + tooltip;
+                    }
+                }
+            }
+            if (!fromHeader && fromLayout.compactWave && column == ELLIOT_COL_PIPS) {
+                tooltip += "\n円換算 " + jpyCellText(fromLayout) + "\n" + fromLayout.jpyPipsTooltip;
             }
 
             if (!fromHeader && column == ELLIOT_COL_PIPS && StringLen(fromRow.subWave) == 0

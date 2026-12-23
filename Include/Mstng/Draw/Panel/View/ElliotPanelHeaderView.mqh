@@ -56,6 +56,16 @@ public:
             fromLayout.contentLeft, fromLayout.getTitleTop(), titleWidth, 12, modeColor);
         fromElements.drawButton("Close", "×", "波動パネルを閉じる",
             fromLayout.closeLeft, fromLayout.getButtonTop(), 24, true);
+        if (fromControls.widthSwitch && fromLayout.panelWidth >= 260) {
+            string widthText = "コンパクト";
+            if (fromControls.compact) {
+                widthText = "通常幅";
+            }
+
+            fromElements.drawButton("Width", widthText, "波動パネルの幅を切り替えます。選択中の波動・詳細・統計は維持します。",
+                fromLayout.getExpandLeft() - 100, fromLayout.getButtonTop(), 94, true);
+        }
+
         string expandText = "詳細 ▼";
         if (fromControls.expanded) {
             expandText = "一覧 ▲";

@@ -160,6 +160,15 @@ public:
     }
 
     /**
+     * 通常版だけで幅切替を有効にする。端末を終了するまでは同じチャートの選択を再利用する。
+     */
+    void enableWidthSwitch(const string fromKey) {
+        this.widthKey = fromKey;
+        this.controls.widthSwitch = true;
+        this.controls.compact = fromKey == "" || !GlobalVariableCheck(fromKey) || GlobalVariableGet(fromKey) == 0;
+    }
+
+    /**
      * パネルの表示・非表示を切り替える。
      */
     void setVisible(const bool fromVisible) {
@@ -419,6 +428,16 @@ public:
             if (action == ELLIOT_PANEL_ACTION_CLOSED) {
                 this.clear();
             } else if (redraw) {
+                if (key == "Width" && this.widthKey != ""
+                        && (GlobalVariableCheck(this.widthKey) || GlobalVariableTemp(this.widthKey))) {
+                    double wide = 1.0;
+                    if (this.controls.compact) {
+                        wide = 0.0;
+                    }
+
+                    GlobalVariableSet(this.widthKey, wide);
+                }
+
                 this.draw();
             }
 
@@ -472,6 +491,9 @@ private:
 
     /** 背景の存在確認と時間足行の巡回状態。 */
     ElliotPanelBackgroundCheck backgroundCheck;
+
+    /** 同一チャートの銘柄・時間足変更をまたいで通常幅の選択を保持する一時変数名。 */
+    string widthKey;
 
     /** 前回の背景確認時のチャート幅。 */
     int auditWidth;
@@ -555,7 +577,7 @@ private:
         }
 
         bool sizeAvailable = fromLayout.setChartSize(chartWidth,
-            chartHeight - this.bottomReservedHeight, this.topOffset);
+            chartHeight - this.bottomReservedHeight, this.topOffset, 12, this.controls.compact);
         this.panelLeft = fromLayout.panelLeft;
         this.panelTop = fromLayout.panelTop;
         this.panelWidth = fromLayout.panelWidth;
@@ -573,6 +595,12 @@ private:
         this.panelTop = fromLayout.panelTop;
         this.panelWidth = fromLayout.panelWidth;
         this.panelHeight = fromLayout.panelHeight;
+        if (this.controls.widthSwitch && this.panelWidth >= 260) {
+            fromLayout.titleWidth -= 100;
+            if (fromLayout.headerHeight <= 80) {
+                fromLayout.navigationLeft -= 100;
+            }
+        }
 
         return true;
     }
