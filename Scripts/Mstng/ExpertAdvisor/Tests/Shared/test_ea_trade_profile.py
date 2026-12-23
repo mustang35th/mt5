@@ -26,15 +26,17 @@ class EaTradeProfileTest(unittest.TestCase):
         policy = (RUNTIME / "EaProtectionPolicy.mqh").read_text(encoding="utf-8-sig")
         source = "public class CloseFixture {" + trail_keys()
         source += "string closeReason(string fromLabel,string fromIntent,string fromSource,string fromBrokerReason){"
-        source += method(policy, "closeReason") + "}\npublic void Run(){"
+        shared = (RUNTIME / "EaZigZagTradePolicy.mqh").read_text(encoding="utf-8-sig")
+        call = method(shared, "closeReason").replace("EaProtectionPolicy::", "")
+        self.assertIn("this.label = TimeUtil::convertTimeFrameToString(fromTimeFrame);", shared)
+        source += method(policy, "closeReason") + "} string label;"
+        source += "string resolve(string fromIntent,string fromStopLossSource,string fromBrokerReason){"
+        source += call + "} public void Run(){"
         for period in ("M5", "M15", "H1"):
             folder = ROOT / f"Include/Mstng{period}Ea/Trade"
-            call = method((folder / f"{period}EaTradePolicy.mqh").read_text(encoding="utf-8-sig"), "closeReason")
-            if period == "H1":
-                self.assertIn("H1EaProtectionPolicy::closeReason(fromIntent, fromStopLossSource, fromBrokerReason)", call)
-                call = method((folder / "H1EaProtectionPolicy.mqh").read_text(encoding="utf-8-sig"), "closeReason")
-            self.assertIn(f'EaProtectionPolicy::closeReason("{period}", fromIntent, fromSource, fromBrokerReason)',
-                          call.replace("fromStopLossSource", "fromSource"))
+            adapter = (folder / f"{period}EaTradePolicy.mqh").read_text(encoding="utf-8-sig")
+            self.assertIn(f"EaZigZagTradePolicy<{period}EaOperationLogger>(PERIOD_{period})", adapter)
+            source += f'label="{period}";'
             trail = period + "_ZIGZAG_TRAIL"
             foreign = "M5_ZIGZAG_TRAIL" if period == "H1" else "H1_ZIGZAG_TRAIL"
             for intent, origin, broker, expected in (
@@ -46,7 +48,7 @@ class EaTradeProfileTest(unittest.TestCase):
                 ("", "", "CLIENT", "EXTERNAL_CLOSE"), ("", "", "MOBILE", "EXTERNAL_CLOSE"),
                 ("", "", "WEB", "EXTERNAL_CLOSE"), ("", "", "SO", "UNKNOWN_CLOSE"),
             ):
-                source += (f'if(closeReason("{period}","{intent}","{origin}","{broker}")!="{expected}")'
+                source += (f'if(resolve("{intent}","{origin}","{broker}")!="{expected}")'
                            f'throw new System.Exception("{period} {intent} {origin} {broker}");\n')
         run_csharp(source + "}}", "(New-Object CloseFixture).Run()")
 

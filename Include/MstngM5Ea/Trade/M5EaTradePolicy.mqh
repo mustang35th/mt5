@@ -7,22 +7,19 @@
 #ifndef MSTNGM5EA_TRADE_POLICY_MQH
 #define MSTNGM5EA_TRADE_POLICY_MQH
 
-#include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
-#include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 #include <MstngEaCommon\Runtime\EaTradeProfileBuilder.mqh>
-#include <MstngEaCommon\Runtime\EaZigZagTrailDecision.mqh>
+#include <MstngEaCommon\Runtime\EaZigZagTradePolicy.mqh>
 #include <MstngM5Ea\Runtime\M5EaOperationLogger.mqh>
 
 /**
- * M5固有の時間足・保存識別子・トレイル判定・運用ログを維持する。
+ * M5の取引時間足・運用ロガーと保存識別子を指定する。
  */
-class M5EaTradePolicy : public IEaTradePolicy {
+class M5EaTradePolicy : public EaZigZagTradePolicy<M5EaOperationLogger> {
 public:
     /**
-     * 既存EAと同じ10pips余白で初期化する。
+     * トレイルと決済理由にM5を使用する。
      */
-    M5EaTradePolicy() {
-        this.trailStopLossBufferPips = 10.0;
+    M5EaTradePolicy() : EaZigZagTradePolicy<M5EaOperationLogger>(PERIOD_M5) {
     }
 
     /**
@@ -38,47 +35,6 @@ public:
     static void profile(EaTradeProfile &fromProfile) {
         EaTradeProfileBuilder::build(fromProfile, PERIOD_M5);
     }
-
-    /**
-     * M5専用の運用ログを初期化する。
-     */
-    virtual void initialize(const string fromSymbol, const ulong fromMagic,
-            const string fromRunUid) {
-        this.operationLogger.initialize(fromSymbol, fromMagic, fromRunUid);
-    }
-
-    /**
-     * M5確定ZigZagと設定した余白で候補を判定する。
-     */
-    virtual bool evaluateTrail(PositionSnapshot &fromPosition, Wave *fromWave,
-            const double fromPipSize, const double fromTickSize, EaTrailDecision &fromResult) {
-        EaZigZagTrailDecision decision;
-
-        return decision.evaluate(fromPosition, fromWave, PERIOD_M5,
-            this.trailStopLossBufferPips, fromPipSize, fromTickSize, fromResult);
-    }
-
-    /**
-     * broker理由とM5の内部意図を分離した決済分類を返す。
-     */
-    virtual string closeReason(const string fromIntent, const string fromStopLossSource,
-            const string fromBrokerReason) {
-        return EaProtectionPolicy::closeReason("M5", fromIntent, fromStopLossSource, fromBrokerReason);
-    }
-
-    /**
-     * M5専用のログ名で記録する。
-     */
-    virtual void writeLog(const string fromLevel, const string fromMessage) {
-        this.operationLogger.writeTradeLog("M5EaTradeExecutor", fromLevel, fromMessage);
-    }
-
-private:
-    /** 確定スイングからのトレイル余白。 */
-    double trailStopLossBufferPips;
-
-    /** M5専用の運用ログ。 */
-    M5EaOperationLogger operationLogger;
 };
 
 #endif

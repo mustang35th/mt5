@@ -224,17 +224,18 @@ public class FifoFixture {
         self.assertEqual(run_csharp(source, "([FifoFixture]::new()).Run()").strip(), "808")
 
     def test_trade_logs_preserve_names_and_error_routing(self):
+        shared = runtime("ZigZagTradePolicy")
+        self.assertIn("this.operationLogger.initialize(fromSymbol, fromMagic, fromRunUid);",
+                      method(shared, "initialize"))
+        write = method(shared, "writeLog").replace("this.operationLogger.", "this.")
         for period in ("M5", "M15", "H1"):
             path = ROOT / f"Include/Mstng{period}Ea/Trade/{period}EaTradePolicy.mqh"
-            policy = path.read_text(encoding="utf-8-sig")
-            self.assertIn("this.operationLogger.initialize(fromSymbol, fromMagic, fromRunUid);",
-                          method(policy, "initialize"))
-            self.assertIn(f'this.operationLogger.writeTradeLog("{period}EaTradeExecutor", fromLevel, fromMessage);',
-                          method(policy, "writeLog"))
+            self.assertIn(f"public EaZigZagTradePolicy<{period}EaOperationLogger>", path.read_text(encoding="utf-8-sig"))
         body = method(runtime("OperationLogger"), "writeTradeLog")
         source = """
 public class LogFixture {
-    string record;
+    string record,label;
+    void writeLog(string fromLevel,string fromMessage) {""" + write + """}
     void info(string name,string message) { record="INFO " + name + " " + message; }
     void error(string name,string message) { record="ERROR " + name + " " + message; }
     void writeTradeLog(string fromMethod,string fromLevel,string fromMessage) {""" + body + """}
@@ -242,7 +243,7 @@ public class LogFixture {
         foreach(string period in new[]{"M5","M15","H1"}) {
             foreach(string level in new[]{"INFO","ERROR","DEBUG",""}) {
                 string name=period+"EaTradeExecutor";
-                writeTradeLog(name,level,"message");
+                label=period;writeLog(level,"message");
                 string expected=(level=="ERROR"?"ERROR":"INFO")+" "+name+" message";
                 if(record!=expected) throw new System.Exception(expected);
             }

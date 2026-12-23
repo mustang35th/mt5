@@ -570,14 +570,24 @@ class EmaConfigurationWiringTests(unittest.TestCase):
         trail = re.sub(r"\s+", "", code_only(method(self.executor, "evaluateTrail")))
         self.assertIn("this.policy.evaluateTrail(position,fromWave,this.pipSize,this.tickSize,result)", trail)
         trails = []
+        shared = (ROOT / "Include/MstngEaCommon/Runtime/EaZigZagTradePolicy.mqh").read_text(encoding="utf-8-sig")
+        defaults = method(shared, "EaZigZagTradePolicy")
+        self.assertIn("this.timeFrame = fromTimeFrame;", defaults)
+        self.assertIn("this.trailStopLossBufferPips = 10.0;", defaults)
+        body = re.sub(r"\s+", "", code_only(method(shared, "evaluateTrail")))
+        self.assertIn("EaZigZagTrailDecisiondecision;", body)
+        self.assertIn("returndecision.evaluate(fromPosition,fromWave,this.timeFrame,"
+                      "this.trailStopLossBufferPips,fromPipSize,fromTickSize,fromResult);", body)
+        trails.append(body)
         for period in ("M5", "M15", "H1"):
             path = ROOT / f"Include/Mstng{period}Ea/Trade/{period}EaTradePolicy.mqh"
-            body = re.sub(r"\s+", "", code_only(method(path.read_text(encoding="utf-8-sig"), "evaluateTrail")))
-            buffer = "this.trailStopLossBufferPips" if period == "M5" else "10.0"
-            self.assertIn("EaZigZagTrailDecisiondecision;", body)
-            self.assertIn(f"returndecision.evaluate(fromPosition,fromWave,PERIOD_{period},"
-                          f"{buffer},fromPipSize,fromTickSize,fromResult);", body)
-            trails.append(body)
+            adapter = code_only(path.read_text(encoding="utf-8-sig"))
+            self.assertIn(f"EaZigZagTradePolicy<{period}EaOperationLogger>(PERIOD_{period})", adapter)
+            if period == "M5":
+                self.assertIn("this.trailStopLossBufferPips = fromBufferPips;", method(adapter, "setTrailStopLossBufferPips"))
+            else:
+                self.assertNotIn("trailStopLossBufferPips", adapter)
+            self.assertNotIn("evaluateTrail(", adapter)
         for body in (initial, common_initial, trail, *trails):
             self.assertNotIn("H1Ema200Confirmation", body)
             self.assertNotIn("isEma200ConfirmationPassed", body)

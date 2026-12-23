@@ -7,61 +7,27 @@
 #ifndef MSTNGH1EA_TRADE_POLICY_MQH
 #define MSTNGH1EA_TRADE_POLICY_MQH
 
-#include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 #include <MstngEaCommon\Runtime\EaTradeProfileBuilder.mqh>
-#include <MstngEaCommon\Runtime\EaZigZagTrailDecision.mqh>
+#include <MstngEaCommon\Runtime\EaZigZagTradePolicy.mqh>
 #include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
-#include <MstngH1Ea\Trade\H1EaProtectionPolicy.mqh>
 
 /**
- * H1固有の時間足・保存識別子・トレイル判定・運用ログを維持する。
+ * H1の取引時間足・運用ロガーと保存識別子を指定する。
  */
-class H1EaTradePolicy : public IEaTradePolicy {
+class H1EaTradePolicy : public EaZigZagTradePolicy<H1EaOperationLogger> {
 public:
+    /**
+     * トレイルと決済理由にH1を使用する。
+     */
+    H1EaTradePolicy() : EaZigZagTradePolicy<H1EaOperationLogger>(PERIOD_H1) {
+    }
+
     /**
      * 再起動時の照合に使う既存H1識別子を設定する。
      */
     static void profile(EaTradeProfile &fromProfile) {
         EaTradeProfileBuilder::build(fromProfile, PERIOD_H1);
     }
-
-    /**
-     * 従来と同じH1ログを初期化する。
-     */
-    virtual void initialize(const string fromSymbol, const ulong fromMagic,
-            const string fromRunUid) {
-        this.operationLogger.initialize(fromSymbol, fromMagic, fromRunUid);
-    }
-
-    /**
-     * H1確定ZigZagと従来の10pips余白で候補を判定する。
-     */
-    virtual bool evaluateTrail(PositionSnapshot &fromPosition, Wave *fromWave,
-            const double fromPipSize, const double fromTickSize, EaTrailDecision &fromResult) {
-        EaZigZagTrailDecision decision;
-
-        return decision.evaluate(fromPosition, fromWave, PERIOD_H1,
-            10.0, fromPipSize, fromTickSize, fromResult);
-    }
-
-    /**
-     * H1の既存決済理由を維持する。
-     */
-    virtual string closeReason(const string fromIntent, const string fromStopLossSource,
-            const string fromBrokerReason) {
-        return H1EaProtectionPolicy::closeReason(fromIntent, fromStopLossSource, fromBrokerReason);
-    }
-
-    /**
-     * クラス移設後も従来のログ名で記録する。
-     */
-    virtual void writeLog(const string fromLevel, const string fromMessage) {
-        this.operationLogger.writeTradeLog("H1EaTradeExecutor", fromLevel, fromMessage);
-    }
-
-private:
-    /** 既存のH1運用ログ。 */
-    H1EaOperationLogger operationLogger;
 };
 
 #endif

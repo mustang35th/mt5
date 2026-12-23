@@ -7,61 +7,27 @@
 #ifndef MSTNGM15EA_TRADE_POLICY_MQH
 #define MSTNGM15EA_TRADE_POLICY_MQH
 
-#include <MstngEaCommon\Runtime\EaProtectionPolicy.mqh>
-#include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 #include <MstngEaCommon\Runtime\EaTradeProfileBuilder.mqh>
-#include <MstngEaCommon\Runtime\EaZigZagTrailDecision.mqh>
+#include <MstngEaCommon\Runtime\EaZigZagTradePolicy.mqh>
 #include <MstngM15Ea\Runtime\M15EaOperationLogger.mqh>
 
 /**
- * M15固有の時間足・保存識別子・トレイル判定・運用ログを維持する。
+ * M15の取引時間足・運用ロガーと保存識別子を指定する。
  */
-class M15EaTradePolicy : public IEaTradePolicy {
+class M15EaTradePolicy : public EaZigZagTradePolicy<M15EaOperationLogger> {
 public:
+    /**
+     * トレイルと決済理由にM15を使用する。
+     */
+    M15EaTradePolicy() : EaZigZagTradePolicy<M15EaOperationLogger>(PERIOD_M15) {
+    }
+
     /**
      * 再起動時の照合に使うM15専用識別子を設定する。
      */
     static void profile(EaTradeProfile &fromProfile) {
         EaTradeProfileBuilder::build(fromProfile, PERIOD_M15);
     }
-
-    /**
-     * M15専用の運用ログを初期化する。
-     */
-    virtual void initialize(const string fromSymbol, const ulong fromMagic,
-            const string fromRunUid) {
-        this.operationLogger.initialize(fromSymbol, fromMagic, fromRunUid);
-    }
-
-    /**
-     * M15確定ZigZagと10pips余白で候補を判定する。
-     */
-    virtual bool evaluateTrail(PositionSnapshot &fromPosition, Wave *fromWave,
-            const double fromPipSize, const double fromTickSize, EaTrailDecision &fromResult) {
-        EaZigZagTrailDecision decision;
-
-        return decision.evaluate(fromPosition, fromWave, PERIOD_M15,
-            10.0, fromPipSize, fromTickSize, fromResult);
-    }
-
-    /**
-     * broker理由とM15の内部意図を分離した決済分類を返す。
-     */
-    virtual string closeReason(const string fromIntent, const string fromStopLossSource,
-            const string fromBrokerReason) {
-        return EaProtectionPolicy::closeReason("M15", fromIntent, fromStopLossSource, fromBrokerReason);
-    }
-
-    /**
-     * M15専用のログ名で記録する。
-     */
-    virtual void writeLog(const string fromLevel, const string fromMessage) {
-        this.operationLogger.writeTradeLog("M15EaTradeExecutor", fromLevel, fromMessage);
-    }
-
-private:
-    /** M15専用の運用ログ。 */
-    M15EaOperationLogger operationLogger;
 };
 
 #endif
