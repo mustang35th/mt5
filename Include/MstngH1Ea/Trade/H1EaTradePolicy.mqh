@@ -7,9 +7,9 @@
 #ifndef MSTNGH1EA_TRADE_POLICY_MQH
 #define MSTNGH1EA_TRADE_POLICY_MQH
 
-#include <MstngEa\Strategy\H1ZigZagTrailDecision.mqh>
 #include <MstngEaCommon\Runtime\EaTradePolicy.mqh>
 #include <MstngEaCommon\Runtime\EaTradeProfileBuilder.mqh>
+#include <MstngEaCommon\Runtime\EaZigZagTrailDecision.mqh>
 #include <MstngH1Ea\Runtime\H1EaOperationLogger.mqh>
 #include <MstngH1Ea\Trade\H1EaProtectionPolicy.mqh>
 
@@ -38,20 +38,10 @@ public:
      */
     virtual bool evaluateTrail(PositionSnapshot &fromPosition, Wave *fromWave,
             const double fromPipSize, const double fromTickSize, EaTrailDecision &fromResult) {
-        H1ZigZagTrailDecision decision;
-        H1ZigZagTrailDecisionResult result;
-        bool accepted = decision.evaluate(fromPosition, fromWave, 10.0, fromPipSize, fromTickSize, result);
+        EaZigZagTrailDecision decision;
 
-        fromResult.shouldModify = result.shouldModify;
-        fromResult.targetStopLoss = result.targetStopLoss;
-        fromResult.pivotRate = result.pivotRate;
-        fromResult.pivotBarTime = result.pivotBarTime;
-        fromResult.pivotBarIndex = result.pivotBarIndex;
-        fromResult.pivotIsPeak = result.pivotIsPeak;
-        fromResult.latestBarTime = result.latestBarTime;
-        fromResult.skipReason = result.skipReason;
-
-        return accepted;
+        return decision.evaluate(fromPosition, fromWave, PERIOD_H1,
+            10.0, fromPipSize, fromTickSize, fromResult);
     }
 
     /**

@@ -568,11 +568,16 @@ class EmaConfigurationWiringTests(unittest.TestCase):
         self.assertIn("rawStopLoss=fromPivotPrice-fromBufferPips*fromPipSize;", common_initial)
         trail = re.sub(r"\s+", "", code_only(method(self.executor, "evaluateTrail")))
         self.assertIn("this.policy.evaluateTrail(position,fromWave,this.pipSize,this.tickSize,result)", trail)
-        h1_policy = (ROOT / "Include/MstngH1Ea/Trade/H1EaTradePolicy.mqh").read_text(encoding="utf-8-sig")
-        h1_trail = re.sub(r"\s+", "", code_only(method(h1_policy, "evaluateTrail")))
-        self.assertIn("H1ZigZagTrailDecisiondecision;", h1_trail)
-        self.assertIn("decision.evaluate(fromPosition,fromWave,10.0,fromPipSize,fromTickSize,result)", h1_trail)
-        for body in (initial, common_initial, trail, h1_trail):
+        trails = []
+        for period in ("M5", "M15", "H1"):
+            path = ROOT / f"Include/Mstng{period}Ea/Trade/{period}EaTradePolicy.mqh"
+            body = re.sub(r"\s+", "", code_only(method(path.read_text(encoding="utf-8-sig"), "evaluateTrail")))
+            buffer = "this.trailStopLossBufferPips" if period == "M5" else "10.0"
+            self.assertIn("EaZigZagTrailDecisiondecision;", body)
+            self.assertIn(f"returndecision.evaluate(fromPosition,fromWave,PERIOD_{period},"
+                          f"{buffer},fromPipSize,fromTickSize,fromResult);", body)
+            trails.append(body)
+        for body in (initial, common_initial, trail, *trails):
             self.assertNotIn("H1Ema200Confirmation", body)
             self.assertNotIn("isEma200ConfirmationPassed", body)
 
