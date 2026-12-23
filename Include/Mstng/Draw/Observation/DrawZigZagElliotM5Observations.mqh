@@ -532,7 +532,8 @@ private:
             int markerIndex = this.layout.markerPositions.getRecordIndex(i);
             bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
                 this.layout.markerPositions.getX(i), this.layout.markerPositions.getY(i), fromPeriod, fromTiming);
-            this.markerObjects.setAuditPriority(i >= count - drawAuditRecentCount, (long)fromRecords[markerIndex].barTime);
+            bool priority = i >= count - drawAuditRecentCount || this.isSelectedMarker(fromRecords[markerIndex], fromPeriod);
+            this.markerObjects.setAuditPriority(priority, (long)fromRecords[markerIndex].barTime);
             if (fromTiming != NULL) {
                 fromTiming.countMarker(visible);
             }
@@ -572,12 +573,19 @@ private:
     }
 
     /**
+     * 強調色と存在確認で同じ選択範囲を使う。
+     */
+    bool isSelectedMarker(const M5ObservationHistoryRecord &fromRecord, const ENUM_TIMEFRAMES fromPeriod) {
+        return fromRecord.barTime == this.selectedTime
+            || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
+                && this.selectedTime / 3600 == fromRecord.barTime / 3600);
+    }
+
+    /**
      * H1は同じ時間内の選択も強調し、通常色には表示足の波動を使う。
      */
     color getMarkerColor(const M5ObservationHistoryRecord &fromRecord, const ENUM_TIMEFRAMES fromPeriod) {
-        if (fromRecord.barTime == this.selectedTime
-                || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
-                    && this.selectedTime / 3600 == fromRecord.barTime / 3600)) {
+        if (this.isSelectedMarker(fromRecord, fromPeriod)) {
             return clrGold;
         }
 

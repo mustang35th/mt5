@@ -58,7 +58,7 @@ struct M5ObservationRefresh {
     /** 差分読込の開始候補。全体取得は0。 */
     datetime incrementalStart;
 
-    /** 画面操作で再利用する前回の表示区間。 */
+    /** 画面操作またはM5更新時に再利用を検討する前回の表示区間。 */
     M5ObservationReuseRange reuseRange;
 
     /** 読込開始前に確認した更新番号。 */
@@ -200,18 +200,26 @@ public:
     }
 
     /**
-     * 手動で範囲が変わった場合だけ、前回と共通する確定済みの区間を候補にする。
+     * 手動で範囲が変わった場合と未変更のDBでM5が進んだ場合に、確定済みの共通区間を候補にする。
      */
     static void prepareReuseRange(M5ObservationReadState &fromState, M5ObservationRefresh &fromRefresh,
             const bool fromViewChanged, const bool fromReset) {
-        if (!fromViewChanged || !fromRefresh.rangeInvalidated || fromReset || Util::isStrategyTester()) {
-            fromRefresh.reuseRange.clear();
-
+        fromRefresh.reuseRange.clear();
+        if (fromReset || fromRefresh.incrementalStart > 0 || Util::isStrategyTester()) {
             return;
         }
 
-        fromRefresh.reuseRange.prepare(fromRefresh.startTime, fromRefresh.endTime,
-            fromState.getLoadedStart(), fromState.getReusableEnd(fromRefresh.nowTick));
+        datetime reusableEnd = 0;
+        if (fromViewChanged && fromRefresh.rangeInvalidated) {
+            reusableEnd = fromState.getReusableEnd(fromRefresh.nowTick);
+        } else if (!fromViewChanged) {
+            reusableEnd = fromState.getStablePrefixEnd(fromRefresh.nowTick, fromRefresh.knownTime);
+        }
+
+        if (reusableEnd > 0) {
+            fromRefresh.reuseRange.prepare(fromRefresh.startTime, fromRefresh.endTime,
+                fromState.getLoadedStart(), reusableEnd);
+        }
     }
 
     /**

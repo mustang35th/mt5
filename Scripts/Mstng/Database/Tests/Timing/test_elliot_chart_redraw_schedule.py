@@ -25,6 +25,7 @@ def schedule_fixture():
         ("isPending", "bool isPending()"), ("takeChartChange", "bool takeChartChange(ulong fromNow)"),
         ("resolveTimerTasks", "bool resolveTimerTasks(ulong fromNow,bool fromBatching,ElliotTimerTasks fromTasks)"),
         ("takeTimerUpdate", "bool takeTimerUpdate(ulong fromNow)"),
+        ("hasDeferredSaved", "bool hasDeferredSaved()"),
         ("deferSavedDisplay", "bool deferSavedDisplay(bool fromChartChange,bool fromSlow)"),
         ("resumeSavedFirst", "bool resumeSavedFirst(bool fromDelayed,bool fromChartChange)"),
         ("deferAuxiliary", "bool deferAuxiliary(bool fromSlow)"),
@@ -404,12 +405,13 @@ public class Controller : Api {
  public object elliotPanel=new object();public Dependency databaseAlertDisplayController=new Dependency();
  Controller savedDisplays {get{return this;}}
  public bool pendingAlerts,alertBusy;
+ public ulong alertUs;
  bool hasPendingAlerts(){return pendingAlerts;}
  public int alertChecks;
  bool flushAlerts(ulong tick,bool busy,Dependency chart,Dependency strength,object panel){
   alertChecks++;alertBusy=busy;
   if(!pendingAlerts || busy)return false;
-  pendingAlerts=false;
+  pendingAlerts=false;elapsed+=alertUs;
   if(batchMarkers)markerRestorePending=true;
   return true;
  }
@@ -791,6 +793,14 @@ public class Fixture : Api {
   now=15000;slow.processed=600;slow.onTimer();
   Check(slow.m5ObservationDisplayController.restoreCalls==1 && !slow.markerRestorePending && slow.chartController.deferredCalls==1
    && slow.rankDeltaBand.rankDeltaRibbon.bandCalls==1,"resume on next regular timer even at 5s gap");
+  var lateDisplay=new Controller();now=10000;lateDisplay.onTimer();
+  int savedBefore=lateDisplay.m5ObservationDisplayController.m5Calls;
+  lateDisplay.pendingAlerts=true;lateDisplay.alertUs=100000;now=11000;lateDisplay.onTimer();
+  Check(!lateDisplay.pendingAlerts && lateDisplay.markerRestorePending && lateDisplay.savedHolds==1
+   && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore,"heavy alert leaves marker restore queued");
+  lateDisplay.pendingAlerts=true;now=12000;lateDisplay.onTimer();
+  Check(!lateDisplay.markerRestorePending && lateDisplay.savedHolds==1
+   && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore+1,"combined display cannot defer twice");
   var partial=new Controller();partial.currentBar=partial.processed=600;partial.m5ObservationDisplayController.savedUs=100000;
   now=10000;trace="";partial.onTimer();
   Check(trace=="saved defer attempt execute label finish done-analysis","slow observation defers auxiliary only for processed bar");

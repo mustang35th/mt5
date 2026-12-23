@@ -90,6 +90,7 @@ public:
         this.phaseStarted = fromMicroseconds;
         this.phase = observationPrepare;
         this.path = M5_OBSERVATION_PATH_SKIP;
+        this.fullReason = "";
         this.viewChanged = fromViewChanged;
         this.active = true;
     }
@@ -125,6 +126,13 @@ public:
     void setPath(const ENUM_M5_OBSERVATION_READ_PATH fromPath) { this.path = fromPath; }
 
     /**
+     * 全件読込時の優先理由を遅延ログに残す。
+     */
+    void setFullReason(const string fromReason) {
+        this.fullReason = fromReason;
+    }
+
+    /**
      * 更新計測中だけ描画の集計先を渡す。単独のクリック再描画は混入させない。
      */
     M5ObservationDrawTiming *getDrawTiming() {
@@ -154,6 +162,10 @@ public:
 
         if (this.peak.shouldReplace(fromTick, duration)) {
             string detail = this.formatUpdate(fromMicroseconds, fromRecordCount);
+            if (this.path == M5_OBSERVATION_PATH_FULL && this.fullReason != "") {
+                detail += " fullReason=" + this.fullReason;
+            }
+
             this.peak.replacePeak(duration, detail);
         }
 
@@ -161,6 +173,9 @@ public:
     }
 
 private:
+    /** 遅延した全件読込の理由。 */
+    string fullReason;
+
     /** 更新1回の描画内訳。drawMsの内数として報告する。 */
     M5ObservationDrawTiming drawTiming;
 

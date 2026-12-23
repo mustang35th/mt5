@@ -7,6 +7,8 @@
 #ifndef MSTNG_ZIGZAG_ELLIOT_TIMER_TIMING_MQH
 #define MSTNG_ZIGZAG_ELLIOT_TIMER_TIMING_MQH
 
+#include <Mstng\Indicator\ZigZagElliot\Timing\ElliotUpdateDetail.mqh>
+
 /**
  * 直前の計測点からの経過時間を加算するタイマー処理区間。
  */
@@ -34,6 +36,7 @@ public:
      * 現在の区間計測を終了する。
      */
     void deactivate() {
+        ElliotUpdateDetail::stop();
         this.timerActive = false;
     }
 
@@ -41,6 +44,7 @@ public:
      * 実行対象のあるタイマーだけ区間計測を開始する。入口からここまではotherMsに含める。
      */
     void beginTimer(const bool fromChartChange) {
+        ElliotUpdateDetail::begin();
         ArrayInitialize(this.timerElapsed, 0);
         this.timerHasChartChange = fromChartChange;
         this.redrawRequested = false;
@@ -81,6 +85,7 @@ public:
         this.peakRedrawRequested = this.timerActive && this.redrawRequested;
         if (!this.timerActive) {
             ArrayInitialize(this.peakTimerElapsed, 0);
+            ArrayInitialize(this.peakDetail, 0);
 
             return;
         }
@@ -95,6 +100,10 @@ public:
 
         for (int i = 0; i < timerPhaseCount; i++) {
             this.peakTimerElapsed[i] = this.timerElapsed[i];
+        }
+
+        for (int i = 0; i < detailPartCount; i++) {
+            this.peakDetail[i] = ElliotUpdateDetail::read(i);
         }
     }
 
@@ -118,10 +127,27 @@ public:
             (double)this.peakTimerElapsed[timerStatus] / 1000.0,
             (double)this.getPanelTotal() / 1000.0,
             (double)this.peakTimerElapsed[timerDiagnostics] / 1000.0, (double)this.getOtherTime(fromMaximum) / 1000.0)
-            + this.buildDrawFinishDetail();
+            + this.buildDrawFinishDetail() + this.buildUpdateDetail();
     }
 
 private:
+    /** 最長タイマーの内訳。既存の合計には加算しない。 */
+    ulong peakDetail[detailPartCount];
+
+    /**
+     * 保存はアラート実行、マーカーはパネル復元または保存表示と重なるため独立した内訳にする。
+     */
+    string buildUpdateDetail() {
+        return StringFormat(" UpdateDetail(analysisPrepareMs=%.1f strengthWaitMs=%.1f alertDecisionMs=%.1f alertSaveMs=%.1f alertDisplayMs=%.1f panelRestoreMs=%.1f markerRestoreMs=%.1f)",
+            (double)this.peakDetail[detailAnalysisPrepare] / 1000.0,
+            (double)this.peakDetail[detailStrengthWait] / 1000.0,
+            (double)this.peakDetail[detailAlertDecision] / 1000.0,
+            (double)this.peakDetail[detailAlertSave] / 1000.0,
+            (double)this.peakDetail[detailAlertDisplay] / 1000.0,
+            (double)this.peakDetail[detailPanelRestore] / 1000.0,
+            (double)this.peakDetail[detailMarkerRestore] / 1000.0);
+    }
+
     /**
      * 最大遅延時に計測した全区間の合計をマイクロ秒で返す。
      */

@@ -1,0 +1,55 @@
+"""Exercise round-line rotation, repair and rebuild using the production draw method."""
+import sys
+import unittest
+from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+
+
+class RoundLineAuditTests(unittest.TestCase):
+    def test_rotation_slow_check_and_price_change(self):
+        src = (ROOT / 'Include/Mstng/Draw/Chart/DrawRoundLines.mqh').read_text(encoding='utf-8-sig')
+        body = method(src, 'draw').replace('RateUtil::', '').replace('DrawSyncTiming::', '')
+        body = body.replace('getLineSteps(minorStepPips, majorStepPips)', 'getLineSteps(ref minorStepPips, ref majorStepPips)')
+        fixture = r'''
+using System;
+public class Fixture {
+ class Context {public string symbolName="USDJPY";public double getPoint(){return 1;}}
+ Context marketContext=new Context();
+ ulong now,cost;
+ int linesEachSide=5,nextLine,chartId=0,lastDigits,lastMinorStepPips,lastMajorStepPips,checks,draws;
+ double lastPoint,lastAnchorPrice,anchor=100;
+ string[] lineObjectNames=new string[11];
+ string lastSymbolName,missing;
+ bool linesReady;
+ ulong GetMicrosecondCount(){return now;}
+ bool getLineSteps(ref int minor,ref int major){minor=1;major=5;return true;}
+ double getBasePrice(){return anchor;}
+ double pipsToPrice(int pips,Context market){return pips;}
+ bool MathIsValidNumber(double value){return true;}
+ double getAnchorPrice(double price,double step,double point){return anchor;}
+ int getDigits(){return 0;}
+ bool clear(){linesReady=false;return true;}
+ int findObject(int chart,string name){checks++;now+=cost;return name==missing?-1:0;}
+ double NormalizeDouble(double price,int digits){return price;}
+ bool isMajorLine(double price,double step){return false;}
+ string createObjectName(double price,bool major){return price.ToString();}
+ bool drawHorizontalLine(double price,bool major,string name){draws++;return true;}
+ void draw(){''' + body + r'''}
+ public string Run(){
+  draw();
+  if(draws!=11||checks!=0)throw new Exception("initial");
+  missing="105";
+  for(int i=0;i<6;i++)draw();
+  if(checks!=12||draws!=12)throw new Exception("repair");
+  cost=6000;draw();
+  if(checks!=13)throw new Exception("budget");
+  anchor=101;draw();
+  if(draws!=23||checks!=13||lineObjectNames[10]!="106")throw new Exception("rebuild");
+  return "PASS";
+ }
+}'''
+        self.assertIn('PASS', run_csharp(fixture, '(New-Object Fixture).Run()'))

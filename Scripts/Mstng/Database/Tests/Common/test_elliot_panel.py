@@ -26,6 +26,10 @@ DRAW = ROOT / "Include/Mstng/Draw"
 
 def syntax(source):
     """Adapt MQL scalar/reference/array syntax without changing branches."""
+    # Update timing is exercised separately with a deterministic clock.
+    source = re.sub(r"(?:ulong )?\w+Tick = ElliotUpdateDetail::start\(\);", "", source)
+    source = re.sub(r"ElliotUpdateDetail::finish\([^;]+\);", "", source)
+    source = source.replace("ulong markerRestoreTick = 0;", "")
     source = re.sub(r"DrawSyncScope syncScope\(sync\w+\);", "", source)
     source = source.replace("DrawSyncTiming::findObject", "ObjectFind")
     source = re.sub(r"\bconst\s+", "", source)

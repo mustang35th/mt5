@@ -100,8 +100,13 @@ public:
         this.observationDataVersion = fromDataVersion;
         this.observationMaxId = fromMaxId;
         if (fromReusedRange) {
-            // 連続スクロールでも最初の全範囲照合から60秒で必ず再取得する。
-            this.fullSnapshotM5 = -1;
+            // スクロールの再照合は60秒。更新番号を再確認した定期読込は元の照合期限を維持する。
+            if (fromNowTick >= this.lastObservationFullRefreshTick
+                    && fromNowTick - this.lastObservationFullRefreshTick >= M5_OBSERVATION_FULL_REFRESH_MS) {
+                this.fullSnapshotM5 = M5BarTime::getSlot(this.lastKnownTime);
+            } else {
+                this.fullSnapshotM5 = -1;
+            }
             this.lastCorrectionCheckTick = fromNowTick;
 
             return;
@@ -130,6 +135,29 @@ public:
         datetime tailStart = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
 
         return (datetime)MathMin(this.loadedEnd, tailStart);
+    }
+
+    /**
+     * 未変更の全件キャッシュでM5が進んだときだけ、直前・形成中の足を除く再照合候補を返す。
+     * 読込前とDB内で更新番号が一致し、Run・最大ID・署名・表示足の連続性も一致した場合だけ採用する。
+     */
+    datetime getStablePrefixEnd(const ulong fromNowTick, const datetime fromKnownTime) {
+        if (!this.rangeReusable || !this.connected || this.resolvedRunId <= 0 || this.observationMaxId <= 0
+                || this.observationDataVersion <= 0 || this.lastObservationFullRefreshTick == 0
+                || fromNowTick < this.lastObservationFullRefreshTick || this.lastKnownTime <= 0
+                || this.fullSnapshotM5 != M5BarTime::getSlot(this.lastKnownTime)
+                || M5BarTime::getSlot(fromKnownTime) <= this.fullSnapshotM5) {
+            return 0;
+        }
+
+        ulong age = fromNowTick - this.lastObservationFullRefreshTick;
+        if (age < M5_OBSERVATION_FULL_REFRESH_MS || age >= M5_OBSERVATION_UNCHANGED_REFRESH_MS) {
+            return 0;
+        }
+
+        datetime tail = M5BarTime::getPreviousBarTime(M5BarTime::getBarTime(this.lastKnownTime));
+
+        return (datetime)MathMin(this.loadedEnd, tail);
     }
 
     /**
@@ -275,7 +303,7 @@ private:
     /** 全範囲取得後に通常の末尾差分を挟んでいない場合true。 */
     bool rangeReusable;
 
-    /** 全範囲照合時の市場時刻が属するM5枠。差分反映後は延長不可。 */
+    /** 全範囲照合または更新番号の再確認で内容を確認したM5枠。通常の末尾差分後は無効。 */
     long fullSnapshotM5;
 
     /** 補正マーカーを全範囲で確認した単調時計。 */

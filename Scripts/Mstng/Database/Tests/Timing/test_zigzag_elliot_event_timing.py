@@ -26,6 +26,11 @@ def event_timing_fixture():
                         ("ZigZagElliotGapActivity", "activity")):
         source += csharp_class(DIRECTORY / "Timing" / (name + ".mqh"), name)
         source = source.replace(f"{name} {field};", f"{name} {field}=new {name}();")
+    update = csharp_class(DIRECTORY / "Timing/ElliotUpdateDetail.mqh", "ElliotUpdateDetail")
+    update = re.sub(r"^    static (void|ulong) ", r"    public static \1 ", update, flags=re.M)
+    source += update.replace("ElliotUpdatePart", "int")
+    source = source.replace("ElliotUpdateDetail::", "ElliotUpdateDetail.")
+    source = re.sub(r"ulong (\w+)\[detailPartCount\];", r"ulong[] \1=new ulong[detailPartCount];", source)
     source = source.replace('ZigZagElliotGapSnapshot peak;', 'ZigZagElliotGapSnapshot peak=new ZigZagElliotGapSnapshot();')
     source = source.replace('ZeroMemory(this.peak);', 'this.peak = new ZigZagElliotGapSnapshot();')
     source = re.sub(r'ZeroMemory\((this\.\w+)\);', r'\1 = new ZigZagElliotGapDetail();', source)
@@ -47,6 +52,8 @@ def event_timing_fixture():
 API = r'''
 using System;using System.Globalization;using System.Text.RegularExpressions;
 public class Api {
+ public const int detailAnalysisPrepare=0,detailStrengthWait=1,detailAlertDecision=2,detailAlertSave=3,
+  detailAlertDisplay=4,detailPanelRestore=5,detailMarkerRestore=6,detailPartCount=7;
  public const int timerSavedDisplay=0,timerChartChange=1,timerAuxiliary=2,timerUpdate=3,timerAnalysis=4,
   timerWaveDraw=5,timerStatus=6,timerPanel=7,timerViewCache=8,timerChartRedraw=9,timerDiagnostics=10,timerPhaseCount=11;
  public const int elliotTimerEvent=0,elliotCalculateEvent=1,elliotMouseEvent=2,elliotClickEvent=3,
@@ -187,7 +194,10 @@ public class Fixture : Api {
   clock+=20000;timing.markTimer(timerUpdate);
   clock+=140000;timing.markTimer(timerAnalysis);
   clock+=500000;timing.markTimer(timerWaveDraw);
-  clock+=40000;timing.markTimer(timerUpdate);
+  ulong start=ElliotUpdateDetail.start();
+  clock+=10000;ulong save=ElliotUpdateDetail.start();
+  clock+=30000;ElliotUpdateDetail.finish(detailAlertSave,save);
+  ElliotUpdateDetail.finish(detailAlertDecision,start);timing.markTimer(timerUpdate);
   clock+=50000;timing.markTimer(timerStatus);
   clock+=15000;timing.markTimer(timerPanel);
   clock+=1000;timing.markTimer(timerViewCache);
@@ -200,6 +210,7 @@ public class Fixture : Api {
   Check(timing.takeLog(61999999)=="","wait for log window");
   log=timing.takeLog(62000000);
   Check(log.Contains("Timer(count=3 maxMs=1400.0) TimerDetail(path=combined ageMs=55600.0 savedMs=400.0 chartMs=100.0 auxMs=20.0 updateMs=60.0 analysisMs=140.0 drawMs=500.0 statusMs=50.0 panelMs=80.0 diagnosticsMs=10.0 otherMs=40.0) DrawFinish(panelDrawMs=15.0 viewCacheMs=1.0 chartRedrawMs=64.0 redrawRequested=1)"),log);
+  Check(log.Contains("alertDecisionMs=40.0 alertSaveMs=30.0"),"nested save stays in peak event");
   timing.reset();clock=0;timing.beginTimer(false);
   clock=1000000;timing.markTimer(timerAnalysis);
   timing.record(elliotTimerEvent,0,clock,true);
@@ -207,6 +218,7 @@ public class Fixture : Api {
   timing.markTimer(timerPanel);
   timing.record(elliotTimerEvent,2000000,3000000,false);
   log=timing.takeLog(61000000);
+  Check(log.Contains("alertDecisionMs=0.0 alertSaveMs=0.0"),"no stale nested save");
   Check(log.Contains("TimerDetail(path=early") && log.Contains("analysisMs=0.0") && log.Contains("otherMs=1000.0") && log.Contains("redrawRequested=0"),"no stale detail on early return");
   timing.record(elliotCalculateEvent,62000000,64000000,false);
   Check(!timing.takeLog(121000000).Contains("TimerDetail"),"other events never inherit timer detail");

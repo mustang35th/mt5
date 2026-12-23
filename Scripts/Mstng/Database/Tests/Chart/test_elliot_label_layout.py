@@ -96,6 +96,7 @@ public class LabelPositions : Chart {
  long iTime(int symbol,int frame,int shift){return latest;}
  int Bars(int symbol,int frame){return count;}
  bool ChartGetInteger(int chart,int field,int window,out long value){value=field==1?width:height;return true;}
+ public void beginFrame(){''' + method(source, "beginFrame") + r'''}
  public bool hasConversionFailure(){
 ''' + method(source, "hasConversionFailure") + r'''}
  public void clear(){
@@ -182,7 +183,7 @@ class ElliotLabelLayoutTests(unittest.TestCase):
 using datetime=System.Int64;
 public class Chart {
  public static int projections,measurements,inverse,subwindow;
- public static bool failInverse;
+ public static bool failInverse,snap;
  public static double axisTop,axisStep;
  public static double NormalizeDouble(double value,int digits){return Math.Round(value,digits,MidpointRounding.AwayFromZero);}
  public static bool fail;
@@ -190,7 +191,7 @@ public class Chart {
   Api.clock+=2000;projections++;x=(int)time;y=(int)price;return !fail;
  }
  public static bool ChartXYToTimePrice(int chart,int x,int y,out int window,out long time,out double price){
-  Api.clock+=3000;inverse++;window=subwindow;time=x;price=y;
+  Api.clock+=3000;inverse++;window=subwindow;time=snap?x/2*2:x;price=y;
   if(axisStep>0)price=NormalizeDouble(axisTop-y*axisStep,3);
   return !failInverse;
  }
@@ -285,6 +286,10 @@ public class Fixture : Chart {
   DrawPrice(4,250,-1,12,0,measured);
   fail=false;timing.keepPeak();detail=timing.takeLog();
   Check(detail.Contains("projectFail=1 inverseFail=1"),"failed conversions");
+  Check(cache.hasConversionFailure(),"failed frame cannot be cached");
+  cache.beginFrame();Check(!cache.hasConversionFailure(),"following frame is independent");
+  cache.clear();cache.beginFrame();Check(cache.hasConversionFailure(),"invalid chart cannot be reused");
+  cache.begin();
   Check(detail.Contains("projectCalls=2 projectMs=4.0 projectMaxMs=2.0 inverseCalls=1 inverseMs=3.0 inverseMaxMs=3.0"),"include failed calls");
   cache.points.settings[0]++;cache.points.prices[2]++;cache.latest+=300;cache.count++;
   timing.begin(true);cache.begin(timing);timing.keepPeak();
@@ -594,6 +599,10 @@ public class Fixture : Chart {
   }
   Check(projections==2 && inverse==1,"one anchor, one verification and one inverse");
   long time=0;int pos=0;
+  snap=true;
+  Check(cache.resolveRightPosition(849,250,100,ref time,ref pos) && time==848 && pos==848,"shared snapped time");
+  Check(projections==2 && inverse==2,"skip redundant verification for identical time");
+  snap=false;
   cache.begin();failInverse=true;
   Check(!cache.resolveRightPosition(848,250,100,ref time,ref pos),"new draw invalidates edge");
   failInverse=false;subwindow=1;

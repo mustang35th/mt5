@@ -67,7 +67,7 @@ public class Fixture : Api {
  public string Run(){
   var timing=new M5ObservationUpdateTiming();
   timing.enter(observationDraw,999);Check(timing.finish(1000,1,0)=="","inactive calls do not log");
-  timing.begin(1000,true);timing.setPath(M5_OBSERVATION_PATH_FULL);
+  timing.begin(1000,true);timing.setPath(M5_OBSERVATION_PATH_FULL);timing.setFullReason("run");
   timing.enter(observationDbOpen,101000);timing.enter(observationDatabase,111000);
   timing.setQueryTimes(20000,30000,40000);
   timing.enter(observationDbCorrection,251000);timing.enter(observationRecords,301000);
@@ -75,6 +75,7 @@ public class Fixture : Api {
   Check(timing.finish(1501000,2000,7)=="","first peak awaits window end");
   timing.begin(1600000,false);Check(timing.finish(1800000,5000,3)=="","shorter update retained only if largest");
   timing.begin(1900000,false);string text=timing.finish(1900001,62000,1);
+  Check(text.Contains("fullReason=run"),"reason stays with the slowest update");
   Check(text.EndsWith("peakAgeMs=60000"),"fast completion emits previous peak");
   Check(text.StartsWith("M5_OBS_TIMING totalMs=1500.0 prepareMs=100.0 dbMs=200.0 recordsMs=300.0 strengthMs=400.0 drawMs=500.0 path=full viewChanged=1 records=7 seriesMs=0.0 chartRangeMs=0.0 mouseMs=0.0 prepareOtherMs=100.0"),"one update has disjoint exhaustive phases");
   Check(text.Contains("dbOpenMs=10.0 dbRunMs=20.0 dbSqlMs=30.0 dbRestoreMs=40.0 dbCorrectionMs=50.0 dbOtherMs=50.0"),"database details sum to dbMs");

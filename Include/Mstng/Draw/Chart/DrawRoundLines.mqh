@@ -7,6 +7,7 @@
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
+#include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Util\RateUtil.mqh>
@@ -90,15 +91,30 @@ public:
             return;
         }
 
+        int lineCount = this.linesEachSide * 2 + 1;
+        int limit = lineCount;
+        ulong started = GetMicrosecondCount();
+        if (!rebuild) {
+            limit = 2;
+        }
+
         bool succeeded = true;
-        for (int i = -this.linesEachSide; i <= this.linesEachSide; i++) {
-            int lineIndex = i + this.linesEachSide;
-            if (!rebuild && (this.lineObjectNames[lineIndex] == ""
-                    || ObjectFind(this.chartId, this.lineObjectNames[lineIndex]) == 0)) {
-                continue;
+        for (int i = 0; i < limit; i++) {
+            int lineIndex = i;
+            if (!rebuild) {
+                if (i > 0 && GetMicrosecondCount() - started >= 5000) {
+                    break;
+                }
+
+                lineIndex = this.nextLine;
+                this.nextLine = (this.nextLine + 1) % lineCount;
+                if (this.lineObjectNames[lineIndex] == ""
+                        || DrawSyncTiming::findObject(this.chartId, this.lineObjectNames[lineIndex]) == 0) {
+                    continue;
+                }
             }
 
-            double linePrice = NormalizeDouble(anchorPrice + (minorStepPrice * i), this.getDigits());
+            double linePrice = NormalizeDouble(anchorPrice + (minorStepPrice * (lineIndex - this.linesEachSide)), this.getDigits());
             if (linePrice <= 0) {
                 this.lineObjectNames[lineIndex] = "";
 
@@ -163,6 +179,9 @@ private:
     /** 正の価格となる最大11本の作成・設定に成功し、価格区間を再利用できる場合true。 */
     bool linesReady;
 
+    /** 価格帯が同じときに次に存在を確認する線。 */
+    int nextLine;
+
     /** 前回の線の基準価格。 */
     double lastAnchorPrice;
 
@@ -207,6 +226,7 @@ private:
         this.useBidPrice = true;
         this.chartId = 0;
         this.linesReady = false;
+        this.nextLine = 0;
         this.lastAnchorPrice = 0;
         this.lastSymbolName = "";
         this.lastDigits = -1;

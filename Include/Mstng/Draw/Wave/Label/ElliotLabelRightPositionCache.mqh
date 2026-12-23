@@ -41,8 +41,21 @@ public:
         double ignoredPrice = 0.0;
         int ignoredY = 0;
         if (!DrawSyncTiming::inverse(0, fromX, fromY, window, toTime, ignoredPrice)
-                || window != 0 || toTime <= 0
-                || !DrawSyncTiming::project(0, 0, toTime, fromPrice, toX, ignoredY)) {
+                || window != 0 || toTime <= 0) {
+            return false;
+        }
+
+        // 異なる文字幅の補正先が同じ時刻に丸められた場合は、今回確認したX座標を使う。
+        bool verified = false;
+        for (int i = 0; i < this.rightCount; i++) {
+            if (this.rightTimes[i] == toTime && this.rightRows[i] == fromY) {
+                toX = this.rightPositions[i];
+                verified = true;
+                break;
+            }
+        }
+
+        if (!verified && !DrawSyncTiming::project(0, 0, toTime, fromPrice, toX, ignoredY)) {
             return false;
         }
 

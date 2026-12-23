@@ -36,18 +36,36 @@ class VerticalFitTests(unittest.TestCase):
         body = method(src, 'getVisibleRateRange').replace("MqlRates rates[];", "var rates=new MqlRates[3];")
         body = body.replace("DrawSyncTiming::copyRates", "copyRates").replace("fromLogger.error(__FUNCTION__,", "error(")
         body = body.replace('MathMin(', 'Math.Min(').replace('MathMax(', 'Math.Max(')
+        body = body.replace('Util::isStrategyTester()', 'tester').replace('fromLogger.info(__FUNCTION__,', 'info(')
+        record = method(src, 'recordFailure').replace('fromLogger.error(__FUNCTION__,', 'error(').replace('(int)synced', 'synced')
         source = r'''
 using System;
 public class Fixture {
+ int failureCount,failedRight,failedCount,failedError,errors,recovered;
+ bool failedSync,synced,tester,fail;
+ long failedBars,bars=10;
+ ulong retryTick;
+ const int SERIES_SYNCHRONIZED=1,SERIES_BARS_COUNT=2;
+ int fromLogger=0;
+ long SeriesInfoInteger(string symbol,int frame,int key){return key==2?bars:(synced?1:0);}
+ int GetLastError(){return 4401;}
+ void ResetLastError(){}
+ void info(string text){recovered++;}
+ string StringFormat(string format,params object[] args){return format;}
+ string EnumToString(int frame){return frame.ToString();}
+ bool historyReady(MarketContext fromMarket){''' + method(src,'historyReady') + r'''}
+ void recordFailure(int fromLogger,MarketContext fromMarket,int fromRight,int fromCount,int fromError,ulong fromNow){
+ ''' + record + r'''}
  class MarketContext { public string symbolName="USDJPY"; public int timeFrame=1; }
  struct MqlRates { public long time; public double low,high; }
  long rangeBar,leftTime,current=300; int rangeCount,full,single;
  ulong rangeTick,now; double closedLow,closedHigh,latest=120;
  ulong GetTickCount64(){return now;}
- void error(string text){}
+ void error(string text){errors++;}
  bool MathIsValidNumber(double value){return !double.IsNaN(value);}
  int copyRates(string symbol,int frame,int start,int count,MqlRates[] rates){
   if(count==1)single++;else full++;
+  if(fail)return -1;
   for(int i=0;i<count;i++){
    bool last=i==count-1;
    rates[i]=new MqlRates{time=current-(count-1-i)*60,low=last?95:90,high=last?latest:110};
@@ -68,6 +86,19 @@ public class Fixture {
   if(single!=2 || leftTime!=180)throw new Exception("reuse");
   current+=60;Check(2,122);invalidateRates();Check(3,122);
   now=60000;Check(4,122);Check(5,122,1);Check(6,122);
+  fail=true;double low=0,high=0;var market=new MarketContext();
+  foreach(ulong tick in new ulong[]{60000,60999,61000,65999,66000,95999}){
+   now=tick;if(range(market,0,2,ref low,ref high))throw new Exception("failure");
+  }
+  if(full!=9||errors!=1||retryTick!=96000)throw new Exception("backoff");
+  synced=true;range(market,0,2,ref low,ref high);
+  range(market,1,3,ref low,ref high);
+  if(full!=11||errors!=3)throw new Exception("sync or scroll");
+  invalidateRates();fail=false;Check(12,122);
+  if(recovered!=1||failureCount!=0)throw new Exception("manual recovery");
+  tester=true;fail=true;
+  for(int i=0;i<3;i++)range(market,0,2,ref low,ref high);
+  if(full!=15)throw new Exception("tester");
   return "PASS";
  }
 }'''

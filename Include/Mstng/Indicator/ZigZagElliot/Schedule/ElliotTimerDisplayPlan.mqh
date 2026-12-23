@@ -39,6 +39,7 @@ struct ElliotTimerDisplayPlan {
         this.deferredWaves = false;
         this.chartChange = fromChartChange;
         this.delayed = fromStats.getElapsedSinceTimer(fromMeasurement.entryTick) >= (ulong)ZZE_CALCULATE_FALLBACK_MS;
+        this.mustResumeSaved = fromSchedule.hasDeferredSaved();
         this.deferSaved = fromSchedule.deferSavedDisplay(this.chartChange, this.delayed || fromMeasurement.isSlow());
         fromMeasurement.deferIdle = this.delayed && this.deferSaved;
         this.resumeSaved = fromSchedule.resumeSavedFirst(this.delayed, this.chartChange) && fromSaved.hasObservations();
@@ -60,7 +61,25 @@ struct ElliotTimerDisplayPlan {
         return this.delayed || this.resumeSaved || this.chartChange || fromSchedule.isPending() || fromMeasurement.isSlow();
     }
 
+    /**
+     * アラート処理後にも残り時間を確認する。復元要求は描画時まで残し、連続延期はしない。
+     */
+    bool shouldDrawCombined(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
+        if (!this.combineSaved) {
+            return false;
+        }
+
+        if (!this.mustResumeSaved && fromMeasurement.isSlow()) {
+            this.deferSaved = fromSchedule.deferSavedDisplay(false, true);
+        }
+
+        return !this.deferSaved;
+    }
+
 private:
+    /** 前回の負荷超過で保存観測を保留していたか。 */
+    bool mustResumeSaved;
+
     /** 前回のタイマー終了から遅延している場合true。 */
     bool delayed;
 

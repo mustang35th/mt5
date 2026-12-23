@@ -90,7 +90,7 @@ def rate_cache_syntax(methods):
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
         methods = extracted_methods(marker_layout_source(),
-                                    ("prepareMarkerRates", "prepareMarkerPosition", "getMarkerColor", "drawMarker"))
+                                    ("prepareMarkerRates", "prepareMarkerPosition", "isSelectedMarker", "getMarkerColor", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = position_syntax(methods)

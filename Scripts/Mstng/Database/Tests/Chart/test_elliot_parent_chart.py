@@ -126,6 +126,7 @@ class DrawWaveObjectCache {
 }
 class Positions {
  public bool failed;public bool hasConversionFailure(){return failed;}
+ public void beginFrame(){failed=false;}
  public string retained="";
  public void retainFrame(int period){retained+=period==15?"H":period==1?"L":"?";}
 }
@@ -161,7 +162,7 @@ public class Fixture {
  void setElliot(Elliot elliot,string fromName,int fromFontSize,double upLevel,double downLevel,int fromEdgeLane,object fromTiming){
 ''' + frame + r'''
  }
- string rebuilt="";bool clip;string view="normal";
+ string rebuilt="",failFrame="";bool clip;string view="normal";
  void setWave(Wave wave,string name,ElliotWaveDrawOptions options,DrawChartTextContext ctx,object timing){
   int increase=name=="H"?2:0;
   if(options.fontSize!=drawProperties.elliotFontSize+increase || options.upLevel!=increase ||
@@ -170,6 +171,7 @@ public class Fixture {
   options.objectPrefix=name;
   options.isUpper=wave.marketContext.timeFrame>Period();
   options.lastIndex=wave.zigZagPointList.Count-1;
+  if(name==failFrame)labelPositions.failed=true;
   rebuilt+=options.objectPrefix;
   for(int i=1;i<=options.lastIndex;i++){
    labelTexts.resolve(wave.zigZagPointList[i],options.isUpper);
@@ -214,7 +216,8 @@ public class Fixture {
   Draw("L",true);Draw("HL");Draw("");
   view="";Draw("HL");Draw("HL");view="normal";Draw("HL");Draw("");
   labelFrames.clear();clip=true;Draw("HL");clip=false;Draw("HL");Draw("");
-  labelPositions.failed=true;point.rate++;Draw("L");labelPositions.failed=false;Draw("L");Draw("");
+  failFrame="L";point.rate++;Draw("L");failFrame="";Draw("L");Draw("");
+  labelFrames.clear();failFrame="H";Draw("HL");failFrame="";Draw("H");Draw("");
   labelFrames.clear();Draw("HL");Draw("");
   return "PASS";
  }

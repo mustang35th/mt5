@@ -46,6 +46,13 @@ public:
     }
 
     /**
+     * 前回保留した保存表示は次の更新で必ず実行する。
+     */
+    bool hasDeferredSaved() {
+        return this.savedDeferred;
+    }
+
+    /**
      * 保存観測の定期確認を最大1回だけ保留する。画面操作の再配置は省略しない。
      */
     bool deferSavedDisplay(const bool fromChartChange, const bool fromSlow) {

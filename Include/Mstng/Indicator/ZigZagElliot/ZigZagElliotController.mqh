@@ -439,7 +439,7 @@ private:
 
         this.updateTimerAnalysisAndAlerts(fromMeasurement, fromPlan);
         markers.finish();
-        if (fromPlan.combineSaved) {
+        if (fromPlan.shouldDrawCombined(fromMeasurement, this.chartRedrawSchedule)) {
             this.updateSavedDisplays();
         }
     }

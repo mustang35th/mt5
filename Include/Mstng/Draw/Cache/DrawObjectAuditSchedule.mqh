@@ -23,6 +23,7 @@ public:
         this.priorityIndex = 0;
         this.historyFirst = false;
         this.auditTick = 0;
+        this.slowTick = 0;
     }
 
     /**
@@ -49,6 +50,14 @@ public:
         this.checks = 0;
         if (!fromDistributed) {
             return true;
+        }
+
+        if (fromPrioritized && this.slowTick > 0) {
+            if (fromNow < this.slowTick || fromNow - this.slowTick >= drawAuditSlowHistoryMs) {
+                this.slowTick = 0;
+            } else if (fromNow - this.slowTick < drawAuditSlowPauseMs) {
+                return false;
+            }
         }
 
         if (this.auditTick > 0 && fromNow >= this.auditTick) {
@@ -116,6 +125,8 @@ public:
         ulong interval = drawAuditHistoryMs;
         if (fromPriority) {
             interval = drawAuditRecentMs;
+        } else if (this.slowTick > 0) {
+            interval = drawAuditSlowHistoryMs;
         } else if (this.count > drawAuditHistoryThreshold) {
             interval = drawAuditLargeHistoryMs;
         }
@@ -132,8 +143,13 @@ public:
         }
 
         this.checks++;
+        ulong elapsed = GetMicrosecondCount() - this.started;
+        if (this.prioritized && elapsed >= drawAuditSlowUs) {
+            this.slowTick = fromNow;
+        }
+
         if ((!this.prioritized || this.checks < drawAuditMarkerChecks)
-                && GetMicrosecondCount() - this.started < drawAuditBudgetUs) {
+                && elapsed < drawAuditBudgetUs) {
             return false;
         }
 
@@ -158,6 +174,9 @@ private:
 
     /** 前回の分散存在確認時刻（ミリ秒）。 */
     ulong auditTick;
+
+    /** 保存観測の巡回で大きな同期待ちが発生した時刻。 */
+    ulong slowTick;
 
     /** 所有配列の件数。 */
     int count;

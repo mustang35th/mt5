@@ -295,7 +295,7 @@ public class Reader {
             'ENUM_M5_OBSERVATION_UPDATE_RESULT applyRecords(', 'int applyRecords(')
 
         def adapt(name):
-            loader_methods = ('read', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
+            loader_methods = ('read', 'fullReadReason', 'ensureConnection', 'checkCacheReuse', 'prepareReadRequest',
                               'readRecords', 'handleReadFailure', 'applyReadResult')
             body = direct_view_reads(method(loader if name in loader_methods else source, name))
             body = re.sub(r'\bconst\s+', '', body).replace('NULL', 'null').replace('::', '.')
@@ -420,7 +420,7 @@ public class Reader {
 public class Fixture {
  const int M5_OBSERVATION_UPDATE_OK=0,M5_OBSERVATION_UPDATE_PREVIOUS_FAILED=1,M5_OBSERVATION_UPDATE_RECORDS_FAILED=2;
  const int observationPrepare=0,observationDatabase=1,observationRecords=2,observationSeries=5,observationMouseSubscription=7,observationDbOpen=8,observationDbCorrection=9,observationSourceCheck=10,observationMarkerCheck=11;
- class Timing {public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public ENUM_M5_OBSERVATION_READ_PATH path;public void setPath(ENUM_M5_OBSERVATION_READ_PATH path){this.path=path;}
+ class Timing {public string reason;public void setFullReason(string reason){this.reason=reason;}public void begin(ulong time,bool view){}public void enter(int phase,ulong time){}public ENUM_M5_OBSERVATION_READ_PATH path;public void setPath(ENUM_M5_OBSERVATION_READ_PATH path){this.path=path;}
  public void setQueryTimes(ulong run,ulong sql,ulong restore){Check(run==10 && sql==20 && restore==30,"query timing order");}}
  Timing updateTiming=new Timing();ulong GetMicrosecondCount(){return now*1000;}
  const int ACCOUNT_SERVER=1,ACCOUNT_LOGIN=2,PERIOD_H1=16385;
@@ -549,6 +549,7 @@ public class Fixture {
         fixture += ('class M5ObservationDataLoader {static ulong GetMicrosecondCount(){return 0;}'
                     'public static void closeConnections(Reader fromReader,M5ObservationCorrectionMarkerReader fromMarkers,'
                     'M5ObservationReadState fromState){' + method(loader, 'closeConnections') + '}'
+                    'static string fullReadReason(M5ObservationReadState fromState,M5ObservationRefresh fromRefresh,M5ObservationReadResult fromResult){' + adapt('fullReadReason') + '}'
                     'static void ensureConnection(M5ObservationReadSource fromSource,Reader fromReader,'
                     'M5ObservationReadState fromState,ref string fromError){' + adapt('ensureConnection') + '}'
                     'static bool checkCacheReuse(M5ObservationReadState fromState,M5ObservationRefresh fromRefresh){'
@@ -774,6 +775,15 @@ public class Fixture {
   Check(reader.readStart==599700 && Object.ReferenceEquals(original,records) && resizes==oldResizes
    && M5ObservationHistoryRecord.clears-oldClears==2,"2000-row range only resets final two records without record-array allocation");
   Check(idReadsAtDraw-oldIdReads==4,"counting reads old/new IDs of only the two replaced records, not the unchanged prefix");
+  reader.version++;now+=60000;update();
+  ulong verified=lastObservationFullRefreshTick;
+  now+=60000;known+=300;rangeEnd+=300;rangeStart+=300;update();
+  Check(reader.reuse && reader.fetched==1 && records.Length==2000 && records[1998].id==2,"stable version reads tail across M5 on H1");
+  Check(lastObservationFullRefreshTick==verified && correctionMarkers.rowCount==2000,"keep deadline and refresh all corrections");
+  now=verified+300000;known+=300;update();
+  Check(!reader.reuse && updateTiming.path==M5_OBSERVATION_PATH_FULL,"stable snapshot expires at original deadline");
+  now+=60000;known+=300;reader.version++;update();
+  Check(!reader.reuse && updateTiming.reason=="version-changed","external change forces reconciliation");
   return "PASS large range";
  }
  public string RunCountChanges(){

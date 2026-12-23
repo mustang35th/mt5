@@ -81,6 +81,16 @@ public class Fixture : MqlApi {
   DrawChartObjectRegistry.registryTick+=1000;Cost=0;
   registry.refreshExistingObjects(true);Expect("M3,M4,M5,M6");
 
+  registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
+  registry.ensure("recent",OBJ_LABEL);registry.setAuditPriority(true);
+  registry.ensure("old",OBJ_LABEL);registry.setAuditPriority(false);
+  registry.finish();Finds.Clear();Cost=100000;
+  DrawChartObjectRegistry.registryTick=31000;registry.refreshPrioritizedObjects(0);Expect("recent");
+  Cost=0;DrawChartObjectRegistry.registryTick=33000;registry.refreshPrioritizedObjects(0);Expect("");
+  DrawChartObjectRegistry.registryTick=34000;registry.refreshPrioritizedObjects(0);Expect("");
+  DrawChartObjectRegistry.registryTick=37000;registry.refreshPrioritizedObjects(0);Expect("recent");
+  DrawChartObjectRegistry.registryTick=46000;registry.refreshPrioritizedObjects(0);Expect("recent,old");
+
   // Each chart skips a different second, without blocking a delayed or rewound timer.
   registry.clear();registry.begin(0);Cost=0;DrawChartObjectRegistry.registryTick=1000;
   for(int i=0;i<4;i++){registry.ensure("T"+i,OBJ_LABEL);registry.setAuditPriority(i==3,100+i);}

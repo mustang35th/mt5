@@ -505,6 +505,7 @@ private:
             return true;
         }
 
+        this.labelPositions.beginFrame();
         fromCapture.start = this.waveObjectCache.requestCount();
         fromCapture.textStart = this.labelTexts.position();
 

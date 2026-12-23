@@ -20,7 +20,7 @@ class MarkerDiffTests(unittest.TestCase):
         methods = extracted_methods(marker_layout_source(), (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
             "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
-            "checkMarkerObjects", "canKeepMarkers", "getMarkerColor", "drawMarker", "drawLabel", "clear",
+            "checkMarkerObjects", "canKeepMarkers", "isSelectedMarker", "getMarkerColor", "drawMarker", "drawLabel", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "clearHover"))
         methods = methods.replace("this.layout.", "this.")

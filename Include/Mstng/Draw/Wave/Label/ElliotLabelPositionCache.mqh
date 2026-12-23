@@ -113,6 +113,13 @@ public:
     bool hasConversionFailure() const { return this.conversionFailed; }
 
     /**
+     * 画面自体が未取得なら全足を再試行し、個別の変換失敗は該当の時間足に限定する。
+     */
+    void beginFrame() {
+        this.conversionFailed = this.chartWidth <= 0 || this.chartHeight <= 1;
+    }
+
+    /**
      * 時間足単位でラベルを再利用した場合も、座標と上下移動後の価格を次回に残す。
      */
     void retainFrame(const ENUM_TIMEFRAMES fromTimeFrame) {

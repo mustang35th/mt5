@@ -198,15 +198,9 @@ private:
             return false;
         }
 
-        if (!this.fit.isEnabled()) {
-            if (!this.fit.enable(fromElliotAll)) {
-                fromLogger.debug(
-                    __FUNCTION__,
-                    "initial Elliott vertical fit is not ready. retry on next timer."
-                );
-
-                return false;
-            }
+        // 価格取得の失敗・復帰は取得側で記録し、再試行の待機中はログを重ねない。
+        if (!this.fit.isEnabled() && !this.fit.enable(fromElliotAll)) {
+            return false;
         }
 
         this.initialPending = false;
@@ -268,6 +262,7 @@ private:
                 return false;
             }
         } else {
+            this.fit.invalidateRates();
             if (!this.fit.enable(fromElliotAll)) {
                 fromLogger.error(
                     __FUNCTION__,
