@@ -22,6 +22,8 @@ SCHEMA_HASH = {
 def configured(period, name):
     """Resolve the fixed string getters in the MQL DB profile for this EA."""
     folder = ROOT / "Include" / f"Mstng{period}Ea" / "Persistence"
+    if period == "H1":
+        folder = ROOT / "Include/Mstng/Database/Dao/H1Ea"
     profile = (folder / f"{period}EaDbProfile.mqh").read_text(encoding="utf-8-sig")
     wrapper = (folder / f"{period}Ea{name}.mqh").read_text(encoding="utf-8-sig")
     if f"public Ea{name}<{period}EaDbProfile" not in wrapper:

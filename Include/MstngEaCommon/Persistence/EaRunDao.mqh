@@ -10,7 +10,7 @@
 #include <MstngEaCommon\Persistence\EaSql.mqh>
 
 /**
- * M5・M15 EA RunのSQL保存と読み取りを担当する。
+ * M5・M15・H1 EA RunのSQL保存と読み取りを担当する。
  */
 template<typename Profile, typename RunEntity>
 class EaRunDao {
@@ -49,7 +49,7 @@ public:
         sql += "CHECK(heartbeat_at > 0),";
         sql += "CHECK(lease_expires_at >= heartbeat_at),";
         sql += "CHECK(schema_version = 1),";
-        sql += "CHECK(time_frame = " + Profile::minutes() + "))";
+        sql += "CHECK(time_frame = " + Profile::timeFrameCode() + "))";
 
         return sql;
     }

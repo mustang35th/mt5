@@ -8,7 +8,7 @@
 #define MSTNGEACOMMON_PERSISTENCE_EARUNENTITY_MQH
 
 /**
- * M5・M15 EA共通のRunの保存スナップショット。
+ * M5・M15・H1 EA共通のRunの保存スナップショット。
  * 任意文字列は空文字、任意正値は0、数量・損益はEMPTY_VALUEをNULLとして扱う。
  */
 struct EaRunEntity {

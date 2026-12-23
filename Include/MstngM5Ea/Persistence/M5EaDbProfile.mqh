@@ -38,9 +38,14 @@ public:
     static string label() { return "M5"; }
 
     /**
-     * Runの制約に使う時間足の分数を返す。
+     * Runに保存するENUM_TIMEFRAMESの値を返す。
      */
-    static string minutes() { return "5"; }
+    static string timeFrameCode() { return "5"; }
+
+    /**
+     * 従来の分足用APIを維持する。
+     */
+    static string minutes() { return timeFrameCode(); }
 
     /**
      * 決済要求のバー時刻を復元する秒数を返す。

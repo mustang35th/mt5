@@ -82,6 +82,23 @@ public:
     }
 
     /**
+     * 呼び出し元のトランザクションでテーブルと全索引を順番に作成する。
+     */
+    static bool createTableWithIndexes(const int fromHandle, const string fromTable, const string &fromIndexes[]) {
+        if (!execute(fromHandle, fromTable)) {
+            return false;
+        }
+
+        for (int i = 0; i < ArraySize(fromIndexes); i++) {
+            if (!execute(fromHandle, fromIndexes[i])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 採番後の回復snapshotをUTF-8 SHA-256へ変換する。
      */
     static string hash(const string fromText) {

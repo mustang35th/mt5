@@ -3,13 +3,18 @@
 Context/DAO wiring assertions are static, not MQL execution. The MQL database
 SmokeTest separately exercises the real migration parser, reconnect and rollback.
 """
+import hashlib
 import json
 import re
 import sqlite3
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[5]
+sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
+from Storage.test_intraday_ea_persistence import schema_sql
+
 DAO = ROOT / "Include" / "Mstng" / "Database" / "Dao"
 CONTEXT = ROOT / "Include" / "Mstng" / "Database" / "H1EaDatabaseContext.mqh"
 
@@ -41,6 +46,9 @@ def run_migration_sql():
 
 def schema_statements():
     for name in ("Run", "Decision", "Trade", "TradeEvent"):
+        if name == "Run":
+            yield from schema_sql("H1", name + "Dao")
+            continue
         source = (DAO / f"H1Ea/H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
         body = source.split("static string createSql() {", 1)[1].split("return sql;", 1)[0]
         literals = re.findall(r'sql\s*(?:=|\+=)\s*("(?:[^"\\]|\\.)*")', body)
@@ -195,6 +203,13 @@ class DatabaseContractTest(unittest.TestCase):
             self.assertLess(migration.index(guard), migration.index("H1EaRunDao::addSessionColumnSql()"))
         self.assertNotIn("UPDATE h1_ea_", migration)
         self.assertLess(migration.index("this.validateSchema(false, false, true)"), migration.index("PRAGMA user_version=3"))
+
+    def test_all_ddl_matches_pre_refactor_h1_schema(self):
+        # 4 CREATE TABLE and 25 CREATE INDEX statements as of 25df0606, including order and whitespace.
+        statements = list(schema_statements())
+        self.assertEqual(len(statements), 29)
+        self.assertEqual(hashlib.sha256("\n".join(statements).encode()).hexdigest(),
+                         "9c7117b882ffd30964fde2d38ea087943f6a01938e6c804819f20c09b6f79ade")
 
     def test_exact_columns(self):
         for table, count in (("runs", 24), ("decisions", 42), ("trades", 51), ("trade_events", 38)):

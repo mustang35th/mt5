@@ -12,6 +12,9 @@ from Shared.test_h1_ea_tester_warmup_contract import ROOT, code_only, method
 
 
 def entity(name, period=""):
+    if period == "H1":
+        path = ROOT / "Include/Mstng/Database/Entity/H1Ea" / f"H1Ea{name}.mqh"
+        return path.read_text(encoding="utf-8-sig")
     package = f"Mstng{period}Ea" if period else "MstngEaCommon"
     folder = "Strategy" if name == "StrategySnapshot" else "Persistence"
     return (ROOT / "Include" / package / folder / f"{period}Ea{name}.mqh").read_text(encoding="utf-8-sig")
@@ -25,7 +28,8 @@ class EaSnapshotDefaultsTest(unittest.TestCase):
                 fields = re.findall(r"^\s*\w+\s+(\w+);", code_only(base), re.M)
                 reset = method(base, "resetFor" if name == "RunEntity" else "reset")
                 self.assertCountEqual(fields, re.findall(r"this\.(\w+)(?:\s*=|\.reset\()", reset))
-                for period in ("M5", "M15"):
+                periods = ("M5", "M15", "H1") if name == "RunEntity" else ("M5", "M15")
+                for period in periods:
                     subtype = code_only(entity(name, period))
                     self.assertIn(f"struct {period}Ea{name} : Ea{name}", subtype)
                     if name == "RunEntity":
