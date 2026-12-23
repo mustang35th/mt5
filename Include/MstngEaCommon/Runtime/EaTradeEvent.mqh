@@ -8,10 +8,9 @@
 #define MSTNGEACOMMON_RUNTIME_EATRADEEVENT_MQH
 
 /**
- * 時間足や保存先に依存しない取引イベントのスナップショット。
- * 任意文字列は空文字、任意正値は0、数量・損益はEMPTY_VALUEをNULLとして扱う。
+ * 取引イベントのうち、共通形式とH1保存形式で同じ名前と初期値を持つ項目。
  */
-struct EaTradeEvent {
+struct EaTradeEventFields {
     /** 主キー。 */
     long id;
 
@@ -72,9 +71,6 @@ struct EaTradeEvent {
     /** 要求または約定価格。 */
     double price;
 
-    /** トレイル評価対象バー時刻。 */
-    long barTime;
-
     /** トレイル基準ZigZag点時刻。 */
     long pivotBarTime;
 
@@ -127,16 +123,9 @@ struct EaTradeEvent {
     string message;
 
     /**
-     * 未取得値と有効な0を区別して初期化する。
+     * 保存形式を問わず共通の未取得値に戻す。
      */
-    EaTradeEvent() {
-        this.reset();
-    }
-
-    /**
-     * 保存前の未取得状態へ戻す。
-     */
-    void reset() {
+    void resetFields() {
         this.id = 0;
         this.tradeId = 0;
         this.runId = 0;
@@ -157,7 +146,6 @@ struct EaTradeEvent {
         this.side = "";
         this.volume = EMPTY_VALUE;
         this.price = 0.0;
-        this.barTime = 0;
         this.pivotBarTime = 0;
         this.pivotRate = 0.0;
         this.latestPointBarTime = 0;
@@ -175,6 +163,30 @@ struct EaTradeEvent {
         this.recoveryIssueCode = "";
         this.quarantinedPendingText = "";
         this.message = "";
+    }
+};
+
+/**
+ * 時間足や保存先に依存しない取引イベントのスナップショット。
+ * 任意文字列は空文字、任意正値は0、数量・損益はEMPTY_VALUEをNULLとして扱う。
+ */
+struct EaTradeEvent : EaTradeEventFields {
+    /** トレイル評価対象バー時刻。 */
+    long barTime;
+
+    /**
+     * 未取得値と有効な0を区別して初期化する。
+     */
+    EaTradeEvent() {
+        this.reset();
+    }
+
+    /**
+     * 保存前の未取得状態へ戻す。
+     */
+    void reset() {
+        this.resetFields();
+        this.barTime = 0;
     }
 };
 

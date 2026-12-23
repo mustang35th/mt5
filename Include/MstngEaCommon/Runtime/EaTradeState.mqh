@@ -8,10 +8,9 @@
 #define MSTNGEACOMMON_RUNTIME_EATRADESTATE_MQH
 
 /**
- * 時間足や保存先に依存しない取引状態のスナップショット。
- * 任意文字列は空文字、任意正値は0、数量・損益はEMPTY_VALUEをNULLとして扱う。
+ * 取引状態のうち、共通形式とH1保存形式で同じ名前と初期値を持つ項目。
  */
-struct EaTradeState {
+struct EaTradeStateFields {
     /** 主キー。 */
     long id;
 
@@ -75,14 +74,8 @@ struct EaTradeState {
     /** NONE、INITIAL_STOP_LOSS、戦略別トレイル識別子、EXTERNALまたはUNKNOWN。 */
     string stopLossSource;
 
-    /** 最後にトレイル評価を完了したバー時刻。 */
-    long lastTrailEvaluatedBarTime;
-
     /** TRAIL_CANDIDATE、INITIAL_RESTOREまたはTRAIL_RESTORE。 */
     string pendingStopLossKind;
-
-    /** トレイル候補を登録・復元した評価バー時刻。初期SL復元ではNULL。 */
-    long pendingStopLossBarTime;
 
     /** broker反映を未確認の保護SL候補。 */
     double pendingStopLoss;
@@ -98,9 +91,6 @@ struct EaTradeState {
 
     /** broker結果を未確定のSL変更action。未送信時はNULL。 */
     string pendingStopLossActionUid;
-
-    /** 自EA actionで最後に反映確認した候補の評価バー時刻。 */
-    long lastAppliedTrailBarTime;
 
     /** 自EA actionで最後に反映確認したトレイルSL。 */
     double lastAppliedTrailStopLoss;
@@ -166,16 +156,9 @@ struct EaTradeState {
     long updatedAt;
 
     /**
-     * 未取得値と有効な0を区別して初期化する。
+     * 保存形式を問わず共通の未取得値に戻す。
      */
-    EaTradeState() {
-        this.reset();
-    }
-
-    /**
-     * 保存前の未取得状態へ戻す。
-     */
-    void reset() {
+    void resetFields() {
         this.id = 0;
         this.createdRunId = 0;
         this.decisionId = 0;
@@ -197,15 +180,12 @@ struct EaTradeState {
         this.remainingEntryVolume = EMPTY_VALUE;
         this.currentStopLoss = 0.0;
         this.stopLossSource = "NONE";
-        this.lastTrailEvaluatedBarTime = 0;
         this.pendingStopLossKind = "";
-        this.pendingStopLossBarTime = 0;
         this.pendingStopLoss = 0.0;
         this.pendingStopLossPivotTime = 0;
         this.pendingStopLossPivotRate = 0.0;
         this.pendingStopLossLatestTime = 0;
         this.pendingStopLossActionUid = "";
-        this.lastAppliedTrailBarTime = 0;
         this.lastAppliedTrailStopLoss = 0.0;
         this.lastAppliedTrailPivotTime = 0;
         this.lastAppliedTrailPivotRate = 0.0;
@@ -227,6 +207,38 @@ struct EaTradeState {
         this.lastError = "";
         this.createdAt = 0;
         this.updatedAt = 0;
+    }
+};
+
+/**
+ * 時間足や保存先に依存しない取引状態のスナップショット。
+ * 任意文字列は空文字、任意正値は0、数量・損益はEMPTY_VALUEをNULLとして扱う。
+ */
+struct EaTradeState : EaTradeStateFields {
+    /** 最後にトレイル評価を完了したバー時刻。 */
+    long lastTrailEvaluatedBarTime;
+
+    /** トレイル候補を登録・復元した評価バー時刻。初期SL復元ではNULL。 */
+    long pendingStopLossBarTime;
+
+    /** 自EA actionで最後に反映確認した候補の評価バー時刻。 */
+    long lastAppliedTrailBarTime;
+
+    /**
+     * 未取得値と有効な0を区別して初期化する。
+     */
+    EaTradeState() {
+        this.reset();
+    }
+
+    /**
+     * 保存前の未取得状態へ戻す。
+     */
+    void reset() {
+        this.resetFields();
+        this.lastTrailEvaluatedBarTime = 0;
+        this.pendingStopLossBarTime = 0;
+        this.lastAppliedTrailBarTime = 0;
     }
 };
 

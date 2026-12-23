@@ -634,6 +634,33 @@ class SharedTradeRuntimeWiringTests(unittest.TestCase):
                 else:
                     self.assertIn(f"this.profile.{field}", self.core)
 
+    def test_trade_mapper_covers_shared_fields_and_h1_bar_times(self):
+        mapper = (ROOT / "Include/MstngH1Ea/Trade/H1EaTradeStateMapper.mqh").read_text(encoding="utf-8-sig")
+        for kind, entity, count, times in (
+            ("TradeState", "TradeEntity", 48, {"lastTrailEvaluatedBarTime": "lastTrailEvaluatedH1BarTime",
+                                               "pendingStopLossBarTime": "pendingStopLossH1BarTime",
+                                               "lastAppliedTrailBarTime": "lastAppliedTrailH1BarTime"}),
+            ("TradeEvent", "TradeEventEntity", 37, {"barTime": "h1BarTime"}),
+        ):
+            common = (ROOT / f"Include/MstngEaCommon/Runtime/Ea{kind}.mqh").read_text(encoding="utf-8-sig")
+            stored = (ROOT / f"Include/Mstng/Database/Entity/H1Ea/H1Ea{entity}.mqh").read_text(encoding="utf-8-sig")
+            fields = re.findall(r"^    \w+ (\w+);", common.split("};")[0], re.M)
+            self.assertEqual(len(fields), count)
+            self.assertCountEqual(fields, re.findall(r"this\.(\w+) =", method(common, "resetFields")))
+            copy = f"copy{kind}Fields"
+            self.assertEqual(method(mapper, copy).strip(), "fromTarget = fromSource;")
+            for text, name, bars in ((common, f"Ea{kind}", times),
+                                     (stored, f"H1Ea{entity}", dict(zip(times.values(), times)))):
+                body = text.split(f"struct {name} : Ea{kind}Fields {{")[1]
+                self.assertCountEqual(re.findall(r"^    \w+ (\w+);", body, re.M), bars.keys())
+                reset = method(body, "reset")
+                self.assertIn("this.resetFields();", reset)
+                conversion = mapper.split(f"{name} &fromTarget) {{")[1].split("}")[0]
+                self.assertIn(f"{copy}(fromSource, fromTarget);", conversion)
+                for dest, src in bars.items():
+                    self.assertIn(f"this.{dest} = 0;", reset)
+                    self.assertIn(f"fromTarget.{dest} = fromSource.{src};", conversion)
+
     def test_h1_entry_and_restoration_keep_bidirectional_state_mapping(self):
         prepare = code_only(method(self.wrapper, "prepareEntry"))
         common_call = prepare.index("EaTradeExecutor::prepareEntry(request, commonTrade, event);")
