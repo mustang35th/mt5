@@ -18,7 +18,58 @@ template<typename ConfigType, typename LoggerType, typename LockType, typename S
         typename SnapshotType, typename DecisionBuilder>
 class EaIntradayEventProcessor : public EaIntradayEntry<ConfigType, LoggerType, LockType, StoreType,
         RunType, DecisionType, PolicyType, StrategyType, SnapshotType, DecisionBuilder> {
+public:
+    /**
+     * 開始済みで準備が完了したTickだけを処理する。
+     */
+    void onTick() {
+        if (!this.started || !this.prepareEvent(true)) {
+            return;
+        }
+
+        this.processTick();
+    }
+
+    /**
+     * 開始済みで準備が完了したTimerだけを処理する。
+     */
+    void onTimer() {
+        if (!this.started || !this.prepareEvent(false)) {
+            return;
+        }
+
+        this.processTimer();
+    }
+
+    /**
+     * 約定・注文・SL通知を共通実行部へ渡す。
+     */
+    void onTradeTransaction(const MqlTradeTransaction &fromTransaction,
+            const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
+        if (this.started && this.executorInitialized) {
+            this.executor.onTradeTransaction(fromTransaction, fromRequest, fromResult);
+        }
+    }
+
 protected:
+    /**
+     * 初期化試行前の共通イベント状態を設定する。
+     */
+    EaIntradayEventProcessor() {
+        this.initializationAttempted = false;
+        this.started = false;
+        this.nextEntryTick = 0;
+        this.lastWarmupBar = 0;
+    }
+
+    /**
+     * 追加の準備が必要な時間足だけが上書きする。
+     * @param fromTick Tickの場合true、Timerの場合false。
+     */
+    virtual bool prepareEvent(const bool fromTick) {
+        return true;
+    }
+
     /**
      * 保護処理後、Testerだけ同じTickで判定する。
      */
@@ -109,6 +160,12 @@ protected:
      * 時間足ごとの待機ログを出力する。
      */
     virtual void logAnalysisWait(const datetime fromBar) = 0;
+
+    /** 再初期化による保存先の取り違えを防ぐ。 */
+    bool initializationAttempted;
+
+    /** 設定と排他取得が完了した場合true。 */
+    bool started;
 
     /** LIVEの次回Entry評価時刻。 */
     ulong nextEntryTick;

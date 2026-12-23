@@ -32,13 +32,9 @@ public:
      * 発注権限のない未初期化状態を作る。
      */
     M5EaController() {
-        this.initializationAttempted = false;
-        this.started = false;
         this.deferredWarmup = false;
         this.timerReady = false;
         this.initializePersistenceState(PERIOD_M5);
-        this.nextEntryTick = 0;
-        this.lastWarmupBar = 0;
         this.lastWarmupLogTime = 0;
         this.lastWarmupLogText = "";
     }
@@ -124,51 +120,6 @@ public:
     }
 
     /**
-     * SL保護を先に実行し、Testerだけ新規判定を行う。
-     * 空のTester準備中はDBとTimerを開始せず履歴だけを確認する。
-     */
-    void onTick() {
-        if (!this.started) {
-            return;
-        }
-
-        if (this.continueDeferredWarmup()) {
-            this.processTesterWarmup();
-            return;
-        }
-
-        this.updateEventTimer(false);
-        this.processTick();
-    }
-
-    /**
-     * Leaseと保存を保守し、LIVEは初回1秒・以降30秒で判定する。
-     * Timer未開始の準備中は永続化・取引を処理しない。
-     */
-    void onTimer() {
-        if (!this.started) {
-            return;
-        }
-
-        if (this.continueDeferredWarmup()) {
-            return;
-        }
-
-        this.updateEventTimer(false);
-        this.processTimer();
-    }
-
-    /**
-     * 約定・注文・SL通知を共通実行部へ渡す。
-     */
-    void onTradeTransaction(const MqlTradeTransaction &fromTransaction,
-            const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
-        if (this.started && this.executorInitialized) {
-            this.executor.onTradeTransaction(fromTransaction, fromRequest, fromResult);
-        }
-    }
-
-    /**
      * 最後の保存・無発注照合を行い、建玉とbroker SLを残して終了する。
      */
     void shutdown(const int fromReason) {
@@ -189,11 +140,22 @@ public:
     }
 
 private:
-    /** 再初期化による保存先の取り違えを防ぐ。 */
-    bool initializationAttempted;
+    /**
+     * 遅延準備中はTickでのみ履歴を更新し、通常処理の再開前にタイマーを切り替える。
+     */
+    virtual bool prepareEvent(const bool fromTick) {
+        if (this.continueDeferredWarmup()) {
+            if (fromTick) {
+                this.processTesterWarmup();
+            }
 
-    /** 設定と排他取得が完了した場合true。 */
-    bool started;
+            return false;
+        }
+
+        this.updateEventTimer(false);
+
+        return true;
+    }
 
     /** Testerの空の準備期間だけDBとTimerの開始を保留する。通常管理へ移行後は戻さない。 */
     bool deferredWarmup;

@@ -32,11 +32,7 @@ public:
      * 発注権限のない未初期化状態を作る。
      */
     M15EaController() {
-        this.initializationAttempted = false;
-        this.started = false;
         this.initializePersistenceState(PERIOD_M15);
-        this.nextEntryTick = 0;
-        this.lastWarmupBar = 0;
     }
 
     /**
@@ -120,38 +116,6 @@ public:
     }
 
     /**
-     * SL保護を先に実行し、Testerだけ新規判定を行う。
-     */
-    void onTick() {
-        if (!this.started) {
-            return;
-        }
-
-        this.processTick();
-    }
-
-    /**
-     * Leaseと保存を保守し、LIVEは初回1秒・以降30秒で判定する。
-     */
-    void onTimer() {
-        if (!this.started) {
-            return;
-        }
-
-        this.processTimer();
-    }
-
-    /**
-     * 約定・注文・SL通知を共通実行部へ渡す。
-     */
-    void onTradeTransaction(const MqlTradeTransaction &fromTransaction,
-            const MqlTradeRequest &fromRequest, const MqlTradeResult &fromResult) {
-        if (this.started && this.executorInitialized) {
-            this.executor.onTradeTransaction(fromTransaction, fromRequest, fromResult);
-        }
-    }
-
-    /**
      * 最後の保存・無発注照合を行い、建玉とbroker SLを残して終了する。
      */
     void shutdown(const int fromReason) {
@@ -169,12 +133,6 @@ public:
     }
 
 private:
-    /** 再初期化による保存先の取り違えを防ぐ。 */
-    bool initializationAttempted;
-
-    /** 設定と排他取得が完了した場合true。 */
-    bool started;
-
     /** Timer設定成功状態。 */
     EaEventTimer eventTimer;
 

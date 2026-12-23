@@ -19,12 +19,21 @@ class IntradayTrailTest(unittest.TestCase):
                 self.assertIn(f"this.trailController.initialize(this.config.symbolName, PERIOD_{period});",
                               method(controller, "initialize"))
                 shared = runtime("IntradayEventProcessor")
-                for event in ("Tick", "Timer"):
-                    entry = method(controller, "on" + event)
-                    self.assertIn("this.process" + event + "();", entry)
-                    self.assertEqual("this.continueDeferredWarmup()" in entry, period == "M5")
-                    if period == "M5":
-                        self.assertLess(entry.index("this.updateEventTimer(false)"), entry.index("this.process" + event + "();"))
+                for event, flag in (("Tick", "true"), ("Timer", "false")):
+                    entry = method(shared, "on" + event)
+                    self.assertLess(entry.index(f"!this.started || !this.prepareEvent({flag})"),
+                                    entry.index("this.process" + event + "();"))
+                    self.assertNotIn("void on" + event + "(", controller)
+                self.assertNotIn("void onTradeTransaction(", controller)
+                self.assertIn("this.started && this.executorInitialized", method(shared, "onTradeTransaction"))
+                self.assertEqual("bool prepareEvent(" in controller, period == "M5")
+                if period == "M5":
+                    prepare = method(controller, "prepareEvent")
+                    steps = ["this.continueDeferredWarmup()", "if (fromTick)", "this.processTesterWarmup()",
+                             "return false;", "this.updateEventTimer(false)", "return true;"]
+                    self.assertEqual([prepare.index(step) for step in steps], sorted(prepare.index(step) for step in steps))
+                else:
+                    self.assertEqual(method(shared, "prepareEvent").strip(), "return true;")
                 tick = method(shared, "processTick")
                 timer = method(shared, "processTimer")
                 self.assertIn("if (this.config.isTester)", tick)
@@ -39,7 +48,7 @@ class IntradayTrailTest(unittest.TestCase):
                          "this.trailController.processTrail(barTime, this.strategy, this.executor)", "this.evaluateEntry()"]
                 offsets = [tick.index(step) for step in steps]
                 self.assertEqual(offsets, sorted(offsets))
-                self.assertNotIn("processTrail(", method(controller, "onTimer"))
+                self.assertNotIn("processTrail(", method(shared, "onTimer"))
                 strategy = (folder / "Strategy" / f"{period}EaStrategy.mqh").read_text(encoding="utf-8-sig")
                 call = "analyzeCore(fromSnapshot, false)" if period == "M5" else "analyze(fromSnapshot)"
                 self.assertEqual(method(strategy, "analyzeForTrail").strip(), f"return this.{call};")
