@@ -43,7 +43,7 @@ class IntradayPersistenceTests(unittest.TestCase):
         source = r"""
 using System;
 public class Fixture {
-    const int REASON_INITFAILED=8;
+    const int REASON_INITFAILED=8, PERIOD_H1=16385;
     bool databaseReady,executorInitialized,executorRestored,auditStateLost,leaseLost;
     long recoveryStartedAt,clock;
     ulong ticks,nextMaintenanceTick;
@@ -95,6 +95,15 @@ public class Fixture {
     void close(){events+="close ";}
     static void Check(bool ok,string reason){if(!ok)throw new Exception(reason);}
 """
+        source += """
+    class EaShutdownAudit {
+        public string status,errorText;
+        public bool shouldLog;
+        public void evaluate(Fixture fromExecutor,bool fromInitialized,bool fromAuditLost,int fromReason,int fromTimeFrame){
+""" + method(runtime("ShutdownAudit"), "evaluate") + """
+        }
+    }
+"""
         for signature in (
             "void initializePersistenceState(int fromPeriod)", "bool connectAndRestore()", "bool restoreExecutor()",
             "void maintainPersistence()", "void updateManagementAuthority()", "void flushDecisions()",
@@ -103,6 +112,7 @@ public class Fixture {
             name = signature.split("(")[0].split()[1]
             code = method(lifecycle, name).replace("datetime", "long").replace("EaClock::", "")
             code = code.replace("EaDecisionQueue::", "").replace("::", ".")
+            code = code.replace("EaShutdownAudit audit;", "var audit=new EaShutdownAudit();")
             code = code.replace("EaTradeProfile profile;", "var profile=new EaTradeProfile();")
             code = code.replace("this.config.contextKey, blockedBar)", "this.config.contextKey, ref blockedBar)")
             source += signature + "{" + code + "}\n"
@@ -134,6 +144,18 @@ public class Fixture {
         f.clock=160;f.maintainPersistence();
         Check(f.leaseLost && f.authority==0 && f.beats==0,"expired before heartbeat");
 
+        f=new Fixture();
+        var audit=new EaShutdownAudit();
+        audit.evaluate(f,false,false,REASON_INITFAILED,PERIOD_H1);
+        Check(f.events=="" && !audit.shouldLog && audit.errorText=="INITIALIZATION_FAILED","H1 init failure");
+        f.pendingAudit=true;
+        audit.evaluate(f,true,false,REASON_INITFAILED,PERIOD_H1);
+        Check(f.events=="events reconcile events " && audit.shouldLog
+              && audit.errorText.StartsWith("DEAL_AUDIT_PENDING: 約定明細"),"H1 pending takes precedence");
+        audit.evaluate(f,true,true,REASON_INITFAILED,PERIOD_H1);
+        Check(audit.errorText.StartsWith("AUDIT_STATE_LOST"),"unsaved decisions take precedence");
+        audit.evaluate(f,false,false,0,PERIOD_H1);
+        Check(audit.status=="STOPPED" && !audit.shouldLog && audit.errorText=="","clean shutdown");
         for(int i=0;i<5;i++){
             f=new Fixture();Check(f.connectAndRestore(),"connect for shutdown");
             f.events="";f.flushes=0;f.failFirstFlush=i==1;f.pendingAudit=i==2;

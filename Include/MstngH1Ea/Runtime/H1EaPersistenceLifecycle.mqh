@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
+#include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 #include <MstngH1Ea\Config\H1EaConfig.mqh>
 #include <MstngH1Ea\Runtime\H1EaClock.mqh>
 #include <MstngH1Ea\Runtime\H1EaEntryState.mqh>
@@ -208,33 +209,17 @@ protected:
      */
     void finishPersistence(const int fromReason) {
         this.flushDecisions();
-        bool tradeQueueSaved = true;
-        if (this.executorInitialized) {
-            tradeQueueSaved = this.executor.flushPendingEvents();
-            // 注文を送らない最終照合を行い、決済明細の未完了も検出する。
-            this.executor.reconcile();
-            tradeQueueSaved = this.executor.flushPendingEvents() && tradeQueueSaved;
+        EaShutdownAudit audit;
+        audit.evaluate(this.executor, this.executorInitialized,
+            ArraySize(this.decisionQueue) > 0 || this.auditStateLost, fromReason, PERIOD_H1);
+        if (audit.shouldLog) {
+            this.logger.error("H1EaController.shutdown", audit.errorText);
         }
 
-        string status = "STOPPED";
-        string errorText = "";
-        if (fromReason == REASON_INITFAILED) {
-            status = "FAILED";
-            errorText = "INITIALIZATION_FAILED";
-        }
-        if (ArraySize(this.decisionQueue) > 0 || !tradeQueueSaved || this.auditStateLost) {
-            status = "FAILED";
-            errorText = "AUDIT_STATE_LOST: 未保存Decision/Eventを完全復元できません";
-            this.logger.error("H1EaController.shutdown", errorText);
-        } else if (this.executorInitialized && this.executor.hasPendingDealAudit()) {
-            status = "FAILED";
-            errorText = "DEAL_AUDIT_PENDING: 約定明細の保存確認が未完了です。同contextで履歴再照合が必要です";
-            this.logger.error("H1EaController.shutdown", errorText);
+        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, audit.status, audit.errorText)) {
+            this.logger.error("H1EaController.shutdown", "RUN_END_UNSAVED " + audit.errorText);
         }
 
-        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, status, errorText)) {
-            this.logger.error("H1EaController.shutdown", "RUN_END_UNSAVED " + errorText);
-        }
         this.logger.info("H1EaController.shutdown", "STOP reason=" + IntegerToString(fromReason));
     }
 

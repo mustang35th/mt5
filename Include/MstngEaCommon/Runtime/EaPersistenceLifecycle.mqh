@@ -11,6 +11,7 @@
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
 #include <MstngEaCommon\Runtime\EaEntryController.mqh>
+#include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
 
 /**
@@ -166,34 +167,14 @@ protected:
      */
     void finishPersistence(const int fromReason) {
         this.flushDecisions();
-        bool tradeQueueSaved = true;
-        if (this.executorInitialized) {
-            tradeQueueSaved = this.executor.flushPendingEvents();
-            this.executor.reconcile();
-            tradeQueueSaved = this.executor.flushPendingEvents() && tradeQueueSaved;
-            this.executor.setManagementAuthority(false, 0);
+        EaShutdownAudit audit;
+        audit.evaluate(this.executor, this.executorInitialized,
+            ArraySize(this.decisionQueue) > 0 || this.auditStateLost, fromReason, this.timeFrame);
+        if (audit.shouldLog) {
+            this.logger.error(this.controllerName + ".shutdown", audit.errorText);
         }
 
-        string status = "STOPPED";
-        string errorText = "";
-        if (fromReason == REASON_INITFAILED) {
-            status = "FAILED";
-            errorText = "INITIALIZATION_FAILED";
-        }
-
-        if (ArraySize(this.decisionQueue) > 0 || !tradeQueueSaved || this.auditStateLost) {
-            status = "FAILED";
-            errorText = "AUDIT_STATE_LOST: 未保存Decision/Eventを完全復元できません";
-        } else if (this.executorInitialized && this.executor.hasPendingDealAudit()) {
-            status = "FAILED";
-            errorText = "DEAL_AUDIT_PENDING: 同contextで約定履歴の再照合が必要です";
-        }
-
-        if (errorText != "") {
-            this.logger.error(this.controllerName + ".shutdown", errorText);
-        }
-
-        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, status, errorText)) {
+        if (this.run.id > 0 && !this.persistence.finishRun(this.run.id, audit.status, audit.errorText)) {
             this.logger.error(this.controllerName + ".shutdown", "RUN_END_UNSAVED " + this.persistence.getLastError());
         }
     }

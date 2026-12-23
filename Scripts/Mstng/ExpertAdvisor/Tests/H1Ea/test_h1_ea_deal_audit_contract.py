@@ -555,15 +555,19 @@ class DealHistoryStaticWiringTests(unittest.TestCase):
 
     def test_shutdown_records_failed_run_if_audit_remains_after_final_reconciliation(self):
         self.assertIn("this.finishPersistence(fromReason);", WIRING.method(self.controller, "shutdown"))
-        raw = WIRING.method(self.lifecycle, "finishPersistence")
+        finish = WIRING.method(self.lifecycle, "finishPersistence")
+        self.assertLess(finish.index("this.flushDecisions()"), finish.index("audit.evaluate("))
+        self.assertIn("fromReason, PERIOD_H1)", finish)
+        self.assertLess(finish.index("audit.evaluate("), finish.index("finishRun(this.run.id, audit.status, audit.errorText)"))
+        path = ROOT / "Include/MstngEaCommon/Runtime/EaShutdownAudit.mqh"
+        raw = WIRING.method(path.read_text(encoding="utf-8-sig"), "evaluate")
         body = WIRING.code_only(raw)
-        gate = body.index("this.executor.hasPendingDealAudit()")
-        self.assertLess(body.index("this.executor.reconcile();"), gate)
+        gate = body.index("fromExecutor.hasPendingDealAudit()")
+        self.assertLess(body.index("fromExecutor.reconcile();"), gate)
         opening = body.index("{", gate)
         ending = WIRING.block_end(body, opening)
-        self.assertIn('status = "FAILED";', raw[opening:ending])
+        self.assertIn('this.status = "FAILED";', raw[opening:ending])
         self.assertIn("DEAL_AUDIT_PENDING", raw[opening:ending])
-        self.assertLess(ending, body.index("this.persistence.finishRun(", ending))
 
     def test_closed_append_uses_event_insert_without_trade_snapshot_update(self):
         body = WIRING.code_only(WIRING.method(self.persistence, "appendClosedDealEvent"))
