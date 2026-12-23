@@ -311,12 +311,8 @@ private:
      */
     void enqueueDecision(H1EaDecisionEntity &fromDecision) {
         fromDecision.decision = "SKIP";
-        if (!H1EaDecisionBuilder::seal(fromDecision, this.config.digits)) {
-            this.auditStateLost = true;
-        }
-
-        if (!EaDecisionQueue::append(this.decisionQueue, fromDecision)) {
-            this.auditStateLost = true;
+        bool sealedDecision = H1EaDecisionBuilder::seal(fromDecision, this.config.digits);
+        if (!EaDecisionQueue::appendSealed(this.decisionQueue, fromDecision, sealedDecision, this.auditStateLost)) {
             this.logger.error("H1EaController.enqueueDecision", "AUDIT_STATE_LOST QUEUE_OVERFLOW H1="
                 + IntegerToString(fromDecision.h1BarTime) + " hash=" + fromDecision.snapshotHash);
             return;

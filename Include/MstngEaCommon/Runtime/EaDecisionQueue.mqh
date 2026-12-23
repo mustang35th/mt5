@@ -34,20 +34,58 @@ public:
      */
     template<typename Decision, typename Persistence>
     static bool flush(Decision &fromQueue[], const long fromRunId, Persistence &fromPersistence) {
-        while (ArraySize(fromQueue) > 0) {
-            if (!fromPersistence.saveDecision(fromRunId, fromQueue[0])) {
-                return false;
+        int size = ArraySize(fromQueue);
+        int saved = 0;
+        while (saved < size && fromPersistence.saveDecision(fromRunId, fromQueue[saved])) {
+            saved++;
+        }
+
+        // 先頭の保存失敗時は触らず、途中失敗時だけ残りを一度詰める。
+        if (saved > 0) {
+            for (int i = saved; i < size; i++) {
+                fromQueue[i - saved] = fromQueue[i];
             }
 
-            int queueSize = ArraySize(fromQueue);
-            for (int i = 1; i < queueSize; i++) {
-                fromQueue[i - 1] = fromQueue[i];
-            }
+            ArrayResize(fromQueue, size - saved);
+        }
 
-            ArrayResize(fromQueue, queueSize - 1);
+        return saved == size;
+    }
+
+    /**
+     * 監査文字列の確定失敗時も記録は残し、容量不足時は既存の待機分を優先する。
+     */
+    template<typename Decision>
+    static bool appendSealed(Decision &fromQueue[], const Decision &fromDecision,
+            const bool fromSealed, bool &fromAuditStateLost) {
+        if (!fromSealed) {
+            fromAuditStateLost = true;
+        }
+
+        if (!append(fromQueue, fromDecision)) {
+            fromAuditStateLost = true;
+
+            return false;
         }
 
         return true;
+    }
+
+    /**
+     * 有効なRunで管理権がある場合だけ再試行し、保存失敗時はDBの復旧を待つ。
+     */
+    template<typename Decision, typename Persistence, typename OperationLogger>
+    static void flushPending(Decision &fromQueue[], const long fromRunId, Persistence &fromPersistence,
+            bool &fromDatabaseReady, const bool fromLeaseLost, OperationLogger &fromLogger,
+            const string fromCaller) {
+        if (!fromDatabaseReady || fromLeaseLost || fromRunId <= 0) {
+            return;
+        }
+
+        if (!flush(fromQueue, fromRunId, fromPersistence)) {
+            fromDatabaseReady = false;
+            fromLogger.error(fromCaller, fromPersistence.getLastError());
+        }
     }
 };
 

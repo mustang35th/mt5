@@ -194,14 +194,8 @@ protected:
      * Judge回数・Entryを再評価せず、最初の確定値だけをFIFOで保存する。
      */
     void flushDecisions() {
-        if (!this.databaseReady || this.leaseLost || this.run.id <= 0) {
-            return;
-        }
-
-        if (!EaDecisionQueue::flush(this.decisionQueue, this.run.id, this.persistence)) {
-            this.databaseReady = false;
-            this.logger.error("H1EaController.flushDecisions", this.persistence.getLastError());
-        }
+        EaDecisionQueue::flushPending(this.decisionQueue, this.run.id, this.persistence,
+            this.databaseReady, this.leaseLost, this.logger, "H1EaController.flushDecisions");
     }
 
     /**

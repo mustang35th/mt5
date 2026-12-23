@@ -87,6 +87,9 @@ public class Fixture {
     bool restoreFromDatabase(){return canRestore;}
     void setBlockedEntryBar(long bar){Check(bar==97,"blocked bar");}
     void setManagementAuthority(bool held,long expires){authority=expires;if(!held)events+="off ";}
+    void flushPending(int[] fromQueue,long fromRunId,Fixture fromPersistence,ref bool fromDatabaseReady,
+                      bool fromLeaseLost,Fixture fromLogger,string fromCaller){
+""" + method(runtime("DecisionQueue"), "flushPending") + r"""}
     bool flush(int[] queue,long id,Fixture db){events+="decisions ";return queue.Length==0;}
     bool flushPendingEvents(){events+="events ";flushes++;return !(failFirstFlush && flushes==1);}
     void reconcile(){events+="reconcile ";}
@@ -112,6 +115,7 @@ public class Fixture {
             name = signature.split("(")[0].split()[1]
             code = method(lifecycle, name).replace("datetime", "long").replace("EaClock::", "")
             code = code.replace("EaDecisionQueue::", "").replace("::", ".")
+            code = code.replace("this.databaseReady, this.leaseLost, this.logger", "ref this.databaseReady, this.leaseLost, this.logger")
             code = code.replace("EaShutdownAudit audit;", "var audit=new EaShutdownAudit();")
             code = code.replace("EaTradeProfile profile;", "var profile=new EaTradeProfile();")
             code = code.replace("this.config.contextKey, blockedBar)", "this.config.contextKey, ref blockedBar)")

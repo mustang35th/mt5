@@ -47,13 +47,13 @@ class EaDecisionTest(unittest.TestCase):
                                   method(controller, "logDecision"))
                 enqueue = method(controller, "enqueueDecision")
                 self.assertLess(enqueue.index('fromDecision.decision = "SKIP"'), enqueue.index("::seal("))
-                self.assertLess(enqueue.index("::seal("), enqueue.index("EaDecisionQueue::append("))
+                self.assertLess(enqueue.index("::seal("), enqueue.index("EaDecisionQueue::appendSealed("))
                 self.assertIn("AUDIT_STATE_LOST QUEUE_OVERFLOW", enqueue)
                 owner = runtime("PersistenceLifecycle", "H1") if period == "H1" else runtime("PersistenceLifecycle")
                 flush = method(owner, "flushDecisions")
-                self.assertLess(flush.index("!this.databaseReady || this.leaseLost || this.run.id <= 0"),
-                                flush.index("EaDecisionQueue::flush("))
-                self.assertIn("this.databaseReady = false;", flush)
+                self.assertIn("EaDecisionQueue::flushPending(this.decisionQueue, this.run.id, this.persistence,", flush)
+                self.assertIn("this.databaseReady, this.leaseLost, this.logger,", flush)
+                self.assertIn("sealedDecision, this.auditStateLost", enqueue)
 
     def test_signal_key_and_log(self):
         mapper = runtime("DecisionMapper")
@@ -111,10 +111,15 @@ public class Record {
         fixture = r'''
 using System;
 public class Store {
-    int saved;
+    int saved, resizes, errors;
+    string getLastError(){return "FAILED";}
+    void error(string caller,string message){
+        if(caller!="caller" || message!="FAILED")throw new Exception("wrong error");
+        errors++;
+    }
     bool fail = true;
     int ArraySize(int[] values) { return values.Length; }
-    int ArrayResize(ref int[] values, int size) { Array.Resize(ref values, size); return values.Length; }
+    int ArrayResize(ref int[] values, int size) { resizes++; Array.Resize(ref values, size); return values.Length; }
     bool saveDecision(long runId, int value) {
         if (runId != 7 || value != saved) throw new Exception("out of order or duplicated");
         if (fail && value == 2) return false;
@@ -125,13 +130,30 @@ public class Store {
 ''' + method(queue, "append").replace("ArrayResize(", "ArrayResize(ref ") + r'''}
     bool flush(ref int[] fromQueue, long fromRunId, Store fromPersistence) {
 ''' + method(queue, "flush").replace("ArrayResize(", "ArrayResize(ref ") + r'''}
+    bool appendSealed(ref int[] fromQueue,int fromDecision,bool fromSealed,ref bool fromAuditStateLost){
+''' + method(queue, "appendSealed").replace("append(fromQueue", "append(ref fromQueue") + r'''}
+    void flushPending(ref int[] fromQueue,long fromRunId,Store fromPersistence,ref bool fromDatabaseReady,
+                      bool fromLeaseLost,Store fromLogger,string fromCaller){
+''' + method(queue, "flushPending").replace("flush(fromQueue", "flush(ref fromQueue") + r'''}
     public void Run() {
         int[] items = new int[0];
-        for (int i=0; i<256; i++) if (!append(ref items, i)) throw new Exception("early overflow");
-        if (append(ref items, 256) || items.Length != 256) throw new Exception("overflow");
-        if (flush(ref items, 7, this) || items.Length != 254 || items[0] != 2) throw new Exception("lost retry");
-        fail = false;
-        if (!flush(ref items, 7, this) || items.Length != 0 || saved != 256) throw new Exception("retry");
+        bool lost=false, ready=false;
+        if (!appendSealed(ref items,0,false,ref lost) || !lost) throw new Exception("seal failure lost");
+        lost=false;
+        for (int i=1; i<256; i++) if (!appendSealed(ref items,i,true,ref lost) || lost) throw new Exception("early overflow");
+        if (appendSealed(ref items,256,true,ref lost) || items.Length!=256 || !lost) throw new Exception("overflow");
+        resizes=0;
+        flushPending(ref items,7,this,ref ready,false,this,"caller");
+        ready=true;
+        flushPending(ref items,7,this,ref ready,true,this,"caller");
+        flushPending(ref items,0,this,ref ready,false,this,"caller");
+        if(saved!=0 || !ready || errors!=0) throw new Exception("guard bypassed");
+        flushPending(ref items,7,this,ref ready,false,this,"caller");
+        if(ready || errors!=1 || items.Length!=254 || items[0]!=2 || resizes!=1) throw new Exception("lost retry");
+        if(flush(ref items,7,this) || resizes!=1 || items[0]!=2) throw new Exception("head failure");
+        fail=false;
+        if(!flush(ref items,7,this) || items.Length!=0 || saved!=256 || resizes!=2) throw new Exception("retry");
+        if(!flush(ref items,7,this) || resizes!=2) throw new Exception("empty flush");
     }
 }'''
         run_csharp(fixture, "(New-Object Store).Run()")

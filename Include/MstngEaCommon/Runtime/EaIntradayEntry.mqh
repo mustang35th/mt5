@@ -70,12 +70,8 @@ protected:
      */
     void enqueueDecision(DecisionType &fromDecision, const string fromDiagnostics) {
         fromDecision.decision = "SKIP";
-        if (!DecisionBuilder::seal(fromDecision, this.config.digits, fromDiagnostics)) {
-            this.auditStateLost = true;
-        }
-
-        if (!EaDecisionQueue::append(this.decisionQueue, fromDecision)) {
-            this.auditStateLost = true;
+        bool sealedDecision = DecisionBuilder::seal(fromDecision, this.config.digits, fromDiagnostics);
+        if (!EaDecisionQueue::appendSealed(this.decisionQueue, fromDecision, sealedDecision, this.auditStateLost)) {
             this.logger.error(this.controllerName + ".enqueueDecision", "AUDIT_STATE_LOST QUEUE_OVERFLOW");
             return;
         }
