@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_SYNC_TIMING_MQH
 
 #include <Mstng\Common\DrawSyncLogFormatter.mqh>
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncStatistics.mqh>
 
 /**
@@ -283,7 +284,7 @@ private:
         }
 
         ulong now = GetMicrosecondCount();
-        if (now >= fromBefore && now - fromBefore >= 20000) {
+        if (now >= fromBefore && DrawSyncPolicy::isSlow(now - fromBefore)) {
             slowReadStarted = fromBefore;
         }
 

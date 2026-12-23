@@ -34,9 +34,6 @@ const ulong drawAuditLargeHistoryMs = 45000;
 /** 保存観測の巡回1回で行う存在確認の上限。 */
 const int drawAuditMarkerChecks = 8;
 
-/** 目印の同期照会で待ちが生じたとみなす巡回時間（マイクロ秒）。 */
-const ulong drawAuditSlowUs = 20000;
-
 /** 重い巡回の直後に次の照会を控える時間（ミリ秒）。 */
 const ulong drawAuditSlowPauseMs = 5000;
 
@@ -48,9 +45,6 @@ const ulong drawAuditMinimumMs = 1000;
 
 /** チャート別の休止枠でも確認を再開する経過時間（ミリ秒）。 */
 const ulong drawAuditResumeMs = 2500;
-
-/** チャート別の休止枠を振り分ける秒数。 */
-const int drawAuditStaggerSlots = 3;
 
 /** 通常巡回で全件を対象にする要素数の上限。 */
 const int drawAuditNormalThreshold = 32;

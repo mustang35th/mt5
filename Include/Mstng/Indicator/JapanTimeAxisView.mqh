@@ -10,11 +10,11 @@
 #ifndef MSTNG_INDICATOR_JAPANTIMEAXISVIEW_MQH
 #define MSTNG_INDICATOR_JAPANTIMEAXISVIEW_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Common\DrawSyncTiming.mqh>
 #include <Mstng\Common\MarketContext.mqh>
 #include <Mstng\Constant\Constant.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Util\TimeJapanUtil.mqh>
 
 /**
@@ -346,42 +346,6 @@ private:
     /** D1表示で月ラベルを表示する最大バー数 */
     int d1MonthLabelMaxBars;
 
-    /** M1表示で15分ラベルを表示する最大バー数 */
-    int m1FifteenMinuteLabelMaxBars;
-
-    /** M1表示で1時間ラベルを表示する最大バー数 */
-    int m1HourLabelMaxBars;
-
-    /** M1表示でH4ラベルを表示する最大バー数 */
-    int m1FourHourLabelMaxBars;
-
-    /** M5表示で1時間ラベルを表示する最大バー数 */
-    int m5HourLabelMaxBars;
-
-    /** M5表示でH4ラベルを表示する最大バー数 */
-    int m5FourHourLabelMaxBars;
-
-    /** M5表示で日付ラベルを表示する最大バー数 */
-    int m5DayLabelMaxBars;
-
-    /** M15表示でH4ラベルを表示する最大バー数 */
-    int m15FourHourLabelMaxBars;
-
-    /** M15表示で日付ラベルを表示する最大バー数 */
-    int m15DayLabelMaxBars;
-
-    /** M15表示で週ラベルを表示する最大バー数 */
-    int m15WeekLabelMaxBars;
-
-    /** H1表示でH4ラベルを表示する最大バー数 */
-    int h1FourHourLabelMaxBars;
-
-    /** H1表示で日付ラベルを表示する最大バー数 */
-    int h1DayLabelMaxBars;
-
-    /** H1表示で週ラベルを表示する最大バー数 */
-    int h1WeekLabelMaxBars;
-
     /** W1表示で月ラベルを表示する最大バー数 */
     int w1MonthLabelMaxBars;
 
@@ -448,18 +412,6 @@ private:
         this.h4DayLineMaxBars = 360;
         this.d1WeekLabelMaxBars = 180;
         this.d1MonthLabelMaxBars = 720;
-        this.m1FifteenMinuteLabelMaxBars = 180;
-        this.m1HourLabelMaxBars = 720;
-        this.m1FourHourLabelMaxBars = 2880;
-        this.m5HourLabelMaxBars = 180;
-        this.m5FourHourLabelMaxBars = 576;
-        this.m5DayLabelMaxBars = 1728;
-        this.m15FourHourLabelMaxBars = 192;
-        this.m15DayLabelMaxBars = 672;
-        this.m15WeekLabelMaxBars = 2016;
-        this.h1FourHourLabelMaxBars = 168;
-        this.h1DayLabelMaxBars = 720;
-        this.h1WeekLabelMaxBars = 2160;
         this.w1MonthLabelMaxBars = 104;
         this.w1QuarterLabelMaxBars = 260;
         this.mn1YearLabelMaxBars = 120;
@@ -484,15 +436,9 @@ private:
      * 静止中は保存マーカーの休止枠で巡回する。枠を逃したら5秒で再開し、画面変更・再試行は待たせない。
      */
     bool isAxisCheckDue(const bool fromForce, const ulong fromNow, const long fromRevision) {
-        if (fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
-                || this.lastViewRevision != fromRevision || this.lastAxisCheck == 0 || fromNow < this.lastAxisCheck) {
-            return true;
-        }
-
-        ulong elapsed = fromNow - this.lastAxisCheck;
-
-        return elapsed >= 5000 || (elapsed >= 3000
-            && (fromNow / 1000) % drawAuditStaggerSlots == (ulong)ChartID() % drawAuditStaggerSlots);
+        return fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
+            || this.lastViewRevision != fromRevision
+            || DrawSyncPolicy::isAxisDue(fromNow, this.lastAxisCheck, ChartID());
     }
 
     /**
@@ -567,6 +513,7 @@ private:
             this.timeAxisObjects[i].isUsed = false;
         }
 
+        ENUM_TIMEFRAMES interval = this.resolveIntradayInterval(this.marketContext.timeFrame, visibleBars);
         int labelCount = 0;
         for (int i = startIndex; i < copiedBarCount; i++) {
             datetime barTime = this.timeAxisBarTimes[i];
@@ -575,27 +522,8 @@ private:
                 previousBarTime = this.timeAxisBarTimes[i - 1];
             }
 
-            if (this.marketContext.timeFrame == PERIOD_M1) {
-                this.drawM1TimeFrameMark(barTime, drawPrice, visibleBars);
-
-                continue;
-            }
-
-            if (this.marketContext.timeFrame == PERIOD_M5) {
-                this.drawM5TimeFrameMark(barTime, drawPrice, visibleBars, previousBarTime);
-
-                continue;
-            }
-
-            if (this.marketContext.timeFrame == PERIOD_M15) {
-                this.drawM15TimeFrameMark(barTime, drawPrice, visibleBars, previousBarTime);
-
-                continue;
-            }
-
-            if (this.marketContext.timeFrame == PERIOD_H1) {
-                this.drawH1TimeFrameMark(barTime, drawPrice, visibleBars, previousBarTime);
-
+            if (interval != PERIOD_CURRENT) {
+                this.drawIntradayTimeFrameMark(barTime, drawPrice, interval, previousBarTime);
                 continue;
             }
 
@@ -1223,214 +1151,109 @@ private:
     }
 
     /**
-     * M1表示用の時間足切り替わり目印を描画する。
+     * 表示本数に応じて、描画範囲全体で使用する目盛りの間隔を選ぶ。
      *
-     * @param fromBarTime サーバー時刻のバー時刻
-     * @param fromDrawPrice 描画価格
-     * @param fromVisibleBars 表示中のバー数
-     * @return true: 目印を描画した
+     * @return 目盛りの時間足。個別描画を使うチャートではPERIOD_CURRENT。
      */
-    bool drawM1TimeFrameMark(datetime fromBarTime, double fromDrawPrice, int fromVisibleBars) {
-        if (fromVisibleBars <= this.m1FifteenMinuteLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_M15)) {
-                this.drawM1VerticalLine(fromBarTime);
-                this.drawMinuteTimeLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
+    ENUM_TIMEFRAMES resolveIntradayInterval(ENUM_TIMEFRAMES fromChartFrame, int fromVisibleBars) {
+        if (fromChartFrame == PERIOD_M1) {
+            return this.selectInterval(fromVisibleBars,
+                    180, PERIOD_M15, 720, PERIOD_H1, 2880, PERIOD_H4, PERIOD_D1);
         }
 
-        if (fromVisibleBars <= this.m1HourLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_H1)) {
-                this.drawM1VerticalLine(fromBarTime);
-                this.drawTimeLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
+        if (fromChartFrame == PERIOD_M5) {
+            return this.selectInterval(fromVisibleBars,
+                    180, PERIOD_H1, 576, PERIOD_H4, 1728, PERIOD_D1, PERIOD_W1);
         }
 
-        if (fromVisibleBars <= this.m1FourHourLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_H4)) {
+        if (fromChartFrame == PERIOD_M15) {
+            return this.selectInterval(fromVisibleBars,
+                    192, PERIOD_H4, 672, PERIOD_D1, 2016, PERIOD_W1, PERIOD_MN1);
+        }
+
+        if (fromChartFrame == PERIOD_H1) {
+            return this.selectInterval(fromVisibleBars,
+                    168, PERIOD_H4, 720, PERIOD_D1, 2160, PERIOD_W1, PERIOD_MN1);
+        }
+
+        return PERIOD_CURRENT;
+    }
+
+    /**
+     * 表示本数が上限以下の最も細かい目盛りを選び、全上限を超えたら最大間隔を使う。
+     */
+    ENUM_TIMEFRAMES selectInterval(int fromVisibleBars,
+            int fromFirstMaxBars, ENUM_TIMEFRAMES fromFirstInterval,
+            int fromSecondMaxBars, ENUM_TIMEFRAMES fromSecondInterval,
+            int fromThirdMaxBars, ENUM_TIMEFRAMES fromThirdInterval,
+            ENUM_TIMEFRAMES fromLastInterval) {
+        if (fromVisibleBars <= fromFirstMaxBars) {
+            return fromFirstInterval;
+        }
+
+        if (fromVisibleBars <= fromSecondMaxBars) {
+            return fromSecondInterval;
+        }
+
+        if (fromVisibleBars <= fromThirdMaxBars) {
+            return fromThirdInterval;
+        }
+
+        return fromLastInterval;
+    }
+
+    /**
+     * M1・M5・M15・H1の目盛りを描画する。週・月とM15・H1の日付は、
+     * 期間の開始時刻にバーがない場合も期間内の最初のバーに表示する。
+     */
+    void drawIntradayTimeFrameMark(datetime fromBarTime, double fromDrawPrice,
+            ENUM_TIMEFRAMES fromInterval, datetime fromPreviousBarTime) {
+        ENUM_TIMEFRAMES chartFrame = this.marketContext.timeFrame;
+        bool useFirstDayBar = fromInterval == PERIOD_D1 && (chartFrame == PERIOD_M15 || chartFrame == PERIOD_H1);
+        if (useFirstDayBar || fromInterval == PERIOD_W1 || fromInterval == PERIOD_MN1) {
+            if (!this.isFirstChartBarInTimeFrame(fromBarTime, fromInterval, fromPreviousBarTime)) {
+                return;
+            }
+
+            this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
+            if (fromInterval == PERIOD_MN1) {
+                this.drawMonthLabel(fromBarTime, fromDrawPrice);
+            } else if (fromInterval == PERIOD_W1) {
+                this.drawWeekLabel(fromBarTime, fromDrawPrice);
+            } else {
+                this.drawDayLabel(fromBarTime, fromDrawPrice);
+            }
+
+            return;
+        }
+
+        if (!this.isTimeFrameOpenBar(fromBarTime, fromInterval)) {
+            return;
+        }
+
+        if (fromInterval == PERIOD_M15) {
+            this.drawM1VerticalLine(fromBarTime);
+            this.drawMinuteTimeLabel(fromBarTime, fromDrawPrice);
+        } else if (fromInterval == PERIOD_H1) {
+            if (chartFrame == PERIOD_M1) {
+                this.drawM1VerticalLine(fromBarTime);
+            } else {
+                this.drawLowerTimeFrameVerticalLine(fromBarTime);
+            }
+
+            this.drawTimeLabel(fromBarTime, fromDrawPrice);
+        } else if (fromInterval == PERIOD_H4) {
+            if (chartFrame == PERIOD_H1) {
+                this.drawVerticalLine(fromBarTime);
+            } else {
                 this.drawVerticalLine(fromBarTime, this.verticalLineColor, STYLE_SOLID, 1);
-                this.drawFourHourLabel(fromBarTime, fromDrawPrice);
-
-                return true;
             }
 
-            return false;
-        }
-
-        if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_D1)) {
+            this.drawFourHourLabel(fromBarTime, fromDrawPrice);
+        } else if (fromInterval == PERIOD_D1) {
             this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_SOLID, 1);
             this.drawDayLabel(fromBarTime, fromDrawPrice);
-
-            return true;
         }
-
-        return false;
-    }
-
-    /**
-     * M5表示用の時間足切り替わり目印を描画する。
-     *
-     * @param fromBarTime サーバー時刻のバー時刻
-     * @param fromDrawPrice 描画価格
-     * @param fromVisibleBars 表示中のバー数
-     * @param fromPreviousBarTime 直前のチャート足時刻。存在しない場合は0。
-     * @return true: 目印を描画した
-     */
-    bool drawM5TimeFrameMark(datetime fromBarTime, double fromDrawPrice, int fromVisibleBars, datetime fromPreviousBarTime) {
-        if (fromVisibleBars <= this.m5HourLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_H1)) {
-                this.drawLowerTimeFrameVerticalLine(fromBarTime);
-                this.drawTimeLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (fromVisibleBars <= this.m5FourHourLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_H4)) {
-                this.drawVerticalLine(fromBarTime, this.verticalLineColor, STYLE_SOLID, 1);
-                this.drawFourHourLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (fromVisibleBars <= this.m5DayLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_D1)) {
-                this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_SOLID, 1);
-                this.drawDayLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_W1, fromPreviousBarTime)) {
-            this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-            this.drawWeekLabel(fromBarTime, fromDrawPrice);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * M15表示用の時間足切り替わり目印を描画する。
-     *
-     * @param fromBarTime サーバー時刻のバー時刻
-     * @param fromDrawPrice 描画価格
-     * @param fromVisibleBars 表示中のバー数
-     * @param fromPreviousBarTime 直前のチャート足時刻。存在しない場合は0。
-     * @return true: 目印を描画した
-     */
-    bool drawM15TimeFrameMark(datetime fromBarTime, double fromDrawPrice, int fromVisibleBars, datetime fromPreviousBarTime) {
-        if (fromVisibleBars <= this.m15FourHourLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_H4)) {
-                this.drawVerticalLine(fromBarTime, this.verticalLineColor, STYLE_SOLID, 1);
-                this.drawFourHourLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (fromVisibleBars <= this.m15DayLabelMaxBars) {
-            if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_D1, fromPreviousBarTime)) {
-                this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-                this.drawDayLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (fromVisibleBars <= this.m15WeekLabelMaxBars) {
-            if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_W1, fromPreviousBarTime)) {
-                this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-                this.drawWeekLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_MN1, fromPreviousBarTime)) {
-            this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-            this.drawMonthLabel(fromBarTime, fromDrawPrice);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * H1表示用の時間足切り替わり目印を描画する。
-     *
-     * @param fromBarTime サーバー時刻のバー時刻
-     * @param fromDrawPrice 描画価格
-     * @param fromVisibleBars 表示中のバー数
-     * @param fromPreviousBarTime 直前のチャート足時刻。存在しない場合は0。
-     * @return true: 目印を描画した
-     */
-    bool drawH1TimeFrameMark(datetime fromBarTime, double fromDrawPrice, int fromVisibleBars, datetime fromPreviousBarTime) {
-        if (fromVisibleBars <= this.h1FourHourLabelMaxBars) {
-            if (this.isTimeFrameOpenBar(fromBarTime, PERIOD_H4)) {
-                this.drawVerticalLine(fromBarTime);
-                this.drawFourHourLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (fromVisibleBars <= this.h1DayLabelMaxBars) {
-            if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_D1, fromPreviousBarTime)) {
-                this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-                this.drawDayLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (fromVisibleBars <= this.h1WeekLabelMaxBars) {
-            if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_W1, fromPreviousBarTime)) {
-                this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-                this.drawWeekLabel(fromBarTime, fromDrawPrice);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        if (this.isFirstChartBarInTimeFrame(fromBarTime, PERIOD_MN1, fromPreviousBarTime)) {
-            this.drawVerticalLine(fromBarTime, this.dayLineColor, STYLE_DOT, 1);
-            this.drawMonthLabel(fromBarTime, fromDrawPrice);
-
-            return true;
-        }
-
-        return false;
     }
 
     /**

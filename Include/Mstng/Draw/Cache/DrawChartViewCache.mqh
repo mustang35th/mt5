@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_CHART_VIEW_CACHE_MQH
 
 #include <Mstng\Common\DrawSyncTiming.mqh>
+#include <Mstng\Draw\Cache\DrawVisibleRangeCache.mqh>
 
 /**
  * 自チャートのメイン窓で取得した情報を描画中に共有する。通常版ではサイズ・縮尺・右余白設定と短時間の可視範囲を引き継ぐ。
@@ -51,8 +52,7 @@ public:
      */
     static void setSizeReuse(const bool fromEnabled) {
         reuseSize = fromEnabled;
-        seriesTime = 0;
-        seriesCount = 0;
+        visibleRange.reset();
         invalidate();
     }
 
@@ -60,14 +60,8 @@ public:
      * 通常版のOnCalculateで新規足と履歴の再取得を検出し、表示範囲の引き継ぎを止める。
      */
     static void observeSeries(const datetime fromBar, const int fromCount, const int fromPrevious) {
-        if (!reuseSize) {
-            return;
-        }
-
-        if (fromPrevious <= 0 || fromBar <= 0 || fromCount <= 0 || seriesTime != fromBar || seriesCount != fromCount) {
+        if (reuseSize && visibleRange.observeSeries(fromBar, fromCount, fromPrevious)) {
             invalidate();
-            seriesTime = fromBar;
-            seriesCount = fromCount;
         }
     }
 
@@ -76,8 +70,7 @@ public:
      */
     static void invalidate() {
         viewRevision++;
-        rangeCount = 0;
-        rangeRetained = false;
+        visibleRange.clear();
         integerCount = 0;
         doubleCount = 0;
         if (reuseSize) {
@@ -123,13 +116,12 @@ public:
             return DrawSyncTiming::chartInteger(fromChart, fromProperty, fromWindow, fromValue);
         }
 
+        if (fromProperty == CHART_FIRST_VISIBLE_BAR || fromProperty == CHART_VISIBLE_BARS) {
+            return visibleRange.read(fromChart, fromProperty, reuseSize, fromValue);
+        }
+
         for (int i = 0; i < integerCount; i++) {
             if (integerKeys[i] == fromProperty) {
-                if (rangeRetained && (fromProperty == CHART_FIRST_VISIBLE_BAR || fromProperty == CHART_VISIBLE_BARS)) {
-                    DrawSyncTiming::recordRangeHit();
-                    rangeRetained = false;
-                }
-
                 fromValue = integerValues[i];
 
                 return true;
@@ -141,14 +133,6 @@ public:
         }
 
         if (integerCount < ArraySize(integerKeys) && isValidInteger(fromProperty, fromValue)) {
-            if (reuseSize && (fromProperty == CHART_FIRST_VISIBLE_BAR || fromProperty == CHART_VISIBLE_BARS)) {
-                if (rangeCount == 0) {
-                    rangeTick = GetTickCount64();
-                }
-
-                rangeCount++;
-            }
-
             integerKeys[integerCount] = fromProperty;
             integerValues[integerCount] = fromValue;
             integerCount++;
@@ -248,29 +232,17 @@ private:
     /** 表示設定の確認を開始した時刻（ミリ秒）。 */
     static ulong sizeTick;
 
-    /** 通常版が最後に受け取った現在足時刻。 */
-    static datetime seriesTime;
-
-    /** 通常版が最後に受け取った履歴本数。 */
-    static int seriesCount;
-
-    /** 先頭足と可視本数の取得を開始した時刻（ミリ秒）。 */
-    static ulong rangeTick;
-
-    /** 同じイベントで取得できた可視範囲の項目数。 */
-    static int rangeCount;
-
-    /** 前回から引き継いだ可視範囲をまだ参照していない場合true。 */
-    static bool rangeRetained;
+    /** メイン窓の可視範囲と時系列の有効性。 */
+    static DrawVisibleRangeCache visibleRange;
 
     /** 取得済みの整数項目数。 */
     static int integerCount;
 
-    /** 表示サイズ・可視範囲・縮尺・右余白の設定。 */
-    static ENUM_CHART_PROPERTY_INTEGER integerKeys[8];
+    /** 表示サイズ・縮尺・右余白の設定。 */
+    static ENUM_CHART_PROPERTY_INTEGER integerKeys[6];
 
     /** 整数項目と同じ添字の取得値。 */
-    static long integerValues[8];
+    static long integerValues[6];
 
     /** 取得済みの小数項目数。 */
     static int doubleCount;
@@ -291,44 +263,26 @@ private:
      * 可視範囲は先頭足と本数が揃った場合だけ1.5秒間引き継ぐ。価格軸は毎回、表示設定は最長5秒で取り直す。
      */
     static void retainSettings() {
-        rangeRetained = false;
         if (!reuseSize) {
             integerCount = 0;
             doubleCount = 0;
+            visibleRange.clear();
 
             return;
         }
 
         ulong now = GetTickCount64();
-        if ((integerCount == 0 && doubleCount == 0) || now < sizeTick || now - sizeTick >= 5000) {
+        if ((integerCount == 0 && doubleCount == 0 && visibleRange.isEmpty())
+                || now < sizeTick || now - sizeTick >= 5000) {
             integerCount = 0;
             doubleCount = 0;
-            rangeCount = 0;
+            visibleRange.clear();
             sizeTick = now;
 
             return;
         }
 
-        if (rangeCount == 2 && seriesTime > 0 && seriesCount > 0 && now >= rangeTick && now - rangeTick < 1500) {
-            rangeRetained = true;
-            retainShiftSize();
-
-            return;
-        }
-
-        rangeCount = 0;
-        int kept = 0;
-        for (int i = 0; i < integerCount; i++) {
-            if (integerKeys[i] == CHART_FIRST_VISIBLE_BAR || integerKeys[i] == CHART_VISIBLE_BARS) {
-                continue;
-            }
-
-            integerKeys[kept] = integerKeys[i];
-            integerValues[kept] = integerValues[i];
-            kept++;
-        }
-
-        integerCount = kept;
+        visibleRange.retain(now);
         retainShiftSize();
     }
 
@@ -356,16 +310,11 @@ private:
     }
 
     /**
-     * サイズ未確定・表示位置未確定の値を次の参照まで残さない。
+     * サイズ未確定の値を次の参照まで残さない。
      */
     static bool isValidInteger(const ENUM_CHART_PROPERTY_INTEGER fromProperty, const long fromValue) {
-        if (fromProperty == CHART_WIDTH_IN_PIXELS || fromProperty == CHART_HEIGHT_IN_PIXELS
-                || fromProperty == CHART_VISIBLE_BARS) {
+        if (fromProperty == CHART_WIDTH_IN_PIXELS || fromProperty == CHART_HEIGHT_IN_PIXELS) {
             return fromValue > 0;
-        }
-
-        if (fromProperty == CHART_FIRST_VISIBLE_BAR) {
-            return fromValue >= 0;
         }
 
         return fromProperty == CHART_SCALE || fromProperty == CHART_SHIFT
@@ -377,14 +326,10 @@ int DrawChartViewCache::depth = 0;
 long DrawChartViewCache::viewRevision = 0;
 bool DrawChartViewCache::reuseSize = false;
 ulong DrawChartViewCache::sizeTick = 0;
-datetime DrawChartViewCache::seriesTime = 0;
-int DrawChartViewCache::seriesCount = 0;
-ulong DrawChartViewCache::rangeTick = 0;
-int DrawChartViewCache::rangeCount = 0;
-bool DrawChartViewCache::rangeRetained = false;
+DrawVisibleRangeCache DrawChartViewCache::visibleRange;
 int DrawChartViewCache::integerCount = 0;
-ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[8];
-long DrawChartViewCache::integerValues[8];
+ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[6];
+long DrawChartViewCache::integerValues[6];
 int DrawChartViewCache::doubleCount = 0;
 ENUM_CHART_PROPERTY_DOUBLE DrawChartViewCache::doubleKeys[3];
 double DrawChartViewCache::doubleValues[3];

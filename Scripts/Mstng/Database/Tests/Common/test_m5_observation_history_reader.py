@@ -412,9 +412,16 @@ public class ElliotTableFormatter {
     ))
     columns = ("public class ElliotTableColumnDefinition {\n"
                "    static int ArraySize<T>(T[] values) { return values.Length; }\n" + definitions + "}\n")
-    formatter = (directory / "Panel/Table/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig")
-    names = re.findall(r"\bstatic\s+(?:string|color|int|bool)\s+(\w+)\s*\(", formatter)
-    methods = extracted_methods(formatter, names)
+    def formatter_methods(name):
+        formatter = (directory / "Panel/Table" / (name + ".mqh")).read_text(encoding="utf-8-sig")
+        names = re.findall(r"\bstatic\s+(?:string|color|int|bool)\s+(\w+)\s*\(", formatter)
+        return extracted_methods(formatter, names)
+
+    methods = formatter_methods("ElliotTableFormatter")
+    for name in ("ElliotParentWaveFormatter", "ElliotGmmaFormatter", "ElliotTableValueFormatter",
+                 "ElliotWaveCellFormatter"):
+        methods += "\npublic class " + name + " {\n" + formatter_methods(name) + "\n}\n"
+
     # Preserve the scalar output parameter in the production GMMA reader.
     methods = re.sub(r"\breadGmmaCount\(([^)]*)\)",
                      lambda match: "readGmmaCount(" + ",".join(
@@ -445,6 +452,13 @@ def text_fit_cache_fixture(base="MqlApi"):
     return result + "}\n"
 
 
+def draw_sync_policy_fixture():
+    """Use the production time thresholds and per-chart slots in every fixture."""
+    policy = (ROOT / "Include/Mstng/Common/DrawSyncPolicy.mqh").read_text(encoding="utf-8-sig")
+    methods = extracted_methods(policy, ("isSlow", "isAxisSlot", "isAxisDue"))
+    return "public class DrawSyncPolicy {\n" + methods + "}\n"
+
+
 def registry_fixture(base="MqlApi"):
     """Keep ownership/generation branches and adapt only dynamic MQL arrays."""
     source = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectRegistry.mqh").read_text(encoding="utf-8-sig")
@@ -452,6 +466,10 @@ def registry_fixture(base="MqlApi"):
     source = source.replace("(ObjectDelete(this.chartId, this.names[i]));", "ObjectDelete(this.chartId, this.names[i]);")
     opening = source.index("class DrawChartObjectRegistry {") + len("class DrawChartObjectRegistry {")
     body = source[opening:block_end(code_only(source), opening - 1)]
+    index = (ROOT / "Include/Mstng/Draw/Cache/DrawChartObjectNameIndex.mqh").read_text(encoding="utf-8-sig")
+    index = index[index.index("class DrawChartObjectNameIndex"):index.rindex("};") + 1]
+    index = index.replace("const string &fromNames[]", "string[] fromNames")
+    body = index + "\n" + body.replace("DrawChartObjectNameIndex nameIndex;", "DrawChartObjectNameIndex nameIndex=new DrawChartObjectNameIndex();")
     body = re.sub(r"\b(?:public|protected|private)\s*:", "", body)
     body = re.sub(r"\bconst\s+", "", body)
     body = re.sub(r"\b(?:ENUM_OBJECT|ENUM_OBJECT_PROPERTY_INTEGER|ENUM_OBJECT_PROPERTY_STRING)\b", "int", body)
@@ -463,7 +481,7 @@ def registry_fixture(base="MqlApi"):
     schedule = schedule[schedule.index("class DrawObjectAuditSchedule"):schedule.rindex("};") + 1]
     schedule = schedule.replace("public:", "").replace("private:", "").replace("const ", "")
     schedule = re.sub(r"^    (?=(?:void|bool|int) \w+\()", "    public ", schedule, flags=re.M)
-    schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit")
+    schedule = schedule.replace("drawAudit", "AuditSettings.drawAudit").replace("::", ".")
     body = schedule + body.replace("DrawObjectAuditSchedule audit;", "DrawObjectAuditSchedule audit=new DrawObjectAuditSchedule();")
     # MQL structs copy their fixed arrays by value and initialize array elements.
     state_body = source[source.index("struct DrawChartObjectProperties {"):source.index("class DrawChartObjectRegistry {")]
@@ -491,7 +509,7 @@ def registry_fixture(base="MqlApi"):
 """
     settings = (ROOT / "Include/Mstng/Draw/Cache/DrawObjectAuditSettings.mqh").read_text(encoding="utf-8-sig")
     constants = re.findall(r"^const (?:int|ulong) drawAudit\w+ = \d+;", settings, re.M)
-    return state + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\npublic class DrawChartObjectRegistry : " + base + " {\n" + body + helpers + "\n}\n"
+    return draw_sync_policy_fixture() + state + "public class AuditSettings {" + "".join("public " + item for item in constants) + "}\npublic class DrawChartObjectRegistry : " + base + " {\n" + body + helpers + "\n}\n"
 
 
 def table_renderer_source():

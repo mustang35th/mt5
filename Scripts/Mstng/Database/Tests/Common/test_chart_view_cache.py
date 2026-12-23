@@ -16,17 +16,27 @@ def direct_view_reads(source):
 
 
 def chart_view_fixture():
-    from Common.test_elliot_panel import DRAW, scoped_class_fixture
+    from Common.test_elliot_panel import DRAW, scoped_class_fixture, syntax
+    view = (DRAW / 'Cache/DrawVisibleRangeCache.mqh').read_text(encoding='utf-8-sig')
+    view = view[view.index('class DrawVisibleRangeCache'):view.rindex('};') + 1]
+    view = view.replace("public:", "").replace("private:", "").replace("ENUM_CHART_PROPERTY_INTEGER", "int")
+    view = view.replace("DrawSyncTiming::chartInteger", "ChartGetInteger")
+    view = view.replace("DrawSyncTiming::recordRangeHit()", "rangeHits++")
+    view = syntax(view).replace("bool fromReuse, long fromValue", "bool fromReuse, out long fromValue")
+    view = view.replace("fromProperty, 0, fromValue)", "fromProperty, 0, out fromValue)")
+    view = re.sub(r"^    (?=(?:void |bool |DrawVisibleRangeCache\())", "    public ", view, flags=re.M)
+    view = view.replace("class DrawVisibleRangeCache {", "public class DrawVisibleRangeCache : ChartViewApi {")
     source = (DRAW / 'Cache/DrawChartViewCache.mqh').read_text(encoding='utf-8-sig')
     source = source.replace("DrawSyncTiming::chartInteger", "ChartGetInteger").replace("DrawSyncTiming::chartDouble", "ChartGetDouble")
-    source = source.replace("DrawSyncTiming::recordRangeHit()", "rangeHits++")
+    source = source.replace("reuseSize, fromValue)", "reuseSize, out fromValue)")
+    source = source.replace("DrawVisibleRangeCache visibleRange;", "DrawVisibleRangeCache visibleRange = new DrawVisibleRangeCache();")
     source = re.sub(r'ENUM_CHART_PROPERTY_(INTEGER|DOUBLE)', 'int', source)
     source = source.replace('long &fromValue', 'out long fromValue').replace('double &fromValue', 'out double fromValue')
     source = re.sub(r', fromWindow, (value|fromValue)\)', r', fromWindow, out \1)', source)
     source = source.replace('ArraySize(integerKeys)', 'integerKeys.Length').replace('ArraySize(doubleKeys)', 'doubleKeys.Length')
     body = scoped_class_fixture(source, 'DrawChartViewCache')
     body = body.replace('    static double getDouble(', '    public static double getDouble(')
-    return body.replace(': MqlApi, IDisposable', ': ChartViewApi, IDisposable') + r'''
+    return view + body.replace(': MqlApi, IDisposable', ': ChartViewApi, IDisposable') + r'''
 public class ChartViewApi : MqlApi {
  public const int CHART_FIRST_VISIBLE_BAR=3,CHART_VISIBLE_BARS=4,CHART_SCALE=5,CHART_SHIFT=6,
     CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11;
@@ -38,10 +48,15 @@ public class ChartViewApi : MqlApi {
  public static bool failed;
  public static double minimum=0.8;
  public static int bars=900;
+ public static long firstBar=3,visibleBars=4;
  public static long latestValue=123;
  public static bool MathIsValidNumber(double value){return !double.IsInfinity(value)&&!double.IsNaN(value);}
  public static bool ChartGetInteger(long chart,int key,int window,out long value){
-  integerCalls++;value=key<=2?MqlApi.ChartGetInteger(chart,key,window):key;return !failed;
+  integerCalls++;
+  if(key==CHART_FIRST_VISIBLE_BAR)value=firstBar;
+  else if(key==CHART_VISIBLE_BARS)value=visibleBars;
+  else value=key<=2?MqlApi.ChartGetInteger(chart,key,window):key;
+  return !failed;
  }
  public static bool ChartGetDouble(long chart,int key,int window,out double value){
   doubleCalls++;value=key==CHART_PRICE_MIN?minimum:key;return !failed;
@@ -179,6 +194,19 @@ public class Fixture : ChartViewApi {
   cacheTick=6590;
   using(var rewind=new DrawChartViewCache()){ReadView();}
   Check(integerCalls==51 && rangeHits==1,"backward clock");
+  DrawChartViewCache.invalidate();integerCalls=0;
+  using(var retry=new DrawChartViewCache()){
+   firstBar=-1;visibleBars=0;long value;
+   Check(DrawChartViewCache.getInteger(0,3)==-1 && DrawChartViewCache.getInteger(0,4)==0,"invalid range returned");
+   firstBar=0;visibleBars=350;failed=true;
+   Check(!DrawChartViewCache.getInteger(0,4,0,out value),"failed read remains retryable");
+   failed=false;
+   Check(DrawChartViewCache.getInteger(0,4)==350 && DrawChartViewCache.getInteger(0,3)==0,"retry in reverse order");
+  }
+  using(var retained=new DrawChartViewCache()){
+   Check(DrawChartViewCache.getInteger(0,3)==0 && DrawChartViewCache.getInteger(0,4)==350
+       && integerCalls==5 && rangeHits==2,"index zero is valid and a complete pair shares one hit");
+  }
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

@@ -9,15 +9,12 @@
 
 #include <Mstng\Database\Query\M5ObservationRecordSearch.mqh>
 #include <Mstng\Database\Query\ZigZagElliotM5ObservationHistoryData.mqh>
-#include <Mstng\Draw\Cache\DrawCachedLabel.mqh>
-#include <Mstng\Draw\Cache\DrawChartObjectRegistry.mqh>
 #include <Mstng\Draw\Cache\DrawChartViewCache.mqh>
-#include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 #include <Mstng\Draw\Observation\DrawM5ObservationHover.mqh>
 #include <Mstng\Draw\Observation\H1ObservationRepresentativeCache.mqh>
 #include <Mstng\Draw\Observation\M5ObservationDrawTiming.mqh>
 #include <Mstng\Draw\Observation\M5ObservationMarkerLayout.mqh>
-#include <Mstng\Draw\Observation\M5ObservationMarkerSymbol.mqh>
+#include <Mstng\Draw\Observation\M5ObservationMarkerRenderer.mqh>
 #include <Mstng\Draw\Observation\M5ObservationPanelPresenter.mqh>
 #include <Mstng\Draw\Observation\M5ObservationWaveFormatter.mqh>
 #include <Mstng\Draw\Observation\MarkerHitIndex.mqh>
@@ -34,13 +31,8 @@ public:
      * 描画先とこのインスタンスが所有する接頭辞を保持する。
      */
     DrawZigZagElliotM5Observations(const long fromChartId, const string fromPrefix)
-            : markerObjects(true), hover(fromChartId, fromPrefix), layout(fromChartId) {
+            : markers(fromChartId, fromPrefix), hover(fromChartId, fromPrefix), layout(fromChartId) {
         this.chartId = fromChartId;
-        this.auditChartId = fromChartId;
-        if (this.auditChartId == 0) {
-            this.auditChartId = ChartID();
-        }
-
         this.prefix = fromPrefix;
         this.selectedTime = 0;
         this.presenter.initialize(fromChartId, this.markerHits, this.hourRepresentatives);
@@ -128,7 +120,7 @@ public:
      * 表示範囲の確認時も保存マーカーの存在確認を進め、欠落時だけ再描画を要求する。
      */
     bool checkMarkerObjects() {
-        return this.markerObjects.refreshPrioritizedObjects(this.auditChartId);
+        return this.markers.checkMarkerObjects();
     }
 
     /**
@@ -167,20 +159,18 @@ public:
         this.layout.prepareMarkerPositions(fromRecords, period, fromTiming,
             this.chartWidth, this.chartHeight, this.hourRepresentatives);
         int selectedIndex = M5ObservationRecordSearch::findRecordIndex(fromRecords, this.selectedTime);
-        this.drawPreparedMarkers(fromRecords, period, fromTiming);
+        this.markers.drawPreparedMarkers(fromRecords, period, this.selectedTime,
+            this.layout.markerPositions, this.markerHits, fromTiming);
+        this.prepareMarkerSearch();
 
-        int statusY = MathMax(20, this.chartHeight - 142);
         ulong phaseStarted = GetMicrosecondCount();
-        this.drawLabel("Status", ElliotTableFormatter::shorten(fromStatus, MathMax(8, (this.chartWidth - 24) / 11)),
-            12, statusY, 8, clrSilver, ElliotTableFormatter::shorten(fromStatus, 159), 8);
-        this.markerObjects.setAuditPriority(true);
+        this.markers.drawStatus(fromStatus, this.chartWidth, this.chartHeight);
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
-        bool markersFinished = this.markerObjects.finish();
+        this.drawingSucceeded = this.markers.finish();
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerCleanup, phaseStarted);
-        this.drawingSucceeded = markersFinished && this.drawingSucceeded;
 
         this.overlayChanged = this.presenter.syncSavedPanel(fromRecords, selectedIndex, fromDigits,
-            this.markerObjects.hasCreatedObjects());
+            this.markers.hasCreatedObjects());
         phaseStarted = M5ObservationDrawTiming::record(fromTiming, markerPanel, phaseStarted);
         if (this.onMouseMove(this.mouseX, this.mouseY, fromRecords, true)) {
             this.overlayChanged = true;
@@ -195,7 +185,7 @@ public:
      * 正常に描画を終えた回のうち、画面に反映する変更があった場合true。
      */
     bool needsRedraw() {
-        return this.overlayChanged || this.markerObjects.hasChanges();
+        return this.overlayChanged || this.markers.hasChanges();
     }
 
     /**
@@ -306,14 +296,11 @@ private:
     /** 描画先チャート。 */
     long chartId;
 
-    /** 表示先が現在チャート指定のときも、巡回時刻の分散には実IDを用いる。 */
-    long auditChartId;
-
     /** このインスタンスだけが使用するオブジェクト接頭辞。 */
     string prefix;
 
-    /** 目印と状態表示の名前・送信済み設定。 */
-    DrawChartObjectRegistry markerObjects;
+    /** 保存観測の目印と状態表示の差分描画。 */
+    M5ObservationMarkerRenderer markers;
 
     /** 保存観測のホバー配置・差分描画・非表示。 */
     DrawM5ObservationHover hover;
@@ -401,7 +388,7 @@ private:
             return false;
         }
 
-        this.markerObjects.begin(this.chartId);
+        this.markers.begin();
         this.selectedTime = this.presenter.getSelectedObservationTime();
         M5ObservationDrawTiming::record(fromTiming, markerPrepare, phaseStarted);
 
@@ -443,93 +430,8 @@ private:
      */
     void clearMarkerDisplay(const bool fromResetView = false) {
         this.layout.invalidateLayout(fromResetView);
-        this.markerObjects.clear();
+        this.markers.clear();
         this.clearHover();
-    }
-
-    /**
-     * 準備済みの目印を描画し、成功した目印から検索用の索引を作る。
-     */
-    void drawPreparedMarkers(const M5ObservationHistoryRecord &fromRecords[],
-            const ENUM_TIMEFRAMES fromPeriod, M5ObservationDrawTiming *fromTiming) {
-        // 座標変換と既存要素の確認を終えてから描画要求をまとめて送る。
-        ulong phaseStarted = GetMicrosecondCount();
-        int count = this.layout.markerPositions.getCount();
-        // 空の範囲では時刻のない状態表示だけを確認する。
-        long first = 1;
-        long last = 0;
-        if (count > 0) {
-            first = (long)fromRecords[this.layout.markerPositions.getRecordIndex(0)].barTime;
-            last = (long)fromRecords[this.layout.markerPositions.getRecordIndex(count - 1)].barTime;
-        }
-
-        this.markerObjects.refreshPrioritizedObjects(this.auditChartId, first, last);
-        M5ObservationDrawTiming::record(fromTiming, markerCheck, phaseStarted);
-
-        // 作成順ではなく、画面に並ぶ時刻順で直近12件を優先する。H1は代表記録単位。
-        for (int i = 0; i < count; i++) {
-            int markerIndex = this.layout.markerPositions.getRecordIndex(i);
-            bool visible = this.drawMarker(fromRecords[markerIndex], markerIndex,
-                this.layout.markerPositions.getX(i), this.layout.markerPositions.getY(i), fromPeriod, fromTiming);
-            bool priority = i >= count - drawAuditRecentCount || this.isSelectedMarker(fromRecords[markerIndex], fromPeriod);
-            this.markerObjects.setAuditPriority(priority, (long)fromRecords[markerIndex].barTime);
-            if (fromTiming != NULL) {
-                fromTiming.countMarker(visible);
-            }
-        }
-
-        this.prepareMarkerSearch();
-    }
-
-    /**
-     * 強調色と存在確認で同じ選択範囲を使う。
-     */
-    bool isSelectedMarker(const M5ObservationHistoryRecord &fromRecord, const ENUM_TIMEFRAMES fromPeriod) {
-        return fromRecord.barTime == this.selectedTime
-            || (fromPeriod == PERIOD_H1 && this.selectedTime > 0
-                && this.selectedTime / 3600 == fromRecord.barTime / 3600);
-    }
-
-    /**
-     * H1は同じ時間内の選択も強調し、通常色には表示足の波動を使う。
-     */
-    color getMarkerColor(const M5ObservationHistoryRecord &fromRecord, const ENUM_TIMEFRAMES fromPeriod) {
-        if (this.isSelectedMarker(fromRecord, fromPeriod)) {
-            return clrGold;
-        }
-
-        if (fromRecord.id <= 0) {
-            return clrDimGray;
-        }
-
-        int frameIndex = 6;
-        if (fromPeriod == PERIOD_H1) {
-            frameIndex = 4;
-        }
-
-        return M5ObservationWaveFormatter::waveColor(fromRecord.frames[frameIndex]);
-    }
-
-    /**
-     * 取得済み座標へ差分設定を送り、成功した目印だけを当たり判定に登録する。
-     * 座標変換を挟まないことで、直前の描画要求の完了待ちを繰り返さない。
-     */
-    bool drawMarker(const M5ObservationHistoryRecord &fromRecord, const int fromIndex,
-            const int fromX, const int fromY, const ENUM_TIMEFRAMES fromPeriod,
-            M5ObservationDrawTiming *fromTiming = NULL) {
-        string text = M5ObservationMarkerSymbol::resolve(fromRecord.id,
-            fromRecord.correctionState, fromRecord.isPreviousRun);
-        color markerColor = this.getMarkerColor(fromRecord, fromPeriod);
-
-        ulong phaseStarted = GetMicrosecondCount();
-        bool labeled = this.drawLabel("Marker-" + IntegerToString((long)fromRecord.barTime), text,
-            fromX, fromY, 9, markerColor, "\n", 10, ANCHOR_CENTER);
-        M5ObservationDrawTiming::record(fromTiming, markerLabels, phaseStarted);
-        if (!labeled) {
-            return false;
-        }
-
-        return this.markerHits.add(fromIndex, fromX, fromY);
     }
 
     /**
@@ -559,20 +461,6 @@ private:
         this.selectedTime = fromRecords[fromIndex].barTime;
         this.clearHover();
         this.presenter.showSelection();
-    }
-
-    /**
-     * 状態表示とマーカーは変更した設定だけを送信し、失敗時は次回再試行する。
-     */
-    bool drawLabel(const string fromKey, const string fromText, const int fromX, const int fromY,
-            const int fromSize, const color fromColor, const string fromTooltip, const long fromZOrder,
-            const ENUM_ANCHOR_POINT fromAnchor = ANCHOR_LEFT_UPPER) {
-        string name = this.prefix + fromKey;
-        bool success = DrawCachedLabel::draw(this.markerObjects, name, fromText, fromX, fromY,
-            fromSize, fromColor, fromTooltip, fromZOrder, fromAnchor);
-        this.drawingSucceeded = this.drawingSucceeded && success;
-
-        return success;
     }
 };
 

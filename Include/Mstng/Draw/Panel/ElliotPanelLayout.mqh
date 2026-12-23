@@ -8,6 +8,7 @@
 #define MSTNG_DRAW_ELLIOT_PANEL_LAYOUT_MQH
 
 #include <Mstng\Draw\Panel\ElliotPanelData.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotPanelColumnLayout.mqh>
 
 /**
  * 現在・保存の共通パネルの寸法と各領域の配置を計算する。
@@ -157,10 +158,8 @@ public:
         this.panelLeft = MathMax(12, fromLeft);
         this.panelTop = MathMax(12, fromTop);
         this.compact = fromCompact;
-        this.panelWidth = MathMin(1044, fromWidth - this.panelLeft - 12);
-        if (this.compact) {
-            this.panelWidth = MathMin(680, this.panelWidth);
-        }
+        this.panelWidth = MathMin(ElliotPanelColumnLayout::maximumWidth(fromCompact), fromWidth - this.panelLeft - 12);
+
         this.availableHeight = fromHeight - this.panelTop - 12;
 
         return this.panelWidth >= 160 && this.availableHeight >= 80;
@@ -461,42 +460,14 @@ private:
      * 時間足32px・売買48pxとし、値動きを除いたGMMA・Elliotの列幅を決定する。
      */
     void calculateTable() {
-        this.splitElliot = this.compact || this.panelWidth >= 1044;
+        this.splitElliot = this.compact || this.panelWidth >= ElliotPanelColumnLayout::maximumWidth(false);
         this.tableFontSize = 11;
         if (this.rowHeight < 24) {
             this.tableFontSize = 10;
         }
 
-        int widths[] = {32, 48, 44, 0, this.panelWidth - 476};
-        int parentWidths[] = {56, 88, 72};
-        if (this.compact) {
-            // 親F/FEを省き、親波の値幅と最新点の3列に幅を振り分ける。
-            parentWidths[1] = 0;
-            parentWidths[2] = 82;
-            widths[4] = this.contentWidth - 236 - parentWidths[0] - parentWidths[2];
-        }
-
-        int positionX = 0;
-        for (int i = 0; i < 5; i++) {
-            if (i == 4) {
-                positionX += 112;
-            }
-
-            this.columnXs[i] = positionX;
-            this.columnWidths[i] = widths[i];
-            positionX += widths[i];
-        }
-
-        this.gmmaColumnXs[0] = this.columnXs[3] + this.columnWidths[3];
-        this.gmmaColumnWidths[0] = 56;
-        this.gmmaColumnXs[1] = this.gmmaColumnXs[0] + this.gmmaColumnWidths[0];
-        this.gmmaColumnWidths[1] = 56;
-
-        for (int i = 0; i < 3; i++) {
-            this.parentColumnXs[i] = positionX;
-            this.parentColumnWidths[i] = parentWidths[i];
-            positionX += parentWidths[i];
-        }
+        ElliotPanelColumnLayout::calculate(this.contentWidth, this.compact, this.columnXs, this.columnWidths,
+            this.gmmaColumnXs, this.gmmaColumnWidths, this.parentColumnXs, this.parentColumnWidths);
     }
 };
 

@@ -14,6 +14,8 @@
 #include <Mstng\Draw\Panel\ElliotPanelElements.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelLayout.mqh>
 #include <Mstng\Draw\Panel\ElliotPanelRangeReference.mqh>
+#include <Mstng\Draw\Panel\Table\ElliotStatisticsTableLayout.mqh>
+#include <Mstng\Draw\Panel\View\ElliotStatisticsTableView.mqh>
 
 /**
  * 波動パネルのH1・H4参考統計と閾値までの値幅を描画する。
@@ -26,7 +28,7 @@ public:
      */
     ElliotPanelStatistics() {
         this.auditColumn = 0;
-        this.compactColumns = false;
+        this.columns.prepare(false, 100);
     }
 
     /**
@@ -35,7 +37,8 @@ public:
     void draw(const ElliotPanelData &fromData, const ElliotPanelLayout &fromLayout,
             const ElliotPanelControls &fromControls, ElliotPanelElements &fromElements) {
         DrawSyncScope syncScope(syncStatistics);
-        this.compactColumns = fromLayout.compact;
+        int halfWidth = (fromLayout.contentWidth - 12) / 2;
+        this.columns.prepare(fromLayout.compact, halfWidth);
         this.statistics.selectSymbol(fromData.symbolName, fromControls.statisticsTimeFrame);
         string frame = "H1";
         string h1Label = "[H1]";
@@ -57,7 +60,7 @@ public:
             fromLayout.contentLeft + 156, fromLayout.statisticsTop, 42, true);
         fromElements.drawButton("StatisticsFrameH4", h4Label, "H4・EXCLUDEの統計を表示します。",
             fromLayout.contentLeft + 202, fromLayout.statisticsTop, 42, true);
-        if (this.compactColumns && !fromLayout.showStatistics) {
+        if (fromLayout.compact && !fromLayout.showStatistics) {
             this.drawRangeRemaining(fromData, fromLayout, fromControls, fromElements);
 
             return;
@@ -83,7 +86,6 @@ public:
             return;
         }
 
-        int halfWidth = (fromLayout.contentWidth - 12) / 2;
         int rightLeft = fromLayout.contentLeft + halfWidth + 12;
         fromElements.drawText("StatisticsParentTitle", "親波", fromLayout.contentLeft,
             fromLayout.statisticsTop + 55, halfWidth, 10, clrWhiteSmoke);
@@ -108,10 +110,10 @@ public:
         }
 
         bool changed = this.cachedSymbol != fromData.symbolName || this.cachedFrame != fromControls.statisticsTimeFrame;
-        this.drawStatisticsTable(fromElements, true, -1, fromLayout.contentLeft,
-            halfWidth, fromLayout.statisticsTop + 80, changed);
-        this.drawStatisticsTable(fromElements, false, fromControls.statisticsParent, rightLeft,
-            halfWidth, fromLayout.statisticsTop + 80, changed || this.cachedParent != fromControls.statisticsParent);
+        this.tableView.draw(fromElements, this.columns, this.statistics, true, -1, fromLayout.contentLeft,
+            fromLayout.statisticsTop + 80, changed);
+        this.tableView.draw(fromElements, this.columns, this.statistics, false, fromControls.statisticsParent, rightLeft,
+            fromLayout.statisticsTop + 80, changed || this.cachedParent != fromControls.statisticsParent);
         this.cachedSymbol = fromData.symbolName;
         this.cachedFrame = fromControls.statisticsTimeFrame;
         this.cachedParent = fromControls.statisticsParent;
@@ -141,7 +143,7 @@ public:
 
             int rowCount = 3 + i;
             for (int j = first; j < end; j++) {
-                if (!this.isColumnVisible(j)) {
+                if (!this.columns.isColumnVisible(j)) {
                     continue;
                 }
 
@@ -168,7 +170,10 @@ private:
     int auditColumn;
 
     /** 直近の描画と次回の背景確認で共通の表示列を使用する。 */
-    bool compactColumns;
+    ElliotStatisticsTableLayout columns;
+
+    /** 親波・副次波の見出しとセル。 */
+    ElliotStatisticsTableView tableView;
 
     /** 表示銘柄の組み込み参考統計。 */
     ElliotWaveStatistics statistics;
@@ -181,16 +186,6 @@ private:
 
     /** 副次波の親番号。 */
     int cachedParent;
-
-    /** 親3行と副次4行の各行に説明と5つの集計値を保持する。 */
-    string rowValues[42];
-
-    /**
-     * コンパクト幅では件数と平均をツールチップに移す。
-     */
-    bool isColumnVisible(const int fromColumn) {
-        return !this.compactColumns || (fromColumn != 1 && fromColumn != 3);
-    }
 
     /**
      * M5保存観測のH1とすべてのH4は、画面で選択した親区間を参考P50と比較する。
@@ -246,118 +241,6 @@ private:
 
             fromElements.drawText("StatisticsRemaining" + IntegerToString(i), labels[i], left,
                 fromLayout.statisticsTop + 29, width - 4, 10, textColor, tooltip);
-        }
-    }
-
-    /**
-     * 親波3行または副次波4行を罫線付きの表で描画する。
-     * 背景を文字より先に作成し、数値は右揃え、波動名は左揃えにする。
-     */
-    void drawStatisticsTable(ElliotPanelElements &fromElements, const bool fromParent,
-            const int fromParentNumber, const int fromLeft, const int fromWidth, const int fromTop,
-            const bool fromChanged) {
-        string group = "StatisticsSub";
-        if (fromParent) {
-            group = "StatisticsMain";
-        }
-
-        string labels[] = {"波動", "件数", "中央値", "平均", "P75", "P90"};
-        int positions[] = {0, 20, 32, 49, 66, 83, 100};
-        if (this.compactColumns) {
-            positions[1] = 28;
-            positions[2] = 28;
-            positions[3] = 52;
-            positions[4] = 52;
-            positions[5] = 76;
-        }
-
-        string waves[] = {"i", "iii", "v", "CHANGED"};
-        int count = 4;
-        if (fromParent) {
-            waves[0] = "1";
-            waves[1] = "3";
-            waves[2] = "5";
-            count = 3;
-        }
-
-        // 隣接セルの境界を1px重ね、外枠・縦罫線・横罫線の太さを揃える。
-        for (int i = 0; i < 6; i++) {
-            if (!this.isColumnVisible(i)) {
-                continue;
-            }
-
-            int left = fromLeft + fromWidth * positions[i] / 100;
-            int width = fromLeft + fromWidth * positions[i + 1] / 100 - left;
-            string tooltip = labels[i];
-            if (i == 2) {
-                tooltip = "中央値（P50）：集計した値幅の50％がこの値以下になる境目。";
-            } else if (i == 4) {
-                tooltip = "P75：集計した値幅の75％がこの値以下になる境目。波動が終了する確率ではありません。";
-            } else if (i == 5) {
-                tooltip = "P90：集計した値幅の90％がこの値以下になる境目。波動が終了する確率ではありません。";
-            }
-
-            fromElements.drawBackground(group + "Header" + IntegerToString(i) + "Background",
-                left, fromTop, width + 1, 37, C'45,53,66', 31, tooltip);
-            int textTop = fromTop + 11;
-            if (i == 2) {
-                textTop = fromTop + 3;
-                fromElements.drawText(group + "MedianPercentile", "（P50）", left + 4, fromTop + 19,
-                    width - 8, 9, clrWhiteSmoke, tooltip, 1);
-            }
-
-            fromElements.drawText(group + "Header" + IntegerToString(i), labels[i], left + 4, textTop,
-                width - 8, 9, clrWhiteSmoke, tooltip, 1);
-        }
-
-        for (int i = 0; i < count; i++) {
-            int offset = i * 6;
-            if (!fromParent) {
-                offset += 18;
-            }
-
-            if (fromChanged) {
-                this.rowValues[offset] = this.statistics.getTooltip(fromParent, fromParentNumber, waves[i]);
-                for (int k = 1; k < 6; k++) {
-                    this.rowValues[offset + k] = this.statistics.getCell(fromParent, fromParentNumber, waves[i], k - 1);
-                }
-            }
-
-            string tooltip = this.rowValues[offset];
-            if (this.compactColumns) {
-                tooltip = "件数 " + this.rowValues[offset + 1] + " / 平均 " + this.rowValues[offset + 3]
-                    + " pips\n" + tooltip;
-            }
-
-            for (int j = 0; j < 6; j++) {
-                if (!this.isColumnVisible(j)) {
-                    continue;
-                }
-
-                string value = waves[i];
-                if (j == 0 && fromParent) {
-                    value = "第" + value + "波";
-                } else if (j > 0) {
-                    value = this.rowValues[offset + j];
-                }
-
-                int left = fromLeft + fromWidth * positions[j] / 100;
-                int width = fromLeft + fromWidth * positions[j + 1] / 100 - left;
-                string key = group + "Row" + IntegerToString(i) + "Cell" + IntegerToString(j);
-                int top = fromTop + 36 + i * 20;
-                color background = C'29,36,47';
-                if (i % 2 == 1) {
-                    background = C'35,43,55';
-                }
-
-                fromElements.drawBackground(key + "Background", left, top, width + 1, 21, background, 31, tooltip);
-                int alignment = 2;
-                if (j == 0) {
-                    alignment = 0;
-                }
-
-                fromElements.drawText(key, value, left + 4, top + 4, width - 8, 9, clrWhiteSmoke, tooltip, alignment);
-            }
         }
     }
 };

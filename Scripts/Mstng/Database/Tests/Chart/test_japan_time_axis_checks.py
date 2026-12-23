@@ -7,25 +7,101 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from Common.test_elliot_panel import API
-from Common.test_m5_observation_history_reader import ROOT, method, run_csharp
+from Common.test_m5_observation_history_reader import ROOT, draw_sync_policy_fixture, method, run_csharp
 
 AXIS = (ROOT / "Include/Mstng/Indicator/JapanTimeAxisView.mqh").read_text(encoding="utf-8-sig")
 AXIS = AXIS.replace("DrawSyncTiming::findObject", "ObjectFind")
 
 
 class JapanTimeAxisChecks(unittest.TestCase):
+    def test_intraday_intervals_boundaries_and_line_styles(self):
+        body = method(AXIS, "drawTimeLabels")
+        self.assertLess(body.index("this.resolveIntradayInterval("), body.index("for (int i = startIndex;"))
+        self.assertIn("this.drawIntradayTimeFrameMark(barTime, drawPrice, interval, previousBarTime)", body)
+        source = r'''
+using System;
+public class Axis {
+ const int PERIOD_CURRENT=0,PERIOD_M1=1,PERIOD_M5=5,PERIOD_M15=15,PERIOD_H1=60,
+           PERIOD_H4=240,PERIOD_D1=1440,PERIOD_W1=10080,PERIOD_MN1=43200;
+ const string STYLE_SOLID="solid",STYLE_DOT="dot";
+ string dayLineColor="day",verticalLineColor="normal";
+ class Market {public int timeFrame;}
+ Market marketContext=new Market();
+ string trace;
+ bool boundary;
+ bool isTimeFrameOpenBar(long time,int frame){
+  trace+="open:"+time+":"+frame;return boundary;
+ }
+ bool isFirstChartBarInTimeFrame(long time,int frame,long previous){
+  trace+="first:"+previous+":"+time+":"+frame;return boundary;
+ }
+ void drawM1VerticalLine(long time){trace+=" M1:"+time;}
+ void drawLowerTimeFrameVerticalLine(long time){trace+=" lower:"+time;}
+ void drawVerticalLine(long time,string color,string style,int width){
+  trace+=" "+color+"-"+style+"-"+width+":"+time;
+ }
+ void drawVerticalLine(long fromBarTime){''' + method(AXIS, "drawVerticalLine") + r'''}
+ int selectInterval(int fromVisibleBars,int fromFirstMaxBars,int fromFirstInterval,
+                    int fromSecondMaxBars,int fromSecondInterval,int fromThirdMaxBars,
+                    int fromThirdInterval,int fromLastInterval){''' + method(AXIS, "selectInterval") + r'''}
+ int resolveIntradayInterval(int fromChartFrame,int fromVisibleBars){
+ ''' + method(AXIS, "resolveIntradayInterval") + r'''}
+ void drawIntradayTimeFrameMark(long fromBarTime,double fromDrawPrice,int fromInterval,long fromPreviousBarTime){
+ ''' + method(AXIS, "drawIntradayTimeFrameMark").replace("ENUM_TIMEFRAMES", "int") + r'''}
+'''
+        for label in ("MinuteTime", "Time", "FourHour", "Day", "Week", "Month"):
+            source += f' void draw{label}Label(long time,double price){{trace+=" {label}:"+time+":"+price;}}\n'
+        source += r'''
+ void check(int frame,int min,int max,int interval,string rule,string line,string label){
+  marketContext.timeFrame=frame;
+  foreach(int bars in new int[]{min,max-1,max}){
+   int selected=resolveIntradayInterval(frame,bars);
+   if(selected!=interval)throw new Exception("interval "+frame+"/"+bars);
+   foreach(bool hit in new bool[]{true,false}){
+    trace="";boundary=hit;
+    drawIntradayTimeFrameMark(123,45,selected,111);
+    string expected=rule+":123:"+interval;
+    if(hit)expected+=" "+line+":123 "+label+":123:45";
+    if(trace!=expected)throw new Exception(frame+"/"+bars+" "+trace+" expected "+expected);
+   }
+  }
+ }
+ public string Run(){
+  check(PERIOD_M1,1,180,PERIOD_M15,"open","M1","MinuteTime");
+  check(PERIOD_M1,181,720,PERIOD_H1,"open","M1","Time");
+  check(PERIOD_M1,721,2880,PERIOD_H4,"open","normal-solid-1","FourHour");
+  check(PERIOD_M1,2881,5000,PERIOD_D1,"open","day-solid-1","Day");
+  check(PERIOD_M5,1,180,PERIOD_H1,"open","lower","Time");
+  check(PERIOD_M5,181,576,PERIOD_H4,"open","normal-solid-1","FourHour");
+  check(PERIOD_M5,577,1728,PERIOD_D1,"open","day-solid-1","Day");
+  check(PERIOD_M5,1729,5000,PERIOD_W1,"first:111","day-dot-1","Week");
+  check(PERIOD_M15,1,192,PERIOD_H4,"open","normal-solid-1","FourHour");
+  check(PERIOD_M15,193,672,PERIOD_D1,"first:111","day-dot-1","Day");
+  check(PERIOD_M15,673,2016,PERIOD_W1,"first:111","day-dot-1","Week");
+  check(PERIOD_M15,2017,5000,PERIOD_MN1,"first:111","day-dot-1","Month");
+  check(PERIOD_H1,1,168,PERIOD_H4,"open","normal-dot-1","FourHour");
+  check(PERIOD_H1,169,720,PERIOD_D1,"first:111","day-dot-1","Day");
+  check(PERIOD_H1,721,2160,PERIOD_W1,"first:111","day-dot-1","Week");
+  check(PERIOD_H1,2161,5000,PERIOD_MN1,"first:111","day-dot-1","Month");
+  foreach(int frame in new int[]{30,PERIOD_H4,PERIOD_D1,PERIOD_W1,PERIOD_MN1}){
+   if(resolveIntradayInterval(frame,100)!=PERIOD_CURRENT)throw new Exception("fallback "+frame);
+  }
+  return "PASS";
+ }
+}'''
+        self.assertIn("PASS", run_csharp(source, "(New-Object Axis).Run()"))
+
     def test_view_reuse_requires_unchanged_bar_and_chart(self):
         from Common.test_chart_view_cache import chart_view_fixture
         body = method(AXIS, "canReuseAxisView").replace("::", ".")
-        source = "using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n" + API + chart_view_fixture() + r'''
+        source = "using System;using System.Linq;using System.Globalization;using System.Collections.Generic;\n" + API + chart_view_fixture() + draw_sync_policy_fixture() + r'''
 public class Axis:ChartViewApi {
  class Market {public string symbolName=_Symbol;public int timeFrame=_Period;}
  Market marketContext=new Market();
  bool scheduledChecks=true,timeAxisViewReady=true,timeAxisUpdatePending=false;
  long lastLatestBarTime=123,lastViewRevision;
- const int drawAuditStaggerSlots=3;
  ulong lastViewCheck=100,lastAxisCheck=100;
- bool due(bool fromForce,ulong fromNow,long fromRevision){''' + method(AXIS, 'isAxisCheckDue') + r'''}
+ bool due(bool fromForce,ulong fromNow,long fromRevision){''' + method(AXIS, 'isAxisCheckDue').replace('::', '.') + r'''}
  bool reuse(bool fromForce,ulong fromNow,long fromRevision){''' + body + r'''}
  public string Run(){
   lastViewRevision=DrawChartViewCache.getViewRevision();

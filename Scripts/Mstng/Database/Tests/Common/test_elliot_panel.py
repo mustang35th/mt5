@@ -184,7 +184,7 @@ def panel_layout_fixture():
     body = re.sub(r"^(\s{4})((?:int|bool)(?:\[\])?\s+\w+(?:\s*=\s*[^;\n]+)?;)",
                   r"\1public \2", body, flags=re.M)
     body = body.replace("calculatePanel(ElliotPanelLayout fromLayout,", "calculatePanel(ref ElliotPanelLayout fromLayout,")
-    return "public class ElliotPanelLayout : MqlApi {\n" + body + "\n}\n"
+    return drawing_fixture("ElliotPanelColumnLayout") + "public class ElliotPanelLayout : MqlApi {\n" + body + "\n}\n"
 
 
 API = r'''
@@ -435,12 +435,14 @@ def drawing_fixture(name):
     folder = DRAW / "Panel"
     if name.endswith("View"):
         folder /= "View"
+    elif name in ("ElliotPanelColumnLayout", "ElliotStatisticsTableLayout"):
+        folder /= "Table"
     source = (folder / (name + ".mqh")).read_text(encoding="utf-8-sig")
     opening = source.index("{", source.index("class " + name))
     body = syntax(source[opening + 1:block_end(code_only(source), opening)])
     body = body.replace("public:", "").replace("private:", "")
     body = re.sub(r"^    (?=(?:bool|void|string|DrawChartObjectRegistry)\b)", "    public ", body, flags=re.M)
-    body = body.replace("string rowValues[42];", "string[] rowValues=new string[42];")
+    body = re.sub(r"^    (?=(?:static (?:void|int)|int) \w+\()", "    public ", body, flags=re.M)
     body = body.replace("string[] labels;", "string[] labels=null;")
     body = body.replace("ArrayResize(labels, 4)", "ArrayResize(ref labels, 4)")
     body = body.replace('source, labels, tooltip)', 'source, ref labels, ref tooltip)')
@@ -478,7 +480,8 @@ def panel_fixture():
     # are reference types, so clone only these assignment boundaries.
     body = re.sub(r"(this\.(?:liveData|savedData|liveComparison|savedComparison)\s*=\s*)(fromData)(\s*;)", r"\1Clone(\2)\3", body)
     body = body.replace("ElliotPanelData data = this.getDisplayData();", "ElliotPanelData data = Clone(this.getDisplayData());")
-    body += drawing_fixture("ElliotPanelWarningBuilder")
+    body += drawing_fixture("ElliotPanelWarningBuilder") + drawing_fixture("ElliotPanelWidthPreference")
+    body += drawing_fixture("ElliotStatisticsTableLayout") + drawing_fixture("ElliotStatisticsTableView")
     resolver = drawing_fixture("ElliotPanelDisplayDataResolver")
     resolver = resolver.replace("    static ElliotPanelData ", "    public static ElliotPanelData ")
     resolver = re.sub(r"(\bdata\s*=\s*)(fromSaved|fromComparison\.(?:original|corrected))(\s*;)",
@@ -978,6 +981,18 @@ public class LayoutFixture : MqlApi {
             int[] positions={0,32,80,124,236};int[] widths={32,48,44,0,width-476};
             for(int i=0;i<5;i++) Check(layout.columnXs[i]==positions[i] && layout.columnWidths[i]==widths[i],"stable column boundary "+width+"/"+i);
             Check(layout.gmmaColumnXs[0]==124 && layout.gmmaColumnXs[1]==180 && layout.gmmaColumnWidths[0]==56 && layout.gmmaColumnWidths[1]==56,"GMMA columns follow EMA with no movement gap");
+        }
+        foreach(int width in new int[]{639,640,679,680,681,1044}) {
+            Check(layout.setChartSize(width+24,1000,12,12,true),"compact chart width "+width);
+            layout.calculate(8,true,0,true);
+            int actual=Math.Min(width,680);
+            Check(layout.panelWidth==actual && layout.showTable==(width>=640),"compact availability and cap");
+            Check(layout.columnXs[4]==236 && layout.columnWidths[4]==actual-398,"compact wave width");
+            Check(layout.parentColumnWidths[0]==56 && layout.parentColumnWidths[1]==0 && layout.parentColumnWidths[2]==82,
+                "compact parent widths");
+            Check(layout.parentColumnXs[0]==layout.columnXs[4]+layout.columnWidths[4]
+                && layout.parentColumnXs[1]==layout.parentColumnXs[2]
+                && layout.parentColumnXs[2]+82==layout.contentWidth,"compact columns meet both boundaries");
         }
         layout.setChartSize(1400,1000);layout.calculate(8,true,0,false);
         Check(layout.panelWidth==1044 && layout.panelHeight==342 && layout.tableTop==92 && layout.hintTop==334,"maximum width and eight-row collapsed panel geometry");

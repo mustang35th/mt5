@@ -19,6 +19,10 @@ def marker_layout_source():
     return observation_drawer_source() + "\n" + layout
 
 
+def marker_renderer_source():
+    return DRAWER.with_name("M5ObservationMarkerRenderer.mqh").read_text(encoding="utf-8-sig")
+
+
 def position_cache_fixture():
     source = DRAWER.with_name("MarkerPositionCache.mqh").read_text(encoding="utf-8-sig")
     methods = extracted_methods(source, ("clear", "prepare", "get", "store", "getViewKey", "getPriceRange", "matchesView"))
@@ -89,8 +93,8 @@ def rate_cache_syntax(methods):
 
 class MarkerRatesTests(unittest.TestCase):
     def test_bulk_lookup_failure_refresh_and_hourly_coordinates(self):
-        methods = extracted_methods(marker_layout_source(),
-                                    ("prepareMarkerRates", "prepareMarkerPosition", "isSelectedMarker", "getMarkerColor", "drawMarker"))
+        methods = extracted_methods(marker_layout_source(), ("prepareMarkerRates", "prepareMarkerPosition"))
+        methods += extracted_methods(marker_renderer_source(), ("isSelectedMarker", "getMarkerColor", "drawMarker"))
         methods = methods.replace("ENUM_TIMEFRAMES", "int").replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
         methods = methods.replace("getLow(markerTime, low)", "getLow(markerTime, ref low)")
         methods = position_syntax(methods)
@@ -113,7 +117,8 @@ public class Fixture : Api {
     bool renderMarker(M5ObservationHistoryRecord row,int index,int width,int height,int period) {
         markerPositions.reserve(1);
         if(!prepareMarkerPosition(row,index,width,height,period))return false;
-        return drawMarker(row,index,markerPositions.getX(0),markerPositions.getY(0),period);
+        return drawMarker(row,index,markerPositions.getX(0),markerPositions.getY(0),period,
+                          isSelectedMarker(row,period,selectedTime),markerHits);
     }
     const int PERIOD_CURRENT=0,PERIOD_H1=16385,clrSilver=10,clrDimGray=11,clrGold=12,ANCHOR_CENTER=0;
     int chartId=0,calls,lastPeriod,lastColor;

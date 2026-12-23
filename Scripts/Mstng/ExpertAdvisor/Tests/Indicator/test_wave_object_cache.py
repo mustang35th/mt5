@@ -115,7 +115,9 @@ public class Api {
 def fixture():
     text = (DRAW / "Wave/DrawWaveObjectCache.mqh").read_text(encoding="utf-8-sig")
     text = text.replace("DrawSyncTiming::command", "").replace("DrawSyncTiming::findObject", "ObjectFind")
-    fields = text[text.index("struct DrawWaveObjectValue"):text.index("class DrawWaveObjectCache")]
+    writer = (DRAW / "Wave/DrawWaveObjectWriter.mqh").read_text(encoding="utf-8-sig")
+    writer = writer.replace("DrawSyncTiming::command", "")
+    fields = writer[writer.index("struct DrawWaveObjectValue"):writer.index("class DrawWaveObjectWriter")]
     value = "public struct DrawWaveObjectValue {\n"
     for kind, name in re.findall(r"^\s*(\w+) (\w+);", fields, re.M):
         kind = {"datetime": "long", "color": "int", "ENUM_OBJECT": "int"}.get(kind, kind)
@@ -134,8 +136,10 @@ def fixture():
         ("add", "void add(DrawWaveObjectValue fromValue)"), ("apply", "bool apply(bool fromDeferChecks=false)"),
         ("needsRepair", "bool needsRepair()"),
         ("invalidate", "void invalidate(string fromName)"), ("clear", "void clear()"),
-        ("create", "bool create(DrawWaveObjectValue fromValue)"),
-        ("update", "bool update(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce)"),
+    )) + "}\n"
+    cache += "public class DrawWaveObjectWriter : Api {\n" + methods(writer, (
+        ("create", "static bool create(DrawWaveObjectValue fromValue)"),
+        ("update", "static bool update(DrawWaveObjectValue fromPrevious,DrawWaveObjectValue fromNext,bool fromForce)"),
     )) + "}\n"
     legacy = methods((DRAW / "DrawUtil.mqh").read_text(encoding="utf-8-sig"), (
         ("setTextCommon", "static void setTextCommon(string fromObjectName,string fontFace,int fontColor,int fontSize,string text,long drawDatetime,double drawPrice,int chartId)"),

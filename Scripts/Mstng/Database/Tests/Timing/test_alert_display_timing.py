@@ -6,7 +6,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from Common.test_m5_observation_history_reader import method, run_csharp
+from Common.test_m5_observation_history_reader import draw_sync_policy_fixture, method, run_csharp
 from Timing.test_wave_draw_timing import API, DIRECTORY, STATS, timing_fixture
 
 
@@ -58,9 +58,10 @@ public class Fixture {
         stats = STATS.with_name('DrawSyncStatistics.mqh').read_text(encoding='utf-8-sig')
         formatter = STATS.with_name('DrawSyncLogFormatter.mqh').read_text(encoding='utf-8-sig')
         log = method(formatter, 'format').replace("string names[syncMetricCount] =", "string[] names =").replace("ArraySize(names)", "names.Length")
-        src = src.replace("DrawSyncLogFormatter::", "")
+        src = src.replace("DrawSyncLogFormatter::", "").replace("DrawSyncPolicy::", "DrawSyncPolicy.")
         source = r'''
 using System;
+''' + draw_sync_policy_fixture() + r'''
 public class Fixture {
  static bool enabled;static ulong now=10,slowReadStarted;
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
@@ -97,6 +98,7 @@ public class Fixture {
  static int findObject(long fromChart,string fromName){''' + method(src, 'findObject') + r'''}
  static string takeLog(ulong fromNow){''' + method(src,'takeLog') + r'''}
  public static string Run(){
+  if(DrawSyncPolicy.isSlow(19999)||!DrawSyncPolicy.isSlow(20000))throw new Exception("20ms boundary");
   reset(false);if(findObject(0,"slow")!=-1 || reads!=0)throw new Exception("disabled");
   reset(true);ulong phase=now;now+=3;markPhase(17,ref phase);
   if(!command(true)||command(false)||statistics.pendingWrites!=1)throw new Exception("accepted writes");

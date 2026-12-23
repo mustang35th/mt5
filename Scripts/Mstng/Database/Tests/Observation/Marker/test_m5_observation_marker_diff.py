@@ -11,7 +11,7 @@ if TESTS_DIR not in sys.path:
 from Common.test_chart_view_cache import direct_view_reads
 from Common.test_elliot_panel import API
 from Observation.Display.test_m5_observation_update_timing import TIMING_API, draw_timing_class
-from Observation.Marker.test_m5_observation_marker_rates import marker_layout_source, position_syntax, rate_cache_fixture
+from Observation.Marker.test_m5_observation_marker_rates import marker_layout_source, marker_renderer_source, position_syntax, rate_cache_fixture
 from Common.test_m5_observation_history_reader import marker_symbol_fixture, DRAWER, record_search_fixture, extracted_methods, registry_fixture, run_csharp, hour_cache_fixture, saved_panel_cache_fixture, cached_label_fixture
 
 
@@ -19,14 +19,25 @@ class MarkerDiffTests(unittest.TestCase):
     def test_reuse_scroll_selection_missing_rates_and_retry(self):
         methods = extracted_methods(marker_layout_source(), (
             "draw", "needsRedraw", "prepareMarkerDraw", "readMarkerDimensions", "prepareMarkerData",
-            "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "drawPreparedMarkers", "syncSavedPanel",
-            "checkMarkerObjects", "canKeepMarkers", "isSelectedMarker", "getMarkerColor", "drawMarker", "drawLabel", "clear",
+            "getSelectedObservationTime", "clearMarkerDisplay", "prepareMarkerPositions", "syncSavedPanel",
+            "checkMarkerObjects", "canKeepMarkers", "clear",
             "prepareMarkerRates", "prepareMarkerPosition", "canKeepLayout", "invalidateLayout", "clearLayout",
             "prepareMarkerSearch", "showRecord", "prepareSelection", "showSelection", "requiresUpdate", "clearHover"))
         methods = methods.replace("this.layout.", "this.")
         methods = direct_view_reads(methods).replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ")
+        renderer = extracted_methods(marker_renderer_source(), (
+            "begin", "drawPreparedMarkers", "drawStatus", "finish", "checkMarkerObjects",
+            "hasCreatedObjects", "hasChanges", "clear", "isSelectedMarker", "getMarkerColor", "drawMarker", "drawLabel"))
+        methods += """
+ class M5ObservationMarkerRenderer : MqlApi {
+  long chartId=0,auditChartId=0;
+  string prefix="Saved-";
+  bool labelsSucceeded=true;
+  DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
+  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
+""" + renderer.replace("M5ObservationDrawTiming *", "M5ObservationDrawTiming ") + "}\n"
         methods = methods.replace("ElliotTableFormatter.shorten(", "shorten(")
-        methods += extracted_methods((DRAWER.parents[1] / "Panel/Table/ElliotTableFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
+        methods += extracted_methods((DRAWER.parents[1] / "Panel/Table/ElliotTableValueFormatter.mqh").read_text(encoding="utf-8-sig"), ("shorten",))
         methods = re.sub(r"ENUM_(?:TIMEFRAMES|ANCHOR_POINT|OBJECT)", "int", methods)
         methods = methods.replace("int fromPeriod, M5ObservationDrawTiming fromTiming)",
                                   "ref int fromPeriod, M5ObservationDrawTiming fromTiming)", 1)
@@ -72,9 +83,9 @@ public class Fixture : MqlApi {
  const int markerLayout=0,markerPrepare=1,markerRates=2,markerPosition=3,markerLabels=4,markerCleanup=5,markerPanel=6,markerHover=7,markerHeight=8,markerCheck=9,markerView=10,markerProjection=11;
  ulong GetMicrosecondCount(){return Api.GetMicrosecondCount();}
  const int ANCHOR_CENTER=4,clrDimGray=20;
- public long chartId=0,auditChartId=0,selectedTime,hoverTime;
+ public long chartId=0,selectedTime,hoverTime;
  string prefix="Saved-";
- DrawChartObjectRegistry markerObjects=new DrawChartObjectRegistry(true);
+ M5ObservationMarkerRenderer markers=new M5ObservationMarkerRenderer();
  MarkerHitIndex markerPositions=new MarkerHitIndex();
  HoverStub hover=new HoverStub();
  Panel panel=new Panel();
@@ -168,7 +179,12 @@ public class Fixture : MqlApi {
   rows[0].captureTime=4200;invalidateHourRepresentatives();Check(draw(rows,"ready",5),"hour representative changes");
   Check(hourBuilds==2,"same-size record update rebuilds representatives");
   Check(Objects.ContainsKey("Saved-Marker-3600") && !Objects.ContainsKey("Saved-Marker-3900") && markerIndexes[0]==0,"old representative removed");
+  FailSetName="Saved-Status";FailSetProperty=OBJPROP_TEXT;
+  Check(!draw(new M5ObservationHistoryRecord[0],"empty",5) && !canKeepMarkers(),"status failure must trigger retry");
+  Check(markerCount==0 && !Objects.ContainsKey("Saved-Marker-3600"),"status failure still removes obsolete markers");
+  FailSetName="";
   Check(draw(new M5ObservationHistoryRecord[0],"empty",5) && markerCount==0,"empty result");
+  Check(Objects["Saved-Status"].texts[OBJPROP_TEXT]=="empty","status text retries after failure");
   Check(!Objects.Keys.Any(name=>name.StartsWith("Saved-Marker-")),"empty clears all markers");
   Check(draw(rows,"ready",5),"restore");Width=0;Check(!draw(rows,"ready",5) && markerCount==0,"invalid dimensions clear");Width=1400;
   Check(draw(rows,"ready",5) && markerCount==1,"dimensions recover");

@@ -7,6 +7,7 @@
 #ifndef MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
 #define MSTNG_DRAW_OBJECT_AUDIT_SCHEDULE_MQH
 
+#include <Mstng\Common\DrawSyncPolicy.mqh>
 #include <Mstng\Draw\Cache\DrawObjectAuditSettings.mqh>
 
 /**
@@ -63,7 +64,7 @@ public:
         if (this.auditTick > 0 && fromNow >= this.auditTick) {
             ulong elapsed = fromNow - this.auditTick;
             if (elapsed < drawAuditMinimumMs || (fromPrioritized && elapsed < drawAuditResumeMs
-                    && (fromNow / 1000) % drawAuditStaggerSlots == (ulong)fromChartId % drawAuditStaggerSlots)) {
+                    && DrawSyncPolicy::isAxisSlot(fromNow, fromChartId))) {
                 return false;
             }
         }
@@ -144,7 +145,7 @@ public:
 
         this.checks++;
         ulong elapsed = GetMicrosecondCount() - this.started;
-        if (this.prioritized && elapsed >= drawAuditSlowUs) {
+        if (this.prioritized && DrawSyncPolicy::isSlow(elapsed)) {
             this.slowTick = fromNow;
         }
 
