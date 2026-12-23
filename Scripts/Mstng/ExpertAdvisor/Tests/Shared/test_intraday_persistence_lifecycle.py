@@ -97,7 +97,7 @@ public class RunFixture {
         run_csharp(source, "[RunFixture]::Execute()")
 
     def test_retries_lease_loss_and_audit_drain(self):
-        lifecycle = runtime("PersistenceLifecycle")
+        lifecycle = runtime("PersistenceLifecycle") + runtime("RunSession")
         source = r"""
 using System;
 public class Fixture {
@@ -134,7 +134,8 @@ public class Fixture {
     bool isHeld(){return true;}
     void error(string name,string text){lastLog=name+" "+text;}
     string getLastError(){return owned?"TEMPORARY":"LEASE_NOT_OWNED";}
-    bool open(string name,bool first){opens++;Check(first==(run.id==0),"schema mode");return canOpen;}
+    bool preparing;
+    bool open(string name,bool first){opens++;Check(first==(run.id==0 && !preparing),"schema mode");return canOpen;}
     bool acquireRun(Run value){value.id=1;value.heartbeatAt=clock;value.leaseExpiresAt=clock+60;return true;}
     bool hasLease(long id,long now){return owned;}
     bool heartbeat(Run value,long now){beats++;value.heartbeatAt=now;return canHeartbeat;}
@@ -166,6 +167,9 @@ public class Fixture {
     }
 """
         for signature in (
+            "bool openRun(string fromFileName,long fromStartedAt,bool fromPreparation,string fromCaller)",
+            "void maintainLease(int fromHeartbeatSeconds,bool fromPreparation,string fromCaller,string fromExpiredMessage)",
+            "bool beginMaintenance(ulong fromIntervalMilliseconds)",
             "void initializePersistenceState(int fromPeriod)", "bool connectAndRestore()", "bool restoreExecutor()",
             "void maintainPersistence()", "void updateManagementAuthority()", "void flushDecisions()",
             "void finishPersistence(int fromReason)", "void closePersistence()",
@@ -186,6 +190,16 @@ public class Fixture {
         f.clock=160;f.canOpen=true;f.ticks=5000;f.maintainPersistence();
         Check(f.opens==1 && f.leaseLost && !f.connectAndRestore(),"deadline or permanent loss");
         Check(f.lastLog=="M5EaController.connectAndRestore INITIAL_DB_RECOVERY_DEADLINE_EXPIRED","deadline log");
+
+        f=new Fixture();f.preparing=true;
+        Check(f.openRun("test",100,true,"H1") && !f.databaseReady,"H1 preparation without schema creation");
+        f.clock=129;f.maintainLease(30,true,"H1","expired");
+        Check(f.beats==0 && f.beginMaintenance(30000),"fast warmup starts");
+        f.clock=130;f.ticks=29999;f.maintainLease(30,true,"H1","expired");
+        Check(f.beats==1 && !f.databaseReady && !f.beginMaintenance(30000),"preparation heartbeat");
+        f.ticks=30000;Check(f.beginMaintenance(30000),"fast warmup interval");
+        f.clock=160;f.maintainLease(30,true,"H1","expired");
+        Check(f.leaseLost && f.beats==1 && f.lastLog=="H1 expired","H1 expiration");
 
         f=new Fixture();f.canRestore=false;f.maintainPersistence();
         Check(f.executorInitialized && !f.executorRestored && !f.databaseReady,"partial restoration");

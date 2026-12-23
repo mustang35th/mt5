@@ -9,6 +9,7 @@
 
 #include <Mstng\Database\Service\H1EaPersistenceService.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
+#include <MstngEaCommon\Runtime\EaRunSession.mqh>
 #include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 #include <MstngH1Ea\Config\H1EaConfig.mqh>
 #include <MstngH1Ea\Runtime\H1EaClock.mqh>
@@ -20,37 +21,14 @@
 /**
  * H1単独・全通貨のDB接続、Run管理、判定回数と取引の復元、終了時監査を共通管理する。
  */
-class H1EaPersistenceLifecycle {
+class H1EaPersistenceLifecycle : public EaRunSession<H1EaPersistenceService, H1EaRunEntity, H1EaOperationLogger> {
 protected:
     /**
      * DBを再接続し、初回だけRun・消費済みSKIP・保護状態を復元する。
      */
     bool connectAndRestore() {
-        if (this.leaseLost) {
-            return false;
-        }
-
-        if (this.run.id == 0 && TimeLocal() >= this.lockAcquiredAt + 60) {
-            this.leaseLost = true;
-            this.logger.error("H1EaController.connectAndRestore", "INITIAL_DB_RECOVERY_DEADLINE_EXPIRED");
-            return false;
-        }
-
-        if (!this.persistence.open(this.config.databaseFileName, this.run.id == 0 && !this.persistencePreparation)) {
-            return false;
-        }
-
-        if (this.run.id == 0 && !this.persistence.acquireRun(this.run)) {
-            if (this.persistence.getLastError() == "RUN_CONTEXT_ALREADY_ACTIVE") {
-                this.leaseLost = true;
-            }
-            return false;
-        }
-
-        if (!this.persistence.hasLease(this.run.id, TimeLocal())) {
-            if (this.persistence.getLastError() == "LEASE_NOT_OWNED") {
-                this.leaseLost = true;
-            }
+        if (!this.openRun(this.config.databaseFileName, this.lockAcquiredAt,
+                this.persistencePreparation, "H1EaController.connectAndRestore")) {
             return false;
         }
 
@@ -135,29 +113,14 @@ protected:
             maintenanceMilliseconds = 30000;
         }
 
-        datetime now = TimeLocal();
-        if (this.run.id > 0 && this.run.leaseExpiresAt <= now && !this.leaseLost) {
-            this.leaseLost = true;
-            this.logger.error("H1EaController.maintainPersistence", "LEASE_EXPIRED: broker SL以外の操作を停止");
-        }
-
-        bool heartbeatDue = (this.databaseReady || (this.persistencePreparation && this.run.id > 0)) && !this.leaseLost
-            && now >= this.run.heartbeatAt + heartbeatSeconds;
-        if (heartbeatDue && !this.persistence.heartbeat(this.run, now)) {
-            if (!this.persistence.hasLease(this.run.id, now)
-                    && this.persistence.getLastError() == "LEASE_NOT_OWNED") {
-                this.leaseLost = true;
-            }
-            this.databaseReady = false;
-            this.logger.error("H1EaController.maintainPersistence", "HEARTBEAT_FAILED");
-        }
-
+        this.maintainLease(heartbeatSeconds, this.persistencePreparation,
+            "H1EaController.maintainPersistence", "LEASE_EXPIRED: broker SL以外の操作を停止");
         this.updateManagementAuthority();
-        if (H1EaClock::milliseconds() < this.nextMaintenanceTick) {
+
+        if (!this.beginMaintenance(maintenanceMilliseconds)) {
             return;
         }
 
-        this.nextMaintenanceTick = H1EaClock::milliseconds() + maintenanceMilliseconds;
         if (!this.databaseReady && !this.leaseLost) {
             this.connectAndRestore();
         }
@@ -220,17 +183,8 @@ protected:
     /** 有効設定。 */
     H1EaConfig config;
 
-    /** DBに依存しない運用ログ。 */
-    H1EaOperationLogger logger;
-
     /** DB障害中も保持する排他Lock。 */
     H1EaInstanceLock instanceLock;
-
-    /** Runと取引の永続化。 */
-    H1EaPersistenceService persistence;
-
-    /** 今回のRunと最後に確認したLease。 */
-    H1EaRunEntity run;
 
     /** brokerとの取引整合。 */
     H1EaTradeExecutor executor;
@@ -250,9 +204,6 @@ protected:
     /** 再起動から復元した同一バー反転禁止。 */
     datetime restoredBlockedBar;
 
-    /** 現在DBを利用可能。 */
-    bool databaseReady;
-
     /** 全回数の復元完了。 */
     bool countsRestored;
 
@@ -262,14 +213,8 @@ protected:
     /** 既知の監査欠落では新規Entryを永久停止する。 */
     bool auditStateLost;
 
-    /** 失効したLeaseを同じRunで復活させない。 */
-    bool leaseLost;
-
     /** 全通貨TesterのTick準備予約。通常Leaseへ戻るまでbroker権限を停止する。 */
     bool scheduledTickWarmup;
-
-    /** 次のDB再接続・キュー処理時刻。 */
-    ulong nextMaintenanceTick;
 
     /** 初回DB接続待ちの安全期限の基準。 */
     datetime lockAcquiredAt;

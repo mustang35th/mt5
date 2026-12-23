@@ -11,6 +11,7 @@
 #include <MstngEaCommon\Runtime\EaClock.mqh>
 #include <MstngEaCommon\Runtime\EaDecisionQueue.mqh>
 #include <MstngEaCommon\Runtime\EaEntryController.mqh>
+#include <MstngEaCommon\Runtime\EaRunSession.mqh>
 #include <MstngEaCommon\Runtime\EaShutdownAudit.mqh>
 #include <MstngEaCommon\Runtime\EaTradeExecutor.mqh>
 
@@ -20,7 +21,7 @@
  */
 template<typename ConfigType, typename LoggerType, typename LockType, typename StoreType,
         typename RunType, typename DecisionType, typename PolicyType>
-class EaPersistenceLifecycle {
+class EaPersistenceLifecycle : public EaRunSession<StoreType, RunType, LoggerType> {
 protected:
     /**
      * Controllerの生成時に一度だけ呼び、管理権のない状態で開始する。
@@ -41,34 +42,8 @@ protected:
      * 初回だけ回数・判定バー・取引を復元し、再接続でも再送しない。
      */
     bool connectAndRestore() {
-        if (this.leaseLost) {
-            return false;
-        }
-
-        if (this.run.id == 0 && TimeLocal() >= this.recoveryStartedAt + 60) {
-            this.leaseLost = true;
-            this.logger.error(this.controllerName + ".connectAndRestore", "INITIAL_DB_RECOVERY_DEADLINE_EXPIRED");
-
-            return false;
-        }
-
-        if (!this.persistence.open(this.config.databaseFileName, this.run.id == 0)) {
-            return false;
-        }
-
-        if (this.run.id == 0 && !this.persistence.acquireRun(this.run)) {
-            if (this.persistence.getLastError() == "RUN_CONTEXT_ALREADY_ACTIVE") {
-                this.leaseLost = true;
-            }
-
-            return false;
-        }
-
-        if (!this.persistence.hasLease(this.run.id, TimeLocal())) {
-            if (this.persistence.getLastError() == "LEASE_NOT_OWNED") {
-                this.leaseLost = true;
-            }
-
+        if (!this.openRun(this.config.databaseFileName, this.recoveryStartedAt,
+                false, this.controllerName + ".connectAndRestore")) {
             return false;
         }
 
@@ -96,31 +71,14 @@ protected:
         int heartbeatSeconds = 10;
         ulong maintenanceMilliseconds = 5000;
 
-        datetime now = TimeLocal();
-        if (this.run.id > 0 && this.run.leaseExpiresAt <= now && !this.leaseLost) {
-            this.leaseLost = true;
-            this.logger.error(this.controllerName + ".maintainPersistence", "LEASE_EXPIRED");
-        }
-
-        if (this.databaseReady && !this.leaseLost && now >= this.run.heartbeatAt + heartbeatSeconds) {
-            if (!this.persistence.heartbeat(this.run, now)) {
-                if (!this.persistence.hasLease(this.run.id, now)
-                        && this.persistence.getLastError() == "LEASE_NOT_OWNED") {
-                    this.leaseLost = true;
-                }
-
-                this.databaseReady = false;
-                this.logger.error(this.controllerName + ".maintainPersistence", "HEARTBEAT_FAILED");
-            }
-        }
-
+        this.maintainLease(heartbeatSeconds, false,
+            this.controllerName + ".maintainPersistence", "LEASE_EXPIRED");
         this.updateManagementAuthority();
 
-        if (EaClock::milliseconds() < this.nextMaintenanceTick) {
+        if (!this.beginMaintenance(maintenanceMilliseconds)) {
             return;
         }
 
-        this.nextMaintenanceTick = EaClock::milliseconds() + maintenanceMilliseconds;
         if (!this.databaseReady && !this.leaseLost) {
             this.connectAndRestore();
         }
@@ -181,9 +139,6 @@ protected:
         this.persistence.close();
     }
 
-    /** DBとRunが使用可能な場合true。 */
-    bool databaseReady;
-
     /** 共通実行部の接続完了状態。 */
     bool executorInitialized;
 
@@ -193,29 +148,14 @@ protected:
     /** 消費回数または監査情報の欠落がある場合true。 */
     bool auditStateLost;
 
-    /** 一度失効した管理権は同Run内で復活させない。 */
-    bool leaseLost;
-
     /** 初回復旧の起算時刻。M5はDB接続開始時、M15は排他取得時。 */
     datetime recoveryStartedAt;
-
-    /** 次回DB再接続・保存の試行時刻。 */
-    ulong nextMaintenanceTick;
 
     /** EAごとの有効設定。 */
     ConfigType config;
 
-    /** 時間足別の運用ログ。 */
-    LoggerType logger;
-
     /** 同一scopeの排他ハンドル。 */
     LockType instanceLock;
-
-    /** EA専用DBと共通TradeStoreの接続。 */
-    StoreType persistence;
-
-    /** 今回のLease所有Run。 */
-    RunType run;
 
     /** 時間足に依存しない発注・保護・復元。 */
     EaTradeExecutor executor;

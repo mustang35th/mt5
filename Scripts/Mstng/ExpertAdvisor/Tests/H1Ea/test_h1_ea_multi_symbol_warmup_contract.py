@@ -74,7 +74,7 @@ class MultiSymbolWarmupTests(unittest.TestCase):
         self.assertIn("TimeLocal() >= this.run.heartbeatAt + 30", gate)
         self.assertIn("this.maintainPersistence(true)", gate)
         maintenance = method(self.lifecycle, "maintainPersistence")
-        for expected in ("heartbeatSeconds = 10", "heartbeatSeconds = 30", "this.run.leaseExpiresAt <= now"):
+        for expected in ("heartbeatSeconds = 10", "heartbeatSeconds = 30", "this.maintainLease(heartbeatSeconds,"):
             self.assertIn(expected, maintenance)
 
     def test_fast_path_reserves_all_symbols_and_rechecks_safety(self):

@@ -138,7 +138,11 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("this.instanceLock.acquire(this.config.lockScope)", child)
         for forbidden in ("persistence.open", "strategy.initialize", "executor.", "EventSetTimer"):
             self.assertNotIn(forbidden, child)
-        self.assertIn("this.run.id == 0 && !this.persistencePreparation", method(self.lifecycle, "connectAndRestore"))
+        connect = method(self.lifecycle, "connectAndRestore")
+        self.assertIn("this.openRun(this.config.databaseFileName, this.lockAcquiredAt,", connect)
+        self.assertIn('this.persistencePreparation, "H1EaController.connectAndRestore"', connect)
+        session = (ROOT / "Include/MstngEaCommon/Runtime/EaRunSession.mqh").read_text(encoding="utf-8-sig")
+        self.assertIn("this.run.id == 0 && !fromPreparation", method(session, "openRun"))
 
     def test_every_timer_maintains_all_leases_before_one_history_check(self):
         body = scheduled_timer(self.parent)
@@ -146,7 +150,11 @@ class MultiSymbolPreparationTests(unittest.TestCase):
         self.assertIn("i < ArraySize(this.controllers)", body)
         self.assertIn("this.maintainPersistence();", method(self.child, "processPersistencePreparation"))
         body = method(self.lifecycle, "maintainPersistence")
-        self.assertIn("this.persistencePreparation && this.run.id > 0", body)
+        self.assertIn("this.maintainLease(heartbeatSeconds, this.persistencePreparation,", body)
+        self.assertLess(body.index("this.maintainLease("), body.index("this.beginMaintenance("))
+        session = (ROOT / "Include/MstngEaCommon/Runtime/EaRunSession.mqh").read_text(encoding="utf-8-sig")
+        body = method(session, "maintainLease")
+        self.assertIn("fromPreparation && this.run.id > 0", body)
         self.assertIn("this.run.leaseExpiresAt <= now", body)
         self.assertIn("!this.leaseLost", body)
 
