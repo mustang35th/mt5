@@ -19,7 +19,7 @@ v1.11ではCSVとは独立してDBへテスター結果を記録します。CSV�
 | 固定ロット `InpLotSize` | 既定0.01。比較中に変更しない |
 | 最大初期SL幅 `InpMaxInitialStopLossPips` | 既定100.0 pips。正の値必須 |
 | 売買開始日時 `InpTesterTradeStartTime` | 集計対象の開始日時をサーバー時刻で指定。既定値のままでよいか確認する |
-| 基準テスト集計用CSVを出力 `InpExportBaselineReport` | true |
+| 基準テスト集計用CSVを出力 `InpExportBaselineReport` | `true`（CSV集計のため、初期値`false`から変更） |
 | 28通貨の状態パネルを表示 `InpShowStatusPanel` | 任意。非ビジュアルでは描画せず、CSV出力は継続 |
 
 売買開始日時より前にテスト開始日を置くと、その期間は履歴準備だけを行います。必要なMN1～H1の履歴は28通貨すべてについて用意します。一定の日数を指定しただけで、履歴・指標の準備完了を保証するものではありません。開始直後の履歴待ちや分析待ちは第7段階のパネル・ログで確認します。
@@ -116,7 +116,7 @@ python -X utf8 -B Scripts/Mstng/Analysis/EA/h1_ea_baseline_report.py $baselineFo
 
 ## 7. DB記録とCSV集計の使い分け（v1.11）
 
-DBだけでViewerを利用する場合は`InpExportBaselineReport=false`にできます。TESTERのDB結果記録はこの設定と独立して動作します。本書のCSV集計コマンドを使う場合は、従来どおりtrueにします。
+Viewerで結果を確認する場合は、初期値の`InpExportBaselineReport=false`のままで構いません。テスターの結果はCSV出力の設定に関係なくDBへ保存されます。本書のCSV集計コマンドを使う場合は、テスト開始前に`true`に変更してください。
 
 | 項目 | 既存CSV | 追加DB記録 |
 |---|---|---|

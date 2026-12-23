@@ -105,6 +105,71 @@ public class Fixture {
                       + "{" + body("prepare", strategy) + "}\n"
         return source
 
+    def test_ea_decisions_skip_only_unused_csv_text(self):
+        base = (ROOT / "Include/Mstng/ExpertAdvisor/AbstractExpertAdvisor.mqh").read_text(encoding="utf-8-sig")
+        self.assertRegex(base, r"void analyze\([^)]*const ExpertAdvisorCsvMode fromCsvMode = EA_CSV_ON_MATCH\)")
+        self.assertIn('this.csvText = "";', method(base, "resetAnalysisOutcome"))
+        analyze = method(base, "analyze")
+        self.assertLess(analyze.index("this.resetAnalysisOutcome(entryCount);"), analyze.index("this.setCsvText();"))
+        for period in ("M5", "M15", "H1"):
+            with self.subTest(period=period):
+                path = ROOT / f"Include/Mstng{period}Ea/Strategy/{period}EaStrategyDecision.mqh"
+                evaluate = method(path.read_text(encoding="utf-8-sig"), "evaluate")
+                self.assertIn("strategy.analyze(fromElliotAll, GetPointer(signalCount), 1, EA_CSV_DISABLED);", evaluate)
+                self.assertNotIn("strategy.csvText", evaluate)
+
+    def test_legacy_entry_csv_is_saved_then_reused_for_both_close_paths(self):
+        legacy = ROOT / "Include/MstngEa"
+        for name in ("Mtf3In3", "Mtf3In3BuySellD1", "MtfBuySellCount3"):
+            path = legacy / f"Strategy/ExpertAdvisor{name}Adapter.mqh"
+            adapter = path.read_text(encoding="utf-8-sig")
+            entry = method(adapter.replace("SignalDecision analyzeEntry(", "void analyzeEntry("), "analyzeEntry")
+            self.assertIn(".analyze(elliotAllValue, this.signalCount, 1, EA_CSV_ON_ENTRY)", entry)
+            self.assertIn(f"signalDecision.csvText = this.expertAdvisor{name}.csvText;", entry)
+        controller = (legacy / "App/EaController.mqh").read_text(encoding="utf-8-sig")
+        attempt = method(controller, "tryEntry")
+        self.assertLess(attempt.index("writeMtf3In3AlertCsv("), attempt.index("if (!signalDecision.isEntry)"))
+        self.assertEqual(attempt.count("signalDecision.csvText"), 2)
+        self.assertIn("fromSignalDecision.csvText", method(controller, "writeMtf3In3AlertCsv"))
+        executor = (legacy / "Trade/TradeExecutor.mqh").read_text(encoding="utf-8-sig")
+        opened = method(executor, "openPosition")
+        self.assertLess(opened.index("!this.isSuccessRetcode("), opened.index("savePendingCsvText(csvTextValue)"))
+        for name in ("closePosition", "onTradeTransaction"):
+            close = method(executor, name)
+            self.assertLess(close.index("loadPendingCsvText()"), close.index("tradeCsvLogger.writeTrade("))
+            self.assertLess(close.index("closeTradeCsvLogger.writeTrade("), close.index("clearPendingCsvText()"))
+            self.assertEqual(len(re.findall(r"entryCsvText\s*\);", close)), 2)
+        for name in ("TradeCsvLogger", "CloseTradeCsvLogger"):
+            logger = (legacy / f"Logging/{name}.mqh").read_text(encoding="utf-8-sig")
+            self.assertIn("entry_csv_text", method(logger, "writeHeaderIfNeeded"))
+            self.assertEqual(method(logger, "writeTrade").count("this.appendCsvField("), 15)
+
+    def test_validation_csv_uses_entry_text_or_builds_it_for_alert_only(self):
+        path = ROOT / "Include/Mstng/ExpertAdvisor/Alert/Mtf3In3AlertCsvWriter.mqh"
+        writer = path.read_text(encoding="utf-8-sig")
+        row = method(writer, "setRowValues")
+        for name in ("setHeaderValues", "setRowValues"):
+            self.assertEqual(method(writer, name).count("fromValues[index++]"), 80)
+        field = row[row.index("string analysisCsv ="):row.index("return validateFieldCount")]
+        fixture = r"""
+public class Fixture {
+    int calls;
+    string getCsv(bool detail){calls++;return detail?"generated":"wrong";}
+    string Build(string fromEntryCsvText){
+        var fromElliotAll=this;
+        int index=0;
+        var fromValues=new string[1];
+""" + field + r"""
+        return fromValues[0];
+    }
+    public void Run(){
+        if(Build("entry,original")!="entry,original" || calls!=0)throw new System.Exception("duplicate CSV");
+        if(Build("")!="generated" || calls!=1)throw new System.Exception("missing validation data");
+    }
+}
+"""
+        run_csharp(fixture, "(New-Object Fixture).Run()")
+
     def test_decision_preconditions_and_count_restoration(self):
         source = self.fixture() + r"""
     const int INT_MAX=int.MaxValue;

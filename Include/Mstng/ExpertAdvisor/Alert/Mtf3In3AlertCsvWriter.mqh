@@ -31,13 +31,15 @@ public:
      * @param fromResult MTF_3in3のアラート判定結果。
      * @param fromSource 呼び出し元識別子。
      * @param fromMagicNumber EAのマジックナンバー。インジケーターは0。
+     * @param fromEntryCsvText 同じ元分析から作成済みの取引用CSV文字列。未生成時は空文字。
      * @return 出力成功、対象外または最適化による省略の場合true。
      */
     static bool write(
         ElliotAll *fromElliotAll,
         Mtf3In3AlertResult &fromResult,
         const string fromSource,
-        const ulong fromMagicNumber = 0
+        const ulong fromMagicNumber = 0,
+        const string fromEntryCsvText = ""
     ) {
         if (MQLInfoInteger(MQL_OPTIMIZATION)) {
             return true;
@@ -95,6 +97,7 @@ public:
             fromMagicNumber,
             fromElliotAll,
             fromResult,
+            fromEntryCsvText,
             rowValues
         )) {
             fileWriter.close();
@@ -214,6 +217,7 @@ private:
      * @param fromMagicNumber EAのマジックナンバー。
      * @param fromElliotAll 判定に使用したElliott分析結果。
      * @param fromResult MTF_3in3のアラート判定結果。
+     * @param fromEntryCsvText 同じ元分析から作成済みの取引用CSV文字列。
      * @param fromValues 設定先配列。
      * @return 列数が正しい場合true。
      */
@@ -223,6 +227,7 @@ private:
         const ulong fromMagicNumber,
         ElliotAll *fromElliotAll,
         Mtf3In3AlertResult &fromResult,
+        const string fromEntryCsvText,
         string &fromValues[]
     ) {
         Elliot *elliotCurrent = fromElliotAll.elliotCurrent;
@@ -416,7 +421,14 @@ private:
         fromValues[index++] = structureResult.h4WaveType;
         fromValues[index++] = structureResult.h4ElliotLabel;
         fromValues[index++] = structureResult.h1ElliotLabel;
-        fromValues[index++] = fromElliotAll.getCsv(true);
+
+        // 取引用の文字列が渡されない場合は、従来どおり元分析から検証用の列を作る。
+        string analysisCsv = fromEntryCsvText;
+        if (analysisCsv == "") {
+            analysisCsv = fromElliotAll.getCsv(true);
+        }
+
+        fromValues[index++] = analysisCsv;
 
         return validateFieldCount(index, "data");
     }

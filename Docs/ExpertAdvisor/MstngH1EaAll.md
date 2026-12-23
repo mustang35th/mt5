@@ -583,7 +583,7 @@ EntryStateとTimerには表示専用getterを追加しました。既存のpubli
 
 `MstngH1EaAll v1.06`へ、上限なしの基準バックテスト用の記録・集計機能を追加しました。単一通貨版はv1.14のままです。新規条件・回数消費・注文・SL・巡回・売買設定canonical・DB schemaは変更しません。全体上限なし、通貨・Magicごとに1ポジションを維持し、上限inputや枠予約は後続段階です。
 
-新inputは`InpExportBaselineReport`（「基準テスト集計用CSVを出力（テスターのみ）」、既定true）です。表示パネルのON/OFFとは独立し、非ビジュアルTesterでも記録します。LIVEは出力初期化をせず、売買開始前はポジションや口座情報の読取も省略します。
+`InpExportBaselineReport`（「基準テスト集計用CSVを出力（テスターのみ）」）の既定値は`false`です（導入時は`true`）。`true`にすると表示パネルのON/OFFに関係なく、非ビジュアルTesterでもCSVを記録します。LIVEは出力初期化をせず、売買開始前はポジションや口座情報の読取も省略します。
 
 `Analysis/H1EaBaselineReport.mqh`をEA入口から呼び、Timer/TickのController処理後にテスト内時刻で最短1秒ごとに口座・保有・未完了注文を観測します。同値は60秒ごとの記録へ圧縮し、ファイルバッファは最短60秒ごとと終了時に確定します。描画・既存Timer処理時間の計測にはCSV処理時間を含みません。取引通知内では出力・履歴照合を行いません。
 

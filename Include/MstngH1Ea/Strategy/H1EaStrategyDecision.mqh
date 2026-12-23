@@ -192,7 +192,8 @@ public:
             return false;
         }
 
-        strategy.analyze(fromElliotAll, GetPointer(signalCount), 1);
+        // 判定結果を直接参照するため、詳細CSV文字列は生成しない。
+        strategy.analyze(fromElliotAll, GetPointer(signalCount), 1, EA_CSV_DISABLED);
         fromSnapshot.alertResult = strategy.getAlertResult();
         delete strategy;
 

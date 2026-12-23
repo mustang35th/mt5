@@ -3,6 +3,7 @@
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 #property copyright "Copyright 2025, MetaQuotes Ltd."
 #property link      "https://www.mql5.com"
 
@@ -15,6 +16,15 @@
 
 #include <Mstng\Mail\Mail.mqh>
 #include <Mstng\Signal\SignalCount.mqh>
+
+/**
+ * 呼び出し元が元分析の詳細CSV文字列を必要とするタイミング。
+ */
+enum ExpertAdvisorCsvMode {
+    EA_CSV_DISABLED,
+    EA_CSV_ON_MATCH,
+    EA_CSV_ON_ENTRY
+};
 
 /**
  * Elliott波動とオシレーター情報を使用するEA判定の基底クラス。
@@ -161,8 +171,10 @@ public:
      * @param fromElliotAll 全時間足のElliott分析結果。
      * @param fromSignalCount 同一シグナルの発生回数管理。
      * @param entryCount エントリー対象とする発生回数。
+     * @param fromCsvMode 詳細CSVの生成条件。省略時は従来どおり判定成立ごとに生成する。
      */
-    void analyze(ElliotAll *fromElliotAll, SignalCount *fromSignalCount, int entryCount = 1) {
+    void analyze(ElliotAll *fromElliotAll, SignalCount *fromSignalCount, int entryCount = 1,
+            const ExpertAdvisorCsvMode fromCsvMode = EA_CSV_ON_MATCH) {
         LogUtil::printMethodStart(this.logger, __FUNCTION__);
 
         this.resetAnalysisReferences();
@@ -216,7 +228,11 @@ public:
                 this.isAlert = false;
             }
             
-            this.setCsvText();
+            if (fromCsvMode == EA_CSV_ON_MATCH
+                    || (fromCsvMode == EA_CSV_ON_ENTRY && this.isEntry)) {
+                this.setCsvText();
+            }
+
             this.setStopLoss();
         }
         

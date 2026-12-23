@@ -19,6 +19,12 @@ class BaselineContractTests(unittest.TestCase):
         cls.report = (ROOT / "Include/MstngH1Ea/Analysis/H1EaBaselineReport.mqh").read_text(encoding="utf-8-sig")
         cls.expert = (ROOT / "Experts/MstngH1EaAll.mq5").read_text(encoding="utf-8-sig")
 
+    def test_csv_export_is_opt_in(self):
+        self.assertRegex(code_only(self.expert), r"\binput\s+bool\s+InpExportBaselineReport\s*=\s*false\s*;")
+        init = code_only(method(self.expert, "OnInit"))
+        self.assertIn("initializeBaselineReport();", init)
+        self.assertIn("initializeResultRecorder();", init)
+
     def test_tester_only_before_reading_run_or_creating_files(self):
         init = code_only(method(self.expert, "initializeBaselineReport"))
         self.assertLess(init.index("!Util::isStrategyTester()"), init.index("getRestorationState"))

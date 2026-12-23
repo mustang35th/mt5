@@ -532,7 +532,7 @@ H1・M5戦略のエントリー判定成立時には`isSendMail = true`が設定
 | 運用ログ | `MstngEa\Logs\MstngEa_<symbol>_<timeframe>.log` |
 | 取引CSV | `MstngEa\Trades\MstngEa_<symbol>_<timeframe>_<magic>.csv` |
 | 決済専用CSV | `MstngEa\Trades\MstngEa_<symbol>_<timeframe>_<magic>_close_only.csv` |
-| 保有中entry CSV | `MstngEa\Trades\State\MstngEa_<symbol>_<timeframe>_<magic>_entryCsvText.txt` |
+| 保有中の分析文字列（一時ファイル） | `MstngEa\Trades\State\MstngEa_<symbol>_<timeframe>_<magic>_entryCsvText.txt` |
 
 取引CSVと決済専用CSVの列は次のとおりです。
 
@@ -543,11 +543,19 @@ volume,price,position_ticket,deal_ticket,profit,reason,entry_csv_text
 
 `profit`はEA成行決済では発注直前の`POSITION_PROFIT`です。broker約定後の手数料、swap、feeを含む確定net損益とは限りません。
 
+3つの戦略アダプタは、エントリー条件を満たした場合（`isEntry=true`）だけ、補正前の元分析から取引用の詳細CSV文字列を作成します。`InpMtf3In3AlertCsvEnabled`は検証CSV専用の設定です。既定の`false`でも次の記録は残ります。
+
+| 処理 | 分析文字列の扱い |
+|---|---|
+| 新規注文の成功応答 | `TradeExecutor.openPosition`が文字列を`_entryCsvText.txt`に保存します。取引CSVの`OPEN`行では`entry_csv_text`は空です。 |
+| EAによる成行決済・SL約定の検出 | 一時ファイルを読み、取引CSVと決済専用CSVの`CLOSE`行の`entry_csv_text`に同じ内容を記録してから、一時ファイルを削除します。 |
+| エントリーなし | 取引用の文字列生成を省きます。アラート検証が有効な場合は、下記の条件で検証CSVに記録します。 |
+
 H1・`MTF_3in3`の`entry_csv_text`には、MN1・W1を含む分析CSVを引用済みの1フィールドとして保存します。取引CSV／決済CSVの外側15列と検証CSVの80列は変更しません。`ElliotAllFile`の複数足列数契約はこのEAの保存経路では使用しません。
 
 ### 14.4 `MTF_3in3`検証CSV
 
-`InpMtf3In3AlertCsvEnabled = true`の場合、`isAlert = true`の候補を80列の検証CSVへ保存します。V4でH1方向一致診断8列を追加しています。
+`InpMtf3In3AlertCsvEnabled = true`の場合、`isAlert = true`の候補を80列の検証CSVへ保存します。V4でH1方向一致診断8列を追加しています。最終列の`elliot_csv_text`には同じ判定の取引用文字列を再利用します。エントリーを伴わないアラートなどで未生成の場合は、検証CSVの出力時に元分析から作成します。
 
 ```text
 Logs\Mtf3In3AlertValidation\MTF3IN3_ALERT_V4\<date>_<symbol>_<timeframe>.csv

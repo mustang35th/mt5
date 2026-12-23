@@ -201,17 +201,18 @@ public class Strategy : Legacy {
  bool isTimeFrameHigherConfirmationConditionMatched(){return true;}
  bool isCurrencyStrengthEntryAllowed(){return true;}
  bool isJudge(){return evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED;}
- bool isJudgeMatched,isAlert,isEntryEvaluated;
- int signalCountResult,attempts;
+ const int EA_CSV_DISABLED=0,EA_CSV_ON_MATCH=1,EA_CSV_ON_ENTRY=2;
+ bool isJudgeMatched,isAlert,isEntryEvaluated,isEntry,allowEntry=true;
+ int signalCountResult,attempts,csvCalls,stopLossCalls;
  string mailTitile,name="M1";
  Strategy sourceElliotAll {get{return this;}}
  int addCount(long time,bool buy){return ++attempts;}
- void setCsvText(){}
- void setStopLoss(){}
- void setEntry(){Check(isAlert && isEntryEvaluated && signalCountResult==1,"first alert only");}
- void nextBar(){
+ void setCsvText(){csvCalls++;}
+ void setStopLoss(){stopLossCalls++;}
+ void setEntry(){Check(isAlert && isEntryEvaluated && signalCountResult==1,"first alert only");isEntry=allowEntry;}
+ void nextBar(int fromCsvMode=EA_CSV_ON_MATCH){
   Strategy fromSignalCount=this;long sourceSignalTime=777;bool sourceIsBuy=isBuy;int entryCount=1;
-  isJudgeMatched=isAlert=isEntryEvaluated=false;signalCountResult=0;
+  isJudgeMatched=isAlert=isEntryEvaluated=isEntry=false;signalCountResult=0;
 ''' + syntax(count_block) + r'''
  }
 '''
@@ -287,10 +288,23 @@ public class Strategy : Legacy {
    Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED,"disabled H4 filter retains H1-only behavior");
    current.ZZE_M1_H4_EMA200_FILTER_ENABLED=true;
    h4.isBuy=buy;h4.isSell=!buy;h4.label=h1.label;
-   current.nextBar();
+   Check(current.csvCalls==0 && current.stopLossCalls==0,"no work before a match");
+   current.nextBar(EA_CSV_DISABLED);
    Check(current.isAlert && current.isEntryEvaluated && current.attempts==1,"first eligible bar after H4 aligns");
-   current.nextBar();
+   Check(current.csvCalls==0 && current.stopLossCalls==1,"skip only CSV on entry");
+   current.nextBar(EA_CSV_DISABLED);
    Check(!current.isAlert && !current.isEntryEvaluated && current.attempts==2,"no duplicate after first signal");
+   Check(current.csvCalls==0 && current.stopLossCalls==2,"skip only CSV on repeated signals");
+   current.nextBar();
+   Check(current.csvCalls==1 && current.stopLossCalls==3,"default builds CSV for every match");
+   current.attempts=0;current.allowEntry=false;
+   current.nextBar(EA_CSV_ON_ENTRY);
+   Check(current.isAlert && !current.isEntry && current.csvCalls==1,"no trade CSV for alert only");
+   current.attempts=0;current.allowEntry=true;
+   current.nextBar(EA_CSV_ON_ENTRY);
+   Check(current.isEntry && current.csvCalls==2,"entry keeps original trade CSV");
+   current.nextBar(EA_CSV_ON_ENTRY);
+   Check(!current.isEntry && current.csvCalls==2 && current.stopLossCalls==6,"repeated match skips CSV only");
    foreach(double price in new[]{140.0,150.0,160.0}){
     h4.ema200Shift1=price;
     Check(current.evaluateJudgeStep()==MTF3IN3_JUDGE_PASSED,"matching H4 allows any line order");

@@ -1,8 +1,9 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                         ExpertAdvisorMtf3In3BuySellD1Adapter.mqh |
 //|                                  Copyright 2025, MetaQuotes Ltd. |
 //|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: MstngEa.Strategy
  * File: ExpertAdvisorMtf3In3BuySellD1Adapter.mqh
@@ -74,7 +75,7 @@ public:
         signalDecision.alertText = "";
         signalDecision.mtf3In3AlertResult.reset();
 
-        this.expertAdvisorMtf3In3BuySellD1.analyze(elliotAllValue, this.signalCount);
+        this.expertAdvisorMtf3In3BuySellD1.analyze(elliotAllValue, this.signalCount, 1, EA_CSV_ON_ENTRY);
 
         this.updateElliottInfoText();
         signalDecision.isEntry = this.expertAdvisorMtf3In3BuySellD1.isEntry;

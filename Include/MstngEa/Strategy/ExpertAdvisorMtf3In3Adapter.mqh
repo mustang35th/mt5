@@ -118,7 +118,7 @@ public:
         }
 
         // 外部戦略で判定
-        this.expertAdvisorMtf3In3.analyze(elliotAllValue, this.signalCount);
+        this.expertAdvisorMtf3In3.analyze(elliotAllValue, this.signalCount, 1, EA_CSV_ON_ENTRY);
 
         this.updateElliottInfoText();
         signalDecision.isEntry = this.expertAdvisorMtf3In3.isEntry;

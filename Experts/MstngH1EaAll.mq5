@@ -1,7 +1,9 @@
 ﻿//+------------------------------------------------------------------+
 //|                                                 MstngH1EaAll.mq5 |
 //|                                            Copyright 2026, Mstng |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
+
 /**
  * Package: Experts
  * File: MstngH1EaAll.mq5
@@ -27,7 +29,7 @@ input double InpMaxInitialStopLossPips = 100.0; // 最大初期SL幅(pips)・正
 
 input group "テスター設定"
 input datetime InpTesterTradeStartTime = D'2026.01.01 00:00'; // 売買開始日時(サーバー時刻)・0=制限なし・LIVEでは無効
-input bool InpExportBaselineReport = true; // 基準テスト集計用CSVを出力（テスターのみ）
+input bool InpExportBaselineReport = false; // 基準テスト集計用CSVを出力（テスターのみ）
 
 input group "表示設定"
 input bool InpShowStatusPanel = true; // 28通貨の状態パネルを表示

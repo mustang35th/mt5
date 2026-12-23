@@ -2069,7 +2069,8 @@ private:
             fromElliotAll,
             fromSignalDecision.mtf3In3AlertResult,
             "MSTNGEA",
-            this.eaContext.magicNumber
+            this.eaContext.magicNumber,
+            fromSignalDecision.csvText
         );
 
         if (!isWritten && this.eaContext.operationLogger != NULL) {
