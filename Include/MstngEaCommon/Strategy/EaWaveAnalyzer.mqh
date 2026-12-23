@@ -39,6 +39,26 @@ public:
 
 protected:
     /**
+     * M15・H1の波動分析を実行し、時間足別の判定に必要な情報を準備する。
+     * 履歴不足・足の変更時には判定に進まず、前回の準備完了状態も引き継がない。
+     */
+    template<typename Snapshot, typename Decision>
+    bool analyzeSnapshot(Snapshot &fromSnapshot, Decision &fromDecision,
+            const ENUM_TIMEFRAMES fromStartTimeFrame) {
+        fromSnapshot.reset();
+        datetime barTime = 0;
+        if (!this.beginAnalysis(barTime)
+                || !this.createAnalysis(fromStartTimeFrame)
+                || !this.runAnalysis(barTime)) {
+            return false;
+        }
+
+        bool prepared = fromDecision.prepare(this.elliotAll, barTime, fromSnapshot);
+
+        return this.finishPreparation(prepared, fromSnapshot.reasonCode);
+    }
+
+    /**
      * 前回結果を破棄し、履歴が揃った時点の基準足を記録する。
      *
      * @param fromBarTime 通貨強弱の取得と分析後の足変更確認に使う開始時刻。

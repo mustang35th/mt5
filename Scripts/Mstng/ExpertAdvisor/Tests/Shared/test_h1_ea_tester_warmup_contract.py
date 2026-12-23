@@ -203,7 +203,8 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("this.handlePool == NULL || !this.historyPreparation.prepare(fromWarmupEndTime)", prepare)
         for forbidden in ("isPrepared = true", "new ElliotAll", "elliotAll.analyze", ".evaluate("):
             self.assertNotIn(forbidden, prepare)
-        analyze = code_only(method(self.strategy, "analyze"))
+        self.assertIn("this.analyzeSnapshot(fromSnapshot, decision,", method(self.strategy, "analyze"))
+        analyze = code_only(method(self.analyzer, "analyzeSnapshot"))
         begin = code_only(method(self.analyzer, "beginAnalysis"))
         guard = re.search(r"if\s*\(!this\.prepareHistory\(\)\)\s*\{\s*return false;", begin)
         self.assertIsNotNone(guard)
@@ -211,7 +212,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("new ElliotAll", method(self.analyzer, "createAnalysis"))
         self.assertIn("this.elliotAll.analyze();", method(self.analyzer, "runAnalysis"))
         calls = ["!this.beginAnalysis(barTime)", "!this.createAnalysis(", "!this.runAnalysis(barTime)",
-                 "decision.prepare(", "this.finishPreparation(prepared, fromSnapshot.reasonCode)"]
+                 "fromDecision.prepare(", "this.finishPreparation(prepared, fromSnapshot.reasonCode)"]
         positions = [analyze.index(call) for call in calls]
         self.assertEqual(positions, sorted(positions))
 
@@ -522,7 +523,7 @@ class EmaConfigurationWiringTests(unittest.TestCase):
         )
         strategy = STRATEGY.read_text(encoding="utf-8-sig")
         self.assertIn(
-            "this.createAnalysis(Mtf3In3H1Policy::getAnalysisStartTimeFrame())",
+            "this.analyzeSnapshot(fromSnapshot,decision,Mtf3In3H1Policy::getAnalysisStartTimeFrame())",
             re.sub(r"\s+", "", code_only(method(strategy, "analyze"))),
         )
         self.assertIn("|D1_EMA200=%s|", method(self.decision, "prepare"))

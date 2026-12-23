@@ -255,9 +255,10 @@ class AnalysisRetrySourceTests(unittest.TestCase):
         )
         self.assertIn(wrapping, body)
         self.assertLess(body.index(wrapping), body.index("iTime("))
-        analyze = compact(method(self.strategy, "analyze"))
+        self.assertIn("this.analyzeSnapshot(fromSnapshot,decision,", compact(method(self.strategy, "analyze")))
+        analyze = compact(method(analyzer, "analyzeSnapshot"))
         self.assertLess(analyze.index("this.beginAnalysis("), analyze.index("this.runAnalysis("))
-        self.assertLess(analyze.index("this.runAnalysis("), analyze.index("decision.prepare("))
+        self.assertLess(analyze.index("this.runAnalysis("), analyze.index("fromDecision.prepare("))
         for call in ("beginTesterRepeatScope", "endTesterRepeatScope"):
             self.assertEqual(code_only(analyzer + self.strategy).count(f"Logger::{call}("), 1)
         self.assertNotIn("RepeatScope", code_only(method(self.strategy, "evaluate")))

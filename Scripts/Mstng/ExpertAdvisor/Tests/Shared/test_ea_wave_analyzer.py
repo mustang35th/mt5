@@ -81,6 +81,7 @@ public class Fixture {
 """
         for path, signature in (
             (PREPARATION, "bool prepareHistory(long fromWarmupEndTime=0)"),
+            (ANALYZER, "bool analyzeSnapshot(Snapshot fromSnapshot,Decision fromDecision,int fromStartTimeFrame)"),
             (ANALYZER, "void releaseAnalysis()"),
             (ANALYZER, "bool beginAnalysis(ref long fromBarTime)"),
             (ANALYZER, "bool createAnalysis(int fromStartTimeFrame)"),

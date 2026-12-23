@@ -49,18 +49,9 @@ public:
      * @return 分析成功の場合true。失敗は回数を消費しない。
      */
     bool analyze(H1EaStrategySnapshot &fromSnapshot) {
-        fromSnapshot.reset();
-        datetime barTime = 0;
-        if (!this.beginAnalysis(barTime)
-                || !this.createAnalysis(Mtf3In3H1Policy::getAnalysisStartTimeFrame())
-                || !this.runAnalysis(barTime)) {
-            return false;
-        }
-
         H1EaStrategyDecision decision;
-        bool prepared = decision.prepare(this.elliotAll, barTime, fromSnapshot);
 
-        return this.finishPreparation(prepared, fromSnapshot.reasonCode);
+        return this.analyzeSnapshot(fromSnapshot, decision, Mtf3In3H1Policy::getAnalysisStartTimeFrame());
     }
 
     /**
