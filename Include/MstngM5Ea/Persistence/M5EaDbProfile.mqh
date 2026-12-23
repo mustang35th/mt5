@@ -33,6 +33,11 @@ public:
     static string tradeEvents() { return "m5_ea_trade_events"; }
 
     /**
+     * 取引とイベントの基準バー列の末尾を返す。
+     */
+    static string barTimeColumn() { return "bar_time"; }
+
+    /**
      * 監査文字列とトレイル理由の時間足識別子を返す。
      */
     static string label() { return "M5"; }

@@ -21,6 +21,31 @@ public:
      * PERIOD_H1の保存値を返す。分数の60とは異なる。
      */
     static string timeFrameCode() { return "16385"; }
+
+    /**
+     * 取引の参照元となる判定テーブルを返す。
+     */
+    static string decisions() { return "h1_ea_decisions"; }
+
+    /**
+     * 取引テーブルを返す。
+     */
+    static string trades() { return "h1_ea_trades"; }
+
+    /**
+     * 取引イベントテーブルを返す。
+     */
+    static string tradeEvents() { return "h1_ea_trade_events"; }
+
+    /**
+     * 取引とイベントの基準バー列の末尾を返す。
+     */
+    static string barTimeColumn() { return "h1_bar_time"; }
+
+    /**
+     * トレイル理由の時間足識別子を返す。
+     */
+    static string label() { return "H1"; }
 };
 
 #endif

@@ -26,7 +26,13 @@ def configured(period, name):
         folder = ROOT / "Include/Mstng/Database/Dao/H1Ea"
     profile = (folder / f"{period}EaDbProfile.mqh").read_text(encoding="utf-8-sig")
     wrapper = (folder / f"{period}Ea{name}.mqh").read_text(encoding="utf-8-sig")
-    if f"public Ea{name}<{period}EaDbProfile" not in wrapper:
+    parent = "Ea" + name
+    if period == "H1" and name in ("TradeDao", "TradeEventDao"):
+        parent += "Base"
+        entity = "H1EaTradeEntity" if name == "TradeDao" else "H1EaTradeEventEntity"
+        if f"<H1EaDbProfile, {entity}, H1EaTradeBarFields>" not in wrapper:
+            raise AssertionError(f"Wrong bar mapping for {name}")
+    if f"public {parent}<{period}EaDbProfile" not in wrapper:
         raise AssertionError(f"Wrong profile for {period} {name}")
     source = (COMMON / f"Ea{name}.mqh").read_text(encoding="utf-8-sig")
 
@@ -138,6 +144,31 @@ class IntradayEaPersistenceTest(unittest.TestCase):
                 self.assertEqual({row[0] for row in actual},
                                  {sql.replace("IF NOT EXISTS ", "").replace(";", "") for sql in statements})
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+
+    def test_bar_fields_preserve_read_indices_and_write_targets(self):
+        mappings = (
+            ("TradeDao", "LastTrailEvaluatedBarTime", 21, "lastTrailEvaluatedBarTime", "lastTrailEvaluatedH1BarTime"),
+            ("TradeDao", "PendingStopLossBarTime", 23, "pendingStopLossBarTime", "pendingStopLossH1BarTime"),
+            ("TradeDao", "LastAppliedTrailBarTime", 29, "lastAppliedTrailBarTime", "lastAppliedTrailH1BarTime"),
+            ("TradeEventDao", "BarTime", 20, "barTime", "h1BarTime"),
+        )
+        for period in ("M5", "M15", "H1"):
+            path = COMMON / "EaTradeBarFields.mqh"
+            if period == "H1":
+                path = ROOT / "Include/Mstng/Database/Dao/H1Ea/H1EaTradeBarFields.mqh"
+            fields = path.read_text(encoding="utf-8-sig")
+            for name, key, index, intraday, hourly in mappings:
+                with self.subTest(period=period, field=key):
+                    source = configured(period, name)
+                    member = hourly if period == "H1" else intraday
+                    self.assertIn(f"return fromEntity.{member};", method(fields, "get" + key))
+                    self.assertIn(f"DatabaseColumnLong(fromRequest, fromColumn, fromEntity.{member})",
+                                  method(fields, "read" + key))
+                    self.assertIn(f"BarFields::read{key}(fromRequest, {index}, fromEntity)", method(source, "read"))
+                    getter = f"EaSql::optionalLong(BarFields::get{key}(fromEntity), 0)"
+                    self.assertIn(getter, method(source, "values"))
+                    if name == "TradeDao":
+                        self.assertIn(getter, method(source, "update"))
 
     def test_recovery_uses_own_markers_and_bar_boundaries(self):
         writer = (COMMON / "EaTradeEventWriter.mqh").read_text(encoding="utf-8-sig")

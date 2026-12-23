@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "Scripts/Mstng/Database/Tests"))
-from Storage.test_intraday_ea_persistence import schema_sql
+from Storage.test_intraday_ea_persistence import configured, literal_sql, method, schema_sql
 
 DAO = ROOT / "Include" / "Mstng" / "Database" / "Dao"
 CONTEXT = ROOT / "Include" / "Mstng" / "Database" / "H1EaDatabaseContext.mqh"
@@ -46,7 +46,7 @@ def run_migration_sql():
 
 def schema_statements():
     for name in ("Run", "Decision", "Trade", "TradeEvent"):
-        if name == "Run":
+        if name in ("Run", "Trade", "TradeEvent"):
             yield from schema_sql("H1", name + "Dao")
             continue
         source = (DAO / f"H1Ea/H1Ea{name}Dao.mqh").read_text(encoding="utf-8-sig")
@@ -210,6 +210,20 @@ class DatabaseContractTest(unittest.TestCase):
         self.assertEqual(len(statements), 29)
         self.assertEqual(hashlib.sha256("\n".join(statements).encode()).hexdigest(),
                          "9c7117b882ffd30964fde2d38ea087943f6a01938e6c804819f20c09b6f79ade")
+
+    def trade_columns(self, name, function):
+        body = method(configured("H1", name), function)
+        return literal_sql(body.split("return ", 1)[1].split(";", 1)[0])
+
+    def test_h1_trade_projections_and_bar_fields(self):
+        # Exact INSERT, SELECT and raw quarantine projections from 65a2d662.
+        columns = []
+        for name in ("TradeDao", "TradeEventDao"):
+            columns.extend(self.trade_columns(name, function) for function in ("columns", "selectColumns"))
+            if name == "TradeDao":
+                columns.append(self.trade_columns(name, "pendingRawColumns"))
+        self.assertEqual(hashlib.sha256("\n".join(columns).encode()).hexdigest(),
+                         "31ebfea07255d237033a1bc9d551285636bfe8e4a5d368210dabdf17fbed15e2")
 
     def test_exact_columns(self):
         for table, count in (("runs", 24), ("decisions", 42), ("trades", 51), ("trade_events", 38)):
@@ -413,9 +427,7 @@ class DatabaseContractTest(unittest.TestCase):
 
     def test_quarantine_reads_actual_null_and_malformed_storage_types(self):
         trade = self.insert("trades", self.trade_values())
-        source = (DAO / "H1Ea/H1EaTradeDao.mqh").read_text(encoding="utf-8-sig")
-        body = source.split("static string pendingRawColumns() {", 1)[1].split("}", 1)[0]
-        columns = json.loads(re.search(r'return\s+("[^"]+")', body).group(1))
+        columns = self.trade_columns("TradeDao", "pendingRawColumns")
         query = "SELECT " + columns + " FROM h1_ea_trades WHERE id=?"
         self.assertEqual(self.db.execute(query, (trade,)).fetchone(), ("null", "NULL") * 7)
         # Only the isolated in-memory fixture bypasses CHECKs to simulate damaged external data.

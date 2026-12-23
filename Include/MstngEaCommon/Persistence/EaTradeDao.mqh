@@ -8,13 +8,14 @@
 #define MSTNGEACOMMON_PERSISTENCE_EATRADEDAO_MQH
 
 #include <MstngEaCommon\Persistence\EaSql.mqh>
+#include <MstngEaCommon\Persistence\EaTradeBarFields.mqh>
 #include <MstngEaCommon\Runtime\EaTradeState.mqh>
 
 /**
- * M5・M15 EA TradeのSQL保存と読み取りを担当する。
+ * M5・M15・H1 EA TradeのSQL保存と読み取りを担当する。
  */
-template<typename Profile>
-class EaTradeDao {
+template<typename Profile, typename EntityType, typename BarFields>
+class EaTradeDaoBase {
 public:
     /**
      * 初版の列・整合制約を返す。
@@ -42,15 +43,15 @@ public:
         sql += "remaining_entry_volume REAL,";
         sql += "current_stop_loss REAL,";
         sql += "stop_loss_source TEXT NOT NULL,";
-        sql += "last_trail_evaluated_bar_time INTEGER,";
+        sql += "last_trail_evaluated_" + Profile::barTimeColumn() + " INTEGER,";
         sql += "pending_stop_loss_kind TEXT,";
-        sql += "pending_stop_loss_bar_time INTEGER,";
+        sql += "pending_stop_loss_" + Profile::barTimeColumn() + " INTEGER,";
         sql += "pending_stop_loss REAL,";
         sql += "pending_stop_loss_pivot_time INTEGER,";
         sql += "pending_stop_loss_pivot_rate REAL,";
         sql += "pending_stop_loss_latest_time INTEGER,";
         sql += "pending_stop_loss_action_uid TEXT,";
-        sql += "last_applied_trail_bar_time INTEGER,";
+        sql += "last_applied_trail_" + Profile::barTimeColumn() + " INTEGER,";
         sql += "last_applied_trail_stop_loss REAL,";
         sql += "last_applied_trail_pivot_time INTEGER,";
         sql += "last_applied_trail_pivot_rate REAL,";
@@ -76,14 +77,14 @@ public:
         sql += "CHECK(side IN ('BUY', 'SELL')),";
         sql += "CHECK(stop_loss_source IN ( 'NONE', 'INITIAL_STOP_LOSS', '" + Profile::label() + "_ZIGZAG_TRAIL', 'EXTERNAL', 'UNKNOWN' )),";
         sql += "CHECK( ( current_stop_loss IS NULL AND stop_loss_source IN ('NONE', 'UNKNOWN') ) OR ( current_stop_loss IS NOT NULL AND current_stop_loss > 0.0 AND stop_loss_source <> 'NONE' ) ),";
-        sql += "CHECK(last_trail_evaluated_bar_time IS NULL OR last_trail_evaluated_bar_time > 0),";
+        sql += "CHECK(last_trail_evaluated_" + Profile::barTimeColumn() + " IS NULL OR last_trail_evaluated_" + Profile::barTimeColumn() + " > 0),";
         sql += "CHECK(exit_intent_reason IS NULL OR exit_intent_reason IN ( 'INITIAL_STOP_LOSS_CROSSED', '" + Profile::label() + "_ZIGZAG_TRAIL_CROSSED' )),";
         sql += "CHECK(close_reason IS NULL OR close_reason IN ( 'INITIAL_STOP_LOSS', 'INITIAL_STOP_LOSS_CROSSED', '" + Profile::label() + "_ZIGZAG_TRAIL', 'EXTERNAL_STOP_LOSS', 'UNKNOWN_STOP_LOSS', '" + Profile::label() + "_ZIGZAG_TRAIL_CROSSED', 'EXTERNAL_CLOSE', 'UNKNOWN_CLOSE' )),";
         sql += "CHECK(status IN ( 'OPEN_PENDING', 'OPEN_PARTIAL', 'OPEN', 'CLOSE_PENDING', 'CLOSE_PARTIAL', 'CLOSED', 'OPEN_FAILED', 'RECOVERY_REQUIRED' )),";
         sql += "CHECK(pending_stop_loss_kind IS NULL OR pending_stop_loss_kind IN ( 'TRAIL_CANDIDATE', 'INITIAL_RESTORE', 'TRAIL_RESTORE' )),";
         sql += "CHECK(pending_stop_loss IS NULL OR pending_stop_loss_kind IS NOT NULL),";
-        sql += "CHECK( ( pending_stop_loss_kind IS NULL AND pending_stop_loss_bar_time IS NULL AND pending_stop_loss IS NULL AND pending_stop_loss_pivot_time IS NULL AND pending_stop_loss_pivot_rate IS NULL AND pending_stop_loss_latest_time IS NULL AND pending_stop_loss_action_uid IS NULL ) OR ( pending_stop_loss_kind = 'INITIAL_RESTORE' AND pending_stop_loss_bar_time IS NULL AND pending_stop_loss IS NOT NULL AND pending_stop_loss > 0.0 AND pending_stop_loss_pivot_time IS NULL AND pending_stop_loss_pivot_rate IS NULL AND pending_stop_loss_latest_time IS NULL ) OR ( pending_stop_loss_kind IN ('TRAIL_CANDIDATE', 'TRAIL_RESTORE') AND pending_stop_loss_bar_time IS NOT NULL AND pending_stop_loss_bar_time > 0 AND pending_stop_loss IS NOT NULL AND pending_stop_loss > 0.0 AND pending_stop_loss_pivot_time IS NOT NULL AND pending_stop_loss_pivot_time > 0 AND pending_stop_loss_pivot_rate IS NOT NULL AND pending_stop_loss_pivot_rate > 0.0 AND pending_stop_loss_latest_time IS NOT NULL AND pending_stop_loss_latest_time > pending_stop_loss_pivot_time ) ),";
-        sql += "CHECK( ( last_applied_trail_bar_time IS NULL AND last_applied_trail_stop_loss IS NULL AND last_applied_trail_pivot_time IS NULL AND last_applied_trail_pivot_rate IS NULL AND last_applied_trail_latest_time IS NULL ) OR ( last_applied_trail_bar_time IS NOT NULL AND last_applied_trail_bar_time > 0 AND last_applied_trail_stop_loss IS NOT NULL AND last_applied_trail_stop_loss > 0.0 AND last_applied_trail_pivot_time IS NOT NULL AND last_applied_trail_pivot_time > 0 AND last_applied_trail_pivot_rate IS NOT NULL AND last_applied_trail_pivot_rate > 0.0 AND last_applied_trail_latest_time IS NOT NULL AND last_applied_trail_latest_time > last_applied_trail_pivot_time ) ),";
+        sql += "CHECK( ( pending_stop_loss_kind IS NULL AND pending_stop_loss_" + Profile::barTimeColumn() + " IS NULL AND pending_stop_loss IS NULL AND pending_stop_loss_pivot_time IS NULL AND pending_stop_loss_pivot_rate IS NULL AND pending_stop_loss_latest_time IS NULL AND pending_stop_loss_action_uid IS NULL ) OR ( pending_stop_loss_kind = 'INITIAL_RESTORE' AND pending_stop_loss_" + Profile::barTimeColumn() + " IS NULL AND pending_stop_loss IS NOT NULL AND pending_stop_loss > 0.0 AND pending_stop_loss_pivot_time IS NULL AND pending_stop_loss_pivot_rate IS NULL AND pending_stop_loss_latest_time IS NULL ) OR ( pending_stop_loss_kind IN ('TRAIL_CANDIDATE', 'TRAIL_RESTORE') AND pending_stop_loss_" + Profile::barTimeColumn() + " IS NOT NULL AND pending_stop_loss_" + Profile::barTimeColumn() + " > 0 AND pending_stop_loss IS NOT NULL AND pending_stop_loss > 0.0 AND pending_stop_loss_pivot_time IS NOT NULL AND pending_stop_loss_pivot_time > 0 AND pending_stop_loss_pivot_rate IS NOT NULL AND pending_stop_loss_pivot_rate > 0.0 AND pending_stop_loss_latest_time IS NOT NULL AND pending_stop_loss_latest_time > pending_stop_loss_pivot_time ) ),";
+        sql += "CHECK( ( last_applied_trail_" + Profile::barTimeColumn() + " IS NULL AND last_applied_trail_stop_loss IS NULL AND last_applied_trail_pivot_time IS NULL AND last_applied_trail_pivot_rate IS NULL AND last_applied_trail_latest_time IS NULL ) OR ( last_applied_trail_" + Profile::barTimeColumn() + " IS NOT NULL AND last_applied_trail_" + Profile::barTimeColumn() + " > 0 AND last_applied_trail_stop_loss IS NOT NULL AND last_applied_trail_stop_loss > 0.0 AND last_applied_trail_pivot_time IS NOT NULL AND last_applied_trail_pivot_time > 0 AND last_applied_trail_pivot_rate IS NOT NULL AND last_applied_trail_pivot_rate > 0.0 AND last_applied_trail_latest_time IS NOT NULL AND last_applied_trail_latest_time > last_applied_trail_pivot_time ) ),";
         sql += "CHECK(pending_stop_loss_action_uid IS NULL OR ( LENGTH(pending_stop_loss_action_uid) > 0 AND pending_stop_loss IS NOT NULL )),";
         sql += "CHECK(pending_stop_loss IS NULL OR status IN ('OPEN', 'RECOVERY_REQUIRED') OR (status = 'OPEN_PARTIAL' AND pending_stop_loss_kind = 'INITIAL_RESTORE')),";
         sql += "CHECK(status <> 'CLOSED' OR ( closed_at_msc IS NOT NULL AND closed_at_msc > 0 AND close_reason IS NOT NULL AND LENGTH(close_reason) > 0 AND broker_close_reason IS NOT NULL AND LENGTH(broker_close_reason) > 0 AND pending_stop_loss IS NULL )),";
@@ -108,7 +109,7 @@ public:
         fromSql[3] = "CREATE INDEX IF NOT EXISTS idx_" + Profile::trades() + "_status_updated ON " + Profile::trades() + "(status, updated_at, id);";
         fromSql[4] = "CREATE INDEX IF NOT EXISTS idx_" + Profile::trades() + "_context_updated ON " + Profile::trades() + "(context_key, updated_at, id);";
         fromSql[5] = "CREATE INDEX IF NOT EXISTS idx_" + Profile::trades() + "_closed ON " + Profile::trades() + "(closed_at_msc, id);";
-        fromSql[6] = "CREATE INDEX IF NOT EXISTS idx_" + Profile::trades() + "_pending_stop_loss ON " + Profile::trades() + "(context_key, pending_stop_loss_bar_time, id) WHERE pending_stop_loss IS NOT NULL;";
+        fromSql[6] = "CREATE INDEX IF NOT EXISTS idx_" + Profile::trades() + "_pending_stop_loss ON " + Profile::trades() + "(context_key, pending_stop_loss_" + Profile::barTimeColumn() + ", id) WHERE pending_stop_loss IS NOT NULL;";
 
         return true;
     }
@@ -117,27 +118,27 @@ public:
      * 全列をSQLの固定順に列挙する。
      */
     static string columns() {
-        return "id,created_run_id,decision_id,context_key,origin,status,side,requested_volume,requested_stop_loss,entry_requested_server_time,entry_order_ticket,entry_deal_ticket,entry_retcode,position_identifier,position_ticket,opened_at_msc,open_price,opened_volume,remaining_entry_volume,current_stop_loss,stop_loss_source,last_trail_evaluated_bar_time,pending_stop_loss_kind,pending_stop_loss_bar_time,pending_stop_loss,pending_stop_loss_pivot_time,pending_stop_loss_pivot_rate,pending_stop_loss_latest_time,pending_stop_loss_action_uid,last_applied_trail_bar_time,last_applied_trail_stop_loss,last_applied_trail_pivot_time,last_applied_trail_pivot_rate,last_applied_trail_latest_time,exit_requested_server_time,exit_order_ticket,exit_deal_ticket,exit_retcode,closed_at_msc,close_price,remaining_position_volume,exit_intent_reason,close_reason,broker_close_reason,profit,commission,swap,fee,last_error,created_at,updated_at";
+        return "id,created_run_id,decision_id,context_key,origin,status,side,requested_volume,requested_stop_loss,entry_requested_server_time,entry_order_ticket,entry_deal_ticket,entry_retcode,position_identifier,position_ticket,opened_at_msc,open_price,opened_volume,remaining_entry_volume,current_stop_loss,stop_loss_source,last_trail_evaluated_" + Profile::barTimeColumn() + ",pending_stop_loss_kind,pending_stop_loss_" + Profile::barTimeColumn() + ",pending_stop_loss,pending_stop_loss_pivot_time,pending_stop_loss_pivot_rate,pending_stop_loss_latest_time,pending_stop_loss_action_uid,last_applied_trail_" + Profile::barTimeColumn() + ",last_applied_trail_stop_loss,last_applied_trail_pivot_time,last_applied_trail_pivot_rate,last_applied_trail_latest_time,exit_requested_server_time,exit_order_ticket,exit_deal_ticket,exit_retcode,closed_at_msc,close_price,remaining_position_volume,exit_intent_reason,close_reason,broker_close_reason,profit,commission,swap,fee,last_error,created_at,updated_at";
     }
 
     /**
      * 隔離対象pendingのSQLite実型とSQLリテラルを固定順で取得する。
      */
     static string pendingRawColumns() {
-        return "typeof(pending_stop_loss_kind),quote(pending_stop_loss_kind),typeof(pending_stop_loss_bar_time),quote(pending_stop_loss_bar_time),typeof(pending_stop_loss),quote(pending_stop_loss),typeof(pending_stop_loss_pivot_time),quote(pending_stop_loss_pivot_time),typeof(pending_stop_loss_pivot_rate),quote(pending_stop_loss_pivot_rate),typeof(pending_stop_loss_latest_time),quote(pending_stop_loss_latest_time),typeof(pending_stop_loss_action_uid),quote(pending_stop_loss_action_uid)";
+        return "typeof(pending_stop_loss_kind),quote(pending_stop_loss_kind),typeof(pending_stop_loss_" + Profile::barTimeColumn() + "),quote(pending_stop_loss_" + Profile::barTimeColumn() + "),typeof(pending_stop_loss),quote(pending_stop_loss),typeof(pending_stop_loss_pivot_time),quote(pending_stop_loss_pivot_time),typeof(pending_stop_loss_pivot_rate),quote(pending_stop_loss_pivot_rate),typeof(pending_stop_loss_latest_time),quote(pending_stop_loss_latest_time),typeof(pending_stop_loss_action_uid),quote(pending_stop_loss_action_uid)";
     }
 
     /**
      * SQL NULLをEntityの未取得値へ変換するSELECT列を返す。
      */
     static string selectColumns() {
-        return "id,created_run_id,COALESCE(decision_id,0),context_key,origin,status,side,COALESCE(requested_volume,1.7976931348623157e308),COALESCE(requested_stop_loss,0.0),COALESCE(entry_requested_server_time,0),COALESCE(entry_order_ticket,''),COALESCE(entry_deal_ticket,''),COALESCE(entry_retcode,-1),COALESCE(position_identifier,''),COALESCE(position_ticket,''),COALESCE(opened_at_msc,0),COALESCE(open_price,0.0),COALESCE(opened_volume,1.7976931348623157e308),COALESCE(remaining_entry_volume,1.7976931348623157e308),COALESCE(current_stop_loss,0.0),stop_loss_source,COALESCE(last_trail_evaluated_bar_time,0),COALESCE(pending_stop_loss_kind,''),COALESCE(pending_stop_loss_bar_time,0),COALESCE(pending_stop_loss,0.0),COALESCE(pending_stop_loss_pivot_time,0),COALESCE(pending_stop_loss_pivot_rate,0.0),COALESCE(pending_stop_loss_latest_time,0),COALESCE(pending_stop_loss_action_uid,''),COALESCE(last_applied_trail_bar_time,0),COALESCE(last_applied_trail_stop_loss,0.0),COALESCE(last_applied_trail_pivot_time,0),COALESCE(last_applied_trail_pivot_rate,0.0),COALESCE(last_applied_trail_latest_time,0),COALESCE(exit_requested_server_time,0),COALESCE(exit_order_ticket,''),COALESCE(exit_deal_ticket,''),COALESCE(exit_retcode,-1),COALESCE(closed_at_msc,0),COALESCE(close_price,0.0),COALESCE(remaining_position_volume,1.7976931348623157e308),COALESCE(exit_intent_reason,''),COALESCE(close_reason,''),COALESCE(broker_close_reason,''),COALESCE(profit,1.7976931348623157e308),COALESCE(commission,1.7976931348623157e308),COALESCE(swap,1.7976931348623157e308),COALESCE(fee,1.7976931348623157e308),last_error,created_at,updated_at";
+        return "id,created_run_id,COALESCE(decision_id,0),context_key,origin,status,side,COALESCE(requested_volume,1.7976931348623157e308),COALESCE(requested_stop_loss,0.0),COALESCE(entry_requested_server_time,0),COALESCE(entry_order_ticket,''),COALESCE(entry_deal_ticket,''),COALESCE(entry_retcode,-1),COALESCE(position_identifier,''),COALESCE(position_ticket,''),COALESCE(opened_at_msc,0),COALESCE(open_price,0.0),COALESCE(opened_volume,1.7976931348623157e308),COALESCE(remaining_entry_volume,1.7976931348623157e308),COALESCE(current_stop_loss,0.0),stop_loss_source,COALESCE(last_trail_evaluated_" + Profile::barTimeColumn() + ",0),COALESCE(pending_stop_loss_kind,''),COALESCE(pending_stop_loss_" + Profile::barTimeColumn() + ",0),COALESCE(pending_stop_loss,0.0),COALESCE(pending_stop_loss_pivot_time,0),COALESCE(pending_stop_loss_pivot_rate,0.0),COALESCE(pending_stop_loss_latest_time,0),COALESCE(pending_stop_loss_action_uid,''),COALESCE(last_applied_trail_" + Profile::barTimeColumn() + ",0),COALESCE(last_applied_trail_stop_loss,0.0),COALESCE(last_applied_trail_pivot_time,0),COALESCE(last_applied_trail_pivot_rate,0.0),COALESCE(last_applied_trail_latest_time,0),COALESCE(exit_requested_server_time,0),COALESCE(exit_order_ticket,''),COALESCE(exit_deal_ticket,''),COALESCE(exit_retcode,-1),COALESCE(closed_at_msc,0),COALESCE(close_price,0.0),COALESCE(remaining_position_volume,1.7976931348623157e308),COALESCE(exit_intent_reason,''),COALESCE(close_reason,''),COALESCE(broker_close_reason,''),COALESCE(profit,1.7976931348623157e308),COALESCE(commission,1.7976931348623157e308),COALESCE(swap,1.7976931348623157e308),COALESCE(fee,1.7976931348623157e308),last_error,created_at,updated_at";
     }
 
     /**
      * Entityの全保存値を固定順に生成する。
      */
-    static string values(const EaTradeState &fromEntity) {
+    static string values(const EntityType &fromEntity) {
         string values = "";
         values += "NULL";
         values += "," + IntegerToString((long)fromEntity.createdRunId);
@@ -160,15 +161,15 @@ public:
         values += "," + EaSql::real(fromEntity.remainingEntryVolume, EMPTY_VALUE);
         values += "," + EaSql::real(fromEntity.currentStopLoss, 0.0);
         values += "," + EaSql::text(fromEntity.stopLossSource);
-        values += "," + EaSql::optionalLong(fromEntity.lastTrailEvaluatedBarTime, 0);
+        values += "," + EaSql::optionalLong(BarFields::getLastTrailEvaluatedBarTime(fromEntity), 0);
         values += "," + EaSql::optionalText(fromEntity.pendingStopLossKind);
-        values += "," + EaSql::optionalLong(fromEntity.pendingStopLossBarTime, 0);
+        values += "," + EaSql::optionalLong(BarFields::getPendingStopLossBarTime(fromEntity), 0);
         values += "," + EaSql::real(fromEntity.pendingStopLoss, 0.0);
         values += "," + EaSql::optionalLong(fromEntity.pendingStopLossPivotTime, 0);
         values += "," + EaSql::real(fromEntity.pendingStopLossPivotRate, 0.0);
         values += "," + EaSql::optionalLong(fromEntity.pendingStopLossLatestTime, 0);
         values += "," + EaSql::optionalText(fromEntity.pendingStopLossActionUid);
-        values += "," + EaSql::optionalLong(fromEntity.lastAppliedTrailBarTime, 0);
+        values += "," + EaSql::optionalLong(BarFields::getLastAppliedTrailBarTime(fromEntity), 0);
         values += "," + EaSql::real(fromEntity.lastAppliedTrailStopLoss, 0.0);
         values += "," + EaSql::optionalLong(fromEntity.lastAppliedTrailPivotTime, 0);
         values += "," + EaSql::real(fromEntity.lastAppliedTrailPivotRate, 0.0);
@@ -197,7 +198,7 @@ public:
     /**
      * 新規行を挿入し採番済みIDを返す。transactionは呼出元が管理する。
      */
-    static bool insert(const int fromHandle, EaTradeState &fromEntity) {
+    static bool insert(const int fromHandle, EntityType &fromEntity) {
         string sql = "INSERT INTO " + Profile::trades() + " (" + columns()
             + ") VALUES (" + values(fromEntity) + ")";
         if (!EaSql::execute(fromHandle, sql)) {
@@ -210,7 +211,7 @@ public:
     /**
      * 現在スナップショットを更新する。履歴DecisionとEventは更新しない。
      */
-    static bool update(const int fromHandle, const EaTradeState &fromEntity) {
+    static bool update(const int fromHandle, const EntityType &fromEntity) {
         string sql = "UPDATE " + Profile::trades() + " SET ";
         sql += "created_run_id=" + IntegerToString((long)fromEntity.createdRunId);
         sql += ",decision_id=" + EaSql::optionalLong(fromEntity.decisionId, 0);
@@ -232,15 +233,15 @@ public:
         sql += ",remaining_entry_volume=" + EaSql::real(fromEntity.remainingEntryVolume, EMPTY_VALUE);
         sql += ",current_stop_loss=" + EaSql::real(fromEntity.currentStopLoss, 0.0);
         sql += ",stop_loss_source=" + EaSql::text(fromEntity.stopLossSource);
-        sql += ",last_trail_evaluated_bar_time=" + EaSql::optionalLong(fromEntity.lastTrailEvaluatedBarTime, 0);
+        sql += ",last_trail_evaluated_" + Profile::barTimeColumn() + "=" + EaSql::optionalLong(BarFields::getLastTrailEvaluatedBarTime(fromEntity), 0);
         sql += ",pending_stop_loss_kind=" + EaSql::optionalText(fromEntity.pendingStopLossKind);
-        sql += ",pending_stop_loss_bar_time=" + EaSql::optionalLong(fromEntity.pendingStopLossBarTime, 0);
+        sql += ",pending_stop_loss_" + Profile::barTimeColumn() + "=" + EaSql::optionalLong(BarFields::getPendingStopLossBarTime(fromEntity), 0);
         sql += ",pending_stop_loss=" + EaSql::real(fromEntity.pendingStopLoss, 0.0);
         sql += ",pending_stop_loss_pivot_time=" + EaSql::optionalLong(fromEntity.pendingStopLossPivotTime, 0);
         sql += ",pending_stop_loss_pivot_rate=" + EaSql::real(fromEntity.pendingStopLossPivotRate, 0.0);
         sql += ",pending_stop_loss_latest_time=" + EaSql::optionalLong(fromEntity.pendingStopLossLatestTime, 0);
         sql += ",pending_stop_loss_action_uid=" + EaSql::optionalText(fromEntity.pendingStopLossActionUid);
-        sql += ",last_applied_trail_bar_time=" + EaSql::optionalLong(fromEntity.lastAppliedTrailBarTime, 0);
+        sql += ",last_applied_trail_" + Profile::barTimeColumn() + "=" + EaSql::optionalLong(BarFields::getLastAppliedTrailBarTime(fromEntity), 0);
         sql += ",last_applied_trail_stop_loss=" + EaSql::real(fromEntity.lastAppliedTrailStopLoss, 0.0);
         sql += ",last_applied_trail_pivot_time=" + EaSql::optionalLong(fromEntity.lastAppliedTrailPivotTime, 0);
         sql += ",last_applied_trail_pivot_rate=" + EaSql::real(fromEntity.lastAppliedTrailPivotRate, 0.0);
@@ -276,7 +277,7 @@ public:
     /**
      * 現在のSELECT行から全列を取得する。
      */
-    static bool read(const int fromRequest, EaTradeState &fromEntity) {
+    static bool read(const int fromRequest, EntityType &fromEntity) {
         fromEntity.reset();
 
         long integerValue = 0;
@@ -365,7 +366,7 @@ public:
             return false;
         }
 
-        if (!DatabaseColumnLong(fromRequest, 21, fromEntity.lastTrailEvaluatedBarTime)) {
+        if (!BarFields::readLastTrailEvaluatedBarTime(fromRequest, 21, fromEntity)) {
             return false;
         }
 
@@ -373,7 +374,7 @@ public:
             return false;
         }
 
-        if (!DatabaseColumnLong(fromRequest, 23, fromEntity.pendingStopLossBarTime)) {
+        if (!BarFields::readPendingStopLossBarTime(fromRequest, 23, fromEntity)) {
             return false;
         }
 
@@ -397,7 +398,7 @@ public:
             return false;
         }
 
-        if (!DatabaseColumnLong(fromRequest, 29, fromEntity.lastAppliedTrailBarTime)) {
+        if (!BarFields::readLastAppliedTrailBarTime(fromRequest, 29, fromEntity)) {
             return false;
         }
 
@@ -492,7 +493,7 @@ public:
     /**
      * 一件を読み取る。0件とDB障害を区別して返す。
      */
-    static bool load(const int fromHandle, const string fromWhere, EaTradeState &fromEntity, bool &fromFound) {
+    static bool load(const int fromHandle, const string fromWhere, EntityType &fromEntity, bool &fromFound) {
         fromFound = false;
 
         int request = DatabasePrepare(fromHandle, "SELECT " + selectColumns()
@@ -514,6 +515,13 @@ public:
 
         return success;
     }
+};
+
+/**
+ * M5・M15の既存DAOに共通の保存項目型とバー時刻を指定する。
+ */
+template<typename Profile>
+class EaTradeDao : public EaTradeDaoBase<Profile, EaTradeState, EaTradeBarFields> {
 };
 
 #endif
