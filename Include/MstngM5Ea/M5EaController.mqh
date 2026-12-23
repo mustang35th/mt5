@@ -7,10 +7,7 @@
 #ifndef MSTNGM5EA_CONTROLLER_MQH
 #define MSTNGM5EA_CONTROLLER_MQH
 
-#include <MstngEaCommon\Runtime\EaClock.mqh>
-#include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
 #include <MstngEaCommon\Runtime\EaIntradayEventProcessor.mqh>
-#include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngM5Ea\Config\M5EaConfig.mqh>
 #include <MstngM5Ea\Persistence\M5EaPersistenceService.mqh>
 #include <MstngM5Ea\Runtime\M5EaDecisionBuilder.mqh>
@@ -43,11 +40,10 @@ public:
      * 設定・排他・保存状態を準備する。初期化中に注文は送らない。
      */
     bool initialize(const string fromSymbol, const M5EaSettings &fromSettings) {
-        if (this.initializationAttempted) {
+        if (!this.beginInitialization()) {
             return false;
         }
 
-        this.initializationAttempted = true;
         if (!this.config.initialize(fromSymbol, fromSettings)) {
             this.logger.error("M5EaController.initialize", this.config.lastError);
             return false;
@@ -62,24 +58,9 @@ public:
             return false;
         }
 
-        if (!this.instanceLock.acquire(this.config.lockScope)) {
-            this.logger.error("M5EaController.initialize", "INSTANCE_ALREADY_LOCKED");
-            this.strategy.destroy();
+        if (!this.prepareRun()) {
             return false;
         }
-
-        EaRunMapper::initialize(this.run, this.config,
-            M5EaConfig::getProgramVersion(), M5EaConfig::getStrategyVersion());
-        if (StringLen(this.run.configHash) != 64 || StringLen(this.run.analysisInputHash) != 64) {
-            this.logger.error("M5EaController.initialize", "CONFIG_HASH_UNAVAILABLE");
-            this.strategy.destroy();
-            this.instanceLock.release();
-            return false;
-        }
-
-        this.started = true;
-        this.trailController.initialize(this.config.symbolName, PERIOD_M5);
-        this.nextEntryTick = GetTickCount64() + 1000;
 
         this.deferredWarmup = this.config.isBeforeTesterTradeStart(TimeCurrent())
             && PositionsTotal() == 0 && OrdersTotal() == 0;
@@ -89,19 +70,7 @@ public:
             this.recoveryStartedAt = TimeLocal();
         }
 
-        if (!this.deferredWarmup && !this.connectAndRestore()) {
-            this.logger.error("M5EaController.initialize", "DB制限状態: " + this.persistence.getLastError());
-        }
-
-        if (this.leaseLost) {
-            return false;
-        }
-
-        this.nextMaintenanceTick = EaClock::milliseconds() + 5000;
-        this.logger.info("M5EaController.initialize", "START " + this.config.contextKey
-            + " DB=" + this.config.databaseFileName + " " + this.config.createCanonicalText());
-
-        return true;
+        return this.startPersistence(this.deferredWarmup);
     }
 
     /**
@@ -126,17 +95,9 @@ public:
         this.timerReady = false;
         this.eventTimer.reset();
 
-        if (this.started) {
-            this.finishPersistence(fromReason);
-            this.logger.info("M5EaController.shutdown", "STOP reason=" + IntegerToString(fromReason)
-                + " runId=" + IntegerToString(this.run.id));
-        }
-
-        this.started = false;
+        this.stopRun(fromReason);
         this.deferredWarmup = false;
-        this.closePersistence();
-        this.strategy.destroy();
-        this.instanceLock.release();
+        this.releaseRun();
     }
 
 private:
@@ -214,13 +175,7 @@ private:
      * 分析成功バーの初回だけJudgeを確定し、原子的保存成功後に送信する。
      */
     virtual void evaluateEntry() {
-        if (this.config.isBeforeTesterTradeStart(TimeCurrent())) {
-            this.processTesterWarmup();
-            return;
-        }
-
-        if (!this.timerReady || !this.eventTimer.isNormalReady()
-                || !this.entryController.isRestored() || !this.executorRestored || this.run.id <= 0) {
+        if (!this.canEvaluateEntry(this.eventTimer, this.executorRestored, this.timerReady)) {
             return;
         }
 

@@ -43,7 +43,10 @@ class EaRuntimeTest(unittest.TestCase):
                     self.assertIn("EaEntrySafety::apply(this.config, this.executor, snapshot, decision,", method(runtime("IntradayEntry"), "evaluateBar"))
                 if period == "M15":
                     self.assertIn("this.eventTimer.startNormal()", method(controller, "startTimer"))
-                    self.assertIn("!this.eventTimer.isNormalReady()", method(controller, "evaluateEntry"))
+                    self.assertIn("!this.canEvaluateEntry(this.eventTimer, this.executorInitialized)",
+                                  method(controller, "evaluateEntry"))
+                    self.assertIn("fromTimer.isNormalReady()",
+                                  method(runtime("IntradayEventProcessor"), "canEvaluateEntry"))
                     self.assertIn("this.eventTimer.reset()", method(controller, "shutdown"))
                 else:
                     update = method(runtime("EventTimer", period), "update")

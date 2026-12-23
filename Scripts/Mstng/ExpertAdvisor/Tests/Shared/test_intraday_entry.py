@@ -17,8 +17,10 @@ class IntradayEntryTests(unittest.TestCase):
             with self.subTest(period=period):
                 path = ROOT / "Include" / f"Mstng{period}Ea" / f"{period}EaController.mqh"
                 source = path.read_text(encoding="utf-8-sig")
-                self.assertIn(f"{period}EaConfig::getProgramVersion(), {period}EaConfig::getStrategyVersion()",
-                              method(source, "initialize"))
+                processor = runtime("IntradayEventProcessor")
+                self.assertIn(f"EaIntradayEventProcessor<{period}EaConfig,", source)
+                self.assertIn("ConfigType::getProgramVersion(), ConfigType::getStrategyVersion()",
+                              method(processor, "prepareRun"))
                 self.assertIn(f"this.initializePersistenceState(PERIOD_{period});", method(source, f"{period}EaController"))
                 restore = method(runtime("PersistenceLifecycle"), "connectAndRestore")
                 self.assertIn("entryController.restore(this.persistence, this.config, this.timeFrame,", restore)
@@ -26,7 +28,10 @@ class IntradayEntryTests(unittest.TestCase):
                 self.assertIn(f"this.evaluateCurrentBar({buffer});", entry)
                 shared = method(runtime("IntradayEventProcessor"), "evaluateCurrentBar")
                 self.assertIn("this.evaluateBar(barTime, fromBufferPips, waiting);", shared)
-                entry += shared
+                timer = ", this.timerReady" if period == "M5" else ""
+                check = f"this.canEvaluateEntry(this.eventTimer, this.{gate}{timer})"
+                self.assertIn(check, entry)
+                entry = entry.replace(check, method(processor, "canEvaluateEntry")) + shared
                 self.assertIn(f"{period}EaStrategy, {period}EaStrategySnapshot, {period}EaDecisionBuilder>", source)
                 entry += method(runtime("IntradayEntry"), "evaluateBar")
                 self.assertIn("this.auditStateLost, storageReady, fromBufferPips", entry)
@@ -35,7 +40,7 @@ class IntradayEntryTests(unittest.TestCase):
                                  r'this\.entryController\.hasAnalysisError\(expiredBar, "CURRENCY_STRENGTH_WAITING"\)\) '
                                  r'\{\s*unavailable\.reasonCode = "CURRENCY_STRENGTH_WAIT_EXPIRED";')
                 self.assertEqual(entry.count("CURRENCY_STRENGTH_WAIT_EXPIRED"), 1)
-                steps = ["this.processTesterWarmup()", "!this.entryController.isRestored()", f"!this.{gate}",
+                steps = ["this.processTesterWarmup()", "fromTimer.isNormalReady()", "this.entryController.isRestored()", "fromExecutorReady && this.run.id > 0",
                          "entryController.observe(", "entryController.evaluate(", "EaDecisionMapper::build(",
                          "entryController.finalize(", "if (decision.isStrategyEntry)", "EaEntrySafety::apply(",
                          "DecisionBuilder::seal(", 'if (decision.decision != "SKIP")', "EaEntrySubmission::saveAndSend(",
@@ -44,6 +49,45 @@ class IntradayEntryTests(unittest.TestCase):
                 position = 0
                 for step in steps:
                     position = entry.index(step, position) + len(step)
+
+    def test_partial_executor_recovery_and_warmup_gates(self):
+        processor = runtime("IntradayEventProcessor")
+        source = r"""
+using System;
+public class Gates {
+    bool timerReady,normal,restored,executorInitialized,executorRestored,warmup;
+    long id;
+    int checks,preparations;
+    double buffer,initialStopLossBufferPips=7.5;
+    Gates config,entryController,eventTimer,run;
+    public Gates(){config=entryController=eventTimer=run=this;}
+    bool isBeforeTesterTradeStart(long now){return warmup;}
+    long TimeCurrent(){return 123;}
+    bool isNormalReady(){checks++;return normal;}
+    bool isRestored(){return restored;}
+    void processTesterWarmup(){preparations++;}
+    void evaluateCurrentBar(double value){buffer=value;}
+    bool canEvaluateEntry(Gates fromTimer,bool fromExecutorReady,bool fromTimerReady=true){
+""" + method(processor, "canEvaluateEntry") + "}\n"
+        for period in ("M5", "M15"):
+            path = ROOT / f"Include/Mstng{period}Ea/{period}EaController.mqh"
+            source += "void " + period + "(){" + method(path.read_text(encoding="utf-8-sig"), "evaluateEntry") + "}"
+        source += r"""
+    public void Run(){
+        for(int mask=0;mask<128;mask++){
+            timerReady=(mask&1)!=0;normal=(mask&2)!=0;restored=(mask&4)!=0;executorInitialized=(mask&8)!=0;
+            executorRestored=(mask&16)!=0;warmup=(mask&32)!=0;id=(mask&64)!=0?1:0;
+            bool ready=!warmup && normal && restored && id>0;
+            buffer=0;preparations=checks=0;M5();
+            if(buffer!=(ready && timerReady && executorRestored?7.5:0) || preparations!=(warmup?1:0)
+                || checks!=(warmup || !timerReady?0:1))throw new Exception("M5 gate "+mask);
+            buffer=0;preparations=checks=0;M15();
+            if(buffer!=(ready && executorInitialized?10.0:0) || preparations!=(warmup?1:0)
+                || checks!=(warmup?0:1))throw new Exception("M15 gate "+mask);
+        }
+    }
+}"""
+        run_csharp(source, "(New-Object Gates).Run()")
 
     def test_restore_and_finalize_order(self):
         source = runtime("EntryController")

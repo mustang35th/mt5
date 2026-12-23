@@ -7,11 +7,15 @@
 #ifndef MSTNGEACOMMON_RUNTIME_EAINTRADAYEVENTPROCESSOR_MQH
 #define MSTNGEACOMMON_RUNTIME_EAINTRADAYEVENTPROCESSOR_MQH
 
+#include <MstngEaCommon\Runtime\EaClock.mqh>
+#include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
+#include <MstngEaCommon\Runtime\EaEventTimer.mqh>
 #include <MstngEaCommon\Runtime\EaIntradayEntry.mqh>
+#include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngEaCommon\Runtime\EaTrailController.mqh>
 
 /**
- * M5・M15の準備完了後のTick保護・Timer保守・Tester履歴準備を順序どおり実行する。
+ * M5・M15の起動と終了、Tick保護・Timer保守・Tester履歴準備を順序どおり実行する。
  */
 template<typename ConfigType, typename LoggerType, typename LockType, typename StoreType,
         typename RunType, typename DecisionType, typename PolicyType, typename StrategyType,
@@ -60,6 +64,97 @@ protected:
         this.started = false;
         this.nextEntryTick = 0;
         this.lastWarmupBar = 0;
+    }
+
+    /**
+     * 失敗した場合も同じControllerで初期化を繰り返さない。
+     */
+    bool beginInitialization() {
+        if (this.initializationAttempted) {
+            return false;
+        }
+
+        this.initializationAttempted = true;
+
+        return true;
+    }
+
+    /**
+     * 戦略の初期化後に排他を確保し、Run情報とトレイルを準備する。
+     * M15は排他取得直後、M5は遅延準備の解除時または即時接続前に復旧期限を起算する。
+     */
+    bool prepareRun() {
+        if (!this.instanceLock.acquire(this.config.lockScope)) {
+            this.logger.error(this.controllerName + ".initialize", "INSTANCE_ALREADY_LOCKED");
+            this.strategy.destroy();
+
+            return false;
+        }
+
+        if (this.timeFrame == PERIOD_M15) {
+            this.recoveryStartedAt = TimeLocal();
+        }
+
+        EaRunMapper::initialize(this.run, this.config,
+            ConfigType::getProgramVersion(), ConfigType::getStrategyVersion());
+        if (StringLen(this.run.configHash) != 64 || StringLen(this.run.analysisInputHash) != 64) {
+            this.logger.error(this.controllerName + ".initialize", "CONFIG_HASH_UNAVAILABLE");
+            this.strategy.destroy();
+            this.instanceLock.release();
+
+            return false;
+        }
+
+        this.started = true;
+        this.trailController.initialize(this.config.symbolName, this.timeFrame);
+        this.nextEntryTick = GetTickCount64() + 1000;
+
+        return true;
+    }
+
+    /**
+     * M5の遅延準備中だけ接続を保留する。管理権を失った場合は開始を認めない。
+     */
+    bool startPersistence(const bool fromDeferred) {
+        if (!fromDeferred && !this.connectAndRestore()) {
+            this.logger.error(this.controllerName + ".initialize", "DB制限状態: " + this.persistence.getLastError());
+        }
+
+        if (this.leaseLost) {
+            return false;
+        }
+
+        this.nextMaintenanceTick = EaClock::milliseconds() + 5000;
+        this.logger.info(this.controllerName + ".initialize", "START " + this.config.contextKey
+            + " DB=" + this.config.databaseFileName + " " + this.config.createCanonicalText());
+
+        return true;
+    }
+
+    /**
+     * Timerの停止後、開始済みのRunだけを最終照合し、従来の終了ログを残す。
+     */
+    void stopRun(const int fromReason) {
+        if (this.started) {
+            this.finishPersistence(fromReason);
+            string message = "STOP reason=" + IntegerToString(fromReason);
+            if (this.timeFrame == PERIOD_M5) {
+                message += " runId=" + IntegerToString(this.run.id);
+            }
+
+            this.logger.info(this.controllerName + ".shutdown", message);
+        }
+
+        this.started = false;
+    }
+
+    /**
+     * 初期化途中の失敗時にも保存先、戦略、インスタンスロックの順に解放する。
+     */
+    void releaseRun() {
+        this.closePersistence();
+        this.strategy.destroy();
+        this.instanceLock.release();
     }
 
     /**
@@ -119,6 +214,23 @@ protected:
         if (!this.strategy.prepareHistory(this.config.testerTradeStartTime)) {
             this.logAnalysisWait(barTime);
         }
+    }
+
+    /**
+     * テスター開始前は履歴準備だけを行い、開始後は判定に必要な復旧状態を確認する。
+     * @param fromExecutorReady M5は復旧完了、M15は初期化完了。
+     * @param fromTimerReady M5のタイマー更新が成功している場合true。M15は通常周期のみ確認する。
+     */
+    bool canEvaluateEntry(const EaEventTimer &fromTimer, const bool fromExecutorReady,
+            const bool fromTimerReady = true) {
+        if (this.config.isBeforeTesterTradeStart(TimeCurrent())) {
+            this.processTesterWarmup();
+
+            return false;
+        }
+
+        return fromTimerReady && fromTimer.isNormalReady() && this.entryController.isRestored()
+            && fromExecutorReady && this.run.id > 0;
     }
 
     /**

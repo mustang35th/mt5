@@ -16,11 +16,19 @@ class IntradayPersistenceTests(unittest.TestCase):
             with self.subTest(period=period):
                 path = ROOT / "Include" / f"Mstng{period}Ea" / f"{period}EaController.mqh"
                 controller = path.read_text(encoding="utf-8-sig")
+                shared = runtime("IntradayEventProcessor")
                 init = method(controller, "initialize")
+                self.assertLess(init.index("this.beginInitialization()"), init.index("this.config.initialize("))
+                self.assertLess(init.index("this.strategy.initialize("), init.index("this.prepareRun()"))
+                prepare = method(shared, "prepareRun")
+                self.assertIn("if (this.timeFrame == PERIOD_M15)", prepare)
+                init = init.replace("this.prepareRun()", prepare)
+                self.assertIn("this.startPersistence(" + ("this.deferredWarmup" if period == "M5" else "false") + ")", init)
+                init += method(shared, "startPersistence")
                 origin = "this.recoveryStartedAt = TimeLocal();"
                 if period == "M5":
-                    self.assertLess(init.index("if (this.deferredWarmup)"), init.index(origin))
-                    self.assertIn("!this.deferredWarmup && !this.connectAndRestore()", init)
+                    self.assertLess(init.index("if (this.deferredWarmup)"), init.rindex(origin))
+                    self.assertIn("!fromDeferred && !this.connectAndRestore()", init)
                     activation = method(controller, "continueDeferredWarmup")
                     order = ["this.deferredWarmup = false;", origin, "this.run.startedAt = this.recoveryStartedAt;",
                              "this.nextMaintenanceTick = 0;"]
@@ -29,14 +37,64 @@ class IntradayPersistenceTests(unittest.TestCase):
                 else:
                     self.assertLess(init.index("this.instanceLock.acquire("), init.index(origin))
                     self.assertLess(init.index(origin), init.index("EaRunMapper::initialize("))
-                self.assertLess(init.index(origin), init.index("this.connectAndRestore()"))
+                self.assertLess(init.rindex(origin), init.index("this.connectAndRestore()"))
                 shutdown = method(controller, "shutdown")
+                shutdown = shutdown.replace("this.stopRun(fromReason);", method(shared, "stopRun"))
+                shutdown = shutdown.replace("this.releaseRun();", method(shared, "releaseRun"))
                 order = ["this.eventTimer.reset()", "if (this.started)", "this.finishPersistence(fromReason)",
                          "this.started = false", "this.closePersistence()", "this.strategy.destroy()",
                          "this.instanceLock.release()"]
                 positions = [shutdown.index(step) for step in order]
                 self.assertEqual(positions, sorted(positions))
-                self.assertEqual(" runId=" in shutdown, period == "M5")
+                self.assertRegex(shutdown, r'if \(this.timeFrame == PERIOD_M5\) \{\s*message \+= " runId="')
+
+    def test_run_initialization_and_cleanup(self):
+        shared = runtime("IntradayEventProcessor")
+        source = """
+using System;
+public class RunFixture {
+    const int PERIOD_M15=15;
+    bool initializationAttempted,started,locked;
+    int timeFrame,recoveryStartedAt,nextEntryTick;
+    string controllerName="ea",lockScope="scope",symbolName="USDJPY",events="";
+    string configHash=new string('a',64),analysisInputHash=new string('b',64);
+    RunFixture instanceLock,config,logger,strategy,run,trailController;
+    RunFixture() { instanceLock=config=logger=strategy=run=trailController=this; }
+    bool acquire(string scope) { events+="lock "; return !locked; }
+    void release() { events+="release "; }
+    void error(string caller,string code) { events+=code+" "; }
+    void destroy() { events+="destroy "; }
+    int TimeLocal() { return 71; }
+    int GetTickCount64() { return 33; }
+    int StringLen(string value) { return value.Length; }
+    static string getProgramVersion() { return "version"; }
+    static string getStrategyVersion() { return "strategy"; }
+    static void initialize(RunFixture row,RunFixture cfg,string v,string s) { row.events+="map "; }
+    void initialize(string symbol,int period) { events+="trail "; }
+    bool beginInitialization() { """ + method(shared, "beginInitialization") + """ }
+    bool prepareRun() { """ + method(shared, "prepareRun").replace(
+            "ConfigType::", "").replace("EaRunMapper::", "") + """ }
+    public static void Execute() {
+        foreach(int period in new int[]{5,15}) {
+            for(int i=0;i<4;i++) {
+                var f=new RunFixture();
+                f.timeFrame=period;
+                if(!f.beginInitialization() || f.beginInitialization()) throw new Exception("reentry");
+                f.locked=i==0;
+                if(i==1) f.configHash="";
+                if(i==2) f.analysisInputHash="";
+                if(f.prepareRun()!=(i==3) || f.started!=(i==3)) throw new Exception("startup");
+                string expected=i==0?"lock INSTANCE_ALREADY_LOCKED destroy ":
+                    i==3?"lock map trail ":"lock map CONFIG_HASH_UNAVAILABLE destroy release ";
+                if(f.events!=expected) throw new Exception(f.events);
+                if(f.recoveryStartedAt!=(period==15 && i!=0?71:0)) throw new Exception("origin");
+                if(f.nextEntryTick!=(i==3?1033:0)) throw new Exception("schedule");
+            }
+        }
+    }
+}
+"""
+        run_csharp(source, "[RunFixture]::Execute()")
 
     def test_retries_lease_loss_and_audit_drain(self):
         lifecycle = runtime("PersistenceLifecycle")

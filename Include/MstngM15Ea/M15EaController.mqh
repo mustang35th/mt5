@@ -7,11 +7,8 @@
 #ifndef MSTNGM15EA_CONTROLLER_MQH
 #define MSTNGM15EA_CONTROLLER_MQH
 
-#include <MstngEaCommon\Runtime\EaClock.mqh>
-#include <MstngEaCommon\Runtime\EaDecisionMapper.mqh>
 #include <MstngEaCommon\Runtime\EaEventTimer.mqh>
 #include <MstngEaCommon\Runtime\EaIntradayEventProcessor.mqh>
-#include <MstngEaCommon\Runtime\EaRunMapper.mqh>
 #include <MstngM15Ea\Config\M15EaConfig.mqh>
 #include <MstngM15Ea\Persistence\M15EaPersistenceService.mqh>
 #include <MstngM15Ea\Runtime\M15EaDecisionBuilder.mqh>
@@ -43,11 +40,10 @@ public:
             const bool fromDirectionCorrectionEnabled = true,
             const double fromH4MaxFibonacciExpansionPercent = 161.8,
             const double fromH1MaxFibonacciExpansionPercent = 161.8) {
-        if (this.initializationAttempted) {
+        if (!this.beginInitialization()) {
             return false;
         }
 
-        this.initializationAttempted = true;
         if (!this.config.initialize(fromSymbol, fromLotSize, fromMaxInitialStopLossPips,
                 fromTesterTradeStartTime, fromDirectionCorrectionEnabled,
                 fromH4MaxFibonacciExpansionPercent, fromH1MaxFibonacciExpansionPercent)) {
@@ -63,39 +59,11 @@ public:
             return false;
         }
 
-        if (!this.instanceLock.acquire(this.config.lockScope)) {
-            this.logger.error("M15EaController.initialize", "INSTANCE_ALREADY_LOCKED");
-            this.strategy.destroy();
+        if (!this.prepareRun()) {
             return false;
         }
 
-        this.recoveryStartedAt = TimeLocal();
-
-        EaRunMapper::initialize(this.run, this.config,
-            M15EaConfig::getProgramVersion(), M15EaConfig::getStrategyVersion());
-        if (StringLen(this.run.configHash) != 64 || StringLen(this.run.analysisInputHash) != 64) {
-            this.logger.error("M15EaController.initialize", "CONFIG_HASH_UNAVAILABLE");
-            this.strategy.destroy();
-            this.instanceLock.release();
-            return false;
-        }
-
-        this.started = true;
-        this.trailController.initialize(this.config.symbolName, PERIOD_M15);
-        this.nextEntryTick = GetTickCount64() + 1000;
-
-        if (!this.connectAndRestore()) {
-            this.logger.error("M15EaController.initialize", "DB制限状態: " + this.persistence.getLastError());
-        }
-        if (this.leaseLost) {
-            return false;
-        }
-
-        this.nextMaintenanceTick = EaClock::milliseconds() + 5000;
-        this.logger.info("M15EaController.initialize", "START " + this.config.contextKey
-            + " DB=" + this.config.databaseFileName + " " + this.config.createCanonicalText());
-
-        return true;
+        return this.startPersistence(false);
     }
 
     /**
@@ -121,15 +89,8 @@ public:
     void shutdown(const int fromReason) {
         this.eventTimer.reset();
 
-        if (this.started) {
-            this.finishPersistence(fromReason);
-            this.logger.info("M15EaController.shutdown", "STOP reason=" + IntegerToString(fromReason));
-        }
-
-        this.started = false;
-        this.closePersistence();
-        this.strategy.destroy();
-        this.instanceLock.release();
+        this.stopRun(fromReason);
+        this.releaseRun();
     }
 
 private:
@@ -140,13 +101,7 @@ private:
      * 分析成功バーの初回だけJudgeを確定し、原子的保存成功後に送信する。
      */
     virtual void evaluateEntry() {
-        if (this.config.isBeforeTesterTradeStart(TimeCurrent())) {
-            this.processTesterWarmup();
-            return;
-        }
-
-        if (!this.eventTimer.isNormalReady() || !this.entryController.isRestored()
-                || !this.executorInitialized || this.run.id <= 0) {
+        if (!this.canEvaluateEntry(this.eventTimer, this.executorInitialized)) {
             return;
         }
 

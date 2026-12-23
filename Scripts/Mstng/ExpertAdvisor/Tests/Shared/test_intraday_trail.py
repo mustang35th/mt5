@@ -16,9 +16,11 @@ class IntradayTrailTest(unittest.TestCase):
             with self.subTest(period=period):
                 folder = ROOT / "Include" / f"Mstng{period}Ea"
                 controller = (folder / f"{period}EaController.mqh").read_text(encoding="utf-8-sig")
-                self.assertIn(f"this.trailController.initialize(this.config.symbolName, PERIOD_{period});",
-                              method(controller, "initialize"))
                 shared = runtime("IntradayEventProcessor")
+                self.assertIn("this.prepareRun()", method(controller, "initialize"))
+                self.assertIn(f"this.initializePersistenceState(PERIOD_{period});", method(controller, f"{period}EaController"))
+                self.assertIn("this.trailController.initialize(this.config.symbolName, this.timeFrame);",
+                              method(shared, "prepareRun"))
                 for event, flag in (("Tick", "true"), ("Timer", "false")):
                     entry = method(shared, "on" + event)
                     self.assertLess(entry.index(f"!this.started || !this.prepareEvent({flag})"),
