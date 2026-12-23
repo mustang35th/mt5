@@ -74,26 +74,17 @@ public:
      * @return Judgeを評価できた場合true。
      */
     bool evaluate(const int fromPreviousCount, M5EaStrategySnapshot &fromSnapshot) {
-        if (!this.isPrepared) {
-            this.lastError = "ANALYSIS_NOT_PREPARED";
-
+        if (!this.beginEvaluation()) {
             return false;
         }
 
-        this.isPrepared = false;
         M5EaStrategyDecision decision;
         bool isSucceeded = decision.evaluate(
             this.elliotAll, fromPreviousCount, fromSnapshot,
             this.currencyStrengthMinimumRankDifference
         );
 
-        this.lastError = "";
-
-        if (!isSucceeded) {
-            this.lastError = fromSnapshot.reasonCode;
-        }
-
-        return isSucceeded;
+        return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);
     }
 
     /**
@@ -139,15 +130,9 @@ private:
         }
 
         M5EaStrategyDecision decision;
-        bool isAnalysisPrepared = decision.prepare(this.elliotAll, barTime, fromSnapshot);
-        this.isPrepared = fromForEntry && isAnalysisPrepared;
-        this.lastError = "";
+        bool prepared = decision.prepare(this.elliotAll, barTime, fromSnapshot);
 
-        if (!isAnalysisPrepared) {
-            this.lastError = fromSnapshot.reasonCode;
-        }
-
-        return isAnalysisPrepared;
+        return this.finishPreparation(prepared, fromSnapshot.reasonCode, fromForEntry);
     }
 
     /** M5通貨強弱の取得とリソース管理。 */

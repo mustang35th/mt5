@@ -80,14 +80,9 @@ public:
         }
 
         M15EaStrategyDecision decision;
-        this.isPrepared = decision.prepare(this.elliotAll, barTime, fromSnapshot);
-        this.lastError = "";
+        bool prepared = decision.prepare(this.elliotAll, barTime, fromSnapshot);
 
-        if (!this.isPrepared) {
-            this.lastError = fromSnapshot.reasonCode;
-        }
-
-        return this.isPrepared;
+        return this.finishPreparation(prepared, fromSnapshot.reasonCode);
     }
 
     /**
@@ -105,13 +100,10 @@ public:
      * @return Judgeを評価できた場合true。
      */
     bool evaluate(const int fromPreviousCount, M15EaStrategySnapshot &fromSnapshot) {
-        if (!this.isPrepared) {
-            this.lastError = "ANALYSIS_NOT_PREPARED";
-
+        if (!this.beginEvaluation()) {
             return false;
         }
 
-        this.isPrepared = false;
         M15EaStrategyDecision decision;
         bool isSucceeded = decision.evaluate(
             this.elliotAll, fromPreviousCount, fromSnapshot,
@@ -119,13 +111,7 @@ public:
             this.h1MaxFibonacciExpansionPercent
         );
 
-        this.lastError = "";
-
-        if (!isSucceeded) {
-            this.lastError = fromSnapshot.reasonCode;
-        }
-
-        return isSucceeded;
+        return this.finishEvaluation(isSucceeded, fromSnapshot.reasonCode);
     }
 
     /**

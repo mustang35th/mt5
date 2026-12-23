@@ -211,7 +211,7 @@ class TesterWarmupWiringTests(unittest.TestCase):
         self.assertIn("new ElliotAll", method(self.analyzer, "createAnalysis"))
         self.assertIn("this.elliotAll.analyze();", method(self.analyzer, "runAnalysis"))
         calls = ["!this.beginAnalysis(barTime)", "!this.createAnalysis(", "!this.runAnalysis(barTime)",
-                 "this.isPrepared = decision.prepare("]
+                 "decision.prepare(", "this.finishPreparation(prepared, fromSnapshot.reasonCode)"]
         positions = [analyze.index(call) for call in calls]
         self.assertEqual(positions, sorted(positions))
 

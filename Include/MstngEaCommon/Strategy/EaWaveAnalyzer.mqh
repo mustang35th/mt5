@@ -101,6 +101,42 @@ protected:
     }
 
     /**
+     * 分析結果の利用可否を記録する。M5のトレイル専用分析は成功してもEntryに使わない。
+     */
+    bool finishPreparation(const bool fromSucceeded, const string fromReason, const bool fromForEntry = true) {
+        this.isPrepared = fromForEntry && fromSucceeded;
+
+        return this.finishEvaluation(fromSucceeded, fromReason);
+    }
+
+    /**
+     * 評価開始時に準備状態を消費し、失敗した場合も同じ分析の再使用を防ぐ。
+     */
+    bool beginEvaluation() {
+        if (!this.isPrepared) {
+            this.lastError = "ANALYSIS_NOT_PREPARED";
+
+            return false;
+        }
+
+        this.isPrepared = false;
+
+        return true;
+    }
+
+    /**
+     * 成功時は前回の失敗を解除し、失敗時は判定が返した理由を保持する。
+     */
+    bool finishEvaluation(const bool fromSucceeded, const string fromReason) {
+        this.lastError = "";
+        if (!fromSucceeded) {
+            this.lastError = fromReason;
+        }
+
+        return fromSucceeded;
+    }
+
+    /**
      * 分析結果が参照するハンドルを最後に解放する。
      */
     void destroyAnalysis() {
