@@ -13,6 +13,7 @@
 #include <Mstng\Draw\Cache\DrawObjectCheckSchedule.mqh>
 #include <Mstng\Draw\Chart\DrawHorizontalLine.mqh>
 #include <Mstng\Draw\Chart\DrawRoundLines.mqh>
+#include <Mstng\Draw\Chart\DrawTodayRangeLines.mqh>
 #include <Mstng\Draw\DrawProperties.mqh>
 #include <Mstng\Draw\Info\BidAskDrawTiming.mqh>
 #include <Mstng\Draw\Info\DrawBidAsk.mqh>
@@ -255,6 +256,8 @@ public:
      */
     void drawTodayRate() {
         this.chartInfo.drawTodayRate(this.elliotAll.marketContext, this.elliotAll.todayRate);
+        this.todayLines.draw(this.elliotAll.marketContext, this.elliotAll.todayRate,
+            this.elliotAll.tradeTimeInfo.serverTime);
     }
 
     /**
@@ -263,6 +266,7 @@ public:
      */
     void clearInfoLabels() {
         this.chartInfo.clear();
+        this.todayLines.reset();
     }
 
     /**
@@ -393,6 +397,9 @@ private:
 
     /** 銘柄・当日レート・時計の固定情報欄。 */
     DrawChartInfo chartInfo;
+
+    /** 右上の当日高安と同じ分析結果で更新する水平線。 */
+    DrawTodayRangeLines todayLines;
 
     /** チャート右端から共通情報欄までの余白。 */
     int infoRightDistance;
