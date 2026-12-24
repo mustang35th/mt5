@@ -35,7 +35,7 @@ public:
     }
 
     /**
-     * 同じ格納位置に複数の画面行が重なる場合、既存配列の半周先も照合する。
+     * 同じ格納位置に複数の画面行が重なる場合、既存配列を4分割して空きか最古の行を使う。
      * 価格の再利用可否は行番号・描画世代・価格スケールで別途確認する。
      */
     int slotFor(const int fromRow) {
@@ -45,16 +45,20 @@ public:
             return primary;
         }
 
-        int alternate = (primary + capacity / 2) % capacity;
-        if (this.rowKeys[alternate] == fromRow) {
-            return alternate;
+        int selected = primary;
+        for (int i = 1; i < 4; i++) {
+            int slot = (primary + i * (capacity / 4)) % capacity;
+            if (this.rowKeys[slot] == fromRow) {
+                return slot;
+            }
+
+            if (this.rowKeys[selected] >= 0 && (this.rowKeys[slot] < 0
+                    || this.rowGenerations[slot] < this.rowGenerations[selected])) {
+                selected = slot;
+            }
         }
 
-        if (this.rowKeys[primary] >= 0 && this.rowGenerations[primary] == this.rowGeneration) {
-            return alternate;
-        }
-
-        return primary;
+        return selected;
     }
 
     /**

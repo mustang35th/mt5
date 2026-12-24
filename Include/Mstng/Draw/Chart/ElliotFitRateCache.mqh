@@ -77,17 +77,17 @@ public:
         ElliotFitChartRange::clear();
         int count = fromFirstVisibleBar - fromRightVisibleBar + 1;
 
-        // 画面に最新足がある場合だけ、確定足の範囲を最大60秒間再利用する。
+        // 右端の足は毎回取得し、残りの確定足は同じ表示範囲で最大60秒間再利用する。
         ulong now = GetTickCount64();
         if (this.retry.shouldWait(fromMarketContext, fromRightVisibleBar, count, now)) {
             return false;
         }
 
         MqlRates rates[];
-        if (fromRightVisibleBar == 0 && this.rangeBar > 0 && count == this.rangeCount
+        if (this.rangeBar > 0 && fromRightVisibleBar == this.rangeRight && count == this.rangeCount
                 && now >= this.rangeTick && now - this.rangeTick < 60000
                 && DrawSyncTiming::copyRates(fromMarketContext.symbolName, fromMarketContext.timeFrame,
-                    0, 1, rates) == 1 && rates[0].time == this.rangeBar && this.validRate(rates[0])) {
+                    fromRightVisibleBar, 1, rates) == 1 && rates[0].time == this.rangeBar && this.validRate(rates[0])) {
             toPriceMin = MathMin(this.closedLow, rates[0].low);
             toPriceMax = MathMax(this.closedHigh, rates[0].high);
 
@@ -108,18 +108,20 @@ public:
         this.retry.recordSuccess(fromLogger, copiedCount);
 
         bool isRateFound = false;
-        bool complete = copiedCount == count && fromRightVisibleBar == 0 && count > 1;
+        bool complete = copiedCount == count && count > 1
+            && (fromRightVisibleBar == 0 || !Util::isStrategyTester());
         for (int i = 0; i < copiedCount; i++) {
             if (!this.validRate(rates[i])) {
                 complete = false;
                 continue;
             }
 
-            // CopyRatesの物理順は古い足から。最新足を含める直前の範囲を保持する。
+            // CopyRatesの物理順は古い足から。右端の足を含める直前の範囲を保持する。
             if (complete && i == copiedCount - 1 && rates[i].time > rates[0].time && rates[0].time > 0) {
                 this.closedLow = toPriceMin;
                 this.closedHigh = toPriceMax;
                 this.rangeBar = rates[i].time;
+                this.rangeRight = fromRightVisibleBar;
                 this.leftTime = rates[0].time;
                 this.rangeCount = count;
                 this.rangeTick = now;
@@ -141,13 +143,16 @@ public:
     }
 
 private:
-    /** 確定足の値幅を取得したときの未確定足の開始時刻。 */
+    /** 表示右端の足の開始時刻。 */
     datetime rangeBar;
 
     /** 全件取得できた表示範囲の左端時刻。取得不足は0。 */
     datetime leftTime;
 
-    /** 最新足を含む表示範囲の本数。 */
+    /** 表示右端のシフト。 */
+    int rangeRight;
+
+    /** 右端を含む表示範囲の本数。 */
     int rangeCount;
 
     /** 確定足だけの安値。 */

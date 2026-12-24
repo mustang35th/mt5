@@ -39,7 +39,7 @@ def chart_view_fixture():
     return view + body.replace(': MqlApi, IDisposable', ': ChartViewApi, IDisposable') + r'''
 public class ChartViewApi : MqlApi {
  public const int CHART_FIRST_VISIBLE_BAR=3,CHART_VISIBLE_BARS=4,CHART_SCALE=5,CHART_SHIFT=6,
-    CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11;
+    CHART_SCALEFIX_11=7,CHART_SCALE_PT_PER_BAR=8,CHART_PRICE_MIN=9,CHART_PRICE_MAX=10,CHART_SHIFT_SIZE=11,CHART_SCALEFIX=12;
  public const string _Symbol="USDCHF";
  public const int _Period=5;
  public static int integerCalls, doubleCalls, timeCalls, barCalls, rangeHits;
@@ -177,10 +177,10 @@ public class Fixture : ChartViewApi {
   }
   DrawChartViewCache.observeSeries(125,902,0);integerCalls=0;
   using(var initial=new DrawChartViewCache()){ReadView();}
-  cacheTick=6599;
+  cacheTick=8099;
   using(var stable=new DrawChartViewCache()){ReadView();ReadView();}
   Check(integerCalls==8 && rangeHits==1,"complete range reused once per event");
-  cacheTick=6600;
+  cacheTick=8100;
   using(var expired=new DrawChartViewCache()){ReadView();}
   Check(integerCalls==10 && rangeHits==1,"non-sliding range expiry");
   DrawChartViewCache.observeSeries(126,902,902);
@@ -210,6 +210,13 @@ public class Fixture : ChartViewApi {
    Check(DrawChartViewCache.getInteger(0,3)==0 && DrawChartViewCache.getInteger(0,4)==350
        && integerCalls==5 && rangeHits==2,"index zero is valid and a complete pair shares one hit");
   }
+  DrawChartViewCache.invalidate();integerCalls=0;
+  using(var fixedMode=new DrawChartViewCache()){ReadView();DrawChartViewCache.getInteger(0,12);}
+  using(var unchanged=new DrawChartViewCache()){ReadView();DrawChartViewCache.getInteger(0,12);}
+  Check(integerCalls==9,"scale fix shared alongside all six settings and visible range");
+  DrawChartViewCache.invalidate();
+  using(var changed=new DrawChartViewCache()){DrawChartViewCache.getInteger(0,12);}
+  Check(integerCalls==10,"chart change refreshes fixed mode");
   DrawChartViewCache.setSizeReuse(false);Width=999;
   using(var next=new DrawChartViewCache()){Check(DrawChartViewCache.getInteger(0,1)==999,"disabled");}
   return "PASS";

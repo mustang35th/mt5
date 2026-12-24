@@ -55,7 +55,7 @@ struct ElliotTimerDisplayPlan {
     void resolveAuxiliary(ElliotTimerMeasurement &fromMeasurement, ElliotChartRedrawSchedule &fromSchedule) {
         bool slowRead = this.hasSlowRead(fromMeasurement, fromSchedule);
         this.deferAuxiliary = this.resumeSaved || fromSchedule.deferAuxiliary(
-            this.delayed || slowRead || fromMeasurement.isSlow());
+            this.delayed || slowRead || fromMeasurement.hasElapsed(ZZE_AUXILIARY_BUDGET_MS));
         if (slowRead && this.deferAuxiliary && !this.resumeSaved) {
             DrawSyncTiming::recordSyncDeferral();
         }

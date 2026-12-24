@@ -108,19 +108,34 @@ public:
         fromRefresh.clockRewound = fromState.getLastKnownTime() > fromRefresh.knownTime;
         fromRefresh.barChanged = fromState.getLastChartBarTime() != fromChartBarTime;
 
-        return shouldCheckVisibleRange(fromState, fromRefresh.nowTick, fromViewChanged,
-            fromRefresh.barChanged, fromRefresh.clockRewound);
+        bool tester = Util::isStrategyTester();
+        bool newBar = fromState.getLastCheckedBar() != fromChartBarTime || (tester && fromRefresh.barChanged);
+        if (shouldCheckVisibleRange(fromState, fromRefresh.nowTick, fromViewChanged,
+                newBar, fromRefresh.clockRewound)) {
+            return true;
+        }
+
+        // 静止中もDBの巡回位相を遅らせない。
+        return fromState.getLastAttemptTick() > 0 && AuxiliaryUpdateSchedule::isPhaseDue(
+            fromRefresh.nowTick, fromState.getLastAttemptTick(), M5_OBSERVATION_POLL_MS, fromRefresh.pollPhase, tester);
     }
 
     /**
-     * 可視範囲の確認は1秒間隔とし、表示操作・時刻巻戻り・テスター新足は即時確認する。
+     * 静止中は3秒、テスターは1秒間隔とし、操作・新足・時刻巻戻りは即時確認する。
      */
     static bool shouldCheckVisibleRange(M5ObservationReadState &fromState, const ulong fromNowTick,
             const bool fromViewChanged,
             const bool fromBarChanged, const bool fromClockRewound) {
-        return !(!fromViewChanged && (!fromBarChanged || !Util::isStrategyTester())
-            && !fromClockRewound && fromState.getLastCheckTick() > 0
-            && fromNowTick - fromState.getLastCheckTick() < M5_OBSERVATION_RANGE_CHECK_MS);
+        ulong last = fromState.getLastCheckTick();
+        if (fromViewChanged || fromBarChanged || fromClockRewound || last == 0 || fromNowTick < last) {
+            return true;
+        }
+
+        if (Util::isStrategyTester()) {
+            return fromNowTick - last >= M5_OBSERVATION_TESTER_CHECK_MS;
+        }
+
+        return fromNowTick - last >= M5_OBSERVATION_RANGE_CHECK_MS;
     }
 
     /**

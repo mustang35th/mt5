@@ -419,12 +419,12 @@ private:
     }
 
     /**
-     * 通常版で前回の表示範囲を再利用できるか確認する。通知のない変更も5秒ごとに照合する。
+     * 通常版で前回の表示範囲を再利用できるか確認する。通知のない変更も10秒ごとに照合する。
      */
     bool canReuseAxisView(const bool fromForce, const ulong fromNow, const long fromRevision) {
         if (!this.scheduledChecks || fromForce || !this.timeAxisViewReady || this.timeAxisUpdatePending
                 || this.lastLatestBarTime <= 0 || this.lastViewRevision != fromRevision
-                || fromNow < this.lastViewCheck || fromNow - this.lastViewCheck >= 5000) {
+                || fromNow < this.lastViewCheck || fromNow - this.lastViewCheck >= 10000) {
             return false;
         }
 
@@ -594,7 +594,13 @@ private:
             }
 
             // 設定の成否は描画直後に全件確認済み。静止中は手動削除だけを巡回する。
+            ulong started = GetMicrosecondCount();
             for (int i = 0; i < objectCount && i < 2; i++) {
+                // 最初の同期照会が5ms以上かかった場合、次の位置から次回再開する。
+                if (i > 0 && GetMicrosecondCount() - started >= 5000) {
+                    break;
+                }
+
                 if (this.nextAxisCheck >= objectCount) {
                     this.nextAxisCheck = 0;
                 }

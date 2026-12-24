@@ -65,11 +65,11 @@ public:
     }
 
     /**
-     * 取得開始から1.5秒以内の組だけを次の描画へ引き継ぐ。参照では期限を延長しない。
+     * 取得開始から3秒未満の組だけを次の描画へ引き継ぐ。参照では期限を延長しない。
      */
     void retain(const ulong fromNow) {
         if (this.first < 0 || this.visible == 0 || this.seriesTime <= 0 || this.seriesCount <= 0
-                || fromNow < this.captured || fromNow - this.captured >= 1500) {
+                || fromNow < this.captured || fromNow - this.captured >= 3000) {
             this.clear();
 
             return;

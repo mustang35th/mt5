@@ -405,6 +405,10 @@ private:
 
         this.updateTimerContent(fromMeasurement, fromTasks, plan, wavesHandled);
 
+        // 分析・アラート・保存処理後に、残った待機時描画だけを調整する。
+        fromMeasurement.deferIdle = this.chartRedrawSchedule.deferIdleDisplay(fromTasks.chartChangeDue,
+            fromMeasurement.deferIdle || fromMeasurement.hasElapsed(ZZE_IDLE_BUDGET_MS));
+
         fromMeasurement.labelMicroseconds = ZigZagElliotTimerUpdateController::updateTimerStatus(
             fromMeasurement.analysisAttempted || fromMeasurement.deferIdle, this.chartController,
             this.updateTimingStats, this.analysisSchedule,

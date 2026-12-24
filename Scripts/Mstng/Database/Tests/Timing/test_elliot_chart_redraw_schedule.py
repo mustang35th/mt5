@@ -19,7 +19,7 @@ DIRECTORY = ROOT / "Include/Mstng/Indicator/ZigZagElliot"
 def schedule_fixture():
     source = (DIRECTORY / "Chart/ElliotChartRedrawSchedule.mqh").read_text(encoding="utf-8-sig")
     result = "public class ElliotTimerTasks {public bool timerUpdateDue,chartChangeDue;}\n"
-    result += "public class ElliotChartRedrawSchedule { bool pending,savedDeferred,auxiliaryDeferred,recoveryPending;ulong pendingSince,lastTimerUpdate;\n"
+    result += "public class ElliotChartRedrawSchedule { bool pending,savedDeferred,auxiliaryDeferred,idleDeferred,recoveryPending;ulong pendingSince,lastTimerUpdate;\n"
     for name, signature in (
         ("reset", "void reset(ulong fromNow)"), ("request", "void request(ulong fromNow)"),
         ("isPending", "bool isPending()"), ("takeChartChange", "bool takeChartChange(ulong fromNow)"),
@@ -29,6 +29,7 @@ def schedule_fixture():
         ("deferSavedDisplay", "bool deferSavedDisplay(bool fromChartChange,bool fromSlow)"),
         ("resumeSavedFirst", "bool resumeSavedFirst(bool fromDelayed,bool fromChartChange)"),
         ("deferAuxiliary", "bool deferAuxiliary(bool fromSlow)"),
+        ("deferIdleDisplay", "bool deferIdleDisplay(bool fromChartChange,bool fromSlow)"),
     ):
         result += "public " + signature + " {" + method(source, name) + "}\n"
     return resolve_update_intervals(result) + "}\n"
@@ -284,6 +285,7 @@ public static class DrawSyncTiming {
 public class ElliotTimerMeasurement : Api {
  public ulong startMicroseconds,entryTick,labelMicroseconds;
  public bool analysisAttempted,deferIdle;
+ public bool hasElapsed(int fromBudgetMs){''' + method(timer_update, "hasElapsed") + r'''}
  public bool isSlow(){''' + resolve_update_intervals(method(timer_update, "isSlow")) + r'''}
 }
 public class Api {
@@ -596,6 +598,16 @@ public class Fixture : Api {
   var measure=new ElliotTimerMeasurement();
   plan.prepare(measure,false,new Stats(),slots,new Controller());
   Check(!plan.deferSaved,"no delay before saved display");
+  elapsed=49999;plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary,"below auxiliary budget");
+  elapsed=50000;plan.resolveAuxiliary(measure,slots);
+  Check(plan.deferAuxiliary && !measure.isSlow(),"50ms defers auxiliary only");
+  elapsed=99999;plan.resolveAuxiliary(measure,slots);
+  Check(!plan.deferAuxiliary && !measure.isSlow(),"resume after one deferral");
+  elapsed=100000;Check(measure.isSlow() && !measure.hasElapsed(200),"100ms saved display budget");
+  elapsed=200000;Check(slots.deferIdleDisplay(false,measure.hasElapsed(200))
+    && !slots.deferIdleDisplay(false,true) && !slots.deferIdleDisplay(true,true),"200ms idle resume and chart change");
+  elapsed=0;
   DrawSyncTiming.slow=true;
   var savedTarget=new Controller();var savedPlan=new Controller.ElliotTimerDisplayPlan();
   savedPlan.prepare(measure,false,new Stats(),slots,savedTarget);
@@ -821,7 +833,10 @@ public class Fixture : Api {
   timed.analysisController=null;now=12000;trace="";timed.onTimer();
   Check(trace=="saved aux label finish done-idle","waiting without analysis controller still completes timing");
 
-  var priority=new Controller();priority.currentBar=600;priority.executionUs=99999;now=10000;trace="";priority.onTimer();
+  var medium=new Controller();medium.currentBar=600;medium.executionUs=99999;now=10000;trace="";medium.onTimer();
+  Check(trace=="attempt execute saved defer label finish done-analysis" && medium.markerRestorePending==false,
+   "at 99.999ms keep analysis and saved markers, defer auxiliary only");
+  var priority=new Controller();priority.currentBar=600;priority.executionUs=49999;now=10000;trace="";priority.onTimer();
   Check(trace=="attempt execute saved aux band label finish done-analysis" && priority.updateTimingStats.auxiliary==0,
    "new bar executes before saved data and auxiliary work");
   Check(priority.m5ObservationDisplayController.restoreCalls==1 && priority.m5ObservationDisplayController.changedCalls==0
@@ -853,6 +868,11 @@ public class Fixture : Api {
   lateDisplay.pendingAlerts=true;now=12000;lateDisplay.onTimer();
   Check(!lateDisplay.markerRestorePending && lateDisplay.savedHolds==1
    && lateDisplay.m5ObservationDisplayController.m5Calls==savedBefore+1,"combined display cannot defer twice");
+  var heavy=new Controller();heavy.currentBar=heavy.processed=600;
+  heavy.m5ObservationDisplayController.savedUs=200000;now=10000;heavy.onTimer();
+  Check(heavy.chartController.deferredLabels==1 && heavy.executions==1,"200ms preserves analysis");
+  now=11000;heavy.onTimer();
+  Check(heavy.chartController.deferredLabels==1,"heavy idle cannot defer twice");
   var partial=new Controller();partial.currentBar=partial.processed=600;partial.m5ObservationDisplayController.savedUs=100000;
   now=10000;trace="";partial.onTimer();
   Check(trace=="saved defer attempt execute label finish done-analysis","slow observation defers auxiliary only for processed bar");

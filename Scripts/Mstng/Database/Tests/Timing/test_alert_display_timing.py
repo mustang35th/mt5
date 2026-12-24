@@ -65,11 +65,11 @@ using System;
 public class Fixture {
  static bool enabled;static ulong now=10,slowReadStarted;
  struct DrawSyncSample {public ulong calls,totalUs,maxUs;}
- const int syncFindObject=0,syncAxis=16,syncMetricCount=20;
+ const int syncFindObject=0,syncMarkers=12,syncAxis=16,syncMetricCount=20;
  static int owner=9;
  class DrawSyncStatistics {
   public int peakApi;
-  public ulong frameChecks,frameHits,offscreenSkips,axisFinds,rangeHits,syncDefers;
+  public ulong frameChecks,frameHits,offscreenSkips,axisFinds,markerFinds,rangeHits,syncDefers;
   public ulong started,pendingWrites,peakSyncUs,peakWrites;
   public DrawSyncSample[] samples=new DrawSyncSample[syncMetricCount];
   public void reset(){''' + method(stats,'reset') + r'''}
@@ -131,10 +131,11 @@ public class Fixture {
      || !log.Contains("Statistics 1 20 20") || !log.Contains("ChangePrepare 1 3 3") || !log.Contains("ObjectFind 20 1") || takeLog(now)!="")throw new Exception("counters");
   selectOwner(syncAxis);findObject(0,"fast");recordFrame(true);recordFrame(false);
   recordOffscreenSkip();recordRangeHit();recordSyncDeferral();
+  selectOwner(syncMarkers);findObject(0,"fast");
   string next=takeLog(now);
-  if(!next.Contains("ObjectFind 1 1 1")||!next.EndsWith("2 1 1 1 1 1"))throw new Exception("reuse counts");
+  if(!next.Contains("ObjectFind 2 2 1")||!next.EndsWith("2 1 1 1 1 1 1"))throw new Exception("reuse counts");
   selectOwner(9);findObject(0,"fast");
-  if(!takeLog(now).EndsWith("0 0 0 0 0 0"))throw new Exception("reset window");
+  if(!takeLog(now).EndsWith("0 0 0 0 0 0 0"))throw new Exception("reset window");
   if(hasSlowReadSince(1))throw new Exception("short wait");
   ulong start=now;findObject(0,"busy");
   if(!hasSlowReadSince(start)||hasSlowReadSince(now))throw new Exception("only same timer");

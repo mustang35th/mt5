@@ -136,17 +136,17 @@ protected:
     ENUM_M5_OBSERVATION_PLAN_STATUS prepareObservationPlan(const bool fromViewChanged,
             M5ObservationRefresh &fromRefresh, M5ObservationRefreshPlan &fromPlan) {
         datetime chartBarTime = 0;
-        if (!this.prepareObservationCheck(fromViewChanged, fromRefresh, fromPlan, chartBarTime)) {
+        bool checkRange = this.prepareObservationCheck(fromViewChanged, fromRefresh, fromPlan, chartBarTime);
+        this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
+        bool sourceChanged = this.hasObservationSourceChanged();
+        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
+        if (!checkRange && !sourceChanged) {
             return M5_OBSERVATION_PLAN_SKIP;
         }
 
         if (!this.prepareObservationRange(fromRefresh, chartBarTime, fromViewChanged || fromRefresh.clockRewound)) {
             return M5_OBSERVATION_PLAN_WAIT_CHART;
         }
-
-        this.updateTiming.enter(observationSourceCheck, GetMicrosecondCount());
-        bool sourceChanged = this.hasObservationSourceChanged();
-        this.updateTiming.enter(observationPrepare, GetMicrosecondCount());
 
         fromPlan.resolve(this.readState, fromRefresh, sourceChanged);
 
@@ -174,7 +174,7 @@ protected:
      */
     bool prepareObservationRange(M5ObservationRefresh &fromRefresh, const datetime fromChartBarTime,
             const bool fromForce) {
-        this.readState.markChecked(fromRefresh.nowTick);
+        this.readState.markChecked(fromRefresh.nowTick, fromChartBarTime);
         this.updateTiming.setPath(M5_OBSERVATION_PATH_RANGE);
         this.updateTiming.enter(observationMouseSubscription, GetMicrosecondCount());
         this.mouseMoveSubscription.acquire(ChartID());

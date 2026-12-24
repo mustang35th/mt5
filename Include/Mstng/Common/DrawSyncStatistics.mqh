@@ -83,6 +83,9 @@ struct DrawSyncStatistics {
     /** 日本時間軸と残り時間の存在確認数。 */
     ulong axisFinds;
 
+    /** 保存マーカー描画中の存在確認回数。 */
+    ulong markerFinds;
+
     /** 可視範囲を再利用した描画イベント数。 */
     ulong rangeHits;
 
@@ -111,6 +114,7 @@ struct DrawSyncStatistics {
         this.frameHits = 0;
         this.offscreenSkips = 0;
         this.axisFinds = 0;
+        this.markerFinds = 0;
         this.rangeHits = 0;
         this.syncDefers = 0;
     }

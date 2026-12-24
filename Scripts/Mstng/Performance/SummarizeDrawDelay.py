@@ -9,7 +9,13 @@ PEAK = re.compile(r"(\w+)\(count=\d+ maxMs=[\d.]+ ageMs=(\d+)\)")
 CLOCK = re.compile(r"(\d\d):(\d\d):(\d\d)\.(\d{3})")
 
 
-def summarize(lines, tolerance=50):
+def clock_value(value):
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d", value):
+        raise argparse.ArgumentTypeError("HH:MM:SS を指定してください。")
+    return value
+
+
+def summarize(lines, tolerance=50, start=None, end=None):
     """ageMsで復元できる各区間の最大値だけを比較し、同じピークを一度だけ数える。"""
     peaks = []
     counts = Counter()
@@ -17,7 +23,17 @@ def summarize(lines, tolerance=50):
         parts = line.split("\t", 4)
         if len(parts) != 5 or not parts[3].startswith("ZigZagElliot ("):
             continue
+        if (start and parts[2] < start) or (end and parts[2] >= end):
+            continue
         message = parts[4]
+        if " TIMING timerMs=" in message or message.startswith("TIMING timerMs="):
+            buckets = re.search(r"\btimerBuckets=(\d+),(\d+),(\d+),(\d+),(\d+)\b", message)
+            if buckets:
+                samples = list(map(int, buckets.groups()))
+                counts["timerSamples"] += sum(samples)
+                counts["timerAtLeast100"] += sum(samples[2:])
+                counts["timerAtLeast1000"] += samples[4]
+            continue
         if "M5_OBS_TIMING " in message:
             counts["observationSamples"] += 1
             for key, value in re.findall(r"\b(firstBarMs|markerCheckMs|dbMs|drawMs)=([0-9]+(?:\.[0-9]+)?)", message):
@@ -26,6 +42,8 @@ def summarize(lines, tolerance=50):
             continue
         if "DRAW_SYNC " in message:
             counts["syncWindows"] += 1
+            for api, total in re.findall(r"\b(ChartTimePriceToXY|ChartXYToTimePrice|ObjectFind)\(count=(\d+)", message):
+                counts[api + "Calls"] += int(total)
             reuse = re.search(r"DrawReuse\(([^)]*)\)", message)
             if reuse:
                 counts["reuseWindows"] += 1
@@ -52,6 +70,9 @@ def summarize(lines, tolerance=50):
     counts["sharedPeaks"] = len(shared)
     if peaks:
         counts["sharedPeakPercent"] = round(100 * len(shared) / len(peaks), 2)
+    if counts["timerSamples"]:
+        for key in ("timerAtLeast100", "timerAtLeast1000"):
+            counts[key + "Percent"] = round(100 * counts[key] / counts["timerSamples"], 4)
     if counts["frameChecks"]:
         counts["frameHitPercent"] = round(100 * counts["frameHits"] / counts["frameChecks"], 2)
     return counts
@@ -61,9 +82,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("journal", type=Path, help="MT5の日次ログ（UTF-16LE）")
     parser.add_argument("--tolerance-ms", type=int, default=50)
+    parser.add_argument("--start", type=clock_value, help="ログ出力時刻の開始（HH:MM:SS、含む）")
+    parser.add_argument("--end", type=clock_value, help="ログ出力時刻の終了（HH:MM:SS、含まない）")
     args = parser.parse_args()
+    if args.start and args.end and args.start >= args.end:
+        parser.error("--start must be earlier than --end")
     if args.tolerance_ms < 0:
         parser.error("--tolerance-ms must be non-negative")
     with args.journal.open(encoding="utf-16-le", errors="replace") as journal:
-        for name, value in summarize(journal, args.tolerance_ms).items():
+        for name, value in summarize(journal, args.tolerance_ms, args.start, args.end).items():
             print(f"{name}={value}")

@@ -27,6 +27,7 @@ public:
         this.lastChartBarTime = 0;
         this.lastAttemptTick = 0;
         this.lastCheckTick = 0;
+        this.lastCheckedBar = 0;
         this.reuse.observationDataVersion = 0;
         this.reuse.observationMaxId = 0;
         this.reuse.lastObservationFullRefreshTick = 0;
@@ -48,7 +49,15 @@ public:
     /**
      * 可視範囲の確認時刻を記録する。
      */
-    void markChecked(const ulong fromNowTick) { this.lastCheckTick = fromNowTick; }
+    void markChecked(const ulong fromNowTick, const datetime fromBar = 0) {
+        this.lastCheckTick = fromNowTick;
+        this.lastCheckedBar = fromBar;
+    }
+
+    /**
+     * DBの読込試行とは別に、直前に表示範囲を確認した足を返す。
+     */
+    datetime getLastCheckedBar() { return this.lastCheckedBar; }
 
     /**
      * 履歴準備待ちの範囲を解除し、次のイベントで範囲変更を検出できるようにする。
@@ -243,6 +252,9 @@ private:
 
     /** 可視範囲を最後に確認した単調時計。 */
     ulong lastCheckTick;
+
+    /** 直前の表示範囲確認で参照したチャート足。 */
+    datetime lastCheckedBar;
 
     /** 補正マーカーを全範囲で確認した単調時計。 */
     ulong lastCorrectionCheckTick;

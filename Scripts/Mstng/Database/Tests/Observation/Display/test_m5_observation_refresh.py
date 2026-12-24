@@ -950,6 +950,19 @@ public class Fixture {
   return "PASS chart phases";
  }
  public string RunScheduling(){
+  // A static chart checks its range less often, but still sees every scheduled DB change.
+  Util.tester=false;
+  var stationary=new Fixture();
+  var pollTicks=new System.Collections.Generic.List<ulong>();
+  for(int i=1;i<=60;i++){
+   stationary.now=(ulong)i*1000;
+   stationary.reader.version++;
+   int reads=stationary.reader.reads;
+   stationary.update();
+   if(stationary.reader.reads!=reads)pollTicks.Add(stationary.now);
+  }
+  Check(String.Join(",",pollTicks)=="1000,8000,23000,38000,53000" && stationary.drawer.checks==16,
+   "60 ticks retain the database phase and reduce marker checks");
   Util.tester=false;update();Check(reader.reads==1,"initial immediate read");
   now=2000;bar+=60;rangeStart+=300;update();
   Check(reader.reads==1,"automatic bar/range update waits for chart frame");
@@ -958,9 +971,9 @@ public class Fixture {
   while(!AuxiliaryUpdateSchedule.isPhaseDue(due,lastAttemptTick,15000,pollPhase,false))due++;
   Check(due==8000,"chart 1 reads two seconds after analysis slot 1 in the second window");
   int before=draws;
-  now=due-2001;update();Check(draws==before && drawer.checks==1,"idle audit without redraw");
+  now=due-2001;update();Check(draws==before && drawer.checks==0,"static view skips early audit");
   drawer.missing=true;
-  now=due-1;update();Check(reader.reads==2 && draws==before+1 && drawer.checks==2,"restore missing labels without reading DB");
+  now=due-1;update();Check(reader.reads==2 && draws==before+1 && drawer.checks==1,"restore missing labels without reading DB");
   drawer.missing=false;
   now=due+1000;update();Check(reader.reads==3,"next timer checks changed DB");
   update();Check(reader.reads==3,"same-tick OnCalculate does not repeat");
@@ -982,7 +995,12 @@ public class Fixture {
   Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,false,true)==M5_OBSERVATION_READ_RESET,"rewind overrides scroll");
   check.nowTick=1250;
   Check(M5ObservationRefreshPolicy.resolveAction(readState,check,true,true,false,false)==M5_OBSERVATION_READ_FETCH,"read after scroll delay");
-  Check(!M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1999,false,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,2000,false,false,false),"visible check 999/1000ms boundary");
+  Check(!M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,3999,false,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,4000,false,false,false),"visible check 2999/3000ms boundary");
+  Check(M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,false,true,false),"live bar bypasses throttle");
+  Util.tester=true;
+  Check(!M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1999,false,false,false)
+    && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,2000,false,false,false),"tester retains 1s");
+  Util.tester=false;
   Check(M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,true,false,false) && M5ObservationRefreshPolicy.shouldCheckVisibleRange(readState,1001,false,false,true),"view and clock bypass check throttle");
   Check(M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1249,false,false,false) && !M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1250,false,false,false),"read 249/250ms boundary");
   Check(!M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1001,true,false,false) && !M5ObservationRefreshPolicy.shouldDeferObservationRead(readState,1001,false,true,false)

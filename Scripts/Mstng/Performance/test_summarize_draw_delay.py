@@ -33,3 +33,17 @@ class DrawDelayTest(unittest.TestCase):
         self.assertEqual(result["drawMsAtLeast100"], 1)
         self.assertEqual(result["markerCheckMsAtLeast100"], 0)
         self.assertNotIn("frameHitPercent", result)
+
+    def test_time_window_and_weighted_timer_rates(self):
+        header = "A\t0\t09:00:00.000\tZigZagElliot (USDJPY,H1)\t"
+        first = header + "TIMING timerMs=1 timerBuckets=93,3,2,1,1"
+        rows = [first, first.replace("09:00:00", "08:59:59"), first.replace("09:00:00", "09:01:00"),
+                header + "TIMING timerMs=1 timerBuckets=100,0,0,0,0",
+                header + "DRAW_SYNC ObjectFind(count=7) ChartXYToTimePrice(count=4) DrawReuse(markerFinds=2)"]
+        result = summarize(rows, start="09:00:00", end="09:01:00")
+        self.assertEqual(result["timerSamples"], 200)
+        self.assertEqual(result["timerAtLeast100Percent"], 2)
+        self.assertEqual(result["timerAtLeast1000Percent"], 0.5)
+        self.assertEqual(result["ObjectFindCalls"], 7)
+        self.assertEqual(result["ChartXYToTimePriceCalls"], 4)
+        self.assertEqual(result["markerFinds"], 2)

@@ -250,10 +250,10 @@ private:
     static int integerCount;
 
     /** 表示サイズ・縮尺・右余白の設定。 */
-    static ENUM_CHART_PROPERTY_INTEGER integerKeys[6];
+    static ENUM_CHART_PROPERTY_INTEGER integerKeys[7];
 
     /** 整数項目と同じ添字の取得値。 */
-    static long integerValues[6];
+    static long integerValues[7];
 
     /** 取得済みの小数項目数。 */
     static int doubleCount;
@@ -271,7 +271,7 @@ private:
     static int count;
 
     /**
-     * 可視範囲は先頭足と本数が揃った場合だけ1.5秒間引き継ぐ。価格軸は毎回、表示設定は最長5秒で取り直す。
+     * 可視範囲は先頭足と本数が揃った場合だけ最長3秒間引き継ぐ。価格軸は毎回、表示設定は最長5秒で取り直す。
      */
     static void retainSettings() {
         if (!reuseSize) {
@@ -329,7 +329,7 @@ private:
         }
 
         return fromProperty == CHART_SCALE || fromProperty == CHART_SHIFT
-            || fromProperty == CHART_SCALEFIX_11 || fromProperty == CHART_SCALE_PT_PER_BAR;
+            || fromProperty == CHART_SCALEFIX || fromProperty == CHART_SCALEFIX_11 || fromProperty == CHART_SCALE_PT_PER_BAR;
     }
 };
 
@@ -340,8 +340,8 @@ bool DrawChartViewCache::reuseSize = false;
 ulong DrawChartViewCache::sizeTick = 0;
 DrawVisibleRangeCache DrawChartViewCache::visibleRange;
 int DrawChartViewCache::integerCount = 0;
-ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[6];
-long DrawChartViewCache::integerValues[6];
+ENUM_CHART_PROPERTY_INTEGER DrawChartViewCache::integerKeys[7];
+long DrawChartViewCache::integerValues[7];
 int DrawChartViewCache::doubleCount = 0;
 ENUM_CHART_PROPERTY_DOUBLE DrawChartViewCache::doubleKeys[3];
 double DrawChartViewCache::doubleValues[3];

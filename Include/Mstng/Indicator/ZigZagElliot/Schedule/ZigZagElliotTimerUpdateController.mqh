@@ -35,7 +35,7 @@ struct ElliotTimerMeasurement {
     /** 今回の更新で分析を試みた場合true。 */
     bool analysisAttempted;
 
-    /** 遅延復帰直後に、待機中の上下FIT確認と処理時間ラベルの反映を次回へ回す場合true。 */
+    /** 遅延復帰直後または高負荷時に、待機中の上下FIT確認と処理時間ラベルの反映を次回へ回す場合true。 */
     bool deferIdle;
 
     /** 描画完了前に診断ラベルの更新に要した時間（マイクロ秒）。 */
@@ -45,9 +45,16 @@ struct ElliotTimerMeasurement {
      * タイマー内で完了済みの処理だけを計測し、実行中の処理は中断しない。
      */
     bool isSlow() {
+        return this.hasElapsed(ZZE_DISPLAY_BUDGET_MS);
+    }
+
+    /**
+     * タイマー開始から指定したミリ秒以上経過したかを返す。
+     */
+    bool hasElapsed(const int fromBudgetMs) {
         ulong now = GetMicrosecondCount();
 
-        return now >= this.startMicroseconds && now - this.startMicroseconds >= (ulong)ZZE_DISPLAY_BUDGET_MS * 1000;
+        return now >= this.startMicroseconds && now - this.startMicroseconds >= (ulong)fromBudgetMs * 1000;
     }
 };
 

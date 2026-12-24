@@ -36,6 +36,7 @@ public:
      */
     void clear() {
         this.conversionFailed = true;
+        this.failedAttempts = 0;
         this.rightCache.clear();
         this.points.clear();
         this.priceScale.disable();
@@ -53,6 +54,7 @@ public:
     void begin(WaveDrawTiming *fromTiming = NULL) {
         this.rightCache.clear();
         this.timing = fromTiming;
+        this.failedAttempts = 0;
         if (this.timing != NULL) {
             this.timing.labelCache.active = true;
         }
@@ -264,6 +266,15 @@ private:
     /** 今回の描画中に座標を確定できなかった場合true。 */
     bool conversionFailed;
 
+    /** 同一描画内で逆変換に失敗したX座標。 */
+    int failedX;
+
+    /** 同一描画内で逆変換に失敗したY座標。 */
+    int failedY;
+
+    /** 同一座標での連続失敗回数。次の描画では再試行する。 */
+    int failedAttempts;
+
     /** 描画ごとに渡される計測先。テスターなど計測無効時はNULL。 */
     WaveDrawTiming *timing;
 
@@ -356,11 +367,28 @@ private:
             return false;
         }
 
+        if (this.failedAttempts >= 2 && this.failedX == fromX && this.failedY == fromTargetY) {
+            this.conversionFailed = true;
+
+            return false;
+        }
+
         int window = 0;
         datetime time = 0;
         ulong started = WaveDrawTiming::startConversion(this.timing);
         bool converted = DrawSyncTiming::inverse(0, fromX, fromTargetY, window, time, fromPrice);
         WaveDrawTiming::finishConversion(this.timing, started, true);
+        if (converted) {
+            this.failedAttempts = 0;
+        } else {
+            if (this.failedAttempts == 0 || this.failedX != fromX || this.failedY != fromTargetY) {
+                this.failedAttempts = 0;
+                this.failedX = fromX;
+                this.failedY = fromTargetY;
+            }
+            this.failedAttempts++;
+        }
+
         if (!converted || window != 0) {
             if (this.timing != NULL) {
                 this.timing.labelCache.inverseFail++;

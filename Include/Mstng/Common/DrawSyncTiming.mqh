@@ -162,6 +162,8 @@ public:
 
         if (enabled && owner == syncAxis) {
             statistics.axisFinds++;
+        } else if (enabled && owner == syncMarkers) {
+            statistics.markerFinds++;
         }
 
         return result;

@@ -42,6 +42,7 @@ public:
         this.lastTimerUpdate = fromNow;
         this.savedDeferred = false;
         this.auxiliaryDeferred = false;
+        this.idleDeferred = false;
         this.recoveryPending = false;
     }
 
@@ -79,6 +80,15 @@ public:
         this.auxiliaryDeferred = fromSlow && !this.auxiliaryDeferred;
 
         return this.auxiliaryDeferred;
+    }
+
+    /**
+     * 待機時の再描画のみを最大1回保留し、画面変更時と次回は実行可能に戻す。
+     */
+    bool deferIdleDisplay(const bool fromChartChange, const bool fromSlow) {
+        this.idleDeferred = !fromChartChange && !this.pending && fromSlow && !this.idleDeferred;
+
+        return this.idleDeferred;
     }
 
     /**
@@ -157,6 +167,9 @@ private:
 
     /** 前回の通常更新で日本時間軸と順位帯を保留した場合true。 */
     bool auxiliaryDeferred;
+
+    /** 前回の通常タイマーで待機時の描画を保留した場合true。 */
+    bool idleDeferred;
 
     /** 画面変更の要求が保留中の場合true。 */
     bool pending;

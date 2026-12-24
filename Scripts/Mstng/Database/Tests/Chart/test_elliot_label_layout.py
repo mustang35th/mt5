@@ -103,6 +103,7 @@ public class LabelPositions : Chart {
  public void clear(){
 ''' + method(source, "clear") + r'''}
  bool conversionFailed;
+ int failedX,failedY,failedAttempts;
  public int skips;
  RightCache rightCache=new RightCache();
  public bool resolveRightPosition(int fromX,int fromY,double fromPrice,ref long toTime,ref int toX){
@@ -327,6 +328,12 @@ public class Fixture : Chart {
     def test_conversion_failures_and_recovery(self):
         self.run_layout(r'''
   var cache=new LabelPositions();
+  cache.clear();failInverse=true;
+  cache.begin();inverse=0;double ignored;
+  for(int i=0;i<5;i++)Check(!cache.offsetPrice(-1,25,80,0,out ignored),"failed inverse");
+  Check(inverse==2 && cache.hasConversionFailure(),"only retry once per failed point");
+  cache.begin();failInverse=false;
+  Check(cache.offsetPrice(-1,25,80,0,out ignored) && inverse==3,"recover next draw");
   cache.clear();failInverse=true;
   DrawBatchFallback(cache,1,1);
   failInverse=false;DrawBatch(cache,1,0,-1,1);DrawBatch(cache,1,0);
@@ -587,6 +594,7 @@ public class Fixture : Chart {
   foreach(int row in new[]{60,316,572,60,316,572}){
    Check(cache.offsetPrice(-1,7,row,0,out value) && value==row,"three-way collision must not return another row");
   }
+  Check(inverse==3,"three colliding rows each read once");
   cache.begin();inverse=0;clampVertical=true;
   Check(DrawPrice(10,520,1,12,0,context)==518 && DrawPrice(20,520,1,12,2,context)==500
     && inverse==1,"shared price must be clamped independently for each timeframe");

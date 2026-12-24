@@ -112,8 +112,8 @@ public class Axis:ChartViewApi {
   if(!due(false,101,lastViewRevision))throw new Exception("immediate retry");
   timeAxisUpdatePending=false;
   using(var scope=new DrawChartViewCache()){
-   if(!reuse(false,5099,lastViewRevision)||reuse(false,5100,lastViewRevision)||reuse(false,99,lastViewRevision))
-    throw new Exception("five-second limit and clock rollback");
+   if(!reuse(false,10099,lastViewRevision)||reuse(false,10100,lastViewRevision)||reuse(false,99,lastViewRevision))
+    throw new Exception("ten-second limit and clock rollback");
    if(reuse(true,101,lastViewRevision))throw new Exception("forced refresh");
    DrawChartViewCache.invalidate();
    if(reuse(false,101,DrawChartViewCache.getViewRevision()))throw new Exception("chart change");
@@ -154,7 +154,8 @@ public class Axis:MqlApi {
  int chartId=0,nextAxisCheck=0,remainingXDistance=10,fontColor=1,remainingFontSize=9;
  bool scheduledChecks=false,remainingLabelReady=false,remainingTimeUpdateSucceeded=false,remainingTimeDataReady=true;
  string remainingObjectName="clock",remainingLabelText="",fontFace="Arial";
- ulong now=1,lastRemainingCheck=0;
+ ulong now=1,lastRemainingCheck=0,cost;
+ ulong GetMicrosecondCount(){return (ulong)finds*cost;}
  ulong GetTickCount64(){return now;}
  int getRemainingSeconds(){return (int)(now/1000);}
  string formatRemainingTime(int seconds){return seconds.ToString();}
@@ -168,7 +169,11 @@ public class Axis:MqlApi {
    ObjectCreate(0,i.ToString(),OBJ_LABEL,0,0,0);
   }
   if(!ready(true)||finds!=5)throw new Exception("standalone checks all");
-  enableScheduledChecks();finds=0;Objects.Remove("4");
+  enableScheduledChecks();finds=0;cost=5000;
+  if(!ready(true)||finds!=1||nextAxisCheck!=1)throw new Exception("slow audit stops after one");
+  cost=0;
+  if(!ready(true)||finds!=3||nextAxisCheck!=3)throw new Exception("resume without repeating");
+  nextAxisCheck=0;finds=0;Objects.Remove("4");
   if(!ready(true)||!ready(true)||ready(true)||finds!=5)throw new Exception("rotation");
   if(timeAxisObjects[4].isReady)throw new Exception("missing element must be rebuilt even when properties match");
   label(1,10,"JST");line(1,3,4,1);finds=0;

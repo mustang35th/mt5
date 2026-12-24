@@ -13,8 +13,14 @@ const int ZZE_CHART_CHANGE_MS = 100;
 /** 通常タイマーの更新周期と代替タイマーの間隔（秒）。 */
 const int ZZE_TIMER_SECONDS = 1;
 
-/** 通常更新の開始から補助表示を次回へ回すまでの目安（ミリ秒）。 */
+/** 日本時間軸と順位帯の更新を保留する経過時間（ミリ秒）。 */
+const int ZZE_AUXILIARY_BUDGET_MS = 50;
+
+/** 保存表示の定期確認を保留する経過時間（ミリ秒）。 */
 const int ZZE_DISPLAY_BUDGET_MS = 100;
+
+/** 待機時の上下FIT再確認と処理時間ラベルを保留する経過時間（ミリ秒）。 */
+const int ZZE_IDLE_BUDGET_MS = 200;
 
 /** 通常タイマー完了後にOnCalculateで分析補完を許可するまでの時間（ミリ秒）。 */
 const int ZZE_CALCULATE_FALLBACK_MS = 5000;

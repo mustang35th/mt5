@@ -80,7 +80,7 @@ public class Fixture {
  ''' + record + r'''}
  class MarketContext { public string symbolName="USDJPY"; public int timeFrame=1; }
  struct MqlRates { public long time; public double low,high; }
- long rangeBar,leftTime,current=300; int rangeCount,full,single;
+ long rangeBar,leftTime,current=300; int rangeCount,rangeRight,full,single;
  ulong rangeTick,now; double closedLow,closedHigh,latest=120;
  ulong GetTickCount64(){return now;}
  void error(string text){errors++;}
@@ -90,7 +90,7 @@ public class Fixture {
   if(fail)return -1;
   for(int i=0;i<count;i++){
    bool last=i==count-1;
-   rates[i]=new MqlRates{time=current-(count-1-i)*60,low=last?95:90,high=last?latest:110};
+   rates[i]=new MqlRates{time=current-(start+count-1-i)*60,low=last?95:90,high=last?latest:110};
   }
   return count;
  }
@@ -107,7 +107,10 @@ public class Fixture {
   Check(1,120);latest=105;Check(1,110);latest=122;Check(1,122);
   if(single!=2 || leftTime!=180)throw new Exception("reuse");
   current+=60;Check(2,122);invalidateRates();Check(3,122);
-  now=60000;Check(4,122);Check(5,122,1);Check(6,122);
+  now=60000;Check(4,122);Check(5,122,1);
+  latest=125;Check(5,125,1);
+  if(single!=4 || leftTime!=180)throw new Exception("historical right edge rechecked");
+  latest=122;Check(6,122);
   fail=true;double low=0,high=0;var market=new MarketContext();
   foreach(ulong tick in new ulong[]{60000,60999,61000,65999,66000,95999}){
    now=tick;if(range(market,0,2,ref low,ref high))throw new Exception("failure");
